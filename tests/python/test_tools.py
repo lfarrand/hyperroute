@@ -1346,6 +1346,190 @@ class DsnKeepouts(unittest.TestCase):
             kr.dsn_keepout_line("pour", "F.Cu", [(0, 0), (1, 0), (1, 1)])
         with self.assertRaises(ValueError):
             kr.dsn_keepout_line("keepout", "F.Cu", [(0, 0), (1, 0)])
+        with self.assertRaises(ValueError):
+            kr.dsn_keepout_line("keepout", "F.Cu", [(0, 0), (1, 0), (1, 1)], holes_nm=[[(0, 0), (1, 0)]])
+
+    def test_window_holes_are_emitted_and_flipped(self):
+        outer = [(0, 0), (10000000, 0), (10000000, 8000000), (0, 8000000)]
+        hole = [(2000000, 2000000), (8000000, 2000000), (8000000, 6000000), (2000000, 6000000)]
+        line = kr.dsn_keepout_line("wire_keepout", "F.Cu", outer, holes_nm=[hole])
+        self.assertEqual(
+            line,
+            '    (wire_keepout "" (polygon F.Cu 0  0 0  10000 0  10000 -8000  0 -8000  0 0) '
+            '(window (polygon F.Cu 0  2000 -2000  8000 -2000  8000 -6000  2000 -6000  2000 -2000)))',
+        )
+
+    def test_partial_rule_area_keepouts_preserve_holes(self):
+        class Chain:
+            def __init__(self, pts):
+                self._pts = pts
+            def PointCount(self):
+                return len(self._pts)
+            def CPoint(self, i):
+                return type("P", (), {"x": self._pts[i][0], "y": self._pts[i][1]})()
+
+        class PolySet:
+            def __init__(self, outer, holes):
+                self._outer, self._holes = outer, holes
+            def OutlineCount(self):
+                return 1
+            def Outline(self, _k):
+                return Chain(self._outer)
+            def HoleCount(self, _k):
+                return len(self._holes)
+            def Hole(self, _k, h):
+                return Chain(self._holes[h])
+
+        class Zone:
+            def __init__(self, tracks, vias, outline):
+                self._tracks, self._vias, self._outline = tracks, vias, outline
+            def GetIsRuleArea(self):
+                return True
+            def GetZoneName(self):
+                return ""
+            def GetDoNotAllowTracks(self):
+                return self._tracks
+            def GetDoNotAllowVias(self):
+                return self._vias
+            def Outline(self):
+                return self._outline
+            def GetLayerSet(self):
+                return type("LS", (), {"Seq": lambda s: [0]})()
+
+        outer = [(0, 0), (10000000, 0), (10000000, 10000000), (0, 10000000)]
+        hole = [(2000000, 2000000), (8000000, 2000000), (8000000, 8000000), (2000000, 8000000)]
+        z_wire = Zone(True, False, PolySet(outer, [hole]))
+        z_both = Zone(True, True, PolySet(outer, [hole]))
+        deleted = []
+        board = type("B", (), {
+            "Zones": lambda s: [z_wire, z_both],
+            "GetLayerName": lambda s, l: "F.Cu",
+            "Delete": lambda s, z: deleted.append(z),
+        })()
+        fake_pcbnew = type("P", (), {"IsCopperLayer": staticmethod(lambda l: l == 0)})()
+        lines = kr.partial_rule_area_keepouts(fake_pcbnew, board)
+        self.assertEqual(len(lines), 1)
+        self.assertIn('(wire_keepout "" (polygon F.Cu 0 ', lines[0])
+        self.assertIn('(window (polygon F.Cu 0 ', lines[0])
+        self.assertEqual(deleted, [z_wire])
+
+    def test_live_kicad_hollow_keepout_roundtrip_and_drc(self):
+        router = os.environ.get("KR_ROUTER", "")
+        require_live = os.environ.get("KR_REQUIRE_LIVE") == "1"
+        try:
+            import pcbnew
+        except Exception as exc:
+            if require_live:
+                self.fail(f"KR_REQUIRE_LIVE=1 but pcbnew unavailable: {exc}")
+            self.skipTest("pcbnew not installed")
+        if not router or not os.path.exists(router):
+            if require_live:
+                self.fail("KR_REQUIRE_LIVE=1 but KR_ROUTER is missing")
+            self.skipTest("KR_ROUTER not set")
+
+        mm = pcbnew.FromMM
+        with tempfile.TemporaryDirectory() as d:
+            pcb_path = os.path.join(d, "hollow_ko.kicad_pcb")
+            board = pcbnew.BOARD()
+
+            # 30 x 20 mm outline at (50..80, 70..90) mm
+            corners = [(50, 70), (80, 70), (80, 90), (50, 90)]
+            for i in range(4):
+                seg = pcbnew.PCB_SHAPE(board)
+                seg.SetShape(pcbnew.SHAPE_T_SEGMENT)
+                seg.SetLayer(pcbnew.Edge_Cuts)
+                seg.SetStart(pcbnew.VECTOR2I(mm(corners[i][0]), mm(corners[i][1])))
+                seg.SetEnd(pcbnew.VECTOR2I(mm(corners[(i + 1) % 4][0]), mm(corners[(i + 1) % 4][1])))
+                board.Add(seg)
+
+            # Perimeter rule-area keepout on F.Cu & B.Cu with an interior window cutout [52..78, 72..88] mm.
+            zone = pcbnew.ZONE(board)
+            zone.SetIsRuleArea(True)
+            zone.SetDoNotAllowTracks(True)
+            zone.SetDoNotAllowVias(True)
+            zone.SetDoNotAllowPads(False)
+            zone.SetDoNotAllowZoneFills(False)
+            zone.SetDoNotAllowFootprints(False)
+            lset = pcbnew.LSET()
+            lset.AddLayer(pcbnew.F_Cu)
+            lset.AddLayer(pcbnew.B_Cu)
+            zone.SetLayerSet(lset)
+            outline = zone.Outline()
+            outline.NewOutline()
+            for x, y in corners:
+                outline.Append(mm(x), mm(y))
+            outline.NewHole()
+            for x, y in ((52, 72), (78, 72), (78, 88), (52, 88)):
+                outline.Append(mm(x), mm(y), 0, 0)
+            board.Add(zone)
+
+            # Add interior SMD net (F.Cu), interior back SMD net (B.Cu), a front-to-back net
+            # requiring a via inside the window, and a rim-blocked pad.
+            nets = {}
+            for name in ("N_FRONT", "N_BACK", "N_VIA", "N_RIM"):
+                nets[name] = pcbnew.NETINFO_ITEM(board, name)
+                board.Add(nets[name])
+
+            def add_smd(ref, net, x, y, back=False):
+                fp = pcbnew.FOOTPRINT(board)
+                fp.SetReference(ref)
+                fp.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
+                pad = pcbnew.PAD(fp)
+                pad.SetNumber("1")
+                pad.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
+                layer = pcbnew.B_Cu if back else pcbnew.F_Cu
+                pad.SetShape(layer, pcbnew.PAD_SHAPE_RECT)
+                pad.SetSize(layer, pcbnew.VECTOR2I(mm(0.8), mm(0.8)))
+                plset = pcbnew.LSET()
+                plset.AddLayer(layer)
+                plset.AddLayer(pcbnew.B_Mask if back else pcbnew.F_Mask)
+                pad.SetLayerSet(plset)
+                pad.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
+                pad.SetNet(nets[net])
+                fp.Add(pad)
+                board.Add(fp)
+
+            add_smd("U1", "N_FRONT", 58, 76, back=False)
+            add_smd("U2", "N_FRONT", 72, 76, back=False)
+            add_smd("U3", "N_BACK", 58, 84, back=True)
+            add_smd("U4", "N_BACK", 72, 84, back=True)
+            add_smd("UV1", "N_VIA", 58, 80, back=False)
+            add_smd("UV2", "N_VIA", 72, 80, back=True)
+            add_smd("UR1", "N_RIM", 51, 80, back=False)   # inside keepout rim -> must stay unrouted
+            add_smd("UR2", "N_RIM", 65, 80, back=False)   # inside window -> legal
+
+            pcbnew.SaveBoard(pcb_path, board)
+            out_dir = os.path.join(d, "out")
+            row = kr.run(pcb_path, out_dir, router, [])
+            with open(os.path.join(out_dir, "hollow_ko.dsn"), encoding="utf-8") as f:
+                dsn_text = f.read()
+            self.assertIn("(window (polygon", dsn_text)
+            self.assertEqual(row["new_violations"], [])
+            self.assertEqual(row["score"]["connections"], 4)
+            self.assertEqual(row["score"]["routed"], 3)  # N_FRONT, N_BACK, N_VIA routed; N_RIM blocked
+            self.assertGreaterEqual(row["copper"]["vias"], 1)
+            imported = pcbnew.LoadBoard(os.path.join(out_dir, "hollow_ko.routed.kicad_pcb"))
+            layers = {}
+            via_nets = set()
+            for item in imported.GetTracks():
+                net = item.GetNetname()
+                if item.GetClass() == "PCB_VIA":
+                    via_nets.add(net)
+                    if net == "N_VIA":
+                        self.assertEqual((item.TopLayer(), item.BottomLayer()), (pcbnew.F_Cu, pcbnew.B_Cu))
+                else:
+                    layers.setdefault(net, set()).add(item.GetLayer())
+            self.assertIn(pcbnew.F_Cu, layers.get("N_FRONT", set()))
+            self.assertIn(pcbnew.B_Cu, layers.get("N_BACK", set()))
+            # A legal via at the pad can leave all wire segments on just one side.
+            self.assertTrue(layers.get("N_VIA"))
+            self.assertIn("N_VIA", via_nets)
+            notes = row["router"].get("notes", [])
+            self.assertTrue(any("UR1-1" in n and "no legal grid terminal" in n for n in notes), notes)
+            self.assertFalse(
+                any(p in n for n in notes for p in ("U1-1", "U2-1", "U3-1", "U4-1", "UV1-1", "UV2-1", "UR2-1")),
+                notes,
+            )
 
     def test_inject_goes_inside_structure(self):
         dsn = "(pcb x\n  (structure\n    (layer F.Cu)\n  )\n)\n"
