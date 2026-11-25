@@ -8,6 +8,7 @@ struct State { generation:u32, count:atomic<u32>, added:atomic<u32>, best:atomic
 @group(0) @binding(3) var<storage,read_write> queues:array<u32>;
 @group(0) @binding(4) var<storage,read_write> st:State;
 @group(0) @binding(5) var<storage,read_write> frozen:array<u32>;
+override use_dominance:bool=false;
 const inf=0x7f800000u;
 const steps=array<vec2<i32>,8>(vec2(1,0),vec2(1,1),vec2(0,1),vec2(-1,1),vec2(-1,0),vec2(-1,-1),vec2(0,-1),vec2(1,-1));
 
@@ -34,12 +35,38 @@ fn init(@builtin(global_invocation_id) idx:vec3<u32>){
     if seed { queues[atomicAdd(&st.count,1u)]=i; }
     if i==0u { st.generation=0u; st.limit=inf; atomicStore(&st.best,inf); atomicStore(&st.minimum,inf); }
 }
+// Labels are stable throughout freeze. Compare the rounded price of every legal exit
+// before skipping an arrival. Strict (cost, direction) order prevents mutual suppression.
+fn dominated(id:u32, cost:u32)->bool {
+    let node=id/10u;
+    let dir=id%10u;
+    let flags=graph[node];
+    if (flags&256u)!=0u {return false;}
+    var rival=dir;
+    var cheapest=cost;
+    for(var old=0u;old<10u;old++){
+        if old==8u && dir!=8u && (flags&1024u)!=0u {continue;}
+        let other=atomicLoad(&labels[10u*node+old].cost);
+        if other<cheapest || (other==cheapest && old<rival) {cheapest=other;rival=old;}
+    }
+    if rival==dir {return false;}
+    // A via has the same destination price for each eligible arrival.
+    for(var d=0u;d<8u;d++){
+        if (flags&(1u<<d))==0u {continue;}
+        let dest=u32(i32(node)+steps[d].y*i32(params[0])+steps[d].x);
+        let ours=bitcast<f32>(cost)+bitcast<f32>(track_edge(dest,dir,d));
+        let theirs=bitcast<f32>(cheapest)+bitcast<f32>(track_edge(dest,rival,d));
+        if theirs>ours {return false;}
+    }
+    return true;
+}
 @compute @workgroup_size(64)
 fn freeze(@builtin(global_invocation_id) idx:vec3<u32>, @builtin(num_workgroups) groups:vec3<u32>){
     let base=(st.generation&1u)*arrayLength(&labels);
     for(var j=idx.x;j<atomicLoad(&st.count);j+=64u*groups.x) {
         let id=queues[base+j];
         let g=atomicLoad(&labels[id].cost);
+        if use_dominance && dominated(id,g) {frozen[j]=inf;continue;}
         frozen[j]=g;
         let h=bitcast<f32>(graph[arrayLength(&labels)/10u+id/10u]);
         atomicMin(&st.minimum,bitcast<u32>(bitcast<f32>(g)+h));
@@ -69,6 +96,7 @@ fn relax(@builtin(global_invocation_id) idx:vec3<u32>, @builtin(num_workgroups) 
     let plane=params[0]*params[1];
     for(var j=idx.x;j<atomicLoad(&st.count);j+=64u*groups.x){
         let id=queues[base+j]; let node=id/10u; let dir=id%10u;
+        if frozen[j]==inf {continue;}
         let g=bitcast<f32>(frozen[j]); let bits=graph[node];
         if (bits&256u)!=0u {atomicMin(&st.best,frozen[j]);continue;}
         if frozen[j]>=st.limit {continue;}

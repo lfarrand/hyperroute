@@ -32,3 +32,14 @@ The byte counts cover result readback only. Upload, device buffers and a 48-byte
 The second set includes source charges and per-destination track and via prices. The host rounds the product of each distinct price and step to binary32 before adding the turn cost. Across those 160 windows the GPU expanded 3,444,766 directional labels. Every returned path matched the cost bits from an independent C++ Dijkstra search built from the raw inputs. Its graph retains incoming direction and omits recent-via history. Each recovered path passed a separate history check. Whole-board negotiation and KiCad qualification remain open.
 
 Build `oracle.cpp` with `c++ -O3 -std=c++20 -ffp-contract=off oracle.cpp -o directional-oracle`. Run `python wavefront.py <windows> results.json --band 4 --compact --oracle-exe ./directional-oracle`, then repeat without `--compact` to compare recovered path hashes. The ordered CPU replay also reproduced the production trace, boundary flag and path on all 190 captures. [Weighted input capture procedure](../forward-batches/README.md)
+
+## Skipping redundant arrivals at the same cell
+
+With `--dominance`, each active lane can skip an incoming direction when a competing arrival at that cell covers every legal exit at equal or lower rounded cost. It compares labels from the frozen generation. The rival must have a smaller (cost, direction) pair and must be able to take a via whenever the original arrival can. Both arrivals reach the same destination direction after each compared exit. This argument applies to the captured directional graph. Recent-via spacing still needs the recovered-path check.
+
+| Band of 4, compact result | Expanded without / with dominance | Frontier entries visited without / with dominance | Total generations without / with dominance |
+|---|---:|---:|---:|
+| 30 first-pass windows | 374,350 / 252,851 | 8,372,457 / 3,042,183 | 1,939 / 1,937 |
+| 160 congested windows | 3,444,766 / 2,288,598 | 93,246,249 / 28,648,852 | 13,734 / 13,731 |
+
+All 190 recovered path hashes remained identical to the preceding GPU variant, and all 190 cost bits matched independent Dijkstra. On the congested set the test removed 33.6% of expansions and 69.3% of frontier visits. The number of sequential generations moved by just three. Scanning rival directions and pricing exits has a cost of its own. The Radeon timing driver includes both variants. [First-pass rows](apple-first-dominance.json) · [Congested rows](apple-weighted-dominance.json)

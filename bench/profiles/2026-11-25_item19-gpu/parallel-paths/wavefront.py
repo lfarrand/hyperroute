@@ -147,14 +147,15 @@ class Window:
 
 
 class Solver:
-    def __init__(self):
+    def __init__(self, dominance=False):
         self.dev=get_default_device()
         if self.dev.adapter.info["adapter_type"] not in ("IntegratedGPU","DiscreteGPU"):raise ValueError("hardware GPU required")
         module=self.dev.create_shader_module(code=(here/"frontier.wgsl").read_text())
         self.layout=self.dev.create_bind_group_layout(entries=[dict(binding=i,visibility=wgpu.ShaderStage.COMPUTE,
             buffer=dict(type="read-only-storage" if i<2 else "storage")) for i in range(6)])
         layout=self.dev.create_pipeline_layout(bind_group_layouts=[self.layout])
-        self.pipelines={k:self.dev.create_compute_pipeline(layout=layout,compute=dict(module=module,entry_point=k))
+        self.pipelines={k:self.dev.create_compute_pipeline(layout=layout,compute=dict(module=module,entry_point=k,
+                            constants={"use_dominance": float(dominance)} if k=="freeze" else {}))
                         for k in ("init","freeze","select_band","relax","advance","select_goal","recover_path")}
 
     def run(self,w,compact=False):
@@ -199,7 +200,8 @@ def main():
     oracle.add_argument("--oracle",action="store_true")
     oracle.add_argument("--oracle-exe",type=Path)
     p.add_argument("--compact",action="store_true")
-    args=p.parse_args();gpu=Solver();rows=[]
+    p.add_argument("--dominance",action="store_true",help="skip an arrival when a cheaper rival covers every exit")
+    args=p.parse_args();gpu=Solver(args.dominance);rows=[]
     if not args.band>0:p.error("band must be positive")
     files=sorted([*args.input.glob('forward-*.bin'),*args.input.glob('w-*.bin')])
     costs=[]
@@ -221,6 +223,6 @@ def main():
                          same_path=path==reference,via_count=sum(a//w.plane!=b//w.plane for a,b in zip(path,path[1:])),
                          path_sha256=hashlib.sha256(np.array(path,dtype="<u4").tobytes()).hexdigest()))
     if not rows:raise ValueError("no input windows")
-    args.output.write_text(json.dumps(dict(adapter=dict(gpu.dev.adapter.info),band=None if np.isinf(args.band) else args.band,oracle=bool(args.oracle or args.oracle_exe),compact=args.compact,rows=rows),indent=2)+'\n')
+    args.output.write_text(json.dumps(dict(adapter=dict(gpu.dev.adapter.info),band=None if np.isinf(args.band) else args.band,oracle=bool(args.oracle or args.oracle_exe),compact=args.compact,dominance=args.dominance,rows=rows),indent=2)+'\n')
     print(len(rows),'windows;',sum(r['same_path'] for r in rows),'identical paths;',sum(r['gpu_spacing'] for r in rows),'spacing checks passed')
 if __name__=='__main__':main()

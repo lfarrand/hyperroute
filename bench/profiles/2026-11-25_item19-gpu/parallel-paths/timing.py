@@ -27,10 +27,13 @@ def main():
     result = dict(adapter=dict(gpu.dev.adapter.info), setup_ms=(perf_counter()-start)*1000,
                   inputs=[dict(file=p.name, sha256=hashlib.sha256(p.read_bytes()).hexdigest())
                           for p in paths], samples=[])
+    start = perf_counter()
+    pruned = Solver(dominance=True)
+    result["dominance_setup_ms"] = (perf_counter() - start) * 1000
     wide = [Window(p, float("inf")) for p in paths]
     band = [Window(p, 4) for p in paths]
     gold = [w.reference_minimum() for w in wide]
-    modes = ["cpu", "wide", "band4", "band4-compact"]
+    modes = ["cpu", "wide", "band4", "band4-compact", "band4-dominance"]
     randomizer = random.Random(19)
     reference_paths = []
     with subprocess.Popen([args.cpu.resolve(), *paths], stdin=subprocess.PIPE,
@@ -49,8 +52,10 @@ def main():
                     row[mode] = float(cpu.stdout.readline())
                     continue
                 windows = wide if mode == "wide" else band
+                solver = pruned if mode == "band4-dominance" else gpu
+                compact = mode in ("band4-compact", "band4-dominance")
                 start = perf_counter()
-                answers = [gpu.run(w, compact=mode == "band4-compact") for w in windows]
+                answers = [solver.run(w, compact=compact) for w in windows]
                 row[mode] = 1000 * (perf_counter() - start)
                 hashes = []
                 for p, w, answer, expected in zip(paths, windows, answers, gold):
