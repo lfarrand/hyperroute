@@ -51,3 +51,13 @@ Three interleaved rounds on the Ryzen 9 9950X3D2 and Radeon RX 9070 XT with Clan
 | video | 124.380 [119.684–140.786] | 124.117 [120.409–125.530] | 143.206 [137.312–151.906] | 132.365 [132.139–139.071] | 131.772 [131.614–136.857] |
 
 All 51 saved reports and sessions matched the scalar work and canonical output for their board, including the three sessions previously imported into KiCad. On the captured video DSN, asynchronous transfers reduced the Radeon median from 143.206 to 131.772 s. The original GPU and asynchronous ranges were disjoint. The scalar range overlapped the asynchronous range. On StickHub and ecc83-pp even the lowest asynchronous time exceeded the highest scalar time. The resident-map screen tests whether keeping the input raster on the device saves more of that cost.
+
+## Resident board maps on StudyPC
+
+Three interleaved rounds on the Ryzen 9 9950X3D2 and Radeon RX 9070 XT with Clang 23.1.6 Release, one routing worker and large pages requested. StudyPC was available for normal use. Each cell gives the complete process time in seconds as the median [minimum–maximum]. Verification runs are excluded from timing. [All trials](resident-routes.jsonl)
+
+| Board | scalar | persistent | resident |
+|---|---:|---:|---:|
+| ecc83-pp | 0.040 [0.038–0.043] | 0.200 [0.164–0.202] | 0.173 [0.159–0.174] |
+| StickHub | 1.234 [1.193–1.323] | 1.612 [1.465–1.628] | 1.524 [1.507–1.646] |
+| video | 122.628 [119.217–124.415] | 132.872 [132.347–137.161] | 131.932 [131.604–132.855] |

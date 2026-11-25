@@ -71,3 +71,18 @@ A separate one-worker build at `cf53e5e` offered the first 160 eligible successf
 The GPU proposed the same path in 146 live windows and supplied 14 different paths that were used immediately. All 160 passed the cost and spacing checks. The changed early paths ultimately left ten more connections unrouted, even though each local cost was at least as good. This acceptance rule misses both the routed floor and the identical-session gate on video. [Every decision and GPU path](live-video-decisions.jsonl) · [Exact input and session hashes, complete-route metrics and KiCad checks](live-video-quality.json)
 
 Apply `integrate.py <isolated-source>` here and build the resulting router. Run `python live_candidates.py <directional-oracle> <new-work-directory> <router> --input <absolute-video-dsn> --output video.ses --report video.json --threads 1 --large-pages` with the same project rules as the scalar run. The driver enables the probe and logs each successful window's candidate. Without the driver the probe defaults to normal CPU routing.
+
+## Radeon timing on the first 30 saved windows
+
+Five interleaved rounds after one warm-up on StudyPC timed all 30 windows as a group. Times include upload, dispatch, synchronization and recovery for each window. The input parsing, one-time solver setup and independent path audits were outside the timed interval. The CPU column times the resident C++ replay. The GPU used the Python/wgpu host and the Vulkan driver on the RX 9070 XT.
+
+| Replay mode | Median ms | Range ms |
+|---|---:|---:|
+| CPU ordered replay | 1.29 | 1.22–1.40 |
+| Wide frontier | 226.76 | 209.71–240.60 |
+| Four-unit priority band | 283.73 | 254.94–320.83 |
+| Band, path-only readback | 310.46 | 287.63–374.80 |
+| Band, path-only, dominance pruning | 279.34 | 259.57–370.15 |
+| Band, path-only, deferred queue | 280.32 | 261.54–324.51 |
+
+All five GPU modes recovered the same previously checked Metal paths. On this set the wide frontier had the shortest GPU time despite expanding more labels. The gap to CPU replay motivates batching independent windows in one device submission before repeating this candidate-generation screen. [Inputs, path hashes and every round](radeon-timing.json)
