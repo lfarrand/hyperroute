@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
-#include "persistent.hpp"
+#include "resident.hpp"
 #include <array>
 #include <cstdlib>
 #include <memory>
@@ -33,6 +33,7 @@ class Cache {
     int width,height,cols,rows,reach;
     bool batch, use_gpu, persistent, asynchronous;
     std::unique_ptr<PersistentKernel> persistent_kernel;
+    std::unique_ptr<ResidentMaps> resident;
     struct Submission {
         Field* field{};
         bool hard{};
@@ -45,14 +46,17 @@ class Cache {
     std::unique_ptr<via_probe::Kernel> kernel;
 public:
     uint64_t queries=0,hits=0,flushes=0,tiles_filled=0,discarded=0;
+    uint64_t halo_words_written=0;
+    uint64_t input_words() const { return resident ? resident->words_written : halo_words_written; }
     bool verify;
     Cache(int w,int h,int classes,int max_radius,const char* mode)
         : width(w),height(h),cols((w+side-1)/side),rows((h+side-1)/side),
           reach((max_radius+side-1)/side),batch(std::string_view(mode)!="memo"),
-          use_gpu(std::string_view(mode)=="gpu" || std::string_view(mode)=="persistent" || std::string_view(mode)=="async"),
-          persistent(std::string_view(mode)=="persistent" || std::string_view(mode)=="async"),
+          use_gpu(std::string_view(mode)=="resident" || std::string_view(mode)=="gpu" || std::string_view(mode)=="persistent" || std::string_view(mode)=="async"),
+          persistent(std::string_view(mode)=="resident" || std::string_view(mode)=="persistent" || std::string_view(mode)=="async"),
           asynchronous(std::string_view(mode)=="async"),shader(std::getenv("HR_DYNAMIC_SHADER")),
           fields(2*classes),verify(std::getenv("HR_DYNAMIC_VERIFY")!=nullptr) {
+        if (std::string_view(mode)=="resident") resident=std::make_unique<ResidentMaps>(w,h,max_radius);
         if(use_gpu && !shader)throw std::runtime_error("dynamic via GPU needs a shader");
         if(!use_gpu && std::string_view(mode)!="memo" && std::string_view(mode)!="cpu-tiles")
             throw std::runtime_error("unknown dynamic via mode");
@@ -122,9 +126,25 @@ private:
         t.version = version;
         std::copy_n(output, cells, field.values.begin() + static_cast<size_t>(id)*cells);
     }
+    void track_submission(Field& field, bool hard, const std::vector<long long>& rev) {
+        in_flight.field = &field;
+        in_flight.hard = hard;
+        in_flight.ids.swap(field.pending);
+        for (int id : in_flight.ids) {
+            field.tiles[id].queued = false;
+            in_flight.versions.push_back(rev[id]);
+        }
+        if (!asynchronous) finish();
+    }
     template<class Offsets>
     void flush(Field& field,bool hard,int r,const Offsets& disk,const uint16_t* map,const std::vector<long long>& rev) {
         ++flushes;tiles_filled+=field.pending.size();
+        if (resident) {
+            if (!persistent_kernel) persistent_kernel = std::make_unique<PersistentKernel>(shader);
+            resident->submit(*persistent_kernel,hard,r,disk,field.pending,versions[hard].input,map);
+            track_submission(field,hard,rev);
+            return;
+        }
         const int halo=side+2*r;
         const size_t offsets=field.pending.size()*static_cast<size_t>(halo)*halo;
         std::vector<uint32_t> input(offsets+disk.size());
@@ -141,19 +161,13 @@ private:
                 }
             }
         }
+        if (use_gpu) halo_words_written += input.size();
         if (persistent) {
             if (!persistent_kernel) persistent_kernel = std::make_unique<PersistentKernel>(shader);
             via_probe::Shape shape{side, static_cast<uint32_t>(r), static_cast<uint32_t>(halo),
                                   static_cast<uint32_t>(field.pending.size()), static_cast<uint32_t>(disk.size()), 0};
             persistent_kernel->submit(shape, input, field.pending.size()*cells);
-            in_flight.field = &field;
-            in_flight.hard = hard;
-            in_flight.ids.swap(field.pending);
-            for (int id : in_flight.ids) {
-                field.tiles[id].queued = false;
-                in_flight.versions.push_back(rev[id]);
-            }
-            if (!asynchronous) finish();
+            track_submission(field,hard,rev);
             return;
         }
         std::vector<uint32_t> out(field.pending.size()*cells);

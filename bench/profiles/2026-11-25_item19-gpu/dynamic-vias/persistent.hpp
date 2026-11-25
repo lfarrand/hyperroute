@@ -67,11 +67,23 @@ public:
         release_buffer();
         vkDestroyFence(device, fence, nullptr);
     }
-    void submit(via_probe::Shape shape, const std::vector<uint32_t>& input, size_t outputs) {
+    uint32_t* prepare(size_t words, bool& grew) {
         if (submitted) throw std::logic_error("tile batch still in flight");
-        reserve((input.size() + outputs) * sizeof(uint32_t));
-        std::memcpy(mapped, input.data(), input.size() * sizeof(uint32_t));
-        output_offset = input.size();
+        const VkDeviceSize bytes = words*sizeof(uint32_t);
+        grew = bytes > capacity;
+        reserve(bytes);
+        return mapped;
+    }
+    void submit(via_probe::Shape shape, const std::vector<uint32_t>& input, size_t outputs) {
+        bool grew;
+        auto* data = prepare(input.size()+outputs, grew);
+        std::memcpy(data, input.data(), input.size()*sizeof(uint32_t));
+        dispatch(shape, input.size(), outputs);
+    }
+    void dispatch(via_probe::Shape shape, size_t offset, size_t outputs) {
+        if (submitted || !outputs || offset+outputs > capacity/sizeof(uint32_t))
+            throw std::logic_error("invalid tile buffer submission");
+        output_offset = offset;
         const uint32_t groups = static_cast<uint32_t>((outputs + 63) / 64);
         shape.groups_x = std::min(groups, properties.limits.maxComputeWorkGroupCount[0]);
         const auto gy = (groups + shape.groups_x - 1) / shape.groups_x;

@@ -25,6 +25,7 @@ vk = vk.replace("        check(vkCreateInstance", """#ifdef __APPLE__
 #endif
         check(vkCreateDevice""")
 (src/"dynamic_vk.hpp").write_text(vk)
+shutil.copy(here/"resident.hpp",src/"resident.hpp")
 shutil.copy(here/"persistent.hpp",src/"persistent.hpp")
 shutil.copy(here/"cache.hpp",src/"dynamic_cache.hpp")
 p=src/"router_internal.hpp"
@@ -80,7 +81,7 @@ p.write_text(s[:i]+'''
     if(dynamic_vias_) dynamic_vias_->finish();
     if(dynamic_vias_) std::cerr << "dynamic vias " << dynamic_vias_->queries << " queries "
             << dynamic_vias_->hits << " hits " << dynamic_vias_->flushes << " flushes "
-            << dynamic_vias_->tiles_filled << " tiles " << dynamic_vias_->discarded << " discarded\\n";
+            << dynamic_vias_->tiles_filled << " tiles " << dynamic_vias_->discarded << " discarded " << dynamic_vias_->input_words() << " input words\\n";
 '''+s[i:])
 with (root/"CMakeLists.txt").open("a") as f:
     f.write("\nfind_package(Vulkan REQUIRED)\ntarget_link_libraries(kr_core PRIVATE Vulkan::Vulkan)\n")

@@ -19,3 +19,11 @@ Build from a fresh copy with the same commands. Add `--transfer-screen` to the d
 On a complete video route on the M5 Max, the asynchronous GPU and CPU cache together served 132,716,281 hits from 225,637,078 eligible queries. The scalar loop verified every hit. Of 1,350,040 submitted tiles, 21,423 had changed by readback and were discarded. All 715,031,871 expansions, all 37,011 searches and the canonical session matched the scalar control. [Full-route verification](async-verify-metal.json)
 
 On StudyPC the first Radeon implementation also passed full verification. On video it issued 20,008 GPU dispatches and matched the scalar result on all 144,354,733 cache hits. All three sessions matched the KiCad-checked hashes. Verification includes redundant CPU calculations, so its process time is excluded from the timing comparison. [Three Radeon verification runs](pc-verify.json)
+
+## Keeping the board maps on the GPU
+
+The resident-map shader reads from two padded occupancy rasters in a persistently mapped buffer. A batch supplies output-tile origins and disk offsets. The CPU checks the input-tile revision before copying any tile needed by the batch, including neighbouring tiles that the via disk reaches. Different via classes share a raster within each occupancy mode. A buffer resize invalidates both mirrors.
+
+On an entire video route on the M5 Max, this reduced host writes to GPU input memory from 2,658,672,400 to 803,997,080 bytes (69.8% fewer). These are software counts of stores, including the initial raster clear and batch metadata. Actual bus traffic and elapsed speed require separate measurements. Both variants submitted 20,008 batches, checked the same 144,354,733 hits against the CPU and produced the reference session and expansion count. [Complete verification records](resident-verify-metal.json)
+
+Compile `glslc -O dynamic-vias/resident.comp -o resident.spv` alongside `dilate.spv`, then use `route_ab.py --resident-screen` with the normal arguments and a new results directory. It interleaves scalar CPU, persistent packed inputs and resident-map GPU. Compile [the focused GPU test](check_resident.cpp) with the generated source's `src` directory and Vulkan, then run it with `resident.spv` as its argument. It checks unchanged and edited tiles, both occupancy modes, partial board edges and buffer growth.
