@@ -12,6 +12,7 @@ from unittest.mock import patch
 import zipfile
 
 import check_reserve as score
+from ci_regression import FULL_BASELINES as LIVE_FULL_BASELINES
 
 
 class ReserveGate(unittest.TestCase):
@@ -176,8 +177,10 @@ class ReserveGate(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            coldfire = "kit-dev-coldfire-xilinx_5213"
+            live_floor = dict(LIVE_FULL_BASELINES[coldfire], routed=527, kicad=518)
             stream = io.StringIO()
-            with redirect_stdout(stream):
+            with patch.dict(LIVE_FULL_BASELINES, {coldfire: live_floor}), redirect_stdout(stream):
                 code = score.main([str(arms / "control"), str(reserve), str(arms / "reserve-explained"), "--require-pass"])
             self.assertEqual(code, 1)
             replayed_bytes = stream.getvalue().encode("utf-8")

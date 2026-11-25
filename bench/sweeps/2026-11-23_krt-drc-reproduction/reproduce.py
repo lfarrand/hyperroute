@@ -354,7 +354,7 @@ def verify_fixtures(outdir=None):
             with open(dsn, encoding="utf-8") as f:
                 dsn_text = f.read()
             board = pcbnew.LoadBoard(stripped)
-            tmp_keepouts = sum(1 for z in board.Zones() if z.GetZoneName() == kr.TMP_KEEPOUT)
+            tmp_keepouts = sum(1 for z in board.Zones() if kr._temporary_graphic_zone(z))
             routed_copy = os.path.join(case_dir, stem + ".routed.kicad_pcb")
             shutil.copy2(routed_src, routed_copy)
             u_drc = kr.drc(stripped, os.path.join(case_dir, stem + ".unrouted.drc.json"))
@@ -363,6 +363,7 @@ def verify_fixtures(outdir=None):
             entry = {
                 "tmp_keepouts_added": tmp_keepouts,
                 "dsn_has_keepout": "(keepout " in dsn_text or "(wire_keepout " in dsn_text or "(via_keepout " in dsn_text,
+                "dsn_keepouts": re.findall(r'\(keepout ("[^"]*"|[^()\s]+)', dsn_text),
                 "dsn_clearance_rules": dsn_clearance_rules(dsn_text),
                 "dsn_has_clearance_1016": dsn_has_clearance(dsn_text, 1016),
                 "project_rules": kr.project_rules(unrouted_src),

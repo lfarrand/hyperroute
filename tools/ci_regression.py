@@ -48,11 +48,12 @@ import sys
 BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51968, "seconds": 0.1},                   # (20)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1020459, "seconds": 1.9},      # (112)
-    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5311093, "seconds": 5.9},         # (125)
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5759315, "seconds": 5.9},         # (125)
     "StickHub": {"routed": 231, "kicad": 224, "expansions": 6632984, "seconds": 8.2},               # (233; KiCad 226)
-    "interf_u": {"routed": 198, "kicad": 198, "expansions": 57178706, "seconds": 25.9},             # (200)
+    "interf_u": {"routed": 198, "kicad": 198, "expansions": 57278240, "seconds": 25.9},             # (200)
     # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
-    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5057603, "seconds": 5.2},   # (125)
+    # PR #104 preserves the exact copper glyphs on pic_programmer and its rule variant.
+    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5795618, "seconds": 5.2},   # (125)
     "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1443483, "seconds": 4.8}, # (112)
     # Joined at plan item 10 (2026-11-22), once its high-clearance class no longer cost minutes:
     # the 2-core VM, KiCad 10.0.8, the router of that item on top of item 9's heuristic.
@@ -84,8 +85,8 @@ PLANNER_BASELINES = {
 # item 9, 2026-11-22: interf_u 194 -> 198/200, coldfire -34.45% and video -36.25% expansions).
 FULL_BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51968, "seconds": 0.1},                         # (20)
-    "interf_u": {"routed": 198, "kicad": 198, "expansions": 57178706, "seconds": 25.7},                   # (200)
-    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5311093, "seconds": 3.5},               # (125)
+    "interf_u": {"routed": 198, "kicad": 198, "expansions": 57278240, "seconds": 25.7},                   # (200)
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5759315, "seconds": 3.5},               # (125)
     "StickHub": {"routed": 231, "kicad": 224, "expansions": 6632984, "seconds": 7.7},                     # (233; KiCad 226)
     # Plan item 36 (pc/0006): the session is unchanged; 5,026,043 -> 4,414,300 expansions because
     # the two second-chance phases no longer run on a board that is complete.
@@ -94,8 +95,8 @@ FULL_BASELINES = {
     # Plan item 37 (e5ae357, 2026-11-22) recovered quoted pin "TA-101"-1 (+1 connection: 525 -> 526
     # router, 516 -> 517 KiCad, 192,474,031 -> 192,475,837 expansions); synced here with pc/0005
     # (PR #82, which changes zero routes). Cloud seconds stay 240.2.
-    "kit-dev-coldfire-xilinx_5213": {"routed": 526, "kicad": 517, "expansions": 192475837, "seconds": 240.2},  # (543; KiCad 534)
-    "video": {"routed": 1360, "kicad": 1347, "expansions": 715031871, "seconds": 631.2},                 # (1471; KiCad 1458)
+    "kit-dev-coldfire-xilinx_5213": {"routed": 527, "kicad": 518, "expansions": 188376310, "seconds": 240.2},  # (543; KiCad 534)
+    "video": {"routed": 1360, "kicad": 1347, "expansions": 715034267, "seconds": 631.2},                 # (1471; KiCad 1458)
 }
 BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)

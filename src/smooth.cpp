@@ -94,7 +94,8 @@ std::pair<long long, long long> key(Vec2 p) { return {std::llround(p.x * 1000), 
 
 int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
     // Everything the wires must keep clear of.
-    auto statics = build_static_items(b, opt);
+    // Claimable apertures stay closed here: straightening never makes a new claim.
+    auto statics = build_static_items(b, opt, true);
     SpatialIndex sidx;
     Box area;
     {
@@ -115,6 +116,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
     for (const auto& s : statics)
         if (s.pad_floor > 0) max_c = std::max(max_c, s.clearance);
     for (std::size_t i = 0; i < b.nets.size(); ++i) max_c = std::max(max_c, net_clearance(b, static_cast<int>(i), opt));
+    for (const auto& s : statics) max_c = std::max(max_c, s.clearance);
     double max_drill = 0;
     for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
     max_c = std::max({max_c, opt.hole_clearance_um + max_drill / 2});
@@ -160,6 +162,10 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
                     break;
                 case StaticItem::Kind::Keepout:
                 case StaticItem::Kind::WireKeepout:
+                    break;
+                case StaticItem::Kind::MaskKeepout:
+                    if (s.net == net && net >= 0) return;
+                    need = s.clearance;
                     break;
                 case StaticItem::Kind::Pad:
                 case StaticItem::Kind::FixedCopper:

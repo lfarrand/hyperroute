@@ -191,6 +191,7 @@ jobs:
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_incremental.py || rc=1
           python3 tests/python/test_reverse_path_evidence.py HistoricalPaths.test_native_bottom_via_land_can_change_a_clearance_verdict || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_graphic_keepouts.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tools/ipc_headless_check.py \
             --router build/hyperroute --out ipc-headless-out --json ipc-headless.json --max-seconds 10 \
             /usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb || rc=1
