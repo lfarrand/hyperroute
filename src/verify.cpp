@@ -55,6 +55,8 @@ detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt)
     double max_drill = 0;
     for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
     max_c_ = std::max({max_c_, opt.hole_clearance_um + max_drill / 2, opt.hole_to_hole_um + max_drill});
+    for (const auto& s : statics_)
+        if (s.pad_floor > 0) max_c_ = std::max(max_c_, s.clearance + max_drill / 2);
 }
 
 detail::StaticChecker::~StaticChecker() { delete sidx_; }
@@ -98,6 +100,11 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                     out.push_back({describe(b, "via holes too close", net, s.net), net, s.net, shape.a});
                     return;
                 }
+                if (s.pad_hole && via && drill > 0 &&
+                    dist_point_shape(shape.a, s.shape) < drill / 2 + opt.hole_to_hole_um - kTol) {
+                    out.push_back({describe(b, "via hole too close to pad hole", net, s.net), net, s.net, shape.a});
+                    return;
+                }
                 if (s.net == net && s.net >= 0) {
                     // same net: only forbid drilling a via through a multi-layer pad/via
                     if (via && s.multilayer && dist_shape_shape(shape, s.shape) < kTol)
@@ -113,7 +120,8 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
             ss << "clearance " << d << " um < " << need << " um";
             out.push_back({describe(b, ss.str(), net, s.net), net, s.net, shape.a});
         } else if (via && drill > 0 && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
-                   s.kind != StaticItem::Kind::WireKeepout && dist_point_shape(shape.a, s.shape) < drill / 2 + opt.hole_clearance_um - kTol) {
+                   s.kind != StaticItem::Kind::WireKeepout &&
+                   dist_point_shape(shape.a, s.shape) < drill / 2 + std::max(opt.hole_clearance_um, s.pad_floor) - kTol) {
             out.push_back({describe(b, "via hole too close to copper", net, s.net), net, s.net, shape.a});
         }
     });

@@ -1,0 +1,1231 @@
+{
+  "candidate_source": "8eb85e77bea8d00c4eeea798486ce972e0159a0c",
+  "baseline_source": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+  "baseline_tree": "2c1a73157e028049c33e7ace6d876e9b82d38fcb",
+  "baseline_router_sha256": "914ff115f9f834ce68a8869dfa32e9cb18bc250fdac64b4211a26a4cad3d8fbb",
+  "compiler": "clang version 23.1.6 (https://github.com/llvm/llvm-project 5b10d2d74929eae78912771222c9855af97496f4)",
+  "cpu": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+  "logical_processors": 32,
+  "kicad": "10.0.8",
+  "threads": 32,
+  "large_pages": true,
+  "keep_pours": false,
+  "windows_archive": "D:\\hr-krt-9557422-2026-11-23",
+  "details": "Windows baseline and native export inspection only. Candidate routing comparisons pending.",
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "suite": "demos",
+      "input_sha256": "dec4d97c6c0e4551e0d42dfa99e27d3cb64979f9d70a3ee0d44c2101881dfceb",
+      "project_files": {
+        "ecc83-pp.kicad_pro": "84cf9a3cbd96164bfb9c381c84772341f9a70b35f7645d03efef32a12503d9eb"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 20,
+        "kicad_total": 20,
+        "router_routed": 20,
+        "router_total": 20,
+        "expansions": 51968,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "demos/ecc83-pp.ses",
+        "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+        "dsn_sha256": "df638c51956332483e2470c826cf1aa24e7e70f3f6546300499ace36476e4da2",
+        "dsn_body_sha256": "71897356fcd1bf791060439e6ec91f359b8da3e23d33cc248de76244734fcde6"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "71897356fcd1bf791060439e6ec91f359b8da3e23d33cc248de76244734fcde6",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+    },
+    {
+      "board": "interf_u",
+      "suite": "demos",
+      "input_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+      "project_files": {
+        "interf_u.kicad_pro": "6ec86bdd3ffc65ab45bf158a991fcea421b472da3022ce90979f31e98d76e379"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 198,
+        "kicad_total": 200,
+        "router_routed": 198,
+        "router_total": 200,
+        "expansions": 57178706,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "demos/interf_u.ses",
+        "ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8",
+        "dsn_sha256": "d13f0ba3ae8557141c4647e75c243576b55a59abc188d266ebef00b67e51a348",
+        "dsn_body_sha256": "2f9781dcd010f4666eab00527e4dd3a56cfea0e294cf1a2a4358338e92ff9d4a"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "2f9781dcd010f4666eab00527e4dd3a56cfea0e294cf1a2a4358338e92ff9d4a",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8"
+    },
+    {
+      "board": "pic_programmer",
+      "suite": "demos",
+      "input_sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5",
+      "project_files": {
+        "pic_programmer.kicad_pro": "af03568672387ff66ed600a8f5b125075bf3f70b5c6a8204059628dd0d72aafc"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 125,
+        "kicad_total": 125,
+        "router_routed": 125,
+        "router_total": 125,
+        "expansions": 5311093,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "demos/pic_programmer.ses",
+        "ses_sha256": "a637a27bf6527fa014942184573693142809204b5a0778dedd5b7084644c4859",
+        "dsn_sha256": "7222a94b64a2aec6fdc94502cf1ec0ae874898aac1e5edb0d09131137701dacb",
+        "dsn_body_sha256": "449df1b2f6fd377fa55c9c4776a8022c1d2aa532823bfce3113c182d5d96fdde"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "449df1b2f6fd377fa55c9c4776a8022c1d2aa532823bfce3113c182d5d96fdde",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": "a637a27bf6527fa014942184573693142809204b5a0778dedd5b7084644c4859"
+    },
+    {
+      "board": "StickHub",
+      "suite": "demos",
+      "input_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+      "project_files": {
+        "StickHub.kicad_pro": "8907bce944f0933398c0a55a4a1a43d191632e13ae5db3515578fe8a25d95904"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 224,
+        "kicad_total": 226,
+        "router_routed": 231,
+        "router_total": 233,
+        "expansions": 6632984,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "demos/StickHub.ses",
+        "ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c",
+        "dsn_sha256": "fbdb3abeab2bc0426c16cdc4cc9b7421e197ac0435eb9918b6ca47578530b9d1",
+        "dsn_body_sha256": "a43ad792b16a6b6b4c307d92a5db7c5c5039346caddb9d6ca907623f62cdf03c"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "a43ad792b16a6b6b4c307d92a5db7c5c5039346caddb9d6ca907623f62cdf03c",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c"
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "suite": "demos",
+      "input_sha256": "c67047cd400b5ac498b5a94b41a5b597ce5ff1f9508181679dd12eb12fd4ba9d",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 160,
+        "kicad_total": 160,
+        "router_routed": 160,
+        "router_total": 160,
+        "expansions": 4414300,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "demos/multichannel_mixer-unrouted.ses",
+        "ses_sha256": "6e5743eeaed2d978393b842d3e041e22050582dd84abaa7af3aaf8e7af9bce0a",
+        "dsn_sha256": "565edb4e6ac9dea341423d7c16792ee26520634d5bb51856f2e2a703bb7618f8",
+        "dsn_body_sha256": "303eb768c433cb6e6fded0762b124100f594983505d5657c7754a21881b674f2"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "303eb768c433cb6e6fded0762b124100f594983505d5657c7754a21881b674f2",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": "6e5743eeaed2d978393b842d3e041e22050582dd84abaa7af3aaf8e7af9bce0a"
+    },
+    {
+      "board": "complex_hierarchy",
+      "suite": "demos",
+      "input_sha256": "7750a1964c4fc683272b100d8efed70461e543d5d22e7d54df5ccef3b0421a34",
+      "project_files": {
+        "complex_hierarchy.kicad_pro": "8f5cb40fd1e8d353e2630f3865aedeebbf3438c2707bab672c80165e30f8d335"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 112,
+        "kicad_total": 112,
+        "router_routed": 112,
+        "router_total": 112,
+        "expansions": 1020459,
+        "drc_before": 1,
+        "drc_after": 1,
+        "stripped_signatures_sha256": "02b553e21ae3350894fb23391f0c5a6252faf035a9f28fc11483d2f4078e9e4e",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "demos/complex_hierarchy.ses",
+        "ses_sha256": "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2",
+        "dsn_sha256": "5d89315a1f6e717227f8c246ea4e74ca247f4a02790571039cd3bc95e5fb470b",
+        "dsn_body_sha256": "28de2355f03f4d1f26d656933e2af016fceb384cd764eedb6ad2b0c94e73693c"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "28de2355f03f4d1f26d656933e2af016fceb384cd764eedb6ad2b0c94e73693c",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2"
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "suite": "demos",
+      "input_sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd",
+      "project_files": {
+        "kit-dev-coldfire-xilinx_5213.kicad_pro": "5021b698c318134d96686bd7c31bb28086d23e6657cd1f21ec1f531599c5d8aa"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 517,
+        "kicad_total": 534,
+        "router_routed": 526,
+        "router_total": 543,
+        "expansions": 192475837,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "demos/kit-dev-coldfire-xilinx_5213.ses",
+        "ses_sha256": "f9e47e54b8657a2eb37a86915695d374431ce4b28c55857274e52f581cd76f47",
+        "dsn_sha256": "37e709a1a4ad3db13a8aa785ec0bf67da54b29273da1ce0b3937f7ec6fc11541",
+        "dsn_body_sha256": "bea5d1b95b5974534fd6e3ff7438a037408bb154cac3b0e288b5e46b9dabbfa7"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "bea5d1b95b5974534fd6e3ff7438a037408bb154cac3b0e288b5e46b9dabbfa7",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": "f9e47e54b8657a2eb37a86915695d374431ce4b28c55857274e52f581cd76f47"
+    },
+    {
+      "board": "video",
+      "suite": "demos",
+      "input_sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7",
+      "project_files": {
+        "video.kicad_pro": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 1347,
+        "kicad_total": 1458,
+        "router_routed": 1360,
+        "router_total": 1471,
+        "expansions": 715031871,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "demos/video.ses",
+        "ses_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+        "dsn_sha256": "cb1364ff16684843198d81f7227014335f64b5a0087b65746c180ffbf8072ff1",
+        "dsn_body_sha256": "503f41caf6104acf8db297e6d1cc46052b1076e73c864da12e6e372412955d85"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "503f41caf6104acf8db297e6d1cc46052b1076e73c864da12e6e372412955d85",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+    },
+    {
+      "board": "cap_chain",
+      "suite": "krt-boards",
+      "input_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 4,
+        "kicad_total": 4,
+        "router_routed": 4,
+        "router_total": 4,
+        "expansions": 3252,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/cap_chain.ses",
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+        "dsn_sha256": "fcd69f1a864d1117948d3d37df9a7d5ed132ab9ca198be66acde83875e398659",
+        "dsn_body_sha256": "18a302dbddc6a9bf094eea27b538bee3f6384644df4fe2ad130eedd86dc32291"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "18a302dbddc6a9bf094eea27b538bee3f6384644df4fe2ad130eedd86dc32291",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "esp_prog",
+      "suite": "krt-boards",
+      "input_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "project_files": {},
+      "positive_pads": [
+        {
+          "uuid": "021f20be-b6f4-4fa8-a291-aa7de978068f",
+          "ref": "Q1",
+          "number": "1",
+          "net": "Net-(Q1-Pad1)",
+          "floor_nm": 50800,
+          "x_nm": 137892560,
+          "y_nm": 98750040
+        },
+        {
+          "uuid": "1d648374-bc5e-465c-a964-a415515bdd69",
+          "ref": "C3",
+          "number": "2",
+          "net": "GND",
+          "floor_nm": 50800,
+          "x_nm": 131661000,
+          "y_nm": 100220000
+        },
+        {
+          "uuid": "2d155a1a-f657-42da-b8d5-213c35dcb349",
+          "ref": "Ref*",
+          "number": "Fid1",
+          "net": "",
+          "floor_nm": 1016000,
+          "x_nm": 118100000,
+          "y_nm": 99900000
+        },
+        {
+          "uuid": "30cf95b6-d203-4aba-a961-9c3e6bfeff9e",
+          "ref": "Q2",
+          "number": "1",
+          "net": "Net-(Q2-Pad1)",
+          "floor_nm": 50800,
+          "x_nm": 137892560,
+          "y_nm": 102150040
+        },
+        {
+          "uuid": "4439e5cf-1444-4745-a6c1-78842dac1b34",
+          "ref": "Q1",
+          "number": "3",
+          "net": "/DCOM",
+          "floor_nm": 50800,
+          "x_nm": 140102360,
+          "y_nm": 99697460
+        },
+        {
+          "uuid": "6e34de5f-e239-44f9-9f76-e35b6d5e57f0",
+          "ref": "U2",
+          "number": "2",
+          "net": "Net-(C1-Pad1)",
+          "floor_nm": 50800,
+          "x_nm": 132790000,
+          "y_nm": 96690000
+        },
+        {
+          "uuid": "a66154ca-f352-4c46-85cc-f8f40e022877",
+          "ref": "Ref*",
+          "number": "Fid1",
+          "net": "",
+          "floor_nm": 1016000,
+          "x_nm": 141200000,
+          "y_nm": 95900000
+        },
+        {
+          "uuid": "bb3f8234-235f-499f-b6d2-6b609c3aedeb",
+          "ref": "C1",
+          "number": "2",
+          "net": "GND",
+          "floor_nm": 50800,
+          "x_nm": 138460000,
+          "y_nm": 95341000
+        },
+        {
+          "uuid": "c919269f-44c6-4003-8903-606e3fd497c5",
+          "ref": "Q2",
+          "number": "2",
+          "net": "/RTS",
+          "floor_nm": 50800,
+          "x_nm": 137892560,
+          "y_nm": 104052500
+        },
+        {
+          "uuid": "c9fe2374-c58b-407e-90b5-0df5c3cd3078",
+          "ref": "C1",
+          "number": "1",
+          "net": "Net-(C1-Pad1)",
+          "floor_nm": 50800,
+          "x_nm": 138460000,
+          "y_nm": 97119000
+        },
+        {
+          "uuid": "da51fbcf-8774-4852-961b-f2ad188274e7",
+          "ref": "U2",
+          "number": "1",
+          "net": "GND",
+          "floor_nm": 50800,
+          "x_nm": 132690000,
+          "y_nm": 95190000
+        },
+        {
+          "uuid": "dbeea0f7-3ac9-4d44-ab36-4ac4fcdbaabe",
+          "ref": "U2",
+          "number": "3",
+          "net": "/+3.3V",
+          "floor_nm": 50800,
+          "x_nm": 132690000,
+          "y_nm": 98190000
+        },
+        {
+          "uuid": "e2653a60-ec3b-438f-be14-0117b6e8cab1",
+          "ref": "Q2",
+          "number": "3",
+          "net": "/EN",
+          "floor_nm": 50800,
+          "x_nm": 140102360,
+          "y_nm": 103097460
+        },
+        {
+          "uuid": "e8e0c496-9ab2-499a-8329-6706b727c6ae",
+          "ref": "C3",
+          "number": "1",
+          "net": "/+3.3V",
+          "floor_nm": 50800,
+          "x_nm": 133439000,
+          "y_nm": 100220000
+        },
+        {
+          "uuid": "ea771218-fc35-499d-836d-a2e3479bcc16",
+          "ref": "Q1",
+          "number": "2",
+          "net": "/DTR",
+          "floor_nm": 50800,
+          "x_nm": 137892560,
+          "y_nm": 100652500
+        }
+      ],
+      "baseline": {
+        "kicad_routed": 46,
+        "kicad_total": 46,
+        "router_routed": 52,
+        "router_total": 52,
+        "expansions": 1011145,
+        "drc_before": 1,
+        "drc_after": 7,
+        "stripped_signatures_sha256": "96752f34659c6c87fd9a436c41ff5684e90f49429a7c7561de15ef3a6cc25e84",
+        "new_drc": 6,
+        "new_drc_by_type": {
+          "shorting_items": 2,
+          "clearance": 4
+        },
+        "ses_path": "boards/esp_prog.ses",
+        "ses_sha256": "a5fae0c203001ba91fe6305cd3552abf5ab7b2cb62dd121facb232b55f43695b",
+        "dsn_sha256": "5c362f61748395d076314029886188b79edb46783c763383393111a3a4eea25c",
+        "dsn_body_sha256": "8431af1405b11c4ce609ade27098cd6d727d64b94a465a002a60301acd40cc92"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "92bce17ffc1ae85dbae6dca1a7a62827ecea66a45c35f260645a6e5edd5e7db9",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "suite": "krt-boards",
+      "input_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "project_files": {
+        "fb_t2q_fresh.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 111,
+        "kicad_total": 139,
+        "router_routed": 111,
+        "router_total": 139,
+        "expansions": 122138940,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/fb_t2q_fresh.ses",
+        "ses_sha256": "e138193169812716ed36e74b2e7ffbc4ee50a6a35691876de7243b230147d8ce",
+        "dsn_sha256": "7634c3929b6e2bf9acf9e008103490048046637e799ac4c4f9866a8dbae1e6fd",
+        "dsn_body_sha256": "fc7d071770d61203e5207d8b3148db63bd76f86fee5350b54854ec4d1b7ce4a3"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "fc7d071770d61203e5207d8b3148db63bd76f86fee5350b54854ec4d1b7ce4a3",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "fb_t2q_human",
+      "suite": "krt-boards",
+      "input_sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "project_files": {
+        "fb_t2q_human.kicad_pro": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 115,
+        "kicad_total": 139,
+        "router_routed": 115,
+        "router_total": 139,
+        "expansions": 121745950,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/fb_t2q_human.ses",
+        "ses_sha256": "cf3c2734223c3e4ffb71648987233a454f77a39b4114e68f5a85b26d5a7c0bd2",
+        "dsn_sha256": "d77da1142be2866d2fc4ea0bf97c33971d5a0d4af23d252b6d96c9ac5e23273e",
+        "dsn_body_sha256": "9c3496ee8d4efa51ad9dda62a8baaba7f2c4c68f3e98c6cb8fabc9c7f571fa88"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "9c3496ee8d4efa51ad9dda62a8baaba7f2c4c68f3e98c6cb8fabc9c7f571fa88",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "suite": "krt-boards",
+      "input_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "project_files": {
+        "fb_t2q_pairs.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 111,
+        "kicad_total": 139,
+        "router_routed": 111,
+        "router_total": 139,
+        "expansions": 122138940,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/fb_t2q_pairs.ses",
+        "ses_sha256": "f78adf6a02742558988700fc61793dbeba1c190035c6992be173d2c2b4d7417a",
+        "dsn_sha256": "f7c9cf7d670eca0366f9c33052d1fa65ad53a70be259e2a8878860bb71b58084",
+        "dsn_body_sha256": "fc7d071770d61203e5207d8b3148db63bd76f86fee5350b54854ec4d1b7ce4a3"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "fc7d071770d61203e5207d8b3148db63bd76f86fee5350b54854ec4d1b7ce4a3",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "suite": "krt-boards",
+      "input_sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "project_files": {
+        "fb_t2q_pairs2.kicad_pro": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 111,
+        "kicad_total": 139,
+        "router_routed": 111,
+        "router_total": 139,
+        "expansions": 148724984,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/fb_t2q_pairs2.ses",
+        "ses_sha256": "a7ef9c1ba258b2495b81c5b63fefc5f6a35bc04f6f406ca90cb36fbb098e455b",
+        "dsn_sha256": "a42b12e35da69e3c76377467ba80ce762f8cbd32fe6345dc053b33100617406c",
+        "dsn_body_sha256": "0d8b8fba00687d5db4ae6f325f7f7af6d2afd79071f6b686062218df3cd15b11"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "0d8b8fba00687d5db4ae6f325f7f7af6d2afd79071f6b686062218df3cd15b11",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "flat_hierarchy",
+      "suite": "krt-boards",
+      "input_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "project_files": {
+        "flat_hierarchy.kicad_pro": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6"
+      },
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 127,
+        "kicad_total": 127,
+        "router_routed": 127,
+        "router_total": 127,
+        "expansions": 5959492,
+        "drc_before": 2,
+        "drc_after": 2,
+        "stripped_signatures_sha256": "1ebb976de163ac69fa3f1ea159c88605638780918433a6376cf0eb6532eca0c1",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/flat_hierarchy.ses",
+        "ses_sha256": "c65ef9c93099fdf83d5cd81219dc56d4b4ba3c691616eec6d10a5138f6562ea4",
+        "dsn_sha256": "6df0d1bb112207a7be934d6ca87806b6daf41e32065739b30529efc1e1be7fcf",
+        "dsn_body_sha256": "b36f7e148b142bfecbfb447a6702c4d1cd1d46a1d9277b63a40778321ee6a9f3"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "b36f7e148b142bfecbfb447a6702c4d1cd1d46a1d9277b63a40778321ee6a9f3",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "glasgow_revC",
+      "suite": "krt-boards",
+      "input_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "project_files": {
+        "glasgow_revC.kicad_pro": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714"
+      },
+      "positive_pads": [
+        {
+          "uuid": "3ac6e2b7-c108-4909-b4e4-422def586f0e",
+          "ref": "FID2",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 122000000,
+          "y_nm": 72500000
+        },
+        {
+          "uuid": "4fe1c571-24b4-48a4-86a1-f527ccfc9b68",
+          "ref": "FID5",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 122000000,
+          "y_nm": 72500000
+        },
+        {
+          "uuid": "575dad59-0c50-42eb-9bcf-dca52c0d94e2",
+          "ref": "FID1",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 58000000,
+          "y_nm": 118500000
+        },
+        {
+          "uuid": "7eb79b5e-fd19-42ec-a46d-9a9ecd897d38",
+          "ref": "FID3",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 122000000,
+          "y_nm": 118500000
+        },
+        {
+          "uuid": "b1ba89ce-7dfb-4149-877c-f2f327f505e7",
+          "ref": "FID8",
+          "number": "~",
+          "net": "",
+          "floor_nm": 250000,
+          "x_nm": 78600000,
+          "y_nm": 90400000
+        },
+        {
+          "uuid": "dd2c4cf9-9d5a-4a43-94ce-581514a91e52",
+          "ref": "FID4",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 58000000,
+          "y_nm": 118500000
+        },
+        {
+          "uuid": "eb8cbe3d-075a-4b15-89c0-03990a55f917",
+          "ref": "FID6",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 122000000,
+          "y_nm": 118500000
+        }
+      ],
+      "baseline": {
+        "kicad_routed": 44,
+        "kicad_total": 811,
+        "router_routed": 163,
+        "router_total": 946,
+        "expansions": 1348095,
+        "drc_before": 74,
+        "drc_after": 74,
+        "stripped_signatures_sha256": "36f37aebd8c73a9761f045a73871d9d68715f63f3d2617187225fdc9da098834",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/glasgow_revC.ses",
+        "ses_sha256": "6abf94e1d84f5d76e6d58af312a7780757055bc8eacb6b1e41dd2315b356d1f5",
+        "dsn_sha256": "5c1da9da4d5dd6ffa2c1e22026606289a59675f92f76a7cecc3131ae30c7c47c",
+        "dsn_body_sha256": "4afed3d80e989ec6ae86063ccfdf837704aef7ef7b204dabdacf42c181ac9332"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "c6ba6c1f6114b58d6f1fe6bbc3e7ebdf4a101b564eac5ee3ca457225debe6591",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "suite": "krt-boards",
+      "input_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 256,
+        "kicad_total": 544,
+        "router_routed": 256,
+        "router_total": 544,
+        "expansions": 242664496,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/haasoscope_pro_max_test.ses",
+        "ses_sha256": "931268f29d737dd7e8b4d703a02f5dafd3bbaf9285331800977b450867a76d1d",
+        "dsn_sha256": "6210a194ae7f303cdcf1ca97caf55f0cfade314dd8c1f700a47732ec5660ef89",
+        "dsn_body_sha256": "24245be51037e1886b288dfd2fa940b72aac39e6c7623eacce2396cb1f469adb"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "24245be51037e1886b288dfd2fa940b72aac39e6c7623eacce2396cb1f469adb",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "suite": "krt-boards",
+      "input_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 54,
+        "kicad_total": 54,
+        "router_routed": 54,
+        "router_total": 54,
+        "expansions": 1853340,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/lvds_converter_dualclk.ses",
+        "ses_sha256": "7844b38a2a668d2862645fdead138d57bea0a5a1f97827bc921142438751a094",
+        "dsn_sha256": "25fe516922a8ea5196cf70de5f5a06a73314148d36650b444ad0e1f9c45989b2",
+        "dsn_body_sha256": "b53e96dafabcb3fbfac8737f6a65c0cd3acc3502e53edee366874a2677a2d6dc"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "b53e96dafabcb3fbfac8737f6a65c0cd3acc3502e53edee366874a2677a2d6dc",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "suite": "krt-boards",
+      "input_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "project_files": {},
+      "positive_pads": [
+        {
+          "uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487",
+          "ref": "FID1",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 137427000,
+          "y_nm": 97425000
+        },
+        {
+          "uuid": "57bd3116-e66e-45b2-8604-c6a334492074",
+          "ref": "FID3",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 181002000,
+          "y_nm": 92525000
+        },
+        {
+          "uuid": "837863fb-a89a-427e-9821-c08cef768d00",
+          "ref": "FID2",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 144527000,
+          "y_nm": 94350000
+        },
+        {
+          "uuid": "8f9094e8-2136-44fc-8d54-05aee4bf48e1",
+          "ref": "FID4",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 181902000,
+          "y_nm": 109775000
+        },
+        {
+          "uuid": "e8d8baac-cd9f-4029-81a7-58afb4ce330b",
+          "ref": "FID5",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 180602000,
+          "y_nm": 111100000
+        },
+        {
+          "uuid": "e9f4b5cb-06c5-4bf6-a1a6-5a139d307baf",
+          "ref": "FID6",
+          "number": "",
+          "net": "",
+          "floor_nm": 375000,
+          "x_nm": 180977000,
+          "y_nm": 95300000
+        }
+      ],
+      "baseline": {
+        "kicad_routed": 494,
+        "kicad_total": 735,
+        "router_routed": 518,
+        "router_total": 760,
+        "expansions": 256191093,
+        "drc_before": 205,
+        "drc_after": 205,
+        "stripped_signatures_sha256": "075830e082c436b431e61448d72b194135d640ec1e09c2079d92860305a2f75e",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/orangecrab_ext_pll.ses",
+        "ses_sha256": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+        "dsn_sha256": "2e23340e210c74332472fd141079555bc89c7d13d55de7907c630bbff2feac84",
+        "dsn_body_sha256": "2e01540e40c80de0ecb1f587434568b4a0bbc5d6523fb280cae996a82279d05b"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "77cb34e11b6802191db7c1a25d9da7019c93060ba09e20281748cbdccab70704",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "suite": "krt-boards",
+      "input_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 4,
+        "kicad_total": 4,
+        "router_routed": 4,
+        "router_total": 4,
+        "expansions": 1534125,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/qfn_csi_underpad_diff.ses",
+        "ses_sha256": "429c5e8ab6db4916dc9af1e41eebef294e12ba6d8a93f6d3df8f7ccc6dd797c9",
+        "dsn_sha256": "10b08fc8e6439c5a036600197a07228694f7a41cbfa10a1fa6f483a6f71d6b51",
+        "dsn_body_sha256": "52f4530f63d12b6b39d0a5e508a0f5cfe2622e74ef443a967aae7cfa2c4e831f"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "52f4530f63d12b6b39d0a5e508a0f5cfe2622e74ef443a967aae7cfa2c4e831f",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "suite": "krt-boards",
+      "input_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 1,
+        "kicad_total": 1,
+        "router_routed": 1,
+        "router_total": 1,
+        "expansions": 4,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/qfn_diffpair_escape.ses",
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "dsn_sha256": "77377db663d2b765db1b3aa95a5d2121bc474f11e364ed9bf0ba61ef26ef3823",
+        "dsn_body_sha256": "7960795fe98a426fe5de53c549f375e11052a309a82b80d59a2c3871eaa45402"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "7960795fe98a426fe5de53c549f375e11052a309a82b80d59a2c3871eaa45402",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "qfn_interior_pads",
+      "suite": "krt-boards",
+      "input_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 3,
+        "kicad_total": 3,
+        "router_routed": 3,
+        "router_total": 3,
+        "expansions": 38,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/qfn_interior_pads.ses",
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+        "dsn_sha256": "9d442bb12b0e9a2c1abad3fb72d3ac7867d3f1e0d11a10e4b8bf10c6319feac7",
+        "dsn_body_sha256": "ef3934153a1bc19260218b15b3b4fe0385504119d0ab4b30a769e5985a6bb78d"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "ef3934153a1bc19260218b15b3b4fe0385504119d0ab4b30a769e5985a6bb78d",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "suite": "krt-boards",
+      "input_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 0,
+        "kicad_total": 0,
+        "router_routed": 0,
+        "router_total": 0,
+        "expansions": 0,
+        "drc_before": 0,
+        "drc_after": 0,
+        "stripped_signatures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/qfn_underpad_coupling.ses",
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "dsn_sha256": "ac4a964b2d5701a8e798b8c758ca9eae41ac0b5b76434e3f96180e3c1782da84",
+        "dsn_body_sha256": "253715d7b8e6b31eb757b742e26fe8ad367a67079a9037d25aae3d8271224520"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "253715d7b8e6b31eb757b742e26fe8ad367a67079a9037d25aae3d8271224520",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "suite": "krt-boards",
+      "input_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 139,
+        "kicad_total": 227,
+        "router_routed": 180,
+        "router_total": 271,
+        "expansions": 65746803,
+        "drc_before": 104,
+        "drc_after": 104,
+        "stripped_signatures_sha256": "9a85145036f6d29b89f2b14db3d54c55a0037748e865b964e5d47dce8bc95895",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/rp2350_fpga_eensy_prePlane.ses",
+        "ses_sha256": "7bdf49f81b195527e4c40f9254e7ffeab4724eb50d0dc35aaaf2ef5d4c435ed5",
+        "dsn_sha256": "a2f31f17df85c7b48d1486fb0798fb9a8e6932993846bc95882f908ffef275b6",
+        "dsn_body_sha256": "b5c43d5d11c5342a18b43abecc6f450e1a1c10174bd0d12b47dfef89c7d164d3"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "b5c43d5d11c5342a18b43abecc6f450e1a1c10174bd0d12b47dfef89c7d164d3",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "sonde_u",
+      "suite": "krt-boards",
+      "input_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 66,
+        "kicad_total": 66,
+        "router_routed": 66,
+        "router_total": 66,
+        "expansions": 1036537,
+        "drc_before": 35,
+        "drc_after": 35,
+        "stripped_signatures_sha256": "8fc59ee714302314865d1ce2d295a98f028edb17b028ee4f5a544331d3c5060e",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/sonde_u.ses",
+        "ses_sha256": "b8c5bf12bdf669a590d4ec9f8bff406d836ce34df53a9836b7d014d0eeeab07c",
+        "dsn_sha256": "17fadd7b7e10487cf679e4726784645af10b5d82d90ff930510e616cde725512",
+        "dsn_body_sha256": "6725ac33cf9b5820281edad4ca8f3b254366d3d88b06a15a35011217a8f7a3a8"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "6725ac33cf9b5820281edad4ca8f3b254366d3d88b06a15a35011217a8f7a3a8",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "splitflap_driver",
+      "suite": "krt-boards",
+      "input_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 201,
+        "kicad_total": 201,
+        "router_routed": 201,
+        "router_total": 201,
+        "expansions": 18998709,
+        "drc_before": 5,
+        "drc_after": 5,
+        "stripped_signatures_sha256": "9119eec2e30611cf3db1c55c2fe3053dc3c25bbabc620c7589ceaaf7497835b2",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/splitflap_driver.ses",
+        "ses_sha256": "315567245a6d2982adf1e261fd6110ffcfccb2f1ff054cd18c12fc3b194be6dc",
+        "dsn_sha256": "f4c4e8a68db47a39490f5a83463746617733ad0dc49fdb81c66a5832564b98c8",
+        "dsn_body_sha256": "5c06bd5e5ee6b05d1733ee29226d117acee3f97fa569665950886f4b104d1b07"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "5c06bd5e5ee6b05d1733ee29226d117acee3f97fa569665950886f4b104d1b07",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "tigard",
+      "suite": "krt-boards",
+      "input_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "project_files": {},
+      "positive_pads": [],
+      "baseline": {
+        "kicad_routed": 261,
+        "kicad_total": 290,
+        "router_routed": 303,
+        "router_total": 332,
+        "expansions": 45609269,
+        "drc_before": 48,
+        "drc_after": 48,
+        "stripped_signatures_sha256": "99e0ea1d0fa8272d6f3fe65cf26301d5a0338899f3f14a864dee8db0bc287d60",
+        "new_drc": 0,
+        "new_drc_by_type": {},
+        "ses_path": "boards/tigard.ses",
+        "ses_sha256": "e90a3211b0c8e0d531b22dc8b822149b2da102de1df2349bf5886570cda8f373",
+        "dsn_sha256": "1f6d31df8f3fe5315db5b30a51e9e639aa7c6e42cab20c00fabeae1d0fb03c3b",
+        "dsn_body_sha256": "047b23846d803185ddc318423b4bc353f206d9f2ff1ab3c1d1baafb42b5519c1"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "047b23846d803185ddc318423b4bc353f206d9f2ff1ab3c1d1baafb42b5519c1",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "ulx3s",
+      "suite": "krt-boards",
+      "input_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "project_files": {},
+      "positive_pads": [
+        {
+          "uuid": "1c25b3b7-d7c9-45f4-93e5-d09889833f77",
+          "ref": "AUDIO1",
+          "number": "",
+          "net": "",
+          "floor_nm": 400000,
+          "x_nm": 124468000,
+          "y_nm": 73600000
+        },
+        {
+          "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2",
+          "ref": "BAT1",
+          "number": "1",
+          "net": "/power/VBAT",
+          "floor_nm": 700000,
+          "x_nm": 172485000,
+          "y_nm": 105870000
+        },
+        {
+          "uuid": "a2d75067-fbca-4c65-865e-f568533b472c",
+          "ref": "BAT1",
+          "number": "1",
+          "net": "/power/VBAT",
+          "floor_nm": 700000,
+          "x_nm": 156685000,
+          "y_nm": 105870000
+        },
+        {
+          "uuid": "f733ab8a-507d-4fa6-b8af-cffcae496e00",
+          "ref": "AUDIO1",
+          "number": "",
+          "net": "",
+          "floor_nm": 400000,
+          "x_nm": 124468000,
+          "y_nm": 66600000
+        }
+      ],
+      "baseline": {
+        "kicad_routed": 609,
+        "kicad_total": 827,
+        "router_routed": 645,
+        "router_total": 867,
+        "expansions": 517951907,
+        "drc_before": 283,
+        "drc_after": 303,
+        "stripped_signatures_sha256": "3893d1d0249f0c8e22bbd13d9dc31141761598f2d4bef1430a9613bf99449a3f",
+        "new_drc": 20,
+        "new_drc_by_type": {
+          "clearance": 8,
+          "shorting_items": 1,
+          "hole_clearance": 2,
+          "solder_mask_bridge": 9
+        },
+        "ses_path": "boards/ulx3s.ses",
+        "ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+        "dsn_sha256": "bf48f45910564c55850e473b987fcc0ed3df465ee519949fbb30081afce82264",
+        "dsn_body_sha256": "8c28cb3c9366253a44944c63e38a31c434835c866b7bbd287cea99c970a0ad40"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "0aa7e20cac35900402dea521ae22b88db7c838beec2258bba8fdf8e8eff03d67",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    },
+    {
+      "board": "watchy",
+      "suite": "krt-boards",
+      "input_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "project_files": {},
+      "positive_pads": [
+        {
+          "uuid": "1a557098-5dd1-4743-86e8-035229f49c7e",
+          "ref": "SW4",
+          "number": "",
+          "net": "",
+          "floor_nm": 100000,
+          "x_nm": 69285000,
+          "y_nm": 106330000
+        },
+        {
+          "uuid": "34591fef-5b70-4189-866b-3b1ad8fcf66e",
+          "ref": "SW3",
+          "number": "",
+          "net": "",
+          "floor_nm": 100000,
+          "x_nm": 69285000,
+          "y_nm": 79920000
+        },
+        {
+          "uuid": "64c885ba-a3a7-4e6a-84c0-111aa655900a",
+          "ref": "SW4",
+          "number": "",
+          "net": "",
+          "floor_nm": 100000,
+          "x_nm": 72035000,
+          "y_nm": 106330000
+        },
+        {
+          "uuid": "6f417bbc-808d-40d7-88a4-612241483d89",
+          "ref": "SW2",
+          "number": "",
+          "net": "",
+          "floor_nm": 100000,
+          "x_nm": 99165000,
+          "y_nm": 106330000
+        },
+        {
+          "uuid": "9911a725-7071-442e-aa19-15c278c717e0",
+          "ref": "SW1",
+          "number": "",
+          "net": "",
+          "floor_nm": 100000,
+          "x_nm": 99165000,
+          "y_nm": 79930000
+        },
+        {
+          "uuid": "e582e2a5-eb24-46bc-83a2-2be2ca415089",
+          "ref": "SW2",
+          "number": "",
+          "net": "",
+          "floor_nm": 100000,
+          "x_nm": 101915000,
+          "y_nm": 106330000
+        },
+        {
+          "uuid": "f7935ecf-991c-460e-9163-1fb82ab504ac",
+          "ref": "SW1",
+          "number": "",
+          "net": "",
+          "floor_nm": 100000,
+          "x_nm": 101915000,
+          "y_nm": 79930000
+        },
+        {
+          "uuid": "f7e27341-ace7-4e9b-b598-8ea5c2080594",
+          "ref": "SW3",
+          "number": "",
+          "net": "",
+          "floor_nm": 100000,
+          "x_nm": 72035000,
+          "y_nm": 79920000
+        }
+      ],
+      "baseline": {
+        "kicad_routed": 159,
+        "kicad_total": 192,
+        "router_routed": 167,
+        "router_total": 200,
+        "expansions": 12496711,
+        "drc_before": 219,
+        "drc_after": 225,
+        "stripped_signatures_sha256": "70552ec3d7c35a8e081045f14c679c9015f74258fd8e394bd47709a0bebc3822",
+        "new_drc": 6,
+        "new_drc_by_type": {
+          "shorting_items": 2,
+          "clearance": 4
+        },
+        "ses_path": "boards/watchy.ses",
+        "ses_sha256": "b659309a65ddc8f1dce98fc68df3b1ca0db5c4c57bc4a11965b2450c863fafa4",
+        "dsn_sha256": "8c933c86b863690a9e1573f5b6f9748eaf8d2c34f10a2fd288a4c53f40a538ae",
+        "dsn_body_sha256": "34c2d3923ffeb39e290272da5df05c36c28341994bfeb2e7eed41c06e2778ffe"
+      },
+      "candidate_export": {
+        "dsn_body_sha256": "6394261faa5cb331c5e5ef99fe614edf887e3148b7c9ae2a47b40c487949d91a",
+        "non_override_body_matches_baseline": true
+      },
+      "historical_demo_ses_sha256": null
+    }
+  ]
+}
