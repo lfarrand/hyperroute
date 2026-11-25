@@ -228,10 +228,13 @@ class DashboardTest(unittest.TestCase):
             with (
                 patch.object(sys, "argv", args),
                 patch.object(dash, "snapshot", return_value=state) as read,
-                patch.object(dash.time, "sleep", side_effect=try_peer_and_stop) as wait,
+                # subprocess may also sleep while waiting for the peer on POSIX.
+                # Replace only the publisher's reference to the time module.
+                patch.object(dash, "time") as publisher_clock,
             ):
+                publisher_clock.sleep.side_effect = try_peer_and_stop
                 dash.main()
-                wait.assert_called_once_with(1)
+                publisher_clock.sleep.assert_called_once_with(1)
                 read.assert_called_once_with({}, {})
                 with patch.object(sys, "stderr", new_callable=io.StringIO) as err:
                     with self.assertRaises(SystemExit) as exit_:
