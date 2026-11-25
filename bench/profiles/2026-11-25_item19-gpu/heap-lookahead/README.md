@@ -16,3 +16,16 @@ The first 64 entries predicted matching labels for 67.9% of pops 33–64 positio
 This experiment measures predictability on one board, in operation counts. It supplies no GPU latency or router speed measurement. A live implementation must pay to extract candidates, share board state, dispatch and make results available before the CPU needs them. Wider snapshots test how much coverage survives over longer dispatch lead times.
 
 To reproduce, run `instrument.py <isolated-cf53e5e-source>`, build that source in Release, and route the [video input](../video/README.md) with one worker and the original rules. Set `HR_LOOKAHEAD_CSV` to the output filename. The instrument only supports one non-speculating worker. Compile `check.cpp` as C++20 with the router's `src` include directory for the duplicate, stale-entry, changed-label and window-boundary checks. CSV sample and issued counts repeat across lag bands. Each observed count repeats across candidate widths. The ordinary, penalised and hard rows correspond to the flags at the time of the snapshot.
+
+## Longer lead times
+
+A second complete route sampled the same heap positions, increasing both the snapshot and observation horizon to 1,024 entries. The copper, searches and expansions matched again. In each routing mode the first 64 observations at width 64 reproduced every overlapping count from the shorter experiment. [Wide snapshot counts](video-wide.csv)
+
+| Future pop positions | Observed pops | First 64 candidates | First 256 | First 512 | First 1,024 |
+|---|---:|---:|---:|---:|---:|
+| 1–64 | 5,015,397 | 69.5% | 69.5% | 69.5% | 69.5% |
+| 65–256 | 14,985,368 | 5.8% | 62.2% | 62.2% | 62.2% |
+| 257–512 | 19,866,815 | 1.1% | 13.7% | 54.7% | 54.7% |
+| 513–1,024 | 39,409,620 | 0.4% | 3.4% | 14.7% | 46.3% |
+
+To reproduce this capture, add `-DKR_LOOKAHEAD_WIDE` to the instrumented C++ compiler flags. A deeper snapshot offers more time to overlap a GPU dispatch. It also prepares more candidates that the search may never use. These observations count matching labels before considering the costs of extracting the snapshot, gathering inputs and validating individual neighbour updates.

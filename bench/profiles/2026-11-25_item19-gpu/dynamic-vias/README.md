@@ -27,3 +27,15 @@ The resident-map shader reads from two padded occupancy rasters in a persistentl
 On an entire video route on the M5 Max, this reduced host writes to GPU input memory from 2,658,672,400 to 803,997,080 bytes (69.8% fewer). These are software counts of stores, including the initial raster clear and batch metadata. Actual bus traffic and elapsed speed require separate measurements. Both variants submitted 20,008 batches, checked the same 144,354,733 hits against the CPU and produced the reference session and expansion count. [Complete verification records](resident-verify-metal.json)
 
 Compile `glslc -O dynamic-vias/resident.comp -o resident.spv` alongside `dilate.spv`, then use `route_ab.py --resident-screen` with the normal arguments and a new results directory. It interleaves scalar CPU, persistent packed inputs and resident-map GPU. Compile [the focused GPU test](check_resident.cpp) with the generated source's `src` directory and Vulkan, then run it with `resident.spv` as its argument. It checks unchanged and edited tiles, both occupancy modes, partial board edges and buffer growth.
+
+## Scalar, CPU memoization, CPU tiles and Vulkan tiles on StudyPC
+
+Three interleaved rounds on the Ryzen 9 9950X3D2 and Radeon RX 9070 XT with Clang 23.1.6 Release, one routing worker and large pages requested. StudyPC was available for normal use. Each cell gives the complete process time in seconds as the median [minimum–maximum]. Verification runs are excluded from timing. [All trials](dynamic-routes.jsonl)
+
+| Board | scalar | memo | cpu-tiles | gpu |
+|---|---:|---:|---:|---:|
+| ecc83-pp | 0.118 [0.117–0.118] | 0.119 [0.116–0.120] | 0.117 [0.114–0.123] | 0.239 [0.238–0.244] |
+| StickHub | 1.311 [1.280–1.330] | 1.310 [1.278–1.313] | 1.352 [1.342–1.381] | 1.608 [1.585–1.609] |
+| video | 121.611 [118.298–122.343] | 118.686 [118.327–122.183] | 127.093 [126.528–128.134] | 136.190 [135.278–136.489] |
+
+The original Vulkan tile implementation took longer than the scalar CPU on each of these three boards. Video took 12.0% longer by the median despite its 144.4 million cache hits. Filling tiles on the CPU also took longer on video and StickHub. The simpler per-cell CPU cache overlapped the scalar range on all three. Every one of the 39 recorded sessions and reports was rechecked against its saved row. The hashes matched the earlier KiCad imports. The next paired tests isolate the effect of Vulkan allocation, waiting for readback, and repacking unchanged input regions.
