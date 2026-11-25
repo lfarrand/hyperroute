@@ -9,6 +9,19 @@
 
 int main(int argc, char** argv) {
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--deferred") {
+            kr::gpu::Prices prices;
+            prices.configure();
+            float history[256]{};
+            std::uint16_t occupancy[256]{};
+            auto begin = [&](long long expansions, int width) {
+                return prices.begin(expansions, 0, 0, width - 1, 0, 1, 256, 1,
+                                    history, occupancy, 1.0f);
+            };
+            if (begin(9'999'999, 256) || begin(10'000'000, 255) || !begin(10'000'000, 256))
+                throw std::runtime_error("incorrect deferred activation boundary");
+            return 0;
+        }
         auto engine=kr::gpu::Engine::open(argc>1 ? argv[1] : "auto");
         if (!engine) throw std::runtime_error("hardware GPU required by this check");
         for (unsigned n : {1u, 63u, 256u, 257u, kr::gpu::Engine::capacity, 17u}) {

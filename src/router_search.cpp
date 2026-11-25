@@ -487,7 +487,7 @@ int GridRouter::class_occupancy(Ctx& cx, int l, int x, int y, int which, const s
 
 void GridRouter::allocate() {
 #ifdef KR_NATIVE_GPU
-    gpu_prices_.open();
+    gpu_prices_.configure();
 #endif
     std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
@@ -1165,8 +1165,8 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
 #ifdef KR_NATIVE_GPU
     // All workers read frozen maps. Only worker zero owns the native queue.
     bool gpu_pending = &cx == &ctx_[0] && single && !p.has_neck && !count_dom && hist_nonneg &&
-        pres_ >= 0 && !cx.spec_record && gpu_prices_.begin(rx0, ry0, rx1, ry1, nl_, nx_, ny_,
-                                                          hist_.data(), cnt.data(), pres_);
+        pres_ >= 0 && !cx.spec_record &&
+        gpu_prices_.begin(cx.expansions, rx0, ry0, rx1, ry1, nl_, nx_, ny_, hist_.data(), cnt.data(), pres_);
     const float* gpu_prices = nullptr;
     unsigned gpu_poll = 0;
 #endif

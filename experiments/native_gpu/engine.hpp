@@ -34,8 +34,8 @@ private:
 // queue. Other workers and uncovered windows run the existing scalar cost calculation.
 class Prices {
 public:
-    void open();
-    bool begin(int x0, int y0, int x1, int y1, int layers, int nx, int ny,
+    void configure();
+    bool begin(long long expansions, int x0, int y0, int x1, int y1, int layers, int nx, int ny,
                const float* history, const std::uint16_t* occupancy, float pressure);
     const float* poll();
     std::uint64_t submitted{}, consumed{};
@@ -45,7 +45,9 @@ public:
 #endif
 private:
     std::unique_ptr<Engine> engine_;
+    bool deferred_{};
     bool allow_fallback_{};
+    void open();
     bool ready();
 #ifdef KR_NATIVE_GPU_PROFILE
     HostProfile profile_;

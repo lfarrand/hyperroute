@@ -29,13 +29,17 @@ def main():
     p.add_argument("engine", choices=["hip", "metal", "cuda", "level-zero"])
     p.add_argument("boards", nargs="+")
     p.add_argument("--resume", action="store_true", help="verify saved sessions and continue an incomplete screen")
-    p.add_argument("--compare-hip-memory", action="store_true", help="rotate CPU, staged HIP and mapped HIP")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--compare-deferred", action="store_true", help="rotate CPU, eager GPU and deferred GPU")
+    group.add_argument("--compare-hip-memory", action="store_true", help="rotate CPU, staged HIP and mapped HIP")
     args = p.parse_args()
     modes = ["cpu", args.engine]
     if args.compare_hip_memory:
         if args.engine != "hip":
             p.error("--compare-hip-memory requires the hip engine")
         modes.append("hip-mapped")
+    if args.compare_deferred:
+        modes.append(args.engine + "-deferred")
     manifest = json.loads((args.inputs / "input-manifest.json").read_text(encoding="utf-8-sig"))["boards"]
     if len(set(args.boards)) != len(args.boards) or any(name not in manifest for name in args.boards):
         p.error("repeated or unknown board")
@@ -43,7 +47,7 @@ def main():
     module = args.router.parent / ("hr_gpu_" + args.engine + ext)
     settings = dict(router=digest(args.router), module=digest(module), engine=args.engine,
                     boards={b: manifest[b] for b in args.boards})
-    if args.compare_hip_memory:
+    if args.compare_hip_memory or args.compare_deferred:
         settings["modes"] = modes
     config = args.out / "settings.json"
     if config.exists():
@@ -75,6 +79,9 @@ def main():
                 env["HR_GPU_ENGINE"] = engine
                 if mode == "hip-mapped":
                     env["HR_GPU_HIP_MAPPED"] = "1"
+                deferred = mode.endswith("-deferred")
+                if deferred:
+                    env["HR_GPU_DEFER_INIT"] = "1"
                 start = perf_counter()
                 proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=3600)
                 wall = perf_counter() - start
@@ -86,13 +93,20 @@ def main():
                 if metrics != gold.setdefault(name, metrics):
                     raise ValueError(f"route or work changed for {name}/{mode}")
                 matched = re.search(r"native GPU prices (\d+) batches, (\d+) consumed", proc.stderr)
-                if not matched or (mode != "cpu" and f"HyperRoute GPU {engine} on " not in proc.stderr):
+                opened = f"HyperRoute GPU {engine} on " in proc.stderr
+                if ("native GPU activation deferred to 10000000 fine expansions" in proc.stderr) != deferred:
+                    raise ValueError(f"unexpected activation policy for {name}/{mode}")
+                if not matched or (mode != "cpu" and not deferred and not opened):
                     raise ValueError(f"missing native engine evidence for {name}/{mode}")
                 if (" (mapped host memory)" in proc.stderr) != (mode == "hip-mapped"):
                     raise ValueError(f"unexpected memory mode for {name}/{mode}")
                 batches, consumed = map(int, matched.groups())
+                if not opened and (batches or consumed):
+                    raise ValueError(f"GPU work without an open engine for {name}/{mode}")
                 row = dict(board=name, round=rnd, mode=mode, wall_s=wall, batches=batches, consumed=consumed,
                            dsn_sha256=meta["dsn_sha256"], large_pages=stats["large_pages"]["status"], **metrics)
+                if args.compare_deferred:
+                    row["device_opened"] = opened
                 with (args.out / "runs.jsonl").open("a") as log:
                     print(json.dumps(row), file=log)
                 print(name, rnd, mode, round(wall, 3), consumed, flush=True)

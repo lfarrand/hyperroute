@@ -19,6 +19,7 @@
 
 namespace kr::gpu {
 namespace {
+constexpr long long activation_expansions = 10'000'000;
 std::filesystem::path executable_dir() {
 #ifdef _WIN32
     std::wstring path(32768, L'\0');
@@ -102,6 +103,14 @@ void Engine::submit(unsigned count, float pressure) {
     if (!queue_.submit(queue_.context, count, pressure)) throw std::runtime_error("native GPU submission failed");
     pending_ = true;
 }
+void Prices::configure() {
+    const char* value = std::getenv("HR_GPU_DEFER_INIT");
+    deferred_ = value && std::string_view(value) == "1";
+    if (deferred_)
+        std::cerr << "native GPU activation deferred to " << activation_expansions << " fine expansions\n";
+    else
+        open();
+}
 void Prices::open() {
     const char* choice = std::getenv("HR_GPU_ENGINE");
     verify=std::getenv("HR_GPU_VERIFY")!=nullptr;
@@ -125,10 +134,16 @@ bool Prices::ready() {
 #endif
     return result;
 }
-bool Prices::begin(int x0, int y0, int x1, int y1, int layers, int nx, int ny,
+bool Prices::begin(long long expansions, int x0, int y0, int x1, int y1, int layers, int nx, int ny,
                    const float* history, const std::uint16_t* occupancy, float pressure) {
     const auto count = static_cast<std::uint64_t>(x1-x0+1) * (y1-y0+1) * layers;
-    if (!engine_ || count < 256 || count > Engine::capacity) return false;
+    if (count < 256 || count > Engine::capacity) return false;
+    if (deferred_) {
+        if (expansions < activation_expansions) return false;
+        deferred_ = false;
+        open();
+    }
+    if (!engine_) return false;
     try {
 #ifdef KR_NATIVE_GPU_PROFILE
         ++profile_.eligible;

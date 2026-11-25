@@ -80,6 +80,23 @@ class NativeScreen(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "settings differ"):
             self.screen("--resume", boards=("one",))
 
+    def test_deferred_screen_records_both_activation_outcomes(self):
+        def route(args, env, **kwargs):
+            run = self.route(args, env, **kwargs)
+            if env.get("HR_GPU_DEFER_INIT") == "1":
+                if Path(args[args.index("--input") + 1]).stem == "one":
+                    run.stderr = "native GPU prices 0 batches, 0 consumed"
+                run.stderr = "native GPU activation deferred to 10000000 fine expansions\n" + run.stderr
+            return run
+
+        self.assertEqual(self.screen("--compare-deferred", route=route), 18)
+        rows = list(map(json.loads, (self.out / "runs.jsonl").read_text().splitlines()))
+        for r in rows:
+            expected = r["mode"] == "hip" or (r["mode"] == "hip-deferred" and r["board"] == "two")
+            self.assertEqual(r["device_opened"], expected)
+        with self.assertRaisesRegex(ValueError, "settings differ"):
+            self.screen("--compare-hip-memory", "--resume")
+
     def test_rejects_unavailable_driver(self):
         def missing(args, **kwargs):
             run = self.route(args, **kwargs)
