@@ -300,6 +300,10 @@ the report), without changing any route. `--pin-order` selects the pad chaining 
 
 ## Custom design rules
 
+The plugin and `tools/kicad_roundtrip.py` carry positive local pad clearances into their DSN
+exports. Each floor follows that physical pad on its copper layers and around its drill, including
+unnumbered mounting slots. KiCad’s ordinary File → Export → Specctra DSN omits this information.
+
 KiCad's Specctra export carries each net class's width and clearance, but none of the custom
 rules in the project's `.kicad_dru`, which is where a high-voltage clearance usually lives. The
 plugin and `tools/kicad_roundtrip.py` read that file and pass the router what it can enforce, as

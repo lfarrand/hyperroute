@@ -7,6 +7,8 @@ import io
 import json
 import math
 import os
+from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
@@ -24,6 +26,8 @@ import corpus  # noqa: E402
 import other_routers as orr  # noqa: E402
 import ready_set  # noqa: E402
 import convergence  # noqa: E402
+import endgame_overlap  # noqa: E402
+import hidden  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import ci_regression  # noqa: E402
 import determinism  # noqa: E402
@@ -33,6 +37,165 @@ import compare_routes as cr  # noqa: E402
 
 def viol(vtype, *uuids):
     return {"type": vtype, "items": [{"uuid": u, "description": "x"} for u in uuids]}
+
+
+class EndgameOverlap(unittest.TestCase):
+    @staticmethod
+    def report():
+        def work(ns, exp):
+            return {"route_ns": ns, "expansions": exp}
+        rows = [{"net": 4, "has_seed": True, "seeded": work(10, 2), "whole": work(6, 3), "kept": "whole",
+                 "seed_to_fallback_ns": 15},
+                {"net": 7, "has_seed": True, "seeded": work(2, 1), "whole": work(7, 2), "kept": "trimmed",
+                 "seed_to_fallback_ns": 5},
+                {"net": 4, "has_seed": True, "seeded": work(3, 1), "whole": None, "kept": "seeded"},
+                {"net": 9, "has_seed": False, "seeded": None, "whole": work(8, 0), "kept": "removed"}]
+        return {"stopped_early": False, "phases": [{"phase": "endgame", "endgame_attempts": rows,
+                                                    "expansions": 9, "searches": 4, "seconds": 0.01}]}
+
+    def test_only_same_selection_overlaps(self):
+        result = endgame_overlap.summarize_report(self.report())
+        self.assertEqual((result["fallback_pairs"], result["ideal_overlap_upper_ns"]), (2, 11))
+        self.assertEqual((result["seed_route_ns"], result["whole_route_ns"]), (15, 21))
+
+    def test_rejected_seed_leaves_the_worker_nine_more_milliseconds(self):
+        report = self.report()
+        phase = report["phases"][0]
+        choice = phase["endgame_attempts"][0]
+        phase.update(endgame_attempts=[choice], expansions=5, seconds=0.020)
+        choice["seeded"]["route_ns"] = 1_000_000
+        choice["whole"]["route_ns"] = 10_000_000
+        choice["seed_to_fallback_ns"] = 10_000_000
+        result = endgame_overlap.summarize_report(report)
+        self.assertEqual(result["route_only_overlap_ns"], 1_000_000)
+        self.assertEqual(result["ideal_overlap_upper_ns"], 10_000_000)
+        del choice["seed_to_fallback_ns"]
+        with self.assertRaisesRegex(ValueError, "launch interval"):
+            endgame_overlap.summarize_report(report)
+
+    def test_cancel_missing_trace_and_work_mismatch(self):
+        report = self.report()
+        with self.assertRaisesRegex(ValueError, "stopped"):
+            endgame_overlap.summarize_report(dict(report, stopped_early=True))
+        report["phases"][0]["expansions"] += 1
+        with self.assertRaisesRegex(ValueError, "sum"):
+            endgame_overlap.summarize_report(report)
+        del report["phases"][0]["endgame_attempts"]
+        with self.assertRaisesRegex(ValueError, "missing"):
+            endgame_overlap.summarize_report(report)
+
+    @staticmethod
+    def write_sweep(directory, reports):
+        runs = []
+        for r, trace in enumerate(reports, 1):
+            trace = dict(trace, expansions=17, searches=7, connections=2, connections_routed=2, seconds=1)
+            off = dict(trace, phases=[dict(trace["phases"][0])])
+            del off["phases"][0]["endgame_attempts"]
+            for variant, report in (("trace", trace), ("off", off)):
+                folder = directory / f"r{r}_{variant}"
+                folder.mkdir(exist_ok=True)
+                (folder / "board.json").write_text(json.dumps(report))
+                runs.append({"board": "board", "round": r, "variant": variant, "stopped_early": False, "expansions": 17,
+                             "searches": 7, "connections": 2, "connections_routed": 2, "router_seconds": 1})
+        summary = {"variants": ["off", "trace"], "require_identical": True, "failures": [], "differences": [],
+                   "rounds": len(reports), "boards": {"board": {}}, "runs": runs}
+        (directory / "summary.json").write_text(json.dumps(summary))
+        return summary
+
+    def test_sweep_requires_both_controls_and_uses_this_rounds_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            second = self.report()
+            # The identity stays the same when only the measured durations change.
+            pair = second["phases"][0]["endgame_attempts"][1]
+            pair["seeded"]["route_ns"] = 4
+            pair["whole"]["route_ns"] = 9
+            pair["seed_to_fallback_ns"] = 7
+            summary = self.write_sweep(directory, [self.report(), second])
+            bound = endgame_overlap.summarize_sweep(directory)["board"]["ideal_overlap_upper_ns"]
+            self.assertEqual(bound, {"min": 11, "median": 12, "max": 13})
+            summary["runs"].pop()
+            (directory / "summary.json").write_text(json.dumps(summary))
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                endgame_overlap.summarize_sweep(directory)
+
+    def test_clean_up_counts_observed_rollbacks_and_models_only_successive_eligible_pairs(self):
+        def attempt(net, revision, outcome, expansions):
+            return dict(net=net, revision=revision, outcome=outcome, expansions=expansions,
+                        route_ns=12, rollback_ns=0 if outcome == "committed" else 7, refreshed_conflicts=2,
+                        search_window=[1, 1, 4, 4], old_box=[10, 10, 11, 11], proposed_box=[4, 4, 5, 5])
+        choices = [attempt(2, 0, "committed", 10), dict(net=4, revision=1, outcome="no_vias"),
+                   attempt(1, 1, "no_improvement", 6), attempt(5, 1, "new_conflict", 3)]
+        phase = dict(cleanup_choices=choices, expansions=19, seconds=0.001)
+        totals, signature = endgame_overlap.summarize_cleanup(phase)
+        self.assertEqual((totals["attempts"], totals["commits"], totals["rollbacks"]), (3, 1, 2))
+        self.assertEqual((totals["rollback_ns"], totals["neighbor_counts_restored"]), (14, 4))
+        self.assertEqual(totals["prior_commit_boxes_intersecting_next_eligible_window_pairs"], 1)
+        choices[2]["search_window"] = [0, 0, -1, -1]
+        disjoint, _ = endgame_overlap.summarize_cleanup(phase)
+        self.assertEqual(disjoint["prior_commit_boxes_intersecting_next_eligible_window_pairs"], 0)
+        choices[2]["search_window"] = [1, 1, 4, 4]
+        self.assertEqual(totals["modeled_one_ahead"], {"adjacent_eligible_pairs": 2, "stale_whole_board_snapshots": 1})
+        choices[-1]["rollback_ns"] = 99
+        self.assertEqual(signature, endgame_overlap.summarize_cleanup(phase)[1])
+        choices[-1]["revision"] = 0
+        with self.assertRaisesRegex(ValueError, "revision"):
+            endgame_overlap.summarize_cleanup(phase)
+
+    def test_residual_sweep_requires_clean_up_and_crew_on_each_trace(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            self.write_sweep(directory, [self.report(), self.report()])
+            with self.assertRaisesRegex(ValueError, "residual"):
+                endgame_overlap.summarize_sweep(directory, require_residual=True)
+            for variant in ("trace", "off"):
+                path = directory / f"r1_{variant}" / "board.json"
+                report = json.loads(path.read_text())
+                phase = dict(phase="cleanup", expansions=0, searches=0, seconds=0.002)
+                report["phases"].append(phase)
+                if variant == "trace":
+                    phase["cleanup_choices"] = []
+                    report["work"] = dict(spec_replicas=1, crew_profile=dict(pages_tracked=True, final_wait_ns=20, phase_drain_sum_ns=40,
+                        preparing_at_final_wait=1, cancelled_queued=2, cancelled_active=3, discarded_done=4,
+                        cancel_to_done_sum_ns=100, process_peak_private_bytes=None, replicas=[
+                            dict(prepared=True, prepare_ns=15, sync_ns=20, sync_calls=2,
+                                 peak_page_bytes=1024, peak_by_array={"nodes": 640, "sites": 512})]))
+                path.write_text(json.dumps(report))
+                (directory / f"r2_{variant}" / "board.json").write_text(json.dumps(report))
+            measured = endgame_overlap.summarize_sweep(directory, True)["board"]["rounds"][1]
+            self.assertEqual(measured["cleanup"]["attempts"], 0)
+            self.assertEqual(measured["existing_crew"]["replicas"][0]["peak_page_bytes"], 1024)
+            self.assertEqual(measured["existing_crew"]["final_wait_ns"], 20)
+            path = directory / "r2_trace" / "board.json"
+            report = json.loads(path.read_text())
+            report["phases"][-1]["cleanup_choices"].append(dict(net=3, revision=0, outcome="no_vias"))
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "ordered clean-up choices differ"):
+                endgame_overlap.summarize_sweep(directory, True)
+
+    def test_same_total_cannot_hide_distinct_attempts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            for change in ("net", "order", "verdict", "work", "seed", "missing net"):
+                with self.subTest(change=change):
+                    second = self.report()
+                    rows = second["phases"][0]["endgame_attempts"]
+                    if change == "net":
+                        rows[0]["net"] = 0
+                    elif change == "order":
+                        rows.reverse()
+                    elif change == "verdict":
+                        rows[1]["kept"] = "whole"
+                    elif change == "work":
+                        rows[0]["seeded"]["expansions"] -= 1
+                        rows[0]["whole"]["expansions"] += 1
+                    elif change == "seed":
+                        rows[-1].update(has_seed=True, seeded={"expansions": 0, "route_ns": 0}, seed_to_fallback_ns=0)
+                    else:
+                        del rows[0]["net"]
+                    self.write_sweep(directory, [self.report(), second])
+                    with self.assertRaisesRegex(ValueError, "attempts differ|selection identity"):
+                        endgame_overlap.summarize_sweep(directory)
 
 
 class ViolationIdentity(unittest.TestCase):
@@ -915,6 +1078,132 @@ class Table(unittest.TestCase):
 
 
 class ProcessTree(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows job assignment")
+    def test_assignment_failure_kills_the_unassigned_child(self):
+        import ctypes
+        kernel = mock.Mock()
+        kernel.CreateJobObjectW.return_value = 1
+        kernel.AssignProcessToJobObject.return_value = 0
+        with mock.patch.object(ctypes, "WinDLL", return_value=kernel), \
+                mock.patch.object(subprocess, "Popen") as popen, self.assertRaises(OSError):
+            proc = popen.return_value.__enter__.return_value
+            proc._handle = 2
+            kr.run_tree(["router"], timeout=1)
+        proc.kill.assert_called_once_with()
+        proc.wait.assert_called_once_with()
+        kernel.TerminateJobObject.assert_not_called()
+        kernel.CloseHandle.assert_called_once()
+
+    @unittest.skipUnless(os.name == "nt", "Windows suspended process startup")
+    def test_setup_failure_reaps_the_suspended_child(self):
+        real_popen = subprocess.Popen
+        started = []
+
+        def capture(*args, **kwargs):
+            proc = real_popen(*args, **kwargs)
+            started.append(proc)
+            return proc
+
+        with mock.patch.object(kr.subprocess, "Popen", side_effect=capture), \
+                mock.patch.object(kr, "_resume_windows_child", side_effect=OSError("cannot resume")):
+            with self.assertRaisesRegex(OSError, "cannot resume"):
+                kr.run_tree([sys.executable, "-c", "pass"], timeout=1)
+        self.assertEqual(len(started), 1)
+        self.assertIsNotNone(started[0].returncode)
+
+    @unittest.skipUnless(os.name == "nt", "Windows suspended process startup")
+    def test_interrupt_after_resume_kills_grandchild(self):
+        resume = kr._resume_windows_child
+        for runner in (bench.run_tree, ab_bench.run_process):
+            with self.subTest(runner=runner), socket.socket() as listener, contextlib.ExitStack() as stack:
+                listener.bind(("127.0.0.1", 0))
+                listener.listen()
+                listener.settimeout(8)
+                grandchild = (
+                    f"import socket; s = socket.create_connection({listener.getsockname()!r}, timeout=15); "
+                    "s.sendall(b'R'); s.recv(1); s.sendall(b'A')"
+                )
+                child = (f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {grandchild!r}]); "
+                         "time.sleep(15)")
+                peer = None
+                launched = []
+                popen = subprocess.Popen
+
+                def capture(*args, **kwargs):
+                    proc = popen(*args, **kwargs)
+                    # Exercise the case where Popen has used its short interrupt wait.
+                    proc._sigint_wait_secs = 0
+                    launched.append(proc)
+                    return proc
+
+                def interrupt(kernel, pid):
+                    nonlocal peer
+                    resume(kernel, pid)
+                    peer = stack.enter_context(listener.accept()[0])
+                    peer.settimeout(8)
+                    self.assertEqual(peer.recv(1), b"R")
+                    raise KeyboardInterrupt()
+
+                start = time.monotonic()
+                with mock.patch.object(subprocess, "Popen", capture), \
+                        mock.patch.object(kr, "_resume_windows_child", interrupt), self.assertRaises(KeyboardInterrupt):
+                    runner([sys.executable, "-c", child], timeout=1)
+                self.assertLess(time.monotonic() - start, 10)
+                self.assertIsNotNone(launched[0].returncode, "launcher was not reaped")
+                try:
+                    peer.sendall(b"?")
+                    answer = peer.recv(1)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    answer = b""
+                self.assertEqual(answer, b"", "grandchild answered after interrupted startup")
+
+    def test_timeout_with_exited_launcher_and_inherited_pipe(self):
+        # Wait for both facts that trigger the race before starting the real timeout:
+        # the launcher is gone and its grandchild is alive with a copy of stderr.
+        for runner in (bench.run_tree, ab_bench.run_process):
+            with self.subTest(runner=runner), socket.socket() as listener, contextlib.ExitStack() as stack:
+                listener.bind(("127.0.0.1", 0))
+                listener.listen()
+                listener.settimeout(8)
+                marker = os.path.join(stack.enter_context(tempfile.TemporaryDirectory()), "alive")
+                grandchild = (
+                    "import socket\n"
+                    f"s = socket.create_connection(('127.0.0.1', {listener.getsockname()[1]}))\n"
+                    "s.sendall(b'R')\n"
+                    "s.settimeout(5)\n"
+                    "try: s.recv(1)\n"
+                    "except TimeoutError: pass\n"
+                    f"open({marker!r}, 'w').close()\n"  # survived the probe or the watchdog
+                    "s.sendall(b'A')\n"
+                )
+                child = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {grandchild!r}])"
+                communicate = subprocess.Popen.communicate
+                peer = None
+
+                def after_exit(proc, *args, **kwargs):
+                    nonlocal peer
+                    if peer is None:
+                        peer = stack.enter_context(listener.accept()[0])
+                        peer.settimeout(8)
+                        self.assertEqual(peer.recv(1), b"R")
+                        self.assertEqual(proc.wait(timeout=8), 0)
+                    return communicate(proc, *args, **kwargs)
+
+                with mock.patch.object(subprocess.Popen, "communicate", after_exit):
+                    start = time.monotonic()
+                    result = runner([sys.executable, "-c", child], timeout=1)
+                self.assertIsNone(result[0])
+                self.assertLess(time.monotonic() - start, 10)
+                # A killed process closes the connection. A survivor answers, even if the
+                # harness blocked draining stderr until the watchdog let the grandchild exit.
+                try:
+                    peer.sendall(b"?")
+                    answer = peer.recv(1)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    answer = b""
+                self.assertEqual(answer, b"", "grandchild answered after the timeout")
+                self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
+
     def test_timeout_kills_grandchildren(self):
         with tempfile.TemporaryDirectory() as d:
             marker = os.path.join(d, "alive")
@@ -928,7 +1217,7 @@ class ProcessTree(unittest.TestCase):
             time.sleep(4)
             self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
 
-    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses job objects")
     def test_a_group_that_cannot_be_signalled_is_treated_as_gone(self):
         """macOS answers EPERM, not ESRCH, for a group whose members have all exited and are
         not yet reaped. Seen on the macOS runner in test_timeout_kills_grandchildren: the
@@ -942,7 +1231,7 @@ class ProcessTree(unittest.TestCase):
             with self.assertRaises(OSError):
                 kr._signal_group(4321, kr.signal.SIGKILL)
 
-    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses job objects")
     def test_timeout_returns_when_the_kill_after_the_grace_period_is_refused(self):
         """run_tree as a whole: SIGTERM is delivered, the child exits within the grace period,
         and the SIGKILL that follows is refused as macOS refuses it. The timeout must still be
@@ -966,7 +1255,7 @@ class ProcessTree(unittest.TestCase):
         self.assertLess(time.time() - t0, 10)
         self.assertEqual(kr._CHILDREN, set())
 
-    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses job objects")
     def test_cleanup_handler_survives_a_refused_kill(self):
         """The signal handler kills every group still registered; one refusal must not stop it
         from reaching the others or from exiting."""
@@ -990,7 +1279,6 @@ class ProcessTree(unittest.TestCase):
         self.assertEqual(sorted(killed), [111, 222, 333])
         leave.assert_called_once_with(128 + kr.signal.SIGTERM)
 
-    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
     def test_outer_timeout_kills_a_nested_router_group(self):
         """bench.py's whole-board timeout must also stop the router that kicad_roundtrip started
         in a session of its own."""
@@ -1058,12 +1346,198 @@ class DsnKeepouts(unittest.TestCase):
             kr.dsn_keepout_line("pour", "F.Cu", [(0, 0), (1, 0), (1, 1)])
         with self.assertRaises(ValueError):
             kr.dsn_keepout_line("keepout", "F.Cu", [(0, 0), (1, 0)])
+        with self.assertRaises(ValueError):
+            kr.dsn_keepout_line("keepout", "F.Cu", [(0, 0), (1, 0), (1, 1)], holes_nm=[[(0, 0), (1, 0)]])
+
+    def test_window_holes_are_emitted_and_flipped(self):
+        outer = [(0, 0), (10000000, 0), (10000000, 8000000), (0, 8000000)]
+        hole = [(2000000, 2000000), (8000000, 2000000), (8000000, 6000000), (2000000, 6000000)]
+        line = kr.dsn_keepout_line("wire_keepout", "F.Cu", outer, holes_nm=[hole])
+        self.assertEqual(
+            line,
+            '    (wire_keepout "" (polygon F.Cu 0  0 0  10000 0  10000 -8000  0 -8000  0 0) '
+            '(window (polygon F.Cu 0  2000 -2000  8000 -2000  8000 -6000  2000 -6000  2000 -2000)))',
+        )
+
+    def test_partial_rule_area_keepouts_preserve_holes(self):
+        class Chain:
+            def __init__(self, pts):
+                self._pts = pts
+            def PointCount(self):
+                return len(self._pts)
+            def CPoint(self, i):
+                return type("P", (), {"x": self._pts[i][0], "y": self._pts[i][1]})()
+
+        class PolySet:
+            def __init__(self, outer, holes):
+                self._outer, self._holes = outer, holes
+            def OutlineCount(self):
+                return 1
+            def Outline(self, _k):
+                return Chain(self._outer)
+            def HoleCount(self, _k):
+                return len(self._holes)
+            def Hole(self, _k, h):
+                return Chain(self._holes[h])
+
+        class Zone:
+            def __init__(self, tracks, vias, outline):
+                self._tracks, self._vias, self._outline = tracks, vias, outline
+            def GetIsRuleArea(self):
+                return True
+            def GetZoneName(self):
+                return ""
+            def GetDoNotAllowTracks(self):
+                return self._tracks
+            def GetDoNotAllowVias(self):
+                return self._vias
+            def Outline(self):
+                return self._outline
+            def GetLayerSet(self):
+                return type("LS", (), {"Seq": lambda s: [0]})()
+
+        outer = [(0, 0), (10000000, 0), (10000000, 10000000), (0, 10000000)]
+        hole = [(2000000, 2000000), (8000000, 2000000), (8000000, 8000000), (2000000, 8000000)]
+        z_wire = Zone(True, False, PolySet(outer, [hole]))
+        z_both = Zone(True, True, PolySet(outer, [hole]))
+        deleted = []
+        board = type("B", (), {
+            "Zones": lambda s: [z_wire, z_both],
+            "GetLayerName": lambda s, l: "F.Cu",
+            "Delete": lambda s, z: deleted.append(z),
+        })()
+        fake_pcbnew = type("P", (), {"IsCopperLayer": staticmethod(lambda l: l == 0)})()
+        lines = kr.partial_rule_area_keepouts(fake_pcbnew, board)
+        self.assertEqual(len(lines), 1)
+        self.assertIn('(wire_keepout "" (polygon F.Cu 0 ', lines[0])
+        self.assertIn('(window (polygon F.Cu 0 ', lines[0])
+        self.assertEqual(deleted, [z_wire])
+
+    def test_live_kicad_hollow_keepout_roundtrip_and_drc(self):
+        router = os.environ.get("KR_ROUTER", "")
+        require_live = os.environ.get("KR_REQUIRE_LIVE") == "1"
+        try:
+            import pcbnew
+        except Exception as exc:
+            if require_live:
+                self.fail(f"KR_REQUIRE_LIVE=1 but pcbnew unavailable: {exc}")
+            self.skipTest("pcbnew not installed")
+        if not router or not os.path.exists(router):
+            if require_live:
+                self.fail("KR_REQUIRE_LIVE=1 but KR_ROUTER is missing")
+            self.skipTest("KR_ROUTER not set")
+
+        mm = pcbnew.FromMM
+        with tempfile.TemporaryDirectory() as d:
+            pcb_path = os.path.join(d, "hollow_ko.kicad_pcb")
+            board = pcbnew.BOARD()
+
+            # 30 x 20 mm outline at (50..80, 70..90) mm
+            corners = [(50, 70), (80, 70), (80, 90), (50, 90)]
+            for i in range(4):
+                seg = pcbnew.PCB_SHAPE(board)
+                seg.SetShape(pcbnew.SHAPE_T_SEGMENT)
+                seg.SetLayer(pcbnew.Edge_Cuts)
+                seg.SetStart(pcbnew.VECTOR2I(mm(corners[i][0]), mm(corners[i][1])))
+                seg.SetEnd(pcbnew.VECTOR2I(mm(corners[(i + 1) % 4][0]), mm(corners[(i + 1) % 4][1])))
+                board.Add(seg)
+
+            # Perimeter rule-area keepout on F.Cu & B.Cu with an interior window cutout [52..78, 72..88] mm.
+            zone = pcbnew.ZONE(board)
+            zone.SetIsRuleArea(True)
+            zone.SetDoNotAllowTracks(True)
+            zone.SetDoNotAllowVias(True)
+            zone.SetDoNotAllowPads(False)
+            zone.SetDoNotAllowZoneFills(False)
+            zone.SetDoNotAllowFootprints(False)
+            lset = pcbnew.LSET()
+            lset.AddLayer(pcbnew.F_Cu)
+            lset.AddLayer(pcbnew.B_Cu)
+            zone.SetLayerSet(lset)
+            outline = zone.Outline()
+            outline.NewOutline()
+            for x, y in corners:
+                outline.Append(mm(x), mm(y))
+            outline.NewHole()
+            for x, y in ((52, 72), (78, 72), (78, 88), (52, 88)):
+                outline.Append(mm(x), mm(y), 0, 0)
+            board.Add(zone)
+
+            # Add interior SMD net (F.Cu), interior back SMD net (B.Cu), a front-to-back net
+            # requiring a via inside the window, and a rim-blocked pad.
+            nets = {}
+            for name in ("N_FRONT", "N_BACK", "N_VIA", "N_RIM"):
+                nets[name] = pcbnew.NETINFO_ITEM(board, name)
+                board.Add(nets[name])
+
+            def add_smd(ref, net, x, y, back=False):
+                fp = pcbnew.FOOTPRINT(board)
+                fp.SetReference(ref)
+                fp.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
+                pad = pcbnew.PAD(fp)
+                pad.SetNumber("1")
+                pad.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
+                layer = pcbnew.B_Cu if back else pcbnew.F_Cu
+                pad.SetShape(layer, pcbnew.PAD_SHAPE_RECT)
+                pad.SetSize(layer, pcbnew.VECTOR2I(mm(0.8), mm(0.8)))
+                plset = pcbnew.LSET()
+                plset.AddLayer(layer)
+                plset.AddLayer(pcbnew.B_Mask if back else pcbnew.F_Mask)
+                pad.SetLayerSet(plset)
+                pad.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
+                pad.SetNet(nets[net])
+                fp.Add(pad)
+                board.Add(fp)
+
+            add_smd("U1", "N_FRONT", 58, 76, back=False)
+            add_smd("U2", "N_FRONT", 72, 76, back=False)
+            add_smd("U3", "N_BACK", 58, 84, back=True)
+            add_smd("U4", "N_BACK", 72, 84, back=True)
+            add_smd("UV1", "N_VIA", 58, 80, back=False)
+            add_smd("UV2", "N_VIA", 72, 80, back=True)
+            add_smd("UR1", "N_RIM", 51, 80, back=False)   # inside keepout rim -> must stay unrouted
+            add_smd("UR2", "N_RIM", 65, 80, back=False)   # inside window -> legal
+
+            pcbnew.SaveBoard(pcb_path, board)
+            out_dir = os.path.join(d, "out")
+            row = kr.run(pcb_path, out_dir, router, [])
+            with open(os.path.join(out_dir, "hollow_ko.dsn"), encoding="utf-8") as f:
+                dsn_text = f.read()
+            self.assertIn("(window (polygon", dsn_text)
+            self.assertEqual(row["new_violations"], [])
+            self.assertEqual(row["score"]["connections"], 4)
+            self.assertEqual(row["score"]["routed"], 3)  # N_FRONT, N_BACK, N_VIA routed; N_RIM blocked
+            self.assertGreaterEqual(row["copper"]["vias"], 1)
+            imported = pcbnew.LoadBoard(os.path.join(out_dir, "hollow_ko.routed.kicad_pcb"))
+            layers = {}
+            via_nets = set()
+            for item in imported.GetTracks():
+                net = item.GetNetname()
+                if item.GetClass() == "PCB_VIA":
+                    via_nets.add(net)
+                    if net == "N_VIA":
+                        self.assertEqual((item.TopLayer(), item.BottomLayer()), (pcbnew.F_Cu, pcbnew.B_Cu))
+                else:
+                    layers.setdefault(net, set()).add(item.GetLayer())
+            self.assertIn(pcbnew.F_Cu, layers.get("N_FRONT", set()))
+            self.assertIn(pcbnew.B_Cu, layers.get("N_BACK", set()))
+            # A legal via at the pad can leave all wire segments on just one side.
+            self.assertTrue(layers.get("N_VIA"))
+            self.assertIn("N_VIA", via_nets)
+            notes = row["router"].get("notes", [])
+            self.assertTrue(any("UR1-1" in n and "no legal grid terminal" in n for n in notes), notes)
+            self.assertFalse(
+                any(p in n for n in notes for p in ("U1-1", "U2-1", "U3-1", "U4-1", "UV1-1", "UV2-1", "UR2-1")),
+                notes,
+            )
 
     def test_inject_goes_inside_structure(self):
         dsn = "(pcb x\n  (structure\n    (layer F.Cu)\n  )\n)\n"
         out = kr.inject_structure(dsn, ["    (wire_keepout A)", "    (via_keepout B)"])
         self.assertEqual(out, "(pcb x\n  (structure\n    (wire_keepout A)\n    (via_keepout B)\n    (layer F.Cu)\n  )\n)\n")
         self.assertEqual(kr.inject_structure(dsn, []), dsn)
+        named = dsn.replace("pcb x", 'pcb "a(structure board"')
+        self.assertEqual(kr.inject_structure(named, ["extra"]), named.replace("    (layer", "extra\n    (layer"))
         with self.assertRaises(ValueError):
             kr.inject_structure("(pcb x)", ["a"])
         with self.assertRaises(ValueError):
@@ -3263,13 +3737,6 @@ class TestABBench(unittest.TestCase):
             ab_bench._terminate_child(p)
             helper.assert_called_once_with(4242, 9)
             self.assertEqual(p.calls, ["kill", "communicate"])
-        # Windows: the whole tree by taskkill, then reaped.
-        with mock.patch.object(ab_bench.os, "name", "nt"), \
-                mock.patch.object(ab_bench.subprocess, "run") as run:
-            p = Proc()
-            ab_bench._terminate_child(p)
-            run.assert_called_once_with(["taskkill", "/T", "/F", "/PID", "4242"], capture_output=True)
-            self.assertEqual(p.calls, ["communicate"])
 
     def test_windows_branch_with_the_system_stood_in_for(self):
         """The Windows half of run_process and its processor-time call, run on any system with
@@ -3325,26 +3792,31 @@ class TestABBench(unittest.TestCase):
             def wait(self):
                 pass
 
-        def popen(cmd, **kw):
+        terminate = mock.Mock()
+
+        @contextlib.contextmanager
+        def job_process(cmd, **kw):
             if cmd[0] == "absent":
-                raise FileNotFoundError(2, "no such file", cmd[0])
-            return FakePopen(cmd, **kw)
+                raise PermissionError("access denied")
+            try:
+                yield FakePopen(cmd, **kw), terminate
+            except BaseException:
+                terminate()
+                raise
+
         with mock.patch.object(ab_bench.os, "name", "nt"), \
-                mock.patch.object(ab_bench.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200, create=True), \
-                mock.patch.object(ab_bench.subprocess, "Popen", side_effect=popen), \
-                mock.patch.object(ab_bench.subprocess, "run") as taskkill, \
+                mock.patch.object(ab_bench, "windows_job_process", job_process), \
                 mock.patch.object(ab_bench, "_win_process_cpu_seconds", return_value=1.5):
             rc, wall, cpu, err = ab_bench.run_process(["router"], timeout=5)
             self.assertEqual((rc, cpu, err), (2, 1.5, "said"))
             self.assertGreaterEqual(wall, 0.0)
-            self.assertEqual(FakePopen.made[-1].kw["creationflags"], 0x200)  # its own group: Ctrl-C is ours
-            taskkill.assert_not_called()
+            terminate.assert_not_called()
             rc, _, cpu, err = ab_bench.run_process(["slow"], timeout=5)
             self.assertEqual((rc, cpu, err), (None, None, "timeout"))
-            taskkill.assert_called_once_with(["taskkill", "/T", "/F", "/PID", "99"], capture_output=True)
+            terminate.assert_called_once_with()
             with self.assertRaises(KeyboardInterrupt):
                 ab_bench.run_process(["interrupted"], timeout=5)
-            self.assertEqual(taskkill.call_count, 2)
+            self.assertEqual(terminate.call_count, 2)
             rc, _, cpu, err = ab_bench.run_process(["absent"], timeout=5)
             self.assertEqual((rc, cpu), (ab_bench.NOT_STARTED, None))
             self.assertTrue(err.startswith("could not start: "))
@@ -3581,7 +4053,7 @@ class TestABBench(unittest.TestCase):
                 ran.append((cmd, kw))
                 return subprocess.CompletedProcess(cmd, fake_run.rc, stdout="", stderr="x" * 400 + "no pcbnew")
             fake_run.rc = 0
-            with mock.patch.object(ab_bench.subprocess, "run", side_effect=fake_run):
+            with mock.patch.object(ab_bench, "run_hidden", side_effect=fake_run):
                 got = ab_bench.collect_boards(board_paths=[pcb], export_dir=os.path.join(d, "e3"))
                 self.assertEqual(got, [("b", os.path.join(d, "e3", "b.dsn"), [])])
                 self.assertEqual(ran[0][0], [sys.executable, os.path.join(ab_bench.HERE, "kicad_roundtrip.py"),
@@ -4605,6 +5077,62 @@ class ConvergenceTest(unittest.TestCase):
             for bad in (["--compare", a], [a, "--last", "0"], []):
                 with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                     convergence.main(bad)
+
+
+class HiddenRunner(unittest.TestCase):
+    def test_hidden_cli_options_and_errors(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(hidden.main([]), 64)
+            self.assertEqual(hidden.main(["--"]), 64)
+            self.assertEqual(hidden.main(["--help"]), 0)
+            self.assertEqual(hidden.main(["-h"]), 0)
+        self.assertIn("Usage:", out.getvalue())
+        self.assertIn("Usage:", err.getvalue())
+        seen = []
+
+        def fake_run(cmd):
+            seen.append(cmd)
+            return subprocess.CompletedProcess(cmd, 9)
+
+        with mock.patch.object(hidden, "run_hidden", side_effect=fake_run):
+            self.assertEqual(hidden.main(["--", "ctest", "--help"]), 9)
+            self.assertEqual(hidden.main(["ctest", "-j", "8"]), 9)
+        self.assertEqual(seen, [["ctest", "--help"], ["ctest", "-j", "8"]])
+        with mock.patch.object(hidden, "run_hidden", side_effect=KeyboardInterrupt):
+            self.assertEqual(hidden.main(["ctest"]), 130)
+        err = io.StringIO()
+        with mock.patch.object(hidden, "run_hidden", side_effect=FileNotFoundError("missing")), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(hidden.main(["no-such-tool"]), 127)
+        self.assertIn("no-such-tool", err.getvalue())
+
+    def test_popen_and_run_hidden_flags_and_forwarding(self):
+        with mock.patch.object(kr.os, "name", "posix"), mock.patch.object(kr.subprocess, "Popen") as popen, \
+                mock.patch.object(kr.subprocess, "run") as srun:
+            kr.popen_hidden(["cmd"], stdout=subprocess.PIPE)
+            popen.assert_called_once_with(["cmd"], stdout=subprocess.PIPE)
+            kr.run_hidden(["cmd"])
+            srun.assert_called_once_with(["cmd"], input=None, capture_output=False, timeout=None, check=False)
+
+        with mock.patch.object(kr.os, "name", "nt"), mock.patch.object(kr.subprocess, "Popen") as popen, \
+                mock.patch.object(kr.subprocess, "run") as srun:
+            kr.popen_hidden(["cmd"], creationflags=0x200)
+            self.assertEqual(popen.call_args.kwargs["creationflags"], 0x200 | kr.CREATE_NO_WINDOW)
+            with self.assertRaises(ValueError):
+                kr.run_hidden(["cmd"], capture_output=True, stdout=subprocess.PIPE)
+            with self.assertRaises(ValueError):
+                kr.run_hidden(["cmd"], input=b"x", stdin=subprocess.PIPE)
+
+        raw = io.BytesIO()
+        target = mock.Mock(buffer=raw)
+        kr._forward_stream(io.BytesIO(b"raw\xff"), target, "utf-8", "replace")
+        self.assertEqual(raw.getvalue(), b"raw\xff")
+        broken = mock.Mock()
+        broken.buffer.write.side_effect = BrokenPipeError()
+        kr._forward_stream(io.BytesIO(b"abc"), broken, "utf-8", "replace")
+        kr._forward_stream(io.BytesIO(b"abc"), None, "utf-8", "replace")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,9 @@
 # Item 12: Saved-Evidence Scheduling Analysis and Stamp-Overlap K-Coloring Experiment
 
-**Date:** 2026-11-23  
-**Base commit:** `origin/main` `9557422`  
+**Archived experiment, 2026-11-25.** Lee chose to remove the prototype and retain its results. All commands and option names below describe the historical build. The [screened source and workflow](https://github.com/lfarrand/hyperroute/tree/3679536a3a884af2d3aa4c942f50fa80a4434b51) produced the control and five candidate arms. Every candidate lost connections. None advanced to PC timing.
+
+**Date:** 2026-11-23
+**Base commit:** `origin/main` `9557422`
 **Decision:** Lee decided item 12 stays open for a materially different deterministic experiment rather than closing as a no-go after PR #75 (`--first-pass-at-once`) and PR #63 (`--snapshot-batch`). `--first-pass-at-once` remains opt-in; the canonical item 12 bars (**>= 5.0x measured negotiation speedup at 8 threads vs 1 thread on `video` on Lee's PC**, **total expansions within +10%**, **no fewer routed connections**, **0 new KiCad DRC**, **deterministic across threads**) stay unchanged unless Lee changes them.
 
 All figures below are computed strictly from saved repository artifacts via [`analyze.py`](analyze.py) (reproducible with `python bench/sweeps/2026-11-23_item12-conflict-coloring-design/analyze.py`; output saved in [`upper_bounds.json`](upper_bounds.json)). No local router or timing runs were executed while the 21-board KRT Windows baseline was running on Lee's PC.

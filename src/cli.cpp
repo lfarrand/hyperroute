@@ -73,11 +73,6 @@ Options:
                          threads instead of batch after batch (plan item 12; default off). The same
                          routes and the same work either way: sharing is free in that pass, so no
                          net's search can see another's route
-  --conflict-color N     experiment (plan item 12): partition each negotiation pass by coloring the
-                         exact cell-level stamp-overlap graph (count_ > 1, superset of direct
-                         conflicts) and route each color class unclipped with LPT worker dispatch
-                         (default -1 = off; 0 = greedy DSATUR; 1 = full-pass control; K >= 2 =
-                         bounded min-overlap K-coloring; integer; changes the routes)
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -130,8 +125,14 @@ Options:
                          pad, back to the first junction (listed in --report)
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
+  --profile-budget       record the shared expansion pool and per-net admissions in --report
+  --profile-residual     record endgame, clean-up decisions and existing replica costs in --report
+  --profile-endgame      record the serial seeded and whole-net endgame attempts in --report
   --profile-nets         record every net routed in every negotiation pass in --report (its
                          window, batch and expansions), for tools/ready_set.py; routes the same
+  --profile-corridors    record each negotiation pass's padded search corridors and 8-worker
+                         disjoint-corridor expansion and speed-up bounds in --report (plan item 12);
+                         routes nothing differently
   --count-cost-first     count the legality tests of the A* loop that a cost test placed before
                          them would skip (-v and --report, under work.legality); routes nothing
                          differently
@@ -163,21 +164,6 @@ bool to_double(const std::string& s, double& v) {
         return false;
     }
     return pos == s.size() && std::isfinite(v);
-}
-
-bool to_int_exact(const std::string& s, long long& v) {
-    if (s.empty()) return false;
-    std::size_t start = (s[0] == '-' || s[0] == '+') ? 1 : 0;
-    if (start == s.size()) return false;
-    for (std::size_t i = start; i < s.size(); ++i)
-        if (s[i] < '0' || s[i] > '9') return false;
-    try {
-        std::size_t pos = 0;
-        v = std::stoll(s, &pos, 10);
-        return pos == s.size();
-    } catch (...) {
-        return false;
-    }
 }
 
 // True if two paths name the same file: by identity when both exist, otherwise by
@@ -341,6 +327,39 @@ std::string parse_converge(const std::string& list, ConvergenceOptions& cv) {
 }
 
 // Per-phase profile (RouteResult::phases), one object per phase.
+std::string corridor_domain_json(const CorridorDomainProfile& d) {
+    std::ostringstream o;
+    o << "{\"confined_searches\": " << d.confined_searches << ", \"confined_expansions\": " << d.confined_expansions
+      << ", \"max_cell_expansions\": " << d.max_cell_expansions
+      << ", \"oracle_search_span_8\": " << d.oracle_search_span_8
+      << ", \"oracle_net_span_8\": " << d.oracle_net_span_8
+      << ", \"unordered_span_8\": " << d.unordered_span_8
+      << ", \"unordered_concurrent_expansions\": " << d.unordered_concurrent_expansions
+      << ", \"net_ordered_span_8\": " << d.net_ordered_span_8
+      << ", \"net_ordered_concurrent_expansions\": " << d.net_ordered_concurrent_expansions
+      << ", \"fixed_order_dag_span_8\": " << d.fixed_order_dag_span_8
+      << ", \"fixed_order_dag_concurrent_expansions\": " << d.fixed_order_dag_concurrent_expansions
+      << ", \"fixed_order_batch_span_8\": " << d.fixed_order_batch_span_8
+      << ", \"fixed_order_batch_concurrent_expansions\": " << d.fixed_order_batch_concurrent_expansions << "}";
+    return o.str();
+}
+
+std::string corridors_json(const CorridorPassProfile& c) {
+    std::ostringstream o;
+    o << "{\"searches\": " << c.searches << ", \"expansions\": " << c.expansions
+      << ", \"corridor_searches\": " << c.corridor_searches << ", \"corridor_expansions\": " << c.corridor_expansions
+      << ", \"window_searches\": " << c.window_searches << ", \"window_expansions\": " << c.window_expansions
+      << ", \"full_board_searches\": " << c.full_board_searches
+      << ", \"full_board_expansions\": " << c.full_board_expansions
+      << ", \"max_search_expansions\": " << c.max_search_expansions
+      << ", \"max_net_expansions\": " << c.max_net_expansions
+      << ", \"strict_corridor\": " << corridor_domain_json(c.strict_corridor)
+      << ", \"confined_domain\": " << corridor_domain_json(c.confined_domain)
+      << ", \"expanded_footprint\": " << corridor_domain_json(c.expanded_footprint)
+      << ", \"path_footprint\": " << corridor_domain_json(c.path_footprint) << "}";
+    return o.str();
+}
+
 std::string phases_json(const Board& board, const RouteResult& res) {
     std::ostringstream o;
     o << "[";
@@ -361,10 +380,20 @@ std::string phases_json(const Board& board, const RouteResult& res) {
         o << ", \"speculation\": {\"units\": " << p.spec_units << ", \"used\": " << p.spec_used
           << ", \"used_expansions\": " << p.spec_used_expansions << ", \"wasted_expansions\": "
           << p.spec_wasted_expansions << ", \"mismatches\": " << p.spec_mismatches << "}";
-        // Plan item 12: exact cell-level stamp-overlap graph coloring summary (PhaseProfile).
-        o << ", \"conflict_graph\": {\"edges\": " << p.conflict_graph_edges << ", \"cut\": " << p.conflict_graph_cut
-          << ", \"colors\": " << p.conflict_graph_colors << ", \"fallback\": "
-          << (p.conflict_graph_fallback ? "true" : "false") << "}";
+        if (p.budget_limit >= 0) {
+            o << ", \"budget\": {\"limit\": " << p.budget_limit << ", \"used_before\": " << p.budget_used_before
+              << ", \"used_after\": " << p.budget_used_after << ", \"units\": [";
+            for (std::size_t k = 0; k < p.budget_units.size(); ++k) {
+                const auto& u = p.budget_units[k];
+                const char* state = "admitted";
+                if (u.state == PhaseProfile::BudgetUnit::denied) state = "denied";
+                if (u.state == PhaseProfile::BudgetUnit::unvisited) state = "unvisited";
+                o << (k ? ", " : "") << "{\"net\": " << json_str(board.nets[u.net].name) << ", \"pass\": " << u.pass
+                  << ", \"state\": " << json_str(state) << ", \"used_before\": " << u.used_before
+                  << ", \"spent\": " << u.spent << ", \"inner_denials\": " << u.inner_denials << "}";
+            }
+            o << "]}";
+        }
         if (!p.nets.empty()) {
             // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
             o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
@@ -395,6 +424,54 @@ std::string phases_json(const Board& board, const RouteResult& res) {
                 o << (n ? ", " : "") << "[" << c.net << ", " << json_str(ni < board.nets.size() ? board.nets[ni].name : std::string())
                   << ", " << c.vertices << ", " << c.box[0] << ", " << c.box[1] << ", " << c.box[2] << ", " << c.box[3]
                   << ", \"" << c.cells_hash << "\"]";
+            }
+            o << "]";
+        }
+        if (p.corridors.active) {
+            o << ", \"corridors\": " << corridors_json(p.corridors);
+        }
+        if (p.cleanup_choices) {
+            auto box = [&](const std::array<int, 4>& b) { o << "[" << b[0] << "," << b[1] << "," << b[2] << "," << b[3] << "]"; };
+            o << ", \"cleanup_choices\": [";
+            for (std::size_t k = 0; k < p.cleanup_choices->size(); ++k) {
+                const auto& c = (*p.cleanup_choices)[k];
+                o << (k ? ", " : "") << "{\"net\": " << c.net << ", \"revision\": " << c.revision
+                  << ", \"outcome\": " << json_str(c.outcome) << ", \"old_vias\": " << c.old_vias
+                  << ", \"old_routed\": " << c.old_routed << ", \"old_length_cells\": " << c.old_length;
+                if (c.outcome != "empty" && c.outcome != "no_vias" && c.outcome != "conflicted") {
+                    o << ", \"proposed_vias\": " << c.proposed_vias << ", \"proposed_routed\": " << c.proposed_routed
+                      << ", \"proposed_length_cells\": " << c.proposed_length << ", \"route_ns\": " << c.route_ns
+                      << ", \"expansions\": " << c.expansions << ", \"rollback_ns\": " << c.rollback_ns
+                      << ", \"refreshed_conflicts\": " << c.refreshed_conflicts << ", \"old_box\": ";
+                    box(c.old_box);
+                    o << ", \"proposed_box\": ";
+                    box(c.proposed_box);
+                    o << ", \"search_window\": ";
+                    box(c.search_window);
+                }
+                o << "}";
+            }
+            o << "]";
+        }
+        if (p.endgame_attempts) {
+            auto write_work = [&](const std::optional<EndgameWork>& work) {
+                if (work)
+                    o << "{\"route_ns\": " << work->route_ns << ", \"expansions\": " << work->expansions << "}";
+                else
+                    o << "null";
+            };
+            o << ", \"endgame_attempts\": [";
+            for (std::size_t k = 0; k < p.endgame_attempts->size(); ++k) {
+                const auto& choice = (*p.endgame_attempts)[k];
+                o << (k ? ", " : "") << "{\"net\": " << choice.net << ", \"has_seed\": "
+                  << (choice.has_seed ? "true" : "false") << ", \"seeded\": ";
+                write_work(choice.seeded);
+                o << ", \"whole\": ";
+                write_work(choice.whole);
+                o << ", \"kept\": " << json_str(choice.kept) << ", \"seed_to_fallback_ns\": ";
+                if (choice.seed_to_fallback_ns) o << *choice.seed_to_fallback_ns;
+                else o << "null";
+                o << "}";
             }
             o << "]";
         }
@@ -433,7 +510,32 @@ std::string work_json(const WorkProfile& w) {
       << ", \"under_100k\": " << tf.under_100k << ", \"under_100k_expansions\": " << tf.under_100k_expansions
       << ", \"over_100k\": " << tf.over_100k << ", \"over_100k_expansions\": " << tf.over_100k_expansions << "}"
       << ", \"global_nodes\": " << w.global_nodes << ", \"global_expansions\": " << w.global_expansions
-      << ", \"global_seconds\": " << w.global_seconds << "}";
+      << ", \"global_seconds\": " << w.global_seconds;
+    if (w.crew_profile) {
+        const auto& c = *w.crew_profile;
+        o << ", \"crew_profile\": {\"final_wait_ns\": " << c.final_wait_ns
+          << ", \"phase_drain_sum_ns\": " << c.phase_drain_ns << ", \"preparing_at_final_wait\": " << c.preparing_at_final_wait
+          << ", \"cancelled_queued\": " << c.cancelled_queued << ", \"cancelled_active\": " << c.cancelled_active
+          << ", \"discarded_done\": " << c.discarded_done << ", \"cancel_to_done_sum_ns\": " << c.cancel_to_done_ns
+          << ", \"pages_tracked\": " << (c.pages_tracked ? "true" : "false") << ", \"process_peak_private_bytes\": ";
+        if (c.process_peak_private_bytes) o << *c.process_peak_private_bytes;
+        else o << "null";
+        o << ", \"replicas\": [";
+        for (std::size_t i = 0; i < c.replicas.size(); ++i) {
+            const auto& r = c.replicas[i];
+            o << (i ? ", " : "") << "{\"prepared\": " << (r.prepared ? "true" : "false")
+              << ", \"prepare_ns\": " << r.prepare_ns << ", \"sync_ns\": " << r.sync_ns << ", \"sync_calls\": " << r.sync_calls;
+            if (c.pages_tracked) {
+                o << ", \"peak_page_bytes\": " << r.peak_page_bytes << ", \"peak_by_array\": {";
+                for (std::size_t a = 0; a < r.peak_by_array.size(); ++a)
+                    o << (a ? ", " : "") << json_str(r.peak_by_array[a].first) << ": " << r.peak_by_array[a].second;
+                o << "}";
+            }
+            o << "}";
+        }
+        o << "]}";
+    }
+    o << "}";
     return o.str();
 }
 
@@ -809,25 +911,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.snapshot_halve_every = static_cast<int>(v);
         } else if (a == "--first-pass-at-once") {
             opt.first_pass_at_once = true;
-        } else if (a == "--conflict-color") {
-            long long iv = 0;
-            if (i + 1 >= args.size() || !to_int_exact(args[i + 1], iv)) {
-                err << "error: --conflict-color needs an integer value\n";
-                return kExitUsage;
-            }
-            if (iv < -1 || iv > 100000) {
-                err << "error: --conflict-color must be between -1 and 100000\n";
-                return kExitUsage;
-            }
-            ++i;
-            opt.conflict_color = static_cast<int>(iv);
         } else if (a == "--large-pages") {
             opt.large_pages = true;
         } else if (a == "--speculate") {
             if (!need(v, 0, 256)) return kExitUsage;
             opt.speculate = static_cast<int>(v);
+        } else if (a == "--profile-budget") {
+            opt.profile_budget = true;
+        } else if (a == "--profile-residual") {
+            opt.profile_residual = true;
+        } else if (a == "--profile-endgame") {
+            opt.profile_endgame = true;
         } else if (a == "--profile-nets") {
             opt.profile_nets = true;
+        } else if (a == "--profile-corridors") {
+            opt.profile_corridors = true;
         } else if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);

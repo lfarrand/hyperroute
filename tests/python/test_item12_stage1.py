@@ -640,8 +640,15 @@ class Stage1ValidatorTests(unittest.TestCase):
             self.assertIn("incomplete KiCad", str(summary["evidence_errors"]))
 
     def test_archived_run_45281795689_reconciles_no_advance_outcome(self):
-        sys.path.insert(0, os.path.join(ROOT, "tools"))
-        import ci_regression
+        # FULL_BASELINES at the screened base 95574227d20cfbbda0810b9f8bbf12538c22bdce.
+        # These are the historical KiCad count, router count and expansions.
+        control = {
+            "pic_programmer": (125, 125, 5311093),
+            "StickHub": (224, 231, 6632984),
+            "interf_u": (198, 198, 57178706),
+            "kit-dev-coldfire-xilinx_5213": (517, 526, 192475837),
+            "video": (1347, 1360, 715031871),
+        }
 
         arch = Path(ROOT, "bench/sweeps/2026-11-23_item12-conflict-coloring-design/stage1-45281795689")
         manifest = S1.load_json(arch / "manifest.json")
@@ -663,10 +670,10 @@ class Stage1ValidatorTests(unittest.TestCase):
 
         for board in S1.BOARDS:
             row = summary["results"]["default"][board]
-            bl = ci_regression.FULL_BASELINES[board]
-            self.assertEqual(row["routed_kicad"], bl["kicad"], board)
-            self.assertEqual(row["routed_router"], bl["routed"], board)
-            self.assertEqual(row["tot_exp"], bl["expansions"], board)
+            native, router, expansions = control[board]
+            self.assertEqual(row["routed_kicad"], native, board)
+            self.assertEqual(row["routed_router"], router, board)
+            self.assertEqual(row["tot_exp"], expansions, board)
             self.assertEqual(row["new_drc"], 0, board)
 
         for label, _ in S1.VARIANTS:

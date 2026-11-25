@@ -1,0 +1,1018 @@
+{
+  "scope": "All 35 diagnostic-matched reconstructions; original vertices unavailable",
+  "count": 35,
+  "clean": 8,
+  "refused": 27,
+  "boards": [
+    {
+      "board": "video",
+      "historical_geometry_association": "ambiguous: original vertices unavailable",
+      "scope": "KiCad verdicts apply to diagnostic-matched reconstructed sessions",
+      "source_sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "rules_sha256": {
+        ".kicad_pro": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9",
+        ".kicad_dru": null
+      },
+      "dsn_sha256": "e8fb1708fbd3bc23c664eba60c0c24f0fd0895b833ac6fff8b0480bcd3a5ff42",
+      "historical_report_sha256": "06efa3069ac9a18df27a514b911cd3dd627c7f9ce93436362670b5277e2b7aa8",
+      "replay_report_sha256": "33d6c338295655a147ca87460b66698fa1b82f59012133bbe6260e2be81d19ad",
+      "cases": [
+        {
+          "net": "+5V",
+          "pad": "U23-3",
+          "judgment": "clean",
+          "native_error_types": {},
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 12.36010842061428,
+            "segments": 9,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "b36a58e0a6e466ceb4e2124e0370dbadcd09d8922f8d6eccdc27f53b14b9057b",
+          "independent_report_sha256": "053d030a765340353276b2c7c9190dd330b9d1181596c4b688b324c8b433454a",
+          "search_trace_sha256": "a25e5f188dccf481f8b2c19a879ac460bcc9796b3f5e27629c622254aa70a6f6",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "1d000773746e5db3bbe2dde403f055460149b4315f4ad00722df25bdd81c7627",
+            "delta": "44fccd1135479a4bc4e67720164b620a32a7ed57c18a68128c21ec29883a00be",
+            "board_delta": "c9747eb726d76b4d48f616f246658780184a2da072902195cc7988320255cb87",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "9c0e45c360f6699e6f3e5c0c452e3566b6bcf7572c5bbda050ff125c05e7fc02",
+          "native_report_sha256": "1a1e323aa835c5c919ef61c72f7a73b4e0a337e8fcf5a6872c9f6ac84b9890ad",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/buspci.sch/P_SERR#",
+          "pad": "U11-26",
+          "judgment": "clean",
+          "native_error_types": {},
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 16.101569492519026,
+            "segments": 9,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "87f6e5d16baaa52e144bc3db12c953b4a51c1edd481faa30bc04b41660c545e8",
+          "independent_report_sha256": "edc1f4de86eeeac01736809ae72a042314d92ed11e63e0c34edbf0df36848300",
+          "search_trace_sha256": "ae946f4e5f3f5c413eeaa624c998264b76e05f1beb0397102b8b734a91b43cf9",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "2b0b392c8042e70c15b9747f2e3895b9084cab5ec69e515a461c77dff9ef7555",
+            "delta": "7e63857733f021082888febb7dd914b178b6277ae357a020210562df52d56f4b",
+            "board_delta": "b1b867dad0115c73af4e47bc2c79b8daa1a00125f8da4ac1c7e2800a068628f0",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "4eb194b452f8dceb52e81b75de8ecd8b4ec9c15e5d2f83e8c2309cab32193c95",
+          "native_report_sha256": "b9f7994ed6f63b0b3f5a6ac17e0fb86edc3a10abd7df73f2513ec3d0c9555c9b",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/buspci.sch/EA4",
+          "pad": "U11-81",
+          "judgment": "refused",
+          "native_error_types": {
+            "shorting_items": 2
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 62.01080012823177,
+            "segments": 14,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "b9341f915cbabfdd00498bbba7463dabcd89e1beb48315063eaa70ad69939e99",
+          "independent_report_sha256": "28effad1a0958f163460b087bd3f9abca569aefbf8617242c5144617494ecdb5",
+          "search_trace_sha256": "b5fb868561a1331667f0f0faae30030937a6a84e4e9cf10cfaf4bb565f970363",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "cd0f4ccfb548db57ba99403cde4cdda0630de3088dd828357d914d163cbcf99e",
+            "delta": "5222a88561be2a9e8bfe5b7929767a729372013750ec137251fbeb54de99738c",
+            "board_delta": "276889913d8a2eddb4b277f379d54da155d92981b9721e600675ab86bd0eb44d",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "12c5f7de6d98d2d17fd245b64b82ef087a26d0831a2b86d1a28280b0df93f2bd",
+          "native_report_sha256": "c8858007361a5a78c0e809dd0be20595c9407c2c8026d2748c78c152c0ce1454",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/DQ4",
+          "pad": "U10-96",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 10,
+            "shorting_items": 5
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 34.73805265689173,
+            "segments": 31,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "0a17cffeaa3fa36318854010ff263e2b701a8466daf2754fd98aac986b4c6683",
+          "independent_report_sha256": "43dccf5a5aec3862d32fbde80c442390e803dfaf4fe74da4f079a905ddc6b072",
+          "search_trace_sha256": "2843a20f99a8d01dceb3f14fb17b7edbf5652c0a6d58a9bbc2188eea91085d3f",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "5b4fceb94a908da61849f1042bffbde1f614d8a3eeb301af4adca78b88543e47",
+            "delta": "d64381a8dedbda365278aebd844e47398e9dad739d8457251b2b214eae910504",
+            "board_delta": "2403c04c3307e55874abb7ec5fc7522a4772b1237b12597445c64856f356fb79",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "d9e7f9100b3de44d175939735d314f0f06a277433f7da5f5ba647247b2bfb741",
+          "native_report_sha256": "780a70d670f38e128ab8731bc4e573d993dc18ec9abf65351fb0ede451a9621e",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/DQ6",
+          "pad": "U10-99",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 4,
+            "tracks_crossing": 2,
+            "shorting_items": 4
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 31.39062703071737,
+            "segments": 27,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "420070da9bb0481b34a42ce550de3d8b0c5a8061f29d62a31c2e8c44ff0f8486",
+          "independent_report_sha256": "6892e34f250590c79caaa402b88f4424b8cf510155861de867330ad501182d5d",
+          "search_trace_sha256": "ab2e75487fc51404acb51ae6ec652ac5b1edc0fda182b3bf43ce99541971c0ea",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "f70d593152beed0e1710778f5dd2df13f1ae7da90a3bbab476b0a132147a825f",
+            "delta": "60c56e4efe5f82477f5e068989b548b3db72afb449386602cd915ace3a5ebac8",
+            "board_delta": "754aec61b922b787ee2de48a49cf425f6b1008aca59ba51df64504d4593e5acb",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "c866188710bac0d7b94fa826a93fa1b9d98248b4847ec1d59a3bc18ca170a20f",
+          "native_report_sha256": "d05fadd09af887db25e06d9396e3034d793f7bf41a752f0b1700e1f72ece800e",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/DQ6",
+          "pad": "U24-27",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 1
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 9.541633287089939,
+            "segments": 14,
+            "vias": 1
+          },
+          "independent_receipt_sha256": "59fc6c4d6a9ef1312ca1841afe49069572d353460d00c4a8a18c1b34e8d054e7",
+          "independent_report_sha256": "1acbfd4e196a6b57bd271d1ea4ec675bf63e34b9b66848efbbec4a9c6012365d",
+          "search_trace_sha256": "8e36493df2757f621233429bb7b44416e8799c3abb0ddd3cd40ea83d2a52271a",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "9b6fdc679c9d32ae0e19d3695021c28581e455009fd7c64f851571a7246c03dd",
+            "delta": "6207f00796cbb87072c99a5deba8e0b3385a48b75db5f0ad87a81bad5646a0ca",
+            "board_delta": "5a44b633734a5e715833f0b1c0a2c925afb8f30246d5bd782d8ef30f69c3fb86",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "caac39e7b57a4a7e5f80b95698aa8dfdfe0f3c759c2c6a673aed77ed1d4fd561",
+          "native_report_sha256": "4fb48c853c152b3575d5127ada6ada0c2e82ba9f5a150e5a2da711f1dfffb836",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/DQ10",
+          "pad": "U4-4",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 1,
+            "shorting_items": 2
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 87.38960321970583,
+            "segments": 21,
+            "vias": 4
+          },
+          "independent_receipt_sha256": "ec49495d8ffb70f49380fb491298ecdfb10d5a5ea358d433d0821d808809aa08",
+          "independent_report_sha256": "3a8f16345c90b390d4cf3c8a274a020a0f3b45d9e4d366be08fb58010d7265f2",
+          "search_trace_sha256": "2916caf20672e017f1ca006c15ca5b9859af0823cdf09050a1cdd4089a1097a7",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "601e10d302d04451d21a473700bf40acb049d04f5d1fcfdf3130ffa467a70d70",
+            "delta": "45509f5a40a8e5f9851c22d853cb682c434931ae79349f6e8c9849d0de4bc54b",
+            "board_delta": "7b80f552ec6d27cff9b9f662b43dac5101d54e87bd97b8369d658f572a6a7468",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "b67efd92b0ec28cc3fa82106226810a79d856944cded3d8782dfbb032214ed59",
+          "native_report_sha256": "7493d690f52f450bd32f769ce27527ddacc8c1695100c8ef8d59b8f01fddd15c",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/graphic/HDOUT",
+          "pad": "U24-7",
+          "judgment": "refused",
+          "native_error_types": {
+            "shorting_items": 1
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 44.82222896458866,
+            "segments": 22,
+            "vias": 4
+          },
+          "independent_receipt_sha256": "c0dbd035da42ec6d38c2546063b445bb622da080cf7e88bdd8f686312e321114",
+          "independent_report_sha256": "b04543a81dca4f89b243d5d94aa829d8454f32cb553d333a2f6c1cfeda14cff9",
+          "search_trace_sha256": "5b89846dfe25fe73d79143dddb78ba9911fd6df38b46d70c91e75143ca49fad6",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "81901a8738937c323c0efdea4e157369fa00d4805a1da123ab480c3116b7959c",
+            "delta": "8ada1cb5a217a7f8c31bc4db8afa6cee04a2cbdcb543924e281bfbdec1718085",
+            "board_delta": "37cae29db8222159695ae4cef318baafe7497c1c2226dbc65e61ba63d1f96539",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "d706f86cb69678a6dda956bf54a951137b3581e3f95036b3056c6e48486a41d0",
+          "native_report_sha256": "120c6fb225cc4dd1f07d476a5d66457a908bd43fcc76cac06e5661ed5975fd60",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/graphic/HDREFOUT",
+          "pad": "U24-6",
+          "judgment": "refused",
+          "native_error_types": {
+            "shorting_items": 1
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 44.03312284024514,
+            "segments": 19,
+            "vias": 4
+          },
+          "independent_receipt_sha256": "c6f423d0b1b554c583a112bbd3793786a11aea9ed1fb4832415b809761a0c679",
+          "independent_report_sha256": "91e7dbc7e6b535cf25fac61c337940efb3348a7995352b4b29ab09cd88b2b46c",
+          "search_trace_sha256": "e46ce96b3490c9f1832586f1c9afe712629d9102e6b232ddd1d8a84e3f8a7340",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "0b51d38282d9321c343ff37c8ebeaa5ad6cf759f40f23e34cc3d34a58f006bce",
+            "delta": "74338f24754a08607684543cec6f1ab4789a5101314817346c785043cbd69095",
+            "board_delta": "a920716e082342d65fb469f67db45ed247ab1fcef5b6994b5ed24e304a963012",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "b3e82146c5208bebbd86398076800f8948f90ff2d6fd1ef971ae29397ee331ee",
+          "native_report_sha256": "8b412b00bc78825afa2282cda34d6f113252d5169830514f3ed8dad7de89ff11",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVB4",
+          "pad": "U8-28",
+          "judgment": "refused",
+          "native_error_types": {
+            "shorting_items": 3,
+            "clearance": 4
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 59.11815828667026,
+            "segments": 37,
+            "vias": 4
+          },
+          "independent_receipt_sha256": "00c3b44c96255a69c46c75effb05d78d09bbb8df16a8344ab43859d90f697d53",
+          "independent_report_sha256": "470726acc13eec04b57ebb8485bbfe741fd35fc5ba02cb495f54c89d723177cd",
+          "search_trace_sha256": "4bda9e69cf53e520dd6a1523de7bb9dba51d8bd7b8b8924379dc430922d2c1a5",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "3ae80888d4aa2bbff2bf80cf0944fffd18c9a757432a6a47c6ea267f4d2b97b7",
+            "delta": "98fb62040ce1536055ed3667b49b94dbbfe5b6e7a9763c366646d90eb2ebf810",
+            "board_delta": "3e1fd2afd980c71c6150b6f7899266379e60c4ce6512c805f8a65311a7be3f80",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "68bda008165279c6714b5dbb0600f73481c66246c7a37bce9e2c54c04a25d962",
+          "native_report_sha256": "a8ea563b33568b386733ebe6d7248f89e1504c8b2811b15ba176ff6d3cc1f286",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVB4",
+          "pad": "U9-65",
+          "judgment": "refused",
+          "native_error_types": {
+            "shorting_items": 1
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 44.41321314266886,
+            "segments": 12,
+            "vias": 3
+          },
+          "independent_receipt_sha256": "29e88dcbe0f9c01bfbe526018a15a589bde66eca2c9d08d22d53b81ac333d5dd",
+          "independent_report_sha256": "91282cb2cab43b8fbaea1ff3fd5ceb92cf665d8e3b4fd01c02ef7d3548da0463",
+          "search_trace_sha256": "4234402f394c20b06957a53508af37b460ce1e3735df27af8a5f46f211b6ebfe",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "df73a5d8eb32d528baa549026f8b0280b354027d818d55960abfa2881030f63d",
+            "delta": "7ac86fc5cdfb4e9be34d5e20cef86531a66a34028b25d9e6bd9467062f734256",
+            "board_delta": "9ff27b3fb1f7211832c4a3d6b881cf67dc325bbe2fb576fbed1de44dc5d42ff3",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "957bd7ee16cc1bbc36c23f5a221c70b35b60282ccd8a4940db3d84f61ec24321",
+          "native_report_sha256": "2a4f95297a362c25e629c8c06e03aba5ec3a7180ca1f7a2119d1e20a51da704f",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVB3",
+          "pad": "U10-52",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 1
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 36.325371022189074,
+            "segments": 40,
+            "vias": 1
+          },
+          "independent_receipt_sha256": "69b2469c8f486f67a39775d53ead91fb6c89accee777273884e11e6d6cdc104a",
+          "independent_report_sha256": "306adf09e56517bf0a429e6bd4f251dc2db7e1f890d2a8b5b0fa2e1422204b27",
+          "search_trace_sha256": "ad4a9cfcff296e069267e9f524d09236ea06d374a0f552cbb645992186116c38",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "439f8dfdb414d66c6b08719db69f6eac442f10a17640d0c8524c1a19ce39aa59",
+            "delta": "55fa30cdb75586e63d409583fa509a474f1b8edb3b266cba1159017ce8915848",
+            "board_delta": "3c17e88d306e1cb10f25c025a947b44572500a49a1d020a7d270df21d7991045",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "85c7f919a96f39cdc6be292401c1ddf1b8525bda8c7963b7de449e2927a04cdc",
+          "native_report_sha256": "1683d6dc8a59f995e4d8663c0690517dcaddfa5f6f8d5d0dd28b18c0c38b5404",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVB3",
+          "pad": "U22-95",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 1
+          },
+          "open_connections": 109,
+          "geometry": {
+            "length_mm": 44.20200936077988,
+            "segments": 42,
+            "vias": 1
+          },
+          "independent_receipt_sha256": "b7e1de932d2d0c0068fe44e877ed4fb86d7d8f0bb2cc015013bfc5a1b3d1f1b0",
+          "independent_report_sha256": "2cf4185ca2b36757984680a13daa906d2b0d6603755a04148433f5af9e32535b",
+          "search_trace_sha256": "81f73eec9d617117490e762dc68c4ee51225bc7a1dadf5d2ce22aa8f98c6a86d",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "d5be3692dccca35845cb8f42f5a7ac7ffd4d74fb226b18f12f4b5a842a85a574",
+            "delta": "1b0a3335dae0649b6064443636ceb0bd198e833b84494cb83c0f181ea4c298c7",
+            "board_delta": "da0cee541f98e1c4ef5f838dff4de97795a9666ad53f71043332c5feb9907ddc",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "880f5656d7b2aa0c3fff4204e4361fab1d7a19c62539c0edea823412c55ea115",
+          "native_report_sha256": "e6771cedeb42a76c48fa6dc598b54c3352fdd2464a22f9edeb87f9a2f69fd87f",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVB2",
+          "pad": "U8-30",
+          "judgment": "refused",
+          "native_error_types": {
+            "shorting_items": 1
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 44.38425168300153,
+            "segments": 33,
+            "vias": 5
+          },
+          "independent_receipt_sha256": "db9480a29aadccd4e80a41801e1a713c7d410f14beaeba8c00726b3e64bde7c0",
+          "independent_report_sha256": "f761ec570e0c017ddd24fa8c2580256fb4be21f2cba837b2c8006790932d17d7",
+          "search_trace_sha256": "d16f1017557c194a418e555f85b095962743b783548c5d6477ab704933c8ce40",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "f3b0f3267b1e5b114203ab765e0bac11fa7ee326827b1875824531125f70ab97",
+            "delta": "6fa7353581cc7fafc649200537183dd1b1b34f227cb3282b046fd06a49efe628",
+            "board_delta": "e6a7a10205a04d6626a60500b1c7960cd13676dcfd4f71febaf0a3bd9c571fa9",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "958ca9641b5becb065d38e4f22f83fa2b39a69d6d07ef72c1ce65663efaf6a78",
+          "native_report_sha256": "4c3cfdafa3e7d03fcff42627b4db83610074f71c1fe876335806680a83e1a728",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVB2",
+          "pad": "U9-63",
+          "judgment": "clean",
+          "native_error_types": {},
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 46.88076191907009,
+            "segments": 17,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "486009456e32b9243ee38677f4d48901d54985ab3a611227da85e82f630d57b2",
+          "independent_report_sha256": "94f5390d37ffdb9dbefd9a6a03835bd1d941b0c37e5f14a9dd88f18fa44a43d4",
+          "search_trace_sha256": "6917d9725e5af071421bb5aee8f80e27bde2175894d07b5d9d9aebac11832f96",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "57bdbacb51a8b8bfe9732ed8683f9bea8c89a7e0d3a2acb96221f9ecd8f13c3e",
+            "delta": "f174ac490c40725328ca6f8cc56bf8c84a4b74482ccfbaaa5bc4fdaf390c2cdf",
+            "board_delta": "4c5dac9ef86cffa6671f3fa00a763e2e1c58d14b46c81f721f4a884b19466a70",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "d8139c01452364737b8e3797e8d50e5d342eef88f91eb758946d1cc5d634b35d",
+          "native_report_sha256": "c578552bc463c9795c11e88f34863b9d93efd307763dc046b8cda41861754349",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVB1",
+          "pad": "U8-31",
+          "judgment": "refused",
+          "native_error_types": {
+            "shorting_items": 1
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 40.761138037294735,
+            "segments": 25,
+            "vias": 5
+          },
+          "independent_receipt_sha256": "f89c03f56cbb5178ed15a25a34748d960115b2c72e9a929134fc5b61d0d86b6d",
+          "independent_report_sha256": "1cf98925acb5fe5a5e96bdb79dae28519e6b53ab4255b8574cb418d685f13aa1",
+          "search_trace_sha256": "aacdd8b2532260e0bcbc617e294cf8a4117d54128710deedab83489962d9cef0",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "e664a8d940ccef7d3124bee2ba9be0f251035b23e9fa07d78f12515c30563f4a",
+            "delta": "d567ed9e8919c3c878449bf927745851d2dee627994f45d065bea2ccb152a834",
+            "board_delta": "9bf84789f04833360a2dd0a8e8e782cd89402621d4c17888183874d3341572af",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "89d7b2f4b99666f5fa7207e27217ae76fd84698e09d35cc7805bf6d078587892",
+          "native_report_sha256": "ad32d7259a98c71c849454e768b3fe893bc457f959ece8a91ad0f0157ff5b38f",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVB1",
+          "pad": "U9-62",
+          "judgment": "clean",
+          "native_error_types": {},
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 49.55927710237211,
+            "segments": 18,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "8cc9057ba49048d9bec0c1442864e5c22cf7966f40670105839b070b28de047e",
+          "independent_report_sha256": "e0d54b57f548edee1f07204dc46713dfea599bb02c4345ed3b095fcbb0da75f2",
+          "search_trace_sha256": "273fd514213ebf5c748330f8f67035e7eded2172e9fd2df5c0ef812ebc453d2d",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "4d073d1af561c2fe7ce27d5c664a0944964c1db0bdbff55401c6464c89c741b2",
+            "delta": "eaa3ba30bd19ccb760fdbaa36786578bcde9a4d2c1b7dc6a9998e0e338976a22",
+            "board_delta": "92ad6251cc8fd51c443dd83ad3c948ed8f4c2230a931cac57a211a3fc12e246a",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "310a448d7dd4a89414e963639d31809c92e151d0cdce44056b0233c5ca65c84a",
+          "native_report_sha256": "369a24c5335a15b86e3e78a50ac7e9194fe2333bf69a5de65b63849629206f7d",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVG4",
+          "pad": "U10-70",
+          "judgment": "clean",
+          "native_error_types": {},
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 13.961867958099461,
+            "segments": 13,
+            "vias": 1
+          },
+          "independent_receipt_sha256": "a93fd524c626db1842d231148ddeb7b0396b9e18948d7c441117df0bd3feb691",
+          "independent_report_sha256": "d0911516491f00feb3d8237b27611cefcf033d9841290fb8c9733a160e09d58e",
+          "search_trace_sha256": "33bee29eb4476d1d3f7f03a5c8305927aec57dc52cd5f34bc0cb1b3d2b645d96",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "200638f681eaedab62027e1b7e12c00b9700f85570dd3332329aab26af41165f",
+            "delta": "939e6fc3e2257ce962628c46476fdc93217ae665418c92cc3e3f722b7d6805b1",
+            "board_delta": "38beea337fe80f2874326689e72a4aca7f85d5fa0d6e91e056e96c20eef294f5",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "6b970db42b969c3bcb7119477d84cb29aa1459c1ae05452935d1d4a0f1f82da3",
+          "native_report_sha256": "30812f639228f46f1a1bd30507338f8fc10afb4e659b61bc3eca9058c855f6d0",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVG0",
+          "pad": "U10-74",
+          "judgment": "refused",
+          "native_error_types": {
+            "shorting_items": 1,
+            "clearance": 1
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 18.943194500249838,
+            "segments": 19,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "435913fdb2b959000dbba732d9b3cba9dc25a9b64e489c839f728b617e409bee",
+          "independent_report_sha256": "d00ec286c134c5a7a54a68f1bf6826ef44804d868205976142ace37be629a048",
+          "search_trace_sha256": "a83a39987104e908210b11b4208dabbbcd95eaa9371330cfa7df4136a3d143dd",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "f0b2dcc12022642ffb0702002b66a605aeaa50361e648f9f6ce08d64762b9dc9",
+            "delta": "ae0f9b459dc5556f4e950d87b8db22710145bb5f40156f72e1b3155e8b0b8c53",
+            "board_delta": "66db322a2fe900f3e0221d1b626c948ab77d6a2afd75d5588b45c33fc564bc8b",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "fba8c25708e78a310649437960233e4e711525f77b1ed2ca22128038bf5f120e",
+          "native_report_sha256": "4f741cc928b020d053e57b1f2573b88109b90c80c3107c7264d20d29bcf4d197",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVR2",
+          "pad": "U10-63",
+          "judgment": "refused",
+          "native_error_types": {
+            "shorting_items": 3,
+            "tracks_crossing": 2
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 47.86270429119743,
+            "segments": 25,
+            "vias": 3
+          },
+          "independent_receipt_sha256": "22721906bed06dcfeac25a3724ab59ea2578f179a330aeb06fe926cdba7f9a42",
+          "independent_report_sha256": "d295e8bea74fd0fb687b5f703a9c97bec16b9cc2a1ea8ce7f5fec0ea966e918e",
+          "search_trace_sha256": "94be724d280eacb7d91f1a8ab2ffaf0735331562e235fa41fd6ce2e59f4d38a5",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "ce8c964fb4c0b1315307a84523fc65911bdbb15d22f7c36b0d46c45f48891af5",
+            "delta": "0046c8b75e71b1e4818297a7199cca66413510dc71712f1732ea6775f3e55941",
+            "board_delta": "e4163617bf96dde82e1557e141608da17e6d500e5d00941b40ec31de8548a967",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "5fd04864f1a6eab643f3e9e9d18aa46b6e799a2dd5ac0cd17d1b2c0b531076f7",
+          "native_report_sha256": "728eb5201fe8451f1264b5702f517addda7346da666caf56fb0d8b45cbe6fc04",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVR1",
+          "pad": "U10-64",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 2,
+            "shorting_items": 1
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 30.954690469321676,
+            "segments": 15,
+            "vias": 4
+          },
+          "independent_receipt_sha256": "2c036656cadb9406098acd74c160448110c988a51e089325624fc26978d0c521",
+          "independent_report_sha256": "854947a580302041ecaabb6bda19bb896e79bebf5146e2f625934ed2a88120aa",
+          "search_trace_sha256": "26a3bec19060a26e1624458b76be18e896a51ac90fa8ee5b3a016cd4f648a919",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "cfe86a9c07ff92f6f3d1573f19f2f09ba9e7de4bbf73becc0f0f2c4f0f44897d",
+            "delta": "00392e36c761f840a04c86d5ae9bc728832888bd2bdd817a6a3c0070bf8a77ee",
+            "board_delta": "f61582a84b9f345c4be28508fef1a7b376507ef230883e6fd6d31a1bb46c003a",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "28a87503918b846a98078ac4ea5f43be8134915ef07461382c96edff9192670d",
+          "native_report_sha256": "9975a4f7f60dd9ea6165603d93c7f750ed61d14216a6587e0c76979561128aed",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/BLANK-",
+          "pad": "U24-53",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 2
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 181.68843462097547,
+            "segments": 27,
+            "vias": 4
+          },
+          "independent_receipt_sha256": "ed62266630071451b0e9aa87ecebfa441ba1023720b760b284b9ef3e329c1c76",
+          "independent_report_sha256": "907177945e228db0ab57fe1a71b7ed923c3307f939925b7cd5cc5c96a5f327aa",
+          "search_trace_sha256": "07892e3dfee5299a19024501d2680229fe10ccb9e73b0f9619a321c2db6f7049",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "b6f3256936f24a2883aed00990681cf8f064cdac09c0c766855676d3d2275340",
+            "delta": "4ee9e5103da8749ca42fd7f95118bf49d88cc5c1bdf14d9de8916051314b6df2",
+            "board_delta": "2179e1b309afff93df39d236b48d59114616f4e84350b9b618fc6af4fb146e43",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "7f9c4f25b492b5fbe46a945a25fa22fa012f52975ce18e99f93d3a0c91596fca",
+          "native_report_sha256": "8f08bbe5daa618e73ba25751c1009691793df06958be688bd9573863ba144c12",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/CLKCDA",
+          "pad": "U22-79",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 2,
+            "shorting_items": 1
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 20.061402316509714,
+            "segments": 13,
+            "vias": 1
+          },
+          "independent_receipt_sha256": "6fe67ad1341ead8bd052890cfed2995061ec4cc58c6508a80a6ea510859b2fac",
+          "independent_report_sha256": "e94078166481736509e544343b7a86e1106ef0327aeec474e08f50a597ceeac7",
+          "search_trace_sha256": "a73255083eccf39ee223a3df0c39b410dc29bfab5ce4d29b4288d01bc46a113f",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "75e00fb403b291f8261c332d73d5ff005127d0df8f93ffcab3776c9333aeee8a",
+            "delta": "be24bc5be7ee0d5b07e05b5814a3b8ed619844fdf3ddc4acf2e2f57086b441ed",
+            "board_delta": "642a8cadda4c4b5ea577a7012223c2250674e80c186c71ea552887d8f72cc8c6",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "ea2490cdb0a874e928104fca6048ead315a9d674e52e201c3ee339411b472831",
+          "native_report_sha256": "d0481fb255ea1501d54c672164179fd4aeb7c432d554a79e06a126f1353dc309",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/TVI1",
+          "pad": "U24-107",
+          "judgment": "refused",
+          "native_error_types": {
+            "shorting_items": 6,
+            "clearance": 3
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 231.32047754892034,
+            "segments": 41,
+            "vias": 7
+          },
+          "independent_receipt_sha256": "5cfe8d49d227822dd8277ce95eb765eedd630f7167940a98a3321b93cd125faf",
+          "independent_report_sha256": "5150c2b31ced458c22ec239ec6052dbf6e85eccfef857ebca3c58b6c9d78b8b1",
+          "search_trace_sha256": "d04dbdb4b5214f107533417bad200a40bd2bd1689967a71f2a7dc87bcbad8126",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "dfcd8c0b1abb911bcd8210bfdeb77095eb2f8de03211c278fd7f47355f0b45ba",
+            "delta": "b37aa4e47c01dd37b32e63b7c0c7a9be8e54c09785efe5f45096cb5881a4728b",
+            "board_delta": "8e14a20e3a2c851f03c469e9fc64fe536ef648e1604ef7a6cedab5a313d3ed1b",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "7016d284e3537511e2010bda151176252b9279f434b8a47903b3bacdfb500e69",
+          "native_report_sha256": "ccb9ad063355bd86c6325652b400811e48266f8cfd5f5a15c7e5b21298a118a4",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/HD_PAL-",
+          "pad": "U24-52",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 2
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 198.58128275850044,
+            "segments": 36,
+            "vias": 4
+          },
+          "independent_receipt_sha256": "4bd22dbab1861ef0caf5debcf37a3fc99accbe1200c51b11beed68b564617df6",
+          "independent_report_sha256": "a860799eae68ebac7d78a9570c62eb17244e6a026d176e62e8438ad37c29f4da",
+          "search_trace_sha256": "78ba69e799a18730e90ae9f049cce652d292597fdabac7cc28e9d8cc6eae63a0",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "37b434bd5fff8931ad5a248dc127d46a2ed60b314cfec7f08b0be196aa2b4ecb",
+            "delta": "1c029b7956a92575f4728fdad211fd373fdfbf18c7ccf75e07389aeb3646a2ba",
+            "board_delta": "774b73a680eb391b8f576748207ba96d13ae8d1c47dc2218a77b41d8fa4601ca",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "c0b65a87e4c07a05d6157e72af491035cb33f84e14a291425a4fba6f4fd54e42",
+          "native_report_sha256": "691f50c1004b7ae7c6b72dd93c700875c3d41d092b6f4f835c940e748c0fc3c0",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/SYSRST-",
+          "pad": "U10-87",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 4,
+            "shorting_items": 2
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 234.4523381472093,
+            "segments": 41,
+            "vias": 6
+          },
+          "independent_receipt_sha256": "99cc47462f5fbde92301ca269e7c2541cdd47d091cfe2174f7fa2c7b59d4423f",
+          "independent_report_sha256": "a30027b7d16b8648043f6f2173b5f42341e0a94c611c0d4dbb41443a7480060b",
+          "search_trace_sha256": "b868eb51fdd99c69ab8b58ecd89aee3fb70e214f354e82334aac699b34131333",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "37372bb97a9689c2f87375192f2aa8616b3754886a54af9d91441b094055aca1",
+            "delta": "2e18f85c84060ff23e93f900f98607905e0f17d8ffab5f615717ab05e077392e",
+            "board_delta": "5b273f3bab6aada5f41506fb2ca9d360d696f05082816692d5af2f1cb079d1e9",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "88ff857e4e1f5ec52c5d50d5b69506594d012044847f6173d6d3d4fd1ca22293",
+          "native_report_sha256": "5eb693b8eceef2f6199d1f97f5c238e81a014cdab79a678d67c7ab8ec964c187",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/BE-3",
+          "pad": "U23-35",
+          "judgment": "clean",
+          "native_error_types": {},
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 101.07237571950495,
+            "segments": 31,
+            "vias": 5
+          },
+          "independent_receipt_sha256": "2da96dcf28a8799efc73066d94d55176d228a336fc3f87c317865f95dbbe1b61",
+          "independent_report_sha256": "0e3d25214c87134df7448c43541bc626b8757edb9545b7a0f475430a551f56ae",
+          "search_trace_sha256": "cca8155c49e1a5e6d5a375265a45bf1382cb8ee4b550a0cc8daf6333ef8cf4b7",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "8b3f09228b7ac3fae78f7452834331911ed167f8548606adcfcae8bbea7e1a2a",
+            "delta": "ea381b8fc3a539524c9b1a06d88c23ffc8f8eabae566634350e26bf959af6b1f",
+            "board_delta": "232cc3d8fdfcb789664dd2a387d8fb7eedc635a4ed08818e55564f53890b5911",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "51b995cb747c2e3b3503906284129f59b4721ae31295a9d52aced54f4bf53f45",
+          "native_report_sha256": "6494f4e9a1b0928748c12a7ab05a51a1ca312b89f6251222d22ab7bcd0a577ff",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/BE-1",
+          "pad": "U11-63",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 4,
+            "shorting_items": 3
+          },
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 96.36533141584107,
+            "segments": 30,
+            "vias": 7
+          },
+          "independent_receipt_sha256": "8ce04a9c7a74fd89c09253e2d44b1ad7bf5aacb18cb4b1c2baae542743d96cd7",
+          "independent_report_sha256": "f7b5f99b21660b11d49e2c52ba08eaab51224600b56dd2cd2d89a9ed58fe27ed",
+          "search_trace_sha256": "4fc24945478cf5d6768da9d7b06f45fe024695950ea862cd674e3e6dd58b62a1",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "bf84cf2a35972c22e21101d2dc72c5abd4028c63da5edf546e14954abec3b720",
+            "delta": "ea05bf376ded1a277542a0b6a6ee278a0e705ee76d696a2814633f5cea843415",
+            "board_delta": "385b23379a86523e32ab08288fabbad8fa3bb358d1f0998bc50694716c3181d2",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "cb45b105e55a71b80656b715326e485ff8eadffd4abe7e563c7b0e48a33ff511",
+          "native_report_sha256": "dcd53f7d2cdb48cd2011cd258ccf8073be74863e0156e543cda89a7d3f8a51f7",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        },
+        {
+          "net": "/ADR6",
+          "pad": "U23-39",
+          "judgment": "clean",
+          "native_error_types": {},
+          "open_connections": 110,
+          "geometry": {
+            "length_mm": 90.59740304269006,
+            "segments": 32,
+            "vias": 5
+          },
+          "independent_receipt_sha256": "b62046e6742beb09da4c87f3c2b34fbeada3b8de88b037681767cdfaafc9ec13",
+          "independent_report_sha256": "ac4bb7109e0f6872a435bac497a07e19773ab0f605dc439b4ac57d814ad80eb6",
+          "search_trace_sha256": "24a31176c9c60d24d0c9e529a5618e8110bcfd27e13fec32eafd3c63be41324b",
+          "native_geometry": {
+            "before": "7a5566be8033669f3fb93a75b322c1ba36e719f83544cc31602119a142e2ba6e",
+            "after": "70be765f09bb0c61ad5b5f72138407dd05766c3e9d30bb8f9b2b9cc3a737786f",
+            "delta": "46027e0f8a395b5c083a953effa6a85a633011694f3cc7221eeb6a6face251ea",
+            "board_delta": "f6746aae849af275f2426ff6dd2ceaac659c4c57dd8bc53fe63e03fba7f8d2cc",
+            "static_board": "4ec153717df942a517a9ef4429cf628d5b5f7ea28158202f1f5efa79931072fa"
+          },
+          "session_sha256": "c00b8a4239105c4d518a20666d6c2c4e7bd57e2b550ec164da2f08e1a24728a9",
+          "native_report_sha256": "f34192460d7bcd6835e90df0861325fd1f88b3290bbae95d1682ff92d27d0ac3",
+          "control_session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "control_report_sha256": "d1d2b0258638783483665e28bf1bd0f7d56187aef522d20139651e65e786aabd"
+        }
+      ]
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "historical_geometry_association": "ambiguous: original vertices unavailable",
+      "scope": "KiCad verdicts apply to diagnostic-matched reconstructed sessions",
+      "source_sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "rules_sha256": {
+        ".kicad_pro": "239797d8c9863de7a8d6f10cdab8b2ebeda00d4ae3ee0ebbcdc79a5111690cb0",
+        ".kicad_dru": null
+      },
+      "dsn_sha256": "7a92cba4bc842677651180ae8f686c9d6be8cbf07d579cd0f92bbe7db5fe7a35",
+      "historical_report_sha256": "270fff98a2956c0a7d241e6d2f791e95e3a6d9b375b2eb940fac824d2713f070",
+      "replay_report_sha256": "529e9ef4de87d12edd747591d014a17357ef0fdd261c726cae886fe4ccb8be7c",
+      "cases": [
+        {
+          "net": "/AN1",
+          "pad": "U102-44",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 1,
+            "shorting_items": 1
+          },
+          "open_connections": 17,
+          "geometry": {
+            "length_mm": 67.47708547443285,
+            "segments": 16,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "62f86a639c896d00e800c2c999d3b140ebe3ceaf24e94b1a9776ec69bec9285f",
+          "independent_report_sha256": "598e5a943bdc2e27ac84b5b68841011138285d67168b4f372bf33d9c0133bc2a",
+          "search_trace_sha256": "341c70e04dd771e1f456630749eb88bbd7ec81605ef5fac003549f43b9aa6b59",
+          "native_geometry": {
+            "before": "fea7319ef849880f66533615fa2d5dafa53772013325b12c0b6d7a427aa711d6",
+            "after": "dbace75115a7a3c78b04b6f200bdf52162cf1ce7949f33dd1855038f8b988fa1",
+            "delta": "1785ab53b7166bd385a1ad130876d7cd7bf219bf6b8fc31143d10fc789536859",
+            "board_delta": "2da507795be226e72cc56a15271efbcfbeef24cae9484086592084dbd9687450",
+            "static_board": "ea688edc90d096773423ebe8769384fb0d6fc08d0de4ea0f1e08c83377e42a10"
+          },
+          "session_sha256": "cfbd0ee6f6579606922cd35b232328495a575bc5b4c3d8e1fc9bdf50bfa78925",
+          "native_report_sha256": "2a43bf872821b653229b6ab1bee123d488673bd9365c30db25f05d9d68187c8a",
+          "control_session_sha256": "3dbfb1f9067abccdd6ff222d36769512cf7be73b06ca04bd39659b0bb5c3220c",
+          "control_report_sha256": "03e1fc735ce60c200e85ecdf2a542a6da5e1df05b84f2b2178d783fcacdacba4"
+        },
+        {
+          "net": "/AN2",
+          "pad": "U102-45",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 1,
+            "shorting_items": 1
+          },
+          "open_connections": 17,
+          "geometry": {
+            "length_mm": 64.76167818368545,
+            "segments": 16,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "57f16e0202addae1ac0c3029da324540cd5f09b279e079c8408aa7dc5600b8af",
+          "independent_report_sha256": "9a1e8243dd1eb40550a07591894e27090edfda416602d6e7d285a33d6205fe6d",
+          "search_trace_sha256": "0b9dc74a1ff1dfa327be678ba6bbae8c7532ec98567c4875ceb0cfad4dcc0dbe",
+          "native_geometry": {
+            "before": "fea7319ef849880f66533615fa2d5dafa53772013325b12c0b6d7a427aa711d6",
+            "after": "75f1664bce4bd53a58e9e2adad88181fcaf9617ae9749a394846818aeec90c0b",
+            "delta": "f0e83eb1dbed44e46c8185eb805538d2749a67438a65079531f0f2a82e1343d7",
+            "board_delta": "7f4a85a495263a70e30eda07db946d3a050705b1d2aeac1a224f20a6e1c704c1",
+            "static_board": "ea688edc90d096773423ebe8769384fb0d6fc08d0de4ea0f1e08c83377e42a10"
+          },
+          "session_sha256": "de6bd50e21cb4115537d0ed214aecbb114ce8a1283c99474b844b1df5e45f69b",
+          "native_report_sha256": "f55a94e7015a90be26ad5b8d5d0b4096edbf188f02a43eae660805b386963fef",
+          "control_session_sha256": "3dbfb1f9067abccdd6ff222d36769512cf7be73b06ca04bd39659b0bb5c3220c",
+          "control_report_sha256": "03e1fc735ce60c200e85ecdf2a542a6da5e1df05b84f2b2178d783fcacdacba4"
+        },
+        {
+          "net": "/AN3",
+          "pad": "U102-46",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 1,
+            "shorting_items": 1
+          },
+          "open_connections": 17,
+          "geometry": {
+            "length_mm": 62.32695911832309,
+            "segments": 16,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "ca2221be2a2ade035a79c004f83fabc208cc98e72650517dd77246995cdbd4e5",
+          "independent_report_sha256": "17803a07aebde385d0ce35928f2c506f12566786b821ec266a4aec75dc7848aa",
+          "search_trace_sha256": "a8ee59921e8ab7035f78030afe2bf8c71db288ec8d316ea55546fc1334c73d52",
+          "native_geometry": {
+            "before": "fea7319ef849880f66533615fa2d5dafa53772013325b12c0b6d7a427aa711d6",
+            "after": "51683b11914750db41b8685d3dcc67ee02ec82a77b8fad8becd97c1c48903b1b",
+            "delta": "c7eeca5962838a8e718f3e14128e1bd986922dc3fa00a1c479f8b163c32ed147",
+            "board_delta": "d67ad9b360ba6fe1a92f35502c560f16e45348da3f428e596967672d9d8e168c",
+            "static_board": "ea688edc90d096773423ebe8769384fb0d6fc08d0de4ea0f1e08c83377e42a10"
+          },
+          "session_sha256": "559bab8ed8095a2e6b7b46bea5c33df7a3bee3652e26c5522f6bef67090a5fbb",
+          "native_report_sha256": "aa0c377837222ed3f7d4b88156beb5b6ee9bfa2d54d5932a97e8baa91cc190f6",
+          "control_session_sha256": "3dbfb1f9067abccdd6ff222d36769512cf7be73b06ca04bd39659b0bb5c3220c",
+          "control_report_sha256": "03e1fc735ce60c200e85ecdf2a542a6da5e1df05b84f2b2178d783fcacdacba4"
+        },
+        {
+          "net": "/AN4",
+          "pad": "U102-54",
+          "judgment": "refused",
+          "native_error_types": {
+            "clearance": 1
+          },
+          "open_connections": 17,
+          "geometry": {
+            "length_mm": 63.903331910495936,
+            "segments": 29,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "9f267cab350d86b91e0f3164f97b28b69398df6635eeea4178faa8d06bffcc22",
+          "independent_report_sha256": "683f51cf8602d7650d394d847dfc0641741eea5389c8d2f452d6d9fb953bda51",
+          "search_trace_sha256": "9b727b7278a7c859676badc6033e8631fbe23b13b612f7a036e6b429c43419e5",
+          "native_geometry": {
+            "before": "fea7319ef849880f66533615fa2d5dafa53772013325b12c0b6d7a427aa711d6",
+            "after": "27f67381ffbada2d81ae711131f271e639635dd6270db26da4ce8bf26fc010c0",
+            "delta": "4953684efd1732bb7c514e9560da3e62dd68b363b029dc4841ad635b0dacd4a8",
+            "board_delta": "a9941b563a773c127859cf6a510f19dc820f6374a7a52e139d07db2a84273959",
+            "static_board": "ea688edc90d096773423ebe8769384fb0d6fc08d0de4ea0f1e08c83377e42a10"
+          },
+          "session_sha256": "d960f97f4ce4afde4a1061c56d712ef96e4b8507fe85f6244ce5f1377f4f23cf",
+          "native_report_sha256": "0f97ea57959a37dca25f3d232ca17cb3b14c7ec43d8f85651d11ae13b0083ef6",
+          "control_session_sha256": "3dbfb1f9067abccdd6ff222d36769512cf7be73b06ca04bd39659b0bb5c3220c",
+          "control_report_sha256": "03e1fc735ce60c200e85ecdf2a542a6da5e1df05b84f2b2178d783fcacdacba4"
+        },
+        {
+          "net": "/QSPI_CLK",
+          "pad": "U102-18",
+          "judgment": "refused",
+          "native_error_types": {
+            "shorting_items": 1,
+            "clearance": 1
+          },
+          "open_connections": 17,
+          "geometry": {
+            "length_mm": 49.452542074189154,
+            "segments": 20,
+            "vias": 2
+          },
+          "independent_receipt_sha256": "f2ca78a268e291e0addbe338aef8f094970b05e2264492ec1dccf0343be42a86",
+          "independent_report_sha256": "b18bb00484758dd383bf3a182c36cf77a21736e2ee88bd00db7db85012d5a66b",
+          "search_trace_sha256": "6bf3aca87b623d7418f76ebc22d9c35a019bc92bcaba4c8c69667fb283777826",
+          "native_geometry": {
+            "before": "fea7319ef849880f66533615fa2d5dafa53772013325b12c0b6d7a427aa711d6",
+            "after": "fd6188aa03953df3129e2c727e603aa3f1e27a03b51472aac5b06c240a22f9d2",
+            "delta": "c3fac0044342b7aea7fc444f2e67fe4481fa84796a65485c52364a2e6ba8f16f",
+            "board_delta": "998dd0d7930000a35dd763de9ca42ccf4b81c2c49d77e6f19ee03555be29b063",
+            "static_board": "ea688edc90d096773423ebe8769384fb0d6fc08d0de4ea0f1e08c83377e42a10"
+          },
+          "session_sha256": "dffb5b2a837b25d57ce4b9d76c7c664daeb0a7fbd4d2dc516ae851c57c72e292",
+          "native_report_sha256": "865fe4b0d14f2224bd67347a5b613eda968b2f9d187ba55588ac66e3afb31079",
+          "control_session_sha256": "3dbfb1f9067abccdd6ff222d36769512cf7be73b06ca04bd39659b0bb5c3220c",
+          "control_report_sha256": "03e1fc735ce60c200e85ecdf2a542a6da5e1df05b84f2b2178d783fcacdacba4"
+        },
+        {
+          "net": "/UTXD2",
+          "pad": "U102-29",
+          "judgment": "clean",
+          "native_error_types": {},
+          "open_connections": 17,
+          "geometry": {
+            "length_mm": 3.1771687836700644,
+            "segments": 6,
+            "vias": 1
+          },
+          "independent_receipt_sha256": "dc6a2c6844fc746d37bbc6db3145d4e929d09adf1ebe8c36c2c638c322dbd3be",
+          "independent_report_sha256": "45ec977c2603b8fd1ab133cbfab5b1f3b75397cb761b21035c151d420b856f61",
+          "search_trace_sha256": "445297bf9680f09500d6e817ab1d68ae9916fdf48547498608227e76c1ef6266",
+          "native_geometry": {
+            "before": "fea7319ef849880f66533615fa2d5dafa53772013325b12c0b6d7a427aa711d6",
+            "after": "3b6a2a79f0ac48de96acaba75c1ebdb64d3b1ca037920dd13cc02b88e49cb02a",
+            "delta": "d8dc55b18489513033b93f191d8e2a78b5863ee8061c5f88a2a9ed9d509d36d7",
+            "board_delta": "7a919829da3425f7e461744dcef41420c097bedeaf15cda04432a8a0a93d3911",
+            "static_board": "ea688edc90d096773423ebe8769384fb0d6fc08d0de4ea0f1e08c83377e42a10"
+          },
+          "session_sha256": "d4f6423c7978711544c6ec7e2e208b623eb99d01b1b0391ce94202eb7e113cdb",
+          "native_report_sha256": "a9ef38a44b1f7c098f8f6e26013a66042e7cc122f7b5bacd7f6e770af231a95d",
+          "control_session_sha256": "3dbfb1f9067abccdd6ff222d36769512cf7be73b06ca04bd39659b0bb5c3220c",
+          "control_report_sha256": "03e1fc735ce60c200e85ecdf2a542a6da5e1df05b84f2b2178d783fcacdacba4"
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,12 @@
 # HyperRoute: status
 
+**Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
+for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
+multichannel. All eight sessions match the plain run, with zero new DRC violations.
+[Saved evidence](bench/sweeps/2026-11-23_item38-gap-report/README.md).
+
 **Describes `main` at `d765692` (#79, plan item 36, merged) with the pull request for plan item 24 (#81) on top of it, read on 2026-11-23.** Everything on this page is
-dated and goes stale. **Two entries were added on 2026-11-23 against `main` at `94b14aa` (TopoR,
+dated and goes stale. Item 29 was updated separately on 2026-11-23 from the PC run at `9557422`. **Two entries were added on 2026-11-23 against `main` at `94b14aa` (TopoR,
 under "Still needs Lee" and "Findings to keep") without the rest of the page being re-read.**
 Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
@@ -16,6 +21,8 @@ The pull request that completes a plan item, or that changes what is open, bring
 date: the header, "Order of work" and whichever list the change touches.
 `tests/python/test_briefs.py` fails unless the order below names exactly the plan's items that
 are not done.
+
+Item 37 was checked against `main` at `9557422` on 2026-11-23.
 
 ## What is merged
 
@@ -44,7 +51,12 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 24, 25, 26, 27, 30, 33, 34, 35. Item 7 is `in progress` (below); item 11's opt-in `--global-route` landed in PR #70 and remains `open` for Lee to close or redirect.
+- **Item 37** merged in #78 (`e5ae357`). The recovered coldfire net brings KiCad to 517/534
+  by default and 533/534 with the planner, with zero new violations in both runs. All seven
+  other sessions match byte for byte. Router and KiCad open counts agree on all eight demos.
+  The default and planner gates carry the new floors.
+  [Evidence](bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
+- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 24, 25, 26, 27, 30, 33, 34, 35, 37. Item 7 is `in progress` (below); item 11's opt-in `--global-route` landed in PR #70 and remains `open` for Lee to close or redirect.
 - The newest default-settings benchmark record is `pc/0003` (2026-11-22, `f2f00cc`, plan item 10 on top of item 9,
   the first taken with `--large-pages`: 2702/2875 routed, 0 new DRC, the routes and expansions
   of `pc/0002`; 244.2 s total on a busy PC, which is not a comparison with `pc/0002`'s 209.2 s).
@@ -61,8 +73,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**, and of the completeness items **37**, then **38** (36 is done);
-   after them **29** (24 is done).
+1. Wave 1, start at once: **32** (24, 29, 36, 37 and 38 are done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
@@ -73,7 +84,7 @@ In short:
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
-flight have their pull requests raised: 36 and 37 side by side, 38, 39, 40, 14, 29 then 15, 41.
+flight have their pull requests raised: 36, 37 and 38 are done. Next are 39, 40, 14, 15 and 41.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
@@ -90,7 +101,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   [bench/corpus/krt](bench/corpus/krt/README.md) (series `krt-boards`), each with its origin,
   licence and sha256. `AGENTS.md`, "The benchmark's boards", has the rule; the comparison on
   `main` routes both suites with every router. The gates and `FULL_BASELINES` are still of the 8
-  demos. **Open on the new suite: no record on the PC and so no baseline.** The comparison's
+  demos. On Lee's PC, the [first KRT record](bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json)
+  at `9557422` scored **2916/4688, with 32 new violations**, and all 21 runs finished within
+  the 1200 s cap. The [benchmark notes](docs/BENCHMARKS.md) give the RP2350 pad discrepancy. The comparison's
   first run with both suites (run 45143482009, on pull request #83, shared 2-core runners, a
   1200 s cap a board) finished in under three hours, its slowest job fastroute's. On the 21
   boards: fastroute 3876 of 4688 with 1682 new violations, **HyperRoute 2922 with 32**,
@@ -134,31 +147,24 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   builds on that reader and does not write a second one.
 - **The plan to close the completeness gaps (2026-11-22)** is the plan's section 1,
   "2026-11-22: the completeness gaps, cause by cause", with items 36 to 41. Items 36 and 37
-  are built (below); the others are not. Each of the 173 open connections has a cause: 40 are pads off the board
+  are built. The pre-fix study assigned a cause to each of its 173 open connections: 40 were pads off the board
   (multichannel_mixer: complete by Lee's rule, decision 30; item 36), 1 is lost by the DSN
   reader (coldfire; item 37), 11 have a clear path that the last passes had no budget for
   (item 39), 35 are refused only by the reverse conflict count (item 40), 81 are fine-pitch
   pads blocked by copper (items 29 and 15) and 5 are congestion beside a dense part (item 14).
   The evidence is in
   [bench/sweeps/2026-11-22_completeness-gaps](bench/sweeps/2026-11-22_completeness-gaps/README.md).
-  Item 14 now waits for item 39 and not for item 24; item 15 for items 14, 29, 37 and 40.
-  With `--escape-planner`, coldfire is 532/534 and video 1365/1458, 0 new DRC on both; on
+  The [step 24 hosted trials](bench/sweeps/2026-11-23_item14-region-screen/step24.md)
+  left the four interf_u and StickHub edges open under the original budget.
+  Item 14 waits for item 39; of item 15’s dependencies, items 14 and 40 remain open.
+  In that study, with `--escape-planner`, coldfire was 532/534 and video 1365/1458, 0 new DRC on both; on
   video 59 of the 93 pads then open are refused only by the reverse conflict count.
 
-- **Item 37** (the DSN reader lost a pin whose part reference is quoted) is in PR #78, read
-  2026-11-22: the tokenizer now reads `"TA-101"-1`, `P1-"A-1"` and `"R 7"-"A-1"` as one pin
-  reference each, a pin that is not found is counted, printed, written to the report and exits
-  2, and the harness names the nets KiCad counts open that the router's report omits. coldfire:
-  526/543 by the router's count (525/542), KiCad 517/534 (516), 0 new DRC, +1,806 expansions;
-  with `--escape-planner` 542/543, KiCad 533/534 (532), `PLANNER_BASELINES` updated. Six other
-  demos byte-identical; video not routed in the cloud. **It waits for a PC benchmark record**
-  (`FULL_BASELINES` is tied to the newest one, so coldfire's line there is unchanged and still
-  passes). Its plan text is reconciled with the gap plan (#76, merged): item 37's section is
-  that plan's, with this result under it.
 - **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
 - **Items 12, 13 and 28 were parked** (Lee, 2026-11-22, 08:40 UTC) **and asked for again at
   18:15 UTC**, each in a session of its own (items 13 and 28 have bullets of their own). Item 12's experiment was run with item 27 and ended
   in a no-go against its bar of 5x. **Item 12 is `in progress` (pull request #75):**
+  On 2026-11-25 Lee chose to remove the #99 conflict-colouring prototype and retain its results. All five candidates lost connections on StickHub and interf_u. The [screen archive](bench/sweeps/2026-11-23_item12-conflict-coloring-design/README.md) includes the control, the five candidates and their source revision.
   `--first-pass-at-once` (off by default) routes the first negotiation pass's nets in one run of
   the pool with `main`'s sessions and expansions on ten boards at 1 and 2 threads; in expansions
   it allows at most 1.04x on video's negotiation and 1.38x on `interf_u-rules`' (synthetic
@@ -173,26 +179,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   Measured again after the review's fixes (`93b0080`): the same, no gain. Gemini's profile of
   video (2026-11-22, `bench/profiles/2026-11-22_video-single-thread/`) gives the reason: batches
   of nets with disjoint windows allow at most 1.08x on video's negotiation whatever the workers.
-  **Lee decided on 2026-11-23 to keep item 12 open for a different deterministic experiment**
-  (`bench/sweeps/2026-11-23_item12-conflict-coloring-design/`): `--first-pass-at-once` stays opt-in
-  and the canonical 5x/8-thread and +10% expansion bars stay unchanged. Fixed-profile evaluations
-  on `video_prof.json` put the evaluated serial-equivalent / box-based schedules and fixed-DAG
-  critical-path bounds at `1.08x–1.55x` (with a verified improved proper coloring witness of the
-  164,140 `route_old` 2D-box overlap edges at `1.613069x`, `video-coloring-witness.json`), while
-  small balanced `K`-class macro-batches paired with lagged previous-pass LPT dispatch reach
-  `6.69x–7.89x` (`K = 1..4`) under an 8-worker list-scheduling proxy (`5.21x–6.54x` same-candidate
-  8w-vs-1w scaling at illustrative `s = 3%–5%` Amdahl sensitivity). An opt-in exact cell-level
-  stamp-overlap `K`-coloring + lagged-LPT prototype (`--conflict-color N`, work limit
-  with explicit `conflict_graph.fallback`) and regression tests are in PR #99. Hosted Stage 1
-  (`run 45281795689`, commit `3679536a`, `.github/workflows/item12-stage1-screen.yml`, required CI
-  `45281795756` 8/8 green) completed with valid evidence (`SCREEN_NO_ADVANCE`, `0` evidence errors,
-  `0` new DRC across all 30 runs, 1-vs-8 determinism PASS on all 6 arms, `default` matching
-  `FULL_BASELINES` on all 5 boards), and **0 of 5 candidate arms (`cc0`–`cc4`) qualified** (every
-  arm failed routed floors on `StickHub` `-3..-7` and `interf_u` `-6..-10`, lost 12–21 nets on
-  `coldfire`, and hit the `20M` conflict-graph budget fallback on `video` passes 2–15; archived in
-  `bench/sweeps/2026-11-23_item12-conflict-coloring-design/stage1-45281795689/stage1-summary.md`).
-  No Stage 2 PC qualification is staged behind #90; `--conflict-color` stays opt-in (`-1`) pending
-  Lee's disposition of item 12 (recommended: close as a recorded negative across PRs #63, #75, #99).
+  On 2026-11-24 `--profile-corridors` (`src/corridor_profile.hpp`,
+  [bench/sweeps/2026-11-24_item12-corridors](bench/sweeps/2026-11-24_item12-corridors/README.md))
+  recorded all eight demos at `d9d00429`. The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. On video the unordered LPT simulation gives 4.74x for expanded cells. The 5.63x ceiling leaves 5x open with another schedule. The fixed-order DAG figures also describe one list schedule. Determinism alone does not require the original commit order. Item 12 stays in progress.
 - **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
   (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off
   unless named; default sessions byte-identical) are its tools. The screen of 24 variants on the
@@ -233,22 +222,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   connections are not attempted, and a board with every on-board connection routed is recorded
   as 100% routed.
 
-- **Item 29** (the escape planner measured again) is `in progress` in #72 (Lee asked for it on
-  2026-11-22, 18:15 UTC). **The counts and the PC seconds are in; the PC record waits.** On the PC (`main` `54edc04`,
-  three interleaved rounds, 32 threads, large pages) the planner takes 1.86x the time on video
-  (286.16 s against 153.89 s) and 1.22x on coldfire (62.60 s against 51.48 s); the six smaller
-  boards are within noise. Item 15's bar "video not slower" is not met. On
-  `main` `a29d38c`, all 8 demos, counted on a cloud machine (which changes none of these):
-  2736/2875 with `--escape-planner` against 2702 without, 0 new DRC on all 8; coldfire 516 to
-  532 of 534, 297 to 416 vias, 1.50x the expansions; video 1347 to 1365 of 1458, 707 to 1044
-  vias, 2.01x the expansions; the six smaller boards' sessions identical. Since item 9 the
-  planner no longer saves work on coldfire (it took 0.81x the default's expansions before).
-  Outstanding: the PC benchmark record with the planner on. The planner gate's workflow ran on
-  `main` `54edc04` at 22:02 UTC and passed (run 45075426554). Determinism with the planner on passes on all 8 (2 threads
-  and 1). A screen with `--global-route` added (item 11) loses the planner's gain: coldfire
-  516/534, video 1308/1458. For item 15: not ready to be the default (coldfire 2 short, vias +38.3% against decision
-  4's +15%, video's expansions doubled).
-  [bench/sweeps/2026-11-22_item29-planner-retest](bench/sweeps/2026-11-22_item29-planner-retest/README.md).
+- **Item 29** (PR #91, 2026-11-23) completed the PC measurement. At `9557422` the planner routed 2737/2835 demo connections against 2703/2835 by default, with zero new DRC violations. Vias rose from 1192 to 1648 (+38.3%). On KRT it routed 2901/4688 against 2916/4688. OrangeCrab exceeded its DRC ceiling (4 versus 0), as did ulx3s (26 versus 20). At one and 32 threads all 29 boards reproduced their scored sessions. The planner remains opt-in. [PC measurement and gate results](bench/sweeps/2026-11-23_item29-pc/README.md).
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
   the PC; the steps are in the item's section of the plan.
 - **Item 24** (differential study): **done 2026-11-23** (PR #81; `tools/compare_routes.py`,
@@ -260,9 +234,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   unblocked item 16. Prior branch `wip/item-24-study-data` (`0688e30`) was reviewed and superseded.
 - **Item 10**: not taken. #40 and #52 added notes to it; #42 (merged) is a small part of it
   (`norm()` by `sqrt`).
-- **Item 17**: not taken. Lee's requirement of 2026-11-21 (the current each connection needs
-  decides width or pour before routing) is in its section (#49).
-- **Item 5**: blocked on Lee's boards. The tooling is ready (item 25).
+- **Item 17**: the [design draft](docs/POWER_CURRENT.md) covers supplied and unknown currents,
+  shared copper, and evidence after refill. Width and pour policy, implementation and board
+  qualification remain open.
+- **Item 5**: the first private board has a trial record. The remaining boards and corpus permission still wait for Lee. The tooling is ready (item 25).
 - **Item 32** now also holds four re-measurements on the PC, each on all 8 demos: the
   instruction-set test (`/arch:AVX2`, `/arch:AVX512`), clang-cl against MSVC, the hoisting patch
   of #44, and the gain of #42's `norm()` change.
@@ -290,9 +265,9 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   expansions (32: 25% in total is assumed; the one measured price is 12 connections on video
   for 38.6% more); and the bar for a board that cannot be shown completable, which today means
   video and the last connection of StickHub (33).
-- The new suite of boards: its first record on the PC; a plan item for the new DRC violations
-  on esp_prog, watchy and ulx3s and for glasgow_revC's terminals; and, before the repository is
-  ever made public, the boards with a reciprocal or share-alike licence or none.
+- The new suite of boards still needs a plan item for the new DRC violations
+  on esp_prog, watchy and ulx3s and for glasgow_revC's terminals. Before the repository is
+  made public, review the boards with a reciprocal or share-alike licence or none.
 - Access to the PC from the implementing session. (The "Lock pages in memory" right item 34
   needed was already held by his account; nothing was changed.)
 - How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a
@@ -308,8 +283,9 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   `pc/0001` (268.0 s total; video 196.7 s, coldfire 58.3 s, interf_u 8.3 s) and the 1-thread
   spread (video 202.7 s, coldfire 57.9 s); Lee to set his own figures. Each
   proposal stands beside the bar he set, which is in force until he sets another.
-- Item 17: where a connection's current comes from (a file beside the board, a net-class
-  convention, a user field), and whether the Tests and Done-when lines #49 added stay.
+- Item 17: agree the operating cases, width and via rules, pour choice and filled-copper
+  checks, and confirm the qualification criteria added in #49. Decision 38 covers the
+  production source of current; item 44 needs board evidence to qualify its inference.
 - Decision 23: the content-keyed memo is not built, and stands unless he accepts a hash.
 - Item 31: where boards well above 1,458 connections come from.
 - Item 5: which of his boards form the second corpus, and whether they may be committed.
@@ -345,9 +321,8 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 - On video, rip-up repair and the second chance after clean-up run no search at all: the
   second chance before them spends the whole work budget (93.8M expansions against 65M). Plan
   item 39.
-- The DSN reader splits `"TA-101"-1` (a quoted part reference followed by the pin) into two
-  pins and finds neither; the net is then dropped without being reported as unrouted, so the
-  router's count of open connections is one short of KiCad's on coldfire. Plan item 37.
+- Before item 37 the reader split `"TA-101"-1` into two missing pins. With #78 merged, the
+  session contains that net and KiCad and the router agree on coldfire’s open connections.
 - The router can leave solder-mask bridges: with +1V8 routed first on StickHub (an experiment),
   KiCad reports 13 `solder_mask_bridge` violations where tracks pass under the logo on the
   mask layer. The default routing of the 8 demos has none. No item holds this; it is a rule the
