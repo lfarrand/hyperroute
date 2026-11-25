@@ -45,3 +45,17 @@ On StudyPC, seven shuffled rounds compared the two C++ replays on the same saved
 ## Metal rounding
 
 A full video route with live price verification exposed a one-ULP error on the M5 Max. With history 0, occupancy 9 and pressure bits `0x3f59999a`, the CPU produced `0x410a6666` while Metal produced `0x410a6667`. The initial six-batch test and the timed final-session comparisons both missed this case. The hardware regression now checks the captured input against the exact expected bits. Explicitly disabling multiply-add contraction inside the Metal kernel makes that regression pass. The staged HIP route on the same current video input already checked every price it consumed.
+
+Two complete corrected Metal routes on the current video DSN verified every consumed price against the CPU. The standard heap checked 38,143,930 prices and the experimental refill checked 37,770,863. Both reproduced the canonical CPU session, 715,034,267 expansions, 37,011 searches and 1,347/1,458 connections. The standard build also reproduced both smaller CPU routes. [Corrected live verification](metal-strict-verify.jsonl)
+
+## Staged and mapped HIP on StudyPC
+
+The unprofiled executable rotated all three modes over three rounds at one worker with large pages. The table gives whole-process medians and full ranges in seconds. The PC was available for normal use. Reopening all 27 reports and sessions confirmed the canonical CPU route, expansions, searches and connection counts on each exact input.
+
+| Board | CPU | Staged HIP | Mapped HIP |
+|---|---:|---:|---:|
+| ecc83-pp | 0.038 [0.037–0.038] | 0.372 [0.371–0.385] | 0.382 [0.381–0.391] |
+| StickHub | 1.211 [1.176–1.228] | 1.594 [1.535–1.657] | 1.570 [1.544–1.619] |
+| video | 121.882 [118.378–122.043] | 121.109 [119.058–121.993] | 120.722 [120.301–121.078] |
+
+Mapped HIP supplied 48.2–50.1 million consumed prices on video, up from 36.1–37.6 million with staging. All three timing ranges overlapped. Both HIP modes took longer than CPU on each smaller board. An additional mapped HIP route with live verification checked all 48,815,387 consumed video prices. Its route and work matched the same KiCad-checked scalar reference. The 337 ms staged initialization profile motivates testing deferred device startup on short routes. [All timed rows](hip-memory-timed.jsonl) · [Binaries and inputs](hip-memory-settings.json) · [Mapped verification](hip-mapped-verify.jsonl)

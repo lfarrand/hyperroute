@@ -1,0 +1,63 @@
+{
+  "router": "d78c1d146a37ad152efa28490a8556bc01a29169af47e4bc20e2ee0d13766f8a",
+  "module": "9ea91e5188a28eaeefb39ad1d4caea983ac2be2b0135a2a7bbbcbba64eb55c62",
+  "engine": "hip",
+  "boards": {
+    "ecc83-pp": {
+      "suite": "demos",
+      "source": "ecc83-pp.kicad_pcb",
+      "source_sha256": "dec4d97c6c0e4551e0d42dfa99e27d3cb64979f9d70a3ee0d44c2101881dfceb",
+      "project_sha256": "84cf9a3cbd96164bfb9c381c84772341f9a70b35f7645d03efef32a12503d9eb",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "dsn_sha256": "c4d59b6b88f0ed05f6c07fd16e9f675aa6e015c373288acf83ae7c9195053433"
+    },
+    "StickHub": {
+      "suite": "demos",
+      "source": "StickHub.kicad_pcb",
+      "source_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+      "project_sha256": "8907bce944f0933398c0a55a4a1a43d191632e13ae5db3515578fe8a25d95904",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "dsn_sha256": "f3eb0d121dbdf7e6ba202e9b8548a07b2363eacf8d52220bdfc3886b7a902142"
+    },
+    "video": {
+      "suite": "demos",
+      "source": "video.kicad_pcb",
+      "source_sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7",
+      "project_sha256": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "dsn_sha256": "24b73ce27ab69e0894a2ab4c74e01bb54c53807b32fe9ed79a9e58d475647471"
+    }
+  },
+  "modes": [
+    "cpu",
+    "hip",
+    "hip-mapped"
+  ]
+}
