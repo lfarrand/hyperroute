@@ -2676,9 +2676,10 @@ current KiCad nightly, with results on KiCad 10 identical to the SWIG path.
 **Status:** open
 
 A [preliminary GPU correctness experiment](../bench/profiles/2026-11-25_item19-gpu/README.md)
-on 2026-11-25 compared a WGSL distance field with the CPU on 40 synthetic windows. All 1,371
-lookups matched when the CPU exhausted each window. With its production stopping policy,
-22 lookups differed. The PC end-to-end decision remains open.
+on 2026-11-25 compared a WGSL distance field with the CPU on 40 synthetic windows. On both
+Apple M5 Max (Metal) and Radeon RX 9070 XT (Vulkan), all 1,371 lookups matched when the CPU
+exhausted each window. With its production stopping policy, the same 22 lookups differed.
+The PC end-to-end decision remains open.
 
 **Why.** It is in the project's name, and it is worth building only if it beats a CPU that items 8
 to 13 have made several times faster. The decision rule is fixed in advance.
