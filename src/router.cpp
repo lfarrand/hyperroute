@@ -35,6 +35,7 @@ bool GridRouter::prepare(RouteResult& res) {
     build_terminals(res);
     build_class_tests();
     compute_reach();
+    build_corridor_pad_disks();
     return true;
 }
 
@@ -92,7 +93,7 @@ SelfCheck GridRouter::probe_long_steps() {
     return self_;
 }
 
-RouteResult GridRouter::run() {
+RouteResult GridRouter::run(long long test_budget) {
     auto t0 = std::chrono::steady_clock::now();
     RouteResult res;
     if (!prepare(res)) {
@@ -100,7 +101,7 @@ RouteResult GridRouter::run() {
         res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         return res;
     }
-    negotiate(res);
+    negotiate(res, test_budget);
     phase("export");
     export_result(res);
     // Smooth while the escapes are still fixed copper of the board: pull-tight then can't
@@ -183,6 +184,7 @@ void GridRouter::phase(const std::string& next) {
     const auto now = std::chrono::steady_clock::now();
     const WorkSnap w = work_now();
     if (phase_is_open_) {
+        if (phase_open_.budget_limit >= 0) phase_open_.budget_used_after = extra_used_;
         phase_open_.seconds = std::chrono::duration<double>(now - phase_t0_).count();
         phase_open_.expansions = w.expansions - phase_w0_.expansions;
         phase_open_.searches = w.searches - phase_w0_.searches;
@@ -209,6 +211,10 @@ void GridRouter::phase(const std::string& next) {
     phase_open_ = PhaseProfile{};
     phase_is_open_ = !next.empty();
     phase_open_.name = next;
+    if (!spec_master_ && opt_.profile_budget && (next == "second chance" || next == "repair" || next == "cleanup second chance")) {
+        phase_open_.budget_limit = extra_budget_;
+        phase_open_.budget_used_before = extra_used_;
+    }
     phase_w0_ = w;
     phase_t0_ = now;
     phase_index_ = static_cast<int>(phases_.size());
@@ -240,6 +246,7 @@ void GridRouter::finish_profile(RouteResult& res) {
         res.work.self_check.class_tests += c.self_class_bad;
     }
     spec_report(res);
+    if (res.work.crew_profile) res.work.crew_profile->process_peak_private_bytes = detail::process_peak_private_bytes();
     std::vector<SearchRec> top;
     for (const auto& c : ctx_) {
         res.work.exact_edge_checks += c.exact_checks;

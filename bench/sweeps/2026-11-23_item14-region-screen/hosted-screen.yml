@@ -1,0 +1,66 @@
+name: item14 regional functional screen
+on:
+  push:
+    branches: [item-14-region-ripup-fixtures]
+    paths:
+      - '.github/workflows/item14-screen.yml'
+      - 'src/**'
+      - 'include/**'
+      - 'tests/**'
+      - 'bench/sweeps/2026-11-23_item14-region-fixtures/screen*.py'
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: Build and run regional oracle
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target hyperroute --parallel 4
+      - name: Replay the control and route both candidate worker counts
+        run: |
+          D=/usr/share/kicad/demos
+          boards=("$D/interf_u/interf_u.kicad_pcb" "$D/stickhub/StickHub.kicad_pcb")
+          for arm in control one four; do
+            opts=(--threads 1)
+            if [[ "$arm" = four ]]; then opts=(--threads 4); fi
+            if [[ "$arm" != control ]]; then opts+=(--region-repair); fi
+            python3 tools/bench.py --router build/hyperroute --out "$arm" --json "$arm.json" \
+              --explain-unrouted --timeout 900 "${boards[@]}" -- "${opts[@]}"
+            for board in interf_u StickHub; do
+              python3 - "$arm/$board" <<'PY'
+          import json, sys
+          sys.path.insert(0, 'tools')
+          from compare_routes import load_board, islands
+          stem = sys.argv[1]
+          board = load_board(stem + '.routed.kicad_pcb')
+          groups = {}
+          for net, copper in board['nets'].items():
+              pads = copper['pads']
+              groups[net] = [[[pads[i]['ref'], pads[i]['pin'], pads[i]['x'], pads[i]['y']] for i in group]
+                             for group in islands(copper)]
+          with open(stem + '.islands.json', 'w') as out:
+              json.dump(groups, out, sort_keys=True)
+          PY
+            done
+          done
+      - name: Test transactions on the synthetic fixtures
+        run: |
+          cmake --build build --target kr_tests --parallel 4
+          build/tests/kr_tests '[item14]'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: step24-functional
+          path: |
+            control*
+            one*
+            four*
+          retention-days: 14

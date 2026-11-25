@@ -34,6 +34,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_version  # noqa: E402
+from kicad_roundtrip import run_hidden  # noqa: E402
 
 ROOT = check_version.ROOT
 PLUGIN_DIR = os.path.join("kicad_plugin", "hyperroute")
@@ -111,7 +112,7 @@ def reported_version(output):
     return m.group(1) if m else None
 
 
-def run_binary(zf, member, runner=subprocess.run):
+def run_binary(zf, member, runner=run_hidden):
     """Unpack `member` from the open zip and run it with --version. Returns (output, problem):
     the text it printed, or None and why it could not be run."""
     with tempfile.TemporaryDirectory() as d:
@@ -129,7 +130,7 @@ def run_binary(zf, member, runner=subprocess.run):
         return done.stdout, None
 
 
-def zip_problems(path, version, sources, run=False, runner=subprocess.run, ipc=()):
+def zip_problems(path, version, sources, run=False, runner=run_hidden, ipc=()):
     """Everything wrong with one release zip (empty when it is right)."""
     parsed = parse_name(path)
     if parsed is None:
@@ -165,7 +166,7 @@ def set_problems(paths):
             for platform, found in sorted(kinds.items()) if len(found) == 1 for have in found]
 
 
-def main(argv, root=ROOT, runner=subprocess.run):
+def main(argv, root=ROOT, runner=run_hidden):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("zips", nargs="+", metavar="ZIP")
     ap.add_argument("--run", action="store_true", help="unpack each binary and check what --version prints")

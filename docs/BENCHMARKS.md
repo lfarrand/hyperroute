@@ -93,12 +93,86 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   searches each such connection once more after routing, so the run takes longer; the result is
   the same (checked on one board: synthetic-StickHub-pours-base, 97 of 128 and 1,063,360
   expansions with and without). The full answers are in the `--json` rows under `router`.
+- **Why a KiCad connection is open.** Run
+  `python3 tools/bench.py --demos --router build/hyperroute --explain-unrouted --out bench-out --json run.json`
+  with KiCad's Python. Each board gets a cause table and a `BOARD.gaps.json` file. To read
+  saved outputs without routing again, run
+  `python3 tools/gap_report.py bench-out --json gaps.json` (add `--refill` for a pours-kept run).
+  The history record keeps the counts, including the number of blocking nets for congestion.
+  An empty count means the board was checked. Older records omit the fields.
+
+  The rows are KiCad ratsnest edges. Pad UUIDs in the routed DRC identify their endpoints.
+  A pad named by the reader as missing, an off-board endpoint, a static obstruction, a missing
+  terminal, an explicit limit, and forward or reverse conflict counts are direct evidence.
+  Fine pitch and congestion are inferences from the saved search and the nearest neighbouring
+  copper pad on the footprint. An off-board endpoint appears in its own column. KiCad's count
+  before and after removing off-board pads from their nets gives the number actually excluded.
+  Removing a pad can replace two DRC edges with one on-board edge. The report measures each
+  affected net's change in KiCad, retains the raw endpoints, and lists any additional on-board
+  connections under `additional_on_board_connections` with indeterminate causes. On a capped
+  DRC, `kicad_comparable` is unknown for per-net comparisons.
+
+  A router explanation can be attached to at most one edge. An ambiguous assignment, missing
+  explanation or an edge KiCad omitted from its capped DRC listing is indeterminate. The JSON
+  keeps both the unmatched edges and the unmatched explanations, with per-net count differences.
+  A DRC cap, a shared pad number or different choices of endpoint can leave an explanation
+  unmatched. A board-wide stopping condition alone does not establish the cause at a pad.
+
+  To replay the original 2026-11-22 classification, run
+  `python3 -m unittest discover -s tests/python -p test_gap_report.py`. The saved video
+  explanations give 71 fine pitch, 29 reverse only, 10 clear paths and one congestion.
+  Of the reverse-only pads, 22 met the original fine-pitch rule. Folding these 29 back into
+  the original classes gives 93 fine pitch and eight congestion. Coldfire gives ten fine
+  pitch, six reverse only and one clear path. Its eighteenth connection was on the omitted
+  TA-101 net, diagnosed in a separate reader run. Both interf_u pads were congested.
+  On StickHub the saved per-pad classifier gives one fine pitch and one congestion; the sweep
+  authors grouped both under the same congested corner. Multichannel's 44 off-board pads
+  accounted for 40 open connections. The other three demos were complete.
 - **Against the board's own routing.** For a board that comes routed, each row carries
   `original`: the tracks, vias and track length the file came with, and the connections KiCad
   counts open on it (pours as the file has them filled). The output gets a table of ours beside
   it. A ratio is given only where both leave the same number of connections open: copper is
   only comparable between routings that connect the same things. The record keeps `original`
   per board; the history page does not show it.
+
+### Synthetic tiled video inputs (item 31)
+
+Generate the four boards from the locally installed KiCad 10.0.8 `video` demo. Pass the
+folder containing `video.kicad_pcb` and a new output folder outside the checkout:
+
+```sh
+python tools/tiled_video.py /usr/share/kicad/demos/video ../tiled-video-inputs
+```
+
+The generator checks SHA-256 pins for the board and project after normalising line endings
+and refuses an additional custom rule file. The output contains a board and matching project
+per size and a synthetic `corpus.json` for `tools/bench.py --boards`. Only the generator
+and tests are distributed here. Keep generated demo derivatives local. Future records use
+the separate series `synthetic-tiled-video`.
+
+| Copies of video | Columns × rows | Footprints | Unrouted connections |
+|---:|:---:|---:|---:|
+| 2 | 1 × 2 | 378 | 2,916 |
+| 4 | 2 × 2 | 756 | 5,832 |
+| 8 | 2 × 4 | 1,512 | 11,664 |
+| 16 | 4 × 4 | 3,024 | 23,328 |
+
+There is one rectangular outline around the tiles, with 2 mm between adjacent copies of
+video's bounding box. Each tile keeps the footprint and pad geometry, board copper text,
+stackup, and project routing rules. Tracks, vias and the two power pours are stripped.
+References and nets have tile prefixes. On the 32 PCI address nets only, the connector's
+pad joins the controller on the next tile in row-by-row serpentine order, wrapping at the
+last tile. Each address net still has two pads. Power and every other signal stay local.
+
+KiCad 10.0.8 connectivity provides the counts above. To repeat the full offline check,
+set `TILED_VIDEO_DEMO` to the installed video folder and run
+`python tests/python/test_tiled_video.py` with KiCad's Python. It regenerates the corpus
+twice, compares the files and all pads' positions, nets and classes, checks for off-board
+pads and prepares a DSN for each size. It compares every exported net's pin multiset with
+the source-derived tile mapping, including KiCad's aliases for duplicate pad numbers.
+It checks the matching project against the pinned project and verifies the DSN class
+memberships, widths, clearances and via padstacks. Routing and the crossover measurements
+remain open.
 
 ### The KiCad Routing Tools boards
 
@@ -690,9 +764,13 @@ versions are unchanged since record 0006, which stands as the comparison.
 
 ## Escape planner (`--escape-planner`, opt-in)
 
-**Today's figures (plan item 29, 2026-11-22, `main` `a29d38c`, after items 9 and 10).** KiCad's
+**PC record 0008 (item 29, 2026-11-23).** At `9557422` the planner routed 2737/2835 demo connections against 2703/2835 by default, with zero new DRC violations. Vias rose from 1192 to 1648 (+38.3%). On KRT it routed 2901/4688 against 2916/4688. OrangeCrab exceeded its DRC ceiling (4 versus 0), as did ulx3s (26 versus 20). The 29 boards reproduced their planner sessions at one and 32 threads in three rounds. [pc/0008](../bench/history/pc/0008_2026-11-23_item-29-escape-planner_9557422.json) · [29-board PC evidence](../bench/sweeps/2026-11-23_item29-pc/README.md).
+
+**Historical figures (plan item 29, 2026-11-22, `main` `a29d38c`, after items 9 and 10).** KiCad's
 count and DRC (KiCad 10.0.8). Counted on a 2-core cloud machine, which changes none of these
-columns; the seconds are still to be measured on Lee's PC, so the table has no time column.
+columns. The later PC run at `54edc04` measured wall time on all eight demos; on video the
+median rose from 153.89 to 286.16 s, and on coldfire from 51.48 to 62.60 s.
+[Historical PC archive and run commands](../bench/sweeps/2026-11-22_item29-planner-retest/PC_RECORD.md).
 Raw results and the phase split:
 [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md).
 
@@ -707,7 +785,7 @@ Raw results and the phase split:
 +16 on coldfire and +18 on video with no new violation on any board, for 38% more vias and 1.8x
 the search work. On coldfire the planner used to cut the work (0.81x the default's expansions
 before item 9); since item 9 it costs 1.50x. This is not a benchmark record: the record is made
-on the PC (item 29 stays in progress for it).
+on the PC. The later scored run at `9557422` is `pc/0008`.
 
 **Record 0007's figures (2026-11-18, before items 1, 6, 8, 9 and 10), kept for comparison.**
 KiCad's count and DRC on the routed boards (KiCad 10.0.8, 2-core VM). Only coldfire and video

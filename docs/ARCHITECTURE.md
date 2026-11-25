@@ -18,7 +18,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
-| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
+| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
 | `global_router` | Standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`, `src/global_router.cpp`; plan item 11, opt-in via `--global-route`) over a 3D coarse capacity graph (`GlobalGraph`, composable via `GlobalGraph::coarsen()` for plan item 31). |
 | `existing` | Incremental routing's view of existing copper: which pads it joins, and what `--reroute-nets` and `--drop-dangling` remove. Pure functions of the board. |
 | `verify` | Independent exact clearance checker. |
@@ -26,6 +26,12 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 
 ## DSN interpretation (observed from KiCad 10 exports)
+
+The KiCad export bridge uses standard DSN parser constants named `HR_PAD_V1_<pad UUID>` for
+positive local pad clearances. Each quoted value holds the floor, the DSN net name in UTF-8 hex
+(`-` for no net), and placed shapes in DSN units. Copper shapes use copper-stack indices. A
+`path hole` is a circular or slotted drill on all layers. The reader adds these as static
+obstacles owned by the pad's net. They add no terminals and do not depend on image or pin names.
 
 - Placement: `world = R(rot) · (mirror_x if back) · pin + (x, y)`. Mirroring is applied
   before rotation, rotation is counter-clockwise, and y points up. This was checked against
@@ -97,7 +103,12 @@ neighbours plus a through via to any other layer.
   moves to or from a terminal are checked exactly.
 - *Keepouts* follow their DSN kind: `keepout` blocks all copper, `wire_keepout` blocks tracks
   only (kept in a separate track-only map, so through vias may pass), and `via_keepout`
-  blocks vias only.
+  blocks vias only. Each kind honours `(window ...)` cutouts (`Shape::holes`) on both
+  structure-level and image-level keepouts: copper and vias are admitted inside a cutout while
+  preserving full obstacle clearance against the exposed rim of overlapping windows. An outer
+  and its windows apply only where their layer sets intersect. Within a windowed keepout,
+  `signal` and `power` select layers by type and `pcb` selects every copper layer. A through
+  via must clear the remaining keepout on every layer it spans.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
   radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
   checking every net's vertices against every other net's stamps is complete. A second count
@@ -457,7 +468,16 @@ batch, its window, its expansions, and whether what it routed stayed inside its 
 which `tools/ready_set.py` replays a pass under another rule of scheduling, and the nets the
 pass left in conflict (`conflicts`: the net, how many of its vertices are in conflict, their
 box, and a hash of the set of them), from which `tools/convergence.py` says how negotiation
-converged (plan item 28). Outside A*,
+converged (plan item 28). `--profile-endgame` adds one entry per selected conflicting net in
+serial order. The entry records the elapsed nanoseconds and fine plus coarse expansions of
+each executed seeded or whole-net route call, before the master stamps and checks it.
+For a rejected seed followed by a whole-net route it also records the time between their launches,
+including the stamp, validation and rollback. `tools/endgame_overlap.py` checks ordered selection
+identities and each branch’s expansion count across trace rounds before pooling timings.
+`--profile-residual` adds clean-up eligibility, proposal and rollback records, the master’s
+final wait for the existing speculation crew, and each replica’s prepare/sync costs and
+named page-pool high-water bytes (when large pages are requested). Measurements for
+the existing crew and the modeled whole-board invalidations in clean-up are separate. Outside A*,
 stamping and conflict counting are counted and timed (outermost call only), and exact edge
 checks, cached edge lookups (with their misses, which may vary with the thread count) and via
 checks are counted per worker. `--profile-searches N` keeps
