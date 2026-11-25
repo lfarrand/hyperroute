@@ -145,6 +145,12 @@ jobs:
             $(cat rules.txt)
       - name: Check for regressions
         run: python3 tools/ci_regression.py bench.json
+      - name: Check StickHub ground connections after refill
+        run: |
+          python3 tools/kicad_roundtrip.py run /usr/share/kicad/demos/stickhub/StickHub.kicad_pcb \
+            stickhub-refill build/hyperroute --keep-pours
+          python3 -S tests/python/test_stickhub_refill.py
+          python3 tests/python/check_stickhub_refill.py stickhub-refill/StickHub.routed.kicad_pcb
       - name: Check determinism
         # The same DSNs and project rules, routed twice with all threads and once with one:
         # identical sessions and work.
@@ -181,6 +187,7 @@ jobs:
           rc=0
           python3 -m coverage run --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tools.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_dev_dashboard.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1
           TILED_VIDEO_DEMO=/usr/share/kicad/demos/video python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tiled_video.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_off_board.py || rc=1
