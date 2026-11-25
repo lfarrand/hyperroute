@@ -30,7 +30,7 @@
 **Since 20:40 UTC on 24 November**
 
 - **Steps 15 and 16, PC records.** #100, #103 and #104 each have both suites recorded on the PC (`pc/0010` to `pc/0012`, `krt-boards/0003` to `krt-boards/0005`). Lee was using the PC, so their times are not from a quiet machine.
-- **Step 15, [#100](https://github.com/lfarrand/hyperroute/pull/100): on hold.** A repeat matched all 29 sessions. After its merge with `main`, the hosted coverage tests took about three times their usual time in two attempts, while `main`'s own code ran at normal speed. Cost per expansion is being measured on one hosted runner. #100 and #103 do not merge until that is settled.
+- **Step 15, [#100](https://github.com/lfarrand/hyperroute/pull/100): next to merge.** A repeat matched all 29 sessions. Its hosted coverage job was slow after the merge with `main`, and it was held for about an hour. The cause was the runner: the same job takes 16 to 64 minutes for the same code, on `main` too, and one runner measured the merge within 1.6% of `main` per expansion.
 - **Step 16, [#103](https://github.com/lfarrand/hyperroute/pull/103).** Glasgow goes from 44 to 657 of 811 connections with zero new DRC. The other 28 sessions match #100 byte for byte. It lands after #100.
 - **Step 15, [#104](https://github.com/lfarrand/hyperroute/pull/104): a decision for Lee.** Against #103 it gains nine connections on OrangeCrab and one on coldfire, and loses one on esp_prog, one on ulx3s and two on watchy. Route-induced DRC goes to zero on all 29 boards. All eight checks pass.
 - **Step 16, [#98](https://github.com/lfarrand/hyperroute/pull/98): a decision for Lee.** One duplicate pad reference changes the order in which the endgame settles connections. On `main` with #100 and #103, #98 costs four connections on ulx3s (609 to 605 of 827). With #104 also present it costs none (608 both ways) and gains one on the RP2350 board. A changed settlement order was tried and failed its bar (607). Recommended: land #98 after #104, with new PC records.
@@ -52,7 +52,7 @@
 
 **Changes to the graph:** step 16 is now scheduled after step 15 (#103 needs #100), which replaces their shared-files link.
 
-**Landing order now:** #110, #107, #108, #109, #105, #93 and #89, each evidence only. #100 and then #103 go to the front when the hold on #100 is lifted. #104 and then #98 follow if Lee accepts them, and #112 after #105 with its PC records. #113 is held; #94, #97 and #99 wait for the items below.
+**Landing order now:** #100 and then #103, then #110, #107, #108, #109, #105, #93 and #89, each evidence only. #104 and then #98 follow if Lee accepts them, and #112 after #105 with its PC records. #113 is held; #94, #97 and #99 wait for the items below.
 
 **Waiting for Lee:** the trade on #104; whether #98 lands after #104; items 11, 12, 13, 14 and 39 after their missed bars; whether #99 merges or closes; whether #113 is worth more work; step 05's visible check; the remaining private boards and the corpus decision for item 5.
 

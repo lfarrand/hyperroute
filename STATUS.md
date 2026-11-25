@@ -70,8 +70,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 - **State at 01:55 UTC on 2026-11-25:** ten pull requests have merged since the review; roadmap
   steps 02, 03, 08 to 14, 17 and 21 are complete on `main`, and the first private board of step 31
-  is recorded. Lee accepted the trades on #100 and #112 on 2026-11-24. #100 is on hold while a
-  suspected slowdown on its merge with `main` is measured. The
+  is recorded. Lee accepted the trades on #100 and #112 on 2026-11-24. The
   [roadmap](docs/NEXT_50.md#state-at-0155-utc-on-25-november) lists the results, the landing
   order and what waits for Lee.
 - **Review of 2026-11-24, earlier that day: 21 pull requests were open and none had merged since #92.** The
