@@ -18,7 +18,9 @@ The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-valida
 
 [#89](https://github.com/lfarrand/hyperroute/pull/89) landed on `main` at `af8e792`, completing step 01. Fifteen of the original 50 steps are complete. The dashboard and dependency graph are in the repository. The GitHub Actions budget blocked the Cloudflare deployment before a job started. [Deployment run](https://github.com/lfarrand/hyperroute/actions/runs/45689886971)
 
-The remaining merge order is #112, then #93. #112 awaits Lee’s decision on the routing trade-off. Its restored track penalty reduced search work on pic_programmer and routed 195/200 connections on interf_u against 197/200 in the control, with zero new DRC violations in both runs.
+In the earlier landing queue, #112 still precedes #93. Both remain drafts. Lee accepted #112’s original routing trades and fixture changes. The later track-penalty trial remains diagnostic. It cut pic_programmer expansions but routed 195/200 on interf_u against 197/200 in the control, with zero new DRC violations. #112 still needs final-base PC records, gate rows supported by those records, independent review and passing CI. [Trial results](https://github.com/lfarrand/hyperroute/pull/112)
+
+[#116](https://github.com/lfarrand/hyperroute/pull/116) proposes a separate six-task speed graph. The dashboard still reads the original 50-step graph. The numbered plan keeps its own order of work.
 
 ## State at 17:34 UTC on 25 November
 
