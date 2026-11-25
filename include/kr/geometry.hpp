@@ -53,7 +53,9 @@ struct Box {
     bool contains(Vec2 p) const { return p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1; }
 };
 
-// Copper shape. Polygons are closed implicitly (last point joins the first).
+// Copper or keepout shape. Polygons are closed implicitly (last point joins the first).
+// Optional `holes` subtract regions from the shape (e.g. Specctra keepout `(window ...)`
+// cutouts): points strictly inside a hole lie outside the shape, at their distance to the rim.
 struct Shape {
     enum class Kind { Circle, Capsule, Polygon };
     Kind kind = Kind::Circle;
@@ -61,6 +63,7 @@ struct Shape {
     Vec2 b;                    // capsule end
     double r = 0;              // circle / capsule radius
     std::vector<Vec2> pts;     // polygon vertices
+    std::vector<Shape> holes;  // subtracted window regions (empty for solid shapes)
 
     static Shape circle(Vec2 c, double radius);
     static Shape capsule(Vec2 p0, Vec2 p1, double radius);

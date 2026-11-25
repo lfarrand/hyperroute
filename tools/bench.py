@@ -53,6 +53,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from kicad_roundtrip import explain_rows, round_trip_share, router_kind, run_tree, split_label  # noqa: E402
 import corpus  # noqa: E402
+import gap_report  # noqa: E402
 import other_routers  # noqa: E402
 DEMOS = ["ecc83/ecc83-pp", "interf_u/interf_u", "pic_programmer/pic_programmer", "stickhub/StickHub",
          "multichannel/multichannel_mixer-unrouted", "complex_hierarchy/complex_hierarchy",
@@ -330,6 +331,8 @@ def merge_main(paths, md_path, json_path):
     if versions:
         md += "\n\n" + versions
     md += "\n\n" + stage_table(rows)
+    if gaps := gap_report.table(rows):
+        md += "\n\n" + gaps
     print(md)
     if md_path:
         with open(md_path, "w", encoding="utf-8") as f:
@@ -510,7 +513,7 @@ def main():
                        corpus.table(manifest)) + "\n\n" + md
     if args.threads:
         md += "\n\n" + sweep_table(rows)
-    for extra_table in (original_table(rows), unrouted_table(rows), unreported_table(rows)):
+    for extra_table in (original_table(rows), gap_report.table(rows), unrouted_table(rows), unreported_table(rows)):
         if extra_table:
             md += "\n\n" + extra_table
     print(md)
