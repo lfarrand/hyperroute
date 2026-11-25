@@ -245,8 +245,9 @@ BoardSpec interf_u_ma10_spec() {
 //     cutting off U1-28 and C13-1 from U1-25/C4-1.
 //   - Seeded negative control (matching seeded/StickHub.result.json): +1V8_SYN fixed across
 //     y = 6275 between U1-26 and C5-1 boxes in +3V3_SYN's U1-26.
-//   - Default-stall negative control (matching e_tests.json plus3v3): single-order reroute
-//     with default stall_iterations stops at 5/6 (+3V3_SYN incomplete, 0 vias).
+//   - Default-stall control (once matching e_tests.json plus3v3): single-order reroute with
+//     default stall_iterations stopped at 5/6 before plan item 40. Since item 40 confirms
+//     padded-disk rim hits against exact copper, it reaches 6/6 (+3V3_SYN with a via).
 //   - Joint positive control (stall_iterations = 0): +3V3_SYN runs U1-26 -> C5-1 -> via ->
 //     B.Cu -> PWR33-1, while +1V8_SYN connects U1-25 -> C4-1 -> round outside C5 on F.Cu ->
 //     C13-1 -> U1-28.
@@ -483,14 +484,18 @@ TEST_CASE("item 14 fixture: StickHub +1V8/+3.3V QFP corner reproduces block, see
     CHECK(seeded.nets[static_cast<std::size_t>(net_idx(seeded_board, "+1V8_SYN"))].complete());
     CHECK_FALSE(seeded.nets[static_cast<std::size_t>(net_idx(seeded_board, "+3V3_SYN"))].complete());
 
-    // 3. Default-stall single-order control (mirrors e_tests.json plus3v3 stalling before
-    //    finding the via escape): default stall_iterations leaves +3V3_SYN incomplete (5/6).
+    // 3. Default-stall single-order control. Before plan item 40 the default stall_iterations
+    //    stopped at 5/6 with +3V3_SYN incomplete (as e_tests.json plus3v3 did). Item 40 confirms
+    //    padded-disk rim hits against exact copper; with that check alone reverted the stall
+    //    comes back, so it is the cause. The default now finds the via escape: 6/6, smallest
+    //    gap 167.4 um against the 150 um rule. Evidence:
+    //    bench/sweeps/2026-11-24_item40-check-agreement/merge-main-tests.md
     RouterOptions stall_o = stickhub_opts();
     stall_o.reroute_nets = {"+1V8_SYN", "+3V3_SYN"};
     const RouteResult stalled = route_board(blocked_board, stall_o);
     CHECK(check_result_sound(blocked_board, stall_o, stalled).empty());
-    CHECK(stalled.connections_routed == 5);
-    CHECK_FALSE(stalled.nets[static_cast<std::size_t>(p3v3)].complete());
+    CHECK(stalled.connections_routed == 6);
+    CHECK(stalled.nets[static_cast<std::size_t>(p3v3)].complete());
 
     // 4. Positive control: bounded regional re-negotiation without premature stall completes
     //    6/6 cleanly on the 71.4286 um grid (+3V3_SYN escapes to B.Cu through the via island
