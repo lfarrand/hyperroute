@@ -1,0 +1,11 @@
+{
+  "device": "Apple M5 Max",
+  "backend": "Metal",
+  "windows": 40,
+  "lookup_words": 1371,
+  "unreachable": 446,
+  "full_mismatches": 0,
+  "capped_mismatches": 22,
+  "windows_with_capped_mismatches": 3,
+  "three_expansion_mismatches": 1102
+}
