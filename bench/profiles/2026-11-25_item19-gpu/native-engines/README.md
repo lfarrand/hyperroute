@@ -59,3 +59,5 @@ The unprofiled executable rotated all three modes over three rounds at one worke
 | video | 121.882 [118.378–122.043] | 121.109 [119.058–121.993] | 120.722 [120.301–121.078] |
 
 Mapped HIP supplied 48.2–50.1 million consumed prices on video, up from 36.1–37.6 million with staging. All three timing ranges overlapped. Both HIP modes took longer than CPU on each smaller board. An additional mapped HIP route with live verification checked all 48,815,387 consumed video prices. Its route and work matched the same KiCad-checked scalar reference. The 337 ms staged initialization profile motivates testing deferred device startup on short routes. [All timed rows](hip-memory-timed.jsonl) · [Binaries and inputs](hip-memory-settings.json) · [Mapped verification](hip-mapped-verify.jsonl)
+
+A separate native HIP probe replays the exact priority-queue operations from these 190 windows. It tests sharing each pop across 32 Radeon lanes while keeping the CPU's priority and node order. [Cooperative queue experiment](queue-replay/README.md)

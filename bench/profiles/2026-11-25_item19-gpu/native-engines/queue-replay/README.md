@@ -1,0 +1,14 @@
+# Replaying the exact A* priority queue on the Radeon
+
+The CPU heap accounted for 1,080 leaf samples during a 45-second sample of a video route. This experiment tests whether 32 Radeon lanes can share the work of choosing the next exact priority key. Each HIP block owns one captured search window. It deals pushes among lane-local binary heaps, reduces their minima across the wave and removes exactly one key. A duplicate minimum is removed from the lowest matching lane. The block checks every pop against the captured 64-bit priority and node, including stale entries. It keeps the order of pushes and pops at every search decision.
+
+The input contains the operations from a completed CPU replay. The CPU replay first verifies the production expansion fingerprint, touched-edge flag and recovered path. Supplying future pushes from that trace makes this a queue microbenchmark. A live implementation would have to generate the next pushes from the current expansion on the device. First-pass and congested windows are separate batches. Putting all captured windows on the device at once measures an optimistic level of concurrency.
+
+Build the existing forward replay with `-DHR_RECORD_QUEUE -std=c++20 -O3 -ffp-contract=off -Isrc`. Pass the output trace as its first argument and the windows in filename order. Send a single `run` line to stdin. The [window digests](../pc-refill-replay.json) identify the 30 first-pass and 160 congested inputs. These generated traces use little-endian words.
+
+| Trace | Pushes | Pops checked | SHA-256 |
+|---|---:|---:|---|
+| First pass | 71,291 | 25,362 | `c0f8f042c180f128ce91ffdfecdf7f68281ee944c9f72e8f6437bf7b71724e24` |
+| Congested | 552,614 | 268,104 | `4874db537583907baa10aac749d26dee2bb4cebfbb2bb26b1465fdacc11ba8cd` |
+
+On StudyPC, compile `wave.hip` with TheRock's AMD Clang, `-x hip --offload-arch=gfx1201 -std=c++20 -O3 -ffp-contract=off`, the router's `src` include directory and the HIP runtime library. Run `python screen.py queue.exe first_pass.hrq first-pass.jsonl`, then repeat for the congested set. Round zero warms each variant. Seven shuffled rounds time the production CPU radix heap, one GPU lane with a binary heap, and 32 cooperating GPU lanes. The harness loads each trace and allocates scratch once. Each GPU measurement covers launch, the kernel, synchronization, and readback of one verification status per window.

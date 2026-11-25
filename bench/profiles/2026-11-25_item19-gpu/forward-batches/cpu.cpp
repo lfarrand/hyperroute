@@ -10,6 +10,9 @@
 #include <string>
 #include <vector>
 using namespace kr::detail;
+#ifdef HR_RECORD_QUEUE
+#include "../native-engines/queue-replay/record.hpp"
+#endif
 struct Node {
     float g=0;
     int parent=-1;
@@ -19,9 +22,15 @@ struct Node {
 };
 int main(int argc,char** argv) {
     std::vector<Job> jobs;size_t max_nodes=0;
-    for(int k=1;k<argc;++k){jobs.push_back(load(argv[k]));max_nodes=std::max(max_nodes,jobs.back().graph.size()/(jobs.back().weighted?4:2));}
-    std::vector<Node> nodes(max_nodes);
+    int first_input = 1;
+#ifdef HR_RECORD_QUEUE
+    if (argc < 3) throw std::runtime_error("expected trace output and window inputs");
+    RecordingHeap heap(argv[first_input++]);
+#else
     RadixHeap heap;
+#endif
+    for(int k=first_input;k<argc;++k){jobs.push_back(load(argv[k]));max_nodes=std::max(max_nodes,jobs.back().graph.size()/(jobs.back().weighted?4:2));}
+    std::vector<Node> nodes(max_nodes);
     constexpr int dx[]={1,1,0,-1,-1,-1,0,1},dy[]={0,1,1,1,0,-1,-1,-1};
     uint32_t gen=0;
     std::cout<<"ready"<<std::endl;
@@ -80,6 +89,9 @@ int main(int argc,char** argv) {
             std::reverse(path.begin(),path.end());
             ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
             if(touched!=j.edge || taken!=j.expected || trace!=j.trace || path!=j.path)throw std::runtime_error("CPU mismatch");
+#ifdef HR_RECORD_QUEUE
+            heap.write_window();
+#endif
         }
         std::cout<<ms<<std::endl;
     }
