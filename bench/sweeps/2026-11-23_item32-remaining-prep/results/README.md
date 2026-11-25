@@ -135,7 +135,7 @@ Both arms were about 30% slower in run 1 than in the repeat (video 375.67 s and 
 against 290.01 s and 284.19 s; coldfire 144.72 s and 142.23 s against 111.78 s and 107.25 s).
 Sessions were byte-identical in run 1 too, and they equal the repeat's.
 
-Later finding, 10:15 UTC (see "PC sleep and two speed levels" below): the same step of about
+Later finding, 10:00 UTC (see "PC sleep and two speed levels" below): the same step of about
 1.28x appeared in later jobs with no foreign load at all, and the repeat ran inside a period in
 which every job was fast. So the foreign load in run 1 is a fact, but it is not shown to be the
 cause of the slower times. The ratios between the two arms inside each run are not affected:
@@ -162,7 +162,7 @@ The driver now uses `$reqs`, watches `g++`, `gcc`, `cc1plus` and `cc1` too, and 
 filing if a job ends in under 60 s or leaves no result file. It was restarted at 03:01:56 UTC
 from `exp2-hoist`.
 
-### PC sleep and two speed levels (found at 10:15 UTC)
+### PC sleep and two speed levels (found at 10:00 UTC)
 
 Two things on the PC changed the times of this night run. Neither is foreign load.
 
@@ -347,7 +347,7 @@ those four flags for the MSVC and clang-cl builds (`7cf72d7`).
 
 ## Jobs not run yet
 
-At 10:15 UTC on 2026-11-25: every job of the plan has run at least once. A third
+At 10:00 UTC on 2026-11-25: every job of the plan has run at least once. A third
 `exp3a-norm-sealed` (SYNTHETIC board) started at 09:44:59 UTC and is in progress; its text
 follows when it is filed. Because of the two speed levels, `exp1b-clangcl-isa` and
 `exp3c-norm-krt` have no qualified timing (0 of 29 and 1 of 21 boards) and need a repeat.
