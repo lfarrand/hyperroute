@@ -87,36 +87,58 @@ of each job, and every 30 s it lists foreign compilers, KiCad and routers. Each 
 
 ### exp3b-norm-demos — `#42` `norm()` on the 8 KiCad demos
 
-02:02:36 to 02:58:02 UTC, exit 0. Routers `pre42-hypot` (`d662942`) and `pr42-sqrt`
-(`ccb96d9`), `--threads 32`, 3 rounds, `--require-identical`. Total CPU 12% at the start,
-12% at the end; no Docker container.
+Two runs. The repeat is the result. Run 1 was measured under load and is not qualified.
 
-**The machine was not idle.** Foreign load seen during the job:
-
-- `clang++` processes at about 02:13 and 02:25 UTC (round 1). Not from this job. Small test
-  programs in a Temp folder were compiled from 02:04 to 02:14; the source of the 02:25 burst
-  was not found.
-- A compile job of another project (`g++`, `cc1plus`, about half a core) from about 02:32 to
-  02:35:40 UTC, during round 2. The coordinator measured it; this driver's 20 s sampler saw
-  none of it after 02:35:54.
+**Repeat: 06:03:39 to 06:46:34 UTC, exit 0** (`2026-11-25/exp3b-norm-demos/`). Lee asked for
+it at about 05:58 UTC, when no other agent was working. Routers `pre42-hypot` (`d662942`) and
+`pr42-sqrt` (`ccb96d9`), `--threads 32`, 3 rounds, `--require-identical`. Total CPU 9.6% at
+the start and 6.5% at the end; no Docker container. The driver saw no foreign compiler, build,
+KiCad or router during the job. The 20 s sampler saw no foreign compiler or build in 122
+samples; in two samples it saw a `git` process of another project on this PC, and no CPU time
+was recorded for that project's processes. A check ten seconds before the start measured 3.3%
+CPU use by all processes together, mostly desktop programs. Lee's desktop session was open.
 
 | board | pre42-hypot (s) | pr42-sqrt (s) | ratio | qualified |
 |---|---|---|---|---|
-| StickHub | 9.04 [8.96..9.07] | 8.38 [8.30..8.50] | 1.08x | yes (ranges under 5%) |
-| complex_hierarchy | 1.34 [1.26..1.43] | 1.27 [1.21..1.34] | 1.06x | **no** (ranges 13%, 10%) |
-| ecc83-pp | 0.14 [0.13..0.17] | 0.16 [0.13..0.17] | 0.86x | **no** (ranges 30%, 22%) |
-| interf_u | 17.40 [17.01..17.40] | 17.58 [17.58..18.05] | 0.99x | yes |
-| kit-dev-coldfire-xilinx_5213 | 144.72 [142.00..144.72] | 142.23 [141.16..142.30] | 1.02x | yes |
-| multichannel_mixer-unrouted | 2.54 [2.53..2.55] | 2.42 [2.17..2.56] | 1.05x | **no** (range 16%) |
-| pic_programmer | 3.87 [3.76..4.00] | 3.71 [3.57..3.82] | 1.04x | **no** (ranges 6%, 7%) |
-| video | 375.67 [373.11..381.94] | 371.78 [367.37..378.68] | 1.01x | yes |
+| StickHub | 7.29 [7.27..7.51] | 7.03 [7.01..7.20] | 1.04x | yes |
+| complex_hierarchy | 1.09 [1.07..1.13] | 1.06 [1.04..1.09] | 1.03x | **no** (range 6%) |
+| ecc83-pp | 0.15 [0.12..0.15] | 0.14 [0.12..0.17] | 1.07x | **no** (ranges 25%, 36%) |
+| interf_u | 12.96 [12.93..13.80] | 12.73 [12.68..13.60] | 1.02x | **no** (ranges 7%, 7%) |
+| kit-dev-coldfire-xilinx_5213 | 111.78 [108.78..114.35] | 107.25 [107.21..107.87] | 1.04x | yes (ranges 5.0%, 0.6%) |
+| multichannel_mixer-unrouted | 1.94 [1.94..2.00] | 1.85 [1.83..1.86] | 1.05x | yes |
+| pic_programmer | 2.83 [2.82..2.83] | 2.72 [2.70..2.76] | 1.04x | yes |
+| video | 290.01 [289.62..290.79] | 284.19 [283.56..288.07] | 1.02x | yes |
+
+"Qualified" means both ranges are 5% of the median or less.
 
 - **Sessions: byte-identical between the arms on all 8 boards** (SHA-256 and expansions the
   same). No failure, no difference.
-- **Seconds:** on the two large boards `#42` is 1.02x (coldfire) and 1.01x (video), with narrow
-  ranges, and on StickHub 1.08x. interf_u is 0.99x. The ratios on the four small boards are
-  not qualified: their ranges are wider than 5%. Read together: `#42` does not make the demos
-  slower, and on the large boards it gains 1 to 2%.
+- **Seconds:** on the five qualified boards `#42` is 1.02x to 1.05x: video 1.02x, coldfire
+  1.04x, StickHub 1.04x, pic_programmer 1.04x, multichannel 1.05x. The three boards that are
+  not qualified point the same way (1.02x to 1.07x) but do not count. Read together: `#42`
+  does not make the demos slower, and it gains 2 to 5% where the timing is tight enough to say.
+- Three rounds on one machine with a desktop session open. This is one qualified run, not a
+  distribution.
+
+**Run 1: 02:02:36 to 02:58:02 UTC, exit 0, not qualified** (raw files in
+`2026-11-25/exp3b-norm-demos-run1-under-load/`). The machine was under foreign load for much
+of it, and the first version of this section understated that:
+
+- The driver recorded 20 foreign `clang++` processes at 02:13:55 UTC and 32 at 02:25:29 UTC.
+- Object files were written in four worktrees of another project on this PC from 02:12 to
+  02:29 UTC.
+- A `g++` compile of that project ran from about 02:32 to 02:35:40 UTC, about half a core.
+- The sampler of that run started at 02:35:53 and did not list `clang++`, so it shows none of
+  this. It now lists `clang`, `clang++`, MSVC, Ninja and MSBuild too.
+
+Both arms were about 30% slower in run 1 than in the repeat (video 375.67 s and 371.78 s
+against 290.01 s and 284.19 s; coldfire 144.72 s and 142.23 s against 111.78 s and 107.25 s).
+Sessions were byte-identical in run 1 too, and they equal the repeat's.
+
+What the repeat confirms from run 1: identical sessions, and `#42` not slower on the two large
+boards (run 1 gave 1.02x on coldfire and 1.01x on video). What it does not confirm: 1.08x on
+StickHub (repeat 1.04x), 0.99x on interf_u (repeat 1.02x, not qualified) and 0.86x on
+ecc83-pp (repeat 1.07x, not qualified).
 
 ### Driver fault, 02:58 to 02:59 UTC
 
@@ -124,6 +146,12 @@ After exp3b the driver's `$w = Waiting` overwrote `$W` (PowerShell names ignore 
 next jobs got an empty work root. `exp2-hoist` and `exp1a-msvc-isa` ended in about 10 s with
 exit 1 and nothing routed; `exp1b-clangcl-isa` was stopped as it started. Nothing was written
 outside the work root and nothing was filed. `drive-state.jsonl` marks the three as not run.
+
+### Driver stopped for the repeat, 06:01 UTC
+
+`exp1b-clangcl-isa` had started at 06:00:18 UTC. The coordinator stopped the driver at 06:01
+UTC, under two minutes into that job, to run the exp3b repeat first as Lee asked. Nothing of
+that start was filed. `exp1b-clangcl-isa` started again at 06:46:47 UTC, after the repeat.
 The driver now uses `$reqs`, watches `g++`, `gcc`, `cc1plus` and `cc1` too, and stops without
 filing if a job ends in under 60 s or leaves no result file. It was restarted at 03:01:56 UTC
 from `exp2-hoist`.
