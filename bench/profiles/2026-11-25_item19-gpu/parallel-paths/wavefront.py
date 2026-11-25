@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import struct
+import subprocess
 import sys
 
 import numpy as np
@@ -25,20 +26,48 @@ asfloat=lambda x:struct.unpack("<f",struct.pack("<I",x))[0]
 
 class Window:
     def __init__(self,path,band):
-        self.job=j=Capture(path)
-        self.flags=j.graph[::2].copy()
+        self.job=j=Capture(path,allow_weighted=True)
+        graph=j.graph.reshape(j.n,-1)
+        self.flags=graph[:,0].copy()
         self.flags[j.seeds]|=2048
         self.plane=j.w*j.h
-        self.seeds=set(map(int,j.seeds))
+        self.seeds={int(n):asfloat(g) for n,g in zip(j.seeds,j.seed_costs)}
         self.goals=np.flatnonzero(self.flags&256)
         self.offsets=[dy*j.w+dx for dx,dy in coords]
         self.edges=(j.costs.view("<f4").reshape(j.nl,1,8)+j.bends.view("<f4").reshape(1,9,8))
-        if min(j.costs.view("<f4"))<1 or min(j.bends.view("<f4"))<0 or asfloat(j.vc)<0:
+        if min(j.costs.view("<f4"))<1 or min(j.bends.view("<f4"))<0 or asfloat(j.vc)<=0:
             raise ValueError("window costs do not support the geometric pruning bound")
-        self.packed=np.concatenate((self.flags,j.graph[1::2]))
+        packed=[self.flags,graph[:,1]]
         xs=self.goals%j.w; ys=(self.goals%self.plane)//j.w
         bbox=np.array([min(xs),min(ys),max(xs),max(ys),bits(band)],dtype="<u4")
-        self.meta=np.concatenate((np.array([j.w,j.h,j.nl,j.vc],dtype="<u4"),self.edges.view("<u4").ravel(),bbox))
+        meta=[np.array([j.w,j.h,j.nl,j.vc],dtype="<u4"),self.edges.view("<u4").ravel(),bbox,
+              np.array([j.weighted,len(self.goals)],dtype="<u4"),self.goals.astype("<u4")]
+        if j.weighted:
+            table_base=sum(map(len,meta))
+            bases=np.empty(j.n,dtype="<u4")
+            for layer in range(j.nl):
+                section=slice(layer*self.plane,(layer+1)*self.plane)
+                factors,indices=np.unique(graph[section,2],return_inverse=True)
+                if np.any(factors.view("<f4")<1):raise ValueError("unsupported weighted track factor")
+                multiplied=factors.view("<f4")[:,None]*j.costs.view("<f4").reshape(j.nl,8)[layer]
+                tables=multiplied[:,None,:]+j.bends.view("<f4").reshape(1,9,8)
+                bases[section]=table_base+72*indices.ravel()
+                words=tables.view("<u4").ravel()
+                meta.append(words);table_base+=len(words)
+            via=graph[:,3].view("<f4")*np.float32(asfloat(j.vc))
+            seeds=np.zeros(j.n,dtype="<u4");seeds[j.seeds]=j.seed_costs
+            packed.extend([bases,via.view("<u4"),seeds])
+        self.meta=np.concatenate(meta);self.packed=np.concatenate(packed)
+        self.graph=graph
+
+    def edge(self,dest,old,d):
+        j=self.job
+        if d==8:
+            return f32(asfloat(j.vc)*asfloat(self.graph[dest,3])) if j.weighted else asfloat(j.vc)
+        layer=dest//self.plane
+        if not j.weighted:return float(self.edges[layer,min(old,8),d])
+        step=asfloat(j.costs[layer*8+d])
+        return f32(f32(step*asfloat(self.graph[dest,2]))+asfloat(j.bends[8*min(old,8)+d]))
 
     def step(self,source,dest,previous):
         j=self.job
@@ -46,15 +75,15 @@ class Window:
         if layer!=dest//self.plane:
             assert source%self.plane==dest%self.plane and previous!=8
             assert self.flags[source]&1024 and self.flags[dest]&512
-            return 8,asfloat(j.vc)
+            return 8,self.edge(dest,previous,8)
         delta=(dest%j.w-source%j.w,(dest%self.plane)//j.w-(source%self.plane)//j.w)
         direction=coords.index(delta)
         assert self.flags[source]&(1<<direction)
-        return direction,float(self.edges[layer,min(previous,8),direction])
+        return direction,self.edge(dest,previous,direction)
 
     def audit(self,path):
         assert path and path[0] in self.seeds and path[-1] in self.goals
-        g,previous=0.0,9
+        g,previous=self.seeds[path[0]],9
         arrivals=[9]
         spaced=True
         for k,(source,dest) in enumerate(zip(path,path[1:])):
@@ -70,8 +99,8 @@ class Window:
 
     def reference_minimum(self):
         # Independent heap on the directional state graph, without via-spacing history.
-        heap=[(0.0,n,9) for n in self.seeds];heapq.heapify(heap)
-        dist={(n,9):0.0 for n in self.seeds}
+        heap=[(g,n,9) for n,g in self.seeds.items()];heapq.heapify(heap)
+        dist={(n,9):g for n,g in self.seeds.items()}
         flags=list(map(int,self.flags));edges=self.edges.tolist()
         j=self.job; plane=self.plane; via=asfloat(j.vc)
         while heap:
@@ -84,11 +113,13 @@ class Window:
                 if cost<dist.get((dest,d),float("inf")):
                     dist[dest,d]=cost;heapq.heappush(heap,(cost,dest,d))
             for d,off in enumerate(self.offsets):
-                if flags[node]&(1<<d):update(node+off,d,edges[layer][min(old,8)][d])
+                if flags[node]&(1<<d):
+                    dest=node+off
+                    update(dest,d,self.edge(dest,old,d) if j.weighted else edges[layer][min(old,8)][d])
             if old!=8 and flags[node]&1024:
                 for l in range(j.nl):
                     dest=l*plane+node%plane
-                    if l!=layer and flags[dest]&512:update(dest,8,via)
+                    if l!=layer and flags[dest]&512:update(dest,8,self.edge(dest,old,8) if j.weighted else via)
         return inf
 
     def reconstruct(self,dist,best):
@@ -108,7 +139,7 @@ class Window:
                 for old in range(10):
                     g=int(dist[parent,old])
                     if g>=target or (d==8 and old==8):continue
-                    edge=asfloat(self.job.vc) if d==8 else self.edges[layer,min(old,8),d]
+                    edge=self.edge(node,old,d)
                     if bits(asfloat(g)+float(edge))==target:winners.append((parent,old))
             if not winners:raise ValueError("missing winning predecessor")
             node,d=min(winners);path.append(node)
@@ -124,9 +155,9 @@ class Solver:
             buffer=dict(type="read-only-storage" if i<2 else "storage")) for i in range(6)])
         layout=self.dev.create_pipeline_layout(bind_group_layouts=[self.layout])
         self.pipelines={k:self.dev.create_compute_pipeline(layout=layout,compute=dict(module=module,entry_point=k))
-                        for k in ("init","freeze","select_band","relax","advance")}
+                        for k in ("init","freeze","select_band","relax","advance","select_goal","recover_path")}
 
-    def run(self,w):
+    def run(self,w,compact=False):
         dev=self.dev;u=wgpu.BufferUsage;n=w.job.n*10
         b=[dev.create_buffer_with_data(data=v,usage=u.STORAGE) for v in (w.meta,w.packed)]
         b.extend(dev.create_buffer(size=size,usage=u.STORAGE|u.COPY_SRC) for size in (8*n,8*n,48,4*n))
@@ -143,8 +174,19 @@ class Solver:
             rounds,count,_,best,_,peak,visits,_,_,_,active_peak,expanded=map(int,np.frombuffer(dev.queue.read_buffer(b[4]),dtype="<u4"))
             if not count:break
             if rounds>=n:raise ValueError("positive-cost search did not converge")
-        dist=np.frombuffer(dev.queue.read_buffer(b[2]),dtype="<u4").reshape(n,2)[:,0].reshape(-1,10)
-        path=w.reconstruct(dist,best) if best!=inf else []
+        if compact:
+            enc=dev.create_command_encoder();step=enc.begin_compute_pass();step.set_bind_group(0,bind)
+            run("select_goal",max(1,(len(w.goals)*10+63)//64))
+            run("recover_path",1)
+            step.end();dev.queue.submit([enc.finish()])
+            length=int(np.frombuffer(dev.queue.read_buffer(b[3],0,4),dtype="<u4")[0])
+            if length>n or (length==0)!=(best==inf):
+                raise ValueError("GPU path recovery failed")
+            path=(np.frombuffer(dev.queue.read_buffer(b[3],4,4*length),dtype="<u4")[::-1].tolist()
+                  if length else [])
+        else:
+            dist=np.frombuffer(dev.queue.read_buffer(b[2]),dtype="<u4").reshape(n,2)[:,0].reshape(-1,10)
+            path=w.reconstruct(dist,best) if best!=inf else []
         for x in b:x.destroy()
         return path,best,rounds,peak,visits,active_peak,expanded
 
@@ -153,22 +195,32 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("input",type=Path);p.add_argument("output",type=Path)
     p.add_argument("--band",type=float,default=float("inf"))
-    p.add_argument("--oracle",action="store_true")
+    oracle=p.add_mutually_exclusive_group()
+    oracle.add_argument("--oracle",action="store_true")
+    oracle.add_argument("--oracle-exe",type=Path)
+    p.add_argument("--compact",action="store_true")
     args=p.parse_args();gpu=Solver();rows=[]
     if not args.band>0:p.error("band must be positive")
-    for file in sorted(args.input.glob('forward-*.bin')):
+    files=sorted([*args.input.glob('forward-*.bin'),*args.input.glob('w-*.bin')])
+    costs=[]
+    if args.oracle_exe:
+        proc=subprocess.run([args.oracle_exe.resolve(),*files],capture_output=True,text=True,check=True)
+        costs=list(map(int,proc.stdout.split()))
+        if len(costs)!=len(files):raise ValueError("missing oracle costs")
+    for i,file in enumerate(files):
         w=Window(file,args.band);j=w.job
-        path,cost,rounds,peak,visits,active_peak,expanded=gpu.run(w)
-        if args.oracle and w.reference_minimum()!=cost:raise ValueError(f"CPU directional optimum differs: {file}")
+        path,cost,rounds,peak,visits,active_peak,expanded=gpu.run(w,args.compact)
+        if (args.oracle and w.reference_minimum()!=cost) or (costs and costs[i]!=cost):raise ValueError(f"CPU directional optimum differs: {file}")
         reference=list(map(int,j.path));cpu_cost,cpu_spaced=w.audit(reference)
         gpu_cost,gpu_spaced=w.audit(path)
         if gpu_cost!=cost or cpu_cost<gpu_cost:raise ValueError(f"wrong cost on {file}")
         rows.append(dict(file=file.name,sha256=hashlib.sha256(file.read_bytes()).hexdigest(),cells=j.n,
+                         path_nodes=len(path),result_bytes=(4+4*len(path) if args.compact else 80*j.n),
                          generations=rounds,peak_frontier=peak,frontier_visits=visits,peak_expanded=active_peak,expanded=expanded,
                          cpu_cost_bits=cpu_cost,gpu_cost_bits=cost,cpu_spacing=cpu_spaced,gpu_spacing=gpu_spaced,
                          same_path=path==reference,via_count=sum(a//w.plane!=b//w.plane for a,b in zip(path,path[1:])),
                          path_sha256=hashlib.sha256(np.array(path,dtype="<u4").tobytes()).hexdigest()))
     if not rows:raise ValueError("no input windows")
-    args.output.write_text(json.dumps(dict(adapter=dict(gpu.dev.adapter.info),band=None if np.isinf(args.band) else args.band,oracle=args.oracle,rows=rows),indent=2)+'\n')
+    args.output.write_text(json.dumps(dict(adapter=dict(gpu.dev.adapter.info),band=None if np.isinf(args.band) else args.band,oracle=bool(args.oracle or args.oracle_exe),compact=args.compact,rows=rows),indent=2)+'\n')
     print(len(rows),'windows;',sum(r['same_path'] for r in rows),'identical paths;',sum(r['gpu_spacing'] for r in rows),'spacing checks passed')
 if __name__=='__main__':main()

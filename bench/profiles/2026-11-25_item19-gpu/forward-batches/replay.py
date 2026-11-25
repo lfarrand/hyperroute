@@ -14,14 +14,22 @@ HERE=Path(__file__).resolve().parent
 
 
 class Capture:
-    def __init__(self,path):
+    def __init__(self,path,allow_weighted=False):
         v=np.fromfile(path,dtype="<u4")
         magic,self.w,self.h,self.nl,self.batch,self.net,self.vc,self.steps,self.near=map(int,v[:9])
-        if magic!=0x46574431: raise ValueError("invalid forward capture")
+        self.weighted=magic==0x46574432 and allow_weighted
+        if not self.weighted and magic!=0x46574431: raise ValueError("invalid forward capture")
         self.bends=v[9:81]; i=81+8*self.nl;self.costs=v[81:i]
-        n=int(v[i]);i+=1;self.seeds=v[i:i+n];i+=n
+        n=int(v[i]);i+=1
+        if self.weighted:
+            start=v[i:i+2*n].reshape(n,2);i+=2*n
+            self.seeds,self.seed_costs=start.T
+        else:
+            self.seeds=v[i:i+n];i+=n
+            self.seed_costs=np.zeros(n,dtype="<u4")
         self.n=self.w*self.h*self.nl
-        self.graph=v[i:i+2*self.n];i+=2*self.n
+        words=(4 if self.weighted else 2)*self.n
+        self.graph=v[i:i+words];i+=words
         self.taken,self.trace,self.edge,n=map(int,v[i:i+4]);self.path=v[i+4:]
         if len(self.path)!=n:raise ValueError("wrong path length")
 
