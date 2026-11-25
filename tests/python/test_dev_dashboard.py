@@ -6,6 +6,7 @@ import json
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -103,6 +104,71 @@ class DashboardTest(unittest.TestCase):
             self.assertIn("second", page)
             self.assertNotIn("</script>second", page)
             self.assertNotIn('first"', page)
+
+    def test_local_command_publishes_committed_code_and_recovers_last_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            site = Path(tmp) / "site"
+            repo.mkdir()
+            with patch.object(dash, "ROOT", repo):
+                dash.git("init", "--quiet")
+                for name in ("docs/PLAN.md", "docs/NEXT_50.html"):
+                    target = repo / name
+                    target.parent.mkdir(exist_ok=True)
+                    target.write_bytes((ROOT / name).read_bytes())
+                source = repo / "src/router.cpp"
+                source.parent.mkdir()
+                source.write_text("int version = 1;\n", encoding="utf8")
+                dash.git("add", "docs", "src")
+                dash.git(
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "-c",
+                    "commit.gpgSign=false",
+                    "commit",
+                    "--quiet",
+                    "-m",
+                    "Initial router",
+                )
+                source.write_text("private local edit\n", encoding="utf8")
+                args = ["dev_dashboard.py", "--output", str(site), "--once"]
+                with (
+                    patch.object(sys, "argv", args),
+                    patch.object(dash, "api", side_effect=RuntimeError("offline")),
+                ):
+                    dash.main()
+
+                    def saved_state():
+                        sidecar = (site / "state.js").read_text(encoding="utf8")
+                        return json.loads(
+                            sidecar.removeprefix(
+                                "window.receiveHyperRoute("
+                            ).removesuffix(");\n")
+                        )
+
+                    state = saved_state()
+                    self.assertEqual(
+                        state["plans"]["sha"], dash.git("rev-parse", "HEAD").strip()
+                    )
+                    self.assertEqual(state["local"]["code"]["path"], "src/router.cpp")
+                    self.assertIn("+int version = 1;", state["local"]["code"]["lines"])
+                    self.assertNotIn(
+                        "private local edit",
+                        (site / "index.html").read_text(encoding="utf8"),
+                    )
+                    self.assertEqual(
+                        datetime.fromisoformat(state["checked"]).utcoffset(),
+                        timedelta(0),
+                    )
+                    with patch.object(
+                        dash, "text_at", side_effect=RuntimeError("plan unavailable")
+                    ):
+                        dash.main()
+                    persisted = saved_state()
+                    self.assertEqual(state["plans"], persisted["plans"])
+                    self.assertIn("plans: plan unavailable", persisted["errors"])
 
     def test_public_output(self):
         row = {
