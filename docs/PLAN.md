@@ -2569,6 +2569,11 @@ lost; 0 new DRC; time up by no more than 5%.
 
 **Status:** open
 
+The [connection-current design draft](POWER_CURRENT.md) describes the input to the planner,
+width and pour candidates, and the evidence needed after refill. Its worked example supplies
+synthetic currents. Decision 38 and item 44 cover the production source. Implementation and
+qualification on Lee's boards remain open.
+
 **Why.** Lee's boards carry high current. Scope is set by item 5's findings; this is the expected
 minimum.
 
@@ -2589,11 +2594,13 @@ leaves the trace problem, or shrinks to stubs and vias into the pour, so the cho
 connection count and the congestion the rest of the board sees. Wider traces meet item 10's cost
 (a wide class adds expansions and loses connections on the synthetic boards).
 
-**Not decided; each is Lee's, or the implementer's with the assumption recorded.**
-- Where the current of a connection comes from. The DSN carries widths and clearances by class,
-  not current. Whether KiCad 10.0.8 holds a current on a net or a net class was not checked.
-  Candidates: a file beside the board giving amps per net or class; a net-class naming convention;
-  a user field.
+**Current source.** Decision 38 settles the intended production source. Item 44 will infer
+connection currents from part data and circuit context. Until then the design draft uses
+explicitly supplied synthetic values to exercise the consumer.
+
+**Open design choices.** Lee may settle these, or the implementer may propose a working
+assumption and record it.
+
 - Per net or per connection. Lee said "each connection": the branches of one net can carry
   different currents (a rail's trunk against its taps), which a figure per net cannot say.
 - From current to width: which rule (IPC-2221 and IPC-2152 are the usual candidates; neither was
@@ -4855,8 +4862,8 @@ inferred design current is below the known figure (below is the dangerous direct
 every such case by name); how far above it is, as a ratio per connection, is recorded with its
 spread; every figure carries its derivation; item 17 can read the figures; and a board with no
 part data gives the session it gives today. Decision 38 is brought up to date in the same
-pull request, which also says what item 17's two "not decided" lines should now read, for
-whoever holds item 17 to apply.
+pull request. Record any changes the inference requires to item 17's current-source and
+per-connection design notes for its owner to apply.
 
 ### 45. A thermal and DC solver on the board's copper, verified without hardware
 

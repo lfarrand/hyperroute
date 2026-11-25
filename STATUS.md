@@ -233,8 +233,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   unblocked item 16. Prior branch `wip/item-24-study-data` (`0688e30`) was reviewed and superseded.
 - **Item 10**: not taken. #40 and #52 added notes to it; #42 (merged) is a small part of it
   (`norm()` by `sqrt`).
-- **Item 17**: not taken. Lee's requirement of 2026-11-21 (the current each connection needs
-  decides width or pour before routing) is in its section (#49).
+- **Item 17**: the [design draft](docs/POWER_CURRENT.md) covers supplied and unknown currents,
+  shared copper, and evidence after refill. Width and pour policy, implementation and board
+  qualification remain open.
 - **Item 5**: the first private board has a trial record. The remaining boards and corpus permission still wait for Lee. The tooling is ready (item 25).
 - **Item 32** now also holds four re-measurements on the PC, each on all 8 demos: the
   instruction-set test (`/arch:AVX2`, `/arch:AVX512`), clang-cl against MSVC, the hoisting patch
@@ -281,8 +282,9 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   `pc/0001` (268.0 s total; video 196.7 s, coldfire 58.3 s, interf_u 8.3 s) and the 1-thread
   spread (video 202.7 s, coldfire 57.9 s); Lee to set his own figures. Each
   proposal stands beside the bar he set, which is in force until he sets another.
-- Item 17: where a connection's current comes from (a file beside the board, a net-class
-  convention, a user field), and whether the Tests and Done-when lines #49 added stay.
+- Item 17: agree the operating cases, width and via rules, pour choice and filled-copper
+  checks, and confirm the qualification criteria added in #49. Decision 38 covers the
+  production source of current; item 44 needs board evidence to qualify its inference.
 - Decision 23: the content-keyed memo is not built, and stands unless he accepts a hash.
 - Item 31: where boards well above 1,458 connections come from.
 - Item 5: which of his boards form the second corpus, and whether they may be committed.
