@@ -1255,6 +1255,21 @@ boards in a folder:
 **Done when.** Every board round-trips with 0 new DRC, results are recorded, and each gap is mapped
 to an item or added as a new one. Blocked on decision 1.
 
+**First board, 2026-11-24 (roadmap step 31).** Lee's first private board ran on
+HyperRoute `d9a879a` with the project's own harness. Each configuration ran once, on the PC
+under load. At the 1,800 s limit both variants finished early. KiCad counted 309 open
+connections and zero DRC findings for A. B kept escape copper and left 247 open with 144
+dangling findings. Every run cut a core island and missed the board's acceptance rule.
+The project's earlier report gives 103 open for its control router.
+[Trial results](../bench/sweeps/2026-11-24_item5-private-board-1/README.md).
+
+The probe confirmed joins to kept copper on four nets (item 6). Across the five runs the
+verifier removed 20 to 41 nets for via-hole spacing. How many a search change would recover
+is unknown. The scratch budget limited this grid to one worker (items 12 and 31).
+Congestion remains under items 14, 15 and 39. A net-specific keep-out on one layer and a
+different-net hole rule are gaps near item 17. Differential-pair routing and length matching
+remain outside the plan. Item 5 stays open pending the corpus decision and the remaining boards.
+
 ### Phase B: iteration workflow
 
 ### 6. Incremental routing in the engine
@@ -2138,8 +2153,8 @@ green.
 **Un-parked by Lee on 2026-11-22, 18:15 UTC** (with items 12, 28, 29 and 15, in parallel where possible). It had been parked that morning with nothing built.
 
 **Built on 2026-11-22: the second chance and repair, with the same routes** (`src/router_speculate.cpp`,
-`--speculate N`; [ARCHITECTURE.md](ARCHITECTURE.md), "Units run ahead on replicas"). **The bar is
-not met and not yet measured: the item stays in progress.**
+`--speculate N`; [ARCHITECTURE.md](ARCHITECTURE.md), "Units run ahead on replicas"). **The [29-board PC qualification](../bench/sweeps/2026-11-24_item13-late-phases/README.md)
+measured the threefold target on 2026-11-24. Both target boards missed it. The feature stays opt-in.**
 
 - **Which phase first.** On today's `main` (`a29d38c`, item 9's heuristic in), counted on the
   cloud machine in expansions: coldfire spends 27.7 M in the second chance, 33.0 M in repair,
@@ -2236,6 +2251,32 @@ not met and not yet measured: the item stays in progress.**
   beside it; then `--speculate 1` against the default at 8 threads to show the mechanism's own
   part, and `--threads 1` against `main` at 1 thread to show the two tests added to the search
   loop cost nothing.
+- **Residual phases, 2026-11-23.** The recovered three-round PC reports give the original
+  three-phase sum (endgame + repair + clean-up) at one and eight threads: 14.024 s and
+  12.995 s on coldfire, 20.632 s and 20.377 s on video (medians at `c3523d7`). Even a
+  zero-cost endgame alone would leave 11.787 s and 10.835 s at eight threads. The
+  [profile and measurement handoff](../bench/profiles/2026-11-23_item13-residual/README.md)
+  records work sizes, discarded expansions and scratch. The bounded candidate is a
+  whole-net fallback beside the seeded attempt on the same net. Its value depends on
+  how often the seed rejects and how much work then overlaps. `--profile-endgame` now
+  records each serial choice and the time from seed launch to fallback launch. The linked
+  handoff gives one 29-board PC launch with `--profile-residual` for endgame, clean-up
+  decisions and rollback, and the existing crew’s page-array peaks, cancellations and
+  final wait. The [2026-11-24 PC capture](../bench/profiles/2026-11-24_item13-residual-pc/README.md)
+  completed all 174 runs. Across 29 boards each round yielded 12 fallback pairs and 344
+  modeled stale clean-up snapshots among 762 adjacent eligible pairs. Even with free replay,
+  the two candidates together could save at most 7.6–8.2% of the measured three-phase time on
+  coldfire and 13.2–16.5% on video under whole-board invalidation. Step 22 does not advance
+  these candidates for the threefold target. Other item 13 parallelism remains open.
+- **Step 23, 2026-11-24.** At `1962cab5`, three rotated one/eight-thread pairs on every
+  board preserved the sessions and logical work. For endgame + repair + clean-up the ratios
+  of median times were 1.264× on coldfire (16.454 s to 13.022 s) and 0.867× on video
+  (27.182 s to 31.367 s). Including both second chances gives 1.242× and 0.956×.
+  At eight requested threads coldfire reported eight workers/seven replicas and video
+  four workers/three replicas. The [PC record](../bench/sweeps/2026-11-24_item13-late-phases/README.md)
+  gives each board’s ranges, scratch and process memory. Roadmap step 26 (item 16) can
+  use this completed measurement dependency; its via, connectivity and time gates still
+  require its own tests.
 - **Left of the item.** The endgame and clean-up (17 M of coldfire's 86 M after negotiation),
   which need the batching by disjoint boxes; sharing the static maps between replicas; the
   search inside one connection (the MultiQueue hypothesis), not started; the wait at the end
@@ -2250,12 +2291,12 @@ not met and not yet measured: the item stays in progress.**
   - **What it costs.** At most the time one replica takes to build (the crew's threads build
     side by side), once in a run, and only with `--speculate` asked for. A crew starts once
     the units have cost 2 million expansions, so it is met when the later phases end soon
-    after that. The report gives the build time (`spec_replica_seconds`, summed over the
-    replicas), but the files of the PC's runs
-    (`bench/sweeps/2026-11-23_item13-pc-threads/`) do not hold it: the size of the wait is
-    not known on any board.
-  - **To do.** Measure it first: `--speculate 0` on all 8 demos on the PC, the build seconds
-    and the replicas built beside each run's time. If it shows, let a build be given up when
+    after that. The recovered PC reports give the summed replica build seconds, but do not
+    time the part of shutdown spent waiting. See the [residual-phase profile](../bench/profiles/2026-11-23_item13-residual/README.md)
+    for all eight demos before #82 and five more rounds on three of them after #82.
+  - **Measured 2026-11-24.** The wait under the crew mutex was zero in 87 traced runs
+    across all 29 boards, including the 13 boards that started a crew. Keep the final-wait
+    counter for larger boards. If a material wait shows, let a build be given up when
     the run is over (the build asks between its stages), and have the report count only the
     replicas that were finished.
   - **Tests.** A run made to end while a replica is being built (a `speculate_break` value
@@ -2336,6 +2377,9 @@ record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/
 ### 14. Region rip-up and re-negotiation
 
 **Status:** open
+
+The [step 24 hosted screens](../bench/sweeps/2026-11-23_item14-region-screen/step24.md)
+compare bounded regional trials on the four filed open edges against the unchanged step 18 budget.
 
 **Read first (2026-11-21, pull request #58).** `touches()` rejects by `net_box_`, which only `stamp_net(net, +1)` rewrites, and repair leaves `net_conflicts_` alone on the ground that it keeps a change only when no net is in conflict. A region rip-up that keeps a state with conflicts in it breaks that ground: recount there, and run the item's tests with `RouterOptions::self_check` on.
 
@@ -2525,6 +2569,11 @@ lost; 0 new DRC; time up by no more than 5%.
 
 **Status:** open
 
+The [connection-current design draft](POWER_CURRENT.md) describes the input to the planner,
+width and pour candidates, and the evidence needed after refill. Its worked example supplies
+synthetic currents. Decision 38 and item 44 cover the production source. Implementation and
+qualification on Lee's boards remain open.
+
 **Why.** Lee's boards carry high current. Scope is set by item 5's findings; this is the expected
 minimum.
 
@@ -2545,11 +2594,13 @@ leaves the trace problem, or shrinks to stubs and vias into the pour, so the cho
 connection count and the congestion the rest of the board sees. Wider traces meet item 10's cost
 (a wide class adds expansions and loses connections on the synthetic boards).
 
-**Not decided; each is Lee's, or the implementer's with the assumption recorded.**
-- Where the current of a connection comes from. The DSN carries widths and clearances by class,
-  not current. Whether KiCad 10.0.8 holds a current on a net or a net class was not checked.
-  Candidates: a file beside the board giving amps per net or class; a net-class naming convention;
-  a user field.
+**Current source.** Decision 38 settles the intended production source. Item 44 will infer
+connection currents from part data and circuit context. Until then the design draft uses
+explicitly supplied synthetic values to exercise the consumer.
+
+**Open design choices.** Lee may settle these, or the implementer may propose a working
+assumption and record it.
+
 - Per net or per connection. Lee said "each connection": the branches of one net can carry
   different currents (a rail's trunk against its taps), which a figure per net cannot say.
 - From current to width: which rule (IPC-2221 and IPC-2152 are the usual candidates; neither was
@@ -3676,6 +3727,11 @@ profile or the failing step's figures, and added to the ruled-out list.
 ### 31. Multilevel routing above a size threshold
 
 **Status:** open
+
+**Input preparation (2026-11-23, roadmap step 34).** The pinned local generator and
+the four synthetic input counts are in [BENCHMARKS.md](BENCHMARKS.md#synthetic-tiled-video-inputs-item-31).
+Only the inputs have been prepared. Routing and measurement wait for the global-guidance
+outcome at roadmap step 7 (item 11) and the ordering after step 30. `N` remains unset.
 
 **Why.** Lee, 2026-11-21: larger boards will be routed than the demos, so multilevel routing is
 not to be ruled out because today's boards are small; it is to be tried by a decision of the form
@@ -4806,8 +4862,8 @@ inferred design current is below the known figure (below is the dangerous direct
 every such case by name); how far above it is, as a ratio per connection, is recorded with its
 spread; every figure carries its derivation; item 17 can read the figures; and a board with no
 part data gives the session it gives today. Decision 38 is brought up to date in the same
-pull request, which also says what item 17's two "not decided" lines should now read, for
-whoever holds item 17 to apply.
+pull request. Record any changes the inference requires to item 17's current-source and
+per-connection design notes for its owner to apply.
 
 ### 45. A thermal and DC solver on the board's copper, verified without hardware
 

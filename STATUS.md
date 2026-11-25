@@ -154,6 +154,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   pads blocked by copper (items 29 and 15) and 5 are congestion beside a dense part (item 14).
   The evidence is in
   [bench/sweeps/2026-11-22_completeness-gaps](bench/sweeps/2026-11-22_completeness-gaps/README.md).
+  The [step 24 hosted trials](bench/sweeps/2026-11-23_item14-region-screen/step24.md)
+  left the four interf_u and StickHub edges open under the original budget.
   Item 14 waits for item 39; of item 15’s dependencies, items 14 and 40 remain open.
   In that study, with `--escape-planner`, coldfire was 532/534 and video 1365/1458, 0 new DRC on both; on
   video 59 of the 93 pads then open are refused only by the reverse conflict count.
@@ -231,9 +233,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   unblocked item 16. Prior branch `wip/item-24-study-data` (`0688e30`) was reviewed and superseded.
 - **Item 10**: not taken. #40 and #52 added notes to it; #42 (merged) is a small part of it
   (`norm()` by `sqrt`).
-- **Item 17**: not taken. Lee's requirement of 2026-11-21 (the current each connection needs
-  decides width or pour before routing) is in its section (#49).
-- **Item 5**: blocked on Lee's boards. The tooling is ready (item 25).
+- **Item 17**: the [design draft](docs/POWER_CURRENT.md) covers supplied and unknown currents,
+  shared copper, and evidence after refill. Width and pour policy, implementation and board
+  qualification remain open.
+- **Item 5**: the first private board has a trial record. The remaining boards and corpus permission still wait for Lee. The tooling is ready (item 25).
 - **Item 32** now also holds four re-measurements on the PC, each on all 8 demos: the
   instruction-set test (`/arch:AVX2`, `/arch:AVX512`), clang-cl against MSVC, the hoisting patch
   of #44, and the gain of #42's `norm()` change.
@@ -279,8 +282,9 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   `pc/0001` (268.0 s total; video 196.7 s, coldfire 58.3 s, interf_u 8.3 s) and the 1-thread
   spread (video 202.7 s, coldfire 57.9 s); Lee to set his own figures. Each
   proposal stands beside the bar he set, which is in force until he sets another.
-- Item 17: where a connection's current comes from (a file beside the board, a net-class
-  convention, a user field), and whether the Tests and Done-when lines #49 added stay.
+- Item 17: agree the operating cases, width and via rules, pour choice and filled-copper
+  checks, and confirm the qualification criteria added in #49. Decision 38 covers the
+  production source of current; item 44 needs board evidence to qualify its inference.
 - Decision 23: the content-keyed memo is not built, and stands unless he accepts a hash.
 - Item 31: where boards well above 1,458 connections come from.
 - Item 5: which of his boards form the second corpus, and whether they may be committed.
