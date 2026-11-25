@@ -154,6 +154,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   pads blocked by copper (items 29 and 15) and 5 are congestion beside a dense part (item 14).
   The evidence is in
   [bench/sweeps/2026-11-22_completeness-gaps](bench/sweeps/2026-11-22_completeness-gaps/README.md).
+  The [step 24 hosted trials](bench/sweeps/2026-11-23_item14-region-screen/step24.md)
+  left the four interf_u and StickHub edges open under the original budget.
   Item 14 waits for item 39; of item 15’s dependencies, items 14 and 40 remain open.
   In that study, with `--escape-planner`, coldfire was 532/534 and video 1365/1458, 0 new DRC on both; on
   video 59 of the 93 pads then open are refused only by the reverse conflict count.
