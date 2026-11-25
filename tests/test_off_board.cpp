@@ -219,6 +219,48 @@ TEST_CASE("off board: the reader takes KiCad's cut-outs from the structure's sig
     CHECK(copper_connected(b, r, 0));
 }
 
+TEST_CASE("off board: explicit image pins bind once and unlisted copies inherit the base net", "[off_board][router][pin_binding]") {
+    BoardSpec s;
+    s.extra_library =
+        "    (image HEADER (pin Round[A]Pad_1600_um K 0 0) (pin Rect[T]Pad_800x1000_um K@1 0 8000)"
+        " (pin Rect[T]Pad_800x1000_um K@2 5000 8000) (pin Round[A]Pad_1600_um K@3 5000 0))\n";
+    s.comps = {{"HEADER", "J7", 5000, 5000}};
+    s.nets = {{"Bus", {"J7-K", "J7-K@1"}}, {"Sense", {"J7-K@2"}}};
+    int bus = 0, sense = 1;
+    SECTION("base reference first") {}
+    SECTION("explicit references first") {
+        std::reverse(s.nets[0].pins.begin(), s.nets[0].pins.end());
+        std::reverse(s.nets.begin(), s.nets.end());
+        std::swap(bus, sense);
+    }
+    const Board b = read_dsn(make_dsn(s));
+    REQUIRE(b.pads.size() == 4);
+    REQUIRE(b.nets.size() == 2);
+    CHECK(b.warnings.empty());
+    CHECK(b.pins_not_found.empty());
+    CHECK(b.nets[bus].pads.size() == 3);
+    CHECK(b.nets[sense].pads == std::vector<int>{2});
+    for (int i : {0, 1, 3}) {
+        CHECK(b.pads[i].net == bus);
+        CHECK(std::count(b.nets[bus].pads.begin(), b.nets[bus].pads.end(), i) == 1);
+    }
+    CHECK(b.pads[2].net == sense);
+
+    const RouteResult result = route_board(b, opts());
+    REQUIRE(result.off_board_pads.size() == 2);
+    for (const auto& ob : result.off_board_pads) {
+        CHECK(ob.pad == (ob.net == bus ? 1 : 2));
+        CHECK(b.pads.at(ob.pad).net == ob.net);
+    }
+    CHECK(std::count_if(result.off_board_pads.begin(), result.off_board_pads.end(),
+                        [bus](const OffBoardPad& ob) { return ob.net == bus; }) == 1);
+    CHECK(result.connections_off_board == 1);  // Sense has only one pad
+    CHECK(result.connections == 1);
+    CHECK(result.connections_routed == 1);
+    CHECK(verify_routes(b, result, opts()).empty());
+    CHECK(copper_connected(on_board_only(b, result, bus), result, bus));
+}
+
 TEST_CASE("off board: a net with pads on and off the board joins the ones on it", "[off_board][router]") {
     BoardSpec s;
     s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "C", 10000, 2000},
