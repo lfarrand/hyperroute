@@ -14,6 +14,12 @@
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
 
+## State at 19:59 UTC on 25 November
+
+[#89](https://github.com/lfarrand/hyperroute/pull/89) landed on `main` at `af8e792`, completing step 01. Fifteen of the original 50 steps are complete. The dashboard and dependency graph are in the repository. The GitHub Actions budget blocked the Cloudflare deployment before a job started. [Deployment run](https://github.com/lfarrand/hyperroute/actions/runs/45689886971)
+
+The remaining merge order is #112, then #93. #112 awaits Lee’s decision on the routing trade-off. Its restored track penalty reduced search work on pic_programmer and routed 195/200 connections on interf_u against 197/200 in the control, with zero new DRC violations in both runs.
+
 ## State at 17:34 UTC on 25 November
 
 [#117](https://github.com/lfarrand/hyperroute/pull/117) merged into `main` at `eda4c9d`. CI now checks that each pair of StickHub GND pads connected in the 0.15 mm reference remains connected after KiCad refills the pours. On the two saved boards, the 0.15 mm case passed across 87 GND pads and the 0.30 mm case lost 478 connected pairs. Ordinary DRC reported zero violations in both cases.
