@@ -85,3 +85,7 @@ Both builds ran the same HIP cost engine with one worker and large pages. Three 
 | video | 122.827 [121.957–123.820] | 123.465 [120.383–124.174] |
 
 The video and StickHub ranges overlap. Refill took longer on ecc83-pp. The congested-window replay improvement did not resolve into a whole-route video gain. [Every trial, including phase counters](hip-heap-timed.jsonl.gz)
+
+## Deferring native initialization
+
+With deferred startup enabled on StudyPC, ecc83-pp and StickHub completed their verification routes without loading HIP. Video crossed the experimental ten-million-expansion threshold, opened the Radeon, and verified all 36,064,721 consumed prices against the CPU. All three sessions and work counts matched their independent scalar references. The separate timing screen rotates CPU, eager HIP and deferred HIP. On the Mac the native Release build passed all 354 tests, including the deferred activation boundary and physical Metal checks. [HIP verification rows](hip-deferred-verify.jsonl)
