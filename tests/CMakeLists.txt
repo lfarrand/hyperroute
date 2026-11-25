@@ -55,6 +55,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_item14_evidence COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item14_evidence.py)
   # Step 09 (glasgow_revC terminal trace): analyzer, fixture and evidence consistency.
   add_test(NAME python_glasgow_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_glasgow_trace.py)
+  # Plan item 16 / roadmap step 26 prerequisite-independent prep: candidate ledger, synthetic via-pair/TH fixtures, geometry + native KiCad oracle.
+  add_test(NAME python_item16_via_prep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item16_via_prep.py)
   # Plan item 36 (pads off the board): the benchmark's count, tables, history page and gate. Its
   # live cases (KiCad's geometry against the router's) run where pcbnew imports and KR_ROUTER is set.
   add_test(NAME python_off_board COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_off_board.py)

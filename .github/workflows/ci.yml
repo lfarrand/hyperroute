@@ -122,6 +122,10 @@ jobs:
           packages: kicad kicad-demos
       - name: KiCad's Python module
         run: python3 -c "import pcbnew; print(pcbnew.Version())"
+      - name: Verify all item 16 fixtures with native KiCad
+        env:
+          KR_REQUIRE_LIVE: "1"
+        run: python3 tests/python/test_item16_via_prep.py -v
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
