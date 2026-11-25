@@ -10,7 +10,7 @@
 
 **Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
 
-## State at 11:55 UTC on 25 November
+## State at 11:50 UTC on 25 November
 
 **`main` is at `4b6d8c1`.** Eighteen pull requests have merged since the review: #102, #101, #96, #95, #111, #91, #106, #90 and #114 on 24 November, and #115, #100, #103, #110, #107, #108, #109, #105 and #104 on 25 November. `main` requires each pull request to be up to date before it merges, so the rest land one at a time, each after its own CI run. That run takes 35 to 80 minutes: its coverage job takes 16 to 64 minutes for the same code, by runner.
 
