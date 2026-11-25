@@ -37,6 +37,25 @@ using kr::detail::PageVec;
 using krtest::BoardSpec;
 using krtest::make_dsn;
 
+TEST_CASE("replica page peaks count simultaneous live bytes, including fallback allocations", "[pages]") {
+    kr::detail::PageUsage usage;
+    PagePool pool;
+    pool.configure(true);
+    pool.track(usage);
+    auto* first = pool.allocate("nodes", 1024);
+    auto* second = pool.allocate("nodes", 128);
+    pool.deallocate(first, 1024);
+    auto* third = pool.allocate("sites", 512);
+    CHECK(usage.total.peak == 1152);
+    CHECK(usage.total.live == 640);
+    CHECK(usage.arrays.at("nodes").peak == 1152);
+    CHECK(usage.arrays.at("sites").peak == 512);
+    pool.deallocate(second, 128);
+    pool.deallocate(third, 512);
+    CHECK(usage.total.live == 0);
+    CHECK(usage.total.peak == 1152);
+}
+
 namespace {
 constexpr std::size_t kMiB = std::size_t{1} << 20;
 

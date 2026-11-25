@@ -17,6 +17,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <psapi.h>
 #elif defined(__linux__)
 #include <sys/mman.h>
 #endif
@@ -209,7 +210,14 @@ void* PagePool::allocate(const char* name, std::size_t bytes) {
     try {
         std::lock_guard<std::mutex> lock(mu_);
         if (refused) ++refused_[name];
+        auto* array = usage_ ? &usage_->arrays[name] : nullptr;
         blocks_.emplace(p, Block{name, bytes, mapped});
+        if (array) {
+            array->live += bytes;
+            array->peak = std::max(array->peak, array->live);
+            usage_->total.live += bytes;
+            usage_->total.peak = std::max(usage_->total.peak, usage_->total.live);
+        }
     } catch (...) {
         if (mapped) unmap_large(p, mapped);
         else ::operator delete(p);
@@ -225,11 +233,23 @@ void PagePool::deallocate(void* p, std::size_t /*bytes*/) noexcept {
         const auto it = blocks_.find(p);
         assert(it != blocks_.end());
         if (it == blocks_.end()) return;
+        if (usage_) {
+            usage_->arrays.find(it->second.name)->second.live -= it->second.bytes;
+            usage_->total.live -= it->second.bytes;
+        }
         mapped = it->second.mapped;
         blocks_.erase(it);
     }
     if (mapped) unmap_large(p, mapped);
     else ::operator delete(p);
+}
+
+std::optional<std::size_t> process_peak_private_bytes() {
+#if defined(_WIN32)
+    PROCESS_MEMORY_COUNTERS counters{};
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) return counters.PeakPagefileUsage;
+#endif
+    return std::nullopt;
 }
 
 PageStats PagePool::stats() const {
