@@ -1,0 +1,449 @@
+{
+  "source": "029a02fae889c786097e421598dc22daafcec470",
+  "hosted_run": 45515105788,
+  "pc_records": [
+    "pc/0012",
+    "krt-boards/0005"
+  ],
+  "boards": {
+    "demos": {
+      "ecc83-pp": {
+        "b1": {
+          "native": [
+            20,
+            20
+          ],
+          "drc": 0,
+          "expansions": 51968,
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+        },
+        "pc": {
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "expansions": 51968
+        }
+      },
+      "interf_u": {
+        "b1": {
+          "native": [
+            198,
+            200
+          ],
+          "drc": 0,
+          "expansions": 57278240,
+          "ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8"
+        },
+        "pc": {
+          "ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8",
+          "expansions": 57278240
+        }
+      },
+      "pic_programmer": {
+        "b1": {
+          "native": [
+            125,
+            125
+          ],
+          "drc": 0,
+          "expansions": 5759315,
+          "ses_sha256": "0872b467ee2e4ef8ffa63bca47a4805d55351f7bf0a9d3cab3f2e476c777f288"
+        },
+        "pc": {
+          "ses_sha256": "0872b467ee2e4ef8ffa63bca47a4805d55351f7bf0a9d3cab3f2e476c777f288",
+          "expansions": 5759315
+        }
+      },
+      "StickHub": {
+        "b1": {
+          "native": [
+            224,
+            226
+          ],
+          "drc": 0,
+          "expansions": 6632984,
+          "ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c"
+        },
+        "pc": {
+          "ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c",
+          "expansions": 6632984
+        }
+      },
+      "multichannel_mixer-unrouted": {
+        "b1": {
+          "native": [
+            160,
+            160
+          ],
+          "drc": 0,
+          "expansions": 4414300,
+          "ses_sha256": "6e5743eeaed2d978393b842d3e041e22050582dd84abaa7af3aaf8e7af9bce0a"
+        },
+        "pc": {
+          "ses_sha256": "6e5743eeaed2d978393b842d3e041e22050582dd84abaa7af3aaf8e7af9bce0a",
+          "expansions": 4414300
+        }
+      },
+      "complex_hierarchy": {
+        "b1": {
+          "native": [
+            112,
+            112
+          ],
+          "drc": 0,
+          "expansions": 1020459,
+          "ses_sha256": "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2"
+        },
+        "pc": {
+          "ses_sha256": "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2",
+          "expansions": 1020459
+        }
+      },
+      "kit-dev-coldfire-xilinx_5213": {
+        "b1": {
+          "native": [
+            518,
+            534
+          ],
+          "drc": 0,
+          "expansions": 188376310,
+          "ses_sha256": "eb32000fa8ec7436f64d956b6cf038001ac416207e732a0fa22cbe344f8b4338"
+        },
+        "pc": {
+          "ses_sha256": "eb32000fa8ec7436f64d956b6cf038001ac416207e732a0fa22cbe344f8b4338",
+          "expansions": 188376310
+        }
+      },
+      "video": {
+        "b1": {
+          "native": [
+            1347,
+            1458
+          ],
+          "drc": 0,
+          "expansions": 715034267,
+          "ses_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+        },
+        "pc": {
+          "ses_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "expansions": 715034267
+        }
+      }
+    },
+    "krt": {
+      "cap_chain": {
+        "b1": {
+          "native": [
+            4,
+            4
+          ],
+          "drc": 0,
+          "expansions": 3252,
+          "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+        },
+        "pc": {
+          "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "expansions": 3252
+        }
+      },
+      "esp_prog": {
+        "b1": {
+          "native": [
+            45,
+            46
+          ],
+          "drc": 0,
+          "expansions": 1482244,
+          "ses_sha256": "ceae6593ff407e30e0199bdd5244973403e890453ab52ca31935501978bcf021"
+        },
+        "pc": {
+          "ses_sha256": "ceae6593ff407e30e0199bdd5244973403e890453ab52ca31935501978bcf021",
+          "expansions": 1482244
+        }
+      },
+      "fb_t2q_fresh": {
+        "b1": {
+          "native": [
+            111,
+            139
+          ],
+          "drc": 0,
+          "expansions": 122138940,
+          "ses_sha256": "e138193169812716ed36e74b2e7ffbc4ee50a6a35691876de7243b230147d8ce"
+        },
+        "pc": {
+          "ses_sha256": "e138193169812716ed36e74b2e7ffbc4ee50a6a35691876de7243b230147d8ce",
+          "expansions": 122138940
+        }
+      },
+      "fb_t2q_human": {
+        "b1": {
+          "native": [
+            115,
+            139
+          ],
+          "drc": 0,
+          "expansions": 121745950,
+          "ses_sha256": "cf3c2734223c3e4ffb71648987233a454f77a39b4114e68f5a85b26d5a7c0bd2"
+        },
+        "pc": {
+          "ses_sha256": "cf3c2734223c3e4ffb71648987233a454f77a39b4114e68f5a85b26d5a7c0bd2",
+          "expansions": 121745950
+        }
+      },
+      "fb_t2q_pairs": {
+        "b1": {
+          "native": [
+            111,
+            139
+          ],
+          "drc": 0,
+          "expansions": 122138940,
+          "ses_sha256": "f78adf6a02742558988700fc61793dbeba1c190035c6992be173d2c2b4d7417a"
+        },
+        "pc": {
+          "ses_sha256": "f78adf6a02742558988700fc61793dbeba1c190035c6992be173d2c2b4d7417a",
+          "expansions": 122138940
+        }
+      },
+      "fb_t2q_pairs2": {
+        "b1": {
+          "native": [
+            111,
+            139
+          ],
+          "drc": 0,
+          "expansions": 148724984,
+          "ses_sha256": "a7ef9c1ba258b2495b81c5b63fefc5f6a35bc04f6f406ca90cb36fbb098e455b"
+        },
+        "pc": {
+          "ses_sha256": "a7ef9c1ba258b2495b81c5b63fefc5f6a35bc04f6f406ca90cb36fbb098e455b",
+          "expansions": 148724984
+        }
+      },
+      "flat_hierarchy": {
+        "b1": {
+          "native": [
+            127,
+            127
+          ],
+          "drc": 0,
+          "expansions": 6060717,
+          "ses_sha256": "2ef0f81807804ca3909341d10922cfbaf3ac9a56ddf12afa59a9229cf4973270"
+        },
+        "pc": {
+          "ses_sha256": "2ef0f81807804ca3909341d10922cfbaf3ac9a56ddf12afa59a9229cf4973270",
+          "expansions": 6060717
+        }
+      },
+      "glasgow_revC": {
+        "b1": {
+          "native": [
+            657,
+            811
+          ],
+          "drc": 0,
+          "expansions": 251204182,
+          "ses_sha256": "1b4343363ddf0bc0dd569e63e0965d87b3a78a2d02a544ff44c2cd897b9a3575"
+        },
+        "pc": {
+          "ses_sha256": "1b4343363ddf0bc0dd569e63e0965d87b3a78a2d02a544ff44c2cd897b9a3575",
+          "expansions": 251204182
+        }
+      },
+      "haasoscope_pro_max_test": {
+        "b1": {
+          "native": [
+            256,
+            544
+          ],
+          "drc": 0,
+          "expansions": 242664496,
+          "ses_sha256": "931268f29d737dd7e8b4d703a02f5dafd3bbaf9285331800977b450867a76d1d"
+        },
+        "pc": {
+          "ses_sha256": "931268f29d737dd7e8b4d703a02f5dafd3bbaf9285331800977b450867a76d1d",
+          "expansions": 242664496
+        }
+      },
+      "lvds_converter_dualclk": {
+        "b1": {
+          "native": [
+            54,
+            54
+          ],
+          "drc": 0,
+          "expansions": 1853340,
+          "ses_sha256": "7844b38a2a668d2862645fdead138d57bea0a5a1f97827bc921142438751a094"
+        },
+        "pc": {
+          "ses_sha256": "7844b38a2a668d2862645fdead138d57bea0a5a1f97827bc921142438751a094",
+          "expansions": 1853340
+        }
+      },
+      "orangecrab_ext_pll": {
+        "b1": {
+          "native": [
+            493,
+            735
+          ],
+          "drc": 0,
+          "expansions": 220203652,
+          "ses_sha256": "5bc0dcafd1a7a5528e5b84a1c014d6ebf35d953d23076ef815590c7da5480b17"
+        },
+        "pc": {
+          "ses_sha256": "5bc0dcafd1a7a5528e5b84a1c014d6ebf35d953d23076ef815590c7da5480b17",
+          "expansions": 220203652
+        }
+      },
+      "qfn_csi_underpad_diff": {
+        "b1": {
+          "native": [
+            4,
+            4
+          ],
+          "drc": 0,
+          "expansions": 1534125,
+          "ses_sha256": "429c5e8ab6db4916dc9af1e41eebef294e12ba6d8a93f6d3df8f7ccc6dd797c9"
+        },
+        "pc": {
+          "ses_sha256": "429c5e8ab6db4916dc9af1e41eebef294e12ba6d8a93f6d3df8f7ccc6dd797c9",
+          "expansions": 1534125
+        }
+      },
+      "qfn_diffpair_escape": {
+        "b1": {
+          "native": [
+            1,
+            1
+          ],
+          "drc": 0,
+          "expansions": 4,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+        },
+        "pc": {
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "expansions": 4
+        }
+      },
+      "qfn_interior_pads": {
+        "b1": {
+          "native": [
+            3,
+            3
+          ],
+          "drc": 0,
+          "expansions": 38,
+          "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+        },
+        "pc": {
+          "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "expansions": 38
+        }
+      },
+      "qfn_underpad_coupling": {
+        "b1": {
+          "native": [
+            0,
+            0
+          ],
+          "drc": 0,
+          "expansions": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+        },
+        "pc": {
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "expansions": 0
+        }
+      },
+      "rp2350_fpga_eensy_prePlane": {
+        "b1": {
+          "native": [
+            139,
+            227
+          ],
+          "drc": 0,
+          "expansions": 65746803,
+          "ses_sha256": "7bdf49f81b195527e4c40f9254e7ffeab4724eb50d0dc35aaaf2ef5d4c435ed5"
+        },
+        "pc": {
+          "ses_sha256": "7bdf49f81b195527e4c40f9254e7ffeab4724eb50d0dc35aaaf2ef5d4c435ed5",
+          "expansions": 65746803
+        }
+      },
+      "sonde_u": {
+        "b1": {
+          "native": [
+            66,
+            66
+          ],
+          "drc": 0,
+          "expansions": 1041031,
+          "ses_sha256": "a2c05108593676aa694c72544fc4b2ee7d8a117e2c6f898ec358d6e329ce40e1"
+        },
+        "pc": {
+          "ses_sha256": "a2c05108593676aa694c72544fc4b2ee7d8a117e2c6f898ec358d6e329ce40e1",
+          "expansions": 1041031
+        }
+      },
+      "splitflap_driver": {
+        "b1": {
+          "native": [
+            201,
+            201
+          ],
+          "drc": 0,
+          "expansions": 18998709,
+          "ses_sha256": "315567245a6d2982adf1e261fd6110ffcfccb2f1ff054cd18c12fc3b194be6dc"
+        },
+        "pc": {
+          "ses_sha256": "315567245a6d2982adf1e261fd6110ffcfccb2f1ff054cd18c12fc3b194be6dc",
+          "expansions": 18998709
+        }
+      },
+      "tigard": {
+        "b1": {
+          "native": [
+            261,
+            290
+          ],
+          "drc": 0,
+          "expansions": 45606556,
+          "ses_sha256": "e90a3211b0c8e0d531b22dc8b822149b2da102de1df2349bf5886570cda8f373"
+        },
+        "pc": {
+          "ses_sha256": "e90a3211b0c8e0d531b22dc8b822149b2da102de1df2349bf5886570cda8f373",
+          "expansions": 45606556
+        }
+      },
+      "ulx3s": {
+        "b1": {
+          "native": [
+            608,
+            827
+          ],
+          "drc": 0,
+          "expansions": 538353737,
+          "ses_sha256": "000c4e9beb2a3e0b9f7528d5f4ed8731cfb971e991248ae467a17ee20314a605"
+        },
+        "pc": {
+          "ses_sha256": "000c4e9beb2a3e0b9f7528d5f4ed8731cfb971e991248ae467a17ee20314a605",
+          "expansions": 538353737
+        }
+      },
+      "watchy": {
+        "b1": {
+          "native": [
+            157,
+            192
+          ],
+          "drc": 0,
+          "expansions": 10200839,
+          "ses_sha256": "b1333a14334766715cf9311cb54f2bda242859f088c42c22c0b31923cd6dd803"
+        },
+        "pc": {
+          "ses_sha256": "b1333a14334766715cf9311cb54f2bda242859f088c42c22c0b31923cd6dd803",
+          "expansions": 10200839
+        }
+      }
+    }
+  }
+}
