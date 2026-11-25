@@ -6,6 +6,7 @@ OpCapability Int64
 OpCapability Linkage
 OpMemoryModel Physical64 OpenCL
 OpEntryPoint Kernel %prices "prices" %gid
+OpExecutionMode %prices ContractionOff
 OpDecorate %gid BuiltIn GlobalInvocationId
 %void = OpTypeVoid
 %bool = OpTypeBool

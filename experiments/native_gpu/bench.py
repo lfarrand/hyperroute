@@ -12,7 +12,9 @@ from time import perf_counter
 
 repo = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(repo / "tools"))
+sys.path.insert(0, str(repo / "bench/profiles/2026-11-25_item19-gpu"))
 from ab_bench import rotate_variants, session_hash
+from route_checkpoint import recover
 
 
 def digest(path):
@@ -26,8 +28,8 @@ def main():
     p.add_argument("out", type=Path)
     p.add_argument("engine", choices=["hip", "metal", "cuda", "level-zero"])
     p.add_argument("boards", nargs="+")
+    p.add_argument("--resume", action="store_true", help="verify saved sessions and continue an incomplete screen")
     args = p.parse_args()
-    args.out.mkdir()
     manifest = json.loads((args.inputs / "input-manifest.json").read_text(encoding="utf-8-sig"))["boards"]
     if len(set(args.boards)) != len(args.boards) or any(name not in manifest for name in args.boards):
         p.error("repeated or unknown board")
@@ -35,8 +37,15 @@ def main():
     module = args.router.parent / ("hr_gpu_" + args.engine + ext)
     settings = dict(router=digest(args.router), module=digest(module), engine=args.engine,
                     boards={b: manifest[b] for b in args.boards})
-    (args.out / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
-    gold = {}
+    config = args.out / "settings.json"
+    if config.exists():
+        saved = json.loads(config.read_text())
+        if saved != settings or list(saved["boards"]) != args.boards:
+            raise ValueError("saved executable, module or input settings differ")
+    elif args.out.is_dir() and any(args.out.iterdir()):
+        raise ValueError("existing results have no settings file")
+    gold, completed = recover(args.out, manifest, "session", session_hash, args.resume)
+    config.write_text(json.dumps(settings, indent=2) + "\n")
     for rnd in range(1, 4):
         for name in (args.boards if rnd % 2 else reversed(args.boards)):
             meta = manifest[name]
@@ -44,8 +53,13 @@ def main():
             if digest(dsn) != meta["dsn_sha256"]:
                 raise ValueError(f"DSN changed for {name}")
             for mode in rotate_variants(["cpu", args.engine], rnd + args.boards.index(name)):
+                if (name, rnd, mode) in completed:
+                    continue
                 stem = args.out / f"{name}-{rnd}-{mode}"
                 ses, report = stem.with_suffix(".ses"), stem.with_suffix(".json")
+                # An interrupted child can leave files for a trial that never committed a row.
+                for path in (ses, report):
+                    path.unlink(missing_ok=True)
                 cmd = [args.router.resolve(), "--input", dsn, "--output", ses, "--report", report,
                        "--threads", "1", "--large-pages", *meta["project_rules"]]
                 env = {k: v for k, v in os.environ.items() if not k.startswith("HR_GPU_")}

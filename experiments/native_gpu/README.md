@@ -13,11 +13,11 @@ cmake --build ../hr-native --config Release --parallel
 ../hr-native/hyperroute --input board.dsn --output board.ses --threads 1
 ```
 
-On StudyPC, from an x64 Visual Studio developer shell with Ninja on PATH:
+On StudyPC, use an x64 Visual Studio developer shell with Ninja on PATH. The installed TheRock distribution is under `C:\TheRock\build`, and the RX 9070 XT target is `gfx1201`. These commands select the host Clang used in the screen. AMD Clang from TheRock compiles the HIP module.
 
 ```powershell
 $env:Path = "C:\TheRock\build\bin;" + $env:Path
-cmake -S . -B ..\hr-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip -DKR_ROCM_ROOT=C:/TheRock/build -DKR_HIP_ARCHITECTURES=gfx1201
+cmake -S . -B ..\hr-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip -DKR_ROCM_ROOT=C:/TheRock/build -DKR_HIP_ARCHITECTURES=gfx1201 "-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang++.exe"
 cmake --build ..\hr-native --parallel
 ..\hr-native\hr_gpu_check.exe hip
 ..\hr-native\hyperroute.exe --input board.dsn --output board.ses --threads 1
@@ -34,5 +34,11 @@ Each lane prices a single destination from its frozen history and congestion cou
 The Metal engine keeps two shared buffers and its compute pipeline. HIP and CUDA retain pinned host memory, device memory, a nonblocking stream and a completion event. Level Zero retains its allocations, module, kernel, command queue, command list and fence. The 65,536-cell payload uses 512 KiB input and 256 KiB output. A discrete GPU has a host staging copy as well. The common interface makes one call per submission or poll, outside the per-edge price lookup.
 
 `hr_gpu_check <engine>` checks six dispatches on actual hardware, including partial workgroups and reuse after a full-capacity batch. `bench.py` is an external measurement harness. It runs three interleaved CPU/device pairs on selected archived DSNs, verifies the complete sessions and expansion counts, and includes process launch and device initialization in its times. Use the normal HyperRoute CLI in applications.
+
+From the repository root, run the three-board screen on an exported input directory containing `input-manifest.json` and `ab/dsns`. Each invocation uses one router process at a time. Add `--resume` after an interruption to recheck completed reports and sessions and continue the same run.
+
+```powershell
+python experiments/native_gpu/bench.py ..\hr-native\hyperroute.exe .\inputs .\hip-results hip ecc83-pp StickHub video
+```
 
 The 3× identical-video release decision remains open. The native build is an experiment on this branch.
