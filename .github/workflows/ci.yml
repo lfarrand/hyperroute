@@ -181,6 +181,7 @@ jobs:
           rc=0
           python3 -m coverage run --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tools.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_dev_dashboard.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1
           TILED_VIDEO_DEMO=/usr/share/kicad/demos/video python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tiled_video.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_off_board.py || rc=1
