@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
-#include "dynamic_vk.hpp"
+#include "persistent.hpp"
 #include <array>
 #include <cstdlib>
 #include <memory>
@@ -31,18 +31,27 @@ struct Entry {
 
 class Cache {
     int width,height,cols,rows,reach;
-    bool batch, use_gpu;
+    bool batch, use_gpu, persistent, asynchronous;
+    std::unique_ptr<PersistentKernel> persistent_kernel;
+    struct Submission {
+        Field* field{};
+        bool hard{};
+        std::vector<int> ids;
+        std::vector<long long> versions;
+    } in_flight;
     const char* shader;
     std::array<Revisions,2> versions;
     std::vector<Field> fields;
     std::unique_ptr<via_probe::Kernel> kernel;
 public:
-    uint64_t queries=0,hits=0,flushes=0,tiles_filled=0;
+    uint64_t queries=0,hits=0,flushes=0,tiles_filled=0,discarded=0;
     bool verify;
     Cache(int w,int h,int classes,int max_radius,const char* mode)
         : width(w),height(h),cols((w+side-1)/side),rows((h+side-1)/side),
           reach((max_radius+side-1)/side),batch(std::string_view(mode)!="memo"),
-          use_gpu(std::string_view(mode)=="gpu"),shader(std::getenv("HR_DYNAMIC_SHADER")),
+          use_gpu(std::string_view(mode)=="gpu" || std::string_view(mode)=="persistent" || std::string_view(mode)=="async"),
+          persistent(std::string_view(mode)=="persistent" || std::string_view(mode)=="async"),
+          asynchronous(std::string_view(mode)=="async"),shader(std::getenv("HR_DYNAMIC_SHADER")),
           fields(2*classes),verify(std::getenv("HR_DYNAMIC_VERIFY")!=nullptr) {
         if(use_gpu && !shader)throw std::runtime_error("dynamic via GPU needs a shader");
         if(!use_gpu && std::string_view(mode)!="memo" && std::string_view(mode)!="cpu-tiles")
@@ -64,6 +73,8 @@ public:
     template<class Offsets>
     Entry lookup(int cls,bool hard,int x,int y,int radius,const Offsets& disk,const uint16_t* map) {
         ++queries;
+        if (asynchronous && in_flight.field && queries % 256 == 0 && persistent_kernel->ready())
+            finish();
         Field& f=fields[2*cls+int(hard)];
         if(f.tiles.empty()) { f.tiles.resize(cols*rows);f.values.resize(static_cast<size_t>(cols)*rows*cells); }
         const int id=(y/side)*cols+x/side, cell=(y%side)*side+x%side;
@@ -72,9 +83,9 @@ public:
         if(t.version!=rev[id]) { t.known.fill(0);t.version=rev[id]; }
         const auto bit=uint64_t{1}<<(cell%64);
         if(!(t.known[cell/64]&bit) && batch) {
-            if(!t.queued){f.pending.push_back(id);t.queued=true;}
+            if(!t.queued && f.pending.size()<96){f.pending.push_back(id);t.queued=true;}
             ++f.misses_since_flush;
-            if(f.pending.size()>=96 || f.misses_since_flush>=4096) {
+            if(!in_flight.field && (f.pending.size()>=96 || f.misses_since_flush>=4096)) {
                 flush(f,hard,radius,disk,map,rev);
                 f.misses_since_flush=0;
             }
@@ -88,13 +99,35 @@ public:
         t.known[e.cell/64]|=uint64_t{1}<<(e.cell%64);
         e.field->values[static_cast<size_t>(e.tile)*cells+e.cell]=value;
     }
+    void finish() {
+        if (!in_flight.field) return;
+        const auto* results = persistent_kernel->collect();
+        auto& field = *in_flight.field;
+        const auto& current = versions[in_flight.hard].output;
+        for (size_t k = 0; k < in_flight.ids.size(); ++k) {
+            int id = in_flight.ids[k];
+            if (in_flight.versions[k] == current[id])
+                publish(field, id, current[id], results + k*cells);
+            else
+                ++discarded;
+        }
+        in_flight.field = nullptr;
+        in_flight.ids.clear();
+        in_flight.versions.clear();
+    }
 private:
+    static void publish(Field& field, int id, long long version, const uint32_t* output) {
+        auto& t = field.tiles[id];
+        t.known.fill(UINT64_MAX);
+        t.version = version;
+        std::copy_n(output, cells, field.values.begin() + static_cast<size_t>(id)*cells);
+    }
     template<class Offsets>
     void flush(Field& field,bool hard,int r,const Offsets& disk,const uint16_t* map,const std::vector<long long>& rev) {
         ++flushes;tiles_filled+=field.pending.size();
         const int halo=side+2*r;
         const size_t offsets=field.pending.size()*static_cast<size_t>(halo)*halo;
-        std::vector<uint32_t> input(offsets+disk.size()),out(field.pending.size()*cells);
+        std::vector<uint32_t> input(offsets+disk.size());
         for(size_t k=0;k<disk.size();++k)input[offsets+k]=static_cast<uint32_t>(disk[k].dy*halo+disk[k].dx);
         for(size_t k=0;k<field.pending.size();++k) {
             int id=field.pending[k],x0=(id%cols)*side-r,y0=(id/cols)*side-r;
@@ -108,6 +141,22 @@ private:
                 }
             }
         }
+        if (persistent) {
+            if (!persistent_kernel) persistent_kernel = std::make_unique<PersistentKernel>(shader);
+            via_probe::Shape shape{side, static_cast<uint32_t>(r), static_cast<uint32_t>(halo),
+                                  static_cast<uint32_t>(field.pending.size()), static_cast<uint32_t>(disk.size()), 0};
+            persistent_kernel->submit(shape, input, field.pending.size()*cells);
+            in_flight.field = &field;
+            in_flight.hard = hard;
+            in_flight.ids.swap(field.pending);
+            for (int id : in_flight.ids) {
+                field.tiles[id].queued = false;
+                in_flight.versions.push_back(rev[id]);
+            }
+            if (!asynchronous) finish();
+            return;
+        }
+        std::vector<uint32_t> out(field.pending.size()*cells);
         if(use_gpu) {
             if(!kernel)kernel=std::make_unique<via_probe::Kernel>(shader);
             kernel->words(side,r,halo,static_cast<uint32_t>(field.pending.size()),
@@ -121,9 +170,9 @@ private:
                 }
         }
         for(size_t k=0;k<field.pending.size();++k) {
-            int id=field.pending[k];auto& t=field.tiles[id];
-            t.known.fill(UINT64_MAX);t.queued=false;t.version=rev[id];
-            for(int i=0;i<cells;++i)field.values[static_cast<size_t>(id)*cells+i]=static_cast<uint16_t>(out[k*cells+i]);
+            int id=field.pending[k];
+            field.tiles[id].queued=false;
+            publish(field,id,rev[id],out.data()+k*cells);
         }
         field.pending.clear();
     }

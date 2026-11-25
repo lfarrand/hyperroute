@@ -8,7 +8,24 @@ here=Path(__file__).resolve().parent
 root=Path(sys.argv[1]);src=root/"src"
 sys.path.insert(0,str(here.parent/"native-via"))
 from word_kernel import adapter
-(src/"dynamic_vk.hpp").write_text(adapter())
+vk = adapter().replace("class Kernel {", "class Kernel {\nprotected:", 1)
+vk = vk.replace("        check(vkCreateInstance", """#ifdef __APPLE__
+        const char* portability = VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME;
+        ici.flags = VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+        ici.enabledExtensionCount = 1;
+        ici.ppEnabledExtensionNames = &portability;
+#endif
+        check(vkCreateInstance""").replace("            if(properties.deviceType", """#ifdef __APPLE__
+            if(properties.deviceType==VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) { physical=adapter; break; }
+#endif
+            if(properties.deviceType""").replace("        check(vkCreateDevice", """#ifdef __APPLE__
+        const char* subset = "VK_KHR_portability_subset";
+        dci.enabledExtensionCount = 1;
+        dci.ppEnabledExtensionNames = &subset;
+#endif
+        check(vkCreateDevice""")
+(src/"dynamic_vk.hpp").write_text(vk)
+shutil.copy(here/"persistent.hpp",src/"persistent.hpp")
 shutil.copy(here/"cache.hpp",src/"dynamic_cache.hpp")
 p=src/"router_internal.hpp"
 s=p.read_text().replace("    void allocate_edge_cache();","""    void allocate_edge_cache();
@@ -60,9 +77,10 @@ s=s[:a]+part+s[b:];p.write_text(s)
 p=src/"router.cpp";s=p.read_text()
 i=s.index("{",s.index("void GridRouter::finish_profile("))+1
 p.write_text(s[:i]+'''
+    if(dynamic_vias_) dynamic_vias_->finish();
     if(dynamic_vias_) std::cerr << "dynamic vias " << dynamic_vias_->queries << " queries "
             << dynamic_vias_->hits << " hits " << dynamic_vias_->flushes << " flushes "
-            << dynamic_vias_->tiles_filled << " tiles\\n";
+            << dynamic_vias_->tiles_filled << " tiles " << dynamic_vias_->discarded << " discarded\\n";
 '''+s[i:])
 with (root/"CMakeLists.txt").open("a") as f:
     f.write("\nfind_package(Vulkan REQUIRED)\ntarget_link_libraries(kr_core PRIVATE Vulkan::Vulkan)\n")

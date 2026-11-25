@@ -29,3 +29,15 @@ A second capture sampled the first 160 qualifying windows during negotiation pas
 The strict shader performs its nonnegative binary32 additions via integer significand alignment and round-to-nearest, ties-to-even. This forces each multiplication to round before its result reaches the next addition, and preserves the order of both additions around a bend. All 149 complete traces, counts, boundary flags and paths then matched; the same 11 returned to the CPU. The shader is experimental and exercised with the default nonnegative routing costs. [Per-window results and hashes](weighted-metal.json) · [First mismatch and a fallback case](weighted-examples.zip)
 
 For all 160 inputs, run `weighted_capture.py <separate-source>`, build and route video using the settings above. Compile the two shaders with and without `-DKR_FORWARD_STRICT`. Run `python check_spirv.py <shader.spv> <capture-directory> results.json` for each (add `--record-mismatches` when measuring the ordinary shader). The probe uses the compute push-constant extension from wgpu-native.
+
+## Whole routes on StudyPC
+
+The strict live Vulkan shader ran in a complete router process, with one worker and large pages. The verification pass replayed each accepted window on the CPU. Three measured pairs per board followed, alternating variant and board order. StudyPC was available for ordinary use. The driver resumed after an interruption between rounds two and three. Every session matched the earlier KiCad-checked hash for that board. The CPU and GPU also agreed on every route's searches, expansions and connection counts. [All 21 trials](pc-routes.jsonl) · [KiCad imports with identical copper](../native-via/kicad.json)
+
+| Board | CPU wall s, median [range] | GPU wall s, median [range] | GPU completed/offered | GPU expansions |
+|---|---:|---:|---:|---:|
+| ecc83-pp | 0.122 [0.118–0.124] | 0.123 [0.114–0.125] | 0/0 | 0 |
+| StickHub | 1.268 [1.250–1.273] | 3.379 [3.061–3.402] | 103/104 | 72,086 |
+| video | 120.236 [117.549–122.567] | 140.328 [140.283–140.485] | 753/796 | 438,634 |
+
+On video the GPU completed 438,634 of 642,481,426 fine expansions (0.068%). The 43 offered windows that hit a limit ran on the CPU. The integrated route took 16.7% longer by the median. StickHub also took longer. No window on ecc83-pp qualified and its timing ranges overlapped. These three boards screen this bounded implementation.

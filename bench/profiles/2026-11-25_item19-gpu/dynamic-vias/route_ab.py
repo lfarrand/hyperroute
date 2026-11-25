@@ -16,6 +16,7 @@ p.add_argument("inputs",type=Path)
 p.add_argument("out",type=Path)
 p.add_argument("boards",nargs="+")
 p.add_argument("--rounds",type=int,default=3)
+p.add_argument("--transfer-screen",action="store_true")
 p.add_argument("--resume",action="store_true")
 args=p.parse_args()
 sys.path.insert(0,str(args.repo/"tools"))
@@ -33,14 +34,20 @@ for rnd in range(args.rounds+1):
         digest=hashlib.sha256(dsn.read_bytes()).hexdigest()
         if digest!=meta["dsn_sha256"]:raise RuntimeError(f"{name} changed")
         arms=["scalar","memo","cpu-tiles","gpu"]
-        order=["verify"] if rnd==0 else arms[(rnd-1)%4:]+arms[:(rnd-1)%4]
+        if args.transfer_screen:
+            arms=["scalar","memo","gpu","persistent","async"]
+        offset=(rnd-1)%len(arms)
+        order=arms[offset:]+arms[:offset]
+        if rnd==0:
+            order=["verify-persistent","verify-async"] if args.transfer_screen else ["verify"]
         for mode in order:
             if (name,rnd,mode) in completed:
                 continue
             env={k:v for k,v in os.environ.items() if not k.startswith("HR_DYNAMIC_")}
-            if mode!="scalar":env["HR_DYNAMIC_VIA"]="gpu" if mode=="verify" else mode
-            if mode in ("verify","gpu"): env["HR_DYNAMIC_SHADER"]=str(Path("dilate.spv").resolve())
-            if mode=="verify": env["HR_DYNAMIC_VERIFY"]="1"
+            backend="gpu" if mode=="verify" else mode.removeprefix("verify-")
+            if backend!="scalar":env["HR_DYNAMIC_VIA"]=backend
+            if backend in ("gpu","persistent","async"): env["HR_DYNAMIC_SHADER"]=str(Path("dilate.spv").resolve())
+            if mode.startswith("verify"): env["HR_DYNAMIC_VERIFY"]="1"
             stem=args.out/f"{name}-{rnd}-{mode}"
             for suffix in (".ses",".json"):
                 stem.with_suffix(suffix).unlink(missing_ok=True)
@@ -58,5 +65,7 @@ for rnd in range(args.rounds+1):
             if mode!="scalar" and not match:raise RuntimeError("Missing occupancy result")
             q,h,f,t=map(int,match.groups()) if match else (0,0,0,0)
             row.update(board=name,round=rnd,mode=mode,wall_s=wall,dsn_sha256=digest,queries=q,hits=h,dispatches=f,tiles=t)
+            discarded=re.search(r"(\d+) discarded",proc.stderr)
+            if discarded:row["discarded_tiles"]=int(discarded.group(1))
             with (args.out/"runs.jsonl").open("a") as out:out.write(json.dumps(row)+"\n")
             print(name,rnd,mode,q,h,f,round(wall,3),flush=True)
