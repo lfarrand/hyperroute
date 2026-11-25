@@ -818,6 +818,17 @@ class Live(unittest.TestCase):
         self.assertEqual(before["unconnected_all"] - after["unconnected_all"], 1)  # KiCad's plain count pays for it
         self.assertEqual((before["unconnected"], after["unconnected"]), (0, 0))    # the benchmark's does not
 
+    def test_explained_round_trip_writes_the_off_board_edges_separately(self):
+        folder = os.path.join(self.tmp.name, "explained")
+        row = kr.run(self.board, folder, ROUTER, ["--explain-unrouted"])
+        self.assertEqual(row["gap_counts"], {"off-board": 8})
+        self.assertEqual(row["gap_excluded"], 8)
+        with open(os.path.join(folder, "offboard.gaps.json"), encoding="utf-8") as source:
+            detail = json.load(source)
+        self.assertEqual(len(detail["connections"]), 8)
+        self.assertEqual(detail["router_open"], 0)
+        self.assertEqual(detail["kicad_on_board_open"], 0)
+
     def test_two_outlines_in_one_file(self):
         """A second board beside the first: pads on it are on a board; KiCad's DSN carries both."""
         pads = [("A", "N1", 125.0, 105.0, "smd"), ("B", "N1", 140.0, 135.0, "tht"), ("C", "N1", 170.0, 110.0, "smd"),

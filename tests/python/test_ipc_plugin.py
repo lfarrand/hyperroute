@@ -489,6 +489,11 @@ class Interpreters(unittest.TestCase):
         self.assertEqual(hr_core.export_dsn("b", "d", ["gone", "venv", "base", "never"], runner), (["GND"], "base"))
         self.assertEqual(calls, ["gone", "venv", "base"])
 
+    def test_export_uses_hidden_runner(self):
+        with mock.patch.object(hr_core.rt, "run_hidden", return_value=Done(0, '{"pour_nets": []}')) as run:
+            self.assertEqual(hr_core.export_dsn("b", "d", ["py"], bridge="bridge.py"), ([], "py"))
+        run.assert_called_once_with(["py", "bridge.py", "export", "b", "d"], capture_output=True, text=True, timeout=600)
+
     def test_export_failures(self):
         with self.assertRaises(hr_core.Problem) as e:
             hr_core.export_dsn("b", "d", ["venv"], lambda cmd, **kw: Done(hr_bridge.NO_PCBNEW))
@@ -691,6 +696,13 @@ class Flow(unittest.TestCase):
     def argv(self):
         with open(os.path.join(self.work, "argv.json")) as f:
             return json.load(f)
+
+    def test_action_exports_with_hidden_runner_by_default(self):
+        with mock.patch.object(hr_core.rt, "run_hidden", side_effect=self.export) as export:
+            code = hr_core.run("route_unrouted", FakeLive(), FakeUi(), {}, self.work, poll_s=0)
+        self.assertEqual(code, 0)
+        export.assert_called_once()
+        self.assertEqual(export.call_args.args[0][2], "export")
 
     def test_route_unrouted_applies_the_difference_as_one_commit(self):
         live, ui = FakeLive(), FakeUi()
@@ -1804,7 +1816,7 @@ class HeadlessCheck(unittest.TestCase):
         def runner(cmd, **kw):
             seen.update(cmd=cmd, env=kw["env"])
             return Done(2, "out\n", "err\n")
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(hc.subprocess, "run", runner), \
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(hc.kr, "run_hidden", runner), \
                 mock.patch.dict(os.environ, {"KICAD_API_TOKEN": "stale"}):
             code, seconds, text = hc.run_action("route_unrouted", "ipc:///s", "/r/hyperroute", "py", d)
             with open(os.path.join(d, "route_unrouted.log")) as f:

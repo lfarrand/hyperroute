@@ -34,6 +34,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from kicad_roundtrip import run_hidden  # noqa: E402
 from session_copper import tree  # noqa: E402
 
 # The session is always written in tenths of a micrometre, whatever unit and resolution the DSN
@@ -386,7 +387,7 @@ def traces_to_ses(board, traces, name="board"):
     return "\n".join(lines) + "\n", counts
 
 
-def route(dsn_path, ses_path, autorouter, time_limit, node="node", runner=subprocess.run):
+def route(dsn_path, ses_path, autorouter, time_limit, node="node", runner=run_hidden):
     with open(dsn_path, encoding="utf-8") as f:
         srj, board = dsn_to_srj(f.read())
     with tempfile.TemporaryDirectory() as d:

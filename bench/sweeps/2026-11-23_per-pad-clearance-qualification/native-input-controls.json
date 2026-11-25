@@ -1,0 +1,105 @@
+{
+  "esp_prog": {
+    "physical_pads": {
+      "c9fe2374-c58b-407e-90b5-0df5c3cd3078": {
+        "floor_nm": 50800,
+        "definition": "bf30d038905a2b7137b2c1ff18c2cc8c08d1fcc7174c82fcdb97e69349711bd6"
+      },
+      "bb3f8234-235f-499f-b6d2-6b609c3aedeb": {
+        "floor_nm": 50800,
+        "definition": "34d2c83239818bfc710d3130904e99aff3c33f296f59b2092e551552a5522756"
+      },
+      "e8e0c496-9ab2-499a-8329-6706b727c6ae": {
+        "floor_nm": 50800,
+        "definition": "792bb8832fa93507894f3a333a131cf46e6d64cce0445e800911a38e6c2f8492"
+      },
+      "1d648374-bc5e-465c-a964-a415515bdd69": {
+        "floor_nm": 50800,
+        "definition": "158cb90735e3d233034b6ea6ec5eec8021ab4477cdb6e3ee9ce035e785becd14"
+      },
+      "021f20be-b6f4-4fa8-a291-aa7de978068f": {
+        "floor_nm": 50800,
+        "definition": "2bde3fd6247eaf7055bf993dcdfea8cc8e19a4f3f4533f9abfab00481ebbe7b7"
+      },
+      "ea771218-fc35-499d-836d-a2e3479bcc16": {
+        "floor_nm": 50800,
+        "definition": "b4604a5aa135c0184eac8e85fe5930d8811ad217f7f9324875db15d6ec183c23"
+      },
+      "4439e5cf-1444-4745-a6c1-78842dac1b34": {
+        "floor_nm": 50800,
+        "definition": "41765834c70abcdc64e94ac1865a0ea5105e8551721bce60981919db7c38d2fc"
+      },
+      "30cf95b6-d203-4aba-a961-9c3e6bfeff9e": {
+        "floor_nm": 50800,
+        "definition": "9e8ef953a9a602753c22780e5b51e6cf7ac24dce2aaae3049e8574bcaa46469b"
+      },
+      "c919269f-44c6-4003-8903-606e3fd497c5": {
+        "floor_nm": 50800,
+        "definition": "00f599ff79d5101dff8da8d62825b17084368796aeb94998ceffc0d8db6523d1"
+      },
+      "e2653a60-ec3b-438f-be14-0117b6e8cab1": {
+        "floor_nm": 50800,
+        "definition": "395f6543927de69076a44b5fbf26e9bdc58ea4f3c3597b7417ea3b3f295e70a9"
+      },
+      "a66154ca-f352-4c46-85cc-f8f40e022877": {
+        "floor_nm": 1016000,
+        "definition": "21d76f8aee0285a5c70f34c4aef39777e354b8e0b331ebf462d282ae5ab35eed"
+      },
+      "2d155a1a-f657-42da-b8d5-213c35dcb349": {
+        "floor_nm": 1016000,
+        "definition": "f9787a92addba7e3b2e842000026517b8ce98532a60009a35c0e3ffca6888a14"
+      },
+      "da51fbcf-8774-4852-961b-f2ad188274e7": {
+        "floor_nm": 50800,
+        "definition": "740b6e8c64a6622ee93cb7a4b01d2205d0c34e173740b89e7b42660027a18a21"
+      },
+      "6e34de5f-e239-44f9-9f76-e35b6d5e57f0": {
+        "floor_nm": 50800,
+        "definition": "0e9691a6f8274d7be020ee881663d760b788dca91a1a8c70487309f5b10b138e"
+      },
+      "dbeea0f7-3ac9-4d44-ab36-4ac4fcdbaabe": {
+        "floor_nm": 50800,
+        "definition": "c59450963b28329504a315ab54d5685f96e3672923d4e6d131df43834af32c34"
+      }
+    },
+    "stripped_structure": "7cc898aecaf6a73e9b71aaaca8af72f4e967461c03f0a3c7a3a5db127c249b35",
+    "graphic_stripped_structure": "90a09512e0617153df325cc90b33baeee16469e5704ba64c20b97f0c970b31b5",
+    "source_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+    "project_rules": {
+      ".kicad_pro": null,
+      ".kicad_dru": null
+    },
+    "windows_stripped_sha256": "caa4c4a8bf630bde7aa5991052dcc01dc557ca8674c3231a2ff699ab4155d1ff",
+    "windows_report_sha256": "440161739b0b0922f4db27b0b44165333c244788bd2b56af8affd18c2e17a641",
+    "stripped_report_profile": "e125a7e6195d52fd327abc7fdf1a396a9f81f9b980bb2f77afcc0db03b032c69"
+  },
+  "ulx3s": {
+    "physical_pads": {
+      "f733ab8a-507d-4fa6-b8af-cffcae496e00": {
+        "floor_nm": 400000,
+        "definition": "4780f813e6bb6cef62c55471bcdbf1feca7816bf53db9f33ab28ba0250f3036d"
+      },
+      "1c25b3b7-d7c9-45f4-93e5-d09889833f77": {
+        "floor_nm": 400000,
+        "definition": "b3828cfb1ae38832b1ccfcde731e6781c807d9984a55da2a9ee6c85d5dc53edf"
+      },
+      "a2d75067-fbca-4c65-865e-f568533b472c": {
+        "floor_nm": 700000,
+        "definition": "86ca8ee6e9a3664cfb11c2854ccb93200eacb5f7c86ab69b82cd7d358864f9fd"
+      },
+      "21cf6b4c-e743-45c8-845d-22fe3575b9e2": {
+        "floor_nm": 700000,
+        "definition": "cb7b08a224f3f4524cf322d4d0439cf29ec25e5137a185e420baf474b32002c3"
+      }
+    },
+    "stripped_structure": "e591934cadefcecb8ef76929fe3a6e4d0c856438be54c9e3208e59579911b6a4",
+    "source_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+    "project_rules": {
+      ".kicad_pro": null,
+      ".kicad_dru": null
+    },
+    "windows_stripped_sha256": "89f4d5f8039f20c5f7b1abc16806492a950eb9aebb4ba86f6ca877e238a1f967",
+    "windows_report_sha256": "8feed27ef9d109443786b45387f6b28955064328c0e04850d101e699ab0eadbc",
+    "stripped_report_profile": "f1df9eee9a53970d4e2090a5f08b8b8201f61fce1c4e31dd627a03a77cd100ed"
+  }
+}

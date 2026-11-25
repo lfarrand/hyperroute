@@ -34,7 +34,7 @@ RouterOptions with_margin(const RouterOptions& opt) {
     return o;
 }
 
-std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt) {
+std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt, bool claimable_masks) {
     std::vector<StaticItem> items;
     int nl = static_cast<int>(b.layers.size());
     for (const auto& pad : b.pads) {
@@ -58,15 +58,41 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             items.push_back(std::move(it));
         }
     }
+    for (const auto& pad : b.pad_clearances) {
+        StaticItem it;
+        it.net = pad.net;
+        it.pad_floor = pad.floor + opt.clearance_margin_um;
+        it.clearance = std::max(it.pad_floor, net_clearance(b, pad.net, opt));
+        for (const auto& copper : pad.copper) {
+            it.layer = copper.layer;
+            it.shape = copper.shape;
+            items.push_back(it);
+        }
+        it.layer = -1;
+        it.multilayer = it.pad_hole = true;
+        it.clearance = std::max(it.clearance, opt.hole_clearance_um);
+        for (const auto& hole : pad.holes) {
+            it.shape = hole;
+            items.push_back(it);
+        }
+    }
     for (const auto& ko : b.keepouts) {
+        if (ko.kind == Keepout::Kind::Mask && ko.claimable && !claimable_masks) continue;
         StaticItem it;
         it.kind = ko.kind == Keepout::Kind::Via    ? StaticItem::Kind::ViaKeepout
                   : ko.kind == Keepout::Kind::Wire ? StaticItem::Kind::WireKeepout
+                  : ko.kind == Keepout::Kind::Mask ? StaticItem::Kind::MaskKeepout
+                  : ko.allowed_net >= 0 ? StaticItem::Kind::FixedCopper
                                                    : StaticItem::Kind::Keepout;
         it.layer = ko.layer;
-        it.net = -1;
-        it.clearance = 0;
+        it.net = ko.allowed_net;
+        if (ko.kind == Keepout::Kind::Mask) {
+            it.mask_via_clearance = std::max(ko.via_clearance, ko.clearance) + opt.clearance_margin_um;
+            it.clearance = std::max(0.0, ko.clearance) + opt.clearance_margin_um;
+        } else if (it.net >= 0)
+            it.clearance = net_clearance(b, it.net, opt);
         it.shape = ko.shape;
+        it.name = ko.name;
         items.push_back(std::move(it));
     }
     for (const auto& w : b.fixed_wires) {

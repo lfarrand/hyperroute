@@ -11,6 +11,7 @@
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/sexpr.hpp"
+#include "kr/router.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -507,4 +508,341 @@ TEST_CASE("rule floors: raise matched nets, never lower, report unused floors", 
     CHECK(apply_rule_floors(b, {{RuleFloor::Target::Class, "Default", 0, 2000}}).empty());
     CHECK(b.nets[sig].clearance == 2000);
     CHECK(b.nets[a].clearance == 2500);  // HV: not in Default, already above
+}
+
+TEST_CASE("DSN: graphic copper and solder-mask keepouts parse labels, clearance and allowed net", "[dsn][keepout]") {
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "U1", 3000, 5000}, {"SMD1", "U2", 17000, 5000}};
+    s.nets = {{"/pwr/GND", {"U1-1", "U2-1"}}};
+    // UTF-8 hex of "/pwr/GND": 2f7077722f474e44
+    s.extra_structure =
+        "    (keepout \"kr_graphic|copper|RP1|B.Cu\" (polygon B.Cu 0 5000 4000 6000 4000 6000 6000 5000 6000 5000 4000))\n"
+        "    (keepout \"kr_graphic|copper|board|F.Cu|net=2f7077722f474e44\" (polygon F.Cu 0 7000 4000 8000 4000 8000 6000 7000 6000 7000 4000))\n"
+        "    (keepout \"kr_graphic|mask|RP1|B.Mask\" (polygon B.Cu 0 9000 4000 10000 4000 10000 6000 9000 6000 9000 4000) (rule (clearance 50) (clearance 120 (type via_via))))\n"
+        "    (keepout \"kr_graphic|mask|U1|F.Mask|net=2f7077722f474e44\" (polygon F.Cu 0 11000 4000 12000 4000 12000 6000 11000 6000 11000 4000) (rule (clearance 0)))\n"
+        "    (keepout \"kr_graphic|mask|board|F.Mask|net=zzzz\" (polygon signal 0 13000 4000 14000 4000 14000 6000 13000 6000 13000 4000))\n"
+        "    (keepout \"kr_graphic|unknown|X|F.Cu\" (polygon F.Cu 0 15000 4000 16000 4000 16000 6000 15000 6000 15000 4000))\n";
+    Board b = read_dsn(krtest::make_dsn(s));
+    REQUIRE(b.keepouts.size() == 6);
+    // 0: footprint copper graphic -> ordinary Keepout::Kind::All with descriptive label
+    CHECK(b.keepouts[0].kind == Keepout::Kind::All);
+    CHECK(b.keepouts[0].layer == 1);
+    CHECK(b.keepouts[0].clearance < 0);
+    CHECK(b.keepouts[0].allowed_net == -1);
+    CHECK(b.keepouts[0].name == "footprint RP1 B.Cu copper graphic");
+    // 1: board-level copper graphic
+    CHECK(b.keepouts[1].kind == Keepout::Kind::All);
+    CHECK(b.keepouts[1].name == "board F.Cu copper graphic");
+    CHECK(b.keepouts[1].allowed_net == b.net_index("/pwr/GND"));
+    // 2: multi-net mask graphic -> Keepout::Kind::Mask with 50 um mask clearance
+    CHECK(b.keepouts[2].kind == Keepout::Kind::Mask);
+    CHECK(b.keepouts[2].layer == 1);
+    CHECK(b.keepouts[2].clearance == Approx(50.0));
+    CHECK(b.keepouts[2].via_clearance == Approx(120.0));
+    CHECK(b.keepouts[2].allowed_net == -1);
+    CHECK(b.keepouts[2].name == "footprint RP1 B.Mask mask graphic");
+    // 3: single-net mask graphic -> resolved to net 0 ("/pwr/GND")
+    CHECK(b.keepouts[3].kind == Keepout::Kind::Mask);
+    CHECK(b.keepouts[3].layer == 0);
+    CHECK(b.keepouts[3].clearance == Approx(0.0));
+    CHECK(b.keepouts[3].allowed_net == b.net_index("/pwr/GND"));
+    CHECK(b.keepouts[3].name == "footprint U1 F.Mask mask graphic");
+    // 4: invalid hex net falls back safely to -1, omitted rule defaults to 0, and Mask is never a board cutout
+    CHECK(b.keepouts[4].kind == Keepout::Kind::Mask);
+    CHECK(b.keepouts[4].clearance == Approx(0.0));
+    CHECK(b.keepouts[4].allowed_net == -1);
+    CHECK(b.cutouts.empty());
+    // 5: unknown graphic kind stays ordinary Keepout::Kind::All
+    CHECK(b.keepouts[5].kind == Keepout::Kind::All);
+    CHECK(b.keepouts[5].name == "kr_graphic|unknown|X|F.Cu");
+    for (const auto& k : b.keepouts) CHECK_FALSE(k.claimable);
+}
+
+TEST_CASE("DSN: a mask aperture that exposes no net is claimable, never one with a net or on copper", "[dsn][keepout]") {
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "U1", 3000, 5000}, {"SMD1", "U2", 17000, 5000}};
+    s.nets = {{"GND", {"U1-1", "U2-1"}}};
+    // UTF-8 hex of "GND": 474e44
+    s.extra_structure =
+        "    (keepout \"kr_graphic|mask|LOGO1|B.Mask|claim\" (polygon B.Cu 0 9000 4000 10000 4000 10000 6000 9000 6000 9000 4000) (rule (clearance 0)))\n"
+        "    (keepout \"kr_graphic|mask|U1|F.Mask|net=474e44|claim\" (polygon F.Cu 0 11000 4000 12000 4000 12000 6000 11000 6000 11000 4000))\n"
+        "    (keepout \"kr_graphic|copper|LOGO2|F.Cu|claim\" (polygon F.Cu 0 13000 4000 14000 4000 14000 6000 13000 6000 13000 4000))\n"
+        "    (keepout \"kr_graphic|mask|LOGO3|B.Mask|claimed\" (polygon B.Cu 0 15000 4000 16000 4000 16000 6000 15000 6000 15000 4000))\n";
+    Board b = read_dsn(krtest::make_dsn(s));
+    REQUIRE(b.keepouts.size() == 4);
+    CHECK(b.keepouts[0].kind == Keepout::Kind::Mask);
+    CHECK(b.keepouts[0].claimable);
+    CHECK(b.keepouts[0].allowed_net == -1);
+    CHECK(b.keepouts[0].name == "footprint LOGO1 B.Mask mask graphic");
+    // A net already exposed owns the aperture: the flag is ignored.
+    CHECK_FALSE(b.keepouts[1].claimable);
+    CHECK(b.keepouts[1].allowed_net == b.net_index("GND"));
+    // Copper graphics are never claimable; nor is an unknown suffix.
+    CHECK(b.keepouts[2].kind == Keepout::Kind::All);
+    CHECK_FALSE(b.keepouts[2].claimable);
+    CHECK_FALSE(b.keepouts[3].claimable);
+}
+
+TEST_CASE("DSN: keepout (window ...) cutouts preserve shapes, layers, transforms and warnings", "[dsn][keepout]") {
+    krtest::BoardSpec s;
+    s.layers = 4;
+    s.w = 30000;
+    s.h = 20000;
+    s.extra_structure =
+        // Polygon keepout with two windows (polygon + circle) and optional window id.
+        "    (keepout \"\" (polygon F.Cu 0  0 0  30000 0  30000 20000  0 20000  0 0)"
+        " (window (polygon F.Cu 0  2000 2000  12000 2000  12000 18000  2000 18000  2000 2000))"
+        " (window \"c1\" (circle F.Cu 6000 20000 10000)))\n"
+        // via_keepout with rect window listed before outer, plus wire_keepout with path window.
+        "    (via_keepout \"\" (window (rect signal 4000 4000 8000 8000)) (rect signal 1000 1000 11000 11000))\n"
+        "    (wire_keepout \"\" (rect B.Cu 0 0 30000 20000) (window (path B.Cu 2000  5000 5000  15000 5000)))\n"
+        // Multi-layer keepout block: F.Cu window must only cut F.Cu, not B.Cu.
+        "    (keepout \"\" (rect F.Cu 0 0 5000 5000) (rect B.Cu 0 0 5000 5000)"
+        " (window (rect F.Cu 1000 1000 4000 4000)))\n"
+        // All-layer signal keepout with F.Cu-only window expands per layer; signal+signal stays layer -1 and is not a board cutout.
+        "    (keepout \"\" (rect signal 0 0 4000 4000) (window (rect F.Cu 1000 1000 3000 3000)))\n"
+        "    (keepout \"\" (rect signal 10000 0 14000 4000) (window (rect signal 11000 1000 13000 3000)))\n"
+        // Solid signal keepout still counts as a board cutout.
+        "    (keepout \"\" (rect signal 20000 0 22000 2000))\n"
+        // A rule area with an inapplicable window still blocks copper, but is not a board cutout.
+        "    (keepout \"\" (rect signal 23000 0 25000 2000) (window (rect power 23500 500 24500 1500)))\n"
+        // Malformed windows emit warnings without crashing.
+        "    (keepout \"\" (rect F.Cu 0 0 1000 1000)"
+        " (window (polygon Bad.Cu 0  100 100  900 100  900 900))"
+        " (window (qarc F.Cu 100 0 0 1 1 2 2)))\n";
+    // Image keepout with window placed on back side with 90 deg rotation.
+    s.extra_library =
+        "    (image KOIMG (pin Round[A]Pad_1600_um 1 0 0)"
+        " (keepout \"\" (rect F.Cu -2000 -1000 2000 1000) (window (rect F.Cu -1000 -500 1000 500))))\n";
+    s.comps = {{"KOIMG", "K1", 15000, 10000, "back", 90}};
+    s.nets = {{"N", {"K1-1"}}};
+
+    const Board b = read_dsn(krtest::make_dsn(s));
+    CHECK(has_warning(b, "keepout window on unknown layer 'Bad.Cu'"));
+    CHECK(has_warning(b, "keepout window: unsupported shape 'qarc'"));
+
+    // Only the solid signal keepout is a board cutout.
+    REQUIRE(b.cutouts.size() == 1);
+    CHECK(b.cutouts[0].holes.empty());
+    CHECK_FALSE(point_in_shape({24000, 1000}, b.cutouts.front()));
+
+    // First structure keepout: F.Cu polygon with 2 holes (polygon + circle).
+    REQUIRE(b.keepouts.size() >= 10);
+    CHECK(b.keepouts[9].layer == -1);
+    CHECK(point_in_shape({24000, 1000}, b.keepouts[9].shape));
+    const Keepout& k0 = b.keepouts[0];
+    CHECK(k0.kind == Keepout::Kind::All);
+    CHECK(k0.layer == 0);
+    REQUIRE(k0.shape.holes.size() == 2);
+    CHECK(k0.shape.holes[0].kind == Shape::Kind::Polygon);
+    CHECK(k0.shape.holes[1].kind == Shape::Kind::Circle);
+    CHECK(k0.shape.holes[1].r == Approx(3000.0));
+    CHECK_FALSE(point_in_shape({7000, 10000}, k0.shape));
+    CHECK_FALSE(point_in_shape({20000, 10000}, k0.shape));
+    CHECK(point_in_shape({1000, 10000}, k0.shape));
+
+    // Multi-layer block: F.Cu has 1 hole, B.Cu has 0.
+    CHECK(b.keepouts[1].layer == 0);
+    CHECK(b.keepouts[1].shape.holes.size() == 1);
+    CHECK(b.keepouts[2].layer == 3);
+    CHECK(b.keepouts[2].shape.holes.empty());
+
+    // Signal outer + F.Cu-only window expanded to 4 layers: only layer 0 gets the hole.
+    CHECK(b.keepouts[3].layer == 0);
+    CHECK(b.keepouts[3].shape.holes.size() == 1);
+    CHECK(b.keepouts[4].layer == 1);
+    CHECK(b.keepouts[4].shape.holes.empty());
+    CHECK(b.keepouts[5].layer == 2);
+    CHECK(b.keepouts[5].shape.holes.empty());
+    CHECK(b.keepouts[6].layer == 3);
+    CHECK(b.keepouts[6].shape.holes.empty());
+
+    // Signal outer + signal window stays layer -1 with 1 hole.
+    CHECK(b.keepouts[7].layer == -1);
+    CHECK(b.keepouts[7].shape.holes.size() == 1);
+
+    // Via and wire keepouts keep their windows.
+    bool saw_via = false, saw_wire = false;
+    for (const auto& k : b.keepouts) {
+        if (k.kind == Keepout::Kind::Via) {
+            saw_via = true;
+            CHECK(k.layer == -1);
+            REQUIRE(k.shape.holes.size() == 1);
+            CHECK_FALSE(point_in_shape({6000, 6000}, k.shape));
+            CHECK(point_in_shape({2000, 2000}, k.shape));
+        } else if (k.kind == Keepout::Kind::Wire) {
+            saw_wire = true;
+            CHECK(k.layer == 3);
+            REQUIRE(k.shape.holes.size() == 1);
+            CHECK(k.shape.holes[0].kind == Shape::Kind::Capsule);
+            CHECK_FALSE(point_in_shape({10000, 5000}, k.shape));
+            CHECK(point_in_shape({10000, 9000}, k.shape));
+        }
+    }
+    CHECK(saw_via);
+    CHECK(saw_wire);
+
+    // Back-side rotated image keepout flips F.Cu (0) -> B.Cu (3) and transforms both outer and hole:
+    // local [-2000,2000]x[-1000,1000] mirrored+rot90+offset(15000,10000) -> [14000,16000]x[8000,12000];
+    // hole [-1000,1000]x[-500,500] -> [14500,15500]x[9000,11000].
+    const Keepout& img_ko = b.keepouts.back();
+    CHECK(img_ko.kind == Keepout::Kind::All);
+    CHECK(img_ko.layer == 3);
+    REQUIRE(img_ko.shape.holes.size() == 1);
+    CHECK_FALSE(point_in_shape({15000, 10000}, img_ko.shape));
+    CHECK(dist_point_shape({15000, 10000}, img_ko.shape) == Approx(500.0));
+    CHECK(point_in_shape({15000, 11500}, img_ko.shape));
+    CHECK_FALSE(point_in_shape({15000, 12500}, img_ko.shape));
+}
+
+TEST_CASE("DSN: keepout (window ...) reserved layer names match copper layer type", "[dsn][keepout]") {
+    // Three-layer board: F.Cu (signal, 0), In1.Cu (power, 1), B.Cu (signal, 2).
+    const char* dsn = R"((pcb mixed_layers
+      (resolution um 10) (unit um)
+      (structure
+        (layer F.Cu (type signal))
+        (layer In1.Cu (type power))
+        (layer B.Cu (type signal))
+        (boundary (rect pcb 0 0 20000 20000))
+        (keepout "" (rect F.Cu 0 0 10000 10000) (window (rect power 2000 2000 8000 8000)))
+        (keepout "" (rect In1.Cu 0 0 10000 10000) (window (rect signal 2000 2000 8000 8000)))
+        (keepout "" (rect In1.Cu 0 0 10000 10000) (window (rect power 2000 2000 8000 8000)))
+        (keepout "" (rect F.Cu 0 0 10000 10000) (window (rect signal 2000 2000 8000 8000)))
+        (keepout "" (rect F.Cu 0 0 10000 10000) (window (rect pcb 2000 2000 8000 8000)))
+        (keepout "" (rect pcb 0 0 10000 10000) (window (rect signal 2000 2000 8000 8000)))
+        (keepout "" (rect signal 0 0 10000 10000) (window (rect signal 2000 2000 8000 8000)))
+      )
+    ))";
+    const Board b = read_dsn(dsn);
+    CHECK(b.warnings.empty());
+    REQUIRE(b.keepouts.size() == 10);
+
+    // 0: F.Cu (signal) + power window -> disjoint, F.Cu stays solid (0 holes).
+    CHECK(b.keepouts[0].layer == 0);
+    CHECK(b.keepouts[0].shape.holes.empty());
+    CHECK(dist_point_shape({5000, 5000}, b.keepouts[0].shape) == 0.0);
+
+    // 1: In1.Cu (power) + signal window -> disjoint, In1.Cu stays solid (0 holes).
+    CHECK(b.keepouts[1].layer == 1);
+    CHECK(b.keepouts[1].shape.holes.empty());
+    CHECK(dist_point_shape({5000, 5000}, b.keepouts[1].shape) == 0.0);
+
+    // 2: In1.Cu (power) + power window -> matches, 1 hole.
+    CHECK(b.keepouts[2].layer == 1);
+    CHECK(b.keepouts[2].shape.holes.size() == 1);
+    CHECK(dist_point_shape({5000, 5000}, b.keepouts[2].shape) == Approx(3000.0));
+
+    // 3: F.Cu (signal) + signal window -> matches, 1 hole.
+    CHECK(b.keepouts[3].layer == 0);
+    CHECK(b.keepouts[3].shape.holes.size() == 1);
+
+    // 4: F.Cu (signal) + pcb window -> matches, 1 hole.
+    CHECK(b.keepouts[4].layer == 0);
+    CHECK(b.keepouts[4].shape.holes.size() == 1);
+
+    // 5..7: pcb outer + signal window -> F.Cu (1 hole), In1.Cu (0 holes, solid), B.Cu (1 hole).
+    CHECK(b.keepouts[5].layer == 0);
+    CHECK(b.keepouts[5].shape.holes.size() == 1);
+    CHECK(b.keepouts[6].layer == 1);
+    CHECK(b.keepouts[6].shape.holes.empty());
+    CHECK(b.keepouts[7].layer == 2);
+    CHECK(b.keepouts[7].shape.holes.size() == 1);
+
+    // 8..9: signal outer + signal window -> F.Cu (1 hole) and B.Cu (1 hole) only (no In1.Cu).
+    CHECK(b.keepouts[8].layer == 0);
+    CHECK(b.keepouts[8].shape.holes.size() == 1);
+    CHECK(b.keepouts[9].layer == 2);
+    CHECK(b.keepouts[9].shape.holes.size() == 1);
+}
+
+TEST_CASE("KiCad local pad floors follow placed shapes and physical layers", "[dsn][pad-floor]") {
+    krtest::BoardSpec spec;
+    spec.nets = {{"A", {}}, {"B", {}}};
+    std::string dsn = krtest::make_dsn(spec);
+    const auto insertion = dsn.find("(host_cad");
+    auto read_with = [&](const std::string& constants) {
+        auto amended = dsn;
+        amended.insert(insertion, constants);
+        return read_dsn(amended);
+    };
+    REQUIRE(read_with("(constant other data)").pad_clearances.empty());
+    CHECK(read_with(R"DSN((constant HR_PAD_V1_large "(1200000 - (circle 0 100 0 0))"))DSN")
+              .pad_clearances.at(0).floor == 1200000);
+    Board b = read_with(R"DSN((constant HR_PAD_V1_right "(700 41 (polygon 1 0 5000 4000 6000 4000 6000 6000 5000 6000))")
+                              (constant HR_PAD_V1_slot "(400 - (path hole 200 11500 5000 12500 5000))")
+                              (constant HR_PAD_V1_left "(300 41 (circle 0 1000 16000 5000))"))DSN");
+    REQUIRE(b.pad_clearances.size() == 3);
+    CHECK(b.pad_clearances[0].uuid == "right");
+    CHECK(b.pad_clearances[0].net == b.net_index("A"));
+    CHECK(b.pad_clearances[1].net == -1);
+    REQUIRE(b.pads.empty()); // the extra shapes never become terminals
+    RouterOptions opt;
+    opt.clearance_margin_um = 0;
+    auto wire_ok = [&](int net, int layer, double x, double y) {
+        RouteResult r;
+        r.nets.resize(2);
+        r.nets[net].wires.push_back({layer, 200, {{x,y}, {x,y+50}}});
+        return verify_routes(b, r, opt).empty();
+    };
+    CHECK(wire_ok(1, 1, 6800, 4500));       // 700 copper-to-copper
+    CHECK_FALSE(wire_ok(1, 1, 6799, 4500));
+    CHECK(wire_ok(1, 0, 6100, 4500));       // other layer
+    CHECK(wire_ok(0, 1, 6000, 4500));       // own net
+    CHECK(wire_ok(1, 0, 16900, 5000));      // other physical pad has only 300
+    CHECK_FALSE(wire_ok(1, 0, 16899, 5000));
+    CHECK(wire_ok(1, 0, 12000, 5600));      // 400 from the slot on either layer
+    CHECK_FALSE(wire_ok(0, 1, 12000, 5599));
+    opt.hole_clearance_um = 500;
+    CHECK_FALSE(wire_ok(1, 0, 12000, 5600));
+    CHECK(wire_ok(1, 0, 12000, 5700));
+    b.nets[0].clearance = 900;              // owner class still tightens
+    CHECK_FALSE(wire_ok(1, 1, 6800, 4500));
+    b.nets[0].clearance = 200;
+    b.nets[1].clearance = 900;              // routing class still tightens
+    CHECK_FALSE(wire_ok(1, 1, 6800, 4500));
+    b.nets[1].clearance = 200;
+    opt.min_clearance_um = 1000;
+    CHECK_FALSE(wire_ok(1, 1, 7000, 4500));
+    opt.min_clearance_um = 0;
+
+    // A floor spanning a spatial-index bucket still participates in the exact query.
+    b.pad_clearances[0].floor = 3400;
+    CHECK_FALSE(wire_ok(1, 1, 9499, 4500));
+    CHECK(wire_ok(1, 1, 9500, 4500));
+    opt.clearance_margin_um = 10;
+    CHECK_FALSE(wire_ok(1, 1, 9509, 4500));
+    CHECK(wire_ok(1, 1, 9510, 4500));
+
+    RouteResult via;
+    via.nets.resize(2);
+    via.nets[1].vias.push_back({0, {7000, 4500}});
+    b.pad_clearances[0].floor = 700;
+    opt.clearance_margin_um = 0;
+    REQUIRE(verify_routes(b, via, opt).empty()); // copper gap 700, drill gap 850
+    opt.hole_clearance_um = 851;
+    CHECK_FALSE(verify_routes(b, via, opt).empty());
+    opt.hole_clearance_um = 850;
+    CHECK(verify_routes(b, via, opt).empty());
+    // Explicitly exercise the drill comparator independently of full annular copper.
+    b.vias[0].diameter = 100;
+    b.vias[0].drill = 400;
+    opt.hole_clearance_um = 250;
+    via.nets[1].vias[0].pos.x = 6899;
+    CHECK_FALSE(verify_routes(b, via, opt).empty());
+    via.nets[1].vias[0].pos.x = 6900;
+    CHECK(verify_routes(b, via, opt).empty());
+    via.nets[1].vias[0].pos = {12000, 5799}; // hole-to-hole gap 499
+    opt.hole_to_hole_um = 500;
+    CHECK_FALSE(verify_routes(b, via, opt).empty());
+    via.nets[1].vias[0].pos.y = 5800;
+    CHECK(verify_routes(b, via, opt).empty());
+
+    for (const char* invalid : {"(0 - (circle 0 1 0 0))", "(2147484 - (circle 0 1 0 0))", "(1 a (circle 0 1 0 0))",
+                                "(1 gg (circle 0 1 0 0))", "(1 43 (circle 0 1 0 0))",
+                                "(1 - (circle 2 1 0 0))", "(1 - (circle 0.5 1 0 0))",
+                                "(1 - (circle 0 0 0 0))", "(1 - (polygon 0 0 0 0 0 1))",
+                                "(1 - (polygon 0 0 0 0 1 0 0 x))", "(1 - (rect 0 1 2 3 4))"}) {
+        CAPTURE(invalid);
+        CHECK_THROWS_AS(read_with(std::string("(constant HR_PAD_V1_x \"") + invalid + "\")"), ParseError);
+    }
 }
