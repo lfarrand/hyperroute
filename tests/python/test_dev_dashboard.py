@@ -2,7 +2,9 @@
 # Copyright (C) 2026 Lee Farrand
 """Exercise the reader and the boundary between local and hosted dashboards."""
 
+import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -169,6 +171,93 @@ class DashboardTest(unittest.TestCase):
                     persisted = saved_state()
                     self.assertEqual(state["plans"], persisted["plans"])
                     self.assertIn("plans: plan unavailable", persisted["errors"])
+
+    def test_rejects_unsafe_startup_before_reading_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp, "repo").resolve()
+            site = Path(tmp, "site")
+            site.mkdir()
+            page = site / "index.html"
+            page.write_text("unrelated", encoding="utf8")
+            for dest, interval, message in (
+                (site, "29", "at least 30 seconds"),
+                (repo / "site", "30", "outside the checkout"),
+                (site, "30", "unrelated index.html"),
+            ):
+                with (
+                    self.subTest(message=message),
+                    patch.object(dash, "ROOT", repo),
+                    patch.object(sys, "argv", ["dash", "--output", str(dest),
+                                               "--interval", interval, "--once"]),
+                    patch.object(sys, "stderr", new_callable=io.StringIO) as err,
+                    patch.object(dash, "snapshot") as read,
+                ):
+                    with self.assertRaises(SystemExit) as exit_:
+                        dash.main()
+                    self.assertEqual(exit_.exception.code, 2)
+                    self.assertIn(message, err.getvalue())
+                    read.assert_not_called()
+            self.assertEqual(page.read_text(encoding="utf8"), "unrelated")
+            self.assertFalse(repo.exists())
+
+    def test_running_publisher_excludes_peer_and_stops_until_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            stop = site / "STOP"
+            args = ["dash", "--output", tmp]
+            state = {"checked": "first", "errors": []}
+
+            def try_peer_and_stop(_seconds):
+                # The first publisher holds the OS lock while it waits for a refresh.
+                self.assertFalse(stop.exists(), "publisher ignored STOP")
+                peer = subprocess.run(
+                    [sys.executable, "-c",
+                     "import dev_dashboard as d, errno, sys\n"
+                     "d.snapshot = lambda *_: sys.exit('unexpected refresh')\n"
+                     "try: d.main()\n"
+                     "except OSError as e:\n"
+                     "    if e.errno not in (errno.EACCES, errno.EAGAIN, "
+                     "errno.EWOULDBLOCK): raise\n"
+                     "    sys.exit(42)",
+                     "--output", tmp, "--once"],
+                    cwd=ROOT / "tools", capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(peer.returncode, 42, peer.stderr)
+                stop.touch()
+
+            with (
+                patch.object(sys, "argv", args),
+                patch.object(dash, "snapshot", return_value=state) as read,
+                patch.object(dash.time, "sleep", side_effect=try_peer_and_stop) as wait,
+            ):
+                dash.main()
+                wait.assert_called_once_with(1)
+                read.assert_called_once_with({}, {})
+                with patch.object(sys, "stderr", new_callable=io.StringIO) as err:
+                    with self.assertRaises(SystemExit) as exit_:
+                        dash.main()
+                    self.assertEqual(exit_.exception.code, 2)
+                    self.assertIn("Remove the STOP file", err.getvalue())
+                read.assert_called_once()
+                stop.unlink()
+                with patch.object(sys, "argv", args + ["--once"]):
+                    dash.main()
+                self.assertEqual(read.call_args.args[0], dict(state, interval=120))
+
+    def test_command_failure_and_remote_text_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(dash, "ROOT", Path(tmp)):
+            with self.assertRaisesRegex(RuntimeError, r"could not read -c \(exit 7\)"):
+                dash.command([sys.executable, "-c", "raise SystemExit(7)"])
+        with (
+            patch.object(dash, "git", side_effect=RuntimeError("missing revision")) as git,
+            patch.object(dash, "command", return_value="remote text") as remote,
+        ):
+            self.assertEqual(dash.text_at("topic/one", "docs/PLAN.md"), "remote text")
+            git.assert_called_once_with("show", "topic/one:docs/PLAN.md")
+            remote.assert_called_once_with([
+                "gh", "api", "-H", "Accept: application/vnd.github.raw+json",
+                f"repos/{dash.REPO}/contents/docs/PLAN.md?ref=topic%2Fone",
+            ])
 
     def test_public_output(self):
         row = {
