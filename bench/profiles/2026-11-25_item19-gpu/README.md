@@ -10,6 +10,21 @@ On 2026-11-25 an Apple M5 Max (Metal) and Lee's AMD Radeon RX 9070 XT (Vulkan) r
 
 A finished distance field can give a different answer from the heuristic the router actually queried. At early termination, the CPU returns settled distances where available and computes a lower bound from the stopping key elsewhere. That bound can change the forward heap order and which nodes a fixed budget visits. The 22 differences occurred on windows too small to hit 250,000 expansions. Identical lookup values for the full fields include 446 unreachable cells. This checks the public lookup after the CPU's rounding slack. It does not check raw internal distance bits, chosen copper or a complete SES. [CPU heuristic](../../../src/heuristic.hpp) · [Production call](../../../src/router_search.cpp) · [Metal capture](apple-metal.json) · [Vulkan capture](windows-vulkan.json)
 
+## Matching the CPU's early stop
+
+On 2026-11-25 a second kernel reproduced the CPU's early termination on both devices. All 22 lookup differences in the original experiment disappeared. The replay used the same 40 windows plus four constructed cases for a key exactly at the source cutoff, tied goals on different layers, a multi-source box and a source isolated by a wall. Each hardware capture was repeated twice with identical results. [Ordered kernel](stopped.wgsl) · [Metal result](early-stop-metal.json) · [Vulkan result](early-stop-vulkan.json)
+
+| CPU policy | Stopped early | Exhausted the window | Settled keys checked | Lookup words checked | Differences on either device |
+|---|---:|---:|---:|---:|---:|
+| Production source cutoff and expansion ceiling | 6 | 38 | 1,156 | 2,011 | 0 |
+| Three-expansion ceiling | 38 | 6 | 127 | 2,011 | 0 |
+
+The GPU chooses the smallest pending priority, breaking ties by node index. It tests the cutoff **before** settling that node. If it stops, settled cells keep their distances and all other cells use the lower bound from the stopping key. If the queue empties first, unsettled cells remain unreachable. The caller supplies the source bounding box and the same rounded edge costs as the first experiment. The GPU computes the priorities, cutoff, exposed lookup bits and trace itself.
+
+The reference calls the production CPU heuristic and observes the keys popped by its heap inside the standalone reference executable. The checker compares the full sequence of settled node IDs and binary32 priorities, expansion count, active and exhausted flags, first unexpanded key at cutoff, and every lookup bit. It supplies CPU answers only to the comparison after dispatch. On Metal, changing either cutoff to permit one extra step failed the comparison. [Reference](reference.cpp) · [Checker](check_stops.py)
+
+These windows contain at most 256 cells. The three-expansion control exercises the hard-budget branch; the production ceiling of 250,000 cannot bind here. One GPU workgroup scans the window for each serial settlement. The experiment establishes ordering and arithmetic on these inputs. It leaves real-board windows, complete sessions, and the cost of keeping that order on the PC to be measured.
+
 ## Where the time could come from
 
 - **Independent connections.** On an earlier PC capture of `video`, the existing disjoint batches offered 1.079× negotiation expansion-work parallelism even with unlimited workers. That estimate holds the schedule and work fixed. Putting those same batches on a GPU leaves little work to run concurrently. Larger boards with wider independent regions need their own batch-width distribution. [CPU profile and batching analysis](../../../docs/PERFORMANCE.md#why-video-runs-on-one-thread-2026-11-22-lees-pc)
@@ -27,6 +42,7 @@ c++ -std=c++20 -O2 -ffp-contract=off -I ../../../src reference.cpp -o /tmp/item1
 python3 -m venv /tmp/item19-venv
 /tmp/item19-venv/bin/python -m pip install wgpu==0.31.1 numpy==2.4.6
 /tmp/item19-venv/bin/python check.py /tmp/item19-reference
+/tmp/item19-venv/bin/python check_stops.py /tmp/item19-reference
 ```
 
 On StudyPC, from this directory in a developer PowerShell with Clang and Python 3.11:
@@ -37,11 +53,12 @@ py -3.11 -m venv "$env:TEMP/item19-venv"
 & "$env:TEMP/item19-venv/Scripts/python.exe" -m pip install wgpu==0.31.1 numpy==2.4.6
 $env:WGPU_BACKEND_TYPE = "Vulkan"
 & "$env:TEMP/item19-venv/Scripts/python.exe" check.py "$env:TEMP/item19-reference.exe"
+& "$env:TEMP/item19-venv/Scripts/python.exe" check_stops.py "$env:TEMP/item19-reference.exe"
 ```
 
 On StudyPC the two Vulkan runs produced identical reports. Windows and macOS also emitted identical CPU fixtures and reference lookups after CRLF was normalized to LF (SHA-256 `7337ae2c50baf5931c829bbedebc6411d3588298e72adde938fef47ba1676694`). With zero full-field mismatches on both GPUs, the differences against the capped CPU reference occur at the same cells on both.
 
-The Windows run used the files from `a6b3dc2`, Clang 23.1.6 with the Visual C++ developer environment, Python 3.11.9 and Radeon driver 32.0.32029.2010. The CPU reported 16 cores and 32 logical processors. The experiment and its Python environment are under `D:/hr-gpu-item19-a6b3dc2`; the existing PC checkout was on a separate branch and the run used files exported from the experiment commit.
+The Windows run used the files from `a6b3dc2`, Clang 23.1.6 with the Visual C++ developer environment, Python 3.11.9 and Radeon driver 32.0.32029.2010. The CPU reported 16 cores and 32 logical processors. The experiment and its Python environment are under `D:/hr-gpu-item19-a6b3dc2` (the early-stop replay is in `early-stop/` and reused that environment); the existing PC checkout was on a separate branch and the run used files exported from the experiment commit.
 
 The seeded windows span one to four layers. They include blocked cells, ties, multiple goals, via-only windows and non-integral costs. The CPU supplies pre-rounded straight, diagonal and via edge costs. One workgroup relaxes the window synchronously for at most one pass per edge of a simple path; one pass reads only the preceding distances. Nonnegative costs are stored as binary32 bits with a separate unreachable test. Dispatches cover at most 256 cells and materialize all costs up front. Actual routing builds costs on demand, uses directional penalties and exact edge checks, and can stop early. This deliberately simple solver exposes those differences before investing in tiling or runtime integration.
 

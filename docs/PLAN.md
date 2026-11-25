@@ -2679,7 +2679,8 @@ A [preliminary GPU correctness experiment](../bench/profiles/2026-11-25_item19-g
 on 2026-11-25 compared a WGSL distance field with the CPU on 40 synthetic windows. On both
 Apple M5 Max (Metal) and Radeon RX 9070 XT (Vulkan), all 1,371 lookups matched when the CPU
 exhausted each window. With its production stopping policy, the same 22 lookups differed.
-The PC end-to-end decision remains open.
+A second kernel reproduced the CPU stopping key, settled order and lookup bits on both GPUs
+for the original 40 windows and four boundary cases. The PC end-to-end decision remains open.
 
 **Why.** It is in the project's name, and it is worth building only if it beats a CPU that items 8
 to 13 have made several times faster. The decision rule is fixed in advance.
