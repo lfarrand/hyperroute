@@ -109,6 +109,41 @@ neighbours plus a through via to any other layer.
   and its windows apply only where their layer sets intersect. Within a windowed keepout,
   `signal` and `power` select layers by type and `pcb` selects every copper layer. A through
   via must clear the remaining keepout on every layer it spans.
+  Graphic keepouts exported by `tools/kicad_roundtrip.py` carry a
+  `kr_graphic|<copper|mask>|<scope>|<layer>` id: copper graphics (including `<no net>` footprint
+  copper polygons touching pads) stay ordinary full-clearance `keepout` items with their real
+  polygon geometry, while solder-mask openings (`F.Mask`/`B.Mask` mapped to `F.Cu`/`B.Cu`)
+  become `Keepout::Kind::Mask` (`StaticItem::Kind::MaskKeepout`) items enforcing KiCad's
+  mask-to-copper clearance plus the graphic's effective mask expansion and safety margin.
+  An untented via also observes the minimum mask web and its own mask expansion on that face.
+  Native shape contacts across the board determine a single-net aperture exemption. Exposed
+  pads and vias also contribute the minimum mask web on that face. An aperture that exposes
+  two nets stays closed to all. An aperture that exposes no net and has no fixed copper within
+  the board's copper clearance on that face reserves its bounding box at copper clearance.
+  A positive mask clearance also preserves the exact aperture as a closed mask obstacle. This
+  keeps the routing space around isolated openings such as the StickHub logos. A netless
+  opening close to fixed copper retains its exact outline and carries `|claim`. KiCad 10 lets
+  the first net claim it and reports a bridge for each other net. That opening is available
+  while routing, and `detail::check_mask_claims` in the verifier keeps one
+  net per aperture: existing copper's net first, else the net with the most routed connections
+  (ties: the lower index). The verifier's rollback then removes every other net that reaches it.
+  When two nets reached one, `route_board` routes once more with each such aperture given to
+  the net kept (`RouteResult::contested_mask_apertures`), closed to the others, and keeps the
+  pass that routes more connections (ties: the first). The work of both passes is counted, and
+  the phases of the pass not kept are named `mask claims, discarded: ...`.
+  Pull-tight keeps such apertures closed, so straightening never makes a new claim. Visible footprint fields,
+  including custom copper and mask text, use KiCad’s glyph polygons so the spaces between
+  strokes remain available for routing.
+  A footprint's
+  explicit bridge permission exempts its mask openings. The board-wide permission applies only
+  within each footprint. Copper graphics retain their explicitly assigned net where one exists.
+  Via sites beside mask openings are checked with the selected via's diameter and
+  the minimum mask web for that face. If a graphic and its clearance block every grid point on
+  a single-layer polygon pad, the router tries a straight, full-width stub from
+  inside the pad to a neighbouring grid point. Other nets see that stub as fixed
+  copper during search. The session includes it only if the route uses it.
+  When a named keepout or graphic still leaves the pad without a terminal, `GridRouter::build_terminals` leaves the connection in the
+  denominator, leaves it unrouted, and reports the obstructing graphic's label.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
   radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
   checking every net's vertices against every other net's stamps is complete. A second count
