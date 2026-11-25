@@ -43,3 +43,14 @@ With `--dominance`, each active lane can skip an incoming direction when a compe
 | 160 congested windows | 3,444,766 / 2,288,598 | 93,246,249 / 28,648,852 | 13,734 / 13,731 |
 
 All 190 recovered path hashes remained identical to the preceding GPU variant, and all 190 cost bits matched independent Dijkstra. On the congested set the test removed 33.6% of expansions and 69.3% of frontier visits. The number of sequential generations moved by just three. Scanning rival directions and pricing exits has a cost of its own. The Radeon timing driver includes both variants. [First-pass rows](apple-first-dominance.json) · [Congested rows](apple-weighted-dominance.json)
+
+## Keeping deferred labels out of the active queue
+
+The dominance screen still inspected 28.6 million frontier entries across the congested windows. With `--parked --dominance --band 4 --compact`, the GPU holds the current priority band fixed until active work drains. Each label above that band gets one slot in a waiting list. An improved label may re-enter the active queue immediately. On promotion the GPU reads the latest cost and skips a label that already expanded at that cost. A new band starts at the lowest remaining estimated cost plus four. Three additional 32-bit words per directional state hold membership, waiting IDs and the last expanded cost.
+
+| Window set | Visits with dominance | Visits with waiting list | Expanded with waiting list | Generations with waiting list |
+|---|---:|---:|---:|---:|
+| 30 first-pass | 3,042,183 | 778,463 | 248,189 | 2,054 |
+| 160 congested | 28,648,852 | 7,050,563 | 2,280,648 | 14,693 |
+
+Compared with dominance alone, the waiting list removed 75.4% of frontier visits on congested windows and required 7.0% more sequential generations. Every recovered path hash still matched the preceding GPU variant, every cost matched independent directional Dijkstra, and every recovered path passed the captured spacing check. The StudyPC timing screen includes this trade-off. [First-pass rows](apple-first-parked.json) · [Congested rows](apple-weighted-parked.json)

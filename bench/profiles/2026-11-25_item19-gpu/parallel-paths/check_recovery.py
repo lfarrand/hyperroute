@@ -8,9 +8,10 @@ import numpy as np
 from wavefront import Solver, Window, bits, inf
 
 
-def capture(path, width, layers, flags, seeds, penalties=()):
+def capture(path, width, layers, flags, seeds, penalties=(), estimates=()):
     # Track, via and destination costs are all one.
-    graph = [(f, 0, bits(1), bits(1)) for f in flags]
+    estimates = estimates or [0] * len(flags)
+    graph = [(f, bits(h), bits(1), bits(1)) for f, h in zip(flags, estimates)]
     bends = [0] * 72
     for incoming, outgoing, penalty in penalties:
         bends[8*incoming + outgoing] = bits(penalty)
@@ -25,11 +26,13 @@ def capture(path, width, layers, flags, seeds, penalties=()):
 
 
 def main():
-    solvers = [Solver(), Solver(dominance=True)]
+    solvers = [Solver(), Solver(dominance=True), Solver(dominance=True, parked=True)]
     cases = [
         ("charged seed on goal", 1, 1, [256], [(0, 3)], [0], bits(3)),
         ("unreachable", 2, 1, [0, 256], [(0, 0)], [], inf),
         ("equal goals", 3, 1, [256, 17, 256], [(1, 0)], [1, 0], bits(1)),
+        ("deferred only route", 4, 1, [1, 1, 1, 256], [(0, 0)], [0, 1, 2, 3],
+         bits(3), [], [0, 10, 30, 0]),
         ("costlier arrival saves a bend", 3, 1, [2, 0, 0, 1, 1, 256],
          [(0, 0), (3, 1)], [3, 4, 5], bits(3), [(1, 0, 9)]),
         ("equal via predecessors", 2, 3, [1024, 0, 1024, 0, 513, 256],

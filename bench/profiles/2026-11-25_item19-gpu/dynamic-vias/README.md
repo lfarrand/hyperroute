@@ -39,3 +39,15 @@ Three interleaved rounds on the Ryzen 9 9950X3D2 and Radeon RX 9070 XT with Clan
 | video | 121.611 [118.298–122.343] | 118.686 [118.327–122.183] | 127.093 [126.528–128.134] | 136.190 [135.278–136.489] |
 
 The original Vulkan tile implementation took longer than the scalar CPU on each of these three boards. Video took 12.0% longer by the median despite its 144.4 million cache hits. Filling tiles on the CPU also took longer on video and StickHub. The simpler per-cell CPU cache overlapped the scalar range on all three. Every one of the 39 recorded sessions and reports was rechecked against its saved row. The hashes matched the earlier KiCad imports. The next paired tests isolate the effect of Vulkan allocation, waiting for readback, and repacking unchanged input regions.
+
+## Reused Vulkan buffers and asynchronous readback on StudyPC
+
+Three interleaved rounds on the Ryzen 9 9950X3D2 and Radeon RX 9070 XT with Clang 23.1.6 Release, one routing worker and large pages requested. StudyPC was available for normal use. Each cell gives the complete process time in seconds as the median [minimum–maximum]. Verification runs are excluded from timing. [All trials](transfer-routes.jsonl)
+
+| Board | scalar | memo | gpu | persistent | async |
+|---|---:|---:|---:|---:|---:|
+| ecc83-pp | 0.135 [0.040–0.137] | 0.130 [0.046–0.132] | 0.255 [0.167–0.257] | 0.252 [0.162–0.258] | 0.253 [0.165–0.257] |
+| StickHub | 1.329 [1.292–1.331] | 1.315 [1.253–1.349] | 1.685 [1.637–1.705] | 1.593 [1.567–1.668] | 1.550 [1.516–1.593] |
+| video | 124.380 [119.684–140.786] | 124.117 [120.409–125.530] | 143.206 [137.312–151.906] | 132.365 [132.139–139.071] | 131.772 [131.614–136.857] |
+
+All 51 saved reports and sessions matched the scalar work and canonical output for their board, including the three sessions previously imported into KiCad. On the captured video DSN, asynchronous transfers reduced the Radeon median from 143.206 to 131.772 s. The original GPU and asynchronous ranges were disjoint. The scalar range overlapped the asynchronous range. On StickHub and ecc83-pp even the lowest asynchronous time exceeded the highest scalar time. The resident-map screen tests whether keeping the input raster on the device saves more of that cost.

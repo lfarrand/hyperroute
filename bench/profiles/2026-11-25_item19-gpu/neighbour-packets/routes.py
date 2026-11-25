@@ -18,6 +18,9 @@ parser.add_argument("boards", nargs="+")
 parser.add_argument("--backend", choices=["async","cells-async"], default="cells-async")
 parser.add_argument("--interval", type=int, default=4096)
 parser.add_argument("--resume", action="store_true")
+parser.add_argument("--verify-only", action="store_true", help="compare ordered traces without timing either process")
+parser.add_argument("--router", type=Path, default=Path("build/hyperroute.exe"))
+parser.add_argument("--shader", type=Path, default=Path("costs.spv"))
 args = parser.parse_args()
 sys.path.insert(0, str(args.repo / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -31,10 +34,12 @@ manifest = json.loads((args.capture / "input-manifest.json").read_text(encoding=
 boards = list(manifest) if args.boards == ["all"] else args.boards
 if len(boards) != len(set(boards)) or not set(boards) <= manifest.keys() or args.interval < 512:
     parser.error("unknown or repeated board, or interval below 512")
-exe = Path("build/hyperroute.exe").resolve()
-shader = Path("costs.spv").resolve()
+exe = args.router.resolve()
+shader = args.shader.resolve()
 config = dict(boards=boards, backend=args.backend, interval=args.interval, executable=digest(exe), shader=digest(shader),
               rules={b: manifest[b]["project_rules"] for b in boards})
+if args.verify_only:
+    config["verify_only"] = True
 settings = args.out / "settings.json"
 if settings.exists() and config != json.loads(settings.read_text()):
     raise ValueError("saved settings differ")
@@ -47,7 +52,7 @@ traces = {}
 for row in (map(json.loads, log.read_text().splitlines()) if log.exists() else []):
     if row["round"] == 0 and traces.setdefault(row["board"], row["trace"]) != row["trace"]:
         raise ValueError("saved expansion traces differ")
-for rnd in range(4):
+for rnd in range(1 if args.verify_only else 4):
     for board in (boards if rnd % 2 == 0 else reversed(boards)):
         meta = manifest[board]
         dsn = args.capture / "ab/dsns" / (board + ".dsn")
@@ -71,9 +76,9 @@ for rnd in range(4):
                 env["HR_PACKET_VERIFY"] = "1"
             cmd = [exe, "--input", dsn, "--output", ses, "--report", report, "--threads", "1", "--large-pages",
                    *meta["project_rules"]]
-            start = perf_counter()
+            start = None if args.verify_only else perf_counter()
             run = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=3600)
-            wall = perf_counter() - start
+            wall = None if start is None else perf_counter() - start
             if run.returncode not in (0,2):
                 raise RuntimeError(f"{stem}: {run.stderr}")
             data = json.loads(report.read_text())
@@ -81,8 +86,10 @@ for rnd in range(4):
             metrics["session"] = session_hash(ses)
             if metrics != expected.setdefault(board, metrics):
                 raise ValueError(f"route or work differs for {stem}")
-            row = dict(metrics, board=board, round=rnd, mode=mode, wall_s=wall, dsn_sha256=meta["dsn_sha256"],
+            row = dict(metrics, board=board, round=rnd, mode=mode, dsn_sha256=meta["dsn_sha256"],
                        large_pages=data["large_pages"]["status"])
+            if wall is not None:
+                row["wall_s"] = wall
             if rnd == 0:
                 match = re.search(r"packet trace (\d+) (\d+) (\d+)", run.stderr)
                 if not match:
@@ -99,4 +106,4 @@ for rnd in range(4):
                                          map(int, match.groups())))
             with log.open("a") as output:
                 output.write(json.dumps(row) + "\n")
-            print(board, rnd, mode, round(wall,3), row.get("packet",{}).get("pushes",0), flush=True)
+            print(board, rnd, mode, round(wall,3) if wall is not None else "verified", row.get("packet",{}).get("pushes",0), flush=True)

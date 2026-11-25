@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // One GPU lane per expanding (cell, incoming direction). Costs have nonnegative binary32 bits.
 struct Label { cost:atomic<u32>, queued:atomic<u32> }
-struct State { generation:u32, count:atomic<u32>, added:atomic<u32>, best:atomic<u32>, limit:u32, peak:u32, visits:u32, minimum:atomic<u32>, band_end:u32, expanding:atomic<u32>, active_peak:u32, expanded:u32 }
+struct State { generation:u32, count:atomic<u32>, added:atomic<u32>, best:atomic<u32>, limit:u32, peak:u32, visits:u32, minimum:atomic<u32>, band_end:u32, expanding:atomic<u32>, active_peak:u32, expanded:u32, waiting:atomic<u32>, resume_wait:u32 }
 @group(0) @binding(0) var<storage,read> params:array<u32>;
 @group(0) @binding(1) var<storage,read> graph:array<u32>;
 @group(0) @binding(2) var<storage,read_write> labels:array<Label>;
@@ -9,6 +9,7 @@ struct State { generation:u32, count:atomic<u32>, added:atomic<u32>, best:atomic
 @group(0) @binding(4) var<storage,read_write> st:State;
 @group(0) @binding(5) var<storage,read_write> frozen:array<u32>;
 override use_dominance:bool=false;
+override park_deferred:bool=false;
 const inf=0x7f800000u;
 const steps=array<vec2<i32>,8>(vec2(1,0),vec2(1,1),vec2(0,1),vec2(-1,1),vec2(-1,0),vec2(-1,-1),vec2(0,-1),vec2(1,-1));
 
@@ -32,6 +33,7 @@ fn init(@builtin(global_invocation_id) idx:vec3<u32>){
     if seed && weighted(){g=graph[4u*(arrayLength(&labels)/10u)+i/10u];}
     atomicStore(&labels[i].cost,select(inf,g,seed));
     atomicStore(&labels[i].queued,0u);
+    if park_deferred {frozen[3u*arrayLength(&labels)+i]=inf;}
     if seed { queues[atomicAdd(&st.count,1u)]=i; }
     if i==0u { st.generation=0u; st.limit=inf; atomicStore(&st.best,inf); atomicStore(&st.minimum,inf); }
 }
@@ -62,18 +64,27 @@ fn dominated(id:u32, cost:u32)->bool {
 }
 @compute @workgroup_size(64)
 fn freeze(@builtin(global_invocation_id) idx:vec3<u32>, @builtin(num_workgroups) groups:vec3<u32>){
-    let base=(st.generation&1u)*arrayLength(&labels);
+    let size=arrayLength(&labels);
+    let base=(st.generation&1u)*size;
     for(var j=idx.x;j<atomicLoad(&st.count);j+=64u*groups.x) {
-        let id=queues[base+j];
+        var id:u32;
+        if park_deferred && st.resume_wait!=0u {
+            id=frozen[2u*size+j];
+            frozen[size+id]=0u;
+            queues[base+j]=id;
+        } else {id=queues[base+j];}
         let g=atomicLoad(&labels[id].cost);
+        if park_deferred && frozen[3u*size+id]<=g {frozen[j]=inf;continue;}
         if use_dominance && dominated(id,g) {frozen[j]=inf;continue;}
         frozen[j]=g;
+        if park_deferred && st.generation!=0u && st.resume_wait==0u {continue;}
         let h=bitcast<f32>(graph[arrayLength(&labels)/10u+id/10u]);
         atomicMin(&st.minimum,bitcast<u32>(bitcast<f32>(g)+h));
     }
 }
 @compute @workgroup_size(1)
 fn select_band() {
+    if park_deferred && st.generation!=0u && st.resume_wait==0u {return;}
     let width=params[8u+72u*params[2]];
     let lowest=bitcast<f32>(atomicExchange(&st.minimum,inf));
     st.band_end=select(bitcast<u32>(lowest+bitcast<f32>(width)),inf,width==inf);
@@ -107,8 +118,19 @@ fn relax(@builtin(global_invocation_id) idx:vec3<u32>, @builtin(num_workgroups) 
             let dy=max(0,max(i32(params[tail+1u])-y,y-i32(params[tail+3u])));
             if st.limit<0x4b000000u && floor(g)+f32(max(dx,dy))>bitcast<f32>(st.limit) {continue;}
             let h=bitcast<f32>(graph[states/10u+node]);
-            if bitcast<u32>(g+h)>st.band_end {enqueue(id,states-base,st.generation+1u);continue;}
+            if bitcast<u32>(g+h)>st.band_end {
+                if park_deferred {
+                    // Each source appears once in this generation. Keep one waiting slot
+                    // per label even if an improvement queues it again in a later round.
+                    if frozen[states+id]==0u {
+                        frozen[states+id]=1u;
+                        frozen[2u*states+atomicAdd(&st.waiting,1u)]=id;
+                    }
+                } else {enqueue(id,states-base,st.generation+1u);}
+                continue;
+            }
         }
+        if park_deferred {frozen[3u*states+id]=frozen[j];}
         atomicAdd(&st.expanding,1u);
         let layer=node/plane;
         for(var d=0u;d<8u;d++){
@@ -134,7 +156,15 @@ fn advance(){
         st.active_peak=max(st.active_peak,expanding); st.expanded+=expanding;
         st.peak=max(st.peak,count); st.visits+=count;
         st.limit=atomicLoad(&st.best); st.generation++;
-        atomicStore(&st.count,atomicExchange(&st.added,0u));
+        var count_next=atomicExchange(&st.added,0u);
+        if park_deferred {
+            st.resume_wait=0u;
+            if count_next==0u {
+                count_next=atomicExchange(&st.waiting,0u);
+                st.resume_wait=select(0u,1u,count_next!=0u);
+            }
+        }
+        atomicStore(&st.count,count_next);
     }
 }
 

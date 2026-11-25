@@ -73,16 +73,20 @@ class Window:
         j=self.job
         layer=source//self.plane
         if layer!=dest//self.plane:
-            assert source%self.plane==dest%self.plane and previous!=8
-            assert self.flags[source]&1024 and self.flags[dest]&512
+            if source%self.plane!=dest%self.plane or previous==8:
+                raise ValueError("illegal layer change")
+            if not (self.flags[source]&1024 and self.flags[dest]&512):
+                raise ValueError("via blocked in captured window")
             return 8,self.edge(dest,previous,8)
         delta=(dest%j.w-source%j.w,(dest%self.plane)//j.w-(source%self.plane)//j.w)
         direction=coords.index(delta)
-        assert self.flags[source]&(1<<direction)
+        if not self.flags[source]&(1<<direction):raise ValueError("blocked planar step")
         return direction,self.edge(dest,previous,direction)
 
     def audit(self,path):
-        assert path and path[0] in self.seeds and path[-1] in self.goals
+        if not path or path[0] not in self.seeds or path[-1] not in self.goals:
+            raise ValueError("candidate endpoints outside the source or goal set")
+        if min(path)<0 or max(path)>=self.job.n:raise ValueError("candidate cell outside window")
         g,previous=self.seeds[path[0]],9
         arrivals=[9]
         spaced=True
@@ -147,21 +151,29 @@ class Window:
 
 
 class Solver:
-    def __init__(self, dominance=False):
+    def __init__(self, dominance=False, parked=False):
+        self.parked=parked
         self.dev=get_default_device()
         if self.dev.adapter.info["adapter_type"] not in ("IntegratedGPU","DiscreteGPU"):raise ValueError("hardware GPU required")
         module=self.dev.create_shader_module(code=(here/"frontier.wgsl").read_text())
         self.layout=self.dev.create_bind_group_layout(entries=[dict(binding=i,visibility=wgpu.ShaderStage.COMPUTE,
             buffer=dict(type="read-only-storage" if i<2 else "storage")) for i in range(6)])
         layout=self.dev.create_pipeline_layout(bind_group_layouts=[self.layout])
-        self.pipelines={k:self.dev.create_compute_pipeline(layout=layout,compute=dict(module=module,entry_point=k,
-                            constants={"use_dominance": float(dominance)} if k=="freeze" else {}))
-                        for k in ("init","freeze","select_band","relax","advance","select_goal","recover_path")}
+        self.pipelines = {}
+        for name in ("init", "freeze", "select_band", "relax", "advance", "select_goal", "recover_path"):
+            constants = {}
+            if name in ("init", "freeze", "select_band", "relax", "advance"):
+                constants["park_deferred"] = float(parked)
+            if name == "freeze":
+                constants["use_dominance"] = float(dominance)
+            self.pipelines[name] = self.dev.create_compute_pipeline(
+                layout=layout, compute=dict(module=module, entry_point=name, constants=constants))
+
 
     def run(self,w,compact=False):
         dev=self.dev;u=wgpu.BufferUsage;n=w.job.n*10
         b=[dev.create_buffer_with_data(data=v,usage=u.STORAGE) for v in (w.meta,w.packed)]
-        b.extend(dev.create_buffer(size=size,usage=u.STORAGE|u.COPY_SRC) for size in (8*n,8*n,48,4*n))
+        b.extend(dev.create_buffer(size=size,usage=u.STORAGE|u.COPY_SRC) for size in (8*n,8*n,56,(16 if self.parked else 4)*n))
         bind=dev.create_bind_group(layout=self.layout,entries=[dict(binding=i,resource=dict(buffer=x,size=x.size)) for i,x in enumerate(b)])
         start=True
         while True:
@@ -172,7 +184,7 @@ class Solver:
             for _ in range(16):
                 run("freeze",min((n+63)//64,128));run("select_band",1);run("relax",min((n+63)//64,128));run("advance",1)
             step.end();dev.queue.submit([enc.finish()])
-            rounds,count,_,best,_,peak,visits,_,_,_,active_peak,expanded=map(int,np.frombuffer(dev.queue.read_buffer(b[4]),dtype="<u4"))
+            rounds,count,_,best,_,peak,visits,_,_,_,active_peak,expanded=map(int,np.frombuffer(dev.queue.read_buffer(b[4],0,48),dtype="<u4"))
             if not count:break
             if rounds>=n:raise ValueError("positive-cost search did not converge")
         if compact:
@@ -201,7 +213,8 @@ def main():
     oracle.add_argument("--oracle-exe",type=Path)
     p.add_argument("--compact",action="store_true")
     p.add_argument("--dominance",action="store_true",help="skip an arrival when a cheaper rival covers every exit")
-    args=p.parse_args();gpu=Solver(args.dominance);rows=[]
+    p.add_argument("--parked",action="store_true",help="keep deferred states on the device until the active band drains")
+    args=p.parse_args();gpu=Solver(args.dominance,args.parked);rows=[]
     if not args.band>0:p.error("band must be positive")
     files=sorted([*args.input.glob('forward-*.bin'),*args.input.glob('w-*.bin')])
     costs=[]
@@ -223,6 +236,6 @@ def main():
                          same_path=path==reference,via_count=sum(a//w.plane!=b//w.plane for a,b in zip(path,path[1:])),
                          path_sha256=hashlib.sha256(np.array(path,dtype="<u4").tobytes()).hexdigest()))
     if not rows:raise ValueError("no input windows")
-    args.output.write_text(json.dumps(dict(adapter=dict(gpu.dev.adapter.info),band=None if np.isinf(args.band) else args.band,oracle=bool(args.oracle or args.oracle_exe),compact=args.compact,dominance=args.dominance,rows=rows),indent=2)+'\n')
+    args.output.write_text(json.dumps(dict(adapter=dict(gpu.dev.adapter.info),band=None if np.isinf(args.band) else args.band,oracle=bool(args.oracle or args.oracle_exe),compact=args.compact,dominance=args.dominance,parked=args.parked,rows=rows),indent=2)+'\n')
     print(len(rows),'windows;',sum(r['same_path'] for r in rows),'identical paths;',sum(r['gpu_spacing'] for r in rows),'spacing checks passed')
 if __name__=='__main__':main()
