@@ -14,6 +14,12 @@
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
 
+## State at 17:34 UTC on 25 November
+
+[#117](https://github.com/lfarrand/hyperroute/pull/117) merged into `main` at `eda4c9d`. CI now checks that each pair of StickHub GND pads connected in the 0.15 mm reference remains connected after KiCad refills the pours. On the two saved boards, the 0.15 mm case passed across 87 GND pads and the 0.30 mm case lost 478 connected pairs. Ordinary DRC reported zero violations in both cases.
+
+This gives step 33 a regression fixture. Its checks on Lee’s boards still depend on steps 31 and 32 for current and copper requirements. The merge order remains #112, #93, then #89. #112 awaits Lee’s decision on the measured connectivity and search-work trade.
+
 ## State at 14:53 UTC on 25 November
 
 **Step 16 is complete on the Glasgow board.** Lee merged [#98](https://github.com/lfarrand/hyperroute/pull/98) at [cf53e5e](https://github.com/lfarrand/hyperroute/commit/cf53e5e58609e2e37e61d959d45d0cd3b08024d1). Glasgow retained 657/811 native connections, up from 44/811 before the keepout repair. All 29 Windows sessions and expansion counts matched the hosted comparison. KiCad counted 6,229/7,523 connections with zero route-induced DRC findings. Serial CTest passed 349/349. The filed records are pc/0013 and krt-boards/0006. Their times cannot establish a speed difference. [29-board comparison](https://github.com/lfarrand/hyperroute/actions/runs/45608189591) · [Required checks](https://github.com/lfarrand/hyperroute/actions/runs/45626667476)

@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Status at 14:53 UTC on 25 November 2026.** Lee merged #98 at `cf53e5e`. All 29 PC results match the hosted comparison and Glasgow retains 657/811 native connections. Post-merge review found a nested pad alias that can belong to two nets. #112 is next for qualification on this base. The [roadmap update](docs/NEXT_50.md#state-at-1453-utc-on-25-november) gives the result and reproduction. The [dependency graph](docs/NEXT_50.html) shows outstanding work and the [plan](docs/PLAN.md) gives the acceptance criteria under the [standing rules](AGENTS.md).
+**Status at 17:34 UTC on 25 November 2026.** Main at `eda4c9d` includes the StickHub ground-connectivity check after zone refill (#117). Glasgow retains the filed #98 result of 657/811 native connections. The nested pad alias found in review is a separate follow-up. #112 awaits Lee’s decision on the routing trade. The [roadmap update](docs/NEXT_50.md#state-at-1734-utc-on-25-november) records the refill evidence. The [dependency graph](docs/NEXT_50.html) and [numbered plan](docs/PLAN.md) give the prerequisites and acceptance criteria under the [standing rules](AGENTS.md).
 
 **Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
 for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
