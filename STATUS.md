@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** By 11:50 UTC on 2026-11-25 `main` had moved to `4b6d8c1`: #102, #101, #96, #95, #111, #91, #106, #90 and #114 merged on 2026-11-24, and #115, #100, #103, #110, #107, #108, #109, #105 and #104 on 2026-11-25. The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) were reviewed on 2026-11-24 against the 21 open pull requests, #89 to #110: they mark each step as merged, complete in a pull request, in progress, or measured with its bar missed. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
+**Status at 13:15 UTC on 25 November 2026.** `main` is at `4b6d8c1` (#104). Eighteen PRs have merged since #92. Eight remain open. #98 passed hosted equivalence on all 29 boards, then stopped in Windows unit tests before making new PC records. Lee accepted the three revised tests for #112, and #93 removed its experiment workflow. The [50-step roadmap](docs/NEXT_50.md) and [dependency graph](docs/NEXT_50.html) show the remaining gates and work that can proceed in parallel. The [plan](docs/PLAN.md) gives the acceptance criteria and the [standing rules](AGENTS.md) govern the work.
 
 **Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
 for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
