@@ -338,6 +338,46 @@ another project. No CPU time was recorded for that project.
 - What it shows: `#42` does not change the routing of any KRT board. What it does not show:
   its effect on the time of the large KRT boards. That needs a repeat at one speed level.
 
+### exp3a third run, 2026-11-25 — SYNTHETIC board
+
+**SYNTHETIC.** The only board is `StickHub-rules-sealed`. It is not a real board. Do not count
+it with the 29.
+
+**09:44:59 to 10:22:21 UTC, exit 0** (`2026-11-25/exp3a-norm-sealed/`). Routers `pre42-hypot`
+(`d662942`) and `pr42-sqrt` (`ccb96d9`), `--threads 32`, 3 rounds, order rotated,
+`--require-identical`. Total CPU 8.4% at the start and 9.0% at the end; no Docker container.
+The driver saw no foreign compiler, build, KiCad or router. The sampler saw none in 106
+samples, and no process of another project. No CPU time was recorded for that project.
+
+| board | pre42-hypot (s) | pr42-sqrt (s) | ratio | qualified |
+|---|---|---|---|---|
+| StickHub-rules-sealed | 362.30 [357.06..417.54] | 376.27 [337.70..376.92] | 0.96x | **no** (ranges 17%, 10%) |
+
+The six runs, in the order in which they ran:
+
+| run | round | arm | seconds |
+|---|---|---|---|
+| 1 | 1 | pre42-hypot | 417.54 |
+| 2 | 1 | pr42-sqrt | 376.92 |
+| 3 | 2 | pr42-sqrt | 376.27 |
+| 4 | 2 | pre42-hypot | 362.30 |
+| 5 | 3 | pre42-hypot | 357.06 |
+| 6 | 3 | pr42-sqrt | 337.70 |
+
+- **Session and expansions: identical in all six runs** (one SHA-256, 15,662,482 expansions,
+  213 of 233 connections). No failure.
+- **Seconds: not qualified.** The rounds did not run at one speed. The time fell from one run
+  to the next through the whole job, from 417.54 s to 337.70 s (1.24x), whichever arm ran. In
+  each round the arm that ran second was the faster one: 1.11x for `pr42-sqrt` in round 1,
+  0.96x in round 2 and 1.06x in round 3. So the ratio follows the position in the round, not
+  the arm. This is a slow drift, not the step of 1.28x between two levels that the other jobs
+  show; its cause is not established either.
+- Against the two earlier runs of this job (1.06x and 1.03x, with ranges of 15% to 18%): this
+  run gives 0.96x with ranges of 17% and 10%. Three runs give three ratios on both sides of
+  1.00x, and none is qualified.
+- What it shows: `#42` does not change the routing of this synthetic board. What it does not
+  show: any effect of `#42` on its time, in either direction.
+
 ## Builds (2026-11-24)
 
 All 13 routers are built in `D:\hr-item32-2026-11-23\builds` (`provenance.json` here has each
@@ -347,7 +387,11 @@ those four flags for the MSVC and clang-cl builds (`7cf72d7`).
 
 ## Jobs not run yet
 
-At 10:00 UTC on 2026-11-25: every job of the plan has run at least once. A third
-`exp3a-norm-sealed` (SYNTHETIC board) started at 09:44:59 UTC and is in progress; its text
-follows when it is filed. Because of the two speed levels, `exp1b-clangcl-isa` and
-`exp3c-norm-krt` have no qualified timing (0 of 29 and 1 of 21 boards) and need a repeat.
+None. The driver ended at 10:22:33 UTC on 2026-11-25, and every job of the plan has run at
+least once: `exp3b-norm-demos` (twice), `exp2-hoist`, `exp1a-msvc-isa`, `exp1b-clangcl-isa`,
+`exp3c-norm-krt` and `exp3a-norm-sealed` (three times).
+
+Two jobs have no qualified timing and need a repeat at one speed level: `exp1b-clangcl-isa`
+(0 of 29 boards) and `exp3c-norm-krt` (1 of 21 boards). A repeat is of no use before the cause
+of the two speed levels is known and the PC cannot sleep during a run. Neither repeat is
+started; that decision is Lee's.
