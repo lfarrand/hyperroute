@@ -72,7 +72,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   roadmap steps 02, 03, 08 to 15, 17, 19 and 21 are complete on `main`, the first two KRT fixes of
   steps 15 and 16 (#100 and #103) are on `main`, and the first private board of step 31 is
   recorded. Lee accepted the trades on #100 and #112 on 2026-11-24 and on #104 on 2026-11-25. The
-  [roadmap](docs/NEXT_50.md#state-at-1150-utc-on-25-november) lists the results, the landing
+  [roadmap](docs/NEXT_50.md#state-at-1315-utc-on-25-november) lists the results, the landing
   order and what waits for Lee.
 - **Review of 2026-11-24, earlier that day: 21 pull requests were open and none had merged since #92.** The
   [roadmap's review](docs/NEXT_50.md#review-of-24-november) lists each step's state, what the
