@@ -1255,6 +1255,21 @@ boards in a folder:
 **Done when.** Every board round-trips with 0 new DRC, results are recorded, and each gap is mapped
 to an item or added as a new one. Blocked on decision 1.
 
+**First board, 2026-11-24 (roadmap step 31).** Lee's first private board ran on
+HyperRoute `d9a879a` with the project's own harness. Each configuration ran once, on the PC
+under load. At the 1,800 s limit both variants finished early. KiCad counted 309 open
+connections and zero DRC findings for A. B kept escape copper and left 247 open with 144
+dangling findings. Every run cut a core island and missed the board's acceptance rule.
+The project's earlier report gives 103 open for its control router.
+[Trial results](../bench/sweeps/2026-11-24_item5-private-board-1/README.md).
+
+The probe confirmed joins to kept copper on four nets (item 6). Across the five runs the
+verifier removed 20 to 41 nets for via-hole spacing. How many a search change would recover
+is unknown. The scratch budget limited this grid to one worker (items 12 and 31).
+Congestion remains under items 14, 15 and 39. A net-specific keep-out on one layer and a
+different-net hole rule are gaps near item 17. Differential-pair routing and length matching
+remain outside the plan. Item 5 stays open pending the corpus decision and the remaining boards.
+
 ### Phase B: iteration workflow
 
 ### 6. Incremental routing in the engine

@@ -233,7 +233,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   (`norm()` by `sqrt`).
 - **Item 17**: not taken. Lee's requirement of 2026-11-21 (the current each connection needs
   decides width or pour before routing) is in its section (#49).
-- **Item 5**: blocked on Lee's boards. The tooling is ready (item 25).
+- **Item 5**: the first private board has a trial record. The remaining boards and corpus permission still wait for Lee. The tooling is ready (item 25).
 - **Item 32** now also holds four re-measurements on the PC, each on all 8 demos: the
   instruction-set test (`/arch:AVX2`, `/arch:AVX512`), clang-cl against MSVC, the hoisting patch
   of #44, and the gain of #42's `norm()` change.
