@@ -43,7 +43,7 @@ def api(path):
 
 
 def utc():
-    return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
 def text_at(sha, path):
