@@ -1,0 +1,27 @@
+# Ordered GPU search on real video windows
+
+On 2026-11-25 the RX 9070 XT reproduced the production fine backward search on three complete windows from the KiCad video demo, but took longer than the Ryzen 9 9950X3D2 in each replay. This is a screen on one board. The unit timed is one heuristic build returning all its lookups.
+
+| Call and termination | Cells (width × height × layers) | Expansions | CPU ms, median [range] | Vulkan ms, median [range] |
+|---|---|---:|---:|---:|
+| 8, exhausted without reaching a source | 549 × 548 × 4 | 7,340 | 4.37 [4.34–4.45] | 54.53 [49.87–55.53] |
+| 38, source cutoff | 205 × 317 × 4 | 20,445 | 2.13 [1.70–2.44] | 181.50 [158.67–265.17] |
+| 12, expansion ceiling | 762 × 758 × 4 | 250,000 | 21.77 [21.62–23.51] | 1,449.27 [1,436.31–1,495.14] |
+
+The census found 135 actual fine backward builds in one full single-worker route. Within each exit category we picked the smallest window by area, keeping input size manageable. The capture records direction-specific edge legality, cell and via costs, source and goal membership, and direction costs for every layer. All cells in each original window are present, including those the CPU never visited. The instrumented and census routes wrote the same canonical SES (SHA-256 `4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7`), reported 1,347/1,458 connections and 715,031,871 expansions. The DSN came from the earlier item 13 PC capture (SHA-256 `8b7fe85df3d2ff97d219c8ff90a2189f9e5348c6fa8f9bd606ba9bfeaec3f5c7`). This capture did not perform a new KiCad DRC import. [Census](calls.tsv) · [Complete snapshots](windows.zip)
+
+The live CPU supplied an expected binary32 lookup at every cell, status, stopping priority, expansion count and a rolling 32-bit hash of the ordered (window-relative node, priority) trace. Every timed GPU replay matched those checks on all 3,773,732 cells combined. The CPU replay used the production C++ heuristic on the same frozen costs and also matched the live fields. Window-relative IDs preserve layer, row and column tie order. The GPU divides the open set into 64 indexed heaps; each lane supplies its smallest key and the workgroup chooses the global minimum. This avoids scanning the whole window per settlement. It still synchronizes for each settlement.
+
+Windows 11 on Lee's PC, 16 cores / 32 logical processors, Clang 23.1.6 Release, driver 32.0.32029.2010, wgpu 0.31.1 over Vulkan. The PC was available for ordinary use. One CPU/GPU pair warmed each window, followed by five paired rounds in alternating order. Raw rows include the warm-up (round 0). The CPU timer covers the build and writing the complete host field; the GPU timer covers per-run buffer creation, upload of the same input, dispatch, completion polls and full host readback. Both reuse their process; the CPU reuses its scratch. GPU device/pipeline setup was a separate 579.35 ms once. Both start with materialized inputs; extracting those costs in a live GPU integration would also cost time. These are window timings, not a board speedup. [Raw PC runs](pc.json) · [CPU replay](cpu.cpp) · [GPU replay](replay.wgsl) · [Harness](bench.py)
+
+## Reproduce
+
+Extract `windows.zip` outside the checkout. From this directory in a Visual C++ developer PowerShell, using the Python environment documented in the parent README:
+
+```powershell
+clang++ -std=c++20 -O3 -DNDEBUG -ffp-contract=off -I ../../../../src cpu.cpp -o "$env:TEMP/video-cpu.exe"
+$env:WGPU_BACKEND_TYPE = "Vulkan"
+python bench.py "$env:TEMP/video-cpu.exe" pc.json path/to/window-8.bin path/to/window-38.bin path/to/window-12.bin
+```
+
+To recapture, run `python instrument.py <isolated-source-copy>` on CPU source at `cf53e5e`, then configure and build Release. Run from an empty output directory with the DSN hash above, `--threads 1 --large-pages --edge-clearance-um 10.0 --min-clearance-um 100.0 --hole-clearance-um 0.0 --hole-to-hole-um 250.0` and the usual input/output arguments. The hook adds observation counters and enumerates snapshot costs after the selected builds. The headerless census columns are call, net index, phase, x0, y0, width, height, layers, expansions, build result and exhausted flag. Snapshot words are little endian uint32, with binary32 costs written as bits. The first ten words are width, height, layers, no-track mask, via enabled, expansions, build result, exhausted flag, trace hash and stopping priority. Eight direction costs per layer follow, then four words per cell (pass cost, via cost, eight direction bits plus source and goal flags, expected lookup).

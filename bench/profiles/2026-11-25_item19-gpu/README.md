@@ -62,6 +62,8 @@ The Windows run used the files from `a6b3dc2`, Clang 23.1.6 with the Visual C++ 
 
 The seeded windows span one to four layers. They include blocked cells, ties, multiple goals, via-only windows and non-integral costs. The CPU supplies pre-rounded straight, diagonal and via edge costs. One workgroup relaxes the window synchronously for at most one pass per edge of a simple path; one pass reads only the preceding distances. Nonnegative costs are stored as binary32 bits with a separate unreachable test. Dispatches cover at most 256 cells and materialize all costs up front. Actual routing builds costs on demand, uses directional penalties and exact edge checks, and can stop early. This deliberately simple solver exposes those differences before investing in tiling or runtime integration.
 
+The [real video window replay](video/README.md) tested this ordering on complete captured windows and measured it on StudyPC.
+
 ## Next experiment
 
 1. Capture actual `video` windows at the current CPU head with sources, goals, traversal permissions and costs, and CPU settled order and stopping key. Sample negotiation and post-negotiation separately, including small searches and budget exits. Count simultaneously ready nodes after removing parent dependencies and conflicting writes. Measure how much wall time those windows represent on the PC. That establishes whether a within-window kernel has enough work to justify dispatch.
