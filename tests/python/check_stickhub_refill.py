@@ -19,7 +19,8 @@ def check(board_path, reference):
              and z.GetLayerSet().Contains(pcbnew.B_Cu)]
     if len(zones) != 1:
         raise ValueError("Expected one retained B.Cu GND zone")
-    pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    if not pcbnew.ZONE_FILLER(board).Fill(board.Zones()):
+        raise RuntimeError("KiCad could not refill the zones")
     if not board.BuildConnectivity():
         raise RuntimeError("KiCad could not build connectivity")
     pads = {p.m_Uuid.AsString(): p for p in board.GetPads() if p.GetNetname() == "GND"}
