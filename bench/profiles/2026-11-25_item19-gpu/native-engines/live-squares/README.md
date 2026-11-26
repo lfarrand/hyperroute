@@ -1,0 +1,21 @@
+# Can predicted square prices reach the router before demand?
+
+In one untimed M4 Pro video route, 156 of 21,108 requests (0.74%) used a GPU price that had already returned. All 156 hits occurred in coarse heuristic build 540. The scalar route and the route using those prices produced identical copper, 1,347/1,458 connections, 37,011 searches, 715,034,267 expansions and identical non-time work counters. This experiment used six selected builds of the full route. [Session, report, executable pins and per-submission log](m4-live-audit.zip)
+
+| Build | Requests | First in tile | Waiting in host queue | Submitted, still pending at lookup | Ready | GPU outputs audited |
+|---:|---:|---:|---:|---:|---:|---:|
+| 161 | 122 | 16 | 103 | 3 | 0 | 232 |
+| 530 | 542 | 59 | 423 | 60 | 0 | 256 |
+| 540 | 8,266 | 621 | 7,343 | 146 | 156 | 4,352 |
+| 560 | 1,926 | 163 | 1,626 | 137 | 0 | 256 |
+| 1,121 | 8,192 | 700 | 7,371 | 121 | 0 | 256 |
+| 1,164 | 2,060 | 185 | 1,780 | 95 | 0 | 256 |
+| **Total** | **21,108** | **1,744** | **18,646** | **562** | **156** | **5,608** |
+
+Each first request queues the aligned tile containing that square. A tile covers up to 16 squares on one layer. When 16 tiles are available and the device is free, the router packs current inputs and issues a batch. The CPU polls the single in-flight batch every 16 requests and computes a missing price immediately. The final batch drains at build end. Of the 1,744 tiles encountered, 352 were submitted in 22 batches and 1,392 were still queued when their builds ended. The earlier geometric model counted 91.7% of requests in a previously seen tile. The live run shows how much coverage survives the queue, GPU execution and polling. [Model and exact capture](../coarse-square-replay/README.md)
+
+The mini used Metal for square pricing and the CPU for ordinary neighbour pricing. The audit compared every returned square to a scalar calculation, including predicted squares the router never used. A second check compared the ordered digest of every request coordinate and returned cost to its saved scalar capture. The selected callbacks are for single-cell tracks without necking and their inputs stay fixed during each build.
+
+The clocked StudyPC and M5 Max comparisons use the regular HIP or Metal neighbour engine in both arms. The same executable switches the additional predictor on and off. An audit precedes three interleaved video runs per arm. The driver records whole-process wall time, initialization, selected search intervals, host packing and enqueue, polling overhead and observed completion intervals. HIP events distinguish upload, kernel and download. Metal uses shared buffers and reports command-buffer GPU time. Completion observed at a poll or final drain is an upper bound on device completion. Clocking, logging and a final drain are included in these experimental measurements.
+
+Apply [prepare.py](prepare.py) to a private owner-field source tree. Build the search with the square device backend and the existing native pricing module. [Windows build and launch](after-flags.ps1) · [Trial driver and verifier](study.py) · [Verifier regression tests](test_study.py)

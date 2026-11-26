@@ -179,3 +179,7 @@ The exact Radeon video screen spent 41.013–41.394 s outside negotiation. The p
 ## Compact static via permissions
 
 Reusing identical eight-site groups reduced the retained video owner tables from 32,548,360 to 3,319,236 bytes. Every decoded value matched the original field on all 29 inputs. [Per-board storage sizes, checks and route experiment](compact-owners/README.md)
+
+### Live prefetch and exact unit-cost masks
+
+An integrated GPU square predictor supplied 156 prices before demand in six selected M4 Pro video builds. A separate kernel tested a mask the router can use without predicting a path or goal. It identified a guaranteed scalar price for 15,559 of the 21,108 captured requests. The first figure measures live availability. The second measures coverage on saved inputs. [Live results and timing method](live-squares/README.md) · [Unit-cost predicate and raw replay](unit-masks/README.md)
