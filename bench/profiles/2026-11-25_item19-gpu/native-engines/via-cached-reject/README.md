@@ -40,3 +40,5 @@ All three Radeon verification routes and 36 timed routes matched the independent
 The [remaining-board driver](remaining-study.ps1) waits for the compact-field screen to release StudyPC, then reuses the same two pinned binaries for the other 26 Radeon verification routes and 312 timed trials.
 
 All 29 RX 9070 XT release verification routes now match the independent scalar route and its non-time work. Fresh KiCad 10.0.8 imports on the same stripped boards matched all 29 scalar imports. [Per-board connectivity, copper, DRC and raw comparisons](studypc-kicad-29.md)
+
+All 348 timed routes across 29 boards now match the scalar sessions and non-time counters. With HIP pricing, the shortcut had a lower nonoverlapping range on video, haasoscope_pro_max_test, orangecrab_ext_pll and rp2350_fpga_eensy_prePlane, a higher range on cap_chain, and overlapping ranges on the other 24 boards. With CPU pricing, orangecrab_ext_pll and rp2350_fpga_eensy_prePlane had lower ranges, StickHub had a higher range and 26 overlapped. [Per-board whole-route, preparation and negotiation medians, full ranges and all raw trials](studypc-all-board-timings.md)

@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
             const auto count = static_cast<unsigned>(batch.input.size());
             auto input = [gpu newBufferWithBytes:batch.input.data() length:count * sizeof(squares::Input)
                                          options:MTLResourceStorageModeShared];
-            auto output = [gpu newBufferWithLength:count * sizeof(unsigned) options:MTLResourceStorageModeShared];
+            auto output = [gpu newBufferWithLength:4 * count * sizeof(unsigned) options:MTLResourceStorageModeShared];
             auto command = [queue commandBuffer];
             auto encoder = [command computeCommandEncoder];
             if (!input || !output || !encoder) return 2;
@@ -43,25 +43,36 @@ int main(int argc, char** argv) {
                 return 1;
             }
             const auto* masks = static_cast<const unsigned*>(output.contents);
-            unsigned unit_cost = 0, certified = 0;
+            unsigned unit_cost = 0, certified = 0, impassable = 0, infinite = 0;
             for (unsigned j = 0; j < count; ++j) {
                 const auto& s = batch.input[j];
-                unsigned mask = 0;
+                unsigned mask = 0, banned = 0, occupied = 0;
                 for (unsigned k = 0; k < 16; ++k) {
                     const bool free = (s.cell[k] & 0x0fffffffu) == 0x0fffffffu;
                     const bool blocked = (s.cell[k] & 0x10000000u) != 0;
+                    if (blocked) banned |= 1u << k;
+                    if (s.occupancy[k]) occupied |= 1u << k;
                     if (free && !blocked && s.occupancy[k] == 0 && s.history[k] == 0)
                         mask |= 1u << k;
                 }
-                if (masks[j] != mask) throw std::runtime_error("mask bits differ");
+                const auto* bits = masks + 4*j;
+                if (bits[0] != mask || bits[1] != banned || bits[2] != occupied) throw std::runtime_error("mask bits differ");
                 const bool unit = batch.expected[j] == std::bit_cast<unsigned>(1.0f);
                 unit_cost += unit;
-                if ((masks[j] & s.active) != 0) {
+                const bool unreachable = batch.expected[j] == std::bit_cast<unsigned>(std::numeric_limits<float>::infinity());
+                infinite += unreachable;
+                const unsigned legal = s.active & (~bits[1] | s.terminals) & (batch.params[1] ? ~bits[2] : ~0u);
+                if (!legal) {
+                    if (!unreachable) throw std::runtime_error("false impassable answer");
+                    ++impassable;
+                }
+                if ((bits[0] & s.active) != 0) {
                     if (!unit) throw std::runtime_error("false unit-cost answer");
                     ++certified;
                 }
             }
-            std::printf("%s requests %u scalar_unit %u certified %u\n", argv[i], count, unit_cost, certified);
+            std::printf("%s requests %u scalar_unit %u certified %u infinite %u impassable %u\n",
+                        argv[i], count, unit_cost, certified, infinite, impassable);
         }
     }
 }
