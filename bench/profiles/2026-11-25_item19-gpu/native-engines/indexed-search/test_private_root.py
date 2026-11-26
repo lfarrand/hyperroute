@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import itertools
 import struct
 from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
@@ -59,6 +60,34 @@ class PrivateRootTest(unittest.TestCase):
                 trial.write_text(json.dumps(bad))
                 with self.assertRaisesRegex(ValueError, "saved trial"):
                     run(*args)
+            (root / "seeds.exe").write_bytes(b"seeds")
+            settings = json.loads((out / "settings.json").read_bytes())
+            settings["images"]["lazy.exe"] = settings["images"]["control.exe"]
+            prior = root / "prior"
+            prior.mkdir()
+            (prior / "settings.json").write_text(json.dumps(settings))
+            for suite in suites:
+                (prior / f"{suite}-lazy.trace").write_text(trace)
+            def seed_response(args, *, input, **kwargs):
+                if input == "audit\n":
+                    self.assertEqual(args[0].name, "seeds.exe")
+                    return emulate(args, input=input, **kwargs)
+                stdout = "ready AMD Radeon RX 9070 XT\n"
+                stdout += "".join(f"{m} 1.5 1 3\n" for m in input.splitlines())
+                return CompletedProcess(args, 0, stdout, "")
+            seed_out = root / "seed-runs"
+            with patch("root_screen.time.perf_counter", side_effect=itertools.count()), \
+                    patch("root_screen.subprocess.run", side_effect=seed_response) as launch:
+                for _ in range(2):
+                    run(root, args[1], expected, seed_out, "seeds", prior)
+                    self.assertEqual(launch.call_count, 30)
+                sample = json.loads((seed_out / "2-congested-seeds.json").read_bytes())
+                self.assertEqual(sample["order"], ["upload", "resident"])
+                self.assertEqual(sample["process_ms"], 1000)
+                self.assertEqual(sample["resident_ms"], sample["upload_ms"])
+                (prior / "first_pass-lazy.trace").write_text("bad")
+                with self.assertRaisesRegex(ValueError, "prior control"):
+                    run(root, args[1], expected, seed_out, "seeds", prior)
             with self.assertRaisesRegex(ValueError, "invalid time"):
                 measurements("ready AMD Radeon RX 9070 XT\nresident nan 1 3\nresident 1 1 3", gold)
 

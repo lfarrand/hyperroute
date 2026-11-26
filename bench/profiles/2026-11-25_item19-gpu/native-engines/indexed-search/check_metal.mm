@@ -27,6 +27,11 @@ int main(int argc, char** argv) {
             auto traces = [device newBufferWithLength:std::size_t(batch.trace_keys)*8 options:storage];
             auto paths = [device newBufferWithLength:batch.cells.size()*sizeof(U) options:storage];
             auto results = [device newBufferWithLength:batch.jobs.size()*sizeof(Result) options:storage];
+#ifdef HR_INDEXED_SEED_LIST
+            auto seeds = [device newBufferWithLength:std::max<std::size_t>(1,batch.seeds.size()) * sizeof(Seed) options:storage];
+            if (!seeds) throw std::runtime_error("Metal seed allocation failed");
+            if (!batch.seeds.empty()) std::memcpy(seeds.contents, batch.seeds.data(), batch.seeds.size()*sizeof(Seed));
+#endif
             auto queue = [device newCommandQueue];
             auto cmd = [queue commandBuffer];
             auto enc = [cmd computeCommandEncoder];
@@ -39,6 +44,9 @@ int main(int argc, char** argv) {
             [enc setComputePipelineState:pipeline];
             NSArray<id<MTLBuffer>>* buffers = @[windows,cells,state,heaps,traces,paths,results];
             for (unsigned i = 0; i < buffers.count; ++i) [enc setBuffer:buffers[i] offset:0 atIndex:i];
+#ifdef HR_INDEXED_SEED_LIST
+            [enc setBuffer:seeds offset:0 atIndex:7];
+#endif
             [enc dispatchThreadgroups:MTLSizeMake(batch.jobs.size(),1,1) threadsPerThreadgroup:MTLSizeMake(32,1,1)];
             [enc endEncoding];
             [cmd commit];

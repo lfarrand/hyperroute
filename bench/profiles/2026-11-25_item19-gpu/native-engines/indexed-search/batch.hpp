@@ -12,12 +12,47 @@ namespace indexed_search {
 using U = std::uint32_t;
 constexpr U missing = ~U{0};
 
-static_assert(sizeof(Window) == 456 && sizeof(Cell) == 20 && sizeof(Node) == 24 && sizeof(Result) == 24);
+static_assert(sizeof(Node) == 24 && sizeof(Result) == 24);
+#ifdef HR_INDEXED_SEED_LIST
+static_assert(sizeof(Window) == 588 && sizeof(Cell) == 16 && sizeof(Seed) == 8);
+
+// The dense input overwrites earlier duplicate seeds. Preserve that rule and the
+// ascending node order each lane would have obtained by scanning its window.
+inline void append_seeds(const Job& j, Window& w, std::vector<Seed>& packed) {
+    std::vector<Seed> lanes[32];
+    const unsigned stride = j.weighted ? 2 : 1;
+    if (j.seeds.size() % stride) throw std::runtime_error("incomplete seed");
+    for (std::size_t k = 0; k < j.seeds.size(); k += stride) {
+        const unsigned n = j.seeds[k];
+        if (n >= w.count) throw std::runtime_error("invalid source");
+        const unsigned row = n / w.width;
+        const unsigned lane = (n % w.width + 5 * (row % w.height) + 8 * (row / w.height)) & 31;
+        lanes[lane].push_back({n, j.weighted ? j.seeds[k + 1] : 0});
+    }
+    for (unsigned lane = 0; lane < 32; ++lane) {
+        w.seed_offsets[lane] = static_cast<unsigned>(packed.size());
+        auto& seeds = lanes[lane];
+        std::stable_sort(seeds.begin(), seeds.end(), [](Seed a, Seed b) { return a.node < b.node; });
+        for (std::size_t i = 0; i < seeds.size(); ++i) {
+            if (i + 1 < seeds.size() && seeds[i].node == seeds[i + 1].node) continue;
+            if (seeds[i].cost_bits == missing) continue;
+            if (packed.size() == missing) throw std::length_error("too many seeds");
+            packed.push_back(seeds[i]);
+        }
+    }
+    w.seed_offsets[32] = static_cast<unsigned>(packed.size());
+}
+#else
+static_assert(sizeof(Window) == 456 && sizeof(Cell) == 20);
+#endif
 
 struct Batch {
     std::vector<Job> jobs;
     std::vector<Window> windows;
     std::vector<Cell> cells;
+#ifdef HR_INDEXED_SEED_LIST
+    std::vector<Seed> seeds;
+#endif
     U heap_keys{}, trace_keys{};
 
     void add(const char* file) {
@@ -48,17 +83,24 @@ struct Batch {
         const U stride = j.weighted ? 4 : 2;
         for (U n = 0; n < w.count; ++n) {
             const U* raw = j.graph.data() + n * stride;
-            Cell c{raw[0], std::bit_cast<float>(raw[1]), 1, 1, missing};
+            Cell c{raw[0], std::bit_cast<float>(raw[1]), 1, 1};
+#ifndef HR_INDEXED_SEED_LIST
+            c.seed_bits = missing;
+#endif
             if (j.weighted) {
                 c.track_cost = std::bit_cast<float>(raw[2]);
                 c.via_cost = std::bit_cast<float>(raw[3]);
             }
             cells.push_back(c);
         }
+#ifdef HR_INDEXED_SEED_LIST
+        append_seeds(j, w, seeds);
+#else
         for (std::size_t k = 0; k < j.seeds.size(); k += j.weighted ? 2 : 1) {
             if (j.seeds[k] >= w.count) throw std::runtime_error("invalid source");
             cells[w.base + j.seeds[k]].seed_bits = j.weighted ? j.seeds[k + 1] : 0;
         }
+#endif
         windows.push_back(w);
         jobs.push_back(std::move(j));
     }

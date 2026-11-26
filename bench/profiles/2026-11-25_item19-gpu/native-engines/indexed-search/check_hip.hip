@@ -26,8 +26,8 @@ using namespace indexed_search;
 
 template<bool Audit>
 __global__ void route(const Window* windows, const Cell* cells, Node* nodes, Key* heaps,
-                      Key* traces, U* paths, Result* results) {
-    search_window<Audit>(windows, cells, nodes, heaps, traces, paths, results, blockIdx.x, threadIdx.x);
+                      Key* traces, U* paths, Result* results, const Seed* seeds) {
+    search_window<Audit>(windows, cells, nodes, heaps, traces, paths, results, blockIdx.x, threadIdx.x, seeds);
 }
 
 // One reservation per window; all recovered paths then cross PCIe in one copy.
@@ -80,6 +80,12 @@ int main(int argc, char** argv) {
         Buffer<Result> results(nw);
         std::vector<Result> summaries(nw);
         std::vector<U> host_paths(batch.cells.size());
+        const Seed* seed_data = nullptr;
+#ifdef HR_INDEXED_SEED_LIST
+        Buffer<Seed> seeds(std::max<std::size_t>(1, batch.seeds.size()));
+        if (!batch.seeds.empty()) seeds.upload(batch.seeds);
+        seed_data = seeds.ptr;
+#endif
         windows.upload(batch.windows);
         cells.upload(batch.cells);
         std::cout << "ready " << device.name << std::endl;
@@ -94,10 +100,13 @@ int main(int argc, char** argv) {
             if (mode == "upload") {
                 windows.upload(batch.windows);
                 cells.upload(batch.cells);
+#ifdef HR_INDEXED_SEED_LIST
+                if (!batch.seeds.empty()) seeds.upload(batch.seeds);
+#endif
             }
             require(hipMemsetAsync(total.ptr, 0, sizeof(U)));
-            if (audit) route<true><<<nw,32>>>(windows.ptr, cells.ptr, nodes.ptr, heaps.ptr, traces->ptr, paths.ptr, results.ptr);
-            else route<false><<<nw,32>>>(windows.ptr, cells.ptr, nodes.ptr, heaps.ptr, nullptr, paths.ptr, results.ptr);
+            if (audit) route<true><<<nw,32>>>(windows.ptr, cells.ptr, nodes.ptr, heaps.ptr, traces->ptr, paths.ptr, results.ptr, seed_data);
+            else route<false><<<nw,32>>>(windows.ptr, cells.ptr, nodes.ptr, heaps.ptr, nullptr, paths.ptr, results.ptr, seed_data);
             require(hipGetLastError());
             pack_paths<<<nw,64>>>(windows.ptr, results.ptr, paths.ptr, packed.ptr, total.ptr);
             require(hipGetLastError());

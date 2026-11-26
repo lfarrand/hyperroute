@@ -20,6 +20,12 @@ kernel void route(device const Window* windows [[buffer(0)]], device const Cell*
                   device Node* state [[buffer(2)]], device Key* heaps [[buffer(3)]],
                   device Key* traces [[buffer(4)]], device uint* paths [[buffer(5)]],
                   device Result* results [[buffer(6)]], uint3 group [[threadgroup_position_in_grid]],
+#ifdef HR_INDEXED_SEED_LIST
+                  device const Seed* seeds [[buffer(7)]],
+#endif
                   uint lane [[thread_index_in_simdgroup]]) {
-    search_window<true>(windows, cells, state, heaps, traces, paths, results, group.x, lane);
+#ifndef HR_INDEXED_SEED_LIST
+    device const Seed* seeds = nullptr;
+#endif
+    search_window<true>(windows, cells, state, heaps, traces, paths, results, group.x, lane, seeds);
 }

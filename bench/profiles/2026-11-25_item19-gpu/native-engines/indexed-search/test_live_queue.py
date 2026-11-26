@@ -41,3 +41,15 @@ class LiveQueueTest(unittest.TestCase):
                     (candidate / "video-0-metal.log").write_text(lines)
                     with self.assertRaisesRegex(ValueError, error):
                         check(control, candidate, "video")
+
+
+class LiveSeedTest(unittest.TestCase):
+    def test_seed_counts_and_early_exit(self):
+        from live_seed_counts import count_seeds
+        first = "hr_seed_list 9 1 2 3 4 4 3 2 2\nhr_live_indexed 9 1 2 3 4 6 digest"
+        early = "hr_live_indexed 9 1 2 3 4 0 empty"
+        r = count_seeds(first + "\n" + early)
+        self.assertEqual((r["windows"], r["initialized_windows"], r["unique"], r["largest_lane"]), (2, 1, 3, 2))
+        for bad in (first.replace("4 3 2 2", "4 3 2 1"), first.replace("indexed 9", "indexed 8"), early.replace("0 empty", "1 digest")):
+            with self.assertRaises(ValueError):
+                count_seeds(bad)

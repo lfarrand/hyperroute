@@ -99,7 +99,8 @@ HR_DEVICE inline bool improve(PRIVATE LaneHeap& queue, GLOBAL const Cell* graph,
 template<bool Audit>
 HR_DEVICE inline void search_window(GLOBAL const Window* windows, GLOBAL const Cell* cells,
                                     GLOBAL Node* state, GLOBAL Key* heaps, GLOBAL Key* traces,
-                                    GLOBAL uint* paths, GLOBAL Result* results, uint group, uint lane) {
+                                    GLOBAL uint* paths, GLOBAL Result* results, uint group, uint lane,
+                                    GLOBAL const Seed* seeds = nullptr) {
     GLOBAL const Window& w = windows[group];
     GLOBAL const Cell* graph = cells + w.base;
     GLOBAL Node* nodes = state + w.base;
@@ -113,6 +114,14 @@ HR_DEVICE inline void search_window(GLOBAL const Window* windows, GLOBAL const C
     for (uint i = 0; i < words; ++i) queue.visited[32 * i] = 0;
 #endif
     const uint plane = w.width * w.height;
+#ifdef HR_INDEXED_SEED_LIST
+    for (uint i = w.seed_offsets[lane]; i < w.seed_offsets[lane + 1]; ++i) {
+        const Seed seed = seeds[i];
+        queue.start_node(seed.node);
+        nodes[seed.node].g = bits_float(seed.cost_bits);
+        queue.offer(priority_key(graph[seed.node].heuristic, seed.node));
+    }
+#else
     for (uint row = 0; row < 4 * w.height; ++row) {
         uint x0 = (lane - 5 * (row % w.height) - 8 * (row / w.height)) & 31;
         for (uint x = x0; x < w.width; x += 32) {
@@ -129,6 +138,7 @@ HR_DEVICE inline void search_window(GLOBAL const Window* windows, GLOBAL const C
 #endif
         }
     }
+#endif
 #ifdef HR_INDEXED_PACKED_MIN
     uint node_bits = 0;
     for (uint max_node = w.count - 1; max_node; max_node >>= 1) ++node_bits;
