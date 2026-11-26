@@ -65,3 +65,15 @@ The paired StudyPC screen compares the private-root kernel with and without this
 A private M4 Pro build then measured the projected keys of the **original CPU fine search** while native Metal pricing was enabled. It reset the base for each window and after each successful heuristic rekey, updated it only after accepted pops, and used the compact node number within the clipped window. This numbering preserves the router's layer, row and column tie order. Each represented winner was reconstructed and checked against its original priority and local node. The CPU kept its existing queue and early stopping.
 
 Across 22,397 windows, 638,645,765 of 642,483,206 accepted fine-search pops fit the projection (99.40%). The remaining 3,837,441 reached the upper sentinel. The measurement also recorded 538,927,414 filtered pops, 991 rekeys and 22,578,966 entries drained during rekeys. Those operations are outside the accepted-pop percentage. Window-local node IDs required between 14 and 24 bits. Fine expansions reconciled with the complete phase report. The route matched independent scalar copper, 1,347/1,458 connections, 715,034,267 total expansions and every non-time phase and work field. The complete route measures eligibility in the CPU's ordered stream. The GPU has executed the packed selection on the 190 frozen windows. [Observer](live_band.py) · [Counters and validation](live_band_report.py) · [Every window, complete route and build pins](m4-live-band-video.zip)
+
+### Indexed heaps in the live fine search
+
+A private M4 Pro build substituted the 32 indexed heaps for the CPU radix heap inside the router's fine search. The CPU executed the heap operations in both builds, and Metal supplied native prices. Both builds hashed the complete 64-bit priority and node index after the stale-entry filter and before each expansion. The independent comparison checked the ordered window identities, bounds, counts and per-window SHA-256 digests, including empty windows. On video the router's 37,011 reported searches include 14,601 coarse corridor searches. The trace covers the other 22,410, including 13 with no accepted expansions. [Build transformation](live_queue.py) · [Observer](live_queue_trace.hpp) · [Trace comparison](live_queue_check.py)
+
+| Complete board | Fine-search windows | Accepted keys in identical order | Router connections |
+|---|---:|---:|---:|
+| ecc83-pp | 35 | 51,968 | 20/20 |
+| StickHub | 4,682 | 6,613,875 | 224/226 |
+| video | 22,410 | 642,483,206 | 1,347/1,458 |
+
+All six sessions matched the independent scalar copper, saved inputs and rules, and all non-time report and phase fields. The video trace covers the real heuristic changes, stopping decisions and path recovery on this input. This qualifies the queue semantics in three complete host searches with Metal pricing. The device's search implementation has been checked on the 190 frozen windows; whole-video GPU search performance remains open. [Six sessions, per-window digests, device logs, reports and pins](m4-live-indexed-three-boards.zip)
