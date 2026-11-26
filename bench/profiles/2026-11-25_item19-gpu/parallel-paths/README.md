@@ -150,3 +150,18 @@ The HIP version builds per-layer goal counts using parallel row scans and column
 Each mode returned the audited path hash and cost bits for all 190 captures in the single-lane C++ check. The geometric version made 0.27% more congested cell visits than the directed version. Checking every geometric distance against independent open-grid breadth-first search covered 5,362,424 real cells and all 256 goal layouts on a 2 × 2 × 2 grid. Compile `check_goal_distance.cpp` with C++20 and pass the captured files to repeat this check. [Per-window host checks](goal-bound-host-checks.jsonl.gz)
 
 On StudyPC use `--compare-window-bounds` with the same inputs and batch log as the grouping screen. Before timing, the harness reads the GPU's complete geometric field once and verifies every cell against the C++ breadth-first reference. Timed submissions build their field again and read back the recovered paths and diagnostics. This includes the cost of all three new kernels. The CPU counts above establish correctness and pruning behaviour. Radeon times are pending.
+
+### A CPU control that returns the same directional paths
+
+The resident C++ control solves the same captured directional graph as HIP and returns the complete canonical path. One mode runs Dijkstra. The other runs A* with the geometric goal-distance bound. Each informed search builds a layered goal-count table inside the timed interval and calculates the bound on first use at each cell. The CPU queue and scratch retain their storage between requests. The CPU and GPU can use different search orders, so the check compares every recovered cell and minimum cost bit.
+
+On improving a label the CPU saves its predecessor. Equal-cost alternatives choose the lowest predecessor cell and heading. The winning goal is the lowest state at the best cost. Informed search processes every entry whose lower bound can still equal that cost before recovering the path. It falls back to cost-only ordering when edges can cost less than one, and caps the integer lower bound at 2²³ where the unit-increment guarantee ends.
+
+| Captured windows | Dijkstra settled labels | Informed A* settled labels | Recovered path nodes, either mode |
+|---|---:|---:|---:|
+| 30 first-pass | 2,750,986 | 114,907 | 1,529 |
+| 160 congested | 18,025,188 | 1,292,357 | 11,500 |
+
+Both CPU modes matched all 190 previously audited path hashes and minimum cost bits at the captured submission boundaries. The informed control settled 92.8% fewer labels on the congested set. Nine recovery fixtures cover equal costs, competing arrivals with different headings, an unreachable goal, no goals, subunit edges and the binary32 boundary. GPU frontier cell visits and CPU settled directional labels measure different operations. [Per-window costs, paths and counters](resident-cpu-checks.jsonl.gz)
+
+Build `oracle.cpp` as above. Its existing one-shot interface still prints raw minimum cost bits. Run `python check_recovery.py --cpu oracle.exe` to check the resident interface. To run the matched StudyPC screen, add `--compare-cpu oracle.exe --gpu-bound <directed|geometric|band-only>` to the native harness and pass the congestion sidecar for the weighted set. The screen interleaves both single-worker CPU modes with the parked HIP mode that had the lowest median for that suite in the prior bound screen. Each native process retains its inputs. Timing includes bounds, search and recovered paths, with HIP submissions also paying for packing and readback. The harness validates every result before allowing another dependent submission. Python IPC and verification are outside both timers.

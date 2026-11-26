@@ -13,8 +13,7 @@ def bits(x):
     return struct.unpack("<I", struct.pack("<f", x))[0]
 
 
-def capture(path, width, layers, flags, seeds, penalties=(), estimates=()):
-    # Track, via and destination costs are all one.
+def capture(path, width, layers, flags, seeds, penalties=(), estimates=(), step=1):
     estimates = estimates or [0] * len(flags)
     graph = [(f, bits(h), bits(1), bits(1)) for f, h in zip(flags, estimates)]
     bends = [0] * 72
@@ -22,7 +21,7 @@ def capture(path, width, layers, flags, seeds, penalties=(), estimates=()):
         bends[8*incoming + outgoing] = bits(penalty)
     height = len(flags) // (width * layers)
     words = [0x46574432, width, height, layers, 0, 0, bits(1), 0, 0xffffffff,
-             *bends, *([bits(1)] * (layers * 8)), len(seeds)]
+             *bends, *([bits(step)] * (layers * 8)), len(seeds)]
     for node, cost in seeds:
         words.extend((node, bits(cost)))
     words.extend(word for cell in graph for word in cell)
@@ -32,7 +31,9 @@ def capture(path, width, layers, flags, seeds, penalties=(), estimates=()):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--native", type=Path, help="check the HIP batch solver on all fixtures together")
+    backend = parser.add_mutually_exclusive_group()
+    backend.add_argument("--cpu", type=Path, help="check the resident directional CPU control")
+    backend.add_argument("--native", type=Path, help="check the HIP batch solver on all fixtures together")
     args = parser.parse_args()
     cases = [
         ("charged seed on goal", 1, 1, [256], [(0, 3)], [0], bits(3)),
@@ -45,16 +46,24 @@ def main():
         ("equal via predecessors", 2, 3, [1024, 0, 1024, 0, 513, 256],
          [(0, 2), (2, 2)], [0, 4, 5], bits(4)),
     ]
+    if args.cpu:
+        cases.extend([
+            ("subunit shortcut", 5, 1, [1, 1, 1, 1, 256], [(0, 0), (4, 2)], [0, 1, 2, 3, 4],
+             bits(1), [], [], 0.25),
+            ("cross float floor guard", 3, 1, [1, 1, 256], [(0, 8388607.5)], [0, 1, 2], bits(8388609)),
+            ("no goal", 2, 1, [1, 0], [(0, 0)], [], inf),
+        ])
     with TemporaryDirectory() as scratch:
         paths = []
-        if not args.native:
+        exe = args.native or args.cpu
+        if not exe:
             from wavefront import Solver, Window
             solvers = [Solver(), Solver(dominance=True), Solver(dominance=True, parked=True)]
         for name, width, layers, flags, seeds, expected, cost, *penalties in cases:
             path = Path(scratch) / (name + ".bin")
             paths.append(path)
             capture(path, width, layers, flags, seeds, *penalties)
-            if args.native:
+            if exe:
                 continue
             window = Window(path, 4)
             assert window.reference_minimum() == cost, name
@@ -63,14 +72,18 @@ def main():
                     assert gpu.run(window, compact)[:2] == (expected, cost), name
             if expected:
                 assert window.audit(expected) == (cost, True), name
-        if args.native:
+        if exe:
             modes = ("grouped", "individual", "serial-grouped", "band4", "grouped-hops", "band4-hops", "parked-hops")
             checks = [(mode, cases) for mode in modes]
             checks.extend([("parked-range 1 3", cases[1:4]), ("parked-range 5 1", cases[-1:]),
                            ("geometry-range 0 6", cases), ("geometry-range 2 3", cases[2:5]),
                            ("band-range 0 6", cases)])
+            if args.cpu:
+                checks = [(f"{mode} 0 {len(cases)}", cases) for mode in ("cpu-range", "astar-range")]
+                checks.extend([("cpu-range 1 3", cases[1:4]), ("astar-range 5 1", cases[5:6])])
+            command = [exe.resolve(), *(["--resident"] if args.cpu else []), *paths]
             for mode, expected_cases in checks:
-                run = subprocess.run([args.native.resolve(), *paths], input=mode + "\n", text=True,
+                run = subprocess.run(command, input=mode + "\n", text=True,
                                      capture_output=True, check=True, timeout=60)
                 ready, _, *rows = run.stdout.splitlines()
                 if not ready.startswith(f"ready {len(cases)} ") or len(rows) != len(expected_cases):
