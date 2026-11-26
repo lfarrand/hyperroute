@@ -84,3 +84,26 @@ The batched release also reproduced the complete scalar sessions and every non-t
 On the RX 9070 XT, the retained-pivot release reproduced the independent scalar session and every non-time report and phase field on ecc83-pp, StickHub and video. The candidate and control used the same pinned nightly pricing module and app-local runtime. Fresh KiCad 10.0.8 imports matched scalar connectivity and DRC for all three. [Radeon checks and pins](studypc-retained-pivot-checks.zip) · [KiCad imports](studypc-retained-pivot-three-kicad.json)
 
 The eight-key batch release subsequently reproduced all 29 M4 scalar sessions and all 2,927,274,208 expansions. Fresh KiCad imports on the same boards and project rules matched scalar connectivity and DRC throughout, with zero new violations. [Every board and import](batch-refill-all-boards.md)
+
+### Exact GPU redistribution of large radix buckets
+
+An untimed M4 Pro video route captured the first source bucket in each power-of-two size interval starting at 4,096 keys. The capture stores the preceding pivot, the selected source bucket, every input key, the minimum popped by the real router, and its 65 destination counts and ordered surviving keys. An independent CPU implementation and a second reader reopened every array. The route reproduced the scalar session, all 715,034,267 expansions and every non-time report field. This selection covers eight sizes. The earlier full-route histogram counted 129,862 refills of at least 4,096 keys, representing 14.37% of all entries processed at refill. [Captured arrays, checked route, device output and pins](m4-refill-partitions.zip) · [Capture instrumentation](capture_refill.py)
+
+Metal took only the input keys and their count. Five device dispatches found the minimum within each 64-key tile, reduced those minima, classified the keys, computed exclusive offsets in original tile order, and scattered each key to its stable position. The first minimum is the pop. Later equal minima remain in bucket zero. One command buffer ran all five stages without a CPU decision between them. On the M4 Pro all eight minima, all 520 bucket counts, and every one of the 1,215,195 ordered survivors matched the actual CPU refills. Three further fixtures exercised a singleton, all-equal keys, and duplicate minima spanning tiles. [Metal kernels](refill.metal) · [Device comparison](refill_metal.mm) · [Independent CPU partition](refill_input.hpp)
+
+| Keys in captured source | 64-key device tiles | Surviving keys checked |
+|---:|---:|---:|
+| 5,993 | 94 | 5,992 |
+| 13,272 | 208 | 13,271 |
+| 19,423 | 304 | 19,422 |
+| 43,771 | 684 | 43,770 |
+| 80,666 | 1,261 | 80,665 |
+| 198,449 | 3,101 | 198,448 |
+| 320,401 | 5,007 | 320,400 |
+| 533,228 | 8,332 | 533,227 |
+
+The StudyPC screen compares three costs on the same eight captures. CPU finds the minimum and refills its persistent bucket vectors. Resident HIP measures all five launches through synchronization with keys already on the device. Staged HIP also uploads the keys, downloads the popped minimum, counts and stable survivors, and fills host bucket vectors. Each trial verifies every key outside the timed interval. One warm-up and seven shuffled rounds per size and mode give 24 warm-ups and 168 measured intervals. The screen follows the existing all-board StudyPC suite under its timing lock. Whole-video timing would also need a live choice of when to offload and integration with the CPU open list. [HIP implementation](refill_hip.hip) · [Trial order and validation](refill_screen.py) · [StudyPC driver](after-all29.ps1)
+
+The M5 Max eight-key CPU batch also completed all three Metal verification routes with the same scalar session and logical work. [Source and binary pins, device logs and three complete routes](m5-batch-refill-checks.zip)
+
+To reproduce the Metal check on Apple silicon, extract the eight HRR1 files from the archive, compile `refill_metal.mm` with `clang++ -std=c++20 -O2 -ffp-contract=off -fobjc-arc -framework Metal -framework Foundation`, and pass `refill.metal` followed by the eight capture filenames to the executable.
