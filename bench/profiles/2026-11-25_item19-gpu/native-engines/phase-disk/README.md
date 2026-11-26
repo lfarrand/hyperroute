@@ -33,7 +33,7 @@ The new candidate computes row offsets once per via class. It decomposes each ro
 
 The audit compared the new answer to the original scan for every eligible query. Negotiation pass one issued none. Both the audit and the release used the saved project rules and reproduced independent scalar copper and every non-time report and phase field on video, StickHub and ecc83-pp. Video retained 1,347 of 1,458 connections and all 715,034,267 expansions. A sanitized fixture checked noncontiguous rows, row widths 1–31, every possible position of the largest value and an empty reset. The timed StudyPC comparison uses the pinned nightly control and identical app-local HIP dependencies, with three runs per board, per arm. [Six complete routes, audit counts, source and binary pins](m4-audit-release.zip) · [Fixture](check.cpp) · [StudyPC driver](after-partition.ps1)
 
-The release also reproduced the other 26 independent M4 scalar sessions and their non-time reports. Across all 29 boards the result preserved 2,927,274,208 expansions. Fresh KiCad comparisons for this candidate follow the existing M5 timing run. [Work for all 29 boards](all-boards.md) · [Remaining 26 sessions and reports](m4-remaining.zip)
+The release also reproduced the other 26 independent M4 scalar sessions and their non-time reports. Across all 29 boards the result preserved 2,927,274,208 expansions. All 29 fresh KiCad 10.0.8 imports matched scalar connectivity and DRC on the same stripped boards and rules, with zero new violations. [Work for all 29 boards](all-boards.md) · [Remaining 26 sessions and reports](m4-remaining.zip)
 
 ## Reusing a neighbouring disk in the same search
 
@@ -45,3 +45,18 @@ The original via cache already records the occupancy of a disk at a queried site
 | Second chance | 35,162,012 | 1,120,484 | 99,719,096 | 12,324,926 | 2.79% |
 
 Every certified value matched the full original maximum. On video, 686,320 negotiation hits and 151,992 second-chance hits found positive occupancy in the new strip. The audit and release matched independent scalar sessions and every non-time report field on ecc83-pp, StickHub and video. The percentages count logical occupancy-cell reads and exclude the neighbour-cache probes. The next test allows a positive cached maximum to bound the overlap. [Six full routes, per-pass counts, device logs and pins](m4-zero-neighbour-checks.zip) · [Sanitized fixture](check_zero_neighbour.cpp)
+
+The fixed-width candidate also passed its three M5 Max release checks against the original scalar routes and logical reports. [M5 release checks and build pins](m5-max-checks.zip)
+
+### Using a positive neighbouring maximum
+
+A neighbouring disk with cached maximum *M* bounds the occupancy of every cell in the overlap. The release first computes the exact maximum in the new strip. If that value reaches or exceeds *M*, it has the answer. Otherwise it checks common cells, starting near the centre, until it finds *M* or has scanned the full overlap. If no neighbour has a usable result it runs the original full scan. The per-worker cache already binds its value to the current search generation and the frozen occupancy for that search. Both the illegal-site sentinel and the potentially saturated occupancy value are excluded. [Bounded scan](bounded_neighbour.hpp) · [Private experiment preparation](bounded_neighbour.py)
+
+| Full M4 Pro video audit | Original eligible occupancy-cell reads | Candidate occupancy-cell reads | Reads avoided | Additional neighbour records probed |
+|---|---:|---:|---:|---:|
+| Negotiation | 10,357,636,115 | 1,880,266,450 | 81.85% | 171,161,817 |
+| Second chance | 3,129,124,248 | 586,859,297 | 81.25% | 49,488,097 |
+
+The audit compared the proposed answer against the original scan at 114,438,059 negotiation sites and 34,200,505 second-chance sites with a usable neighbour. The remaining eligible sites pay for their cache probes and still scan the full disk. Candidate cell counts above include those misses, every strip cell and every common cell visited. The counts measure logical reads, with no conversion to memory traffic or seconds. The randomized fixture checked both implementations against independent full maxima for 2,560 combinations of disk shape, neighbouring direction and occupancy, including unusable cache records. [Sanitized fixture](check_bounded_neighbour.cpp) · [Read accounting](neighbour_budget.py)
+
+Both the audit and the release reproduced the original copper and every non-time work and phase field on all three M4 Pro boards. A separate StudyPC screen will measure the four interleaved CPU and HIP arms against the same pinned dense-owner control as the fixed-width experiment. Each set of 36 trials records negotiation, second chance, their within-trial sum and the whole route. [Six complete audit and release routes](m4-bounded-neighbour-checks.zip) · [Video cell and probe counts](video-neighbour-reads.json) · [StudyPC launcher](after-partition.ps1)

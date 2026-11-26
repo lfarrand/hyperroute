@@ -1,14 +1,29 @@
 # Two independent private owner-field builds, with and without the per-call oracle.
+param([switch]$BoundedNeighbour)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$prior = '../native-refill-partition-v1'
+if ($BoundedNeighbour) {
+    $prior = '../native-phase-disk-v1'
+    $script = 'after-partition.ps1'
+    $marker = 'Phase disk timing screen finished'
+    $journal = 'timings/runs.jsonl'
+    $expected = 36
+    $instrument = 'bounded_neighbour.py'
+} else {
+    $prior = '../native-refill-partition-v1'
+    $script = 'after-all29.ps1'
+    $marker = 'Radix partition trials finished'
+    $journal = 'runs/runs.jsonl'
+    $expected = 192
+    $instrument = 'instrument.py'
+}
 $wrapper = [int](Get-Content "$prior/work.pid")
 $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$wrapper"
-if ($proc -and $proc.CommandLine -like '*-File after-all29.ps1*') {
+if ($proc -and $proc.CommandLine -like "*-File $script*") {
     Wait-Process -Id $wrapper -ErrorAction SilentlyContinue
 }
-if (!(Select-String -Path "$prior/work.log" -Pattern 'Radix partition trials finished' -SimpleMatch) -or
-    @(Get-Content "$prior/runs/runs.jsonl").Count -ne 192) { throw 'Preceding partition study incomplete' }
+if (!(Select-String -Path "$prior/work.log" -Pattern $marker -SimpleMatch) -or
+    @(Get-Content "$prior/$journal").Count -ne $expected) { throw "Preceding study incomplete: $prior" }
 $lock = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostScreen')
 if (!$lock.WaitOne(0)) { throw 'Timing host occupied' }
 function Confirm-Pins($file) {
@@ -34,7 +49,7 @@ try {
             if (Test-Path $arm) { throw "Partial build requires inspection: $arm" }
             New-Item -ItemType Directory "$arm/source","$arm/image" | Out-Null
             Copy-Item "$night/src/*" "$arm/source" -Recurse -Force
-            $argsForArm = @("instrument.py","$arm/source")
+            $argsForArm = @($instrument,"$arm/source")
             if ($arm -eq 'audit') { $argsForArm += '--audit' }
             & $python @argsForArm
             if ($LASTEXITCODE) { throw 'Instrumentation failed' }
@@ -55,7 +70,7 @@ try {
     }
     & $python -u "$night/src/experiments/native_gpu/bench.py" "$install/hyperroute.exe" "$saved/inputs" timings hip ecc83-pp StickHub video --compare-router release/image/hyperroute.exe --resume
     if ($LASTEXITCODE -or @(Get-Content timings/runs.jsonl).Count -ne 36) { throw 'Whole-route timings incomplete' }
-    'Phase disk timing screen finished'
+    if ($BoundedNeighbour) { 'Bounded neighbour timing screen finished' } else { 'Phase disk timing screen finished' }
 } finally {
     $lock.ReleaseMutex()
     $lock.Dispose()
