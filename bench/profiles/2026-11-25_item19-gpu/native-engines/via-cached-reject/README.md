@@ -1,0 +1,15 @@
+# Skip via destinations already rejected in the current search
+
+In the StudyPC profile, 576 of 8,645 CPU samples reached the destination generation load in the via prefilter. Each popped node can test destinations on several other layers before calling `via_check`. Different layers at the same coordinate can already have checked the via. Its cached occupancy applies throughout that search. A static rejection, or positive occupancy during hard routing, rules out all destinations at that coordinate. The candidate tests the cache generation before consuming the value. Positive occupancy during negotiation can still be legal and continues through the original pricing path.
+
+The audit evaluated the shortcut alongside the original destination scans, including the original `via_check` wherever a destination passed. Every predicted rejection that reached that call also failed the original via admission test. Across all three boards on the M5 Max, both the audit and optimized native Metal builds reproduced the independent scalar copper, searches, expansions and every non-time work counter in the report. All used one worker and checked native pricing. [Six sessions, logs, reports and binary identities](m5-max-checked.zip)
+
+| Board | Expanded sites eligible for destination scan, including repeat visits | Cached static rejection | Cached hard occupancy rejection | Scans bypassed in optimized code | Of these, scans that would call via_check |
+|---|---:|---:|---:|---:|---:|
+| ecc83-pp | 51,736 | 829 | 0 | 829 | 0 |
+| StickHub | 6,364,415 | 322,540 | 17,012 | 339,552 | 1,795 |
+| video | 624,642,704 | 106,593,009 | 37,004,911 | 143,597,920 | 95,266,947 |
+
+On video the shortcut bypasses 22.99% of eligible destination scans. It preserved all 355,590,013 uncached via checks, 715,034,267 logical expansions, 37,011 searches and 1,347/1,458 connections. The 95,266,947 avoided calls would have returned a result already cached by the original router. The reduction counts operations of different costs. A whole-route comparison measures the benefit after paying for the added generation test.
+
+For reproduction, prepare the [via owner field source](../via-owners/README.md) on `0c39bb0`. Run `python3 instrument.py SOURCE --audit` on one copy and `python3 instrument.py SOURCE` on another. Build both in Release with the native engine and owner fields enabled. The comparison uses the original owner-field binary as control, the optimized build as candidate, and the same native pricing module on both. The Mac launched three interleaved rounds on these three boards after correctness checks.

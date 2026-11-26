@@ -269,3 +269,30 @@ The five requested units with the most accepted expansions in the three existing
 | 326 | 2 | 5,829,479 | 1.087 [1.054–1.108] |
 
 Nets 324 and 326 each needed more than five million accepted expansions with about one millisecond of lead. Net 322 had over 700 ms and also missed demand. For the wider producer, compare how much earlier those units are issued, whether an available replica starts them, and whether the routing thread can use their results immediately. Ranking them by completed work is retrospective and would require a separate predictor to implement online. The raw summary retains all lead bands, ready-work counts and the five unit identities for each round. [Lead analysis](speculative-lead.jsonl) · [Reproduce from the demand traces](demand_lead.py)
+
+### How much accepted work was ready on StudyPC?
+
+Three interleaved rounds of the full video route used two routing threads in both arms. Widening the second-chance lookahead from one to seven CPU replicas increased the median share of accepted work already complete at demand from 0.17% to 33.25%. Both widths reproduced the saved scalar session, 715,034,267 logical expansions, 37,011 searches and 1,347/1,458 connections in every trial. The PC was available for ordinary use. Values below are median [minimum–maximum]. Replica preparation, sync and active cancellation times sum over workers whose work can overlap. [All six sessions, reports, checks, per-request observations and reduction](studypc-width-diagnostics.zip)
+
+| Measure | One replica (width 2) | Seven replicas (width 8) |
+|---|---:|---:|
+| Predictions issued | 247 [247–247] | 571 [571–571] |
+| Requested | 190 [190–190] | 190 [190–190] |
+| Ready at demand | 21 [20–23] | 139 [133–142] |
+| Accepted expansions, ready | 137,547 [137,352–1,249,190] | 26,427,163 [25,777,859–27,763,304] |
+| Active at demand | 161 [159–163] | 49 [47–52] |
+| Accepted expansions, active | 77,331,391 [76,219,748–77,666,789] | 52,203,158 [51,692,636–52,541,329] |
+| Queued at demand | 8 [7–8] | 2 [1–5] |
+| Accepted expansions, queued | 1,999,574 [1,664,371–1,999,574] | 838,191 [12,572–1,149,324] |
+| Total accepted expansions | 79,468,512 [79,468,512–79,468,512] | 79,468,512 [79,468,512–79,468,512] |
+| Wasted expansions | 688,503 [687,752–696,161] | 80,509,580 [77,382,164–80,569,008] |
+| Process peak private memory (GiB) | 3.108 [3.107–3.108] | 10.662 [10.397–10.690] |
+| Replica preparation, summed (s) | 0.524 [0.484–0.836] | 21.337 [7.084–34.899] |
+| Replica snapshot sync, summed (s) | 0.145 [0.140–0.146] | 1.183 [1.128–1.319] |
+| Cancelled while queued | 24 [24–25] | 47 [47–70] |
+| Cancelled while active | 29 [28–29] | 109 [105–110] |
+| Discarded after completion | 4 [4–4] | 224 [206–225] |
+| Active cancellation to completion, summed (s) | 0.138 [0.137–0.144] | 3.203 [2.925–4.450] |
+| Profiled whole route (s) | 124.810 [123.979–126.493] | 119.027 [116.423–133.690] |
+
+At width eight, 224 completed predictions were discarded in the median trial. Wasted expansions reached the same order as the 79.47 million accepted expansions, and the profiled elapsed ranges overlap. Of the five largest requests, only net 326 pass 2 became ready in every wider run. Its issue-to-demand lead rose from 1.037–1.078 ms to 1.904–2.306 s. Net 322 pass 3 stayed active even with 1.490–1.799 s of lead. A useful next comparison would keep the worker count fixed and vary how far ahead the queue accepts work, measuring the effect on ready expansions, discards and whole-route time. Residual tracing was on for both widths. A production speed claim would require an uninstrumented comparison.

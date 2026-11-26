@@ -163,3 +163,7 @@ The next screen targets the most sampled search source line, the destination nod
 ## Batching static via checks
 
 A native Metal dispatch now resolves every site of a via class up front. The complete 29-board audit matched 1,214,089,979 live via checks and all scalar sessions. KiCad imported both arms on every board. The StudyPC four-arm screen compares scalar scanning, CPU preparation and ROCm preparation in the complete router. [Method, board table and raw evidence](via-owners/README.md)
+
+## Reusing a rejected via across destination layers
+
+On the video route, 143,597,920 of 624,642,704 destination scans visited a via site already known to reject the move in the current search. The optimized Metal route skipped those scans and matched the scalar copper and reported work. [Method and six checked routes](via-cached-reject/README.md)

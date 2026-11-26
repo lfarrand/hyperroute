@@ -74,3 +74,9 @@ On video, reusing the field saved 8.019 s at the CPU medians and 8.269 s at the 
 | CPU field | 0.808 [0.802–0.811] | 68.397 [68.275–68.628] |
 | Metal pricing with scan | 0.323 [0.320–0.324] | 73.196 [73.187–73.403] |
 | Metal pricing with Metal field | 0.365 [0.358–0.366] | 68.620 [67.810–68.638] |
+
+## Radeon audit and qualification
+
+The ROCm audit on the RX 9070 XT also matched both 4,068,545-entry fields, every one of the 355,590,013 live static via checks and the complete scalar video route. The audit verified 34,362,810 consumed GPU prices. Its report and canonical session were reopened against the saved scalar input and rules. [StudyPC video session, report, audit and pinned binaries’ hashes](studypc-video-audit.zip)
+
+The subsequent three-board StudyPC comparison uses the same four arms as the Mac. After its 36 trials pass, the serial [remaining-board driver](remaining-study.ps1) reuses the pinned audit and timing executables. It audits the other 28 boards on the Radeon, compares field sizes and live check counts to the Metal audit, and times the 26 boards outside the original screen. To reproduce, place the driver in a sibling directory of the original screen and make `metal-reference.json` by indexing the `.checked` records in `metal-all-boards.zip` by board name. The 312 additional timings bring the planned four-arm comparison to 348 trials across all 29 boards.
