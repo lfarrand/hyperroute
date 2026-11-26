@@ -134,7 +134,11 @@ public:
         } else {
             if (inserted) {
                 ++first_;
+#ifdef HR_SQUARE_NEWEST_FIRST
+                pending_.push_front(&tile);
+#else
                 pending_.push_back(&tile);
+#endif
             } else if (tile.state == State::submitted) ++late_;
             else ++queued_;
             value = scalar();

@@ -21,3 +21,17 @@ The clocked StudyPC and M5 Max comparisons use the regular HIP or Metal neighbou
 Apply [prepare.py](prepare.py) to a private owner-field source tree. Build the search with the square device backend and the existing native pricing module. [Windows build and launch](after-flags.ps1) · [Trial driver and verifier](study.py) · [Verifier regression tests](test_study.py)
 
 On the M5 Max, all seven complete video observations matched scalar. In the three timed trials the CPU consumed 88, 117 and 181 GPU square prices before demand. The six coarse searches together took 4.807 ms [4.806–4.831] with scalar squares and 5.845 ms [5.811–6.510] with asynchronous Metal squares, before the final drain and reporting. The whole-route ranges overlapped. This implementation adds work to the measured coarse searches even though its prices are correct. [Whole-route ranges, host and device breakdown, and every submission](m5-max-live.md)
+
+## Which submitted prices could still help?
+
+The M5 Max issued each batch after serving the triggering request. Joining its actual issue positions to the scalar coordinate stream reconstructs exactly which 16 tiles it took from the queue and which squares lay inside the clipped window. In every build, the number of future requests for those outputs equalled the sum of the live ready and in-flight counters. All three runs spent most of their outputs on squares the CPU had already evaluated before issue. [Analysis](issue_analysis.py) · [Every submission, clock interval and output count](m5-max-issue-analysis.json)
+
+| M5 Max trial | Outputs | CPU already served | Never requested | Requested after issue | Ready on demand | Median host-observed completion per batch (µs) | Median device compute per batch (µs) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 7,900 | 6,116 | 996 | 788 | 88 | 164.3 | 10.7 |
+| 2 | 7,644 | 5,870 | 985 | 789 | 117 | 171.2 | 10.7 |
+| 3 | 5,852 | 4,340 | 722 | 790 | 181 | 191.2 | 11.6 |
+
+Completion here is the first successful host poll or the build-end drain, measured from the beginning of enqueue. It includes the delay until the host checks. At the same observed issue positions, assigning each batch the 16 most recently discovered waiting tiles would cover 3,748, 3,731 and 2,787 future requests respectively. That model allows queue order to change while holding issue opportunities fixed. Its counts describe future demand regardless of when the device finishes.
+
+With the newest-first policy compiled into a private M4 Pro router (`-DHR_SQUARE_NEWEST_FIRST`), one untimed full video route used **1,019 ready prices on 21,108 requests (4.83%)**. The earlier oldest-first mini audit used 156 (0.74%). All 1,019 hits occurred in build 540. The new audit checked all 5,304 predicted outputs from 21 submissions against scalar, the ordered costs and coordinates in all six builds, canonical copper and every non-time work counter. The mini runs are single observations of readiness, which can vary with scheduling. [Newest-first complete route, submission positions, oracle checks and build pins](m4-newest-live-audit.zip)
