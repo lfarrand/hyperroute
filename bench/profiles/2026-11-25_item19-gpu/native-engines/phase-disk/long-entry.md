@@ -25,3 +25,18 @@ These four fields fail the strict work-equivalence gate. Every other non-time lo
 ## Independent graph and path checks
 
 The first capture saved windows 1,477 and 1,517, then stopped at window 1,640 because its track disk covered several cells. Both completed files and the failed process log are preserved. A separate full route applied the eligibility check at entry, saved windows 1,646 and 2,412 and reused the original files for the two larger bands. The Metal checker reopened all four independent CPU paths, edge flags, counts and full key streams. The graph-capture route also increased its four work counters, archived beside the scalar values. [Original graphs, device outputs, per-window checks, failed attempt and complete capture route](m4-long-entry-replay.zip) · [Key translation and validation](entry_evidence.py)
+
+## How much of the prepared graph did the GPU read?
+
+The strict M4 Pro Metal kernel recorded which input fields it read at least once at each layer-cell. The audit distinguished outgoing flags at a popped node from a destination-layer passability test. Both occupy the same 32-bit flag word. Across the four pass-2 searches, the host prepared 2,713,328 graph words. The GPU read 663,176 distinct words (24.44%). The table counts logical words, regardless of how often they were read or which cache lines the hardware fetched.
+
+| Window | Layer-cells | Cells with any read | Flag words | Heuristics | Track costs | Via costs | Share of prepared words read |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,477 | 352,704 | 24,589 | 21,961 | 24,589 | 18,596 | 17,148 | 5.83% |
+| 1,517 | 132,512 | 33,296 | 32,208 | 33,296 | 29,550 | 16,251 | 21.00% |
+| 1,646 | 127,776 | 81,679 | 80,159 | 81,679 | 75,607 | 31,628 | 52.65% |
+| 2,412 | 65,340 | 55,379 | 54,919 | 55,379 | 44,147 | 46,059 | 76.72% |
+
+Each source-flag mask matched the set of actually popped nodes. As a separate check, we replaced every unread floating-point field with a NaN and flipped every unused flag word. For a cell read only as a via destination, we preserved its passability bit and flipped the others. The original, uninstrumented Metal kernel on the four altered graphs reproduced every ordered key, path node, edge result and touched-node bitmap. Both runs checked all four streams against the original live video.
+
+The largest window read only 5.83% of its prepared words. A next candidate could keep board state on the device and evaluate the original legality and pricing predicates as each expansion requests them. It must preserve the scalar cache and predicate semantics, and its timing must include uploading changes between searches. These four measured footprints vary substantially and cover negotiation pass 2 only. They give no elapsed-time estimate for second chance or whole video. [Raw device masks, altered graphs, both replay outputs and pins](m4-entry-graph-reads.zip) · [Instrumentation](entry_graph_reads.py) · [Independent mask and perturbation checks](graph_read_counts.py)
