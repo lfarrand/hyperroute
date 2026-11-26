@@ -41,7 +41,7 @@ def validate(r, mode, build):
         if s['begin'] != at or s['count'] != min(256, r['count']-at):
             raise ValueError('batch bounds differ from capture')
         durations = [s[k] for k in ('wall_ns','pack_ns','enqueue_ns','wait_ns','upload_ms','kernel_ms','download_ms')]
-        if not all(math.isfinite(v) and v >= 0 for v in durations) or sum(durations[1:4]) > durations[0]:
+        if not all(math.isfinite(v) for v in durations) or min(durations[:4]) < 0 or sum(durations[1:4]) > durations[0]:
             raise ValueError('invalid submission intervals')
         if mode != 'staged' and (s['pack_ns'] or s['upload_ms']):
             raise ValueError('unexpected input staging')

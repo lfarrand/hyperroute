@@ -39,7 +39,7 @@ def demands(archive):
     return result
 
 
-def observations(log, reference, mode, clock=True):
+def observations(log, reference, mode, clock=True, engine=None):
     records, submissions, spans = {}, {b: [] for b in BUILDS}, {}
     device_times, poll_totals = {}, {}
     for line in log.splitlines():
@@ -49,7 +49,8 @@ def observations(log, reference, mode, clock=True):
         if kind == 'square_device':
             b, at = map(int,fields[:2])
             values = list(map(float,fields[2:]))
-            if len(values)!=3 or not all(0<=v<float('inf') for v in values) or (b,at) in device_times:
+            if (len(values) != 3 or not all(math.isfinite(v) for v in values) or
+                    (engine != 'hip' and min(values) < 0) or (b,at) in device_times):
                 raise ValueError(f'invalid device interval: {line}')
             device_times[b,at]=dict(zip(('upload_ms','compute_ms','download_ms'),values))
             continue
@@ -176,7 +177,7 @@ def main():
         status_data = read(status)
         if status_data['exit'] not in (0, 2) or not (math.isfinite(status_data['wall_s']) and status_data['wall_s'] > 0):
             raise ValueError(f'invalid trial status: {tag}')
-        obs=observations(text,ref,tag)
+        obs=observations(text,ref,tag,engine=args.engine)
         checked=dict(**status_data,session=copper,**obs,hashes={f.name:sha(f) for f in (ses,report,logfile)})
         result=trial/'checked.json'
         payload=json.dumps(checked,indent=2)+'\n'

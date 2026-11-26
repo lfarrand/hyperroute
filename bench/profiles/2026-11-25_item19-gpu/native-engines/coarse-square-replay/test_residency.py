@@ -17,6 +17,12 @@ class TestResidency(unittest.TestCase):
                  initial_upload_ns=0,wall_ns=400,batches=[dict(begin=0,count=122,wall_ns=397,
                  pack_ns=20,enqueue_ns=50,wait_ns=270,upload_ms=0.00002,kernel_ms=0.0001,download_ms=0.00002)])
         validate(r,'staged',161)
+        r['batches'][0]['kernel_ms'] = -0.0087
+        validate(r,'staged',161)
+        r['batches'][0]['kernel_ms'] = float('nan')
+        with self.assertRaises(ValueError):
+            validate(r,'staged',161)
+        r['batches'][0]['kernel_ms'] = 0.0001
         r.update(mode='resident',initial_upload_ns=200)
         with self.assertRaises(ValueError):
             validate(r,'resident',161)

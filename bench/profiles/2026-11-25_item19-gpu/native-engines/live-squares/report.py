@@ -13,6 +13,7 @@ def report(runs, output, host):
     if settings['order'] != list(ORDER):
         raise ValueError('unexpected interleave')
     totals = {}
+    invalid_events = 0
     for tag in ORDER:
         trial = runs / tag
         r = read(trial / 'checked.json')
@@ -22,6 +23,7 @@ def report(runs, output, host):
             if sha(trial / file) != r['hashes'][file]:
                 raise ValueError(f'{tag} {file} changed after verification')
         batches = [b for group in r['submissions'].values() for b in group]
+        invalid_events += sum(min(b[k] for k in ('upload_ms','compute_ms','download_ms')) < 0 for b in batches)
         builds = list(r['builds'].values())
         totals[tag] = {
             'Whole route (s)': r['wall_s'],
@@ -57,12 +59,18 @@ def report(runs, output, host):
              f'[All observations, build intervals, settings, device logs, sessions and reports]({name}.zip)', '',
              '| Measurement | Scalar square control | Asynchronous GPU squares |', '|---|---:|---:|']
     for key in audit:
+        if invalid_events and key.startswith('Device '):
+            continue
         control = [totals[f'control-{i}'][key] for i in (1, 2, 3)]
         gpu = [totals[f'gpu-{i}'][key] for i in (1, 2, 3)]
         lines.append(f'| {key} | {cell(control)} | {cell(gpu)} |')
     lines.extend(['', f"The separate audit checked {audit['Outputs produced']:,} predicted outputs. "
                   f"It used {audit['Prices ready when requested']:,} returned prices on 21,108 requests. "
                   'The six ordered demand digests, canonical copper and non-time work matched their scalar references.'])
+    if invalid_events:
+        lines.extend(['', f'{invalid_events} submissions returned a negative HIP event interval. '
+                      'Device-stage timings are unavailable for this comparison. Raw signed event readings '
+                      'are preserved for every submission. Host clocks measure packing, enqueue and observed completion.'])
     (output / (name + '.md')).write_text('\n'.join(lines) + '\n')
 
 

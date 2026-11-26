@@ -72,7 +72,7 @@ def analyze(fixture, measurements):
             log = trials.read(f'{tag}/video.log')
             if hashlib.sha256(log).hexdigest() != checked['hashes']['video.log'] or checked['session'] != settings['session']:
                 raise ValueError('live evidence differs from checked trial')
-            obs = observations(log.decode(), reference, tag)
+            obs = observations(log.decode(), reference, tag, engine=settings['engine'])
             if json.loads(json.dumps(obs['submissions'])) != checked['submissions']:
                 raise ValueError('submission journal differs from raw log')
             submitted = []
@@ -92,6 +92,8 @@ def analyze(fixture, measurements):
 
 
 def summarize(records):
+    valid_device_clock = all(min(b['upload_ms'], b['compute_ms'], b['download_ms']) >= 0
+                             for r in records for b in r['batches'])
     rows = []
     for r in records:
         batches = r['batches']
@@ -101,7 +103,8 @@ def summarize(records):
                          never_requested=total('never_requested'), ready=r['ready'],
                          newest_first_future=sum(b['newest_first_model']['future'] for b in batches),
                          observed_completion_median_us=median(b['observed_ns'] for b in batches)/1000,
-                         device_compute_median_us=median(b['compute_ms'] for b in batches)*1000))
+                         device_compute_median_us=(median(b['compute_ms'] for b in batches)*1000
+                                                   if valid_device_clock else None)))
     return rows
 
 

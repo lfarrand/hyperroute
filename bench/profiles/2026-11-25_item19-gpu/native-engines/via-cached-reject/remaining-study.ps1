@@ -1,22 +1,27 @@
-# Complete the cached via-rejection comparison using the original three-board binaries.
+# Qualify the remaining boards using the original three-board binaries.
+param([switch]$CoarseFlags)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$prior = '../native-compact-owners-v1'
+$prior = if ($CoarseFlags) { '../native-square-residency-v1' } else { '../native-compact-owners-v1' }
+$priorScript = if ($CoarseFlags) { 'after-board-masks.ps1' } else { 'after-profile.ps1' }
 $priorId = [int](Get-Content "$prior/work.pid")
 $wrapper = Get-CimInstance Win32_Process -Filter "ProcessId=$priorId"
-if ($wrapper -and $wrapper.CommandLine -like '*-File after-profile.ps1*') {
+if ($wrapper -and $wrapper.CommandLine -like "*-File $priorScript*") {
     Wait-Process -Id $priorId -ErrorAction SilentlyContinue
 }
-if (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Compact-owner timing screen finished') -or
+if ($CoarseFlags) {
+    if (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Residency timings finished') -or
+        @(Get-ChildItem "$prior/runs" -File | Where-Object { $_.Name -match '^[1-7]-[0-9]+-(cpu|staged|resident)\.json$' }).Count -ne 126) { throw 'Residency screen incomplete' }
+} elseif (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Compact-owner timing screen finished') -or
     @(Get-Content "$prior/timings/runs.jsonl").Count -ne 36) { throw 'Compact screen incomplete' }
 $mutex = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostScreen')
 if (!$mutex.WaitOne(0)) { throw 'Host timing lock held' }
 try {
-    if (Get-Process -Name hyperroute,batched,queue,oracle,sample,sample-v2,sampler -ErrorAction SilentlyContinue) {
+    if (Get-Process -Name hyperroute,batched,queue,oracle,sample,sample-v2,sampler,residency -ErrorAction SilentlyContinue) {
         throw 'Another timed process is active'
     }
     $owners = '../native-via-owners-v1'
-    $shortcut = '../native-cached-via-reject-v1'
+    $shortcut = if ($CoarseFlags) { '../native-coarse-flags-v1' } else { '../native-cached-via-reject-v1' }
     $settings = Get-Content "$shortcut/timings/settings.json" -Raw | ConvertFrom-Json
     foreach ($image in $owners,$shortcut) {
         $expected = if ($image -eq $owners) { $settings.router } else { $settings.candidate_router }
@@ -36,7 +41,8 @@ try {
     if ($LASTEXITCODE) { throw 'Remaining Radeon verification failed' }
     & $python -u "$owners/src/experiments/native_gpu/bench.py" "$owners/candidate/hyperroute.exe" $inputs timings hip @boards --compare-router "$shortcut/candidate/hyperroute.exe" --resume
     if ($LASTEXITCODE) { throw 'Remaining timing screen failed' }
-    Write-Output 'Remaining 26 cached-rejection boards finished timing'
+    if ($CoarseFlags) { Write-Output 'Remaining 26 coarse-flag boards finished timing' }
+    else { Write-Output 'Remaining 26 cached-rejection boards finished timing' }
 } finally {
     $mutex.ReleaseMutex()
     $mutex.Dispose()

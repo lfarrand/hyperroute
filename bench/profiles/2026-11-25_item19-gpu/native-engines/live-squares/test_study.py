@@ -36,6 +36,14 @@ class TestObservations(unittest.TestCase):
         result = observations(clocked, self.reference, 'audit')
         self.assertEqual(len(result['poll_overhead']), 6)
         self.assertEqual(result['submissions'][161][0]['compute_ms'], 0.012)
+        signed = clocked.replace('119 0 0.012 0', '119 0 0.012 -0.0087')
+        hip = observations(signed, self.reference, 'audit', engine='hip')
+        self.assertEqual(hip['submissions'][161][0]['download_ms'], -0.0087)
+        for invalid in (signed.replace('-0.0087', 'nan'), signed.replace('-0.0087', 'inf')):
+            with self.assertRaises(ValueError):
+                observations(invalid, self.reference, 'audit', engine='hip')
+        with self.assertRaises(ValueError):
+            observations(signed, self.reference, 'audit', engine='metal')
         for invalid in ('square_device 161 119 0 0.012 0', 'square_poll 161 0 132'):
             with self.assertRaises(ValueError):
                 observations(clocked.replace(invalid, ''), self.reference, 'audit')
