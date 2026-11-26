@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**Status at 07:07 UTC on 26 November 2026.** Main at `e53a43c` includes #120’s trace-heating evaluation task under item 17. Implementation and validation remain open. [Roadmap update](docs/NEXT_50.md#state-at-0707-utc-on-26-november) · [Dashboard deployment](https://github.com/lfarrand/hyperroute/actions/runs/45771722485).
+
 **Status at 06:23 UTC on 26 November 2026.** Main at `0b17721` includes the #99 conflict-colouring screen archive. Step 06 missed its target and item 12 remains open. [Roadmap update](docs/NEXT_50.md#state-at-0623-utc-on-26-november) · [Dashboard deployment](https://github.com/lfarrand/hyperroute/actions/runs/45766432381).
 
 **Status at 21:59 UTC on 25 November 2026.** Main at `d17de01` includes #116’s [raw routing speed graph](docs/RAW_SPEED.html). Cloudflare published the dashboard for this commit. [Cloudflare deployment](https://github.com/lfarrand/hyperroute/actions/runs/45708262111) · [Roadmap update](docs/NEXT_50.md#state-at-2159-utc-on-25-november).
