@@ -136,3 +136,16 @@ A separate M4 Pro whole-route audit took the actual finite-priority source offer
 | video | 22,410 | 8,230,737 | 42,491 | 1,351 | 642,483,206 |
 
 Within each individual window on these boards all offered nodes were distinct. Thirteen video windows returned before seed initialization. Every accepted key digest, final canonical session and non-time phase/work field matched the reference. KiCad 10.0.8 imported the three candidate sessions on their saved stripped boards with project rules and reproduced every scalar import metric. This checks live source preparation and host ordering on full boards. The GPU kernel itself has routed the 190 frozen windows. [Source transformation](live_seeds.py) · [Sessions, ordered digests and seed counts](m4-live-seed-lists.zip) · [KiCad comparisons](m4-live-seed-kicad.json)
+
+The grouped seed layout now matches the live scalar route and every ordered fine-search key on all 29 boards. Across 158,631 windows, the 28,996,876 seed offers contained no repeated node within a window. Counting one seed per lane per step gives 84.76% lane fill across the suite and 90.7% on video. These are workload counts from the M4 Pro host audit. All 29 fresh KiCad imports matched their respective scalar imports. [Per-board counts, routes and KiCad results](live-seed-all-boards.md)
+
+### What work remains when a lane receives its seed list?
+
+The device inserts the list into its indexed minimum heap one key at a time. We counted the parent comparisons and upward moves for the same per-lane lists and 64-bit keys on the original frozen inputs. The host check verified the minimum-heap invariant and recovered the complete sorted key set for each lane. [Counter source](seed_heap_work.cpp) · [Every window and input hash](seed-heap-work.csv)
+
+| Capture | Seeds | Nonempty lane lists already in heap order | Parent comparisons | Seeds moving above their initial slot | Parent moves |
+|---|---:|---:|---:|---:|---:|
+| First pass | 7,944 | 265 / 834 | 11,013 | 3,471 | 5,248 |
+| Congested | 65,549 | 670 / 4,991 | 92,462 | 25,916 | 38,476 |
+
+Only 935 of 5,825 nonempty lane lists could be copied in capture order directly into a valid minimum heap. Building the heap on the host could remove those 43,724 parent moves from the GPU, at the cost of preparing the same keys and heap order before transfer. The queued Radeon comparison measures the current seed lists both resident and upload-inclusive. Those measurements will help decide whether changing where the heap is built is worthwhile.
