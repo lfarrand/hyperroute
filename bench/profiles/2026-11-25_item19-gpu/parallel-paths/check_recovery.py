@@ -34,7 +34,10 @@ def main():
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--cpu", type=Path, help="check the resident directional CPU control")
     backend.add_argument("--native", type=Path, help="check the HIP batch solver on all fixtures together")
+    parser.add_argument("--seed-bounds", action="store_true", help="also exercise native parallel seed walks")
     args = parser.parse_args()
+    if args.seed_bounds and not args.native:
+        parser.error("--seed-bounds requires --native")
     cases = [
         ("charged seed on goal", 1, 1, [256], [(0, 3)], [0], bits(3)),
         ("unreachable", 2, 1, [0, 256], [(0, 0)], [], inf),
@@ -78,6 +81,9 @@ def main():
             checks.extend([("parked-range 1 3", cases[1:4]), ("parked-range 5 1", cases[-1:]),
                            ("geometry-range 0 6", cases), ("geometry-range 2 3", cases[2:5]),
                            ("band-range 0 6", cases)])
+            if args.seed_bounds:
+                checks.extend([("seed-directed-range 0 6", cases), ("seed-geometry-range 0 6", cases),
+                               ("seed-directed-range 1 2", cases[1:3])])
             if args.cpu:
                 checks = [(f"{mode} 0 {len(cases)}", cases) for mode in ("cpu-range", "astar-range")]
                 checks.extend([("cpu-range 1 3", cases[1:4]), ("astar-range 5 1", cases[5:6])])

@@ -182,7 +182,39 @@ __global__ void goal_bounds(const Window* jobs, const U* sums, U* hops, U first)
         hops[w.base + node] = goal_distance::remaining(sums + w.base, w.w, w.h, w.layers, node);
 }
 
-template<bool group, bool banded = false, bool use_hops = false, bool parked = false, bool prepared_hops = false>
+// A completed seed walk is a feasible upper bound in the frozen directional
+// graph. Strict descent in the hop field prevents cycles; a dead end gives no bound.
+__device__ U downhill_bound(const Window& w, const Cell* graph, const float* steps, const U* hops, U node) {
+    U cost = graph[node].seed, old = 9;
+    const U plane = w.w * w.h;
+    while (!(graph[node].flags & 256u)) {
+        const U distance = hops[node];
+        if (distance == ~0u || distance == 0) return inf;
+        U winner = ~0u, heading = 9, lowest = inf;
+        auto consider = [&](U dest, U dir) {
+            if (hops[dest] >= distance) return;
+            const U g = __float_as_uint(__uint_as_float(cost) + edge(w, graph, steps, dest, old, dir));
+            if (g < lowest || (g == lowest && dest < winner)) {
+                lowest = g;
+                winner = dest;
+                heading = dir;
+            }
+        };
+        for (U dir = 0; dir < 8; ++dir)
+            if (graph[node].flags & (1u << dir)) consider(node + offset(dir,w.w),dir);
+        if (old != 8 && (graph[node].flags & 1024u)) {
+            for (U dest = node % plane; dest < w.n; dest += plane)
+                if (dest != node && (graph[dest].flags & 512u)) consider(dest,8);
+        }
+        if (lowest == inf) return inf;
+        node = winner;
+        old = heading;
+        cost = lowest;
+    }
+    return cost;
+}
+
+template<bool group, bool banded = false, bool use_hops = false, bool parked = false, bool prepared_hops = false, bool seed_bound = false>
 __global__ void search(const Window* windows, const Cell* all_cells, const float* all_steps,
                        U* all_dist, U* all_frozen, U* all_masks, U* all_queues, Result* out, U* paths, U* all_hops, U* all_wait, U first = 0) {
     const U wi = first + blockIdx.x, lane = threadIdx.x;
@@ -214,6 +246,14 @@ __global__ void search(const Window* windows, const Cell* all_cells, const float
         if (seed != inf) queues[atomicAdd(&counts[0],1u)] = i;
     }
     __syncthreads();
+    if constexpr (seed_bound) {
+        static_assert(parked && use_hops);
+        U bound = inf;
+        for (U i = lane; i < counts[0]; i += blockDim.x)
+            bound = min(bound, downhill_bound(w,graph,steps,hops,queues[i]));
+        atomicMin(&best, bound);
+        __syncthreads();
+    }
     U round = 0, visits = 0, offers = 0;
     const U plane = w.w * w.h;
     while (counts[round % 2] && round < 10 * w.n) {
@@ -426,9 +466,11 @@ int main(int argc, char** argv) {
                 std::cout << "verified " << field.size() << std::endl;
                 continue;
             }
-            const bool geometry = mode.starts_with("geometry-range ");
+            const bool seed_geometry = mode.starts_with("seed-geometry-range ");
+            const bool seed_bound = seed_geometry || mode.starts_with("seed-directed-range ");
+            const bool geometry = seed_geometry || mode.starts_with("geometry-range ");
             const bool band_only = mode.starts_with("band-range ");
-            const bool range = geometry || band_only || mode.starts_with("parked-range ");
+            const bool range = seed_bound || geometry || band_only || mode.starts_with("parked-range ");
             U first = 0, size = blocks;
             if (range) {
                 std::istringstream args(mode.substr(mode.find(' ')+1));
@@ -445,8 +487,12 @@ int main(int argc, char** argv) {
             const auto start = std::chrono::steady_clock::now();
             if (mode == "parked-geometry") {
                 prepare_geometry(first, size);
-                search<true,true,true,true,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);
-            } else if (mode == "parked")
+                if (seed_bound)
+                    search<true,true,true,true,true,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);
+                else search<true,true,true,true,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);
+            } else if (seed_bound)
+                search<true,true,true,true,false,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);
+            else if (mode == "parked")
                 search<true,true,false,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);
             else if (mode == "parked-hops")
                 search<true,true,true,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);

@@ -132,6 +132,15 @@ To reproduce the sidecar, apply `forward-batches/weighted_capture.py` and then `
 
 The native screen accepts `--compare-capture-batches` and, for the congested set, `--weighted-batches ../forward-batches/weighted-batches.tsv`. It compares one result readback per window, per captured group and per complete set, using the same parked solver and resident inputs. Requests inside one group run together. The host receives and checks all returned paths before starting the next group. Each row records the separate native submission times and their sum. The Python check between submissions is outside the timer.
 
+On StudyPC the Radeon returned the following times in milliseconds. Each entry gives the median and full range of five measured rounds after one warm-up. The PC was available for normal use. Every round reproduced each captured cost bit, path hash, path length and host-model work count.
+
+| Video windows | One submission per window | At captured group boundaries | All windows in one submission |
+|---|---:|---:|---:|
+| [30 first-pass](rx9070xt-boundaries-first_pass.jsonl.gz) | 137.770 [134.599–140.386] | 121.979 [117.093–126.888] | 7.330 [7.001–36.662] |
+| [160 congested](rx9070xt-boundaries-congested.jsonl.gz) | 994.123 [937.842–998.843] | 991.028 [928.560–1,008.341] | 22.843 [22.194–41.771] |
+
+Returning all congested paths together cut the median by a factor of 43.4 compared with captured groups. The production trace provides only one pair. On that trace the single-window and grouped ranges overlap. This puts the optimization opportunity inside each window, where the GPU can work on many cells while the router waits for a path.
+
 ### Parallel work inside a single window
 
 The directed reverse search above computes a tight lower bound but synchronizes after each breadth-first generation. An alternative computes the minimum number of moves to any goal on an open grid. For a particular goal this is the maximum of the row and column differences, plus one if the goal is on another layer. Removing obstacles and direction constraints can only shorten the required trip. The same unit-edge and binary32 guards apply when pruning with either bound.
@@ -149,7 +158,14 @@ The HIP version builds per-layer goal counts using parallel row scans and column
 
 Each mode returned the audited path hash and cost bits for all 190 captures in the single-lane C++ check. The geometric version made 0.27% more congested cell visits than the directed version. Checking every geometric distance against independent open-grid breadth-first search covered 5,362,424 real cells and all 256 goal layouts on a 2 × 2 × 2 grid. Compile `check_goal_distance.cpp` with C++20 and pass the captured files to repeat this check. [Per-window host checks](goal-bound-host-checks.jsonl.gz)
 
-On StudyPC use `--compare-window-bounds` with the same inputs and batch log as the grouping screen. Before timing, the harness reads the GPU's complete geometric field once and verifies every cell against the C++ breadth-first reference. Timed submissions build their field again and read back the recovered paths and diagnostics. This includes the cost of all three new kernels. The CPU counts above establish correctness and pruning behaviour. Radeon times are pending.
+On StudyPC use `--compare-window-bounds` with the same inputs and batch log as the grouping screen. Before timing, the harness reads the GPU's complete geometric field once and verifies every cell against the C++ breadth-first reference. Timed submissions build their field again and read back the recovered paths and diagnostics. This includes the cost of all three new kernels. The Radeon checked all 5,362,424 cells against the breadth-first reference before timing. All timed windows matched the audited path, cost and work counters. Times below are milliseconds, with the same warm-up and five interleaved rounds at captured group boundaries. The journals retain each submission time.
+
+| Video windows | Directed reverse search | Parallel geometric field | Priority band only |
+|---|---:|---:|---:|
+| [30 first-pass](rx9070xt-window-bounds-first_pass.jsonl.gz) | 123.642 [115.417–126.443] | 75.638 [73.164–77.898] | 494.284 [485.076–553.429] |
+| [160 congested](rx9070xt-window-bounds-congested.jsonl.gz) | 960.598 [928.908–976.334] | 677.193 [666.333–715.379] | 3,722.841 [3,584.563–3,822.739] |
+
+Parallel geometric preparation shortened the median candidate replay by 38.8% on first-pass windows and 29.5% on congested windows. The ranges separated on both. The matched native CPU comparison therefore uses geometric HIP on both suites. Whole-route uptake depends on the cost of constructing live inputs and validating or rejecting each candidate.
 
 ### A CPU control that returns the same directional paths
 
@@ -165,3 +181,18 @@ On improving a label the CPU saves its predecessor. Equal-cost alternatives choo
 Both CPU modes matched all 190 previously audited path hashes and minimum cost bits at the captured submission boundaries. The informed control settled 92.8% fewer labels on the congested set. Nine recovery fixtures cover equal costs, competing arrivals with different headings, an unreachable goal, no goals, subunit edges and the binary32 boundary. GPU frontier cell visits and CPU settled directional labels measure different operations. [Per-window costs, paths and counters](resident-cpu-checks.jsonl.gz)
 
 Build `oracle.cpp` as above. Its existing one-shot interface still prints raw minimum cost bits. Run `python check_recovery.py --cpu oracle.exe` to check the resident interface. To run the matched StudyPC screen, add `--compare-cpu oracle.exe --gpu-bound <directed|geometric|band-only>` to the native harness and pass the congestion sidecar for the weighted set. The screen interleaves both single-worker CPU modes with the parked HIP mode that had the lowest median for that suite in the prior bound screen. Each native process retains its inputs. Timing includes bounds, search and recovered paths, with HIP submissions also paying for packing and readback. The harness validates every result before allowing another dependent submission. Python IPC and verification are outside both timers.
+
+### Using seeds to bound search before expanding the frontier
+
+A seed is a possible starting cell with its own initial cost. HIP lanes can walk from separate seeds at the same time. Each walk follows an allowed outgoing edge to a cell strictly closer in the hop field, accumulates the rounded directional cost, and forbids consecutive vias. A walk ending at a goal supplies an achievable upper bound in the captured graph. A walk that gets stuck supplies infinity. The frontier still searches from every seed and recovers the audited candidate, including ties. Recent-via spacing in the router requires its own validation.
+
+| Capture and field | Windows with a bound | Bound equals optimum | Seed edges examined | Subsequent frontier offers |
+|---|---:|---:|---:|---:|
+| First-pass, directed | 30/30 | 21 | 3,918,922 | 659,245 |
+| First-pass, geometric | 21/30 | 20 | 3,915,615 | 786,485 |
+| Congested, directed | 160/160 | 138 | 52,726,038 | 7,397,309 |
+| Congested, geometric | 151/160 | 138 | 52,697,273 | 7,530,786 |
+
+The single-lane C++ check matched all 190 complete paths and cost bits with both fields. The directed walks cut congested frontier offers by 56.0% and visits from 4,258,149 to 1,986,388. The 65,549 seed walks also took 5,386,620 steps. A range of seeds is assigned to each workgroup, so the longest walk and the extra edge reads can limit the benefit. Use `--compare-seed-bounds` on the native harness to measure both fields with and without this work at the captured boundaries. [Per-window seed, path and work checks](seed-walk-host-checks.jsonl.gz)
+
+A separate host experiment ranked waiting labels by `g + max(captured_estimate, hop_lower_bound)` when finding the minimum and when choosing the next band. Across 190 captures, two fields and band widths of four and one, all 760 cost and path checks matched. On the congested directed field, narrowing the band from four to one cut offers from 16,585,410 to 10,339,678, but raised frontier generations from 15,532 to 26,402. Those extra synchronization points motivated timing the achievable seed bound first. [Per-window band checks](band-order-host-checks.jsonl.gz)

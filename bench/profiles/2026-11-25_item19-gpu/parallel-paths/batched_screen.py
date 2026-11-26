@@ -93,6 +93,8 @@ def main():
                        help="return parked paths per window, per captured group, or once for all")
     group.add_argument("--compare-window-bounds", action="store_true",
                        help="compare parked search with directed, geometric and no bound at captured group sizes")
+    group.add_argument("--compare-seed-bounds", action="store_true",
+                       help="compare each hop bound with and without parallel seed walks")
     group.add_argument("--compare-cpu", type=Path, metavar="ORACLE", help="compare one CPU worker with HIP at captured group boundaries")
     parser.add_argument("--gpu-bound", choices=("directed", "geometric", "band-only"),
                         help="parked HIP solver to use with --compare-cpu")
@@ -100,7 +102,7 @@ def main():
     args = parser.parse_args()
     if bool(args.compare_cpu) != bool(args.gpu_bound):
         parser.error("--compare-cpu and --gpu-bound must be supplied together")
-    compare_groups = args.compare_capture_batches or args.compare_window_bounds or args.compare_cpu
+    compare_groups = args.compare_capture_batches or args.compare_window_bounds or args.compare_seed_bounds or args.compare_cpu
     if args.weighted_batches and not compare_groups:
         parser.error("--weighted-batches requires a captured grouping screen")
     refs = json.loads(args.reference.read_text())["rows"]
@@ -119,8 +121,10 @@ def main():
         captures = dict(batch_sizes=groups)
         if args.weighted_batches:
             captures["batch_log_sha256"] = sha(args.weighted_batches)
-    subprocess.run([sys.executable, Path(__file__).with_name("check_recovery.py"), "--native", args.exe],
-                   check=True)
+    fixtures = [sys.executable, Path(__file__).with_name("check_recovery.py"), "--native", args.exe]
+    if args.compare_seed_bounds:
+        fixtures.append("--seed-bounds")
+    subprocess.run(fixtures, check=True)
     if args.compare_cpu:
         subprocess.run([sys.executable, Path(__file__).with_name("check_recovery.py"), "--cpu", args.compare_cpu], check=True)
         captures.update(cpu_executable=sha(args.compare_cpu), gpu_bound=args.gpu_bound)
@@ -142,7 +146,7 @@ def main():
             raise RuntimeError("native solver initialization failed")
         print(json.dumps(dict(device=ready[2], executable=sha(args.exe), reference=sha(args.reference),
                               files=[p.name for p in paths], **captures)), file=log, flush=True)
-        if args.compare_window_bounds or args.gpu_bound == "geometric":
+        if args.compare_window_bounds or args.compare_seed_bounds or args.gpu_bound == "geometric":
             proc.stdin.write("verify-goal-field\n")
             proc.stdin.flush()
             expected = sum(ref["cells"] for ref in refs)
@@ -158,6 +162,8 @@ def main():
                 modes = ["single", "recorded", "aggregate"]
             if args.compare_window_bounds:
                 modes = ["directed", "geometric", "band-only"]
+            if args.compare_seed_bounds:
+                modes = ["directed", "seed-directed", "geometric", "seed-geometric"]
             if args.compare_cpu:
                 modes = ["cpu", "cpu-astar", args.gpu_bound]
             if rnd:
@@ -172,7 +178,10 @@ def main():
                         sizes = [1] * len(refs)
                     elif mode == "aggregate":
                         sizes = [len(refs)]
-                    command = {"geometric": "geometry-range", "band-only": "band-range", "cpu": "cpu-range", "cpu-astar": "astar-range"}.get(mode, "parked-range")
+                    commands = {"geometric": "geometry-range", "band-only": "band-range", "cpu": "cpu-range",
+                                "cpu-astar": "astar-range", "seed-directed": "seed-directed-range",
+                                "seed-geometric": "seed-geometry-range"}
+                    command = commands.get(mode, "parked-range")
                     start = 0
                     timings, windows = [], []
                     for size in sizes:

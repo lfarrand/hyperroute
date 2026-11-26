@@ -112,6 +112,8 @@ Three interleaved rounds on StudyPC in normal use, one worker and large pages, g
 
 Deferral avoided HIP startup on the two smaller boards. The CPU and deferred ranges overlap on video. A 3× identical-output speedup remains open. [All 27 timing rows](hip-deferred-timed.jsonl) · [Inputs and executable hashes](hip-deferred-settings.json)
 
+The completed 29-board comparison contains 261 timed routes. Reopening every report and session reproduced the work and copper of the paired scalar route. Deferred HIP and CPU ranges overlap on 22 boards. CPU had the lower range on six boards that activated HIP. The only board with a lower deferred range, lvds_converter_dualclk, completed before HIP activation. [All 29 medians, ranges, engine states and raw trials](hip-deferred-all-boards.md)
+
 ## Checking the heuristic once per queue entry
 
 The Mac stack profile attributed 1,725 leaf samples to the fine search window. Inspection of its queue loop found that every ordinary pop decoded the grid location and checked the heuristic again. Each insertion already excludes nonfinite heuristic values. The goal box is fixed within a window. When a coarse or fine map becomes active, the router drains the old queue and rebuilds it using the new map, checking finiteness again before each insertion. The experimental host therefore tests the expanded flag first and decodes coordinates only for a live entry. It keeps the original priority, tie order, path costs and rekey behaviour.
