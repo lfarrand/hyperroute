@@ -1,14 +1,18 @@
-param([switch]$PackedMin)
+param([switch]$PackedMin, [switch]$LazyState)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$prior = if ($PackedMin) { '../native-indexed-private-root-v1' } else { '../native-planar-bounds-v1' }
-$priorScript = if ($PackedMin) { 'after-planar.ps1' } else { 'after-live.ps1 -PlanarBounds' }
+if ($PackedMin -and $LazyState) { throw 'Select one study' }
+$prior = if ($LazyState) { '../native-rekey-scan-v1' } elseif ($PackedMin) { '../native-indexed-private-root-v1' } else { '../native-planar-bounds-v1' }
+$priorScript = if ($LazyState) { 'after-live.ps1 -RekeyScan' } elseif ($PackedMin) { 'after-planar.ps1' } else { 'after-live.ps1 -PlanarBounds' }
 $job = [int](Get-Content "$prior/work.pid")
 $p = Get-CimInstance Win32_Process -Filter "ProcessId=$job"
 if ($p -and $p.CommandLine -like "*-File $priorScript*") {
     Wait-Process -Id $job -ErrorAction SilentlyContinue
 }
-if ($PackedMin) {
+if ($LazyState) {
+    if (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Rekey scan timing screen finished') -or
+        @(Get-Content "$prior/timings/runs.jsonl").Count -ne 36) { throw 'Rekey scan timing incomplete' }
+} elseif ($PackedMin) {
     if (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Private-root timings finished') -or
         @(Get-ChildItem "$prior/runs" -Filter '*-*-*.json').Count -ne 28) { throw 'Private-root study incomplete' }
 } elseif (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Planar bound timing screen finished') -or
@@ -16,7 +20,7 @@ if ($PackedMin) {
 $lock = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostScreen')
 if (!$lock.WaitOne(0)) { throw 'Timing mutex busy' }
 try {
-    if (Get-Process hyperroute,residency,control,private,packed,indexed-hip -ErrorAction SilentlyContinue) { throw 'Timed process active' }
+    if (Get-Process hyperroute,residency,control,private,packed,lazy,indexed-hip -ErrorAction SilentlyContinue) { throw 'Timed process active' }
     Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors
     $night = 'C:/TheRock/HyperRoute/20261126-gfx1201'
     foreach ($pin in (Get-Content ../native-nightly-20261126/install-pins.json -Raw | ConvertFrom-Json)) {
@@ -26,23 +30,26 @@ try {
         if ((Get-FileHash $pin.Path).Hash -ne $pin.Hash) { throw "Source pin changed: $($pin.Path)" }
     }
     $src = 'native-engines/indexed-search'
-    $candidate = if ($PackedMin) { 'packed' } else { 'private' }
+    $candidate = if ($LazyState) { 'lazy' } elseif ($PackedMin) { 'packed' } else { 'private' }
     if (!(Test-Path pins.json)) {
         if (Test-Path runs) { throw 'Existing study without binary pins' }
         & "$night/enable-sdk.ps1"
         foreach ($arm in 'control',$candidate) {
-            if ($PackedMin -and $arm -eq 'control') {
-                $priorPin = Get-Content "$prior/runs/settings.json" -Raw | ConvertFrom-Json
+            if (($PackedMin -or $LazyState) -and $arm -eq 'control') {
+                $base = if ($LazyState) { '../native-indexed-packed-min-v1' } else { $prior }
+                $image = if ($LazyState) { 'packed.exe' } else { 'private.exe' }
+                $priorPin = Get-Content "$base/runs/settings.json" -Raw | ConvertFrom-Json
                 foreach ($n in 'amdhip64_7.dll','amd_comgr.dll') {
                     if ((Get-FileHash "$night/$n").Hash -ne $priorPin.images.$n) { throw "Previous runtime differs: $n" }
                 }
-                if ((Get-FileHash "$prior/private.exe").Hash -ne $priorPin.images.'private.exe') { throw 'Private control changed' }
-                Copy-Item "$prior/private.exe" control.exe
+                if ((Get-FileHash "$base/$image").Hash -ne $priorPin.images.$image) { throw "Previous control changed: $image" }
+                Copy-Item "$base/$image" control.exe
                 continue
             }
             $flags = @()
             if ($arm -ne 'control') { $flags += '-DHR_INDEXED_PRIVATE_ROOT' }
-            if ($PackedMin) { $flags += '-DHR_INDEXED_PACKED_MIN' }
+            if ($PackedMin -or $LazyState) { $flags += '-DHR_INDEXED_PACKED_MIN' }
+            if ($LazyState) { $flags += '-DHR_INDEXED_LAZY_STATE' }
             & "$env:HIP_PATH/bin/hipcc.exe" -x hip -std=c++20 -O3 -ffp-contract=off --offload-arch=gfx1201 @flags "$src/check_hip.hip" -o "$arm.exe"
             if ($LASTEXITCODE) { throw "HIP build failed: $arm" }
         }
@@ -54,7 +61,7 @@ try {
     }
     & C:/Python311/python.exe -u "$src/root_screen.py" . ../native-forward/data ../native-hip-mapped-v1/refill-replay/weighted expected.json runs --candidate $candidate
     if ($LASTEXITCODE) { throw 'Private-root screen failed' }
-    if ($PackedMin) { 'Packed minimum timings finished' } else { 'Private-root timings finished' }
+    if ($LazyState) { 'Lazy state timings finished' } elseif ($PackedMin) { 'Packed minimum timings finished' } else { 'Private-root timings finished' }
 } finally {
     $lock.ReleaseMutex()
     $lock.Dispose()

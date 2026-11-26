@@ -29,7 +29,10 @@ struct Batch {
         w.height = j.h;
         w.count = w.width * w.height * 4;
         w.trace_cap = std::max(65536u, 4 * w.count);  // independent of oracle length
-        const U heap_capacity = ((w.width + 31) & ~31u) * w.height * 4;
+        U heap_capacity = ((w.width + 31) & ~31u) * w.height * 4;
+#ifdef HR_INDEXED_LAZY_STATE
+        heap_capacity += 32 * visited_words_per_lane(w.width, 4 * w.height);
+#endif
         if (cells.size() > missing - w.count || heap_keys > missing - heap_capacity || trace_keys > missing - w.trace_cap)
             throw std::length_error("capture batch exceeds 32-bit offsets");
         w.base = static_cast<U>(cells.size());

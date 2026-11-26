@@ -14,6 +14,22 @@ struct LaneHeap {
     Key root{};
 #endif
 
+#ifdef HR_INDEXED_LAZY_STATE
+    GLOBAL Key* visited;
+    uint width, chunks_per_row;
+
+    HR_DEVICE void start_node(uint n) {
+        // Only the lane that owns n may offer it. No other lane writes this bitmap word.
+        const uint slot = (n / width) * chunks_per_row + (n % width) / 32;
+        GLOBAL Key& word = visited[32 * (slot / 64)];
+        const Key bit = Key{1} << (slot % 64);
+        if (!(word & bit)) {
+            nodes[n] = Node{INFINITY, missing, 9, 255, 0, missing};
+            word |= bit;
+        }
+    }
+#endif
+
     HR_DEVICE Key at(uint i) const {
 #ifdef HR_INDEXED_PRIVATE_ROOT
         if (i == 0) return root;
@@ -65,6 +81,9 @@ HR_DEVICE inline Key priority_key(float priority, uint node) {
 // True if this improvement invalidates the since-via shortcut.
 HR_DEVICE inline bool improve(PRIVATE LaneHeap& queue, GLOBAL const Cell* graph, uint to, uint from,
                     float g, uint dir, uint since) {
+#ifdef HR_INDEXED_LAZY_STATE
+    queue.start_node(to);
+#endif
     GLOBAL Node& rec = queue.nodes[to];
     if (g >= rec.g) return false;
     bool invalidate = rec.expanded && since < rec.since;
@@ -85,14 +104,29 @@ HR_DEVICE inline void search_window(GLOBAL const Window* windows, GLOBAL const C
     GLOBAL const Cell* graph = cells + w.base;
     GLOBAL Node* nodes = state + w.base;
     LaneHeap queue{heaps + w.heap_base + lane, nodes, 0};
+#ifdef HR_INDEXED_LAZY_STATE
+    const uint words = visited_words_per_lane(w.width, 4 * w.height);
+    queue.visited = queue.heap;
+    queue.width = w.width;
+    queue.chunks_per_row = (w.width + 31) / 32;
+    queue.heap += 32 * words;
+    for (uint i = 0; i < words; ++i) queue.visited[32 * i] = 0;
+#endif
     const uint plane = w.width * w.height;
     for (uint row = 0; row < 4 * w.height; ++row) {
         uint x0 = (lane - 5 * (row % w.height) - 8 * (row / w.height)) & 31;
         for (uint x = x0; x < w.width; x += 32) {
             uint n = row * w.width + x;
             uint seed = graph[n].seed_bits;
+#ifdef HR_INDEXED_LAZY_STATE
+            if (seed == missing) continue;
+            queue.start_node(n);
+            nodes[n].g = bits_float(seed);
+            queue.offer(priority_key(graph[n].heuristic, n));
+#else
             nodes[n] = Node{seed == missing ? INFINITY : bits_float(seed), missing, 9, 255, 0, missing};
             if (seed != missing) queue.offer(priority_key(graph[n].heuristic, n));
+#endif
         }
     }
 #ifdef HR_INDEXED_PACKED_MIN

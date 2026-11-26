@@ -108,6 +108,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("root", "first_pass", "congested", "expected", "out"):
         p.add_argument(name, type=Path)
-    p.add_argument("--candidate", choices=("private", "packed"), default="private")
+    p.add_argument("--candidate", choices=("private", "packed", "lazy"), default="private")
     args = p.parse_args()
     run(args.root.resolve(), {"first_pass": args.first_pass, "congested": args.congested}, args.expected, args.out, args.candidate)
