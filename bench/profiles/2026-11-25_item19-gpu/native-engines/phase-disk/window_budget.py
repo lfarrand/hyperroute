@@ -34,7 +34,7 @@ def reconcile(lines, identities, phases):
     clocks = (line for line in lines if line.startswith("hr_window_clock\t"))
     prior = {}
     totals = defaultdict(lambda: dict(windows=0, fine_pops=0, window_ns=0, coarse_ns=0, fine_suffix_ns=0,
-                                      entry_or_suffix_ns=0))
+                                      entry_or_suffix_ns=0, entry_starts=0, suffix_starts=0))
     for line, expected in zip(clocks, identities, strict=True):
         _, phase, data = line.split("\t")
         *identity, full, coarse, suffix, coarse_suffix = map(int, data.split())
@@ -57,8 +57,10 @@ def reconcile(lines, identities, phases):
         start_at_entry = prior.get(key, 0) > 8192
         prior[key] = pops
         t["entry_or_suffix_ns"] += full - coarse if start_at_entry else suffix - coarse_suffix
+        t["entry_starts"] += int(start_at_entry)
+        t["suffix_starts"] += int(not start_at_entry and pops > 8192)
 
-    groups = defaultdict(lambda: defaultdict(float))
+    groups = defaultdict(lambda: defaultdict(int))
     for p in phases:
         name = p["phase"]
         t = totals.pop(name, {})
@@ -70,6 +72,8 @@ def reconcile(lines, identities, phases):
             g["phase_s"] += p["seconds"]
             for k in ("window_ns", "coarse_ns", "fine_suffix_ns", "entry_or_suffix_ns"):
                 g[k.removesuffix("_ns") + "_s"] += t.get(k, 0) / 1e9
+            for k in ("entry_starts", "suffix_starts"):
+                g[k] += t.get(k, 0)
     if totals or set(groups) != {"negotiation", "second chance"}:
         raise ValueError("unmatched phase")
     groups["combined"] = {k: groups["negotiation"][k] + groups["second chance"][k]
@@ -82,6 +86,13 @@ def reconcile(lines, identities, phases):
         g["other_window_s"] = g["window_s"] - g["coarse_s"] - suffix
         # Hold all other measured time fixed and charge any integration costs to the suffix.
         g["suffix_speedup_to_halve_phase"] = suffix / (suffix - phase / 2) if suffix > phase / 2 else None
+        eligible = g["entry_or_suffix_s"]
+        g["entry_or_suffix_speedup_to_halve_phase"] = eligible / (eligible - phase / 2) if eligible > phase / 2 else None
+        # Include short starts in the cost of placement. A deficit survives even free setup.
+        headroom = eligible * (2 / 3) - phase / 2
+        starts = g["entry_starts"] + g["suffix_starts"]
+        g["setup_budget_s_at_3x_search"] = headroom
+        g["mean_setup_budget_us_at_3x_search"] = 1e6 * headroom / starts if starts else None
     return groups
 
 

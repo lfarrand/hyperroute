@@ -34,3 +34,17 @@ class WindowBudget(unittest.TestCase):
         out = reconcile(lines, ids, phases)
         self.assertAlmostEqual(out["negotiation"]["entry_or_suffix_s"],1.2)
         self.assertAlmostEqual(out["second chance"]["entry_or_suffix_s"],0)
+        self.assertEqual((out["negotiation"]["entry_starts"],out["negotiation"]["suffix_starts"]), (1, 1))
+        self.assertAlmostEqual(out["negotiation"]["entry_or_suffix_speedup_to_halve_phase"], 6)
+        self.assertAlmostEqual(out["negotiation"]["mean_setup_budget_us_at_3x_search"], -100000)
+        self.assertIsNone(out["second chance"]["mean_setup_budget_us_at_3x_search"])
+
+    def test_overhead_budget_counts_zero_length_suffix_launch(self):
+        lines = [self.lines[0].replace("900000000 150000000 700000000 100000000",
+                                      "1000000000 0 900000000 0"), self.lines[1]]
+        out = reconcile(lines, self.identities, self.phases)
+        self.assertAlmostEqual(out["negotiation"]["mean_setup_budget_us_at_3x_search"], 100000)
+        zero = [lines[0].replace("900000000 0", "0 0"), lines[1]]
+        row = reconcile(zero, self.identities, self.phases)["negotiation"]
+        self.assertEqual(row["suffix_starts"], 1)
+        self.assertAlmostEqual(row["mean_setup_budget_us_at_3x_search"], -500000)
