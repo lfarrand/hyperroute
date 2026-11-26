@@ -167,3 +167,7 @@ A native Metal dispatch now resolves every site of a via class up front. The com
 ## Reusing a rejected via across destination layers
 
 On the video route, 143,597,920 of 624,642,704 destination scans visited a via site already known to reject the move in the current search. The optimized Metal route skipped those scans and matched the scalar copper and reported work. [Method and six checked routes](via-cached-reject/README.md)
+
+## Exact indexed search within captured windows
+
+On StudyPC a 32-lane GPU search recovered every accepted priority, path and early-stop result in 190 captured four-layer video windows. The one-worker CPU replay completed the congested batch in 12.387 ms at the median and the resident Radeon in 60.649 ms. The check and timing start with prepared, independently available windows. [Capture scope, ranges and raw evidence](indexed-search/README.md)

@@ -80,3 +80,28 @@ On video, reusing the field saved 8.019 s at the CPU medians and 8.269 s at the 
 The ROCm audit on the RX 9070 XT also matched both 4,068,545-entry fields, every one of the 355,590,013 live static via checks and the complete scalar video route. The audit verified 34,362,810 consumed GPU prices. Its report and canonical session were reopened against the saved scalar input and rules. [StudyPC video session, report, audit and pinned binaries’ hashes](studypc-video-audit.zip)
 
 The subsequent three-board StudyPC comparison uses the same four arms as the Mac. After its 36 trials pass, the serial [remaining-board driver](remaining-study.ps1) reuses the pinned audit and timing executables. It audits the other 28 boards on the Radeon, compares field sizes and live check counts to the Metal audit, and times the 26 boards outside the original screen. To reproduce, place the driver in a sibling directory of the original screen and make `metal-reference.json` by indexing the `.checked` records in `metal-all-boards.zip` by board name. The 312 additional timings bring the planned four-arm comparison to 348 trials across all 29 boards.
+
+### Three-board whole-route timings on StudyPC
+
+All 36 trials on the Ryzen 9 9950X3D2 and Radeon RX 9070 XT matched their independent scalar sessions, expansions, searches, connections and uncached via-check counts. The PC was available for ordinary use. Each value is median seconds [minimum–maximum] from three interleaved rounds with one worker and large pages. [Raw trials, sessions, reports, pins and phase times](studypc-timings.zip) · [Whole-route plot](studypc-timings.svg)
+
+| Board | CPU scan | CPU field | HIP pricing with scan | HIP pricing with HIP field |
+|---|---:|---:|---:|---:|
+| ecc83-pp | 0.160 [0.141–0.160] | 0.164 [0.162–0.172] | 0.509 [0.490–0.539] | 0.509 [0.505–0.522] |
+| StickHub | 1.349 [1.296–1.469] | 1.282 [1.233–1.300] | 1.757 [1.669–1.767] | 1.648 [1.641–1.661] |
+| video | 125.992 [125.972–126.943] | 118.803 [117.267–120.955] | 124.741 [123.642–128.468] | 118.046 [117.918–119.942] |
+
+Precomputation saved 7.189 s at the CPU video medians and 6.695 s at the HIP video medians. Both comparisons have separated ranges. The two field arms overlap end to end. On this board the HIP field arm ran 1.067× faster than the scalar scan control. Negotiation accounts for much of the saving despite the extra work in static build.
+
+| Video arm | Static build (s) | Negotiation (s) |
+|---|---:|---:|
+| CPU scan | 0.462 [0.461–0.465] | 82.139 [81.781–83.249] |
+| CPU field | 1.014 [1.010–1.018] | 76.320 [76.170–79.687] |
+| HIP pricing with scan | 0.757 [0.741–0.780] | 80.743 [80.272–83.155] |
+| HIP pricing with HIP field | 0.863 [0.803–0.901] | 77.033 [76.569–78.548] |
+
+### All-board Radeon correctness
+
+The Radeon completed the 28 remaining audits using the pinned executable from the video check. On the 29 boards, all 33 fields (25,534,603 entries), 1,214,089,979 live via checks and every complete session agreed with the Metal audit and independent scalar routes. The Radeon verified 102,676,226 consumed prices. Reopening the journals also checked the saved DSNs, project rules, device logs, connections, expansions, searches and non-time work counters.
+
+KiCad 10.0.8 imported all 29 Radeon sessions on the same stripped boards used for the paired scalar and Metal checks above. Each import reproduced its scalar copper, connectivity and DRC result, including zero new violations. The per-board entries retain the stripped board, project, DSN and canonical session hashes, track length, via count and DRC counts. [Radeon audit logs, settings, sessions, reports and all KiCad metrics](studypc-all-board-audit.zip)

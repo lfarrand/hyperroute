@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "astar_heap.hpp"
 #include "window.hpp"
+#ifdef HR_INDEXED_QUEUE
+#include "../native-engines/queue-replay/indexed.hpp"
+#endif
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -26,6 +29,11 @@ int main(int argc,char** argv) {
 #ifdef HR_RECORD_QUEUE
     if (argc < 3) throw std::runtime_error("expected trace output and window inputs");
     RecordingHeap heap(argv[first_input++]);
+#elif defined(HR_INDEXED_QUEUE)
+    if (argc < 3) throw std::runtime_error("expected output trace and window inputs");
+    std::ofstream trace_output(argv[first_input++]);
+    trace_output.exceptions(std::ios::badbit | std::ios::failbit);
+    IndexedFrontier heap(trace_output);
 #else
     RadixHeap heap;
 #endif
@@ -38,7 +46,12 @@ int main(int argc,char** argv) {
         double ms=0;
         for(const Job& j:jobs) {
             auto start=std::chrono::steady_clock::now();
-            ++gen;heap.clear();
+            ++gen;
+#ifdef HR_INDEXED_QUEUE
+            heap.begin(j.w, j.h, j.layers);
+#else
+            heap.clear();
+#endif
             const int plane=j.w*j.h, stride=j.weighted?4:2;
             auto h=[&](int n){return std::bit_cast<float>(j.graph[stride*n+1]);};
             for(size_t k=0;k<j.seeds.size();k+=j.weighted?2:1){
@@ -91,6 +104,8 @@ int main(int argc,char** argv) {
             if(touched!=j.edge || taken!=j.expected || trace!=j.trace || path!=j.path)throw std::runtime_error("CPU mismatch");
 #ifdef HR_RECORD_QUEUE
             heap.write_window();
+#elif defined(HR_INDEXED_QUEUE)
+            heap.finish();
 #endif
         }
         std::cout<<ms<<std::endl;

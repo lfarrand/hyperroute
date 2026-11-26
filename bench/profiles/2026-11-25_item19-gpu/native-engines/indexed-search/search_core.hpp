@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include "layout.hpp"
+namespace indexed_search {
+struct LaneHeap {
+    GLOBAL Key* heap;
+    GLOBAL Node* nodes;
+    uint size;
+
+    HR_DEVICE void place(uint i, Key key) {
+        heap[32 * i] = key;
+        nodes[uint(key)].slot = i;
+    }
+    HR_DEVICE void offer(Key key) {
+        uint i = nodes[uint(key)].slot;
+        if (i == missing) i = size++;
+        else if (heap[32 * i] <= key) return;
+        while (i > 0) {
+            uint parent = (i - 1) / 2;
+            Key up = heap[32 * parent];
+            if (up <= key) break;
+            place(i, up);
+            i = parent;
+        }
+        place(i, key);
+    }
+    HR_DEVICE void remove_min() {
+        nodes[uint(heap[0])].slot = missing;
+        Key last = heap[32 * --size];
+        if (!size) return;
+        uint i = 0;
+        for (uint child = 1; child < size; child = 2 * i + 1) {
+            if (child + 1 < size && heap[32 * (child + 1)] < heap[32 * child]) ++child;
+            if (last <= heap[32 * child]) break;
+            place(i, heap[32 * child]);
+            i = child;
+        }
+        place(i, last);
+    }
+};
+
+HR_DEVICE inline Key priority_key(float priority, uint node) {
+    return (Key(float_bits(priority) | 0x80000000u) << 32) | node;
+}
+
+// True if this improvement invalidates the since-via shortcut.
+HR_DEVICE inline bool improve(PRIVATE LaneHeap& queue, GLOBAL const Cell* graph, uint to, uint from,
+                    float g, uint dir, uint since) {
+    GLOBAL Node& rec = queue.nodes[to];
+    if (g >= rec.g) return false;
+    bool invalidate = rec.expanded && since < rec.since;
+    if (!rec.expanded) rec.since = since;
+    rec.expanded = 0;
+    rec.parent = from;
+    rec.dir = dir;
+    rec.g = g;
+    queue.offer(priority_key(g + graph[to].heuristic, to));
+    return invalidate;
+}
+
+template<bool Audit>
+HR_DEVICE inline void search_window(GLOBAL const Window* windows, GLOBAL const Cell* cells,
+                                    GLOBAL Node* state, GLOBAL Key* heaps, GLOBAL Key* traces,
+                                    GLOBAL uint* paths, GLOBAL Result* results, uint group, uint lane) {
+    GLOBAL const Window& w = windows[group];
+    GLOBAL const Cell* graph = cells + w.base;
+    GLOBAL Node* nodes = state + w.base;
+    LaneHeap queue{heaps + w.heap_base + lane, nodes, 0};
+    const uint plane = w.width * w.height;
+    for (uint row = 0; row < 4 * w.height; ++row) {
+        uint x0 = (lane - 5 * (row % w.height) - 8 * (row / w.height)) & 31;
+        for (uint x = x0; x < w.width; x += 32) {
+            uint n = row * w.width + x;
+            uint seed = graph[n].seed_bits;
+            nodes[n] = Node{seed == missing ? INFINITY : bits_float(seed), missing, 9, 255, 0, missing};
+            if (seed != missing) queue.offer(priority_key(graph[n].heuristic, n));
+        }
+    }
+    bool valid = true, edge = false;
+    uint taken = 0, length = 0, status = 0, fingerprint = 2166136261u;
+    for (;;) {
+        wave_barrier();
+        Key local_key = queue.size ? queue.heap[0] : ~Key{0};
+        uint priority = wave_min(uint(local_key >> 32));
+        if (priority == missing) break;
+        uint n = wave_min(uint(local_key >> 32) == priority ? uint(local_key) : missing);
+        if (taken == w.trace_cap) { status = 1; break; }
+        if (lane == 0) {
+            if constexpr (Audit) traces[w.trace_base + taken] = (Key(priority) << 32) | n;
+            fingerprint = ((fingerprint ^ n) * 16777619u ^ (priority ^ 0x80000000u)) * 16777619u;
+        }
+        ++taken;
+        if (uint(local_key) == n) queue.remove_min();
+        uint layer = n / plane, x = n % w.width, y = (n / w.width) % w.height;
+        edge |= x == 0 || y == 0 || x + 1 == w.width || y + 1 == w.height;
+        uint flags = graph[n].flags;
+        if (flags & 256u) {
+            if (lane == 0) {
+                for (uint p = n; p != missing; p = nodes[p].parent) {
+                    if (length == w.count) { status = 2; break; }
+                    paths[w.base + length++] = p;
+                }
+            }
+            break;
+        }
+        if (lane == 0) nodes[n].expanded = 1;
+        wave_barrier();
+        float source_g = nodes[n].g;
+        uint source_dir = nodes[n].dir, source_since = nodes[n].since;
+        uint diff = (lane - (x + 5 * y + 8 * layer)) & 31;
+        // The eight track destinations have eight different owners. Each via
+        // destination has one of the other three multiples of eight.
+        constexpr int directions[32] = {-1,0,-1,-1,3,2,1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+                                        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,5,6,7,-1,-1,4};
+        int d = directions[diff];
+        bool changed = false;
+        if (d >= 0 && (flags & (1u << uint(d)))) {
+            constexpr int dx[8] = {1,1,0,-1,-1,-1,0,1}, dy[8] = {0,1,1,1,0,-1,-1,-1};
+            uint dest = uint(int(n) + dy[d] * int(w.width) + dx[d]);
+            float step = w.step[layer * 8 + d] * graph[dest].track_cost;
+            float bend = w.bends[min(source_dir, 8u) * 8 + d];
+            changed = improve(queue, graph, dest, n, source_g + (step + bend), uint(d), min(source_since + 1, 255u));
+        }
+        bool track_invalidated = wave_any(changed);
+        valid = valid && !track_invalidated;
+        wave_barrier();
+        if (source_dir != 8 && (flags & 1024u)) {
+            bool near = false;
+            if (lane == 0 && (!valid || source_since < w.steps)) {
+                uint p = n;
+                for (uint k = 0; p != missing && k < w.steps; ++k, p = nodes[p].parent) {
+                    int vx = int(p % w.width) - int(x), vy = int((p / w.width) % w.height) - int(y);
+                    if (nodes[p].dir == 8 && vx * vx + vy * vy <= w.near_squared) { near = true; break; }
+                }
+            }
+            bool allowed = wave_first(uint(!near)) != 0;
+            changed = false;
+            if (allowed && diff && (diff % 8 == 0)) {
+                uint dest = ((layer + diff / 8) % 4) * plane + n % plane;
+                if (graph[dest].flags & 512u)
+                    changed = improve(queue, graph, dest, n, source_g + w.via * graph[dest].via_cost, 8, 0);
+            }
+            bool via_invalidated = wave_any(changed);
+            valid = valid && !via_invalidated;
+        }
+    }
+    if (lane == 0) results[group] = Result{taken, uint(edge), length, status, fingerprint, 0};
+}
+}

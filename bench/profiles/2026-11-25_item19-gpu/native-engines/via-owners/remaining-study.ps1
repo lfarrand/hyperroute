@@ -10,7 +10,7 @@ if ($PriorPid) {
         Wait-Process -Id $PriorPid -ErrorAction SilentlyContinue
     }
 }
-if (!(Select-String "$screen/work.log" -SimpleMatch '36 timing rows reopened against independent scalar routes')) {
+if (!(Select-String -Path "$screen/work.log" -SimpleMatch -Pattern '36 timing rows reopened against independent scalar routes')) {
     throw 'The three-board timing screen has not passed'
 }
 $mutex = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostScreen')

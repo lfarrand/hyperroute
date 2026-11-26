@@ -13,3 +13,24 @@ The audit evaluated the shortcut alongside the original destination scans, inclu
 On video the shortcut bypasses 22.99% of eligible destination scans. It preserved all 355,590,013 uncached via checks, 715,034,267 logical expansions, 37,011 searches and 1,347/1,458 connections. The 95,266,947 avoided calls would have returned a result already cached by the original router. The reduction counts operations of different costs. A whole-route comparison measures the benefit after paying for the added generation test.
 
 For reproduction, prepare the [via owner field source](../via-owners/README.md) on `0c39bb0`. Run `python3 instrument.py SOURCE --audit` on one copy and `python3 instrument.py SOURCE` on another. Build both in Release with the native engine and owner fields enabled. The comparison uses the original owner-field binary as control, the optimized build as candidate, and the same native pricing module on both. The Mac launched three interleaved rounds on these three boards after correctness checks.
+
+## M5 Max whole-route timings
+
+All 36 interleaved trials passed the independent scalar session and work checks. Both controls already used precomputed via permissions. The shortcut shortened each of the three video runs in both CPU and Metal comparisons, with separated ranges. On StickHub the CPU candidate median rose and both comparison ranges overlap. Each value is median seconds [minimum–maximum] over three rounds. The Mac was available for ordinary use. [All sessions, reports, pins and timings](m5-max-timings.zip) · [Whole-route plot](m5-max-timings.svg)
+
+| Board | CPU control | CPU shortcut | Metal control | Metal shortcut |
+|---|---:|---:|---:|---:|
+| ecc83-pp | 0.014 [0.014–0.015] | 0.015 [0.014–0.015] | 0.032 [0.029–0.034] | 0.030 [0.030–0.031] |
+| StickHub | 0.895 [0.866–0.905] | 0.910 [0.903–0.947] | 0.930 [0.897–0.933] | 0.921 [0.908–0.976] |
+| video | 98.764 [98.238–99.215] | 97.819 [97.416–97.915] | 98.739 [98.488–98.859] | 97.435 [95.979–97.550] |
+
+| Video arm | Static build (s) | All negotiation passes (s) |
+|---|---:|---:|
+| CPU control | 0.814 [0.792–0.820] | 67.645 [67.230–68.048] |
+| CPU shortcut | 0.803 [0.796–0.827] | 67.293 [67.152–67.483] |
+| Metal control | 0.373 [0.347–0.378] | 67.986 [67.655–68.058] |
+| Metal shortcut | 0.350 [0.339–0.360] | 67.511 [66.132–67.578] |
+
+### StudyPC comparison
+
+[study.ps1](study.ps1) waits for the 312 remaining owner-field timings and takes the host timing lock. In a separate build directory it applies the shortcut to a copy of the StudyPC owner-field sources and reuses the pinned owner-field candidate as its control. Both arms use the same pinned HIP pricing DLL. Before the four-arm timing screen, the release candidate runs with price verification on ecc83-pp, StickHub and video against the saved scalar sessions and project rules. These are three independent checks followed by 36 interleaved timing trials.

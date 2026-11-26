@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#import <Metal/Metal.h>
+#include "batch.hpp"
+#include <iostream>
+
+using namespace indexed_search;
+int main(int argc, char** argv) {
+    @autoreleasepool {
+        try {
+            if (argc < 4) throw std::runtime_error("usage: check-metal library.metallib new-trace.txt windows...");
+            Batch batch;
+            for (int k = 3; k < argc; ++k) batch.add(argv[k]);
+            id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+            NSError* error = nil;
+            auto lib = [device newLibraryWithURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[1]]] error:&error];
+            auto fn = [lib newFunctionWithName:@"route"];
+            if (!fn) throw std::runtime_error(error ? error.localizedDescription.UTF8String : "missing route kernel");
+            auto pipeline = [device newComputePipelineStateWithFunction:fn error:&error];
+            if (!pipeline || pipeline.threadExecutionWidth != 32)
+                throw std::runtime_error(error ? error.localizedDescription.UTF8String : "requires a 32-lane SIMD group");
+            const auto storage = MTLResourceStorageModeShared;
+            auto windows = [device newBufferWithBytes:batch.windows.data() length:batch.windows.size()*sizeof(Window) options:storage];
+            auto cells = [device newBufferWithBytes:batch.cells.data() length:batch.cells.size()*sizeof(Cell) options:storage];
+            auto state = [device newBufferWithLength:batch.cells.size()*sizeof(Node) options:storage];
+            auto heaps = [device newBufferWithLength:std::size_t(batch.heap_keys)*8 options:storage];
+            auto traces = [device newBufferWithLength:std::size_t(batch.trace_keys)*8 options:storage];
+            auto paths = [device newBufferWithLength:batch.cells.size()*sizeof(U) options:storage];
+            auto results = [device newBufferWithLength:batch.jobs.size()*sizeof(Result) options:storage];
+            auto queue = [device newCommandQueue];
+            auto cmd = [queue commandBuffer];
+            auto enc = [cmd computeCommandEncoder];
+            if (!windows || !cells || !state || !heaps || !traces || !paths || !results || !enc)
+                throw std::runtime_error("Metal allocation or encoder failed");
+            [enc setComputePipelineState:pipeline];
+            NSArray<id<MTLBuffer>>* buffers = @[windows,cells,state,heaps,traces,paths,results];
+            for (unsigned i = 0; i < buffers.count; ++i) [enc setBuffer:buffers[i] offset:0 atIndex:i];
+            [enc dispatchThreadgroups:MTLSizeMake(batch.jobs.size(),1,1) threadsPerThreadgroup:MTLSizeMake(32,1,1)];
+            [enc endEncoding];
+            [cmd commit];
+            [cmd waitUntilCompleted];
+            if (cmd.status != MTLCommandBufferStatusCompleted)
+                throw std::runtime_error(cmd.error ? cmd.error.localizedDescription.UTF8String : "kernel failed");
+            std::ofstream out(argv[2]);
+            out.exceptions(std::ios::failbit | std::ios::badbit);
+            batch.check(out, static_cast<const Result*>(results.contents), static_cast<const U*>(paths.contents),
+                        static_cast<const std::uint64_t*>(traces.contents));
+            std::cout << batch.jobs.size() << " complete windows on " << device.name.UTF8String << '\n';
+        } catch (const std::exception& e) {
+            std::cerr << e.what() << '\n';
+            return 1;
+        }
+    }
+}
