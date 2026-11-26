@@ -37,6 +37,10 @@ On the M5 Max, Metal generated the fields from all 29 saved DSNs and project rul
 | watchy | 1 | 637,980 | 87,170 | 86.3% |
 | **All boards** | **33** | **102,138,412** | **10,202,056** | **90.0%** |
 
+## Complete M5 Max routes
+
+All 29 routes using the compact field reproduced their independent scalar sessions, searches, connections and non-time work counters. The routes performed 2,927,274,208 expansions in total. KiCad 10.0.8 imported the new sessions into the stripped boards used for the scalar comparisons. Connectivity, track and via metrics and DRC agreed on all 29 boards, with zero new violations. The run used one routing worker, Metal pricing and the saved rule floors for each board. [Sessions, reports, device logs, binary pins and per-board KiCad results](m5-all-board-routes.zip)
+
 ## Reproduction
 
 Use two private copies of the [owner-field experiment](../via-owners/README.md). Apply [capture.py](capture.py) to the first and build with owner fields and Metal enabled. Run `fields.py ROUTER INPUTS NEW_CAPTURE_DIR`. Compile `check.cpp` with a C++20 compiler and run `verify.py CHECKER CAPTURE_DIR OUTPUT.json`. Applying [instrument.py](instrument.py) to the second copy enables the compact table in the complete router. Its CPU and GPU producers share the same decoder.
