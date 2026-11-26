@@ -34,3 +34,14 @@ The new candidate computes row offsets once per via class. It decomposes each ro
 The audit compared the new answer to the original scan for every eligible query. Negotiation pass one issued none. Both the audit and the release used the saved project rules and reproduced independent scalar copper and every non-time report and phase field on video, StickHub and ecc83-pp. Video retained 1,347 of 1,458 connections and all 715,034,267 expansions. A sanitized fixture checked noncontiguous rows, row widths 1–31, every possible position of the largest value and an empty reset. The timed StudyPC comparison uses the pinned nightly control and identical app-local HIP dependencies, with three runs per board, per arm. [Six complete routes, audit counts, source and binary pins](m4-audit-release.zip) · [Fixture](check.cpp) · [StudyPC driver](after-partition.ps1)
 
 The release also reproduced the other 26 independent M4 scalar sessions and their non-time reports. Across all 29 boards the result preserved 2,927,274,208 expansions. Fresh KiCad comparisons for this candidate follow the existing M5 timing run. [Work for all 29 boards](all-boards.md) · [Remaining 26 sessions and reports](m4-remaining.zip)
+
+## Reusing a neighbouring disk in the same search
+
+The original via cache already records the occupancy of a disk at a queried site for the current search generation. A disk that was empty certifies zero in the overlapping region when a neighbouring site is queried. The candidate checks the four axial neighbours in fixed order. At the first cached zero it scans only the portion of the current disk outside that neighbour. It uses the ordinary full scan on a miss. Eligibility requires an interior disk with positive radius in the same two phases, during soft occupancy pricing with a positive pressure. The original static, block, per-site and search-generation checks remain in place. [Fringe offsets and scan](zero_neighbour.hpp) · [Integration](zero_neighbour.py)
+
+| M4 Pro video | Eligible disk queries | Known-empty neighbour | Cells in those full disks | Cells scanned on a hit | Reduction across all eligible cells |
+|---|---:|---:|---:|---:|---:|
+| Negotiation | 116,442,655 | 4,987,080 | 443,191,780 | 54,792,046 | 3.75% |
+| Second chance | 35,162,012 | 1,120,484 | 99,719,096 | 12,324,926 | 2.79% |
+
+Every certified value matched the full original maximum. On video, 686,320 negotiation hits and 151,992 second-chance hits found positive occupancy in the new strip. The audit and release matched independent scalar sessions and every non-time report field on ecc83-pp, StickHub and video. The percentages count logical occupancy-cell reads and exclude the neighbour-cache probes. The next test allows a positive cached maximum to bound the overlap. [Six full routes, per-pass counts, device logs and pins](m4-zero-neighbour-checks.zip) · [Sanitized fixture](check_zero_neighbour.cpp)
