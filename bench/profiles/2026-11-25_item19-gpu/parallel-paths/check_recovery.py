@@ -66,7 +66,9 @@ def main():
         if args.native:
             modes = ("grouped", "individual", "serial-grouped", "band4", "grouped-hops", "band4-hops", "parked-hops")
             checks = [(mode, cases) for mode in modes]
-            checks.extend([("parked-range 1 3", cases[1:4]), ("parked-range 5 1", cases[-1:])])
+            checks.extend([("parked-range 1 3", cases[1:4]), ("parked-range 5 1", cases[-1:]),
+                           ("geometry-range 0 6", cases), ("geometry-range 2 3", cases[2:5]),
+                           ("band-range 0 6", cases)])
             for mode, expected_cases in checks:
                 run = subprocess.run([args.native.resolve(), *paths], input=mode + "\n", text=True,
                                      capture_output=True, check=True, timeout=60)

@@ -90,10 +90,13 @@ def main():
     group.add_argument("--compare-hops", action="store_true", help="compare grouping, a priority band, a reverse move bound and both")
     group.add_argument("--compare-capture-batches", action="store_true",
                        help="return parked paths per window, per captured group, or once for all")
+    group.add_argument("--compare-window-bounds", action="store_true",
+                       help="compare parked search with directed, geometric and no bound at captured group sizes")
     parser.add_argument("--weighted-batches", type=Path, help="weighted capture batch log for the grouping screen")
     args = parser.parse_args()
-    if args.weighted_batches and not args.compare_capture_batches:
-        parser.error("--weighted-batches requires --compare-capture-batches")
+    compare_groups = args.compare_capture_batches or args.compare_window_bounds
+    if args.weighted_batches and not compare_groups:
+        parser.error("--weighted-batches requires a captured grouping screen")
     refs = json.loads(args.reference.read_text())["rows"]
     paths = [args.inputs / r["file"] for r in refs]
     if not refs or len(set(paths)) != len(paths):
@@ -102,7 +105,7 @@ def main():
         if sha(path) != r["sha256"] or not r["gpu_spacing"]:
             raise ValueError(f"unqualified capture {path}")
     captures = {}
-    if args.compare_capture_batches:
+    if compare_groups:
         order, groups = (weighted_groups(paths, args.weighted_batches) if args.weighted_batches
                          else first_pass_groups(paths))
         paths = [paths[i] for i in order]
@@ -121,6 +124,13 @@ def main():
                 raise RuntimeError("native solver initialization failed")
             print(json.dumps(dict(device=ready[2], executable=sha(args.exe), reference=sha(args.reference),
                                   files=[p.name for p in paths], **captures)), file=log, flush=True)
+            if args.compare_window_bounds:
+                proc.stdin.write("verify-goal-field\n")
+                proc.stdin.flush()
+                expected = sum(ref["cells"] for ref in refs)
+                if proc.stdout.readline().strip() != f"verified {expected}":
+                    raise ValueError("incomplete GPU goal-field verification")
+                print(json.dumps(dict(verified_goal_cells=expected)), file=log, flush=True)
             for rnd in range(6):
                 modes = (["grouped", "band4", "grouped-hops", "band4-hops"] if args.compare_hops
                          else ["individual", "grouped", "serial-grouped"])
@@ -128,19 +138,25 @@ def main():
                     modes = ["grouped", "band4-hops", "parked-hops"]
                 if args.compare_capture_batches:
                     modes = ["single", "recorded", "aggregate"]
+                if args.compare_window_bounds:
+                    modes = ["directed", "geometric", "band-only"]
                 if rnd:
                     rng.shuffle(modes)
                 for mode in modes:
-                    if not args.compare_capture_batches:
+                    if not compare_groups:
                         ms, windows = read_submission(proc, mode, refs)
                         row = dict(ms=ms, windows=windows)
                     else:
-                        sizes = {"single": [1] * len(refs), "recorded": [n for _, n in groups],
-                                 "aggregate": [len(refs)]}[mode]
+                        sizes = [n for _, n in groups]
+                        if mode == "single":
+                            sizes = [1] * len(refs)
+                        elif mode == "aggregate":
+                            sizes = [len(refs)]
+                        command = {"geometric": "geometry-range", "band-only": "band-range"}.get(mode, "parked-range")
                         start = 0
                         timings, windows = [], []
                         for size in sizes:
-                            ms, part = read_submission(proc, f"parked-range {start} {size}", refs[start:start+size])
+                            ms, part = read_submission(proc, f"{command} {start} {size}", refs[start:start+size])
                             timings.append(ms)
                             windows.extend(part)
                             start += size

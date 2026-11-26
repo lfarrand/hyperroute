@@ -131,3 +131,22 @@ Of the 160 congested requests, 79 ran outside a concurrent net batch. Among the 
 To reproduce the sidecar, apply `forward-batches/weighted_capture.py` and then `forward-batches/weighted_batch_log.py` to an isolated source tree. Use the original [video input and options](../video/README.md) and a fresh capture directory. The batch log columns are sample number, phase, run_batch counter, net ID and concurrency flag. Compare each payload digest with [the qualified weighted captures](apple-weighted-compact.json).
 
 The native screen accepts `--compare-capture-batches` and, for the congested set, `--weighted-batches ../forward-batches/weighted-batches.tsv`. It compares one result readback per window, per captured group and per complete set, using the same parked solver and resident inputs. Requests inside one group run together. The host receives and checks all returned paths before starting the next group. Each row records the separate native submission times and their sum. The Python check between submissions is outside the timer.
+
+### Parallel work inside a single window
+
+The directed reverse search above computes a tight lower bound but synchronizes after each breadth-first generation. An alternative computes the minimum number of moves to any goal on an open grid. For a particular goal this is the maximum of the row and column differences, plus one if the goal is on another layer. Removing obstacles and direction constraints can only shorten the required trip. The same unit-edge and binary32 guards apply when pruning with either bound.
+
+The HIP version builds per-layer goal counts using parallel row scans and column sums. Then one GPU thread per cell finds its nearest goal by querying squares in that summed-area table. The three kernels batch all windows in the current submission and can use many blocks for a single window. They reuse the idle queue buffer. The following host check counts the work in the subsequent parked directional search.
+
+| Windows | Bound | Cell visits | Offers |
+|---|---|---:|---:|
+| First-pass | No bound | 3,791,089 | 16,184,602 |
+| First-pass | Directed | 452,376 | 1,709,758 |
+| First-pass | Geometric | 453,247 | 1,714,684 |
+| Congested | No bound | 26,825,741 | 111,369,153 |
+| Congested | Directed | 4,258,149 | 16,808,645 |
+| Congested | Geometric | 4,269,471 | 16,852,475 |
+
+Each mode returned the audited path hash and cost bits for all 190 captures in the single-lane C++ check. The geometric version made 0.27% more congested cell visits than the directed version. Checking every geometric distance against independent open-grid breadth-first search covered 5,362,424 real cells and all 256 goal layouts on a 2 × 2 × 2 grid. Compile `check_goal_distance.cpp` with C++20 and pass the captured files to repeat this check. [Per-window host checks](goal-bound-host-checks.jsonl.gz)
+
+On StudyPC use `--compare-window-bounds` with the same inputs and batch log as the grouping screen. Before timing, the harness reads the GPU's complete geometric field once and verifies every cell against the C++ breadth-first reference. Timed submissions build their field again and read back the recovered paths and diagnostics. This includes the cost of all three new kernels. The CPU counts above establish correctness and pruning behaviour. Radeon times are pending.

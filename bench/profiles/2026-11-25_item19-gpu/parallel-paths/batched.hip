@@ -3,6 +3,8 @@
 // ten-bit mask of arrivals improved in that generation.
 #include <hip/hip_runtime.h>
 #include "../forward-batches/window.hpp"
+#include "goal_distance.hpp"
+#include "open_grid_reference.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -141,7 +143,46 @@ __device__ void reverse_hops(const Window& w, const Cell* graph, U* hops, U* que
     }
 }
 
-template<bool group, bool banded = false, bool use_hops = false, bool parked = false>
+// The geometric bound needs no frontier synchronization across the window.
+// One wave scans each row, then adjacent lanes accumulate adjacent columns.
+__global__ void goal_rows(const Window* jobs, const Cell* graph, U* sums, U first) {
+    const Window& w = jobs[first + blockIdx.y];
+    const U row = blockIdx.x, lane = threadIdx.x;
+    if (row >= w.h * w.layers) return;
+    const U base = w.base + row * w.w;
+    U carry = 0;
+    for (U tile = 0; tile < w.w; tile += 32) {
+        const U x = tile + lane;
+        U n = x < w.w && (graph[base + x].flags & 256u);
+        for (int stride = 1; stride < 32; stride *= 2) {
+            const U left = __shfl_up(n, stride, 32);
+            if (lane >= static_cast<U>(stride)) n += left;
+        }
+        if (x < w.w) sums[base + x] = carry + n;
+        carry += __shfl(n, 31, 32);
+    }
+}
+
+__global__ void goal_columns(const Window* jobs, U* sums, U first) {
+    const Window& w = jobs[first + blockIdx.y];
+    const U col = blockIdx.x * blockDim.x + threadIdx.x;
+    if (col >= w.w * w.layers) return;
+    const U base = w.base + (col / w.w) * w.w * w.h + col % w.w;
+    U sum = 0;
+    for (U y = 0; y < w.h; ++y) {
+        sum += sums[base + y * w.w];
+        sums[base + y * w.w] = sum;
+    }
+}
+
+__global__ void goal_bounds(const Window* jobs, const U* sums, U* hops, U first) {
+    const Window& w = jobs[first + blockIdx.y];
+    const U node = blockIdx.x * blockDim.x + threadIdx.x;
+    if (node < w.n)
+        hops[w.base + node] = goal_distance::remaining(sums + w.base, w.w, w.h, w.layers, node);
+}
+
+template<bool group, bool banded = false, bool use_hops = false, bool parked = false, bool prepared_hops = false>
 __global__ void search(const Window* windows, const Cell* all_cells, const float* all_steps,
                        U* all_dist, U* all_frozen, U* all_masks, U* all_queues, Result* out, U* paths, U* all_hops, U* all_wait, U first = 0) {
     const U wi = first + blockIdx.x, lane = threadIdx.x;
@@ -155,7 +196,7 @@ __global__ void search(const Window* windows, const Cell* all_cells, const float
     U* hops = all_hops + w.base;
     U* wait_mask = all_wait + size_t(w.base) * 2;
     U* wait_queue = wait_mask + w.n;
-    if constexpr (use_hops) reverse_hops(w,graph,hops,queues);
+    if constexpr (use_hops && !prepared_hops) reverse_hops(w,graph,hops,queues);
     __shared__ U counts[2], best, goal, sum_offers, lowest, wait_count;
     __shared__ bool promote;
     if constexpr (parked) {
@@ -352,22 +393,62 @@ int main(int argc, char** argv) {
         Buffer<Result> results(windows.size());
         Buffer<U> paths(windows.size()*path_cap), packed(windows.size()*path_cap);
         const auto blocks = static_cast<U>(windows.size());
+        const auto prepare_geometry = [&](U first, U size) {
+            U max_rows = 0, max_columns = 0, max_nodes = 0;
+            for (U i = first; i < first + size; ++i) {
+                const auto& w = windows[i];
+                max_rows = std::max(max_rows, w.h * w.layers);
+                max_columns = std::max(max_columns, w.w * w.layers);
+                max_nodes = std::max(max_nodes, w.n);
+            }
+            // Queue storage is idle until search starts. Its first cells.size()
+            // words can hold all prefix tables, including disjoint batch slices.
+            goal_rows<<<dim3(max_rows,size),32>>>(jobs.ptr,graph.ptr,queues.ptr,first);
+            check(hipGetLastError());
+            goal_columns<<<dim3((max_columns+127)/128,size),128>>>(jobs.ptr,queues.ptr,first);
+            check(hipGetLastError());
+            goal_bounds<<<dim3((max_nodes+255)/256,size),256>>>(jobs.ptr,queues.ptr,hops.ptr,first);
+            check(hipGetLastError());
+        };
         std::cout << "ready " << blocks << ' ' << device.name << std::endl;
         for (std::string mode; std::getline(std::cin,mode);) {
-            const bool range = mode.starts_with("parked-range ");
+            if (mode == "verify-goal-field") {
+                prepare_geometry(0, blocks);
+                std::vector<U> field(cells.size());
+                check(hipMemcpy(field.data(),hops.ptr,field.size()*sizeof(U),hipMemcpyDeviceToHost));
+                for (const auto& w : windows) {
+                    const auto expected = open_grid_distances(w.w, w.h, w.layers, [&](int i) {
+                        return cells[w.base + i].flags & 256u;
+                    });
+                    if (!std::equal(expected.begin(), expected.end(), field.begin() + w.base))
+                        throw std::runtime_error("device goal field disagrees with open-grid BFS");
+                }
+                std::cout << "verified " << field.size() << std::endl;
+                continue;
+            }
+            const bool geometry = mode.starts_with("geometry-range ");
+            const bool band_only = mode.starts_with("band-range ");
+            const bool range = geometry || band_only || mode.starts_with("parked-range ");
             U first = 0, size = blocks;
             if (range) {
-                std::istringstream args(mode.substr(13));
+                std::istringstream args(mode.substr(mode.find(' ')+1));
                 std::string extra;
                 if (!(args >> first >> size) || (args >> extra) || first >= blocks || !size || size > blocks-first)
                     throw std::runtime_error("invalid resident window range");
-                mode = "parked-hops";
+                if (geometry) mode = "parked-geometry";
+                else if (band_only) mode = "parked";
+                else mode = "parked-hops";
             }
             std::vector<Result> rows(size);
-            if ((mode == "grouped-hops" || mode == "band4-hops" || mode == "parked-hops") && !unit_edges)
+            if ((mode == "grouped-hops" || mode == "band4-hops" || mode == "parked-hops" || mode == "parked-geometry") && !unit_edges)
                 throw std::runtime_error("reverse move bound requires a minimum edge cost of one");
             const auto start = std::chrono::steady_clock::now();
-            if (mode == "parked-hops")
+            if (mode == "parked-geometry") {
+                prepare_geometry(first, size);
+                search<true,true,true,true,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);
+            } else if (mode == "parked")
+                search<true,true,false,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);
+            else if (mode == "parked-hops")
                 search<true,true,true,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);
             else if (mode == "grouped-hops")
                 search<true,false,true><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr);
