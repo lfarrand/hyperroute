@@ -194,3 +194,5 @@ On M5 Max the specialised CPU loops reduced Metal video negotiation from 68.491 
 ## Sparse writable state for long searches
 
 Two complete M4 video routes exercised a writable, Metal-visible node table. Reading persistent terminal and neck flags separately cut one second-chance window from 185.2 to 4.5 MiB of live node storage. Another still required 154.0 MiB. Both reproduced every original ordered search, logical work, copper and fresh KiCad result. The host still expanded the frontier. [Paired windows, exact device paths and allocation accounting](sparse-frontier.md)
+
+Metal subsequently supplied the only returned path for 474 successful windows on the selected nets. Another 36 failed windows discarded their state. Across the 510 searches, 88,784,957 first-touched labels needed no writeback. The complete video still matched the independent CPU path stream and all routing work. Across the entire board, every negotiation window and 94.38% of second-chance fine expansions contributed to searches that found paths. [Path-only exit, data volumes and independent window outcomes](sparse-frontier.md#returning-only-the-device-path)
