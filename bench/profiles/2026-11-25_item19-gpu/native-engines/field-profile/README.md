@@ -41,3 +41,18 @@ The RX 9070 XT route reproduced the scalar session, all 715,034,267 expansions a
 The three later phases account for 742 of 2,634 samples in heuristic setup and build (28.2%). Of those later-phase observations, 196 landed on the coarse square cost callback at `heuristic.hpp:201`. This callback computes a minimum over a clipped square and already returns early at unit cost. The next batching question is how many squares are actually demanded per build and how many cells this early return avoids. Those counts bound useful GPU work before paying for a dispatch or moving dynamic occupancy and history fields.
 
 [Square demand instrumentation](square_demand.py) records one row per coarse heuristic build in a private owner-field source tree. Run it with the source directory, build the router, then use the current suite verifier with `--boards video`. Each `hr_square_demand` row contains the hard-routing flag, single-cell track without necking flag, all layer-squares in the clipped window, all layer-cells there, requested squares, cells in requested squares, squares that reached the cell loop, their total area, cells visited and cell loops that returned early at unit cost. The full-window counts include layers the search may skip. Subtracting visited cells from the scanned area measures the work avoided by early return. The diagnostic changes counters only and supplies no timing estimate.
+
+## Demand for batched track-square evaluation on real video
+
+The M5 Max ran the complete field-enabled video route with the demand counters. The canonical session, searches, expansions and every non-time work counter matched the scalar reference. The 1,182 coarse heuristic builds requested 37,993,467 of 303,544,000 possible layer-squares in their clipped windows (12.52%). Demand per build ranged from 23 to 829,826 squares, with a median of 6,311.5. Requests occur over the lifetime of a build as its ordered search discovers new squares. [All 1,182 rows, route, binary pins, device log and summaries](m5-square-demand.zip)
+
+| Work accumulated over all builds | Count |
+|---|---:|
+| Cells in the full clipped windows, across layers | 4,830,845,752 |
+| Cells in requested squares | 605,747,510 |
+| Squares that reached the cell loop | 33,147,822 |
+| Cells in those squares | 529,577,661 |
+| Cells the loop visited | 180,500,756 |
+| Cell loops that returned at unit cost | 24,857,549 |
+
+The unit-cost early return skipped 349,076,905 cells (65.92% of the area that reached the loop). An eager kernel visiting every layer-cell across these windows would process 26.76 times the observed cell visits. This is a work-count ratio; device throughput, transfers and overlap still require timing. Single-cell tracks without necking accounted for 37,949,734 requests (99.88%). Their independent square cost reductions are the first GPU replay target. Capturing the actual request order will show how much useful work a small group of nearby squares can supply without assuming the whole future request list is known.
