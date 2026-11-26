@@ -151,3 +151,7 @@ On video, removing the redundant check shortened both Mac medians against their 
 ## Start-to-finish video profile
 
 The full diagnostic measures CLI processing, every routing phase, native host work, every HIP stream submission and individual CPU calls. The graph keeps elapsed, cumulative and overlapping device time distinct. [Timing graph and measurement method](whole-profile/README.md)
+
+## Fine-search goal-box cache
+
+The CPU profile led to an isolated test of reusing weighted octile values across fine-search windows. Its audit checks the returned distance bits and the complete video route before the interleaved CPU and HIP timings. [Experiment and reproduction](octile-cache/README.md)
