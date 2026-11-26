@@ -48,6 +48,8 @@ Every certified value matched the full original maximum. On video, 686,320 negot
 
 The fixed-width candidate also passed its three M5 Max release checks against the original scalar routes and logical reports. [M5 release checks and build pins](m5-max-checks.zip)
 
+Across three interleaved M5 Max Metal runs per arm, the fixed-width CPU disk scan moved whole video from 99.253 s [99.117–99.436] to 96.229 s [96.201–96.319]. Negotiation moved from 68.412 to 65.506 s and second chance from 16.039 to 15.830 s. Both phase ranges separated. In the CPU-only arms whole video moved from 99.468 to 96.602 s, also with separated ranges. Both StickHub whole-route comparisons favoured the candidate with separated ranges. The ecc83-pp Metal ranges overlapped. These 36 verified runs are the M5 hardware comparison. [All per-board phase medians, full ranges and original trials](m5-fixed-width-timings.md)
+
 ### Using a positive neighbouring maximum
 
 A neighbouring disk with cached maximum *M* bounds the occupancy of every cell in the overlap. The release first computes the exact maximum in the new strip. If that value reaches or exceeds *M*, it has the answer. Otherwise it checks common cells, starting near the centre, until it finds *M* or has scanned the full overlap. If no neighbour has a usable result it runs the original full scan. The per-worker cache already binds its value to the current search generation and the frozen occupancy for that search. Both the illegal-site sentinel and the potentially saturated occupancy value are excluded. [Bounded scan](bounded_neighbour.hpp) · [Private experiment preparation](bounded_neighbour.py)
@@ -61,7 +63,7 @@ The audit compared the proposed answer against the original scan at 114,438,059 
 
 Both the audit and the release reproduced the original copper and every non-time work and phase field on all three M4 Pro boards. A separate StudyPC screen will measure the four interleaved CPU and HIP arms against the same pinned dense-owner control as the fixed-width experiment. Each set of 36 trials records negotiation, second chance, their within-trial sum and the whole route. [Six complete audit and release routes](m4-bounded-neighbour-checks.zip) · [Video cell and probe counts](video-neighbour-reads.json) · [StudyPC launcher](after-partition.ps1)
 
-The remaining 26 M4 Pro release routes also matched the independent scalar sessions, all logical report fields and saved project rules. The full set of 29 preserved 2,927,274,208 expansions. [Per-board results](bounded-neighbour-all-boards.md) · [Remaining sessions, phase reports and pins](m4-bounded-neighbour-remaining.zip)
+The remaining 26 M4 Pro release routes also matched the independent scalar sessions, all logical report fields and saved project rules. The full set of 29 preserved 2,927,274,208 expansions. All 29 fresh KiCad 10.0.8 imports matched the independent scalar connectivity and DRC, with zero new violations. The three M5 qualification routes also matched every non-time field. [Fresh KiCad imports](m4-bounded-neighbour-kicad.json) · [M5 checks and pins](m5-bounded-neighbour-checks.zip) [Per-board results](bounded-neighbour-all-boards.md) · [Remaining sessions, phase reports and pins](m4-bounded-neighbour-remaining.zip)
 
 ## Combining cached via rejection and packed coarse flags
 
