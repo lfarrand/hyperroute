@@ -35,3 +35,5 @@ Each board ran twice on the M4 Pro with one routing worker and native Metal pric
 | watchy | 1,939 | 0 | 9,850,539 | 157 / 192 |
 
 All 2,672,978,761 accepted keys matched across 158,631 windows, including 936 empty windows. The captured GPU comparison remains a separate test. [First three boards](m4-live-indexed-three-boards.zip) · [Remaining 26 boards](m4-live-indexed-remaining.zip)
+
+KiCad 10.0.8 independently imported all 29 candidate sessions on the original stripped boards with their project rules. Copper, connectivity and DRC matched the paired scalar imports on every board, including pre-existing violations. [First three comparisons](m4-live-indexed-checks-kicad.json) · [Remaining 26 comparisons](m4-live-indexed-remaining-kicad.json)

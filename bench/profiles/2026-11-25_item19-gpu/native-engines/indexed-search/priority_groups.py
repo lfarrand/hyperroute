@@ -15,7 +15,8 @@ def groups(operations, keys, cells):
     eligible = set()
     widths = Counter()
     prefix = Counter()
-    taken = length = 0
+    wide_prefix = Counter()
+    taken = length = initial_width = 0
     for word, in struct.iter_unpack("<Q", operations):
         node = word & 0xffffffff
         if node >= cells:
@@ -39,8 +40,11 @@ def groups(operations, keys, cells):
         if node not in eligible:
             if length:
                 prefix[length] += 1
+                if initial_width >= 32:
+                    wide_prefix[length] += 1
             eligible = buckets[priority].copy()
-            widths[len(eligible)] += 1
+            initial_width = len(eligible)
+            widths[initial_width] += 1
             length = 0
         eligible.remove(node)
         buckets[priority].remove(node)
@@ -49,9 +53,12 @@ def groups(operations, keys, cells):
         taken += 1
     if length:
         prefix[length] += 1
+        if initial_width >= 32:
+            wide_prefix[length] += 1
     if next(keys, None) != "end":
         raise ValueError("unconsumed device keys")
-    return dict(accepted=taken, ready=dict(sorted(widths.items())), prefix=dict(sorted(prefix.items())))
+    return dict(accepted=taken, ready=dict(sorted(widths.items())), prefix=dict(sorted(prefix.items())),
+                prefix_when_32_ready=dict(sorted(wide_prefix.items())))
 
 
 def run(queue, device, oracle, captures):

@@ -21,6 +21,17 @@ class EqualPriorityGroupTest(unittest.TestCase):
         words = [a, b, high | a, c, high | c, b, high | b, high | b]
         trace = [f"pop {high | k}" for k in (a, c, b)] + ["end"]
         row = groups(struct.pack("<8Q", *words), iter(trace), 8)
-        self.assertEqual(row, dict(accepted=3, ready={1: 1, 2: 2}, prefix={1: 3}))
+        self.assertEqual(row, dict(accepted=3, ready={1: 1, 2: 2}, prefix={1: 3}, prefix_when_32_ready={}))
         with self.assertRaisesRegex(ValueError, "accepted key"):
             groups(struct.pack("<8Q", *words), iter(["end"]), 8)
+
+    def test_full_wave_ready_can_have_short_prefix(self):
+        from priority_groups import groups
+        high = 1 << 63
+        base = 0x40000010 << 32
+        original = [base + i for i in range(1, 33)]
+        lower = base - (1 << 32)
+        words = original + [high | original[0], lower, high | lower]
+        trace = iter([f"pop {high | original[0]}", f"pop {high | lower}", "end"])
+        row = groups(struct.pack("<35Q", *words), trace, 33)
+        self.assertEqual(row["prefix_when_32_ready"], {1: 1})
