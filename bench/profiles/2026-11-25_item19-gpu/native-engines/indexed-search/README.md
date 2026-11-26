@@ -222,3 +222,16 @@ StudyPC compared the packed minimum with the same source built to predict a lane
 | 160 congested windows | 57.265 [56.721–59.983] | 60.223 [54.819–99.266] | 52.202 [49.717–101.592] | 51.001 [49.553–55.236] |
 
 All four timing comparisons overlapped. The high fraction of successful predictions on the M4 first-pass audit did not resolve a Radeon speed advantage.
+
+### Deferring the expanded-flag fence on the RX 9070 XT
+
+The candidate and pinned control matched all 167,057 ordered keys and all 190 captured paths. The candidate removes the dedicated expanded-flag barrier from 166,867 nonterminal pops. Each arm ran seven interleaved rounds. Values are milliseconds per captured batch, median [full range]. The machine was available for normal use.
+
+| Video windows | Interval | Packed control | Deferred fence |
+|---|---|---:|---:|
+| 30 first-pass | Warm | 23.550 [17.701–23.885] | 23.116 [16.838–25.102] |
+| 30 first-pass | Resident | 16.639 [16.527–16.860] | 15.859 [15.804–24.429] |
+| 160 congested | Warm | 59.133 [55.148–61.893] | 57.752 [55.642–59.762] |
+| 160 congested | Resident | 49.967 [48.745–53.014] | 48.439 [47.915–50.176] |
+
+Both resident ranges overlap. This measures the frozen search kernels. [All 28 trials, ordered traces and settings](studypc-expanded-fence.zip)

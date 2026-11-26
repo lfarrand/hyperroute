@@ -1,14 +1,17 @@
-# Compare the retained radix pivot with the same owner-field build and pricing runtime.
+# Serialize private radix screens using the same owner-field control and pricing runtime.
+param([switch]$BatchRefill)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$prior = '../native-early-bound-v1'
+$prior = if ($BatchRefill) { '../native-retained-pivot-v1' } else { '../native-early-bound-v1' }
+$priorScript = if ($BatchRefill) { 'after-early-bound.ps1' } else { 'after-live.ps1 -EarlyBound' }
+$marker = if ($BatchRefill) { 'Retained pivot timing screen finished' } else { 'Early bound timing screen finished' }
 $previous = [int](Get-Content "$prior/work.pid")
 $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$previous"
-if ($proc -and $proc.CommandLine -like '*-File after-live.ps1 -EarlyBound*') {
+if ($proc -and $proc.CommandLine -like "*-File $priorScript*") {
     Wait-Process -Id $previous -ErrorAction SilentlyContinue
 }
-if (!(Select-String -Path "$prior/work.log" -Pattern 'Early bound timing screen finished' -SimpleMatch) -or
-    @(Get-Content "$prior/timings/runs.jsonl").Count -ne 36) { throw 'Cost-bound screen incomplete' }
+if (!(Select-String -Path "$prior/work.log" -Pattern $marker -SimpleMatch) -or
+    @(Get-Content "$prior/timings/runs.jsonl").Count -ne 36) { throw "Preceding screen incomplete: $prior" }
 
 function Confirm-Pins($file) {
     foreach ($pin in (Get-Content $file -Raw | ConvertFrom-Json)) {
@@ -51,7 +54,7 @@ try {
     if ($LASTEXITCODE) { throw 'HIP scalar checks failed' }
     & $python -u "$night/src/experiments/native_gpu/bench.py" "$install/hyperroute.exe" "$saved/inputs" timings hip ecc83-pp StickHub video --compare-router candidate/hyperroute.exe --resume
     if ($LASTEXITCODE) { throw 'Whole-route comparison failed' }
-    'Retained pivot timing screen finished'
+    if ($BatchRefill) { 'Batch refill timing screen finished' } else { 'Retained pivot timing screen finished' }
 } finally {
     $lock.ReleaseMutex()
     $lock.Dispose()
