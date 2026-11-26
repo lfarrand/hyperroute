@@ -32,7 +32,9 @@ def oracle():
 
 def reconcile(lines, identities, phases):
     clocks = (line for line in lines if line.startswith("hr_window_clock\t"))
-    totals = defaultdict(lambda: dict(windows=0, fine_pops=0, window_ns=0, coarse_ns=0, fine_suffix_ns=0))
+    prior = {}
+    totals = defaultdict(lambda: dict(windows=0, fine_pops=0, window_ns=0, coarse_ns=0, fine_suffix_ns=0,
+                                      entry_or_suffix_ns=0))
     for line, expected in zip(clocks, identities, strict=True):
         _, phase, data = line.split("\t")
         *identity, full, coarse, suffix, coarse_suffix = map(int, data.split())
@@ -50,6 +52,11 @@ def reconcile(lines, identities, phases):
         t["window_ns"] += full
         t["coarse_ns"] += coarse
         t["fine_suffix_ns"] += suffix - coarse_suffix
+        family = "negotiation" if phase.startswith("negotiate ") else phase
+        key = (family, *identity[:-1])
+        start_at_entry = prior.get(key, 0) > 8192
+        prior[key] = pops
+        t["entry_or_suffix_ns"] += full - coarse if start_at_entry else suffix - coarse_suffix
 
     groups = defaultdict(lambda: defaultdict(float))
     for p in phases:
@@ -61,7 +68,7 @@ def reconcile(lines, identities, phases):
         if label in ("negotiation", "second chance"):
             g = groups[label]
             g["phase_s"] += p["seconds"]
-            for k in ("window_ns", "coarse_ns", "fine_suffix_ns"):
+            for k in ("window_ns", "coarse_ns", "fine_suffix_ns", "entry_or_suffix_ns"):
                 g[k.removesuffix("_ns") + "_s"] += t.get(k, 0) / 1e9
     if totals or set(groups) != {"negotiation", "second chance"}:
         raise ValueError("unmatched phase")

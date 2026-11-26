@@ -26,3 +26,11 @@ class WindowBudget(unittest.TestCase):
                       [self.lines[0], self.lines[1].replace(" 0 0", " 1 0")]):
             with self.subTest(lines=lines), self.assertRaises(ValueError):
                 reconcile(lines, self.identities, self.phases)
+
+    def test_same_net_and_bounds_in_prior_pass_allow_entry_without_counting_coarse_twice(self):
+        ids = [self.identities[0], ("negotiate 2",self.identities[1][1]), self.identities[1]]
+        lines = [self.lines[0], self.lines[1].replace("second chance","negotiate 2"), self.lines[1]]
+        phases = [self.phases[0], dict(self.phases[1],phase="negotiate 2"), self.phases[1]]
+        out = reconcile(lines, ids, phases)
+        self.assertAlmostEqual(out["negotiation"]["entry_or_suffix_s"],1.2)
+        self.assertAlmostEqual(out["second chance"]["entry_or_suffix_s"],0)
