@@ -1,15 +1,19 @@
 # Serialize the track-mask and fused via experiments behind their respective prerequisites.
-param([switch]$FusedVia)
+param([switch]$FusedVia, [switch]$PlanarBounds)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$prior = if ($FusedVia) { '../native-coarse-flags-all29-v1' } else { '../native-live-squares-v1' }
-$priorScript = if ($FusedVia) { 'remaining-study.ps1' } else { 'after-flags.ps1' }
+if ($PlanarBounds -and $FusedVia) { throw 'Select one study' }
+$prior = if ($PlanarBounds) { '../native-via-fused-writes-v1' } elseif ($FusedVia) { '../native-coarse-flags-all29-v1' } else { '../native-live-squares-v1' }
+$priorScript = if ($PlanarBounds) { 'after-live.ps1 -FusedVia' } elseif ($FusedVia) { 'remaining-study.ps1' } else { 'after-flags.ps1' }
 $previous = [int](Get-Content "$prior/work.pid")
 $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$previous"
 if ($proc -and $proc.CommandLine -like "*-File $priorScript*") {
     Wait-Process -Id $previous -ErrorAction SilentlyContinue
 }
-if ($FusedVia) {
+if ($PlanarBounds) {
+    if (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Fused via timing screen finished') -or
+        @(Get-Content "$prior/timings/runs.jsonl").Count -ne 36) { throw 'Fused via suite incomplete' }
+} elseif ($FusedVia) {
     if (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Remaining 26 coarse-flag boards finished timing') -or
         @(Get-Content "$prior/timings/runs.jsonl").Count -ne 312) { throw 'Preceding board suite incomplete' }
 } else {
@@ -43,13 +47,15 @@ try {
             Copy-Item "$night/src/*" $src -Recurse -Force
             $switches = @()
             if ($arm -eq 'audit') { $switches += '--audit' }
-            $prepare = if ($FusedVia) { 'experiment/fused_via_hip.py' } else { 'experiment/integrate.py' }
+            $prepare = if ($PlanarBounds) { 'experiment/prepare.py' } elseif ($FusedVia) { 'experiment/fused_via_hip.py' } else { 'experiment/integrate.py' }
             & $python $prepare $src @switches
             if ($LASTEXITCODE) { throw 'Private source preparation failed' }
-            $kernel = if ($FusedVia) { "$src/src/fused_via.hip" } else { 'experiment/board_masks.hip' }
-            $outputDll = if ($FusedVia) { 'via-fused.dll' } else { 'board-masks.dll' }
-            & "$env:HIP_PATH/bin/hipcc.exe" -x hip -std=c++17 -O3 --offload-arch=gfx1201 -shared $kernel -o "$arm/$outputDll"
-            if ($LASTEXITCODE) { throw 'Board mask HIP build failed' }
+            if (!$PlanarBounds) {
+                $kernel = if ($FusedVia) { "$src/src/fused_via.hip" } else { 'experiment/board_masks.hip' }
+                $outputDll = if ($FusedVia) { 'via-fused.dll' } else { 'board-masks.dll' }
+                & "$env:HIP_PATH/bin/hipcc.exe" -x hip -std=c++17 -O3 --offload-arch=gfx1201 -shared $kernel -o "$arm/$outputDll"
+                if ($LASTEXITCODE) { throw 'Board mask HIP build failed' }
+            }
             cmake -S $src -B "$arm-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip "-DKR_ROCM_ROOT=$env:HIP_PATH" -DKR_HIP_ARCHITECTURES=gfx1201 -DHR_OWNER_FIELD=ON -DHR_OWNER_HIP=ON -DHR_OWNER_AUDIT=OFF '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang++.exe'
             if ($LASTEXITCODE) { throw 'CMake configure failed' }
             cmake --build "$arm-build" --target hyperroute --parallel 8
@@ -69,7 +75,7 @@ try {
     }
     & $python -u "$night/src/experiments/native_gpu/bench.py" "$install/hyperroute.exe" "$saved/inputs" timings hip ecc83-pp StickHub video --compare-router candidate/hyperroute.exe --resume
     if ($LASTEXITCODE) { throw 'Board mask timing screen failed' }
-    if ($FusedVia) { 'Fused via timing screen finished' } else { 'Board mask timing screen finished' }
+    if ($PlanarBounds) { 'Planar bound timing screen finished' } elseif ($FusedVia) { 'Fused via timing screen finished' } else { 'Board mask timing screen finished' }
 } finally {
     $lock.ReleaseMutex()
     $lock.Dispose()
