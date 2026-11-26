@@ -169,5 +169,27 @@
       "wall_s_if_negotiation_twice_as_fast": 85.31867839999947,
       "negotiation_time_available_s": -1.6966102666661769
     }
-  ]
+  ],
+  "work_per_trial": {
+    "negotiation": {
+      "expansions": 510705762,
+      "coarse_expansions": 12464086,
+      "searches": 32121
+    },
+    "endgame": {
+      "expansions": 58963135,
+      "coarse_expansions": 14093552,
+      "searches": 1033
+    },
+    "second chance": {
+      "expansions": 93837078,
+      "coarse_expansions": 30866539,
+      "searches": 1721
+    },
+    "cleanup": {
+      "expansions": 51528292,
+      "coarse_expansions": 15126884,
+      "searches": 2136
+    }
+  }
 }

@@ -12,6 +12,15 @@ Against the paired StudyPC scalar scan median of 125.992 s, the target is 41.997
 
 If negotiation alone ran twice as fast and every other cost stayed fixed, the projected whole-route HIP median would be 79.633 s [79.530–80.668]. Holding those other costs fixed would leave 0.603–0.984 s for negotiation to reach the target. The second-chance, endgame and cleanup phases all perform routing work. A reduction in the cost of an exact search operation used across phases can benefit all of them.
 
+The later phases also have a different mix of work. They account for 60,086,975 of the route's 72,551,061 reported `coarse_expansions` (82.82%). Second chance alone accounts for 30,866,539. This counter includes corridor search and heuristic passes, including fine heuristic preparation. Each of the 12 trials recorded the same counts. The phase-labelled sample can distinguish the functions responsible and test whether these counts translate to substantial CPU time.
+
+| Phase | All expansions | Corridor and heuristic expansions | Share within phase |
+|---|---:|---:|---:|
+| Negotiation | 510,705,762 | 12,464,086 | 2.44% |
+| Endgame | 58,963,135 | 14,093,552 | 23.90% |
+| Second chance | 93,837,078 | 30,866,539 | 32.89% |
+| Cleanup | 51,528,292 | 15,126,884 | 29.36% |
+
 ## Sampling the field-enabled router by phase
 
 The StudyPC diagnostic uses the optimized owner-field search, one routing worker, large pages, and the pinned Radeon pricing DLL. The router emits one Windows performance-counter timestamp at each phase transition. The existing [Windows thread sampler](../whole-profile/sample.cpp) records the same clock while the child's routing thread is suspended, before resuming it. The sampler keeps instruction addresses from observations with advancing thread cycles. It retains a process-startup group before the first marker and a finalization group after the last router phase. External instructions remain in the denominator. The sample measures active-thread instruction locations and does not distinguish cache misses from branch mispredictions.
