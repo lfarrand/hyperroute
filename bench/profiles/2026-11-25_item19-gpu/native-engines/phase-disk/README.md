@@ -1,0 +1,33 @@
+# Negotiation and second-chance routing on video
+
+On the median StudyPC HIP control run in the retained-pivot screen, the 15 negotiation passes took 79.276 s and second chance took 21.373 s. Together they used 83.4% of the 120.636 s process time. These are elapsed times from the same route. The comparisons below sum the 15 pass times separately for each trial and take the combined cost from that same trial. [End-to-end timeline](../queue-replay/video-routing-timeline.png) · [Original trial reports and sessions](../queue-replay/studypc-retained-pivot-timings.zip)
+
+## Which changes have helped these phases?
+
+Each screen used its own interleaved control and three video runs per arm on StudyPC. The full data include the three CPU and three HIP runs for each executable, the combined time, and process time. Several screens used different builds, runtimes or measurement periods. Their changes cannot be added to predict a combined speedup. [All trial values, medians and ranges](studypc-video-phases.json) · [Phase reader](phase_times.py)
+
+<!-- phase table -->
+
+| StudyPC video, HIP | Negotiation control (s) | Negotiation candidate (s) | Second chance control (s) | Second chance candidate (s) |
+|---|---:|---:|---:|---:|
+| [Dense via owners](../via-owners/studypc-timings.zip) | 80.743 [80.272–83.155] | 77.033 [76.569–78.548] | 22.357 [22.183–23.577] | 21.460 [21.109–21.568] |
+| [Cached via rejection](../via-cached-reject/studypc-timings.zip) | 76.237 [75.583–76.344] | 75.594 [74.615–75.811] | 20.375 [20.334–20.646] | 19.920 [19.918–20.133] |
+| [Packed coarse flags](../coarse-flags/studypc-timings.zip) | 74.829 [74.522–75.738] | 75.156 [74.855–75.253] | 21.332 [20.801–21.353] | 19.479 [19.408–20.232] |
+| [Early planar bounds](../planar-lanes/studypc-early-bound-timings.zip) | 76.603 [75.669–77.974] | 73.898 [73.422–76.809] | 20.283 [20.127–22.599] | 20.466 [20.114–20.968] |
+| [Grouped planar bounds](../planar-lanes/studypc-timings.zip) | 74.614 [74.367–78.958] | 78.673 [74.133–79.413] | 20.521 [19.293–21.265] | 21.642 [20.417–22.928] |
+| [Retained radix pivot](../queue-replay/studypc-retained-pivot-timings.zip) | 79.276 [78.358–79.631] | 78.986 [78.822–79.927] | 21.405 [21.373–21.889] | 22.015 [21.687–22.590] |
+
+Dense via owners produced separated ranges in both phases. Packed coarse flags had a separated improvement in second chance, while their negotiation ranges overlapped. Early planar bounds lowered the negotiation median with overlapping ranges.
+
+## Reducing the cost of checking occupancy under a via
+
+In the field-enabled StudyPC profile, the innermost loop for the maximum copper occupancy under a via accounted for 318 of 5,102 active samples in negotiation and 102 of 1,408 in second chance. The old implementation takes the maximum across short horizontal spans in a disk. The branch also runs during second-chance searches that permit penalized occupancy. The profile is an independent complete video route. These sampling fractions locate the hot loop and do not measure time saved by changing it. [Counts by negotiation pass and second chance](studypc-profile-sites.json) · [Join against the original profile and inline symbols](profile_sites.py)
+
+The new candidate computes row offsets once per via class. It decomposes each row into disjoint groups of eight, four, two or one adjacent 16-bit occupancy values. Each query reads the same cells, accumulates lane maxima and returns the largest. Only interior sites in negotiation and second chance use the new path, after the original cache, static legality and occupancy-block checks. Clipped disks, hard occupancy rejection and soft-margin multiplicity use their existing routines. The change runs on the CPU alongside the original GPU pricing. [Implementation](span_max.hpp) · [Isolated build preparation](instrument.py)
+
+| M4 Pro video audit | Interior disk queries compared | Occupancy cells in their disks |
+|---|---:|---:|
+| Negotiation | 116,442,655 | 10,357,636,115 |
+| Second chance | 35,162,012 | 3,129,124,248 |
+
+The audit compared the new answer to the original scan for every eligible query. Negotiation pass one issued none. Both the audit and the release used the saved project rules and reproduced independent scalar copper and every non-time report and phase field on video, StickHub and ecc83-pp. Video retained 1,347 of 1,458 connections and all 715,034,267 expansions. A sanitized fixture checked noncontiguous rows, row widths 1–31, every possible position of the largest value and an empty reset. The timed StudyPC comparison uses the pinned nightly control and identical app-local HIP dependencies, with three runs per board, per arm. [Six complete routes, audit counts, source and binary pins](m4-audit-release.zip) · [Fixture](check.cpp) · [StudyPC driver](after-partition.ps1)

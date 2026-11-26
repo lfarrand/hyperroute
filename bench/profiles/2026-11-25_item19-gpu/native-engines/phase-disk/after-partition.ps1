@@ -1,0 +1,62 @@
+# Two independent private owner-field builds, with and without the per-call oracle.
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$prior = '../native-refill-partition-v1'
+$wrapper = [int](Get-Content "$prior/work.pid")
+$proc = Get-CimInstance Win32_Process -Filter "ProcessId=$wrapper"
+if ($proc -and $proc.CommandLine -like '*-File after-all29.ps1*') {
+    Wait-Process -Id $wrapper -ErrorAction SilentlyContinue
+}
+if (!(Select-String -Path "$prior/work.log" -Pattern 'Radix partition trials finished' -SimpleMatch) -or
+    @(Get-Content "$prior/runs/runs.jsonl").Count -ne 192) { throw 'Preceding partition study incomplete' }
+$lock = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostScreen')
+if (!$lock.WaitOne(0)) { throw 'Timing host occupied' }
+function Confirm-Pins($file) {
+    foreach ($pin in (Get-Content $file -Raw | ConvertFrom-Json)) {
+        if ((Get-FileHash -LiteralPath $pin.Path).Hash -ne $pin.Hash) { throw "Changed input: $($pin.Path)" }
+    }
+}
+try {
+    if (Get-Process -Name hyperroute,refill-hip,queue,residency,sample,sample-v2 -ErrorAction SilentlyContinue) {
+        throw 'Timed process active'
+    }
+    $night = '../native-nightly-20261126'
+    $install = 'C:/TheRock/HyperRoute/20261126-gfx1201'
+    $saved = '../native-deferred-all29/src'
+    $python = 'C:/Python311/python.exe'
+    Confirm-Pins 'source-pins.json'
+    Confirm-Pins "$night/install-pins.json"
+    Confirm-Pins "$night/sdk-pins.json"
+    & "$install/enable-sdk.ps1"
+    Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors
+    foreach ($arm in 'audit','release') {
+        if (!(Test-Path "$arm/pins.json")) {
+            if (Test-Path $arm) { throw "Partial build requires inspection: $arm" }
+            New-Item -ItemType Directory "$arm/source","$arm/image" | Out-Null
+            Copy-Item "$night/src/*" "$arm/source" -Recurse -Force
+            $argsForArm = @("instrument.py","$arm/source")
+            if ($arm -eq 'audit') { $argsForArm += '--audit' }
+            & $python @argsForArm
+            if ($LASTEXITCODE) { throw 'Instrumentation failed' }
+            cmake -S "$arm/source" -B "$arm/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip "-DKR_ROCM_ROOT=$env:HIP_PATH" -DKR_HIP_ARCHITECTURES=gfx1201 -DHR_OWNER_FIELD=ON -DHR_OWNER_HIP=ON -DHR_OWNER_AUDIT=OFF '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang++.exe'
+            if ($LASTEXITCODE) { throw 'Configure failed' }
+            cmake --build "$arm/build" --target hyperroute --parallel 8
+            if ($LASTEXITCODE) { throw 'Build failed' }
+            Copy-Item "$arm/build/hyperroute.exe" "$arm/image"
+            foreach ($name in 'hr_gpu_hip.dll','amdhip64_7.dll','amd_comgr.dll') { Copy-Item "$install/$name" "$arm/image" }
+            Get-ChildItem "$arm/image" -File | Get-FileHash | ConvertTo-Json | Set-Content -Encoding ASCII "$arm/pins.json"
+        }
+        Confirm-Pins "$arm/pins.json"
+        foreach ($name in 'hr_gpu_hip.dll','amdhip64_7.dll','amd_comgr.dll') {
+            if ((Get-FileHash "$arm/image/$name").Hash -ne (Get-FileHash "$install/$name").Hash) { throw "Runtime differs: $name" }
+        }
+        & $python -u "$saved/bench/profiles/2026-11-25_item19-gpu/native-engines/current_suite.py" "$arm/image/hyperroute.exe" hip "$saved/inputs" "$arm/checks" --boards ecc83-pp StickHub video --resume
+        if ($LASTEXITCODE) { throw 'Radeon reference checks failed' }
+    }
+    & $python -u "$night/src/experiments/native_gpu/bench.py" "$install/hyperroute.exe" "$saved/inputs" timings hip ecc83-pp StickHub video --compare-router release/image/hyperroute.exe --resume
+    if ($LASTEXITCODE -or @(Get-Content timings/runs.jsonl).Count -ne 36) { throw 'Whole-route timings incomplete' }
+    'Phase disk timing screen finished'
+} finally {
+    $lock.ReleaseMutex()
+    $lock.Dispose()
+}
