@@ -54,3 +54,7 @@ The RX 9070 XT completed ecc83-pp, StickHub and video with the compact field. Re
 ## M5 Max whole-route timings
 
 On video, the CPU median fell by 1.023 s (1.0%) with compact storage. The dense CPU range was 98.727–99.580 s, and the compact range was 98.207–98.433 s. The Metal median went from 98.114 to 98.561 s with overlapping ranges. The 89.8% reduction refers to the retained lookup data. Neither software arm measured a comparable reduction in complete route time. Both StickHub timing comparisons overlapped. Three rounds per arm were interleaved on the M5 Max with one worker; the resumed run retained its first ten rows. All 36 routes matched scalar sessions and work. [Every trial and all per-board elapsed, setup and negotiation ranges](m5-max-timings.md)
+
+## StudyPC whole-route timings
+
+Dense and compact whole-route ranges overlapped in both comparisons on ecc83-pp, StickHub and video. The video CPU median moved from 115.964 to 115.859 s and the HIP median from 115.831 to 117.632 s. The largest compact HIP time was 118.469 s. Each median comes from three interleaved runs with one routing worker and large pages. All 36 complete sessions and reports matched independent scalar references. On these three boards the storage benefit is established and the whole-route speed difference on StudyPC remains unresolved. [Per-board medians, full ranges and raw trials](studypc-timings.md)
