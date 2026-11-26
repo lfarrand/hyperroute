@@ -1,4 +1,4 @@
-param([switch]$ViaPrefilter)
+param([switch]$ViaPrefilter, [switch]$ViaOwners)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -14,6 +14,8 @@ try {
     $python = 'C:/Python311/python.exe'
     $experiment = if ($ViaPrefilter) {
         @{Marker='struct ViaAudit'; Build='HR_VIA_PREFILTER'; Audit='HR_VIA_AUDIT'}
+    } elseif ($ViaOwners) {
+        @{Marker='vc.owner_field[c]'; Build='HR_OWNER_FIELD'; Audit='HR_OWNER_AUDIT'}
     } else {
         @{Marker='struct OctileCache'; Build='HR_OCTILE_CACHE'; Audit='HR_OCTILE_AUDIT'}
     }
@@ -35,7 +37,9 @@ try {
         foreach ($arm in 'control','candidate','audit') {
             $cache = if ($arm -eq 'control') { 'OFF' } else { 'ON' }
             $audit = if ($arm -eq 'audit') { 'ON' } else { 'OFF' }
-            cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip -DKR_ROCM_ROOT=C:/TheRock/build -DKR_HIP_ARCHITECTURES=gfx1201 "-D$($experiment.Build)=$cache" "-D$($experiment.Audit)=$audit" '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang++.exe'
+            $extra = @()
+            if ($ViaOwners) { $extra += "-DHR_OWNER_HIP=$cache" }
+            cmake @extra -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip -DKR_ROCM_ROOT=C:/TheRock/build -DKR_HIP_ARCHITECTURES=gfx1201 "-D$($experiment.Build)=$cache" "-D$($experiment.Audit)=$audit" '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang++.exe'
             if ($LASTEXITCODE -ne 0) { throw "Configure failed: $arm" }
             cmake --build build --target hyperroute --parallel 8
             if ($LASTEXITCODE -ne 0) { throw "Build failed: $arm" }
@@ -56,6 +60,7 @@ try {
     }
     $screenArgs = @()
     if ($ViaPrefilter) { $screenArgs += '--via-reference','video-trace-reference.json' }
+    if ($ViaOwners) { $screenArgs += '--via-owners' }
     & $python -u screen.py @screenArgs
     exit $LASTEXITCODE
 } finally {

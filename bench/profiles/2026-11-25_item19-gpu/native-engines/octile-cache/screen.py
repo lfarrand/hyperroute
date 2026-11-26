@@ -36,7 +36,7 @@ def reference(board, stem):
     return metrics
 
 
-def audit(meta, via_reference):
+def audit(meta, via_reference, via_owners):
     stem = Path("video-audit")
     dsn = inputs / "ab/dsns/video.dsn"
     if digest(dsn) != meta["dsn_sha256"]:
@@ -68,7 +68,14 @@ def audit(meta, via_reference):
     gpu = re.search(r"native GPU prices (\d+) batches, (\d+) consumed", log)
     if not gpu or not int(gpu[2]) or "AMD Radeon RX 9070 XT" not in log:
         raise ValueError("missing Radeon activity")
-    if via_reference:
+    if via_owners:
+        report = json.loads(stem.with_suffix(".json").read_text())
+        sizes = [int(n) for n in re.findall(r"^via owner field checked (\d+) sites$", log, re.M)]
+        checks = report["work"]["via_checks"]
+        if not sizes or any(n != report["grid_nx"] * report["grid_ny"] for n in sizes) or not checks:
+            raise ValueError("missing checked via field or live decisions")
+        audit_counts = dict(field_sizes=sizes, via_checks=checks)
+    elif via_reference:
         scalar = json.loads(via_reference.read_text())
         rows = re.findall(r"^via prefilter audit (\d+) (\d+) (\d+) (\d+)$", log, re.M)
         if len(rows) != 1:
@@ -100,9 +107,10 @@ def audit(meta, via_reference):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--via-reference", type=Path, help="independent ordered video expansion trace")
+    parser.add_argument("--via-owners", action="store_true", help="verify the immutable via owner fields")
     args = parser.parse_args()
     manifest = json.loads((inputs / "input-manifest.json").read_text(encoding="utf-8-sig"))["boards"]
-    audit(manifest["video"], args.via_reference)
+    audit(manifest["video"], args.via_reference, args.via_owners)
     command = [sys.executable, "-u", "src/experiments/native_gpu/bench.py", "control/hyperroute.exe",
                inputs, "timings", "hip", *boards, "--compare-router", "candidate/hyperroute.exe", "--resume"]
     subprocess.run(command, check=True)

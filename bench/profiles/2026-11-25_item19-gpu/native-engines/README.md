@@ -159,3 +159,7 @@ The CPU profile led to an isolated test of reusing weighted octile values across
 ## Fine-search via destination prefilter
 
 The next screen targets the most sampled search source line, the destination node load in the via prefilter. It checks exact layer masks and ordered fine-search heap keys before timing the specialized scan on StudyPC. [Experiment and reproduction](via-prefilter/README.md)
+
+## Batching static via checks
+
+A native Metal dispatch now resolves every site of a via class up front. The complete 29-board audit matched 1,214,089,979 live via checks and all scalar sessions. KiCad imported both arms on every board. The StudyPC four-arm screen compares scalar scanning, CPU preparation and ROCm preparation in the complete router. [Method, board table and raw evidence](via-owners/README.md)

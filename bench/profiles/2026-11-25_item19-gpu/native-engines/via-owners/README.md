@@ -1,0 +1,53 @@
+# Precomputing static via legality
+
+In the StudyPC video profile, 423 of 8,645 CPU samples landed on the static disk scan in `via_check`. The router already marks sites that are free for everybody. At other sites it can revisit each layer of the disk to find out whether the current net may use it.
+
+This experiment computes the answer for **every net at once**. Each cell permits all nets, one named net, or none. The CPU first intersects the ownership requirements of all copper layers at each coordinate. For each via class, one GPU invocation per centre then intersects the disk cells and the centre's mask and no-via restrictions. Crossing the board edge rejects the centre. A complete field costs four extra bytes per site per class. The router reads that field throughout the search and still checks current occupancy and path-dependent via spacing. The earlier GPU via classification calculated only the all-nets-free flag. [Earlier classification](../../native-via/README.md)
+
+## Full Metal correctness run
+
+On the M5 Max, 33 fields across 28 boards contained 25,534,603 entries. The remaining board had no routable via class. Every GPU entry matched the CPU field builder. The instrumented router also compared the lookup to the original static decision at all 1,214,089,979 uncached via checks. All 29 complete sessions, expansion counts, search counts and connection counts matched the independent one-worker scalar records on the saved exports and project rules. The native pricing engine also checked the prices consumed during these runs. Timing this diagnostic would include the original scan and both field calculations. [Per-board audit logs, reports, sessions and pins](metal-all-boards.zip)
+
+Video used two fields of 4,068,545 entries, just over 31 MiB of persistent storage. The table answered the static part of 355,590,013 live via checks. It retained 715,034,267 expansions, 37,011 searches and 1,347 of 1,458 connections. A separate Release build with the original static scan and verification disabled also reproduced the complete video session and work. [Release-build video check](metal-video-release.zip)
+
+KiCad 10.0.8 imported each candidate session and its paired scalar session on copies of the same stripped board. All 58 imports agreed on connectivity, copper and DRC, with zero new violations on these exports. The workspace recovered the stripped boards from hash-checked original PC demos and corpus projects, verified the re-exported DSN body, then paired the sessions with the exact saved DSN and rules. 13 of the 29 regenerated stripped boards also matched the earlier stripped-file checksum. The archive retains both stripped-file identities and both import results per board. [Paired KiCad evidence](paired-kicad.zip)
+
+| Board | Via classes | Field entries | Checked via queries | KiCad connected |
+|---|---:|---:|---:|---:|
+| ecc83-pp | 1 | 56,224 | 14,993 | 20/20 |
+| interf_u | 2 | 1,007,142 | 35,057,998 | 198/200 |
+| pic_programmer | 2 | 1,274,354 | 2,272,073 | 125/125 |
+| StickHub | 1 | 133,340 | 3,353,550 | 224/226 |
+| multichannel_mixer-unrouted | 1 | 1,232,075 | 2,469,820 | 160/160 |
+| complex_hierarchy | 1 | 326,400 | 416,535 | 112/112 |
+| kit-dev-coldfire-xilinx_5213 | 2 | 4,047,050 | 93,833,238 | 518/534 |
+| video | 2 | 8,137,090 | 355,590,013 | 1347/1458 |
+| cap_chain | 1 | 54,325 | 986 | 4/4 |
+| esp_prog | 1 | 48,450 | 641,454 | 45/46 |
+| fb_t2q_fresh | 1 | 445,797 | 87,581,567 | 111/139 |
+| fb_t2q_human | 1 | 445,797 | 72,009,953 | 115/139 |
+| fb_t2q_pairs | 1 | 445,797 | 87,581,567 | 111/139 |
+| fb_t2q_pairs2 | 1 | 445,797 | 92,974,762 | 111/139 |
+| flat_hierarchy | 2 | 3,883,380 | 2,655,103 | 127/127 |
+| glasgow_revC | 1 | 398,475 | 81,523,339 | 657/811 |
+| haasoscope_pro_max_test | 1 | 635,536 | 31,658,705 | 256/544 |
+| lvds_converter_dualclk | 1 | 179,275 | 1,045,904 | 54/54 |
+| orangecrab_ext_pll | 1 | 120,042 | 64,753,488 | 493/735 |
+| qfn_csi_underpad_diff | 1 | 90,525 | 249,462 | 4/4 |
+| qfn_diffpair_escape | 1 | 42,025 | 3 | 1/1 |
+| qfn_interior_pads | 1 | 42,025 | 35 | 3/3 |
+| qfn_underpad_coupling | 0 | 0 | 0 | 0/0 |
+| rp2350_fpga_eensy_prePlane | 1 | 66,612 | 21,495,852 | 140/227 |
+| sonde_u | 1 | 370,116 | 353,525 | 66/66 |
+| splitflap_driver | 1 | 746,449 | 11,486,272 | 201/201 |
+| tigard | 1 | 216,225 | 20,107,467 | 261/290 |
+| ulx3s | 1 | 484,785 | 141,142,946 | 608/827 |
+| watchy | 1 | 159,495 | 3,819,369 | 157/192 |
+
+## Reproduce
+
+Apply `python3 instrument.py /path/to/isolated-source` to a clean copy of `0c39bb0`. Build with CMake Release, `KR_NATIVE_GPU=ON`, the native pricing engine for the host, and `HR_OWNER_FIELD=ON`. Select the Metal field with `HR_OWNER_METAL=ON`. On StudyPC, `HR_OWNER_HIP=ON` enables the HIP field whenever `HR_GPU_ENGINE=hip` and uses the native CPU producer for the CPU arm. These options apply to the experimental copy. The audit adds `HR_OWNER_AUDIT=ON` and enables `HR_GPU_VERIFY=1` during routing.
+
+The standalone fixture `check_field.cpp` compares the CPU and Metal field producers with direct layer-by-layer permission checks on a non-square grid, including net zero, competing owners, centre restrictions, empty disks and boundary crossings. Compile it with `owner_field.cpp` for CPU or with `owner_field.mm -fobjc-arc -framework Metal -framework Foundation` for Metal, using C++20.
+
+The StudyPC driver is shared with [the octile screen](../octile-cache). Copy its `run-study.ps1` and `screen.py`, this directory’s source files and the original source archive into the experiment directory. Run `run-study.ps1 -ViaOwners` after the preceding jobs complete. It builds three pinned executables with the same native HIP pricing module. The control retains the scalar static disk scan. Three interleaved trials per board compare the control and candidate with CPU and HIP pricing. Timing includes allocating, filling, transferring and using the owner fields. The all-board Metal check establishes correctness. StudyPC timings will decide whether the preparation and extra memory pay for themselves.
