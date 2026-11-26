@@ -63,7 +63,7 @@ The audit compared the proposed answer against the original scan at 114,438,059 
 
 Both the audit and the release reproduced the original copper and every non-time work and phase field on all three M4 Pro boards. A separate StudyPC screen will measure the four interleaved CPU and HIP arms against the same pinned dense-owner control as the fixed-width experiment. Each set of 36 trials records negotiation, second chance, their within-trial sum and the whole route. [Six complete audit and release routes](m4-bounded-neighbour-checks.zip) · [Video cell and probe counts](video-neighbour-reads.json) · [StudyPC launcher](after-partition.ps1)
 
-The remaining 26 M4 Pro release routes also matched the independent scalar sessions, all logical report fields and saved project rules. The full set of 29 preserved 2,927,274,208 expansions. All 29 fresh KiCad 10.0.8 imports matched the independent scalar connectivity and DRC, with zero new violations. The three M5 qualification routes also matched every non-time field. [Fresh KiCad imports](m4-bounded-neighbour-kicad.json) · [M5 checks and pins](m5-bounded-neighbour-checks.zip) [Per-board results](bounded-neighbour-all-boards.md) · [Remaining sessions, phase reports and pins](m4-bounded-neighbour-remaining.zip)
+The remaining 26 M4 Pro release routes also matched the independent scalar sessions, all logical report fields and saved project rules. The full set of 29 preserved 2,927,274,208 expansions. All 29 fresh KiCad 10.0.8 imports matched the independent scalar connectivity and DRC, with zero new violations. The three M5 qualification routes also matched every non-time field. [Fresh KiCad imports](m4-bounded-neighbour-kicad.json) · [M5 checks and pins](m5-bounded-neighbour-checks.zip) · [Per-board results](bounded-neighbour-all-boards.md) · [Remaining sessions, phase reports and pins](m4-bounded-neighbour-remaining.zip)
 
 ## Combining cached via rejection and packed coarse flags
 
@@ -81,3 +81,17 @@ Both combined builds matched the independent scalar sessions, searches, expansio
 Passes 2–15 took 76.632 s [75.608–77.000] on StudyPC when summed within each control run. They accounted for all 8.477 billion negotiation occupancy reads that the neighbouring bound avoided. Each of those passes also had at least 5 million cached via rejections. Pass one took 2.644 s [2.630–2.750] and had no eligible disk scans. [Per-pass times and operation counts](video-passes.md) · [Reproduce the join](video_passes.py)
 
 The other 26 combined release routes on M4 Pro also matched scalar copper and all non-time fields. The 29-board total was 2,927,274,208 expansions. Fresh KiCad comparisons for the combined release are queued on the M5 Max. [Combined release on all 29 boards](combined-all-boards.md) · [Remaining sessions, reports, device logs and pins](m4-combined-remaining.zip)
+
+## Reusing terminal bounds when forming negotiation batches
+
+For each candidate net, the batch scheduler rebuilds an axis-aligned box by visiting its terminal nodes. The box can be shared by every batch that considers that net. The private release constructs it after pad, neck, escape and existing-copper terminals are finalized. It still inflates the box and widens it for the current global route at each use. Worker threads only read the saved coordinates. The audit recomputes the original box on each call, including worker clipping calls, and compares all four coordinates. [Build preparation](terminal_box.py)
+
+| M4 Pro board | Batch candidate windows examined | Terminal visits in original batch selection | Boxes prepared | Terminal visits in new setup |
+|---|---:|---:|---:|---:|
+| ecc83-pp | 66 | 49,102 | 9 | 5,464 |
+| StickHub | 3,358 | 7,946,202 | 45 | 37,424 |
+| video | 244,555 | 995,129,168 | 371 | 711,223 |
+
+All counted batch-selection calls occurred during negotiation. Second chance made none. Each of video's 2,619 batches accepted fewer than the 32-net cap. With the original 256-net lookahead, the count examined by each batch is therefore the smaller of 256 and the number of remaining nets. Replaying the earlier full-video batch trace in order independently predicted every pass's query count. The terminal visits above exclude additional calls to clip workers. In the archived StudyPC profile, 110 of 5,102 negotiation samples included the terminal loop at line 149 in their inline stack. The number of terminal visits measures the loop's work; StudyPC's paired phase and whole-route timings will measure its cost. [Audit and independent batch reconciliation](terminal_counts.py) · [Original full-video batch trace](../indexed-search/m4-video-batches.zip)
+
+Both audit and release reproduced the independent scalar sessions and all non-time phase and work fields on ecc83-pp, StickHub and video. The video runs retained 1,347 of 1,458 connections and 715,034,267 expansions. [Six M4 Pro routes, per-pass counts, source and executable pins](m4-terminal-box-checks.zip)

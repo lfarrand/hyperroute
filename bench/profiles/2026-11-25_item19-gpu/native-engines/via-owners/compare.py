@@ -25,6 +25,20 @@ def summary(values):
     return dict(median=median(values), minimum=min(values), maximum=max(values))
 
 
+MEASURES = (("wall_s", "Whole route"), ("static_build_s", "Static build"), ("negotiation_s", "Negotiation"),
+            ("second_chance_s", "Second chance"), ("combined_s", "Negotiation plus second chance"))
+
+
+def target_seconds(report, key):
+    phases = report["phases"]
+    passes = [p for p in phases if p["phase"].startswith("negotiate ")]
+    if ([p["phase"] for p in passes] != [f"negotiate {n + 1}" for n in range(report["iterations"])]
+            or any(not math.isfinite(p["seconds"]) or p["seconds"] < 0 for p in phases)):
+        raise ValueError(f"invalid phase data in {key}")
+    chance, = [p["seconds"] for p in phases if p["phase"] == "second chance"]
+    return sum(p["seconds"] for p in passes), chance
+
+
 def compare(timings, inputs, references, control, candidate):
     settings = read(timings / "settings.json")
     engine = settings["engine"]
@@ -79,15 +93,14 @@ def compare(timings, inputs, references, control, candidate):
         phases = report["phases"]
         if [p["phase"] for p in phases] != [p["phase"] for p in gold[board]["phases"]]:
             raise ValueError(f"phase sequence differs: {key}")
-        if any(not math.isfinite(p["seconds"]) or p["seconds"] < 0 for p in phases):
-            raise ValueError(f"invalid phase time: {key}")
+        negotiation, chance = target_seconds(report, key)
         prep, = [p["seconds"] for p in phases if p["phase"] == "static build"]
-        passes = [p["seconds"] for p in phases if p["phase"].startswith("negotiate ")]
         wall = row["wall_s"]
         if not math.isfinite(wall) or wall <= 0:
             raise ValueError(f"invalid whole-route time: {key}")
         samples.append(dict(board=board, round=trial, mode=mode, wall_s=wall,
-                            static_build_s=prep, negotiation_s=sum(passes)))
+                            static_build_s=prep, negotiation_s=negotiation, second_chance_s=chance,
+                            combined_s=negotiation + chance))
     if remaining:
         raise ValueError(f"{len(remaining)} timing rows outstanding")
     groups = []
@@ -95,7 +108,7 @@ def compare(timings, inputs, references, control, candidate):
         for mode in modes:
             rows = [r for r in samples if r["board"] == board and r["mode"] == mode]
             groups.append(dict(board=board, mode=mode, **{
-                k: summary([r[k] for r in rows]) for k in ("wall_s", "static_build_s", "negotiation_s")
+                k: summary([r[k] for r in rows]) for k, _ in MEASURES
             }))
     return dict(engine=engine, settings_sha256=sha(timings / "settings.json"),
                 journal_sha256=sha(timings / "runs.jsonl"), trials=samples, groups=groups)

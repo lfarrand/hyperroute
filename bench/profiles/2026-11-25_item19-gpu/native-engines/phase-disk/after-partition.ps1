@@ -1,9 +1,18 @@
 # Two independent private owner-field builds, with and without the per-call oracle.
-param([switch]$BoundedNeighbour, [switch]$CombinedFlags)
+param([switch]$BoundedNeighbour, [switch]$CombinedFlags, [switch]$TerminalBox)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-if ($CombinedFlags -and $BoundedNeighbour) { throw 'Select one experiment' }
-if ($CombinedFlags) {
+if (([int]$CombinedFlags.IsPresent + [int]$BoundedNeighbour.IsPresent + [int]$TerminalBox.IsPresent) -gt 1) {
+    throw 'Select one experiment'
+}
+if ($TerminalBox) {
+    $prior = '../native-combined-flags-reject-v1'
+    $script = 'after-partition.ps1'
+    $marker = 'Combined flags and cached rejection screen finished'
+    $journal = 'timings/runs.jsonl'
+    $expected = 36
+    $instrument = 'terminal_box.py'
+} elseif ($CombinedFlags) {
     $prior = '../native-bounded-neighbour-v1'
     $script = 'after-partition.ps1'
     $marker = 'Bounded neighbour timing screen finished'
@@ -78,7 +87,8 @@ try {
     }
     & $python -u "$night/src/experiments/native_gpu/bench.py" "$install/hyperroute.exe" "$saved/inputs" timings hip ecc83-pp StickHub video --compare-router release/image/hyperroute.exe --resume
     if ($LASTEXITCODE -or @(Get-Content timings/runs.jsonl).Count -ne 36) { throw 'Whole-route timings incomplete' }
-    if ($CombinedFlags) { 'Combined flags and cached rejection screen finished' }
+    if ($TerminalBox) { 'Terminal box timing screen finished' }
+    elseif ($CombinedFlags) { 'Combined flags and cached rejection screen finished' }
     elseif ($BoundedNeighbour) { 'Bounded neighbour timing screen finished' }
     else { 'Phase disk timing screen finished' }
 } finally {

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from compare import compare, read
+from compare import MEASURES, compare, read
 
 
 def cell(summary):
@@ -62,7 +62,7 @@ def publish(first, remaining, inputs, references, control, candidate, output, ca
              "Median seconds [minimum–maximum] from three interleaved complete routes per arm, one worker and large pages. "
              + legend + " The PC was available for ordinary use.", "",
              "[All 348 trials, settings, phase results, reports and sessions](" + archive.name + ")", ""]
-    for measure, label in (("wall_s", "Whole route"), ("static_build_s", "Static build"), ("negotiation_s", "Negotiation")):
+    for measure, label in MEASURES:
         lines.extend(["## " + label, "", f"| Board | CPU {arms[0]} | CPU {arms[1]} | HIP {arms[0]} | HIP {arms[1]} |",
                       "|---|---:|---:|---:|---:|"])
         for board in boards:

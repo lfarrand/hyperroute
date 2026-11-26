@@ -2,10 +2,14 @@
 """Read the two targeted phase times in each trial of a previously checked four-arm archive."""
 import argparse
 import json
-import math
+import sys
 from pathlib import Path
 from statistics import median
 from zipfile import ZipFile
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "via-owners"))
+from compare import target_seconds
 
 
 def summarize(archive, board="video"):
@@ -19,13 +23,7 @@ def summarize(archive, board="video"):
                     continue
                 key = f"{board}-{row['round']}-{row['mode']}"
                 report = json.loads(z.read(folder + key + ".json"))
-                phases = report["phases"]
-                passes = [p for p in phases if p["phase"].startswith("negotiate ")]
-                if ([p["phase"] for p in passes] != [f"negotiate {n + 1}" for n in range(report["iterations"])]
-                        or any(not math.isfinite(p["seconds"]) or p["seconds"] < 0 for p in phases)):
-                    raise ValueError(f"invalid phase data in {key}")
-                chance, = [p["seconds"] for p in phases if p["phase"] == "second chance"]
-                negotiation = sum(p["seconds"] for p in passes)
+                negotiation, chance = target_seconds(report, key)
                 values.append(dict(mode=row["mode"], round=row["round"], wall=row["wall_s"],
                                    negotiation=negotiation, second_chance=chance, combined=negotiation + chance))
     arms = {}

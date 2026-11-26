@@ -11,14 +11,15 @@ sys.path.insert(0, str(engines / "field-profile"))
 from resolve import attribute
 
 
-def count_sites():
+def sampled_phases(select_frame=None):
     symbols = {}
     with gzip.open(engines / "coarse-flags/inline-symbols.jsonl.gz", "rt") as f:
         for row in map(json.loads, f):
             pc = int(row["Address"], 16)
             if pc in symbols:
                 raise ValueError("duplicate instruction address")
-            frame = row["Symbol"][0]
+            frames = row["Symbol"]
+            frame = select_frame(frames) if select_frame else frames[0]
             symbols[pc] = (frame["FunctionName"] or "", PureWindowsPath(frame["FileName"] or "").name,
                            frame["Line"] or 0)
 
@@ -30,10 +31,14 @@ def count_sites():
     with ZipFile(engines / "field-profile/studypc-video-profile.zip") as z:
         result = attribute(z.read("video.raw").decode(), z.read("video.log").decode(),
                            json.loads(z.read("video.json")), lookup)
+    return [p for p in result["phases"] if p["phase"].startswith("negotiate ") or p["phase"] == "second chance"]
+
+
+def count_sites():
     return [dict(phase=p["phase"], active=p["samples"],
                  disk_max_line=sum(site["samples"] for site in p["sites"]
                                    if site["file"] == "router_search.cpp" and site["line"] == 697))
-            for p in result["phases"] if p["phase"].startswith("negotiate ") or p["phase"] == "second chance"]
+            for p in sampled_phases()]
 
 
 if __name__ == "__main__":
