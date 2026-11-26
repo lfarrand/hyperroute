@@ -12,7 +12,7 @@ A complete M4 Pro video route recorded the active search rules and the heuristic
 | With the first adaptive field active alone | 0 | 27,985,959 |
 | With both adaptive fields active | 0 | 30,548,229 |
 
-The entry prediction uses only the last completed search for the same net, phase family and bounds. Its row counts all qualifying windows before the prototype's one-per-size-band sampling cap. The fixed-heuristic search covers most negotiation work if it can handle larger windows, but it cannot start any second-chance window under its present rules. All 58,534,188 second-chance pops after the first 8,192 in each window occurred with an adaptive field active. Roughly half of that suffix used both fields. These are expansion counts. The queued StudyPC window clocks measure the elapsed seconds covered by each opportunity.
+The entry prediction uses only the last completed search for the same net, phase family and bounds. Its row counts all qualifying windows before the prototype's one-per-size-band sampling cap. The fixed-heuristic search covers most negotiation work if it can handle larger windows, but it cannot start any second-chance window under its present rules. All 58,534,188 second-chance pops after the first 8,192 in each window occurred with an adaptive field active. Roughly half of that suffix used both fields. These are expansion counts. Six complete StudyPC routes measure the elapsed time in both modes. [Window clocks](studypc-window-clocks.md)
 
 ## Using Metal to rebuild a live second-chance frontier
 
@@ -44,7 +44,7 @@ Buffer bytes count the inputs, eight bytes of dispatch parameters and the output
 
 The independent reader reconstructed the disk offsets and tile addresses, checked all 207,991 device maxima and every forecast hit, and evaluated each additional covered request from the original tile words. The complete route matched the scalar session, every non-time work and phase field, and all 22,410 ordered window digests. The fresh KiCad 10.0.8 import matched scalar with 1,347 routed connections and zero new violations. [Raw dispatches, route, source and image pins](m4-demand-disk.zip) · [Binary verifier](demand_disk_check.py) · [KiCad results](m4-demand-disk-kicad.json)
 
-This is a correctness diagnostic on four windows. The original StudyPC profile attributed 6.2% of negotiation and 7.2% of second-chance active samples to the disk-maximum line. Even perfect coverage of that loop is too narrow to explain a 50% phase reduction. A device frontier needs to serve newly reached sites from current pricing and legality data, keep the ordered queue with the neighbour expansion, and handle the adaptive heuristic in second chance. The queued StudyPC window clocks measure how much phase time these operations could reach after charging for setup and nested coarse work.
+This is a correctness diagnostic on four windows. The original StudyPC profile attributed 6.2% of negotiation and 7.2% of second-chance active samples to the disk-maximum line. Even perfect coverage of that loop is too narrow to explain a 50% phase reduction. A device frontier needs to serve newly reached sites from current pricing and legality data, keep the ordered queue with the neighbour expansion, and handle the adaptive heuristic in second chance. The StudyPC clocks give a separate time allowance for integration after subtracting nested coarse work. [Elapsed budgets](studypc-window-clocks.md)
 
 ## How often an entire fine search repeats
 
