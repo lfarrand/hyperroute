@@ -16,8 +16,9 @@ Each screen used its own interleaved control and three video runs per arm on Stu
 | [Early planar bounds](../planar-lanes/studypc-early-bound-timings.zip) | 76.603 [75.669–77.974] | 73.898 [73.422–76.809] | 20.283 [20.127–22.599] | 20.466 [20.114–20.968] |
 | [Grouped planar bounds](../planar-lanes/studypc-timings.zip) | 74.614 [74.367–78.958] | 78.673 [74.133–79.413] | 20.521 [19.293–21.265] | 21.642 [20.417–22.928] |
 | [Retained radix pivot](../queue-replay/studypc-retained-pivot-timings.zip) | 79.276 [78.358–79.631] | 78.986 [78.822–79.927] | 21.405 [21.373–21.889] | 22.015 [21.687–22.590] |
+| [Eight-key batch](../queue-replay/studypc-batch-refill-timings.zip) | 80.115 [79.402–80.178] | 80.310 [79.446–80.517] | 22.101 [22.085–22.108] | 22.283 [22.041–23.055] |
 
-Dense via owners produced separated ranges in both phases. Packed coarse flags had a separated improvement in second chance, while their negotiation ranges overlapped. Early planar bounds lowered the negotiation median with overlapping ranges.
+Dense via owners produced separated ranges in both phases. Packed coarse flags had a separated improvement in second chance, while their negotiation ranges overlapped. Early planar bounds lowered the negotiation median with overlapping ranges. The eight-key CPU batch gave overlapping HIP ranges in both target phases.
 
 ## Reducing the cost of checking occupancy under a via
 
@@ -31,3 +32,5 @@ The new candidate computes row offsets once per via class. It decomposes each ro
 | Second chance | 35,162,012 | 3,129,124,248 |
 
 The audit compared the new answer to the original scan for every eligible query. Negotiation pass one issued none. Both the audit and the release used the saved project rules and reproduced independent scalar copper and every non-time report and phase field on video, StickHub and ecc83-pp. Video retained 1,347 of 1,458 connections and all 715,034,267 expansions. A sanitized fixture checked noncontiguous rows, row widths 1–31, every possible position of the largest value and an empty reset. The timed StudyPC comparison uses the pinned nightly control and identical app-local HIP dependencies, with three runs per board, per arm. [Six complete routes, audit counts, source and binary pins](m4-audit-release.zip) · [Fixture](check.cpp) · [StudyPC driver](after-partition.ps1)
+
+The release also reproduced the other 26 independent M4 scalar sessions and their non-time reports. Across all 29 boards the result preserved 2,927,274,208 expansions. Fresh KiCad comparisons for this candidate follow the existing M5 timing run. [Work for all 29 boards](all-boards.md) · [Remaining 26 sessions and reports](m4-remaining.zip)
