@@ -1,4 +1,48 @@
-# HyperRoute · the next 50 steps
+# HyperRoute raw routing speed
+
+[Open the speed dependency graph](RAW_SPEED.html). The target is elapsed router time on the same input, with the same result. Report KiCad export, import and scoring time separately. This is a speed work queue. The numbered project plan still tracks work on connectivity, rules, placement and release.
+
+## What the evidence supports
+
+Review on 25 November 2026. The source baseline is `main` at `cf53e5e`. The [50-step graph](NEXT_50.html) remains available. Its step numbers differ from plan item numbers. [Source baseline](https://github.com/lfarrand/hyperroute/commit/cf53e5e) · [Prior graph and review](https://github.com/lfarrand/hyperroute/blob/bd14d9b/docs/NEXT_50.md)
+
+- **Exact CPU changes have paid off.** Replacing one costly form of `std::max` in two hot loops cut the eight-demo sum of median router times from 200.54 s to 171.42 s on Windows. All 48 runs had matching session hashes and expansion counts for each board. The earlier CPU profile predates this fix. Use it to choose what to measure again. [Raw Windows A/B](../bench/sweeps/2026-11-23_dist-to-pad-max/ab_win.json) · [Earlier video CPU samples](../bench/profiles/2026-11-22_video-single-thread/video_cpu_prof.json)
+- **More workers can cost time.** At eight threads, the late phases ran at 1.264× single-thread speed on coldfire and 0.867× on video. The whole-domain corridor model tops out at 4.19× and 4.89× respectively, below the 5× negotiation target. The two ceilings measure expansion work. [Late-phase PC runs](../bench/sweeps/2026-11-24_item13-late-phases/boards.csv) · [Corridor counts](../bench/sweeps/2026-11-24_item12-corridors/summary_default.json)
+- **The latest correctness records are useful controls.** After the pad and footprint fixes, the combined comparison gives 6,229/7,523 connections and zero new route-induced design-rule violations across 29 boards. The PC was in use. In a separate timing experiment the same binary showed two speed levels about 28% apart. Load, sleep and drift make small gains hard to resolve. [Demo record](../bench/history/pc/0013_2026-11-25_pr-98-explicit-pad-binding-on-windows-after-graphics-fixes_b9ea331.json) · [KRT record](../bench/history/krt-boards/0006_2026-11-25_pr-98-explicit-pad-binding-on-krt-boards-after-graphics-fixes_b9ea331.json) · [Timing evidence in #97](https://github.com/lfarrand/hyperroute/pull/97)
+
+## Active speed work
+
+A task can start once its listed input exists. Tasks sharing the PC use separate time slots. S1 and S3 can start now. S4 and S5 are independent experiments. Run the one with more *current* CPU time first. Stop either if its cost has disappeared.
+
+| ID | Task | Needs | Evidence that closes it |
+|---|---|---|---|
+| S1 | Make PC timings repeatable | — | Run one pinned binary on the same long board for 30 minutes. Record core, clock, power plan, sleep and other load. Find a repeatable operating condition and confirm it in a second block. Use a proposed limit of (max − min) / median ≤5% in each block and record any sleep or change of speed level. File the trace even if the cause remains open. |
+| S2 | Finish the two unresolved build comparisons from step 04 | S1 | Reuse #97’s arms and hashes. Repeat clang-cl ISA on all 29 boards and the norm change on the KRT boards. Pair the latter with the eight-demo evidence on the same base, or rerun it if the base changed. File all per-board results. Send any promising arm to S6 with its existing results. |
+| S3 | Find where the current router spends time | — | Pin the current main commit. Use the 29-board records to choose video, coldfire and a heavy KRT board. Collect CPU stacks, per-phase expansion counts and peak memory on those boards. Rank functions by their share of active CPU samples. Compare with the post-#82 code before selecting an experiment. |
+| S4 | Avoid repeated tree scans in `route_connection` | S3 | Count nodes visited and bytes of scratch. Try reusing the pad distance from the minimum-distance scan during selection. Preserve the order of tree nodes and the exact cut-off. Compare against the current search on long trees and small nets. Send an exact candidate to S6 only if it cuts repeated work. [Search code](../src/router_search.cpp) |
+| S5 | Reduce radix-heap refill work | S3 | Count multi-entry refills, keys moved and low-heap falls. If finding a bucket minimum still costs measurable time, try tracking it on insertion and redistribution. Replay identical key streams against the current heap, including equal keys and keys below the last pop. Compare the complete pop order and send an exact candidate to S6 only if it cuts refill work. [Heap code](../src/astar_heap.hpp) |
+| S6 | Qualify each candidate against the default router | S1 and any one of S2, S4 or S5 | Apply the acceptance test below as each candidate arrives. Reuse qualifying measurements from S2. |
+
+**Acceptance for S6.** Run each candidate alone on Lee’s Windows PC. Pin the baseline, build flags, DSNs, rules, seed and worker count. Interleave at least three runs per arm in varied order. Report the median and range for each of the eight demos and 21 KRT boards, plus the sum of per-board medians for each suite. Require byte-identical SES output, identical expansions and connectivity, and zero new KiCad DRC violations on every board. Keep a candidate only with a repeatable router-time gain outside the run ranges on a target board, an improvement in the combined sum and no resolved per-board slowdown. Record overlapping ranges as unresolved. Check any combination of winners against the same baseline before citing a combined gain. If a routing PR lands during the experiment, repeat the affected comparison on the new base. [A/B tool](../tools/ab_bench.py) · [Benchmark rules](../AGENTS.md#speed-is-measured-on-lees-pc)
+
+## Where the 50 steps went
+
+Each old step occurs in one row. A completed experiment that missed its target closes that experiment only. Its parent item can stay open.
+
+| Old steps | Disposition in the speed graph |
+|---|---|
+| 02, 03, 08–15, 17, 19, 21 | **13 steps complete in this group.** Removed the two baseline and closeout tasks, the KRT defect and gap studies, their step 15 fixes, and the phase and reverse-path audits. Their data remains available below. |
+| 01 | The roadmap landed in #89 at `af8e792`. Documentation reconciliation stays outside router timing. |
+| 04 | Five demos qualified on the repeated norm comparison. Every build arm produced matching routes. S1 and S2 cover the unresolved comparisons. Allocator and PGO trials already have a verdict. |
+| 06, 07, 18, 22, 23, 24 | The tested conflict colouring (#99), selective global guidance (#93), budget reserve (#106), one-ahead designs (#90) and two regional repairs (#110) missed their targets. The merged corridor study (#111) rules out the whole-domain candidate. A different parallel design needs evidence that it can meet the original target before implementation. |
+| 05, 16, 20, 26 | Open PRs cover the visible Undo check (#94), search/conflict agreement (#112) and via reduction (#113). Step 16 merged in #98. Use its PC records when pinning S3. [Merged change](https://github.com/lfarrand/hyperroute/pull/98) |
+| 25, 27–30, 31–33 | Regional repair, pad access, planner choice, connectivity floors, private boards and power rules stay in the project plan. Step 31 has a first private-board trial. Step 32 has a current-data contract. Neither completes its parent task. |
+| 34, 35, 37 | **Conditional speed work.** Step 34 already has tiled inputs (#107). Once the existing guidance and completion decisions allow it, time the two-level router across 2×–16× tiles. Step 35 needs that scaling curve and a crossover. Its bar is ≥25% faster on the largest case with preserved quality. Step 37 needs the late-phase decision and a post-CPU profile that identifies a GPU kernel. Its original bar is ≥3× end-to-end on video, including transfers. |
+| 36, 38–50 | Harness migration, parity, release, native I/O, placement and thermal work remain in the full plan. The speed queue can proceed independently. |
+
+[Full project plan](PLAN.md#4-the-items) · [Existing decisions and review history](#historical-review-of-the-50-step-plan)
+
+## Historical review of the 50-step plan
 
 [Open the live dashboard instructions](DEVELOPMENT_DASHBOARD.md) for searchable plan items, both dependency graphs and current CI.
 
@@ -13,6 +57,18 @@
 **Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
+
+## State at 21:59 UTC on 25 November
+
+[#116](https://github.com/lfarrand/hyperroute/pull/116) landed at `d17de01`. Its [six speed tasks](RAW_SPEED.html) begin with repeatable PC measurements. The dashboard still tracks the [original 50 steps](NEXT_50.html), with 15 complete. Cloudflare published the dashboard for this commit. [Cloudflare deployment](https://github.com/lfarrand/hyperroute/actions/runs/45708262111)
+
+## State at 19:59 UTC on 25 November
+
+[#89](https://github.com/lfarrand/hyperroute/pull/89) landed on `main` at `af8e792`, completing step 01. Fifteen of the original 50 steps are complete. The dashboard and dependency graph are in the repository. The GitHub Actions budget blocked the Cloudflare deployment before a job started. [Deployment run](https://github.com/lfarrand/hyperroute/actions/runs/45689886971)
+
+In the earlier landing queue, #112 still precedes #93. Both remain drafts. Lee accepted #112’s original routing trades and fixture changes. The later track-penalty trial remains diagnostic. It cut pic_programmer expansions but routed 195/200 on interf_u against 197/200 in the control, with zero new DRC violations. #112 still needs final-base PC records, gate rows supported by those records, independent review and passing CI. [Trial results](https://github.com/lfarrand/hyperroute/pull/112)
+
+[#116](https://github.com/lfarrand/hyperroute/pull/116) proposes a separate six-task speed graph. The dashboard still reads the original 50-step graph. The numbered plan keeps its own order of work.
 
 ## State at 17:34 UTC on 25 November
 

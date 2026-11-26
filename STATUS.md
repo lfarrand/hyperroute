@@ -1,6 +1,12 @@
 # HyperRoute: status
 
+**Status at 21:59 UTC on 25 November 2026.** Main at `d17de01` includes #116’s [raw routing speed graph](docs/RAW_SPEED.html). Cloudflare published the dashboard for this commit. [Cloudflare deployment](https://github.com/lfarrand/hyperroute/actions/runs/45708262111) · [Roadmap update](docs/NEXT_50.md#state-at-2159-utc-on-25-november).
+
+**Raw speed review, 25 November 2026.** Start with repeatable PC timings. The [speed graph](docs/RAW_SPEED.html) shows the dependencies. The [review](docs/NEXT_50.md) accounts for all 50 earlier steps, including the Windows records since filed on #98.
+
 **Status at 17:34 UTC on 25 November 2026.** Main at `eda4c9d` includes the StickHub ground-connectivity check after zone refill (#117). Glasgow retains the filed #98 result of 657/811 native connections. The nested pad alias found in review is a separate follow-up. #112 remains a draft after its [KiCad gate failed](https://github.com/lfarrand/hyperroute/actions/runs/45639094662/job/139292440608). The [roadmap update](docs/NEXT_50.md#state-at-1734-utc-on-25-november) records the refill evidence. The [dependency graph](docs/NEXT_50.html) and [numbered plan](docs/PLAN.md) give the prerequisites and acceptance criteria under the [standing rules](AGENTS.md).
+
+**Dashboard update at 19:59 UTC on 25 November 2026.** Main at `af8e792` includes the roadmap and dashboard (#89). The Actions budget blocked Cloudflare publication. [Deployment run](https://github.com/lfarrand/hyperroute/actions/runs/45689886971) · [Roadmap update](docs/NEXT_50.md#state-at-1959-utc-on-25-november).
 
 **Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
 for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
