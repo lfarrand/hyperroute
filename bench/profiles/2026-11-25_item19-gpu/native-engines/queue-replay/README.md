@@ -34,3 +34,16 @@ Seven shuffled rounds gave the following milliseconds, median [range]. Every rou
 | [160 congested](rx9070xt-lds-congested.jsonl) | 4.430 [4.405–4.453] | 40.573 [33.322–64.146] | 37.084 [31.051–59.498] | 37.023 [29.794–54.860] |
 
 The on-chip variants reduced both GPU medians. All three GPU ranges overlap within each suite. The exact priority queue remained faster on the CPU in these captured traces.
+
+## How many stale entries could a GPU discard together?
+
+A candidate exact queue could inspect a sorted group of keys against the current expanded flags. It can discard the stale prefix and return the first live key. Inspecting a larger key after expanding that node would require fresh state because the expansion may reopen its destination. The following replay treats each such prefix plus its live key as one group. It counts an ideal inspection of up to 4, 8 or 32 keys as one step and charges additional steps for longer groups.
+
+| Captures | Serial pops | Stale pops | Steps at width 4 | At width 8 | At width 32 |
+|---|---:|---:|---:|---:|---:|
+| 30 first-pass | 25,362 | 10,931 | 16,925 | 15,604 | 14,647 |
+| 160 congested | 268,104 | 115,478 | 176,391 | 163,461 | 154,814 |
+
+The longest congested group held 766 stale keys and one live key. Width 8 eliminated 104,643 serial decisions on this trace. Width 32 eliminated a further 8,647. Delivering sorted keys, consulting live node state and retaining unconsumed keys still cost work on the device. These counts estimate the available grouping before paying those costs.
+
+The replay reconstructs each queue from its pushes, checks every pop against an independent minimum heap, clears a destination's expanded flag on improvement, and matches the live CPU's accepted count and ordered node/priority fingerprint for each of the 190 windows. Run `stale_prefix.py <first_pass|congested> <trace.hrq> <capture-directory> <new-output.json>` with the traces described above. [First-pass groups by window](stale-first_pass.json) · [Congested groups by window](stale-congested.json)
