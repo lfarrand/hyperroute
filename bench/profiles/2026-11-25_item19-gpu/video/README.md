@@ -37,3 +37,17 @@ The second screen relaxes all currently active cells in parallel. Each cheaper p
 | 12 | 2,066,975 | 22.02 [21.25–22.54] | 182.09 [179.07–185.08] |
 
 Same PC, input boundaries and five rotated measured rounds after warm-up. The GPU + host column includes readback and the host's classification (median 7.37, 8.15 and 53.63 ms). On call 12 both algorithms counted 250,000 expansions, but ranked final distances yielded stop-key bits 1149985808 against the live CPU's 1149962223. A count of uniquely ranked final distances cannot in general reconstruct the history of an ordered search, which can reopen a node. The CPU actually settled 243,405 distinct cells and revisited cells 6,595 times. On this window the full distances of exactly 243,405 cells have priority below the live cutoff; counting 250,000 distinct cells overshoots it. The [CPU diagnostic](diagnose_budget.py) runs the production heuristic on the frozen graph and counts settlement callbacks, with the same lookup and work checks as the timed CPU replay. [Count](budget-repeats.json) Returning this approximate field to the router would change its observable heuristic. Reproduce with the command above, replacing `bench.py` with `frontier.py`.
+
+## Can a reachability filter screen out failed attempts?
+
+Han et al. batched GPU breadth-first searches across VLSI nets; Merrill et al. packed graph frontiers for GPU traversal. We screened the size and outcome of such frontiers on the three existing four-layer captures. A host breadth-first replay seeded all goals and stopped at the first level containing a source or at exhaustion. It retained layer restrictions, via eligibility and passability, including the exception for source cells. A second replay allowed planar moves across edges regardless of the captured edge-clearance bit. This creates a superset of the captured backward graph. [Han et al.](http://dbancajas.github.io/files/iccad2011.pdf) · [Merrill et al.](https://research.nvidia.com/sites/default/files/pubs/2012-02_Scalable-GPU-Graph/ppo213s-merrill.pdf)
+
+| Captured call | Relaxed outcome | Cells discovered | Frontier levels | Largest frontier | Original backward A* expansions |
+|---|---|---:|---:|---:|---:|
+| 8 | Exhausted, source unreachable | 7,340 | 128 | 210 | 7,340 |
+| 38 | Source reachable | 130,276 | 114 | 1,960 | 20,445 |
+| 12 | Source reachable | 481,802 | 847 | 1,956 | 250,000 |
+
+Both replays returned these counts. For call 8 the visited bitmap of the captured-edge replay matched every finite entry of the original exhausted CPU field. Omitting planar clearance still gave a negative answer on that snapshot. For the other two, a positive answer leaves the existing cost, parent and budget decisions to the router. These are host operation counts on preselected captures. GPU elapsed time, scheduling, batch readiness and representation costs remain unmeasured. To skip a live search, a negative answer must cover every legal move on that exact window and the router must preserve window growth and expansion-budget accounting. [Checker](reachability.py) · [Input hashes and every frontier width](reachability.json)
+
+The current field-enabled single-worker video report records 1,240 failed calls and 17,137,078 failed fine expansions, 2.67% of its 642,483,206 accepted fine expansions. Even perfect advance detection across those calls would target only that share of fine expansion count. The time cost per expansion and the backward search work are separate measurements. [Whole-video report](../native-engines/field-profile/m4-distance-comparison.zip)
