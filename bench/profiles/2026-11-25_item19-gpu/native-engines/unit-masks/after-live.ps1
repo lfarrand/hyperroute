@@ -1,16 +1,22 @@
 # Serialize the track-mask and fused via experiments behind their respective prerequisites.
-param([switch]$FusedVia, [switch]$PlanarBounds)
+param([switch]$FusedVia, [switch]$PlanarBounds, [switch]$RekeyScan)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-if ($PlanarBounds -and $FusedVia) { throw 'Select one study' }
-$prior = if ($PlanarBounds) { '../native-via-fused-writes-v1' } elseif ($FusedVia) { '../native-coarse-flags-all29-v1' } else { '../native-live-squares-v1' }
-$priorScript = if ($PlanarBounds) { 'after-live.ps1 -FusedVia' } elseif ($FusedVia) { 'remaining-study.ps1' } else { 'after-flags.ps1' }
+if (([int]$PlanarBounds.IsPresent + [int]$FusedVia.IsPresent + [int]$RekeyScan.IsPresent) -gt 1) { throw 'Select one study' }
+$prior = if ($RekeyScan) { '../native-indexed-packed-min-v1' } elseif ($PlanarBounds) { '../native-via-fused-writes-v1' } elseif ($FusedVia) { '../native-coarse-flags-all29-v1' } else { '../native-live-squares-v1' }
+$priorScript = if ($RekeyScan) { 'after-planar.ps1 -PackedMin' } elseif ($PlanarBounds) { 'after-live.ps1 -FusedVia' } elseif ($FusedVia) { 'remaining-study.ps1' } else { 'after-flags.ps1' }
 $previous = [int](Get-Content "$prior/work.pid")
 $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$previous"
 if ($proc -and $proc.CommandLine -like "*-File $priorScript*") {
     Wait-Process -Id $previous -ErrorAction SilentlyContinue
 }
-if ($PlanarBounds) {
+if ($RekeyScan) {
+    if (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Packed minimum timings finished') -or
+        @(Get-ChildItem "$prior/runs" -Filter '*-*-*.json').Count -ne 28) { throw 'Packed minimum study incomplete' }
+    foreach ($pin in (Get-Content prepared-pins.json -Raw | ConvertFrom-Json)) {
+        if ((Get-FileHash $pin.Path).Hash -ne $pin.Hash) { throw "Rekey experiment source changed: $($pin.Path)" }
+    }
+} elseif ($PlanarBounds) {
     if (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Fused via timing screen finished') -or
         @(Get-Content "$prior/timings/runs.jsonl").Count -ne 36) { throw 'Fused via suite incomplete' }
 } elseif ($FusedVia) {
@@ -47,10 +53,10 @@ try {
             Copy-Item "$night/src/*" $src -Recurse -Force
             $switches = @()
             if ($arm -eq 'audit') { $switches += '--audit' }
-            $prepare = if ($PlanarBounds) { 'experiment/prepare.py' } elseif ($FusedVia) { 'experiment/fused_via_hip.py' } else { 'experiment/integrate.py' }
+            $prepare = if ($PlanarBounds -or $RekeyScan) { 'experiment/prepare.py' } elseif ($FusedVia) { 'experiment/fused_via_hip.py' } else { 'experiment/integrate.py' }
             & $python $prepare $src @switches
             if ($LASTEXITCODE) { throw 'Private source preparation failed' }
-            if (!$PlanarBounds) {
+            if (!$PlanarBounds -and !$RekeyScan) {
                 $kernel = if ($FusedVia) { "$src/src/fused_via.hip" } else { 'experiment/board_masks.hip' }
                 $outputDll = if ($FusedVia) { 'via-fused.dll' } else { 'board-masks.dll' }
                 & "$env:HIP_PATH/bin/hipcc.exe" -x hip -std=c++17 -O3 --offload-arch=gfx1201 -shared $kernel -o "$arm/$outputDll"
@@ -73,9 +79,13 @@ try {
         & $python -u $suite "$arm/hyperroute.exe" hip "$saved/inputs" "$arm-checks" --boards ecc83-pp StickHub video --resume
         if ($LASTEXITCODE) { throw "$arm correctness screen failed" }
     }
+    if ($RekeyScan) {
+        & $python experiment/audit.py audit-checks hip rekeys.json
+        if ($LASTEXITCODE) { throw 'Rekey survivor audit failed' }
+    }
     & $python -u "$night/src/experiments/native_gpu/bench.py" "$install/hyperroute.exe" "$saved/inputs" timings hip ecc83-pp StickHub video --compare-router candidate/hyperroute.exe --resume
     if ($LASTEXITCODE) { throw 'Board mask timing screen failed' }
-    if ($PlanarBounds) { 'Planar bound timing screen finished' } elseif ($FusedVia) { 'Fused via timing screen finished' } else { 'Board mask timing screen finished' }
+    if ($RekeyScan) { 'Rekey scan timing screen finished' } elseif ($PlanarBounds) { 'Planar bound timing screen finished' } elseif ($FusedVia) { 'Fused via timing screen finished' } else { 'Board mask timing screen finished' }
 } finally {
     $lock.ReleaseMutex()
     $lock.Dispose()

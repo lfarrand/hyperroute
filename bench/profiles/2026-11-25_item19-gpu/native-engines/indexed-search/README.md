@@ -77,3 +77,5 @@ A private M4 Pro build substituted the 32 indexed heaps for the CPU radix heap i
 | video | 22,410 | 642,483,206 | 1,347/1,458 |
 
 All six sessions matched the independent scalar copper, saved inputs and rules, and all non-time report and phase fields. The video trace covers the real heuristic changes, stopping decisions and path recovery on this input. This qualifies the queue semantics in three complete host searches with Metal pricing. The device's search implementation has been checked on the 190 frozen windows; whole-video GPU search performance remains open. [Six sessions, per-window digests, device logs, reports and pins](m4-live-indexed-three-boards.zip)
+
+Fresh KiCad 10.0.8 imports of the three indexed-queue sessions reproduced the scalar scores of 20, 224 and 1,347 routed connections on ecc83-pp, StickHub and video respectively, with zero new violations on each. The stripped boards, project rules, copper statistics and off-board results matched their independent references. [KiCad comparisons](m4-live-indexed-checks-kicad.json)
