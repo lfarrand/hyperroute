@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Interleave resident-input searches using a device-memory or lane-private heap root."""
+"""Interleave resident-input searches with the selected exact GPU queue optimization."""
 import argparse
 import hashlib
 import json
@@ -11,11 +11,11 @@ import subprocess
 from screen import sha
 
 
-def order(suites):
+def order(suites, candidate="private"):
     rng = random.Random(19032)
     result = []
     for trial in range(1, 8):
-        batch = [(trial, suite, arm) for suite in suites for arm in ("control", "private")]
+        batch = [(trial, suite, arm) for suite in suites for arm in ("control", candidate)]
         rng.shuffle(batch)
         result.extend(batch)
     return result
@@ -40,7 +40,7 @@ def trace_sha(path):
     return hashlib.sha256(path.read_text(encoding="ascii").encode("ascii")).hexdigest()
 
 
-def run(root, inputs, expected, out):
+def run(root, inputs, expected, out, candidate="private"):
     suites = json.loads(expected.read_bytes())["suites"]
     manifest = json.loads((root / "pc-refill-replay.json").read_bytes())["inputs"]
     if set(suites) != set(manifest) or set(suites) != {"first_pass", "congested"}:
@@ -51,9 +51,9 @@ def run(root, inputs, expected, out):
         if ({f.name: sha(f) for f in files[suite]} != manifest[suite]
                 or len(files[suite]) != suites[suite]["rows"]):
             raise ValueError("window input changed")
-    jobs = order(suites)
+    jobs = order(suites, candidate)
     settings = dict(windows=manifest, oracle=sha(expected), order=[list(job) for job in jobs],
-                    images={n: sha(root / n) for n in ("control.exe", "private.exe", "amdhip64_7.dll", "amd_comgr.dll")})
+                    images={n: sha(root / n) for n in ("control.exe", candidate + ".exe", "amdhip64_7.dll", "amd_comgr.dll")})
     out.mkdir(exist_ok=True)
     config = out / "settings.json"
     if config.exists():
@@ -64,7 +64,7 @@ def run(root, inputs, expected, out):
     else:
         write(config, settings)
     for suite, gold in suites.items():
-        for arm in ("control", "private"):
+        for arm in ("control", candidate):
             trace = out / f"{suite}-{arm}.trace"
             if not trace.exists():
                 pending = trace.with_suffix(".pending")
@@ -108,5 +108,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("root", "first_pass", "congested", "expected", "out"):
         p.add_argument(name, type=Path)
+    p.add_argument("--candidate", choices=("private", "packed"), default="private")
     args = p.parse_args()
-    run(args.root.resolve(), {"first_pass": args.first_pass, "congested": args.congested}, args.expected, args.out)
+    run(args.root.resolve(), {"first_pass": args.first_pass, "congested": args.congested}, args.expected, args.out, args.candidate)

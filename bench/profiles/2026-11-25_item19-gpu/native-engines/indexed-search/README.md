@@ -44,3 +44,24 @@ The original CPU queue traces show how often a lane had a root to read when sele
 These counts describe source-level accesses. Caching, coalescing and compiler register allocation determine the actual device traffic. The [StudyPC comparison](after-planar.ps1) uses the November 26 nightly toolchain to build both arms and verifies all paths and accepted keys before timing. Seven [interleaved rounds](root_screen.py) per suite compare resident inputs, path packing and readback. This isolates the heap change on frozen searches.
 
 An independent [host test](check_lane_heap.cpp) applied 24,000 seeded operations to each heap variant, checking each slot and the minimum against an ordered set. With the private root enabled, the original device-memory slot retained its poison value throughout. Both variants passed on the M4 Pro with AddressSanitizer and UndefinedBehaviorSanitizer.
+
+## Selecting the next node with one wave reduction
+
+Normally 32 lanes first select the lowest priority and then select the smallest node index among ties. With `HR_INDEXED_PACKED_MIN`, each lane encodes its full node index and the distance in ordered priority bits from a shared base into a 32-bit unsigned value. The larger the window, the more bits the index needs and the narrower the priority range. After each accepted node, the base moves to put the previous priority about a quarter of the way into the next range. The stored heap keys retain the original binary32 priority and full index.
+
+Inside the range, the encoding preserves the exact order of both fields. Below the range it saturates to zero and above the range it saturates to the largest unsigned integer. Empty lanes also supply the largest integer. If the minimum encoded value is either endpoint, all lanes perform the original two reductions on the full keys. An in-range winner therefore requires just one reduction. A fallback costs three. This handles a decreasing priority, large jumps, and an exact key that happens to encode as an endpoint. [Encoding](priority_band.hpp) · [Kernel](search_core.hpp)
+
+| M4 Pro frozen video windows | Accepted pops | One reduction | Full-key fallback | One-reduction share |
+|---|---:|---:|---:|---:|
+| First pass (30) | 14,431 | 14,354 | 77 | 99.47% |
+| Congested (160) | 152,626 | 152,345 | 281 | 99.82% |
+
+Every accepted 64-bit key, recovered path, edge flag and expansion count matched the independent baseline in all 190 windows. The Metal audit counted actual fast-path selections. A second computation from the accepted key stream and each window's dimensions reproduced the counts in every window. For accepted pops, the two suites together needed 167,773 wave reductions versus 334,114 originally. This excludes the final empty-frontier check on an exhausted search. A host test also checked full-key ordering and recovery on 172,032 sets of 32 keys under AddressSanitizer and UndefinedBehaviorSanitizer. [Device key streams, per-window counts and pins](m4-packed-minimum.zip) · [Boundary and randomized test](check_band.cpp)
+
+The paired StudyPC screen compares the private-root kernel with and without this encoding. It reuses the preceding study's pinned private-root executable as its control, checks both ROCm DLL identities and repeats the full-key audits before timing. The new projection and occasional fallback add instructions whose cost requires measurement. [Serial driver](after-planar.ps1) · [Trial order and checks](root_screen.py)
+
+### Coverage on the complete video route
+
+A private M4 Pro build then measured the projected keys of the **original CPU fine search** while native Metal pricing was enabled. It reset the base for each window and after each successful heuristic rekey, updated it only after accepted pops, and used the compact node number within the clipped window. This numbering preserves the router's layer, row and column tie order. Each represented winner was reconstructed and checked against its original priority and local node. The CPU kept its existing queue and early stopping.
+
+Across 22,397 windows, 638,645,765 of 642,483,206 accepted fine-search pops fit the projection (99.40%). The remaining 3,837,441 reached the upper sentinel. The measurement also recorded 538,927,414 filtered pops, 991 rekeys and 22,578,966 entries drained during rekeys. Those operations are outside the accepted-pop percentage. Window-local node IDs required between 14 and 24 bits. Fine expansions reconciled with the complete phase report. The route matched independent scalar copper, 1,347/1,458 connections, 715,034,267 total expansions and every non-time phase and work field. The complete route measures eligibility in the CPU's ordered stream. The GPU has executed the packed selection on the 190 frozen windows. [Observer](live_band.py) · [Counters and validation](live_band_report.py) · [Every window, complete route and build pins](m4-live-band-video.zip)

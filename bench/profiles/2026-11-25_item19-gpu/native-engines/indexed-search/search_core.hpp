@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "layout.hpp"
+#ifdef HR_INDEXED_PACKED_MIN
+#include "priority_band.hpp"
+#endif
 namespace indexed_search {
 struct LaneHeap {
     GLOBAL Key* heap;
@@ -92,15 +95,37 @@ HR_DEVICE inline void search_window(GLOBAL const Window* windows, GLOBAL const C
             if (seed != missing) queue.offer(priority_key(graph[n].heuristic, n));
         }
     }
+#ifdef HR_INDEXED_PACKED_MIN
+    uint node_bits = 0;
+    for (uint max_node = w.count - 1; max_node; max_node >>= 1) ++node_bits;
+    PriorityBand band{node_bits, 0};
+    uint fast_pops = 0;
+#endif
     bool valid = true, edge = false;
     uint taken = 0, length = 0, status = 0, fingerprint = 2166136261u;
     for (;;) {
         wave_barrier();
         Key local_key = queue.size ? queue.at(0) : ~Key{0};
-        uint priority = wave_min(uint(local_key >> 32));
-        if (priority == missing) break;
-        uint n = wave_min(uint(local_key >> 32) == priority ? uint(local_key) : missing);
+        uint priority, n;
+#ifdef HR_INDEXED_PACKED_MIN
+        const uint packed = wave_min(band.project(local_key));
+        const bool in_band = packed != 0 && packed != missing;
+        if (in_band) {
+            const Key winner = band.restore(packed);
+            priority = uint(winner >> 32);
+            n = uint(winner);
+        } else
+#endif
+        {
+            priority = wave_min(uint(local_key >> 32));
+            if (priority == missing) break;
+            n = wave_min(uint(local_key >> 32) == priority ? uint(local_key) : missing);
+        }
         if (taken == w.trace_cap) { status = 1; break; }
+#ifdef HR_INDEXED_PACKED_MIN
+        if constexpr (Audit) fast_pops += uint(in_band);
+        band.center_on(priority);
+#endif
         if (lane == 0) {
             if constexpr (Audit) traces[w.trace_base + taken] = (Key(priority) << 32) | n;
             fingerprint = ((fingerprint ^ n) * 16777619u ^ (priority ^ 0x80000000u)) * 16777619u;
@@ -160,6 +185,12 @@ HR_DEVICE inline void search_window(GLOBAL const Window* windows, GLOBAL const C
             valid = valid && !via_invalidated;
         }
     }
-    if (lane == 0) results[group] = Result{taken, uint(edge), length, status, fingerprint, 0};
+    if (lane == 0) {
+        results[group] = Result{taken, uint(edge), length, status, fingerprint, 0};
+#ifdef HR_INDEXED_PACKED_MIN
+        // Metal reads this spare field in the audit. HIP path packing overwrites it with the offset.
+        if constexpr (Audit) results[group].packed_offset = fast_pops;
+#endif
+    }
 }
 }

@@ -61,3 +61,25 @@ class PrivateRootTest(unittest.TestCase):
                     run(*args)
             with self.assertRaisesRegex(ValueError, "invalid time"):
                 measurements("ready AMD Radeon RX 9070 XT\nresident nan 1 3\nresident 1 1 3", gold)
+
+
+class PackedMinimumTest(unittest.TestCase):
+    def test_live_denominator_and_bit_width(self):
+        from live_band_report import summarize
+        log = "hr_priority_band 3 4 2 5 10 1 2 4 1 3\nhr_priority_band 2 2 2 3 0 0 0 1 0 0"
+        report = {"expansions": 18, "phases": [{"expansions": 18, "coarse_expansions": 5}]}
+        result = summarize(log, report)
+        self.assertEqual(result["total"]["accepted"], 13)
+        self.assertEqual(result["total"]["windows"], 2)
+        self.assertEqual(result["total"]["active_windows"], 1)
+        with self.assertRaisesRegex(ValueError, "bit|invalid"):
+            summarize(log.replace("2 5 10", "2 6 10"), report)
+        with self.assertRaisesRegex(ValueError, "fine expansions"):
+            summarize(log.splitlines()[1], report)
+
+    def test_packed_arm_has_balanced_rounds(self):
+        from root_screen import order
+        jobs = order(("first_pass", "congested"), "packed")
+        self.assertEqual(len(jobs), 28)
+        self.assertCountEqual(jobs, [(r, s, a) for r in range(1, 8) for s in ("first_pass", "congested")
+                                     for a in ("control", "packed")])

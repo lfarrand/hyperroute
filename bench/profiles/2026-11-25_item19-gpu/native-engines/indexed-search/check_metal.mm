@@ -44,6 +44,13 @@ int main(int argc, char** argv) {
             out.exceptions(std::ios::failbit | std::ios::badbit);
             batch.check(out, static_cast<const Result*>(results.contents), static_cast<const U*>(paths.contents),
                         static_cast<const std::uint64_t*>(traces.contents));
+#ifdef HR_INDEXED_PACKED_MIN
+            const auto* counts = static_cast<const Result*>(results.contents);
+            for (std::size_t i = 0; i < batch.jobs.size(); ++i) {
+                if (counts[i].packed_offset > counts[i].taken) throw std::runtime_error("invalid packed-pop count");
+                std::cout << "band " << i << ' ' << counts[i].taken << ' ' << counts[i].packed_offset << '\n';
+            }
+#endif
             std::cout << batch.jobs.size() << " complete windows on " << device.name.UTF8String << '\n';
         } catch (const std::exception& e) {
             std::cerr << e.what() << '\n';
