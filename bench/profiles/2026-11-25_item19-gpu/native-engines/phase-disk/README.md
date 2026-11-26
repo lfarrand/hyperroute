@@ -133,6 +133,8 @@ Interleaving all four layers at each site increased modeled 48 KiB fills in ever
 
 The integrated release stores four adjacent cells from one layer in each 2×2 tile during second chance. It copies the current node records into a padded table on entry and copies them back before the phase ends. Parent IDs and heap keys retain their original logical numbering. Video temporarily uses 16,292,688 extra 16-byte records (248.6 MiB), in addition to its original table. The six M4 audit/release routes matched all scalar sessions and non-time phase fields on three boards. All 1,150 video second-chance windows reproduced every archived ordered-key digest, covering 62,970,539 accepted keys. The queued StudyPC screen will include both conversions and address arithmetic in elapsed time. [Audit and release results](m4-chance-tiles-checks.zip) · [Integration](chance_tiles.py)
 
+The other 26 M4 Pro releases also matched their independent scalar sessions and complete non-time reports. Together the 29 boards retained 2,927,274,208 expansions. Fresh KiCad imports follow the preceding M5 timing comparison. [All 29 boards](chance-tiles-all-boards.md) · [Remaining sessions, logs and pins](m4-chance-tiles-remaining.zip)
+
 The queued StudyPC window clocks will test whether long searches contain enough elapsed time to halve these phases. For each run the reader reconciles all 22,410 window identities and counts with the archived video trace, removes nested coarse setup from the time after 8,192 pops, and computes the speedup that remaining interval would need. If a phase spends half its time or less there, speeding up that interval alone cannot halve it. [Clock reconciliation and budget](window_budget.py)
 
 ## Skipping an empty via destination scan
