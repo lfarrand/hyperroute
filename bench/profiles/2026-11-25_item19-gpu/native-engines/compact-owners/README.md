@@ -50,3 +50,7 @@ On StudyPC, [after-profile.ps1](after-profile.ps1) waits for the checked field-e
 ## Three-board StudyPC verification
 
 The RX 9070 XT completed ecc83-pp, StickHub and video with the compact field. Reopening the three DSNs, rules, reports and sessions against independent scalar references confirmed every canonical route and non-time work counter. Their session hashes also match the published KiCad imports on the same boards. The checked video run consumed 29,076,030 prices; StickHub consumed 55,453. On ecc83-pp the GPU opened and submitted seven batches, and the host consumed zero prices. [Pinned binaries’ hashes, device logs, sessions, reports and matched KiCad records](studypc-three-checks.zip)
+
+## M5 Max whole-route timings
+
+On video, the CPU median fell by 1.023 s (1.0%) with compact storage. The dense CPU range was 98.727–99.580 s, and the compact range was 98.207–98.433 s. The Metal median went from 98.114 to 98.561 s with overlapping ranges. The 89.8% reduction refers to the retained lookup data. Neither software arm measured a comparable reduction in complete route time. Both StickHub timing comparisons overlapped. Three rounds per arm were interleaved on the M5 Max with one worker; the resumed run retained its first ten rows. All 36 routes matched scalar sessions and work. [Every trial and all per-board elapsed, setup and negotiation ranges](m5-max-timings.md)
