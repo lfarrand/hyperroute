@@ -147,3 +147,7 @@ Each row gives whole-process seconds, median [full range] for three interleaved 
 | StudyPC / video | 120.793 [119.221–141.689] | 119.807 [118.281–120.278] | 116.318 [114.231–119.888] | 118.841 [115.372–124.579] |
 
 On video, removing the redundant check shortened both Mac medians against their corresponding controls, with separated ranges. The candidate CPU and candidate Metal ranges overlap. All corresponding StudyPC video ranges overlap. [StudyPC trials](finite-pop-hip-timed.jsonl) · [StudyPC settings](finite-pop-hip-timing-settings.json) · [Mac trials](finite-pop-metal-timed.jsonl) · [Mac settings](finite-pop-metal-timing-settings.json)
+
+## Start-to-finish video profile
+
+The full diagnostic measures CLI processing, every routing phase, native host work, every HIP stream submission and individual CPU calls. The graph keeps elapsed, cumulative and overlapping device time distinct. [Timing graph and measurement method](whole-profile/README.md)
