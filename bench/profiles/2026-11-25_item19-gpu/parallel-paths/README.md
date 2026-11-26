@@ -196,3 +196,52 @@ A seed is a possible starting cell with its own initial cost. HIP lanes can walk
 The single-lane C++ check matched all 190 complete paths and cost bits with both fields. The directed walks cut congested frontier offers by 56.0% and visits from 4,258,149 to 1,986,388. The 65,549 seed walks also took 5,386,620 steps. A range of seeds is assigned to each workgroup, so the longest walk and the extra edge reads can limit the benefit. Use `--compare-seed-bounds` on the native harness to measure both fields with and without this work at the captured boundaries. [Per-window seed, path and work checks](seed-walk-host-checks.jsonl.gz)
 
 A separate host experiment ranked waiting labels by `g + max(captured_estimate, hop_lower_bound)` when finding the minimum and when choosing the next band. Across 190 captures, two fields and band widths of four and one, all 760 cost and path checks matched. On the congested directed field, narrowing the band from four to one cut offers from 16,585,410 to 10,339,678, but raised frontier generations from 15,532 to 26,402. Those extra synchronization points motivated timing the achievable seed bound first. [Per-window band checks](band-order-host-checks.jsonl.gz)
+
+### What did the GPU save at the real submission boundaries?
+
+StudyPC replayed the 25 first-pass and 159 congested groups in order. Each cell below gives milliseconds for the entire capture set, median [range] of five shuffled rounds after a warm-up. Each journal retains every submission time. Every window in every round matched the reference cost bits, complete recovered path, length and independent work counters.
+
+| Matched directional solvers | CPU Dijkstra | CPU A* | Radeon geometric |
+|---|---:|---:|---:|
+| [First-pass](rx9070xt-directional-control-first_pass.jsonl.gz) | 501.720 [492.409–509.053] | 27.825 [27.610–28.907] | 131.832 [130.601–149.473] |
+| [Congested](rx9070xt-directional-control-congested.jsonl.gz) | 3,126.058 [3,093.925–3,163.619] | 301.590 [297.137–313.538] | 905.413 [881.763–929.588] |
+
+| Seed walks | Directed | Geometric | Directed with walks | Geometric with walks |
+|---|---:|---:|---:|---:|
+| [First-pass](rx9070xt-seed-bounds-first_pass.jsonl.gz) | 130.644 [128.883–131.619] | 84.677 [83.241–84.967] | 94.369 [90.118–98.221] | 57.907 [52.476–60.379] |
+| [Congested](rx9070xt-seed-bounds-congested.jsonl.gz) | 953.177 [933.187–981.612] | 696.649 [687.401–709.150] | 668.004 [654.394–684.046] | 408.323 [395.826–437.735] |
+
+Seed walks reduced geometric HIP time by 41.4% on the congested windows. A subsequent host check limited walks to one seed per cell-index remainder modulo 1, 8 or 32. Within each remainder it chose minimum seed cost plus geometric hops, breaking ties by cell index. Eight slots cut congested seed edges examined from 52,697,273 to 909,493 while preserving 134 optimal initial bounds versus 138 with every seed. Frontier offers rose from 7,530,786 to 7,601,098. All 570 sampled paths and costs matched. [Sampled walks](sampled-seed-host-checks.jsonl.gz)
+
+### Can we guess future requests and keep their results on the GPU?
+
+We tested two different keys. A complete frozen search request keeps the net, ordered source cells and costs, window shape, movement masks, heuristic values, directional prices and via rules. The recorder's batch number and recorded answer are excluded. We guessed up to four layouts before revealing the next captured group, combining them with the most recently observed full graph of compatible shape. A cached result would be usable only after comparison with the actual payload and validation of production search semantics.
+
+| Captures | Unique whole-request guesses issued across groups | Exact hits | Actual full requests previously seen | Prior exact goal field available |
+|---|---:|---:|---:|---:|
+| First-pass | 94 | 0/30 | 0/30 | 2/30 |
+| Congested | 615 | 0/160 | 0/160 | 26/160 |
+
+The guess count deduplicates equivalent payloads within each submission. Across a complete current scalar video route, production recorded zero repeated event-stamped search keys in 37,011 searches. Its content key recorded 12 repeated failures and one success, accounting for 22,014 of 715,034,267 expansions. These repetition counts describe reuse after demand. Predicting a request ahead of its first occurrence can still pay. [Whole-request replay](predicted-requests.jsonl.gz) · [Goal layout identity by group](goal-field-reuse.jsonl.gz)
+
+A cheaper result to guess is the distance to a nearby goal on the open grid. Before each group we tried the latest observed layout, a bounded change in size and position, the union of two same-sized recent goal sets, and recent distinct layouts, up to four choices. Each capture set started with empty history. On arrival we checked dimensions and every actual goal. If every actual goal is within radius r of a guessed goal, the triangle inequality makes max(0, predicted distance minus r) a lower bound at every cell. We accepted radii zero to two and otherwise calculated the true field. Each group was scored before any of its members updated the predictor.
+
+| Captures | Exact layouts guessed | Usable fields including exact | Usable for previously unseen layouts | Predicted cells built with a 32-field LRU | Additional fallback cells |
+|---|---:|---:|---:|---:|---:|
+| First-pass | 2/30 | 7/30 | 5 | 1,289,080 | 634,208 |
+| Congested | 4/160 | 71/160 | 56 | 10,625,272 | 2,309,184 |
+
+Computing only actual fields needs 850,556 and 4,511,868 cells respectively. All 5,362,424 effective distances were checked against independently constructed exact fields. Native directional A* recovered all 190 reference costs and paths. The weaker bounds increased congested settled labels from 1,292,357 to 1,976,280. This measures coverage and extra work. [Predictions, misses and field checks](predicted-fields.jsonl.gz) · [Complete recovered-path checks](predicted-field-paths.jsonl.gz)
+
+Run `predict_requests.py first-pass-dir congested-dir out.jsonl.gz` to repeat the full-key test. Run `predict_fields.py first-pass-dir congested-dir fields.jsonl.gz --dump-fields field-dir` and pass `--check-fields field-dir` followed by the capture files to the C++ oracle to verify the fallback and accepted distances.
+
+### Paying for exact fields in advance
+
+As an optimistic test, native HIP prepared the exact goal fields of every future window in a single batch before the first request. The search still returned each path at the captured group boundary. Each measured round paid for preparation again. Inputs were resident in both arms. The GPU independently verified every field cell before timing.
+
+| Video windows | Geometry on demand, ms | Upfront preparation alone, ms | Upfront plus all searches, ms |
+|---|---:|---:|---:|
+| [First-pass](rx9070xt-prepared-fields-first_pass.jsonl.gz) | 77.757 [76.631–98.137] | 0.234 [0.185–0.309] | 77.959 [76.593–108.419] |
+| [Congested](rx9070xt-prepared-fields-congested.jsonl.gz) | 741.893 [680.093–760.716] | 0.786 [0.776–0.812] | 762.655 [754.649–779.551] |
+
+Both end-to-end replay ranges overlap. Whole-path run-ahead should prioritize the router's known next nets and passes, where existing CPU speculation already validates and replays work. The `trace_predictions.py` diagnostic instruments an isolated copy of that producer to distinguish results already ready at demand, active searches and discarded predictions. The CPU retains authority over deterministic ordering, budgets and the final copper. Run the HIP field comparison with `--compare-preparation`.

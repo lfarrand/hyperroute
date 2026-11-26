@@ -4,6 +4,7 @@
 #include "goal_distance.hpp"
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -28,7 +29,7 @@ struct Label {
 // to the nearest unobstructed goal only for cells the CPU actually enqueues.
 class GoalField {
 public:
-    void prepare(const Job& job) {
+    void prepare(const Job& job, const std::vector<unsigned>* supplied) {
         const int plane = job.w * job.h, cells = plane * job.layers;
         const int words = job.weighted ? 4 : 2;
         sums_.resize(cells);
@@ -46,6 +47,16 @@ public:
             if (job.weighted)
                 unit_edges_ &= std::bit_cast<float>(job.graph[cell*words+2]) >= 1 &&
                                std::bit_cast<float>(job.graph[cell*words+3]) >= 1;
+        }
+        if (supplied) {
+            if (supplied->size() != moves_.size()) throw std::runtime_error("wrong predicted field size");
+            for (int cell = 0; cell < cells; ++cell) {
+                const unsigned value = (*supplied)[cell];
+                if (value > static_cast<unsigned>(std::numeric_limits<int>::max()) ||
+                    value > goal_distance::remaining(sums_.data(), job.w, job.h, job.layers, cell))
+                    throw std::runtime_error("invalid predicted lower bound");
+                moves_[cell] = static_cast<int>(value);
+            }
         }
     }
 
@@ -74,14 +85,14 @@ public:
     explicit Dijkstra(size_t max_cells) : labels_(max_cells * 10) {}
 
     template<bool informed = false>
-    Result search(const Job& job, bool recover) {
+    Result search(const Job& job, bool recover, const std::vector<unsigned>* supplied = nullptr) {
         if (++generation_ == 0) {
             std::fill(labels_.begin(), labels_.end(), Label{});
             ++generation_;
         }
         queue_.clear();
         Result result;
-        if constexpr (informed) field_.prepare(job);
+        if constexpr (informed) field_.prepare(job, supplied);
         int goal = -1;
         auto put = [&](int state, float cost, int parent) {
             Label& label = labels_[state];
@@ -163,6 +174,25 @@ private:
 
 int main(int argc, char** argv) {
     try {
+        if (argc > 1 && std::string(argv[1]) == "--check-fields") {
+            if (argc < 4) throw std::runtime_error("expected a field directory and captures");
+            for (int i = 3; i < argc; ++i) {
+                const Job job = load(argv[i]);
+                const auto cells = job.graph.size() / (job.weighted ? 4 : 2);
+                const auto name = std::filesystem::path(argv[i]).filename().string() + ".field";
+                std::ifstream in(std::filesystem::path(argv[2]) / name, std::ios::binary);
+                std::vector<unsigned> bounds(cells);
+                if (!in.read(reinterpret_cast<char*>(bounds.data()), cells * sizeof(unsigned)) ||
+                    in.peek() != std::char_traits<char>::eof()) throw std::runtime_error("invalid field file");
+                Dijkstra solver(cells);
+                const auto result = solver.search<true>(job, true, &bounds);
+                std::cout << std::bit_cast<uint32_t>(result.cost) << ' ' << result.pops << ' ' << result.settled
+                          << ' ' << result.offers << ' ' << result.path.size();
+                for (int node : result.path) std::cout << ' ' << node;
+                std::cout << '\n';
+            }
+            return 0;
+        }
         const bool resident = argc > 1 && std::string(argv[1]) == "--resident";
         if (!resident) {
             for (int i = 1; i < argc; ++i) {

@@ -132,3 +132,18 @@ Every lookup was finite. The accepted-pop fingerprint, fine expansions, windows,
 Apply `finite_pop.py <isolated-source>` to the source at `a6ccee0` and build the native router. Add `--audit` when preparing a separate diagnostic build. Run `current_suite.py` on the current exports. The timing screen uses `experiments/native_gpu/bench.py <control-router> <inputs> <out> <engine> ecc83-pp StickHub video --compare-router <optimized-router> --resume`. Three interleaved rounds exercise both hosts on CPU alone and with the same native module. Settings pin both executable hashes and the common module hash. The count of removed source-level checks does not measure their cost after compiler optimization.
 
 The audit then finished on the other 26 current exports using the same executable and Metal module. Across all 29 boards, it rechecked 4,709,106,815 ordinary pop heuristics. All were finite. The per-board ordered fingerprints matched the paired scalar traces for all 2,672,978,761 accepted fine expansions. The 2,036,128,054 remaining entries were already expanded. The router checked 122,688,808 consumed GPU prices and reproduced the canonical scalar copper and work counts on every board. Fresh KiCad 10.0.8 imports of all 29 audit sessions matched the corresponding scalar imports, including zero new violations. These are correctness and operation-count results. [Remaining 26 audit rows](finite-pop-metal-26-audit.jsonl) · [Pinned settings](finite-pop-metal-26-settings.json) · [All 29 KiCad imports](finite-pop-metal-29-kicad.json)
+
+### Matched host-loop timings on the Mac and StudyPC
+
+Each row gives whole-process seconds, median [full range] for three interleaved rounds. Control and candidate shared the same GPU module within a machine. Every session and work count matched the scalar reference on the same exported board and rules. StudyPC used large pages. macOS reported them unsupported. Both machines were available for normal use. After StudyPC restarted, the harness revalidated the first 35 trials and ran only the missing final video CPU control. Its 141.689 s stays in the range.
+
+| Machine / board | Control CPU | Control GPU | Candidate CPU | Candidate GPU |
+|---|---:|---:|---:|---:|
+| M5 Max / ecc83-pp | 0.012 [0.012–0.012] | 0.041 [0.041–0.391] | 0.012 [0.012–0.014] | 0.043 [0.043–0.044] |
+| M5 Max / StickHub | 1.009 [0.989–1.009] | 1.052 [1.038–1.077] | 1.001 [0.956–1.041] | 1.046 [0.992–1.070] |
+| M5 Max / video | 107.360 [106.933–107.952] | 108.420 [107.682–108.492] | 106.762 [106.054–106.815] | 106.377 [104.994–107.263] |
+| StudyPC / ecc83-pp | 0.037 [0.036–0.038] | 0.379 [0.365–0.415] | 0.037 [0.036–0.061] | 0.376 [0.374–0.423] |
+| StudyPC / StickHub | 1.220 [1.168–1.240] | 1.557 [1.519–1.585] | 1.164 [1.135–1.169] | 1.532 [1.503–1.562] |
+| StudyPC / video | 120.793 [119.221–141.689] | 119.807 [118.281–120.278] | 116.318 [114.231–119.888] | 118.841 [115.372–124.579] |
+
+On video, removing the redundant check shortened both Mac medians against their corresponding controls, with separated ranges. The candidate CPU and candidate Metal ranges overlap. All corresponding StudyPC video ranges overlap. [StudyPC trials](finite-pop-hip-timed.jsonl) · [StudyPC settings](finite-pop-hip-timing-settings.json) · [Mac trials](finite-pop-metal-timed.jsonl) · [Mac settings](finite-pop-metal-timing-settings.json)

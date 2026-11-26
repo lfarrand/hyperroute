@@ -93,6 +93,8 @@ def main():
                        help="return parked paths per window, per captured group, or once for all")
     group.add_argument("--compare-window-bounds", action="store_true",
                        help="compare parked search with directed, geometric and no bound at captured group sizes")
+    group.add_argument("--compare-preparation", action="store_true",
+                       help="compare on-demand geometry with one paid field batch before the captured submissions")
     group.add_argument("--compare-seed-bounds", action="store_true",
                        help="compare each hop bound with and without parallel seed walks")
     group.add_argument("--compare-cpu", type=Path, metavar="ORACLE", help="compare one CPU worker with HIP at captured group boundaries")
@@ -102,7 +104,7 @@ def main():
     args = parser.parse_args()
     if bool(args.compare_cpu) != bool(args.gpu_bound):
         parser.error("--compare-cpu and --gpu-bound must be supplied together")
-    compare_groups = args.compare_capture_batches or args.compare_window_bounds or args.compare_seed_bounds or args.compare_cpu
+    compare_groups = args.compare_capture_batches or args.compare_window_bounds or args.compare_seed_bounds or args.compare_preparation or args.compare_cpu
     if args.weighted_batches and not compare_groups:
         parser.error("--weighted-batches requires a captured grouping screen")
     refs = json.loads(args.reference.read_text())["rows"]
@@ -124,6 +126,8 @@ def main():
     fixtures = [sys.executable, Path(__file__).with_name("check_recovery.py"), "--native", args.exe]
     if args.compare_seed_bounds:
         fixtures.append("--seed-bounds")
+    if args.compare_preparation:
+        fixtures.append("--preparation")
     subprocess.run(fixtures, check=True)
     if args.compare_cpu:
         subprocess.run([sys.executable, Path(__file__).with_name("check_recovery.py"), "--cpu", args.compare_cpu], check=True)
@@ -146,7 +150,7 @@ def main():
             raise RuntimeError("native solver initialization failed")
         print(json.dumps(dict(device=ready[2], executable=sha(args.exe), reference=sha(args.reference),
                               files=[p.name for p in paths], **captures)), file=log, flush=True)
-        if args.compare_window_bounds or args.compare_seed_bounds or args.gpu_bound == "geometric":
+        if args.compare_window_bounds or args.compare_seed_bounds or args.compare_preparation or args.gpu_bound == "geometric":
             proc.stdin.write("verify-goal-field\n")
             proc.stdin.flush()
             expected = sum(ref["cells"] for ref in refs)
@@ -162,6 +166,8 @@ def main():
                 modes = ["single", "recorded", "aggregate"]
             if args.compare_window_bounds:
                 modes = ["directed", "geometric", "band-only"]
+            if args.compare_preparation:
+                modes = ["geometric", "prepared"]
             if args.compare_seed_bounds:
                 modes = ["directed", "seed-directed", "geometric", "seed-geometric"]
             if args.compare_cpu:
@@ -182,6 +188,17 @@ def main():
                                 "cpu-astar": "astar-range", "seed-directed": "seed-directed-range",
                                 "seed-geometric": "seed-geometry-range"}
                     command = commands.get(mode, "parked-range")
+                    preparation = 0.0
+                    if mode == "prepared":
+                        proc.stdin.write("prepare-fields\n")
+                        proc.stdin.flush()
+                        result = proc.stdout.readline().split()
+                        if len(result) != 3 or result[:2] != ["prepared", str(expected)]:
+                            raise ValueError("incomplete upfront geometry preparation")
+                        preparation = float(result[2])
+                        if not math.isfinite(preparation) or preparation <= 0:
+                            raise ValueError("invalid upfront preparation timing")
+                        command = "prepared-range"
                     start = 0
                     timings, windows = [], []
                     for size in sizes:
@@ -194,7 +211,9 @@ def main():
                         timings.append(ms)
                         windows.extend(part)
                         start += size
-                    row = dict(ms=sum(timings), submission_ms=timings, windows=windows)
+                    row = dict(ms=sum(timings) + preparation, submission_ms=timings, windows=windows)
+                    if args.compare_preparation:
+                        row["preparation_ms"] = preparation
                 print(json.dumps(dict(round=rnd, mode=mode, **row)), file=log, flush=True)
 
         for solver in ([proc, cpu] if args.compare_cpu else [proc]):

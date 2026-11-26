@@ -451,7 +451,17 @@ int main(int argc, char** argv) {
             check(hipGetLastError());
         };
         std::cout << "ready " << blocks << ' ' << device.name << std::endl;
+        bool fields_ready = false;
         for (std::string mode; std::getline(std::cin,mode);) {
+            if (mode == "prepare-fields") {
+                const auto start = std::chrono::steady_clock::now();
+                prepare_geometry(0, blocks);
+                check(hipDeviceSynchronize());
+                fields_ready = true;
+                const auto ms = std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+                std::cout << "prepared " << cells.size() << ' ' << ms << std::endl;
+                continue;
+            }
             if (mode == "verify-goal-field") {
                 prepare_geometry(0, blocks);
                 std::vector<U> field(cells.size());
@@ -466,9 +476,13 @@ int main(int argc, char** argv) {
                 std::cout << "verified " << field.size() << std::endl;
                 continue;
             }
+            const bool prepared = mode.starts_with("prepared-range ");
+            if (prepared && !fields_ready) throw std::runtime_error("goal fields have not been prepared");
+            // Other solvers share hop storage and may overwrite the saved fields.
+            if (!prepared) fields_ready = false;
             const bool seed_geometry = mode.starts_with("seed-geometry-range ");
             const bool seed_bound = seed_geometry || mode.starts_with("seed-directed-range ");
-            const bool geometry = seed_geometry || mode.starts_with("geometry-range ");
+            const bool geometry = prepared || seed_geometry || mode.starts_with("geometry-range ");
             const bool band_only = mode.starts_with("band-range ");
             const bool range = seed_bound || geometry || band_only || mode.starts_with("parked-range ");
             U first = 0, size = blocks;
@@ -486,7 +500,7 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("reverse move bound requires a minimum edge cost of one");
             const auto start = std::chrono::steady_clock::now();
             if (mode == "parked-geometry") {
-                prepare_geometry(first, size);
+                if (!prepared) prepare_geometry(first, size);
                 if (seed_bound)
                     search<true,true,true,true,true,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);
                 else search<true,true,true,true,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);

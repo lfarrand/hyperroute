@@ -35,7 +35,10 @@ def main():
     backend.add_argument("--cpu", type=Path, help="check the resident directional CPU control")
     backend.add_argument("--native", type=Path, help="check the HIP batch solver on all fixtures together")
     parser.add_argument("--seed-bounds", action="store_true", help="also exercise native parallel seed walks")
+    parser.add_argument("--preparation", action="store_true", help="also check upfront goal-field lifetime")
     args = parser.parse_args()
+    if args.preparation and not args.native:
+        parser.error("--preparation requires --native")
     if args.seed_bounds and not args.native:
         parser.error("--seed-bounds requires --native")
     cases = [
@@ -88,6 +91,30 @@ def main():
                 checks = [(f"{mode} 0 {len(cases)}", cases) for mode in ("cpu-range", "astar-range")]
                 checks.extend([("cpu-range 1 3", cases[1:4]), ("astar-range 5 1", cases[5:6])])
             command = [exe.resolve(), *(["--resident"] if args.cpu else []), *paths]
+            if args.preparation:
+                with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
+                    if not proc.stdout.readline().startswith(f"ready {len(cases)} "):
+                        raise ValueError("preparation fixture initialization failed")
+                    proc.stdin.write("prepare-fields\n")
+                    proc.stdin.flush()
+                    status = proc.stdout.readline().split()
+                    if len(status) != 3 or status[:2] != ["prepared", str(sum(len(case[3]) for case in cases))]:
+                        raise ValueError("wrong prepared cell count")
+                    for index in (4, 0, 2, 1, 3, 5):
+                        proc.stdin.write(f"prepared-range {index} 1\n")
+                        proc.stdin.flush()
+                        float(proc.stdout.readline())
+                        cost, _, _, _, length, *nodes = map(int, proc.stdout.readline().split())
+                        if (cost, length, nodes) != (cases[index][6], len(cases[index][5]), cases[index][5]):
+                            raise ValueError(f"wrong prepared path for {cases[index][0]}")
+                    proc.stdin.close()
+                    if proc.wait(timeout=60):
+                        raise RuntimeError("prepared solver failed")
+                for prefix in ("", "prepare-fields\nparked-range 0 1\n"):
+                    stale = subprocess.run(command, input=prefix + "prepared-range 0 1\n", text=True,
+                                           capture_output=True, timeout=60)
+                    if not stale.returncode or "goal fields have not been prepared" not in stale.stderr:
+                        raise ValueError("unprepared field accepted")
             for mode, expected_cases in checks:
                 run = subprocess.run(command, input=mode + "\n", text=True,
                                      capture_output=True, check=True, timeout=60)
