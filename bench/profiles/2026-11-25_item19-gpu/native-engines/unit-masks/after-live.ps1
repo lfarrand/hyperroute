@@ -1,20 +1,27 @@
-# Run after the pending seven live-square observations on StudyPC.
+# Serialize the track-mask and fused via experiments behind their respective prerequisites.
+param([switch]$FusedVia)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$prior = '../native-live-squares-v1'
+$prior = if ($FusedVia) { '../native-coarse-flags-all29-v1' } else { '../native-live-squares-v1' }
+$priorScript = if ($FusedVia) { 'remaining-study.ps1' } else { 'after-flags.ps1' }
 $previous = [int](Get-Content "$prior/work.pid")
 $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$previous"
-if ($proc -and $proc.CommandLine -like '*-File after-flags.ps1*') {
+if ($proc -and $proc.CommandLine -like "*-File $priorScript*") {
     Wait-Process -Id $previous -ErrorAction SilentlyContinue
 }
-foreach ($tag in 'audit','control-1','gpu-1','gpu-2','control-2','control-3','gpu-3') {
-    $row = Get-Content "$prior/runs/$tag/checked.json" -Raw | ConvertFrom-Json
-    if ($row.session -ne '4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7') { throw "Prior row incomplete: $tag" }
+if ($FusedVia) {
+    if (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Remaining 26 coarse-flag boards finished timing') -or
+        @(Get-Content "$prior/timings/runs.jsonl").Count -ne 312) { throw 'Preceding board suite incomplete' }
+} else {
+    foreach ($tag in 'audit','control-1','gpu-1','gpu-2','control-2','control-3','gpu-3') {
+        $row = Get-Content "$prior/runs/$tag/checked.json" -Raw | ConvertFrom-Json
+        if ($row.session -ne '4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7') { throw "Prior row incomplete: $tag" }
+    }
 }
 $lock = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostScreen')
 if (!$lock.WaitOne(0)) { throw 'Host timing lock held' }
 try {
-    if (Get-Process -Name hyperroute,batched,queue,oracle,sample,sample-v2 -ErrorAction SilentlyContinue) { throw 'Timed process active' }
+    if (Get-Process -Name hyperroute,batched,queue,oracle,sample,sample-v2,residency -ErrorAction SilentlyContinue) { throw 'Timed process active' }
     Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors
     $night = '../native-nightly-20261126'
     $install = 'C:/TheRock/HyperRoute/20261126-gfx1201'
@@ -36,9 +43,12 @@ try {
             Copy-Item "$night/src/*" $src -Recurse -Force
             $switches = @()
             if ($arm -eq 'audit') { $switches += '--audit' }
-            & $python experiment/integrate.py $src @switches
+            $prepare = if ($FusedVia) { 'experiment/fused_via_hip.py' } else { 'experiment/integrate.py' }
+            & $python $prepare $src @switches
             if ($LASTEXITCODE) { throw 'Private source preparation failed' }
-            & "$env:HIP_PATH/bin/hipcc.exe" -x hip -std=c++17 -O3 --offload-arch=gfx1201 -shared experiment/board_masks.hip -o "$arm/board-masks.dll"
+            $kernel = if ($FusedVia) { "$src/src/fused_via.hip" } else { 'experiment/board_masks.hip' }
+            $outputDll = if ($FusedVia) { 'via-fused.dll' } else { 'board-masks.dll' }
+            & "$env:HIP_PATH/bin/hipcc.exe" -x hip -std=c++17 -O3 --offload-arch=gfx1201 -shared $kernel -o "$arm/$outputDll"
             if ($LASTEXITCODE) { throw 'Board mask HIP build failed' }
             cmake -S $src -B "$arm-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip "-DKR_ROCM_ROOT=$env:HIP_PATH" -DKR_HIP_ARCHITECTURES=gfx1201 -DHR_OWNER_FIELD=ON -DHR_OWNER_HIP=ON -DHR_OWNER_AUDIT=OFF '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang++.exe'
             if ($LASTEXITCODE) { throw 'CMake configure failed' }
@@ -59,7 +69,7 @@ try {
     }
     & $python -u "$night/src/experiments/native_gpu/bench.py" "$install/hyperroute.exe" "$saved/inputs" timings hip ecc83-pp StickHub video --compare-router candidate/hyperroute.exe --resume
     if ($LASTEXITCODE) { throw 'Board mask timing screen failed' }
-    'Board mask timing screen finished'
+    if ($FusedVia) { 'Fused via timing screen finished' } else { 'Board mask timing screen finished' }
 } finally {
     $lock.ReleaseMutex()
     $lock.Dispose()
