@@ -12,6 +12,19 @@ def cell(summary):
     return f"{summary['median']:.3f} [{summary['minimum']:.3f}–{summary['maximum']:.3f}]"
 
 
+def trial_table(suites):
+    lines = ["## Individual trials", "",
+             "Seconds in journal order, starting with the three-board screen. Each sum uses the two phases from that route.", "",
+             "| Board | Round | Arm | Negotiation | Second chance | Combined | Whole route |",
+             "|---|---:|---|---:|---:|---:|---:|"]
+    for suite in suites:
+        for row in suite["trials"]:
+            cells = [row["board"], str(row["round"]), row["mode"]]
+            cells.extend(f"{row[k]:.3f}" for k in ("negotiation_s", "second_chance_s", "combined_s", "wall_s"))
+            lines.append("| " + " | ".join(cells) + " |")
+    return lines + [""]
+
+
 def logical_report(report):
     """Keep routing decisions and phase work; clocks, filenames and OS allocation details vary."""
     def without_times(value):
@@ -83,6 +96,7 @@ def publish(first, remaining, inputs, references, control, candidate, output, ca
         for board in boards:
             lines.append("| " + board + " | " + " | ".join(cell(groups[board, m][measure]) for m in modes) + " |")
         lines.append("")
+    lines.extend(trial_table(data))
     gold = {b: logical_report(read(references / f"{b}-1-cpu.json")) for b in boards}
     with ZipFile(archive.with_suffix(".partial"), "w", ZIP_DEFLATED) as z:
         for i, (path, summary) in enumerate(zip((first, remaining), data), 1):
