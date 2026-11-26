@@ -61,7 +61,12 @@ int main(int argc, char** argv) {
             const auto* counts = static_cast<const Result*>(results.contents);
             for (std::size_t i = 0; i < batch.jobs.size(); ++i) {
                 if (counts[i].packed_offset > counts[i].taken) throw std::runtime_error("invalid packed-pop count");
-                std::cout << "band " << i << ' ' << counts[i].taken << ' ' << counts[i].packed_offset << '\n';
+#ifdef HR_INDEXED_PREDICT_LANE
+                const char* label = "lane-hit ";
+#else
+                const char* label = "band ";
+#endif
+                std::cout << label << i << ' ' << counts[i].taken << ' ' << counts[i].packed_offset << '\n';
             }
 #endif
 #ifdef HR_INDEXED_LAZY_STATE

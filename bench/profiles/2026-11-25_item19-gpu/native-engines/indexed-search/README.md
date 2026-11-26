@@ -149,3 +149,29 @@ The device inserts the list into its indexed minimum heap one key at a time. We 
 | Congested | 65,549 | 670 / 4,991 | 92,462 | 25,916 | 38,476 |
 
 Only 935 of 5,825 nonempty lane lists could be copied in capture order directly into a valid minimum heap. Building the heap on the host could remove those 43,724 parent moves from the GPU, at the cost of preparing the same keys and heap order before transfer. The queued Radeon comparison measures the current seed lists both resident and upload-inclusive. Those measurements will help decide whether changing where the heap is built is worthwhile.
+
+## Predicting which lane owns the next exact minimum
+
+An M4 Pro Metal variant follows the last three winning-lane strides. When all three agree, it predicts one lane and broadcasts that lane’s current full 64-bit root. Every lane votes on whether its own current root is smaller. A finite proposal wins only when all 32 lanes allow it. A rejected proposal falls back to the packed minimum in the same iteration. This includes newly offered nodes, priority decreases and node-index tie breaks. The accepted expansion still performs its original relaxations. Define `HR_INDEXED_PREDICT_LANE` with `HR_INDEXED_PACKED_MIN` for this variant. [Kernel](search_core.hpp)
+
+| Frozen video batch | Accepted pops | Proposals at accepted pops | Certified by vote | Share of proposals certified | Share of all accepted pops |
+|---|---:|---:|---:|---:|---:|
+| First pass | 14,431 | 10,185 | 9,705 | 95.3% | 67.3% |
+| Congested | 152,626 | 49,801 | 46,587 | 93.5% | 30.5% |
+
+The CPU replay reconstructed all 32 roots at each accepted pop. It checked every winner against the original ordered device stream and measured the same-lane predictor and stride thresholds from one through four. We selected three equal strides from these captures, so the percentages describe these same inputs. The native Metal kernel matched the replay’s certified count on every window and recovered every original path, edge flag, expansion count and full key. A successful guess replaces a reduction with two 32-bit broadcasts and a vote. A miss pays for both paths. Measuring that trade-off on the Radeon requires a paired device run. [Independent replay](winner_lane.py) · [All per-window counts, complete Metal traces, source and binary pins](m4-winner-lane.zip)
+
+The paired Radeon lane-prediction comparison is queued behind the seed-list study. Both arms compile the same source with the private root and packed minimum. Only the candidate enables the prediction and vote. Four full trace audits precede seven interleaved resident trials for each arm and capture batch. [StudyPC driver](after-planar.ps1)
+
+## Radeon timings for lane-local roots and packed selection
+
+StudyPC ran two paired screens on the RX 9070 XT with inputs already resident. Each fresh process ran the search twice. Both invocations recovered and checked every path. The measured interval includes kernel dispatch, search, path packing and return transfer. The table gives the median and full range of seven interleaved rounds in milliseconds. The PC remained available for ordinary use.
+
+| Change | Captures | Control warm-up | Candidate warm-up | Control after warm-up | Candidate after warm-up |
+|---|---|---:|---:|---:|---:|
+| Lane-local heap root | 30 first-pass | 17.598 [16.731–24.784] | 17.477 [17.208–23.912] | 15.859 [15.402–16.098] | 16.467 [16.136–16.613] |
+| Lane-local heap root | 160 congested | 57.275 [54.830–59.478] | 58.961 [54.739–61.727] | 49.799 [47.741–72.775] | 51.476 [49.257–52.179] |
+| Packed selection over lane-local roots | 30 first-pass | 23.424 [17.363–23.860] | 23.396 [17.450–59.608] | 16.232 [16.106–16.611] | 16.743 [16.201–18.585] |
+| Packed selection over lane-local roots | 160 congested | 60.206 [54.188–70.759] | 60.195 [56.553–61.360] | 51.046 [49.023–53.745] | 52.488 [51.189–54.141] |
+
+The lane-local heap root took longer on the first-pass captures in every post-warm-up trial than any control trial. Its congested range overlapped the control, including a 72.775 ms control run. The packed selector reused the preceding candidate executable as its control. Both of its post-warm-up ranges overlapped their controls. Although packed selection reduced the number of reductions in the Metal audit, these Radeon screens show no resolved improvement on the two frozen workloads. All eight audit streams matched the independent full keys, and both variants retained the original paths and expansion counts. [Lane-local trials and audits](studypc-private-root.zip) · [Packed-selection trials and audits](studypc-packed-min.zip)

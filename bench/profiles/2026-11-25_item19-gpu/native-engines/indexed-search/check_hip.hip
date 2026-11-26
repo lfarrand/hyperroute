@@ -16,6 +16,9 @@ __device__ inline uint wave_min(uint u) {
 }
 __device__ inline bool wave_any(bool b) { return __any(b); }
 __device__ inline uint wave_first(uint u) { return __shfl(u, 0, 32); }
+#ifdef HR_INDEXED_PREDICT_LANE
+__device__ inline uint wave_read(uint u, uint lane) { return __shfl(u, lane, 32); }
+#endif
 __device__ inline void wave_barrier() { __syncthreads(); }
 }
 #define HR_DEVICE __device__

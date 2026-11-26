@@ -13,6 +13,9 @@ inline unsigned visited_words_per_lane(unsigned width, unsigned rows) {
 #if defined(HR_INDEXED_SEED_LIST) && !defined(HR_INDEXED_LAZY_STATE)
 #error "Sparse seed lists require on-demand state initialization"
 #endif
+#if defined(HR_INDEXED_PREDICT_LANE) && !defined(HR_INDEXED_PACKED_MIN)
+#error "Lane prediction uses the packed minimum as its fallback"
+#endif
 struct Seed { unsigned node, cost_bits; };
 struct Window {
     unsigned base, count, width, height, heap_base, trace_base, trace_cap, steps;

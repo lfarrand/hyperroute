@@ -9,6 +9,9 @@ inline float bits_float(uint u) { return as_type<float>(u); }
 inline uint wave_min(uint u) { return simd_min(u); }
 inline bool wave_any(bool b) { return simd_any(b); }
 inline uint wave_first(uint u) { return simd_broadcast_first(u); }
+#ifdef HR_INDEXED_PREDICT_LANE
+inline uint wave_read(uint u, uint lane) { return simd_shuffle(u, ushort(lane)); }
+#endif
 inline void wave_barrier() { simdgroup_barrier(mem_flags::mem_device); }
 }
 #define HR_DEVICE

@@ -145,29 +145,49 @@ HR_DEVICE inline void search_window(GLOBAL const Window* windows, GLOBAL const C
     PriorityBand band{node_bits, 0};
     uint fast_pops = 0;
 #endif
+#ifdef HR_INDEXED_PREDICT_LANE
+    uint previous_lane = missing, stride = missing, streak = 0;
+#endif
     bool valid = true, edge = false;
     uint taken = 0, length = 0, status = 0, fingerprint = 2166136261u;
     for (;;) {
         wave_barrier();
         Key local_key = queue.size ? queue.at(0) : ~Key{0};
-        uint priority, n;
-#ifdef HR_INDEXED_PACKED_MIN
-        const uint packed = wave_min(band.project(local_key));
-        const bool in_band = packed != 0 && packed != missing;
-        if (in_band) {
-            const Key winner = band.restore(packed);
-            priority = uint(winner >> 32);
-            n = uint(winner);
+        Key winner;
+#ifdef HR_INDEXED_PREDICT_LANE
+        winner = ~Key{0};
+        if (streak >= 3) {
+            const uint guess = (previous_lane + stride) & 31;
+            const uint high = wave_read(uint(local_key >> 32), guess);
+            const uint low = wave_read(uint(local_key), guess);
+            const Key proposal = (Key(high) << 32) | low;
+            // Every lane votes using its root after the preceding relaxation.
+            if (!wave_any(local_key < proposal)) winner = proposal;
+        }
+        if (winner != ~Key{0}) {
+            if constexpr (Audit) ++fast_pops;
         } else
 #endif
         {
-            priority = wave_min(uint(local_key >> 32));
-            if (priority == missing) break;
-            n = wave_min(uint(local_key >> 32) == priority ? uint(local_key) : missing);
+#ifdef HR_INDEXED_PACKED_MIN
+            const uint packed = wave_min(band.project(local_key));
+            if (packed != 0 && packed != missing) {
+                winner = band.restore(packed);
+#ifndef HR_INDEXED_PREDICT_LANE
+                if constexpr (Audit) ++fast_pops;
+#endif
+            } else
+#endif
+            {
+                const uint high = wave_min(uint(local_key >> 32));
+                if (high == missing) break;
+                const uint low = wave_min(uint(local_key >> 32) == high ? uint(local_key) : missing);
+                winner = (Key(high) << 32) | low;
+            }
         }
+        const uint priority = uint(winner >> 32), n = uint(winner);
         if (taken == w.trace_cap) { status = 1; break; }
 #ifdef HR_INDEXED_PACKED_MIN
-        if constexpr (Audit) fast_pops += uint(in_band);
         band.center_on(priority);
 #endif
         if (lane == 0) {
@@ -177,6 +197,15 @@ HR_DEVICE inline void search_window(GLOBAL const Window* windows, GLOBAL const C
         ++taken;
         if (uint(local_key) == n) queue.remove_min();
         uint layer = n / plane, x = n % w.width, y = (n / w.width) % w.height;
+#ifdef HR_INDEXED_PREDICT_LANE
+        const uint winning_lane = (x + 5 * y + 8 * layer) & 31;
+        if (previous_lane != missing) {
+            const uint delta = (winning_lane - previous_lane) & 31;
+            streak = delta == stride ? streak + 1 : 1;
+            stride = delta;
+        }
+        previous_lane = winning_lane;
+#endif
         edge |= x == 0 || y == 0 || x + 1 == w.width || y + 1 == w.height;
         uint flags = graph[n].flags;
         if (flags & 256u) {

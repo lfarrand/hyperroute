@@ -22,6 +22,7 @@ void wave_barrier();
 uint wave_min(uint);
 bool wave_any(bool);
 uint wave_first(uint);
+uint wave_read(uint, uint);
 }
 #define HR_DEVICE
 #define GLOBAL
