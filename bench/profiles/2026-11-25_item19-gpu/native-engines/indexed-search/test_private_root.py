@@ -60,6 +60,18 @@ class PrivateRootTest(unittest.TestCase):
                 trial.write_text(json.dumps(bad))
                 with self.assertRaisesRegex(ValueError, "saved trial"):
                     run(*args)
+            (root / "fence.exe").write_bytes(b"fence")
+            fence_out = root / "fence-runs"
+            with patch("root_screen.subprocess.run", side_effect=emulate) as launch:
+                run(root, args[1], expected, fence_out, "fence", out)
+                self.assertEqual(launch.call_count, 30)
+                for suite in suites:
+                    for ext in ("log", "trace"):
+                        name = f"{suite}-control.{ext}"
+                        self.assertEqual((fence_out / name).read_bytes(), (out / name).read_bytes())
+                (out / "congested-control.log").write_text("wrong device\naudit 1.5 1 3\n")
+                with self.assertRaisesRegex(ValueError, "prior control audit log"):
+                    run(root, args[1], expected, fence_out, "fence", out)
             (root / "seeds.exe").write_bytes(b"seeds")
             settings = json.loads((out / "settings.json").read_bytes())
             settings["images"]["lazy.exe"] = settings["images"]["control.exe"]

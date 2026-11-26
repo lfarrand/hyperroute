@@ -67,14 +67,23 @@ def run(root, inputs, expected, out, candidate="private", control_audit=None):
         write(config, settings)
     if control_audit is not None:
         old = json.loads((control_audit / "settings.json").read_bytes())
+        old_arm = "control" if candidate == "fence" else "lazy"
         if (old["windows"] != manifest or old["oracle"] != settings["oracle"] or
-                old["images"]["lazy.exe"] != settings["images"]["control.exe"] or
+                old["images"][old_arm + ".exe"] != settings["images"]["control.exe"] or
                 any(old["images"][n] != settings["images"][n] for n in ("amdhip64_7.dll", "amd_comgr.dll"))):
             raise ValueError("prior control audit belongs to another input or binary")
         for suite, gold in suites.items():
-            source = control_audit / f"{suite}-lazy.trace"
+            source = control_audit / f"{suite}-{old_arm}.trace"
             if trace_sha(source) != gold["trace"]:
                 raise ValueError("prior control audit differs from oracle")
+            if candidate == "fence":
+                log = source.with_suffix(".log")
+                header, line = log.read_text().splitlines()
+                mode, _, windows, paths = line.split()
+                if (header != "ready AMD Radeon RX 9070 XT" or mode != "audit" or
+                        (int(windows), int(paths)) != (gold["rows"], gold["path_nodes"])):
+                    raise ValueError("invalid prior control audit log")
+                shutil.copyfile(log, out / f"{suite}-control.log")
             dest = out / f"{suite}-control.trace"
             if not dest.exists():
                 pending = dest.with_suffix(".pending")
@@ -140,7 +149,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("root", "first_pass", "congested", "expected", "out"):
         p.add_argument(name, type=Path)
-    p.add_argument("--candidate", choices=("private", "packed", "lazy", "seeds", "predict"), default="private")
+    p.add_argument("--candidate", choices=("private", "packed", "lazy", "seeds", "predict", "fence"), default="private")
     p.add_argument("--control-audit", type=Path)
     args = p.parse_args()
     run(args.root.resolve(), {"first_pass": args.first_pass, "congested": args.congested}, args.expected, args.out, args.candidate, args.control_audit)

@@ -218,7 +218,12 @@ HR_DEVICE inline void search_window(GLOBAL const Window* windows, GLOBAL const C
             break;
         }
         if (lane == 0) nodes[n].expanded = 1;
+#ifndef HR_INDEXED_DEFER_EXPANDED_FENCE
         wave_barrier();
+#endif
+        // Track relaxations read g, dir and since on n and write distinct destination
+        // nodes. The track-to-via and next-iteration barriers publish expanded before
+        // another expansion can inspect it. The experiment omits only this first fence.
         float source_g = nodes[n].g;
         uint source_dir = nodes[n].dir, source_since = nodes[n].since;
         uint diff = (lane - (x + 5 * y + 8 * layer)) & 31;

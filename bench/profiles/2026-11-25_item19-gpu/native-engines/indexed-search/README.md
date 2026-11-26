@@ -179,3 +179,20 @@ The lane-local heap root took longer on the first-pass captures in every post-wa
 ## How many fine expansions can the existing net batches overlap?
 
 The M4 Pro traced the actual net batches in one complete video route. Keeping the original batch boundaries and the window order within each net, 642,483,206 serial fine expansions reduce to 605,198,614 steps when every net in each batch can advance independently. Lockstep windows require 617,669,627 steps. These correspond to 1.062× and 1.040× in an equal-cost expansion model with unlimited workers. Only 538 of the 2,619 batches contained multiple nets, and the three late phases ran entirely outside those batches. The calculation excludes coarse search, host work, validation, transfers and dispatch. It measures concurrency exposed by the existing schedule. Larger improvements require reducing the cost of each search, changing which work can safely overlap, or both. [Per-phase counts and complete ordered trace](video-batches.md)
+
+## On-demand node initialization on Radeon
+
+The candidate initializes each node when a lane first offers it. StudyPC used the pinned packed-minimum kernel as its control. Four audits matched the 190 original paths, edge flags, counts and full ordered key streams. The RX 9070 XT ran seven shuffled rounds per arm and capture batch with resident inputs. Each cell gives median milliseconds [minimum–maximum]. [All 28 rows, four audits and pins](studypc-lazy-state.zip)
+
+| Capture batch | Control warm-up | On-demand warm-up | Control after warm-up | On-demand after warm-up |
+|---|---:|---:|---:|---:|
+| 30 first-pass windows | 23.537 [17.713–23.956] | 25.103 [19.017–25.763] | 16.722 [16.329–17.766] | 18.085 [17.791–47.340] |
+| 160 congested windows | 61.039 [59.346–64.003] | 64.072 [58.606–79.056] | 54.631 [49.004–67.418] | 55.331 [54.196–62.322] |
+
+Every first-pass candidate run after warm-up took longer than the slowest control. The congested ranges overlapped. Avoiding the initial dense state writes also adds a membership check during relaxation.
+
+## Synchronization after marking a node expanded
+
+The 32-lane device search usually fences device memory immediately after setting the winning node's expanded flag. The following track relaxations read its cost, incoming direction and distance since a via. They write other nodes and do not read the source's expanded flag. One variant omits this fence and retains the barriers before via processing and before selecting the next expansion. Each wave owns its window's state. [Kernel](search_core.hpp)
+
+On the M4 Pro, the variant kept all 167,057 ordered full keys, recovered paths, edge flags and expansion counts on the 190 frozen windows. There was one fewer explicit barrier on each of 14,401 first-pass and 152,466 congested nonterminal expansions. The terminal pops return before this instruction. The paired Radeon screen reuses the packed control, its proven traces and the same runtime. It measures whether omitting the barrier saves elapsed time. [Complete Metal output and build settings](m4-expanded-fence.zip) · [StudyPC driver](after-bitmap.ps1)

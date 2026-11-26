@@ -7,7 +7,7 @@ $p = Get-CimInstance Win32_Process -Filter "ProcessId=$job"
 if ($p -and $p.CommandLine -like '*-File after-planar.ps1 -LazyState*') {
     Wait-Process -Id $job -ErrorAction SilentlyContinue
 }
-if (!(Select-String "$prior/work.log" -SimpleMatch 'Lazy state timings finished') -or
+if (!(Select-String -Path "$prior/work.log" -SimpleMatch -Pattern 'Lazy state timings finished') -or
     @(Get-ChildItem "$prior/runs" -Filter '*-*-*.json').Count -ne 28) { throw 'Preceding study incomplete' }
 $lock = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostScreen')
 if (!$lock.WaitOne(0)) { throw 'Timing mutex held' }

@@ -13,7 +13,7 @@ if ($PredictLane) {
     if (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Seed list timings finished') -or
         @(Get-ChildItem "$prior/runs" -Filter '*-*-*.json').Count -ne 28) { throw 'Seed list study incomplete' }
 } elseif ($SeedList) {
-    if (!(Select-String "$prior/work.log" -SimpleMatch 'Geometry miss sampling finished')) { throw 'Edge sampling incomplete' }
+    if (!(Select-String -Path "$prior/work.log" -SimpleMatch -Pattern 'Geometry miss sampling finished')) { throw 'Edge sampling incomplete' }
     foreach ($n in 0,1,2) {
         $check = Get-Content "$prior/checked-$n.json" -Raw | ConvertFrom-Json
         if ($check.round -ne $n -or $check.misses -ne 1867939) { throw "Invalid edge sample $n" }
