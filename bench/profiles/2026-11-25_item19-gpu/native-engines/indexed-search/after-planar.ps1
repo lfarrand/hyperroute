@@ -1,0 +1,45 @@
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$prior = '../native-planar-bounds-v1'
+$job = [int](Get-Content "$prior/work.pid")
+$p = Get-CimInstance Win32_Process -Filter "ProcessId=$job"
+if ($p -and $p.CommandLine -like '*-File after-live.ps1 -PlanarBounds*') {
+    Wait-Process -Id $job -ErrorAction SilentlyContinue
+}
+if (!(Select-String -Path "$prior/work.log" -SimpleMatch 'Planar bound timing screen finished') -or
+    @(Get-Content "$prior/timings/runs.jsonl").Count -ne 36) { throw 'Preceding planar timings incomplete' }
+$lock = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostScreen')
+if (!$lock.WaitOne(0)) { throw 'Timing mutex busy' }
+try {
+    if (Get-Process hyperroute,residency,control,private,indexed-hip -ErrorAction SilentlyContinue) { throw 'Timed process active' }
+    Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors
+    $night = 'C:/TheRock/HyperRoute/20261126-gfx1201'
+    foreach ($pin in (Get-Content ../native-nightly-20261126/install-pins.json -Raw | ConvertFrom-Json)) {
+        if ((Get-FileHash $pin.Path).Hash -ne $pin.Hash) { throw "Nightly pin changed: $($pin.Path)" }
+    }
+    foreach ($pin in (Get-Content source-pins.json -Raw | ConvertFrom-Json)) {
+        if ((Get-FileHash $pin.Path).Hash -ne $pin.Hash) { throw "Source pin changed: $($pin.Path)" }
+    }
+    $src = 'native-engines/indexed-search'
+    if (!(Test-Path pins.json)) {
+        if (Test-Path runs) { throw 'Existing study without binary pins' }
+        & "$night/enable-sdk.ps1"
+        foreach ($arm in 'control','private') {
+            $flags = @()
+            if ($arm -eq 'private') { $flags += '-DHR_INDEXED_PRIVATE_ROOT' }
+            & "$env:HIP_PATH/bin/hipcc.exe" -x hip -std=c++20 -O3 -ffp-contract=off --offload-arch=gfx1201 @flags "$src/check_hip.hip" -o "$arm.exe"
+            if ($LASTEXITCODE) { throw "HIP build failed: $arm" }
+        }
+        Copy-Item "$night/amdhip64_7.dll","$night/amd_comgr.dll" .
+        Get-FileHash control.exe,private.exe,amdhip64_7.dll,amd_comgr.dll | ConvertTo-Json | Set-Content -Encoding ASCII pins.json
+    }
+    foreach ($pin in (Get-Content pins.json -Raw | ConvertFrom-Json)) {
+        if ((Get-FileHash $pin.Path).Hash -ne $pin.Hash) { throw "Image pin changed: $($pin.Path)" }
+    }
+    & C:/Python311/python.exe -u "$src/root_screen.py" . ../native-forward/data ../native-hip-mapped-v1/refill-replay/weighted expected.json runs
+    if ($LASTEXITCODE) { throw 'Private-root screen failed' }
+    'Private-root timings finished'
+} finally {
+    $lock.ReleaseMutex()
+    $lock.Dispose()
+}

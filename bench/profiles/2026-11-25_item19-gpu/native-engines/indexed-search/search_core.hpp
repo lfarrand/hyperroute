@@ -6,18 +6,34 @@ struct LaneHeap {
     GLOBAL Key* heap;
     GLOBAL Node* nodes;
     uint size;
+#ifdef HR_INDEXED_PRIVATE_ROOT
+    // Only this lane uses this heap. Its root can stay private between wave reductions.
+    Key root{};
+#endif
+
+    HR_DEVICE Key at(uint i) const {
+#ifdef HR_INDEXED_PRIVATE_ROOT
+        if (i == 0) return root;
+#endif
+        return heap[32 * i];
+    }
 
     HR_DEVICE void place(uint i, Key key) {
+#ifdef HR_INDEXED_PRIVATE_ROOT
+        if (i == 0) root = key;
+        else heap[32 * i] = key;
+#else
         heap[32 * i] = key;
+#endif
         nodes[uint(key)].slot = i;
     }
     HR_DEVICE void offer(Key key) {
         uint i = nodes[uint(key)].slot;
         if (i == missing) i = size++;
-        else if (heap[32 * i] <= key) return;
+        else if (at(i) <= key) return;
         while (i > 0) {
             uint parent = (i - 1) / 2;
-            Key up = heap[32 * parent];
+            Key up = at(parent);
             if (up <= key) break;
             place(i, up);
             i = parent;
@@ -25,8 +41,8 @@ struct LaneHeap {
         place(i, key);
     }
     HR_DEVICE void remove_min() {
-        nodes[uint(heap[0])].slot = missing;
-        Key last = heap[32 * --size];
+        nodes[uint(at(0))].slot = missing;
+        Key last = at(--size);
         if (!size) return;
         uint i = 0;
         for (uint child = 1; child < size; child = 2 * i + 1) {
@@ -80,7 +96,7 @@ HR_DEVICE inline void search_window(GLOBAL const Window* windows, GLOBAL const C
     uint taken = 0, length = 0, status = 0, fingerprint = 2166136261u;
     for (;;) {
         wave_barrier();
-        Key local_key = queue.size ? queue.heap[0] : ~Key{0};
+        Key local_key = queue.size ? queue.at(0) : ~Key{0};
         uint priority = wave_min(uint(local_key >> 32));
         if (priority == missing) break;
         uint n = wave_min(uint(local_key >> 32) == priority ? uint(local_key) : missing);

@@ -11,3 +11,5 @@ The M4 Pro audit computed the mask, ran the original directional loop, and check
 | video | 636,545,084 | 4,350,282 | 70.98% | 2.321 | 3,614,720,684 |
 
 The scalar loop already rejects these directions. Grouping can avoid some per-direction control and corridor/forbid loads. It must also read eight neighbour records up front, including those the scalar loop would discard before the bound. Timing this trade-off requires the complete route. The [StudyPC driver](../unit-masks/after-live.ps1) with `-PlanarBounds` is queued after the fused via comparison. It uses the unchanged nightly owner-field router as its control.
+
+The M4 Pro release passed on the other 26 boards. Across all 29 it reproduced the independent scalar copper and every non-time report and phase counter on the same DSNs and project rules. This includes 2,927,274,208 expansions. [All release sessions, inputs, pins and device logs](m4-all-board-routes.zip)

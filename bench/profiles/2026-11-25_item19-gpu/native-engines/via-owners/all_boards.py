@@ -12,7 +12,19 @@ def cell(summary):
     return f"{summary['median']:.3f} [{summary['minimum']:.3f}–{summary['maximum']:.3f}]"
 
 
-def publish(first, remaining, inputs, references, control, candidate, output, cached_rejection=False):
+def logical_report(report):
+    """Keep routing decisions and phase work; clocks, filenames and OS allocation details vary."""
+    def without_times(value):
+        if isinstance(value, list):
+            return [without_times(v) for v in value]
+        if isinstance(value, dict):
+            return {k: without_times(v) for k, v in value.items() if k != "seconds" and not k.endswith("_seconds")}
+        return value
+
+    return without_times({k: v for k, v in report.items() if k not in ("input", "output", "large_pages")})
+
+
+def publish(first, remaining, inputs, references, control, candidate, output, cached_rejection=False, coarse_flags=False):
     boards = list(read(inputs / "input-manifest.json")["boards"])
     data = []
     covered = set()
@@ -31,10 +43,17 @@ def publish(first, remaining, inputs, references, control, candidate, output, ca
     archive = output / (stem + ".zip")
     groups = {(r["board"], r["mode"]): r for suite in data for r in suite["groups"]}
     modes = ["cpu", "candidate-cpu", "hip", "candidate-hip"]
-    title = "cached via-rejection" if cached_rejection else "via-owner"
-    arms = ("field", "shortcut") if cached_rejection else ("scan", "field")
-    legend = ("Both arms precompute the via-owner field. The candidate also skips cached via rejections."
-              if cached_rejection else "The original scalar scan and the precomputed field use the same saved DSN and project rules.")
+    if coarse_flags and cached_rejection:
+        raise ValueError("Select one experiment for this table")
+    if coarse_flags:
+        title, arms = "packed coarse flags", ("node flags", "packed flags")
+        legend = "Both arms use the dense via-owner field. The candidate packs coarse terminal and neck flags."
+    elif cached_rejection:
+        title, arms = "cached via-rejection", ("field", "shortcut")
+        legend = "Both arms precompute the via-owner field. The candidate also skips cached via rejections."
+    else:
+        title, arms = "via-owner", ("scan", "field")
+        legend = "The original scalar scan and the precomputed field use the same saved DSN and project rules."
     lines = [f"# StudyPC {title} timings on 29 boards", "",
              "Median seconds [minimum–maximum] from three interleaved complete routes per arm, one worker and large pages. "
              + legend + " The PC was available for ordinary use.", "",
@@ -45,7 +64,7 @@ def publish(first, remaining, inputs, references, control, candidate, output, ca
         for board in boards:
             lines.append("| " + board + " | " + " | ".join(cell(groups[board, m][measure]) for m in modes) + " |")
         lines.append("")
-    gold = {b: read(references / f"{b}-1-cpu.json")["work"] for b in boards}
+    gold = {b: logical_report(read(references / f"{b}-1-cpu.json")) for b in boards}
     with ZipFile(archive.with_suffix(".partial"), "w", ZIP_DEFLATED) as z:
         for i, (path, summary) in enumerate(zip((first, remaining), data), 1):
             prefix = f"suite-{i}/"
@@ -55,11 +74,8 @@ def publish(first, remaining, inputs, references, control, candidate, output, ca
             for r in summary["trials"]:
                 board = r["board"]
                 base = f"{board}-{r['round']}-{r['mode']}"
-                actual = read(path / (base + ".json"))["work"]
-                counters = {k: v for k, v in actual.items() if not k.endswith("_seconds")}
-                reference = {k: v for k, v in gold[board].items() if not k.endswith("_seconds")}
-                if counters != reference:
-                    raise ValueError(f"work differs for {base}")
+                if logical_report(read(path / (base + ".json"))) != gold[board]:
+                    raise ValueError(f"route or phase work differs for {base}")
                 for ext in (".json", ".ses"):
                     z.write(path / (base + ext), prefix + base + ext)
     archive.with_suffix(".partial").replace(archive)
@@ -72,6 +88,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("first", "remaining", "inputs", "references", "control", "candidate", "output"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--cached-rejection", action="store_true", help="label the field versus shortcut comparison")
+    labels = parser.add_mutually_exclusive_group()
+    labels.add_argument("--coarse-flags", action="store_true", help="label the packed coarse flags comparison")
+    labels.add_argument("--cached-rejection", action="store_true", help="label the field versus shortcut comparison")
     args = parser.parse_args()
     publish(**vars(args))

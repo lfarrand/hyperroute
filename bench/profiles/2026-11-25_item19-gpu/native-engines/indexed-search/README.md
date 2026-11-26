@@ -29,3 +29,18 @@ Build the host oracle from `../../forward-batches/cpu.cpp` with `-DHR_INDEXED_QU
 For Metal, compile `search.metal` with `xcrun -sdk macosx metal -fno-fast-math -ffp-contract=off -c` and link the AIR with `xcrun -sdk macosx metallib`. Compile `check_metal.mm` as C++20 with ARC, Metal and Foundation. Run the checker with the metallib, output trace path and that suite’s input files in filename order. The Mac mini supplied correctness evidence only.
 
 For the StudyPC test, [study.ps1](study.ps1) and [screen.py](screen.py) build the C++20 host and TheRock HIP programs and run the two pinned suites. Its source zip contains this directory under `native-engines/indexed-search`, the existing forward replay and window reader under `forward-batches`, the CPU `astar_heap.hpp`, the earlier `pc-refill-replay.json` manifest and the checked Metal records as `checked-mini-first_pass.json` and `checked-mini-congested.json`. The screen refuses changed inputs, binaries and audit streams on resume.
+
+## Keeping the minimum priority in each lane
+
+The private-root experiment stores the first key of each lane's indexed heap in a lane-local variable. The rest of the heap and every node's heap position still use the original layout. Each lane updates its own minimum during insertion, priority decrease and removal. The wave can then select the next expansion from lane-local minima. Build either native kernel with `-DHR_INDEXED_PRIVATE_ROOT` to enable it. The scope of the C++ variable gives the compiler the opportunity to keep it in a register.
+
+The original CPU queue traces show how often a lane had a root to read when selecting an accepted pop. Nearly all lanes were occupied. The new M4 Pro kernel returned every accepted 64-bit priority in its original order, every recovered path, expansion count and edge flag on the 190 windows. [Source-level read counts](root_traffic.py) · [Complete GPU key streams, per-window counts and build pins](m4-private-root.zip)
+
+| Video windows | Accepted pops | Nonempty lane roots examined by the original selection | Mean nonempty lanes out of 32 |
+|---|---:|---:|---:|
+| First pass (30) | 14,431 | 460,952 | 31.94 |
+| Congested (160) | 152,626 | 4,882,237 | 31.99 |
+
+These counts describe source-level accesses. Caching, coalescing and compiler register allocation determine the actual device traffic. The [StudyPC comparison](after-planar.ps1) uses the November 26 nightly toolchain to build both arms and verifies all paths and accepted keys before timing. Seven [interleaved rounds](root_screen.py) per suite compare resident inputs, path packing and readback. This isolates the heap change on frozen searches.
+
+An independent [host test](check_lane_heap.cpp) applied 24,000 seeded operations to each heap variant, checking each slot and the minimum against an ordered set. With the private root enabled, the original device-memory slot retained its poison value throughout. Both variants passed on the M4 Pro with AddressSanitizer and UndefinedBehaviorSanitizer.
