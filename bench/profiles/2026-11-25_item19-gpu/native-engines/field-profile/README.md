@@ -26,3 +26,16 @@ The later phases also have a different mix of work. They account for 60,086,975 
 The StudyPC diagnostic uses the optimized owner-field search, one routing worker, large pages, and the pinned Radeon pricing DLL. The router emits one Windows performance-counter timestamp at each phase transition. The existing [Windows thread sampler](../whole-profile/sample.cpp) records the same clock while the child's routing thread is suspended, before resuming it. The sampler keeps instruction addresses from observations with advancing thread cycles. It retains a process-startup group before the first marker and a finalization group after the last router phase. External instructions remain in the denominator. The sample measures active-thread instruction locations and does not distinguish cache misses from branch mispredictions.
 
 The [driver](study.ps1) waits for the cached-via timing screen, then takes the host timing lock. Place its scripts and a copy of the existing sampler source in a sibling directory of the StudyPC experiment. It makes a private source copy, adds the markers and Release debug symbols, and builds a separate diagnostic binary. [Collection and verification](study.py) reopen the scalar DSN, rules, canonical session, non-time work, device evidence and binary pins. [Attribution](resolve.py) checks the ordered marker sequence against the actual phase report, assigns each observation by timestamp and resolves the binary's relative instruction addresses with its PDB. A raw capture can be reanalysed without another video run. The diagnostic's wall time includes sampling overhead.
+
+## Field-enabled video on StudyPC
+
+The RX 9070 XT route reproduced the scalar session, all 715,034,267 expansions and every non-time work counter. Of 7,818 active-thread observations, 5,102 occurred during negotiation. The table groups each instruction once by its resolved function, retaining external and unclassified locations in Other. The fine search body counts direct samples in `search_window`. Its lambdas are counted in Other. Heuristic setup and build includes direct samples in `activate_coarse_heuristic` and `CoarseHeuristic::build`. Compiler inlining can assign several operations to a call-site line. [Chronological raw samples, all resolved sites, phase markers, binary pins and verified route](studypc-video-profile.zip)
+
+| Phase | Active samples | Fine search body | Radix queue | Via check | Heuristic setup and build | Other |
+|---|---:|---:|---:|---:|---:|---:|
+| Negotiation | 5102 | 2505 | 1108 | 422 | 0 | 1067 |
+| Endgame | 617 | 181 | 87 | 32 | 152 | 165 |
+| Second chance | 1408 | 399 | 185 | 157 | 392 | 275 |
+| Cleanup | 609 | 168 | 93 | 41 | 198 | 109 |
+
+The three later phases account for 742 of 2,634 samples in heuristic setup and build (28.2%). Of those later-phase observations, 196 landed on the coarse square cost callback at `heuristic.hpp:201`. This callback computes a minimum over a clipped square and already returns early at unit cost. The next batching question is how many squares are actually demanded per build and how many cells this early return avoids. Those counts bound useful GPU work before paying for a dispatch or moving dynamic occupancy and history fields.

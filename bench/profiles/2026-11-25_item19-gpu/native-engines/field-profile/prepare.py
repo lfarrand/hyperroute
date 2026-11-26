@@ -24,7 +24,7 @@ def prepare(source, sampler, output):
 foreach(t kr_core hr_gpu_host hyperroute)
   target_compile_options(${t} PRIVATE -g -gcodeview)
 endforeach()
-target_link_options(hyperroute PRIVATE -Xlinker /DEBUG:FULL -Xlinker /OPT:REF -Xlinker /OPT:ICF)
+target_link_options(hyperroute PRIVATE "LINKER:/DEBUG:FULL,/OPT:REF,/OPT:ICF")
 """)
     code = sampler.read_text()
     code = replace(code, "    std::map<DWORD64,unsigned> hits;", "    std::vector<std::pair<LONGLONG,DWORD64>> hits;")

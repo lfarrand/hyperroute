@@ -34,3 +34,7 @@ All 36 interleaved trials passed the independent scalar session and work checks.
 ### StudyPC comparison
 
 [study.ps1](study.ps1) waits for the 312 remaining owner-field timings and takes the host timing lock. In a separate build directory it applies the shortcut to a copy of the StudyPC owner-field sources and reuses the pinned owner-field candidate as its control. Both arms use the same pinned HIP pricing DLL. Before the four-arm timing screen, the release candidate runs with price verification on ecc83-pp, StickHub and video against the saved scalar sessions and project rules. These are three independent checks followed by 36 interleaved timing trials.
+
+All three Radeon verification routes and 36 timed routes matched the independent scalar sessions and work. On video the HIP median fell from 115.912 to 113.563 s (2.0%), with separated three-run ranges. The two CPU ranges on video overlapped. On StickHub the CPU shortcut took longer in every trial than the slowest control run, and the two HIP ranges overlapped. Both comparisons overlapped on ecc83-pp. This three-board screen supports testing the shortcut on the remaining boards before choosing a default. [Whole-route, static-build and negotiation ranges on each board, verification logs and all trials](studypc-timings.md)
+
+The [remaining-board driver](remaining-study.ps1) waits for the compact-field screen to release StudyPC, then reuses the same two pinned binaries for the other 26 Radeon verification routes and 312 timed trials.
