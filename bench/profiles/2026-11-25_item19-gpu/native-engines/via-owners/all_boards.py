@@ -24,7 +24,8 @@ def logical_report(report):
     return without_times({k: v for k, v in report.items() if k not in ("input", "output", "large_pages")})
 
 
-def publish(first, remaining, inputs, references, control, candidate, output, cached_rejection=False, coarse_flags=False):
+def publish(first, remaining, inputs, references, control, candidate, output, cached_rejection=False, coarse_flags=False,
+            early_bound=False):
     boards = list(read(inputs / "input-manifest.json")["boards"])
     data = []
     covered = set()
@@ -39,13 +40,16 @@ def publish(first, remaining, inputs, references, control, candidate, output, ca
         raise ValueError("timing inputs differ from the 29-board manifest")
 
     output.mkdir(exist_ok=True, parents=True)
-    stem = "studypc-all-board-timings"
+    stem = "studypc-early-bound-all-board-timings" if early_bound else "studypc-all-board-timings"
     archive = output / (stem + ".zip")
     groups = {(r["board"], r["mode"]): r for suite in data for r in suite["groups"]}
     modes = ["cpu", "candidate-cpu", "hip", "candidate-hip"]
-    if coarse_flags and cached_rejection:
+    if sum((coarse_flags, cached_rejection, early_bound)) > 1:
         raise ValueError("Select one experiment for this table")
-    if coarse_flags:
+    if early_bound:
+        title, arms = "early cost bounds", ("control", "early bounds")
+        legend = "The candidate checks cost bounds before reading the planar maps. Both arms use the pinned nightly runtime."
+    elif coarse_flags:
         title, arms = "packed coarse flags", ("node flags", "packed flags")
         legend = "Both arms use the dense via-owner field. The candidate packs coarse terminal and neck flags."
     elif cached_rejection:
@@ -91,5 +95,6 @@ if __name__ == "__main__":
     labels = parser.add_mutually_exclusive_group()
     labels.add_argument("--coarse-flags", action="store_true", help="label the packed coarse flags comparison")
     labels.add_argument("--cached-rejection", action="store_true", help="label the field versus shortcut comparison")
+    labels.add_argument("--early-bound", action="store_true", help="label the cost-bound check before map reads")
     args = parser.parse_args()
     publish(**vars(args))
