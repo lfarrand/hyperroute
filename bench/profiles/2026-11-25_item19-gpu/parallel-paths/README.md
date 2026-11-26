@@ -121,3 +121,13 @@ Run `--compare-parked` to compare rescanning deferred work with putting its head
 | [160 congested](rx9070xt-parked-congested.jsonl.gz) | 38.217 [37.882–41.358] | 102.554 [95.214–113.427] | 25.299 [23.471–25.831] |
 
 Parking cut congested cell visits from 38,049,077 to 4,258,149 and offers from 18,082,662 to 16,808,645. The parked median was 34% below grouped search on these 160 windows. All comparisons checked complete recovered paths and cost bits against the same captures. Six boundary fixtures also ran on the Radeon. These resident batches span different routing decisions. A production batch can be smaller, and accepting a different candidate can change later copper and final connectivity.
+
+### How many captured windows could share a submission?
+
+The first-pass capture contains one eligible window per net, giving 23 single-window groups, one pair and one group of five. The congested capture originally stored zero in its batch field. Re-running the CPU capture at `cf53e5e` with a separate batch log reproduced every byte of all 160 files. The canonical session hash was `4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7`, with 37,011 searches, 715,031,871 expansions and 1,347/1,458 connections, matching the original control.
+
+Of the 160 congested requests, 79 ran outside a concurrent net batch. Among the 81 inside a concurrent batch, many were successive requests from the same net. Allowing different nets in a batch to wait for one another's next eligible request yields 158 singleton submissions and one pair (`w-27.bin` and `w-28.bin`). This counts opportunities among the captured requests only. Other work in each net still has to produce its next request. [Per-request batch, net and concurrency flag](../forward-batches/weighted-batches.tsv)
+
+To reproduce the sidecar, apply `forward-batches/weighted_capture.py` and then `forward-batches/weighted_batch_log.py` to an isolated source tree. Use the original [video input and options](../video/README.md) and a fresh capture directory. The batch log columns are sample number, phase, run_batch counter, net ID and concurrency flag. Compare each payload digest with [the qualified weighted captures](apple-weighted-compact.json).
+
+The native screen accepts `--compare-capture-batches` and, for the congested set, `--weighted-batches ../forward-batches/weighted-batches.tsv`. It compares one result readback per window, per captured group and per complete set, using the same parked solver and resident inputs. Requests inside one group run together. The host receives and checks all returned paths before starting the next group. Each row records the separate native submission times and their sum. The Python check between submissions is outside the timer.

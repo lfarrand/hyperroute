@@ -8,6 +8,7 @@
 #include <chrono>
 #include <iostream>
 #include <limits>
+#include <sstream>
 #include <string>
 
 namespace {
@@ -350,15 +351,24 @@ int main(int argc, char** argv) {
         Buffer<U> waiting(cells.size()*2), hops(cells.size()), dist(cells.size()*10), frozen(cells.size()*10), masks(cells.size()*2), queues(cells.size()*2);
         Buffer<Result> results(windows.size());
         Buffer<U> paths(windows.size()*path_cap), packed(windows.size()*path_cap);
-        std::vector<Result> rows(windows.size());
         const auto blocks = static_cast<U>(windows.size());
         std::cout << "ready " << blocks << ' ' << device.name << std::endl;
         for (std::string mode; std::getline(std::cin,mode);) {
+            const bool range = mode.starts_with("parked-range ");
+            U first = 0, size = blocks;
+            if (range) {
+                std::istringstream args(mode.substr(13));
+                std::string extra;
+                if (!(args >> first >> size) || (args >> extra) || first >= blocks || !size || size > blocks-first)
+                    throw std::runtime_error("invalid resident window range");
+                mode = "parked-hops";
+            }
+            std::vector<Result> rows(size);
             if ((mode == "grouped-hops" || mode == "band4-hops" || mode == "parked-hops") && !unit_edges)
                 throw std::runtime_error("reverse move bound requires a minimum edge cost of one");
             const auto start = std::chrono::steady_clock::now();
             if (mode == "parked-hops")
-                search<true,true,true,true><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr);
+                search<true,true,true,true><<<size,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,first);
             else if (mode == "grouped-hops")
                 search<true,false,true><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr);
             else if (mode == "band4-hops")
@@ -374,9 +384,9 @@ int main(int argc, char** argv) {
                 search<false><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr);
             else throw std::runtime_error("unknown mode");
             check(hipGetLastError());
-            pack<<<blocks,64>>>(results.ptr,paths.ptr,packed.ptr);
+            pack<<<size,64>>>(results.ptr + first,paths.ptr + size_t(first)*path_cap,packed.ptr);
             check(hipGetLastError());
-            check(hipMemcpy(rows.data(),results.ptr,rows.size()*sizeof(Result),hipMemcpyDeviceToHost));
+            check(hipMemcpy(rows.data(),results.ptr + first,rows.size()*sizeof(Result),hipMemcpyDeviceToHost));
             U words = 0;
             for (const auto& row : rows) {
                 if (row.length > path_cap) throw std::runtime_error("path recovery or convergence failure");

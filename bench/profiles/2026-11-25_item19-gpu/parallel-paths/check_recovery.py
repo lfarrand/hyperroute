@@ -64,13 +64,16 @@ def main():
             if expected:
                 assert window.audit(expected) == (cost, True), name
         if args.native:
-            for mode in ("grouped", "individual", "serial-grouped", "band4", "grouped-hops", "band4-hops", "parked-hops"):
+            modes = ("grouped", "individual", "serial-grouped", "band4", "grouped-hops", "band4-hops", "parked-hops")
+            checks = [(mode, cases) for mode in modes]
+            checks.extend([("parked-range 1 3", cases[1:4]), ("parked-range 5 1", cases[-1:])])
+            for mode, expected_cases in checks:
                 run = subprocess.run([args.native.resolve(), *paths], input=mode + "\n", text=True,
                                      capture_output=True, check=True, timeout=60)
                 ready, _, *rows = run.stdout.splitlines()
-                if not ready.startswith(f"ready {len(cases)} ") or len(rows) != len(cases):
+                if not ready.startswith(f"ready {len(cases)} ") or len(rows) != len(expected_cases):
                     raise ValueError("incomplete fixture results")
-                for case, row in zip(cases, rows):
+                for case, row in zip(expected_cases, rows):
                     cost, _, _, _, length, *path = map(int, row.split())
                     if cost != case[6] or path != case[5] or length != len(path):
                         raise ValueError(f"{case[0]} disagrees in {mode}")
