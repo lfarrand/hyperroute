@@ -1,4 +1,5 @@
 # Run the cached-rejection screen after the owner-field suite releases StudyPC.
+param([string]$Experiment = 'Cached-rejection')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $owners = '../native-via-owners-v1'
@@ -38,7 +39,7 @@ try {
         New-Item src -ItemType Directory -Force | Out-Null
         Copy-Item "$owners/src/*" src -Recurse -Force
         & $python instrument.py src
-        if ($LASTEXITCODE) { throw 'Cached-rejection source preparation failed' }
+        if ($LASTEXITCODE) { throw "$Experiment source preparation failed" }
         cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip -DKR_ROCM_ROOT=C:/TheRock/build -DKR_HIP_ARCHITECTURES=gfx1201 -DHR_OWNER_FIELD=ON -DHR_OWNER_HIP=ON -DHR_OWNER_AUDIT=OFF '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang++.exe'
         if ($LASTEXITCODE) { throw 'Configure failed' }
         cmake --build build --target hyperroute --parallel 8
@@ -56,8 +57,8 @@ try {
     & $python -u $suite candidate/hyperroute.exe hip $inputs checks --boards ecc83-pp StickHub video --resume
     if ($LASTEXITCODE) { throw 'Scalar-reference check failed' }
     & $python -u "$owners/src/experiments/native_gpu/bench.py" $control $inputs timings hip ecc83-pp StickHub video --compare-router candidate/hyperroute.exe --resume
-    if ($LASTEXITCODE) { throw 'Cached-rejection screen failed' }
-    Write-Output 'Cached-rejection timing screen finished'
+    if ($LASTEXITCODE) { throw "$Experiment screen failed" }
+    Write-Output "$Experiment timing screen finished"
 } finally {
     $lock.ReleaseMutex()
     $lock.Dispose()

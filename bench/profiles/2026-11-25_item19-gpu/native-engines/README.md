@@ -175,3 +175,7 @@ On StudyPC a 32-lane GPU search recovered every accepted priority, path and earl
 ## Phase costs after via-field preparation
 
 The exact Radeon video screen spent 41.013–41.394 s outside negotiation. The phase-labelled CPU diagnostic will show which instructions consume time in negotiation, second chance, endgame and cleanup. [Paired phase calculations and diagnostic](field-profile/README.md)
+
+## Compact static via permissions
+
+Reusing identical eight-site groups reduced the retained video owner tables from 32,548,360 to 3,319,236 bytes. Every decoded value matched the original field on all 29 inputs. [Per-board storage sizes, checks and route experiment](compact-owners/README.md)

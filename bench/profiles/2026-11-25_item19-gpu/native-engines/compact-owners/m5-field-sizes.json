@@ -1,0 +1,590 @@
+{
+  "router_sha256": "98e10bd55a694520bc3be7718e375e0b7e5b4e23c2adcbb61c5270d320f487e2",
+  "module_sha256": "40d4f5ee1deff6b4ba3f8942b2418109126205fd95e001131205f02a945f8a8a",
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "dsn_sha256": "c4d59b6b88f0ed05f6c07fd16e9f675aa6e015c373288acf83ae7c9195053433",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "fields": [
+        {
+          "file": "ecc83-pp.0.i32",
+          "sha256": "b69814c02e2fd237178d830523747ea26b0e06f6c2c196c424340143a2784f09",
+          "cells": 56224,
+          "nets": 13,
+          "unique_tiles": 587,
+          "retained_bytes": 32840
+        }
+      ]
+    },
+    {
+      "board": "interf_u",
+      "dsn_sha256": "7a03d1a29c796d40a0760891aa0ccb7c676a0cb075673d06ea727978b5a5e64a",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "fields": [
+        {
+          "file": "interf_u.0.i32",
+          "sha256": "b2913cd9ebca81e6b09ff65a0da7dc0fd0552da2fc80e46bba1b312ae20bedf6",
+          "cells": 503571,
+          "nets": 173,
+          "unique_tiles": 2580,
+          "retained_bytes": 208454
+        },
+        {
+          "file": "interf_u.1.i32",
+          "sha256": "7769413604c8ed6ec210ba7591b8d52e4856dd6ee0c31fc323df6c9bd109f779",
+          "cells": 503571,
+          "nets": 173,
+          "unique_tiles": 2736,
+          "retained_bytes": 213446
+        }
+      ]
+    },
+    {
+      "board": "pic_programmer",
+      "dsn_sha256": "1e0b28ea964688acc0d93bf1d66d014fc035b6ec2accc3e7eafc18056367bd76",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "fields": [
+        {
+          "file": "pic_programmer.0.i32",
+          "sha256": "6506f9846c16dda6eff138ac1d97b5676ca4f944ba11ea5dd02242a769605d79",
+          "cells": 637177,
+          "nets": 111,
+          "unique_tiles": 3489,
+          "retained_bytes": 270944
+        },
+        {
+          "file": "pic_programmer.1.i32",
+          "sha256": "5eee3adb6e4c83831ab0cfa772c78f8b0fffb6e273f83cec2f0dcb69e2a567ab",
+          "cells": 637177,
+          "nets": 111,
+          "unique_tiles": 3209,
+          "retained_bytes": 261984
+        }
+      ]
+    },
+    {
+      "board": "StickHub",
+      "dsn_sha256": "f3eb0d121dbdf7e6ba202e9b8548a07b2363eacf8d52220bdfc3886b7a902142",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "fields": [
+        {
+          "file": "StickHub.0.i32",
+          "sha256": "11d735a5861c93afaa36ddc9d0e626131329efea8919baead953106a148c9547",
+          "cells": 133340,
+          "nets": 47,
+          "unique_tiles": 884,
+          "retained_bytes": 61624
+        }
+      ]
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "dsn_sha256": "7e52f0724f7d6f9a0cfcfc0ee61367bdd2b659929933e9b009fcfbd3c291dab7",
+      "rules": [],
+      "fields": [
+        {
+          "file": "multichannel_mixer-unrouted.0.i32",
+          "sha256": "d2b20ad382208a25c93d5ae1c8e313a871c7450ea5d07dfe497b8cb274b5e6ae",
+          "cells": 1232075,
+          "nets": 80,
+          "unique_tiles": 2999,
+          "retained_bytes": 403988
+        }
+      ]
+    },
+    {
+      "board": "complex_hierarchy",
+      "dsn_sha256": "47cc920431fa97588bb24591c102fdbf1ee08eff0c23ff23af3c532b274674a2",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "fields": [
+        {
+          "file": "complex_hierarchy.0.i32",
+          "sha256": "f8af8eba634c0c315f07ee0334e33f83f5e6d2b3bfd1ab867203d39980ee51c8",
+          "cells": 326400,
+          "nets": 53,
+          "unique_tiles": 1903,
+          "retained_bytes": 142496
+        }
+      ]
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "dsn_sha256": "366151702f01f595cb0412fc394cd6fee9bb25346827d6d202dc232fa0baf1f4",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "fields": [
+        {
+          "file": "kit-dev-coldfire-xilinx_5213.0.i32",
+          "sha256": "c255768c8e2f0ec237538426899acdd3eba557621dea2416bd62c710579168df",
+          "cells": 2023525,
+          "nets": 278,
+          "unique_tiles": 8009,
+          "retained_bytes": 762170
+        },
+        {
+          "file": "kit-dev-coldfire-xilinx_5213.1.i32",
+          "sha256": "9a9e143468e8547840186605012bb40c35d4100bf0e65f8a471572334a3e2c7a",
+          "cells": 2023525,
+          "nets": 278,
+          "unique_tiles": 8416,
+          "retained_bytes": 775194
+        }
+      ]
+    },
+    {
+      "board": "video",
+      "dsn_sha256": "24b73ce27ab69e0894a2ab4c74e01bb54c53807b32fe9ed79a9e58d475647471",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "fields": [
+        {
+          "file": "video.0.i32",
+          "sha256": "6298a753d21f6ebe6c1489a37df0cae68c87468ee9f40dbcb20b11963bc7ad51",
+          "cells": 4068545,
+          "nets": 588,
+          "unique_tiles": 20972,
+          "retained_bytes": 1688242
+        },
+        {
+          "file": "video.1.i32",
+          "sha256": "a188fdb35276850e2a7df2cd5cd8816bc7f42150267dcc620f4afb4c8eed018a",
+          "cells": 4068545,
+          "nets": 588,
+          "unique_tiles": 19183,
+          "retained_bytes": 1630994
+        }
+      ]
+    },
+    {
+      "board": "cap_chain",
+      "dsn_sha256": "296c26d99e8d56826529d67f26e67c14a1f7f843af7a168b04856ba8419e2072",
+      "rules": [],
+      "fields": [
+        {
+          "file": "cap_chain.0.i32",
+          "sha256": "6241afcb294f0698874f8f60f77f1b6fd32c2585b1781b501ba4c9d70a40a6dc",
+          "cells": 54325,
+          "nets": 4,
+          "unique_tiles": 188,
+          "retained_bytes": 19598
+        }
+      ]
+    },
+    {
+      "board": "esp_prog",
+      "dsn_sha256": "8cdb4a137af4f474aed312a4b01066bc13268289876ddd19f52f1692da462fbc",
+      "rules": [],
+      "fields": [
+        {
+          "file": "esp_prog.0.i32",
+          "sha256": "dcaf55cf867c46c15866470a62f76360363c4ab1fa0fcfc0f81edf87dff1ee12",
+          "cells": 48450,
+          "nets": 24,
+          "unique_tiles": 738,
+          "retained_bytes": 35730
+        }
+      ]
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "dsn_sha256": "829ec15bdb8fed7182e97491d3f00c9b43477980cad105c89a65e42e4f28ddf4",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "fields": [
+        {
+          "file": "fb_t2q_fresh.0.i32",
+          "sha256": "2feb6246944c869e15111f8125a30a0ee58e3b751a67d4a13da172e7acc37c7c",
+          "cells": 445797,
+          "nets": 81,
+          "unique_tiles": 2228,
+          "retained_bytes": 182746
+        }
+      ]
+    },
+    {
+      "board": "fb_t2q_human",
+      "dsn_sha256": "dc4f877473aba5826fa3df01e89f214c2310d501eca617d66ad700badfb6274f",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "127.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "fields": [
+        {
+          "file": "fb_t2q_human.0.i32",
+          "sha256": "59662c7f48218c7c511fb731de0e8ff9805257930193738a0115a3602023eb50",
+          "cells": 445797,
+          "nets": 81,
+          "unique_tiles": 2266,
+          "retained_bytes": 183962
+        }
+      ]
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "dsn_sha256": "703a49ef1640b111fa3419872ed00404dff0d2ce5b96a05fa56541e03e4162a6",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "fields": [
+        {
+          "file": "fb_t2q_pairs.0.i32",
+          "sha256": "2feb6246944c869e15111f8125a30a0ee58e3b751a67d4a13da172e7acc37c7c",
+          "cells": 445797,
+          "nets": 81,
+          "unique_tiles": 2228,
+          "retained_bytes": 182746
+        }
+      ]
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "dsn_sha256": "d6a3a7ee01497866e9a7c15aa39a03d63e5dab8b8a6030e87bed8e394df43c6c",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "fields": [
+        {
+          "file": "fb_t2q_pairs2.0.i32",
+          "sha256": "f5ba61980c27d347770a17d45468055eebbfc8c71734f853ed01c8aa7efdbb83",
+          "cells": 445797,
+          "nets": 81,
+          "unique_tiles": 2219,
+          "retained_bytes": 182458
+        }
+      ]
+    },
+    {
+      "board": "flat_hierarchy",
+      "dsn_sha256": "10759f6a8621879fce8ffa295919d1aa53e0b4272cc981c35e121f426987739e",
+      "rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "fields": [
+        {
+          "file": "flat_hierarchy.0.i32",
+          "sha256": "467b7e237e25a2bdbdb8b71245b4644b81ed7398b61d72173ead04f5803d89b8",
+          "cells": 1941690,
+          "nets": 111,
+          "unique_tiles": 2802,
+          "retained_bytes": 575088
+        },
+        {
+          "file": "flat_hierarchy.1.i32",
+          "sha256": "863699c57fd35f90451bde92c8f39fbce6aaf9ca2baa0f5baaa85eb75a64216b",
+          "cells": 1941690,
+          "nets": 111,
+          "unique_tiles": 4215,
+          "retained_bytes": 620304
+        }
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "dsn_sha256": "c8de558806b603fe82ec01b209c68ae5e8a9cf7c7070707eed80e46cd287306f",
+      "rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "fields": [
+        {
+          "file": "glasgow_revC.0.i32",
+          "sha256": "741f48a9c996f2034faa4f76971a9e4002872f10c2d79288b943d27380746631",
+          "cells": 398475,
+          "nets": 251,
+          "unique_tiles": 5472,
+          "retained_bytes": 274724
+        }
+      ]
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "dsn_sha256": "99f6b1864d8c15062f6d06900ec560aa50412cc745073150c08a7fb06126cdf2",
+      "rules": [],
+      "fields": [
+        {
+          "file": "haasoscope_pro_max_test.0.i32",
+          "sha256": "cb1a15db1ac6a913cc1e76ba2af18361accc8245f892bfcbe9af4770d6ad22ee",
+          "cells": 635536,
+          "nets": 526,
+          "unique_tiles": 1559,
+          "retained_bytes": 208772
+        }
+      ]
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "dsn_sha256": "32681be5f94a7b02471f84f2af9f4b80acafae7d56eaf8cace9b6d2c1744d654",
+      "rules": [],
+      "fields": [
+        {
+          "file": "lvds_converter_dualclk.0.i32",
+          "sha256": "38ee844d1d93aa969de3504148f706b63fb658107e303e08a3738e87131d6592",
+          "cells": 179275,
+          "nets": 22,
+          "unique_tiles": 774,
+          "retained_bytes": 69588
+        }
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "dsn_sha256": "d52ce2c28fc04e9f36c4ae0d2f80d96d23929ba6e87650eb9f10c2024d7309a9",
+      "rules": [],
+      "fields": [
+        {
+          "file": "orangecrab_ext_pll.0.i32",
+          "sha256": "c33f2046f901693c32bc2026b7e57d68491c255f0d03cf21cc1dc9c941fc9371",
+          "cells": 120042,
+          "nets": 169,
+          "unique_tiles": 2119,
+          "retained_bytes": 97820
+        }
+      ]
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "dsn_sha256": "9bf1ce1838edb359a3d5802380b45f75fc2ae0e1e18b90e8bd8ecdc04460262d",
+      "rules": [],
+      "fields": [
+        {
+          "file": "qfn_csi_underpad_diff.0.i32",
+          "sha256": "a22cb8e80939f469fa5f20c92372f5255d400b49fdfa0cfca8722e4462be0363",
+          "cells": 90525,
+          "nets": 4,
+          "unique_tiles": 201,
+          "retained_bytes": 29064
+        }
+      ]
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "dsn_sha256": "a76ea5cad88d502399722f37c2a77c919bfeb161d4962610c6bf4e38db91f15d",
+      "rules": [],
+      "fields": [
+        {
+          "file": "qfn_diffpair_escape.0.i32",
+          "sha256": "a074d76ed3886775042c335942c797e2b493aa586bab67b89d47d96863acb1dd",
+          "cells": 42025,
+          "nets": 5,
+          "unique_tiles": 79,
+          "retained_bytes": 13036
+        }
+      ]
+    },
+    {
+      "board": "qfn_interior_pads",
+      "dsn_sha256": "25b04bc15225e54c3a795caa1d8c65d54ed182f1ed41c5b2f40eb15c92aa2d36",
+      "rules": [],
+      "fields": [
+        {
+          "file": "qfn_interior_pads.0.i32",
+          "sha256": "975e392255e0c53d6a7860ce9b3c58935af4bfa298480ef3945cca304795ecb2",
+          "cells": 42025,
+          "nets": 8,
+          "unique_tiles": 126,
+          "retained_bytes": 14540
+        }
+      ]
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "dsn_sha256": "1afda3fd35a23cffefe936b7041f860171bf538b176db4039342422a54befc5d",
+      "rules": [],
+      "fields": []
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "dsn_sha256": "38d774d6ef0f8b0adaae6d93da4253201f7e5c1012cef1e72c5be638b1486820",
+      "rules": [],
+      "fields": [
+        {
+          "file": "rp2350_fpga_eensy_prePlane.0.i32",
+          "sha256": "9bd8b92be25b758c14cc4e9c0bd351b1a18316834a32ebb151cb17f269b0b409",
+          "cells": 66612,
+          "nets": 101,
+          "unique_tiles": 1220,
+          "retained_bytes": 55694
+        }
+      ]
+    },
+    {
+      "board": "sonde_u",
+      "dsn_sha256": "734e9652a6ed0ea7bf260ebe5d08b123c53d5c6d29d67d6681db2ac8ca791839",
+      "rules": [],
+      "fields": [
+        {
+          "file": "sonde_u.0.i32",
+          "sha256": "91c1209b35bf0cd1c2ed2d599c50f920737d4df26a0500c5e9ff056749d40c79",
+          "cells": 370116,
+          "nets": 42,
+          "unique_tiles": 1198,
+          "retained_bytes": 130866
+        }
+      ]
+    },
+    {
+      "board": "splitflap_driver",
+      "dsn_sha256": "fd551b01d485819223aaf80425918b3daaf722f3d0a620ee188459c516da9320",
+      "rules": [],
+      "fields": [
+        {
+          "file": "splitflap_driver.0.i32",
+          "sha256": "128d468744d866b78047e8969d745c20ec0f5a48a664574cf76733343fdc302a",
+          "cells": 746449,
+          "nets": 83,
+          "unique_tiles": 3407,
+          "retained_bytes": 295638
+        }
+      ]
+    },
+    {
+      "board": "tigard",
+      "dsn_sha256": "069ad5e1bd37cfcd73d9540b32d6f83b7b44aff27a3e0163238dd1d63491897d",
+      "rules": [],
+      "fields": [
+        {
+          "file": "tigard.0.i32",
+          "sha256": "3e19248b2dcc451af699d28faace5167670b9195ac467c563f854ab1e4eef6a1",
+          "cells": 216225,
+          "nets": 85,
+          "unique_tiles": 2731,
+          "retained_bytes": 141450
+        }
+      ]
+    },
+    {
+      "board": "ulx3s",
+      "dsn_sha256": "72c5e42d1aac71a61e86f0f42a565deb993a9b397f4c1a0170aacce658415ea4",
+      "rules": [],
+      "fields": [
+        {
+          "file": "ulx3s.0.i32",
+          "sha256": "3b23358bff98505446cfc2c5024d20a2b64f0a0ffbf52dbb627887211b630b9b",
+          "cells": 484785,
+          "nets": 329,
+          "unique_tiles": 7109,
+          "retained_bytes": 348686
+        }
+      ]
+    },
+    {
+      "board": "watchy",
+      "dsn_sha256": "b95cfdee6eed9aa9597716ca22e66f3bd561669d3e866f5f97db9061fea370cf",
+      "rules": [],
+      "fields": [
+        {
+          "file": "watchy.0.i32",
+          "sha256": "5db38742e3ec1db956dab04f3e4fd478ffa6665965f6f9d795519c2f3eeb852c",
+          "cells": 159495,
+          "nets": 84,
+          "unique_tiles": 1478,
+          "retained_bytes": 87170
+        }
+      ]
+    }
+  ],
+  "checker_sha256": "30aee749adf7c18ba340c7031731d9be84795fcb309f835b3f0baf2a0946fc0f"
+}
