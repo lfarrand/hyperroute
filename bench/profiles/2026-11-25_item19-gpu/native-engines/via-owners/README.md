@@ -55,3 +55,22 @@ The standalone fixture `check_field.cpp` compares the CPU and Metal field produc
 The StudyPC driver is shared with [the octile screen](../octile-cache). Copy its `run-study.ps1` and `screen.py`, this directory’s source files and the original source archive into the experiment directory. Run `run-study.ps1 -ViaOwners` after the preceding jobs complete. It builds three pinned executables with the same native HIP pricing module. The control retains the scalar static disk scan. Three interleaved trials per board compare the control and candidate with CPU and HIP pricing. Timing includes allocating, filling, transferring and using the owner fields. The all-board Metal check establishes correctness. StudyPC timings will decide whether the preparation and extra memory pay for themselves.
 
 The Mac hardware comparison runs the same four arms, three interleaved rounds and three boards as StudyPC. `experiments/native_gpu/bench.py` checks that the control and candidate load identical pricing modules. To reopen results on either host, run `python3 compare.py TIMINGS INPUTS SCALAR_REFERENCES CONTROL_EXE CANDIDATE_EXE SUMMARY.json`. The comparison checks the binaries, DSNs, rules, scalar sessions, expansion and via counts, phase sequence and every trial before reporting medians and full ranges. Its static-build and negotiation times come from the same trial as the recorded process time.
+
+## M5 Max whole-route timings
+
+Three interleaved rounds ran with one routing worker while the Mac was available for ordinary use. Each entry gives median seconds [minimum–maximum]. All 36 sessions, searches, expansions, connections and uncached via-check counts matched the independent scalar records. [Sessions, reports, settings and raw timings](m5-max-timings.zip) · [Whole-route plot](m5-max-timings.svg)
+
+| Board | CPU scan | CPU field | Metal pricing with scan | Metal pricing with Metal field |
+|---|---:|---:|---:|---:|
+| ecc83-pp | 0.014 [0.014–0.015] | 0.015 [0.015–0.178] | 0.042 [0.042–0.376] | 0.048 [0.048–0.114] |
+| StickHub | 1.007 [0.975–1.012] | 0.911 [0.884–0.913] | 1.045 [1.018–1.045] | 0.964 [0.922–0.970] |
+| video | 107.748 [107.362–107.773] | 99.729 [99.634–99.875] | 107.855 [107.658–108.047] | 99.586 [98.875–99.653] |
+
+On video, reusing the field saved 8.019 s at the CPU medians and 8.269 s at the Metal medians. The field also shortened every StickHub trial relative to its corresponding control. For video, the two field arms overlap end to end. They differ in both field preparation and pricing. Static build includes the board setup as well as field preparation. Negotiation sums all 15 passes within each individual trial before summarizing.
+
+| Video arm | Static build (s) | Negotiation (s) |
+|---|---:|---:|
+| CPU scan | 0.298 [0.296–0.299] | 73.185 [72.878–73.210] |
+| CPU field | 0.808 [0.802–0.811] | 68.397 [68.275–68.628] |
+| Metal pricing with scan | 0.323 [0.320–0.324] | 73.196 [73.187–73.403] |
+| Metal pricing with Metal field | 0.365 [0.358–0.366] | 68.620 [67.810–68.638] |
