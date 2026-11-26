@@ -1,0 +1,66 @@
+# Run after the pending seven live-square observations on StudyPC.
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$prior = '../native-live-squares-v1'
+$previous = [int](Get-Content "$prior/work.pid")
+$proc = Get-CimInstance Win32_Process -Filter "ProcessId=$previous"
+if ($proc -and $proc.CommandLine -like '*-File after-flags.ps1*') {
+    Wait-Process -Id $previous -ErrorAction SilentlyContinue
+}
+foreach ($tag in 'audit','control-1','gpu-1','gpu-2','control-2','control-3','gpu-3') {
+    $row = Get-Content "$prior/runs/$tag/checked.json" -Raw | ConvertFrom-Json
+    if ($row.session -ne '4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7') { throw "Prior row incomplete: $tag" }
+}
+$lock = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostScreen')
+if (!$lock.WaitOne(0)) { throw 'Host timing lock held' }
+try {
+    if (Get-Process -Name hyperroute,batched,queue,oracle,sample,sample-v2 -ErrorAction SilentlyContinue) { throw 'Timed process active' }
+    Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors
+    $night = '../native-nightly-20261126'
+    $install = 'C:/TheRock/HyperRoute/20261126-gfx1201'
+    $python = 'C:/Python311/python.exe'
+    foreach ($pin in (Get-Content "$night/install-pins.json" -Raw | ConvertFrom-Json)) {
+        if ((Get-FileHash $pin.Path).Hash -ne $pin.Hash) { throw "Nightly installation changed: $($pin.Path)" }
+    }
+    & "$install/enable-sdk.ps1"
+    $module = 'hr_gpu_hip.dll'
+    $runtime = @('amdhip64_7.dll','amd_comgr.dll')
+    $saved = '../native-deferred-all29/src'
+    $suite = "$saved/bench/profiles/2026-11-25_item19-gpu/native-engines/current_suite.py"
+    foreach ($arm in 'audit','candidate') {
+        $src = "$arm-src"
+        if (!(Test-Path "$arm-pins.json")) {
+            if ((Test-Path "$arm-checks") -or (Test-Path timings)) { throw "Missing $arm pins for existing trials" }
+            if ((Get-FileHash "$night/src/src/router_search.cpp").Hash -ne '5FE3A00FDD92F90F55CC18944B74DF1296503E53D2CBE1D646101851080BC4B0') { throw 'Owner source changed' }
+            New-Item -Type Directory $src,$arm -Force | Out-Null
+            Copy-Item "$night/src/*" $src -Recurse -Force
+            $switches = @()
+            if ($arm -eq 'audit') { $switches += '--audit' }
+            & $python experiment/integrate.py $src @switches
+            if ($LASTEXITCODE) { throw 'Private source preparation failed' }
+            & "$env:HIP_PATH/bin/hipcc.exe" -x hip -std=c++17 -O3 --offload-arch=gfx1201 -shared experiment/board_masks.hip -o "$arm/board-masks.dll"
+            if ($LASTEXITCODE) { throw 'Board mask HIP build failed' }
+            cmake -S $src -B "$arm-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip "-DKR_ROCM_ROOT=$env:HIP_PATH" -DKR_HIP_ARCHITECTURES=gfx1201 -DHR_OWNER_FIELD=ON -DHR_OWNER_HIP=ON -DHR_OWNER_AUDIT=OFF '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang++.exe'
+            if ($LASTEXITCODE) { throw 'CMake configure failed' }
+            cmake --build "$arm-build" --target hyperroute --parallel 8
+            if ($LASTEXITCODE) { throw 'Router build failed' }
+            Copy-Item "$arm-build/hyperroute.exe" $arm
+            foreach ($name in @($module)+$runtime) { Copy-Item "$install/$name" $arm }
+            Get-ChildItem $arm -File | Get-FileHash | ConvertTo-Json | Set-Content -Encoding ASCII "$arm-pins.json"
+        }
+        foreach ($pin in (Get-Content "$arm-pins.json" -Raw | ConvertFrom-Json)) {
+            if ((Get-FileHash $pin.Path).Hash -ne $pin.Hash) { throw "Candidate artifact changed: $($pin.Path)" }
+        }
+        foreach ($name in @($module)+$runtime) {
+            if ((Get-FileHash "$arm/$name").Hash -ne (Get-FileHash "$install/$name").Hash) { throw "Control runtime differs: $name" }
+        }
+        & $python -u $suite "$arm/hyperroute.exe" hip "$saved/inputs" "$arm-checks" --boards ecc83-pp StickHub video --resume
+        if ($LASTEXITCODE) { throw "$arm correctness screen failed" }
+    }
+    & $python -u "$night/src/experiments/native_gpu/bench.py" "$install/hyperroute.exe" "$saved/inputs" timings hip ecc83-pp StickHub video --compare-router candidate/hyperroute.exe --resume
+    if ($LASTEXITCODE) { throw 'Board mask timing screen failed' }
+    'Board mask timing screen finished'
+} finally {
+    $lock.ReleaseMutex()
+    $lock.Dispose()
+}

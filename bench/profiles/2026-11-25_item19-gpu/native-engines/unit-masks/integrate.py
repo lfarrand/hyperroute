@@ -10,6 +10,7 @@ from scan_opportunity import replace
 def prepare(root, audit):
     src = root / 'src'
     shutil.copyfile(Path(__file__).with_name('board_masks.mm'), src/'board_masks.mm')
+    shutil.copyfile(Path(__file__).with_name('board_masks_win.cpp'), src/'board_masks_win.cpp')
     config = root/'CMakeLists.txt'
     with config.open('a') as f:
         f.write('''
@@ -17,6 +18,9 @@ if(HR_OWNER_METAL)
   target_sources(kr_core PRIVATE src/board_masks.mm)
   set_property(SOURCE src/board_masks.mm APPEND PROPERTY COMPILE_OPTIONS -fobjc-arc)
   set_property(SOURCE src/router_grid.cpp APPEND PROPERTY COMPILE_DEFINITIONS HR_BOARD_MASK_METAL)
+elseif(HR_OWNER_HIP AND WIN32)
+  target_sources(kr_core PRIVATE src/board_masks_win.cpp)
+  set_property(SOURCE src/router_grid.cpp APPEND PROPERTY COMPILE_DEFINITIONS HR_BOARD_MASK_HIP)
 endif()
 ''')
     header = src/'router_internal.hpp'
@@ -37,6 +41,8 @@ endif()
     mark = 'void GridRouter::build_heuristic() {'
     text = replace(text, mark, '''#ifdef HR_BOARD_MASK_METAL
 std::vector<uint16_t> metal_track_blocks(const uint32_t*, int, int, int);
+#elif defined(HR_BOARD_MASK_HIP)
+std::vector<uint16_t> hip_track_blocks(const uint32_t*, int, int, int);
 #endif
 '''+mark)
     mark = '    h_stat_kind_.assign(ns, 0);'
@@ -47,6 +53,12 @@ std::vector<uint16_t> metal_track_blocks(const uint32_t*, int, int, int);
     const char* engine = std::getenv("HR_GPU_ENGINE");
     if (engine && std::strcmp(engine, "metal") == 0) {
         blocked_tracks_ = metal_track_blocks(static_cell_.data(), nx_, ny_, nl_);
+        from_device = true;
+    }
+#elif defined(HR_BOARD_MASK_HIP)
+    const char* engine = std::getenv("HR_GPU_ENGINE");
+    if (engine && std::strcmp(engine, "hip") == 0) {
+        blocked_tracks_ = hip_track_blocks(static_cell_.data(), nx_, ny_, nl_);
         from_device = true;
     }
 #endif
