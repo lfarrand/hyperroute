@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="en" data-hyperroute-dashboard>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
+    <title>HyperRoute · Development dashboard</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #101414;
+        --panel: #191e1e;
+        --panel2: #1e2525;
+        --fg: #eef2ed;
+        --muted: #b0bab4;
+        --rule: #35403c;
+        --copper: #f3aa78;
+        --pos: #80d4ae;
+        --neg: #ff998c;
+        --info: #96c9f0;
+        --mono: 'IBM Plex Mono', Consolas, monospace;
+        font:
+          14px/1.48 'Instrument Sans',
+          'Segoe UI',
+          sans-serif;
+        color: var(--fg);
+        background: var(--page);
+      }
+      :root.light {
+        color-scheme: light;
+        --page: #eef2ed;
+        --panel: #fff;
+        --panel2: #f4f6f2;
+        --fg: #172921;
+        --muted: #4b6056;
+        --rule: #c1cdc4;
+        --copper: #934619;
+        --pos: #216743;
+        --neg: #a12f24;
+        --info: #275c82;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        max-width: 1540px;
+        margin: 0 auto;
+        padding: 20px clamp(12px, 2vw, 34px) 40px;
+      }
+      header,
+      .tools,
+      .section-head,
+      .row,
+      .tabs,
+      .legend {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header {
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        border-bottom: 1px solid var(--rule);
+        padding-bottom: 16px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .mark {
+        color: var(--copper);
+        width: 39px;
+        height: 39px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 23px;
+        letter-spacing: -1px;
+        line-height: 1.1;
+      }
+      h2 {
+        font-size: 18px;
+        letter-spacing: -0.5px;
+      }
+      h3 {
+        font-size: 16px;
+      }
+      small,
+      .sub,
+      .quiet {
+        color: var(--muted);
+      }
+      small,
+      .sub {
+        font-size: 12px;
+      }
+      a {
+        color: var(--info);
+        text-underline-offset: 3px;
+      }
+      button,
+      input,
+      select {
+        background: var(--panel2);
+        color: var(--fg);
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        font: inherit;
+        padding: 6px 10px;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button:hover,
+      select:hover {
+        border-color: var(--copper);
+      }
+      :focus-visible {
+        outline: 2px solid var(--info);
+        outline-offset: 2px;
+      }
+      button[aria-pressed='true'] {
+        border-color: var(--copper);
+        color: var(--copper);
+      }
+      .stamp {
+        font: 12px var(--mono);
+        color: var(--muted);
+      }
+      .dot {
+        color: var(--pos);
+      }
+      .warn {
+        color: var(--copper);
+      }
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 10px;
+        margin: 15px 0;
+      }
+      .box,
+      .metric {
+        border: 1px solid var(--rule);
+        background: var(--panel);
+        border-radius: 9px;
+        min-width: 0;
+      }
+      .metric {
+        padding: 14px 16px;
+      }
+      .metric strong {
+        display: block;
+        font: 600 clamp(22px, 2.3vw, 34px) / 1.4 var(--mono);
+        letter-spacing: -1.4px;
+      }
+      .metric em {
+        font-size: 11px;
+        color: var(--muted);
+        font-style: normal;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.8fr) minmax(270px, 1fr);
+        gap: 13px;
+      }
+      .stack {
+        display: grid;
+        align-content: start;
+        gap: 13px;
+      }
+      .box {
+        padding: 15px;
+      }
+      .section-head {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+      }
+      .tools,
+      .tabs,
+      .legend {
+        flex-wrap: wrap;
+      }
+      .legend {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .legend i {
+        display: inline-block;
+        width: 15px;
+        border-top: 2px solid var(--muted);
+        vertical-align: middle;
+      }
+      .legend i.dashed {
+        border-top-style: dashed;
+      }
+      .map {
+        height: 315px;
+        overflow: auto;
+        background-color: var(--page);
+        background-image: radial-gradient(var(--rule) 1px, transparent 1px);
+        background-size: 14px 14px;
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        position: relative;
+      }
+      .map svg {
+        display: block;
+        min-width: 100%;
+        min-height: 100%;
+      }
+      .node {
+        cursor: pointer;
+      }
+      .node rect {
+        fill: var(--panel);
+        stroke: var(--rule);
+        stroke-width: 1.5;
+      }
+      .node text {
+        fill: var(--fg);
+        font:
+          12px 'Segoe UI',
+          sans-serif;
+      }
+      .node .nid {
+        font: 10px var(--mono);
+        fill: var(--muted);
+      }
+      .node.selected rect,
+      .node:hover rect,
+      .node:focus rect {
+        stroke: var(--copper);
+        stroke-width: 2.5;
+      }
+      .wire {
+        stroke: var(--muted);
+        opacity: 0.7;
+        fill: none;
+        stroke-width: 1.5;
+      }
+      .follow {
+        stroke-dasharray: 5 4;
+      }
+      .item-detail {
+        border-left: 3px solid var(--copper);
+        margin: 13px 0;
+        padding-left: 12px;
+      }
+      .item-detail p {
+        margin-top: 5px;
+      }
+      .pill {
+        font-size: 11px;
+        border: 1px solid currentColor;
+        border-radius: 20px;
+        padding: 1px 7px;
+        white-space: nowrap;
+        color: var(--muted);
+      }
+      .green {
+        color: var(--pos);
+      }
+      .red {
+        color: var(--neg);
+      }
+      .blue {
+        color: var(--info);
+      }
+      .orange {
+        color: var(--copper);
+      }
+      .scroll {
+        max-height: 340px;
+        overflow: auto;
+      }
+      .row {
+        justify-content: space-between;
+        padding: 8px 0;
+        border-top: 1px solid var(--rule);
+        align-items: baseline;
+      }
+      .row:first-child {
+        border: 0;
+      }
+      .row .title {
+        flex: 1;
+      }
+      .num {
+        font: 12px var(--mono);
+        color: var(--muted);
+      }
+      .selectrow {
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        border: 0;
+        border-top: 1px solid var(--rule);
+        border-radius: 0;
+      }
+      .selectrow.active {
+        background: var(--panel2);
+      }
+      .activity a {
+        text-decoration: none;
+      }
+      .activity a:hover {
+        text-decoration: underline;
+      }
+      pre {
+        background: var(--page);
+        padding: 10px;
+        overflow: auto;
+        font: 12px/1.6 var(--mono);
+        border-radius: 5px;
+        margin: 8px 0 0;
+      }
+      .add {
+        color: var(--pos);
+      }
+      .del {
+        color: var(--neg);
+      }
+      .line {
+        display: block;
+      }
+      .search {
+        max-width: 100%;
+        width: 185px;
+      }
+      footer {
+        margin-top: 16px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .meter {
+        height: 3px;
+        background: var(--rule);
+        margin-top: 7px;
+      }
+      .meter span {
+        display: block;
+        height: 3px;
+        background: var(--pos);
+      }
+      .section-head > * {
+        min-width: 0;
+      }
+      .error {
+        color: var(--copper);
+        white-space: pre-line;
+      }
+      #live {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #live:before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .brand p {
+        margin-top: 2px;
+      }
+      @media (max-width: 880px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        .kpis {
+          grid-template-columns: repeat(3, 1fr);
+        }
+      }
+      @media (max-width: 570px) {
+        main {
+          padding: 12px 9px 24px;
+        }
+        .kpis {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .metric:last-child {
+          grid-column: span 2;
+        }
+        .metric {
+          padding: 9px 12px;
+        }
+        .box {
+          padding: 12px;
+        }
+        .map {
+          height: 280px;
+        }
+        .search {
+          width: 135px;
+        }
+        h1 {
+          font-size: 20px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <svg class="mark" viewBox="0 0 44 44" aria-hidden="true">
+            <g fill="none" stroke="currentColor" stroke-width="2.8">
+              <path d="M5 32h8l12-20h12M6 22h7l5-9M26 31h10" />
+              <circle cx="6" cy="32" r="3" />
+              <circle cx="38" cy="12" r="3" />
+              <circle cx="26" cy="31" r="3" />
+            </g>
+          </svg>
+          <div>
+            <h1>HyperRoute</h1>
+            <p class="sub">Development progress · KiCad PCB autorouter</p>
+          </div>
+        </div>
+        <div class="tools">
+          <span id="live" class="stamp">Loading</span><button id="refresh">Refresh</button
+          ><button id="theme">Light theme</button>
+        </div>
+      </header>
+      <section id="kpis" class="kpis" aria-label="Project metrics"></section>
+      <div class="layout">
+        <div class="stack">
+          <section class="box">
+            <div class="section-head">
+              <h2>Dependency graph</h2>
+              <div class="tabs">
+                <button id="roadmap">Roadmap steps</button><button id="plan">Plan items</button>
+              </div>
+            </div>
+            <div class="section-head">
+              <div class="legend"><i></i>Requires <i class="dashed"></i>Schedule after</div>
+              <button id="scope">Show full graph</button>
+            </div>
+            <div id="map" class="map" tabindex="0" aria-label="Selectable dependency graph"></div>
+            <div id="detail" class="item-detail"></div>
+          </section>
+          <section class="box">
+            <div class="section-head">
+              <h2 id="listTitle">Roadmap</h2>
+              <div class="tools">
+                <input
+                  id="search"
+                  class="search"
+                  type="search"
+                  aria-label="Find a step or item"
+                  placeholder="Find by name or number"
+                /><select id="filter" aria-label="Filter by status"></select>
+              </div>
+            </div>
+            <div class="scroll" id="items"></div>
+          </section>
+        </div>
+        <aside class="stack">
+          <section class="box">
+            <div class="section-head">
+              <h2>Main CI</h2>
+              <span id="ciRef" class="num"></span>
+            </div>
+            <div id="checks"></div>
+          </section>
+          <section class="box">
+            <div class="section-head">
+              <h2>Open pull requests</h2>
+              <span id="prCount" class="num"></span>
+            </div>
+            <div id="prs" class="scroll activity"></div>
+          </section>
+          <section class="box">
+            <div class="section-head"><h2>Latest source change</h2></div>
+            <div id="code"></div>
+          </section>
+          <section class="box">
+            <div class="section-head"><h2>Recent merges and commits</h2></div>
+            <div id="activity" class="activity"></div>
+          </section>
+        </aside>
+      </div>
+      <footer>
+        <p id="sources"></p>
+        <p class="error" id="errors"></p>
+      </footer>
+    </main>
+    <script>
+      'use strict';
+      const $ = (id) => document.getElementById(id),
+        initial = /* INITIAL_DATA */ null;
+      let data,
+        kind = 'roadmap',
+        selected = 20,
+        full = false,
+        reloader = null;
+      const names = {
+        complete: 'Complete',
+        review: 'In review',
+        partial: 'In progress',
+        missed: 'Target missed',
+        ready: 'Can start',
+        work: 'Planned',
+        open: 'Open',
+        input: 'Needs input',
+        proposed: 'Proposed',
+        deferred: 'Deferred',
+        'in progress': 'In progress',
+        blocked: 'Blocked',
+        success: 'Passed',
+        failure: 'Failed',
+        queued: 'Queued',
+        in_progress: 'Running',
+        skipped: 'Skipped',
+        cancelled: 'Cancelled',
+      };
+      const tone = (s) =>
+        ['complete', 'success'].includes(s)
+          ? 'green'
+          : ['missed', 'failure', 'blocked', 'cancelled'].includes(s)
+            ? 'red'
+            : ['partial', 'review', 'in progress', 'in_progress'].includes(s)
+              ? 'blue'
+              : ['input', 'queued'].includes(s)
+                ? 'orange'
+                : '';
+      const esc = (s) =>
+        String(s ?? '').replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        );
+      const pill = (s) => '<span class="pill ' + tone(s) + '">' + esc(names[s] || s) + '</span>';
+      function safe(url) {
+        try {
+          const u = new URL(url);
+          return u.protocol === 'https:' && u.hostname === 'github.com' ? u.href : '#';
+        } catch {
+          return '#';
+        }
+      }
+      function link(url, title) {
+        return (
+          '<a href="' + esc(safe(url)) + '" target="_blank" rel="noopener noreferrer">' + esc(title) + '</a>'
+        );
+      }
+      const fmt = (n) => Number(n).toLocaleString('en-GB'),
+        sha = (s) => (s || '').slice(0, 7);
+      const pretty = (t) =>
+        t ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'unknown';
+      function rows() {
+        return data?.plans?.[kind] || [];
+      }
+      function freshness() {
+        if (!data) return;
+        const seconds = (Date.now() - Date.parse(data.checked)) / 1000,
+          hosted = !!data.hosted;
+        let stale = !hosted && seconds > Math.max(180, data.interval * 2 + 30);
+        $('live').className = 'stamp ' + ((data.errors || []).length || stale ? 'warn' : 'dot');
+        $('live').textContent = hosted
+          ? 'Published ' + pretty(data.checked)
+          : stale
+            ? 'Last update ' + pretty(data.checked)
+            : 'Updated ' + (seconds < 60 ? 'just now' : Math.floor(seconds / 60) + ' min ago');
+      }
+      function metric(n, v, cap, pc) {
+        return (
+          '<article class="metric"><small>' +
+          esc(n) +
+          '</small><strong>' +
+          esc(v) +
+          '</strong><em>' +
+          esc(cap) +
+          '</em>' +
+          (pc === undefined ? '' : '<div class="meter"><span style="width:' + pc + '%"></span></div>') +
+          '</article>'
+        );
+      }
+      function row(a, b) {
+        return '<div class="row"><div class="title">' + a + '</div>' + b + '</div>';
+      }
+      function panel() {
+        const p = data.plans || {},
+          r = p.roadmap || [],
+          plan = p.plan || [],
+          done = r.filter((x) => x.status === 'complete').length,
+          ci = data.ci,
+          jobs = ci?.jobs || [],
+          pass = jobs.filter((x) => x.status === 'success').length,
+          loc = data.local,
+          prs = data.pulls || [],
+          act = data.activity || [],
+          base = 'https://github.com/' + data.repository;
+        $('kpis').innerHTML =
+          metric(
+            'Roadmap',
+            r.length ? Math.round((done * 100) / r.length) + '%' : '—',
+            done + ' of ' + r.length + ' steps complete',
+            r.length ? (done * 100) / r.length : 0,
+          ) +
+          metric(
+            'Numbered plan',
+            plan.length || '—',
+            plan.filter((x) => x.status === 'complete').length + ' items complete',
+          ) +
+          metric(
+            'CI jobs',
+            jobs.length ? pass + ' / ' + jobs.length : '—',
+            ci ? 'main · ' + sha(ci.sha) : 'Awaiting CI data',
+          ) +
+          metric('Open PRs', data.pulls ? prs.length : '—', prs.filter((x) => x.draft).length + ' drafts') +
+          metric(
+            'Source lines',
+            loc ? fmt(loc.loc) : '—',
+            loc ? loc.files + ' files · src and include' : 'Awaiting checkout',
+          );
+        $('ciRef').textContent = ci ? sha(ci.sha) + (ci.current ? '' : ' · earlier head') : '';
+        $('checks').innerHTML =
+          jobs.map((j) => row(link(j.url, j.name), pill(j.status))).join('') ||
+          '<small>No CI jobs available.</small>';
+        $('prCount').textContent = prs.length;
+        $('prs').innerHTML =
+          prs
+            .map((p) =>
+              row(link(base + '/pull/' + p.id, '#' + p.id + ' ' + p.title), pill(p.draft ? 'Draft' : 'Open')),
+            )
+            .join('') || '<small>No open PRs reported.</small>';
+        let code = loc?.code;
+        $('code').innerHTML = code
+          ? link(base + '/commit/' + code.sha, code.title) +
+            '<p class="sub">' +
+            esc(code.path || '') +
+            ' · ' +
+            esc(sha(code.sha)) +
+            '</p>' +
+            (code.lines?.length
+              ? '<pre>' +
+                code.lines
+                  .map(
+                    (v) =>
+                      '<span class="line ' +
+                      (v.startsWith('+') ? 'add' : v.startsWith('-') ? 'del' : '') +
+                      '">' +
+                      esc(v) +
+                      '</span>',
+                  )
+                  .join('') +
+                '</pre>'
+              : '')
+          : '<small>Source details unavailable.</small>';
+        $('activity').innerHTML =
+          act
+            .map((a) =>
+              row(
+                link(base + '/commit/' + a.sha, a.title),
+                '<span class="num" title="' + esc(pretty(a.when)) + '">' + esc(sha(a.sha)) + '</span>',
+              ),
+            )
+            .join('') || '<small>No commit feed available.</small>';
+        $('sources').textContent =
+          'Plan source · ' +
+          (p.branch || 'unavailable') +
+          ' @ ' +
+          sha(p.sha) +
+          '   /   Code · ' +
+          (loc?.branch || 'unavailable') +
+          ' @ ' +
+          sha(loc?.head) +
+          '   /   ' +
+          (data.hosted ? 'Refreshes after publication' : 'Publisher interval ' + data.interval + ' s') +
+          '   /   Checked ' +
+          pretty(data.checked);
+        $('errors').textContent = (data.errors || [])
+          .map(
+            (e) =>
+              e.split(':')[0] +
+              ' unavailable · last successful read ' +
+              pretty(data.observed?.[e.split(':')[0]]),
+          )
+          .join('   /   ');
+        freshness();
+        view();
+      }
+      function setKind(k) {
+        kind = k;
+        selected = k === 'plan' ? 50 : 20;
+        full = false;
+        $('filter').value = '';
+        $('search').value = '';
+        view();
+      }
+      function view() {
+        let a = rows();
+        if (!a.length) {
+          $('map').textContent = 'Waiting for plan data.';
+          return;
+        }
+        if (!a.some((x) => x.id === selected)) selected = a[0].id;
+        for (const k of ['plan', 'roadmap']) $(k).setAttribute('aria-pressed', String(kind === k));
+        let old = $('filter').value;
+        $('filter').innerHTML =
+          '<option value="">All states</option>' +
+          [...new Set(a.map((x) => x.status))]
+            .sort()
+            .map((s) => '<option value="' + esc(s) + '">' + esc(names[s] || s) + '</option>')
+            .join('');
+        $('filter').value = old;
+        let current = a.find((x) => x.id === selected);
+        $('detail').innerHTML =
+          '<div class="row"><h3>' +
+          esc((kind === 'plan' ? 'Item ' : 'Step ') + current.id + ' · ' + current.title) +
+          '</h3>' +
+          pill(current.status) +
+          '</div><p>' +
+          esc(current.evidence || current.lane) +
+          '</p>';
+        $('listTitle').textContent = kind === 'plan' ? 'Numbered plan' : 'Roadmap steps';
+        list();
+        graph(a);
+        $('scope').textContent = full ? 'Show selected neighbourhood' : 'Show full graph';
+        $('scope').setAttribute('aria-pressed', String(full));
+      }
+      function choose(n) {
+        selected = n;
+        view();
+      }
+      function list() {
+        let query = $('search').value.trim().toLowerCase(),
+          state = $('filter').value;
+        let a = rows().filter(
+          (x) =>
+            (!state || x.status === state) &&
+            (!query || [x.id, x.title, x.lane].join(' ').toLowerCase().includes(query)),
+        );
+        $('items').innerHTML =
+          a
+            .map(
+              (x) =>
+                '<button class="row selectrow ' +
+                (x.id === selected ? 'active' : '') +
+                '" data-id="' +
+                x.id +
+                '"><span class="num">' +
+                String(x.id).padStart(2, '0') +
+                '</span><span class="title">' +
+                esc(x.title) +
+                '</span>' +
+                pill(x.status) +
+                '</button>',
+            )
+            .join('') || '<small>No matching items.</small>';
+      }
+      function graph(all) {
+        const focus = all.find((x) => x.id === selected),
+          deps = (x) => [...x.deps, ...x.after],
+          next = all.filter((x) => deps(x).includes(selected));
+        let nodes, cols;
+        if (full) {
+          nodes = all;
+          let levels = new Map();
+          function depth(x, seen) {
+            if (levels.has(x.id)) return levels.get(x.id);
+            if (seen.has(x.id)) return 0;
+            let up = deps(x)
+              .map((id) => all.find((n) => n.id === id))
+              .filter(Boolean);
+            let d = up.length ? 1 + Math.max(...up.map((n) => depth(n, new Set([...seen, x.id])))) : 0;
+            levels.set(x.id, d);
+            return d;
+          }
+          cols = [];
+          for (let x of nodes) {
+            let l = depth(x, new Set());
+            (cols[l] ??= []).push(x);
+          }
+        } else {
+          cols = [all.filter((x) => deps(focus).includes(x.id)), [focus], next].filter((c) => c.length);
+          nodes = cols.flat();
+        }
+        let pos = new Map(),
+          max = Math.max(...cols.map((c) => c.length)),
+          height = Math.max(205, max * 67 + 22),
+          cw = 184;
+        cols.forEach((col, i) =>
+          col.forEach((n, k) =>
+            pos.set(n.id, { x: 10 + i * cw, y: 12 + (height - 24 - col.length * 67) / 2 + k * 67 }),
+          ),
+        );
+        let width = cols.length * cw + 6;
+        let wires = nodes
+          .flatMap((n) =>
+            deps(n)
+              .filter((id) => pos.has(id))
+              .map((id) => {
+                let a = pos.get(id),
+                  b = pos.get(n.id),
+                  x = a.x + 144,
+                  y = a.y + 25,
+                  x2 = b.x,
+                  y2 = b.y + 25,
+                  m = (x + x2) / 2;
+                return (
+                  '<path marker-end="url(#arrow)" class="wire ' +
+                  (n.after.includes(id) ? 'follow' : '') +
+                  '" d="M' +
+                  x +
+                  ' ' +
+                  y +
+                  ' C' +
+                  m +
+                  ' ' +
+                  y +
+                  ' ' +
+                  m +
+                  ' ' +
+                  y2 +
+                  ' ' +
+                  (x2 - 3) +
+                  ' ' +
+                  y2 +
+                  '"/>'
+                );
+              }),
+          )
+          .join('');
+        let labels = nodes
+          .map((n) => {
+            let { x, y } = pos.get(n.id),
+              name = n.title.replace(/\*+/g, ''),
+              cut = name.length > 20 ? name.slice(0, 19) + '…' : name;
+            return (
+              '<g class="node ' +
+              (n.id === selected ? 'selected' : '') +
+              '" transform="translate(' +
+              x +
+              ',' +
+              y +
+              ')" role="button" tabindex="0" data-id="' +
+              n.id +
+              '" aria-label="' +
+              esc(n.id + ' ' + name + ' ' + (names[n.status] || n.status)) +
+              '"><title>' +
+              esc(name) +
+              '</title><rect width="144" height="50" rx="6"/><text x="9" y="18" class="nid">' +
+              esc((kind === 'plan' ? 'I' : 'S') + n.id + ' · ' + (names[n.status] || n.status)) +
+              '</text><text x="9" y="37">' +
+              esc(cut) +
+              '</text></g>'
+            );
+          })
+          .join('');
+        $('map').innerHTML =
+          '<svg role="group" aria-label="Dependencies, left to right" width="' +
+          width +
+          '" height="' +
+          height +
+          '" viewBox="0 0 ' +
+          width +
+          ' ' +
+          height +
+          '"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="var(--muted)"/></marker></defs>' +
+          wires +
+          labels +
+          '</svg>';
+      }
+      for (let id of ['items', 'map'])
+        $(id).addEventListener('click', (e) => {
+          let n = e.target.closest('[data-id]');
+          if (n) choose(Number(n.dataset.id));
+        });
+      $('map').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          let n = e.target.closest('[data-id]');
+          if (n) {
+            e.preventDefault();
+            choose(Number(n.dataset.id));
+          }
+        }
+      });
+      $('scope').onclick = () => {
+        full = !full;
+        view();
+      };
+      $('plan').onclick = () => setKind('plan');
+      $('roadmap').onclick = () => setKind('roadmap');
+      $('search').oninput = list;
+      $('filter').onchange = list;
+      function applyTheme(light) {
+        document.documentElement.classList.toggle('light', light);
+        $('theme').textContent = light ? 'Dark theme' : 'Light theme';
+      }
+      try {
+        applyTheme(localStorage.getItem('hr-theme') === 'light');
+      } catch {}
+      $('theme').onclick = () => {
+        let light = !document.documentElement.classList.contains('light');
+        applyTheme(light);
+        try {
+          localStorage.setItem('hr-theme', light ? 'light' : 'dark');
+        } catch {}
+      };
+      window.receiveHyperRoute = (s) => {
+        if (!data || data.checked !== s.checked) {
+          data = s;
+          panel();
+        } else freshness();
+      };
+      function reload() {
+        if (reloader) return;
+        let tag = document.createElement('script');
+        reloader = tag;
+        tag.src = 'state.js?v=' + Date.now();
+        tag.onload = () => {
+          tag.remove();
+          reloader = null;
+        };
+        tag.onerror = () => {
+          tag.remove();
+          reloader = null;
+          $('live').className = 'stamp warn';
+          $('live').textContent = 'Snapshot · update unavailable';
+        };
+        document.head.appendChild(tag);
+      }
+      $('refresh').onclick = reload;
+      if (initial) window.receiveHyperRoute(initial);
+      reload();
+      setInterval(() => {
+        if (!document.hidden) reload();
+      }, 30000);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) reload();
+      });
+    </script>
+  </body>
+</html>
