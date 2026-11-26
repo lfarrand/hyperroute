@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "owner_field.hpp"
 
-#ifdef HR_OWNER_HIP
 #include <cstdlib>
 #include <cstring>
+#ifdef HR_OWNER_HIP
 #include <stdexcept>
 #include <string>
 extern "C" int hr_build_hip_owners(const int32_t*, const int32_t*, const void*, int32_t*,
@@ -13,6 +13,11 @@ extern "C" int hr_build_hip_owners(const int32_t*, const int32_t*, const void*, 
 namespace kr::via_owners {
 std::vector<int32_t> build(const std::vector<int32_t>& layers, const std::vector<int32_t>& centres,
                            const std::vector<Offset>& disk, int nx, int ny) {
+#ifdef HR_OWNER_METAL
+    const char* engine = std::getenv("HR_GPU_ENGINE");
+    if (!engine || std::strcmp(engine, "cpu") != 0)
+        return build_metal(layers, centres, disk, nx, ny);
+#endif
     auto field = centres;
 #ifdef HR_OWNER_HIP
     const char* engine = std::getenv("HR_GPU_ENGINE");

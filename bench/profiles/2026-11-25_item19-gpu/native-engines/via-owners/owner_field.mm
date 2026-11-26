@@ -40,7 +40,7 @@ struct Engine {
 };
 }
 
-std::vector<int32_t> build(const std::vector<int32_t>& layers, const std::vector<int32_t>& centres,
+std::vector<int32_t> build_metal(const std::vector<int32_t>& layers, const std::vector<int32_t>& centres,
                            const std::vector<Offset>& disk, int nx, int ny) {
     static_assert(sizeof(Offset) == 8);
     if (layers.size() > UINT32_MAX || disk.size() > UINT32_MAX)

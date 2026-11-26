@@ -24,3 +24,12 @@ Three interleaved trials per cell, one routing worker and large pages, with the 
 | video | 127.712 [123.528–131.317] | 129.103 [129.085–129.196] | 132.381 [131.968–138.354] | 130.506 [124.126–130.910] |
 
 Values are median whole-process seconds [full range]. On video the CPU cache median increased 1.1%, with overlapping ranges. The HIP cache median decreased 1.4% and its three observations fell below the three HIP controls. The cached HIP median still exceeded the scalar control median. This three-board screen leaves the 3× identical-video target open. The via owner experiment targets a static answer shared across far more live queries. [Timing plot](studypc-timings.svg)
+
+The reports also show where the video time moved. Static build includes preparing the router and opening the native pricing engine. Negotiation sums the 15 passes of each individual run before computing its median and range. [Phase samples for every board and trial](studypc-phases.json)
+
+| Video variant | Static build, s | Negotiation, s |
+|---|---:|---:|
+| CPU | 0.440 [0.439–0.459] | 83.161 [80.351–84.934] |
+| HIP | 0.745 [0.738–0.760] | 86.856 [85.752–88.693] |
+| CPU with cache | 0.457 [0.456–0.460] | 83.873 [83.685–84.275] |
+| HIP with cache | 0.740 [0.727–0.752] | 84.076 [81.093–84.269] |

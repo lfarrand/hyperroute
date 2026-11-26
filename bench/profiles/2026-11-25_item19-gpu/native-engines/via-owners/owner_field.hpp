@@ -19,6 +19,11 @@ struct Offset { int32_t dx, dy; };
 std::vector<int32_t> build(const std::vector<int32_t>& layers, const std::vector<int32_t>& centres,
                            const std::vector<Offset>& disk, int nx, int ny);
 
+#ifdef HR_OWNER_METAL
+std::vector<int32_t> build_metal(const std::vector<int32_t>& layers, const std::vector<int32_t>& centres,
+                                 const std::vector<Offset>& disk, int nx, int ny);
+#endif
+
 inline int32_t scalar_site(const std::vector<int32_t>& layers, int32_t centre,
                            const std::vector<Offset>& disk, int x, int y, int nx, int ny) {
     for (auto [dx, dy] : disk) {
