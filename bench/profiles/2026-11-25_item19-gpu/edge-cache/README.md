@@ -46,3 +46,15 @@ Three M5 Max video runs each sampled one miss per consecutive group of 32, using
 Even with every definite answer ready at first use, this particular optimization addresses approximately 22 ms of measured CPU work on a roughly 100 s Mac video route. Scheduling, dispatch, transfer and installing the certificates would consume some of that budget. Sampling and clock calibration add uncertainty at this scale. Cache hits and wider-class clearance queries lie outside the timed interval. For this board the Mac measurements favour spending the next integration effort on the search frontier. The queued [StudyPC diagnostic](after-lazy.ps1) measures the same three seeds before making a project speed decision.
 
 To reproduce the weighting, extract the original trace and certificates from the two M4 archives. Run `python3 time_evidence.py join video.edges.gz certificates.bin oracle.bin`, then `python3 time_evidence.py check oracle.bin samples-0.tsv checked-0.json 0` and repeat for seeds 1 and 2. The oracle hash is in the M5 timing archive.
+
+### StudyPC geometry budget
+
+Three complete field-enabled routes on the RX 9070 XT reproduced all 1,867,939 recorded default-class cache misses in order. Each run checked the original node, direction and owner against the oracle and reproduced the independent scalar session and all non-time work and phase fields. The stratified sample weights include the final three-miss block. The PC was available for normal use. Each cell gives the median and full range in milliseconds per complete video route. The last column subtracts the clock overhead within each run before summarizing. [All 175,122 samples, journals, sessions, reports and pins](studypc-miss-timings.zip)
+
+| Misses | Timed geometry and store | Empty clock pair | Difference per run |
+|---|---:|---:|---:|
+| GPU certificate available | 47.491 [47.427–47.670] | 13.046 [12.822–13.366] | 34.605 [34.125–34.624] |
+| Geometry still required | 202.548 [201.802–205.543] | 25.670 [25.268–26.272] | 176.534 [176.276–179.873] |
+| All misses | 249.975 [249.293–253.213] | 38.717 [38.634–39.094] | 210.881 [210.659–214.497] |
+
+Even if every existing GPU certificate arrived before demand, it would cover about 35 ms of measured geometry on a roughly two-minute StudyPC route. This budget excludes the original cache lookup, other classes of clearance query and the cost of preparing and delivering certificates.

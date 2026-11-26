@@ -23,3 +23,17 @@ On the M5 Max, grouping the directions reduced the whole-video median from 99.92
 On StudyPC, all three grouped-bounds audits and all three release routes matched the independent scalar reports, sessions and project rules with HIP on the RX 9070 XT. The complete survivor histogram, fallback count and number of safely skipped directions on every board matched the M4 Pro audit. Fresh KiCad 10.0.8 imports of the three Radeon release sessions reproduced scalar copper, connectivity and zero new violations. This verifies the host-side directional filter with both native pricing engines. The StudyPC timings are a separate interleaved screen. [Six Radeon checks, field counts and binary pins](studypc-six-checks.zip) · [KiCad import comparisons](studypc-three-kicad.json)
 
 The StudyPC screen finished all 36 whole routes with one routing worker and large pages. On video with CPU pricing, the median moved from 115.689 to 113.603 seconds. With Radeon HIP pricing, it moved from 114.184 to 120.457 seconds. Every paired whole-route range overlapped on video, StickHub and ecc83-pp. The screen leaves the speed effect unresolved on these three boards. Every timed session matched its KiCad-qualified copper, and every non-time phase and work field matched scalar. [Per-board elapsed, negotiation and static-build ranges, with all raw trials](studypc-timings.md)
+
+## Applying the existing cost bounds before map lookups
+
+The grouped-direction audit found that a cheap lower bound rejects most planar directions. A separate experiment keeps the original scalar loop and direction order. For the common single-cell track class, it tests the two existing bounds on the neighbour's best path cost immediately after the window boundary check. Only surviving directions consult the corridor and forbidden-cell maps. Those tests and the bounds only read state. Every relaxation still uses the same binary32 expressions and order. Other classes keep their original search. [Private source transformation](early_bound.py)
+
+An M4 Pro shadow audit ran the original loop and counted enabled map lookups in both orders. Moving the bounds earlier also touches a neighbour record on directions that the original maps would have excluded. The last column counts the subset that additionally reach the history-dependent bound. These are source-level counts, so a saved lookup can represent a cache hit. [Counter checks](early_counts.py)
+
+| Board | In-window directions | Dominated | Corridor lookups avoided / original | Forbidden-cell lookups avoided / original | Extra neighbours checked | Extra history reads |
+|---|---:|---:|---:|---:|---:|---:|
+| ecc83-pp | 415,464 | 302,076 | 0 / 0 | 0 / 0 | 0 | 0 |
+| StickHub | 52,796,259 | 39,509,762 | 0 / 0 | 71,342 / 105,984 | 0 | 0 |
+| video | 5,114,084,588 | 3,639,249,862 | 2,243,568,711 / 3,243,798,560 | 280,231,601 / 368,139,655 | 30,176,545 | 10 |
+
+Both the audit and the reordered release matched the three scalar routes on the M4 Pro. All three M5 Max release checks also matched, including project rules, canonical copper, every non-time phase and work field and verified native Metal pricing. The StudyPC timing screen compares the private candidate to the unchanged nightly owner-field control under the same app-local ROCm runtime. [Nine complete routes, audit counts, manifests and binary pins](m4-m5-early-bound-checks.zip) · [Serialized PC driver](../unit-masks/after-live.ps1)

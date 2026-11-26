@@ -196,3 +196,29 @@ Every first-pass candidate run after warm-up took longer than the slowest contro
 The 32-lane device search usually fences device memory immediately after setting the winning node's expanded flag. The following track relaxations read its cost, incoming direction and distance since a via. They write other nodes and do not read the source's expanded flag. One variant omits this fence and retains the barriers before via processing and before selecting the next expansion. Each wave owns its window's state. [Kernel](search_core.hpp)
 
 On the M4 Pro, the variant kept all 167,057 ordered full keys, recovered paths, edge flags and expansion counts on the 190 frozen windows. There was one fewer explicit barrier on each of 14,401 first-pass and 152,466 congested nonterminal expansions. The terminal pops return before this instruction. The paired Radeon screen reuses the packed control, its proven traces and the same runtime. It measures whether omitting the barrier saves elapsed time. [Complete Metal output and build settings](m4-expanded-fence.zip) · [StudyPC driver](after-bitmap.ps1)
+
+## Radeon sparse seed lists, including preparation and transfer
+
+The RX 9070 XT ran seven shuffled rounds per arm and capture batch. Within each fresh process, the two passes alternated order by round. The resident interval begins with the inputs already on the device. The upload interval also transfers descriptors, graph cells and the candidate's seed list. Both intervals include search, packing and returning paths. Process time covers startup, reading the captures, host preparation, allocation, both passes, validation and exit. All values are median milliseconds [minimum–maximum]. [All 28 processes, both passes, paths and full trace audits](studypc-seed-list.zip)
+
+| Capture batch | Interval | Dense seed scan | Sparse seed lists |
+|---|---|---:|---:|
+| 30 first-pass | Resident | 19.102 [17.979–27.213] | 18.588 [16.401–25.087] |
+| 30 first-pass | Upload included | 19.753 [19.465–27.174] | 19.283 [18.225–55.029] |
+| 30 first-pass | Entire process | 1914.148 [1731.718–2050.503] | 492.585 [459.595–536.638] |
+| 160 congested | Resident | 60.794 [56.592–83.677] | 58.187 [50.984–67.401] |
+| 160 congested | Upload included | 70.157 [59.870–91.444] | 67.811 [55.720–75.347] |
+| 160 congested | Entire process | 2008.345 [1832.707–2039.288] | 956.789 [928.466–1052.591] |
+
+The two new candidate audit streams matched the archived control and CPU-verified full keys for all 190 windows. All measured passes recovered the original paths, counts and edge flags. The resident and upload-inclusive ranges overlapped on both workloads. The process ranges separated on both, with most of the difference outside the two measured passes. The process clock combines input handling, device initialization, host-side checks and teardown, so this screen cannot assign that difference to a single stage. A live route does not launch a fresh replay process per batch.
+
+## Radeon winning-lane prediction
+
+StudyPC compared the packed minimum with the same source built to predict a lane after three equal strides. Each prediction still needs a vote against all current roots before the search can expand that node. Both arms recovered all paths and edge flags, and their four audit streams reproduced every accepted key in the original order. The table gives median milliseconds [full range] for seven interleaved rounds. [All 28 resident trials and four full audits](studypc-winner-lane.zip)
+
+| Capture batch | Control warm-up | Prediction warm-up | Control after warm-up | Prediction after warm-up |
+|---|---:|---:|---:|---:|
+| 30 first-pass windows | 17.662 [17.392–46.836] | 23.645 [17.293–47.598] | 16.716 [16.074–35.758] | 16.483 [16.056–58.195] |
+| 160 congested windows | 57.265 [56.721–59.983] | 60.223 [54.819–99.266] | 52.202 [49.717–101.592] | 51.001 [49.553–55.236] |
+
+All four timing comparisons overlapped. The high fraction of successful predictions on the M4 first-pass audit did not resolve a Radeon speed advantage.
