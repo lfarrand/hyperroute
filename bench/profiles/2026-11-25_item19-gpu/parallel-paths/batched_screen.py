@@ -20,6 +20,9 @@ def main():
     parser.add_argument("inputs", type=Path)
     parser.add_argument("reference", type=Path)
     parser.add_argument("journal", type=Path)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--compare-parked", action="store_true", help="compare grouped search, rescanning and parking deferred headings")
+    group.add_argument("--compare-hops", action="store_true", help="compare grouping, a priority band, a reverse move bound and both")
     args = parser.parse_args()
     refs = json.loads(args.reference.read_text())["rows"]
     paths = [args.inputs / r["file"] for r in refs]
@@ -40,7 +43,10 @@ def main():
             print(json.dumps(dict(device=ready[2], executable=sha(args.exe), reference=sha(args.reference),
                                   files=[p.name for p in paths])), file=log, flush=True)
             for rnd in range(6):
-                modes = ["individual", "grouped", "serial-grouped"]
+                modes = (["grouped", "band4", "grouped-hops", "band4-hops"] if args.compare_hops
+                         else ["individual", "grouped", "serial-grouped"])
+                if args.compare_parked:
+                    modes = ["grouped", "band4-hops", "parked-hops"]
                 if rnd:
                     rng.shuffle(modes)
                 for mode in modes:

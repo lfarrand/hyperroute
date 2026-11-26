@@ -64,7 +64,7 @@ def main():
             if expected:
                 assert window.audit(expected) == (cost, True), name
         if args.native:
-            for mode in ("grouped", "individual", "serial-grouped"):
+            for mode in ("grouped", "individual", "serial-grouped", "band4", "grouped-hops", "band4-hops", "parked-hops"):
                 run = subprocess.run([args.native.resolve(), *paths], input=mode + "\n", text=True,
                                      capture_output=True, check=True, timeout=60)
                 ready, _, *rows = run.stdout.splitlines()

@@ -97,3 +97,17 @@ The standard native Metal build on the M5 Max matched all 29 current one-worker 
 The initial launch refused to combine results from different executable hashes after the completed three-board worker restarted and rebuilt the host program. The full suite used a pinned copy of the rebuilt binary (including the optional deferred-start code, with eager startup selected) and the unchanged strict Metal module. All 29 routes were verified with this binary. The earlier three-board timing rows retain their original binary hash. [Full-suite hashes](metal-current-29-settings.json)
 
 The correctness-only driver `current_suite.py <router> <engine> <current-export> <out>` checks each input, rule set, resulting session and work count against the saved current scalar controls. Use `--deferred` to check the opt-in threshold and `--resume` to revalidate finished rows. The StudyPC deferred HIP suite reuses its three completed verification routes and runs the remaining 26 on the same executable and module.
+
+## Deferred HIP on all 29 current exports
+
+The deferred Radeon build matched the scalar canonical copper, searches, expansions and routed counts on every board. All 29 independent KiCad 10.0.8 imports matched their corresponding scalar connectivity, track length, vias and DRC, with zero new violations. HIP opened on 14 boards and verified 106,303,610 consumed prices. The other 15 finished on the CPU. The three earlier verification routes and the remaining 26 used the same binary and module. [Route comparisons](hip-deferred-current-29-verify.jsonl) · [KiCad imports](hip-deferred-current-29-kicad.json) · [26 new raw rows](hip-deferred-current-26-raw.jsonl) · [Verification settings](hip-deferred-current-26-settings.json)
+
+Three interleaved rounds on StudyPC in normal use, one worker and large pages, gave the following whole-process seconds, median [range].
+
+| Board | CPU | Eager HIP | Deferred HIP |
+|---|---:|---:|---:|
+| ecc83-pp | 0.037 [0.035–0.037] | 0.389 [0.371–0.396] | 0.036 [0.036–0.036] |
+| StickHub | 1.182 [1.159–1.184] | 1.523 [1.520–1.570] | 1.175 [1.169–1.179] |
+| video | 118.741 [118.403–119.509] | 124.178 [121.208–130.686] | 119.673 [119.385–121.972] |
+
+Deferral avoided HIP startup on the two smaller boards. The CPU and deferred ranges overlap on video. A 3× identical-output speedup remains open. [All 27 timing rows](hip-deferred-timed.jsonl) · [Inputs and executable hashes](hip-deferred-settings.json)

@@ -23,3 +23,14 @@ Every pop matched in every warm-up and measured replay. The RX 9070 XT used TheR
 | 160 congested | 4.674 [4.510–4.916] | 52.156 [44.938–64.450] | 39.854 [34.845–48.690] |
 
 Cooperation improved both GPU medians. The GPU ranges separated on the first-pass trace and overlapped on the congested trace. The CPU was faster on both. The first version kept all lane heaps in device global memory. Replaying the same deal on the host found that the largest individual lane heap reached 203 entries on the first-pass set and 223 on the congested set. The follow-up `--local-memory` screen keeps the first 32 or 256 entries per lane in on-chip shared memory, with global overflow. This uses 8 or 64 KiB per block. [First-pass trials](rx9070xt-first_pass.jsonl) · [Congested trials](rx9070xt-congested.jsonl)
+
+## On-chip heap replay
+
+Seven shuffled rounds gave the following milliseconds, median [range]. Every round checked the 25,362 first-pass pops and 268,104 congested pops.
+
+| Video windows | CPU radix heap | Global heap | 32 on-chip entries/lane | 256 on-chip entries/lane |
+|---|---:|---:|---:|---:|
+| [30 first-pass](rx9070xt-lds-first_pass.jsonl) | 0.403 [0.397–0.408] | 14.832 [13.325–18.384] | 13.464 [11.635–15.938] | 12.808 [10.926–14.809] |
+| [160 congested](rx9070xt-lds-congested.jsonl) | 4.430 [4.405–4.453] | 40.573 [33.322–64.146] | 37.084 [31.051–59.498] | 37.023 [29.794–54.860] |
+
+The on-chip variants reduced both GPU medians. All three GPU ranges overlap within each suite. The exact priority queue remained faster on the CPU in these captured traces.

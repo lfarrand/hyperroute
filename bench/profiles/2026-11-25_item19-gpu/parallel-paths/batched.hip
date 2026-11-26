@@ -14,7 +14,7 @@ namespace {
 using U = unsigned;
 constexpr U inf = 0x7f800000u;
 constexpr U path_cap = 1024;
-struct Cell { U flags, track, via, seed; };
+struct Cell { U flags, track, via, seed, estimate; };
 struct Window {
     U base, n, w, h, layers, steps;
     float via;
@@ -47,9 +47,12 @@ __device__ float edge(const Window& w, const Cell* graph, const float* steps, U 
 }
 struct Frontier {
     U *dist, *mask, *queue, *count;
+    __device__ void enqueue(U node, U bits) {
+        if (!atomicOr(mask + node, bits)) queue[atomicAdd(count, 1u)] = node;
+    }
     __device__ void offer(U node, U dir, U cost) {
         if (cost >= atomicMin(dist + node * 10 + dir, cost)) return;
-        if (!atomicOr(mask + node, 1u << dir)) queue[atomicAdd(count, 1u)] = node;
+        enqueue(node, 1u << dir);
     }
 };
 
@@ -101,9 +104,45 @@ __device__ U predecessor(const Window& w, const Cell* graph, const float* steps,
     return ~0u;
 }
 
-template<bool group>
+// Reverse breadth-first search ignores the incoming heading and recent vias. Its
+// move count is a lower bound whenever each legal forward edge costs at least one.
+__device__ void reverse_hops(const Window& w, const Cell* graph, U* hops, U* queues) {
+    const U lane = threadIdx.x, plane = w.w * w.h;
+    __shared__ U counts[2];
+    if (!lane) counts[0] = counts[1] = 0;
+    __syncthreads();
+    for (U node = lane; node < w.n; node += blockDim.x) {
+        const bool goal = graph[node].flags & 256u;
+        hops[node] = goal ? 0 : ~0u;
+        if (goal) queues[atomicAdd(&counts[0],1u)] = node;
+    }
+    __syncthreads();
+    for (U depth = 0; counts[depth % 2]; ++depth) {
+        const U p = depth % 2, count = counts[p];
+        for (U it = lane; it < 16 * count; it += blockDim.x) {
+            const U node = queues[p * w.n + it / 16], d = it % 16;
+            auto discover = [&](U parent) {
+                if (atomicCAS(hops + parent,~0u,depth + 1) == ~0u)
+                    queues[(1 - p) * w.n + atomicAdd(counts + (1 - p),1u)] = parent;
+            };
+            if (d < 8) {
+                // Only a captured legal directed edge can discover a predecessor.
+                const U parent = node - offset(d,w.w);
+                if (parent < w.n && (graph[parent].flags & (1u << d))) discover(parent);
+            } else if (d == 8 && (graph[node].flags & 512u)) {
+                for (U parent = node % plane; parent < w.n; parent += plane)
+                    if (parent != node && (graph[parent].flags & 1024u)) discover(parent);
+            }
+        }
+        __syncthreads();
+        if (!lane) counts[p] = 0;
+        __syncthreads();
+    }
+}
+
+template<bool group, bool banded = false, bool use_hops = false, bool parked = false>
 __global__ void search(const Window* windows, const Cell* all_cells, const float* all_steps,
-                       U* all_dist, U* all_frozen, U* all_masks, U* all_queues, Result* out, U* paths, U first = 0) {
+                       U* all_dist, U* all_frozen, U* all_masks, U* all_queues, Result* out, U* paths, U* all_hops, U* all_wait, U first = 0) {
     const U wi = first + blockIdx.x, lane = threadIdx.x;
     const Window& w = windows[wi];
     const Cell* graph = all_cells + w.base;
@@ -112,7 +151,15 @@ __global__ void search(const Window* windows, const Cell* all_cells, const float
     U* frozen = all_frozen + size_t(w.base) * 10;
     U* masks = all_masks + size_t(w.base) * 2;
     U* queues = all_queues + size_t(w.base) * 2;
-    __shared__ U counts[2], best, goal, sum_offers;
+    U* hops = all_hops + w.base;
+    U* wait_mask = all_wait + size_t(w.base) * 2;
+    U* wait_queue = wait_mask + w.n;
+    if constexpr (use_hops) reverse_hops(w,graph,hops,queues);
+    __shared__ U counts[2], best, goal, sum_offers, lowest, wait_count;
+    __shared__ bool promote;
+    if constexpr (parked) {
+        if (!lane) { wait_count = 0; promote = true; }
+    }
     if (!lane) { counts[0] = counts[1] = sum_offers = 0; best = inf; goal = ~0u; }
     __syncthreads();
     for (U i = lane; i < w.n; i += blockDim.x) {
@@ -121,6 +168,7 @@ __global__ void search(const Window* windows, const Cell* all_cells, const float
         dist[10 * i + 9] = seed;
         masks[i] = seed == inf ? 0 : 1u << 9;
         masks[w.n + i] = 0;
+        if constexpr (parked) wait_mask[i] = 0;
         if (seed != inf) queues[atomicAdd(&counts[0],1u)] = i;
     }
     __syncthreads();
@@ -131,6 +179,11 @@ __global__ void search(const Window* windows, const Cell* all_cells, const float
         const U* current = queues + parity * w.n;
         U* active = masks + parity * w.n;
         Frontier next{dist, masks + (1 - parity) * w.n, queues + (1 - parity) * w.n, counts + (1 - parity)};
+        if constexpr (banded) {
+            if (!lane && (!parked || promote)) lowest = inf;
+            __syncthreads();
+        }
+        U lane_min = inf;
         // Freeze every changed label before any lane writes a successor distance.
         for (U i = lane; i < 16 * count; i += blockDim.x) {
             const U node = current[i / 16], old = i % 16;
@@ -138,10 +191,50 @@ __global__ void search(const Window* windows, const Cell* all_cells, const float
                 const U g = dist[node * 10 + old];
                 frozen[node * 10 + old] = g;
                 if (graph[node].flags & 256u) atomicMin(&best, g);
+                if constexpr (banded) {
+                    const U priority = __float_as_uint(__uint_as_float(g) + __uint_as_float(graph[node].estimate));
+                    lane_min = min(lane_min, priority);
+                }
             }
+        }
+        if constexpr (banded) {
+            if (!parked || promote) atomicMin(&lowest, lane_min);
         }
         __syncthreads();
         const U bound = best;
+        if constexpr (use_hops || banded) {
+            float ceiling = 0;
+            if constexpr (banded) ceiling = __uint_as_float(lowest) + 4.0f;
+            for (U i = lane; i < count; i += blockDim.x) {
+                const U node = current[i];
+                U keep = 0, deferred = 0;
+                if (!(graph[node].flags & 256u)) {
+                    for (U bits = active[node]; bits; bits &= bits - 1) {
+                        const U old = __ffs(static_cast<int>(bits)) - 1;
+                        const U g = frozen[node * 10 + old];
+                        if (g >= bound) continue;
+                        if constexpr (use_hops) {
+                            if (hops[node] == ~0u || (bound < 0x4b000000u &&
+                                floorf(__uint_as_float(g)) + static_cast<float>(hops[node]) > __uint_as_float(bound)))
+                                continue;
+                        }
+                        if (banded && __uint_as_float(g) + __uint_as_float(graph[node].estimate) > ceiling)
+                            deferred |= 1u << old;
+                        else keep |= 1u << old;
+                    }
+                }
+                if (deferred) {
+                    if constexpr (parked) {
+                        // A cell occurs once in the current generation. Its later
+                        // improvements share this slot until the waiting list is promoted.
+                        if (!wait_mask[node]) wait_queue[atomicAdd(&wait_count, 1u)] = node;
+                        wait_mask[node] |= deferred;
+                    } else next.enqueue(node, deferred);
+                }
+                active[node] = keep;
+            }
+            __syncthreads();
+        }
         for (U i = lane; i < 16 * count; i += blockDim.x) {
             const U node = current[i / 16], dir = i % 16, bits = graph[node].flags;
             if (bits & 256u) continue;
@@ -160,6 +253,22 @@ __global__ void search(const Window* windows, const Cell* all_cells, const float
         ++round;
         visits += count;
         __syncthreads();
+        if constexpr (parked) {
+            // Read wait_count before clearing it. All lanes enter promotion together.
+            if (!lane) promote = counts[round % 2] == 0 && wait_count != 0;
+            __syncthreads();
+            if (promote) {
+                for (U i = lane; i < wait_count; i += blockDim.x) {
+                    const U node = wait_queue[i];
+                    next.queue[i] = node;
+                    next.mask[node] = wait_mask[node];
+                    wait_mask[node] = 0;
+                }
+                __syncthreads();
+                if (!lane) { *next.count = wait_count; wait_count = 0; }
+                __syncthreads();
+            }
+        }
     }
     atomicAdd(&sum_offers, offers);
     if (best != inf)
@@ -197,6 +306,7 @@ int main(int argc, char** argv) {
         std::vector<Window> windows;
         std::vector<Cell> cells;
         std::vector<float> steps;
+        bool unit_edges = true;
         for (int i = 1; i < argc; ++i) {
             const Job j = load(argv[i]);
             const size_t n = j.graph.size() / (j.weighted ? 4 : 2);
@@ -205,12 +315,19 @@ int main(int argc, char** argv) {
             Window w{static_cast<U>(cells.size()),static_cast<U>(n),static_cast<U>(j.w),static_cast<U>(j.h),
                      static_cast<U>(j.layers),static_cast<U>(steps.size()),j.via,{}};
             for (U k = 0; k < 72; ++k) w.bends[k] = std::bit_cast<float>(j.bend[k]);
-            for (U v : j.step) steps.push_back(std::bit_cast<float>(v));
+            unit_edges &= j.via >= 1.0f && std::all_of(std::begin(w.bends), std::end(w.bends), [](float b){ return b >= 0; });
+            for (U v : j.step) {
+                const float step = std::bit_cast<float>(v);
+                unit_edges &= step >= 1.0f;
+                steps.push_back(step);
+            }
             for (size_t c = 0; c < n; ++c) {
                 const U pos = c * (j.weighted ? 4 : 2);
                 cells.push_back({j.graph[pos],j.weighted ? j.graph[pos+2] : 0x3f800000u,
-                                 j.weighted ? j.graph[pos+3] : 0x3f800000u,inf});
+                                 j.weighted ? j.graph[pos+3] : 0x3f800000u,inf,j.graph[pos+1]});
             }
+            for (size_t c = w.base; c < cells.size(); ++c)
+                unit_edges &= std::bit_cast<float>(cells[c].track) >= 1.0f && std::bit_cast<float>(cells[c].via) >= 1.0f;
             for (size_t k = 0; k < j.seeds.size(); k += j.weighted ? 2 : 1) {
                 if (j.seeds[k] >= n) throw std::runtime_error("invalid seed");
                 U& seed = cells[w.base + j.seeds[k]].seed;
@@ -230,21 +347,31 @@ int main(int argc, char** argv) {
         Buffer<Window> jobs(windows);
         Buffer<Cell> graph(cells);
         Buffer<float> costs(steps);
-        Buffer<U> dist(cells.size()*10), frozen(cells.size()*10), masks(cells.size()*2), queues(cells.size()*2);
+        Buffer<U> waiting(cells.size()*2), hops(cells.size()), dist(cells.size()*10), frozen(cells.size()*10), masks(cells.size()*2), queues(cells.size()*2);
         Buffer<Result> results(windows.size());
         Buffer<U> paths(windows.size()*path_cap), packed(windows.size()*path_cap);
         std::vector<Result> rows(windows.size());
         const auto blocks = static_cast<U>(windows.size());
         std::cout << "ready " << blocks << ' ' << device.name << std::endl;
         for (std::string mode; std::getline(std::cin,mode);) {
+            if ((mode == "grouped-hops" || mode == "band4-hops" || mode == "parked-hops") && !unit_edges)
+                throw std::runtime_error("reverse move bound requires a minimum edge cost of one");
             const auto start = std::chrono::steady_clock::now();
-            if (mode == "grouped")
-                search<true><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr);
+            if (mode == "parked-hops")
+                search<true,true,true,true><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr);
+            else if (mode == "grouped-hops")
+                search<true,false,true><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr);
+            else if (mode == "band4-hops")
+                search<true,true,true><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr);
+            else if (mode == "band4")
+                search<true,true><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr);
+            else if (mode == "grouped")
+                search<true><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr);
             else if (mode == "serial-grouped") {
                 for (U i = 0; i < blocks; ++i)
-                    search<true><<<1,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,i);
+                    search<true><<<1,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr,i);
             } else if (mode == "individual")
-                search<false><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr);
+                search<false><<<blocks,256>>>(jobs.ptr,graph.ptr,costs.ptr,dist.ptr,frozen.ptr,masks.ptr,queues.ptr,results.ptr,paths.ptr,hops.ptr,waiting.ptr);
             else throw std::runtime_error("unknown mode");
             check(hipGetLastError());
             pack<<<blocks,64>>>(results.ptr,paths.ptr,packed.ptr);

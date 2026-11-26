@@ -94,3 +94,30 @@ The C++ HIP probe gives one block to each captured window. A block runs all gene
 After convergence the device selects the lowest winning goal and walks equal-cost predecessors in cell and direction order. A second kernel packs only recovered cell IDs. The host reads five diagnostic words per window and the packed paths. Each run checks the exact cost bits and SHA-256 of every path against the independently audited compact results for the matching capture. The serial-grouped control submits one block at a time in the same stream. Both batched modes submit the entire set together. Inputs, scratch allocation and initial upload are outside the measured interval. Each trial includes initialization of device state, search, recovery, packing and readback. Captures from different production batches can be present together in this optimistic candidate-generation screen.
 
 Build `batched.hip` with TheRock AMD Clang using `-x hip --offload-arch=gfx1201 -std=c++20 -O3 -ffp-contract=off` and the HIP runtime library. Run `python batched_screen.py batched.exe <first-pass-directory> apple-first-compact.json first.jsonl` and repeat with the congested directory and `apple-weighted-compact.json`. The first round warms all three modes. Five shuffled rounds follow.
+
+### Batching and grouping on StudyPC
+
+Each cell shows milliseconds per resident capture set, median [full range] of five shuffled trials after warm-up. The Radeon recovered the audited path and exact cost bits for all 190 captures in every mode. The PC was available for normal use.
+
+| Video windows | Batched, individual offers | Batched, grouped offers | Serial submissions, grouped offers |
+|---|---:|---:|---:|
+| [30 first-pass](rx9070xt-batched-first_pass.jsonl.gz) | 18.782 [18.622–19.379] | 14.709 [14.504–15.510] | 273.374 [270.600–304.767] |
+| [160 congested](rx9070xt-batched-congested.jsonl.gz) | 52.353 [51.309–58.868] | 39.114 [36.307–39.664] | 2,531.190 [2,499.350–2,594.980] |
+
+### Pruning and parking deferred headings
+
+Run the same harness with `--compare-hops` for the four-way screen below. Reverse multi-source breadth-first search counts the fewest legal directed moves to any goal while ignoring heading and recent-via history. Where all edges cost at least one, unreachable cells can be dropped. For best costs below 2²³, a label can also be dropped if its integer cost floor plus those remaining moves exceeds the best cost. A priority band defers headings more than four cost units above the current minimum.
+
+| Video windows | Grouped | Band | Hop bound | Band and hop bound |
+|---|---:|---:|---:|---:|
+| [30 first-pass](rx9070xt-hops-first_pass.jsonl.gz) | 14.758 [14.593–16.999] | 162.881 [159.662–233.517] | 17.140 [17.012–20.237] | 25.727 [25.284–30.817] |
+| [160 congested](rx9070xt-hops-congested.jsonl.gz) | 37.533 [36.183–37.922] | 306.068 [300.117–311.712] | 38.479 [37.837–39.251] | 93.199 [91.549–98.788] |
+
+Run `--compare-parked` to compare rescanning deferred work with putting its heading mask on a waiting list until the active frontier drains. Each round includes the reverse search for modes that use it.
+
+| Video windows | Grouped baseline | Rescan band and hops | Park band and hops |
+|---|---:|---:|---:|
+| [30 first-pass](rx9070xt-parked-first_pass.jsonl.gz) | 19.312 [17.604–23.008] | 35.101 [29.842–42.372] | 9.194 [8.257–11.034] |
+| [160 congested](rx9070xt-parked-congested.jsonl.gz) | 38.217 [37.882–41.358] | 102.554 [95.214–113.427] | 25.299 [23.471–25.831] |
+
+Parking cut congested cell visits from 38,049,077 to 4,258,149 and offers from 18,082,662 to 16,808,645. The parked median was 34% below grouped search on these 160 windows. All comparisons checked complete recovered paths and cost bits against the same captures. Six boundary fixtures also ran on the Radeon. These resident batches span different routing decisions. A production batch can be smaller, and accepting a different candidate can change later copper and final connectivity.
