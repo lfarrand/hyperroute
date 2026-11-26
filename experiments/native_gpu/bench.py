@@ -32,6 +32,7 @@ def main():
     group = p.add_mutually_exclusive_group()
     group.add_argument("--compare-deferred", action="store_true", help="rotate CPU, eager GPU and deferred GPU")
     group.add_argument("--compare-hip-memory", action="store_true", help="rotate CPU, staged HIP and mapped HIP")
+    group.add_argument("--compare-router", type=Path, help="rotate CPU and GPU routes for two host executables sharing a native module")
     args = p.parse_args()
     modes = ["cpu", args.engine]
     if args.compare_hip_memory:
@@ -47,7 +48,12 @@ def main():
     module = args.router.parent / ("hr_gpu_" + args.engine + ext)
     settings = dict(router=digest(args.router), module=digest(module), engine=args.engine,
                     boards={b: manifest[b] for b in args.boards})
-    if args.compare_hip_memory or args.compare_deferred:
+    if args.compare_router:
+        if digest(args.compare_router.with_name(module.name)) != settings["module"]:
+            p.error("--compare-router requires identical GPU modules")
+        settings["candidate_router"] = digest(args.compare_router)
+        modes.extend(["candidate-cpu", "candidate-" + args.engine])
+    if args.compare_hip_memory or args.compare_deferred or args.compare_router:
         settings["modes"] = modes
     config = args.out / "settings.json"
     if config.exists():
@@ -72,10 +78,12 @@ def main():
                 # An interrupted child can leave files for a trial that never committed a row.
                 for path in (ses, report):
                     path.unlink(missing_ok=True)
-                cmd = [args.router.resolve(), "--input", dsn, "--output", ses, "--report", report,
+                candidate = mode.startswith("candidate-")
+                router = args.compare_router if candidate else args.router
+                cmd = [router.resolve(), "--input", dsn, "--output", ses, "--report", report,
                        "--threads", "1", "--large-pages", *meta["project_rules"]]
                 env = {k: v for k, v in os.environ.items() if not k.startswith("HR_GPU_")}
-                engine = args.engine if mode != "cpu" else "cpu"
+                engine = "cpu" if mode in ("cpu", "candidate-cpu") else args.engine
                 env["HR_GPU_ENGINE"] = engine
                 if mode == "hip-mapped":
                     env["HR_GPU_HIP_MAPPED"] = "1"
@@ -96,7 +104,7 @@ def main():
                 opened = f"HyperRoute GPU {engine} on " in proc.stderr
                 if ("native GPU activation deferred to 10000000 fine expansions" in proc.stderr) != deferred:
                     raise ValueError(f"unexpected activation policy for {name}/{mode}")
-                if not matched or (mode != "cpu" and not deferred and not opened):
+                if not matched or (engine != "cpu" and not deferred and not opened):
                     raise ValueError(f"missing native engine evidence for {name}/{mode}")
                 if (" (mapped host memory)" in proc.stderr) != (mode == "hip-mapped"):
                     raise ValueError(f"unexpected memory mode for {name}/{mode}")
@@ -105,7 +113,7 @@ def main():
                     raise ValueError(f"GPU work without an open engine for {name}/{mode}")
                 row = dict(board=name, round=rnd, mode=mode, wall_s=wall, batches=batches, consumed=consumed,
                            dsn_sha256=meta["dsn_sha256"], large_pages=stats["large_pages"]["status"], **metrics)
-                if args.compare_deferred:
+                if args.compare_deferred or args.compare_router:
                     row["device_opened"] = opened
                 with (args.out / "runs.jsonl").open("a") as log:
                     print(json.dumps(row), file=log)

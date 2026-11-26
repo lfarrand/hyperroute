@@ -97,6 +97,36 @@ class NativeScreen(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "settings differ"):
             self.screen("--compare-hip-memory", "--resume")
 
+    def test_comparison_pins_both_hosts_and_the_shared_module(self):
+        folder = self.router.parent / "candidate"
+        folder.mkdir()
+        candidate = folder / self.router.name
+        candidate.write_bytes(b"other router")
+        module = next(self.router.parent.glob("hr_gpu_hip.*"))
+        copy = folder / module.name
+        copy.write_bytes(module.read_bytes())
+        observed = []
+
+        def route(args, env, **kwargs):
+            observed.append((args[0], env["HR_GPU_ENGINE"]))
+            return self.route(args, env, **kwargs)
+
+        flags = ["--compare-router", str(candidate)]
+        self.assertEqual(self.screen(*flags, route=route), 24)
+        rows = list(map(json.loads, (self.out / "runs.jsonl").read_text().splitlines()))
+        self.assertEqual({row["mode"] for row in rows}, {"cpu", "hip", "candidate-cpu", "candidate-hip"})
+        for (exe, engine), row in zip(observed, rows):
+            self.assertEqual(exe, (candidate if row["mode"].startswith("candidate-") else self.router).resolve())
+            self.assertEqual(engine, row["mode"].split("-")[-1])
+            self.assertEqual(row["device_opened"], engine == "hip")
+        self.assertEqual(self.screen(*flags, "--resume"), 0)
+        candidate.write_bytes(b"rebuilt")
+        with self.assertRaisesRegex(ValueError, "settings differ"):
+            self.screen(*flags, "--resume")
+        copy.write_bytes(b"rebuilt module")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.screen(*flags, "--resume")
+
     def test_rejects_unavailable_driver(self):
         def missing(args, **kwargs):
             run = self.route(args, **kwargs)

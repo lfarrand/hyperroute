@@ -111,3 +111,20 @@ Three interleaved rounds on StudyPC in normal use, one worker and large pages, g
 | video | 118.741 [118.403–119.509] | 124.178 [121.208–130.686] | 119.673 [119.385–121.972] |
 
 Deferral avoided HIP startup on the two smaller boards. The CPU and deferred ranges overlap on video. A 3× identical-output speedup remains open. [All 27 timing rows](hip-deferred-timed.jsonl) · [Inputs and executable hashes](hip-deferred-settings.json)
+
+## Checking the heuristic once per queue entry
+
+The Mac stack profile attributed 1,725 leaf samples to the fine search window. Inspection of its queue loop found that every ordinary pop decoded the grid location and checked the heuristic again. Each insertion already excludes nonfinite heuristic values. The goal box is fixed within a window. When a coarse or fine map becomes active, the router drains the old queue and rebuilds it using the new map, checking finiteness again before each insertion. The experimental host therefore tests the expanded flag first and decodes coordinates only for a live entry. It keeps the original priority, tie order, path costs and rekey behaviour.
+
+An audit build evaluated the old expression at every ordinary pop and would stop on the first nonfinite result. The following are counts from a complete one-worker video route using native Metal on the M5 Max. Entries popped to drain the queue during rekeying are outside these counts.
+
+| Active heuristic | Pop checks | Already expanded | Accepted fine expansions |
+|---|---:|---:|---:|
+| Goal-box octile | 950,558,756 | 440,223,072 | 510,335,684 |
+| Coarse map | 137,032,903 | 56,903,344 | 80,129,559 |
+| Fine map | 93,818,961 | 41,800,998 | 52,017,963 |
+| Total | 1,181,410,620 | 538,927,414 | 642,483,206 |
+
+Every lookup was finite. The accepted-pop fingerprint, fine expansions, windows, total expansions, searches, routed connections and session hash matched the independent scalar references on video, StickHub and ecc83-pp. The optimized build without audit instrumentation also reproduced all three routes and verified 38,054,518 consumed GPU prices on video. KiCad independently imported each optimized session into its exact stripped board and matched all scalar DRC, connectivity, track and via metrics, including zero new violations. The optimized native Release build passed all 354 tests. [Stage counts and expansion fingerprints](finite-pop-metal-audit.jsonl) · [Audit hashes](finite-pop-metal-audit-settings.json) · [Optimized route checks](finite-pop-metal-verify.jsonl) · [Optimized hashes](finite-pop-metal-settings.json) · [KiCad imports](finite-pop-metal-kicad.json)
+
+Apply `finite_pop.py <isolated-source>` to the source at `a6ccee0` and build the native router. Add `--audit` when preparing a separate diagnostic build. Run `current_suite.py` on the current exports. The timing screen uses `experiments/native_gpu/bench.py <control-router> <inputs> <out> <engine> ecc83-pp StickHub video --compare-router <optimized-router> --resume`. Three interleaved rounds exercise both hosts on CPU alone and with the same native module. Settings pin both executable hashes and the common module hash. The count of removed source-level checks does not measure their cost after compiler optimization.
