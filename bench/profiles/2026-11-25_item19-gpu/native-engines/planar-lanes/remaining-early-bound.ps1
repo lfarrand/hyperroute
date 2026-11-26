@@ -1,8 +1,21 @@
 # Extend a completed three-board screen with the same pinned binaries.
-param([switch]$BoundedNeighbour)
+param([switch]$BoundedNeighbour, [switch]$CombinedFlags)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-if ($BoundedNeighbour) {
+$priorJournal = 'timings/runs.jsonl'
+$priorCount = 36
+if ($CombinedFlags) {
+    if ($BoundedNeighbour) { throw 'Select one candidate' }
+    $prior = '../native-long-entry-replay-v1'
+    $priorCommand = '*-File after-chance-tiles.ps1*'
+    $marker = 'Four long-window audits and 84 timing processes finished'
+    $priorJournal = 'runs/runs.jsonl'
+    $priorCount = 84
+    $screen = '../native-combined-flags-reject-v1'
+    $image = "$screen/release/image"
+    $pins = @("$screen/source-pins.json", "$screen/release/pins.json")
+    $label = 'combined-flags'
+} elseif ($BoundedNeighbour) {
     $prior = '../native-terminal-box-v1'
     $priorCommand = '*-File after-partition.ps1 -TerminalBox*'
     $marker = 'Terminal box timing screen finished'
@@ -25,7 +38,7 @@ if ($wrapper -and $wrapper.CommandLine -like $priorCommand) {
     Wait-Process -Id $priorId -ErrorAction SilentlyContinue
 }
 if (!(Select-String -Path "$prior/work.log" -SimpleMatch -Pattern $marker) -or
-    @(Get-Content "$prior/timings/runs.jsonl").Count -ne 36) { throw 'Preceding screen incomplete' }
+    @(Get-Content "$prior/$priorJournal").Count -ne $priorCount) { throw 'Preceding screen incomplete' }
 $mutex = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostScreen')
 if (!$mutex.WaitOne(0)) { throw 'Host timing lock held' }
 try {

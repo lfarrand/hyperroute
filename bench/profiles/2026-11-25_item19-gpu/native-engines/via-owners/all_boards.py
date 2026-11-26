@@ -25,7 +25,7 @@ def logical_report(report):
 
 
 def publish(first, remaining, inputs, references, control, candidate, output, cached_rejection=False, coarse_flags=False,
-            early_bound=False, bounded_neighbour=False):
+            early_bound=False, bounded_neighbour=False, combined_flags=False):
     boards = list(read(inputs / "input-manifest.json")["boards"])
     data = []
     covered = set()
@@ -43,12 +43,17 @@ def publish(first, remaining, inputs, references, control, candidate, output, ca
     stem = "studypc-early-bound-all-board-timings" if early_bound else "studypc-all-board-timings"
     if bounded_neighbour:
         stem = "studypc-bounded-neighbour-all-board-timings"
+    if combined_flags:
+        stem = "studypc-combined-flags-all-board-timings"
     archive = output / (stem + ".zip")
     groups = {(r["board"], r["mode"]): r for suite in data for r in suite["groups"]}
     modes = ["cpu", "candidate-cpu", "hip", "candidate-hip"]
-    if sum((coarse_flags, cached_rejection, early_bound, bounded_neighbour)) > 1:
+    if sum((coarse_flags, cached_rejection, early_bound, bounded_neighbour, combined_flags)) > 1:
         raise ValueError("Select one experiment for this table")
-    if bounded_neighbour:
+    if combined_flags:
+        title, arms = "cached via rejection and packed flags", ("control", "combined")
+        legend = "The candidate combines cached via rejection with packed coarse flags."
+    elif bounded_neighbour:
         title, arms = "bounded neighbouring occupancy", ("control", "bounded")
         legend = "The candidate uses the cached occupancy maximum of a neighbouring disk to bound the shared cells."
     elif early_bound:
@@ -102,5 +107,6 @@ if __name__ == "__main__":
     labels.add_argument("--cached-rejection", action="store_true", help="label the field versus shortcut comparison")
     labels.add_argument("--early-bound", action="store_true", help="label the cost-bound check before map reads")
     labels.add_argument("--bounded-neighbour", action="store_true", help="label the neighbouring occupancy bound")
+    labels.add_argument("--combined-flags", action="store_true", help="label cached via rejection and packed flags")
     args = parser.parse_args()
     publish(**vars(args))
