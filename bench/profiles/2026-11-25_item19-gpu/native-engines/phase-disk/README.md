@@ -101,3 +101,27 @@ All counted batch-selection calls occurred during negotiation. Second chance mad
 Both audit and release reproduced the independent scalar sessions and all non-time phase and work fields on ecc83-pp, StickHub and video. The video runs retained 1,347 of 1,458 connections and 715,034,267 expansions. [Six M4 Pro routes, per-pass counts, source and executable pins](m4-terminal-box-checks.zip)
 
 The other 26 M4 Pro release routes matched every scalar session and non-time report field. Together the 29 boards preserved 2,927,274,208 expansions. Fresh KiCad imports for this candidate are queued after the combined-flags M5 timing. [Per-board checks](terminal-box-all-boards.md) · [Remaining sessions, phase reports and device logs](m4-terminal-box-remaining.zip)
+
+## Where to look for a twofold phase improvement
+
+On the 120.636 s reference route, halving negotiation and second chance individually means 39.638 s and 10.687 s. Holding the other 19.987 s fixed gives about 70.312 s end to end. Improving a path that occupies 75% of a phase would require a threefold speedup on that path to halve the phase. Active instruction samples and expansion counts locate candidates; the thresholds below need direct elapsed-time measurement.
+
+The original 22,410 fine-window traces give a practical selection rule for long searches. At 8,192 completed fine expansions, a worker can identify a continuing search without knowing its final length. The table counts only work beyond that threshold. The last column instead ranks windows by their **final** size as a diagnostic.
+
+| Phase | Fine expansions | Continuing windows / all windows | Expansions after 8,192 | Share | Largest windows containing half the work |
+|---|---:|---:|---:|---:|---:|
+| Negotiation | 498,241,676 | 6,330 / 19,225 | 428,844,982 | 86.07% | 886 |
+| Second chance | 62,970,539 | 358 / 1,150 | 58,534,188 | 92.95% | 20 |
+
+The StudyPC diagnostic measures elapsed time at entry, at the next accepted pop after 8,192, and at exit, including early exits. It times coarse-heuristic activation separately inside the window and the suffix to prevent double counting. Three interleaved CPU and HIP video runs per arm use one worker and save each window record. The two paths worth testing on the long windows are a cache-local CPU representation of fine-node and layer state, and a resident device frontier that can complete many exact ordered pops per submission. Charge the latter for preparing inputs, transferring live state, running the search, and recovering the path. Start with the windows where *elapsed time* concentrates; compare to the same CPU search and check every accepted key. [Expansion counts and thresholds](video-long-windows.json) · [Trace analysis](long_windows.py) · [StudyPC clock instrumentation](window_clock.py) · [Queued driver](after-bounded-all29.ps1)
+
+## Skipping an empty via destination scan
+
+The StudyPC source line that tests the destination generation had 349 of 5,102 active negotiation samples and 70 of 1,408 second-chance samples. Within one fine search the static restrictions stay fixed and a seen destination's best path cost can only fall. If the original scan found no destination at source cost *g*, it will also fail at an equal or higher source cost. A different source layer can use that certificate because the previously omitted origin already had cost *g*. The release requires a nonnegative via step and the original nonnegative-history bound. It records the lowest failed source cost and its search generation. Each worker's site record grows from 8 to 16 bytes and the generation mark clears on wrap.
+
+| Full M4 video audit | Eligible scans | Certified by prior empty scan | Certified by largest seen layer cost | Union | Union also rejected by prior occupancy cache |
+|---|---:|---:|---:|---:|---:|
+| Negotiation | 485,319,054 | 43,603,445 | 57,033,602 | 60,940,223 | 6,114,141 |
+| Second chance | 60,455,144 | 6,799,628 | 8,836,474 | 9,817,597 | 1,527,095 |
+
+The audit ran the original scan on every prediction. Each certified scan had no candidate, and every phase's scan count matched the independent combined-flags audit. Computing the second bound required additional layer-state reads after the original offers. The release implements just the prior-empty test, which reuses a failure already observed. Its ecc83-pp, StickHub and video sessions and full non-time reports matched scalar. Routing speed remains to be measured on StudyPC. [Source](via_dominance.py) · [All video audit counts and logs](m4-video-via-dominance.zip) · [Three release checks](m4-via-empty-release.zip)

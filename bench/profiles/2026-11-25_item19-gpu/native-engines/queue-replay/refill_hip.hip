@@ -6,6 +6,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace {
 using Key = uint64_t;
@@ -202,8 +203,15 @@ private:
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     try {
+        int count = 0, ordinal = 0;
+        check(hipGetDeviceCount(&count));
         hipDeviceProp_t device{};
-        check(hipGetDeviceProperties(&device, 0));
+        for (; ordinal < count; ++ordinal) {
+            check(hipGetDeviceProperties(&device, ordinal));
+            if (std::string_view(device.name) == "AMD Radeon RX 9070 XT") break;
+        }
+        if (ordinal == count) throw std::runtime_error("RX 9070 XT unavailable");
+        check(hipSetDevice(ordinal));
         std::cout << "device " << device.name << std::endl;
         std::vector<std::unique_ptr<Session>> sessions;
         for (int i = 1; i < argc; ++i) sessions.push_back(std::make_unique<Session>(argv[i]));
