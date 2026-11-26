@@ -1,8 +1,10 @@
+param([switch]$ViaPrefilter)
+
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Set-Location $PSScriptRoot
-$mutex = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-Octile')
-if (!$mutex.WaitOne(0)) { throw 'Octile screen already running' }
+$mutex = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostScreen')
+if (!$mutex.WaitOne(0)) { throw 'A host search screen is already running' }
 try {
     if (Get-Process -Name hyperroute,batched,queue,oracle,sample,sample-v2 -ErrorAction SilentlyContinue) {
         throw 'A timed process is already active'
@@ -10,6 +12,11 @@ try {
     Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors
     $env:Path = 'C:/TheRock/build/bin;' + $env:Path
     $python = 'C:/Python311/python.exe'
+    $experiment = if ($ViaPrefilter) {
+        @{Marker='struct ViaAudit'; Build='HR_VIA_PREFILTER'; Audit='HR_VIA_AUDIT'}
+    } else {
+        @{Marker='struct OctileCache'; Build='HR_OCTILE_CACHE'; Audit='HR_OCTILE_AUDIT'}
+    }
     if (!(Test-Path pinned.json)) {
         if (Test-Path timings) { throw 'Cannot rebuild an unpinned timing screen' }
         $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
@@ -21,14 +28,14 @@ try {
             }
         }
         if (!(Test-Path src)) { Expand-Archive octile-base.zip src }
-        if (!(Select-String -Path src/src/router_search.cpp -SimpleMatch 'struct OctileCache')) {
+        if (!(Select-String -Path src/src/router_search.cpp -SimpleMatch $experiment.Marker)) {
             & $python instrument.py src
             if ($LASTEXITCODE -ne 0) { throw 'Instrumentation failed' }
         }
         foreach ($arm in 'control','candidate','audit') {
             $cache = if ($arm -eq 'control') { 'OFF' } else { 'ON' }
             $audit = if ($arm -eq 'audit') { 'ON' } else { 'OFF' }
-            cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip -DKR_ROCM_ROOT=C:/TheRock/build -DKR_HIP_ARCHITECTURES=gfx1201 "-DHR_OCTILE_CACHE=$cache" "-DHR_OCTILE_AUDIT=$audit" '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang++.exe'
+            cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip -DKR_ROCM_ROOT=C:/TheRock/build -DKR_HIP_ARCHITECTURES=gfx1201 "-D$($experiment.Build)=$cache" "-D$($experiment.Audit)=$audit" '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang++.exe'
             if ($LASTEXITCODE -ne 0) { throw "Configure failed: $arm" }
             cmake --build build --target hyperroute --parallel 8
             if ($LASTEXITCODE -ne 0) { throw "Build failed: $arm" }
@@ -47,7 +54,9 @@ try {
     if (Get-Process -Name hyperroute,batched,queue,oracle,sample,sample-v2 -ErrorAction SilentlyContinue) {
         throw 'A timed process started during the build'
     }
-    & $python -u screen.py
+    $screenArgs = @()
+    if ($ViaPrefilter) { $screenArgs += '--via-reference','video-trace-reference.json' }
+    & $python -u screen.py @screenArgs
     exit $LASTEXITCODE
 } finally {
     $mutex.ReleaseMutex()

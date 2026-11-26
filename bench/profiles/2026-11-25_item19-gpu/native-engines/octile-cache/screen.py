@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Audit video distance bits, then evaluate paired native builds on StudyPC."""
+"""Audit exact video output, then evaluate paired native builds on StudyPC."""
+import argparse
 import hashlib
 import json
 import os
@@ -35,7 +36,7 @@ def reference(board, stem):
     return metrics
 
 
-def audit(meta):
+def audit(meta, via_reference):
     stem = Path("video-audit")
     dsn = inputs / "ab/dsns/video.dsn"
     if digest(dsn) != meta["dsn_sha256"]:
@@ -64,14 +65,28 @@ def audit(meta):
     result = reference("video", stem)
     log_path = stem.with_suffix(".log")
     log = log_path.read_text()
-    counts = re.findall(r"^octile cache hits=(\d+) fallback=(\d+)$", log, re.M)
-    hits = sum(int(n) for n, _ in counts)
-    misses = sum(int(n) for _, n in counts)
     gpu = re.search(r"native GPU prices (\d+) batches, (\d+) consumed", log)
-    if not hits or not gpu or not int(gpu[2]) or "AMD Radeon RX 9070 XT" not in log:
-        raise ValueError("missing table or Radeon activity")
-    row = dict(pinned, **result, hits=hits, fallback=misses,
-               batches=int(gpu[1]), consumed=int(gpu[2]), log_sha256=digest(log_path))
+    if not gpu or not int(gpu[2]) or "AMD Radeon RX 9070 XT" not in log:
+        raise ValueError("missing Radeon activity")
+    if via_reference:
+        scalar = json.loads(via_reference.read_text())
+        rows = re.findall(r"^via prefilter audit (\d+) (\d+) (\d+) (\d+)$", log, re.M)
+        if len(rows) != 1:
+            raise ValueError("expected one routing worker with audit data")
+        *trace, masks = map(int, rows[0])
+        if (trace != scalar["trace"] or not masks or scalar["dsn_sha256"] != pinned["dsn_sha256"]
+                or any(scalar[k] != v for k, v in result.items())):
+            raise ValueError("via audit differs from the independent fine-search trace")
+        audit_counts = dict(trace=trace, masks=masks, trace_reference_sha256=digest(via_reference))
+    else:
+        counts = re.findall(r"^octile cache hits=(\d+) fallback=(\d+)$", log, re.M)
+        hits = sum(int(n) for n, _ in counts)
+        misses = sum(int(n) for _, n in counts)
+        if not hits:
+            raise ValueError("missing octile table activity")
+        audit_counts = dict(hits=hits, fallback=misses)
+    row = dict(pinned, **result, **audit_counts, batches=int(gpu[1]), consumed=int(gpu[2]),
+               log_sha256=digest(log_path))
     if checked.exists():
         if json.loads(checked.read_text()) != row:
             raise ValueError("completed audit evidence changed")
@@ -83,8 +98,11 @@ def audit(meta):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--via-reference", type=Path, help="independent ordered video expansion trace")
+    args = parser.parse_args()
     manifest = json.loads((inputs / "input-manifest.json").read_text(encoding="utf-8-sig"))["boards"]
-    audit(manifest["video"])
+    audit(manifest["video"], args.via_reference)
     command = [sys.executable, "-u", "src/experiments/native_gpu/bench.py", "control/hyperroute.exe",
                inputs, "timings", "hip", *boards, "--compare-router", "candidate/hyperroute.exe", "--resume"]
     subprocess.run(command, check=True)

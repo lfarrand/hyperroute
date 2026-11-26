@@ -155,3 +155,7 @@ The full diagnostic measures CLI processing, every routing phase, native host wo
 ## Fine-search goal-box cache
 
 The CPU profile led to an isolated test of reusing weighted octile values across fine-search windows. Its audit checks the returned distance bits and the complete video route before the interleaved CPU and HIP timings. [Experiment and reproduction](octile-cache/README.md)
+
+## Fine-search via destination prefilter
+
+The next screen targets the most sampled search source line, the destination node load in the via prefilter. It checks exact layer masks and ordered fine-search heap keys before timing the specialized scan on StudyPC. [Experiment and reproduction](via-prefilter/README.md)
