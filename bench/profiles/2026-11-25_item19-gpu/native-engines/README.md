@@ -171,3 +171,7 @@ On the video route, 143,597,920 of 624,642,704 destination scans visited a via s
 ## Exact indexed search within captured windows
 
 On StudyPC a 32-lane GPU search recovered every accepted priority, path and early-stop result in 190 captured four-layer video windows. The one-worker CPU replay completed the congested batch in 12.387 ms at the median and the resident Radeon in 60.649 ms. The check and timing start with prepared, independently available windows. [Capture scope, ranges and raw evidence](indexed-search/README.md)
+
+## Phase costs after via-field preparation
+
+The exact Radeon video screen spent 41.013–41.394 s outside negotiation. The phase-labelled CPU diagnostic will show which instructions consume time in negotiation, second chance, endgame and cleanup. [Paired phase calculations and diagnostic](field-profile/README.md)

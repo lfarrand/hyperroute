@@ -1,0 +1,19 @@
+# Where the 3× video target requires time savings
+
+Against the paired StudyPC scalar scan median of 125.992 s, the target is 41.997 s. These calculations reopen the three field-enabled video routes from each arm of the [verified timing screen](../via-owners/README.md). For each trial, subtract the sum of its 15 negotiation times from its own process time. Summarize those paired differences across trials. The difference includes setup, all later phases and process overhead. Each cell gives median seconds [full range]. [Twelve underlying video trials and derived values](video-phase-budget.json)
+
+| Field-enabled video route | CPU | Radeon HIP |
+|---|---:|---:|
+| Negotiation, all passes | 76.320 [76.170–79.687] | 77.033 [76.569–78.548] |
+| Everything outside negotiation | 41.269 [41.097–42.483] | 41.349 [41.013–41.394] |
+| Endgame | 9.096 [8.819–9.378] | 9.367 [9.328–9.398] |
+| Second chance | 21.406 [21.303–23.488] | 21.460 [21.109–21.568] |
+| Cleanup | 9.150 [8.922–9.365] | 9.317 [9.257–9.426] |
+
+If negotiation alone ran twice as fast and every other cost stayed fixed, the projected whole-route HIP median would be 79.633 s [79.530–80.668]. Holding those other costs fixed would leave 0.603–0.984 s for negotiation to reach the target. The second-chance, endgame and cleanup phases all perform routing work. A reduction in the cost of an exact search operation used across phases can benefit all of them.
+
+## Sampling the field-enabled router by phase
+
+The StudyPC diagnostic uses the optimized owner-field search, one routing worker, large pages, and the pinned Radeon pricing DLL. The router emits one Windows performance-counter timestamp at each phase transition. The existing [Windows thread sampler](../whole-profile/sample.cpp) records the same clock while the child's routing thread is suspended, before resuming it. The sampler keeps instruction addresses from observations with advancing thread cycles. It retains a process-startup group before the first marker and a finalization group after the last router phase. External instructions remain in the denominator. The sample measures active-thread instruction locations and does not distinguish cache misses from branch mispredictions.
+
+The [driver](study.ps1) waits for the cached-via timing screen, then takes the host timing lock. Place its scripts and a copy of the existing sampler source in a sibling directory of the StudyPC experiment. It makes a private source copy, adds the markers and Release debug symbols, and builds a separate diagnostic binary. [Collection and verification](study.py) reopen the scalar DSN, rules, canonical session, non-time work, device evidence and binary pins. [Attribution](resolve.py) checks the ordered marker sequence against the actual phase report, assigns each observation by timestamp and resolves the binary's relative instruction addresses with its PDB. A raw capture can be reanalysed without another video run. The diagnostic's wall time includes sampling overhead.
