@@ -7,10 +7,11 @@ import shutil
 from instrument import change
 
 
-def prepare(tree):
+def prepare(tree, trace_header=None):
     src = tree / "src"
-    shutil.copyfile(Path(__file__).resolve().parent.parent / "indexed-search/live_queue_trace.hpp",
-                    src / "live_queue_trace.hpp")
+    if trace_header is None:
+        trace_header = Path(__file__).resolve().parent.parent / "indexed-search/live_queue_trace.hpp"
+    shutil.copyfile(trace_header, src / "live_queue_trace.hpp")
     search = src / "router_search.cpp"
     change(search, '#include "router_internal.hpp"', '#include "router_internal.hpp"\n#include "live_queue_trace.hpp"')
     change(search, "    ++cx.search_gen;", """    if (opt_.threads != 1) throw std::logic_error("window mode audit requires one worker");

@@ -25,7 +25,7 @@ def logical_report(report):
 
 
 def publish(first, remaining, inputs, references, control, candidate, output, cached_rejection=False, coarse_flags=False,
-            early_bound=False, bounded_neighbour=False, combined_flags=False):
+            early_bound=False, bounded_neighbour=False, combined_flags=False, terminal_box=False):
     boards = list(read(inputs / "input-manifest.json")["boards"])
     data = []
     covered = set()
@@ -45,12 +45,17 @@ def publish(first, remaining, inputs, references, control, candidate, output, ca
         stem = "studypc-bounded-neighbour-all-board-timings"
     if combined_flags:
         stem = "studypc-combined-flags-all-board-timings"
+    if terminal_box:
+        stem = "studypc-terminal-box-all-board-timings"
     archive = output / (stem + ".zip")
     groups = {(r["board"], r["mode"]): r for suite in data for r in suite["groups"]}
     modes = ["cpu", "candidate-cpu", "hip", "candidate-hip"]
-    if sum((coarse_flags, cached_rejection, early_bound, bounded_neighbour, combined_flags)) > 1:
+    if sum((coarse_flags, cached_rejection, early_bound, bounded_neighbour, combined_flags, terminal_box)) > 1:
         raise ValueError("Select one experiment for this table")
-    if combined_flags:
+    if terminal_box:
+        title, arms = "cached terminal boxes", ("control", "cached")
+        legend = "The candidate prepares the fixed terminal bounds once for each net."
+    elif combined_flags:
         title, arms = "cached via rejection and packed flags", ("control", "combined")
         legend = "The candidate combines cached via rejection with packed coarse flags."
     elif bounded_neighbour:
@@ -108,5 +113,6 @@ if __name__ == "__main__":
     labels.add_argument("--early-bound", action="store_true", help="label the cost-bound check before map reads")
     labels.add_argument("--bounded-neighbour", action="store_true", help="label the neighbouring occupancy bound")
     labels.add_argument("--combined-flags", action="store_true", help="label cached via rejection and packed flags")
+    labels.add_argument("--terminal-box", action="store_true", help="label the cached terminal bounds comparison")
     args = parser.parse_args()
     publish(**vars(args))

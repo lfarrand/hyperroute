@@ -1,11 +1,21 @@
 # Extend a completed three-board screen with the same pinned binaries.
-param([switch]$BoundedNeighbour, [switch]$CombinedFlags)
+param([switch]$BoundedNeighbour, [switch]$CombinedFlags, [switch]$TerminalBox)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $priorJournal = 'timings/runs.jsonl'
 $priorCount = 36
-if ($CombinedFlags) {
-    if ($BoundedNeighbour) { throw 'Select one candidate' }
+if (([int]$BoundedNeighbour.IsPresent + [int]$CombinedFlags.IsPresent + [int]$TerminalBox.IsPresent) -gt 1) {
+    throw 'Select one candidate'
+}
+if ($TerminalBox) {
+    $prior = '../native-search-modes-v1'
+    $priorCommand = '*-File after-combined-all29.ps1*'
+    $marker = 'Specialised search modes finished'
+    $screen = '../native-terminal-box-v1'
+    $image = "$screen/release/image"
+    $pins = @("$screen/source-pins.json", "$screen/release/pins.json")
+    $label = 'terminal-box'
+} elseif ($CombinedFlags) {
     $prior = '../native-long-entry-replay-v1'
     $priorCommand = '*-File after-chance-tiles.ps1*'
     $marker = 'Four long-window audits and 84 timing processes finished'
