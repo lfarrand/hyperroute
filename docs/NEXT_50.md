@@ -58,6 +58,18 @@ Each old step occurs in one row. A completed experiment that missed its target c
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
 
+## State at 21:59 UTC on 25 November
+
+[#116](https://github.com/lfarrand/hyperroute/pull/116) landed at `d17de01`. Its [six speed tasks](RAW_SPEED.html) begin with repeatable PC measurements. The dashboard still tracks the [original 50 steps](NEXT_50.html), with 15 complete. Cloudflare published the dashboard for this commit. [Cloudflare deployment](https://github.com/lfarrand/hyperroute/actions/runs/45708262111)
+
+## State at 19:59 UTC on 25 November
+
+[#89](https://github.com/lfarrand/hyperroute/pull/89) landed on `main` at `af8e792`, completing step 01. Fifteen of the original 50 steps are complete. The dashboard and dependency graph are in the repository. The GitHub Actions budget blocked the Cloudflare deployment before a job started. [Deployment run](https://github.com/lfarrand/hyperroute/actions/runs/45689886971)
+
+In the earlier landing queue, #112 still precedes #93. Both remain drafts. Lee accepted #112’s original routing trades and fixture changes. The later track-penalty trial remains diagnostic. It cut pic_programmer expansions but routed 195/200 on interf_u against 197/200 in the control, with zero new DRC violations. #112 still needs final-base PC records, gate rows supported by those records, independent review and passing CI. [Trial results](https://github.com/lfarrand/hyperroute/pull/112)
+
+[#116](https://github.com/lfarrand/hyperroute/pull/116) proposes a separate six-task speed graph. The dashboard still reads the original 50-step graph. The numbered plan keeps its own order of work.
+
 ## State at 17:34 UTC on 25 November
 
 [#117](https://github.com/lfarrand/hyperroute/pull/117) merged into `main` at `eda4c9d`. CI now checks that each pair of StickHub GND pads connected in the 0.15 mm reference remains connected after KiCad refills the pours. On the two saved boards, the 0.15 mm case passed across 87 GND pads and the 0.30 mm case lost 478 connected pairs. Ordinary DRC reported zero violations in both cases.
