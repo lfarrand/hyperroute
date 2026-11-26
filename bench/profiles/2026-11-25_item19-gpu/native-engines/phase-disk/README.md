@@ -44,7 +44,7 @@ The original via cache already records the occupancy of a disk at a queried site
 | Negotiation | 116,442,655 | 4,987,080 | 443,191,780 | 54,792,046 | 3.75% |
 | Second chance | 35,162,012 | 1,120,484 | 99,719,096 | 12,324,926 | 2.79% |
 
-Every certified value matched the full original maximum. On video, 686,320 negotiation hits and 151,992 second-chance hits found positive occupancy in the new strip. The audit and release matched independent scalar sessions and every non-time report field on ecc83-pp, StickHub and video. The percentages count logical occupancy-cell reads and exclude the neighbour-cache probes. The next test allows a positive cached maximum to bound the overlap. [Six full routes, per-pass counts, device logs and pins](m4-zero-neighbour-checks.zip) · [Sanitized fixture](check_zero_neighbour.cpp)
+Every certified value matched the full original maximum. On video, 686,320 negotiation hits and 151,992 second-chance hits found positive occupancy in the new strip. The audit and release matched independent scalar sessions and every non-time report field on ecc83-pp, StickHub and video. The percentages count logical occupancy-cell reads and exclude the neighbour-cache probes. The positive-maximum experiment below extends this check. [Six full routes, per-pass counts, device logs and pins](m4-zero-neighbour-checks.zip) · [Sanitized fixture](check_zero_neighbour.cpp)
 
 The fixed-width candidate also passed its three M5 Max release checks against the original scalar routes and logical reports. [M5 release checks and build pins](m5-max-checks.zip)
 
@@ -60,3 +60,18 @@ A neighbouring disk with cached maximum *M* bounds the occupancy of every cell i
 The audit compared the proposed answer against the original scan at 114,438,059 negotiation sites and 34,200,505 second-chance sites with a usable neighbour. The remaining eligible sites pay for their cache probes and still scan the full disk. Candidate cell counts above include those misses, every strip cell and every common cell visited. The counts measure logical reads, with no conversion to memory traffic or seconds. The randomized fixture checked both implementations against independent full maxima for 2,560 combinations of disk shape, neighbouring direction and occupancy, including unusable cache records. [Sanitized fixture](check_bounded_neighbour.cpp) · [Read accounting](neighbour_budget.py)
 
 Both the audit and the release reproduced the original copper and every non-time work and phase field on all three M4 Pro boards. A separate StudyPC screen will measure the four interleaved CPU and HIP arms against the same pinned dense-owner control as the fixed-width experiment. Each set of 36 trials records negotiation, second chance, their within-trial sum and the whole route. [Six complete audit and release routes](m4-bounded-neighbour-checks.zip) · [Video cell and probe counts](video-neighbour-reads.json) · [StudyPC launcher](after-partition.ps1)
+
+The remaining 26 M4 Pro release routes also matched the independent scalar sessions, all logical report fields and saved project rules. The full set of 29 preserved 2,927,274,208 expansions. [Per-board results](bounded-neighbour-all-boards.md) · [Remaining sessions, phase reports and pins](m4-bounded-neighbour-remaining.zip)
+
+## Combining cached via rejection and packed coarse flags
+
+Two earlier StudyPC screens improved whole-video HIP time with separated ranges. Cached rejection skipped destination-layer scans at sites already known to reject a via. Packed flags replaced scattered reads of terminal and neck flags with reads from one 4×4 square. The combined candidate enables both in the dense-owner build. Its diagnostic checks each packed flag against the original node and runs the original via test at every predicted rejection that has a candidate destination. Per-worker counts are collected at phase boundaries. [Combined build](combined.py) · [Original via experiment](../via-cached-reject/README.md) · [Original flag experiment](../coarse-flags/README.md)
+
+| M4 Pro video, complete audit | Sites entering the via destination scan | Scans the release can bypass | Of those, scans that would call via_check | Track-cell flag lookups packed | Via-cell flag lookups packed |
+|---|---:|---:|---:|---:|---:|
+| Negotiation, 15 passes | 485,319,054 | 82,095,145 | 51,387,930 | 0 | 0 |
+| Second chance | 60,455,144 | 16,523,867 | 11,593,494 | 85,337,254 | 189,178,030 |
+
+Only the via shortcut fired during negotiation on this route. Second chance exercises both changes. Its packed counts describe cell lookups served from a packed word, which the callback can reuse across the square. The audit reconciles all phases with the independently recorded full-route via totals. The StudyPC comparison uses the pinned dense-owner control and identical nightly HIP dependencies. The M5 Max comparison uses the previously verified packed-flags control to isolate the incremental effect of cached rejection on that machine. Each comparison measures negotiation, second chance, their within-run sum and the whole route. [Count checks](combined_counts.py) · [StudyPC driver](after-partition.ps1)
+
+Both combined builds matched the independent scalar sessions, searches, expansions and all non-time phase and work fields on ecc83-pp, StickHub and video. The video release routed 1,347 of 1,458 connections in 715,034,267 expansions. StudyPC elapsed-time qualification is pending. [All six complete routes, phase audit, source and image pins](m4-combined-checks.zip)

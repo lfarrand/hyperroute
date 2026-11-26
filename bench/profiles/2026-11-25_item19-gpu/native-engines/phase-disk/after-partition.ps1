@@ -1,8 +1,16 @@
 # Two independent private owner-field builds, with and without the per-call oracle.
-param([switch]$BoundedNeighbour)
+param([switch]$BoundedNeighbour, [switch]$CombinedFlags)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-if ($BoundedNeighbour) {
+if ($CombinedFlags -and $BoundedNeighbour) { throw 'Select one experiment' }
+if ($CombinedFlags) {
+    $prior = '../native-bounded-neighbour-v1'
+    $script = 'after-partition.ps1'
+    $marker = 'Bounded neighbour timing screen finished'
+    $journal = 'timings/runs.jsonl'
+    $expected = 36
+    $instrument = 'phase-disk/combined.py'
+} elseif ($BoundedNeighbour) {
     $prior = '../native-phase-disk-v1'
     $script = 'after-partition.ps1'
     $marker = 'Phase disk timing screen finished'
@@ -70,7 +78,9 @@ try {
     }
     & $python -u "$night/src/experiments/native_gpu/bench.py" "$install/hyperroute.exe" "$saved/inputs" timings hip ecc83-pp StickHub video --compare-router release/image/hyperroute.exe --resume
     if ($LASTEXITCODE -or @(Get-Content timings/runs.jsonl).Count -ne 36) { throw 'Whole-route timings incomplete' }
-    if ($BoundedNeighbour) { 'Bounded neighbour timing screen finished' } else { 'Phase disk timing screen finished' }
+    if ($CombinedFlags) { 'Combined flags and cached rejection screen finished' }
+    elseif ($BoundedNeighbour) { 'Bounded neighbour timing screen finished' }
+    else { 'Phase disk timing screen finished' }
 } finally {
     $lock.ReleaseMutex()
     $lock.Dispose()
