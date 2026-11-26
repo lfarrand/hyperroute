@@ -29,6 +29,7 @@ def main():
     p.add_argument("engine", choices=["hip", "metal", "cuda", "level-zero"])
     p.add_argument("boards", nargs="+")
     p.add_argument("--resume", action="store_true", help="verify saved sessions and continue an incomplete screen")
+    p.add_argument("--save-stderr", action="store_true", help="retain per-trial device diagnostics after timing")
     group = p.add_mutually_exclusive_group()
     group.add_argument("--compare-deferred", action="store_true", help="rotate CPU, eager GPU and deferred GPU")
     group.add_argument("--compare-hip-memory", action="store_true", help="rotate CPU, staged HIP and mapped HIP")
@@ -48,6 +49,8 @@ def main():
     module = args.router.parent / ("hr_gpu_" + args.engine + ext)
     settings = dict(router=digest(args.router), module=digest(module), engine=args.engine,
                     boards={b: manifest[b] for b in args.boards})
+    if args.save_stderr:
+        settings["save_stderr"] = True
     if args.compare_router:
         if digest(args.compare_router.with_name(module.name)) != settings["module"]:
             p.error("--compare-router requires identical GPU modules")
@@ -63,6 +66,12 @@ def main():
     elif args.out.is_dir() and any(args.out.iterdir()):
         raise ValueError("existing results have no settings file")
     gold, completed = recover(args.out, manifest, "session", session_hash, args.resume)
+    if args.save_stderr and completed:
+        for line in (args.out / "runs.jsonl").read_bytes().splitlines():
+            row = json.loads(line)
+            diagnostic = args.out / f"{row['board']}-{row['round']}-{row['mode']}.stderr"
+            if not diagnostic.is_file() or digest(diagnostic) != row["stderr_sha256"]:
+                raise ValueError(f"saved device diagnostic differs: {diagnostic}")
     config.write_text(json.dumps(settings, indent=2) + "\n")
     for rnd in range(1, 4):
         for name in (args.boards if rnd % 2 else reversed(args.boards)):
@@ -93,6 +102,8 @@ def main():
                 start = perf_counter()
                 proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=3600)
                 wall = perf_counter() - start
+                if args.save_stderr:
+                    stem.with_suffix(".stderr").write_text(proc.stderr, encoding="utf-8")
                 if proc.returncode not in (0, 2):
                     raise RuntimeError(proc.stderr)
                 stats = json.loads(report.read_text())
@@ -115,6 +126,8 @@ def main():
                            dsn_sha256=meta["dsn_sha256"], large_pages=stats["large_pages"]["status"], **metrics)
                 if args.compare_deferred or args.compare_router:
                     row["device_opened"] = opened
+                if args.save_stderr:
+                    row["stderr_sha256"] = digest(stem.with_suffix(".stderr"))
                 with (args.out / "runs.jsonl").open("a") as log:
                     print(json.dumps(row), file=log)
                 print(name, rnd, mode, round(wall, 3), consumed, flush=True)

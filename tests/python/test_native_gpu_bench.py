@@ -72,6 +72,18 @@ class NativeScreen(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Inconsistent completed trial"):
             self.screen("--resume")
 
+    def test_saved_device_diagnostics_are_bound_to_each_trial(self):
+        self.assertEqual(self.screen("--save-stderr", boards=("one",)), 6)
+        rows = list(map(json.loads, (self.out / "runs.jsonl").read_bytes().splitlines()))
+        for row in rows:
+            log = self.out / f"one-{row['round']}-{row['mode']}.stderr"
+            self.assertEqual(bench.digest(log), row["stderr_sha256"])
+            self.assertEqual("on test device" in log.read_text(), row["mode"] == "hip")
+        self.assertEqual(self.screen("--resume", "--save-stderr", boards=("one",)), 0)
+        log.write_text("changed")
+        with self.assertRaisesRegex(ValueError, "device diagnostic differs"):
+            self.screen("--resume", "--save-stderr", boards=("one",))
+
     def test_mapped_experiment_rotates_all_three_arms(self):
         self.assertEqual(self.screen("--compare-hip-memory", boards=("one",)), 9)
         rows = list(map(json.loads, (self.out / "runs.jsonl").read_text().splitlines()))
