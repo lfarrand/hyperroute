@@ -44,6 +44,8 @@ KiCad 10.0.8 imported each candidate session and its paired scalar session on co
 | ulx3s | 1 | 484,785 | 141,142,946 | 608/827 |
 | watchy | 1 | 159,495 | 3,819,369 | 157/192 |
 
+Across the checked routes, video made 43.7 live via checks per prepared entry and orangecrab_ext_pll made 539.4. Six boards made fewer live checks than there were entries to prepare. At the extreme, qfn_diffpair_escape asked three questions after preparing 42,025 entries. These ratios describe demand, including repeated queries for the same site, and give a way to choose boards for profiling initialization overhead. A speed decision still requires the whole-route timings.
+
 ## Reproduce
 
 Apply `python3 instrument.py /path/to/isolated-source` to a clean copy of `0c39bb0`. Build with CMake Release, `KR_NATIVE_GPU=ON`, the native pricing engine for the host, and `HR_OWNER_FIELD=ON`. On the Mac, `HR_OWNER_METAL=ON` enables the Metal producer. Select `HR_GPU_ENGINE=cpu` for CPU preparation and CPU pricing, or `HR_GPU_ENGINE=metal` for Metal preparation and Metal pricing in the same binary. On StudyPC, `HR_OWNER_HIP=ON` enables the HIP field whenever `HR_GPU_ENGINE=hip` and uses the native CPU producer for the CPU arm. These options apply to the experimental copy. The audit adds `HR_OWNER_AUDIT=ON` and enables `HR_GPU_VERIFY=1` during routing.

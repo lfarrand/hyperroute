@@ -253,4 +253,19 @@ The observation columns in the raw file are unit kind, net, pass, argument, lead
 
 ### Measuring a wider CPU lookahead
 
-`study_demand.py` reuses the original pinned diagnostic on StudyPC with two routing threads in both arms. It interleaves three video routes at speculation widths two and eight. With `--profile-residual`, the journal can distinguish queued units from active ones and records replica preparation, snapshot sync, cancellation costs and memory. A useful widening must move substantial accepted work to completed before demand. Counts of ready units alone give the same credit to a tiny route and a long search. These instrumented runs diagnose parallel scheduling and use the exact saved session and work as a gate.
+`study_demand.py` reuses the original pinned diagnostic on StudyPC with two routing threads in both arms. It interleaves three video routes at speculation widths two and eight. With `--profile-residual`, the journal can distinguish queued units from active ones and records replica preparation, snapshot sync, cancellation costs and memory. A useful widening must move substantial accepted work to completed before demand. Counts of ready units alone give the same credit to a tiny route and a long search. The first launcher stopped before routing because the pinned diagnostic source omits the Python tools. The resumed launcher uses the matching session reader in the saved input source tree. Both original error logs were retained on StudyPC. These instrumented runs diagnose parallel scheduling and use the exact saved session and work as a gate.
+
+
+### Which predictions had enough lead to be worth accelerating?
+
+The five requested units with the most accepted expansions in the three existing one-replica video traces accounted for 30,960,878 of 79,468,512 accepted expansions (39.0%). All five were unfinished at demand in every round. The table gives the elapsed time from issue to demand, across three StudyPC runs. Accepted expansions count work the consumer eventually reused. A prediction could have been waiting in the queue for some of its lead time.
+
+| Net index | Second-chance pass | Accepted expansions | Lead ms, median [range] |
+|---:|---:|---:|---:|
+| 322 | 3 | 6,733,398 | 715.719 [705.159–720.144] |
+| 324 | 2 | 6,173,316 | 1.089 [1.073–1.091] |
+| 328 | 3 | 6,157,822 | 143.851 [140.936–157.771] |
+| 346 | 3 | 6,066,863 | 333.479 [330.894–340.562] |
+| 326 | 2 | 5,829,479 | 1.087 [1.054–1.108] |
+
+Nets 324 and 326 each needed more than five million accepted expansions with about one millisecond of lead. Net 322 had over 700 ms and also missed demand. For the wider producer, compare how much earlier those units are issued, whether an available replica starts them, and whether the routing thread can use their results immediately. Ranking them by completed work is retrospective and would require a separate predictor to implement online. The raw summary retains all lead bands, ready-work counts and the five unit identities for each round. [Lead analysis](speculative-lead.jsonl) · [Reproduce from the demand traces](demand_lead.py)

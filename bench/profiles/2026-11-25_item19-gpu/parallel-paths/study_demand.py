@@ -12,7 +12,7 @@ base = Path("D:/hr-gpu-item19-a6b3dc2")
 prior = base / "native-spec-demand-v1"
 inputs = base / "native-deferred-all29/src/inputs"
 router = prior / "build/hyperroute.exe"
-sys.path.insert(0, str(prior / "src/tools"))
+sys.path.insert(0, str(inputs.parent / "tools"))
 from ab_bench import session_hash
 
 
