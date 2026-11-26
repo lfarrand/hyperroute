@@ -1,11 +1,18 @@
 # Two independent private owner-field builds, with and without the per-call oracle.
-param([switch]$BoundedNeighbour, [switch]$CombinedFlags, [switch]$TerminalBox)
+param([switch]$BoundedNeighbour, [switch]$CombinedFlags, [switch]$TerminalBox, [switch]$ViaEmpty)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-if (([int]$CombinedFlags.IsPresent + [int]$BoundedNeighbour.IsPresent + [int]$TerminalBox.IsPresent) -gt 1) {
+if (([int]$CombinedFlags.IsPresent + [int]$BoundedNeighbour.IsPresent + [int]$TerminalBox.IsPresent + [int]$ViaEmpty.IsPresent) -gt 1) {
     throw 'Select one experiment'
 }
-if ($TerminalBox) {
+if ($ViaEmpty) {
+    $prior = '../native-window-clock-v1'
+    $script = 'after-bounded-all29.ps1'
+    $marker = 'Video window measurements finished'
+    $journal = 'timings/runs.jsonl'
+    $expected = 6
+    $instrument = 'via_dominance.py'
+} elseif ($TerminalBox) {
     $prior = '../native-combined-flags-reject-v1'
     $script = 'after-partition.ps1'
     $marker = 'Combined flags and cached rejection screen finished'
@@ -87,7 +94,8 @@ try {
     }
     & $python -u "$night/src/experiments/native_gpu/bench.py" "$install/hyperroute.exe" "$saved/inputs" timings hip ecc83-pp StickHub video --compare-router release/image/hyperroute.exe --resume
     if ($LASTEXITCODE -or @(Get-Content timings/runs.jsonl).Count -ne 36) { throw 'Whole-route timings incomplete' }
-    if ($TerminalBox) { 'Terminal box timing screen finished' }
+    if ($ViaEmpty) { 'Previously empty via screen finished' }
+    elseif ($TerminalBox) { 'Terminal box timing screen finished' }
     elseif ($CombinedFlags) { 'Combined flags and cached rejection screen finished' }
     elseif ($BoundedNeighbour) { 'Bounded neighbour timing screen finished' }
     else { 'Phase disk timing screen finished' }
