@@ -47,3 +47,18 @@ A candidate exact queue could inspect a sorted group of keys against the current
 The longest congested group held 766 stale keys and one live key. Width 8 eliminated 104,643 serial decisions on this trace. Width 32 eliminated a further 8,647. Delivering sorted keys, consulting live node state and retaining unconsumed keys still cost work on the device. These counts estimate the available grouping before paying those costs.
 
 The replay reconstructs each queue from its pushes, checks every pop against an independent minimum heap, clears a destination's expanded flag on improvement, and matches the live CPU's accepted count and ordered node/priority fingerprint for each of the 190 windows. Run `stale_prefix.py <first_pass|congested> <trace.hrq> <capture-directory> <new-output.json>` with the traces described above. [First-pass groups by window](stale-first_pass.json) · [Congested groups by window](stale-congested.json)
+
+## Keeping the larger key as the radix pivot
+
+The StudyPC whole-video profile attributed 14.2% of active-thread samples to radix pop. When the lowest occupied radix bucket holds two keys, the candidate returns the smaller one and puts the survivor directly in bucket zero. Both keys share all the bits above the source bucket's differing bit, so every higher bucket retains its index. A later offer below the survivor enters the existing exact lower heap. Duplicate keys retain their multiplicity. The control is the owner-field router's standard radix heap with the earlier fast-refill option disabled. [StudyPC profile](../whole-profile/README.md) · [Private header preparation](retained_pivot.py)
+
+The M4 Pro replay checked each raw pop, including stale ones, against both its captured 64-bit key and an independent minimum heap. The sanitized control and candidate also passed mixed insertions, duplicates, partial drains and queue reuse. Each row below sums counts from the same captured windows. The lower heap receives some extra pushes when the pivot advances beyond the last key returned.
+
+| Video captures | Pops checked per arm | Single-key refills, control → candidate | Two-key refills, control → candidate | Lower-heap pushes, control → candidate | Entries in larger refills, both arms |
+|---|---:|---:|---:|---:|---:|
+| 30 first-pass | 25,362 | 11,739 → 6,580 | 5,155 → 5,155 | 2,379 → 2,388 | 131,361 |
+| 160 congested | 268,104 | 118,339 → 71,396 | 46,702 → 46,695 | 31,695 → 32,161 | 1,561,459 |
+
+These counts measure the two frozen traces. The whole-route StudyPC screen uses the pinned nightly control and identical app-local pricing/runtime DLLs. To reproduce the counts, run the preparation script on the pinned base header with `--observe`, adding `--candidate` for the second arm. Build the replay against each generated header using C++20, `-ffp-contract=off -O1 -fsanitize=address,undefined -fno-sanitize-recover=all`, then pass each HRQ1 file named above. [Replay and boundary checks](retained_replay.cpp) · [Per-window counts and source, image and input hashes](m4-retained-pivot-replay.zip) · [StudyPC whole-route driver](after-early-bound.ps1)
+
+The integrated release then reproduced the independent scalar session, every non-time phase and work field, and the original project rules on ecc83-pp, StickHub and video. All three opened verified Metal pricing on the M4 Pro. Video reproduced 715,034,267 expansions and 1,347 of 1,458 connections. [Three whole routes, device logs, build settings and source pins](m4-retained-pivot-checks.zip)
