@@ -1,0 +1,29 @@
+{
+  "rows": [
+    {
+      "board": "pic_programmer",
+      "ok": true,
+      "sha256": "314e0690098c3a2f249da829a45d9096a19fdaa310f95c2a71decd74d72b3d1d",
+      "connections_routed": 125,
+      "expansions": 5013079,
+      "searches": 1437
+    },
+    {
+      "board": "StickHub",
+      "ok": true,
+      "sha256": "6d580d53b41a570dd9bb96a821867f2200910152f036e112a14c25d9975e0f65",
+      "connections_routed": 228,
+      "expansions": 15607947,
+      "searches": 5823
+    },
+    {
+      "board": "interf_u",
+      "ok": true,
+      "sha256": "e47fa076e10e724dd77b9c5288e2325a8b5ec25a4cb3fe661fb342c4408c1bad",
+      "connections_routed": 191,
+      "expansions": 68122644,
+      "searches": 5669
+    }
+  ],
+  "failures": []
+}

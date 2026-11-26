@@ -172,6 +172,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **Items 12, 13 and 28 were parked** (Lee, 2026-11-22, 08:40 UTC) **and asked for again at
   18:15 UTC**, each in a session of its own (items 13 and 28 have bullets of their own). Item 12's experiment was run with item 27 and ended
   in a no-go against its bar of 5x. **Item 12 is `in progress` (pull request #75):**
+  On 2026-11-25 Lee chose to remove the #99 conflict-colouring prototype and retain its results. All five candidates lost connections on StickHub and interf_u. The [screen archive](bench/sweeps/2026-11-23_item12-conflict-coloring-design/README.md) includes the control, the five candidates and their source revision.
   `--first-pass-at-once` (off by default) routes the first negotiation pass's nets in one run of
   the pool with `main`'s sessions and expansions on ten boards at 1 and 2 threads; in expansions
   it allows at most 1.04x on video's negotiation and 1.38x on `interf_u-rules`' (synthetic
