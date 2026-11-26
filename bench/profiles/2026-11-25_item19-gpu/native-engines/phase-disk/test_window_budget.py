@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+import unittest
+from window_budget import reconcile
+
+
+class WindowBudget(unittest.TestCase):
+    def setUp(self):
+        self.identities = [(name, (3, 1, 2, 3, 4, count))
+                           for name, count in (("negotiate 1", 8193), ("second chance", 8192))]
+        self.phases = [dict(phase=name, seconds=1, expansions=ids[-1]+1, coarse_expansions=1)
+                       for name, ids in self.identities]
+        self.lines = ["hr_window_clock\tnegotiate 1\t3 1 2 3 4 8193 900000000 150000000 700000000 100000000",
+                      "hr_window_clock\tsecond chance\t3 1 2 3 4 8192 800000000 200000000 0 0"]
+
+    def test_nested_time_removed_once_and_phases_summed_within_trial(self):
+        result = reconcile(self.lines, self.identities, self.phases)
+        self.assertAlmostEqual(result["negotiation"]["suffix_speedup_to_halve_phase"], 6)
+        self.assertAlmostEqual(result["combined"]["fine_suffix_s"], .6)
+        self.assertAlmostEqual(result["combined"]["other_window_s"], .75)
+        self.assertAlmostEqual(result["combined"]["outside_windows_s"], .3)
+        self.assertIsNone(result["combined"]["suffix_speedup_to_halve_phase"])
+
+    def test_reject_changed_identity_count_clock_or_unmatched_window(self):
+        for lines in (self.lines[::-1], self.lines[:1], self.lines * 2,
+                      [self.lines[0].replace("150000000", "500000000"), self.lines[1]],
+                      [self.lines[0], self.lines[1].replace(" 0 0", " 1 0")]):
+            with self.subTest(lines=lines), self.assertRaises(ValueError):
+                reconcile(lines, self.identities, self.phases)

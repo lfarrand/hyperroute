@@ -2,6 +2,7 @@
 """Prepare a private build with per-layer 2x2 node storage during second chance."""
 import argparse
 from pathlib import Path
+import os
 import re
 import shutil
 from instrument import change
@@ -105,8 +106,13 @@ def prepare(tree, audit=False):
     phase.write_text(body[:start] + "    {\n" + "".join("    " + line for line in body[start:end].splitlines(True))
                      + "    }\n" + body[end:])
     if audit:
-        shutil.copyfile(Path(__file__).resolve().parent.parent / "indexed-search/live_queue_trace.hpp",
-                        src / "live_queue_trace.hpp")
+        trace = Path(__file__).resolve().parent.parent / "indexed-search/live_queue_trace.hpp"
+        if os.name == "nt":
+            trace = Path(__file__).with_name("chance_windows_trace.hpp")
+            cmake = tree / "CMakeLists.txt"
+            with cmake.open("a") as out:
+                out.write("\ntarget_link_libraries(kr_core PUBLIC bcrypt)\n")
+        shutil.copyfile(trace, src / "live_queue_trace.hpp")
         change(search, '#include "router_internal.hpp"', '#include "router_internal.hpp"\n#include "live_queue_trace.hpp"\n#include <optional>')
         change(search, "    auto node_xyz =", """    std::optional<indexed_search::WindowTrace> trace;
     if constexpr (Tiled) trace.emplace(net, rx0, ry0, rx1, ry1);
