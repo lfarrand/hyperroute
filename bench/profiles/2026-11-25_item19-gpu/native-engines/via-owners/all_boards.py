@@ -25,7 +25,7 @@ def logical_report(report):
 
 
 def publish(first, remaining, inputs, references, control, candidate, output, cached_rejection=False, coarse_flags=False,
-            early_bound=False):
+            early_bound=False, bounded_neighbour=False):
     boards = list(read(inputs / "input-manifest.json")["boards"])
     data = []
     covered = set()
@@ -41,12 +41,17 @@ def publish(first, remaining, inputs, references, control, candidate, output, ca
 
     output.mkdir(exist_ok=True, parents=True)
     stem = "studypc-early-bound-all-board-timings" if early_bound else "studypc-all-board-timings"
+    if bounded_neighbour:
+        stem = "studypc-bounded-neighbour-all-board-timings"
     archive = output / (stem + ".zip")
     groups = {(r["board"], r["mode"]): r for suite in data for r in suite["groups"]}
     modes = ["cpu", "candidate-cpu", "hip", "candidate-hip"]
-    if sum((coarse_flags, cached_rejection, early_bound)) > 1:
+    if sum((coarse_flags, cached_rejection, early_bound, bounded_neighbour)) > 1:
         raise ValueError("Select one experiment for this table")
-    if early_bound:
+    if bounded_neighbour:
+        title, arms = "bounded neighbouring occupancy", ("control", "bounded")
+        legend = "The candidate uses the cached occupancy maximum of a neighbouring disk to bound the shared cells."
+    elif early_bound:
         title, arms = "early cost bounds", ("control", "early bounds")
         legend = "The candidate checks cost bounds before reading the planar maps. Both arms use the pinned nightly runtime."
     elif coarse_flags:
@@ -96,5 +101,6 @@ if __name__ == "__main__":
     labels.add_argument("--coarse-flags", action="store_true", help="label the packed coarse flags comparison")
     labels.add_argument("--cached-rejection", action="store_true", help="label the field versus shortcut comparison")
     labels.add_argument("--early-bound", action="store_true", help="label the cost-bound check before map reads")
+    labels.add_argument("--bounded-neighbour", action="store_true", help="label the neighbouring occupancy bound")
     args = parser.parse_args()
     publish(**vars(args))
