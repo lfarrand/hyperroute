@@ -58,6 +58,10 @@ Each old step occurs in one row. A completed experiment that missed its target c
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
 
+## State at 06:23 UTC on 26 November
+
+[#99](https://github.com/lfarrand/hyperroute/pull/99) merged at `0b17721` with the five-board conflict-colouring screen and its evidence. All five candidates lost connections on both StickHub and interf_u. The prototype was removed. Step 06 still records a missed target, and plan item 12 remains open for a different parallel negotiation design. Fifteen of the 50 roadmap steps are complete. [Screen results](../bench/sweeps/2026-11-23_item12-conflict-coloring-design/stage1-45281795689/stage1-summary.md)
+
 ## State at 21:59 UTC on 25 November
 
 [#116](https://github.com/lfarrand/hyperroute/pull/116) landed at `d17de01`. Its [six speed tasks](RAW_SPEED.html) begin with repeatable PC measurements. The dashboard still tracks the [original 50 steps](NEXT_50.html), with 15 complete. Cloudflare published the dashboard for this commit. [Cloudflare deployment](https://github.com/lfarrand/hyperroute/actions/runs/45708262111)

@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**Status at 06:23 UTC on 26 November 2026.** Main at `0b17721` includes the #99 conflict-colouring screen archive. Step 06 missed its target and item 12 remains open. [Roadmap update](docs/NEXT_50.md#state-at-0623-utc-on-26-november) · [Dashboard deployment](https://github.com/lfarrand/hyperroute/actions/runs/45766432381).
+
 **Status at 21:59 UTC on 25 November 2026.** Main at `d17de01` includes #116’s [raw routing speed graph](docs/RAW_SPEED.html). Cloudflare published the dashboard for this commit. [Cloudflare deployment](https://github.com/lfarrand/hyperroute/actions/runs/45708262111) · [Roadmap update](docs/NEXT_50.md#state-at-2159-utc-on-25-november).
 
 **Raw speed review, 25 November 2026.** Start with repeatable PC timings. The [speed graph](docs/RAW_SPEED.html) shows the dependencies. The [review](docs/NEXT_50.md) accounts for all 50 earlier steps, including the Windows records since filed on #98.
