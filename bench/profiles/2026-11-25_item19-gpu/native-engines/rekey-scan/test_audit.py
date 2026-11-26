@@ -32,3 +32,28 @@ class RekeyAuditTest(unittest.TestCase):
             (root / "runs.jsonl").write_text("")
             with self.assertRaisesRegex(ValueError, "incomplete"):
                 summarize(root, "hip")
+
+    def test_bitmap_events_preserve_each_rebuild(self):
+        from check_bits import compare
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            scan, bits = root / "scan", root / "bits"
+            boards = ["ecc83-pp", "StickHub", "video"]
+            for folder in (scan, bits):
+                folder.mkdir()
+                rows = [dict(board=b, mode="metal", device_opened=True, session=b,
+                             dsn_sha256=b, searches=2, expansions=7) for b in boards]
+                (folder / "runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+                for b in boards:
+                    (folder / (b + "-0-metal.log")).write_text("")
+            (scan / "video-0-metal.log").write_text("hr_rekey_scan 7 5\nhr_rekey_scan 0 0\n")
+            log = bits / "video-0-metal.log"
+            events = "hr_rekey_bits 7 5 3 2 16\nhr_rekey_bits 0 0 0 0 16\n"
+            log.write_text(events)
+            result = compare(bits, scan, "metal")
+            self.assertEqual(result[-1], dict(board="video", rekeys=2, entries=7, survivors=5,
+                                              unique=3, occupied_words=2, bitmap_bytes=128))
+            for old, new, error in [("7 5", "7 4", "different input"), ("3 2", "3 4", "inconsistent")]:
+                log.write_text(events.replace(old, new))
+                with self.assertRaisesRegex(ValueError, error):
+                    compare(bits, scan, "metal")
