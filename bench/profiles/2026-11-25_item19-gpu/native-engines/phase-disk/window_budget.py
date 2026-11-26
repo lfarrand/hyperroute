@@ -30,12 +30,27 @@ def oracle():
     return identities
 
 
-def reconcile(lines, identities, phases):
+def specialised_modes():
+    from handoff_budget import source_windows
+    from mode_coverage import checked_windows
+    from search_mode_counts import count_modes
+
+    path = Path(__file__).with_name("m4-search-modes-checks.zip")
+    with ZipFile(path) as archive:
+        lines = archive.read("audit/checks/video-0-metal.log").decode().splitlines()
+    reference = source_windows()[0]
+    list(checked_windows(lines, reference))  # Check every phase as well as every pop stream.
+    count_modes(lines, [stream for _, stream in reference])
+    return [int(line.split()[1]) for line in lines if line.startswith("hr_search_mode ")]
+
+
+def reconcile(lines, identities, phases, modes=None):
     clocks = (line for line in lines if line.startswith("hr_window_clock\t"))
     prior = {}
     totals = defaultdict(lambda: dict(windows=0, fine_pops=0, window_ns=0, coarse_ns=0, fine_suffix_ns=0,
                                       entry_or_suffix_ns=0, entry_starts=0, suffix_starts=0))
-    for line, expected in zip(clocks, identities, strict=True):
+    selected = modes if modes is not None else [0] * len(identities)
+    for line, expected, mode in zip(clocks, identities, selected, strict=True):
         _, phase, data = line.split("\t")
         *identity, full, coarse, suffix, coarse_suffix = map(int, data.split())
         if (phase, tuple(identity)) != expected:
@@ -47,6 +62,11 @@ def reconcile(lines, identities, phases):
         if pops <= 8192 and suffix:
             raise ValueError("suffix present before pop 8193")
         t = totals[phase]
+        if modes is not None:
+            if mode not in (0, 1, 2):
+                raise ValueError("unknown search specialization")
+            if mode:
+                t["specialised_ns"] = t.get("specialised_ns", 0) + full - coarse
         t["windows"] += 1
         t["fine_pops"] += pops
         t["window_ns"] += full
@@ -70,6 +90,8 @@ def reconcile(lines, identities, phases):
         if label in ("negotiation", "second chance"):
             g = groups[label]
             g["phase_s"] += p["seconds"]
+            if modes is not None:
+                g["specialised_exclusive_s"] += t.get("specialised_ns", 0) / 1e9
             for k in ("window_ns", "coarse_ns", "fine_suffix_ns", "entry_or_suffix_ns"):
                 g[k.removesuffix("_ns") + "_s"] += t.get(k, 0) / 1e9
             for k in ("entry_starts", "suffix_starts"):
@@ -82,6 +104,11 @@ def reconcile(lines, identities, phases):
         phase, suffix = g["phase_s"], g["fine_suffix_s"]
         if phase <= 0 or g["window_s"] > phase + 0.001:
             raise ValueError("windows exceed single-worker phase clock")
+        if modes is not None:
+            selected_seconds = g["specialised_exclusive_s"]
+            g["specialised_speedup_to_halve_phase"] = (
+                selected_seconds / (selected_seconds - phase/2) if selected_seconds > phase/2 else None)
+            g["specialised_net_budget_s_at_3x"] = selected_seconds * (2/3) - phase/2
         g["outside_windows_s"] = phase - g["window_s"]
         g["other_window_s"] = g["window_s"] - g["coarse_s"] - suffix
         # Hold all other measured time fixed and charge any integration costs to the suffix.
@@ -100,8 +127,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     parser.add_argument("stderr", type=Path)
+    parser.add_argument("--specialised-modes", action="store_true",
+                        help="join the two checked search modes to the exclusive StudyPC window clocks")
     args = parser.parse_args()
     report = json.loads(args.report.read_bytes())
     if report["workers"] != 1:
         raise ValueError("only a single worker has additive window clocks")
-    print(json.dumps(reconcile(args.stderr.read_text().splitlines(), oracle(), report["phases"]), indent=2))
+    modes = specialised_modes() if args.specialised_modes else None
+    print(json.dumps(reconcile(args.stderr.read_text().splitlines(), oracle(), report["phases"], modes), indent=2))

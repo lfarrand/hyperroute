@@ -48,3 +48,14 @@ class WindowBudget(unittest.TestCase):
         row = reconcile(zero, self.identities, self.phases)["negotiation"]
         self.assertEqual(row["suffix_starts"], 1)
         self.assertAlmostEqual(row["mean_setup_budget_us_at_3x_search"], -500000)
+
+    def test_mode_budget_uses_whole_selected_windows_and_excludes_nested_coarse_time(self):
+        result = reconcile(self.lines, self.identities, self.phases, [1, 0])
+        self.assertAlmostEqual(result["negotiation"]["specialised_exclusive_s"], .75)
+        self.assertAlmostEqual(result["negotiation"]["specialised_speedup_to_halve_phase"], 3)
+        self.assertAlmostEqual(result["negotiation"]["specialised_net_budget_s_at_3x"], 0)
+        self.assertIsNone(result["second chance"]["specialised_speedup_to_halve_phase"])
+        self.assertAlmostEqual(result["combined"]["specialised_net_budget_s_at_3x"], -.5)
+        for invalid in ([1], [1, 1, 1], [1, 3]):
+            with self.assertRaises(ValueError):
+                reconcile(self.lines, self.identities, self.phases, invalid)
