@@ -988,3 +988,39 @@ The aggregate second-chance figure conceals four individual handoffs that exceed
 | Relative parents and packed residuals | 81.138120 | 18.811700 | 99.949820 | 117.307 | 117.642603 |
 
 There was one complete video trial. Its row supplies the median and both range endpoints for each clock. All 36 native packets matched the independent host capture, reconstructed every staged dense word and reproduced the saved device results, ordered commits and probe counts. The complete canonical scalar session, every non-time report field and 22,410 ordered fine windows matched. A fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. The first build stopped before routing because the private Objective-C++ target uses C++17. The failed build's settings and logs are archived. The corrected encoder uses ordinary integer operations. A project speed claim still requires interleaved full StudyPC release routes and all-board qualification. [Complete session, device output, fresh import, native source and clocks](m4-forward-residuals.zip)
+
+### Retaining fields across one scalar fallback expansion
+
+A complete M4 Pro video route made two new dispatches in each of 12 windows. The first began at accepted expansion 8,225. After the device committed its prefix, the host executed one ordinary scalar expansion. The second dispatch gathered the current top keys and tiles from that live frontier, then referenced exact field definitions in the immutable first upload. Its entry was determined by the first result. The host continued using its ordinary radix heap and heuristic cache throughout. Both commands had a 480-expansion limit so that the existing independent 1,024-row CPU continuations covered every possible outcome, including the intervening scalar expansion. [Exact source changes](forward_neighbor_study.py)
+
+The windows were the five negotiation and seven second-chance **early** captures with a previously recorded long CPU continuation. Four negotiation and five second-chance windows belong to the original chronological holdouts. This selection favors windows whose original device prefix had reached 128 pops. The measured cold comparison below encodes the *same newly gathered inputs* with an empty dictionary. The verifier independently decoded both representations, including every parent index. [Verifier and cold encoder](forward_neighbor_evidence.py)
+
+| Held-out forward handoffs | Negotiation, four pairs | Second chance, five pairs |
+|---|---:|---:|
+| Committed pops, first / second command | 718 / 632 | 1,141 / 1,224 |
+| First upload, bytes | 271,304 | 380,800 |
+| Second upload encoded cold, bytes | 280,752 | 378,944 |
+| Actual second upload with first packet retained, bytes | 166,316 | 193,908 |
+| Peak immutable first packet retained on device, bytes | 83,180 | 95,640 |
+| Useful output over both commands, including probes, bytes | 173,156 | 294,384 |
+| Second-gather fields at new locations / unchanged / changed at the same location | 4,253 / 8,849 / 865 | 3,427 / 12,572 / 1,344 |
+| Words differing within the changed fields | 7,203 of 55,360 | 11,706 of 86,016 |
+
+With retention, the second upload still transmitted 25,032 / 30,364 bytes of directories and 55,868 / 69,372 bytes of field references in negotiation / second chance. The host gathered and checked each 64-word field. The unchanged fields and the sparse changes at matching locations identify where sending only changed indices and words could save more. The second commands extended the held-out prefixes by between 3 and 260 negotiation pops and between 4 and 480 second-chance pops. Two second-chance commands reached the diagnostic cap. The three calibration windows committed another 691 negotiation and 1,204 second-chance pops, with 115,216 and 177,108 uploaded bytes. [Every command, boundary, result size, field count and component clock](forward-neighbor-runs.csv)
+
+Replaying the **committed** first GPU result into the common 64-word fields accounted for nearly all of their changes. Across the held-out negotiation refills, the differences fell from 7,203 words to 16 of 621,696. In second chance they fell from 11,706 words to 67 of 890,624. Applying the one independent scalar fallback row then reproduced every common field word in all 12 pairs, including the calibration cases. The reconstruction expands duplicate edge-padding lanes and checks each word. It excludes packet headers, the pending queue, newly covered tiles and fields without a location key. A live implementation would have to preserve the committed values through an incomplete device expansion and charge the directory, new tiles, CPU changes and synchronization. The traffic and clocks above come from the immutable-packet implementation. [Mutation replay](neighbor_committed_fields.py) · [All 12 field comparisons](forward-neighbor-changes.csv)
+
+| M4 holdout sums (ms) | Gather | Encode | Allocate and encode commands | Command and wait | Readback |
+|---|---:|---:|---:|---:|---:|
+| Negotiation, first commands | 0.898 | 1.698 | 0.367 | 73.475 | 0.091 |
+| Negotiation, second commands | 0.753 | 1.358 | 0.176 | 39.231 | 0.073 |
+| Second chance, first commands | 1.550 | 2.580 | 0.527 | 70.653 | 0.161 |
+| Second chance, second commands | 1.182 | 1.677 | 0.226 | 39.071 | 0.130 |
+
+Initial Metal pipeline setup added 385.137 ms on the first negotiation holdout. Under the original three HIP trials' uniform per-eligible-pop allocation, actual input plus useful output on these pairs would require **59.46 [58.28–60.09] GB/s** in negotiation and **36.28 [35.21–36.59] GB/s** in second chance. Using the cold second packets would raise those figures to 70.60 [69.20–71.35] and 44.00 [42.71–44.38] GB/s. At the ideal 63.015 GB/s ceiling, retention leaves only 0.579 [0.472–0.787] µs across all eight negotiation commands and 10.164 [9.959–10.889] µs across all ten second-chance commands for the remaining integration. The archive contains each original trial's phase clocks and assumptions, including the within-trial sums, and all 72 modeled per-command margins. These paired samples support measuring device ownership through a refill. They do not establish project speed or cover all forward windows.
+
+| Complete M4 video correctness trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| Adjacent handoffs with one scalar expansion | 81.444310 | 18.827900 | 100.272210 | 117.718 | 118.043150 |
+
+This one trial supplies the median and both endpoints for each clock. All 5,610 committed expansions matched the independent CPU continuation in order, including every improving offer, changed label, priority and via-cache result. Every non-time scalar report field, the canonical session and 22,410 ordered window digests matched. Fresh same-export KiCad 10.0.8 reproduced 1,347/1,458 connections, 707 vias and zero new violations. [Full route, inputs, transfers, device output, executable and fresh import](m4-forward-neighbor.zip)
