@@ -274,3 +274,41 @@ The first three windows were in negotiation and the last two in second chance. T
 | 20,411 | 47.640 | 23,000.389 | events exceed enclosing host interval |
 
 The first search event was negative. Each other event pair sums to more than the measured launch-through-header interval, which waited for both kernels to finish. The archived event fields cannot attribute time to search versus decode. A separately synchronized kernel boundary is needed to measure that split. The phase budgets under 3× forward and 2× block-grid speed allow only about 1–8 µs of integration for each sampled prefix at the median per-pop allowance. The measured host gathering alone exceeded every such allowance.
+
+### Synchronized Radeon measurements with a direct tile index
+
+A third complete video route used the same router executable, HIP pricing module, runtime, DSN and rules. Its sibling HIP library built the small tile directory inside the search kernel. A host monotonic clock measured decode through stream synchronization, search through a second synchronization, and the remaining header copy. Those three intervals reconcile with the enclosing launch-to-header clock at all five handoffs. Each search interval includes dispatch, directory construction and waiting for completion. [Radeon source, timings, raw route, pins and KiCad import](studypc-live-tile-directory.zip)
+
+| Window | Exact pops | Original CPU (µs) | Decode and sync (µs) | Direct search and sync (µs) | Header (µs) | Full handoff (µs) |
+|---|---:|---:|---:|---:|---:|---:|
+| 8,321 (holdout) | 155 | 18.9 | 585.9 | 7,149.6 | 117.5 | 28,771.1 |
+| 11,422 (holdout) | 350 | 22.5 | 380.1 | 11,267.8 | 118.9 | 15,717.2 |
+| 14,532 (holdout) | 789 | 129.6 | 162.5 | 42,396.7 | 155.4 | 47,791.3 |
+| 20,100 (holdout) | 499 | 67.7 | 226.7 | 18,210.0 | 124.7 | 23,757.7 |
+| 20,411 | 748 | 72.7 | 169.6 | 17,927.3 | 138.7 | 23,978.2 |
+
+| Window | Gather (µs) | Pack (µs) | Device setup (µs) | Upload (µs) | Launch through header (µs) | Return (µs) | Host call (µs) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 8,321 | 474.6 | 554.2 | 51.4 | 386.6 | 7,853.0 | 236.7 | 26,681.1 |
+| 11,422 | 491.0 | 597.2 | 53.3 | 558.8 | 11,766.8 | 259.1 | 13,275.5 |
+| 14,532 | 531.1 | 568.9 | 34.2 | 484.6 | 42,714.6 | 349.5 | 44,207.2 |
+| 20,100 | 1,116.6 | 621.4 | 0.3 | 497.3 | 18,561.4 | 259.9 | 19,981.1 |
+| 20,411 | 926.2 | 932.0 | 0.4 | 535.8 | 18,235.6 | 375.7 | 20,139.2 |
+
+The direct route took 83.418 s in negotiation and 22.660 s in second chance, 106.078 s summed within the run, 127.100 s reported by the router and 127.315 s for the process. All 2,541 returned expansions, labels, cache and probe counts matched. All 22,410 window digests and modes, scalar copper and every non-time report field matched. A separate fresh KiCad 10.0.8 import reproduced the scalar 1,347 routed connections and zero new violations. Each of the three complete diagnostic configurations ran once. Their whole times do not establish a release speedup.
+
+Even after direct lookup, the search-and-wait interval alone cost 247–501 times the corresponding CPU expansion interval on these five samples. Gathering alone cost 475–1,117 µs per handoff. Eliminating the remaining upload or decode cost would leave both problems. A candidate needs longer-lived state and lower cost per ordered expansion on held-out windows before it warrants a 29-board speed qualification. The second-chance budget also depends on accelerating the backward block-grid search.
+
+### How many consecutive expansions could start together?
+
+The five full host heaps and the independent 1,024-pop CPU continuations give a bound on batching exact pops. A batch can start a pop only if its accepted priority key has already been offered. We granted all initial heap keys, kept every key available indefinitely, and allowed duplicates to use their shallowest preceding producer. This ignores stale labels, heap ordering within a batch, via and heuristic cache dependencies, and all communication. It favours parallel execution. The longest such chain bounds the sequential stages for a scheduler that can reorder independent expansions while using their observed preceding offers. If batches commit consecutive slices of the original stream, a new batch is also necessary whenever the next key first appears in the current batch. Greedily taking the longest available prefix minimises the batch count under those relaxed rules. [Reproducible reader](prefix_key_dependencies.py) · [All counts and individual batch sizes](prefix-key-dependencies.json)
+
+| Window | Device prefix pops | Minimum key stages | Minimum consecutive batches | Minimum key stages over 1,024 CPU pops | Minimum consecutive batches over 1,024 CPU pops |
+|---|---:|---:|---:|---:|---:|
+| 8,321 | 155 | 1 | 1 | 4 | 4 |
+| 11,422 | 350 | 22 | 273 | 159 | 872 |
+| 14,532 | 789 | 47 | 82 | 47 | 152 |
+| 20,100 | 499 | 17 | 136 | 23 | 268 |
+| 20,411 | 748 | 12 | 106 | 24 | 164 |
+
+Held-out negotiation window 11,422 needs at least 872 consecutive batches for 1,024 pops, at most 1.17 pops per batch on average. Window 8,321 needs only four batches under the same optimistic rule. Both second-chance continuations need at least 164 batches. A fixed large batch of consecutive exact pops cannot cover all five cases. Window 11,422 is a useful test for parallel work *within* one expansion and for a low-cost CPU fallback. Window 8,321 is a candidate for testing whether the original label and cache dependencies allow independent work across already available keys.

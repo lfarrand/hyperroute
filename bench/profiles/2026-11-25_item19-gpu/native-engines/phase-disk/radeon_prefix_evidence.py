@@ -75,3 +75,19 @@ def check_cpu_prefixes(log, samples):
         comparisons.append(dict(ordinal=row["ordinal"], part=row["part"], cpu_expansion_us=host,
                                 device_search_us=row["gpu_search_us"] if row["event_issue"] is None else None, device_integrated_us=row["integrated_us"]))
     return comparisons
+
+
+def synchronized_intervals(log, samples):
+    """Pair explicitly synchronized host intervals with packet identity and total duration."""
+    records = [line.split()[1:] for line in log.splitlines() if line.startswith("hr_prefix_sync ")]
+    result = []
+    for row, record in zip(samples, records, strict=True):
+        if len(record) != 5 or list(map(int, record[:2])) != [row["upload_bytes"], row["committed"]]:
+            raise ValueError("synchronized interval belongs to another packet")
+        times = list(map(float, record[2:]))
+        if (not all(math.isfinite(t) and t >= 0 for t in times)
+                or abs(sum(times) - row["launch_to_header_us"]) > 0.0021):
+            raise ValueError("synchronized intervals do not reconcile with host clock")
+        result.append(dict(ordinal=row["ordinal"], part=row["part"], decode_sync_us=times[0],
+                           search_sync_us=times[1], header_us=times[2]))
+    return result

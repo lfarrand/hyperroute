@@ -131,3 +131,34 @@ class RadeonLiveRoutes(unittest.TestCase):
                 self.assertEqual(summary["routes"][arm], dict(
                     negotiation_s=negotiation, second_chance_s=chance, combined_s=negotiation + chance,
                     router_s=report["seconds"], whole_s=process["wall_ns"] / 1e9))
+
+    def test_synchronized_directory_run(self):
+        from prefix_tile_directory import synchronized_runner, with_directory
+        from radeon_prefix_evidence import synchronized_intervals
+
+        with (ZipFile(ROOT / "studypc-live-tile-directory.zip") as archive,
+              ZipFile(ROOT / "studypc-live-queue-prefix.zip") as original,
+              ZipFile(ROOT / "m4-queue-prefix.zip") as dense):
+            for name, digest in json.loads(archive.read("archive-sha256.json")).items():
+                self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), digest, name)
+            source = original.read("source/src/prefix_search.hip.hpp").decode()
+            self.assertEqual(archive.read("prefix_search.hip.hpp").decode(), with_directory(source))
+            runner = original.read("source/src/radeon_prefix_run.hip").decode()
+            self.assertEqual(archive.read("radeon_prefix_run.hip").decode(), synchronized_runner(runner))
+
+            def capture(name):
+                if name.startswith("tiles-") and name.endswith(".bin"):
+                    return dense.read(name)
+                return archive.read(name)
+
+            log = archive.read("checks/video-0-hip.log").decode()
+            rows = check_run(capture, log)
+            split = synchronized_intervals(log, rows)
+            summary = json.loads(archive.read("summary.json"))
+            self.assertEqual(rows, summary["samples"])
+            self.assertEqual(split, summary["synchronized"])
+            cpu_log = original.read("cpu-checks/video-0-hip.log").decode()
+            self.assertEqual(check_cpu_prefixes(cpu_log, rows), summary["cpu"])
+            distorted = [dict(row, launch_to_header_us=0) for row in rows]
+            with self.assertRaisesRegex(ValueError, "reconcile"):
+                synchronized_intervals(log, distorted)

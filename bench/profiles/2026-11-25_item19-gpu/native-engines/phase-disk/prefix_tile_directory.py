@@ -27,3 +27,25 @@ def with_directory(kernel):
     directory.build(s.tiles, p->height/8, s.halo_ids, p->ox, p->nx);
     s.directory = &directory;
     uint completed=0;""")
+
+
+def synchronized_runner(source):
+    """Measure each kernel through stream completion with the host's monotonic clock."""
+    after_decode = "        checked(hipEventRecord(state.events[1], nullptr));"
+    after_search = "        checked(hipEventRecord(state.events[2], nullptr));"
+    after_header = "        times[2] = elapsed(start);"
+    for anchor in (after_decode, after_search, after_header):
+        if source.count(anchor) != 1:
+            raise ValueError("unexpected HIP timing boundary")
+    source = source.replace(after_decode, after_decode + """
+        checked(hipStreamSynchronize(nullptr));
+        const auto decode_done = Clock::now();
+        const double decode_us = std::chrono::duration<double, std::micro>(decode_done - start).count();""")
+    source = source.replace(after_search, after_search + """
+        checked(hipStreamSynchronize(nullptr));
+        const auto search_done = Clock::now();
+        const double search_us = std::chrono::duration<double, std::micro>(search_done - decode_done).count();""")
+    return source.replace(after_header, after_header + """
+        const double header_us = times[2] - decode_us - search_us;
+        std::fprintf(stderr, "hr_prefix_sync %zu %u %.3f %.3f %.3f\\n",
+                     bytes, output[0], decode_us, search_us, header_us);""")
