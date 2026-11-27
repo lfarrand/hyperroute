@@ -759,3 +759,41 @@ On the 14 longer prefixes used for the original conditional StudyPC budget, the 
 | M4 Pro forward dictionary | 82.488380 | 18.955300 | 101.443680 | 118.819 | 119.108960 |
 
 The median and both range endpoints equal the single observation for this candidate. Canonical scalar copper, every non-time report field and all 22,410 ordered fine-window digests matched. A fresh same-export KiCad 10.0.8 import reproduced 1,347/1,458 connections, 707 vias and zero new violations. [Raw session, wire bytes, device outputs, clocks, source and image pins, fresh import](m4-forward-dictionary.zip)
+
+### Packing the first use of each retained backward row
+
+On the two second-chance holdouts, Metal consumed **945,780 and 1,142,912 host input bytes** to settle the next 256 entries in each global backward heap. The previous retained-region implementation needed 6,843,849 and 8,288,471 bytes at the same 24 and 25 command boundaries. The host grouped first-use addresses by row and layer and encoded each field as zeros, a constant, literals, packed differences from a minimum, or sparse exceptions. Metal cleared its two validity directories locally (512,624 bytes per build), decoded the new rows at their board addresses, then continued the search. Reconstructing each dense input from the actual wire and replaying the returned mutations recovered the independent byte stream and both final pending heaps. [Native encoder](packed_region_rows.hpp) · [Metal decoder](packed_region_rows.metal) · [Independent destination and mutation checks](packed_region_evidence.py)
+
+| Second-chance window | Commands | Encoded runs | Output bytes | Gather / setup (ms) | Pack / upload and encode (ms) | Command and wait / read and apply (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| 20,413 | 24 | 16,418 | 24,368 | 65.856 / 0.615 | 2.302 / 0.695 | 27.991 / 0.062 |
+| 20,818 | 25 | 20,536 | 26,080 | 3.458 / 0.148 | 2.873 / 0.645 | 29.238 / 0.063 |
+
+At StudyPC's ideal one-way PCIe ceiling, these measured spatial inputs alone would take 15.01 and 18.14 µs. The respective budgets under the earlier uniform half-build allocation are 64.73 [63.14–65.95] and 43.62 [42.81–45.13] µs. Heap initialization, host preparation, execution, synchronization and handback all need time from that budget. The table gives M4 component clocks. A StudyPC implementation would need to measure elapsed device work and how often queue progress requires a host wait. [All 49 commands and clocks](backward-packed-rows-runs.csv) · [Raw route and mutations](m4-backward-packed-rows.zip)
+
+### Passing directed track geometry to the live forward search
+
+Eleven handoffs had stopped when the device needed an exact terminal or near-track edge decision. Preparing eight directed allow bits per staged node extended **every one** against its independent CPU continuation. The device returned which directions it consulted and allowed on each committed pop. The host rechecked those decisions in scalar direction order and updated the ordinary cache and work counters. The input comparison recovered the original generation-filtered packet's dense fields after clearing only the added direction bits. The earlier forward block dictionary is a separate candidate. [Source preparation](forward_geometry_study.py) · [Packet, callback, queue and scalar continuation checks](forward_geometry_evidence.py)
+
+| Selected phase | Handoffs | Earlier → new pops | Earlier → new input bytes | Prepared terminal / near-edge checks | Consumed terminal / near-edge checks |
+|---|---:|---:|---:|---:|---:|
+| Negotiation | 8 | 899 → 1,350 | 2,040,020 → 2,078,260 | 92 / 34,127 | 0 / 60 |
+| Second chance | 3 | 148 → 946 | 614,416 → 637,548 | 3,044 / 24,814 | 0 / 73 |
+
+Seven prefixes next needed spatial data outside the patch, one reached the external queue floor, and three reached the end of their 128 independent oracle rows. The largest second-chance change was window 20,273, from 138 to 808 pops. Across all selected handoffs the host prepared 62,077 directed decisions. The committed prefixes used 133, all near edges and all allowed. A demand-driven design could validate the requested edges before committing a prefix. Denials and terminal checks still need live coverage for that design.
+
+| Held-out phase | Handoffs | Earlier → new pops | Input bytes | Gather / field packing (ms) | Allocation / command encode (ms) | Command and wait / read (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| Negotiation | 4 | 124 → 187 | 1,085,256 | 2.465 / 2.228 | 0.272 / 0.148 | 33.474 / 0.056 |
+| Second chance | 2 | 139 → 936 | 331,292 | 2.065 / 1.010 | 0.154 / 0.106 | 34.885 / 0.076 |
+
+Applying the prior uniform per-eligible-pop integration allowance to the four negotiation holdouts gives a required input bandwidth of 763 GB/s [748–771] across the three original HIP trials. For the two second-chance holdouts it gives 34.9 GB/s [33.9–35.2]. The denominator in each case uses the newly committed pops. The StudyPC link ceiling is 63.015 GB/s, before overhead. The negotiation holdouts still need substantially more state to survive handoff. The second-chance result is sensitive to sample selection: including the third selected handoff raises its median requirement to 66.5 GB/s [64.6–67.1]. [Original trial clocks and placement policy](studypc-placement-cost.json) · [Allocation calculation](long_prefix_evidence.py)
+
+First-use pipeline setup added 919.652 ms to the negotiation holdouts. Gather includes eager inspection of the edges. Command and wait includes field decoding and exact search. Each row in the CSV records the next stopping condition, byte count and both prepared and committed callback counts. [All 11 handoffs](forward-track-geometry-runs.csv) · [Raw route, field packets, device outputs, import and pins](m4-forward-track-geometry.zip)
+
+| Complete M4 video trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| Packed backward rows | 79.109330 | 18.971100 | 98.080430 | 115.223 | 115.535582 |
+| Directed forward geometry | 84.377220 | 18.967200 | 103.344420 | 120.948 | 121.339884 |
+
+Each candidate has one correctness trial on video. Its median, minimum and maximum equal the recorded observation in every column. Both canonical scalar sessions, full non-time reports and all 22,410 ordered fine windows matched. The packed backward route also matched all 32,881,070 backward settlements. Each fresh same-export KiCad 10.0.8 import reproduced 1,347/1,458 connections, 707 vias and zero new violations. Project speed and all-board qualification remain open.
