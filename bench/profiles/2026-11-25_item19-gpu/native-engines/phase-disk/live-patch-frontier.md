@@ -1259,3 +1259,36 @@ Each pair retained the first command's 348,168-byte result buffer through the re
 | Median [full range] | 81.90586 [81.90586–81.90586] | 19.04190 [19.04190–19.04190] | 100.94776 [100.94776–100.94776] | 118.957981 [118.957981–118.957981] |
 
 The independent reader reconstructed all eleven packed packets, checked the size decision for all twelve refills and matched the device expansions and dense state against the scalar-checked captures. All 5,610 committed expansions, 22,410 ordered window digests and modes, the canonical scalar session and full non-time logical report matched. A fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. StudyPC was occupied by another benchmark during this experiment. [Independent verifier](frontier_keys_evidence.py) · [Source, images, process samples, packets, route and fresh import](m4-forward-queue-refill.zip)
+
+### Following external parents during a forward via-spacing check
+
+Three second-chance slices in the 1,024-pop study yielded when a via-spacing check followed a parent outside the loaded tiles. Giving Metal read-only access to those parent links extended all three slices, from 764 to 1,062 scalar-identical expansions in total. A second full video route supplied the links reachable from the entry queue using 1,956 extra bytes across the three commands. Both implementations reached the same new boundaries.
+
+| Second-chance window | Previous → new committed pops | All boundary links, bytes | Entry-queue links, bytes | External reads / distinct nodes | Next stopping condition |
+|---|---:|---:|---:|---:|---|
+| 19,950, late entry | 325 → 330 | 21,164 | 1,412 | 8 / 8 | Planar neighbour at (1,276, 111) |
+| 20,100, early entry | 259 → 373 | 2,124 | 252 | 15 / 9 | First excluded queue key |
+| 20,370, early entry | 180 → 359 | 4,340 | 292 | 3 / 3 | Planar neighbour at (889, 768) |
+
+The first build followed outgoing links from every current-generation label in the writable tiles, to the existing via-spacing depth. Each sorted eight-byte record carries the external node ID, its parent and whether its incoming move was a via. Metal reads resident parents from its mutable labels. It consults the external table only when a walk leaves those tiles and yields to scalar if a required record is absent. The original 256-key entry bound, queue order, tile selection and pop cap stayed in force.
+
+The entry-queue build followed the bounded parent chains of the distinct nodes named by the initial queue and recorded only their external links. It supplied 243 records, down from 3,452. The independent reader reconstructed the smaller packet from the first build's inputs, replayed scalar label changes and binary32 via eligibility, and reproduced every external read in order. Six committed pops needed external links. The smaller policy was selected after inspecting those three holdouts and confirmed on the same cases. Its coverage on other entries remains open. Negotiation had no parent-walk exit among the fourteen long prefixes. [Independent replay](parent_frontier_evidence.py)
+
+| M4 Pro component totals across three commands | All boundary links | Entry-queue links |
+|---|---:|---:|
+| Original input plus parent records, bytes | 2,714,892 + 27,628 | 2,714,892 + 1,956 |
+| Parent gather, ms | 0.588 | 0.115 |
+| Pipeline, shared-buffer setup and command encoding, ms | 380.057 | 74.657 |
+| Submit through completion, ms | 63.334 | 59.221 |
+| Read results and audit walks, ms | 0.144 | 0.138 |
+
+Setup includes first-use Metal pipeline creation and clearing a 49,152-byte audit buffer per command. Both builds produced 116,608 useful result bytes, including the ordered probe lists. The M4 clocks describe these instrumented correctness runs. Whole-route release speed still requires an isolated StudyPC measurement. [All boundary-link commands](parent-frontier-runs.csv) · [All entry-queue commands](parent-entry-runs.csv)
+
+| Complete M4 Pro video route, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| All boundary links, trial 1 | 81.83150 | 19.27280 | 101.10430 | 119.065658 |
+| All boundary links, median [full range] | 81.83150 [81.83150–81.83150] | 19.27280 [19.27280–19.27280] | 101.10430 [101.10430–101.10430] | 119.065658 [119.065658–119.065658] |
+| Entry-queue links, trial 1 | 82.30552 | 19.03700 | 101.34252 | 119.277721 |
+| Entry-queue links, median [full range] | 82.30552 [82.30552–82.30552] | 19.03700 [19.03700–19.03700] | 101.34252 [101.34252–101.34252] | 119.277721 [119.277721–119.277721] |
+
+The two one-thread routes ran serially. Each matched the canonical scalar session, the full non-time report and all 22,410 ordered window digests and modes. Both fresh same-export KiCad 10.0.8 imports returned 1,347/1,458 connections, 707 vias and zero new violations. The two planar exits give specific missing neighbours for a subsequent device-side continuation. A release comparison would also need a general entry policy and measured coverage beyond these three windows. [All-boundary build and route](m4-parent-frontier.zip) · [Entry-queue build and route](m4-parent-entry.zip)
