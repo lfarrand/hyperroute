@@ -557,3 +557,33 @@ In second chance the cheap shortcuts resolved 11.20% of via-square requests. Eve
 | M4 Pro correctness, one trial | 78.022560 | 18.747600 | 96.770160 | 114.187 | 114.390739 |
 
 The single observation is the median and both range endpoints. All 32,881,070 ordered backward corner/distance events across 1,182 builds, all 22,410 ordered fine-window digests and modes, 715,034,267 expansions, every non-time report field and the canonical scalar session matched. Fresh same-export KiCad 10.0.8 verification found 1,347 of 1,458 connections, 707 vias and zero new violations. StudyPC was running another 32-thread suite. This correctness diagnostic has no StudyPC release timing.
+
+### Reusing occupancy and via-site state between backward square requests
+
+A new complete M4 Pro video route kept two shared Metal buffers across the 575 sampled via-square requests. The first held 16-bit occupancy in 8×8 tiles. The host populated a tile on first demand within a backward build, while the device read the original clipped disk spans directly from those tiles. The second buffer held the generation and cached occupancy per fine site. The device committed writes in scalar order. Before reusing a site, the host checked its current scalar generation and occupancy against its mirror so an intervening unsampled update could be supplied to the device. Each build started with empty validity records. The CPU still selected the next corner and prepared the square inputs. [Integration and Metal kernel changes](corner_via_resident.py) · [Map updates](corner_via_resident.hpp)
+
+| Video window | Device commands | Occupancy tiles loaded / looked up | Memo sites seeded / reused | Logical input (bytes) | Command through readback (ms) |
+|---|---:|---:|---:|---:|---:|
+| Endgame 19,570 | 63 | 75 / 567 | 980 / 0 | 56,248 | 11.171 |
+| Second chance 20,287 | 64 | 75 / 576 | 1,024 / 0 | 57,216 | 10.801 |
+| Second chance 20,301 | 64 | 183 / 576 | 944 / 80 | 70,400 | 13.148 |
+| Second chance 20,331 | 64 | 63 / 576 | 1,008 / 0 | 55,552 | 13.131 |
+| Second chance 20,413 (holdout) | 64 | 201 / 576 | 912 / 112 | 72,448 | 12.563 |
+| Second chance 20,818 (holdout) | 64 | 82 / 576 | 928 / 96 | 57,344 | 12.716 |
+| Second chance 21,046 (holdout) | 64 | 178 / 576 | 992 / 32 | 70,144 | 14.082 |
+| Cleanup 22,038 | 64 | 199 / 576 | 912 / 112 | 72,192 | 12.116 |
+| Cleanup 22,246 | 64 | 115 / 576 | 844 / 152 | 60,896 | 10.590 |
+
+An independent reader used the original square bounds and the new tile contents to reconstruct **all 812,392 occupancy operands** in the earlier route. It checked every seed, the before-state at every reused site, every binary32 answer, both ordered masks and all sixteen proposed memo values per command. The GPU committed the same 3,314 writes. The 584 reused site observations needed zero corrections in this sample. A separate unit check covers a changed host value and a change of generation. [Reader](resident_via_evidence.py) · [Regression checks](test_resident_via.py)
+
+Logical input dropped **3,665,868 → 572,440 bytes (84.38%)** on the same requests. Occupancy accounted for 149,888 bytes (1,171 tiles), first-use memo seeds for 68,352 bytes and command arguments for 354,200 bytes. The host also read 43,700 reply bytes and 73,024 bytes of mapped site state to verify the writes and maintain its mirror. These are reads and writes made by the program on unified memory. The trial allocated 8,164,864 bytes for occupancy and 32,548,360 bytes for site state on the 3,445×1,181 grid.
+
+Component clocks summed to 57.148 ms for preparation including 55.944 ms at first setup, 110.316 ms for the 575 synchronous device calls, and 0.359 ms for the scalar shadow and applying/checking the returned state. The earlier flat-disk calls spent 109.430 ms after subtracting their own first setup. Each figure comes from one diagnostic process. Reducing bytes still leaves one synchronization per slow square. The next test should use the maps from a device-owned backward queue for several consecutive corners and measure the cost of handing state back to the host.
+
+To bound the storage needed by that test, a replay took the union of square locations and occupancy halos across **every** original first-use via request in each of the nine builds, including those the CPU shortcuts resolved. In the two largest holdouts, 20,413 touched at most 47,274 occupancy tiles and 2,933,672 fine memo cells, and 20,818 at most 37,709 tiles and 2,264,792 cells. A sparse implementation allocating a 128-byte occupancy tile and a 512-byte memo tile together, even for halo-only tiles, would need at most 30,510,512 and 24,388,912 bytes respectively with a four-byte directory entry for every grid tile. Those bounds exclude allocator overhead and the queue. The 40,713,224-byte dense buffers above were the ones actually used. The archive includes the counts for all nine complete builds. [Raw input packets, cache effects, complete session, pins, clocks and fresh import](m4-corner-via-resident.zip)
+
+| Complete video trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router report (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| M4 Pro correctness, one trial | 78.310040 | 18.612400 | 96.922440 | 114.230 | 114.466385 |
+
+The single observation also gives the median and both range endpoints. The canonical scalar session, every non-time logical report and phase field, 715,034,267 expansions, all 22,410 fine-window modes and ordered digests, and all 32,881,070 ordered backward corner/distance events across 1,182 builds matched. The fresh KiCad 10.0.8 import reproduced 1,347 of 1,458 connections, 707 vias and zero new violations. Negotiation made zero block-grid calls. This M4 experiment has no StudyPC timing. The Objective-C++ compiler accepted the diagnostic memo equality operator as a C++20 extension; a portable release build would need an explicit comparison or C++20 for that translation unit.
