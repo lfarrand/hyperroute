@@ -36,14 +36,14 @@ def decode_rows(data):
     return rows
 
 
-def reopen_patch(raw, reference, result, callbacks, start, *, limit=128, queue_events=None):
+def reopen_patch(raw, reference, result, callbacks, start, *, limit=128, queue_events=None, max_keys=256):
     buf=words(raw)
     (_,ordinal,part,nx,ny,layers,_,gen,_,_,_,_,ox,oy,width,height,
      _,_,_,_,steps,_,_,_,_,spans,keys,limited,floor_lo,floor_hi)=buf[:30]
     tiled=buf[0]==2
     rectangle_ok=1<=width<=72 and 1<=height<=72 and ox+width<=nx and oy+height<=ny
     tiles_ok=width==8 and 8<=height<=648 and height%8==0 and ox==oy==0
-    if (buf[0] not in (1,2) or layers!=4 or not 1<=keys<=256 or part>1
+    if (buf[0] not in (1,2) or layers!=4 or not 1<=keys<=max_keys or part>1
             or not (tiles_ok if tiled else rectangle_ok)):
         raise ValueError("patch geometry differs")
     heap=[(buf[31+2*i]<<32)|buf[30+2*i] for i in range(keys)]

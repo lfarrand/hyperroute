@@ -180,3 +180,19 @@ Windows reported both the current and maximum link for the RX 9070 XT as PCIe 5.
 | Required committed pops if input size stays fixed | 2,412 [2,364–2,437] | 2,526 [2,452–2,548] |
 
 For each original trial, multiply the allowance in ns/pop by its selected pop count and 63.02 bytes/ns to get the byte ceiling. Alternatively, divide the actual bytes by the trial's bytes allowed per pop and round up. Both calculations spend all the available time on input. Protocol traffic, host preparation, kernel launches, return traffic and queue reconciliation make the limits tighter. Starting with state already on the device or overlapping transfers with independent work changes the accounting and needs a complete-route measurement.
+
+### Extending the five searches that reached the excluded queue key
+
+A new complete M4 video route supplied up to 1,024 ordered keys on the five handoffs previously stopped by the 256-key boundary. Four were chronological holdouts. The extractor reads the below-pivot heap and ascending radix buckets until it has the required prefix and the first excluded key. It leaves the host heap intact. Tile placement still uses only the original 256 keys. Every other staged word matched the previous input. The extra keys cost 32,160 encoded bytes across these five handoffs. The other dispatches ran on the host in this route. [Source](patch_queue_prefix.py) · [Independent comparison with original CPU continuations](queue_prefix_evidence.py)
+
+| Window / handoff | Phase | Holdout | Committed expansions, 256 → 1,024 keys | Original heap entries examined / available | New stopping point |
+|---|---|---|---:|---:|---|
+| 8,321 / first | Negotiation | Yes | 151 → 155 | 1,283 / 12,875 | Geometry callback |
+| 11,422 / first | Negotiation | Yes | 350 → 350 | 2,304 / 19,831 | Minimum outside writable tiles |
+| 14,532 / first | Negotiation | Yes | 236 → 789 | 15,553 / 15,553 | Dependency outside writable tiles |
+| 20,100 / later | Second chance | Yes | 199 → 499 | 1,069 / 60,132 | Minimum outside writable tiles |
+| 20,411 / first | Second chance | No | 359 → 748 | 1,463 / 21,826 | Minimum outside writable tiles |
+
+The extractor examined 21,672 of 130,217 heap entries. Each dispatch received the original 256 keys followed by the exact old exclusion key and the newly supplied suffix. In one negotiation window the extractor had to scan the entire heap. All 2,541 committed expansions matched the independent 1,024-row CPU continuations, including every improving offer, label and via-cache result. The 22,410 full-route ordered digests and modes and every non-time logical report field matched. A fresh KiCad 10.0.8 import matched scalar with 1,347 routed connections and zero new violations. The correctness route reported 80.761 s negotiation, 18.749 s second chance, 99.510 s summed within the route and 116.893 s whole router time. Process wall time was unmeasured. [Inputs and device results, raw session, source, binary and fresh import](m4-queue-prefix.zip)
+
+Replacing just these five measurements in the fourteen-prefix calculation gives 2,323 negotiation expansions for 1,175,428 bytes and 3,104 second-chance expansions for 1,624,812 bytes. Nine cases use their preceding measurements. The conditional HIP input requirements become **66.5 GB/s [65.2–67.2]** and **51.7 GB/s [50.2–52.1]**. At the theoretical PCIe ceiling the negotiation transfers alone exceed the sampled allowance by 0.978 µs [0.621–1.162] in total. Second chance has 5.657 µs [5.388–6.609] left **across all nine dispatches** for everything beyond that ideal transfer. These comparisons assume the same 3× fine search, 2× block-grid backward search and per-pop integration budget. Enlarging the queue again would leave all five new stopping conditions in place. The measured exits favour bringing the missing board inputs to the device and retaining them over more expansions.
