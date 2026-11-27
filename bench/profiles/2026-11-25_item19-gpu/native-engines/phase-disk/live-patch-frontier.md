@@ -130,3 +130,23 @@ The larger cost is supplying the patch again at each handoff. The five negotiati
 | Required fresh-input bandwidth for these slices (decimal GB/s) | 333.8 [327.2–337.3] | 330.4 [320.7–333.3] |
 
 These are conditional bandwidth requirements. The clocks measure whole windows on StudyPC and the byte counts come from the actual M4 handoffs. Packing, dispatch, returns and synchronisation would all consume some of the same allowance. The next candidate should retain board fields and the frontier across dispatches and account for the bytes that really change. The archive includes the calculation for each of the six original CPU/HIP trials with negotiation, second chance, their within-run sum and whole process time. [Original StudyPC clocks and placement policies](frontier-handoff.md#when-to-start-a-fresh-device-search)
+
+## Compact uploads and reuse within the same window
+
+In a full M4 route, the host grouped each field of an 8×8 tile into 64 words. It sent a constant, palette and packed indices, or literal values, whichever used fewer payload words. The second handoff in a window could refer to the same tile, layer and field in the first snapshot after checking every word for equality. All modes used a 12-byte descriptor. Metal decoded the packet, copied the dense reconstruction into private device scratch and ran the original search in the same command buffer. The immutable first snapshot remained available until the second dispatch. The diagnostic compared every reconstructed word on the device's shared memory against its original host input. [Host encoder](patch_plane_packet.hpp) · [Metal decoder](patch_plane_decode.metal) · [Live integration](patch_plane_transfer.py)
+
+| M4 video, 18 dispatches per phase | Negotiation | Second chance |
+|---|---:|---:|
+| Dense input bytes | 16,499,496 | 16,483,392 |
+| Encoded bytes with no previous snapshot | 5,990,460 | 5,194,452 |
+| Actual packet bytes, including descriptors | 5,960,444 | 5,171,504 |
+| Bytes saved by referring to the previous snapshot | 30,016 | 22,948 |
+| Packet / dense bytes on twelve chronological holdout slices | 4,010,876 / 10,963,848 | 3,416,840 / 10,935,072 |
+| Bytes for search labels, including their descriptors | 3,805,084 | 3,952,200 |
+| Bytes for heuristic estimates, including their descriptors | 1,400,928 | 521,936 |
+
+Encoding reduced input by 63.9% and 68.6%. Reusing nonconstant fields from the preceding snapshot saved another 0.50% and 0.44% of the encoded input. Each pair was deliberately sampled at pop 8,193 and three quarters through its window. Adjacent dispatches could have different spatial overlap. Search labels account for 64% and 76% of the actual transfer. They include the cost, parent, generation and packed flags of every staged node.
+
+Across the *same 14 longer prefixes* as the preceding study, the full packets occupied 1,668,464 bytes in negotiation and 2,428,100 in second chance. The StudyPC HIP bandwidth requirement under the same uniform per-pop integration allowance fell from 333.8 to **124.2 GB/s [121.7–125.5]** and from 330.4 to **99.3 GB/s [96.3–100.1]**. Those figures assume 3× eligible fine search and 2× block-grid backward search. They allow all remaining integration time for the input alone. The host still prepared and scanned the dense state. The GPU still wrote the entire snapshot, then copied 32,982,888 bytes locally across both phases before searching. The host also mirrored queue changes and read the audit results. This run measured actual packet lengths on shared-memory Metal. Discrete-device transfer and complete-route speed remain to be measured on StudyPC.
+
+All 36 reconstructed inputs and full device outputs matched the respective saved originals byte for byte. The router committed all 2,292 negotiation and 2,709 second-chance expansions with exactly the earlier keys, pushes, via counts and heuristic probes. All 22,410 ordered digests and modes, the independent scalar session and every non-time report field matched. A fresh KiCad 10.0.8 import reproduced 1,347 routed connections and zero new DRC violations. The correctness route reported 80.831 s negotiation, 18.802 s second chance, 99.633 s within-run sum and 116.928 s whole router time. Process wall time was unmeasured. [36 packets, source, image, full route, fresh import and six per-trial StudyPC budgets](m4-plane-transfer.zip) · [Independent reconstruction](plane_packet_evidence.py)
