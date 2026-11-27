@@ -1292,3 +1292,37 @@ Setup includes first-use Metal pipeline creation and clearing a 49,152-byte audi
 | Entry-queue links, median [full range] | 82.30552 [82.30552–82.30552] | 19.03700 [19.03700–19.03700] | 101.34252 [101.34252–101.34252] | 119.277721 [119.277721–119.277721] |
 
 The two one-thread routes ran serially. Each matched the canonical scalar session, the full non-time report and all 22,410 ordered window digests and modes. Both fresh same-export KiCad 10.0.8 imports returned 1,347/1,458 connections, 707 vias and zero new violations. The two planar exits give specific missing neighbours for a subsequent device-side continuation. A release comparison would also need a general entry policy and measured coverage beyond these three windows. [All-boundary build and route](m4-parent-frontier.zip) · [Entry-queue build and route](m4-parent-entry.zip)
+
+### Relaxing planar neighbours outside the writable tiles
+
+Five earlier forward handoffs stopped when a planar relaxation needed a neighbour outside the writable tiles. Supplying the one-cell border extended the negotiation holdout by 131 exact pops and the three second-chance holdouts by 92 in total. All five commands, including calibration, next stopped when the minimum queue key itself lay outside the writable tiles.
+
+| Video window / entry | Phase and use | Previous pops | Full border pops | Radius-16 pops | Border bytes, full → radius 16 | Distinct border cells read | Reads / offers |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 17,545 / early | Negotiation holdout | 305 | 436 | 436 | 110,456 → 110,456 | 35 | 99 / 35 |
+| 19,950 / early | Second chance holdout | 375 | 456 | 456 | 86,120 → 76,448 | 6 | 16 / 10 |
+| 19,950 / late | Second chance holdout | 330 | 340 | 340 | 156,632 → 156,632 | 6 | 6 / 2 |
+| 20,355 / early | Second chance calibration | 231 | 232 | 232 | 96,068 → 89,048 | 3 | 3 / 3 |
+| 20,370 / early | Second chance holdout | 359 | 360 | 360 | 106,088 → 106,088 | 2 | 2 / 2 |
+
+Each border cell has a layer mask and a directory offset. Each eligible layer carries nine words for the mutable label, parent, generation, flags, static geometry, congestion, history, forbidden state and heuristic. Metal can relax an exterior label or follow its updated parent. Expanding that label would also need its site and spatial inputs. The device yields before expanding an exterior minimum, and the scalar router continues from the committed prefix.
+
+The second build selected border cells by Chebyshev distance to any of the 256 supplied entry keys. The farthest of the three cells read in calibration was 12 cells away. Of the prespecified radii 1, 4, 8 and 16, only 16 covered all three. That radius was fixed before evaluating the four holdouts. The reader reconstructed every selected directory entry and label word from the full packet. It replayed committed offer order, priorities, pathmax and direction masks against the independent scalar continuation. All four holdouts retained their full-border prefixes. The selector saved 9,672 of 459,296 border bytes across the holdouts (2.11%), all on one second-chance command. The five cases were selected for previously observed planar exits. Their frequency in a whole route remains unmeasured. [Replay](planar_fringe_evidence.py)
+
+| M4 Pro holdouts, summed per group | Dense + parent bytes | Border bytes | Useful result bytes | Border gather, ms | Setup, ms | Submit through completion, ms | Read, ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Negotiation, full | 899,156 + 4 | 110,456 | 60,832 | 0.081 | 855.617 | 37.606 | 0.049 |
+| Negotiation, radius 16 | 899,156 + 4 | 110,456 | 60,832 | 0.091 | 76.215 | 37.757 | 0.042 |
+| Second chance, full | 2,714,892 + 1,708 | 348,840 | 121,800 | 0.296 | 0.490 | 50.510 | 0.137 |
+| Second chance, radius 16 | 2,714,892 + 1,708 | 339,168 | 121,800 | 0.399 | 0.481 | 52.234 | 0.126 |
+
+The negotiation command includes first-use pipeline setup in each process. Input sizes count logical payloads in Metal shared memory. Useful results count committed rows and probes. Both builds also read the parent-walk and direction audit buffers. The CSVs give each command's costs, including calibration. [Full border](planar-fringe-runs.csv) · [Radius 16](planar-fringe-entry-runs.csv)
+
+| Complete M4 Pro video route, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Full border, trial 1 | 82.67888 | 18.87740 | 101.55628 | 119.311010 |
+| Full border, median [full range] | 82.67888 [82.67888–82.67888] | 18.87740 [18.87740–18.87740] | 101.55628 [101.55628–101.55628] | 119.311010 [119.311010–119.311010] |
+| Radius 16, trial 1 | 81.79042 | 18.84440 | 100.63482 | 118.360245 |
+| Radius 16, median [full range] | 81.79042 [81.79042–81.79042] | 18.84440 [18.84440–18.84440] | 100.63482 [100.63482–100.63482] | 118.360245 [118.360245–118.360245] |
+
+Both serial one-thread M4 routes matched the canonical scalar session, complete non-time logical report and all 22,410 ordered window digests and modes. Each fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. These diagnostic builds still select five named handoffs. An isolated StudyPC release comparison needs a general selection policy and a way to continue or refill at an exterior minimum. [Full-border route and inputs](m4-planar-fringe.zip) · [Radius-16 route and inputs](m4-planar-fringe-entry.zip)

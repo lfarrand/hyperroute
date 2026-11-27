@@ -36,7 +36,7 @@ def decode_rows(data):
     return rows
 
 
-def reopen_patch(raw, reference, result, callbacks, start, *, limit=128, queue_events=None, max_keys=256):
+def reopen_patch(raw, reference, result, callbacks, start, *, limit=128, queue_events=None, max_keys=256, outer_estimates=None):
     buf=words(raw)
     (_,ordinal,part,nx,ny,layers,_,gen,_,_,_,_,ox,oy,width,height,
      _,_,_,_,steps,_,_,_,_,spans,keys,limited,floor_lo,floor_hi)=buf[:30]
@@ -111,7 +111,9 @@ def reopen_patch(raw, reference, result, callbacks, start, *, limit=128, queue_e
         prior_valid=bool(row[3])
         for j in range(row[2]):
             node,priority,cost,parent,stamp,label=row[7+6*j:13+6*j]
-            hv=float32(buf[node_base+9*slot(node)+8])
+            estimate = (outer_estimates[node] if outer_estimates is not None and node in outer_estimates
+                        else buf[node_base+9*slot(node)+8])
+            hv=float32(estimate)
             score,=struct.unpack("<I",struct.pack("<f",float32(cost)+hv))
             natural=(~score&0xffffffff) if score>>31 else (score|0x80000000)
             expected=max(natural,row[1]) if buf[22] else natural
