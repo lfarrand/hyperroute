@@ -96,9 +96,8 @@ def missing_input(raw, device, oracle):
     raise ValueError("no missing slot for recorded spatial exit")
 
 
-def occupancy_halo(raw):
-    """Byte cost of supplying read-only occupancy in all neighbouring via tiles."""
-    data = words(raw)
+def halo_directory(data):
+    """Additional tiles required to cover the via radius around every writable tile."""
     nx, ny, layers = data[3:6]
     steps, radius, spans, keys = data[20], data[24], data[25], data[26]
     bx = (nx + 7) // 8
@@ -111,6 +110,14 @@ def occupancy_halo(raw):
         x1, y1 = min(nx - 1, 8*tx + 7 + radius), min(ny - 1, 8*ty + 7 + radius)
         halo.update(y * bx + x for y in range(y0//8, y1//8 + 1) for x in range(x0//8, x1//8 + 1))
     halo.difference_update(resident)
+    return sorted(halo)
+
+
+def occupancy_halo(raw):
+    """Byte cost of supplying read-only occupancy in all neighbouring via tiles."""
+    data = words(raw)
+    halo = halo_directory(data)
+    layers = data[5]
     # Tile ID, block occupancy word, then all 64 aggregate occupancy words
     # (per-layer counts in a soft-margin search). Pad boundary tiles.
     per_tile = 8 + 64 * 4 * (layers if data[17] and not data[16] else 1)

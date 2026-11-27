@@ -48,6 +48,23 @@ class PatchFrontier(unittest.TestCase):
                 r,_=reopen_patch(current,original.read(name+".oracle"),result,mask,8193 if part==0 else len(mask)*3//4)
                 self.assertEqual(r,{key:sample[key] for key in r})
 
+    def test_live_occupancy_halo_against_prior_routes(self):
+        from patch_halo_evidence import check_halo_input
+        root = Path(__file__).resolve().parent
+        with (ZipFile(root/"m4-patch-frontier.zip") as fixed, ZipFile(root/"m4-priority-patch-tiles.zip") as sparse,
+              ZipFile(root/"m4-pop-callbacks.zip") as callbacks, ZipFile(root/"m4-patch-occupancy-halo.zip") as halo):
+            for row in json.loads(halo.read("summary.json"))["samples"]:
+                idx, part = row["ordinal"], row["part"]
+                name = f"tiles-{idx}-{part}"
+                original = f"capture/patch-{idx}-{part}"
+                before = sparse.read(name+".bin")
+                info = check_halo_input(fixed.read(original+".bin"), before, halo.read(name+".bin"))
+                mask = callbacks.read(f"callbacks-{idx}.bin")
+                record, _ = reopen_patch(before, fixed.read(original+".oracle"), halo.read(name+".device"),
+                                         mask, 8193 if part == 0 else 3*len(mask)//4)
+                record["input_bytes"] += info["halo_bytes"]
+                self.assertEqual(record | info, {k: row[k] for k in record | info})
+
     @unittest.skipUnless(sys.platform=="darwin","requires native Metal")
     def test_device_discovers_next_keys_and_stops_at_external_floor(self):
         root=Path(__file__).resolve().parent

@@ -195,7 +195,7 @@ def check_tile_inputs(original, tiled):
                 if a[pa:pa+9]!=b[pb:pb+9]: raise ValueError("common node input differs")
 
 
-def collect(capture, live, *, tiled=False):
+def collect(capture, live, *, tiled=False, prior_tiles=None):
     reference=source_windows()[0]
     modes=window_modes()
     for folder in (capture,live):
@@ -217,15 +217,24 @@ def collect(capture, live, *, tiled=False):
             for part,start in enumerate((8193,3*len(mask)//4)):
                 stem=f"patch-{ordinal}-{part}"
                 raw=(capture/(stem+".bin")).read_bytes()
+                halo = {}
                 if tiled:
                     name=f"tiles-{ordinal}-{part}"
                     current=(live/(name+".bin")).read_bytes()
+                    if prior_tiles is not None:
+                        from patch_halo_evidence import check_halo_input
+                        base=(prior_tiles/(name+".bin")).read_bytes()
+                        halo=check_halo_input(raw,base,current)
+                        current=base
                     check_tile_inputs(raw,current)
                     raw=current
                     result=(live/(name+".device")).read_bytes()
                 else:
                     result=(capture/"device"/(stem+".device")).read_bytes()
                 record,rows=reopen_patch(raw,(capture/(stem+".oracle")).read_bytes(),result,mask,start)
+                if halo:
+                    record.update(halo)
+                    record["input_bytes"]+=halo["halo_bytes"]
                 batch=next(events,"").split()
                 if ((record["ordinal"],record["part"])!=(ordinal,part) or batch[:1]!=["hr_patch_batch"] or
                         list(map(int,batch[1:]))!=[ordinal,part,len(rows),record["stop"],record["input_bytes"]]):

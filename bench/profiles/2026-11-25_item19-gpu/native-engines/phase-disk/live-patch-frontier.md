@@ -69,3 +69,20 @@ The archived inputs and the independent CPU answers identify the first missing r
 | Label on the parent chain | 0 | 3 |
 
 Both negotiation slices that lost their entire device prefix stopped on the via disk. This suggests supplying a separate read-only occupancy layer around the writable search tiles. For each of the 36 original tile layouts we counted the distinct additional 8×8 tiles required to cover the five-cell via radius anywhere in the writable tiles. A tile ID, a block occupancy word and 64 aggregate occupancy words would cost 264 bytes per extra tile for these search modes. The added payload per dispatch would be 29,436 bytes [13,992–83,160] in negotiation and 24,684 bytes [13,728–87,384] in second chance (medians and full ranges). These are input sizes. Building the extra tiles, looking them up and transferring them still need timing. The first-miss counts identify eight immediate via stalls. How far the search would proceed after those reads requires another integrated candidate.
+
+## Supplying the missing via occupancy in the live search
+
+A third complete M4 video route kept exactly the same writable tiles and pending keys. For every writable cell it supplied the blocks and occupancy words within reach of its via clearance disk. The extra tiles were read-only. The device accessed them only when the usual writable-tile lookup missed during a via check. The added payload matched the prediction byte for byte on all 36 dispatches, totalling 723,360 bytes in negotiation and 707,256 bytes in second chance. Every original writable input and 54,784 additional cell slots shared with the fixed capture matched. [Source transformation](patch_occupancy_halo.py) · [Input verifier](patch_halo_evidence.py)
+
+| Same 18 dispatches in each phase | Negotiation | Second chance |
+|---|---:|---:|
+| Committed expansions, sparse → sparse plus occupancy | 773 → 1,166 | 1,426 → 1,446 |
+| Chronological holdouts | 608 → 937 | 1,023 → 1,023 |
+| Expansions per dispatch with added occupancy, median [range] | 58.5 [0–128] | 124 [0–128] |
+| Accepted keys generated after handoff and absent at entry | 234 | 819 |
+| Via requests / fresh decisions | 875 / 535 | 1,129 / 95 |
+| Pathmax clamps / via-cache invalidations | 0 / 0 | 534 / 4 |
+
+All eight slices previously stopped by via occupancy advanced. The two negotiation slices that had made zero progress reached 40 and 128 expansions. The other 28 slices retained their original committed lengths. Second chance gained 20 expansions in one calibration slice. Its twelve holdout slices gained none, and nine of its 18 dispatches already reached the 128-pop observation limit. The remaining second-chance exits were four missing inputs at resident minima, three parent walks and two geometry callbacks. Negotiation stopped on seven geometry callbacks, five missing inputs and one external queue bound, and reached the limit five times. Those counts give reasons to handle geometry and parent reads separately in the next design. They cannot estimate the length of a search beyond the observation limit.
+
+All 22,410 ordered digests and modes, the independent scalar copper and every non-time report field matched. Every committed row matched the original independent 128-pop CPU answer at its slice. A fresh KiCad 10.0.8 import reproduced the scalar result of 1,347 routed connections and zero new DRC violations. The single correctness route reported 80.958 s negotiation, 18.754 s second chance, 99.712 s summed within that route and 117.075 s whole router time. The corresponding process wall time was unmeasured. [Raw inputs and outputs for all slices, source, images, logs, complete session, report and import](m4-patch-occupancy-halo.zip)
