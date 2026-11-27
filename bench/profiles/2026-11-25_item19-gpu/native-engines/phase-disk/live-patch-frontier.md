@@ -931,3 +931,31 @@ On these two selected prefixes merging redundant writes shortened the wait relat
 | Wave merging identical cache writes | 80.257020 | 20.915300 | 101.172320 | 121.746 | 121.954321 |
 
 Each build has one diagnostic observation, so its median and both range endpoints equal the row shown. One router ran at a time with one thread and large pages on StudyPC. Both builds reproduced the five independent answers covering 512 settlements and 4,637 mutations, both complete final queues, the scalar session and every non-time report field. All 22,410 fine windows and the digest of 32,881,070 backward settlements matched. Both fresh same-export KiCad 10.0.8 imports returned 1,347/1,458 connections, 707 vias and zero new violations. Negotiation made zero block-grid backward calls. [Retrying route, source, executable and fresh import](studypc-backward-proposals.zip) · [Merged route, source, executable and fresh import](studypc-backward-coalesce.zip)
+
+### Sharing complete forward field vectors
+
+A new Metal decoder derives the destination and stride of each 64-word field from the tile layout. The host compares all 64 words before sharing a definition, including across different tiles and layers. A four-byte reference selects a literal, constant or palette in the current upload or in the first upload of the same window. The first packet stays immutable through the second command. Each new window starts cold. The format includes a dense fallback. All 36 live handoffs used the compact format. [Encoder](forward_vectors.hpp) · [Metal decoder](forward_vectors_decode.hpp) · [Independent dense-input verifier](forward_vectors_evidence.py)
+
+| M4 video holdouts, six windows per phase | Negotiation | Second chance |
+|---|---:|---:|
+| Committed forward pops | 1,467 | 1,952 |
+| Previous 16-byte block dictionary input, bytes | 2,598,956 | 2,111,608 |
+| New input, first / second handoffs, bytes | 670,576 / 1,176,732 | 647,880 / 954,608 |
+| Total new input, bytes | 1,847,308 | 1,602,488 |
+| Useful result bytes, including heuristic probes | 158,480 | 209,756 |
+| Largest first packet retained on device, bytes | 139,756 | 133,344 |
+| Unique definition bytes avoided by retaining it | 14,496 | 10,892 |
+| Gather / encode, ms | 2.865 / 5.797 | 5.343 / 5.909 |
+| Allocate and encode commands / command and wait / readback, ms | 0.990 / 113.439 / 0.211 | 1.228 / 109.753 / 0.223 |
+
+The 12 calibration handoffs used another 898,172 negotiation bytes and 796,328 second-chance bytes. Pipeline setup across the negotiation holdouts took 98.287 ms, including the first compilation. The wait includes device decoding and the existing single-lane forward expansion. Metal uses shared memory on this machine. The input counts cover the complete host-written wire image, including directories, flags, references, definitions and header. Result bytes count the distinct words read from the shared result buffer. The dense working buffer and the host's exact-key hash table are additional allocations. Each host dictionary entry holds a 256-byte key and four-byte reference before hash-table overhead. [All calibration and holdout costs, bytes, counts and digests](forward-vectors-runs.csv)
+
+For the holdouts, attributing each definition to its first consumer assigns **551,380 bytes to parent and 543,080 to g** in negotiation, and **463,664 and 480,420 bytes** respectively in second chance. Site, board/price and halo definitions together cost just 92,436 and 83,304 bytes. Even removing every parent and g definition for free, while leaving the references and other fields intact, would leave 752,848 negotiation input bytes and 658,404 second-chance input bytes. Reducing label traffic and amortizing each gather over more committed pops both matter.
+
+Under the earlier uniform per-eligible-pop allocation from the three original StudyPC HIP clocks, the 24 held-out handoffs require **165.50 [162.22–167.24] GB/s** for negotiation input and **81.05 [78.67–81.75] GB/s** for second-chance input. Serializing the useful returned words too raises those figures to 179.69 [176.14–181.59] and 91.65 [88.96–92.45] GB/s. Both phases exceed the ideal 63.015 GB/s link ceiling before setup or synchronization. The 14 previously selected long prefixes give a different answer. There the same round-trip calculation yields 61.15 [59.94–61.79] and 53.10 [51.55–53.56] GB/s. Selecting by realized prefix length would overstate the margin available at dispatch. The archive includes all six original CPU/HIP clock rows for each allocation, with phase sums and whole-process times.
+
+| Complete M4 Pro video trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router report (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| Shared field vectors | 80.858180 | 18.703000 | 99.561180 | 116.858 | 117.171134 |
+
+This single correctness trial supplies its own median and both range endpoints. Every native wire byte matched the offline encoder, and the independent decoder checked every reconstructed word against the generation-filtered captures. The saved device records, ordered commitments, probe counts and all 22,410 fine-window digests matched. The complete canonical scalar session and full non-time report matched, including 715,034,267 expansions. A fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. An initial shell invocation failed before building or starting a router. Its logs are archived. Project speed still requires an integrated release candidate on StudyPC. [Complete route, wire packets, executable, source pins, clocks and fresh import](m4-forward-vectors.zip)
