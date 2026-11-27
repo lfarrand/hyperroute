@@ -80,7 +80,7 @@ def verify(wire, original, prior):
                       local_refs=local, avoided_definition_bytes=4*sum(map(size, borrowed)), literal=0)
 
 
-def study(read, log=None):
+def study(read, log=None, *, verify_packet=verify):
     with (ROOT/'forward-dictionary-runs.csv').open() as f:
         baseline = {(int(r['window']), int(r['part'])): r for r in csv.DictReader(f)}
     rows = []
@@ -111,7 +111,7 @@ def study(read, log=None):
                 prior, retained, window = {}, 0, key[0]
             elif key != (window, 1):
                 raise ValueError("handoff order")
-            index, accounting = verify(wire, staged, prior)
+            index, accounting = verify_packet(wire, staged, prior)
             row = dict(phase=r['phase'], window=key[0], part=key[1], holdout=int(r['holdout']),
                        committed=r['committed'], dense_bytes=len(staged), block_bytes=int(b['input_bytes']),
                        input_bytes=len(wire), retained_input_bytes=retained, **accounting,

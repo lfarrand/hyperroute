@@ -959,3 +959,32 @@ Under the earlier uniform per-eligible-pop allocation from the three original St
 | Shared field vectors | 80.858180 | 18.703000 | 99.561180 | 116.858 | 117.171134 |
 
 This single correctness trial supplies its own median and both range endpoints. Every native wire byte matched the offline encoder, and the independent decoder checked every reconstructed word against the generation-filtered captures. The saved device records, ordered commitments, probe counts and all 22,410 fine-window digests matched. The complete canonical scalar session and full non-time report matched, including 715,034,267 expansions. A fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. An initial shell invocation failed before building or starting a router. Its logs are archived. Project speed still requires an integrated release candidate on StudyPC. [Complete route, wire packets, executable, source pins, clocks and fresh import](m4-forward-vectors.zip)
+
+### Relative parent indices and packed integer residuals
+
+Two changes target the largest forward field definitions. For each parent field, subtracting the current board node index makes neighboring predecessors repeat across the tile. A reversible swap preserves both the absent-parent sentinel and an ordinary predecessor at index one less than the current node. The decoder computes the index from the tile, layer and lane with the same edge clamping as the gather. For each 64-word field, the encoder also tries subtracting the minimum nonzero word and packing the unsigned differences at the exact bit width required by the maximum. A 64-bit presence mask is sent only when the field contains zeros. The encoder selects this representation only when it occupies fewer words than the existing constant, palette or literal definition. This arithmetic preserves every float bit in the cost and heuristic fields. The previous-window boundary, exact field equality checks, search, heap ordering and scalar fallback follow the shared-vector route. [Source preparation and Metal decoder](forward_residuals_study.py) · [Host packing](forward_residuals.hpp)
+
+| Held-out input, 12 handoffs per phase (bytes) | Negotiation | Second chance |
+|---|---:|---:|
+| Previous shared-vector route | 1,847,308 | 1,602,488 |
+| Relative parents alone, captured inputs | 1,458,496 | 1,287,772 |
+| Packed residuals alone, captured inputs | 1,342,204 | 1,209,496 |
+| Both changes, live M4 route | 1,072,852 | 986,388 |
+| Useful output from the live route, including probes | 158,480 | 209,756 |
+
+The two single-change encoders ran offline. The independent decoder checked their 72 packets against the pinned dense inputs. In the live route, first and second handoffs sent 411,476 and 661,376 bytes in negotiation, and 423,424 and 562,964 in second chance. Retaining the first packet for the second saved another 11,176 and 8,584 definition bytes respectively, compared with defining each borrowed vector once in the second packet. Peak retained host-written Metal buffer lengths were 84,492 and 85,988 bytes on these holdouts. New definitions first referenced by parent fields fell from 551,380 to 145,604 bytes in negotiation and from 463,664 to 138,020 in second chance. Definitions first referenced by g fell from 543,080 to 314,180 and from 480,420 to 278,644. The six calibration handoffs per phase used 527,932 and 450,124 input bytes. [Single-change reconstruction](forward_residuals_ablation.py) · [All live handoffs](forward-residuals-runs.csv)
+
+| M4 held-out handoffs, summed (ms) | Gather | Encode | Allocate and encode commands | Command and wait | Readback |
+|---|---:|---:|---:|---:|---:|
+| Negotiation | 2.917 | 6.628 | 0.895 | 122.880 | 0.190 |
+| Second chance | 5.202 | 6.727 | 1.071 | 107.928 | 0.270 |
+
+Pipeline setup took another 100.077 ms across negotiation holdouts, including first use. These are M4 shared-memory diagnostic intervals. To price the wire on a discrete device, the existing uniform allocation assumes 3× eligible fine search and 2× second-chance backward work. Across the three original StudyPC HIP trials, the holdouts require 96.12 [94.21–97.13] GB/s negotiation input bandwidth and 49.89 [48.42–50.32] GB/s second-chance input bandwidth. Including the useful output at the same serialized rate raises those requirements to **110.31 [108.13–111.48] and 60.50 [58.72–61.02] GB/s**. The ideal link ceiling is 63.015 GB/s before protocol overhead.
+
+The aggregate second-chance figure conceals four individual handoffs that exceed their allocations on bytes alone. Across all 12 second-chance handoffs, even an ideal link leaves just **0.791 [0.621–1.389] µs total** for all remaining integration. Only three of 12 negotiation handoffs fit individually. Their phase allocation falls short by 8.378 [8.153–8.494] µs in aggregate. This favors carrying search state through more ordered pops before returning to the host. Prefix length becomes known only after execution. The archive includes all 108 individual HIP margin calculations and all six original trial rows for the phase allocations. [Independent decoder and allocation](forward_residuals_evidence.py)
+
+| Complete M4 Pro video correctness trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router report (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| Relative parents and packed residuals | 81.138120 | 18.811700 | 99.949820 | 117.307 | 117.642603 |
+
+There was one complete video trial. Its row supplies the median and both range endpoints for each clock. All 36 native packets matched the independent host capture, reconstructed every staged dense word and reproduced the saved device results, ordered commits and probe counts. The complete canonical scalar session, every non-time report field and 22,410 ordered fine windows matched. A fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. The first build stopped before routing because the private Objective-C++ target uses C++17. The failed build's settings and logs are archived. The corrected encoder uses ordinary integer operations. A project speed claim still requires interleaved full StudyPC release routes and all-board qualification. [Complete session, device output, fresh import, native source and clocks](m4-forward-residuals.zip)
