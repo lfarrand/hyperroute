@@ -387,3 +387,18 @@ Second chance also needs a faster backward field. We reopened the complete video
 | Cleanup | 437 | 10,547,032 | 536,954 | 309,691 | 193,654 | 261,058 |
 
 At width 32, second chance averaged 26.37 corners per optimistic batch. Three additional block-stage calls contributed zero settlements. The six independent complete StudyPC clock traces reconcile by window with the activation trace. Giving the entire half-time target for the second-chance block stage to these 564,535 batches allows **6.373 [6.303–6.626] µs per batch** on the three HIP runs. That includes field setup, exact pricing and heap order, all launches, synchronization and the field data needed by the forward search. Extra batches reduce the allowance. A resident implementation could amortise launch cost across batches. Measuring exact square pricing and queue updates inside such a batch would test whether it can fit this budget. [All 1,182 builds](corner-batch-bound.csv) · [All six original trial times and budgets](corner-batch-clocks.csv) · [Original raw corner stream](../field-profile/m4-coarse-distances.bin.xz)
+
+### Backward batches with measured planar prices
+
+Six of the original builds also have complete captures of the requested track-square prices. For each observed settlement we enumerated its incident squares on track-enabled layers. We used each square's observed binary32 cost, the actual clipped width and height, and the original multiplication and addition order. A planar offer can make another corner ready only when it produces the **exact observed destination distance bits**. Seeds use the four corners of the clipped goal square. Via offers still get every nonnegative price on any other layer at the same vertex. The model retains earlier offers even after a real heap would discard them. The table gives lower bounds for batches preserving the settlement order. [Price-aware reader](corner_priced_batches.py) · [Original six square captures](../coarse-square-replay/video-squares.zip) · [Every selected build](corner-priced-batches.csv)
+
+| Phase and video window | Settlements | Geometry-only minimum batches of 32 | With measured planar prices | Singleton batches with prices | HIP µs per batch to halve this build, median [range] |
+|---|---:|---:|---:|---:|---:|
+| Endgame 19,570 | 94 | 16 | 19 | 6 | 1.718 [1.432–1.950] |
+| Second chance 20,287 | 131 | 30 | 30 | 0 | 1.248 [1.210–1.285] |
+| Second chance 20,301 | 7,656 | 285 | 340 | 49 | 4.455 [4.437–4.507] |
+| Second chance 20,331 | 529 | 86 | 106 | 55 | 2.086 [2.016–2.093] |
+| Cleanup 22,038 | 6,625 | 249 | 314 | 77 | 3.895 [3.511–4.239] |
+| Cleanup 22,246 | 1,908 | 69 | 75 | 3 | 3.699 [3.563–3.705] |
+
+All 21,108 square prices were present, and each observed corner had an earlier eligible producer or a goal seed. Each timing joins to a single block-stage call in that same window on each of the six full StudyPC clocks. The budget gives the implementation half of the measured block interval for its entire replacement, divided by its minimum batch count. It includes setup, device search and return. The three selected second-chance builds require at least 476 batches after pricing, up from 401. In the 529-settlement case, 55 of 106 batches contain one corner even with optimistic vias. A device implementation aiming to halve that build has 2.086 µs per batch on the median HIP clock. Testing a large build alone would miss both the shorter budgets and the frequent singleton work. The phase-wide 6.373 µs estimate above still uses relaxed costs across all 456 second-chance builds. [All six clocks for each selected build, including whole and within-trial phase times](corner-priced-clocks.csv)

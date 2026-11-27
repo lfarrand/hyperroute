@@ -15,7 +15,8 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parent
 
 
-def verified_trace(dest, expected, digest):
+def verified_trace(dest, expected, digest, select=()):
+    captures = {}
     checksum = hashlib.sha256()
     with lzma.open(ROOT.parent / "field-profile/m4-coarse-distances.bin.xz") as source:
         def take(size):
@@ -23,7 +24,8 @@ def verified_trace(dest, expected, digest):
             if len(data) != size:
                 raise ValueError("truncated distance data")
             checksum.update(data)
-            dest.write(data)
+            if dest is not None:
+                dest.write(data)
             return data
 
         for index, row in enumerate(expected):
@@ -33,16 +35,22 @@ def verified_trace(dest, expected, digest):
             if list(header[1:5]) != row["bounds"] or header[5] != row["no_track_layers"]:
                 raise ValueError("changed grid or layer mask")
             take(32)
+            nodes = {}
             for count, label in zip(header[-2:], ("goals", "sources")):
-                if hashlib.sha256(take(4*count)).hexdigest() != row[label+"_sha256"]:
+                nodes[label] = take(4*count)
+                if hashlib.sha256(nodes[label]).hexdigest() != row[label+"_sha256"]:
                     raise ValueError("changed request nodes")
             count, ok, exhausted = struct.unpack("<3I", take(12))
             if (count, ok, exhausted) != (row["settled"], row["ok"], row["exhausted"]):
                 raise ValueError("changed stop or settlement count")
-            if hashlib.sha256(take(8*count)).hexdigest() != row["order_sha256"]:
+            corners = take(8*count)
+            if hashlib.sha256(corners).hexdigest() != row["order_sha256"]:
                 raise ValueError("settlement stream differs")
+            if index+1 in select:
+                captures[index+1] = (header, nodes["goals"], corners)
         if source.read(1) or checksum.hexdigest() != digest:
             raise ValueError("complete corner trace differs")
+    return captures
 
 
 def study():
@@ -80,27 +88,20 @@ def as_csv(rows):
     return output.getvalue()
 
 
-def clock_budgets(rows):
-    """Grant half of each complete block-stage time to the most optimistic width-32 schedule."""
-    from activation_stages import observed, split_clock
+def activation_trace():
+    from activation_stages import observed
     from clock_modes import window_modes
-    from window_budget import oracle, reconcile
 
-    ids = oracle()
     modes = window_modes()
     with ZipFile(ROOT / "m4-activation-stages.zip") as archive:
         records = archive.read("audit/checks/video-0-metal.log").decode().splitlines()
-        calls = observed(records, modes)
-    by_window = {r["window"]: r for r in rows}
-    if len(by_window) != len(rows):
-        raise ValueError("repeated backward window")
-    for i, (mode, activity) in enumerate(zip(modes, calls, strict=True)):
-        count = sum(expanded for _, fine, _, expanded in activity if not fine)
-        row = by_window.get(i)
-        if count != (row["settled"] if row else 0) or (row and mode["phase"] != row["phase"]):
-            raise ValueError("settlements differ from independent activation trace")
-    totals = sum(r["batches_32"] for r in rows if r["phase"] == "second chance")
-    budgets = []
+        return modes, observed(records, modes)
+
+
+def clock_trials():
+    from window_budget import oracle, reconcile
+
+    ids = oracle()
     with ZipFile(ROOT / "studypc-window-clocks.zip") as archive:
         for line in archive.read("timings/runs.jsonl").splitlines():
             run = json.loads(line)
@@ -111,18 +112,39 @@ def clock_budgets(rows):
             records = [s for s in stderr.decode().splitlines() if s.startswith("hr_window_clock\t")]
             phases = json.loads(archive.read(stem+".json"))["phases"]
             budget = reconcile(records, ids, phases)
-            block_ns = 0
-            for mode, activity, record in zip(modes, calls, records, strict=True):
-                if mode["phase"] == "second chance":
-                    _, coarse, _, suffix_coarse = map(int, record.split()[-4:])
-                    split = split_clock(activity, coarse, suffix_coarse)
-                    if split["mixed"]:
-                        raise ValueError("unassigned mixed backward time")
-                    block_ns += split["block_only"]
-            budgets.append(dict(engine=run["mode"], round=run["round"], negotiation_s=budget["negotiation"]["phase_s"],
-                                second_chance_s=budget["second chance"]["phase_s"], combined_s=budget["combined"]["phase_s"],
-                                whole_s=run["wall_s"], second_chance_block_ns=block_ns, min_batches=totals,
-                                ns_per_batch_at_2x=block_ns/(2*totals)))
+            yield dict(engine=run["mode"], round=run["round"], negotiation_s=budget["negotiation"]["phase_s"],
+                       second_chance_s=budget["second chance"]["phase_s"], combined_s=budget["combined"]["phase_s"],
+                       whole_s=run["wall_s"]), records
+
+
+def block_time(calls, record):
+    from activation_stages import split_clock
+
+    _, coarse, _, tail = map(int, record.split()[-4:])
+    times = split_clock(calls, coarse, tail)
+    if times["mixed"]:
+        raise ValueError("unassigned mixed backward time")
+    return times["block_only"]
+
+
+def clock_budgets(rows):
+    """Grant half of each complete block-stage time to the most optimistic width-32 schedule."""
+    modes, calls = activation_trace()
+    by_window = {r["window"]: r for r in rows}
+    if len(by_window) != len(rows):
+        raise ValueError("repeated backward window")
+    for i, (mode, activity) in enumerate(zip(modes, calls, strict=True)):
+        count = sum(expanded for _, fine, _, expanded in activity if not fine)
+        row = by_window.get(i)
+        if count != (row["settled"] if row else 0) or (row and mode["phase"] != row["phase"]):
+            raise ValueError("settlements differ from independent activation trace")
+    totals = sum(r["batches_32"] for r in rows if r["phase"] == "second chance")
+    budgets = []
+    for trial, records in clock_trials():
+        block_ns = sum(block_time(activity, record) for mode, activity, record in zip(modes, calls, records, strict=True)
+                       if mode["phase"] == "second chance")
+        budgets.append(dict(**trial, second_chance_block_ns=block_ns, min_batches=totals,
+                            ns_per_batch_at_2x=block_ns/(2*totals)))
     return budgets
 
 

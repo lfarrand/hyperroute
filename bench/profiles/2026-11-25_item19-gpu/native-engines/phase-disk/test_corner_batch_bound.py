@@ -35,3 +35,33 @@ class CornerBatchBound(unittest.TestCase):
                 run = subprocess.run(command, input=chain+invalid, capture_output=True)
                 self.assertNotEqual(run.returncode, 0)
                 self.assertIn(b"no seed or earlier admissible producer", run.stderr)
+
+
+class PricedCornerBound(unittest.TestCase):
+    def test_all_available_square_prices_and_observed_clocks(self):
+        from corner_priced_batches import measured_windows, study as priced_study
+
+        rows = priced_study()
+        self.assertEqual(sum(r["track_squares"] for r in rows), 21108)
+        self.assertEqual(as_csv(rows), (ROOT / "corner-priced-batches.csv").read_text())
+        self.assertEqual(as_csv(measured_windows(rows)), (ROOT / "corner-priced-clocks.csv").read_text())
+
+    def test_exact_clipped_edge_and_forged_distance(self):
+        from corner_priced_batches import earliest_producers, partition
+
+        # Window spans x=0..5, so the rightmost square has width two.
+        header = (7, 0, 0, 5, 3, 0, 0, 0, 1, 1)
+        prefix = struct.pack("<11I", 0x51535248, 1, 1, 7, 0, 0, 0, 0, 5, 3, 4)
+        one = 0x3f800000
+        squares = b"".join(struct.pack("<54I", 0, x, 0, 0, 0, one, *([0]*48)) for x in (0, 1))
+        goal = struct.pack("<I", 0)
+        for distance in (2.0, 3.0):
+            trace = (header, goal, struct.pack("<IfIf", 1, 0.0, 2, distance))
+            if distance == 2.0:
+                self.assertEqual(earliest_producers(prefix+squares, trace), [-1, 0])
+            else:
+                with self.assertRaisesRegex(ValueError, "no matching planar"):
+                    earliest_producers(prefix+squares, trace)
+        self.assertEqual(partition([-1,-1,1,2], 32), [2,1,1])
+        with self.assertRaisesRegex(ValueError, "no earlier"):
+            partition([-1,1], 32)
