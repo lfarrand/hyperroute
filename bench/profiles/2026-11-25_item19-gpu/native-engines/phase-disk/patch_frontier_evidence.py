@@ -40,8 +40,11 @@ def reopen_patch(raw, reference, result, callbacks, start):
     buf=words(raw)
     (_,ordinal,part,nx,ny,layers,_,gen,_,_,_,_,ox,oy,width,height,
      _,_,_,_,steps,_,_,_,_,spans,keys,limited,floor_lo,floor_hi)=buf[:30]
-    if (buf[0]!=1 or layers!=4 or not 1<=keys<=256 or not 1<=width<=72 or not 1<=height<=72
-            or ox+width>nx or oy+height>ny or part>1):
+    tiled=buf[0]==2
+    rectangle_ok=1<=width<=72 and 1<=height<=72 and ox+width<=nx and oy+height<=ny
+    tiles_ok=width==8 and 8<=height<=648 and height%8==0 and ox==oy==0
+    if (buf[0] not in (1,2) or layers!=4 or not 1<=keys<=256 or part>1
+            or not (tiles_ok if tiled else rectangle_ok)):
         raise ValueError("patch geometry differs")
     heap=[(buf[31+2*i]<<32)|buf[30+2*i] for i in range(keys)]
     if heap!=sorted(heap) or (limited and heap[-1]>(floor_hi<<32|floor_lo)):
@@ -49,15 +52,28 @@ def reopen_patch(raw, reference, result, callbacks, start):
     initial=set(heap)
     heapify(heap)
     cells=width*height
-    node_base=30+2*keys+72+layers*8+spans*3+(2*steps+1)**2+6*cells
+    tile_base=30+2*keys+72+layers*8+spans*3+(2*steps+1)**2
+    tile_ids=buf[tile_base:tile_base+height//8] if tiled else ()
+    tile_index={t:i for i,t in enumerate(tile_ids)}
+    if tiled and (len(tile_index)!=len(tile_ids) or sorted(tile_ids)!=list(tile_ids)):
+        raise ValueError("invalid priority tile directory")
+    node_base=tile_base+len(tile_ids)+6*cells
     if len(buf)!=node_base+cells*layers*9:
         raise ValueError("patch field lengths differ")
+    def xy_slot(x,y):
+        if tiled:
+            i=tile_index.get((y//8)*((nx+7)//8)+x//8)
+            return None if i is None else i*64+(y%8)*8+x%8
+        if ox<=x<ox+width and oy<=y<oy+height:
+            return (y-oy)*width+x-ox
+        return None
     def slot(n):
         l,c=divmod(n,nx*ny)
         y,x=divmod(c,nx)
-        if not (l<layers and ox<=x<ox+width and oy<=y<oy+height):
+        cell=xy_slot(x,y)
+        if l>=layers or cell is None:
             raise ValueError("device committed outside the supplied patch")
-        return (l*height+y-oy)*width+x-ox
+        return l*cells+cell
     oracle=decode_rows(words(reference))
     count,stop,*out=words(result)
     gpu=decode_rows(tuple(out))
@@ -114,7 +130,7 @@ def reopen_patch(raw, reference, result, callbacks, start):
             n=k&0xffffffff
             _,c=divmod(n,nx*ny)
             y,x=divmod(c,nx)
-            if not (ox<=x<ox+width and oy<=y<oy+height):
+            if xy_slot(x,y) is None:
                 boundary="queue minimum outside"
                 break
             addr=slot(n)
@@ -133,7 +149,53 @@ def reopen_patch(raw, reference, result, callbacks, start):
                 input_bytes=len(raw),boundary=boundary), gpu
 
 
-def collect(capture, live):
+def check_tile_inputs(original, tiled):
+    """Check the causal choice and all input words overlapping the previous patch."""
+    a,b=words(original),words(tiled)
+    if (a[0]!=1 or b[0]!=2 or a[1:12]!=b[1:12] or a[16:30]!=b[16:30]
+            or min(a[3:5])==0 or not 1<=a[26]<=256):
+        raise ValueError("entry state or search constants changed")
+    nx,ny,layers=a[3:6]
+    bx,by=(nx+7)//8,(ny+7)//8
+    offset=30+2*a[26]+72+8*layers+3*a[25]+(2*a[20]+1)**2
+    if a[30:offset]!=b[30:offset]:
+        raise ValueError("queue, geometry or price constants changed")
+    centers=[]
+    for node in b[30:30+2*b[26]:2]:
+        y,x=divmod(node%(nx*ny),nx)
+        t=(y//8)*bx+x//8
+        if t not in centers: centers.append(t)
+        if len(centers)==40: break
+    chosen=set(centers)
+    radius=0
+    budget=min(81,bx*by)
+    while len(chosen)<budget:
+        radius+=1
+        for t in centers:
+            cy,cx=divmod(t,bx)
+            for dy in range(-radius,radius+1):
+                for dx in sorted({-(radius-abs(dy)),radius-abs(dy)}):
+                    if len(chosen)<budget and 0<=cx+dx<bx and 0<=cy+dy<by:
+                        chosen.add((cy+dy)*bx+cx+dx)
+    ids=b[offset:offset+b[15]//8]
+    if sorted(chosen)!=list(ids): raise ValueError("tile selection differs from pending keys")
+    area=a[14]*a[15]
+    tiled_area=64*len(ids)
+    for i,t in enumerate(ids):
+        ty,tx=divmod(t,bx)
+        for k in range(64):
+            y=min(ny-1,8*ty+k//8);x=min(nx-1,8*tx+k%8)
+            if not (a[12]<=x<a[12]+a[14] and a[13]<=y<a[13]+a[15]): continue
+            ca=(y-a[13])*a[14]+x-a[12];cb=64*i+k
+            pa=offset+6*ca; pb=offset+len(ids)+6*cb
+            if a[pa:pa+6]!=b[pb:pb+6]: raise ValueError("common site input differs")
+            for l in range(layers):
+                pa=offset+6*area+9*(l*area+ca)
+                pb=offset+len(ids)+6*tiled_area+9*(l*tiled_area+cb)
+                if a[pa:pa+9]!=b[pb:pb+9]: raise ValueError("common node input differs")
+
+
+def collect(capture, live, *, tiled=False):
     reference=source_windows()[0]
     modes=window_modes()
     for folder in (capture,live):
@@ -154,8 +216,16 @@ def collect(capture, live):
             if len(mask)!=w["pops"]: raise ValueError("callback window differs")
             for part,start in enumerate((8193,3*len(mask)//4)):
                 stem=f"patch-{ordinal}-{part}"
-                record,rows=reopen_patch((capture/(stem+".bin")).read_bytes(),(capture/(stem+".oracle")).read_bytes(),
-                                         (capture/"device"/(stem+".device")).read_bytes(),mask,start)
+                raw=(capture/(stem+".bin")).read_bytes()
+                if tiled:
+                    name=f"tiles-{ordinal}-{part}"
+                    current=(live/(name+".bin")).read_bytes()
+                    check_tile_inputs(raw,current)
+                    raw=current
+                    result=(live/(name+".device")).read_bytes()
+                else:
+                    result=(capture/"device"/(stem+".device")).read_bytes()
+                record,rows=reopen_patch(raw,(capture/(stem+".oracle")).read_bytes(),result,mask,start)
                 batch=next(events,"").split()
                 if ((record["ordinal"],record["part"])!=(ordinal,part) or batch[:1]!=["hr_patch_batch"] or
                         list(map(int,batch[1:]))!=[ordinal,part,len(rows),record["stop"],record["input_bytes"]]):

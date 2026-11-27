@@ -99,3 +99,5 @@ The original StudyPC clock and callback records put a lower bound on the require
 ## Choosing successive nodes on device
 
 A complete M4 route now consumes live device-selected prefixes from the original queue. Across 36 dispatches the GPU selected and expanded 1,173 accepted nodes, including 702 keys it generated after the handoff. The route preserved the original search streams, work, scalar copper and fresh KiCad result. The next minimum was outside the fixed spatial patch at 25 of the 28 spatial exits. [Per-phase counts, holdouts, integration costs and raw evidence](live-patch-frontier.md)
+
+Covering multiple low-priority keys with the same cell budget raised committed device expansions to 773 in negotiation and 1,426 in second chance. At every spatial exit the queue minimum was resident. Thirteen dispatches needed an additional input for that minimum. [Paired slices, holdouts and fresh KiCad](live-patch-frontier.md#sparse-tiles-selected-from-the-pending-queue)

@@ -28,7 +28,7 @@ The running router committed each returned expansion in order. It used the devic
 
 Five dispatches reached 128 expansions. Three stopped at a geometry callback. Of the other 28, the reconstructed next queue minimum lay outside the patch in 25 cases (13 negotiation, 12 second chance). In the remaining three, the minimum was inside and a required input was outside. The external queue bound never stopped a sampled dispatch. An outside minimum can require a label read even if the original router later discards it as stale.
 
-The next spatial layout to test is a sparse set of tiles covering several of the lowest pending keys, with their immediate neighbours. This targets the observed cause of 25 exits. In this diagnostic the host copied the heap, supplied 876,128 input bytes per dispatch, prepared estimates for the patch, synchronised, and maintained a host mirror. Multiplying the slice counts by a device rate would omit those costs. The 36 slices cover 1,173 of video's 642,483,206 accepted fine expansions. A StudyPC speed candidate still needs to charge setup, transfers, queue ownership, fallback and the backward search across complete routes. [StudyPC mode and integration budgets](frontier-mode-budget.md)
+Those 25 exits motivated the sparse layout below. In the fixed-patch diagnostic the host copied the heap, supplied 876,128 input bytes per dispatch, prepared estimates for the patch, synchronised, and maintained a host mirror. Multiplying the slice counts by a device rate would omit those costs. The 36 slices cover 1,173 of video's 642,483,206 accepted fine expansions. A StudyPC speed candidate still needs to charge setup, transfers, queue ownership, fallback and the backward search across complete routes. [StudyPC mode and integration budgets](frontier-mode-budget.md)
 
 ## Original correctness runs
 
@@ -38,3 +38,34 @@ These single-worker M4 runs used the video DSN and project rules from the indepe
 |---|---:|---:|---:|---:|
 | Independent CPU expansion and capture with Metal pricing | 83.253 | 18.976 | 102.230 | 119.903 |
 | Live device prefixes with host continuation | 81.455 | 18.812 | 100.266 | 117.536 |
+
+## Sparse tiles selected from the pending queue
+
+A second complete M4 video route used the same 36 handoffs, queue bound, cell budget and 128-expansion limit. The host selected up to 40 distinct 8×8 tiles in pending-key order and filled the remaining slots in Manhattan rings around those tiles. The 81 tile IDs added 324 bytes to each 876,128-byte input. Every site and label word common to the fixed and sparse layouts matched. Each expansion committed by the router matched the independent CPU capture, including the generated priorities, labels and via-cache writes. All 22,410 ordered window digests and modes, the canonical session and every non-time report field matched. A fresh KiCad 10.0.8 import reproduced 1,347 routed connections and zero new violations. [Tile selection](patch_tiles.py) · [Inputs, device outputs, source and image pins, complete route and fresh import](m4-priority-patch-tiles.zip)
+
+| Across the same 18 dispatches per phase | Negotiation | Second chance |
+|---|---:|---:|
+| Expansions committed, fixed → sparse | 319 → 773 | 854 → 1,426 |
+| Expansions on chronological holdouts, fixed → sparse | 275 → 608 | 482 → 1,023 |
+| Sparse expansions per dispatch, median [range] | 19 [0–128] | 124 [0–128] |
+| Accepted keys absent from the input queue | 218 | 799 |
+| Improving offers / via offers among them | 1,882 / 406 | 3,613 / 1,035 |
+| Via-site requests / fresh decisions | 499 / 206 | 1,109 / 79 |
+| Pathmax clamps / via-cache invalidations | 0 / 0 | 515 / 4 |
+
+Of 36 paired slices, 24 ran further on device, seven tied and five shortened. At the first sampling point the negotiation slices in windows 10,066 and 17,545 fell from 34 and 35 committed expansions to zero. In second chance the first slices of windows 20,027 and 20,752 fell from 128 to 42 and 120 respectively. The later slice of window 20,032 fell from one to zero.
+
+Every next queue minimum was resident at the spatial exits. Thirteen dispatches stopped on missing input at a local minimum, seven at a geometry callback, three during a parent walk and one at the external queue bound. Twelve reached 128 expansions. The router reported 82.147 s negotiation, 18.822 s second chance, 100.968 s for their within-run sum and 118.322 s for the whole route. This single M4 correctness run supplies no interleaved process timing. The cost of host preparation, transfers, synchronisation and queue mirroring still needs to fit the StudyPC phase budgets.
+
+### First missing read at a resident minimum
+
+The archived inputs and the independent CPU answers identify the first missing read at all 16 exits involving an unavailable cell or parent. A separate untimed Metal replay on M5 Max recorded the actual failing lookup. All 16 coordinates, lookup types, stop codes and complete committed outputs agreed with the reconstruction. [Per-slice addresses and byte estimates](m4-priority-tile-misses.json) · [Reader](patch_tile_misses.py) · [Native cross-check](test_patch_tile_misses.py)
+
+| First unavailable input | Negotiation | Second chance |
+|---|---:|---:|
+| Occupancy inside the via clearance disk | 5 | 0 |
+| Block occupancy before scanning the disk | 2 | 1 |
+| Adjacent planar cell | 2 | 3 |
+| Label on the parent chain | 0 | 3 |
+
+Both negotiation slices that lost their entire device prefix stopped on the via disk. This suggests supplying a separate read-only occupancy layer around the writable search tiles. For each of the 36 original tile layouts we counted the distinct additional 8×8 tiles required to cover the five-cell via radius anywhere in the writable tiles. A tile ID, a block occupancy word and 64 aggregate occupancy words would cost 264 bytes per extra tile for these search modes. The added payload per dispatch would be 29,436 bytes [13,992–83,160] in negotiation and 24,684 bytes [13,728–87,384] in second chance (medians and full ranges). These are input sizes. Building the extra tiles, looking them up and transferring them still need timing. The first-miss counts identify eight immediate via stalls. How far the search would proceed after those reads requires another integrated candidate.

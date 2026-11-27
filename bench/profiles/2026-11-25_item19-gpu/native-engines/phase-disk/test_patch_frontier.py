@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from patch_frontier_evidence import decode_rows, reopen_patch
+from patch_frontier_evidence import check_tile_inputs, decode_rows, reopen_patch
 
 
 class PatchFrontier(unittest.TestCase):
@@ -31,6 +31,21 @@ class PatchFrontier(unittest.TestCase):
                 device=z.read(f"capture/device/patch-{idx}-{part}.device")
                 r,_=reopen_patch(z.read(name+".bin"),z.read(name+".oracle"),device,
                                  callbacks,8193 if part==0 else len(callbacks)*3//4)
+                self.assertEqual(r,{key:sample[key] for key in r})
+
+    def test_priority_tiles_against_original_independent_oracle(self):
+        root=Path(__file__).resolve().parent
+        with (ZipFile(root/"m4-patch-frontier.zip") as original, ZipFile(root/"m4-pop-callbacks.zip") as cb,
+              ZipFile(root/"m4-priority-patch-tiles.zip") as tiled):
+            summary=json.loads(tiled.read("summary.json"))
+            for sample in summary["samples"]:
+                idx,part=sample["ordinal"],sample["part"]
+                name=f"capture/patch-{idx}-{part}"
+                current=tiled.read(f"tiles-{idx}-{part}.bin")
+                check_tile_inputs(original.read(name+".bin"),current)
+                mask=cb.read(f"callbacks-{idx}.bin")
+                result=tiled.read(f"tiles-{idx}-{part}.device")
+                r,_=reopen_patch(current,original.read(name+".oracle"),result,mask,8193 if part==0 else len(mask)*3//4)
                 self.assertEqual(r,{key:sample[key] for key in r})
 
     @unittest.skipUnless(sys.platform=="darwin","requires native Metal")
