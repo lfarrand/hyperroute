@@ -1225,3 +1225,37 @@ The launch clock includes decode, search, replay where needed, packing and the s
 The host preflight cleared at 19:21:23 UTC. Fourteen active-route samples showed the owned router (PID 103064) and its parent chain. The largest gap in the process census was 14.57 s. An unrelated PowerShell harness started at 19:23:32.743 UTC and its Python child at 19:23:33.782 UTC, during the final 34 s of the route. Its router started at 19:24:16.400 UTC, after the owned process journal closed at 19:24:06.450 UTC. The host clocks include the parent-harness overlap. This single instrumented trial supports byte counts and correctness. Isolated release speed on the 29 boards remains open.
 
 Independent reconstruction from the full device rows and probe lists reproduced every byte of all 24 return packets. All 5,610 committed expansions, 22,410 ordered windows, canonical scalar copper and full non-time report matched. All 17,875 probes in these samples produced offers. A separate host codec test exercised all 2,048 offer subsets for eleven probes and rejected a via to the source layer, truncated payloads, and incorrect elided fields. Fresh same-export KiCad 10.0.8 reproduced 1,347/1,458 connections, 707 vias and zero new violations. [Independent packet reconstruction](packed_return_evidence.py) · [StudyPC source, images, sessions, raw packets, process census and KiCad import](studypc-span-return.zip)
+
+### Reusing queue keys across forward handoffs
+
+The M4 Pro reconstructed the next ordered queue from the previous input packet and the offers its first search had already generated. Eleven of twelve refills used references. Window 8,321 needed 257 literal keys, including the first excluded key, so the encoder kept the ordinary packet. The four negotiation holdouts saved 2,656 input bytes in total. The five second-chance holdouts saved 6,784.
+
+| Held-out video refills | Negotiation (4) | Second chance (5) |
+|---|---:|---:|
+| Packed / ordinary refills | 3 / 1 | 5 / 0 |
+| References to first input / committed offers | 299 / 228 | 404 / 769 |
+| Literal keys in packed refills | 244 | 112 |
+| Input bytes, ordinary / new | 91,052 / 88,396 | 73,020 / 66,236 |
+| Input bytes including the first handoff, ordinary / new | 362,356 / 359,700 | 453,820 / 447,036 |
+| Committed expansions on refill | 632 | 1,224 |
+
+The CPU still owns the radix heap and extracts the exact next prefix after the intervening scalar expansion. The transfer includes its excluded key and every key in order. Each 16-bit token names a previous input slot, a committed offer or a 64-bit literal. Repeated values may use the same source while preserving multiplicity. A window or generation mismatch and a packet that would grow use the ordinary encoder. The device rebuilds the ordinary packet before the existing field decoder runs. This leaves the radix last key, stale retirements, probe order, cache writes and scalar fallback under the existing router logic.
+
+| M4 correctness run, summed refill clocks (ms) | Negotiation | Second chance |
+|---|---:|---:|
+| Host field gather | 0.469 | 0.485 |
+| Total host encoding, including queue references | 0.846 | 0.794 |
+| Queue index and token encoding alone | 0.132 | 0.197 |
+| Buffer allocation and command encoding | 0.264 | 0.232 |
+| Command submission through completion | 35.860 | 38.886 |
+| Result readback | 0.070 | 0.071 |
+| Separate verification and wait | 1.058 | 1.238 |
+
+Each pair retained the first command's 348,168-byte result buffer through the refill. A packed refill used two device-local copies and one extra compute dispatch in the same command buffer. Its separate audit read the entire reconstructed packet and checked it byte for byte before release. The additional audit reads totaled 42,156 and 73,020 bytes on the two held-out groups. Including the first handoff, this design removed 0.73% and 1.49% of the original input bytes and eliminated zero host waits. The larger remaining opportunity is to keep the search running through a boundary that currently returns to the CPU. Project speed still requires a StudyPC release comparison. [All 24 handoffs and clocks](forward-queue-refill-runs.csv)
+
+| Complete M4 Pro correctness trial, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Video, Metal, trial 1 | 81.90586 | 19.04190 | 100.94776 | 118.957981 |
+| Median [full range] | 81.90586 [81.90586–81.90586] | 19.04190 [19.04190–19.04190] | 100.94776 [100.94776–100.94776] | 118.957981 [118.957981–118.957981] |
+
+The independent reader reconstructed all eleven packed packets, checked the size decision for all twelve refills and matched the device expansions and dense state against the scalar-checked captures. All 5,610 committed expansions, 22,410 ordered window digests and modes, the canonical scalar session and full non-time logical report matched. A fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. StudyPC was occupied by another benchmark during this experiment. [Independent verifier](frontier_keys_evidence.py) · [Source, images, process samples, packets, route and fresh import](m4-forward-queue-refill.zip)

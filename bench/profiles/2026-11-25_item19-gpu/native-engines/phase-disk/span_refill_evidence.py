@@ -59,7 +59,7 @@ def restore(raw,first,compact,directory,changes):
     return skipped*4
 
 
-def study(read):
+def study(read, *, restore_wire=None):
     log = read('live/checks/video-0-metal.log').decode()
     pins = dict(line.split(maxsplit=1)[::-1] for line in read('download-pins.txt').decode().splitlines())
     rows=[]
@@ -78,8 +78,10 @@ def study(read):
             raw_blob=dense.read(stem+'.bin')
             device=read(stem+'.device')
             wire=f'wire-{window}-{part}.bin'
+            packet=read(wire)
+            recovered=restore_wire(window,part,packet,device) if restore_wire else packet
             if (pins[stem+'.bin']!=sha256(raw_blob).hexdigest() or device!=base.read(stem+'.device')
-                    or read(wire)!=base.read(wire)):
+                    or recovered!=base.read(wire)):
                 raise ValueError('device readback, packet or device result differs')
             if [reuse,pop,offers,checked,changed]!=[int(b[k]) for k in ('reuse','scalar_node','scalar_offers',
                                                                          'checked_words','changed_words')] or copied:
@@ -99,14 +101,14 @@ def study(read):
                     raise ValueError('compact gather accounting')
             else:
                 first=committed(raw,device)
-                first_wire=len(read(wire))
+                first_wire=len(packet)
                 if borrowed or count:
                     raise ValueError('unexpected retention at first entry')
             mode,encoded,scanned,fallback,resident,corrections,audit,mirror,check=d[2:]
             size,retained,setup,encode,allocate,sync,back=v[2:]
             if (stored+borrowed!=len(raw_blob) or borrowed!=int(b['mirror_copy_bytes'])
                     or stored>capacity or count*16>table_capacity or mode!=part+1 or scanned or fallback
-                    or corrections!=changed or size!=len(read(wire)) or audit!=len(raw_blob)
+                    or corrections!=changed or size!=len(packet) or audit!=len(raw_blob)
                     or resident!=4*len(first) or retained!=(first_wire if part else 0)
                     or encoded!=int(b['encoded_fields'])):
                 raise ValueError('transport accounting')

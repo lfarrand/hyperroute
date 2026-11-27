@@ -12,6 +12,7 @@ from clock_modes import window_modes
 from corner_batch_bound import as_csv
 from direct_refill_evidence import ROOT, study
 from handoff_budget import source_windows
+from frontier_keys_evidence import study as frontier_study
 from mode_coverage import checked_windows
 from write_journal_evidence import study as journal_study
 from span_refill_evidence import study as span_study
@@ -31,7 +32,11 @@ class DirectRefill(unittest.TestCase):
         self.check_route('forward-span-refill','forward-write-journal',span_study,
                          {'router_search.cpp','patch_live.hpp','patch_live.mm','forward_vectors.hpp','forward_changed_tiles.hpp'})
 
-    def check_route(self, experiment, previous, evidence, changed):
+    def test_retained_queue_and_offer_references(self):
+        self.check_route('forward-queue-refill','forward-span-refill',frontier_study,
+                         {'patch_live.mm'}, added={'live/source/src/frontier_keys.hpp'}, setup={'study.sh'})
+
+    def check_route(self, experiment, previous, evidence, changed, *, added=frozenset(), setup=frozenset()):
         with (ZipFile(ROOT/f'm4-{experiment}.zip') as run, ZipFile(ROOT/f'm4-{previous}.zip') as base,
               TemporaryDirectory() as temp):
             rows = evidence(run.read)
@@ -45,9 +50,9 @@ class DirectRefill(unittest.TestCase):
             def source_pins(archive):
                 return dict(line.split(maxsplit=1)[::-1] for line in archive.read('source-pins.txt').decode().splitlines())
             old,new = source_pins(base),source_pins(run)
-            self.assertEqual(old.keys(),new.keys())
-            self.assertEqual({n for n in new if old[n]!=new[n]},
-                             {'live/source/src/'+n for n in changed})
+            self.assertEqual(set(old) | added,set(new))
+            self.assertEqual({n for n in old if old[n]!=new[n]},
+                             {'live/source/src/'+n for n in changed} | setup)
             for name in new.keys() & pins.keys():
                 self.assertEqual(new[name],pins[name])
             settings = json.loads(run.read('live/checks/settings.json'))
