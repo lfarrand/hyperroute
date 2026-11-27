@@ -1523,3 +1523,44 @@ Charging every forecast packet and the additional useful results against the pre
 | Median [full range] | 81.95436 [81.95436–81.95436] | 18.79610 [18.79610–18.79610] | 100.75046 [100.75046–100.75046] | 118.445716 [118.445716–118.445716] |
 
 The 24 entry packets and checkpoints matched the previous captures. Every packed tile matched its host fields, and the one decoded tile matched the on-demand device readback. All 6,981 accepted expansions matched the independent CPU answers. The full route matched canonical scalar copper, the non-time logical report, all 715,034,267 expansions and 22,410 ordered window digests and modes. A fresh KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. [Build, packets, complete session, report and import](m4-forecast-tile.zip)
+
+### Retaining forward fields across different search windows
+
+Keeping a 1 MiB field dictionary on Metal saved 6,508 bytes in negotiation and 23,348 bytes in second chance beyond encoding each initial packet cold. That is 0.43% and 1.33% of the respective cold packets. Most of the reduction from the original dense inputs came from compression within each packet. Across all 24 entries, a dictionary large enough to keep every definition would have saved a further 16,836 bytes with this encoding.
+
+The complete M4 video route used the same 12 negotiation and 12 second-chance entries as the rank sample. At each entry, the host compared complete 64-word fields, including relative-parent codes, against an index of the definitions still on the GPU. A match needed one reference. A new field used the existing literal, palette or residual encoding. Metal appended the new definitions to private memory and decoded the input into separate writable search storage in the first command buffer. Committed search writes therefore left the reusable definitions intact. The host cleared the dictionary and repacked the current entry when the new definitions would exceed 1 MiB. Unsampled windows issued no packets and installed no entries. [Original compression scheme](#relative-parent-indices-and-packed-integer-residuals) · [All windows and command clocks](field-arena-runs.csv)
+
+| First-dispatch field packet, bytes across 12 entries | Negotiation | Second chance |
+|---|---:|---:|
+| Original dense input | 10,783,536 | 10,762,680 |
+| Original encoder, cold at every entry | 1,499,916 | 1,758,808 |
+| Uploaded with the retained dictionary | 1,493,408 | 1,735,460 |
+| Newly installed definitions within those uploads | 1,251,344 | 1,494,344 |
+| References to a definition from an earlier entry, count | 14,924 | 16,575 |
+| Reconstructed upload with unlimited retention | 1,490,584 | 1,721,448 |
+
+Repeated references to the same value count each time in the reference row. A cold packet already sends that definition once, so only its first reuse in each packet saves definition bytes. In second chance, 5,564 saved bytes came from definitions first installed in negotiation. The private buffer reset in windows 16,860 and 20,263 and occupied at most 1,026,872 of its 1,048,576 bytes. The host index peaked at 11,298 distinct 64-word keys. The unlimited calculation kept all prior definitions by full content and charged the same directory and reference bytes. It would have accumulated 2,728,852 definition bytes by the final entry. Its advantage over the measured buffer was 2,824 bytes in negotiation and 14,012 in second chance.
+
+The cost-to-come and parent fields accounted for 798,324 bytes of new definitions in negotiation and 948,172 in second chance, assigning each new definition to its first use. A larger dictionary could recover definitions discarded at reset. It could do little for these inputs whose exact field values had never been supplied.
+
+| Complete handoff accounting across the sampled windows | Negotiation | Second chance |
+|---|---:|---:|
+| Separate parent and planar-border input, bytes | 1,004,952 | 877,252 |
+| Later on-demand tile uploads, bytes | 24,428 | 25,100 |
+| Total host input / useful result, bytes | 2,522,788 / 254,940 | 2,637,812 / 432,292 |
+| Initial pipeline and dictionary initialization interval, ms summed | 92.341 | 0.001 |
+| Host field encoding, ms | 11.350 | 12.489 |
+| First buffer setup and command encoding, ms | 2.139 | 2.420 |
+| First submit through synchronized completion, ms | 149.945 | 160.584 |
+| On-demand refill setup / synchronized wait, ms | 0.130 / 2.423 | 0.155 / 20.337 |
+
+Host input counts the data supplied to Metal shared buffers. The first wait includes the device-local dictionary append, decode, dense audit copy and exact search. The audit copied all 10,783,536 and 10,762,680 decoded bytes within the respective phases. The separate host time columns above cover field encoding, setup and waits. They exclude the existing initial field gather and post-command verification.
+
+At the ideal StudyPC link rate of 63.015 GB/s, charging total host input and useful output against all 2,706 negotiation and 4,799 second-chance committed pops gave negotiation shortfalls of 23.075, 23.491 and 23.705 µs on the three original clocks. Second chance had 1.362 µs to spare on the first clock, then fell short by 0.109 and 0.526 µs. This calculation assumes 3× eligible forward search, a separate 2× block-grid backward improvement, uniform allowance per pop and free encoding, setup, synchronization and audit. M4 clocks describe the diagnostic run. [StudyPC budget inputs](studypc-current-label-link.json)
+
+| Complete M4 Pro video route, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Retained field dictionary, trial 1 | 80.72443 | 18.81350 | 99.53793 | 117.287112 |
+| Median [full range] | 80.72443 [80.72443–80.72443] | 18.81350 [18.81350–18.81350] | 99.53793 [99.53793–99.53793] | 117.287112 [117.287112–117.287112] |
+
+The independent reader checked every reference and reconstructed each original field. All 24 dense device readbacks matched the host captures byte for byte. Running the earlier encoder cold on each of the same inputs reproduced the cold comparison sizes. All 7,505 accepted expansions matched the independent CPU answers. Both phases preserved every prior handoff and stopping condition. The full scalar session, non-time logical report, 715,034,267 expansions and 22,410 ordered window digests and modes matched. Fresh KiCad 10.0.8 returned 1,347/1,458 connections, 707 vias and zero new violations. StudyPC whole-route release timing remains open. [New wires, binary, settings, session, report and import](m4-field-arena.zip) · [Independent verification](field_arena_evidence.py) · [Referenced dense inputs and CPU answers](m4-rank-refills.zip)

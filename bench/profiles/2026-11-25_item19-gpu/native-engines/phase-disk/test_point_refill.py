@@ -83,3 +83,6 @@ class PointRefill(unittest.TestCase):
 
     def test_forecast_route_and_inputs(self):
         self.check_complete_route('m4-forecast-tile.zip')
+
+    def test_field_dictionary_route_and_inputs(self):
+        self.check_complete_route('m4-field-arena.zip')
