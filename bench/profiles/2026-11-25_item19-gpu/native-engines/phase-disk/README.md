@@ -203,6 +203,10 @@ The M5 Max release checks on ecc83-pp, StickHub and video also matched the indep
 
 On M5 Max the specialised CPU loops reduced Metal video negotiation from 68.491 s [68.430–68.773] to 66.677 s [66.345–67.465]. Second chance took 16.059 s [16.054–16.062] and 15.965 s [15.596–17.796]. Their within-run sum moved from 84.545 s [84.490–84.835] to 83.431 s [81.941–84.472]. Whole video took 99.452 s [99.408–99.608] and 98.302 s [96.740–100.247], with overlapping ranges. All 36 trials matched the independent scalar. The separate StudyPC comparison has started. [Per-board ranges and every trial](m5-search-modes-timings.md)
 
+Both Radeon builds have now matched scalar on ecc83-pp, StickHub and video, including all non-time fields. Every ordered window digest matched the independent baseline, and all 22,410 video mode records matched the M4 audit. KiCad 10.0.8 reproduced all three scalar imports with zero new violations. [Six Radeon checks and build pins](studypc-search-modes-checks.zip) · [Three fresh release imports](studypc-search-modes-kicad.json)
+
+The StudyPC clocks show why the two specialised modes alone cover too little forward work under the prior-net placement rule. Even at 3× forward speed and 2× block-grid backward speed they miss half time by 5.270 s in negotiation and 1.049 s in second chance. Including single-cell open-grid searches makes those allowances positive, at 3.516 s and 0.080 s respectively. Supporting second-chance searches with both a corridor and a forbid map adds about 0.47 s of integration room under the same assumptions. [Mode costs, all six original trial times and full ranges](frontier-mode-budget.md)
+
 ## Sparse writable state for long searches
 
 Two complete M4 video routes exercised a writable, Metal-visible node table. Reading persistent terminal and neck flags separately cut one second-chance window from 185.2 to 4.5 MiB of live node storage. Another still required 154.0 MiB. Both reproduced every original ordered search, logical work, copper and fresh KiCad result. The host still expanded the frontier. [Paired windows, exact device paths and allocation accounting](sparse-frontier.md)
