@@ -16,7 +16,7 @@ from tile_resume_evidence import keys, tile_labels, verify_handoff
 STOPS = ('limit','outside','queue floor','geometry','parent','goal','empty')
 
 
-def verify_queue(header, fringe, oracle, rows, first, stop, pending, dense, directions):
+def verify_queue(header, fringe, oracle, rows, first, stop, pending, dense, directions, side):
     _, selected, core, border = layout(header,fringe,16)
     nx, ny = header[3:5]
     stride = nx*ny
@@ -48,7 +48,7 @@ def verify_queue(header, fringe, oracle, rows, first, stop, pending, dense, dire
             if minimum()!='exterior minimum':
                 raise ValueError('refill before a clean suspension')
             verify_handoff(pending,heap,valid)
-            fresh,interior,_ = tile_labels(header,dense,core,border,pending[4])
+            fresh,interior,_ = tile_labels(header,dense,core,border,pending[4],side=side)
             # A record already in the fringe keeps its committed updates.
             for n,record in fresh.items():
                 if n not in labels:
@@ -100,9 +100,9 @@ def verify_queue(header, fringe, oracle, rows, first, stop, pending, dense, dire
     return queued,on_tile,reason,heap[0]&0xffffffff if reason=='exterior minimum' else None
 
 
-def study(read):
+def study(read, *, samples=None, side=8):
     log = read('live/live/checks/video-0-metal.log').decode()
-    selection_rows = selection()
+    selection_rows = selection() if samples is None else samples
     modes = window_modes()
     batches = commits(log)
     refill_rows = ledger(log,'hr_tile_resume')
@@ -158,10 +158,10 @@ def study(read):
                 raise ValueError('first dispatch clock mismatch')
             audit,gather,refill_setup,refill_wait=event[-4:]
             dense=words(read(stem+'.promotion'))
-            changes=verify_packet(header,fringe,dense,rows[:first],wire,decoded)['changed_words']
+            changes=verify_packet(header,fringe,dense,rows[:first],wire,decoded,side=side)['changed_words']
         elif first!=count or stop!=first_stop or wire or decoded or pending!=(0,)*6:
             raise ValueError('unexpected second packet after fallback')
-        queued,on_tile,reason,exterior=verify_queue(header,fringe,oracle,rows,first,stop,pending,dense,directions)
+        queued,on_tile,reason,exterior=verify_queue(header,fringe,oracle,rows,first,stop,pending,dense,directions,side)
         if resumed and event[5:7]!=[int(exterior is not None),exterior or 0]:
             raise ValueError('final fault state mismatch')
         if (min(setup,wait,audit,gather,refill_setup,refill_wait,command[5],gathered[5],edge[5])<0

@@ -1445,3 +1445,39 @@ The full retained heap at the most productive refill had 261 keys. All 261 prece
 | Median [full range] | 81.44629 [81.44629–81.44629] | 18.99050 [18.99050–18.99050] | 100.43679 [100.43679–100.43679] | 118.171113 [118.171113–118.171113] |
 
 Both one-thread routes used the same app-local Metal pricing module. The live run's 7,505 accepted expansions matched the independently captured CPU rows, including priorities, offered labels and cache updates. Both runs reproduced the canonical scalar session, full non-time logical report, 715,034,267 expansions and 22,410 ordered window digests and modes. Each fresh KiCad 10.0.8 import found 1,347/1,458 connections, 707 vias and zero new violations. StudyPC whole-route release timing and the independent second-chance backward improvement remain open. The archive includes both new source changes relative to the earlier long-prefix oracle and packed-refill candidate, the binaries, build and runtime pins, host and device captures, sessions, reports and imports. [Two complete M4 routes](m4-rank-refills.zip) · [Queue, packet and clock verification](rank_refill_evidence.py)
+
+### Refilling only the cell at the exterior minimum
+
+Shrinking the writable refill from 8×8 cells to one cell cut host uploads by 95.2% in negotiation and 94.7% in second chance. The smaller refill retained 3 of 17 additional negotiation pops and 5 of 562 second-chance pops. All seven commands next stopped at another exterior queue minimum.
+
+The comparison includes every clean fault from the preceding 24-entry screen. The other 17 entries issued no refill there. At each of the seven faults, the host sent missing fields for the cell under the minimum key and its eight neighbours. Metal could expand the centre on any eligible layer, read and update neighbour labels, and reuse the original writable tiles. The five field groups each needed one nine-bit lane mask, a payload offset and constant-field bits. The two origin words and these descriptors took 68 bytes. Both versions issued one refill command at each fault. Upload bytes count the packed data written by the host to Metal shared memory. [All seven handoffs, clocks and transfer margins](point-refill-runs.csv)
+
+| Video window | Wide → one-cell additional pops | Wide → one-cell input, bytes | One-cell useful result, bytes | Wide pops on original tiles / refill | Distinct refill cells expanded by wide run |
+|---|---:|---:|---:|---:|---:|
+| Negotiation 2,592 | 8 → 1 | 10,016 → 404 | 88 | 0 / 8 | 8 |
+| Negotiation 10,680 | 8 → 1 | 6,884 → 372 | 116 | 0 / 8 | 8 |
+| Negotiation 12,133 | 1 → 1 | 7,528 → 388 | 256 | 0 / 1 | 1 |
+| Second chance 19,932 | 399 → 2 | 4,704 → 272 | 204 | 386 / 13 | 10 |
+| Second chance 20,024 | 36 → 1 | 7,664 → 392 | 228 | 26 / 10 | 8 |
+| Second chance 20,263 | 55 → 1 | 6,496 → 296 | 88 | 48 / 7 | 7 |
+| Second chance 20,456 | 72 → 1 | 6,236 → 360 | 144 | 1 / 71 | 30 |
+
+In window 19,932, giving the ordered search access to ten distinct cells on the larger refill let it complete 386 further pops on already resident tiles. Window 20,456 used the refill differently. Of its 72 pops, 71 were on the new tile. The cell counts come from replaying the wider run after the fault and would be unavailable when choosing the refill. A footprint policy needs to account for the work an exterior cell can unlock on the existing frontier.
+
+| Incremental one-cell cost on M4 Pro | Negotiation, three refills | Second chance, four refills |
+|---|---:|---:|
+| Packed input / useful result, bytes | 1,164 / 460 | 1,320 / 664 |
+| Diagnostic heap / decoded-field readback, bytes | 15,784 / 4,560 | 16,336 / 6,080 |
+| Heap inspection and copy, ms | 0.057 | 0.052 |
+| Host gather and pack, ms | 0.026 | 0.029 |
+| Buffer setup and command encoding, ms | 0.208 | 0.216 |
+| Submit through decode and search completion, ms | 1.088 | 1.284 |
+
+At the ideal 63.015 GB/s link rate, the one-cell input and useful result alone exceeded the median conditional StudyPC allowance at each negotiation fault. Window 10,680 fit the most generous clock by 0.018 ns. All four second-chance transfers fit all three allowances. Their median margins were 12.705, 0.291, 4.036 and 2.131 ns in window order. These margins assume 3× eligible forward search, a separate 2× block-grid backward gain, and free setup, synchronization and audit. The M4 costs above are diagnostics. [Original StudyPC clocks and assumptions](studypc-current-label-link.json)
+
+| Complete M4 Pro video route, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Single writable cell, trial 1 | 80.16699 | 18.63210 | 98.79909 | 116.389800 |
+| Median [full range] | 80.16699 [80.16699–80.16699] | 18.63210 [18.63210–18.63210] | 98.79909 [98.79909–98.79909] | 116.389800 [116.389800–116.389800] |
+
+The seven initial packets and retained heap checkpoints matched the wider capture byte for byte. The reader cropped each original 10×10 host snapshot, replayed its scalar mutations, and checked the new wire packet and all 380 decoded words. All 2,116 device expansions matched the independent CPU oracle in order. The whole route matched canonical scalar copper, the full non-time logical report, 715,034,267 expansions and 22,410 ordered window digests and modes. Its fresh KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. StudyPC release timing remains open. [New build, route, fields and import](m4-point-refill.zip) · [Independent verifier](point_refill_evidence.py) · [Referenced entry data and CPU answers](m4-rank-refills.zip)

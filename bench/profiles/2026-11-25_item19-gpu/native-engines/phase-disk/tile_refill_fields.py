@@ -7,7 +7,7 @@ from planar_fringe_evidence import ROOT, layout
 from tile_resume_evidence import keys, study as resume_study
 
 
-def verify_packet(header, border, original, rows, wire, decoded):
+def verify_packet(header, border, original, rows, wire, decoded, *, side=8):
     nx, ny, layers = header[3:6]
     stride = nx*ny
     _, _, inner, outer = layout(header, border, 16)
@@ -24,15 +24,18 @@ def verify_packet(header, border, original, rows, wire, decoded):
             labels_after[dest] = (cost, parent, gen, flags)
 
     x0, y0 = original[:2]
-    cells = [min(ny-1,max(0,y0+i//10-1))*nx + min(nx-1,max(0,x0+i%10-1)) for i in range(100)]
+    pitch = side + 2
+    lanes = pitch * pitch
+    mask_words = (lanes + 31) // 32
+    cells = [min(ny-1,max(0,y0+i//pitch-1))*nx + min(nx-1,max(0,x0+i%pitch-1)) for i in range(lanes)]
     expected_tile = list(original)
     directory = []
     payload = []
     reused = constant_fields = uniform_savings = 0
-    header_words = 2+6*(1+layers)
+    header_words = 2+(mask_words+2)*(1+layers)
     for group in range(1+layers):
         width = 6 if group==0 else 9
-        base = 2 if group==0 else 602+900*(group-1)
+        base = 2 if group==0 else 2+lanes*(6+9*(group-1))
         fresh = []
         mask = 0
         for lane,cell in enumerate(cells):
@@ -59,7 +62,7 @@ def verify_packet(header, border, original, rows, wire, decoded):
                 uniform_savings += len(plane)-1
             else:
                 payload.extend(plane)
-        directory.extend((mask >> (32*i)) & 0xffffffff for i in range(4))
+        directory.extend((mask >> (32*i)) & 0xffffffff for i in range(mask_words))
         directory.extend((position,constants))
 
     if wire != (x0,y0,*directory,*payload):

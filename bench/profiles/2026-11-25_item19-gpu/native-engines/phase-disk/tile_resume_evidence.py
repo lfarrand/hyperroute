@@ -15,22 +15,24 @@ def keys(data):
     return [lo | hi << 32 for lo, hi in zip(data[::2], data[1::2], strict=True)]
 
 
-def tile_labels(header, packet, inner, outer, fault):
+def tile_labels(header, packet, inner, outer, fault, *, side=8):
     nx, ny, nl = header[3:6]
     y, x = divmod(fault % (nx*ny), nx)
     x0, y0 = packet[:2]
-    if (x0, y0) != (x//8*8, y//8*8) or len(packet) != 602+900*nl:
+    pitch = side + 2
+    lanes = pitch * pitch
+    if (x0, y0) != (x//side*side, y//side*side) or len(packet) != 2+lanes*(6+9*nl):
         raise ValueError('promotion does not cover the actual exterior minimum')
     nt = header[15]//8
     directory = 30+2*header[26]+72+8*nl+3*header[25]+(2*header[20]+1)**2
     tiles = {t:i for i,t in enumerate(header[directory:directory+nt])}
     labels, interior = {}, set()
     matching_words = 0
-    for i in range(100):
-        dx, dy = i%10-1, i//10-1
+    for i in range(lanes):
+        dx, dy = i%pitch-1, i//pitch-1
         xx, yy = min(nx-1,max(0,x0+dx)), min(ny-1,max(0,y0+dy))
         cell = yy*nx+xx
-        if 0<=dx<8 and 0<=dy<8:
+        if 0<=dx<side and 0<=dy<side:
             interior.add(cell)
         tile = yy//8*((nx+7)//8)+xx//8
         if tile in tiles:
@@ -40,7 +42,7 @@ def tile_labels(header, packet, inner, outer, fault):
             matching_words += 6
         for layer in range(nl):
             node = layer*nx*ny+cell
-            at = 602+9*(layer*100+i)
+            at = 2+6*lanes+9*(layer*lanes+i)
             record = packet[at:at+9]
             prior = inner.get(node, outer.get(node))
             if prior is not None:
