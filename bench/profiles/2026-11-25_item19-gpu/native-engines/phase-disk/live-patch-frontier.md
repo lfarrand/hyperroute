@@ -215,3 +215,19 @@ The independent CPU continuations give a lower bound on writable storage. Each a
 | Distinct (layer, tile) pairs carrying a label write | 162 [104–196] | 104 [43–403] |
 
 One held-out second-chance case exceeds the 81-tile limit even with perfect placement. The later handoff in window 19,950 needed 20 tiles through 256 accepted pops, 101 through 512, and 168 through 1,024. Its first write outside the actual input occurred at pop 331. The previously measured device search had stopped at a missing parent after 325 pops. Supplying that parent could extend the run by at most five further expansions before writes need another tile. This window gives a concrete test for growing or replacing writable tiles during a dispatch. In the other 13 cases, label writes alone fit within 81 perfectly chosen tiles. Their actual input and read requirements still depend on the causal placement and routing state.
+
+### Returning the live radix heap after a device prefix
+
+A complete M4 route applied the five GPU prefixes without pushing every improving offer to the host radix heap. The device tagged queue entries by origin and marked which generated offers remained pending at the last completed expansion. A partially attempted expansion could neither retire an original key nor cancel a surviving offer at handback. The device also returned the pop sequence, including stale entries. The host used it to preserve the original heuristic calls and expansion order. At exit the host removed the retired original prefix, advanced its radix pivot where necessary, and inserted the surviving generated offers. This preserved duplicate keys. [Source transformation](patch_heap_handback.py)
+
+| Five M4 dispatches | Negotiation (3) | Second chance (2) |
+|---|---:|---:|
+| Exact committed expansions | 1,294 | 1,247 |
+| Host heap pops, previous → handback | 1,716 → 987 | 1,769 → 903 |
+| Host heap pushes, previous → handback | 3,778 → 3,049 | 2,007 → 1,141 |
+| Explicit pivot advances, included in both operation counts | 1 | 1 |
+| Additional logical return bytes for keys, masks and counts | 18,928 | 19,156 |
+
+The independent reader replayed the saved CPU offers against the **entire initial host heap** at each handoff. All five final key multisets and radix pivots matched exactly. The largest initial heap held 60,132 entries. All 2,541 committed expansions and 22,410 complete-route ordered window digests, every non-time logical field and the canonical session matched. Fresh KiCad 10.0.8 reproduced 1,347 routed connections and zero new violations. The route reported 80.887 s negotiation, 18.589 s second chance, 99.476 s within-run sum and 116.795 s whole router time. Process wall time was unmeasured. [Five full entry and exit heaps, raw session, source, binary and fresh import](m4-heap-handback.zip) · [Independent heap and pivot reader](heap_handback_evidence.py)
+
+The handback removed 1,595 host push/pop pairs in total. The prototype allocated another 196,616 bytes of device storage per handoff for origins, removal ordinals, pop keys, masks and counters. The host also copied and sorted the full heaps at entry and exit for the independent audit. Of the additional 38,084 logical result bytes, 20,328 held accepted keys already present in the expansion rows. Returning only the intervening stale keys could reduce that duplication. The measured operations and byte counts establish exact handback on the five samples. A StudyPC speed comparison would also have to charge native queue tagging, return transport and the remaining host label and heuristic work.
