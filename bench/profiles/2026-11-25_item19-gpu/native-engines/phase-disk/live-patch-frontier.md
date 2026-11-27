@@ -668,3 +668,22 @@ For comparison with the three original HIP trials, allocate half the complete bl
 | M4 Pro correctness | 77.668630 | 18.385900 | 96.054530 | 112.973 | 113.187028 |
 
 The single trial supplies the median and both range endpoints in each column. The complete scalar session, all non-time logical report and phase fields, 715,034,267 expansions, 22,410 ordered fine-window digests and 32,881,070 ordered backward settlements matched. Fresh KiCad 10.0.8 reproduced 1,347 of 1,458 connections, 707 vias and zero new violations. Negotiation made zero block-grid calls. The 3× whole-video target remains open on StudyPC.
+
+### Returning only committed backward-search changes
+
+The device returned 26,528 and 28,660 bytes for the two 256-settlement second-chance prefixes. Returning the complete patch previously took 17,503,104 and 20,419,776 bytes. In all 286 commands, applying the mutations to the host's entry state reproduced every byte of the previous full return, including pending labels and cache entries never consulted again. The reference route supplied the expected output only during verification. [Independent reconstruction and scalar mask checks](backward_mutation_evidence.py)
+
+| Held-out video window | Commands | Accepted offers | Fresh sites / via squares | Full return → mutation return (bytes) | Read and apply (ms) | GPU command and synchronization (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| 20,413 | 132 | 600 | 1,000 / 287 | 17,503,104 → 26,528 | 0.074 | 32.712 |
+| 20,818 | 154 | 339 | 1,621 / 278 | 20,419,776 → 28,660 | 0.063 | 35.942 |
+
+A settled vertex needs one word identifying the local slot. An improving offer adds the distance and priority bits. A fresh site adds its memo value. A newly evaluated via square adds its price, called-site mask and written-site mask. The GPU emits these records as the mutations occur. The table includes status, stream length and ordered pop records in the return bytes. Heap initialization and the final key audit are separate. Both final pending key multisets matched, with 12,550 and 2,563 keys. [Implementation](backward_mutation_study.py) · [All commands and clocks](backward-mutation-runs.csv)
+
+Handback now costs about 0.15% and 0.14% of the previous spatial return. The commands still load 52,151,088 and 60,842,936 input bytes, respectively. At the ideal StudyPC PCIe ceiling, the compact returns alone would need 0.42 and 0.45 µs over each prefix. Loading the inputs would need 828 and 966 µs. The next cost to address is inbound spatial data and the wait on each refill. These are conditional link calculations. The recorded M4 costs include host gather, buffer preparation, command and wait, reconstruction, scalar mirroring and validation. Diagnostic hashing and file I/O also count toward the whole-process clock. [Raw mutation logs, complete session, pins and fresh KiCad import](m4-backward-mutations.zip)
+
+| Complete video trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router report (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| M4 Pro correctness | 77.723800 | 18.561000 | 96.284800 | 113.281 | 113.489838 |
+
+This single observation gives the median and both range endpoints for each column. The scalar session, every non-time report and phase field, all 22,410 fine-window streams and 32,881,070 ordered backward settlements matched. Fresh KiCad 10.0.8 reproduced 1,347 of 1,458 connections, 707 vias and zero new violations. Negotiation made zero block-grid calls.
