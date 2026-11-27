@@ -8,6 +8,16 @@ from zipfile import ZipFile
 from plane_packet_evidence import commits
 
 
+def event_issue(decode_us, search_us, enclosing_us):
+    """Keep the raw HIP event values and identify physically inconsistent splits."""
+    if min(decode_us, search_us) < 0:
+        return "negative event duration"
+    # All host and event fields are printed to the nearest 0.001 microseconds.
+    if decode_us + search_us > enclosing_us + 0.002:
+        return "events exceed enclosing host interval"
+    return None
+
+
 def check_run(read, log):
     root = Path(__file__).resolve().parent
     with ZipFile(root/"m4-queue-prefix.zip") as mac:
@@ -36,15 +46,17 @@ def check_run(read, log):
                 raise ValueError("transfer count differs")
             times = dict(zip(fields,map(float,cost[4:]),strict=True))
             times["gather_us"],times["integrated_us"] = map(float,owner[2:])
-            if (not all(math.isfinite(t) and t >= 0 for t in times.values())
+            host_times = [t for field, t in times.items() if field not in ("gpu_decode_us", "gpu_search_us")]
+            if (not all(math.isfinite(t) for t in times.values()) or min(host_times) < 0
                     or times["host_call_us"] > times["integrated_us"]
                     or times["integrated_us"] < times["gather_us"]+times["host_call_us"]-0.002):
                 raise ValueError("invalid measured interval")
+            issue = event_issue(times["gpu_decode_us"], times["gpu_search_us"], times["launch_to_header_us"])
             integration_budget = [r[s["phase"]]["integration_ns_per_pop"]*s["committed"]/1000
                                   for r in scalar_clock]
             rows.append(dict(ordinal=key[0],part=key[1],phase=s["phase"],holdout=s["holdout"],
                              committed=s["committed"],upload_bytes=int(cost[2]),return_bytes=int(cost[3]),
-                             control_integration_allowance_us=integration_budget,**times))
+                             control_integration_allowance_us=integration_budget, event_issue=issue, **times))
     return rows
 
 
@@ -61,5 +73,5 @@ def check_cpu_prefixes(log, samples):
         if not math.isfinite(host) or host <= 0:
             raise ValueError("invalid CPU prefix time")
         comparisons.append(dict(ordinal=row["ordinal"], part=row["part"], cpu_expansion_us=host,
-                                device_search_us=row["gpu_search_us"], device_integrated_us=row["integrated_us"]))
+                                device_search_us=row["gpu_search_us"] if row["event_issue"] is None else None, device_integrated_us=row["integrated_us"]))
     return comparisons

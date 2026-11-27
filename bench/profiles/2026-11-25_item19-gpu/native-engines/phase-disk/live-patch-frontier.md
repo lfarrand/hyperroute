@@ -201,7 +201,7 @@ Replacing just these five measurements in the fourteen-prefix calculation gives 
 
 The HIP diagnostic uses the same five queue-bound inputs and ordered search as the M4 test. It keeps growable packet, decoded input, heap and answer buffers on the RX 9070 XT. At each handoff it uploads the encoded input, decodes and expands on the GPU, retrieves the two-word result header and copies back the committed label and heuristic-probe rows. The host applies those rows to the router. The diagnostic records host gathering, packing, allocation, upload, return, synchronization and elapsed handoff time. The decode and search event times are nested inside the host interval. The outer interval includes writing the audit captures. [Source preparation](radeon_prefix.py) · [Device execution](radeon_prefix_run.hip) · [Host integration](radeon_prefix_host.cpp)
 
-The translated kernel decoded all five saved packets and reproduced their device answer bytes in a C++20 arithmetic test. The Windows build and live measurements follow the existing StudyPC timing suite. A second diagnostic uses the same executable and HIP pricing, and brackets the original CPU expansion loop at the exact first and last expansion of each sampled device prefix. [Translation test](test_radeon_prefix.py)
+The translated kernel decoded all five saved packets and reproduced their device answer bytes in a C++20 arithmetic test. The Windows build and both live StudyPC measurements are recorded below. A second diagnostic uses the same executable and HIP pricing, and brackets the original CPU expansion loop at the exact first and last expansion of each sampled device prefix. [Translation test](test_radeon_prefix.py)
 
 ### How many writable tiles can 1,024 exact expansions require?
 
@@ -245,3 +245,32 @@ The one-thread HIP search locates a cell by binary search over 81 writable tiles
 | Second chance 20,411, early | 748 | 8,517 | 54,437 | 210 |
 
 Across the earlier 36 saved handoffs, nine of 18 negotiation rectangles and ten of 18 second-chance rectangles fit. This removed 249,335 of 317,197 binary-search iterations in negotiation and 148,184 of 169,714 in second chance. On all 41 inputs the original and modified kernels produced identical dense state, heap storage, stop reason, committed labels and heuristic probe records, including writes from the partially attempted final pop. Committed answers also matched the archived device bytes. These are operation counts from fixed captures. Native measurements must charge for the two tile scans and index initialisation and determine how much of the measured live search interval the change saves. [All counts and holdout identities](prefix-directory-counts.json) · [Lookup](prefix_tile_directory.hpp) · [Independent comparison](prefix_directory_counts.py)
+
+### First paired StudyPC measurements of live frontier handoffs
+
+Two complete single-worker video routes used the same executable, nightly HIP pricing module, RX 9070 XT, DSN and project rules. One committed five device-selected prefixes. The other bracketed the same expansion intervals in the original CPU loop. Both reproduced all 22,410 scalar ordered-window digests and mode records, all 715,034,267 expansions, the canonical session and every non-time report field. Separate fresh KiCad 10.0.8 imports each gave 1,347 of 1,458 connections and zero new violations. The tables retain each diagnostic once. [Raw routes, captures, clocks, pins, imports and summaries](studypc-live-queue-prefix.zip) · [Measurement reader](radeon_prefix_evidence.py)
+
+| Complete route | Negotiation (s) | Second chance (s) | Within-route sum (s) | Router report (s) | Process (s) |
+|---|---:|---:|---:|---:|---:|
+| Five live HIP handoffs | 85.504 | 22.922 | 108.426 | 130.659 | 130.943 |
+| Original CPU intervals, HIP pricing | 87.689 | 22.971 | 110.660 | 133.005 | 133.273 |
+
+| Window and handoff | Exact pops | CPU expansion (µs) | Gather (µs) | Pack (µs) | Device setup (µs) | Upload (µs) | Launch through header (µs) | Return (µs) | Host call (µs) | Integrated (µs) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8,321, early (holdout) | 155 | 18.9 | 481.3 | 534.5 | 52.6 | 393.4 | 15,865.7 | 265.3 | 33,620.7 | 35,759.6 |
+| 11,422, early (holdout) | 350 | 22.5 | 507.4 | 548.7 | 47.8 | 853.8 | 20,645.9 | 378.0 | 22,506.7 | 24,823.8 |
+| 14,532, early (holdout) | 789 | 129.6 | 602.2 | 577.3 | 34.8 | 502.6 | 105,082.2 | 435.8 | 106,664.2 | 110,294.0 |
+| 20,100, late (holdout) | 499 | 67.7 | 1,184.6 | 721.3 | 0.4 | 362.2 | 29,784.8 | 390.8 | 31,301.6 | 35,195.8 |
+| 20,411, early | 748 | 72.7 | 1,105.4 | 730.2 | 0.4 | 451.5 | 23,016.2 | 519.0 | 24,756.7 | 29,010.8 |
+
+The first three windows were in negotiation and the last two in second chance. The host call includes packing, loading the sibling DLL on first use, device work, retrieval and copying rows into the router's host-side data structures. The enclosing integrated interval also includes gathering the input, writing the audit files, host heap updates, heuristic calls and per-pop logging. These columns overlap. Even with gathering, packing, upload and host handback free, decoding, launching, searching and retrieving the header together took 15.866–105.082 ms. The corresponding complete CPU expansion intervals took 0.019–0.130 ms. The whole-process ordering of these two single observations cannot establish a route speed gain.
+
+| Window | Raw HIP decode event (µs) | Raw HIP search event (µs) | Consistency with host interval |
+|---|---:|---:|---|
+| 8,321 | 15,035.600 | -56.600 | negative event duration |
+| 11,422 | 1.000 | 20,774.420 | events exceed enclosing host interval |
+| 14,532 | 104,809.120 | 406.570 | events exceed enclosing host interval |
+| 20,100 | 29,518.120 | 992.080 | events exceed enclosing host interval |
+| 20,411 | 47.640 | 23,000.389 | events exceed enclosing host interval |
+
+The first search event was negative. Each other event pair sums to more than the measured launch-through-header interval, which waited for both kernels to finish. The archived event fields cannot attribute time to search versus decode. A separately synchronized kernel boundary is needed to measure that split. The phase budgets under 3× forward and 2× block-grid speed allow only about 1–8 µs of integration for each sampled prefix at the median per-pop allowance. The measured host gathering alone exceeded every such allowance.

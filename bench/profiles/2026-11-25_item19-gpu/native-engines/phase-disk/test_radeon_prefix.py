@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise the HIP translation's numeric operations on the five pinned device answers."""
+import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -8,6 +10,7 @@ import unittest
 from zipfile import ZipFile
 
 from radeon_prefix import kernel_source, prepare
+from radeon_prefix_evidence import check_cpu_prefixes, check_run, event_issue
 
 ROOT = Path(__file__).resolve().parent
 
@@ -90,3 +93,41 @@ int main(int argc, char** argv) {
                 for name in names:
                     (path/name).write_bytes(archive.read(name))
                 subprocess.run([str(path/"check"),*(str(path/n) for n in names)],check=True)
+
+
+class RadeonLiveRoutes(unittest.TestCase):
+    def test_inconsistent_device_event_splits(self):
+        self.assertEqual(event_issue(15035.600, -56.600, 15865.700), "negative event duration")
+        self.assertEqual(event_issue(1.000, 20774.420, 20645.900), "events exceed enclosing host interval")
+        self.assertIsNone(event_issue(2.500, 7.501, 10.000))
+
+    def test_native_prefixes_and_matched_cpu_intervals(self):
+        with (ZipFile(ROOT / "studypc-live-queue-prefix.zip") as archive,
+              ZipFile(ROOT / "m4-queue-prefix.zip") as reference):
+            pins = json.loads(archive.read("archive-sha256.json"))
+            self.assertEqual(set(archive.namelist()), set(pins) | {"archive-sha256.json"})
+            for name, digest in pins.items():
+                self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), digest, name)
+
+            def capture(name):
+                # Both runs use the same dense tiles. The pinned M4 archive stores the dense input.
+                if name.startswith("tiles-") and name.endswith(".bin"):
+                    return reference.read(name)
+                return archive.read(name)
+
+            device_log = archive.read("checks/video-0-hip.log").decode()
+            cpu_log = archive.read("cpu-checks/video-0-hip.log").decode()
+            samples = check_run(capture, device_log)
+            summary = json.loads(archive.read("summary.json"))
+            self.assertEqual(samples, summary["samples"])
+            self.assertEqual(check_cpu_prefixes(cpu_log, samples), summary["matched_prefixes"])
+            for arm, folder, timer in (("device", "checks", "process.json"),
+                                       ("cpu", "cpu-checks", "cpu-process.json")):
+                report = json.loads(archive.read(f"{folder}/video-0-hip.json"))
+                process = json.loads(archive.read(timer))
+                self.assertIn(process["returncode"], (0, 2))
+                negotiation = sum(p["seconds"] for p in report["phases"] if p["phase"].startswith("negotiate "))
+                chance, = (p["seconds"] for p in report["phases"] if p["phase"] == "second chance")
+                self.assertEqual(summary["routes"][arm], dict(
+                    negotiation_s=negotiation, second_chance_s=chance, combined_s=negotiation + chance,
+                    router_s=report["seconds"], whole_s=process["wall_ns"] / 1e9))
