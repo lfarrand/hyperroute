@@ -1152,3 +1152,32 @@ Eliminating the copies reduced host storage. Gather took less time and encoding 
 | Median and full range | 83.00574 [83.00574–83.00574] | 19.06880 [19.06880–19.06880] | 102.07454 [102.07454–102.07454] | 120.142356 [120.142356–120.142356] |
 
 The 24 wire packets and all 5,610 device expansions matched the previous scalar-checked route. The ordered commits, 22,410 window digests and modes, canonical scalar session and full non-time logical report matched. A fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. All 12 sampled refills avoided a rekey and padded writable tiles. Whole-route project speed still requires an integrated release comparison on StudyPC.
+
+### Measuring the compact forward refill on StudyPC
+
+The RX 9070 XT (gfx1201) consumed the compact forward packets inside a complete single-thread video route on StudyPC. The first upload and its dictionary stayed in device memory. After decoding the first input, HIP made a device-local copy, searched the writable input and replayed the committed rows into the clean copy. The second command decoded new fields, read shared tiles from the clean copy, applied the scalar corrections and searched. The host waited for the result count and stop reason, then copied the corresponding fixed-stride offer and probe rows. A separate audit read the committed first state or freshly decoded second state. The matched device prefix counts and probe outputs give the useful byte count independently of the transport stride.
+
+| Held-out refills in video | Negotiation (4) | Second chance (5) |
+|---|---:|---:|
+| Bytes uploaded | 91,052 | 73,020 |
+| Bytes returned including header / useful bytes | 214,912 / 81,016 | 416,200 / 157,032 |
+| Gather / host encode (ms) | 1.090 / 1.569 | 1.297 / 1.840 |
+| Host buffer setup / device buffer setup (ms) | 0.431 / 0.067 | 0.450 / 0.002 |
+| Host upload (ms) | 1.078 | 1.371 |
+| Host launch through synchronized result header (ms) | 78.314 | 67.694 |
+| Host return of offer and probe rows (ms) | 1.330 | 1.715 |
+| Separate device audit and readback (ms) | 1.782 | 2.203 |
+| Conditional integration allowance, median [full range] (µs) | 4.809 [4.759–4.906] | 12.398 [12.292–12.773] |
+
+The allowance uniformly allocates the three earlier StudyPC HIP trials' remaining integration time by eligible pop, assuming 3× fine-search speed and a separate 2× backward block-grid improvement in second chance. The measured uploads alone exceed that entire allowance on both sets of refills. The synchronized launch interval includes decoding, search and the header read. Eight of the 24 HIP event breakdowns had a negative duration or exceeded the enclosing host interval. The CSV flags those rows and preserves their values. The table uses host clocks. [Every transfer, clock, event flag and original per-handoff allowance](studypc-span-refill-runs.csv)
+
+Including the first commands, the eight negotiation handoffs uploaded 362,356 bytes and returned 459,064. The ten second-chance handoffs uploaded 453,820 bytes and returned 804,180. At the ideal serialized PCIe ceiling of 63.015 GB/s, those byte counts alone require 13.04 µs in negotiation against an allowance of 10.27 [10.17–10.48] µs. In second chance they require 19.96 µs against 23.96 [23.75–24.68] µs. Packing the returned rows could remove their padding. The measured host costs also point to keeping the frontier on the device through longer stretches of ordered work. These conditional comparisons apply to the selected handoffs.
+
+| Complete StudyPC diagnostic trial, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Video, HIP, one router thread, large pages | 93.44257 | 24.78830 | 118.23087 | 142.964547 |
+| Median and full range | 93.44257 [93.44257–93.44257] | 24.78830 [24.78830–24.78830] | 118.23087 [118.23087–118.23087] | 142.964547 [142.964547–142.964547] |
+
+The launcher waited for the unrelated 32-thread route, its Python harness and its PowerShell launch chain to exit. The empty host preflight was recorded at 18:54:45 UTC. The route's process journal closed at 18:57:31 UTC. A later observed 32-thread harness began after 19:02 UTC. There is no continuous process census during this trial.
+
+All 24 uploads, all 12 compact refills and the 5,610 returned expansion rows matched the M4 captures byte for byte. All 24 full Radeon audit buffers matched independently replayed commitments or dense reference inputs. The 22,410 ordered window digests and modes, canonical scalar session and full non-time logical report matched. Fresh same-export KiCad 10.0.8 returned 1,347/1,458 connections, 707 vias and zero new violations. This trial includes instrumentation, file captures and audit readbacks. The whole-video speed target still requires a release A/B across the benchmark boards. [StudyPC build, images, trial, original sessions and import](studypc-span-refill.zip) · [Verifier](radeon_span_evidence.py)
