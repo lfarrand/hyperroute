@@ -453,3 +453,42 @@ For window 20,818, issuing every potential destination-track query at once would
 | M4 Pro correctness, one trial | 77.542 | 18.642 | 96.185 | 113.466 | 113.691 |
 
 Each M4 time is also its single-observation median, minimum and maximum. StudyPC ran an independently owned 32-thread suite during this investigation. The budget calculation reuses the six original complete StudyPC clocks, with each phase sum taken in its own trial. The raw clock reports, sessions and per-engine medians and ranges are linked below. This experiment supplies no new StudyPC release timing. [All six StudyPC trials and full ranges](studypc-window-clocks.md) · [Budget reader](corner_lane_evidence.py) · [Archive checks](test_corner_lanes.py)
+
+### Keeping fine-cell inputs on Metal for backward track prices
+
+On one complete M4 Pro video route, Metal computed 1,115 first-use track-square prices from raw fine cells in nine backward builds. The router consumed every returned price. A 192 KiB private buffer held 64 single-layer pages of 16×16 fine cells. Each cell carried its static owner and blockage flags, occupancy, history, and active and terminal bits. A page stayed valid for a build. On a miss the host gathered the current page and sent either the whole page or the changed word indices and values, whichever was smaller. The CPU retained the heap and via pricing and checked each returned binary32 price independently. Negotiation made no block-grid calls. [Live integration](corner_resident_study.py) · [Metal kernels](corner_resident_page.mm) · [Host cache](corner_resident_page.hpp)
+
+The sample covers the first 64 track requests and up to 64 later requests in each selected build. Three second-chance builds were chronological holdouts. Among 426 page gathers, only two found the same tile still present from an earlier build. A replacement could save bytes even for an unrelated tile because its packet changed only the words that differed from the old slot. There were 689 same-build hits, 120 full uploads, 298 sparse patches and eight gathers requiring zero writes. The patches used **879,432 bytes**, 32.8% below the 1,308,672 bytes needed to upload all 426 gathered pages in full. Including 49,056 bytes of command arguments and 4,460 bytes of returned prices gives 932,948 logical bytes on this shared-memory Mac.
+
+| Phase / window | Build | Requests | Hits / gathers | Full / sparse / unchanged | Page payload (bytes) | Submit through readback (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| Endgame 19,570 | 161 | 91 | 75 / 16 | 12 / 4 / 0 | 46,120 | 8.465 |
+| Second chance 20,287 | 530 | 128 | 88 / 40 | 40 / 0 / 0 | 122,880 | 13.806 |
+| Second chance 20,301 | 540 | 128 | 56 / 72 | 28 / 43 / 1 | 166,672 | 17.316 |
+| Second chance 20,331 | 560 | 128 | 99 / 29 | 7 / 22 / 0 | 61,888 | 17.255 |
+| Second chance 20,413 (holdout) | 614 | 128 | 73 / 55 | 16 / 38 / 1 | 125,264 | 20.092 |
+| Second chance 20,818 (holdout) | 679 | 128 | 60 / 68 | 1 / 63 / 4 | 103,600 | 25.420 |
+| Second chance 21,046 (holdout) | 745 | 128 | 81 / 47 | 6 / 39 / 2 | 79,672 | 20.590 |
+| Cleanup 22,038 | 1121 | 128 | 68 / 60 | 6 / 54 / 0 | 104,992 | 20.344 |
+| Cleanup 22,246 | 1164 | 128 | 89 / 39 | 4 / 35 / 0 | 68,344 | 19.539 |
+
+The 1,115 calls took 215.872 ms in total. Initial setup took 51.099 ms, page selection 0.251 ms, gathering 0.623 ms, encoding 0.705 ms, and the synchronous command path through readback 162.827 ms. The local call intervals exclude the scalar shadow and journal writes. The whole process time below includes both. Each request still waited for its own answer, even on a cache hit. The next backward implementation should select and price multiple demanded squares per command, with the via predicate and heap on the device so later requests can depend on earlier prices.
+
+| Complete video trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router report (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| M4 Pro correctness, one trial | 78.027020 | 18.605300 | 96.632320 | 113.925 | 114.155266 |
+
+The one observation gives the median and both endpoints of the range for each column. All 32,881,070 ordered corner/distance events across 1,182 builds, all 22,410 fine-window digests and modes, every non-time report field, 715,034,267 expansions and the canonical scalar session matched. The independent reader reconstructed all 64 slots from the packets, checked each consumed price, and compared the original fine-cell operands for 731 requests in the six overlapping builds. The fresh same-export KiCad 10.0.8 import matched 1,347 of 1,458 connections, 707 vias and zero new violations. [Raw session, per-request packets and clocks, build, pins and KiCad result](m4-corner-resident-pages.zip) · [Independent reader](corner_page_evidence.py)
+
+#### Page size on complete backward builds
+
+A separate replay followed all 2,309,756 original first-use track and via requests in the nine builds. It started each build cold and tested 30 policies per build. Each policy combines a tile width, a layer grouping and a capacity. It counts whole padded tiles and assumes both price kinds can share the same core cells. Via halos, queue storage, and the cost of moving and processing the data are outside the model. [Per-build counts for every policy](corner-tile-cache.csv) · [Cache replay](corner_tile_cache.cpp)
+
+| Second-chance holdout | Single-layer tile (coarse squares) | Tile loads | Reloads | Corners with a miss | Fine layer-cells loaded |
+|---|---:|---:|---:|---:|---:|
+| 20,413 | 4×4 | 62,463 | 16,105 | 29,595 | 15,990,528 |
+| 20,413 | 8×8 | 260,300 | 248,438 | 153,970 | 266,547,200 |
+| 20,818 | 4×4 | 36,517 | 4,703 | 27,850 | 9,348,352 |
+| 20,818 | 8×8 | 146,584 | 137,938 | 121,554 | 150,102,016 |
+
+At the same capacity of 262,144 fine layer-cells, doubling tile width increased cells loaded by 16.7× and 16.1× on these holdouts. For the 4×4 tiles, dividing half of each original StudyPC HIP build time by its corners with a miss gives **5.209 [5.080–5.306] µs** in 20,413 and **2.508 [2.461–2.595] µs** in 20,818 (median and full range, three clocks each). Those are budgets for the entire replacement, including the corners with hits. The 108 joins retain all six original trials, both finite capacities and each trial's negotiation, second chance, within-trial sum and whole time. A release-speed comparison still requires complete StudyPC routes. [Per-trial clock joins](corner-tile-clocks.csv) · [Join calculation](corner_tile_study.py) · [Original complete-route clocks and ranges](studypc-window-clocks.md)
