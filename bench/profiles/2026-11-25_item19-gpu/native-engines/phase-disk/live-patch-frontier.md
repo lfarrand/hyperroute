@@ -1326,3 +1326,39 @@ The negotiation command includes first-use pipeline setup in each process. Input
 | Radius 16, median [full range] | 81.79042 [81.79042–81.79042] | 18.84440 [18.84440–18.84440] | 100.63482 [100.63482–100.63482] | 118.360245 [118.360245–118.360245] |
 
 Both serial one-thread M4 routes matched the canonical scalar session, complete non-time logical report and all 22,410 ordered window digests and modes. Each fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. These diagnostic builds still select five named handoffs. An isolated StudyPC release comparison needs a general selection policy and a way to continue or refill at an exterior minimum. [Full-border route and inputs](m4-planar-fringe.zip) · [Radius-16 route and inputs](m4-planar-fringe-entry.zip)
+
+### Resuming the forward queue at its first exterior minimum
+
+One new full M4 Pro video route resumed all five suspended forward searches on Metal. The second command supplied the 8×8 tile containing the first exterior minimum and a one-cell planar border. It added 205 scalar-identical expansions on the three second-chance holdouts and three on the negotiation holdout. The calibration window added 124.
+
+| Video window / entry | Phase and use | Committed before → after refill | Additional pops / spatial ceiling | Pending keys retained | Next stopping condition |
+|---|---|---:|---:|---:|---|
+| 17,545 / early | Negotiation holdout | 436 → 439 | 3 / 17 | 1,476 | Via occupancy outside retained data |
+| 19,950 / early | Second chance holdout | 456 → 646 | 190 / 190 | 842 | Next exterior minimum |
+| 19,950 / late | Second chance holdout | 340 → 344 | 4 / 4 | 444 | Next exterior minimum |
+| 20,355 / early | Second chance calibration | 232 → 356 | 124 / 124 | 682 | Next exterior minimum |
+| 20,370 / early | Second chance holdout | 360 → 371 | 11 / 11 | 1,123 | Next exterior minimum |
+
+The first command inspected the minimum before removing it. On an exterior minimum it exposed the key, heap size and cache-valid flag. Only that clean suspension could resume. The host gathered the tile from the original search state before applying either command's offers. The second dispatch used the same heap, mutable labels, site cache, occupancy halo, parent links and result buffers. Where the new tile overlapped an earlier exterior offer, the device read the updated label. The host applied each completed row in order through its original radix heap, retaining its last-key and fallback behavior. A partial expansion never crossed a resume boundary.
+
+The independent reader checked the pending heap against every original and generated key, including duplicates. It checked the cache flag, tile origin, overlapping input fields, committed rows against the independent scalar continuation, and every accepted minimum through the second command. The spatial ceiling counts the following scalar pops until the next excluded key or the next expansion outside the original tiles and the single new tile. Four second-chance entries reached that ceiling. Negotiation exhausted its via occupancy coverage first. [Verifier](tile_resume_evidence.py) · [Per-command records](tile-resume-runs.csv)
+
+| Incremental M4 costs, holdouts only | Negotiation, 1 command | Second chance, 3 commands |
+|---|---:|---:|
+| New input, bytes | 16,808 | 50,424 |
+| Of those, site or label bytes already supplied | 3,120 | 13,968 |
+| Additional committed rows and probes, bytes | 768 | 26,748 |
+| Diagnostic checkpoint read, bytes including 24-byte header | 11,832 | 19,344 |
+| Checkpoint inspection and copy, ms | 0.011 | 0.050 |
+| Host tile gather, ms | 0.024 | 0.092 |
+| Shared-buffer allocation, copy and encoding, ms | 0.043 | 0.110 |
+| Submit through completion, ms | 0.595 | 7.510 |
+
+Each 16,808-byte refill held two origin words, six site words and nine label words per layer at each of 100 cells. The CPU copied the pending keys for independent verification. Only the checkpoint header was needed to select and resume the tile. The base packets and the original synchronization still apply. The table counts the extra Metal shared-memory input and command cost. On these holdouts, one second-chance refill accounted for 190 of 205 additional pops. A general policy would need to distinguish that case from the short continuations before paying for another command.
+
+| Complete M4 Pro video route, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Retained queue and one tile refill, trial 1 | 78.12390 | 18.37440 | 96.49830 | 114.018988 |
+| Median [full range] | 78.12390 [78.12390–78.12390] | 18.37440 [18.37440–18.37440] | 96.49830 [96.49830–96.49830] | 114.018988 [114.018988–114.018988] |
+
+The one-thread route on the Apple M4 Pro matched the canonical scalar copper, full non-time logical report, 715,034,267 expansions and all 22,410 ordered window digests and modes. Its fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. This is a correctness screen of five selected handoffs. Whole-route release performance and the separate second-chance backward cost remain open on StudyPC. [Source, image, settings, process samples, device checkpoints, route and import](m4-tile-resume.zip)
