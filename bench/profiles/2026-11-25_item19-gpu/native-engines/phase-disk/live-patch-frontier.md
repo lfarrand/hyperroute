@@ -1405,3 +1405,43 @@ The pending heap at the fault gives one causal check on selecting a refill. In w
 | Median [full range] | 79.22360 [79.22360–79.22360] | 18.61200 [18.61200–18.61200] | 97.83560 [97.83560–97.83560] | 115.483172 [115.483172–115.483172] |
 
 The one-thread M4 Pro route matched the canonical scalar session, full non-time report, 715,034,267 expansions and all 22,410 ordered window digests and modes. Its fresh same-export KiCad 10.0.8 import found 1,347/1,458 connections, 707 vias and zero new violations. [Build, packets, device readbacks, complete route and fresh import](m4-tile-refill-fields.zip)
+
+### One refill on 24 independently selected video entries
+
+One extra tile bought 17 scalar-identical pops across 12 negotiation entries and 562 across 12 second-chance entries. One second-chance refill accounted for 399 of the 562. The candidate resumed only at a clean exterior minimum, where the queue's next key was on a tile outside the original writable footprint. All seven refills reached another exterior minimum. The other 17 entries fell back or reached the command cap on their first dispatch.
+
+We fixed the sample before running either route. We excluded the 18 earlier windows, then kept four-layer, one-cell-track windows without necking or count dominance that reached pop 8,193. In chronological order, each phase contributed the midpoint of each of 12 equal rank strata. Negotiation had 6,267 eligible windows and second chance had 345. Each entry starts at pop 8,193. This samples that entry point in long windows on video. The two phases have different sampling fractions. [Selection](refill_entry_sample.py) · [All 24 rows, including entries with zero additional pops](rank-refill-runs.csv)
+
+| M4 Pro video, all sampled entries | Negotiation | Second chance |
+|---|---:|---:|
+| Entries / clean refills | 12 / 3 | 12 / 4 |
+| Initial → final committed pops | 2,689 → 2,706 | 4,237 → 4,799 |
+| Final exits at exterior minimum / excluded queue key / geometry / 1,024-pop cap | 3 / 5 / 4 / 0 | 4 / 2 / 4 / 2 |
+| Initial packet / useful result bytes | 11,788,488 / 253,052 | 11,639,932 / 380,960 |
+| Incremental packet / useful result bytes | 24,428 / 1,888 | 25,100 / 51,332 |
+| Diagnostic heap / decoded-tile readback bytes | 15,784 / 50,424 | 16,336 / 67,232 |
+| Refill checkpoint copy / gather and pack, ms | 0.038 / 0.155 | 0.058 / 0.161 |
+| Refill setup / submit through completion, ms | 0.137 / 2.351 | 0.170 / 21.664 |
+
+Under the earlier StudyPC assumptions, all three negotiation refills exceeded their ideal transfer allowance. All four second-chance refills fit it across all three recorded clocks. The margin charges the packed input and useful output at the RX 9070 XT's 63.015 GB/s ideal link rate against the extra pops' uniform allowance. It assumes 3× forward search, a separate 2× block-grid backward improvement and free command setup and synchronization. Initial packets, diagnostic reads and M4 clocks are excluded from this incremental calculation. [StudyPC clock and link inputs](studypc-current-label-link.json)
+
+| Phase | Window | Initial + additional pops | Packed input + useful output, bytes | StudyPC margin across three clocks, median [full range], ns |
+|---|---:|---:|---:|---:|
+| Negotiation | 2,592 | 13 + 8 | 10,016 + 704 | −109.2 [−109.9–−108.0] |
+| Negotiation | 10,680 | 818 + 8 | 6,884 + 928 | −63.1 [−63.7–−61.9] |
+| Negotiation | 12,133 | 208 + 1 | 7,528 + 256 | −115.9 [−116.0–−115.8] |
+| Second chance | 19,932 | 7 + 399 | 4,704 + 34,804 | 3,414.7 [3,380.0–3,536.9] |
+| Second chance | 20,024 | 465 + 36 | 7,664 + 4,400 | 173.2 [170.1–184.2] |
+| Second chance | 20,263 | 364 + 55 | 6,496 + 4,448 | 383.4 [378.7–400.3] |
+| Second chance | 20,456 | 233 + 72 | 6,236 + 7,680 | 508.5 [502.2–530.5] |
+
+The full retained heap at the most productive refill had 261 keys. All 261 preceded the first competing tile or queue floor, with just one on the new tile. The other three second-chance refills covered 375, 488 and 570 keys but bought 36, 55 and 72 pops. The covered key count alone again missed the longest continuation. The 399-pop refill generated work after the decision to dispatch.
+
+| Complete M4 Pro video route, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Independent CPU expansion capture, trial 1 | 77.28807 | 18.55950 | 95.84757 | 113.405685 |
+| Median [full range] | 77.28807 [77.28807–77.28807] | 18.55950 [18.55950–18.55950] | 95.84757 [95.84757–95.84757] | 113.405685 [113.405685–113.405685] |
+| Live Metal expansion, trial 1 | 81.44629 | 18.99050 | 100.43679 | 118.171113 |
+| Median [full range] | 81.44629 [81.44629–81.44629] | 18.99050 [18.99050–18.99050] | 100.43679 [100.43679–100.43679] | 118.171113 [118.171113–118.171113] |
+
+Both one-thread routes used the same app-local Metal pricing module. The live run's 7,505 accepted expansions matched the independently captured CPU rows, including priorities, offered labels and cache updates. Both runs reproduced the canonical scalar session, full non-time logical report, 715,034,267 expansions and 22,410 ordered window digests and modes. Each fresh KiCad 10.0.8 import found 1,347/1,458 connections, 707 vias and zero new violations. StudyPC whole-route release timing and the independent second-chance backward improvement remain open. The archive includes both new source changes relative to the earlier long-prefix oracle and packed-refill candidate, the binaries, build and runtime pins, host and device captures, sessions, reports and imports. [Two complete M4 routes](m4-rank-refills.zip) · [Queue, packet and clock verification](rank_refill_evidence.py)
