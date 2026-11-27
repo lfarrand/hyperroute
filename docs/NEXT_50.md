@@ -58,6 +58,10 @@ Each old step occurs in one row. A completed experiment that missed its target c
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
 
+## State at 21:12 UTC on 27 November
+
+[#122](https://github.com/lfarrand/hyperroute/pull/122) merged at `cbd8f73`. Step 46 now calls for comparing two ways to place missing parts: an analytical placer and a deterministic phased search of gaps. The comparison starts with the mixer’s 19 off-board parts, then repeats on eight synthetic cases. Only the evaluator receives the original designer board. Route each finalist and the designer control with the same expansion budget and count connections to parts left off-board in the original total. The placement comparison remains to be run. [Item 46](PLAN.md#46-the-placer-weighted-wirelength-hard-constraints-scored-by-routing)
+
 ## State at 17:11 UTC on 27 November
 
 [#121](https://github.com/lfarrand/hyperroute/pull/121) merged at `03eeacd`. For roadmap step 38, plan item 56 defines the native copper and stackup data needed to inspect a routed pair. Item 58 defines a read-only CLI report that locates mismatch, uncoupled spans and impedance findings. Both items remain open. On 11 shared boards, HyperRoute connected 607 of 610 connections with zero new KiCad errors. Waffle v1 connected 598 with two new errors and v2 connected 604 with four. [Quality screen](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md) · [Numbered plan](PLAN.md)

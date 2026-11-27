@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**Status at 21:12 UTC on 27 November 2026.** Main at `cbd8f73` includes #122’s planned comparison of gap filling and analytical placement for item 46. The comparison and its whole-board routing controls remain open. [Roadmap update](docs/NEXT_50.md#state-at-2112-utc-on-27-november)
+
 **Status at 17:11 UTC on 27 November 2026.** Main at `03eeacd` includes #121’s differential-pair inspector requirements and 11-board Waffle comparison. The native reader and CLI inspector remain open under items 56 and 58. [Roadmap update](docs/NEXT_50.md#state-at-1711-utc-on-27-november) · [Comparison results](bench/sweeps/2026-11-27_waffle-routing-quality/README.md)
 
 **Status at 07:07 UTC on 26 November 2026.** Main at `e53a43c` includes #120’s trace-heating evaluation task under item 17. Implementation and validation remain open. [Roadmap update](docs/NEXT_50.md#state-at-0707-utc-on-26-november) · [Dashboard deployment](https://github.com/lfarrand/hyperroute/actions/runs/45771722485).
