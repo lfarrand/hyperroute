@@ -1595,3 +1595,30 @@ At the ideal StudyPC link rate of 63.015 GB/s, total input and useful output exc
 | Median [full range] | 81.10792 [81.10792–81.10792] | 18.90960 [18.90960–18.90960] | 100.01752 [100.01752–100.01752] | 117.714687 [117.714687–117.714687] |
 
 The M4 route checks correctness. Project speed still requires an isolated whole-route comparison on StudyPC.
+
+### Uploading and decoding the live entry on StudyPC
+
+StudyPC's Radeon took 8.253 ms across 12 negotiation entries and 10.032 ms across 12 second-chance entries to submit one pinned upload, decode its fields and synchronize. Host gathering and encoding, GPU search, refill and result transfer are outside those intervals. The complete handoff allowances for the same entries were 20.37–21.01 µs and 48.19–50.08 µs across the three original clocks. The first command alone exceeded even the most generous allowance at every entry. [All 24 measured rows and three budget joins](studypc-border-decode-runs.csv)
+
+One complete StudyPC video route gathered the core fields, planar border and parent links at pop 8,193 in each of the earlier 24 rank-selected windows. The host packed the three inputs contiguously in pinned memory. A nonblocking HIP stream issued one host-to-device copy, appended fresh definitions to the retained 1 MiB field dictionary, decoded core and border into device storage and recorded a completion event. The host waited on that event, then downloaded all three buffers for a word-for-word audit. The scalar queue performed every expansion. The existing native HIP prices stayed active. All 24 live wire packets for each encoder, dense inputs and parent lists matched the earlier M4 captures byte for byte. [Original M4 search and independent scalar continuations](m4-rank-refills.zip) · [Packed M4 inputs](m4-border-columns.zip)
+
+| StudyPC diagnostic across 12 entries per phase | Negotiation | Second chance |
+|---|---:|---:|
+| First-command host-to-device bytes | 1,973,888 | 2,187,148 |
+| Key and tile selection / core gather, ms | 0.554 / 6.535 | 0.478 / 11.554 |
+| Parent / border gather, ms | 0.671 / 1.841 | 0.587 / 2.549 |
+| Core / border encoding, ms | 22.215 / 0.457 | 20.157 / 0.458 |
+| Host setup / HIP buffer setup / pinned staging copy, ms | 20.744 / 10.328 / 0.105 | 1.405 / 0.072 / 0.105 |
+| Submit through completion, median [full range] per entry, µs | 724.05 [425.50–1,009.00] | 916.50 [440.20–1,189.00] |
+| Verification downloads after completion, ms | 8.869 | 8.318 |
+
+The first negotiation entry includes 20.051 ms of host setup, including DLL loading and output vector creation, and 10.113 ms of HIP setup, including event, stream and buffer creation. Buffers were retained and grew on demand. The monotonic host interval from submission through the event wait includes queueing and two kernel launches. HIP reported negative decode-event intervals at windows 980 and 20,068 (−40.96 and −10.18 µs). The CSV preserves those readings. The budget comparison uses the host clock throughout.
+
+The model allocates integration time uniformly per eligible pop, assuming 3× eligible forward search and a separate 2× second-chance block-grid backward improvement. We credited the first command for all 2,706 negotiation and 4,799 second-chance pops verified on M4, including continuations that required another command there. On the middle StudyPC clock, eight windows in each phase had too few scalar pops left after entry to amortize even this one submit-and-wait interval. Charging the measured host preparation too exceeded the allowance for **every remaining pop in all 24 windows**, on each of the three clocks. This result applies to staging a full entry at these points. To test retention across windows, measure the cost of maintaining device fields as the board changes, including the search generations and occupancy updates that invalidate them. [Clock inputs and allocation](studypc-current-label-link.json) · [Independent packet and budget checks](radeon_upload_evidence.py)
+
+| Complete StudyPC video route, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Live upload and decode, trial 1 | 87.53843 | 23.84160 | 111.38003 | 133.020762 |
+| Median [full range] | 87.53843 [87.53843–87.53843] | 23.84160 [23.84160–23.84160] | 111.38003 [111.38003–111.38003] | 133.020762 [133.020762–133.020762] |
+
+The one-thread diagnostic used large pages on StudyPC's Ryzen 9 9950X3D2 and RX 9070 XT (gfx1201). Seventeen process observations covered the launcher and its parents through completion. Only the owned router appeared. Input, project rules, source, compiler setup and app-local runtime pins were checked. The full non-time logical report and canonical scalar session matched, with 715,034,267 expansions and all 22,410 ordered window digests and modes intact. A fresh KiCad 10.0.8 import matched 1,347/1,458 connections, 707 vias and zero new violations. The process time includes diagnostic I/O and device readbacks. Whole-route release speed remains open. [Source, build, clocks, process journal, session and import](studypc-border-decode.zip)
