@@ -300,3 +300,5 @@ An immutable block dictionary reconstructed all 286 backward refill inputs and 3
 A complete M4 video route consumed the dictionary on Metal. Every transmitted packet and committed mutation matched the independent captures. Encoding still scanned 52.15/60.84 MB on the host and the two prefixes required 132/154 waits. [Measured costs, complete route and fresh KiCad](live-patch-frontier.md#decoding-the-backward-dictionary-in-a-complete-route)
 
 Retaining all loaded backward regions let the live Metal queue complete both 256-settlement prefixes in 24/25 commands, with identical global mutations and pending keys. The host wrote 6.84/8.29 MB including directory initialization. [M4 route, first-use compression screen and remaining StudyPC budget](live-patch-frontier.md#keeping-backward-regions-across-refills)
+
+In another complete M4 video route, Metal decoded the single-level forward block dictionary in both phases. Actual input fell 18.7% in negotiation and 12.2% in second chance. All 36 device answers and the complete route matched. [Held-out costs, phase sums and raw evidence](live-patch-frontier.md#forward-packet-transfers-measured-inside-the-route)
