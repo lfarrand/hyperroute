@@ -13,16 +13,25 @@ from corner_batch_bound import as_csv
 from direct_refill_evidence import ROOT, study
 from handoff_budget import source_windows
 from mode_coverage import checked_windows
+from write_journal_evidence import study as journal_study
 from test_backward_global import logical_report, session_hash
 
 
 class DirectRefill(unittest.TestCase):
     def test_all_packets_and_complete_route(self):
-        with (ZipFile(ROOT/'m4-forward-direct-refill.zip') as run, ZipFile(ROOT/'m4-forward-changed-tiles.zip') as base,
+        self.check_route('forward-direct-refill','forward-changed-tiles',study,
+                         {'forward_vectors.hpp','patch_live.mm'})
+
+    def test_selective_gather_and_scalar_writes(self):
+        self.check_route('forward-write-journal','forward-direct-refill',journal_study,
+                         {'router_search.cpp','patch_live.hpp','patch_live.mm','forward_vectors.hpp'})
+
+    def check_route(self, experiment, previous, evidence, changed):
+        with (ZipFile(ROOT/f'm4-{experiment}.zip') as run, ZipFile(ROOT/f'm4-{previous}.zip') as base,
               TemporaryDirectory() as temp):
-            rows = study(run.read)
+            rows = evidence(run.read)
             self.assertEqual(as_csv(rows),run.read('prefixes.csv').decode())
-            self.assertEqual(as_csv(rows),(ROOT/'forward-direct-refill-runs.csv').read_text())
+            self.assertEqual(as_csv(rows),(ROOT/f'{experiment}-runs.csv').read_text())
             self.assertEqual(sum(r['committed'] for r in rows),5610)
             pins = json.loads(run.read('archive-sha256.json'))
             self.assertCountEqual(run.namelist(),[*pins,'archive-sha256.json'])
@@ -33,7 +42,7 @@ class DirectRefill(unittest.TestCase):
             old,new = source_pins(base),source_pins(run)
             self.assertEqual(old.keys(),new.keys())
             self.assertEqual({n for n in new if old[n]!=new[n]},
-                             {'live/source/src/forward_vectors.hpp','live/source/src/patch_live.mm'})
+                             {'live/source/src/'+n for n in changed})
             for name in new.keys() & pins.keys():
                 self.assertEqual(new[name],pins[name])
             settings = json.loads(run.read('live/checks/settings.json'))

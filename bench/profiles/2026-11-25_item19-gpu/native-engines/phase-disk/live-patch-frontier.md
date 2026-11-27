@@ -1088,3 +1088,31 @@ The host byte counts describe field operands visited by the loops. They exclude 
 | Median and full range (one trial) | 81.95658 [81.95658–81.95658] | 19.05460 [19.05460–19.05460] | 101.01118 [101.01118–101.01118] | 119.189197 [119.189197–119.189197] |
 
 All 22,410 ordered window digests and modes, the canonical scalar session and every non-time logical report field matched, including 715,034,267 expansions. A fresh same-export KiCad 10.0.8 import matched the scalar result of 1,347/1,458 connections, 707 vias and zero new DRC violations. Whole-route speed and the two phase targets still require an integrated release trial on StudyPC.
+
+### Gathering new tiles and recording the scalar writes
+
+In the 12 adjacent handoff pairs, the router now records the scalar pop and its successful pushes. At refill it copies shared site, label and occupancy records from its committed mirror and gathers only newly covered tiles from the router. For shared tiles it reads back the popped label's flag word, the two via memo words, and four label words for each accepted destination. A value that differs from the mirror becomes an offset/value correction. Ordering these corrections by tile, site or layer, then word offset preserves the existing wire format. The scalar heap still owns the radix last key and all priority decisions, including rekeys. A rekey, multiple scalar expansions, missing mirror, or a writable tile with clamped padding selects the dense gather. All 12 selected refills used the journal. This screen does not exercise those fallback transitions.
+
+| Held-out refills in the complete M4 route | Negotiation (4) | Second chance (5) |
+|---|---:|---:|
+| Shared 32-bit words checked in previous gather/encoder | 621,696 | 890,624 |
+| Candidate words checked from scalar writes | 21 | 76 |
+| Words that differed | 16 | 67 |
+| Bytes copied from the host mirror | 2,487,672 | 3,563,392 |
+| Bytes in the complete host input | 3,600,584 | 4,470,172 |
+| Bytes uploaded / useful bytes returned | 91,052 / 81,016 | 73,020 / 157,032 |
+| Gather including mirror copies and corrections, ms | 0.512 | 0.662 |
+| Encode, ms | 0.581 | 0.538 |
+| Allocate buffers and encode commands, ms | 0.115 | 0.162 |
+| Command and wait, ms | 38.619 | 38.289 |
+| Useful readback, ms | 0.070 | 0.123 |
+| Separate audit and wait, ms | 1.023 | 1.258 |
+
+The word counts count each current/committed pair once. Copy bytes are payload length, excluding destination traffic and buffer growth. Each clock sums the actual M4 intervals for the listed refills. Copying common records still materializes the complete dense host input. A compact gather could refer to the resident tiles by index and emit only new field blocks and corrections, with the dense reconstruction reserved for the independent audit. The uploads were identical to the previous route, so the conditional StudyPC budget for transfers and synchronization still applies. [Every handoff and component clock](forward-write-journal-runs.csv)
+
+| Complete M4 Pro video correctness trial, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Trial 1 | 82.85475 | 19.17600 | 102.03075 | 120.060335 |
+| Median and full range | 82.85475 [82.85475–82.85475] | 19.17600 [19.17600–19.17600] | 102.03075 [102.03075–102.03075] | 120.060335 [120.060335–120.060335] |
+
+The independent scalar continuations give the pop, number of accepted destinations and exact count of candidate words on each overlap. All 24 gathered inputs matched the original dense captures by SHA-256. The wires and 5,610 device expansion rows matched byte for byte, including every ordered commit and probe count in the route log. All 22,410 window digests and modes, the canonical scalar session and full non-time logical report matched. Fresh same-export KiCad 10.0.8 returned 1,347/1,458 connections, 707 vias and zero new violations. This is one M4 correctness trial. The whole-video and phase targets still need StudyPC release measurements. [Independent checks](write_journal_evidence.py) · [Build, route, commands, clocks and KiCad evidence](m4-forward-write-journal.zip)
