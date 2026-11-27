@@ -687,3 +687,18 @@ Handback now costs about 0.15% and 0.14% of the previous spatial return. The com
 | M4 Pro correctness | 77.723800 | 18.561000 | 96.284800 | 113.281 | 113.489838 |
 
 This single observation gives the median and both range endpoints for each column. The scalar session, every non-time report and phase field, all 22,410 fine-window streams and 32,881,070 ordered backward settlements matched. Fresh KiCad 10.0.8 reproduced 1,347 of 1,458 connections, 707 vias and zero new violations. Negotiation made zero block-grid calls.
+
+### How much of the refill input repeats?
+
+On the two 256-settlement backward prefixes, a dictionary of 16-byte blocks and groups of eight block indices reduced the serialized input to 3,357,728 and 3,609,168 bytes. At the ideal StudyPC link rate those transfers alone would take 53.28 and 57.27 µs. The second prefix exceeds even its largest conditional allowance of 45.13 µs. The first fits its 63.14–65.95 µs allowance on bytes alone. It still has 132 synchronous commands, plus gather, encoding, heap setup and handback.
+
+| Original video samples | Input bytes | Best single-level input bytes (block width) | Two-level input bytes (16-byte blocks, groups of 8) |
+|---|---:|---:|---:|
+| Backward window 20,413, all 132 refills | 52,151,088 | 4,661,680 (64) | 3,357,728 |
+| Backward window 20,818, all 154 refills | 60,842,936 | 5,421,304 (64) | 3,609,168 |
+| Forward negotiation, 12 held-out samples | 3,221,840 | 2,598,956 (16) | 2,998,212 |
+| Forward second chance, 12 held-out samples | 2,345,444 | 2,111,608 (16) | 2,324,760 |
+
+Each window starts with empty dictionaries. The encoder sees only the current packet and blocks accepted earlier in the same window. It compares the complete block contents, assigns IDs in first-use order and pads the final block with zeros. The second level stores groups of 32-bit leaf references. Top-level indices use 16 bits until the dictionary exceeds 65,536 entries, then 32 bits. The totals include each new dictionary entry, indices, word padding and a 16- or 24-byte command header. A literal that is smaller than the indexed body leaves the dictionary untouched. The forward inputs are the existing generation-filtered field packets. The independent reader reconstructed the original byte string for each of 322 inputs under all eight layouts. [Encoder and decoder](block_dictionary.py) · [Every dispatch, dictionary size and wire digest](block-dictionary-runs.csv)
+
+For the 14 previously extended forward samples, the single-level 16-byte format needs 900,848 bytes in negotiation and 1,423,544 in second chance. Under the prior uniform per-pop allocation, negotiation exceeds all three HIP allowances by 0.59–1.00 µs even before command overhead. Second chance leaves 1.66–2.61 µs across nine handoffs. These are transfer ceilings from the original HIP clocks. This byte screen adds no whole-route timing observations. [Original per-trial clocks and link](studypc-current-label-link.json)
