@@ -208,3 +208,15 @@ Two complete M4 video routes exercised a writable, Metal-visible node table. Rea
 Metal subsequently supplied the only returned path for 474 successful windows on the selected nets. Another 36 failed windows discarded their state. Across the 510 searches, 88,784,957 first-touched labels needed no writeback. The complete video still matched the independent CPU path stream and all routing work. Across the entire board, every negotiation window and 94.38% of second-chance fine expansions contributed to searches that found paths. [Path-only exit, data volumes and independent window outcomes](sparse-frontier.md#returning-only-the-device-path)
 
 The combined cached rejection and packed flags release also matched all 29 independent StudyPC scalar routes and fresh KiCad 10.0.8 imports. This completes correctness on both suites. The remaining 312 interleaved timing rows are running. [Remaining 26 release routes](studypc-combined-flags-remaining-checks.zip) · [29 KiCad comparisons](studypc-combined-flags-all29-kicad.json)
+
+## One queue insertion per destination layer in the backward search
+
+In the four-by-four block-grid backward search, a corner can reach another layer through any of its adjacent squares. The original can insert successively better costs for the same destination before it even pops the next corner. The candidate evaluates all square and via costs in the original order. On two- and four-layer boards it retains the lowest improving offer for each destination layer, then updates the corner and inserts its final key once. Other layer counts retain the original loop. [Source](corner_via_offers.py)
+
+| M4 video phase | Fresh block-grid builds | Via keys inserted | Earlier improving insertions avoided |
+|---|---:|---:|---:|
+| Endgame | 289 | 1,267,737 | 579 |
+| Second chance | 456 | 6,907,746 | 651,830 |
+| Cleanup | 437 | 1,703,631 | 874 |
+
+The candidate removed 8.62% of the original via insertions during second chance. Negotiation made no block-grid backward activations. The 260 MiB trace of all 1,182 fresh builds matched the original byte for byte, including 32,881,070 ordered settled corners, float distances, request identities and stop flags. The SHA-256 was `5e0a0ac18279e2339ec24a54a919c09dd4982367663fad4eaeb7bb67fc370aed`. The 22,410 fine-search streams, canonical scalar copper and every non-time report field also matched. A fresh KiCad import reproduced 1,347 routed connections and zero new violations. The separate release images matched the scalar routes and all work on ecc83-pp, StickHub and video on both Macs. The saved operations describe one part of the 7.195 s median block-grid cost on StudyPC. The queued interleaved StudyPC release comparison will measure the elapsed effect. [M4 audit, per-build counts, source and import](m4-corner-via-offers.zip) · [Original lossless corner stream](../field-profile/m4-coarse-distances.bin.xz) · [Six Mac release checks and pins](m4-m5-corner-via-release.zip)
