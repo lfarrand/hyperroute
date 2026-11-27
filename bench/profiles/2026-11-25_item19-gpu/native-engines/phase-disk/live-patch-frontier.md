@@ -1024,3 +1024,37 @@ Initial Metal pipeline setup added 385.137 ms on the first negotiation holdout. 
 | Adjacent handoffs with one scalar expansion | 81.444310 | 18.827900 | 100.272210 | 117.718 | 118.043150 |
 
 This one trial supplies the median and both endpoints for each clock. All 5,610 committed expansions matched the independent CPU continuation in order, including every improving offer, changed label, priority and via-cache result. Every non-time scalar report field, the canonical session and 22,410 ordered window digests matched. Fresh same-export KiCad 10.0.8 reproduced 1,347/1,458 connections, 707 vias and zero new violations. [Full route, inputs, transfers, device output, executable and fresh import](m4-forward-neighbor.zip)
+
+### Restoring a refill from committed Metal tiles
+
+The device now keeps a clean copy of the first decoded patch. After the search stops, a Metal kernel applies only the returned, committed pop and offer rows to that copy. This excludes tentative writes from the last incomplete expansion. The host builds the same committed snapshot from its gathered input and returned rows. On the next gather, matching tile IDs select the retained site, layer and occupancy fields. The host compares every shared word and sends an offset and replacement value for each difference. Newly covered tiles use the existing lossless field codec. The packet includes the current header, pending keys, tile directories and maps. The ordinary packet is available as a size fallback. [Host packer](forward_changed_tiles.hpp) · [Committed journal replay and word updates](changed_tiles.metal) · [Metal integration](changed_tiles_study.py)
+
+| Second upload on the same held-out refills | Negotiation, four refills | Second chance, five refills |
+|---|---:|---:|
+| Previous immutable packet reuse, bytes | 166,316 | 193,908 |
+| Actual committed-tile upload, bytes | 91,052 | 73,020 |
+| Header and directories | 25,096 | 30,444 |
+| Tile mapping and offsets | 2,796 | 3,032 |
+| References for new fields | 17,012 | 13,708 |
+| New field definitions | 46,020 | 25,300 |
+| Corrections to shared words | 16 words, 128 bytes | 67 words, 536 bytes |
+| Reused / newly covered tile records, including halo | 448 / 235 | 550 / 188 |
+
+All 12 second commands used the new format. The first commands sent 271,304 and 380,800 bytes on the holdouts. Across both commands, negotiation committed 1,350 pops and returned 173,156 useful bytes. Second chance committed 2,365 pops and returned 294,384 useful bytes. The three calibration pairs used another 92,368 negotiation and 141,980 second-chance input bytes. Each pair retained the first compressed packet plus a dense committed snapshot on device and a dense host mirror. Peak dense snapshot sizes on the respective holdouts were 902,852 and 900,212 bytes. The first commands copied 3,592,664 and 4,482,844 bytes between device buffers to establish the snapshots. Refill still builds the ordinary field packet before compacting it and gathers all current tiles. [All 24 dispatches, costs and sizes](forward-changed-tiles-runs.csv)
+
+| M4 held-out commands, sums in ms | Gather | Encode including compaction | Allocate and encode commands | Command and wait | Readback |
+|---|---:|---:|---:|---:|---:|
+| Negotiation, first | 0.897 | 1.675 | 0.760 | 69.308 | 0.077 |
+| Negotiation, refill | 0.787 | 1.636 | 0.136 | 40.329 | 0.086 |
+| Second chance, first | 1.453 | 2.552 | 0.765 | 83.253 | 0.177 |
+| Second chance, refill | 1.224 | 2.068 | 0.178 | 40.466 | 0.106 |
+
+Compaction took 0.313 and 0.406 ms within the refill encode columns. Establishing the host mirrors took another 0.234 and 0.231 ms after the first readbacks. First-use pipeline setup contributed 100.963 ms in negotiation. A separate audit command checked **every byte** of each first committed snapshot and each restored second input against the host. Audit readback totaled 7,193,248 and 8,953,016 bytes on the holdouts and took 2.158 and 2.594 ms, respectively. The whole-process time includes these audits. The command-and-wait column covers forward decode, search and the applicable snapshot copy, journal replay or corrections.
+
+Using the existing uniform per-eligible-pop StudyPC integration allocation, the route input plus useful output would require **52.13 [51.10–52.68] GB/s in negotiation** and **31.23 [30.32–31.50] GB/s in second chance** on the selected holdouts. At the 63.015 GB/s ideal serialized link ceiling, that leaves just **1.774 [1.667–1.981] µs across eight negotiation commands** and **12.083 [11.877–12.807] µs across ten second-chance commands** for all remaining integration. This conditional calculation excludes the extra verification command and its full-buffer readback. The M4 component clocks establish the cost on that machine. The samples are the earlier pairs with long scalar continuations, including three calibration pairs, and give no release-speed verdict.
+
+| Complete M4 Pro video correctness trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| Committed Metal tiles and sparse word corrections | 81.248770 | 18.885200 | 100.133970 | 117.580 | 117.896492 |
+
+The single trial supplies its median and both endpoints. Every gathered input matched the previous independent capture by SHA-256. The independent decoder reconstructed the second inputs from the first committed journals, tile maps, new fields and sparse corrections. All returned device records and ordered commits matched the 5,610 previously scalar-checked expansions. The complete canonical session, full non-time report and all 22,410 ordered fine windows matched. Fresh same-export KiCad 10.0.8 returned 1,347/1,458 connections, 707 vias and zero new violations. The archive contains the new uploads, device results, source and image pins, settings, full session, clocks and import. The unchanged dense inputs are linked through their download hashes to the adjacent-handoff archive. [Complete route and evidence](m4-forward-changed-tiles.zip) · [Independent reconstruction](changed_tiles_evidence.py)
