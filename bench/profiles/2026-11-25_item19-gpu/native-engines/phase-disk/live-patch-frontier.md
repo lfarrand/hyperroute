@@ -1058,3 +1058,33 @@ Using the existing uniform per-eligible-pop StudyPC integration allocation, the 
 | Committed Metal tiles and sparse word corrections | 81.248770 | 18.885200 | 100.133970 | 117.580 | 117.896492 |
 
 The single trial supplies its median and both endpoints. Every gathered input matched the previous independent capture by SHA-256. The independent decoder reconstructed the second inputs from the first committed journals, tile maps, new fields and sparse corrections. All returned device records and ordered commits matched the 5,610 previously scalar-checked expansions. The complete canonical session, full non-time report and all 22,410 ordered fine windows matched. Fresh same-export KiCad 10.0.8 returned 1,347/1,458 connections, 707 vias and zero new violations. The archive contains the new uploads, device results, source and image pins, settings, full session, clocks and import. The unchanged dense inputs are linked through their download hashes to the adjacent-handoff archive. [Complete route and evidence](m4-forward-changed-tiles.zip) · [Independent reconstruction](changed_tiles_evidence.py)
+
+### Building the refill packet directly on the host
+
+The host can encode just the newly covered fields in the order they enter the refill packet. It keeps the first packet's dictionary through the scalar expansion, writes a map entry for each shared tile, and checks that tile against its committed mirror for sparse corrections. A missing dictionary or incompatible generation or layout selects the ordinary encoder. If the direct packet would reach literal size, the host also tries the ordinary encoder. It does not construct both compressed formats to select the smaller one. The dense router gather and device decoder follow the preceding experiment. [Both changed source files, complete image and screen driver](m4-forward-direct-refill.zip)
+
+The host screen reproduced the 24 published packets from the 12 captured pairs. A newly built M4 route then emitted the same bytes independently, including all 12 directly constructed refills. None required a packing fallback. All 5,610 committed device rows matched the checked CPU continuations. All 24 committed or restored buffers passed the separate full-word Metal audit. The held-out refills show where the host still reads unchanged state.
+
+| Host work on held-out refills | Negotiation (4) | Second chance (5) |
+|---|---:|---:|
+| Fields encoded / total fields | 4,253 / 13,967 | 3,427 / 17,343 |
+| Dense field bytes read for dictionary encoding | 1,088,768 | 877,312 |
+| Field bytes compared across current and committed inputs | 4,973,568 | 7,124,992 |
+| Differing 32-bit words | 16 | 67 |
+| Actual uploaded bytes | 91,052 | 73,020 |
+| Previously measured host encoding, ms | 1.636 | 2.068 |
+| Direct host encoding, ms | 0.871 | 0.905 |
+| Dense router gather, ms | 0.805 | 1.233 |
+| Allocate buffers and encode commands, ms | 0.155 | 0.189 |
+| Search command and wait, ms | 34.911 | 38.772 |
+| Read useful output, ms | 0.056 | 0.138 |
+| Separate device audit and wait, ms | 1.134 | 1.335 |
+
+The host byte counts describe field operands visited by the loops. They exclude directory lookups, hash-table probes and any cache effects. All clocks are M4 diagnostics summed over the listed refills. Identical input and useful-output sizes give the same conditional StudyPC transfer margins as the preceding experiment. The next opportunity is to record which labels and site memo the scalar expansion touched, gather newly covered tiles directly, and check that this recovers all common words, including padding aliases and generation-filtered labels. [Every handoff and component clock](forward-direct-refill-runs.csv) · [Independent evidence check](direct_refill_evidence.py)
+
+| Apple M4 Pro video correctness trial, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Trial 1 | 81.95658 | 19.05460 | 101.01118 | 119.189197 |
+| Median and full range (one trial) | 81.95658 [81.95658–81.95658] | 19.05460 [19.05460–19.05460] | 101.01118 [101.01118–101.01118] | 119.189197 [119.189197–119.189197] |
+
+All 22,410 ordered window digests and modes, the canonical scalar session and every non-time logical report field matched, including 715,034,267 expansions. A fresh same-export KiCad 10.0.8 import matched the scalar result of 1,347/1,458 connections, 707 vias and zero new DRC violations. Whole-route speed and the two phase targets still require an integrated release trial on StudyPC.
