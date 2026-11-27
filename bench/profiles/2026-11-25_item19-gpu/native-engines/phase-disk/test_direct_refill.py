@@ -14,6 +14,7 @@ from direct_refill_evidence import ROOT, study
 from handoff_budget import source_windows
 from mode_coverage import checked_windows
 from write_journal_evidence import study as journal_study
+from span_refill_evidence import study as span_study
 from test_backward_global import logical_report, session_hash
 
 
@@ -25,6 +26,10 @@ class DirectRefill(unittest.TestCase):
     def test_selective_gather_and_scalar_writes(self):
         self.check_route('forward-write-journal','forward-direct-refill',journal_study,
                          {'router_search.cpp','patch_live.hpp','patch_live.mm','forward_vectors.hpp'})
+
+    def test_compact_refill_and_actual_device_readback(self):
+        self.check_route('forward-span-refill','forward-write-journal',span_study,
+                         {'router_search.cpp','patch_live.hpp','patch_live.mm','forward_vectors.hpp','forward_changed_tiles.hpp'})
 
     def check_route(self, experiment, previous, evidence, changed):
         with (ZipFile(ROOT/f'm4-{experiment}.zip') as run, ZipFile(ROOT/f'm4-{previous}.zip') as base,
@@ -65,6 +70,41 @@ class DirectRefill(unittest.TestCase):
             self.assertEqual(json.loads(run.read('route.json')),dict(negotiation_s=neg,second_chance_s=chance,
                              combined_s=neg+chance,router_s=report['seconds'],
                              whole_s=json.loads(run.read('process.json'))['wall_ns']/1e9))
+
+    @unittest.skipUnless(shutil.which('c++'),'requires a C++17 compiler')
+    def test_compact_refill_dense_fallbacks(self):
+        with ZipFile(ROOT/'m4-forward-span-refill.zip') as run, TemporaryDirectory() as temp:
+            tree=Path(temp)
+            for name in ('patch_live.hpp','forward_vectors.hpp'):
+                (tree/name).write_bytes(run.read('live/source/src/'+name))
+            (tree/'spans.cpp').write_text("""
+#include "forward_vectors.hpp"
+int main() {
+    constexpr unsigned prefix=30+72+32+1+1, payload=64*42;
+    forward_vectors::Words first(prefix+payload);
+    first[0]=3; first[3]=first[4]=first[14]=first[15]=8; first[5]=4;
+    for (bool oversized : {false,true}) {
+        forward_vectors::Encoder candidate,control;
+        candidate.pack(first); control.pack(first);
+        auto current=first;
+        current[2]=1;
+        forward_vectors::Words local(current.begin(),current.begin()+prefix),changes;
+        patch_live::RefillSpans spans;
+        spans.borrow(prefix,prefix,payload);
+        for (unsigned i=prefix;i<prefix+(oversized ? payload : 1);++i) {
+            current[i]=i;
+            changes.insert(changes.end(),{i,i});
+        }
+        if (!oversized) {
+            candidate.previous.clear(); control.previous.clear();
+        }
+        if (candidate.pack(local,&first,&changes,&spans)!=control.pack(current) ||
+            !candidate.refill_fallback) return 1;
+    }
+}
+""")
+            subprocess.run(['c++','-std=c++17','spans.cpp','-o','spans'],cwd=tree,check=True)
+            subprocess.run([tree/'spans'],cwd=tree,check=True)
 
     @unittest.skipUnless(shutil.which('c++'),'requires a C++17 compiler')
     def test_fallback_matches_ordinary_encoder(self):

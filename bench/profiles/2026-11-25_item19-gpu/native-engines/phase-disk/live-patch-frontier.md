@@ -1116,3 +1116,39 @@ The word counts count each current/committed pair once. Copy bytes are payload l
 | Median and full range | 82.85475 [82.85475–82.85475] | 19.17600 [19.17600–19.17600] | 102.03075 [102.03075–102.03075] | 120.060335 [120.060335–120.060335] |
 
 The independent scalar continuations give the pop, number of accepted destinations and exact count of candidate words on each overlap. All 24 gathered inputs matched the original dense captures by SHA-256. The wires and 5,610 device expansion rows matched byte for byte, including every ordered commit and probe count in the route log. All 22,410 window digests and modes, the canonical scalar session and full non-time logical report matched. Fresh same-export KiCad 10.0.8 returned 1,347/1,458 connections, 707 vias and zero new violations. This is one M4 correctness trial. The whole-video and phase targets still need StudyPC release measurements. [Independent checks](write_journal_evidence.py) · [Build, route, commands, clocks and KiCad evidence](m4-forward-write-journal.zip)
+
+### Reading committed tiles by reference on a forward refill
+
+The host now gathers a compact array and records where each borrowed tile block lies in the committed snapshot. Each 16-byte entry gives the logical start, compact insertion point, committed start and length in words. The field encoder resolves a range once for each newly covered vector. The scalar journal reads the affected words directly from the snapshot. Both new fields and corrections keep their original logical offsets on the wire. The first handoff still establishes the complete snapshot. Missing dictionaries and oversized compressed packets can expand the compact input for ordinary encoding. The twelve live refills used the compact path. Two C++ fallback cases use one synthetic board and compare the resulting wires with ordinary encoding. [Source, compact captures and executable](m4-forward-span-refill.zip)
+
+| Held-out refill totals | Negotiation (4) | Second chance (5) |
+|---|---:|---:|
+| Full device input reconstructed, bytes | 3,600,584 | 4,470,172 |
+| Words gathered into compact host arrays, bytes | 1,112,912 | 906,780 |
+| Committed data referenced, bytes | 2,487,672 | 3,563,392 |
+| Committed data copied into refill arrays, bytes | 0 | 0 |
+| Span directory entries / used bytes | 1,352 / 21,632 | 1,854 / 29,664 |
+| Compact array / directory allocated capacity, bytes | 1,638,400 / 26,624 | 1,212,416 / 36,864 |
+| Scalar correction pairs, bytes | 128 | 536 |
+| Actual upload / useful return, bytes | 91,052 / 81,016 | 73,020 / 157,032 |
+
+Allocations in the table are summed vector capacities across refills. The retained snapshot, dictionaries, packet buffers and the separate verification readback add to those allocations. The independent verifier derived every span from the two tile layouts, replayed the first device commits, inserted the compact words and applied the correction pairs. Every resulting word matched the earlier dense router gather. The full readback from each second Metal decode independently matched that same capture by SHA-256. [Verifier](span_refill_evidence.py) · [All 24 handoffs](forward-span-refill-runs.csv)
+
+| M4 held-out refill clocks, summed (ms) | Negotiation | Second chance |
+|---|---:|---:|
+| Gather | 0.430 | 0.514 |
+| Encode | 0.681 | 0.622 |
+| Gather and encode together, previous / new | 1.093 / 1.111 | 1.200 / 1.135 |
+| Allocate and encode commands | 0.124 | 0.175 |
+| Command and wait | 36.816 | 38.017 |
+| Useful readback | 0.064 | 0.126 |
+| Separate audit and wait | 0.840 | 1.054 |
+
+Eliminating the copies reduced host storage. Gather took less time and encoding took more in this single M4 trial. The wire sizes and resulting conditional StudyPC integration allowances are the same as for the committed-tile experiment. The remaining hardware question is how much an actual Radeon refill costs with the first dictionary and committed tiles resident, including each new upload, setup, dispatch, useful return and synchronization.
+
+| Complete M4 Pro video correctness trial, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Trial 1 | 83.00574 | 19.06880 | 102.07454 | 120.142356 |
+| Median and full range | 83.00574 [83.00574–83.00574] | 19.06880 [19.06880–19.06880] | 102.07454 [102.07454–102.07454] | 120.142356 [120.142356–120.142356] |
+
+The 24 wire packets and all 5,610 device expansions matched the previous scalar-checked route. The ordered commits, 22,410 window digests and modes, canonical scalar session and full non-time logical report matched. A fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. All 12 sampled refills avoided a rekey and padded writable tiles. Whole-route project speed still requires an integrated release comparison on StudyPC.
