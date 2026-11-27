@@ -492,3 +492,31 @@ A separate replay followed all 2,309,756 original first-use track and via reques
 | 20,818 | 8×8 | 146,584 | 137,938 | 121,554 | 150,102,016 |
 
 At the same capacity of 262,144 fine layer-cells, doubling tile width increased cells loaded by 16.7× and 16.1× on these holdouts. For the 4×4 tiles, dividing half of each original StudyPC HIP build time by its corners with a miss gives **5.209 [5.080–5.306] µs** in 20,413 and **2.508 [2.461–2.595] µs** in 20,818 (median and full range, three clocks each). Those are budgets for the entire replacement, including the corners with hits. The 108 joins retain all six original trials, both finite capacities and each trial's negotiation, second chance, within-trial sum and whole time. A release-speed comparison still requires complete StudyPC routes. [Per-trial clock joins](corner-tile-clocks.csv) · [Join calculation](corner_tile_study.py) · [Original complete-route clocks and ranges](studypc-window-clocks.md)
+
+### Pricing all sixteen track squares in one command
+
+On a new complete M4 Pro video route, the CPU requested exactly the same 1,115 first-use track prices. On a page miss Metal ran sixteen threadgroups, each pricing one 4×4 fine-cell square, and returned all sixteen binary32 minima. The host kept those answers in the same 64-slot cache. A later request for the same tile and build consumed its saved answer immediately. Eviction or a change of build invalidated the answers, even when the replacement page had identical cell bytes. The CPU chose corners, evaluated vias and maintained the original first-use price cache. Speculating on adjacent track squares changed none of the original callback order. [Integration](corner_page_batch.py) · [Raw route, price pages, per-call clocks, build and fresh import](m4-corner-page-batch.zip)
+
+| Phase / window | Sample requests | Commands | Saved answers used on a hit | Submit through readback (ms) | Whole-build track requests served from cache | Whole-build computed prices consumed |
+|---|---:|---:|---:|---:|---:|---:|
+| Endgame 19,570 | 91 | 16 | 75 | 1.971 | 86.89% | 47.66% |
+| Second chance 20,287 | 128 | 40 | 88 | 5.444 | 89.11% | 57.42% |
+| Second chance 20,301 | 128 | 72 | 56 | 11.372 | 80.50% | 32.05% |
+| Second chance 20,331 | 128 | 29 | 99 | 5.102 | 88.63% | 54.97% |
+| Second chance 20,413 (holdout) | 128 | 55 | 73 | 10.407 | 12.05% | 7.11% |
+| Second chance 20,818 (holdout) | 128 | 68 | 60 | 13.245 | 25.30% | 8.37% |
+| Second chance 21,046 (holdout) | 128 | 47 | 81 | 7.999 | 89.08% | 57.25% |
+| Cleanup 22,038 | 128 | 60 | 68 | 10.695 | 57.10% | 14.57% |
+| Cleanup 22,246 | 128 | 39 | 89 | 6.325 | 89.76% | 61.02% |
+
+The live calls issued 426 commands and used 689 saved answers. All 6,816 returned prices matched independent scalar reductions of the saved raw cells, including squares never consumed. Every requested address, page patch, gathered page and consumed price matched the previous route. The page payload was again 879,432 bytes. Command arguments took 27,008 bytes and price readback took 27,264 bytes, for 933,704 logical bytes in total (previously 932,948). Batching removed 689 synchronizations while adding 756 logical bytes. The summed call intervals were 119.589 ms, including 45.284 ms of setup and 72.560 ms from command preparation through readback. The previous single-square diagnostic recorded 215.872, 51.099 and 162.827 ms respectively. These are component observations from one shared-memory M4 process per version. The local intervals exclude scalar shadows and journal writes. [Independent packet and price checks](corner_page_batch_evidence.py)
+
+| Complete video trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router report (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| M4 Pro correctness, one trial | 78.053050 | 18.673200 | 96.726250 | 114.071 | 114.285551 |
+
+Each timing is the sole observation and hence also its median and both range endpoints. All 32,881,070 ordered backward corner/distance events and all 22,410 fine-window digests and modes matched. The canonical scalar session, all non-time report fields and 715,034,267 expansions matched. A fresh import into the original same-export video project with KiCad 10.0.8 matched 1,347 of 1,458 connections, 707 vias and zero new violations. Negotiation did not call this stage. A separate 32-thread suite occupied StudyPC during the experiment.
+
+The last two table columns come from replaying the complete original first-use journals for the nine builds. Each build starts with a cold 64-page track cache and runs its full request sequence without sampling. Window 20,413 required 613,418 commands to serve 697,482 track requests. Window 20,818 required 338,841 for 453,577. Short samples in those windows gave 73 and 60 hits out of 128 respectively, overstating reuse across the full build. [All nine complete-build counts](corner-page-batch-builds.csv)
+
+In **every one of the nine builds**, every settled corner that requested any fresh price also requested a fresh via price. If the device owns the queue but asks the host for each new via-square price, even perfect track-price residency eliminates **zero** of those host-dependent corners. In windows 20,413 and 20,818 this leaves 584,525 and 399,582 such corners. Spending half the original StudyPC HIP build time on the *entire* replacement allows only **263.7 [257.2–268.7] ns** and **174.8 [171.5–180.8] ns** per such corner (median [full range], three trials). The next design needs the via-square predicate and its occupancy, owner and generation-cache updates on the device before batching track requests can extend uninterrupted queue ownership. Retain scalar callback order when a finite via activates destination-track requests. [Six original StudyPC trials per build with phase sums and whole times](corner-page-batch-clocks.csv) · [Complete-route medians and ranges](studypc-window-clocks.md)
