@@ -11,22 +11,23 @@ from corner_batch_bound import as_csv
 from handoff_budget import source_windows
 from mode_coverage import checked_windows
 from test_backward_global import logical_report, session_hash
+from tile_refill_fields import pending_coverage, study as packed_study
 from tile_resume_evidence import ROOT, study, verify_handoff
 
 
 class TileResume(unittest.TestCase):
-    def test_all_refills_and_complete_route(self):
-        with (ZipFile(ROOT/'m4-tile-resume.zip') as run, ZipFile(ROOT/'m4-long-patch-prefix.zip') as baseline,
+    def check_route(self, experiment, verify):
+        with (ZipFile(ROOT/f'm4-{experiment}.zip') as run, ZipFile(ROOT/'m4-long-patch-prefix.zip') as baseline,
               TemporaryDirectory() as tmp):
             pins = json.loads(run.read('archive-sha256.json'))
             self.assertCountEqual(run.namelist(),[*pins,'archive-sha256.json'])
             for name,digest in pins.items():
                 self.assertEqual(sha256(run.read(name)).hexdigest(),digest,name)
-            rows = study(run.read)
+            rows = verify(run.read)
             self.assertEqual([r['additional'] for r in rows],[3,190,4,124,11])
             self.assertEqual([r['spatial_ceiling'] for r in rows],[17,190,4,124,11])
             self.assertEqual(as_csv(rows),run.read('prefixes.csv').decode())
-            self.assertEqual(as_csv(rows),(ROOT/'tile-resume-runs.csv').read_text())
+            self.assertEqual(as_csv(rows),(ROOT/f'{experiment}-runs.csv').read_text())
             settings = json.loads(run.read('live/checks/settings.json'))
             self.assertEqual(settings['router'],pins['live/image/hyperroute'])
             self.assertEqual(settings['module'],pins['live/image/hr_gpu_metal.so'])
@@ -52,6 +53,34 @@ class TileResume(unittest.TestCase):
             whole=json.loads(run.read('process.json'))['wall_ns']/1e9
             self.assertEqual(json.loads(run.read('route.json')),dict(negotiation_s=negotiation,second_chance_s=chance,
                              combined_s=negotiation+chance,router_s=candidate['seconds'],whole_s=whole))
+
+            return rows
+
+    def test_all_refills_and_complete_route(self):
+        self.check_route('tile-resume',study)
+
+    def test_packed_refills_and_complete_route(self):
+        rows = self.check_route('tile-refill-fields',packed_study)
+        for row in rows:
+            self.assertLess(row['refill_bytes'],row['dense_bytes'])
+            self.assertGreater(row['changed_words'],0)
+
+    def test_pending_keys_before_first_competing_tile(self):
+        with ZipFile(ROOT/'m4-tile-refill-fields.zip') as run:
+            self.assertEqual(list(pending_coverage(run.read)),[
+                (17545,0,38,1),(19950,0,323,10),(19950,1,8,1),
+                (20355,0,442,3),(20370,0,727,2)])
+
+    def test_corrupt_wire_and_device_expansion(self):
+        with ZipFile(ROOT/'m4-tile-refill-fields.zip') as run:
+            for suffix, message in [('.packed','fresh fields'),('.decoded','committed state')]:
+                def corrupt(name):
+                    data = run.read(name)
+                    if name=='tiles-17545-0'+suffix:
+                        return data[:-1]+bytes([data[-1]^1])
+                    return data
+                with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError,message):
+                    packed_study(corrupt)
 
     def test_checkpoint_preserves_duplicate_keys_and_cache(self):
         heap = [3,3,9]

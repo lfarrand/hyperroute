@@ -1362,3 +1362,46 @@ Each 16,808-byte refill held two origin words, six site words and nine label wor
 | Median [full range] | 78.12390 [78.12390–78.12390] | 18.37440 [18.37440–18.37440] | 96.49830 [96.49830–96.49830] | 114.018988 [114.018988–114.018988] |
 
 The one-thread route on the Apple M4 Pro matched the canonical scalar copper, full non-time logical report, 715,034,267 expansions and all 22,410 ordered window digests and modes. Its fresh same-export KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. This is a correctness screen of five selected handoffs. Whole-route release performance and the separate second-chance backward cost remain open on StudyPC. [Source, image, settings, process samples, device checkpoints, route and import](m4-tile-resume.zip)
+
+### Sending only missing fields for a forward tile refill
+
+The M4 rebuilt all five 16,808-byte tile refills on Metal from resident data and a smaller host packet. Negotiation input fell to 8,356 bytes (50.3% less). The three second-chance holdouts together fell to 19,828 bytes (60.7% less). All five resumed searches stopped at the same point as the dense build.
+
+| Video window / entry | Use | Additional exact pops | Host input, bytes | Bytes reused on device | Bytes saved by constant fields | Committed words changed from host snapshot |
+|---|---|---:|---:|---:|---:|---:|
+| 17,545 / early | Negotiation holdout | 3 | 8,356 | 3,120 | 5,452 | 41 |
+| 19,950 / early | Second chance holdout | 190 | 5,700 | 5,304 | 5,924 | 76 |
+| 19,950 / late | Second chance holdout | 4 | 8,388 | 3,072 | 5,468 | 10 |
+| 20,355 / early | Second chance calibration | 124 | 8,072 | 5,616 | 3,240 | 30 |
+| 20,370 / early | Second chance holdout | 11 | 5,740 | 5,592 | 5,596 | 56 |
+
+The host used the original tile and border directories to identify missing records before gathering their fields. It sent each constant field once and the varying fields in cell order. The five group descriptors cost 120 bytes per command. Metal decoded the packet and pulled the omitted fields from the retained sites and labels, including any changes the first dispatch had committed. Unpacking and search shared a command buffer and completion wait. Each run also wrote a 16,808-byte device audit copy per refill.
+
+The verifier reconstructed the host packet from the earlier dense capture, applied the independent scalar prefix to the resident sites and labels, and compared all 4,202 words per device readback. All initial and resumed rows, pending heap keys, direction masks, parent reads and stopping conditions matched the dense route. [Independent packet and state checks](tile_refill_fields.py) · [All command rows and costs](tile-refill-fields-runs.csv)
+
+| Incremental M4 cost, holdouts only | Negotiation, one command | Second chance, three commands |
+|---|---:|---:|
+| Packed input / useful result bytes | 8,356 / 768 | 19,828 / 26,748 |
+| Host gather and pack, ms | 0.043 | 0.099 |
+| Buffer setup and command encoding, ms | 0.038 | 0.123 |
+| Submit through decode and search completion, ms | 0.625 | 7.539 |
+| Final result and audit read, ms | 0.032 | 0.160 |
+
+Three of the four holdouts still exceed their conditional transfer allowance on StudyPC. For each of the three earlier HIP clocks, the margin below is the additional pops times that phase's uniform integration allowance in ns/pop, less the packed input and useful result bytes divided by the 63.015 GB/s ideal link rate. Input and output are successive transfers for the same refill. This calculation assumes 3× eligible forward search and a separate 2× block-grid backward improvement. It allows free host setup, decoding, synchronization and verification. The M4 clocks do not enter it. [StudyPC link and original trial clocks](studypc-current-label-link.json)
+
+| Window / entry | Round 1 margin, ns | Round 2, ns | Round 3, ns | Median [full range], ns |
+|---|---:|---:|---:|---:|
+| 17,545 / early | −121.5 | −122.0 | −122.2 | −122.0 [−122.2–−121.5] |
+| 19,950 / early | 1,506.6 | 1,448.4 | 1,431.9 | 1,448.4 [1,431.9–1,506.6] |
+| 19,950 / late | −99.2 | −100.4 | −100.7 | −100.4 [−100.7–−99.2] |
+| 20,355 / early, calibration | 947.5 | 909.5 | 898.7 | 909.5 [898.7–947.5] |
+| 20,370 / early | −7.2 | −10.6 | −11.5 | −10.6 [−11.5–−7.2] |
+
+The pending heap at the fault gives one causal check on selecting a refill. In window order, 38, 323, 8, 442 and 727 queued keys preceded both the first key outside the proposed footprint and the excluded-key floor. Of those, 1, 10, 1, 3 and 2 were on the new tile. The calculation counts duplicates and stale keys as they stood before the refill. The holdout with the largest covered queue prefix, 727 keys, bought only 11 pops. The 323-key prefix bought 190. Sorting candidates by the length of that prefix would rank these two in the wrong order. A dispatch policy still needs independent windows to judge its coverage.
+
+| Complete M4 Pro video route, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Packed refill, trial 1 | 79.22360 | 18.61200 | 97.83560 | 115.483172 |
+| Median [full range] | 79.22360 [79.22360–79.22360] | 18.61200 [18.61200–18.61200] | 97.83560 [97.83560–97.83560] | 115.483172 [115.483172–115.483172] |
+
+The one-thread M4 Pro route matched the canonical scalar session, full non-time report, 715,034,267 expansions and all 22,410 ordered window digests and modes. Its fresh same-export KiCad 10.0.8 import found 1,347/1,458 connections, 707 vias and zero new violations. [Build, packets, device readbacks, complete route and fresh import](m4-tile-refill-fields.zip)
