@@ -36,7 +36,7 @@ def decode_rows(data):
     return rows
 
 
-def reopen_patch(raw, reference, result, callbacks, start):
+def reopen_patch(raw, reference, result, callbacks, start, *, limit=128, queue_events=None):
     buf=words(raw)
     (_,ordinal,part,nx,ny,layers,_,gen,_,_,_,_,ox,oy,width,height,
      _,_,_,_,steps,_,_,_,_,spans,keys,limited,floor_lo,floor_hi)=buf[:30]
@@ -77,8 +77,8 @@ def reopen_patch(raw, reference, result, callbacks, start):
     oracle=decode_rows(words(reference))
     count,stop,*out=words(result)
     gpu=decode_rows(tuple(out))
-    if (len(oracle)!=128 or len(gpu)!=count or gpu!=oracle[:count] or stop>6
-            or (count==128)!=(stop==0)):
+    if (len(oracle)!=limit or len(gpu)!=count or gpu!=oracle[:count] or stop>6
+            or (count==limit)!=(stop==0)):
         raise ValueError("device count, stop or committed prefix differs from scalar")
     updates={}
     generated=0
@@ -91,6 +91,8 @@ def reopen_patch(raw, reference, result, callbacks, start):
             continue
         while heap:
             k=heappop(heap)
+            if queue_events is not None:
+                queue_events.append(("pop",k))
             n=k&0xffffffff
             addr=slot(n)
             flags=updates.get(n,buf[node_base+9*addr+3])
@@ -119,7 +121,28 @@ def reopen_patch(raw, reference, result, callbacks, start):
             if parent!=n or stamp!=gen or label&0x1000:
                 raise ValueError("invalid changed search label")
             updates[node]=label
-            heappush(heap,priority<<32|node)
+            key=priority<<32|node
+            heappush(heap,key)
+            if queue_events is not None:
+                queue_events.append(("push",key))
+    if queue_events is not None and stop in (2,3,4):
+        # The device tests the excluded-key floor before reading a label,
+        # including when the next local key would prove stale.
+        for k in sorted(heap):
+            if limited and k >= (floor_hi<<32|floor_lo):
+                if stop != 2:
+                    raise ValueError("geometry or parent exit beyond external queue bound")
+                break
+            n=k&0xffffffff
+            addr=slot(n)
+            flags=updates.get(n,buf[node_base+9*addr+3])
+            if flags&0x1000 or not math.isfinite(float32(buf[node_base+9*addr+8])):
+                continue
+            if stop==2 or k!=(oracle[count][1]<<32|oracle[count][0]):
+                raise ValueError("next eligible local minimum differs at device exit")
+            break
+        else:
+            raise ValueError("device exit requires a pending queue key")
     boundary=None
     if stop==1:
         # Reconstruct the first pending key after the committed prefix. Stale local

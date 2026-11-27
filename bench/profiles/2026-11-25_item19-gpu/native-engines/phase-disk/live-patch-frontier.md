@@ -86,3 +86,47 @@ A third complete M4 video route kept exactly the same writable tiles and pending
 All eight slices previously stopped by via occupancy advanced. The two negotiation slices that had made zero progress reached 40 and 128 expansions. The other 28 slices retained their original committed lengths. Second chance gained 20 expansions in one calibration slice. Its twelve holdout slices gained none, and nine of its 18 dispatches already reached the 128-pop observation limit. The remaining second-chance exits were four missing inputs at resident minima, three parent walks and two geometry callbacks. Negotiation stopped on seven geometry callbacks, five missing inputs and one external queue bound, and reached the limit five times. Those counts give reasons to handle geometry and parent reads separately in the next design. They cannot estimate the length of a search beyond the observation limit.
 
 All 22,410 ordered digests and modes, the independent scalar copper and every non-time report field matched. Every committed row matched the original independent 128-pop CPU answer at its slice. A fresh KiCad 10.0.8 import reproduced the scalar result of 1,347 routed connections and zero new DRC violations. The single correctness route reported 80.958 s negotiation, 18.754 s second chance, 99.712 s summed within that route and 117.075 s whole router time. The corresponding process wall time was unmeasured. [Raw inputs and outputs for all slices, source, images, logs, complete session, report and import](m4-patch-occupancy-halo.zip)
+
+## How far the capped dispatches continued
+
+Five negotiation dispatches and nine second-chance dispatches had exhausted the 128-pop observation limit. A new complete M4 Pro video route raised the limit to 1,024 for those 14 slices alone. The other 22 slices ran on the host. At each selected handoff, every input byte matched the earlier occupancy-extended capture, including the original 256-key queue limit. All 14 advanced beyond 128, and all stopped before 1,024. This selection measures the previously unknown tail of the capped cases. It favours the dispatches that already ran furthest. [Transformation](patch_long_prefix.py) · [Per-slice results, raw outputs, source, images, complete sessions and fresh imports](m4-long-patch-prefix.zip)
+
+| M4 video, capped slices only | Negotiation | Second chance |
+|---|---:|---:|
+| Dispatches, including chronological holdouts | 5 (4 holdouts) | 9 (7 holdouts) |
+| Committed expansions, old limit → extended limit | 640 → 1,766 | 1,152 → 2,415 |
+| Extended expansions per dispatch, median [full range] | 305 [151–724] | 259 [138–375] |
+| Expansions on those chronological holdouts | 512 → 1,042 | 896 → 1,825 |
+| Accepted keys absent from the input queue | 1,086 | 1,436 |
+| Via requests / fresh decisions | 1,514 / 1,215 | 1,799 / 54 |
+| Pathmax clamps / via-cache invalidations | 0 / 0 | 765 / 5 |
+
+In negotiation, three stopped at the first excluded queue key, one needed data outside the writable tiles for a resident minimum, and one reached a geometry callback. In second chance, two stopped at the queue bound, three needed parent-chain data, one reached a geometry callback, two needed data for a resident minimum and one needed a minimum outside the writable tiles. Enlarging the input queue alone could address only five of these 14 exits.
+
+A separate full route ran the original CPU expansion loop and recorded the next 896 reference expansions for each selected slice. Joining those answers to the original 128 gave 1,024 independent rows per slice. Every committed key, improving offer, updated label and via-cache result matched. The reader also checked each live commit, pathmax, the original callback trace, all 22,410 ordered digests and mode records, canonical copper and all non-time work. Both fresh KiCad 10.0.8 imports reproduced 1,347 of 1,458 routed connections and zero new violations. The original capture contains the inputs, which the new archive references by SHA-256. [Independent reader](long_prefix_evidence.py) · [Original inputs](m4-patch-occupancy-halo.zip)
+
+| M4 correctness route | Negotiation (s) | Second chance (s) | Within-run sum (s) | Whole router report (s) |
+|---|---:|---:|---:|---:|
+| Live extended dispatches | 81.395 | 18.732 | 100.127 | 117.515 |
+| Independent CPU continuation capture with Metal pricing | 78.002 | 18.565 | 96.567 | 113.811 |
+
+These diagnostics used one routing worker. Process wall time was unmeasured.
+
+### What the host would have to move
+
+The live host still mirrored every heap operation. We replayed the actual ordered operations through the last committed expansion, including stale pops. We then removed a prefix of the original sorted queue and inserted just the generated keys still pending. Both methods left the identical multiset of pending keys on every slice, including duplicate keys. Unseen host entries stay in place. This establishes queue content only. A live handback must also preserve the radix heap's last-popped key, the original heuristic touches, labels, phase counters and fallback.
+
+| Heap operations across the selected dispatches | Negotiation | Second chance |
+|---|---:|---:|
+| Mirrored pops / pushes | 1,895 / 6,290 | 2,817 / 5,999 |
+| Original entries to retire / generated entries to insert at exit | 806 / 5,201 | 1,189 / 4,371 |
+| Generated push/pop pairs that cancel inside the dispatch | 1,089 | 1,628 |
+
+The larger cost is supplying the patch again at each handoff. The five negotiation dispatches received 4,485,484 bytes and the nine second-chance dispatches received 8,083,164. To price a fresh upload, we divided each original StudyPC trial's integration allowance under prior-net placement by its eligible pop count. We assigned that uniform per-pop allowance to the expansions actually committed in these 14 slices. The model assumes a 3× eligible fine search and a 2× block-grid backward stage. It spends the entire remaining allowance on input transfer.
+
+| StudyPC HIP design budget, median [three-trial full range] | Negotiation | Second chance |
+|---|---:|---:|
+| Integration allowance per eligible pop (ns) | 7.61 [7.53–7.76] | 10.13 [10.04–10.44] |
+| Required fresh-input bandwidth for these slices (decimal GB/s) | 333.8 [327.2–337.3] | 330.4 [320.7–333.3] |
+
+These are conditional bandwidth requirements. The clocks measure whole windows on StudyPC and the byte counts come from the actual M4 handoffs. Packing, dispatch, returns and synchronisation would all consume some of the same allowance. The next candidate should retain board fields and the frontier across dispatches and account for the bytes that really change. The archive includes the calculation for each of the six original CPU/HIP trials with negotiation, second chance, their within-run sum and whole process time. [Original StudyPC clocks and placement policies](frontier-handoff.md#when-to-start-a-fresh-device-search)
