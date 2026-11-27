@@ -869,3 +869,37 @@ Gather (including ranking and readback) took 12.430/7.034 ms, spatial buffer set
 | Split backward queue | 84.697990 | 23.489400 | 108.187390 | 131.147 | 131.324143 |
 
 This one trial supplies the median and both range endpoints in each column. The process observations recorded one router at a time. The canonical scalar session and full non-time report matched, including 715,034,267 expansions, 22,410 ordered fine windows and the digest of 32,881,070 backward settlements. Fresh same-export KiCad 10.0.8 reproduced 1,347/1,458 connections, 707 vias and zero new violations. The two prefixes were selected during earlier studies. Whole-route speed and all-board qualification remain open. [Pinned source and executable, commands, logs, real packets, complete route and fresh import](studypc-split-backward.zip)
+
+### How much backward work is ready in the next 32 pending keys?
+
+The complete StudyPC video route exposed **12.63 settlements per batch** in second chance when a batch could use any of the next 32 raw keys present at entry. Requiring disjoint neighborhoods across layers reduced this to **1.54 settlements per batch**. These are counts from two observers attached to the live scalar backward search. A parallel implementation would still have to price and commit the offers. The RX 9070 XT supplied the route's ordinary HIP price batches.
+
+At each batch entry the observers read the current ordered queue, including duplicate and stale keys. They accepted consecutive entries while each matched the actual next minimum. An intervening new key caused the unused suffix to be discarded and the queue ranked again. The spatial guard ended a proposal before the first pair of corners whose 3×3 vertex neighborhoods overlapped in XY on any layer. This covers possible label writes from planar moves, via destinations and memo writes inside incident squares. It also charges boundaries and blocked moves their full possible footprint. The unguarded count allows overlapping reads and writes. Both observers checked every raw minimum against the original heap, which retained its radix ordering and low-key fallback. Stale and cap pops consumed slots and settled zero corners. [Observer and source preparation](pending_batches.hpp) · [Integration](pending_batch_study.py)
+
+| Video phase | Backward builds | Settlements | Raw pops | Rank-only batches | Guarded batches | Guarded batches settling zero / one corner |
+|---|---:|---:|---:|---:|---:|---:|
+| Negotiation | 0 | 0 | 0 | 0 | 0 | 0 / 0 |
+| Endgame | 289 | 7,449,842 | 11,964,853 | 1,063,960 | 8,613,530 | 3,157,324 / 4,328,984 |
+| Second chance | 456 | 14,884,196 | 19,911,049 | 1,178,466 | 9,683,525 | 2,302,258 / 4,103,980 |
+| Cleanup | 437 | 10,547,032 | 17,029,768 | 1,401,759 | 11,483,685 | 4,342,880 / 5,354,411 |
+
+In second chance, 5,026,495 raw pops were stale and 358 stopped at the cap. Rank-only batches staged 37,684,115 slots. A new priority interrupted 651,667 batches before their staged suffix could be consumed. With the spatial guard the corresponding counts were 20,825,386 slots and 502,767 interruptions. Only seven guarded batches settled all 32 corners. The earlier producer-based bound granted foreknowledge of the settlement order and required at least 564,535 batches. Dividing half of the three original HIP block-stage times by the observed batch counts gives **3.053 [3.020–3.174] µs per rank-only batch** or **0.372 [0.367–0.386] µs per guarded batch**, including all setup, pricing, commit and synchronization. These allowances use the complete second-chance block cost. A persistent GPU kernel could execute multiple batches per launch. [All six original CPU and HIP trial clocks and both allowances](pending-batch-clocks.csv)
+
+Six builds outside the nine earlier price captures saved every push, settlement, stale pop and cap pop. The selection took the first build in each active phase with 100–500 settlements and the first with 3,000–10,000. An independent sorted-list replay reconstructed both observed batch histograms and the complete original settled-node sequences. A third policy reserved a raw slot for a key already known to be stale at batch entry but gave it no spatial footprint. It rechecked that prediction at retirement and restarted on any mismatch. It used only earlier pushes and settlements. [Replay](pending_batch_evidence.py)
+
+| Phase | Video window | Settlements | Guarded batches | Guarded batches recognizing entry-stale keys |
+|---|---:|---:|---:|---:|
+| Endgame | 19,267 | 218 | 202 | 165 |
+| Endgame | 19,275 | 8,045 | 12,818 | 7,154 |
+| Second chance | 19,917 | 8,033 | 5,040 | 3,414 |
+| Second chance | 19,919 | 163 | 128 | 111 |
+| Cleanup | 21,058 | 235 | 147 | 118 |
+| Cleanup | 21,081 | 3,986 | 3,582 | 1,908 |
+
+Entry-stale filtering helped all six, but the larger second-chance case still averaged only 2.35 settlements per batch. A more selective guard could check the destinations and cache entries actually touched by each proposal, while validating the frontier and making cache writes visible in scalar order. The new measurements cover only the backward stage.
+
+| Complete StudyPC video diagnostic | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| Live pending-key observers | 82.227870 | 27.232400 | 109.460270 | 134.299 | 134.458090 |
+
+This one observation is the median and both range endpoints for the diagnostic. One router ran with one thread and large pages. The session and full non-time report matched independent scalar, including 715,034,267 expansions, 22,410 fine windows and the full trace of 32,881,070 backward settlements. Fresh same-export KiCad 10.0.8 reproduced 1,347/1,458 connections, 707 vias and zero new violations. The diagnostic supplies no release-speed measurement. The first stage failed to compile when removing an old hook also removed the expansion-counter declaration. StudyPC retained that build and its logs in `pending-batches-v1-build-failure.tar.gz` (SHA-256 `5629dbf283c5834983df06483b0a36e8deccb8c3687e75366e510b13b07690aa`). The corrected stage produced the single completed route. [All 1,182 build rows for each policy, six raw queue streams, complete route, binary and fresh import](studypc-pending-batches.zip)
