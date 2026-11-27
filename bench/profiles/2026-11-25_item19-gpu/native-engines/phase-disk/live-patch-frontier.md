@@ -1622,3 +1622,40 @@ The model allocates integration time uniformly per eligible pop, assuming 3× el
 | Median [full range] | 87.53843 [87.53843–87.53843] | 23.84160 [23.84160–23.84160] | 111.38003 [111.38003–111.38003] | 133.020762 [133.020762–133.020762] |
 
 The one-thread diagnostic used large pages on StudyPC's Ryzen 9 9950X3D2 and RX 9070 XT (gfx1201). Seventeen process observations covered the launcher and its parents through completion. Only the owned router appeared. Input, project rules, source, compiler setup and app-local runtime pins were checked. The full non-time logical report and canonical scalar session matched, with 715,034,267 expansions and all 22,410 ordered window digests and modes intact. A fresh KiCad 10.0.8 import matched 1,347/1,458 connections, 707 vias and zero new violations. The process time includes diagnostic I/O and device readbacks. Whole-route release speed remains open. [Source, build, clocks, process journal, session and import](studypc-border-decode.zip)
+
+### Maintaining occupancy across forward searches
+
+Keeping both occupancy counts for each requested tile on the M4 reduced second-chance update traffic by 22.3% against loading the same nonzero counts from scratch. Negotiation cost 2,256 bytes more than loading them from scratch. Most requests encountered new tiles. The existing compressed core packet already represented the occupancy fields in only 53,924 negotiation bytes and 62,716 second-chance bytes across 12 entries each. Even a free source of these fields would remove just 3.61% of the core upload in each phase, with the existing dictionary layout and reset points. [All tile requests, update sizes and packet accounting](occupancy-atlas-runs.csv)
+
+The M4 reserved and zeroed a 65,318,912-byte private buffer for the four-layer board, indexed by 8×8 tile, layer and lane. One 32-bit word held the exact and clearance-margin counts for a layer cell. The first request for a tile inspected every valid site. After that, every scalar count write marked its XY lane if the tile was resident. A later request inspected the four layers of each marked site and sent an address and new value only where the packed count differed from its last upload. A return to zero required an update. Dirty lanes on other tiles waited for their next request. At each of the 24 previously ranked entries the host requested the original core and via-halo tiles together. The scalar queue kept ownership of all expansions.
+
+| Across the 12 entries per phase | Negotiation | Second chance |
+|---|---:|---:|
+| Tile requests / first visits | 1,980 / 1,900 | 1,901 / 1,349 |
+| Previously resident tiles, clean / touched since last request | 0 / 80 | 177 / 375 |
+| Resident tiles after final entry | 1,900 | 3,249 |
+| Scalar count writes / writes to resident tiles | 209,188,137 / 4,550,981 | 45,389,469 / 3,133,962 |
+| Nonzero values on first visit / changed resident values | 176,220 / 10,598 | 142,858 / 17,105 |
+| Changes that restored a zero | 2,257 | 3,177 |
+| Cold address/value pairs / actual update bytes | 1,492,288 / 1,494,544 | 1,647,080 / 1,279,704 |
+| Same updates packed into equal-value address runs offline, bytes | 307,992 | 272,624 |
+| Removable core directory and references / exclusive definitions, bytes | 31,392 / 22,532 | 30,760 / 31,956 |
+
+The write counts cover intervals ending at the sampled entries. The first second-chance interval starts after the last negotiation sample. The cold calculation charges eight bytes per nonzero packed count at every request. The offline encoding sorts updates by address and combines up to 256 consecutive identical values in two words. The reader decoded each run back to the exact address/value changes, including zeros. The 24-bit address fits this board. Both comparisons preserve the richer two-count resident state. The original core packet sends only the fields its current search mode needs, including derived site and block counts. Its removable-byte calculation preserves every dictionary definition used by another field in the same epoch and keeps the tile identifiers. Even the offline runs cost 254,068 and 209,908 more bytes than the respective removable core fields. [Packet replay and byte attribution](occupancy_atlas_evidence.py) · [Original core wires](m4-field-arena.zip)
+
+| M4 diagnostic intervals and audit, summed | Negotiation | Second chance |
+|---|---:|---:|
+| Device initialization interval, ms | 55.553 | 0.001 |
+| Select requested tiles, inspect counts and pack updates, ms | 1.695 | 1.677 |
+| Update command setup / submit through completion, ms | 0.724 / 14.469 | 0.851 / 13.288 |
+| Separate verification command through completion, ms | 3.470 | 2.972 |
+| Verification tile IDs uploaded / result bytes read | 7,920 / 2,027,520 | 7,604 / 1,946,624 |
+
+Each audit read all four layer counts for every requested tile. The live router checked both halves of every word against its scalar maps. Independent replay recovered all 438,768 and 433,633 occupancy words in the respective phases' original dense core and halo captures, including clipped edge lanes, per-layer counts, site maxima, nonzero layer counts and block totals. Marking a retained lane on a scalar write is included in the whole process time and has no separate clock. The M4 intervals describe maintaining and auditing the buffer. An integrated device search would also need to consume it and maintain its labels, heap and heuristic state.
+
+| Complete M4 Pro video route, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Retained occupancy, trial 1 | 78.84315 | 18.62850 | 97.47165 | 115.077899 |
+| Median [full range] | 78.84315 [78.84315–78.84315] | 18.62850 [18.62850–18.62850] | 97.47165 [97.47165–97.47165] | 115.077899 [115.077899–115.077899] |
+
+The full non-time logical report, 715,034,267 expansions, 22,410 ordered window digests and modes, and canonical scalar session matched. A fresh KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. StudyPC was running another 32-thread video benchmark. Project speed remains open. [New build, actual updates and readbacks, process journal, route and import](m4-occupancy-atlas.zip)
