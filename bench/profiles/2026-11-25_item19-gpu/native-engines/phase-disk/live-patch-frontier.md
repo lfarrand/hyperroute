@@ -617,3 +617,31 @@ Each clock join starts from half the original elapsed block time in that exact S
 | M4 Pro correctness, one trial | 78.711650 | 18.832100 | 97.543750 | 114.779 | 115.006438 |
 
 Each M4 value is the median and both range endpoints of the single observation. Negotiation made no block-grid calls. All 32,881,070 ordered backward corner/distance events across 1,182 builds, all 22,410 fine-window digests and modes, the complete non-time logical report, 715,034,267 expansions and the canonical scalar session matched. A fresh KiCad 10.0.8 import into the original same-export video project matched 1,347 of 1,458 connections, 707 vias and zero new violations.
+
+### Selecting consecutive backward corners on Metal
+
+On both large second-chance holdouts, a radius-12 patch selected **12 consecutive corners** before the next global minimum fell outside it. In window 20,413 that minimum lay 19 tiles from the first settlement. In window 20,818 it lay 43 tiles away. Both IDs matched the next settlement in the original scalar build. Each command took over 3 MB of input. The earlier refill intervals assumed a resident global queue and resident track inputs. A queue confined to the square around the current minimum can hand back much sooner.
+
+One complete M4 Pro video route tested both radii from the same live queue at each of nine builds. Both kernels saw the current corner labels, pending priorities, track square prices, via shortcuts, generation-valid site entries and fine occupancy. The host clipped the square to the search window and supplied a halo wide enough for the via disk. The GPU selected the minimum by priority and vertex ID, priced fresh via squares, wrote only the sites visited in scalar order and relaxed destinations. It returned before a smaller external key, a missing neighbouring square, a source or active stopping cap, or after 256 settlements. The route used the checked GPU settlement IDs and distances with a scalar heap mirror. The mirror maintained the original radix pivot and pending keys during handback. Track square preparation and heap reconstruction remained host work. [Source preparation](backward_patch_study.py) · [Metal queue and via pricing](backward_patch.metal)
+
+| Video window | Phase | Settlements at radii 4 / 12 | Exit at radius 12 | M4 command through synchronization, ms at radii 4 / 12 |
+|---:|---|---:|---|---:|
+| 19,570 | Endgame | 51 / 62 | Queue exhausted | 18.957 / 22.733 |
+| 20,287 | Second chance | 17 / 32 | Source or stopping cap | 7.345 / 8.246 |
+| 20,301 | Second chance | 43 / 123 | Neighbour outside patch | 16.694 / 55.983 |
+| 20,331 | Second chance | 8 / 44 | Neighbour outside patch | 4.192 / 15.162 |
+| 20,413 | Second chance, holdout | 1 / 12 | External minimum | 2.217 / 20.095 |
+| 20,818 | Second chance, holdout | 7 / 12 | External minimum | 7.307 / 19.332 |
+| 21,046 | Second chance, holdout | 43 / 123 | Neighbour outside patch | 17.576 / 53.162 |
+| 22,038 | Cleanup | 82 / 256 | 256-settlement limit | 24.307 / 216.905 |
+| 22,246 | Cleanup | 17 / 256 | 256-settlement limit | 6.446 / 75.975 |
+
+Across the nine paired entries, radius four used 3,011,436 input bytes and returned 1,014,180 bytes for 269 settlements. Radius twelve used 15,579,836 and returned 5,221,192 for 920 settlements. The latter included 8,773 fresh site writes from 11,320 site calls. The two radii cover overlapping prefixes. Each radius-12 command on the two large holdouts copied 3,016,524 input bytes, scanned up to 10,404 vertex slots per selection and returned 1,008,232 bytes. A candidate for these cases needs an incrementally maintained global priority queue and access to spatially separated tiles. Enlarging one contiguous patch still leaves the next minimum outside. Both radii ran in a fixed order on unified memory. The individual M4 clocks include gather, first pipeline setup, buffer copy and encode, command and wait, readback, scalar mirroring and validation in separate columns. Evidence-file I/O is included in the whole process. [All 18 dispatches, byte counts, cache operations and clocks](backward-patch-runs.csv)
+
+One incomplete attempt exposed a one-bit pending-distance error even though all 44 settlements in that prefix matched. For the diagonal offer to vertex 186,259, rounding the product before adding the origin gives 13,322.369140625. Contracting the two operations gives 13,322.3681640625. The corrected shader reproduced the scalar label on the saved packet before the complete route below. The archive retains both failed attempts' diagnostics, the rounding regression, all 18 input/output packets, source and binary pins, raw session, process journal and fresh import. [Raw M4 evidence](m4-backward-patch.zip) · [Independent settlement and site-mask checks](backward_patch_evidence.py)
+
+| Complete video trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router report (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| M4 Pro correctness | 79.534510 | 18.596200 | 98.130710 | 115.491 | 115.716565 |
+
+This single observation supplies the median and both ends of the range for each column. The canonical scalar session, all non-time logical report and phase fields, 715,034,267 expansions, 22,410 fine-window streams and 32,881,070 ordered backward settlements matched. Fresh KiCad 10.0.8 import reproduced 1,347 of 1,458 connections, 707 vias and zero new violations. Negotiation used zero block-grid builds. Project speed still requires complete StudyPC measurements.
