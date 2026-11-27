@@ -30,3 +30,27 @@ class CurrentLabels(unittest.TestCase):
             struct.pack_into("<4I", raw, 4*base, 123, 456, stamp, 0x12345fab)
             staged, _ = staged_input(raw)
             self.assertEqual(struct.unpack_from("<4I", staged, 4*base), expected)
+
+    def test_link_bound_uses_each_matching_hip_trial(self):
+        import math
+        link = json.loads((ROOT/"studypc-current-label-link.json").read_text())
+        props = {p["KeyName"]: p["Data"] for p in link["device"]["properties"]}
+        self.assertEqual(props["DEVPKEY_PciDevice_CurrentLinkSpeed"], 5)
+        rate = 32 * props["DEVPKEY_PciDevice_CurrentLinkWidth"] * (128 / 130) / 8
+        self.assertEqual(rate, link["one_way_GB_s_before_protocol"])
+        with ZipFile(ROOT/"m4-current-labels.zip") as archive:
+            budgets_by_trial = json.loads(archive.read("summary.json"))["transfer_budget"]
+        hip = [r for r in budgets_by_trial if r["engine"] == "hip"]
+        for source, case in zip(hip, link["trials"], strict=True):
+            for key in ("round", "negotiation_s", "second_chance_s", "combined_s", "whole_s"):
+                self.assertEqual(source[key], case[key])
+            for phase in ("negotiation", "second chance"):
+                row = case[phase]
+                cost = source[phase]
+                self.assertEqual(row["input_bytes"], cost["cold_input_bytes"])
+                bytes_per_pop = rate * cost["integration_ns_per_pop"]
+                limit = math.floor(bytes_per_pop * cost["selected_pops"])
+                self.assertEqual(row["max_input_bytes"], limit)
+                self.assertEqual(row["minimum_bytes_to_avoid"], row["input_bytes"] - limit)
+                self.assertEqual(row["minimum_pops_at_same_bytes"], math.ceil(row["input_bytes"]/bytes_per_pop))
+                self.assertGreater(row["minimum_bytes_to_avoid"], 0)

@@ -166,3 +166,17 @@ On M4 Pro, a complete video route sent the cost, parent, generation, direction a
 The independent reader derived the expected input from each original capture, decoded every packet and checked all output hashes against the earlier live answers. All 22,410 ordered window digests and modes, the canonical session and every non-time logical report field matched. A fresh KiCad 10.0.8 import on the original stripped project reproduced 1,347 of 1,458 routed connections and zero new violations. The single correctness route reported 81.142 s negotiation, 18.923 s second chance, 100.064 s summed within the route and 117.339 s whole router time. Process wall time was unmeasured. [Source, image, all packets and device answers, raw session, phases and fresh import](m4-current-labels.zip) · [Independent reader](current_label_evidence.py)
 
 For the same five long negotiation prefixes and nine long second-chance prefixes, the input alone would now require **86.0 GB/s [84.3–86.9]** and **65.9 GB/s [64.0–66.5]** respectively under the three StudyPC HIP budgets. Each budget assumes 3× eligible forward search and 2× block-grid backward search and assigns the whole remaining allowance to transfer. The archive retains all six original CPU/HIP trial times and the calculation per trial. Even giving label transport zero cost leaves **44.7 GB/s [43.8–45.1]** and **18.2 GB/s [17.7–18.4]** for the other fields on those slices. For that lower bound, subtract every label byte including its descriptor before applying the same budget. Longer ownership or retaining the board and heuristic inputs is necessary to reduce this cost further than label coding alone can achieve. Time for gathering, encoding, dispatch, return and host queue updates still has to fit the phase allowance on StudyPC.
+
+### The ceiling on StudyPC's actual Radeon link
+
+Windows reported both the current and maximum link for the RX 9070 XT as PCIe 5.0 ×16. With 32 GT/s per lane and 128b/130b encoding, the one-way ceiling is 63.02 GB/s before packet overhead. All three HIP trials put both phase requirements above this ceiling under the same uniform per-pop allocation. This answers a narrower question than a full-route benchmark: could a separate fresh upload for each of these longer prefixes fit the modelled allowance, even on a perfect link? [Device query, returned properties, original phase/whole trial times and per-trial calculations](studypc-current-label-link.json)
+
+| Across the selected prefixes, median [three-trial range] | Negotiation, five prefixes | Second chance, nine prefixes |
+|---|---:|---:|
+| Actual input bytes | 1,156,132 | 1,611,948 |
+| Further bytes that must be avoided at the link ceiling | 309,379 [292,277–318,210] | 70,425 [23,798–83,648] |
+| Further reduction in input | 26.8% [25.3–27.5%] | 4.4% [1.5–5.2%] |
+| Actual committed pops | 1,766 | 2,415 |
+| Required committed pops if input size stays fixed | 2,412 [2,364–2,437] | 2,526 [2,452–2,548] |
+
+For each original trial, multiply the allowance in ns/pop by its selected pop count and 63.02 bytes/ns to get the byte ceiling. Alternatively, divide the actual bytes by the trial's bytes allowed per pop and round up. Both calculations spend all the available time on input. Protocol traffic, host preparation, kernel launches, return traffic and queue reconciliation make the limits tighter. Starting with state already on the device or overlapping transfers with independent work changes the accounting and needs a complete-route measurement.
