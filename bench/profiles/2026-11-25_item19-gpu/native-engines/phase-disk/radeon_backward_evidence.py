@@ -10,7 +10,7 @@ from backward_prefetch import ROOT
 from block_dictionary import pinned
 
 
-def study(read, log):
+def study(read, log, *, retain_signed_events=False):
     tags = ("hr_backward_patch", "hr_prefetch", "hr_global_mirror", "hr_radeon_walk")
     events = {}
     devices = []
@@ -55,7 +55,8 @@ def study(read, log):
             if (count != returned or count*8 != len(rank) or regions != int(r["regions"])
                     or entry != int(r["entry"]) or n != int(r["settled"]) or (n,reason) != struct.unpack_from("<2I",answer)
                     or len(wire)+spans*12 != sent or len(answer) != handback or host != int(pack)+int(upload)
-                    or not all(math.isfinite(float(t)) and float(t)>=0 for t in (unpack_ms,walk_ms))
+                    or not all(math.isfinite(float(t)) for t in (unpack_ms,walk_ms))
+                    or (not retain_signed_events and min(float(unpack_ms),float(walk_ms))<0)
                     or min(gather-rank_ns,setup,host,sync,apply,mirror,verify)<0):
                 raise ValueError("invalid Radeon counts, bytes or clocks")
             rows.append(dict(window=int(r["window"]),build=build,dispatch=part,entry=entry,settled=n,regions=regions,
