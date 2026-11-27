@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**Status at 17:11 UTC on 27 November 2026.** Main at `03eeacd` includes #121’s differential-pair inspector requirements and 11-board Waffle comparison. The native reader and CLI inspector remain open under items 56 and 58. [Roadmap update](docs/NEXT_50.md#state-at-1711-utc-on-27-november) · [Comparison results](bench/sweeps/2026-11-27_waffle-routing-quality/README.md)
+
 **Status at 07:07 UTC on 26 November 2026.** Main at `e53a43c` includes #120’s trace-heating evaluation task under item 17. Implementation and validation remain open. [Roadmap update](docs/NEXT_50.md#state-at-0707-utc-on-26-november) · [Dashboard deployment](https://github.com/lfarrand/hyperroute/actions/runs/45771722485).
 
 **Status at 06:23 UTC on 26 November 2026.** Main at `0b17721` includes the #99 conflict-colouring screen archive. Step 06 missed its target and item 12 remains open. [Roadmap update](docs/NEXT_50.md#state-at-0623-utc-on-26-november) · [Dashboard deployment](https://github.com/lfarrand/hyperroute/actions/runs/45766432381).

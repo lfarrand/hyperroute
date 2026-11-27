@@ -58,6 +58,10 @@ Each old step occurs in one row. A completed experiment that missed its target c
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
 
+## State at 17:11 UTC on 27 November
+
+[#121](https://github.com/lfarrand/hyperroute/pull/121) merged at `03eeacd`. For roadmap step 38, plan item 56 defines the native copper and stackup data needed to inspect a routed pair. Item 58 defines a read-only CLI report that locates mismatch, uncoupled spans and impedance findings. Both items remain open. On 11 shared boards, HyperRoute connected 607 of 610 connections with zero new KiCad errors. Waffle v1 connected 598 with two new errors and v2 connected 604 with four. [Quality screen](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md) · [Numbered plan](PLAN.md)
+
 ## State at 07:07 UTC on 26 November
 
 [#120](https://github.com/lfarrand/hyperroute/pull/120) merged at `e53a43c`. Plan item 17 now calls for a pre-route width estimate for uniform tracks carrying a known continuous current. The task requires independent conductor measurements to establish where the estimate applies and how far it can underestimate width. Step 32 remains in progress. [Numbered plan](PLAN.md)
