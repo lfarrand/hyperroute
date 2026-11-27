@@ -63,3 +63,15 @@ int main() {
 ''')
             subprocess.run(["c++", "-std=c++20", "-O2", str(path/"check.cpp"), "-o", str(path/"check")], check=True)
             subprocess.run([str(path/"check")], check=True)
+
+    def test_reference_label_writes_and_tile_capacity(self):
+        from prefix_writes import collect
+        actual = collect(ROOT)
+        self.assertEqual(actual,json.loads((ROOT/"m4-prefix-writes.json").read_bytes()))
+        over = [r for r in actual if r["prefixes"][-1]["xy_tiles"]>81]
+        self.assertEqual([(r["ordinal"],r["part"]) for r in over],[(19950,1)])
+        for row in actual:
+            for counts in row["prefixes"]:
+                self.assertEqual(81-counts["supplied_without_writes"]+counts["missing_tiles"],counts["xy_tiles"])
+                self.assertLessEqual(counts["xy_tiles"],counts["layer_tiles"])
+                self.assertLessEqual(counts["layer_tiles"],counts["writable_labels"])

@@ -202,3 +202,16 @@ Replacing just these five measurements in the fourteen-prefix calculation gives 
 The HIP diagnostic uses the same five queue-bound inputs and ordered search as the M4 test. It keeps growable packet, decoded input, heap and answer buffers on the RX 9070 XT. At each handoff it uploads the encoded input, decodes and expands on the GPU, retrieves the two-word result header and copies back the committed label and heuristic-probe rows. The host applies those rows to the router. The diagnostic records host gathering, packing, allocation, upload, return, synchronization and elapsed handoff time. The decode and search event times are nested inside the host interval. The outer interval includes writing the audit captures. [Source preparation](radeon_prefix.py) · [Device execution](radeon_prefix_run.hip) · [Host integration](radeon_prefix_host.cpp)
 
 The translated kernel decoded all five saved packets and reproduced their device answer bytes in a C++20 arithmetic test. The Windows build and live measurements follow the existing StudyPC timing suite. A second diagnostic uses the same executable and HIP pricing, and brackets the original CPU expansion loop at the exact first and last expansion of each sampled device prefix. [Translation test](test_radeon_prefix.py)
+
+### How many writable tiles can 1,024 exact expansions require?
+
+The independent CPU continuations give a lower bound on writable storage. Each accepted node sets its expanded flag, and each improving offer writes a destination label. We counted distinct nodes and their 8×8 tiles for prefixes of 128, 256, 512 and 1,024 expansions. The original packet supplies 81 XY tiles with all four layers. The counts omit legality reads, rejected offers, parent walks and via-site cache writes. They describe what the original CPU work actually wrote. A router cannot use the future writes as a placement rule. [Per-prefix results for all 14 samples](m4-prefix-writes.json) · [Reader](prefix_writes.py)
+
+| At 1,024 expansions, median [range across samples] | Negotiation, 5 prefixes | Second chance, 9 prefixes |
+|---|---:|---:|
+| Distinct writable node labels | 3,246 [1,941–4,189] | 2,308 [1,226–3,023] |
+| Distinct XY tiles | 53 [48–61] | 43 [24–168] |
+| Required XY tiles missing from the original 81 | 13 [0–27] | 5 [2–111] |
+| Distinct (layer, tile) pairs carrying a label write | 162 [104–196] | 104 [43–403] |
+
+One held-out second-chance case exceeds the 81-tile limit even with perfect placement. The later handoff in window 19,950 needed 20 tiles through 256 accepted pops, 101 through 512, and 168 through 1,024. Its first write outside the actual input occurred at pop 331. The previously measured device search had stopped at a missing parent after 325 pops. Supplying that parent could extend the run by at most five further expansions before writes need another tile. This window gives a concrete test for growing or replacing writable tiles during a dispatch. In the other 13 cases, label writes alone fit within 81 perfectly chosen tiles. Their actual input and read requirements still depend on the causal placement and routing state.
