@@ -46,3 +46,20 @@ def check_run(read, log):
                              committed=s["committed"],upload_bytes=int(cost[2]),return_bytes=int(cost[3]),
                              control_integration_allowance_us=integration_budget,**times))
     return rows
+
+
+def check_cpu_prefixes(log, samples):
+    """The CPU uses the normal fine expansion with the same HIP pricing elsewhere in the route."""
+    records = [s.split()[1:] for s in log.splitlines() if s.startswith("hr_prefix_cpu ")]
+    if any(s.startswith(("hr_patch_commit ", "hr_prefix_device ", "hr_prefix_cost ")) for s in log.splitlines()):
+        raise ValueError("device prefix used in CPU reference")
+    comparisons = []
+    for row, record in zip(samples, records, strict=True):
+        if list(map(int,record[:3])) != [row["ordinal"],row["part"],row["committed"]] or len(record)!=4:
+            raise ValueError("CPU prefix extent differs")
+        host = float(record[3])
+        if not math.isfinite(host) or host <= 0:
+            raise ValueError("invalid CPU prefix time")
+        comparisons.append(dict(ordinal=row["ordinal"], part=row["part"], cpu_expansion_us=host,
+                                device_search_us=row["gpu_search_us"], device_integrated_us=row["integrated_us"]))
+    return comparisons

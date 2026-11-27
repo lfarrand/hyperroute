@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Port the archived 1,024-key live frontier to HIP, retaining its word layout and audit."""
+import json
+from zipfile import ZipFile
 from argparse import ArgumentParser
 from pathlib import Path
 import re
@@ -59,6 +61,35 @@ def prepare(source):
                 const double total=std::chrono::duration<double,std::micro>(PrefixClock::now()-handoff_start).count();
                 std::fprintf(stderr,"hr_prefix_integration %u %d %.3f %.3f\\n",ordinal,part,gather_us,total);
             }""")
+
+    # Time the original CPU expansions at the same start and the exact committed end.
+    with ZipFile(here/"m4-queue-prefix.zip") as archive:
+        slices = json.loads(archive.read("summary.json"))["samples"]
+    counts = "\n".join(f"                    case {r['ordinal']}: reference_count={r['committed']}; break;"
+                       for r in slices)
+    change(search, "    double gather_us=0;", """    double gather_us=0;
+    static const bool cpu_control=std::getenv("HR_PREFIX_CPU_CONTROL")!=nullptr;
+    long long reference_end=-1;
+    int reference_count=0, reference_part=-1;""")
+    change(search, "        auto trigger_rekey = [&](bool fine_stage) -> bool {",
+           """        if (cx.expansions==reference_end) {
+            const double us=std::chrono::duration<double,std::micro>(PrefixClock::now()-handoff_start).count();
+            std::fprintf(stderr,"hr_prefix_cpu %u %d %d %.3f\\n",ordinal,reference_part,reference_count,us);
+            reference_end=-1;
+        }
+        auto trigger_rekey = [&](bool fine_stage) -> bool {""")
+    change(search, "        if (extended && (at == 8193 || at == late)) {",
+           """        const bool begin_prefix=extended && (at == 8193 || at == late);
+        if (cpu_control && begin_prefix) {
+            switch (ordinal) {
+""" + counts + """
+                default: throw std::logic_error("unknown reference prefix");
+            }
+            reference_part=part;
+            reference_end=cx.expansions+reference_count;
+            handoff_start=PrefixClock::now();
+        }
+        if (!cpu_control && begin_prefix) {""")
 
 
 if __name__ == "__main__":
