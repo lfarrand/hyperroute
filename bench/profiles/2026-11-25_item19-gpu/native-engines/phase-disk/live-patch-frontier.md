@@ -332,3 +332,58 @@ These are 32-key batches. Counts include batches that only retired stale keys or
 All 861 policy and capture combinations produced the original resident heap storage and active size, via-cache validity, dense labels and site state, ordered offers, probes and exit reason. The committed results matched the saved device answers. The five longer results also reproduced the complete independent host radix heaps and pivots on replay. These are C++ operation counts from stored inputs.
 
 For a conditional latency target, give each longer prefix one third of its matched StudyPC CPU expansion time plus its share of each original HIP trial's integration allowance. Divide by the observed number of 32-key batches. The resulting **total** per-batch budgets, including all setup, execution and transfers, were 534 [533–536], 35.3 [35.2–35.5], 118 [118–119], 160 [159–161] and 231 [230–232] ns in window order. These figures use the original 3× eligible forward and 2× backward assumptions with uniform per-pop integration allowances. The prior Radeon header copy alone took 117.5–155.4 µs per handoff. A design that sends each batch back to the host would exceed every target. [All 15 calculations and the original within-trial phase and process times](prefix-transaction-budgets.csv)
+
+### A 32-lane Radeon wave prices pending keys together
+
+One new complete StudyPC video route used the same single-worker executable, HIP runtime, input and project rules as the earlier direct-index route. The RX 9070 XT priced up to 32 pending keys concurrently. One lane checked the queue minimum, mutable labels and via cache before committing each proposal. The device kept the heap, tile state, 1,464-byte owner and 80,512-byte proposal buffer across launches within each prefix. Each search launch handled up to 32 batches and returned 40 bytes of progress. The external 32-thread harness and its enclosing command both finished before this route started. [Raw session, reports, process observations, compiled module, clocks, outputs and fresh KiCad import](studypc-live-wave-offers.zip) · [HIP source generator](prefix_wave.py) · [Archive and counter regression](test_prefix_transactions.py)
+
+| Window and phase | Exact expansions | Batches | Proposals | Keys retired (stale) | Preemptions | Label / site conflicts | Search launches | Progress bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8,321, negotiation, holdout | 155 | 14 | 448 | 364 (208) | 3 | 2 / 0 | 1 | 40 |
+| 11,422, negotiation, holdout | 350 | 288 | 9,216 | 737 (386) | 272 | 3 / 0 | 9 | 360 |
+| 14,532, negotiation, holdout | 789 | 416 | 13,312 | 1,003 (213) | 77 | 331 / 3 | 13 | 520 |
+| 20,100, second chance, holdout | 499 | 173 | 5,536 | 832 (332) | 131 | 33 / 0 | 6 | 240 |
+| 20,411, second chance | 748 | 138 | 4,416 | 940 (191) | 105 | 26 / 0 | 5 | 200 |
+
+All five schedules reproduced the independent width-32 proposal and commit counts, with zero global cache-validity conflicts. All 2,541 committed expansions, offers, labels, heuristic probes and exit records matched the original captures. The complete route matched 22,410 ordered fine-window digests and modes, every non-time logical report and phase field, 715,034,267 expansions and the canonical scalar session. A fresh same-export KiCad 10.0.8 import reproduced 1,347 of 1,458 connections, 707 vias and zero new violations.
+
+| Window | Matched CPU expansion (µs) | Prior single-lane search and sync (µs) | Wave decode and sync (µs) | Wave search and sync (µs) | Wave header (µs) | Wave search and sync per batch (µs) |
+|---|---:|---:|---:|---:|---:|---:|
+| 8,321 | 18.9 | 7,149.6 | 1,432.5 | 16,213.1 | 137.1 | 1,158.1 |
+| 11,422 | 22.5 | 11,267.8 | 294.1 | 126,298.3 | 140.3 | 438.5 |
+| 14,532 | 129.6 | 42,396.7 | 369.6 | 173,485.7 | 99.4 | 417.0 |
+| 20,100 | 67.7 | 18,210.0 | 187.7 | 72,545.9 | 128.5 | 419.3 |
+| 20,411 | 72.7 | 17,927.3 | 190.1 | 58,152.9 | 120.0 | 421.4 |
+
+Synchronized host clocks cover device initialization for this search, launch, execution, progress polling and waits. At window 11,422 the HIP events exceeded their enclosing host interval. The archive retains them. The table uses the monotonic host intervals for every row.
+
+| Window | Gather (µs) | Pack (µs) | Device setup (µs) | Upload (µs) | Launch through header (µs) | Return (µs) | Host call (µs) | Complete handoff (µs) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8,321 | 667.7 | 594.8 | 77.8 | 1,805.7 | 17,782.7 | 400.2 | 45,439.3 | 48,070.0 |
+| 11,422 | 434.5 | 556.1 | 50.3 | 1,014.0 | 126,732.7 | 325.2 | 128,727.4 | 131,247.2 |
+| 14,532 | 501.1 | 566.1 | 38.0 | 524.2 | 173,954.7 | 329.2 | 175,474.7 | 179,071.8 |
+| 20,100 | 980.5 | 610.9 | 0.3 | 654.5 | 72,862.1 | 272.2 | 74,468.2 | 77,984.0 |
+| 20,411 | 844.3 | 626.6 | 0.4 | 558.7 | 58,463.0 | 323.0 | 60,046.3 | 63,963.5 |
+
+| Complete video diagnostic | Trials | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router report (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| CPU expansion with HIP pricing | 1 | 87.689 | 22.971 | 110.660 | 133.005 | 133.273 |
+| Single Radeon lane, direct tile index | 1 | 83.418 | 22.660 | 106.078 | 127.100 | 127.315 |
+| 32 Radeon lanes, ordered proposals | 1 | 91.869 | 23.878 | 115.747 | 138.284 | 138.522 |
+
+There is one actual trial per configuration. Each time is also its single-observation median, minimum and maximum. Only five prefixes use the new kernel. These routes cannot establish a release speedup or attribute the whole-process difference to those prefixes. [Prior direct-index route](studypc-live-tile-directory.zip) · [Original paired routes](studypc-live-queue-prefix.zip)
+
+The synchronized wave search took 2.27–11.21 times the previous single-lane interval on the same work. In window 8,321 even the favourable 14-batch schedule fit in one search launch and took 16.213 ms. Removing progress polls between launches cannot close that gap. The embedded gfx1201 kernel metadata reports 98 vector registers and 136 private bytes per work-item for the wave search, compared with 17 registers and zero private bytes for the single-lane search. Both report zero register spills. These are compiler resource counts. The present timings do not isolate which resource caused the cost. The wave implementation gives no basis for a 29-board release qualification. For forward search, reducing the cost of one exact expansion and its ordered queue update matters even in windows with ample ready work.
+
+### How many backward corner settlements can start together?
+
+Second chance also needs a faster backward field. We reopened the complete video stream of settled block-grid corners and binary32 distances. At batch entry, grant every seed corner and all offers that any previously settled neighbour could have made at any nonnegative cost. Planar producers must touch the destination on the same track-enabled layer. Via producers may use any other layer at the same vertex. Give the scheduler free knowledge of the observed order, retain all old offers, ignore obstructions and let all members of a batch settle together. A corner in that batch can supply its neighbours only in the next batch. Greedily taking the longest legal prefix minimises the batch count under these assumptions because earlier offers stay available. This bounds schedulers preserving the observed settlement order. It grants costs that the real square and via callbacks might never return. [Bound implementation](corner_batch_bound.cpp) · [Trace and StudyPC clock checks](corner_batch_bound.py)
+
+| Video phase | Recorded builds | Settlements | Minimum batches of up to 32 | Full 32-corner batches in greedy partition | Singletons in that partition | Minimum batches at unlimited width |
+|---|---:|---:|---:|---:|---:|---:|
+| Negotiation | 0 | 0 | 0 | 0 | 0 | 0 |
+| Endgame | 289 | 7,449,842 | 400,111 | 218,490 | 158,086 | 199,507 |
+| Second chance | 456 | 14,884,196 | 564,535 | 450,447 | 85,260 | 160,589 |
+| Cleanup | 437 | 10,547,032 | 536,954 | 309,691 | 193,654 | 261,058 |
+
+At width 32, second chance averaged 26.37 corners per optimistic batch. Three additional block-stage calls contributed zero settlements. The six independent complete StudyPC clock traces reconcile by window with the activation trace. Giving the entire half-time target for the second-chance block stage to these 564,535 batches allows **6.373 [6.303–6.626] µs per batch** on the three HIP runs. That includes field setup, exact pricing and heap order, all launches, synchronization and the field data needed by the forward search. Extra batches reduce the allowance. A resident implementation could amortise launch cost across batches. Measuring exact square pricing and queue updates inside such a batch would test whether it can fit this budget. [All 1,182 builds](corner-batch-bound.csv) · [All six original trial times and budgets](corner-batch-clocks.csv) · [Original raw corner stream](../field-profile/m4-coarse-distances.bin.xz)
