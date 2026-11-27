@@ -5018,6 +5018,19 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
   synthetic and pin it as item 25's stand-in is. (c) Each demo under `all`, against the
   designer's placement. (d) Cypress's benchmark boards, if their licence allows and they can
   be read.
+- **Withhold the original coordinates.** For (b) and (c), keep the designer's board in the
+  evaluation harness. Give both placers the same input built from the netlist, local footprint
+  geometry, outline, rules and declared mechanical constraints. Keep fixed and locked parts
+  at their real positions. For each movable part, discard its original coordinates before
+  planning. If the file needs a staging position, assign one by refdes on an off-board grid.
+  Strip the designer's routes and hints derived from movable parts' old positions, including
+  their absolute pad locations, reference targets and regions fitted to the original layout.
+  Keep the permitted side and rotations. Use this input for seeding, mechanical placement,
+  gap search and repair.
+  Copperhead's reuse path passes reference targets to every variant, and mechanical placement
+  and recovery can still read them with attraction set to zero. See its
+  [variant loop](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/run.ts)
+  and [fallbacks](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/phases.ts).
 - **Global placement.** The movable parts are those decision 35 names for the mode; every
   other part is a fixed term and an obstacle. A moved part is turned in quarter turns only, and
   stays on its side unless an option allows both (two assumptions; a part that is not moved
@@ -5038,7 +5051,10 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
   compared rule-written and model-written plans. The rules left 14 parts unplaced.
 - **Make it legal.** No two courtyards overlap; every pad is on the board by item 36's
   definition; no part in a rule area that forbids it; parts on a placement grid.
-- **Improve.** Moves, swaps and turns that lower the score and keep it legal.
+- **Improve.** Moves, swaps and turns that lower the score and keep it legal. If an early
+  placement blocks the only pocket large enough for a remaining part, try relocating the
+  blocker within a fixed move budget if it is movable. Copperhead's [five-part local search](https://github.com/copperheadhq/copperhead/blob/fcd823dfdf2eb1c42b0b26c69987f5b31978d9ed/.github/pr-assets/393/README.md)
+  cut estimated wirelength from 74.460 to 33.607 mm while eight connections stayed open.
 - **The hard constraints, each with a check of its own** (a first list, a proposal under
   decision 37): courtyards do not overlap; every placed part's pads are on the board; rule
   areas; fixed and locked parts have not moved, to the last digit; and between the pads of two
@@ -5050,8 +5066,13 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
   predicts the routed result (routed count, vias, length) across candidates of one board
   before relying on it. The last few candidates are routed, and the choice among them is by a
   fixed ranking: no new DRC violation, then routed count, then vias, then length.
-  Route finalists from both methods with the same settings and expansion budget. Report
-  unplaced parts and use the board's original connection total for both, including connections
+  Route the whole board from scratch for each finalist and for the original designer placement
+  with the same settings and expansion budget. Copperhead's synthetic `decoupling-far` case cut
+  half-perimeter wirelength from 72.0 to 32.8 mm while its routing probe fell from 100% to
+  50% completion. Its later reuse benchmark routed only critical nets.
+  [B2 results](https://github.com/copperheadhq/copperhead/blob/02dba4ce3ab4a4473bad49099acfc27c0382f424/bench/reports/B2-2026-09-06.md)
+  and [reuse benchmark protocol](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/docs/src/content/docs/concepts/routing.md).
+  Report unplaced parts and use the board's original connection total for both, including connections
   to parts still off the board. Record where the wirelength estimate and the routed result
   prefer different candidates for item 61.
 - CPU first. Fixed seeds and iteration counts.
@@ -5062,7 +5083,11 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
 locked part does not move under `all`; no output ever has an overlap (try a board too full to
 place: it must say so); every hard constraint has a synthetic board that breaks it and a check
 that reports it; the same result at 1 and N threads; `--place off` leaves the session as it
-was.
+was. Test the reference boundary with two designer boards that differ only in the original
+coordinates of the same movable parts. Prepare each independently. Require byte-identical
+placer inputs and, for each method, byte-identical placement results, including on a fixture
+that forces the fallback search. Include an overhanging connector and a footprint-owned
+antenna keepout so the geometry checks distinguish the body, pads and restricted area.
 
 **Done when.** **multichannel_mixer under `missing`:** its 19 parts are placed with no hard
 constraint broken and no new DRC violation, and the board is then routed: say how many of its
@@ -5071,7 +5096,8 @@ set (b), on all 8 demos:** a legal placement on every one; routed connections at
 what the same router routes on the designer's placement; total routed length within 15% of it
 (both proposals). **Under `all`:** the figures are recorded against the designer's placement
 and no bar is set until they are seen. The correlation between the smooth score and the routed
-result is recorded. Times are from Lee's PC.
+result is recorded. File the hash of each reference-free input beside its evaluator-only
+reference hash and the corresponding whole-board control result. Times are from Lee's PC.
 
 ### 47. Regions and nets: power or digital inferred, and the weights and constraints of each
 
