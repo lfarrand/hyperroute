@@ -402,3 +402,54 @@ Six of the original builds also have complete captures of the requested track-sq
 | Cleanup 22,246 | 1,908 | 69 | 75 | 3 | 3.699 [3.563–3.705] |
 
 All 21,108 square prices were present, and each observed corner had an earlier eligible producer or a goal seed. Each timing joins to a single block-stage call in that same window on each of the six full StudyPC clocks. The budget gives the implementation half of the measured block interval for its entire replacement, divided by its minimum batch count. It includes setup, device search and return. The three selected second-chance builds require at least 476 batches after pricing, up from 401. In the 529-settlement case, 55 of 106 batches contain one corner even with optimistic vias. A device implementation aiming to halve that build has 2.086 µs per batch on the median HIP clock. Testing a large build alone would miss both the shorter budgets and the frequent singleton work. The phase-wide 6.373 µs estimate above still uses relaxed costs across all 456 second-chance builds. [All six clocks for each selected build, including whole and within-trial phase times](corner-priced-clocks.csv)
+
+### Parallel updates inside one backward corner
+
+On a new complete M4 Pro video route, one Metal threadgroup priced the eligible planar and via offers of a single settled corner. Each lane received the original square price, distance, step length, destination label and heuristic. It reproduced the original binary32 distance and heap key. Lanes proposing the same destination checked earlier offers in their original order, so an intermediate improving write was preserved. The router consumed the returned acceptance bits, wrote the returned distances and pushed the returned keys. The CPU still chose the next corner, provided square prices and owned the heap. [Metal kernel](corner_lanes.mm) · [Live integration](corner_lane_study.py) · [Raw sessions, device inputs and outputs, first-use prices, pins and fresh KiCad import](m4-corner-lanes.zip)
+
+We selected 32 consecutive settlements in each of the six previously priced builds, plus three later second-chance builds. The two largest later builds used settlements 8,193–8,224. The other seven used 33–64. Across 288 corners Metal priced 4,821 offers and the router consumed 960 improving writes. All 32,881,070 ordered corner IDs and distance bits across 1,182 builds matched the independent original stream, including after the new device calls. All 22,410 ordered fine windows and modes, every non-time report field, 715,034,267 expansions and the canonical scalar session matched. A fresh same-export KiCad 10.0.8 import reproduced 1,347 of 1,458 connections, 707 vias and zero new violations.
+
+| Phase / window | Full build settlements | Device offers / improving writes over 32 corners | Minimum batches of up to 32 using actual winning writes | Singleton batches | HIP µs per batch for 2× build speed, median [range] |
+|---|---:|---:|---:|---:|---:|
+| Endgame 19,570 | 94 | 303 / 72 | 19 | 6 | 1.718 [1.432–1.950] |
+| Second chance 20,287 | 131 | 756 / 180 | 30 | 0 | 1.248 [1.210–1.285] |
+| Second chance 20,301 | 7,656 | 768 / 172 | 591 | 160 | 2.563 [2.553–2.593] |
+| Second chance 20,331 | 529 | 666 / 181 | 106 | 55 | 2.086 [2.016–2.093] |
+| Second chance 20,413 | 609,590 | 729 / 105 | 28,215 | 6,763 | 5.463 [5.328–5.566] |
+| Second chance 20,818 | 409,882 | 456 / 47 | 29,713 | 14,226 | 2.351 [2.307–2.432] |
+| Second chance 21,046 | 1,872 | 471 / 105 | 232 | 100 | 1.420 [1.377–1.436] |
+| Cleanup 22,038 | 6,625 | 321 / 59 | 403 | 152 | 3.035 [2.736–3.303] |
+| Cleanup 22,246 | 1,908 | 351 / 39 | 114 | 12 | 2.434 [2.344–2.438] |
+
+An independent replay used the original scalar backward field and heap. It checked 2,309,756 first-use track and via costs by settlement, layer and position, all 1,038,287 settlements in the nine builds, all sampled GPU keys and ordered writes, and each build’s original success and exhaustion flags. The six overlapping track-price journals also matched the earlier independent captures in full. The batch bound requires the actual producer of each observed winning label to have settled before batch entry. It ignores stale queue pops, all data movement and conflicts within a batch. In window 20,301, the minimum rose from 340 with optimistic vias to 591 with actual winning writes. Windows 20,413 and 20,818 had 609,590 and 409,882 settlements respectively, yet the smaller one needed more consecutive batches. [Replay and dependency checks](corner_lane_replay.cpp) · [Original ordered distances](../field-profile/m4-coarse-distances.bin.xz)
+
+| Phase | Settled corners | Corners requiring at least one fresh price | Fresh track and via prices |
+|---|---:|---:|---:|
+| Negotiation | 0 | 0 | 0 |
+| Endgame | 7,449,842 | 7,127,242 (95.67%) | 16,679,150 |
+| Second chance | 14,884,196 | 14,217,647 (95.52%) | 33,918,211 |
+| Cleanup | 10,547,032 | 10,139,662 (96.14%) | 23,797,168 |
+
+A price is fresh on its first request for that kind, layer and square within a build. With the original cache and no speculative pricing, returning to the host whenever a corner needs one or more fresh prices would require **14,217,647 handoffs** in video second chance. Giving the complete half-time target for the block stage to just these handoffs leaves **253.0 [250.3–263.1] ns each** on the three original StudyPC HIP trials. This allowance must cover everything in the replacement, including the other corners. It is a conditional budget for a partition of work, not a measured transfer latency.
+
+Fresh via prices also gate some track-square requests. At a newly priced via square, a finite via price can require an unseen track-square price on each other layer except a marked source destination. Checking before the via result arrives could issue extra callbacks. The replay below retains the original cache and counts those extra requests individually, including duplicates across corners. It also counts how many of those requests refer to a square later priced by the original build.
+
+| Window | Corners needing a second pricing stage | Newly required destination-track prices after a fresh via result | Extra track requests if issued before a blocked via result | Of those, requests for squares eventually priced |
+|---|---:|---:|---:|---:|
+| 19,570 | 0 | 0 | 366 | 0 |
+| 20,287 | 94 | 369 | 150 | 0 |
+| 20,301 | 1,351 | 4,548 | 3,618 | 2,929 |
+| 20,331 | 348 | 1,359 | 338 | 0 |
+| 20,413 | 117,886 | 378,231 | 335,027 | 244,389 |
+| 20,818 | 24,942 | 76,029 | 641,740 | 414,829 |
+| 21,046 | 38 | 117 | 5,237 | 973 |
+| 22,038 | 263 | 754 | 15,724 | 5,645 |
+| 22,246 | 48 | 153 | 3,153 | 2,290 |
+
+For window 20,818, issuing every potential destination-track query at once would add 641,740 requests at blocked via squares under the original cache history. In 20,287 all 150 extra requests were for squares the router never priced. A resident implementation can first price the demanded via and independent track squares, then use the finite-via mask to activate destination lanes locally. Carrying the fine-cell legality, owner, history and occupancy inputs across corners is necessary for this design to avoid a host callback at the measured demand rate. Host-supplied square costs and synchronous per-corner device commands remain limitations of this M4 correctness diagnostic.
+
+| Complete video trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router report (s) | Whole process (s) |
+|---|---:|---:|---:|---:|
+| M4 Pro correctness, one trial | 77.542 | 18.642 | 96.185 | 113.466 | 113.691 |
+
+Each M4 time is also its single-observation median, minimum and maximum. StudyPC ran an independently owned 32-thread suite during this investigation. The budget calculation reuses the six original complete StudyPC clocks, with each phase sum taken in its own trial. The raw clock reports, sessions and per-engine medians and ranges are linked below. This experiment supplies no new StudyPC release timing. [All six StudyPC trials and full ranges](studypc-window-clocks.md) · [Budget reader](corner_lane_evidence.py) · [Archive checks](test_corner_lanes.py)
