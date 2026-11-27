@@ -825,3 +825,26 @@ For a discrete-device budget, charge one transfer of the entire initial and fina
 | Ranked backward prefetch | 78.961810 | 18.619900 | 97.581710 | 114.830 | 115.127779 |
 
 For this one trial the median and both range endpoints equal the observation. The canonical scalar session, every non-time report field, all 22,410 ordered fine windows and 32,881,070 backward settlements matched. Fresh same-export KiCad 10.0.8 reproduced 1,347/1,458 connections, 707 vias and zero new violations. Negotiation made zero block-grid backward calls. Project speed and all-board qualification remain open. [Full M4 route, exact input records, device answers, build pins and KiCad import](m4-backward-prefetch.zip)
+
+### Measuring the ranked backward heap on StudyPC
+
+In a complete video route on StudyPC, the RX 9070 XT executed all five backward handoffs previously validated on Metal. HIP events around the search kernel measured **40.799 ms for 256 settlements in window 20,413 and 34.107 ms for 256 in 20,818**. These intervals cover the ordered heap, neighbor offers, via evaluation and mutation logging. Events around the unpack kernel totalled 0.450 and 0.076 ms. Reducing transferred bytes alone leaves the measured cost of the single-thread search.
+
+The HIP version ranked pending keys on the device. At each handoff it returned 257 keys to the host, which selected the uncovered rectangles and packed their first-use records. HIP launched one thread per backward heap walk and up to 64 per row to unpack spatial fields. The host maintained the scalar search and checked every device settlement. All five ranked lists, packed input streams, result headers, pop records and mutation streams were byte-identical to the independent M4 evidence. Both complete final heaps, including duplicate keys, matched scalar. [HIP implementation](radeon_backward.hip) · [Shader generation and pinned inputs](radeon_backward_study.py) · [Independent result checks](radeon_backward_evidence.py)
+
+| Video window | Commands | Packed rows + spans sent (bytes) | Ranked keys + results returned (bytes) | GPU unpack / walk (ms) | Host command and wait (ms) | Scalar mirror (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| 20,413 | 3 | 783,192 + 396 | 6,168 + 23,948 | 0.450 / 40.799 | 42.617 | 0.729 |
+| 20,818 | 2 | 627,216 + 264 | 4,112 + 25,620 | 0.076 / 34.107 | 34.502 | 0.702 |
+
+The table counts explicit payload copies during the five commands. Kernel arguments, initial and final heaps, and runtime or protocol traffic are additional. Gather, including device ranking and its readback, took 17.493 and 15.950 ms. Ranking accounted for 10.341 and 5.124 ms of those intervals. Spatial-buffer setup took 40.226 and 3.061 ms, host packing 3.377 and 2.610 ms, explicit input uploads 1.770 and 2.172 ms, and result readback and application 2.156 and 3.354 ms. The scalar mirror clock includes the ordinary scalar updates and checks of each returned pop in the same instrumented route. It is a diagnostic comparison. GPU events are inside the host command-and-wait clock. [All five component measurements](studypc-ranked-backward-runs.csv)
+
+Under the prior assumption that each settlement gets an equal share of half the original block-build time, the entire 256-settlement allowances were 0.0647 ms [0.0631–0.0659] and 0.0436 ms [0.0428–0.0451] across three original HIP trials. The measured search event intervals alone exceed those conditional allowances on both selected prefixes. Seven prefetch policies were screened on these same two windows before this port. Generalizing the result requires independent cases, and a candidate for project-speed qualification needs to reduce the work done serially per settlement. Negotiation makes zero block-grid backward calls. [Original per-trial clocks and model](backward-prefetch-clocks.csv)
+
+| Complete StudyPC video audit | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| Ranked HIP backward search | 102.659560 | 30.131000 | 132.790560 | 162.547 | 162.818402 |
+
+This one audit supplies the median and both range endpoints for each column. It used one router thread and large pages on the Ryzen 9 9950X3D2 with the pinned gfx1201 nightly runtime. The host process observations recorded the owned harness and its single router. The complete canonical scalar session and full non-time logical report matched, including the phase work, all 22,410 ordered fine windows and all 32,881,070 backward settlements. A fresh same-export KiCad 10.0.8 import reproduced 1,347/1,458 connections, 707 vias and zero new violations. The speed of a release implementation and the all-board comparison remain open. [Complete route, native binary, pins, process observations, handoffs and fresh KiCad import](studypc-ranked-backward.zip)
+
+The first attempt queried HIP adapter zero after the router selected its device. Its guard stopped the process before any backward kernel ran, after 121.184027 s. The incomplete log, 153,224,804-byte partial corner trace, settings, image and process journal were archived on StudyPC in `ranked-backward-v1-partial.tar.gz` (SHA-256 `d6c8e8e9aece79d7b9277242dd8235ad0ff337cb988dcb98a0f1da265c0f1949`). The completed build queried the active HIP device and checked its name and architecture before both prefixes.
