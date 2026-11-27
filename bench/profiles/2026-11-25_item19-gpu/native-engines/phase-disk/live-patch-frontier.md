@@ -1564,3 +1564,34 @@ At the ideal StudyPC link rate of 63.015 GB/s, charging total host input and use
 | Median [full range] | 80.72443 [80.72443–80.72443] | 18.81350 [18.81350–18.81350] | 99.53793 [99.53793–99.53793] | 117.287112 [117.287112–117.287112] |
 
 The independent reader checked every reference and reconstructed each original field. All 24 dense device readbacks matched the host captures byte for byte. Running the earlier encoder cold on each of the same inputs reproduced the cold comparison sizes. All 7,505 accepted expansions matched the independent CPU answers. Both phases preserved every prior handoff and stopping condition. The full scalar session, non-time logical report, 715,034,267 expansions and 22,410 ordered window digests and modes matched. Fresh KiCad 10.0.8 returned 1,347/1,458 connections, 707 vias and zero new violations. StudyPC whole-route release timing remains open. [New wires, binary, settings, session, report and import](m4-field-arena.zip) · [Independent verification](field_arena_evidence.py) · [Referenced dense inputs and CPU answers](m4-rank-refills.zip)
+
+### Packing the planar border before forward search
+
+The M4 sent 467,448 bytes of planar-border input in negotiation and 447,040 in second chance for the same 24 video entries. This cut the border packet by 52.9% and 48.8%, respectively. All 24 device readbacks reproduced the original border, including stale labels and float bit patterns. Negotiation still exceeded its conditional StudyPC transfer allowance on all three clocks. Second chance fit in aggregate on all three, with six of its twelve entries over budget on each clock. [All entry sizes, costs, stops and margins](border-columns-runs.csv)
+
+The host kept the same sorted cell directory and label order. It grouped consecutive records in blocks of 32 and encoded each integer column as a minimum plus unsigned differences at the smallest sufficient bit width. Each column used two directory words. A constant column needed no payload. The first Metal command buffer decoded both tables into their original writable layout, copied them for verification, then ran the existing search. The field dictionary, parent links, on-demand refill and host radix-heap retirement used the preceding trial's implementation. The 12 entries per phase were selected by chronological rank in the earlier refill study. This comparison uses those same entries to isolate the transport change. [Entry selection and independent CPU captures](m4-rank-refills.zip) · [Core wire control](m4-field-arena.zip)
+
+| Across the 12 entries in each phase | Negotiation | Second chance |
+|---|---:|---:|
+| Border cells / layer labels | 6,824 / 25,276 | 5,866 / 22,281 |
+| Dense border / uploaded border, bytes | 991,920 / 467,448 | 872,604 / 447,040 |
+| Core field / parent / refill uploads, bytes | 1,493,408 / 13,032 / 24,428 | 1,735,460 / 4,648 / 25,100 |
+| Total input / useful result, bytes | 1,998,316 / 254,940 | 2,212,248 / 432,292 |
+| Committed expansions | 2,706 | 4,799 |
+| Entry key and tile selection / remaining core gather, ms | 0.396 / 9.095 | 0.303 / 8.988 |
+| Parent / border gather, ms | 0.415 / 1.037 | 0.370 / 1.251 |
+| Core / border encoding, ms | 11.286 / 0.354 | 12.691 / 0.319 |
+| Pipeline and dictionary initialization interval, ms | 93.344 | 0.001 |
+| First command setup / submit through completion, ms | 2.018 / 139.581 | 2.115 / 158.503 |
+| Refill gather / setup / submit through completion, ms | 0.115 / 0.105 / 2.245 | 0.153 / 0.145 / 20.373 |
+
+The setup and wait intervals include the verification copies and search. Upload sizes count data placed in Metal shared buffers. The archived wires and download hashes let the reader check both the independent CPU decode and the pre-search device copy against every original border word. The route's 7,505 ordered expansions, queue checkpoints, stop conditions, canonical scalar session, full non-time logical report and 22,410 ordered window digests and modes matched. Fresh KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. [Build, wires, full route, imports and checksums](m4-border-columns.zip) · [Independent reader](border_columns_evidence.py)
+
+At the ideal StudyPC link rate of 63.015 GB/s, total input and useful output exceeded the three negotiation allowances by 14.752, 15.168 and 15.382 µs. Even removing every remaining border and parent byte would leave deficits of 7.127, 7.543 and 7.758 µs. Making this selection viable in negotiation requires fewer core or result bytes, or more accepted pops per handoff. Second chance had 8.115, 6.645 and 6.228 µs to spare across its twelve handoffs. These budgets assume 3× eligible forward search, a separate 2× improvement in block-grid backward search, uniform allocation per committed pop, and free setup, synchronization and auditing. [StudyPC clock inputs](studypc-current-label-link.json)
+
+| Complete M4 Pro video route, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Packed planar border, trial 1 | 81.10792 | 18.90960 | 100.01752 | 117.714687 |
+| Median [full range] | 81.10792 [81.10792–81.10792] | 18.90960 [18.90960–18.90960] | 100.01752 [100.01752–100.01752] | 117.714687 [117.714687–117.714687] |
+
+The M4 route checks correctness. Project speed still requires an isolated whole-route comparison on StudyPC.
