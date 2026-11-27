@@ -520,3 +520,40 @@ Each timing is the sole observation and hence also its median and both range end
 The last two table columns come from replaying the complete original first-use journals for the nine builds. Each build starts with a cold 64-page track cache and runs its full request sequence without sampling. Window 20,413 required 613,418 commands to serve 697,482 track requests. Window 20,818 required 338,841 for 453,577. Short samples in those windows gave 73 and 60 hits out of 128 respectively, overstating reuse across the full build. [All nine complete-build counts](corner-page-batch-builds.csv)
 
 In **every one of the nine builds**, every settled corner that requested any fresh price also requested a fresh via price. If the device owns the queue but asks the host for each new via-square price, even perfect track-price residency eliminates **zero** of those host-dependent corners. In windows 20,413 and 20,818 this leaves 584,525 and 399,582 such corners. Spending half the original StudyPC HIP build time on the *entire* replacement allows only **263.7 [257.2–268.7] ns** and **174.8 [171.5–180.8] ns** per such corner (median [full range], three trials). The next design needs the via-square predicate and its occupancy, owner and generation-cache updates on the device before batching track requests can extend uninterrupted queue ownership. Retain scalar callback order when a finite via activates destination-track requests. [Six original StudyPC trials per build with phase sums and whole times](corner-page-batch-clocks.csv) · [Complete-route medians and ranges](studypc-window-clocks.md)
+
+### Pricing backward via squares and committing only the visited sites
+
+Metal priced 575 slow-path via squares on a new complete M4 Pro video route. In each square, sixteen lanes read the raw track owner and blockage flags, destination occupancy and history, via owner, site generation and cached occupancy, and occupancy counts over the clipped via disk. The host gathered the disk and supplied the active-cell mask. Metal computed the binary32 prices and returned two masks: the sites visited in scalar order and the subset requiring cache writes. The first legal cell reaching the lower-bound price ended that prefix. The router checked each mask, price, cache entry and work increment against the original scalar evaluator, then used the device result and committed the returned writes. The original CPU shortcuts for blocked and clear squares stayed in use. Wide tracks, necks and soft-margin pricing used the original evaluator. [Metal kernel](corner_via_square.mm) · [Live integration and sample selection](corner_via_square.py)
+
+Across nine builds, the device answered 177 finite and 398 blocked queries. It reproduced 5,939 site checks, committed **3,314 fresh site-cache writes** and discarded **369 proposed writes** beyond the original stopping point. Both large second-chance holdouts required discards. A device implementation that wrote all eligible lanes would have changed the cache seen by later searches.
+
+| Video window | Slow squares sampled | Finite | Site checks | Fresh writes committed | Proposed writes discarded |
+|---|---:|---:|---:|---:|---:|
+| Endgame 19,570 | 63 | 0 | 254 | 254 | 0 |
+| Second chance 20,287 | 64 | 33 | 675 | 170 | 0 |
+| Second chance 20,301 | 64 | 59 | 769 | 478 | 88 |
+| Second chance 20,331 | 64 | 32 | 686 | 200 | 0 |
+| Second chance 20,413 (holdout) | 64 | 26 | 781 | 537 | 90 |
+| Second chance 20,818 (holdout) | 64 | 9 | 687 | 525 | 90 |
+| Second chance 21,046 (holdout) | 64 | 0 | 748 | 570 | 0 |
+| Cleanup 22,038 | 64 | 7 | 699 | 536 | 71 |
+| Cleanup 22,246 | 64 | 11 | 640 | 44 | 30 |
+
+Each command took one slow-path square. Gathering took 1.236 ms in total. The device calls took 177.475 ms including 68.045 ms for first setup, buffer allocation/copy within the calls, queueing, execution, synchronization and readback. Scalar checking, applying returned writes and journaling are included in whole-process time below. Logical inputs totaled 3,665,868 bytes and replies 43,700 bytes. Of the 812,392 occupancy words gathered, only 201,941 (24.86%) belonged to sites that both committed a fresh write and passed the owner check. That count includes every disk word for those sites, even where the scalar block shortcut or first nonzero cell could avoid reading more. Reusing a resident occupancy map would avoid sending duplicate disk cells for adjacent queries. The word count alone does not establish its runtime benefit. [Raw sessions, cell operands, replies, clocks, source, image and KiCad](m4-corner-via-square.zip) · [Independent replay](corner_via_evidence.py)
+
+The full-route census below counts a corner once per column when one or more requests at that corner reached the indicated step. A slow square scans fine cells after the original static and clean-block shortcuts. A fresh site has no valid entry for the current search generation.
+
+| Phase | Builds | Settled corners | First-use via-square requests | Slow squares | Corners with a slow square | Corners reaching a site check | Corners writing a fresh site |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Negotiation | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Endgame | 289 | 7,449,842 | 8,285,902 | 6,836,119 | 5,960,035 | 4,998,098 | 2,215,455 |
+| Second chance | 456 | 14,884,196 | 16,337,120 | 14,507,959 | 12,820,267 | 12,126,592 | 4,063,412 |
+| Cleanup | 437 | 10,547,032 | 11,778,040 | 9,933,957 | 8,693,496 | 7,248,463 | 3,292,637 |
+
+In second chance the cheap shortcuts resolved 11.20% of via-square requests. Even with all those shortcuts on the device, 86.13% of settled corners would still need the host if it handled the fine-cell scan. Moving the scan and cache hits to the device but keeping fresh site decisions on the host brings that to 27.30%. Under the 2× block-stage target and optimistic coalescing to one handoff per affected corner, those partitions allow **280.6 [277.6–291.8] ns** and **885.4 [875.7–920.6] ns** respectively on the original three StudyPC HIP trials. The allowance must cover the entire replacement. The next integrated test should keep occupancy, cache generation and the backward queue on the device across consecutive corners, with the ordered write mask checked on holdouts. [Six original complete-route clocks, raw sessions and per-engine ranges](studypc-window-clocks.md)
+
+| Complete video trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router report (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| M4 Pro correctness, one trial | 78.022560 | 18.747600 | 96.770160 | 114.187 | 114.390739 |
+
+The single observation is the median and both range endpoints. All 32,881,070 ordered backward corner/distance events across 1,182 builds, all 22,410 ordered fine-window digests and modes, 715,034,267 expansions, every non-time report field and the canonical scalar session matched. Fresh same-export KiCad 10.0.8 verification found 1,347 of 1,458 connections, 707 vias and zero new violations. StudyPC was running another 32-thread suite. This correctness diagnostic has no StudyPC release timing.
