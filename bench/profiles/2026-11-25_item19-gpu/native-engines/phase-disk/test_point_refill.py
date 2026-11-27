@@ -40,8 +40,8 @@ class PointRefill(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'decoded tile'):
                 study(corrupt)
 
-    def test_complete_route_and_inputs(self):
-        with (ZipFile(ROOT/'m4-point-refill.zip') as run, ZipFile(ROOT/'m4-rank-refills.zip') as reference,
+    def check_complete_route(self, name):
+        with (ZipFile(ROOT/name) as run, ZipFile(ROOT/'m4-rank-refills.zip') as reference,
               TemporaryDirectory() as tmp):
             pins = json.loads(run.read('archive-sha256.json'))
             self.assertCountEqual(run.namelist(), [*pins, 'archive-sha256.json'])
@@ -76,3 +76,10 @@ class PointRefill(unittest.TestCase):
             trial, = csv.DictReader(run.read('routes.csv').decode().splitlines())
             self.assertEqual([float(trial[k]) for k in ('negotiation_s','second_chance_s','combined_s','whole_s')],
                              [n,s,n+s,whole])
+
+
+    def test_point_route_and_inputs(self):
+        self.check_complete_route('m4-point-refill.zip')
+
+    def test_forecast_route_and_inputs(self):
+        self.check_complete_route('m4-forecast-tile.zip')

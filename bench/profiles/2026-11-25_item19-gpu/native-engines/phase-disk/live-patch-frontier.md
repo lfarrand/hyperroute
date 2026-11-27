@@ -1481,3 +1481,45 @@ At the ideal 63.015 GB/s link rate, the one-cell input and useful result alone e
 | Median [full range] | 80.16699 [80.16699–80.16699] | 18.63210 [18.63210–18.63210] | 98.79909 [98.79909–98.79909] | 116.389800 [116.389800–116.389800] |
 
 The seven initial packets and retained heap checkpoints matched the wider capture byte for byte. The reader cropped each original 10×10 host snapshot, replayed its scalar mutations, and checked the new wire packet and all 380 decoded words. All 2,116 device expansions matched the independent CPU oracle in order. The whole route matched canonical scalar copper, the full non-time logical report, 715,034,267 expansions and 22,410 ordered window digests and modes. Its fresh KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. StudyPC release timing remains open. [New build, route, fields and import](m4-point-refill.zip) · [Independent verifier](point_refill_evidence.py) · [Referenced entry data and CPU answers](m4-rank-refills.zip)
+
+### Forecasting a forward refill before the first dispatch
+
+Metal completed 55 additional second-chance pops without a second host wait when the forecast tile matched the exterior minimum in video window 20,263. This was the only match among seven clean faults. The host sent a tile at each of the 24 previously sampled entries, including 17 where the first dispatch ended without requesting one. The forecast packets cost 80,956 bytes in negotiation and 86,532 bytes in second chance. One 6,496-byte packet was used.
+
+The rule was fixed before this run. It inspected the first 32 raw entry keys, skipping origins outside the writable tiles, expanded labels and labels with a different search generation. From each remaining origin it scored finite same-layer border labels by adding the origin’s current cost, the cost of unobstructed diagonal then axial steps at that layer’s directional prices, and the border heuristic. Ties went to the smaller destination node. The host packed the 8×8 tile containing the winning node, with the existing one-cell border. The score omits obstructions, turns and intervening queue updates. The 24 entries had already been characterized in the demand-refill screen. [Entry selection and prior route](m4-rank-refills.zip) · [Independent reconstruction of every forecast](forecast_tile_evidence.py)
+
+Each entry submitted one Metal command buffer. The first search encoder ran against the original writable tiles. A device-side checkpoint copied its stop, heap and cache state for verification. Both the tile decoder and the second search checked the actual exterior minimum against the host’s forecast. On a match, the decoder read the committed resident fields and the second search continued from the retained heap. A miss left the first prefix for normal host retirement and fallback. The host waited once and replayed accepted offers through its original radix heap.
+
+| All 12 entries per phase | Negotiation | Second chance |
+|---|---:|---:|
+| Predicted tiles / clean faults / matching tiles | 12 / 3 / 0 | 12 / 4 / 1 |
+| Additional exact pops, forecast / previous on-demand | 0 / 17 | 55 / 562 |
+| Forecast packet bytes used / unused | 0 / 80,956 | 6,496 / 80,036 |
+| Additional useful result bytes | 0 | 4,448 |
+| Prediction / packet gather, ms | 0.277 / 0.177 | 0.376 / 0.175 |
+| Buffer and command setup including initial search, ms | 230.022 | 2.398 |
+| Submission through synchronized completion, ms | 144.350 | 161.072 |
+| Result and audit read after completion, ms | 0.328 | 0.446 |
+
+The first negotiation setup included Metal pipeline creation and took 227.998 ms. The synchronized intervals include the initial search, the diagnostic checkpoint and both conditional encoders. Packet bytes count host-written shared memory. Each entry also supplied two 12-byte search-control arguments and allocated a 92,192-byte verification buffer in shared memory. The checkpoint wrote 32 header bytes and copied the pending keys only at a clean fault. [All 24 proposals, outcomes and clocks](forecast-tile-runs.csv)
+
+| Window at a clean fault | Rank of actual tile / tiles scored | Additional pops, forecast / previous on-demand |
+|---|---:|---:|
+| Negotiation 2,592 | 3 / 88 | 0 / 8 |
+| Negotiation 10,680 | 22 / 84 | 0 / 8 |
+| Negotiation 12,133 | 7 / 16 | 0 / 1 |
+| Second chance 19,932 | 10 / 81 | 0 / 399 |
+| Second chance 20,024 | 2 / 43 | 0 / 36 |
+| Second chance 20,263 | 1 / 121 | 55 / 55 |
+| Second chance 20,456 | 8 / 102 | 0 / 72 |
+
+The independent reader ranked all distinct tiles by their best entry score after the run. All seven requested tiles were represented. Their ranks show why sending just the best scored tile missed six opportunities, including the longest continuation. The device used only the first prediction.
+
+Charging every forecast packet and the additional useful results against the previous uniform StudyPC allowance gives a negotiation shortfall of 1.285 µs in each of the three trials. Second chance falls short by 0.870, 0.887 and 0.891 µs, respectively. This incremental calculation grants an ideal serial transfer rate of 63.015 GB/s, 3× eligible forward search, a separate 2× block-grid backward improvement and free prediction, setup, control, synchronization and audit. The M4 measurements establish ordered execution and traffic. Full release speed remains open on StudyPC. [Original StudyPC clocks and link](studypc-current-label-link.json)
+
+| Complete M4 Pro video route, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| One predicted tile, trial 1 | 81.95436 | 18.79610 | 100.75046 | 118.445716 |
+| Median [full range] | 81.95436 [81.95436–81.95436] | 18.79610 [18.79610–18.79610] | 100.75046 [100.75046–100.75046] | 118.445716 [118.445716–118.445716] |
+
+The 24 entry packets and checkpoints matched the previous captures. Every packed tile matched its host fields, and the one decoded tile matched the on-demand device readback. All 6,981 accepted expansions matched the independent CPU answers. The full route matched canonical scalar copper, the non-time logical report, all 715,034,267 expansions and 22,410 ordered window digests and modes. A fresh KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. [Build, packets, complete session, report and import](m4-forecast-tile.zip)
