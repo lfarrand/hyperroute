@@ -5253,7 +5253,11 @@ On a regular BGA or connector region, generate candidate lanes with directional 
 
 Implement the part of K1 needed by differential pairs: explicit P/N identities, endpoints, widths and gaps, stackup, reference layers, permitted transitions and available package delay or length. Preserve unrelated board content on read/write. Represent missing data and explicit user budgets.
 
+Give item 58 a read-only view of a declared pair on an already-routed board, including hand-routed copper. Follow each leg from its source pad to its load. Retain the track geometry, layer, via spans and filled reference copper along that path. Carry the differential impedance target and tolerance, skew and uncoupled-length limits, and edge rate where supplied. Identify the span and missing input when the electrical model cannot be evaluated there.
+
 **Done when.** Round-trip native fixtures and cross-check pin, layer and rule identities in KiCad. Refuse an unsupported or ambiguous electrical estimate with a specific reason. Keep ordinary DSN/SES routing available.
+
+On a hand-routed fixture, check the two paths against their KiCad pads, tracks and vias, including a crossing of a gap in the reference fill. Reading the fixture for inspection leaves the board byte-identical. Removing its dielectric data preserves the located copper geometry and records which model input is missing.
 
 [KRT parity decisions](KRT_PARITY.md#differential-pairs)
 
@@ -5273,9 +5277,13 @@ Route both members together through pin escapes, bends and legal layer changes. 
 
 Use routed segment lengths, per-layer propagation and available via and package delay. Track signed mismatch along the pair, including cancellation at opposing bends. Show the user’s edge rate, skew budget, model assumptions and uncertainty.
 
-**Done when.** Fixtures distinguish opposite-turn cancellation, unequal launches, an in-budget pair and missing stackup. A report flags the affected bend and distinguishes a geometric estimate from calibrated delay.
+Expose a read-only CLI inspector for one declared pair on existing copper. Report each leg’s copper length, signed end-to-end mismatch (P minus N), peak local mismatch with its sign and location, and the length and location of uncoupled runs. Where item 56 supplies the inputs, report delay skew, estimated differential impedance along the route against its target band, gaps in reference copper and layer changes missing a nearby return via. Give each check its own result, including the reason for an unavailable estimate. Treat edge-rate-dependent crosstalk screening as a later extension.
 
-[Differential-pair study](https://copperhead.sh/research/diffpair-meanders/)
+Write versioned JSON with explicit units. Identify each finding and impedance sample by leg, layer, board coordinates and distance from its source pad. A future **Analyse selected pair** action in the KiCad IPC plugin can use this report to draw the pair table and impedance plot, and highlight the corresponding copper when a user selects a finding.
+
+**Done when.** On a fixture with two opposite bends, the CLI reports near-zero final mismatch and locates the signed peak at the first bend. With the stackup removed, it returns the same geometric findings and explains why delay and impedance are unavailable. Cover unequal launches and an in-budget pair, and distinguish an estimated delay from a calibrated one. On a pair that passes its uncoupled-length limit but leaves its impedance band, verify both results independently and use the reported coordinates to identify the offending span on the board.
+
+[Differential-pair study](https://copperhead.sh/research/diffpair-meanders/) · [Waffle EDA signal-integrity inspector](https://github.com/YutingXu/waffle-eda/blob/802b78717001aceebf57bb218be16cc035b008c9/app/analysis/si.js) · [Waffle comparison on shared KiCad boards](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md)
 
 ### 59. Validate meander geometries with offline field solutions
 
