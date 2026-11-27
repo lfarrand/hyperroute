@@ -59,3 +59,5 @@ The device computed each offered path cost, checked it against the resident labe
 | Second chance | 9 | 1,935 | 4,188 | 3,811 | 602 | 35 |
 
 Across these windows the returned paths contained 20,192 nodes, matching the independent CPU parent stream byte for byte. All 22,410 ordered pop digests, window modes, non-time phase and work fields and the canonical session matched. The full route contained 715,034,267 fine and coarse expansions and 1,347 routed connections. This is a correctness experiment with a synchronous command for each sampled pop that offered a neighbour. The remaining latency problem is to run consecutive ordered pops together with on-demand legality, heuristic updates and queue operations on the device. [Complete route, inputs and image pins, returned paths, source and original per-pop masks](m4-live-planar-relax.zip) · [Independent checks](live_relax_check.py)
+
+KiCad 10.0.8 imported the live planar session into the original stripped video board and matched the independent scalar connectivity and DRC result, with 1,347 of 1,458 connections and zero new violations. [Fresh import and board pins](m4-live-planar-relax-kicad.json)
