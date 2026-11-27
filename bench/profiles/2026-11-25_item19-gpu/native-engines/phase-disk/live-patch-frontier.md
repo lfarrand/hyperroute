@@ -1181,3 +1181,47 @@ Including the first commands, the eight negotiation handoffs uploaded 362,356 by
 The launcher waited for the unrelated 32-thread route, its Python harness and its PowerShell launch chain to exit. The empty host preflight was recorded at 18:54:45 UTC. The route's process journal closed at 18:57:31 UTC. A later observed 32-thread harness began after 19:02 UTC. There is no continuous process census during this trial.
 
 All 24 uploads, all 12 compact refills and the 5,610 returned expansion rows matched the M4 captures byte for byte. All 24 full Radeon audit buffers matched independently replayed commitments or dense reference inputs. The 22,410 ordered window digests and modes, canonical scalar session and full non-time logical report matched. Fresh same-export KiCad 10.0.8 returned 1,347/1,458 connections, 707 vias and zero new violations. This trial includes instrumentation, file captures and audit readbacks. The whole-video speed target still requires a release A/B across the benchmark boards. [StudyPC build, images, trial, original sessions and import](studypc-span-refill.zip) · [Verifier](radeon_span_evidence.py)
+
+### Packing the forward return on StudyPC
+
+Packing the committed rows on the RX 9070 XT cut the held-out refill downloads by 82% in each phase. Including the first handoff, the ideal serial transfer time for the measured bytes fits inside all three conditional budgets in both phases. The measured host upload alone still exceeds those budgets. Keeping more consecutive search work on the device would avoid paying setup and synchronization at each of these short boundaries.
+
+One HIP workgroup packs five words per pop and three per accepted offer. Separate 12-bit masks encode the ordered heuristic probes and the subset offered, using the eight planar directions and four layer indices of video. The packer checks the parent and generation before eliding them. The host reads a three-word header, copies the packed body and reconstructs the original ordered rows before consuming them. The existing input packets, radix ordering, cache updates, scalar fallback and second-chance backward search follow the earlier build.
+
+| Held-out video totals | Negotiation, refill | Second chance, refill | Negotiation, both handoffs | Second chance, both handoffs |
+|---|---:|---:|---:|---:|
+| Commands / committed pops | 4 / 632 | 5 / 1,224 | 8 / 1,350 | 10 / 2,365 |
+| Ordered probes / accepted offers | 2,170 / 2,170 | 4,208 / 4,208 | 4,639 / 4,639 | 7,808 / 7,808 |
+| Uploaded bytes | 91,052 | 73,020 | 362,356 | 453,820 |
+| Previous fixed-stride return, bytes | 214,912 | 416,200 | 459,064 | 804,180 |
+| Original rows without padding, bytes | 81,016 | 157,032 | 173,156 | 294,384 |
+| Packed return including headers, bytes | 38,728 | 75,036 | 82,764 | 141,116 |
+| Return copies, previous / packed | 12 / 8 | 15 / 10 | 24 / 16 | 30 / 20 |
+| Ideal serial upload + packed return at 63.015 GB/s, µs | 2.060 | 2.350 | 7.064 | 9.441 |
+| Conditional integration allowance, median [range], µs | 4.809 [4.759–4.906] | 12.398 [12.292–12.773] | 10.272 [10.165–10.479] | 23.956 [23.751–24.681] |
+
+The ideal transfer time divides the explicit upload and download bytes by the nominal link ceiling. The allowances distribute the remaining integration time uniformly by eligible pop in three prior StudyPC trials, conditional on 3× forward search and a separate 2× improvement to the second-chance block-grid backward stage. The ideal calculation excludes setup, execution, synchronization and verification traffic.
+
+| StudyPC host clocks, summed (ms) | Negotiation, refill | Second chance, refill | Negotiation, both handoffs | Second chance, both handoffs |
+|---|---:|---:|---:|---:|
+| Gather | 1.183 | 1.345 | 3.220 | 5.224 |
+| Encode input | 1.484 | 1.541 | 4.883 | 6.123 |
+| Host setup | 0.477 | 0.527 | 22.524 | 1.019 |
+| Device buffer setup | 0.084 | 0.002 | 0.279 | 0.104 |
+| Upload | 1.002 | 23.151 | 10.844 | 34.660 |
+| Launch through synchronized header | 66.054 | 72.433 | 162.370 | 149.172 |
+| Return packed body | 0.742 | 0.998 | 3.621 | 43.283 |
+| Unpack on host | 0.018 | 0.031 | 0.032 | 0.060 |
+| Update host mirror | 0.001 | 0.001 | 0.630 | 0.824 |
+| Separate device audit | 3.057 | 3.067 | 13.229 | 5.618 |
+
+The launch clock includes decode, search, replay where needed, packing and the synchronous header read. Host setup includes audit buffer allocation. Additional verification readbacks totaled 23,418,960 bytes over all 24 handoffs. Nine HIP event breakdowns contain a negative interval or exceed the enclosing host interval. The table uses synchronized host clocks. [All 24 packet sizes, copies, host intervals, raw events and conditional budgets](studypc-span-return-runs.csv)
+
+| Complete StudyPC diagnostic, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Video, HIP, trial 1 | 93.39952 | 24.93400 | 118.33352 | 140.542776 |
+| Median [full range] | 93.39952 [93.39952–93.39952] | 24.93400 [24.93400–24.93400] | 118.33352 [118.33352–118.33352] | 140.542776 [140.542776–140.542776] |
+
+The host preflight cleared at 19:21:23 UTC. Fourteen active-route samples showed the owned router (PID 103064) and its parent chain. The largest gap in the process census was 14.57 s. An unrelated PowerShell harness started at 19:23:32.743 UTC and its Python child at 19:23:33.782 UTC, during the final 34 s of the route. Its router started at 19:24:16.400 UTC, after the owned process journal closed at 19:24:06.450 UTC. The host clocks include the parent-harness overlap. This single instrumented trial supports byte counts and correctness. Isolated release speed on the 29 boards remains open.
+
+Independent reconstruction from the full device rows and probe lists reproduced every byte of all 24 return packets. All 5,610 committed expansions, 22,410 ordered windows, canonical scalar copper and full non-time report matched. All 17,875 probes in these samples produced offers. A separate host codec test exercised all 2,048 offer subsets for eleven probes and rejected a via to the source layer, truncated payloads, and incorrect elided fields. Fresh same-export KiCad 10.0.8 reproduced 1,347/1,458 connections, 707 vias and zero new violations. [Independent packet reconstruction](packed_return_evidence.py) · [StudyPC source, images, sessions, raw packets, process census and KiCad import](studypc-span-return.zip)
