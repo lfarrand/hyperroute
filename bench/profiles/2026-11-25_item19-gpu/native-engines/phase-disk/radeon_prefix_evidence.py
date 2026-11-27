@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Validate complete Radeon dispatches and join their measured intervals to original HIP controls."""
+import json
+import math
+from pathlib import Path
+from zipfile import ZipFile
+
+from plane_packet_evidence import commits
+
+
+def check_run(read, log):
+    root = Path(__file__).resolve().parent
+    with ZipFile(root/"m4-queue-prefix.zip") as mac:
+        prior = json.loads(mac.read("summary.json"))
+        scalar_clock = [r for r in prior["transfer_budget"] if r["engine"] == "hip"]
+        reference = mac.read("live/checks/video-0-metal.log").decode()
+        if commits(log) != commits(reference):
+            raise ValueError("device keys, offers, cache work or probe counts differ")
+        device = [s for s in log.splitlines() if s.startswith("hr_prefix_device ")]
+        if len(device) != 1 or not device[0].startswith("hr_prefix_device AMD Radeon RX 9070 XT gfx1201"):
+            raise ValueError("unexpected prefix device")
+        transfer = [s.split()[1:] for s in log.splitlines() if s.startswith("hr_prefix_cost ")]
+        integration = [s.split()[1:] for s in log.splitlines() if s.startswith("hr_prefix_integration ")]
+        fields = ("packing_us", "device_setup_us", "upload_us", "launch_to_header_us", "return_us",
+                  "gpu_decode_us", "gpu_search_us", "host_call_us")
+        rows = []
+        for s, cost, owner in zip(prior["samples"], transfer, integration, strict=True):
+            key = s["ordinal"], s["part"]
+            if tuple(map(int, cost[:2])) != key or tuple(map(int, owner[:2])) != key:
+                raise ValueError("out of order handoff measurements")
+            stem = f"{key[0]}-{key[1]}"
+            for name in (f"tiles-{stem}.bin", f"packet-{stem}.bin", f"tiles-{stem}.device"):
+                if read(name) != mac.read(name):
+                    raise ValueError(f"Radeon bytes differ from independently checked M4 data in {name}")
+            if list(map(int,cost[2:4])) != [s["input_bytes"], 8+4*(73+12)*s["committed"]]:
+                raise ValueError("transfer count differs")
+            times = dict(zip(fields,map(float,cost[4:]),strict=True))
+            times["gather_us"],times["integrated_us"] = map(float,owner[2:])
+            if (not all(math.isfinite(t) and t >= 0 for t in times.values())
+                    or times["host_call_us"] > times["integrated_us"]
+                    or times["integrated_us"] < times["gather_us"]+times["host_call_us"]-0.002):
+                raise ValueError("invalid measured interval")
+            integration_budget = [r[s["phase"]]["integration_ns_per_pop"]*s["committed"]/1000
+                                  for r in scalar_clock]
+            rows.append(dict(ordinal=key[0],part=key[1],phase=s["phase"],holdout=s["holdout"],
+                             committed=s["committed"],upload_bytes=int(cost[2]),return_bytes=int(cost[3]),
+                             control_integration_allowance_us=integration_budget,**times))
+    return rows
