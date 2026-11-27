@@ -10,7 +10,7 @@ from corner_batch_bound import ROOT, verified_trace
 from corner_via_square import VIA_COUNTS
 
 
-def packet(raw, start, expected, reads, shape):
+def packet(raw, start, expected, reads, shape, *, global_queue=False):
     pos=0
     def take(count, size):
         nonlocal pos
@@ -35,8 +35,15 @@ def packet(raw, start, expected, reads, shape):
     take(config[16]*config[17],2)
     take(config[18],12)
     uploaded=pos
-    count,reason=struct.unpack("<2I",take(1,8))
-    if count>256 or reason>3 or (count==256)!=(reason==0):
+    if global_queue:
+        count,reason,next_id,pending=struct.unpack("<4I",take(1,16))
+        limit=config[24]
+        if config[23]!=shape[1]+1 or not 0<limit<=256:
+            raise ValueError("invalid global queue geometry or limit")
+    else:
+        count,reason=struct.unpack("<2I",take(1,8))
+        limit=256
+    if count>limit or reason>3 or (count==limit)!=(reason==0):
         raise ValueError("invalid stop")
     pops=tuple(struct.iter_unpack("<3I",take(count,12)))
     for i,(node,_,distance) in enumerate(pops,start):
@@ -74,16 +81,20 @@ def packet(raw, start, expected, reads, shape):
     displacement=None
     if (start+count)*8<len(expected):
         next_node=struct.unpack_from("<I",expected,(start+count)*8)[0]
-        if reason==1 and config[24]!=next_node:
+        if not global_queue and reason==1 and config[24]!=next_node:
             raise ValueError("excluded queue key differs from the next scalar settlement")
         if pops:
             first=pops[0][0]
             def coords(node):
                 return node%grid_w//2,(node//grid_w%(shape[1]+1))//2
             displacement=max(abs(a-b) for a,b in zip(coords(first),coords(next_node)))
-    return dict(pops=count,reason=reason,input_bytes=uploaded,output_bytes=len(raw)-uploaded,
+    result=dict(pops=count,reason=reason,input_bytes=uploaded,output_bytes=len(raw)-uploaded,
                 inherited_in_patch=valid(initial),first_via=len(queried),calls=calls,writes=writes,
                 scan_vertices=nv,next_scalar_node=next_node,next_tile_distance=displacement)
+    if global_queue:
+        result["next_id"]=next_id
+        result["pending"]=pending
+    return result
 
 
 def study(read,log):

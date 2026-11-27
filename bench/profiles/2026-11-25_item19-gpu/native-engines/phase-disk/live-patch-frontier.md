@@ -645,3 +645,26 @@ One incomplete attempt exposed a one-bit pending-distance error even though all 
 | M4 Pro correctness | 79.534510 | 18.596200 | 98.130710 | 115.491 | 115.716565 |
 
 This single observation supplies the median and both ends of the range for each column. The canonical scalar session, all non-time logical report and phase fields, 715,034,267 expansions, 22,410 fine-window streams and 32,881,070 ordered backward settlements matched. Fresh KiCad 10.0.8 import reproduced 1,347 of 1,458 connections, 707 vias and zero new violations. Negotiation used zero block-grid builds. Project speed still requires complete StudyPC measurements.
+
+### Keeping the global backward queue on the device between refills
+
+A single Metal heap kept the global pending keys across spatial refills in the two large second-chance holdouts. Starting after settlement 8,192, it selected the next **256 consecutive scalar settlements in each build**, including the distant minima that ended the earlier radius-12 prefixes. At handback every pending key including duplicates matched the original host radix heap. The remaining expense was replacing the spatial inputs around successive minima. [Metal heap](backward_global_heap.metal) · [Live route integration](backward_global_study.py)
+
+| Video window | Pending keys at entry → exit | New keys / stale keys retired | First-use via squares / fresh site writes | Commands / commands with zero settlements | Patch input / returned bytes |
+|---|---:|---:|---:|---:|---:|
+| 20,413 | 12,382 → 12,550 | 600 / 176 | 287 / 1,000 | 132 / 14 | 52,151,088 / 17,503,104 |
+| 20,818 | 2,556 → 2,563 | 339 / 76 | 278 / 1,621 | 154 / 15 | 60,842,936 / 20,419,776 |
+
+The GPU requested a radius-four rectangle around the current minimum whenever it needed a vertex or adjacent square outside the supplied rectangle. It kept its queue while the host gathered the next rectangle. A host mirror maintained labels, the via cache and the scalar radix state for comparison and resumption. An independent replay started with the actual entry keys, regenerated every push and stale removal, checked each device minimum against the complete scalar settlement stream, and reproduced both final key multisets. It also checked each first-use via price, called-site mask and written-site mask against the earlier scalar access ledger. [All 286 dispatches](backward-global-runs.csv) · [Independent replay](backward_global_evidence.py)
+
+M4 command time including synchronization summed to 33.561 and 34.178 ms respectively. Gather took 110.894 and 15.477 ms, including the initial queue setup of 98.752 and 0.065 ms. Encoding and upload took another 10.726 and 12.855 ms. The input byte counts above cover the spatial dispatches. Initializing the resident heap also copied eight bytes per entry key and a four-byte count. The raw archive includes each serialized input and returned state, the initialization and handback keys, the complete video session and a fresh import. [Raw global-queue evidence](m4-backward-global-queue.zip)
+
+A replay then retained all previously loaded spatial regions for each 256-settlement interval. It triggered a load only when the **current raw heap minimum** needed an absent vertex or square, including the vertex lookup for stale keys. With no evictions, radius-four loads fell to **24 and 25**, costing 6,320,320 and 7,762,412 input bytes respectively. This assumes the device keeps authoritative labels, site entries and square prices between loads. It charges each newly loaded record once and the parameter and span blocks per refill. Directory traffic, final handback and synchronization are additional costs.
+
+For comparison with the three original HIP trials, allocate half the complete block-build time uniformly across its scalar settlements. The allowance for 256 settlements is 64.73 [63.14–65.95] µs in window 20,413 and 43.62 [42.81–45.13] µs in 20,818. Even at StudyPC's 63.015 GB/s PCIe ceiling, just loading the retained-region inputs would take 100.30 and 123.18 µs. These allowances depend on the uniform allocation. They identify a concrete requirement for this design: keep board fields available across builds or derive a smaller set of changed inputs before trying to meet the budget with fewer commands. [Per-trial StudyPC clocks and full-route phase sums](corner-refill-clocks.csv)
+
+| Complete video trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router report (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| M4 Pro correctness | 77.668630 | 18.385900 | 96.054530 | 112.973 | 113.187028 |
+
+The single trial supplies the median and both range endpoints in each column. The complete scalar session, all non-time logical report and phase fields, 715,034,267 expansions, 22,410 ordered fine-window digests and 32,881,070 ordered backward settlements matched. Fresh KiCad 10.0.8 reproduced 1,347 of 1,458 connections, 707 vias and zero new violations. Negotiation made zero block-grid calls. The 3× whole-video target remains open on StudyPC.
