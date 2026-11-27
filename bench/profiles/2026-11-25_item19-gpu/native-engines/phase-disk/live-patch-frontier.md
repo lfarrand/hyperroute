@@ -797,3 +797,31 @@ First-use pipeline setup added 919.652 ms to the negotiation holdouts. Gather in
 | Directed forward geometry | 84.377220 | 18.967200 | 103.344420 | 120.948 | 121.339884 |
 
 Each candidate has one correctness trial on video. Its median, minimum and maximum equal the recorded observation in every column. Both canonical scalar sessions, full non-time reports and all 22,410 ordered fine windows matched. The packed backward route also matched all 32,881,070 backward settlements. Each fresh same-export KiCad 10.0.8 import reproduced 1,347/1,458 connections, 707 vias and zero new violations. Project speed and all-board qualification remain open.
+
+### Prefetching backward regions from the pending heap
+
+The two second-chance prefixes completed 256 ordered settlements each in **three and two Metal commands**, down from 24 and 25. At a spatial miss the host inspected the current minimum and the 256 keys ranked immediately after it in the live device heap. It loaded the usual radius-four region for the minimum and smaller radius-one regions for pending keys whose adjacent squares were still missing. One packed upload served the whole group. The GPU retained the heap and loaded fields, including its own mutations, until the next missing operand. No lookahead past the current queue was used.
+
+| Second-chance window | Commands before → after | Settlements in each new command | Regions | Packed input before → after (bytes) | Returned mutation and pop data, including headers (bytes) | Heap reads for ranking (bytes) |
+|---|---:|---|---:|---:|---:|---:|
+| 20,413 | 24 → 3 | 28, 186, 42 | 99 | 945,780 → 783,948 | 23,948 | 12,324 |
+| 20,818 | 25 → 2 | 190, 66 | 78 | 1,142,912 → 627,720 | 25,620 | 8,136 |
+
+An independent replay priced seven policies using only the heap available before each raw key was processed. It charged speculative loads even when their keys later proved stale. Sixteen additional keys at radius one yielded 15 and 13 commands, 64 yielded six and five, and 256 yielded three and two. Radius four for all 256 yielded two commands in both windows, at the cost of 6.39 and 7.76 MB of distinct spatial fields before packing. The radius-one choice used 3.87 and 3.07 MB. We chose it using these two existing holdouts, so they also inform the policy choice. [All policies and individual predicted boundaries](backward-prefetch-policies.csv) · [Causal replay](backward_prefetch.py)
+
+In the live run a separate heap of indices visited just enough of the resident binary heap to find the ranked keys, preserving duplicates and priority ties. The independent scalar replay reproduced all five ordered key lists and every rectangle. Decoding the real uploads reconstructed every gathered field across all 177 regions. All 4,637 committed mutations, all 512 settled vertices and distances, and both complete final pending heaps matched the earlier independent streams. [Native integration](backward_prefetch_study.py) · [Verifier](backward_prefetch_evidence.py)
+
+| M4 window | Gather, including rank (ms) | Rank alone (ms) | Buffer setup / packing / upload and encode (ms) | Command and wait (ms) | Read and apply (ms) |
+|---|---:|---:|---:|---:|---:|
+| 20,413 | 85.913 | 0.050 | 0.641 / 1.690 / 0.575 | 28.773 | 0.052 |
+| 20,818 | 2.028 | 0.030 | 0.133 / 1.371 / 0.142 | 23.142 | 0.045 |
+
+Gather includes 83.070 and 0.067 ms of initial pipeline and heap setup, plus writing the ranked-key audit file. Spatial gather read 5,567,076 and 4,259,112 bytes, including overlapping rectangles and configuration. Each build also cleared 512,624 device-local directory bytes. The command clock includes unpacking and a single GPU thread walking the heap. That work still occupied tens of milliseconds on the M4 even with only two or three waits. [Per-command fields, bytes, clocks and mutations](backward-prefetch-runs.csv)
+
+For a discrete-device budget, charge one transfer of the entire initial and final heap, the actual ranked-key reads, packed inputs and returned changes, serialized at the measured StudyPC link's ideal 63.015 GB/s ceiling. The two prefixes would need at least 16.18 and 11.15 µs under that assumption. Allocating half of each original HIP block-build time uniformly by settlements then leaves **16.18 [15.65–16.59] and 16.24 [15.83–16.99] µs per command** for all remaining work. Reading scattered heap entries from the host could cost substantially more on a discrete GPU. Ranking on device and returning a short list of uncovered rectangles would avoid those scattered host reads. A StudyPC implementation also needs to measure the heap walk itself. [All original CPU and HIP trials with their phase sums, whole clocks and transfer assumptions](backward-prefetch-clocks.csv)
+
+| Complete M4 video correctness trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Router (s) | Whole process (s) |
+|---|---:|---:|---:|---:|---:|
+| Ranked backward prefetch | 78.961810 | 18.619900 | 97.581710 | 114.830 | 115.127779 |
+
+For this one trial the median and both range endpoints equal the observation. The canonical scalar session, every non-time report field, all 22,410 ordered fine windows and 32,881,070 backward settlements matched. Fresh same-export KiCad 10.0.8 reproduced 1,347/1,458 connections, 707 vias and zero new violations. Negotiation made zero block-grid backward calls. Project speed and all-board qualification remain open. [Full M4 route, exact input records, device answers, build pins and KiCad import](m4-backward-prefetch.zip)

@@ -29,7 +29,8 @@ class SpatialCache:
         self.refills=0
         self.bytes=0
 
-    def visit(self,node,stale,c):
+    def visit(self,entry,stale,c):
+        _,node=entry
         stride,grid_height=c[5],c[23]
         x=node%stride
         y=node//stride%grid_height
@@ -94,11 +95,11 @@ def replay(heap,raw,entry,cache):
             pushes+=1
     for node,key,d in pops:
         while heap and heap[0][1] in ids and vertices[ids[heap[0][1]]][1]&4:
-            cache.visit(heapq.heappop(heap)[1],True,c)
+            cache.visit(heapq.heappop(heap),True,c)
             retired+=1
         if not heap or heapq.heappop(heap)!=(key,node):
             raise ValueError("reconstructed global priority differs")
-        cache.visit(node,False,c)
+        cache.visit((key,node),False,c)
         i=ids[node]; v=vertices[i]
         if d!=v[3] or v[1]&4:
             raise ValueError("global settlement label differs")
@@ -122,7 +123,7 @@ def replay(heap,raw,entry,cache):
                             offer(i+offset,f32(d+f32(length*s[3])))
     if reason:
         while heap and heap[0][1] in ids and vertices[ids[heap[0][1]]][1]&4:
-            cache.visit(heapq.heappop(heap)[1],True,c)
+            cache.visit(heapq.heappop(heap),True,c)
             retired+=1
     if len(heap)!=pending or (heap[0][1] if heap else 0xffffffff)!=next_node:
         raise ValueError("global heap exit differs")
