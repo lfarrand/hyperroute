@@ -5023,6 +5023,19 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
   stays on its side unless an option allows both (two assumptions; a part that is not moved
   keeps whatever angle it has). Per-net weights are an input (item 47
   sets them; here they are uniform).
+- **Try phased placement alongside the analytical placer for `missing`.** Start with
+  multichannel_mixer's 19 off-board parts, then repeat on the eight synthetic cases in (b).
+  Use the same movable parts, allowed rotations, uniform net weights and legality checks for
+  both methods. In the phased candidate, place constrained anchors first, then the parts that
+  connect to them. Use a preferred position as a soft pull towards the connected pads. Search
+  interior gaps on the placement grid as well as the perimeter of the parts already placed.
+  Rank legal poses by pad-to-pad distance, with fixed tie-breaks. Leave electrical class
+  weights to item 47. This candidate needs no model.
+  Copperhead's [phase order](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/phases.ts),
+  [soft targets](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/compile.ts)
+  and [free-space search](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/freespace.ts)
+  are the implementation references. Its [StickHub comparison](https://x.com/copperheadhq/status/2126231330077954139)
+  compared rule-written and model-written plans. The rules left 14 parts unplaced.
 - **Make it legal.** No two courtyards overlap; every pad is on the board by item 36's
   definition; no part in a rule area that forbids it; parts on a placement grid.
 - **Improve.** Moves, swaps and turns that lower the score and keep it legal.
@@ -5037,6 +5050,10 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
   predicts the routed result (routed count, vias, length) across candidates of one board
   before relying on it. The last few candidates are routed, and the choice among them is by a
   fixed ranking: no new DRC violation, then routed count, then vias, then length.
+  Route finalists from both methods with the same settings and expansion budget. Report
+  unplaced parts and use the board's original connection total for both, including connections
+  to parts still off the board. Record where the wirelength estimate and the routed result
+  prefer different candidates for item 61.
 - CPU first. Fixed seeds and iteration counts.
 
 **Output.** None with `--place off`. With `missing` or `all`, parts move.
