@@ -11,11 +11,12 @@ $lock = New-Object System.Threading.Mutex($false, 'Local\HyperRoute-Item19-HostS
 if (!$lock.WaitOne(0)) { throw 'Timing host occupied' }
 try {
     if (Get-Process -Name hyperroute,cpu,seeds,refill-hip -ErrorAction SilentlyContinue) { throw 'Timed process active' }
-    foreach ($file in 'source-pins.json','../native-indexed-seed-list-v1/pins.json') {
+    foreach ($file in 'source-pins.json','../native-indexed-seed-list-v1/pins.json','../native-nightly-20261126/install-pins.json','../native-nightly-20261126/sdk-pins.json') {
         foreach ($pin in (Get-Content $file -Raw | ConvertFrom-Json)) {
             if ((Get-FileHash -LiteralPath $pin.Path).Hash -ne $pin.Hash) { throw "Changed pin $($pin.Path)" }
         }
     }
+    & 'C:/TheRock/HyperRoute/20261126-gfx1201/enable-sdk.ps1'
     Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors
     if (!(Test-Path cpu-pin.json)) {
         if ((Test-Path cpu.exe) -or (Test-Path runs)) { throw 'Partial build requires inspection' }

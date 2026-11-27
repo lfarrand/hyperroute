@@ -21,9 +21,10 @@ def batch_counts(chains):
                 lockstep=lockstep, groups=1, parallel_pops=total if len(chains) > 1 else 0)
 
 
-def analyze(lines):
+def analyze(lines, *, include_ordinals=False):
     phases = defaultdict(Counter)
     batches = []
+    ordinal = 0
     batch = member = window = None
     for line in lines:
         if line.startswith("hr_batch_begin\t"):
@@ -38,6 +39,8 @@ def analyze(lines):
                     not 0 <= idx < batch["size"] or idx in batch["nets"]):
                 raise ValueError("unexpected batch member")
             member = dict(net=int(net), pops=[])
+            if include_ordinals:
+                member["ordinals"] = []
             batch["nets"][idx] = member
         elif line.startswith("hr_window_phase\t"):
             _, phase, concurrent = line.split("\t")
@@ -57,8 +60,11 @@ def analyze(lines):
                 if member["net"] != int(net):
                     raise ValueError("window belongs to different net")
                 member["pops"].append(int(n))
+                if include_ordinals:
+                    member["ordinals"].append(ordinal)
             else:
                 phases[window].update(windows=1, pops=int(n), asynchronous=int(n), lockstep=int(n))
+            ordinal += 1
             window = None
         elif line == "hr_member_end":
             if member is None or window is not None:
