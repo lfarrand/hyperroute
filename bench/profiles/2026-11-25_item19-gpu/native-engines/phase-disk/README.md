@@ -2,6 +2,8 @@
 
 On the median StudyPC HIP control run in the retained-pivot screen, the 15 negotiation passes took 79.276 s and second chance took 21.373 s. Together they used 83.4% of the 120.636 s process time. These are elapsed times from the same route. The comparisons below sum the 15 pass times separately for each trial and take the combined cost from that same trial. [End-to-end timeline](../queue-replay/video-routing-timeline.png) · [Original trial reports and sessions](../queue-replay/studypc-retained-pivot-timings.zip)
 
+On video, a per-build mask skipped 31.24% of second-chance via-square cell visits while preserving the complete scalar route and ordered backward trace. The StudyPC release comparison is queued. [Backward via scan and trial data](live-patch-frontier.md#skipping-rejected-via-cells-across-destination-layers)
+
 ## What would halve each phase?
 
 Six complete StudyPC routes measured the forward search separately from its nested backward searches. On HIP, long-window forward work covered 61.628 s of the 75.558 s median negotiation phase. Running that work 3× faster would leave 3.306 s [3.277–3.360] for integration. In second chance the same improvement would fall short by 3.079 s [3.043–3.207]. The backward search on the block grid used 7.195 s [7.117–7.482]. Doubling its speed as well would leave 0.519 s [0.516–0.534] for the combined integration cost. These budgets include predictions that select short windows. The six instrumented sessions matched scalar and passed fresh KiCad imports. [Per-trial phase and whole times, per-stage ranges and assumptions](studypc-window-clocks.md)

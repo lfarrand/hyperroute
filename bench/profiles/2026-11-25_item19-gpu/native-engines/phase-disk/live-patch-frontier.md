@@ -1771,3 +1771,29 @@ In a separate M5 Max CPU check, window 19,950 entered the fine heuristic at expa
 | Fused median [full range] | 70.93282 [70.93282–70.93282] | 16.47480 [16.47480–16.47480] | 87.40762 [87.40762–87.40762] | 103.354244 [103.354244–103.354244] |
 
 Changing the trigger added 203,872 expansions relative to the default run. These diagnostic clocks are for the two complete portable runs. The StudyPC candidate retains the default trigger.
+
+## Skipping rejected via cells across destination layers
+
+On the complete M5 Max Metal video route, the backward search skipped 62,166,375 of 198,993,109 second-chance via-square cell visits (31.24%). All 55,380,822 fresh via memo writes remained in their original order. Negotiation made no block-grid backward builds on this route. This candidate addresses one component of the second-chance budget. Its effect on elapsed time still needs the StudyPC comparison.
+
+Each backward build starts with an empty 16-bit rejection mask for each physical 4×4 square in its clipped rectangle. Destination layers can reuse four reasons for rejection during that build: outside the corridor, prohibited or already owned via, negative via-check result, or occupied via under hard routing. The search records a via-check rejection after the normal memo write. The remaining bits are scanned in scalar row-major order. Track clearance, destination-layer occupancy and terminal checks are evaluated for the current layer. The peak allocation was 510,304 bytes.
+
+| Phase | Backward builds | Original cell visits | Visits skipped | Scans with no remaining cells |
+|---|---:|---:|---:|---:|
+| Endgame | 289 | 99,542,740 | 50,804,437 | 2,839,538 |
+| Second chance | 456 | 198,993,109 | 62,166,375 | 3,214,922 |
+| Cleanup | 437 | 145,784,397 | 73,373,366 | 4,116,304 |
+
+The differential audit checked price bits, ordered fresh writes, counters and site state against the scalar scan. The independent M4 scalar trace matched original demand in all 1,182 builds. The aligned layout also reproduced the 272,457,200-byte backward trace, including 32,881,070 ordered settlements and the request and stop state. Each complete route reproduced the 22,410 ordered forward windows, full non-time report and canonical scalar copper. Fresh KiCad 10.0.8 imports each found 1,347/1,458 connected, 5,371 tracks, 707 vias and zero new violations. [Per-build counts, checked source, images, sessions and imports](m5-backward-via-lanes.zip)
+
+The following are M5 Max correctness runs with instrumentation, Apple clang 21.0.0 on macOS 27.2.1. Each row is one trial, so its median and both endpoints of its range equal the value shown. The sum uses both phases from that trial.
+
+| Configuration | Negotiation (s) | Second chance (s) | Sum (s) | Whole process (s) |
+|---|---:|---:|---:|---:|
+| Compact, differential audit | 69.30971 | 19.16620 | 88.47591 | 105.280816 |
+| Compact | 70.60372 | 15.97000 | 86.57372 | 101.249587 |
+| Aligned, ordered trace | 70.33622 | 16.32680 | 86.66302 | 101.798974 |
+
+The release build uses the aligned mask with the diagnostic counters and tracing removed. The StudyPC stage contains 29 pinned inputs and scalar answers for a release check and three interleaved trials per board in each of four arms (control/candidate × CPU/HIP). [Release patch](via_lane_release.py) · [Pinned input source, stage payload and launcher](via-lanes-release-stage.zip)
+
+The M5 release build subsequently reproduced scalar copper, logical reports and fresh KiCad outcomes on all 29 boards. [Per-board phase sums, whole clocks and import results](m5-via-lanes-release-all29.md)

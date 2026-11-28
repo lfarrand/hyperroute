@@ -2,6 +2,14 @@
 
 Continue on `item-19-gpu-investigation` in the existing worktree and draft PR. Lee's target is **the identical complete video route in 41.997 seconds or less on StudyPC**, with negotiation and second chance each taking at most half their reference time. At `2c6b783` the Radeon reproduced the backward heuristic across two handoffs. The fused implementation has since passed the portable correctness check below. The whole-route and phase speed targets are open. [Draft PR #118](https://github.com/lfarrand/hyperroute/pull/118) · [StudyPC reference clocks and target](native-engines/phase-disk/studypc-window-clocks.md)
 
+## Backward via scan checkpoint, 28 November
+
+Three complete M5 Max Metal routes passed the scalar copper, full report, ordered windows and fresh KiCad checks. The aligned mask skipped 31.24% of second-chance via scan visits and preserved the entire ordered backward trace. [Per-phase counts and three diagnostic trials](native-engines/phase-disk/live-patch-frontier.md#skipping-rejected-via-cells-across-destination-layers)
+
+The M5 release build also passed all 29 boards, including fresh KiCad imports and full report, copper and device checks. [Per-board trials and source archive](native-engines/phase-disk/m5-via-lanes-release-all29.md)
+
+The completed local release run is in `$w/backward-via-lanes/release`. On StudyPC the forward diagnostic owns the next free slot. Behind it, `$w/backward-via-lanes/pc/launch.py` queues `D:/hr-gpu-item19-a6b3dc2/native-via-lanes-all29-v1`. Read `pc/queue.jsonl`, the actual host process ancestry and both stages’ journals before recovery. This stage verifies all 29 boards and runs 348 interleaved release trials. The first preflight found an independent CCD benchmark controller and router. Project timing remains open. [Release payload](native-engines/phase-disk/via-lanes-release-stage.zip)
+
 ## Fused lookup checkpoint, 28 November
 
 The fused HIP forward-search candidate passed a complete portable CPU route on the M5 Max. The captured packets matched the original ordered expansions, offers, probes and scalar copper. [Full result and source archive](native-engines/phase-disk/live-patch-frontier.md#fusing-the-backward-bound-into-forward-expansion)
