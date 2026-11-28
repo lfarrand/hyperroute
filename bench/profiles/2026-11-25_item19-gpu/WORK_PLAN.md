@@ -54,6 +54,8 @@ A selector evaluated at expansion 8,193 admits 6,866 video searches across four 
 
 The integrated native interface combines coupled selection, sparse returns and guarded goal or empty-queue completion. A clean archive build reproduced 116 source hashes and 384 emulated command results, including the 55-node goal path and the denied-edge rollback. The independent switches and price guard are available for correctness comparisons. Physical execution and the choice for item 38 still depend on release and native measurements. [Native interface replay](native-engines/phase-disk/seed_native_integration.md)
 
+A complete Mac route exercised that interface with native Metal pricing and synchronous CPU execution of the prefix kernel. Eight commands returned 133,304 bytes and retired 2,975 expansions. Pending prices kept the other 16 on scalar, including the goal in window 16,982. All 22,410 windows, paths, scalar copper and logical report matched. A fresh KiCad 10.0.8 import found zero new violations. This qualifies whole-route behavior for the shallow integration candidate under those switches. [Full-route verification](native-engines/phase-disk/seed_abi_route.md)
+
 The Radeon seed diagnostic follows the release comparison on StudyPC. The item 33 reader relates each of the 24 measured entries to the three HIP trial allowances and leaves unobserved refill cost open. [Native cost comparisons](native-engines/phase-disk/seed_native_envelope.md)
 
 ## Dependencies and completion evidence
