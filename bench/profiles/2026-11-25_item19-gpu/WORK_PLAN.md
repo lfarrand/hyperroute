@@ -60,6 +60,8 @@ The Radeon seed diagnostic follows the release comparison on StudyPC. The item 3
 
 Two checks narrow the resident-search experiment. In window 19,903 both adaptive activations reproduced all 87,440 replacement priorities from the recorded fields. Across 6,498 selected checkpoints with known sizes, compacting the labels reduces the modeled one-way upload from 3.208 GB to 2.467 GB. At a hypothetical 20× suffix speed and the pooled observed HIP transfer rates, uploading those bytes alone exceeds the whole-process integration allowance on four of six video trials. The other two allow 0.192 s and 0.481 s for the remaining 368 crossings and all other costs. [Adaptive queue replay](native-engines/phase-disk/seed_deep_rekey.md) · [Transfer costs and assumptions](native-engines/phase-disk/seed_deep_transfer.md)
 
+The targeted CPU oracle now follows window 19,903 to its goal. Replay matched 223,692 accepted suffix pops, 158,529 stale pops, 667,483 improving offers, both rekeys, the exit heap and the 498-node path. The full route and fresh KiCad import matched scalar. The capture records the final occupancy of 24,468 sites written only by nested backward work. Reproducing those individual writes remains open. [Continuous suffix evidence](native-engines/phase-disk/seed_adaptive_crossing.md)
+
 ## Dependencies and completion evidence
 
 | Item | Depends on | Work and completion evidence |
