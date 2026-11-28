@@ -1,0 +1,936 @@
+[
+  {
+    "board": "video",
+    "tag": "v4_cpu_iseg",
+    "threads": 16,
+    "large_pages": {
+      "requested": true,
+      "status": "ok",
+      "page_bytes": 2097152,
+      "bytes": 8262227209,
+      "large_bytes": 8262227209,
+      "arrays": [
+        {
+          "name": "class_disk",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "class_edge",
+          "blocks": 1,
+          "bytes": 83210976,
+          "large_blocks": 1,
+          "large_bytes": 83210976,
+          "refused": 0
+        },
+        {
+          "name": "class_occ",
+          "blocks": 15,
+          "bytes": 1952901600,
+          "large_blocks": 15,
+          "large_bytes": 1952901600,
+          "refused": 0
+        },
+        {
+          "name": "class_slot",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "count",
+          "blocks": 1,
+          "bytes": 32548360,
+          "large_blocks": 1,
+          "large_bytes": 32548360,
+          "refused": 0
+        },
+        {
+          "name": "count_m",
+          "blocks": 1,
+          "bytes": 32548360,
+          "large_blocks": 1,
+          "large_bytes": 32548360,
+          "refused": 0
+        },
+        {
+          "name": "edge_slot",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "edge_val",
+          "blocks": 1,
+          "bytes": 70406048,
+          "large_blocks": 1,
+          "large_bytes": 70406048,
+          "refused": 0
+        },
+        {
+          "name": "forbid",
+          "blocks": 16,
+          "bytes": 1041547520,
+          "large_blocks": 16,
+          "large_bytes": 1041547520,
+          "refused": 0
+        },
+        {
+          "name": "hist",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "no_via",
+          "blocks": 1,
+          "bytes": 4068545,
+          "large_blocks": 1,
+          "large_bytes": 4068545,
+          "refused": 0
+        },
+        {
+          "name": "nodes",
+          "blocks": 16,
+          "bytes": 4166190080,
+          "large_blocks": 16,
+          "large_bytes": 4166190080,
+          "refused": 0
+        },
+        {
+          "name": "site_m_nz",
+          "blocks": 1,
+          "bytes": 8137090,
+          "large_blocks": 1,
+          "large_bytes": 8137090,
+          "refused": 0
+        },
+        {
+          "name": "site_occ",
+          "blocks": 1,
+          "bytes": 8137090,
+          "large_blocks": 1,
+          "large_bytes": 8137090,
+          "refused": 0
+        },
+        {
+          "name": "sites",
+          "blocks": 16,
+          "bytes": 520773760,
+          "large_blocks": 16,
+          "large_bytes": 520773760,
+          "refused": 0
+        },
+        {
+          "name": "stamp_mark",
+          "blocks": 1,
+          "bytes": 16274180,
+          "large_blocks": 1,
+          "large_bytes": 16274180,
+          "refused": 0
+        },
+        {
+          "name": "static_cell",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        }
+      ]
+    },
+    "routed": 1331,
+    "total": 1458,
+    "exp": 1104673962,
+    "seconds": 56.6721,
+    "neg_s": 24.928701999999998,
+    "end_s": 20.626,
+    "sc_s": 8.67338,
+    "cl_s": 1.47398,
+    "static_s": 0.860055,
+    "session": "365254241bcd0bfe78138c0c7e96e245f3aa46cab2113d2c09df0a677f2ded68",
+    "gpu": null,
+    "kicad": {
+      "new_violations": 0,
+      "score": {
+        "connections": 1458,
+        "routed": 1331,
+        "unconnected": 127,
+        "percent": 91.29,
+        "off_board": 0
+      },
+      "copper": {
+        "tracks": 6043,
+        "track_mm": 28535.7,
+        "vias": 840
+      }
+    }
+  },
+  {
+    "board": "video",
+    "tag": "v4_cpu_copwr",
+    "threads": 16,
+    "large_pages": {
+      "requested": true,
+      "status": "ok",
+      "page_bytes": 2097152,
+      "bytes": 8001840329,
+      "large_bytes": 8001840329,
+      "arrays": [
+        {
+          "name": "class_disk",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "class_edge",
+          "blocks": 1,
+          "bytes": 83210976,
+          "large_blocks": 1,
+          "large_bytes": 83210976,
+          "refused": 0
+        },
+        {
+          "name": "class_occ",
+          "blocks": 14,
+          "bytes": 1822708160,
+          "large_blocks": 14,
+          "large_bytes": 1822708160,
+          "refused": 0
+        },
+        {
+          "name": "class_slot",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "count",
+          "blocks": 1,
+          "bytes": 32548360,
+          "large_blocks": 1,
+          "large_bytes": 32548360,
+          "refused": 0
+        },
+        {
+          "name": "count_m",
+          "blocks": 1,
+          "bytes": 32548360,
+          "large_blocks": 1,
+          "large_bytes": 32548360,
+          "refused": 0
+        },
+        {
+          "name": "edge_slot",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "edge_val",
+          "blocks": 1,
+          "bytes": 70406048,
+          "large_blocks": 1,
+          "large_bytes": 70406048,
+          "refused": 0
+        },
+        {
+          "name": "forbid",
+          "blocks": 14,
+          "bytes": 911354080,
+          "large_blocks": 14,
+          "large_bytes": 911354080,
+          "refused": 0
+        },
+        {
+          "name": "hist",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "no_via",
+          "blocks": 1,
+          "bytes": 4068545,
+          "large_blocks": 1,
+          "large_bytes": 4068545,
+          "refused": 0
+        },
+        {
+          "name": "nodes",
+          "blocks": 16,
+          "bytes": 4166190080,
+          "large_blocks": 16,
+          "large_bytes": 4166190080,
+          "refused": 0
+        },
+        {
+          "name": "site_m_nz",
+          "blocks": 1,
+          "bytes": 8137090,
+          "large_blocks": 1,
+          "large_bytes": 8137090,
+          "refused": 0
+        },
+        {
+          "name": "site_occ",
+          "blocks": 1,
+          "bytes": 8137090,
+          "large_blocks": 1,
+          "large_bytes": 8137090,
+          "refused": 0
+        },
+        {
+          "name": "sites",
+          "blocks": 16,
+          "bytes": 520773760,
+          "large_blocks": 16,
+          "large_bytes": 520773760,
+          "refused": 0
+        },
+        {
+          "name": "stamp_mark",
+          "blocks": 1,
+          "bytes": 16274180,
+          "large_blocks": 1,
+          "large_bytes": 16274180,
+          "refused": 0
+        },
+        {
+          "name": "static_cell",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        }
+      ]
+    },
+    "routed": 1352,
+    "total": 1458,
+    "exp": 1274235743,
+    "seconds": 63.7262,
+    "neg_s": 28.079465999999996,
+    "end_s": 21.0972,
+    "sc_s": 12.0749,
+    "cl_s": 1.88323,
+    "static_s": 0.45356,
+    "session": "8efd6d9704b8f69546b46070df2f8030322d941308ceec7c109db2e2545af576",
+    "gpu": null,
+    "kicad": {
+      "new_violations": 0,
+      "score": {
+        "connections": 1458,
+        "routed": 1352,
+        "unconnected": 106,
+        "percent": 92.73,
+        "off_board": 0
+      },
+      "copper": {
+        "tracks": 6467,
+        "track_mm": 29741.2,
+        "vias": 910
+      }
+    }
+  },
+  {
+    "board": "video",
+    "tag": "v4_hetero_hw10",
+    "threads": 16,
+    "large_pages": {
+      "requested": true,
+      "status": "ok",
+      "page_bytes": 2097152,
+      "bytes": 8001840329,
+      "large_bytes": 8001840329,
+      "arrays": [
+        {
+          "name": "class_disk",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "class_edge",
+          "blocks": 1,
+          "bytes": 83210976,
+          "large_blocks": 1,
+          "large_bytes": 83210976,
+          "refused": 0
+        },
+        {
+          "name": "class_occ",
+          "blocks": 14,
+          "bytes": 1822708160,
+          "large_blocks": 14,
+          "large_bytes": 1822708160,
+          "refused": 0
+        },
+        {
+          "name": "class_slot",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "count",
+          "blocks": 1,
+          "bytes": 32548360,
+          "large_blocks": 1,
+          "large_bytes": 32548360,
+          "refused": 0
+        },
+        {
+          "name": "count_m",
+          "blocks": 1,
+          "bytes": 32548360,
+          "large_blocks": 1,
+          "large_bytes": 32548360,
+          "refused": 0
+        },
+        {
+          "name": "edge_slot",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "edge_val",
+          "blocks": 1,
+          "bytes": 70406048,
+          "large_blocks": 1,
+          "large_bytes": 70406048,
+          "refused": 0
+        },
+        {
+          "name": "forbid",
+          "blocks": 14,
+          "bytes": 911354080,
+          "large_blocks": 14,
+          "large_bytes": 911354080,
+          "refused": 0
+        },
+        {
+          "name": "hist",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "no_via",
+          "blocks": 1,
+          "bytes": 4068545,
+          "large_blocks": 1,
+          "large_bytes": 4068545,
+          "refused": 0
+        },
+        {
+          "name": "nodes",
+          "blocks": 16,
+          "bytes": 4166190080,
+          "large_blocks": 16,
+          "large_bytes": 4166190080,
+          "refused": 0
+        },
+        {
+          "name": "site_m_nz",
+          "blocks": 1,
+          "bytes": 8137090,
+          "large_blocks": 1,
+          "large_bytes": 8137090,
+          "refused": 0
+        },
+        {
+          "name": "site_occ",
+          "blocks": 1,
+          "bytes": 8137090,
+          "large_blocks": 1,
+          "large_bytes": 8137090,
+          "refused": 0
+        },
+        {
+          "name": "sites",
+          "blocks": 16,
+          "bytes": 520773760,
+          "large_blocks": 16,
+          "large_bytes": 520773760,
+          "refused": 0
+        },
+        {
+          "name": "stamp_mark",
+          "blocks": 1,
+          "bytes": 16274180,
+          "large_blocks": 1,
+          "large_bytes": 16274180,
+          "refused": 0
+        },
+        {
+          "name": "static_cell",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        }
+      ]
+    },
+    "routed": 1352,
+    "total": 1458,
+    "exp": 1274235743,
+    "seconds": 60.3716,
+    "neg_s": 28.42585899999999,
+    "end_s": 20.0945,
+    "sc_s": 9.5127,
+    "cl_s": 1.72878,
+    "static_s": 0.485408,
+    "session": "8efd6d9704b8f69546b46070df2f8030322d941308ceec7c109db2e2545af576",
+    "gpu": {
+      "device": "AMD Radeon RX 9070 XT (gfx1201)",
+      "batches": 0,
+      "jobs_total": 0,
+      "jobs_found": 0,
+      "gpu_accepted": 0,
+      "gpu_via_reject": 0,
+      "gpu_miss_fallback": 0,
+      "cpu_fallback_other": 0,
+      "sync_calls": 0,
+      "init_ms": 864.3267,
+      "sync_ms": 0.0,
+      "own_upload_ms": 0.0,
+      "batch_upload_ms": 0.0,
+      "kernel_ms": 0.0,
+      "readback_ms": 0.0,
+      "prep_ms": 0.0,
+      "fallback_ms": 0.0
+    },
+    "kicad": {
+      "new_violations": 0,
+      "score": {
+        "connections": 1458,
+        "routed": 1352,
+        "unconnected": 106,
+        "percent": 92.73,
+        "off_board": 0
+      },
+      "copper": {
+        "tracks": 6467,
+        "track_mm": 29741.2,
+        "vias": 910
+      }
+    }
+  },
+  {
+    "board": "video",
+    "tag": "v4_hetero_hw135",
+    "threads": 16,
+    "large_pages": {
+      "requested": true,
+      "status": "ok",
+      "page_bytes": 2097152,
+      "bytes": 8001840329,
+      "large_bytes": 8001840329,
+      "arrays": [
+        {
+          "name": "class_disk",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "class_edge",
+          "blocks": 1,
+          "bytes": 83210976,
+          "large_blocks": 1,
+          "large_bytes": 83210976,
+          "refused": 0
+        },
+        {
+          "name": "class_occ",
+          "blocks": 14,
+          "bytes": 1822708160,
+          "large_blocks": 14,
+          "large_bytes": 1822708160,
+          "refused": 0
+        },
+        {
+          "name": "class_slot",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "count",
+          "blocks": 1,
+          "bytes": 32548360,
+          "large_blocks": 1,
+          "large_bytes": 32548360,
+          "refused": 0
+        },
+        {
+          "name": "count_m",
+          "blocks": 1,
+          "bytes": 32548360,
+          "large_blocks": 1,
+          "large_bytes": 32548360,
+          "refused": 0
+        },
+        {
+          "name": "edge_slot",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "edge_val",
+          "blocks": 1,
+          "bytes": 70406048,
+          "large_blocks": 1,
+          "large_bytes": 70406048,
+          "refused": 0
+        },
+        {
+          "name": "forbid",
+          "blocks": 14,
+          "bytes": 911354080,
+          "large_blocks": 14,
+          "large_bytes": 911354080,
+          "refused": 0
+        },
+        {
+          "name": "hist",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "no_via",
+          "blocks": 1,
+          "bytes": 4068545,
+          "large_blocks": 1,
+          "large_bytes": 4068545,
+          "refused": 0
+        },
+        {
+          "name": "nodes",
+          "blocks": 16,
+          "bytes": 4166190080,
+          "large_blocks": 16,
+          "large_bytes": 4166190080,
+          "refused": 0
+        },
+        {
+          "name": "site_m_nz",
+          "blocks": 1,
+          "bytes": 8137090,
+          "large_blocks": 1,
+          "large_bytes": 8137090,
+          "refused": 0
+        },
+        {
+          "name": "site_occ",
+          "blocks": 1,
+          "bytes": 8137090,
+          "large_blocks": 1,
+          "large_bytes": 8137090,
+          "refused": 0
+        },
+        {
+          "name": "sites",
+          "blocks": 16,
+          "bytes": 520773760,
+          "large_blocks": 16,
+          "large_bytes": 520773760,
+          "refused": 0
+        },
+        {
+          "name": "stamp_mark",
+          "blocks": 1,
+          "bytes": 16274180,
+          "large_blocks": 1,
+          "large_bytes": 16274180,
+          "refused": 0
+        },
+        {
+          "name": "static_cell",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        }
+      ]
+    },
+    "routed": 1352,
+    "total": 1458,
+    "exp": 1274235743,
+    "seconds": 61.1791,
+    "neg_s": 29.474272000000003,
+    "end_s": 20.136,
+    "sc_s": 9.38105,
+    "cl_s": 1.59156,
+    "static_s": 0.468864,
+    "session": "8efd6d9704b8f69546b46070df2f8030322d941308ceec7c109db2e2545af576",
+    "gpu": {
+      "device": "AMD Radeon RX 9070 XT (gfx1201)",
+      "batches": 0,
+      "jobs_total": 0,
+      "jobs_found": 0,
+      "gpu_accepted": 0,
+      "gpu_via_reject": 0,
+      "gpu_miss_fallback": 0,
+      "cpu_fallback_other": 0,
+      "sync_calls": 0,
+      "init_ms": 980.3133,
+      "sync_ms": 0.0,
+      "own_upload_ms": 0.0,
+      "batch_upload_ms": 0.0,
+      "kernel_ms": 0.0,
+      "readback_ms": 0.0,
+      "prep_ms": 0.0,
+      "fallback_ms": 0.0
+    },
+    "kicad": {
+      "new_violations": 0,
+      "score": {
+        "connections": 1458,
+        "routed": 1352,
+        "unconnected": 106,
+        "percent": 92.73,
+        "off_board": 0
+      },
+      "copper": {
+        "tracks": 6467,
+        "track_mm": 29741.2,
+        "vias": 910
+      }
+    }
+  },
+  {
+    "board": "video",
+    "tag": "v4_gpu_pure_hw135",
+    "threads": 16,
+    "large_pages": {
+      "requested": true,
+      "status": "ok",
+      "page_bytes": 2097152,
+      "bytes": 6960292809,
+      "large_bytes": 6960292809,
+      "arrays": [
+        {
+          "name": "class_disk",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "class_edge",
+          "blocks": 1,
+          "bytes": 83210976,
+          "large_blocks": 1,
+          "large_bytes": 83210976,
+          "refused": 0
+        },
+        {
+          "name": "class_occ",
+          "blocks": 5,
+          "bytes": 650967200,
+          "large_blocks": 5,
+          "large_bytes": 650967200,
+          "refused": 0
+        },
+        {
+          "name": "class_slot",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "count",
+          "blocks": 1,
+          "bytes": 32548360,
+          "large_blocks": 1,
+          "large_bytes": 32548360,
+          "refused": 0
+        },
+        {
+          "name": "count_m",
+          "blocks": 1,
+          "bytes": 32548360,
+          "large_blocks": 1,
+          "large_bytes": 32548360,
+          "refused": 0
+        },
+        {
+          "name": "edge_slot",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "edge_val",
+          "blocks": 1,
+          "bytes": 70406048,
+          "large_blocks": 1,
+          "large_bytes": 70406048,
+          "refused": 0
+        },
+        {
+          "name": "forbid",
+          "blocks": 16,
+          "bytes": 1041547520,
+          "large_blocks": 16,
+          "large_bytes": 1041547520,
+          "refused": 0
+        },
+        {
+          "name": "hist",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        },
+        {
+          "name": "no_via",
+          "blocks": 1,
+          "bytes": 4068545,
+          "large_blocks": 1,
+          "large_bytes": 4068545,
+          "refused": 0
+        },
+        {
+          "name": "nodes",
+          "blocks": 16,
+          "bytes": 4166190080,
+          "large_blocks": 16,
+          "large_bytes": 4166190080,
+          "refused": 0
+        },
+        {
+          "name": "site_m_nz",
+          "blocks": 1,
+          "bytes": 8137090,
+          "large_blocks": 1,
+          "large_bytes": 8137090,
+          "refused": 0
+        },
+        {
+          "name": "site_occ",
+          "blocks": 1,
+          "bytes": 8137090,
+          "large_blocks": 1,
+          "large_bytes": 8137090,
+          "refused": 0
+        },
+        {
+          "name": "sites",
+          "blocks": 16,
+          "bytes": 520773760,
+          "large_blocks": 16,
+          "large_bytes": 520773760,
+          "refused": 0
+        },
+        {
+          "name": "stamp_mark",
+          "blocks": 1,
+          "bytes": 16274180,
+          "large_blocks": 1,
+          "large_bytes": 16274180,
+          "refused": 0
+        },
+        {
+          "name": "static_cell",
+          "blocks": 1,
+          "bytes": 65096720,
+          "large_blocks": 1,
+          "large_bytes": 65096720,
+          "refused": 0
+        }
+      ]
+    },
+    "routed": 1341,
+    "total": 1458,
+    "exp": 815806125,
+    "seconds": 102.712,
+    "neg_s": 73.97057999999998,
+    "end_s": 19.7028,
+    "sc_s": 7.19639,
+    "cl_s": 1.27474,
+    "static_s": 0.463326,
+    "session": "188ef0e8a9559229b5a8e5c9531256e6db6190dcc122817b78538d0cbf8a9398",
+    "gpu": {
+      "device": "AMD Radeon RX 9070 XT (gfx1201)",
+      "batches": 333,
+      "jobs_total": 14980,
+      "jobs_found": 11462,
+      "gpu_accepted": 11462,
+      "gpu_via_reject": 0,
+      "gpu_miss_fallback": 3518,
+      "cpu_fallback_other": 492,
+      "sync_calls": 33,
+      "init_ms": 791.51,
+      "sync_ms": 232.2829,
+      "own_upload_ms": 255.7383,
+      "batch_upload_ms": 773.5338,
+      "kernel_ms": 43055.8794,
+      "readback_ms": 473.4134,
+      "prep_ms": 1477.85,
+      "fallback_ms": 23530.8221
+    },
+    "kicad": {
+      "new_violations": 0,
+      "score": {
+        "connections": 1458,
+        "routed": 1341,
+        "unconnected": 117,
+        "percent": 91.98,
+        "off_board": 0
+      },
+      "copper": {
+        "tracks": 6029,
+        "track_mm": 28604.3,
+        "vias": 834
+      }
+    }
+  }
+]

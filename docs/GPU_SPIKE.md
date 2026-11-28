@@ -40,14 +40,31 @@ Three structural properties of exact v0.1 routing on `video` combine against GPU
 
    When 160 congested `video` windows were submitted together in one GPU batch, HIP dropped from `991.0 ms` (real submission boundaries) to `22.8 ms` (**43.4× faster**), proving the hardware has raw throughput when ≥ 100 independent windows exist simultaneously — which no board in the 29-board corpus supplies under sequential identical-output ordering.
 
+## Relaxed bit-identical wide-batch investigation (2026-11-28)
+
+Following Lee's direction to test relaxing bit-identical CPU A* matching for a GPU-native wide-batch router, we built a true Jacobi wide-batch router (`self` own-stamp subtraction using 2 unused flag bits in `NodeRec` and `SiteRec::pad_`, `K=4` hash-partitioned negotiation waves with wave-0 power-net co-scheduling, batched `second_chance` with parallel reverse-clearance `forbid_retries`, and batched `cleanup`) and evaluated **both** a VRAM-resident AMD Radeon RX 9070 XT (`gfx1201`) HIP wavefront solver and StudyPC's 16-core / 32-thread Ryzen 9 9950X3D2 CPU on the exact same wide-batch algorithm ([wide-batch/README.md](../bench/profiles/2026-11-25_item19-gpu/wide-batch/README.md)).
+
+### StudyPC 3-trial Latin-square interleaved `video` results (`--large-pages`, KiCad 10.0.8)
+
+| Arm | Routed | Whole `video` (s) | Negotiation (s) | Second chance (s) | Within-trial `neg + sc` (s) | Determinism | KiCad 10.0.8 DRC |
+|---|---:|---:|---:|---:|---:|---|---:|
+| **`scalar_1t`** (1T control) | `1,347/1,458` | `129.40 [129.03–135.21]` | `84.19 [83.86–88.22]` | `23.74 [23.73–24.47]` | `107.93 [107.59–112.69]` | Byte-identical (3/3) | 0 new |
+| **`wb_cpu_t24`** (24T CPU wide-batch) | **`1,352/1,458` (+5)** | **`34.35 [33.65–36.75]` (`3.77×`)** | **`15.43 [15.09–16.25]` (`5.46×`)** | **`5.40 [5.30–6.07]` (`4.40×`)** | **`20.83 [20.39–22.32]` (`5.18×`)** | Byte-identical (3/3, `16T/24T/32T`, Win+Mac) | 0 new |
+| **`wb_hetero_rx9070xt`** (24T CPU + RX 9070 XT, `hw=1.35`) | `1,344 [1,337–1,349]` | `43.03 [40.22–46.38]` | `19.45 [19.20–20.07]` | `9.24 [6.80–9.88]` | `29.08 [26.25–29.31]` | Non-deterministic under `exp_cap` | 0 new |
+| **`v4_gpu_pure_hw135`** (RX 9070 XT primary, single screen) | `1,341/1,458` | `102.71` | `73.97` (`43.06` kern + `23.53` fb) | `7.20` | `81.17` | Deterministic uncapped | 0 new |
+
+### Verdict after relaxing bit-identical matching
+
+1. **GPU backend remains No-go on today's 29-board corpus:** Even with VRAM-resident board state (`0.5–0.7 s` sync total), 60–130+ independent nets per wave, weighted A* (`hw=1.35`), 2-tier `near_q`/`far_q` queues, cached `via_check`, straggler caps (`0` WDDM TDR), and concurrent GPU+CPU wave overlap, RX 9070 XT was **4.2× slower** than 24T CPU in GPU-primary mode (`73.97 s` vs `15.43–17.68 s` negotiation) and **disjointly slower** (`+8.68 s` whole, `+4.02 s` negotiation) even in concurrent heterogeneous mode. `[gpu_trace]` profiling showed why: although RX 9070 XT peaked at `65–92.5 Mexp/s` (~`2.5×` 16-core CPU raw expansion rate), wavefront band relaxation performed `2.3×–2.7×` more expansions per connection than `RadixHeap` A*, while `9.13×` median (`23×` p90) round skew left 55–63 of 64 CUs idle behind single-CU stragglers running at `2.65 Mexp/s` (~1 Zen 5 core).
+2. **CPU wide-batch IS a major follow-up opportunity (separate CPU plan item):** Relaxing sequential ordering unlocked **`34.35 s [33.65–36.75]`** whole `video` (`3.77×` faster than scalar, beating `≤ 41.997 s` and halving both negotiation `5.46×` and second chance `4.40×`) with `+5` routed connections and `0` new KiCad 10.0.8 DRC. Across all 29 boards (87 StudyPC trials, 3 per board), `wb_cpu_t24` was 100% byte-deterministic, routed **`6,310` vs `6,229` connections (`+81` net)**, cut 29-board total time from `554.85 s` to **`165.14 s` (`3.36×`)** (`orangecrab` `6.46×`, `ulx3s` `5.25×`, `glasgow_revC` `4.62×` and `+59` connections), and had `0` new KiCad 10.0.8 DRC on 28/29 boards (1 `solder_mask_bridge` item on `ulx3s` `RP2` `B.Mask` graphic to fix before any production landing).
+
 ## What board size or architectural change would reopen GPU work
 
-Per `AGENTS.md`, this no-go applies to **exact bit-identical routing of today's v0.1 algorithm on boards of `video`'s scale (`3445 × 1181 × 4`, ~1.4k connections, 1.43 nets/batch)** and does not rule out a GPU backend for larger boards or different routing algorithms:
+Per `AGENTS.md`, this no-go applies to **today's 29-board corpus (up to `video`'s `3445 × 1181 × 4` grid and ~1.4k connections)** against a 16-core 3D V-Cache CPU, and does not rule out a GPU backend for much larger boards:
 
-- **Board size where GPU batching could pay:** Large multi-layer backplanes, high-pin-count BGA/server boards, or coarse global-routing grids (`≥ 8–16` layers, `≥ 5,000–20,000` connections, or `≥ 64–256` spatially disjoint nets per concurrent batch) where a single device submission can keep all 64 compute units busy (`22.8 ms` for 160 windows in `parallel-paths/README.md`).
-- **Algorithmic change that could pay on medium boards:** Relaxing bit-identical CPU A* path matching in favour of a genuinely parallel GPU-native router (e.g., GAMER-style alternating sweeps or batched directional wavefronts with global congestion updates, tuned and DRC-qualified on its own routed-count and wirelength metrics rather than reproducing CPU A*'s tie-broken paths).
-- **What would have to be measured to reopen:** (1) On a real large multi-layer board corpus (`≥ 64` simultaneous disjoint nets per batch), end-to-end StudyPC wall time including live input extraction, host/device sync, and KiCad DRC; or (2) for a relaxed-exactness GPU-native router, full 29-board KiCad 10.0.8 DRC qualification (zero new violations, no loss in routed connections) plus ≥ 3× end-to-end speedup on `video` on StudyPC.
+- **Board size where GPU batching could pay:** Large multi-layer backplanes, server motherboards, or high-pin-count BGA interposers (`≥ 8–16` layers, `≥ 5,000–20,000` connections, **`≥ 1,000` simultaneous independent nets per wave**) bucketed by uniform window size so all 64+ CUs remain saturated without straggler stalls after 16+ CPU cores are already saturated.
+- **What would have to be measured to reopen:** End-to-end StudyPC interleaved wall time (including host/device sync and fresh KiCad DRC) against the **multi-core CPU wide-batch router** (not 1-thread scalar CPU) on a real large multi-layer corpus, proving zero new DRC violations, deterministic output, and a disjoint speedup over multi-core CPU wide-batch.
 
 ## Reproduction
 
-Every table above is backed by pinned source archives, raw StudyPC/Mac outputs, fresh KiCad 10.0.8 import receipts, and automated offline verifiers under [bench/profiles/2026-11-25_item19-gpu/](../bench/profiles/2026-11-25_item19-gpu/HANDOVER.md).
+Every table above is backed by pinned source archives, raw StudyPC/Mac outputs, fresh KiCad 10.0.8 import receipts, and automated offline verifiers under [bench/profiles/2026-11-25_item19-gpu/](../bench/profiles/2026-11-25_item19-gpu/HANDOVER.md) and [bench/profiles/2026-11-25_item19-gpu/wide-batch/README.md](../bench/profiles/2026-11-25_item19-gpu/wide-batch/README.md).
