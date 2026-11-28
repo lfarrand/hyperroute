@@ -1,0 +1,259 @@
+--- a/src/router_endgame.cpp
++++ b/src/router_endgame.cpp
+@@ -210,7 +210,7 @@
+         }
+         if (kept_now) {
+             kept = true;
+-            spec_drop_all();  // the board changed: nothing started ahead of this holds
++            spec_drop_all("board_changed");  // the board changed: nothing started ahead of this holds
+         }
+     }
+ }
+--- a/src/router_internal.hpp
++++ b/src/router_internal.hpp
+@@ -1450,6 +1450,26 @@
+     // the rest is the crew's until `done` (set under the crew's mutex), then the routing thread's.
+     // Only the routing thread writes these observations. The crew's task state
+     // is sampled under its existing mutex, before the consumer waits.
++    struct CrewTrace {
++        long long issue_ns=-1, issue_epoch=-1, issue_revision=-1, issuer=-1, rank=-1;
++        long long dequeue_ns=-1, sync_ns=-1, sync_epoch=-1, sync_revision=-1, sync_end_ns=-1;
++        long long start_ns=-1, finish_ns=-1, done_ns=-1, produced=-1;
++        long long demand_ns=-1, consumer=-1, accept_ns=-1, discard_ns=-1, discard_state=-1;
++        const char* reason="none";
++    };
++    // The task holds a stable pointer. The producer and consumer write distinct fields.
++    std::deque<CrewTrace> crew_trace_;
++    long long crew_revision_=0, crew_unit_=0;
++    const std::chrono::steady_clock::time_point crew_origin_=std::chrono::steady_clock::now();
++    long long crew_ns() const {
++        return std::chrono::duration_cast<std::chrono::nanoseconds>(
++            std::chrono::steady_clock::now()-crew_origin_).count();
++    }
++    long long crew_windows() const {
++        long long n=0;
++        for(const auto& cx:ctx_) n+=cx.searches;
++        return n;
++    }
+     struct DemandObservation {
+         SpecKey key;
+         std::chrono::steady_clock::time_point issued;
+@@ -1458,6 +1478,7 @@
+     };
+     std::vector<DemandObservation> demand_observations_;
+     struct SpecTask {
++        CrewTrace* trace=nullptr;
+         std::size_t observation_index = 0;
+         SpecKey key;
+         SpecLog log;
+@@ -1487,7 +1508,7 @@
+     void spec_unit(const SpecKey& key, const SpecPredict& predict, const std::function<void()>& body);
+     std::shared_ptr<SpecTask> spec_take(const SpecKey& key);
+     // The board changed, or a phase ended: nothing started ahead holds any more.
+-    void spec_drop_all();
++    void spec_drop_all(const char* why="phase_end");
+     // Lets the crew threads that wait to copy this router's state do so; with `until`, also
+     // waits for that task to be done.
+     void spec_yield(const SpecTask* until = nullptr);
+--- a/src/router_repair.cpp
++++ b/src/router_repair.cpp
+@@ -169,7 +169,7 @@
+             });
+         if (won) {
+             ++gained;
+-            spec_drop_all();  // the board changed: nothing started ahead of this holds
++            spec_drop_all("board_changed");  // the board changed: nothing started ahead of this holds
+         }
+     }
+     spec_finish();  // nothing started ahead outlives the round
+--- a/src/router_speculate.cpp
++++ b/src/router_speculate.cpp
+@@ -7,6 +7,8 @@
+ #include "router_internal.hpp"
+ 
+ #include <condition_variable>
++#include <cstdlib>
++#include <string_view>
+ #include <iostream>
+ #include <mutex>
+ 
+@@ -75,7 +77,10 @@
+     }
+ 
+     // Both callers hold mu. Classify the first discard of each task by its state at that instant.
+-    void discard(SpecTask& task) {
++    void discard(SpecTask& task, const char* why) {
++        task.trace->discard_ns=master.crew_ns();
++        task.trace->discard_state=task.done ? 2 : task.active ? 1 : 0;
++        task.trace->reason=why;
+         if (!slots.empty() && !task.cancel.load(std::memory_order_relaxed)) {
+             if (task.done) ++profile.discarded_done;
+             else if (task.active) {
+@@ -92,6 +97,7 @@
+             profile.cancel_to_done_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+         }
+         task.active = false;
++        task.trace->done_ns=master.crew_ns();
+         task.done = true;
+     }
+ 
+@@ -170,6 +176,7 @@
+             std::shared_ptr<SpecTask> task = queue.front();
+             queue.pop_front();
+             ++busy;
++            task->trace->dequeue_ns=master.crew_ns();
+             if (!slots.empty()) task->active = true;
+             bool run_it = false;
+             if (!task->cancel.load(std::memory_order_relaxed)) {
+@@ -181,6 +188,9 @@
+                     std::shared_lock<std::shared_mutex> state(master.spec_state_mu_);
+                     if (!task->cancel.load(std::memory_order_relaxed)) {
+                         if (master.opt_.speculate_break == 2) throw std::runtime_error("no copy (test)");
++                        task->trace->sync_ns=master.crew_ns();
++                        task->trace->sync_epoch=master.map_epoch_;
++                        task->trace->sync_revision=master.crew_revision_;
+                         if (slots.empty()) {
+                             r.spec_sync(master);
+                         } else {
+@@ -190,6 +200,7 @@
+                             slots[i].sync_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+                             ++slots[i].sync_calls;
+                         }
++                        task->trace->sync_end_ns=master.crew_ns();
+                         run_it = true;
+                     }
+                 } catch (...) {
+@@ -214,7 +225,10 @@
+                 // would end the program: the unit goes back to the routing thread instead.
+                 try {
+                     if (master.opt_.speculate_break == 4) throw std::runtime_error("no unit (test)");
++                    task->trace->start_ns=master.crew_ns();
+                     log = r.spec_run(task->key);
++                    task->trace->finish_ns=master.crew_ns();
++                    task->trace->produced=log.work;
+                 } catch (...) {
+                     failed = true;
+                 }
+@@ -252,7 +266,15 @@
+     return std::max(1, std::min({threads_, kSpecMaxWidth, fit + 1}));
+ }
+ 
+-void GridRouter::spec_unit(const SpecKey& key, const SpecPredict& predict, const std::function<void()>& body) {
++void GridRouter::spec_unit(const SpecKey& key, const SpecPredict& predict, const std::function<void()>& run_body) {
++    const long long unit=++crew_unit_;
++    const long long entered=crew_ns();
++    const auto body=[&] {
++        const auto first=crew_windows();
++        run_body();
++        std::cerr << "crew-unit " << unit << ' ' << phase_index_ << ' ' << key.kind << ' ' << key.net
++                  << ' ' << key.pass << ' ' << key.arg << ' ' << entered << ' ' << first << ' ' << crew_windows() << '\n';
++    };
+     const int width = spec_width();
+     if (width <= 1) {
+         body();
+@@ -277,15 +299,29 @@
+     // as there are replicas, less those it already has.
+     {
+         std::vector<SpecKey> next;
+-        predict(next, 2 * static_cast<std::size_t>(width - 1));
++        static const std::size_t second_distance=[] {
++            const char* e=std::getenv("HR_CREW_ISSUE_DISTANCE");
++            if (e && std::string_view(e)=="2") return 2u;
++            if (e && std::string_view(e)=="14") return 14u;
++            throw std::invalid_argument("HR_CREW_ISSUE_DISTANCE must be 2 or 14");
++        }();
++        const auto distance=key.kind==kSpecSecond ? second_distance : 2*static_cast<std::size_t>(width-1);
++        predict(next, distance);
+         std::lock_guard<std::mutex> lock(spec_crew_->mu);
+         if (spec_crew_->alive > 0)
+             for (const SpecKey& k : next) {
+                 bool have = false;
+                 for (const auto& t : spec_pending_) have = have || t->key == k;
+-                if (have || spec_pending_.size() >= 2 * static_cast<std::size_t>(width - 1) + (task ? 1 : 0)) continue;
++                if (have || spec_pending_.size() >= distance + (task ? 1 : 0)) continue;
+                 auto t = std::make_shared<SpecTask>();
+                 t->key = k;
++                auto& row=crew_trace_.emplace_back();
++                row.issue_ns=crew_ns();
++                row.issue_epoch=map_epoch_;
++                row.issue_revision=crew_revision_;
++                row.issuer=unit;
++                row.rank=1+(&k-next.data());
++                t->trace=&row;
+                 t->observation_index = demand_observations_.size();
+                 demand_observations_.push_back({k, std::chrono::steady_clock::now()});
+                 spec_pending_.push_back(t);
+@@ -305,7 +341,7 @@
+         bool good = !l.stopped && !stopped_early_.load(std::memory_order_relaxed);
+         if (good && key.kind == kSpecRepair) good = !l.starved && extra_used_ + l.used < extra_budget_;
+         if (!good) {
+-            spec_drop_all();
++            spec_drop_all("log_rejected");
+             task.reset();
+         }
+     }
+@@ -319,6 +355,7 @@
+     const bool whole = replay_ != nullptr && log.next == log.calls.size();
+     replay_ = nullptr;
+     ++phase_open_.spec_used;
++    task->trace->accept_ns=crew_ns();
+     auto& sample = demand_observations_[task->observation_index];
+     sample.accepted_calls = static_cast<int>(log.next);
+     for (std::size_t i = 0; i < log.next; ++i) sample.accepted_work += log.calls[i].work();
+@@ -346,22 +383,25 @@
+     // anything): they are not wanted.
+     std::lock_guard<std::mutex> lock(spec_crew_->mu);
+     for (; at > 0; --at) {
+-        spec_crew_->discard(*spec_pending_.front());
++        spec_crew_->discard(*spec_pending_.front(),"skipped");
+         spec_pending_.pop_front();
+     }
+     const auto& next = spec_pending_.front();
+     auto& sample = demand_observations_[next->observation_index];
+     sample.lead_us = std::chrono::duration_cast<std::chrono::microseconds>(
+         std::chrono::steady_clock::now() - sample.issued).count();
++    next->trace->demand_ns=crew_ns();
++    next->trace->consumer=crew_unit_;
+     sample.at_demand = next->done ? 2 : next->active ? 1 : 0;
+     return next;
+ }
+ 
+-void GridRouter::spec_drop_all() {
++void GridRouter::spec_drop_all(const char* why) {
++    if (std::string_view(why)=="board_changed") ++crew_revision_;
+     if (!spec_crew_ || spec_pending_.empty()) return;
+     std::lock_guard<std::mutex> lock(spec_crew_->mu);
+     for (auto& t : spec_pending_) {
+-        spec_crew_->discard(*t);
++        spec_crew_->discard(*t,why);
+     }
+     spec_pending_.clear();
+ }
+@@ -455,6 +495,17 @@
+         }
+     } else {
+         c.master_cv.wait(lock, settled);
++    }
++    for (std::size_t i=0;i<crew_trace_.size();++i) {
++        const auto& t=crew_trace_[i];
++        const auto& o=demand_observations_[i];
++        std::cerr << "crew-issue " << i << ' ' << o.key.kind << ' ' << o.key.net << ' ' << o.key.pass << ' ' << o.key.arg
++                  << ' ' << t.issuer << ' ' << t.rank << ' ' << t.issue_ns << ' ' << t.issue_epoch << ' ' << t.issue_revision
++                  << ' ' << t.dequeue_ns << ' ' << t.sync_ns << ' ' << t.sync_epoch << ' ' << t.sync_revision << ' ' << t.sync_end_ns
++                  << ' ' << t.start_ns << ' ' << t.finish_ns << ' ' << t.done_ns << ' ' << t.produced
++                  << ' ' << t.demand_ns << ' ' << t.consumer << ' ' << o.at_demand << ' ' << t.accept_ns
++                  << ' ' << o.accepted_calls << ' ' << o.accepted_work << ' ' << t.discard_ns << ' ' << t.discard_state
++                  << ' ' << t.reason << '\n';
+     }
+     res.work.spec_replicas = c.built;
+     res.work.spec_replica_seconds = c.build_seconds;
+@@ -642,6 +693,9 @@
+         return false;
+     }
+     SpecCall& c = l.calls[l.next++];
++    const auto first=crew_windows();
++    std::cerr << "crew-call " << crew_unit_ << ' ' << l.next-1 << ' ' << net << ' ' << first << ' ' << first+c.counts[1]
++              << ' ' << c.counts[0] << ' ' << c.counts[4] << ' ' << crew_ns() << '\n';
+     st.conns = std::move(c.after.conns);
+     st.junctions = std::move(c.after.junctions);
+     st.unreachable = std::move(c.after.unreachable);
