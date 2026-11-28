@@ -1421,6 +1421,21 @@ selected parts" finishes in under 10 s and is undone in one step. Needs Lee, or 
 computer use on the PC, for the GUI check. Until then the item is merged with the GUI check recorded
 as outstanding and stays `in progress`.
 
+**Public rehearsal on Windows (2026-11-23).** The KRT corpus contains a routed board with a
+matching project, `fb_t2q_human`. KRT cut this memory-bus bench from hvwyl's Allwinner H3/DDR3
+design. Its designer routed the bus. Use a disposable copy of both files. KiCad 10.0.8 reads
+1,252 straight tracks, 68 arcs and 119 vias. R5 starts at (141.53, 58.81) mm on F.Cu. Pad 1
+has one attached track on DU1_ZQ. The board and project retain their
+[corpus provenance](../bench/corpus/krt/README.md).
+
+The IPC plugin was installed on the PC for this check, with the router built from `9557422`.
+The PCB Editor opened the working copy. Its unsaved IPC snapshot matched the starting copper
+and R5 position, and the installed export helper wrote a DSN. The desktop-control connection
+was unavailable. Use the orange toolbar button as in steps 4 and 5 below. Record the click-to-message time and
+the reported additions and removals. Compare all copper, including arcs and vias, against the
+post-move state after one Undo, and check that R5 stays at the moved position. The timing and
+Undo result are outstanding. The acceptance check uses a separate local working copy on the PC.
+
 **Result (2026-11-19).** Landed, not done: the **Done when** needs KiCad's window on the PC and was
 not attempted. What exists, and how far each part was checked:
 - **How the board reaches the router (F1), decided: option 1, in a helper process.** The plugin's
