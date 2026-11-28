@@ -1,5 +1,14 @@
 # HyperRoute: status
 
+**Status at 08:27 UTC on 28 November 2026.** Main at `ad4a541` includes #124. [Roadmap update](docs/NEXT_50.md#state-at-0827-utc-on-28-november)
+
+The first HeyPCB follow-up is a KiCad
+route preview with Apply and Discard. Item 63 uses item 52's changed pad groups to show which
+connections a reroute gains or loses. Item 62 follows with selected-pad explanations and
+shareable finding locations. The placement and power work gains an LED rotation test (61) and
+a way to locate the limiting copper between a source and load (45).
+[Route preview acceptance criteria](docs/PLAN.md#63-preview-a-route-in-kicad-before-applying-it)
+
 **Status at 21:12 UTC on 27 November 2026.** Main at `cbd8f73` includes #122’s planned comparison of gap filling and analytical placement for item 46. The comparison and its whole-board routing controls remain open. [Roadmap update](docs/NEXT_50.md#state-at-2112-utc-on-27-november)
 
 **Status at 17:11 UTC on 27 November 2026.** Main at `03eeacd` includes #121’s differential-pair inspector requirements and 11-board Waffle comparison. The native reader and CLI inspector remain open under items 56 and 58. [Roadmap update](docs/NEXT_50.md#state-at-1711-utc-on-27-november) · [Comparison results](bench/sweeps/2026-11-27_waffle-routing-quality/README.md)
@@ -67,13 +76,14 @@ In short:
 
 1. Wave 1, start at once: **32**; alongside it **50** and **51** on saved evidence (24, 29, 36, 37 and 38 are done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
+   Start the KiCad route preview, **63**, once item 52 identifies changed pad groups.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
 5. Wave 5: **41** and the bounded local repair experiment **53**.
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
 7. Then: **18**, **19**, **20**.
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations.
+   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations and lets designers open and share a finding at its pad.
 9. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
 

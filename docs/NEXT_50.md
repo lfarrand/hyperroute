@@ -58,6 +58,10 @@ Each old step occurs in one row. A completed experiment that missed its target c
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
 
+## State at 08:27 UTC on 28 November
+
+[#124](https://github.com/lfarrand/hyperroute/pull/124) merged at `ad4a541`. Item 52 must identify joined and split pad groups before item 63 can preview a route in KiCad. Item 62 then uses the preview to explain an open pad and share its location. The preview, the item 61 LED rotation test and the item 45 copper bottleneck measurement are open. [Item 63 acceptance criteria](PLAN.md#63-preview-a-route-in-kicad-before-applying-it)
+
 ## State at 21:12 UTC on 27 November
 
 [#122](https://github.com/lfarrand/hyperroute/pull/122) merged at `cbd8f73`. Step 46 now calls for comparing two ways to place missing parts: an analytical placer and a deterministic phased search of gaps. The comparison starts with the mixer’s 19 off-board parts, then repeats on eight synthetic cases. Only the evaluator receives the original designer board. Route each finalist and the designer control with the same expansion budget and count connections to parts left off-board in the original total. The placement comparison remains to be run. [Item 46](PLAN.md#46-the-placer-weighted-wirelength-hard-constraints-scored-by-routing)
