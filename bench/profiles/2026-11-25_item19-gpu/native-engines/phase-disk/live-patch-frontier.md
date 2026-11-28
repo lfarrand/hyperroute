@@ -1797,3 +1797,22 @@ The following are M5 Max correctness runs with instrumentation, Apple clang 21.0
 The release build uses the aligned mask with the diagnostic counters and tracing removed. The StudyPC stage contains 29 pinned inputs and scalar answers for a release check and three interleaved trials per board in each of four arms (control/candidate × CPU/HIP). [Release patch](via_lane_release.py) · [Pinned input source, stage payload and launcher](via-lanes-release-stage.zip)
 
 The M5 release build subsequently reproduced scalar copper, logical reports and fresh KiCad outcomes on all 29 boards. [Per-board phase sums, whole clocks and import results](m5-via-lanes-release-all29.md)
+
+## Reading four-layer bounds from a base layer and exceptions
+
+The seven second-chance refills in the fused search now need 99,868 bytes of combined search and bound input. The previous fused layout needed 103,484 bytes. The earlier search with a separate heuristic field needed 102,620 bytes. Six of the seven new refills fit below that earlier size. Window 20,100 still exceeded it by 120 bytes. These are measured packet lengths at the same ordered search boundaries.
+
+Each new 8×8 tile carries four 4×4 bounds from layer zero. A 12-bit mask identifies which of the corresponding squares on the other three layers differ in their 32-bit float representation. The descriptor also holds the offset of the four base words. For an exception, one population count gives its literal position. If the descriptors, base words and literals together cost at least as much as all sixteen original words per new tile, the packet keeps the flat values. The search already has the tile IDs. A first handoff takes its slot from tile order and a refill sends just one byte per requested slot, padded to a word. Negotiation needs only the 64-byte goal-box header. A reference surviving into a refill uses the first packet’s own encoding flag.
+
+| Complete portable video route, sampled handoffs | Handoffs | Ordered pops | Previous / new bound bytes | Previous / new combined input bytes |
+|---|---:|---:|---:|---:|
+| Negotiation, first | 5 | 1,198 | 1,940 / 320 | 286,260 / 284,640 |
+| Negotiation, refill | 5 | 843 | 1,940 / 320 | 89,632 / 88,012 |
+| Second chance, first | 7 | 1,818 | 39,004 / 26,756 | 483,140 / 470,892 |
+| Second chance, refill | 7 | 1,751 | 9,884 / 6,268 | 103,484 / 99,868 |
+
+Across the 14 second-chance handoffs, the layer encoding removed 15,864 bytes, or 2.70% of the combined search input. At the StudyPC link's ideal 63.015 GB/s ceiling, this changes the calculated one-way serialization time by 0.252 µs across all 14. Host packing, command count, device instructions and return traffic are separate costs. [StudyPC link assumptions](studypc-current-label-link.json)
+
+The M5 Max CPU ran the changed HIP search source through the portable adapter on the complete video route. All 24 inputs decoded as expected. The returned buffers matched every ordered expansion, offer and probe, plus the committed or restored label state. The route matched all 22,410 window digests and modes, scalar copper and full non-time report. Fresh KiCad 10.0.8 import found 1,347/1,458 connected, 5,371 tracks, 707 vias and zero new violations. The single diagnostic trial took 69.42717 s in negotiation, 16.31950 s in second chance, 85.74667 s for their sum and 101.742667 s for the whole process. For each clock the median and both endpoints equal this one observation. [Source, packets, trial clocks, session and import](m5-layer-bound-exceptions.zip)
+
+A separate M5 Max Metal kernel executed the changed lookup on all 48 earlier Radeon field captures. On the 36 second-chance captures it reproduced all 46,656 requested bound words, including reused slots and one first handoff that kept the flat payload. Twelve stage-zero captures returned the expected inactive sentinel. The six held-out second-chance windows used 23,260 bytes on first entry and 7,112 bytes on refill, down from 33,432 and 11,864. Their refills reused 337 of 486 slots. Metal ran the bound lookup only. The full-route timings above are portable CPU diagnostics. StudyPC has yet to measure the lookup's added instructions against the upload saving. [Independent encoder and replay checks](layer_bound_evidence.py) · [Individual GPU inputs and outputs](m5-layer-bound-exceptions.zip)

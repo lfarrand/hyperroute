@@ -2,6 +2,12 @@
 
 Continue on `item-19-gpu-investigation` in the existing worktree and draft PR. Lee's target is **the identical complete video route in 41.997 seconds or less on StudyPC**, with negotiation and second chance each taking at most half their reference time. At `2c6b783` the Radeon reproduced the backward heuristic across two handoffs. The fused implementation has since passed the portable correctness check below. The whole-route and phase speed targets are open. [Draft PR #118](https://github.com/lfarrand/hyperroute/pull/118) · [StudyPC reference clocks and target](native-engines/phase-disk/studypc-window-clocks.md)
 
+## Compact four-layer forward bounds, 28 November
+
+The forward search now has a checked encoding that sends four base-layer square prices per tile and only the other layers’ exceptions. Across seven second-chance refills it cut combined input from 103,484 to 99,868 bytes. One complete portable CPU route reproduced all scalar work and passed fresh KiCad. An M5 Max Metal replay reproduced every requested square in the independent Radeon captures. [Full result, per-entry data and source](native-engines/phase-disk/live-patch-frontier.md#reading-four-layer-bounds-from-a-base-layer-and-exceptions)
+
+The new diagnostic is archived in `m5-layer-bound-exceptions.zip`, with its local build in `$w/layer-bound-exceptions`. Existing StudyPC stage `native-fused-bound-v2` measures the preceding fused layout. Use its actual gather, upload, kernel and return costs to judge whether another native forward run is warranted. The backward release qualification retains its place behind that stage.
+
 ## Backward via scan checkpoint, 28 November
 
 Three complete M5 Max Metal routes passed the scalar copper, full report, ordered windows and fresh KiCad checks. The aligned mask skipped 31.24% of second-chance via scan visits and preserved the entire ordered backward trace. [Per-phase counts and three diagnostic trials](native-engines/phase-disk/live-patch-frontier.md#skipping-rejected-via-cells-across-destination-layers)
