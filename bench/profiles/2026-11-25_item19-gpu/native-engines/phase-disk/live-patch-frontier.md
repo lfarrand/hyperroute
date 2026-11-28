@@ -1736,3 +1736,25 @@ Retaining 337 of 486 tiles avoided 21,568 upload bytes on the second held-out se
 | Median [full range] | 92.58678 [92.58678–92.58678] | 24.22060 [24.22060–24.22060] | 116.80738 [116.80738–116.80738] | 140.743482 [140.743482–140.743482] |
 
 The one-worker route used large pages, the pinned nightly HIP runtime and the RX 9070 XT (gfx1201). All 995,328 device output words matched the live scalar fields and independent packet replay. The router used 157,543 checked GPU answers. The canonical session, 22,410 ordered window digests and modes, and every non-time logical report and phase field matched scalar. A fresh KiCad 10.0.8 import reproduced 5,371 tracks, 707 vias, 1,347 of 1,458 connections and zero new violations. This diagnostic leaves the whole-video speed target open. [Full route, sources, pinned images, packets, readbacks, process journal and import](studypc-block-field.zip)
+
+## Fusing the backward bound into forward expansion
+
+On 12 video windows, the fused forward kernel reproduced 5,610 committed expansions and 17,875 ordered offers and cache probes across 24 handoffs. This first check executed the HIP kernel source as C++ on the M5 Max CPU. The complete video route consumed the returned labels and priorities and continued on the scalar heap after each prefix. The draft includes the pinned candidate for the RX 9070 XT. Its native command and project speed still need measurement. [Inputs, returned work, portable kernel adapter, complete route and fresh import](m5-fused-bound.zip)
+
+The search now computes the goal-box term when testing a popped node or pricing a surviving offer. In second chance it reads one retained 4×4 bound for the current layer inside the clip. Each new tile appends sixteen bounds. The first packet stays resident through the second handoff. A rekey clears the host slot directory, the next window starts a fresh generation, and fine-stage entries take the scalar path. The tested entries cover stage zero and block-grid stage one. The search packet carries eight fields per layer per tile in place of nine. It appends coordinates, weight, tile slots and newly requested bounds to the same upload. The device and host audit snapshots retain their original stride with a zero in the unused field.
+
+| Video handoffs | Entries | Committed pops | Original upload, bytes | Fused upload, bytes | Bound packet included, bytes |
+|---|---:|---:|---:|---:|---:|
+| Negotiation, first | 5 | 1,198 | 347,624 | 286,260 | 1,940 |
+| Negotiation, second | 5 | 843 | 107,100 | 89,632 | 1,940 |
+| Second chance, first | 7 | 1,818 | 493,180 | 483,140 | 39,004 |
+| Second chance, second | 7 | 1,751 | 102,620 | 103,484 | 9,884 |
+
+Across the second-chance refills, 455 of 567 tile bounds were available from the first packet. Even with that reuse, five of seven refills grew, by 188 to 796 bytes each. The original dictionary shared field values across tiles and layers. The combined packet counts include the cost of the new slot directory as well as every saved definition. The verifier independently reconstructed all 497,664 heuristic words from the combined packets and compared them with the original scalar fields. It checked every returned expansion, offer, probe sequence, stop reason, and the complete committed or restored snapshots. [Per-handoff figures and held-out windows](m5-fused-bound-runs.csv) · [Verifier](fused_bound_evidence.py)
+
+| Complete M5 Max CPU correctness run, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Trial 1 | 69.26895 | 16.37070 | 85.63965 | 101.613615 |
+| Median [full range] | 69.26895 [69.26895–69.26895] | 16.37070 [16.37070–16.37070] | 85.63965 [85.63965–85.63965] | 101.613615 [101.613615–101.613615] |
+
+The complete non-time report, all 22,410 ordered search digests and modes, and the canonical scalar session matched. A fresh KiCad 10.0.8 import reproduced 1,347/1,458 connections, 5,371 tracks, 707 vias and zero new violations. This CPU diagnostic supplies no Radeon command timings. It used one worker on macOS 27.2.1 with Apple clang 21.0.0. [Archived report, process clock and KiCad result](m5-fused-bound.zip)

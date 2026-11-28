@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from zipfile import ZipFile
+
+from clock_modes import window_modes
+from corner_batch_bound import as_csv
+from fused_bound_evidence import ROOT, check_bounds, ledger, study, words
+from handoff_budget import source_windows
+from mode_coverage import checked_windows
+from test_backward_global import logical_report, session_hash
+
+
+class FusedBound(unittest.TestCase):
+    def test_portable_route_and_returned_work(self):
+        with (ZipFile(ROOT/'m5-fused-bound.zip') as run,
+              ZipFile(ROOT/'studypc-span-refill.zip') as previous,
+              TemporaryDirectory() as tmp):
+            pins = json.loads(run.read('archive-sha256.json'))
+            self.assertCountEqual(run.namelist(), [*pins, 'archive-sha256.json'])
+            for name, digest in pins.items():
+                self.assertEqual(sha256(run.read(name)).hexdigest(), digest, name)
+            rows = study(run.read, 'checks/video.log')
+            self.assertEqual(len(rows), 24)
+            self.assertEqual(as_csv(rows), run.read('entries.csv').decode())
+            self.assertEqual(as_csv(rows), (ROOT/'m5-fused-bound-runs.csv').read_text())
+            log = run.read('checks/video.log').decode().splitlines()
+            self.assertEqual(list(checked_windows(log, source_windows()[0])), window_modes())
+            rep = json.loads(run.read('checks/video.json'))
+            ref = json.loads(previous.read('checks/video-0-hip.json'))
+            self.assertEqual(logical_report(rep), logical_report(ref))
+            ses = Path(tmp)/'video.ses'
+            ses.write_bytes(previous.read('checks/video-0-hip.ses'))
+            expected = session_hash(ses)
+            ses.write_bytes(run.read('checks/video.ses'))
+            self.assertEqual(session_hash(ses), expected)
+            imported = json.loads(run.read('import.json'))
+            self.assertEqual(imported.pop('kicad'), '10.0.8')
+            self.assertEqual(imported, json.loads(previous.read('imports/video.json')))
+
+    def test_stale_bounds_and_fine_stage_are_rejected(self):
+        with (ZipFile(ROOT/'m5-fused-bound.zip') as run,
+              ZipFile(ROOT/'m4-forward-neighbor.zip') as oracle):
+            log = run.read('checks/video.log').decode()
+            call = next(c for c in ledger(log, 'hr_fused_bounds') if c[1]==0 and c[3]==1)
+            stem = f'{call[0]}-0'
+            packet = list(words(run.read('wire-'+stem+'.bin'))[call[2]:])
+            scalar = words(oracle.read('tiles-'+stem+'.bin'))
+            check_bounds(packet, scalar, [])
+            fine = packet.copy()
+            fine[10] = 2
+            with self.assertRaisesRegex(ValueError, 'stage'):
+                check_bounds(fine, scalar, [])
+            packet[16+packet[8]:] = [0]*(len(packet)-16-packet[8])
+            with self.assertRaisesRegex(ValueError, 'differs from scalar'):
+                check_bounds(packet, scalar, [])
