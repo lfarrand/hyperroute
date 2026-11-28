@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**Status at 09:29 UTC on 28 November 2026.** #93 merged into main at `7cb66f5`. The item 11 selective-release trial missed its connectivity floors on three demos. Global guidance stays opt-in. [Trial results](bench/sweeps/2026-11-23_item11-recovery/README.md) · [Roadmap update](docs/NEXT_50.md#state-at-0929-utc-on-28-november)
+
 **Status at 09:00 UTC on 28 November 2026.** Main at `a90fdda` includes #125. The four-worker affinity tests reproduced the same video route across all 27 runs with zero new DRC violations. PC timing remains inconclusive. [Roadmap update](docs/NEXT_50.md#state-at-0900-utc-on-28-november)
 
 **Status at 08:27 UTC on 28 November 2026.** Main at `ad4a541` includes #124. [Roadmap update](docs/NEXT_50.md#state-at-0827-utc-on-28-november)
@@ -188,7 +190,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   In that study, with `--escape-planner`, coldfire was 532/534 and video 1365/1458, 0 new DRC on both; on
   video 59 of the 93 pads then open are refused only by the reverse conflict count.
 
-- **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Lee redirected it on 2026-11-23 to recover the lost connections. No tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
+- **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Lee chose connection recovery on 2026-11-23 after every tested variant missed at least one **Done when** clause (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`). Three hosted recovery screens on 2026-11-23 were rejected on routing. The ordinary-first-pass screen was judged after its profile fixture was repaired offline. The congested-pad fallback, ordinary pass one and ordinary pass two each fell short on `interf_u`, coldfire and `video`. The last was run 45264515461 at `026205a`: `interf_u` `191/200`, coldfire `507/534`, `video` `1341/1458` at 614,832,195 expansions. All three screens had 0 new DRC. Both early-pass variants returned to the guided conflict plateau after the pass-three replan ([evidence](bench/sweeps/2026-11-23_item11-recovery/README.md)). On 2026-11-24 Lee kept roadmap step 07 / item 11 open for one [bounded retry of repeatedly conflicted nets](bench/sweeps/2026-11-23_item11-recovery/selective-release.md).
+  Run 45357847830 rejected that retry on interf_u, coldfire and video. Guidance stays opt-in.
 - **Items 12, 13 and 28 were parked** (Lee, 2026-11-22, 08:40 UTC) **and asked for again at
   18:15 UTC**, each in a session of its own (items 13 and 28 have bullets of their own). Item 12's experiment was run with item 27 and ended
   in a no-go against its bar of 5x. **Item 12 is `in progress` (pull request #75):**
