@@ -1,0 +1,121 @@
+phase,tiles,cap,reach,training_rows
+negotiation,25,16,0,303
+negotiation,25,16,2,326
+negotiation,25,16,4,459
+negotiation,25,16,8,461
+negotiation,25,32,0,407
+negotiation,25,32,2,422
+negotiation,25,32,4,563
+negotiation,25,32,8,557
+negotiation,25,64,0,497
+negotiation,25,64,2,562
+negotiation,25,64,4,774
+negotiation,25,64,8,739
+negotiation,25,128,0,497
+negotiation,25,128,2,562
+negotiation,25,128,4,766
+negotiation,25,128,8,723
+negotiation,25,256,0,497
+negotiation,25,256,2,562
+negotiation,25,256,4,758
+negotiation,25,256,8,723
+negotiation,49,16,0,928
+negotiation,49,16,2,675
+negotiation,49,16,4,503
+negotiation,49,16,8,657
+negotiation,49,32,0,1032
+negotiation,49,32,2,787
+negotiation,49,32,4,615
+negotiation,49,32,8,603
+negotiation,49,64,0,1136
+negotiation,49,64,2,1363
+negotiation,49,64,4,929
+negotiation,49,64,8,910
+negotiation,49,128,0,1128
+negotiation,49,128,2,1355
+negotiation,49,128,4,929
+negotiation,49,128,8,918
+negotiation,49,256,0,1128
+negotiation,49,256,2,1355
+negotiation,49,256,4,921
+negotiation,49,256,8,918
+negotiation,81,16,0,952
+negotiation,81,16,2,952
+negotiation,81,16,4,968
+negotiation,81,16,8,809
+negotiation,81,32,0,1048
+negotiation,81,32,2,1056
+negotiation,81,32,4,1072
+negotiation,81,32,8,821
+negotiation,81,64,0,1628
+negotiation,81,64,2,1636
+negotiation,81,64,4,1475
+negotiation,81,64,8,1353
+negotiation,81,128,0,1628
+negotiation,81,128,2,1628
+negotiation,81,128,4,1475
+negotiation,81,128,8,1786
+negotiation,81,256,0,1620
+negotiation,81,256,2,1628
+negotiation,81,256,4,1475
+negotiation,81,256,8,1786
+second chance,25,16,0,319
+second chance,25,16,2,324
+second chance,25,16,4,319
+second chance,25,16,8,309
+second chance,25,32,0,521
+second chance,25,32,2,602
+second chance,25,32,4,567
+second chance,25,32,8,567
+second chance,25,64,0,927
+second chance,25,64,2,973
+second chance,25,64,4,648
+second chance,25,64,8,633
+second chance,25,128,0,1077
+second chance,25,128,2,1082
+second chance,25,128,4,648
+second chance,25,128,8,633
+second chance,25,256,0,1077
+second chance,25,256,2,1082
+second chance,25,256,4,648
+second chance,25,256,8,648
+second chance,49,16,0,400
+second chance,49,16,2,400
+second chance,49,16,4,400
+second chance,49,16,8,324
+second chance,49,32,0,649
+second chance,49,32,2,713
+second chance,49,32,4,681
+second chance,49,32,8,681
+second chance,49,64,0,1262
+second chance,49,64,2,1492
+second chance,49,64,4,1674
+second chance,49,64,8,1130
+second chance,49,128,0,1466
+second chance,49,128,2,1696
+second chance,49,128,4,1878
+second chance,49,128,8,1280
+second chance,49,256,0,1466
+second chance,49,256,2,1664
+second chance,49,256,4,1846
+second chance,49,256,8,1239
+second chance,81,16,0,432
+second chance,81,16,2,432
+second chance,81,16,4,432
+second chance,81,16,8,400
+second chance,81,32,0,681
+second chance,81,32,2,738
+second chance,81,32,4,738
+second chance,81,32,8,713
+second chance,81,64,0,1622
+second chance,81,64,2,1839
+second chance,81,64,4,2076
+second chance,81,64,8,1858
+second chance,81,128,0,1826
+second chance,81,128,2,2043
+second chance,81,128,4,2280
+second chance,81,128,8,2062
+second chance,81,256,0,1826
+second chance,81,256,2,2043
+second chance,81,256,4,2248
+second chance,81,256,8,2062

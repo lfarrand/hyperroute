@@ -24,7 +24,17 @@ Experiments 2–12, 15–25 and 30 have now returned results. The release timing
 | 11, 24 | The denial retained 222 of 480 rows and the forced rekey retained two of 343. Both certificates reproduced the observed boundaries. [Rollback cases](native-engines/phase-disk/seed_rollback.md) |
 | 12, 25 | Packing masks saved 23,172 bytes across 24 complete proposals on the Mac. Scalar copper, the full logical report, all 22,410 ordered windows and a fresh KiCad import matched. [Route and packet evidence](native-engines/phase-disk/seed_request_packing.md) |
 
-Items 27, 28, 29 and 31 are in progress on independent inputs. The Radeon seed diagnostic follows the release comparison on StudyPC.
+Item 28 reproduced every retired scalar event for the 24 packed proposals and the original 44-byte denial certificate. Stopping at the first denial saved 58 speculative geometry checks. [Combined replay](native-engines/phase-disk/seed_geometry_rollback.md)
+
+The next set of portable prototypes has reached the following checks.
+
+| Items | Result |
+|---|---|
+| 27, 34 | Across 48 commands the combined format occupied 810,624 input bytes and 382,920 return bytes. The compiled sparse return matched the independent encoder, including every rejected row. The 24 full-tile returns fell from 2,635,796 to 349,796 bytes. [Command ledger](native-engines/phase-disk/seed_combined_wire.md) · [Portable return](native-engines/phase-disk/seed_portable_return.md) |
+| 29, 36 | Training selected 128 seed keys and 81 tiles. In six held-out windows per phase, negotiation and second-chance ceilings rose to 2,288 and 2,369 rows. The archive contained 43–73 of the selected tiles. With those tiles the portable kernel verified 1,772 and 2,002 rows. [Selection and compiled replay](native-engines/phase-disk/seed_coupled_policy.md) |
+| 35 | A retained-state replay matched all 91,858 retired journal events across 24 commands, including the denial and scalar continuation. The input dictionary saved 15,996 bytes through 9,266 evictions. [Retained-state evidence](native-engines/phase-disk/seed_retained_replay.md) |
+
+The Mac lane is gathering the complete selected tile directories for a new correctness route. Items 31 and 37 cover the host handback. The Radeon seed diagnostic follows the release comparison on StudyPC.
 
 ## Dependencies and completion evidence
 
