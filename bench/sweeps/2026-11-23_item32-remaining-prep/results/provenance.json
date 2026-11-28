@@ -1,0 +1,136 @@
+{
+  "created_utc": "2026-11-24T21:11:57Z",
+  "base_commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+  "builds": {
+    "pre42-hypot": {
+      "source": "pre42-d662942",
+      "commit": "d6629421f5e84c516fb312e59b7beaa4798ccca5",
+      "patch": null,
+      "toolchain": "clang++",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang++.exe",
+      "cxx_flags": "-D_CRT_SECURE_NO_WARNINGS",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\pre42-hypot\\hyperroute.exe",
+      "sha256": "4e21c0561eebee6fa67ebf7d42d2ae0784e845f319d106d9ad7df0dfbd4a4967"
+    },
+    "pr42-sqrt": {
+      "source": "pr42-ccb96d9",
+      "commit": "ccb96d9c184ce46601b18d1e7eba3ff4d1d72f7e",
+      "patch": null,
+      "toolchain": "clang++",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang++.exe",
+      "cxx_flags": "-D_CRT_SECURE_NO_WARNINGS",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\pr42-sqrt\\hyperroute.exe",
+      "sha256": "23cc8c71e9a32af82c50368e45fa61a7162c20b2030ac810c3249e24b8b27a28"
+    },
+    "msvc-sse2": {
+      "source": "main-9557422",
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": null,
+      "toolchain": "msvc",
+      "cxx_compiler": "cl",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /fp:precise",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\msvc-sse2\\hyperroute.exe",
+      "sha256": "1ecaba64d110cddb146bb72325af198b8e9dea3e1b3554de090db4a732fee8ab"
+    },
+    "msvc-avx2": {
+      "source": "main-9557422",
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": null,
+      "toolchain": "msvc",
+      "cxx_compiler": "cl",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /fp:precise /arch:AVX2",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\msvc-avx2\\hyperroute.exe",
+      "sha256": "cb6e1b10e5e1bf280206f4ccd3be33c5a904aac1c50f23889daa860e38431c94"
+    },
+    "msvc-avx512": {
+      "source": "main-9557422",
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": null,
+      "toolchain": "msvc",
+      "cxx_compiler": "cl",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /fp:precise /arch:AVX512",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\msvc-avx512\\hyperroute.exe",
+      "sha256": "1ea2526f0a581bb3210fd1376656892d133a289687a1386a95b423df3d641900"
+    },
+    "msvc-avx512-vlen256": {
+      "source": "main-9557422",
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": null,
+      "toolchain": "msvc",
+      "cxx_compiler": "cl",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /fp:precise /arch:AVX512 /vlen=256",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\msvc-avx512-vlen256\\hyperroute.exe",
+      "sha256": "1d2c4da632509f57ecd4a6b782db71f1e318861ccdb1a477b37baf5bfb651b59"
+    },
+    "clangcl-sse2": {
+      "source": "main-9557422",
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": null,
+      "toolchain": "clang-cl",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /clang:-ffp-contract=off",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\clangcl-sse2\\hyperroute.exe",
+      "sha256": "d4fee44d13da092bb7db4e5f58bcf5f8da3cbe38ee550cf8c49dd3ea6cc7b5a2"
+    },
+    "clangcl-avx2": {
+      "source": "main-9557422",
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": null,
+      "toolchain": "clang-cl",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /arch:AVX2 /clang:-ffp-contract=off",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\clangcl-avx2\\hyperroute.exe",
+      "sha256": "7cb6fff283d18c5ae2f7c277b60cc2c3a973824a01d5aed33553c0fee403f5a1"
+    },
+    "clangcl-avx512": {
+      "source": "main-9557422",
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": null,
+      "toolchain": "clang-cl",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /arch:AVX512 /clang:-ffp-contract=off",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\clangcl-avx512\\hyperroute.exe",
+      "sha256": "467ab3bdbb5b1c73ecef7ca792863cd38c89e279141901c597922211b9d37e71"
+    },
+    "clangcl-avx512-vlen256": {
+      "source": "main-9557422",
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": null,
+      "toolchain": "clang-cl",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /arch:AVX512 /vlen=256 /clang:-ffp-contract=off",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\clangcl-avx512-vlen256\\hyperroute.exe",
+      "sha256": "c27b15844a93414dc2305df74c5d93245ce75d058c52790fb51267f9f4584e97"
+    },
+    "clangcl-znver5": {
+      "source": "main-9557422",
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": null,
+      "toolchain": "clang-cl",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /clang:-march=znver5 /clang:-ffp-contract=off",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\clangcl-znver5\\hyperroute.exe",
+      "sha256": "7f3b4e63a5cb2769c00cc682ef29703427b27b307baf647243f0d127c5778472"
+    },
+    "clang-base": {
+      "source": "main-9557422",
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": null,
+      "toolchain": "clang++",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang++.exe",
+      "cxx_flags": "-D_CRT_SECURE_NO_WARNINGS",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\clang-base\\hyperroute.exe",
+      "sha256": "edf47a798cef3d7c04b03fd632f3ec33129b032675ad2b7674e0f612d26030cf"
+    },
+    "clang-hoist": {
+      "source": "hoist-9557422",
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": "bench/sweeps/2026-11-23_item32-remaining-prep/hoist-9557422.patch",
+      "toolchain": "clang++",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang++.exe",
+      "cxx_flags": "-D_CRT_SECURE_NO_WARNINGS",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\clang-hoist\\hyperroute.exe",
+      "sha256": "31c0646776a4951519239fa3b43dfdc20b8e7501065e4b15a250520f1b24455b"
+    }
+  }
+}
