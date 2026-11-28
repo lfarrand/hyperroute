@@ -1,5 +1,12 @@
 # HyperRoute: status
 
+**Plan update, 2026-11-28, against main at `cbd8f73`.** The first HeyPCB follow-up is a KiCad
+route preview with Apply and Discard. Item 63 uses item 52's changed pad groups to show which
+connections a reroute gains or loses. Item 62 follows with selected-pad explanations and
+shareable finding locations. The placement and power work gains an LED rotation test (61) and
+a way to locate the limiting copper between a source and load (45).
+[Route preview acceptance criteria](docs/PLAN.md#63-preview-a-route-in-kicad-before-applying-it)
+
 **Status at 21:59 UTC on 25 November 2026.** Main at `d17de01` includes #116’s [raw routing speed graph](docs/RAW_SPEED.html). Cloudflare published the dashboard for this commit. [Cloudflare deployment](https://github.com/lfarrand/hyperroute/actions/runs/45708262111) · [Roadmap update](docs/NEXT_50.md#state-at-2159-utc-on-25-november).
 
 **Raw speed review, 25 November 2026.** Start with repeatable PC timings. The [speed graph](docs/RAW_SPEED.html) shows the dependencies. The [review](docs/NEXT_50.md) accounts for all 50 earlier steps, including the Windows records since filed on #98.
@@ -59,13 +66,14 @@ In short:
 
 1. Wave 1, start at once: **32**; alongside it **50** and **51** on saved evidence (24, 29, 36, 37 and 38 are done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
+   Start the KiCad route preview, **63**, once item 52 identifies changed pad groups.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
 5. Wave 5: **41** and the bounded local repair experiment **53**.
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
 7. Then: **18**, **19**, **20**.
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations.
+   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations and lets designers open and share a finding at its pad.
 9. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
 
@@ -168,7 +176,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   In that study, with `--escape-planner`, coldfire was 532/534 and video 1365/1458, 0 new DRC on both; on
   video 59 of the 93 pads then open are refused only by the reverse conflict count.
 
-- **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Lee redirected it on 2026-11-23 to recover the lost connections. No tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
+- **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Lee chose connection recovery on 2026-11-23 after every tested variant missed at least one **Done when** clause (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`). Three hosted recovery screens on 2026-11-23 were rejected on routing. The ordinary-first-pass screen was judged after its profile fixture was repaired offline. The congested-pad fallback, ordinary pass one and ordinary pass two each fell short on `interf_u`, coldfire and `video`. The last was run 45264515461 at `026205a`: `interf_u` `191/200`, coldfire `507/534`, `video` `1341/1458` at 614,832,195 expansions. All three screens had 0 new DRC. Both early-pass variants returned to the guided conflict plateau after the pass-three replan ([evidence](bench/sweeps/2026-11-23_item11-recovery/README.md)). On 2026-11-24 Lee kept roadmap step 07 / item 11 open for one [bounded retry of repeatedly conflicted nets](bench/sweeps/2026-11-23_item11-recovery/selective-release.md).
+  Run 45357847830 rejected that retry on interf_u, coldfire and video. Guidance stays opt-in.
 - **Items 12, 13 and 28 were parked** (Lee, 2026-11-22, 08:40 UTC) **and asked for again at
   18:15 UTC**, each in a session of its own (items 13 and 28 have bullets of their own). Item 12's experiment was run with item 27 and ended
   in a no-go against its bar of 5x. **Item 12 is `in progress` (pull request #75):**

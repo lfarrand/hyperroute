@@ -290,6 +290,13 @@ TEST_CASE("global router: end-to-end routing is DRC-clean, connected, determinis
     RouteResult r_skip = route_board(b, o_def);
     CHECK(r_skip.work.global_nodes == 0);
     CHECK(r_skip.work.global_expansions == 0);
+
+    o_def.global_route = false;
+    o_def.global_min_cells = 100;
+    const RouteResult plain = route_board(b, o_def);
+    CHECK(render_ses(b, plain) == render_ses(b, r_skip));
+    CHECK(plain.expansions == r_skip.expansions);
+    CHECK(plain.work.global_nodes == 0);
 }
 
 TEST_CASE("global router: detailed fallback succeeds when a narrow corridor is blocked on the fine grid", "[global]") {
