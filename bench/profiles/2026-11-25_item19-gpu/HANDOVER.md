@@ -10,6 +10,8 @@ The 3× forward and 2× block-grid model, now applied across endgame and cleanup
 
 The pre-existing backward qualification began in its hidden Windows console after the forward run finished. Its Windows parent survived the T3 server restart. The Mac observer is `$w/backward-via-lanes/pc/observe-qualification.py` with its journal in `live-qualification.jsonl`. Check both the Windows harness and trial journals before any recovery.
 
+All 29 StudyPC candidate verification routes and their fresh KiCad 10.0.8 imports have now passed. [Native per-board check results](native-engines/phase-disk/studypc-via-lanes-checks.md) The 348-trial interleaved comparison entered its timing phase. Its post-run collector is `$w/backward-via-lanes/pc/collect.py`, with verified checks in `pc/verified`. Reopen the journal, observer samples and actual processes before any recovery.
+
 ## Compact four-layer forward bounds, 28 November
 
 The forward search now has a checked encoding that sends four base-layer square prices per tile and only the other layers’ exceptions. Across seven second-chance refills it cut combined input from 103,484 to 99,868 bytes. One complete portable CPU route reproduced all scalar work and passed fresh KiCad. An M5 Max Metal replay reproduced every requested square in the independent Radeon captures. [Full result, per-entry data and source](native-engines/phase-disk/live-patch-frontier.md#reading-four-layer-bounds-from-a-base-layer-and-exceptions)

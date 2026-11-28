@@ -2,7 +2,7 @@
 
 On the median StudyPC HIP control run in the retained-pivot screen, the 15 negotiation passes took 79.276 s and second chance took 21.373 s. Together they used 83.4% of the 120.636 s process time. These are elapsed times from the same route. The comparisons below sum the 15 pass times separately for each trial and take the combined cost from that same trial. [End-to-end timeline](../queue-replay/video-routing-timeline.png) · [Original trial reports and sessions](../queue-replay/studypc-retained-pivot-timings.zip)
 
-On video, a per-build mask skipped 31.24% of second-chance via-square cell visits while preserving the complete scalar route and ordered backward trace. The StudyPC release comparison is queued. [Backward via scan and trial data](live-patch-frontier.md#skipping-rejected-via-cells-across-destination-layers)
+On video, a per-build mask skipped 31.24% of second-chance via-square cell visits while preserving the complete scalar route and ordered backward trace. All 29 StudyPC release verification routes and fresh KiCad imports matched scalar. [Native per-board checks](studypc-via-lanes-checks.md) [Backward via scan and trial data](live-patch-frontier.md#skipping-rejected-via-cells-across-destination-layers)
 
 On seven second-chance refills, encoding layer differences cut the combined forward search input from 103,484 to 99,868 bytes. The portable route and the separate Metal lookup reproduced the scalar results. [Layer encoding, trial and hardware replay](live-patch-frontier.md#reading-four-layer-bounds-from-a-base-layer-and-exceptions)
 
