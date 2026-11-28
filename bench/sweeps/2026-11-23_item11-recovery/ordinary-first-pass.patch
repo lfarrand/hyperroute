@@ -1,0 +1,18 @@
+diff --git a/src/router_negotiate.cpp b/src/router_negotiate.cpp
+index c6275d9..ac74801 100644
+--- a/src/router_negotiate.cpp
++++ b/src/router_negotiate.cpp
+@@ -156,3 +156,3 @@ Box GridRouter::net_window(int net) const {
+     // boxes, so a detouring global corridor never enlarges the detailed fallback window).
+-    if (global_on_ && cf_ > 0 && static_cast<std::size_t>(net) < net_to_global_.size()) {
++    if (global_on_ && pass_index_ > 0 && cf_ > 0 && static_cast<std::size_t>(net) < net_to_global_.size()) {
+         const int gi = net_to_global_[static_cast<std::size_t>(net)];
+diff --git a/src/router_search.cpp b/src/router_search.cpp
+index bf9dde7..15a8ef5 100644
+--- a/src/router_search.cpp
++++ b/src/router_search.cpp
+@@ -2030,3 +2030,3 @@ bool GridRouter::global_corridor_search(Ctx& cx, int net, const std::vector<int>
+                                         const std::vector<int>& pad_terms, double max_win_cells, std::vector<int>& path) {
+-    if (!global_on_ || cf_ == 0 || static_cast<std::size_t>(net) >= net_to_global_.size()) return false;
++    if (!global_on_ || pass_index_ == 0 || cf_ == 0 || static_cast<std::size_t>(net) >= net_to_global_.size()) return false;
+     const int gi = net_to_global_[static_cast<std::size_t>(net)];
