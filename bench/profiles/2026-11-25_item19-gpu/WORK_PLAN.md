@@ -44,6 +44,10 @@ The preselection build combines the sparse return, coupled tile selection and em
 
 On the new 81-tile directories, increasing the command ceiling from 480 to 4,096 certified 3,415 additional scalar expansions and 13,292 improving offers against the existing oracle. Ten of the thirteen capped proposals reached missing neighbor tiles inside scalar coverage. Window 4,956 still retired 222 rows. Another 337 proposed rows fell beyond the existing oracle in two windows. [Long-prefix replay](native-engines/phase-disk/seed_coupled_long_prefix.md)
 
+The extended scalar trace certified the remaining 337 rows and all 589 improving offers. Window 20,068 stopped at a missing neighbor tile and window 20,830 at its first excluded queue key. All 24 commands now have 12,474 certified expansions. Eagerly taking the union of the two observed directories reached 13,342 certified expansions for 137,288 more upload bytes. The three previously chosen starts gained 29 rows. [Independent extended oracle](native-engines/phase-disk/seed_long_oracle.md) · [Directory union](native-engines/phase-disk/seed_union_tiles.md)
+
+On the six StudyPC clocks, giving away the first 8,192 expansions in every window and halving block-grid backward work still leaves whole video at 93.817–100.137 s. Even with free, instantaneous forward execution, meeting all three targets requires further savings after pop 8,192 in at least 1,369–1,595 distinct windows per trial. The new sparse native return reduced occupied bytes in emulation. Its effect on physical device clocks remains to be measured. [Minimum deep windows](native-engines/phase-disk/seed_deep_ownership.md) · [Native return emulation](native-engines/phase-disk/seed_native_sparse_emit.md)
+
 The Radeon seed diagnostic follows the release comparison on StudyPC. The item 33 reader relates each of the 24 measured entries to the three HIP trial allowances and leaves unobserved refill cost open. [Native cost comparisons](native-engines/phase-disk/seed_native_envelope.md)
 
 ## Dependencies and completion evidence

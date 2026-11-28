@@ -1,0 +1,491 @@
+--- a/src/prefix_search.hip.hpp
++++ b/src/prefix_search.hip.hpp
+@@ -422,19 +422,23 @@
+         uint mid=(lo+hi)/2;
+         if(a[prefix-tiles+mid]<id) lo=mid+1; else hi=mid;
+     }
++    if (l>=4 || lo==tiles || a[prefix-tiles+lo]!=id) return make_uint2(~0u,~0u);
+     uint pos=y%8*8+x%8;
+     return make_uint2(prefix+tiles*384+((l*tiles+lo)*64+pos)*9, prefix+(lo*64+pos)*6);
+ }
+ __global__ void replay_committed(uint* snapshot,const uint* result,
+-                             uint prefix) {
++                             uint prefix,uint* packed) {
++    if (!(packed[2] & (1u<<31))) return;
+     for(uint i=0;i<result[0];++i) {
+         const uint* r=result+2+73*i;
+         uint2 loc=label_slot(snapshot,r[0],prefix);
++        if (loc.x==~0u) { packed[2]=0; return; }
+         snapshot[loc.x+3]|=0x1000u;
+         snapshot[loc.y+1]=r[5]; snapshot[loc.y+2]=r[6];
+         for(uint j=0;j<r[2];++j) {
+             const uint* v=r+7+j*6;
+             uint dst=label_slot(snapshot,v[0],prefix).x;
++            if (dst==~0u) { packed[2]=0; return; }
+             for(uint k=0;k<4;++k) snapshot[dst+k]=v[2+k];
+         }
+     }
+--- a/src/radeon_prefix_host.cpp
++++ b/src/radeon_prefix_host.cpp
+@@ -8,11 +8,15 @@
+ #include <fstream>
+ #include <stdexcept>
+ #include "patch_live.hpp"
++#include "seed_native_sparse_emit.hpp"
++#include "seed_native_sparse_decode.hpp"
++#include <cstdlib>
++#include <string_view>
+ #include "forward_changed_tiles.hpp"
+ 
+ namespace patch_live {
+ using Clock = std::chrono::steady_clock;
+-using Run = int (*)(const unsigned*, size_t, size_t,unsigned,unsigned,unsigned,unsigned,unsigned, unsigned*,unsigned*, double*);
++using Run = int (*)(const unsigned*, size_t, size_t,unsigned,unsigned,unsigned,unsigned,unsigned, unsigned*,unsigned,unsigned*,unsigned*, double*);
+ 
+ static Run load() {
+     wchar_t executable[32768];
+@@ -21,7 +25,7 @@
+     auto path = std::filesystem::path(executable).parent_path() / L"hr_prefix_hip.dll";
+     HMODULE module = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+     if (!module) throw std::runtime_error("cannot load sibling hr_prefix_hip.dll: "+std::to_string(GetLastError()));
+-    auto entry = reinterpret_cast<Run>(GetProcAddress(module, "hr_prefix_run"));
++    auto entry = reinterpret_cast<Run>(GetProcAddress(module, "hr_prefix_run_sparse_v1"));
+     if (!entry) throw std::runtime_error("prefix entry point missing");
+     return entry;
+ }
+@@ -88,32 +92,31 @@
+     unsigned dirs=m.prefix+2*m.halos;
+     unsigned groups=m.tiles*38+m.halos*m.copies+(dirs+63)/64;
+     unsigned corrections=wire[0]==2 ? unsigned((bound_offset-wire.at(4+dirs+3))/2) : 0;
+-    std::vector<unsigned> result(2+1024*(73+12+1)),audit(dense);
++    const char* setting = std::getenv("HR_SEED_SPARSE_AUDIT");
++    const bool auditing = setting && std::string_view(setting) == "1";
++    Words result(native_sparse::max_words), audit(auditing ? dense : 0);
++    unsigned written = 0;
+     auto setup_done=Clock::now();
+     double times[8]{};
+     if (execute(wire.data(),4*wire.size(),4*dense,input[2],groups,m.prefix,corrections,bound_offset,
+-                result.data(),audit.data(),times)) throw std::runtime_error("Radeon refill failed");
+-    Batch batch;
+-    batch.stop = result[1];
+-    batch.pops.resize(result[0]);
+-    for (size_t i=0; i<batch.pops.size(); ++i) {
+-        batch.pops[i].geometry_requests = result[2+1024*(73+12)+i];
+-        auto words = result.data()+2+73*i;
+-        auto probes = result.data()+2+73*1024+12*i;
+-        if (words[2]>11 || probes[0]>11) throw std::runtime_error("invalid Radeon offer or probe count");
+-        std::copy_n(words, 7+6*words[2], batch.pops[i].words.begin());
+-        std::copy_n(probes, 1+probes[0], batch.pops[i].probes.begin());
+-    }
++                result.data(),native_sparse::max_words,&written,auditing ? audit.data() : nullptr,times))
++        throw std::runtime_error("Radeon sparse refill failed");
++    if (written < 3 || written > result.size()) throw std::runtime_error("invalid sparse DLL extent");
++    result.resize(written);
++    Batch batch = seed_return::decode(result,seed_return::Grid(input));
+     auto mirrored=Clock::now();
+     if (!input[2]) {
+         mirror=input;
+         changed_tiles::apply_commits(mirror,batch);
+-        if (audit!=mirror) throw std::runtime_error("committed Radeon state differs");
+-    } else if (!spans && audit!=input) throw std::runtime_error("restored Radeon state differs");
++        if (auditing && audit!=mirror) throw std::runtime_error("committed Radeon state differs");
++    } else if (auditing) {
++        if (spans ? audit!=spans->expand(input,mirror,*changes) : audit!=input)
++            throw std::runtime_error("restored Radeon state differs");
++    }
+     auto ns=[](auto a,auto b){return std::chrono::duration_cast<std::chrono::nanoseconds>(b-a).count();};
+     auto mirror_ns=ns(mirrored,Clock::now());
+     std::fprintf(stderr,"hr_radeon_span %u %u %u %zu %zu %zu %zu %lld %lld %lld",
+-        input[1],input[2],wire[0],wire.size()*4,8+344*batch.pops.size(),4*dense,mirror.size()*4,
++        input[1],input[2],wire[0],wire.size()*4,4*result.size(),4*audit.size(),mirror.size()*4,
+         (long long)ns(begin,packed_at),(long long)ns(packed_at,setup_done),(long long)mirror_ns);
+     for (auto t:times) std::fprintf(stderr," %.3f",t);
+     std::fprintf(stderr,"\n");
+@@ -130,8 +133,11 @@
+         probes.insert(probes.end(),pop.probes.begin(),pop.probes.begin()+1+pop.probes[0]);
+     save("probes-"+stem+".bin",probes);
+     save("wire-"+stem+".bin",wire);
+-    save("audit-"+stem+".bin",audit);
+-    if (spans) save("tiles-"+stem+".bin",audit);
++    save("return-"+stem+".bin",result);
++    if (auditing) {
++        save("audit-"+stem+".bin",audit);
++        if (spans) save("tiles-"+stem+".bin",audit);
++    }
+     if (input[2]) Words{}.swap(mirror);
+     return batch;
+ }
+--- a/src/radeon_prefix_run.hip
++++ b/src/radeon_prefix_run.hip
+@@ -5,6 +5,7 @@
+ #include <stdexcept>
+ #include <string>
+ #include "prefix_search.hip.hpp"
++#include "seed_native_sparse_emit.hpp"
+ 
+ namespace {
+ using Clock = std::chrono::steady_clock;
+@@ -28,8 +29,9 @@
+     ~Buffer() { if (data) hipFree(data); }
+ };
+ struct State {
+-    Buffer packets[2], clean, raw, heap, result;
+-    unsigned first_bound_offset = 0;
++    Buffer packets[2], clean, raw, heap, result, packed;
++    unsigned first_bound_offset = 0, first_window = 0;
++    bool first_ready = false;
+     hipEvent_t events[4]{};
+     State() {
+         int index;
+@@ -46,13 +48,28 @@
+ };
+ }
+ 
+-extern "C" __declspec(dllexport) int hr_prefix_run(const unsigned* wire, size_t bytes, size_t dense,
++__global__ void emit_sparse(const unsigned* result, const unsigned* grid, unsigned* packed) {
++    native_sparse::emit(result,native_sparse::scratch_words,grid[3],grid[4],grid[5],grid[7],
++                        packed,native_sparse::max_words);
++}
++
++extern "C" __declspec(dllexport) int hr_prefix_run_sparse_v1(const unsigned* wire, size_t bytes, size_t dense,
+         unsigned part,unsigned groups,unsigned prefix,unsigned corrections,unsigned bound_offset,unsigned* output,
+-        unsigned* audited,double* times) {
++        unsigned output_words, unsigned* written, unsigned* audited,double* times) {
+     try {
++        if (!written) return 1;
++        *written = 0;
++        if (!output || output_words < 3 || !times || !wire || part > 1 || bytes%4 || dense%4 ||
++            bytes < 4*34 || dense < 4*30 || bound_offset < 34 || corrections > bound_offset/2)
++            throw std::logic_error("invalid sparse invocation");
+         auto start=Clock::now();
+         static State state;
+         constexpr size_t capacity=1024;
++        const bool pending = state.first_ready && state.first_window == wire[5];
++        state.first_ready = false;
++        if ((part && !pending) || wire[6] != part || wire[1] != dense/4 || wire[2] != prefix ||
++            wire[0] > 2 || (!part && wire[0] == 2) || (!wire[0] && dense/4 > bound_offset-4))
++            throw std::logic_error("invalid sparse search command");
+         if (bound_offset+16ull>bytes/4 || !wire[bound_offset+8] || wire[bound_offset+8]>81 || wire[bound_offset+10]>1)
+             throw std::logic_error("invalid fused heuristic header");
+         if (!part) state.first_bound_offset=bound_offset;
+@@ -61,7 +78,8 @@
+         state.raw.reserve(dense);
+         if (!part) state.clean.reserve(dense);
+         state.heap.reserve(8*(256+11*capacity));
+-        state.result.reserve(4*(2+(73+12+1)*capacity));
++        state.result.reserve(4*native_sparse::scratch_words);
++        state.packed.reserve(4*native_sparse::max_words);
+         times[0]=elapsed(start);
+         start=Clock::now();
+         checked(hipMemcpy(packet.data,wire,bytes,hipMemcpyHostToDevice));
+@@ -88,22 +106,22 @@
+             packet.data+bound_offset,state.packets[0].data+state.first_bound_offset);
+         checked(hipGetLastError());
+         checked(hipEventRecord(state.events[2],nullptr));
++        emit_sparse<<<1,1>>>(state.result.data,state.raw.data,state.packed.data);
++        checked(hipGetLastError());
+         if (!part) {
+-            replay_committed<<<1,1>>>(state.clean.data,state.result.data,prefix);
++            replay_committed<<<1,1>>>(state.clean.data,state.result.data,prefix,state.packed.data);
+             checked(hipGetLastError());
+         }
+         checked(hipEventRecord(state.events[3],nullptr));
+-        checked(hipMemcpy(output,state.result.data,8,hipMemcpyDeviceToHost));
+-        times[2]=elapsed(start);
+-        if (output[0]>capacity || output[1]>6) throw std::runtime_error("invalid device prefix");
+-        start=Clock::now();
+-        if (output[0]) {
+-            checked(hipMemcpy(output+2,state.result.data+2,4*73*output[0],hipMemcpyDeviceToHost));
+-            checked(hipMemcpy(output+2+(73+12)*capacity,state.result.data+2+(73+12)*capacity,
+-                              4*output[0],hipMemcpyDeviceToHost));
+-            checked(hipMemcpy(output+2+73*capacity,state.result.data+2+73*capacity,
+-                              4*12*output[0],hipMemcpyDeviceToHost));
+-        }
++        const unsigned used = native_sparse::download(state.packed.data,output,output_words,
++            [&](unsigned* dst,const unsigned* src,unsigned words) {
++                checked(hipMemcpy(dst,src,4*words,hipMemcpyDeviceToHost));
++                if (dst == output) {
++                    times[2]=elapsed(start);
++                    start=Clock::now();
++                }
++            });
++        if (!used) throw std::runtime_error("invalid sparse return extent");
+         times[3]=elapsed(start);
+         for (unsigned i=0;i<3;++i) {
+             float ms;
+@@ -111,9 +129,15 @@
+             times[4+i]=1000.0*ms;
+         }
+         start=Clock::now();
+-        if (part) decode();
+-        checked(hipMemcpy(audited,part ? state.raw.data : state.clean.data,dense,hipMemcpyDeviceToHost));
+-        times[7]=elapsed(start);
++        times[7]=0;
++        if (audited) {
++            if (part) decode();
++            checked(hipMemcpy(audited,part ? state.raw.data : state.clean.data,dense,hipMemcpyDeviceToHost));
++            times[7]=elapsed(start);
++        }
++        state.first_ready = !part;
++        state.first_window = wire[5];
++        *written=used;
+         return 0;
+     } catch (const std::exception& error) {
+         std::fprintf(stderr,"hr_prefix_failure %s\n",error.what());
+--- /dev/null
++++ b/src/seed_native_sparse_decode.hpp
+@@ -0,0 +1,129 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "patch_live.hpp"
++#include <bit>
++#include <limits>
++#include <span>
++
++namespace seed_return {
++using patch_live::Words;
++using View = std::span<const uint32_t>;
++constexpr uint32_t sparse = 1u << 31;
++constexpr size_t cap = 480;
++
++inline void require(bool ok) {
++    if (!ok) throw std::invalid_argument("invalid sparse first-seed return");
++}
++
++struct Grid {
++    uint32_t nx, ny, generation;
++    explicit Grid(View grid) {
++        require(grid.size() >= 8 && grid[5] == 4);
++        nx = grid[3];
++        ny = grid[4];
++        generation = grid[7];
++        require(nx && ny && uint64_t(nx)*ny <= (uint64_t{1} << 30));
++    }
++
++    // Use a sentinel above every possible uint32 node ID, including UINT32_MAX.
++    std::array<uint64_t, 12> neighbors(uint32_t node) const {
++        constexpr int dx[] = {1,1,0,-1,-1,-1,0,1};
++        constexpr int dy[] = {0,1,1,1,0,-1,-1,-1};
++        const uint64_t plane = uint64_t(nx)*ny;
++        const uint32_t point = node % plane;
++        const uint32_t layer = node / plane;
++        require(layer < 4);
++        std::array<uint64_t, 12> result;
++        result.fill(uint64_t{1} << 32);
++        for (int d = 0; d < 8; ++d) {
++            const int64_t x = int64_t(point%nx) + dx[d];
++            const int64_t y = int64_t(point/nx) + dy[d];
++            if (x >= 0 && x < nx && y >= 0 && y < ny)
++                result[d] = layer*plane + uint64_t(y)*nx + uint64_t(x);
++        }
++        for (unsigned z = 0; z < 4; ++z)
++            if (z != layer) result[8+z] = z*plane + point;
++        return result;
++    }
++};
++
++struct Predictor {
++    std::array<uint32_t, 3> keys;
++    std::array<uint32_t, 3> costs{};
++    uint32_t fields = 0;
++    explicit Predictor(uint32_t priority) { keys.fill(priority); }
++    static unsigned kind(unsigned d) { return d < 8 ? d%2 : 2; }
++    std::array<uint32_t, 3> predict(unsigned d) const {
++        return {keys[kind(d)], costs[kind(d)], fields | std::min(d, 8u)};
++    }
++    void record(unsigned d, const std::array<uint32_t, 3>& values) {
++        keys[kind(d)] = values[0];
++        costs[kind(d)] = values[1];
++        fields = values[2] & 0xffffff00u;
++    }
++};
++
++inline patch_live::Batch decode(View packet, const Grid& grid) {
++    require(packet.size() >= 3);
++    const auto count = packet[0];
++    require(count <= cap && packet[1] <= 6 && (packet[2] & sparse));
++    const size_t body = packet[2] & ~sparse;
++    // 5 header words, 1 extended directory and up to 3 literals for 11 offers.
++    require(body >= 5*count && body <= 39*count);
++    const size_t end = 3+body;
++    require(packet.size() == end+(count+3)/4);
++    if (count%4) require((packet.back() >> (8*(count%4))) == 0);
++    patch_live::Batch batch;
++    batch.stop = packet[1];
++    batch.pops.resize(count);
++    size_t cursor = 3;
++    auto take = [&]() {
++        require(cursor < end);
++        return packet[cursor++];
++    };
++    for (unsigned i = 0; i < count; ++i) {
++        auto& pop = batch.pops[i];
++        auto& row = pop.words;
++        row[0] = take();
++        row[1] = take();
++        const auto control = take();
++        row[5] = take();
++        row[6] = take();
++        const auto hits = control & 4095u, offers = (control >> 12) & 4095u;
++        require((offers & ~hits) == 0);
++        row[2] = std::popcount(offers);
++        row[3] = (control >> 24) & 1;
++        row[4] = (control >> 25) & 1;
++        uint64_t literals = control >> 26;
++        if (row[2] > 2) literals |= uint64_t(take()) << 6;
++        require((literals >> (3*row[2])) == 0);
++        Predictor history(row[1]);
++        const auto dest = grid.neighbors(row[0]);
++        unsigned hit = 0, at = 7;
++        for (unsigned d = 0; d < dest.size(); ++d) {
++            if (!(hits & (1u << d))) continue;
++            require(dest[d] <= std::numeric_limits<uint32_t>::max());
++            pop.probes[++hit] = uint32_t(dest[d]);
++            if (!(offers & (1u << d))) continue;
++            auto values = history.predict(d);
++            for (auto& value : values) {
++                if (literals & 1) value = take();
++                literals >>= 1;
++            }
++            history.record(d, values);
++            row[at++] = uint32_t(dest[d]);
++            row[at++] = values[0];
++            row[at++] = values[1];
++            row[at++] = row[0];
++            row[at++] = grid.generation;
++            row[at++] = values[2];
++        }
++        pop.probes[0] = hit;
++        pop.geometry_requests = (packet[end+i/4] >> (8*(i%4))) & 255u;
++        for (unsigned d = 0; d < 8; ++d)
++            if (pop.geometry_requests & (1u << d)) require(dest[d] <= UINT32_MAX);
++    }
++    require(cursor == end);
++    return batch;
++}
++}
+--- /dev/null
++++ b/src/seed_native_sparse_emit.hpp
+@@ -0,0 +1,122 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++// The HIP DLL is C++17. The fixture calls the same single-lane routine.
++#if defined(__HIPCC__)
++#define HR_EMIT_DEVICE __device__
++#else
++#define HR_EMIT_DEVICE
++#endif
++namespace native_sparse {
++using U = unsigned;
++using Wide = unsigned long long;
++static_assert(sizeof(U) == 4 && sizeof(Wide) == 8);
++constexpr U cap = 480, slots = 1024, probes_at = 2 + 73*slots, masks_at = probes_at + 12*slots;
++constexpr U scratch_words = masks_at + slots;
++constexpr U flag = 1u << 31, max_words = 3 + 39*cap + (cap+3)/4;
++
++// Zero is an invalid extent. Only the three header words are needed for this check.
++inline U occupied(const U* header) {
++    const U n = header[0], body = header[2] & ~flag;
++    if (n > cap || header[1] > 6 || !(header[2] & flag) || body < 5*n || body > 39*n) return 0;
++    return 3 + body + (n+3)/4;
++}
++
++// Copy consumes word counts; the production callback checks every HIP memcpy.
++template<class Copy>
++inline U download(const U* device, U* host, U capacity, Copy copy) {
++    if (capacity < 3) return 0;
++    copy(host, device, 3);
++    const U n = occupied(host);
++    if (!n || n > capacity) return 0;
++    if (n > 3) copy(host+3, device+3, n-3);
++    return n;
++}
++
++HR_EMIT_DEVICE inline bool append(U* dst, U limit, U& pos, U word) {
++    if (pos >= limit) return false;
++    dst[pos++] = word;
++    return true;
++}
++
++// Source masks in this native stage are one word per completed pop. A failed
++// command has an invalid descriptor even if it overwrote part of an old body.
++HR_EMIT_DEVICE inline bool emit(const U* src, U size, U nx, U ny, U layers, U gen, U* dst, U capacity) {
++    if (capacity < 3) return false;
++    dst[0] = 0;
++    dst[1] = 7;
++    dst[2] = 0;
++    if (size < 2 || src[0] > cap || src[1] > 6 || !nx || !ny || layers != 4) return false;
++    const Wide plane = Wide(nx)*ny;
++    if (plane > (1ull<<30)) return false;
++    const U n = src[0], tail = (n+3)/4;
++    if ((n && size < masks_at+n) || capacity-3 < tail) return false;
++    U pos = 3;
++    const U limit = capacity-tail;
++    for (U i = 0; i < n; ++i) {
++        const auto* row = src+2+73*i;
++        const auto* probes = src+probes_at+12*i;
++        const U node = row[0], offers = row[2], hits = probes[0], mask = src[masks_at+i];
++        if (node >= 4*plane || offers > hits || hits > 11 || row[3] > 1 || row[4] > 1 || mask > 255)
++            return false;
++        const U layer = U(node/plane), point = U(node%plane), x = point%nx, y = point/nx;
++        const U start = pos, header = 5 + (offers > 2);
++        if (limit-pos < header) return false;
++        pos += header;
++        dst[start] = node;
++        dst[start+1] = row[1];
++        dst[start+3] = row[5];
++        dst[start+4] = row[6];
++        U control = (row[3]<<24) | (row[4]<<25);
++        Wide literals = 0;
++        U keys[3] = {row[1],row[1],row[1]}, costs[3] = {}, fields = 0, hit = 0, offered = 0;
++        constexpr int dx[] = {1,1,0,-1,-1,-1,0,1}, dy[] = {0,1,1,1,0,-1,-1,-1};
++        for (U d = 0; d < 12; ++d) {
++            U dest;
++            if (d < 8) {
++                const int xx = int(x)+dx[d], yy = int(y)+dy[d];
++                if (xx < 0 || yy < 0 || U(xx) >= nx || U(yy) >= ny) {
++                    if (mask & (1u<<d)) return false;
++                    continue;
++                }
++                dest = U(layer*plane + U(yy)*nx + U(xx));
++            } else {
++                if (d-8 == layer) continue;
++                dest = U((d-8)*plane + point);
++            }
++            if (hit == hits || probes[1+hit] != dest) continue;
++            ++hit;
++            control |= 1u<<d;
++            if (offered == offers) continue;
++            const U* offer = row+7+6*offered;
++            if (offer[0] != dest) continue;
++            if (offer[3] != node || offer[4] != gen) return false;
++            control |= 1u<<(12+d);
++            const U kind = d < 8 ? d%2 : 2;
++            const U predicted[] = {keys[kind], costs[kind], fields | (d < 8 ? d : 8)};
++            const U actual[] = {offer[1],offer[2],offer[5]};
++            for (U j = 0; j < 3; ++j) {
++                if (actual[j] == predicted[j]) continue;
++                literals |= 1ull<<(3*offered+j);
++                if (!append(dst,limit,pos,actual[j])) return false;
++            }
++            keys[kind] = actual[0];
++            costs[kind] = actual[1];
++            fields = actual[2] & 0xffffff00u;
++            ++offered;
++        }
++        if (offered != offers || hit != hits) return false;
++        dst[start+2] = control | (U(literals & 63)<<26);
++        if (offers > 2) dst[start+5] = U(literals>>6);
++    }
++    for (U i = 0; i < n; i += 4) {
++        U word = 0;
++        for (U j = 0; j < 4 && i+j < n; ++j) word |= src[masks_at+i+j]<<(8*j);
++        dst[pos+i/4] = word;
++    }
++    dst[0] = n;
++    dst[1] = src[1];
++    dst[2] = flag | (pos-3);
++    return true;
++}
++}
++#undef HR_EMIT_DEVICE
