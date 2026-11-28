@@ -33,7 +33,7 @@ Each old step occurs in one row. A completed experiment that missed its target c
 |---|---|
 | 02, 03, 08–15, 17, 19, 21 | **13 steps complete in this group.** Removed the two baseline and closeout tasks, the KRT defect and gap studies, their step 15 fixes, and the phase and reverse-path audits. Their data remains available below. |
 | 01 | The roadmap landed in #89 at `af8e792`. Documentation reconciliation stays outside router timing. |
-| 04 | Five demos qualified on the repeated norm comparison. Every build arm produced matching routes. S1 and S2 cover the unresolved comparisons. Allocator and PGO trials already have a verdict. |
+| 04 | #97 filed the matching routes on main. The timing evidence remains inconclusive. S1 and S2 cover the unresolved comparisons. Allocator and PGO trials already have a verdict. |
 | 06, 07, 18, 22, 23, 24 | The tested conflict colouring (#99), selective global guidance (#93), budget reserve (#106), one-ahead designs (#90) and two regional repairs (#110) missed their targets. The merged corridor study (#111) rules out the whole-domain candidate. A different parallel design needs evidence that it can meet the original target before implementation. |
 | 05, 16, 20, 26 | Open PRs cover the visible Undo check (#94), search/conflict agreement (#112) and via reduction (#113). Step 16 merged in #98. Use its PC records when pinning S3. [Merged change](https://github.com/lfarrand/hyperroute/pull/98) |
 | 25, 27–30, 31–33 | Regional repair, pad access, planner choice, connectivity floors, private boards and power rules stay in the project plan. Step 31 has a first private-board trial. Step 32 has a current-data contract. Neither completes its parent task. |
@@ -57,6 +57,10 @@ Each old step occurs in one row. A completed experiment that missed its target c
 **Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
+
+## State at 10:00 UTC on 28 November
+
+[#97](https://github.com/lfarrand/hyperroute/pull/97) merged at `93e4304`. All six compiler and instruction-set configurations produced identical sessions and expansion counts on all 29 boards. The norm comparison also preserved sessions on all 29. The PC slept during a run and showed two speed levels for the same binary. The timing results cannot establish a speed advantage. The clang-cl instruction-set and KRT norm repeats await Lee’s decision. [Item 32 results](../bench/sweeps/2026-11-23_item32-remaining-prep/results/README.md)
 
 ## State at 09:29 UTC on 28 November
 

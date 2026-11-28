@@ -1,0 +1,31 @@
+| board | msvc-sse2 (s) | msvc-avx2 (s) | msvc-avx2 vs msvc-sse2 | msvc-avx512 (s) | msvc-avx512 vs msvc-sse2 | msvc-avx512-vlen256 (s) | msvc-avx512-vlen256 vs msvc-sse2 | session | exp |
+|---|---|---|---|---|---|---|---|---|---|
+| StickHub | 1.81 [1.69..1.89] | 1.63 [1.58..1.87] | 1.11x (not resolved) | 1.73 [1.70..1.90] | 1.05x (not resolved) | 1.70 [1.68..1.95] | 1.06x (not resolved) | same | same |
+| cap_chain | 0.11 [0.11..0.13] | 0.12 [0.11..0.12] | 0.93x (not resolved) | 0.11 [0.11..0.12] | 0.97x (not resolved) | 0.11 [0.10..0.12] | 1.01x (not resolved) | same | same |
+| complex_hierarchy | 0.36 [0.35..0.38] | 0.35 [0.34..0.39] | 1.02x (not resolved) | 0.38 [0.32..0.42] | 0.94x (not resolved) | 0.37 [0.34..0.42] | 0.96x (not resolved) | same | same |
+| ecc83-pp | 0.12 [0.11..0.13] | 0.12 [0.11..0.14] | 1.02x (not resolved) | 0.12 [0.12..0.13] | 1.02x (not resolved) | 0.12 [0.11..0.13] | 1.06x (not resolved) | same | same |
+| esp_prog | 0.27 [0.25..0.29] | 0.25 [0.25..0.29] | 1.08x (not resolved) | 0.27 [0.26..0.27] | 1.03x (not resolved) | 0.25 [0.23..0.27] | 1.11x (not resolved) | same | same |
+| fb_t2q_fresh | 25.32 [24.60..26.31] | 24.88 [24.03..25.73] | 1.02x (not resolved) | 25.04 [24.69..25.60] | 1.01x (not resolved) | 24.24 [23.82..25.19] | 1.04x (not resolved) | same | same |
+| fb_t2q_human | 21.98 [21.47..22.44] | 22.09 [21.59..22.52] | 0.99x (not resolved) | 21.51 [21.26..22.08] | 1.02x (not resolved) | 21.75 [21.68..23.12] | 1.01x (not resolved) | same | same |
+| fb_t2q_pairs | 23.78 [23.58..23.99] | 23.44 [23.08..24.56] | 1.01x (not resolved) | 23.82 [23.37..24.50] | 1.00x (not resolved) | 23.30 [23.14..24.15] | 1.02x (not resolved) | same | same |
+| fb_t2q_pairs2 | 27.49 [27.14..28.67] | 27.47 [27.13..27.98] | 1.00x (not resolved) | 27.27 [27.20..28.48] | 1.01x (not resolved) | 27.68 [26.84..28.09] | 0.99x (not resolved) | same | same |
+| flat_hierarchy | 1.80 [1.78..1.83] | 1.76 [1.72..1.83] | 1.02x (not resolved) | 1.80 [1.76..1.89] | 1.00x (not resolved) | 1.85 [1.83..1.86] | 0.97x (slower) | same | same |
+| glasgow_revC | 0.75 [0.73..0.77] | 0.77 [0.73..0.77] | 0.98x (not resolved) | 0.81 [0.69..0.83] | 0.93x (not resolved) | 0.78 [0.68..0.85] | 0.96x (not resolved) | same | same |
+| haasoscope_pro_max_test | 36.10 [35.17..36.74] | 34.53 [34.48..35.62] | 1.05x (not resolved) | 36.28 [34.94..36.41] | 0.99x (not resolved) | 35.63 [34.28..37.32] | 1.01x (not resolved) | same | same |
+| interf_u | 10.75 [10.07..10.86] | 10.48 [10.36..10.59] | 1.02x (not resolved) | 10.53 [10.04..11.61] | 1.02x (not resolved) | 10.90 [9.93..11.25] | 0.99x (not resolved) | same | same |
+| kit-dev-coldfire-xilinx_5213 | 48.41 [47.80..48.71] | 48.86 [47.04..49.38] | 0.99x (not resolved) | 46.84 [45.44..49.19] | 1.03x (not resolved) | 47.73 [46.87..49.33] | 1.01x (not resolved) | same | same |
+| lvds_converter_dualclk | 0.38 [0.36..0.42] | 0.37 [0.35..0.43] | 1.02x (not resolved) | 0.39 [0.39..0.46] | 0.97x (not resolved) | 0.37 [0.36..0.40] | 1.02x (not resolved) | same | same |
+| multichannel_mixer-unrouted | 0.92 [0.90..1.06] | 0.90 [0.89..1.00] | 1.02x (not resolved) | 0.92 [0.87..0.98] | 1.00x (not resolved) | 0.90 [0.87..1.04] | 1.02x (not resolved) | same | same |
+| orangecrab_ext_pll | 40.78 [40.39..44.94] | 41.01 [40.93..41.77] | 0.99x (not resolved) | 41.33 [41.15..41.41] | 0.99x (not resolved) | 41.12 [40.97..43.19] | 0.99x (not resolved) | same | same |
+| pic_programmer | 1.04 [1.04..1.09] | 1.10 [1.08..1.12] | 0.95x (not resolved) | 1.12 [1.08..1.16] | 0.94x (not resolved) | 1.10 [1.08..1.22] | 0.95x (not resolved) | same | same |
+| qfn_csi_underpad_diff | 0.29 [0.27..0.33] | 0.30 [0.29..0.31] | 0.99x (not resolved) | 0.30 [0.28..0.32] | 0.97x (not resolved) | 0.31 [0.29..0.32] | 0.95x (not resolved) | same | same |
+| qfn_diffpair_escape | 0.11 [0.10..0.11] | 0.11 [0.11..0.11] | 1.01x (not resolved) | 0.12 [0.11..0.12] | 0.94x (not resolved) | 0.10 [0.10..0.12] | 1.07x (not resolved) | same | same |
+| qfn_interior_pads | 0.11 [0.11..0.12] | 0.10 [0.09..0.11] | 1.12x (not resolved) | 0.11 [0.10..0.12] | 1.03x (not resolved) | 0.11 [0.10..0.11] | 0.97x (not resolved) | same | same |
+| qfn_underpad_coupling | 0.11 [0.10..0.11] | 0.10 [0.09..0.11] | 1.06x (not resolved) | 0.11 [0.11..0.11] | 0.99x (not resolved) | 0.10 [0.09..0.10] | 1.07x (not resolved) | same | same |
+| rp2350_fpga_eensy_prePlane | 10.97 [10.90..11.33] | 10.81 [10.70..10.95] | 1.01x (not resolved) | 10.52 [10.51..10.69] | 1.04x (faster) | 10.60 [10.54..10.70] | 1.03x (faster) | same | same |
+| sonde_u | 0.27 [0.26..0.28] | 0.25 [0.25..0.25] | 1.07x (faster) | 0.26 [0.26..0.27] | 1.02x (not resolved) | 0.28 [0.27..0.28] | 0.97x (not resolved) | same | same |
+| splitflap_driver | 3.18 [3.12..3.20] | 3.14 [3.11..3.26] | 1.01x (not resolved) | 3.12 [3.11..3.21] | 1.02x (not resolved) | 3.17 [3.16..3.25] | 1.00x (not resolved) | same | same |
+| tigard | 7.87 [7.48..8.03] | 7.80 [7.78..8.09] | 1.01x (not resolved) | 7.60 [7.45..7.77] | 1.04x (not resolved) | 7.76 [7.60..7.77] | 1.01x (not resolved) | same | same |
+| ulx3s | 87.02 [83.95..87.83] | 86.68 [84.25..1562.07] | 1.00x (not resolved) | 84.38 [83.49..86.09] | 1.03x (not resolved) | 85.15 [84.42..85.93] | 1.02x (not resolved) | same | same |
+| video | 152.67 [120.14..158.23] | 150.54 [120.04..151.87] | 1.01x (not resolved) | 148.19 [144.37..155.79] | 1.03x (not resolved) | 149.89 [117.76..151.55] | 1.02x (not resolved) | same | same |
+| watchy | 1.86 [1.47..1.87] | 1.79 [1.47..1.87] | 1.04x (not resolved) | 1.93 [1.47..1.99] | 0.97x (not resolved) | 1.90 [1.44..1.98] | 0.98x (not resolved) | same | same |

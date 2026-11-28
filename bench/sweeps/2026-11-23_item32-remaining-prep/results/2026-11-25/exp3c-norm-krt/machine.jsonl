@@ -1,0 +1,2 @@
+{"foreign_at_start":null,"mps":{"cpu":0.0,"n":0},"utc":"2026-11-25T08:59:51.5579708Z","docker":0,"job":"exp3c-norm-krt","cpu_total_pct":9.1,"event":"job-start"}
+{"mps_cpu_s_during":0.0,"event":"job-end","job":"exp3c-norm-krt","cpu_total_pct":8.5,"docker":0,"utc":"2026-11-25T09:44:45.8378699Z","foreign_seen":{},"exit":0}
