@@ -4,6 +4,8 @@ Continue on `item-19-gpu-investigation` in the existing worktree and draft PR. L
 
 The [50-item investigation plan](WORK_PLAN.md) starts at `334d405`. Its execution record identifies active lanes. Check that record before starting another experiment.
 
+At 10:48 UTC the recovered StudyPC journal had 277 verified trials, including two complete rounds. The native first-seed diagnostic remains queued behind collection. For the deep-search experiment, the four-mode selector needs 9.72–16.87× faster suffix execution on the six reference trials, assuming free handoffs and 2× block-grid speed. The first large penalised second-chance crossing is window 19,903 on net 331. Both adaptive field activations there have existing independent captures. [Selection and budgets](native-engines/phase-disk/seed_deep_selection.md) · [Native interface and replay evidence](native-engines/phase-disk/seed_native_integration.md)
+
 ## Native fused result and whole-route budget, 28 November
 
 StudyPC completed the `native-fused-bound-v2` route. The original scalar session, full non-time report, 22,410 windows, 24 device prefixes and fresh KiCad import matched. Every upload exceeded its prefix allowance, before kernel execution and return. [Native route and host clocks](native-engines/phase-disk/live-patch-frontier.md#fused-forward-lookup-on-the-rx-9070-xt)
