@@ -1758,3 +1758,16 @@ Across the second-chance refills, 455 of 567 tile bounds were available from the
 | Median [full range] | 69.26895 [69.26895–69.26895] | 16.37070 [16.37070–16.37070] | 85.63965 [85.63965–85.63965] | 101.613615 [101.613615–101.613615] |
 
 The complete non-time report, all 22,410 ordered search digests and modes, and the canonical scalar session matched. A fresh KiCad 10.0.8 import reproduced 1,347/1,458 connections, 5,371 tracks, 707 vias and zero new violations. This CPU diagnostic supplies no Radeon command timings. It used one worker on macOS 27.2.1 with Apple clang 21.0.0. [Archived report, process clock and KiCad result](m5-fused-bound.zip)
+
+### Rekey during a fused prefix
+
+In a separate M5 Max CPU check, window 19,950 entered the fine heuristic at expansion 8,226, two pops into a 343-pop coarse-stage prefix. The router discarded the remaining 341 pops, invalidated the directory of 81 resident tiles and completed 5,684 fine-stage expansions on the scalar path. It issued one fused handoff in this trial. A scalar-only run in the same binary used the same forced trigger. Every ordered search digest and mode matched across their 22,410 windows, as did their complete non-time reports and 715,238,139 expansions. Both sessions also reproduced the default scalar copper. Separate fresh KiCad 10.0.8 imports found 1,347/1,458 connections and zero new violations in both. [Paired routes, trigger change, binary, imports and exact return](m5-fused-bound-rekey.zip)
+
+| M5 Max CPU diagnostic, one trial per arm | Negotiation, s | Second chance, s | Within-trial sum, s | Whole process, s |
+|---|---:|---:|---:|---:|
+| Scalar, trial 1 | 70.56983 | 16.44690 | 87.01673 | 103.016694 |
+| Scalar median [full range] | 70.56983 [70.56983–70.56983] | 16.44690 [16.44690–16.44690] | 87.01673 [87.01673–87.01673] | 103.016694 [103.016694–103.016694] |
+| Fused, trial 1 | 70.93282 | 16.47480 | 87.40762 | 103.354244 |
+| Fused median [full range] | 70.93282 [70.93282–70.93282] | 16.47480 [16.47480–16.47480] | 87.40762 [87.40762–87.40762] | 103.354244 [103.354244–103.354244] |
+
+Changing the trigger added 203,872 expansions relative to the default run. These diagnostic clocks are for the two complete portable runs. The StudyPC candidate retains the default trigger.

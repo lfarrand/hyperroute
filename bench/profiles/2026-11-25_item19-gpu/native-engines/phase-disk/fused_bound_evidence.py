@@ -72,3 +72,40 @@ def study(read, log_name):
                              old_bytes=int(prior['input_bytes']),field_bytes=length*4,
                              search_bytes=offset*4,total_bytes=len(wire)*4))
     return rows
+
+
+def transition(read):
+    """Compare both complete runs of the forced fine-stage rekey in window 19,950."""
+    logs = {mode: read(f'{mode}/checks/video.log').decode() for mode in ('scalar', 'fused')}
+    window = 19950
+    if ledger(logs['scalar'], 'hr_transition_enter') != [[window, 8226, 0, 0, 0]]:
+        raise ValueError('scalar control missed the requested transition')
+    entries = ledger(logs['fused'], 'hr_transition_enter')
+    if len(entries) != 1:
+        raise ValueError('unexpected fine-stage transition count')
+    ordinal, at, used, ready, slots = entries[0]
+    if (ordinal, at, used) != (window, 8226, 2) or ready <= used or slots != 81:
+        raise ValueError('fine-stage transition did not interrupt a resident prefix')
+    for log in logs.values():
+        if ledger(log, 'hr_transition_fine') != [[window, 0, 0, 0]]:
+            raise ValueError('prefix or slots survived the fine-stage rekey')
+    work = ledger(logs['fused'], 'hr_patch_commit')
+    if [(r[0], r[1], r[2]) for r in work] != [(window, 0, 8225), (window, 0, 8226)]:
+        raise ValueError('stale expansion committed after rekey')
+    batches = ledger(logs['fused'], 'hr_neighbor_entry')
+    if batches != [[window, 0, 8225, ready]] or ledger(logs['scalar'], 'hr_neighbor_entry'):
+        raise ValueError('unexpected forward handoff')
+    def ordered(log):
+        return [s for s in log.splitlines() if s.startswith(('hr_live_indexed ', 'hr_window_mode\t'))]
+    records = ordered(logs['scalar'])
+    if ordered(logs['fused']) != records:
+        raise ValueError('ordered keys or window modes differ')
+    modes = records[::2]
+    if (len(records) != 2*len(modes) or any(not m.startswith('hr_window_mode\t') for m in modes)
+            or any(not r.startswith('hr_live_indexed ') for r in records[1::2])):
+        raise ValueError('incomplete ordered window pairs')
+    stage = list(map(int, modes[window].split('\t')[2].split()))[9:13]
+    if stage[2]+stage[3] <= 0:
+        raise ValueError('fine heuristic saw no scalar expansions')
+    return dict(window=window, windows=len(modes), prefix=ready, consumed=used, discarded=ready-used,
+                invalidated_tiles=slots, fine_pops=stage[2]+stage[3])

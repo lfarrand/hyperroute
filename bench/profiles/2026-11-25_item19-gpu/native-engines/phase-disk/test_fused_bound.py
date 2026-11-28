@@ -57,3 +57,31 @@ class FusedBound(unittest.TestCase):
             packet[16+packet[8]:] = [0]*(len(packet)-16-packet[8])
             with self.assertRaisesRegex(ValueError, 'differs from scalar'):
                 check_bounds(packet, scalar, [])
+
+    def test_rekey_discards_the_unconsumed_prefix(self):
+        from fused_bound_evidence import transition
+        with ZipFile(ROOT/'m5-fused-bound-rekey.zip') as run:
+            summary = json.loads(run.read('rekey.json'))
+            self.assertEqual(transition(run.read), {k:v for k,v in summary.items() if k not in ('routes','expansions')})
+            modes = ('scalar', 'fused')
+            reports = [json.loads(run.read(m+'/checks/video.json')) for m in modes]
+            self.assertEqual(logical_report(reports[0]), logical_report(reports[1]))
+            self.assertEqual(reports[0]['expansions'], summary['expansions'])
+            self.assertEqual(run.read('scalar/import.json'), run.read('fused/import.json'))
+            with TemporaryDirectory() as tmp:
+                for mode, report in zip(modes, reports):
+                    session = Path(tmp)/'video.ses'
+                    session.write_bytes(run.read(mode+'/checks/video.ses'))
+                    imported = json.loads(run.read(mode+'/import.json'))
+                    self.assertEqual(session_hash(session), imported['session'])
+                    self.assertEqual(imported['new_violations'], 0)
+                    n = sum(p['seconds'] for p in report['phases'] if p['phase'].startswith('negotiate '))
+                    s, = [p['seconds'] for p in report['phases'] if p['phase']=='second chance']
+                    self.assertEqual(summary['routes'][mode]['combined_s'], n+s)
+            def stale(name):
+                data = run.read(name)
+                if name=='fused/checks/video.log':
+                    return data.replace(b'hr_transition_fine 19950 0 0 0', b'hr_transition_fine 19950 0 0 81')
+                return data
+            with self.assertRaisesRegex(ValueError, 'survived'):
+                transition(stale)
