@@ -1,0 +1,85 @@
+stream,scope,capacity,phase,queries,terminal,hits,terminal_hits,misses,denied_hits,denied_misses,evictions
+scalar,window,0,negotiation,2330,170,0,0,2330,0,1,0
+scalar,window,0,second chance,3155,429,0,0,3155,0,0,0
+scalar,window,16,negotiation,2330,170,0,0,2330,0,1,2138
+scalar,window,16,second chance,3155,429,0,0,3155,0,0,2963
+scalar,window,36,negotiation,2330,170,0,0,2330,0,1,1898
+scalar,window,36,second chance,3155,429,0,0,3155,0,0,2723
+scalar,window,37,negotiation,2330,170,0,0,2330,0,1,1886
+scalar,window,37,second chance,3155,429,1,0,3154,0,0,2710
+scalar,window,64,negotiation,2330,170,0,0,2330,0,1,1600
+scalar,window,64,second chance,3155,429,1,0,3154,0,0,2386
+scalar,window,256,negotiation,2330,170,0,0,2330,0,1,332
+scalar,window,256,second chance,3155,429,1,0,3154,0,0,1142
+scalar,window,1024,negotiation,2330,170,0,0,2330,0,1,0
+scalar,window,1024,second chance,3155,429,1,0,3154,0,0,0
+scalar,net-tagged,0,negotiation,2330,170,0,0,2330,0,1,0
+scalar,net-tagged,0,second chance,3155,429,0,0,3155,0,0,0
+scalar,net-tagged,16,negotiation,2330,170,0,0,2330,0,1,2314
+scalar,net-tagged,16,second chance,3155,429,0,0,3155,0,0,3155
+scalar,net-tagged,36,negotiation,2330,170,0,0,2330,0,1,2294
+scalar,net-tagged,36,second chance,3155,429,0,0,3155,0,0,3155
+scalar,net-tagged,37,negotiation,2330,170,0,0,2330,0,1,2293
+scalar,net-tagged,37,second chance,3155,429,1,0,3154,0,0,3154
+scalar,net-tagged,64,negotiation,2330,170,0,0,2330,0,1,2266
+scalar,net-tagged,64,second chance,3155,429,1,0,3154,0,0,3154
+scalar,net-tagged,256,negotiation,2330,170,0,0,2330,0,1,2074
+scalar,net-tagged,256,second chance,3155,429,1,0,3154,0,0,3154
+scalar,net-tagged,1024,negotiation,2330,170,0,0,2330,0,1,1306
+scalar,net-tagged,1024,second chance,3155,429,1,0,3154,0,0,3154
+full,window,0,negotiation,1529,130,0,0,1529,0,1,0
+full,window,0,second chance,1870,259,0,0,1870,0,0,0
+full,window,16,negotiation,1529,130,0,0,1529,0,1,1337
+full,window,16,second chance,1870,259,0,0,1870,0,0,1678
+full,window,36,negotiation,1529,130,0,0,1529,0,1,1116
+full,window,36,second chance,1870,259,0,0,1870,0,0,1438
+full,window,37,negotiation,1529,130,0,0,1529,0,1,1106
+full,window,37,second chance,1870,259,1,0,1869,0,0,1425
+full,window,64,negotiation,1529,130,0,0,1529,0,1,858
+full,window,64,second chance,1870,259,1,0,1869,0,0,1101
+full,window,256,negotiation,1529,130,0,0,1529,0,1,55
+full,window,256,second chance,1870,259,1,0,1869,0,0,89
+full,window,1024,negotiation,1529,130,0,0,1529,0,1,0
+full,window,1024,second chance,1870,259,1,0,1869,0,0,0
+full,net-tagged,0,negotiation,1529,130,0,0,1529,0,1,0
+full,net-tagged,0,second chance,1870,259,0,0,1870,0,0,0
+full,net-tagged,16,negotiation,1529,130,0,0,1529,0,1,1513
+full,net-tagged,16,second chance,1870,259,0,0,1870,0,0,1870
+full,net-tagged,36,negotiation,1529,130,0,0,1529,0,1,1493
+full,net-tagged,36,second chance,1870,259,0,0,1870,0,0,1870
+full,net-tagged,37,negotiation,1529,130,0,0,1529,0,1,1492
+full,net-tagged,37,second chance,1870,259,1,0,1869,0,0,1869
+full,net-tagged,64,negotiation,1529,130,0,0,1529,0,1,1465
+full,net-tagged,64,second chance,1870,259,1,0,1869,0,0,1869
+full,net-tagged,256,negotiation,1529,130,0,0,1529,0,1,1273
+full,net-tagged,256,second chance,1870,259,1,0,1869,0,0,1869
+full,net-tagged,1024,negotiation,1529,130,0,0,1529,0,1,505
+full,net-tagged,1024,second chance,1870,259,1,0,1869,0,0,1869
+ring,window,0,negotiation,513,79,0,0,513,0,0,0
+ring,window,0,second chance,561,119,0,0,561,0,0,0
+ring,window,16,negotiation,513,79,0,0,513,0,0,335
+ring,window,16,second chance,561,119,0,0,561,0,0,383
+ring,window,36,negotiation,513,79,0,0,513,0,0,181
+ring,window,36,second chance,561,119,0,0,561,0,0,223
+ring,window,37,negotiation,513,79,0,0,513,0,0,176
+ring,window,37,second chance,561,119,0,0,561,0,0,217
+ring,window,64,negotiation,513,79,0,0,513,0,0,122
+ring,window,64,second chance,561,119,0,0,561,0,0,100
+ring,window,256,negotiation,513,79,0,0,513,0,0,0
+ring,window,256,second chance,561,119,0,0,561,0,0,0
+ring,window,1024,negotiation,513,79,0,0,513,0,0,0
+ring,window,1024,second chance,561,119,0,0,561,0,0,0
+ring,net-tagged,0,negotiation,513,79,0,0,513,0,0,0
+ring,net-tagged,0,second chance,561,119,0,0,561,0,0,0
+ring,net-tagged,16,negotiation,513,79,0,0,513,0,0,497
+ring,net-tagged,16,second chance,561,119,0,0,561,0,0,561
+ring,net-tagged,36,negotiation,513,79,0,0,513,0,0,477
+ring,net-tagged,36,second chance,561,119,0,0,561,0,0,561
+ring,net-tagged,37,negotiation,513,79,0,0,513,0,0,476
+ring,net-tagged,37,second chance,561,119,0,0,561,0,0,561
+ring,net-tagged,64,negotiation,513,79,0,0,513,0,0,449
+ring,net-tagged,64,second chance,561,119,0,0,561,0,0,561
+ring,net-tagged,256,negotiation,513,79,0,0,513,0,0,257
+ring,net-tagged,256,second chance,561,119,0,0,561,0,0,561
+ring,net-tagged,1024,negotiation,513,79,0,0,513,0,0,0
+ring,net-tagged,1024,second chance,561,119,0,0,561,0,0,50

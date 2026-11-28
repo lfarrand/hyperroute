@@ -8,6 +8,24 @@ Items sharing only a completed input can run concurrently. Each host runs one ro
 
 Items 1–12 started on 28 November. The parent owns the StudyPC timing sequence. Eleven GPT-6.2 Astra agents at high reasoning effort own items 2–12 and their first dependent tasks. Ten work on archived evidence and one owns the Mac routing sequence. The first 120 StudyPC journal rows reproduced the expected order, sessions, routing counts and device selections across all 29 boards.
 
+Experiments 2–12, 15–25 and 30 have now returned results. The release timing harness stopped during a Windows process-inventory call after 132 of 348 trials. Its recovery waits for other host users, reopens all 132 committed rows and resumes the pinned sequence. All 29 release correctness routes and fresh imports already passed. The remaining release timings determine items 1 and 13. [Release correctness](native-engines/phase-disk/studypc-via-lanes-checks.md)
+
+| Items | Result |
+|---|---|
+| 2, 15 | Both return formats reproduced 8,662 proposed pops and 24,549 offers. Sparse records occupied 408,856 bytes against 503,052 for length-coded records, including discarded rows. [Return codecs](native-engines/phase-disk/seed_return_codec.md) |
+| 3, 16 | A 37-entry directed cache served one of 5,485 sampled requests. At 36 entries every request missed. [Directed requests](native-engines/phase-disk/seed_geometry_cache.md) |
+| 4, 17 | Keeping 76 seed keys certified all 8,404 accepted pops. At 75 keys, window 13,982 reached the external floor on pop 82. [Queue replay](native-engines/phase-disk/seed_queue_codec.md) |
+| 5, 18 | For the same 81 tiles, the alternative covered 294 more consecutive scalar rows in held-out negotiation and 99 fewer in second chance. [Tile use](native-engines/phase-disk/seed_tile_use.md) |
+| 6, 19 | Both endpoints reconstructed every input at four capacities. A 1,024-slot dictionary saved 2.45% of full-tile bytes and 1.82% of ring bytes across the sampled windows. [Field retention](native-engines/phase-disk/seed_field_reuse.md) |
+| 7, 20, 30 | The selector entered three of twelve held-out windows and retired 1,204 pops. Even granting instantaneous execution and free entry at all candidate windows, one 480-pop command per candidate leaves whole video at 99.450–105.982 s on the six StudyPC clocks. [Clock bounds](native-engines/phase-disk/seed_clock_coverage.md) · [Six-trial projections](native-engines/phase-disk/seed_selector_budget.md) |
+| 8, 21 | Window 20,316 exhausted its queue after 348 accepted pops. Three independent successful scalar paths were reconstructed. Their device proposals reached tile boundaries before completion. [Exit records](native-engines/phase-disk/seed_complete_exit.md) |
+| 9, 22 | The via mask skipped 186,344,178 visits. Even eliminating the entire affected block-grid interval leaves second chance 2.884–3.343 s above half on the six clocks. [Per-build attribution](native-engines/phase-disk/via_mask_attribution.md) |
+| 10, 23 | With the observed host start cost, one causal command per selected window and a separate 2× block-grid improvement, the three HIP trials require 11.04×–17.07× faster eligible forward work. [Joint budget](native-engines/phase-disk/device_ownership_budget.md) |
+| 11, 24 | The denial retained 222 of 480 rows and the forced rekey retained two of 343. Both certificates reproduced the observed boundaries. [Rollback cases](native-engines/phase-disk/seed_rollback.md) |
+| 12, 25 | Packing masks saved 23,172 bytes across 24 complete proposals on the Mac. Scalar copper, the full logical report, all 22,410 ordered windows and a fresh KiCad import matched. [Route and packet evidence](native-engines/phase-disk/seed_request_packing.md) |
+
+Items 27, 28, 29 and 31 are in progress on independent inputs. The Radeon seed diagnostic follows the release comparison on StudyPC.
+
 ## Dependencies and completion evidence
 
 | Item | Depends on | Work and completion evidence |
