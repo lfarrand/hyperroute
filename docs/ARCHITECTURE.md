@@ -18,7 +18,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
-| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
+| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
 | `global_router` | Standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`, `src/global_router.cpp`; plan item 11, opt-in via `--global-route`) over a 3D coarse capacity graph (`GlobalGraph`, composable via `GlobalGraph::coarsen()` for plan item 31). |
 | `existing` | Incremental routing's view of existing copper: which pads it joins, and what `--reroute-nets` and `--drop-dangling` remove. Pure functions of the board. |
 | `verify` | Independent exact clearance checker. |
@@ -27,13 +27,20 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 
 ## DSN interpretation (observed from KiCad 10 exports)
 
+The KiCad export bridge uses standard DSN parser constants named `HR_PAD_V1_<pad UUID>` for
+positive local pad clearances. Each quoted value holds the floor, the DSN net name in UTF-8 hex
+(`-` for no net), and placed shapes in DSN units. Copper shapes use copper-stack indices. A
+`path hole` is a circular or slotted drill on all layers. The reader adds these as static
+obstacles owned by the pad's net. They add no terminals and do not depend on image or pin names.
+
 - Placement: `world = R(rot) · (mirror_x if back) · pin + (x, y)`. Mirroring is applied
   before rotation, rotation is counter-clockwise, and y points up. This was checked against
   `pcbnew` pad positions for every pad of four demo boards.
 - Back-side parts reuse front padstacks; the layer index flips `i → N-1-i`.
 - `REF-PIN` references are split at the first `-` that yields a known reference with that pin,
-  because both parts may contain dashes. Duplicate pad numbers appear as `N@1`, `N@2` and share
-  the net.
+  because both parts may contain dashes. KiCad gives repeated pad numbers distinct image pin IDs
+  such as `N`, `N@1` and `N@2`. An explicitly listed copy belongs to the net that names it. An unlisted copy
+  inherits the base pin's net when the network lists the base.
 - **KiCad quotes each half of a pin reference on its own** (seen in 10.0.8's exports, plan item
   37): a part reference or a pad number that holds a space, a parenthesis, or a hyphen after
   its first character is written in quotes, and the rest of the reference stays outside them.
@@ -97,7 +104,47 @@ neighbours plus a through via to any other layer.
   moves to or from a terminal are checked exactly.
 - *Keepouts* follow their DSN kind: `keepout` blocks all copper, `wire_keepout` blocks tracks
   only (kept in a separate track-only map, so through vias may pass), and `via_keepout`
-  blocks vias only.
+  blocks vias only. Each kind honours `(window ...)` cutouts (`Shape::holes`) on both
+  structure-level and image-level keepouts: copper and vias are admitted inside a cutout while
+  preserving full obstacle clearance against the exposed rim of overlapping windows. An outer
+  and its windows apply only where their layer sets intersect. Within a windowed keepout,
+  `signal` and `power` select layers by type and `pcb` selects every copper layer. A through
+  via must clear the remaining keepout on every layer it spans.
+  Graphic keepouts exported by `tools/kicad_roundtrip.py` carry a
+  `kr_graphic|<copper|mask>|<scope>|<layer>` id: copper graphics (including `<no net>` footprint
+  copper polygons touching pads) stay ordinary full-clearance `keepout` items with their real
+  polygon geometry, while solder-mask openings (`F.Mask`/`B.Mask` mapped to `F.Cu`/`B.Cu`)
+  become `Keepout::Kind::Mask` (`StaticItem::Kind::MaskKeepout`) items enforcing KiCad's
+  mask-to-copper clearance plus the graphic's effective mask expansion and safety margin.
+  An untented via also observes the minimum mask web and its own mask expansion on that face.
+  Native shape contacts across the board determine a single-net aperture exemption. Exposed
+  pads and vias also contribute the minimum mask web on that face. An aperture that exposes
+  two nets stays closed to all. An aperture that exposes no net and has no fixed copper within
+  the board's copper clearance on that face reserves its bounding box at copper clearance.
+  A positive mask clearance also preserves the exact aperture as a closed mask obstacle. This
+  keeps the routing space around isolated openings such as the StickHub logos. A netless
+  opening close to fixed copper retains its exact outline and carries `|claim`. KiCad 10 lets
+  the first net claim it and reports a bridge for each other net. That opening is available
+  while routing, and `detail::check_mask_claims` in the verifier keeps one
+  net per aperture: existing copper's net first, else the net with the most routed connections
+  (ties: the lower index). The verifier's rollback then removes every other net that reaches it.
+  When two nets reached one, `route_board` routes once more with each such aperture given to
+  the net kept (`RouteResult::contested_mask_apertures`), closed to the others, and keeps the
+  pass that routes more connections (ties: the first). The work of both passes is counted, and
+  the phases of the pass not kept are named `mask claims, discarded: ...`.
+  Pull-tight keeps such apertures closed, so straightening never makes a new claim. Visible footprint fields,
+  including custom copper and mask text, use KiCad’s glyph polygons so the spaces between
+  strokes remain available for routing.
+  A footprint's
+  explicit bridge permission exempts its mask openings. The board-wide permission applies only
+  within each footprint. Copper graphics retain their explicitly assigned net where one exists.
+  Via sites beside mask openings are checked with the selected via's diameter and
+  the minimum mask web for that face. If a graphic and its clearance block every grid point on
+  a single-layer polygon pad, the router tries a straight, full-width stub from
+  inside the pad to a neighbouring grid point. Other nets see that stub as fixed
+  copper during search. The session includes it only if the route uses it.
+  When a named keepout or graphic still leaves the pad without a terminal, `GridRouter::build_terminals` leaves the connection in the
+  denominator, leaves it unrouted, and reports the obstructing graphic's label.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
   radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
   checking every net's vertices against every other net's stamps is complete. A second count
@@ -457,7 +504,16 @@ batch, its window, its expansions, and whether what it routed stayed inside its 
 which `tools/ready_set.py` replays a pass under another rule of scheduling, and the nets the
 pass left in conflict (`conflicts`: the net, how many of its vertices are in conflict, their
 box, and a hash of the set of them), from which `tools/convergence.py` says how negotiation
-converged (plan item 28). Outside A*,
+converged (plan item 28). `--profile-endgame` adds one entry per selected conflicting net in
+serial order. The entry records the elapsed nanoseconds and fine plus coarse expansions of
+each executed seeded or whole-net route call, before the master stamps and checks it.
+For a rejected seed followed by a whole-net route it also records the time between their launches,
+including the stamp, validation and rollback. `tools/endgame_overlap.py` checks ordered selection
+identities and each branch’s expansion count across trace rounds before pooling timings.
+`--profile-residual` adds clean-up eligibility, proposal and rollback records, the master’s
+final wait for the existing speculation crew, and each replica’s prepare/sync costs and
+named page-pool high-water bytes (when large pages are requested). Measurements for
+the existing crew and the modeled whole-board invalidations in clean-up are separate. Outside A*,
 stamping and conflict counting are counted and timed (outermost call only), and exact edge
 checks, cached edge lookups (with their misses, which may vary with the thread count) and via
 checks are counted per worker. `--profile-searches N` keeps

@@ -33,7 +33,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kicad_roundtrip import quote_arg  # noqa: E402
+from kicad_roundtrip import quote_arg, run_hidden  # noqa: E402
 
 # label: where it lives and how to build and run it. Templates use bench.py's placeholders
 # ({dsn} {ses} {pcb} {pcb_out} {time_limit}) and these: {dir} the checkout (with the rest of
@@ -104,7 +104,7 @@ def latest_release(tags):
 
 
 def run(cmd, cwd=None):
-    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    proc = run_hidden(cmd, cwd=cwd, capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"{' '.join(cmd)} failed ({proc.returncode}): {(proc.stderr or proc.stdout)[-1500:]}")
     return proc.stdout
@@ -129,7 +129,7 @@ def checkout(repo, path, tag, runner=run):
 
 def java_version(java, runner=run):
     try:
-        proc = subprocess.run([java, "-version"], capture_output=True, text=True)
+        proc = run_hidden([java, "-version"], capture_output=True, text=True)
     except OSError:
         return None
     m = re.search(r'version "(\d+)', proc.stderr + proc.stdout)

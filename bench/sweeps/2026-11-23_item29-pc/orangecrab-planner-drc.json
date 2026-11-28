@@ -1,0 +1,100 @@
+{
+  "board": "orangecrab_ext_pll",
+  "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+  "report": "orangecrab_ext_pll.routed.drc.json",
+  "unrouted_report": "orangecrab_ext_pll.unrouted.drc.json",
+  "new_violations": [
+    {
+      "description": "Clearance violation (pad clearance 0.3750 mm; actual 0.3492 mm)",
+      "items": [
+        {
+          "description": "Pad [<no net>] of FID1 on B.Cu",
+          "pos": {
+            "x": 137.427,
+            "y": 97.425
+          },
+          "uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487"
+        },
+        {
+          "description": "Track [P3.3V] on B.Cu, length 0.9000 mm",
+          "pos": {
+            "x": 135.75,
+            "y": 97.15
+          },
+          "uuid": "7d483bec-2ff8-43b7-850c-b4146ed52b2a"
+        }
+      ],
+      "severity": "error",
+      "type": "clearance"
+    },
+    {
+      "description": "Clearance violation (pad clearance 0.3750 mm; actual 0.2689 mm)",
+      "items": [
+        {
+          "description": "Pad [<no net>] of FID1 on B.Cu",
+          "pos": {
+            "x": 137.427,
+            "y": 97.425
+          },
+          "uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487"
+        },
+        {
+          "description": "Track [P3.3V] on B.Cu, length 1.1314 mm",
+          "pos": {
+            "x": 136.65,
+            "y": 97.15
+          },
+          "uuid": "717b4bf2-500e-4133-b402-214d31bfbfc1"
+        }
+      ],
+      "severity": "error",
+      "type": "clearance"
+    },
+    {
+      "description": "Rear solder mask aperture bridges items with different nets",
+      "items": [
+        {
+          "description": "Track [P3.3V] on B.Cu, length 1.1314 mm",
+          "pos": {
+            "x": 136.65,
+            "y": 97.15
+          },
+          "uuid": "717b4bf2-500e-4133-b402-214d31bfbfc1"
+        },
+        {
+          "description": "Pad [<no net>] of FID1 on B.Cu",
+          "pos": {
+            "x": 137.427,
+            "y": 97.425
+          },
+          "uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487"
+        }
+      ],
+      "severity": "error",
+      "type": "solder_mask_bridge"
+    },
+    {
+      "description": "Rear solder mask aperture bridges items with different nets",
+      "items": [
+        {
+          "description": "Track [P3.3V] on B.Cu, length 0.9000 mm",
+          "pos": {
+            "x": 135.75,
+            "y": 97.15
+          },
+          "uuid": "7d483bec-2ff8-43b7-850c-b4146ed52b2a"
+        },
+        {
+          "description": "Pad [<no net>] of FID1 on B.Cu",
+          "pos": {
+            "x": 137.427,
+            "y": 97.425
+          },
+          "uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487"
+        }
+      ],
+      "severity": "error",
+      "type": "solder_mask_bridge"
+    }
+  ]
+}

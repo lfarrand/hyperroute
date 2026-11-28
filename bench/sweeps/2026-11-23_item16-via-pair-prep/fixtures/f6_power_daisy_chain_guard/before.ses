@@ -1,0 +1,31 @@
+(session f6_power_daisy_chain_guard.ses
+  (base_design f6_power_daisy_chain_guard.dsn)
+  (routes
+    (resolution um 10)
+    (parser
+      (host_cad "item16-prep")
+    )
+    (library_out
+      (padstack Via[0-1]_600:300_um
+        (shape (circle F.Cu 6000 0 0))
+        (shape (circle B.Cu 6000 0 0))
+        (attach off)
+      )
+    )
+    (network_out
+      (net N_WALL
+        (wire (path F.Cu 2500  1100000 -911000  1100000 -1049000))
+      )
+      (net PWR
+        (wire (path F.Cu 2500  1035000 -950000  1060000 -950000))
+        (wire (path F.Cu 2500  1035000 -980000  1060000 -980000))
+        (wire (path F.Cu 2500  1035000 -1010000  1060000 -1010000))
+        (wire (path B.Cu 2500  1060000 -950000  1060000 -980000  1060000 -1010000))
+        (wire (path B.Cu 2500  1060000 -980000  1160000 -980000))
+        (via Via[0-1]_600:300_um 1060000 -950000)
+        (via Via[0-1]_600:300_um 1060000 -980000)
+        (via Via[0-1]_600:300_um 1060000 -1010000)
+      )
+    )
+  )
+)

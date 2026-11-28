@@ -259,14 +259,13 @@ suites, and "all the boards" in this file means both:
   and `tests/python/test_corpus_krt.py` fails if one is changed, added or removed without its
   record. Do not edit them.
 
-What is not yet true of the second suite, and must not be read into it:
+When reading the second suite:
 
-- **It has no record on the PC and no baselines.** Until the first `krt-boards` record is made
-  there, a change is compared with a run of `main` made beside it, on the same machine.
-- **"Zero new DRC violations on every board" does not hold on it today.** A first look
-  ([bench/sweeps/2026-11-23_krt-boards-first-look](bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
-  found new violations on esp_prog, watchy and ulx3s at `main` `94b14aa`. Until they are fixed
-  the bar on those boards is "no more than `main` has"; on every other board it is zero.
+- **The PC baseline is in [bench/history/krt-boards](bench/history/krt-boards/).**
+  The demo regression and full-gate baselines still cover the eight demos.
+- The PC record gives the existing new DRC counts for esp_prog, watchy and ulx3s. Until
+  they are fixed the bar on those boards is "no more than `main` has"; on every other board it
+  is zero.
 - Four of the 21 (`fb_t2q_*`) are one bench with different copper on it, and two of those are
   the same file. The harness strips tracks, so only their projects' rules tell them apart: they
   count as four boards because Lee asked for all of them, not because they are four tests.
@@ -278,8 +277,7 @@ What is not yet true of the second suite, and must not be read into it:
   `docs/research/` and `bench/corpus/` are excluded from it.
 - A reader and writer for `.kicad_pcb` is to be built beside the DSN path, for what a DSN cannot
   carry and a session cannot return (Lee, 2026-11-23: it "sounds more flexible" than going
-  through the IPC plugin; [docs/KRT_PARITY.md](docs/KRT_PARITY.md), decision K1). Not built, and
-  not a plan item yet.
+  through the IPC plugin; [docs/KRT_PARITY.md](docs/KRT_PARITY.md), decision K1). Plan item 56 covers the native data needed for pairs; the wider file-format work remains open.
 - KiCad custom rules reach the router as floors that only tighten, never loosen.
 - The internal C++ prefix stays `kr` (namespace, `include/kr`, `kr_core`, `KR_*` options).
 - The safety margin is 10 µm against pads, keepouts, pours, existing copper, the edge and holes, and
@@ -386,6 +384,12 @@ What is not yet true of the second suite, and must not be read into it:
 - KiCad's DSN export writes coordinates to about six significant digits: existing copper more than
   100 mm from the origin comes back from a round trip moved by up to 0.5 µm. The session repeats
   the DSN exactly; the shift is KiCad's.
+- On Lee's Windows PC a console program started from a process that has no console opens a
+  Terminal window on his desktop: `ctest` started that way opens one for every test (measured
+  2026-11-24: 12 tests, 12 windows; inside one hidden console, none). An agent's shell often has
+  no console. Start `ctest`, `kr_tests.exe`, `hyperroute.exe`, `kicad-cli` and the benchmark
+  scripts inside one hidden console and read the output from a file:
+  `Start-Process cmd -ArgumentList '/c','<command> > <log> 2>&1' -WindowStyle Hidden -PassThru -Wait`.
 
 ## Every pull request
 

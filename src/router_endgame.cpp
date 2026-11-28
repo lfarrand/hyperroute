@@ -7,6 +7,7 @@
 namespace kr::grid_router {
 
 void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, EndgameTally& t) {
+    if (opt_.profile_endgame || opt_.profile_residual) phase_open_.endgame_attempts.emplace();
     net_conflicts_.assign(states_.size(), 0);
     for (int n : order)
         if (!states_[n].conns.empty()) net_conflicts_[static_cast<std::size_t>(n)] = conflicts(n);
@@ -28,6 +29,12 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
         std::vector<Conn> seed;
         std::vector<uint8_t> seed_pads;
         const bool has_seed = clean_seed(worst, seed, seed_pads);
+        EndgameChoice* record = nullptr;
+        if (phase_open_.endgame_attempts) {
+            record = &phase_open_.endgame_attempts->emplace_back();
+            record->net = worst;
+            record->has_seed = has_seed;
+        }
         const NetState saved = states_[worst];
         int obx[4];
         const bool had_box = net_widen_box(worst, obx);
@@ -36,8 +43,25 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
         if (had_box) refresh_conflicts_near(worst, obx, nullptr);
         check_conflicts_before(worst);
         // Try a state; keep it if it introduces no conflict, else rip it up again.
-        auto attempt = [&](auto&& build) {
-            build();
+        std::chrono::steady_clock::time_point seed_start;
+        auto attempt = [&](auto&& build, std::optional<EndgameWork>* work = nullptr) {
+            if (work) {
+                const long long before = cx.expansions + cx.coarse_expansions;
+                const auto start = std::chrono::steady_clock::now();
+                build();
+                const auto elapsed = std::chrono::steady_clock::now() - start;
+                work->emplace(EndgameWork{std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count(),
+                                          cx.expansions + cx.coarse_expansions - before});
+                if (work == &record->seeded) {
+                    seed_start = start;
+                } else if (record->seeded) {
+                    // Both timestamps precede their route calls. The master stamped, checked
+                    // and undid the rejected seed before launching this fallback.
+                    record->seed_to_fallback_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(start - seed_start).count();
+                }
+            } else {
+                build();
+            }
             stamp_net(worst, +1);
             if (!introduced_conflicts(worst, net_conflicts_)) return true;
             stamp_net(worst, -1);
@@ -45,14 +69,20 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
         };
         // 1. Keep the clean connections and reroute only the pads the conflicting ones
         //    joined; big nets (GND) then keep most of their routing.
-        if (has_seed && !out_of_time() && attempt([&] { route_net_from(cx, worst, seed, seed_pads); })) {
+        if (has_seed && !out_of_time() &&
+            attempt([&] { route_net_from(cx, worst, seed, seed_pads); }, record ? &record->seeded : nullptr)) {
+            if (record) record->kept = "seeded";
             ++t.partial;
             continue;
         }
         // 2. Reroute the whole net.
-        if (!out_of_time() && attempt([&] { route_net(cx, worst); })) continue;
+        if (!out_of_time() && attempt([&] { route_net(cx, worst); }, record ? &record->whole : nullptr)) {
+            if (record) record->kept = "whole";
+            continue;
+        }
         // 3. Keep just the clean connections; their other pads stay unrouted.
         if (has_seed && attempt([&] { seed_state(worst, saved, seed, seed_pads); })) {
+            if (record) record->kept = "trimmed";
             ++t.trimmed;
             states_[worst].fate = 1;
             continue;
@@ -98,8 +128,12 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
             // pass's turn.
             if (pass < only_pass) continue;
             if (pass > only_pass) break;
-        } else if (pass >= 2 && !extra_left()) {
-            break;
+        } else if (pass >= 2) {
+            if (!extra_left()) {
+                budget_unit(n, pass, PhaseProfile::BudgetUnit::denied);
+                break;
+            }
+            budget_unit(n, pass, PhaseProfile::BudgetUnit::admitted);
         }
         bool kept_now = false;
         // The pass is a unit of plan item 13: what follows it, if it keeps nothing, may be

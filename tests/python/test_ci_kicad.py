@@ -86,6 +86,15 @@ class ThisRepository(unittest.TestCase):
             self.assertEqual(found[0][2], "kicad kicad-demos", name)
             self.assertEqual(code(text).count("name: Install KiCad"), 1, name)
 
+    def test_krt_reproductions_run_with_live_kicad_required(self):
+        job = code(self.texts["ci.yml"]).split("\n  kicad-roundtrip:\n", 1)[1]
+        job = re.split(r"\n  [\w-]+:\n", job, maxsplit=1)[0]
+        steps = re.split(r"\n      - ", job)
+        for suite in ("test_krt_drc_reproduction.py", "test_ulx3s_drc_repros.py"):
+            with self.subTest(suite=suite):
+                live_steps = [step for step in steps if 'KR_REQUIRE_LIVE: "1"' in step]
+                self.assertTrue(any("tests/python/" + suite + " || rc=1" in step for step in live_steps))
+
     def test_one_version_and_one_commit_everywhere(self):
         found = [installs(text)[0] for text in self.texts.values()]
         self.assertEqual(len({(ref, version) for ref, version, _ in found}), 1)
@@ -162,7 +171,7 @@ class ThisRepository(unittest.TestCase):
     def test_no_workflow_uses_an_action_on_the_retired_node_20(self):
         # GitHub's warning of 2026-11: these majors and later run on Node 24.
         least = {"actions/upload-artifact": 7, "actions/download-artifact": 8, "actions/setup-python": 7,
-                 "actions/checkout": 5, "actions/setup-java": 6}
+                 "actions/checkout": 5, "actions/setup-java": 6, "actions/setup-node": 5}
         for name in sorted(os.listdir(WORKFLOWS)):
             text = read(os.path.join(WORKFLOWS, name))
             for action, major in re.findall(r"uses:\s*(actions/[\w-]+)@v(\d+)", code(text)):

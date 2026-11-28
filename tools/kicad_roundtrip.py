@@ -27,6 +27,9 @@ other DSN -> SES router, e.g. "/opt/fastroute -de {dsn} -do {ses}", or a templat
 
 Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
+import codecs
+from concurrent.futures import ThreadPoolExecutor, wait
+import contextlib
 import json
 import os
 import queue
@@ -78,11 +81,219 @@ def _signal_group(pgid, sig):
         return False
 
 
-def _kill_tree(proc, sig):
+def _resume_windows_child(kernel, pid):
+    """Popen closes the primary thread handle. Reopen it while the child is still suspended."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class ThreadEntry(ctypes.Structure):
+        _fields_ = [("size", w.DWORD), ("usage", w.DWORD), ("tid", w.DWORD),
+                    ("pid", w.DWORD), ("base_priority", w.LONG), ("delta_priority", w.LONG),
+                    ("flags", w.DWORD)]
+
+    kernel.CreateToolhelp32Snapshot.restype = w.HANDLE
+    kernel.OpenThread.restype = w.HANDLE
+    snapshot = kernel.CreateToolhelp32Snapshot(0x4, 0)  # TH32CS_SNAPTHREAD
+    if snapshot == w.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        entry = ThreadEntry()
+        entry.size = ctypes.sizeof(entry)
+        more = kernel.Thread32First(w.HANDLE(snapshot), ctypes.byref(entry))
+        tid = None
+        while more:
+            if entry.pid == pid:
+                if tid is not None:
+                    raise OSError("suspended child has more than one thread")
+                tid = entry.tid
+            entry.size = ctypes.sizeof(entry)
+            more = kernel.Thread32Next(w.HANDLE(snapshot), ctypes.byref(entry))
+        error = ctypes.get_last_error()
+        if error != 18:  # ERROR_NO_MORE_FILES
+            raise ctypes.WinError(error)
+        if tid is None:
+            raise OSError("suspended child's primary thread disappeared")
+        thread = kernel.OpenThread(0x0802, False, tid)  # QUERY_LIMITED_INFORMATION | SUSPEND_RESUME
+        if not thread:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            # A thread ID can be reused between the snapshot and OpenThread.
+            kernel.GetProcessIdOfThread.restype = w.DWORD
+            if kernel.GetProcessIdOfThread(w.HANDLE(thread)) != pid:
+                raise OSError("primary thread no longer belongs to the suspended child")
+            if kernel.ResumeThread(w.HANDLE(thread)) == -1:
+                raise ctypes.WinError(ctypes.get_last_error())
+        finally:
+            kernel.CloseHandle(w.HANDLE(thread))
+    finally:
+        kernel.CloseHandle(w.HANDLE(snapshot))
+
+
+CREATE_NO_WINDOW = 0x08000000  # Windows CreateProcess flag: hidden console, no desktop window
+
+
+@contextlib.contextmanager
+def windows_job_process(cmd, **kwargs):
+    """Keep a job handle even if the launcher exits while a descendant holds an output pipe."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    terminated = False
+
+    def terminate():
+        nonlocal terminated
+        if terminated:
+            return
+        if not kernel.TerminateJobObject(job, 1):
+            raise ctypes.WinError(ctypes.get_last_error())
+        terminated = True
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = w.HANDLE
+    job = w.HANDLE(kernel.CreateJobObjectW(None, None))
+    if not job:
+        raise ctypes.WinError(ctypes.get_last_error())
+
+    try:
+        # Assign before the first instruction. Assigning after a normal Popen can miss a
+        # grandchild permanently, even if its launcher is still alive at timeout.
+        flags = kwargs.pop("creationflags", 0) | subprocess.CREATE_NEW_PROCESS_GROUP
+        flags |= CREATE_NO_WINDOW | 0x4  # CREATE_SUSPENDED
+        assigned = False
+        with subprocess.Popen(cmd, creationflags=flags, **kwargs) as proc:
+            try:
+                assigned = kernel.AssignProcessToJobObject(job, w.HANDLE(int(proc._handle)))
+                if not assigned:
+                    raise ctypes.WinError(ctypes.get_last_error())
+                _resume_windows_child(kernel, proc.pid)
+                yield proc, terminate
+            except BaseException:
+                # ResumeThread may already have let the launcher spawn descendants, even
+                # if an interrupt prevented _resume_windows_child from returning.
+                if assigned:
+                    terminate()
+                else:
+                    proc.kill()
+                # Popen.__exit__ only waits briefly when unwinding KeyboardInterrupt.
+                proc.wait()
+                raise
+    finally:
+        kernel.CloseHandle(job)
+
+
+def popen_hidden(cmd, **kwargs):
+    """subprocess.Popen without opening a console window on Windows. POSIX is unchanged."""
     if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-        return
-    _signal_group(proc.pid, sig)
+        kwargs["creationflags"] = (kwargs.get("creationflags") or 0) | CREATE_NO_WINDOW
+    return subprocess.Popen(cmd, **kwargs)
+
+
+def _forward_stream(src, target, encoding, errors):
+    """Drain an inherited stream even if the caller has no output handle."""
+    raw = getattr(target, "buffer", None)
+    decoder = codecs.getincrementaldecoder(encoding)(errors)
+    read = getattr(src, "read1", src.read)
+    with src:
+        if target is not None:
+            try:
+                target.flush()
+            except (ValueError, OSError):
+                target = None
+        while True:
+            data = read(65536)
+            if target is not None:
+                try:
+                    if raw is not None:
+                        raw.write(data)
+                        raw.flush()
+                    else:
+                        target.write(decoder.decode(data, final=not data))
+                        target.flush()
+                except (ValueError, OSError):
+                    target = None
+            if not data:
+                return
+
+
+def _write_input(pipe, data):
+    try:
+        with pipe:
+            if data is not None:
+                pipe.write(data)
+    except BrokenPipeError:
+        pass
+    except OSError as exc:
+        if exc.errno != 22:  # Windows also reports EINVAL when the reader exits.
+            raise
+
+
+def run_hidden(cmd, input=None, capture_output=False, timeout=None, check=False, **kwargs):
+    """Run a command without a desktop window. Forward inherited output as it arrives."""
+    if os.name != "nt":
+        return subprocess.run(cmd, input=input, capture_output=capture_output, timeout=timeout, check=check, **kwargs)
+    if capture_output:
+        if kwargs.get("stdout") is not None or kwargs.get("stderr") is not None:
+            raise ValueError("stdout and stderr arguments may not be used with capture_output.")
+        kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if input is not None:
+        if kwargs.get("stdin") is not None:
+            raise ValueError("stdin and input arguments may not both be used.")
+        kwargs["stdin"] = subprocess.PIPE
+
+    forward = {name for name in ("stdout", "stderr") if kwargs.get(name) is None}
+    for name in forward:
+        kwargs[name] = subprocess.PIPE
+    if forward == {"stdout", "stderr"} and sys.stdout is sys.stderr:
+        kwargs["stderr"] = subprocess.STDOUT
+    with windows_job_process(cmd, **kwargs) as (proc, terminate), ThreadPoolExecutor(max_workers=3) as pool:
+        deadline = None if timeout is None else time.monotonic() + timeout
+        jobs = []
+        captured = {}
+        try:
+            for name in ("stdout", "stderr"):
+                stream = getattr(proc, name)
+                if stream is None:
+                    continue
+                # Keep inherited bytes intact even when another pipe uses text mode.
+                pipe = stream.detach() if proc.text_mode else stream
+                setattr(proc, name, pipe)
+                if name in forward:
+                    target = getattr(sys, name)
+                    encoding = proc.encoding or getattr(target, "encoding", None) or "utf-8"
+                    jobs.append(pool.submit(_forward_stream, pipe, target, encoding, "replace"))
+                else:
+                    captured[name] = pool.submit(pipe.read)
+                    jobs.append(captured[name])
+            if proc.stdin is not None:
+                jobs.append(pool.submit(_write_input, proc.stdin, input))
+            proc.wait(timeout=timeout)
+            if timeout is None and forward:
+                # Inherited output must not keep a finished command alive indefinitely.
+                terminate()
+            remaining = None if deadline is None else max(0, deadline - time.monotonic())
+            if jobs and wait(jobs, timeout=remaining).not_done:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            for job in jobs:
+                job.result()
+        except BaseException as exc:
+            terminate()  # release pipe readers and writers before joining their threads
+            if isinstance(exc, subprocess.TimeoutExpired):
+                for name, job in captured.items():
+                    setattr(exc, name, job.result())
+            raise
+
+        def output(name):
+            if name not in captured:
+                return None
+            data = captured[name].result()
+            if proc.text_mode:
+                return data.decode(proc.encoding, proc.errors or "strict").replace("\r\n", "\n").replace("\r", "\n")
+            return data
+
+        done = subprocess.CompletedProcess(cmd, proc.returncode, output("stdout"), output("stderr"))
+        if check:
+            done.check_returncode()
+        return done
 
 
 def run_tree(cmd, timeout, grace=5.0):
@@ -94,22 +305,27 @@ def run_tree(cmd, timeout, grace=5.0):
     """
     kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
     if os.name == "nt":
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    else:
-        kwargs["start_new_session"] = True
-    proc = subprocess.Popen(cmd, **kwargs)
+        with windows_job_process(cmd, **kwargs) as (proc, terminate):
+            try:
+                out, err = proc.communicate(timeout=timeout)
+                return proc.returncode, out, err
+            except subprocess.TimeoutExpired:
+                terminate()
+                out, err = proc.communicate()
+                return None, out, err
+    proc = subprocess.Popen(cmd, start_new_session=True, **kwargs)
     _CHILDREN.add(proc.pid)
     try:
         out, err = proc.communicate(timeout=timeout)
         return proc.returncode, out, err
     except subprocess.TimeoutExpired:
-        if os.name != "nt" and grace > 0:
-            _kill_tree(proc, signal.SIGTERM)
+        if grace > 0:
+            _signal_group(proc.pid, signal.SIGTERM)
             try:
                 proc.wait(timeout=grace)
             except subprocess.TimeoutExpired:
                 pass
-        _kill_tree(proc, signal.SIGKILL if os.name != "nt" else None)
+        _signal_group(proc.pid, signal.SIGKILL)
         out, err = proc.communicate()
         return None, out, err
     finally:
@@ -120,7 +336,7 @@ def install_cleanup_handler():
     """On SIGTERM (e.g. bench.py's whole-board timeout) or SIGINT (Ctrl-C), kill the process
     groups run_tree has started, which live in sessions of their own and would otherwise
     outlive this process."""
-    if os.name == "nt":  # taskkill /T already takes the whole tree
+    if os.name == "nt":  # terminating the outer job also terminates its nested jobs
         return
 
     def handler(signum, frame):
@@ -173,18 +389,76 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     return pour_nets
 
 
+def pad_clearance_constants(pcbnew, board):
+    """Standard Specctra parser constants, one per physical pad with a positive local floor.
+
+    Payload coordinates are in KiCad's DSN units (um, y up). The net is UTF-8 hex so even
+    spaces and quotes survive the outer DSN string. Layer ordinals follow the copper stack.
+    Keep the actual hole of an NPTH or slotted pad even when it has no flashed copper.
+    """
+    def um(nm):
+        return format(nm / 1000, ".3f").rstrip("0").rstrip(".")
+
+    def point(v):
+        return um(v.x) + " " + um(-v.y)
+
+    layers = list(board.GetEnabledLayers().CuStack())
+    records = []
+    for pad in board.GetPads():
+        floor = pad.GetLocalClearance()
+        if floor is None or floor <= 0:
+            continue
+        shapes = []
+        for index, layer in enumerate(layers):
+            # A same-net route can flash a previously unused PTH land. Reserve the
+            # possible land for foreign copper without changing KiCad's padstack.
+            if not pad.CanFlashLayer(layer):
+                continue
+            if pad.GetShape(layer) == pcbnew.PAD_SHAPE_CIRCLE:
+                shapes.append("(circle %d %s %s)" % (index, um(pad.GetSize(layer).x), point(pad.ShapePos(layer))))
+                continue
+            poly = pcbnew.SHAPE_POLY_SET()
+            pad.TransformShapeToPolygon(poly, layer, 0, OFF_BOARD_ARC_NM, pcbnew.ERROR_OUTSIDE)
+            if any(poly.HoleCount(i) for i in range(poly.OutlineCount())):
+                poly.Fracture()
+            for i in range(poly.OutlineCount()):
+                ring = poly.Outline(i)
+                coords = " ".join(point(ring.CPoint(j)) for j in range(ring.PointCount()))
+                shapes.append("(polygon %d 0 %s)" % (index, coords))
+        if pad.HasHole():
+            hole = pad.GetEffectiveHoleShape()
+            seg = hole.GetSeg()
+            shapes.append("(path hole %s %s %s)" % (um(hole.GetWidth()), point(seg.A), point(seg.B)))
+        if shapes:
+            # ExportSpecctraDSN writes a double quote inside a net name as two apostrophes.
+            net = pad.GetNetname().replace('"', "''").encode("utf-8").hex() or "-"
+            records.append('    (constant HR_PAD_V1_%s "(%s %s %s)")' %
+                           (pad.m_Uuid.AsString(), um(floor), net, " ".join(shapes)))
+    return sorted(records)
+
+
 def export_dsn(pcbnew, board, dsn):
     """Export a DSN with partial rule areas (tracks only, or vias only) written as
-    wire_keepout/via_keepout instead of KiCad's blanket keepout. Removes those rule areas from
-    `board`, so save any copy that should keep them first."""
+    wire_keepout/via_keepout and graphic keepouts written with real polygon outlines and
+    mask-clearance rules instead of KiCad's unnamed blanket keepouts. Removes those rule areas
+    from `board`, so save any copy that should keep them first."""
     partial = partial_rule_area_keepouts(pcbnew, board)
+    pad_floors = pad_clearance_constants(pcbnew, board)
+    graphics = graphic_keepout_dsn_lines(pcbnew, board)
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         raise SystemExit("ExportSpecctraDSN failed")
-    if partial:
+    extra = partial + graphics
+    if extra or pad_floors:
         with open(dsn, encoding="utf-8") as f:
             text = f.read()
+        if pad_floors:
+            # Match a section line, never a substring of the design's filename.
+            text, count = re.subn(r"(?m)^([ \t]*\(parser[ \t]*)$", lambda m: m[1] + "\n" + "\n".join(pad_floors),
+                                  text, count=1)
+            if count != 1:
+                raise ValueError("KiCad DSN has no parser section for pad clearances")
         with open(dsn, "w", encoding="utf-8") as f:
-            f.write(inject_structure(text, partial))
+            f.write(inject_structure(text, extra))
 
 
 def prepare(board_path, outdir, keep_pours=False):
@@ -229,7 +503,7 @@ def apply_session(pcbnew, board, ses, refill=True):
     if not pcbnew.ImportSpecctraSES(board, ses):
         raise RuntimeError("ImportSpecctraSES failed")
     for zone in list(board.Zones()):
-        if zone.GetZoneName() == TMP_KEEPOUT:
+        if _temporary_graphic_zone(zone):
             board.Delete(zone)
     if refill:
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
@@ -254,8 +528,8 @@ def run_router(cmd, on_progress=None, tick=None, poll_s=0.1):
     thread and tick() is called about every poll_s seconds while the router runs, so a caller
     with a window can keep it alive and see a Cancel between two progress lines."""
     # UTF-8 whatever the locale (net names are UTF-8); a bad byte is replaced, never raised.
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8",
-                            errors="replace")
+    proc = popen_hidden(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8",
+                        errors="replace")
     lines = []
 
     def take(line):
@@ -641,59 +915,287 @@ def _pro_rules(pro):
     return args
 
 
+GRAPHIC_ARC_NM = 5000  # conservative outside polygon approximation for curved copper/mask graphics
+
+
 def _graphic_items(pcbnew, board):
-    """Yield (item, footprint-or-None) for graphics on copper or solder-mask layers."""
+    """Yield (item, footprint-or-None) for drawings and visible footprint graphics/text."""
     for item in board.GetDrawings():
         yield item, None
     for fp in board.GetFootprints():
         for item in fp.GraphicalItems():
             yield item, fp
-        for text in (fp.Reference(), fp.Value()):
-            if text.IsVisible():
-                yield text, fp
+        for field in fp.GetFields():  # includes Reference, Value and user-defined fields
+            if field.IsVisible():
+                yield field, fp
+
+
+def _clean_label_part(text):
+    return re.sub(r'[|\r\n"]+', "_", str(text or "")).strip()
+
+
+def _boxes_overlap(a, b, inflate_nm=0):
+    return not (a.GetRight() + inflate_nm < b.GetLeft() or b.GetRight() + inflate_nm < a.GetLeft()
+                or a.GetBottom() + inflate_nm < b.GetTop() or b.GetBottom() + inflate_nm < a.GetTop())
+
+
+def _item_polygons_nm(pcbnew, item, layer, error_nm=GRAPHIC_ARC_NM):
+    """Exact polygon outlines (in KiCad nm, y down) of a copper or solder-mask graphic item.
+
+    Uses KiCad's TransformShapeToPolygon with ERROR_OUTSIDE so curved shapes (capsules, circles,
+    arcs) are never cut short, and fractures outlines with holes so hollow graphics are never
+    filled in by Specctra polygon keepouts. Falls back to the bounding box only for test stubs
+    that do not implement TransformShapeToPolygon."""
+    if hasattr(item, "TransformShapeToPolygon"):
+        ps = pcbnew.SHAPE_POLY_SET()
+        if isinstance(item, pcbnew.PCB_TEXT):
+            # The generic text converter builds a bounding hull around all glyphs.
+            # PCB_FIELD inherits PCB_TEXT. Text boxes retain their own border geometry.
+            item.TransformTextToPolySet(ps, 0, error_nm, pcbnew.ERROR_OUTSIDE)
+        else:
+            item.TransformShapeToPolygon(ps, layer, 0, error_nm, pcbnew.ERROR_OUTSIDE)
+        if any(ps.HoleCount(i) for i in range(ps.OutlineCount())):
+            ps.Fracture()
+        polys = []
+        for i in range(ps.OutlineCount()):
+            pts = _ring(ps.Outline(i))
+            if len(pts) >= 3:
+                polys.append(pts)
+        return polys
+    return _box_polygons_nm(item)
+
+
+def _box_polygons_nm(item):
+    bb = item.GetBoundingBox()
+    if bb.GetWidth() <= 0 and bb.GetHeight() <= 0:
+        return []
+    return [[(bb.GetLeft(), bb.GetTop()), (bb.GetRight(), bb.GetTop()),
+             (bb.GetRight(), bb.GetBottom()), (bb.GetLeft(), bb.GetBottom())]]
+
+
+def _net_name(item):
+    if hasattr(item, "GetNetCode") and item.GetNetCode() > 0:
+        return item.GetNetname() or None
+    return None
+
+
+def _mask_copper(board, graphics, layer):
+    """Collect fixed copper on this face, including copper retained by the IPC export."""
+    items = [pad for fp in board.GetFootprints() for pad in fp.Pads()]
+    items.extend(item for item, _ in graphics if not hasattr(item, "IsVisible") or item.IsVisible())
+    items.extend(board.GetTracks())
+    items.extend(zone for zone in board.Zones() if not zone.GetIsRuleArea())
+    return [(item, item.GetBoundingBox()) for item in items if layer in item.GetLayerSet().Seq()]
+
+
+def _mask_aperture_nets(pcbnew, mask, mask_layer, cu_layer, copper, clearance, web):
+    """Nets a mask aperture exposes before routing: an empty set, one net, or two (the first two
+    found; more are not counted). A bounding box selects candidates. KiCad's copper shapes
+    decide exposure."""
+    aperture = mask.GetEffectiveShape(mask_layer)
+    bounds = mask.GetBoundingBox()
+    nets = set()
+    for item, bbox in copper:
+        # Bare copper only needs copper-to-aperture clearance. An item with an
+        # opening on this same face can also bridge across the minimum mask web.
+        reach = max(0, clearance)
+        if mask_layer in item.GetLayerSet().Seq():
+            margin = 0
+            if hasattr(item, "CanFlashLayer"):
+                margin = item.GetSolderMaskExpansion(cu_layer)
+            elif hasattr(item, "GetSolderMaskExpansion"):
+                margin = item.GetSolderMaskExpansion()
+            reach = max(reach, max(clearance, web) + margin)
+        if not _boxes_overlap(bbox, bounds, reach):
+            continue
+        # KiCad cannot form a mask bridge with net zero. A no-net copper shape
+        # remains a separate electrical obstacle on its native copper layer.
+        net = _net_name(item)
+        if net is None:
+            continue
+        if hasattr(item, "CanFlashLayer"):
+            if not item.CanFlashLayer(cu_layer):
+                continue
+            shape = item.GetEffectiveShape(cu_layer, pcbnew.FLASHING_ALWAYS_FLASHED)
+        else:
+            shape = item.GetEffectiveShape(cu_layer)
+        if not aperture.Collide(shape, reach):
+            continue
+        nets.add(net)
+        if len(nets) > 1:
+            break
+    return nets
+
+
+def _mask_has_nearby_fixed_copper(pcbnew, mask, mask_layer, cu_layer, copper, clearance):
+    """Check same-face copper geometry, including copper that has no assigned net."""
+    aperture = mask.GetEffectiveShape(mask_layer)
+    bounds = mask.GetBoundingBox()
+    for item, bbox in copper:
+        reach = clearance
+        is_pad = hasattr(item, "CanFlashLayer")
+        if is_pad:
+            if not item.CanFlashLayer(cu_layer):
+                continue
+            reach = max(reach, item.GetLocalClearance() or 0)
+        if not _boxes_overlap(bbox, bounds, reach):
+            continue
+        shape = (item.GetEffectiveShape(cu_layer, pcbnew.FLASHING_ALWAYS_FLASHED)
+                 if is_pad else item.GetEffectiveShape(cu_layer))
+        if aperture.Collide(shape, reach):
+            return True
+    return False
+
+
+def graphic_keepouts(pcbnew, board):
+    """Collect real-geometry copper and solder-mask graphic obstacles from `board` and its
+    footprints.
+
+    - Copper graphics on any copper layer (including <no net> footprint copper polygons touching
+      pads) are always preserved with full copper clearance so tracks and vias cannot short or
+      violate clearance against them.
+    - Solder-mask openings on F.Mask/B.Mask are mapped to F.Cu/B.Cu with KiCad's solder-mask
+      clearance and exempt the sole owning net. An isolated aperture also reserves its bounding
+      box at copper clearance. Footprints that allow solder-mask bridges skip this handling.
+    - Non-copper, non-mask layers (silkscreen, fab, courtyard, paste, user) are ignored."""
+    mask_to_cu = {pcbnew.F_Mask: pcbnew.F_Cu, pcbnew.B_Mask: pcbnew.B_Cu}
+    entries = []
+    graphics = list(_graphic_items(pcbnew, board))
+    copper = {}
+    ds = board.GetDesignSettings()
+    copper_floor = max(ds.m_MinClearance, ds.GetSmallestClearanceValue())
+    for item, fp in graphics:
+        if hasattr(item, "IsVisible") and not item.IsVisible():
+            continue
+        ref = fp.GetReference() if fp is not None else ""
+        seen_keys = set()
+        for src_layer in item.GetLayerSet().Seq():
+            if pcbnew.IsCopperLayer(src_layer):
+                kind, cu_layer = "copper", src_layer
+            elif src_layer in mask_to_cu:
+                if fp is not None and fp.AllowSolderMaskBridges():
+                    continue
+                kind, cu_layer = "mask", mask_to_cu[src_layer]
+            else:
+                continue
+            key = (kind, cu_layer, src_layer)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            polys = _item_polygons_nm(pcbnew, item, src_layer)
+            if not polys:
+                continue
+            location = {
+                "layer": cu_layer,
+                "layer_name": board.GetLayerName(cu_layer),
+                "source_layer_name": board.GetLayerName(src_layer),
+                "ref": ref,
+            }
+            if kind == "mask":
+                # A footprint's own permission ignores its mask aperture entirely. The board-wide
+                # setting exempts pairs within one footprint only. Routed tracks still count.
+                expansion = item.GetSolderMaskExpansion() if hasattr(item, "GetSolderMaskExpansion") else 0
+                reach = max(0, ds.m_SolderMaskToCopperClearance + expansion)
+                if cu_layer not in copper:
+                    copper[cu_layer] = _mask_copper(board, graphics, cu_layer)
+                exposed = _mask_aperture_nets(pcbnew, item, src_layer, cu_layer, copper[cu_layer],
+                                              ds.m_SolderMaskToCopperClearance + expansion,
+                                              ds.m_SolderMaskMinWidth + expansion)
+                allowed_net = next(iter(exposed)) if len(exposed) == 1 else None
+                # KiCad 10 lets the first net to reach an aperture that exposes no net claim
+                # it; only a second net bridges (drc_test_provider_solder_mask.cpp,
+                # checkMaskAperture). One that already exposes two nets stays closed.
+                claimable = not exposed
+                clearance_um = reach / 1000.0
+                via_clearance_um = clearance_um
+                tented = ds.m_TentViasFront if cu_layer == pcbnew.F_Cu else ds.m_TentViasBack
+                if not tented:
+                    # An exposed through-via also has a mask aperture on this face.
+                    via_clearance_um = max(reach, max(ds.m_SolderMaskMinWidth, ds.m_SolderMaskToCopperClearance)
+                                           + expansion + ds.m_SolderMaskExpansion) / 1000.0
+                if claimable and not _mask_has_nearby_fixed_copper(
+                        pcbnew, item, src_layer, cu_layer, copper[cu_layer], copper_floor):
+                    # The box preserves the spacing of an isolated legacy keepout. Keep the
+                    # exact mask obstacle too when its track or via clearance can add a floor.
+                    box_polys = _box_polygons_nm(item)
+                    if box_polys:
+                        entries.append(dict(location, kind="copper", polygons=box_polys, clearance_um=None,
+                                            via_clearance_um=None, allowed_net=None, claimable=False))
+                        if clearance_um == 0 and via_clearance_um == 0:
+                            continue
+                        claimable = False
+            else:
+                clearance_um = via_clearance_um = None
+                claimable = False
+                # Touching a pad never assigns its net to graphic copper.
+                allowed_net = _net_name(item)
+            entries.append(dict(location, kind=kind, polygons=polys, clearance_um=clearance_um,
+                                via_clearance_um=via_clearance_um, allowed_net=allowed_net, claimable=claimable))
+    return entries
+
+
+def _graphic_keepout_id(entry):
+    scope = _clean_label_part(entry["ref"]) if entry["ref"] else "board"
+    src_layer = _clean_label_part(entry["source_layer_name"])
+    label = "kr_graphic|%s|%s|%s" % (entry["kind"], scope, src_layer)
+    if entry.get("allowed_net"):
+        # Match ExportSpecctraDSN's double-quote escaping so board_.net_index resolves it.
+        net_hex = entry["allowed_net"].replace('"', "''").encode("utf-8").hex()
+        label += "|net=" + net_hex
+    elif entry.get("claimable"):
+        label += "|claim"
+    return label
 
 
 def add_graphic_keepouts(pcbnew, board):
     """KiCad's DSN export omits copper text/graphics and solder-mask openings.
 
-    Represent each as a temporary keepout rule area (its bounding box) on the matching
-    copper layer so the router avoids it; import_ses() removes them again. Graphics that
-    touch a pad of their own footprint are skipped (they are usually part of that pad).
-    Returns the number of keepouts added.
+    Represent each graphic's real polygon geometry as a temporary keepout rule area on the
+    matching copper layer (and inject named/mask-clearance Specctra keepouts in export_dsn);
+    import_ses() removes temporary keepouts again. Returns the number of keepout polygons added.
     """
-    mask_to_cu = {pcbnew.F_Mask: pcbnew.F_Cu, pcbnew.B_Mask: pcbnew.B_Cu}
     added = 0
-    for item, fp in list(_graphic_items(pcbnew, board)):
-        layers = []
-        for layer in item.GetLayerSet().Seq():
-            if pcbnew.IsCopperLayer(layer):
-                layers.append(layer)
-            elif layer in mask_to_cu:
-                layers.append(mask_to_cu[layer])
-        if not layers:
-            continue
-        bb = item.GetBoundingBox()
-        if bb.GetWidth() <= 0 and bb.GetHeight() <= 0:
-            continue
-        if fp is not None and any(pad.GetBoundingBox().Intersects(bb) for pad in fp.Pads()):
-            continue
-        for layer in set(layers):
+    for entry in graphic_keepouts(pcbnew, board):
+        for pts in entry["polygons"]:
             zone = pcbnew.ZONE(board)
             zone.SetIsRuleArea(True)
             zone.SetDoNotAllowTracks(True)
             zone.SetDoNotAllowVias(True)
             zone.SetDoNotAllowPads(False)
             zone.SetDoNotAllowFootprints(False)
-            zone.SetLayer(layer)
-            zone.SetZoneName(TMP_KEEPOUT)
+            zone.SetLayer(entry["layer"])
+            zone.SetZoneName(TMP_KEEPOUT + ":" + zone.m_Uuid.AsString())
             outline = zone.Outline()
             outline.NewOutline()
-            for x, y in ((bb.GetLeft(), bb.GetTop()), (bb.GetRight(), bb.GetTop()),
-                         (bb.GetRight(), bb.GetBottom()), (bb.GetLeft(), bb.GetBottom())):
+            for x, y in pts:
                 outline.Append(int(x), int(y))
             board.Add(zone)
             added += 1
     return added
+
+
+def _temporary_graphic_zone(zone):
+    name = zone.GetZoneName()
+    return name.startswith(TMP_KEEPOUT + ":") and name == TMP_KEEPOUT + ":" + zone.m_Uuid.AsString()
+
+
+def graphic_keepout_dsn_lines(pcbnew, board):
+    """Replace TMP_KEEPOUT rule areas on `board` with exact Specctra keepout lines that preserve
+    graphic labels, real polygon outlines, solder-mask clearances and single-net mask ownership."""
+    removed = False
+    for zone in list(board.Zones()):
+        if _temporary_graphic_zone(zone):
+            board.Delete(zone)
+            removed = True
+    if not removed:
+        return []
+    lines = []
+    for entry in graphic_keepouts(pcbnew, board):
+        name = _graphic_keepout_id(entry)
+        for pts in entry["polygons"]:
+            lines.append(dsn_keepout_line("keepout", entry["layer_name"], pts, name=name,
+                                          clearance_um=entry["clearance_um"], via_clearance_um=entry["via_clearance_um"]))
+    return lines
 
 
 def dsn_token(name):
@@ -703,34 +1205,52 @@ def dsn_token(name):
     return '"' + name.replace('"', "") + '"'
 
 
-def dsn_keepout_line(kind, layer_name, pts_nm):
+def _dsn_polygon_coords(pts_nm, precise=False):
+    pts = list(pts_nm)
+    if pts[0] != pts[-1]:
+        pts.append(pts[0])
+    fmt = "%.12g %.12g" if precise else "%g %g"
+    return "  ".join(fmt % (x / 1000.0, -y / 1000.0) for x, y in pts)
+
+
+def dsn_keepout_line(kind, layer_name, pts_nm, holes_nm=None, *, name="", clearance_um=None, via_clearance_um=None):
     """One Specctra keepout entry for a polygon given in KiCad nanometres (y down).
 
     kind is "keepout", "wire_keepout" or "via_keepout". KiCad's DSN uses micrometres with
-    y pointing up, so y is negated.
+    y pointing up, so y is negated. Optional `holes_nm` is a sequence of hole polygons, each
+    emitted as a `(window (polygon ...))` cutout. A named graphic can carry mask clearance rules.
     """
     if kind not in ("keepout", "wire_keepout", "via_keepout"):
         raise ValueError("unknown keepout kind: " + kind)
     if len(pts_nm) < 3:
         raise ValueError("a keepout polygon needs at least 3 points")
-    pts = list(pts_nm)
-    if pts[0] != pts[-1]:
-        pts.append(pts[0])
-    coords = "  ".join("%g %g" % (x / 1000.0, -y / 1000.0) for x, y in pts)
-    return '    (%s "" (polygon %s 0  %s))' % (kind, dsn_token(layer_name), coords)
+    layer = dsn_token(layer_name)
+    parts = ["(polygon %s 0  %s)" % (layer, _dsn_polygon_coords(pts_nm, precise=bool(name)))]
+    for hole in holes_nm or ():
+        if len(hole) < 3:
+            raise ValueError("a keepout window polygon needs at least 3 points")
+        parts.append("(window (polygon %s 0  %s))" % (layer, _dsn_polygon_coords(hole)))
+    name_tok = dsn_token(name) if name else '""'
+    rule = ""
+    if clearance_um is not None:
+        via = ""
+        if via_clearance_um is not None and via_clearance_um > clearance_um:
+            via = " (clearance %.12g (type via_via))" % via_clearance_um
+        rule = " (rule (clearance %.12g)%s)" % (clearance_um, via)
+    return "    (%s %s %s%s)" % (kind, name_tok, " ".join(parts), rule)
 
 
 def inject_structure(dsn_text, lines):
     """Insert lines into the DSN's (structure ...) section, right after its opening line."""
     if not lines:
         return dsn_text
-    i = dsn_text.find("(structure")
-    if i < 0:
+    # KiCad puts the opening on its own line. A quoted board filename may also
+    # contain "(structure" on the first line of the file.
+    opening = re.search(r"(?m)^[ \t]*\(structure[ \t]*\r?\n", dsn_text)
+    if opening is None:
         raise ValueError("DSN has no structure section")
-    eol = dsn_text.find("\n", i)
-    if eol < 0:
-        raise ValueError("DSN structure section is not followed by a newline")
-    return dsn_text[:eol + 1] + "\n".join(lines) + "\n" + dsn_text[eol + 1:]
+    i = opening.end()
+    return dsn_text[:i] + "\n".join(lines) + "\n" + dsn_text[i:]
 
 
 def partial_rule_area_keepouts(pcbnew, board):
@@ -742,7 +1262,7 @@ def partial_rule_area_keepouts(pcbnew, board):
     """
     lines = []
     for zone in list(board.Zones()):
-        if not zone.GetIsRuleArea() or zone.GetZoneName() == TMP_KEEPOUT:
+        if not zone.GetIsRuleArea() or _temporary_graphic_zone(zone):
             continue
         tracks, vias = zone.GetDoNotAllowTracks(), zone.GetDoNotAllowVias()
         if tracks == vias:
@@ -756,7 +1276,14 @@ def partial_rule_area_keepouts(pcbnew, board):
                 chain = outline.Outline(k)
                 pts = [(chain.CPoint(j).x, chain.CPoint(j).y) for j in range(chain.PointCount())]
                 if len(pts) >= 3:
-                    lines.append(dsn_keepout_line(kind, board.GetLayerName(layer), pts))
+                    holes = []
+                    if hasattr(outline, "HoleCount"):
+                        for h in range(outline.HoleCount(k)):
+                            hchain = outline.Hole(k, h)
+                            hpts = [(hchain.CPoint(j).x, hchain.CPoint(j).y) for j in range(hchain.PointCount())]
+                            if len(hpts) >= 3:
+                                holes.append(hpts)
+                    lines.append(dsn_keepout_line(kind, board.GetLayerName(layer), pts, holes))
         board.Delete(zone)
     return lines
 
@@ -769,7 +1296,7 @@ def import_ses(board_path, ses_path, out_path):
     if not pcbnew.ImportSpecctraSES(board, ses_path):
         raise SystemExit("ImportSpecctraSES failed")
     for zone in list(board.Zones()):
-        if zone.GetZoneName() == TMP_KEEPOUT:
+        if _temporary_graphic_zone(zone):
             board.Delete(zone)
     if not pcbnew.SaveBoard(out_path, board):
         raise SystemExit("SaveBoard failed")
@@ -849,7 +1376,7 @@ def drc(board_path, report=None, refill=False):
     cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--output", report]
     if refill:  # pours must be refilled around the new copper before they can be judged
         cmd.append("--refill-zones")
-    proc = subprocess.run(cmd + [board_path], check=False, capture_output=True, text=True)
+    proc = run_hidden(cmd + [board_path], check=False, capture_output=True, text=True)
     # Violations alone do not make kicad-cli fail (no --exit-code-violations), so any
     # nonzero exit or a missing report is a real failure.
     if proc.returncode != 0 or not os.path.exists(report):
@@ -1115,16 +1642,31 @@ def connection_counts(board_path, refill=False):
     board = pcbnew.LoadBoard(board_path)
     if refill and board.Zones():
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    return count_without_off_board(board, off_board_pads(pcbnew, board))
+
+
+def count_without_off_board(board, off, per_net=False):
+    """Count before and after disconnecting pads in memory. For a gap report, measure
+    each affected net's contribution separately, including changes to its ratsnest tree."""
     board.BuildConnectivity()
     every = board.GetConnectivity().GetUnconnectedCount(False)
-    off = off_board_pads(pcbnew, board)
-    if not off:
-        return {"unconnected": every, "unconnected_all": every, "off_board_pads": []}
-    for pad, _ in off:
-        pad.SetNetCode(0)
-    board.BuildConnectivity()
-    return {"unconnected": board.GetConnectivity().GetUnconnectedCount(False), "unconnected_all": every,
-            "off_board_pads": [entry for _, entry in off]}
+    groups = {}
+    for pad, entry in off:
+        net = plain_net_name(entry["net"]) if per_net else ""
+        groups.setdefault(net, []).append(pad)
+    after = every
+    deltas = {}
+    for net, pads in groups.items():
+        for pad in pads:
+            pad.SetNetCode(0)
+        board.BuildConnectivity()
+        remaining = board.GetConnectivity().GetUnconnectedCount(False)
+        deltas[net] = after - remaining
+        after = remaining
+    counts = {"unconnected": after, "unconnected_all": every, "off_board_pads": [entry for _, entry in off]}
+    if per_net:
+        counts["excluded_by_net"] = deltas
+    return counts
 
 
 def unconnected_count(board_path, refill=False, off_board=True):
@@ -1269,7 +1811,7 @@ def finish_routed_board(stripped, routed):
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(routed)
     for zone in list(board.Zones()):
-        if zone.GetZoneName() == TMP_KEEPOUT:
+        if _temporary_graphic_zone(zone):
             board.Delete(zone)
     if not pcbnew.SaveBoard(routed, board):
         raise SystemExit("SaveBoard failed")
@@ -1293,7 +1835,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     ses = os.path.join(outdir, name + ".ses")
     report = os.path.join(outdir, name + ".route.json")
     routed = os.path.join(outdir, name + ".routed.kicad_pcb")
-    for stale in (ses, report, routed):  # never score a previous run's artifacts
+    gaps = os.path.join(outdir, name + ".gaps.json")
+    for stale in (ses, report, routed, gaps, os.path.splitext(routed)[0] + ".drc.json"):
         _remove(stale)
     skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
     kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, router_args,
@@ -1351,6 +1894,12 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         # What KiCad counts open and the router's report does not name (plan item 37).
         result["open_not_reported"] = open_not_reported(result["drc"].get("unconnected_nets", {}), result["router"],
                                                         pour_nets)
+        if "--explain-unrouted" in router_args:
+            import gap_report
+            detail = gap_report.from_artifacts(outdir, name, refill)
+            with open(gaps, "w", encoding="utf-8") as f:
+                json.dump(detail, f, indent=2)
+            result.update(gap_report.summary(detail))
     return result
 
 

@@ -42,6 +42,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import corpus  # noqa: E402
+from gap_report import counts_text  # noqa: E402
+from kicad_roundtrip import run_hidden  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 HISTORY = os.path.join(ROOT, "bench", "history")
@@ -87,6 +89,9 @@ def condense(row):
             out["seconds"] = round(row["route_seconds"], 2)
         return out
     sc = row.get("score")
+    for field in ("gap_counts", "gap_excluded", "gap_congestion", "gap_after_exclusion"):
+        if field in row:
+            out[field] = row[field]
     rep = row.get("router") or {}
     if sc:
         out["routed"], out["connections"] = sc["routed"], sc["connections"]
@@ -241,7 +246,7 @@ def machine_description():
 
 def kicad_version():
     try:
-        return subprocess.run(["kicad-cli", "version"], capture_output=True, text=True, timeout=60).stdout.strip() or None
+        return run_hidden(["kicad-cli", "version"], capture_output=True, text=True, timeout=60).stdout.strip() or None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -464,13 +469,22 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
         ver = e.get("versions", {}).get(label)
         block += ["", f"**{label}**" + (f" {ver}" if ver else "") +
                   (f" (change against {before[0]})" if before else ""), ""]
-        block.append("| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |")
-        block.append("|---|---|---|---|---|---|---|---|---|")
+        gaps = any("gap_counts" in r for r in rows)
+        gap_heading = " open by cause (other edges) | off-board edges / excluded |" if gaps else ""
+        block.append(f"| board | routed |{gap_heading} % | change | time (s) | change | vias | track (mm) | new DRC violations |")
+        block.append("|" + "---|" * (11 if gaps else 9))
         prev_rows = by_board(before[1]) if before else {}
         for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards)):
             b = r["board"]
+            causes = ""
+            if gaps:
+                causes = " unknown | unknown |"
+                if "gap_counts" in r:
+                    counts = r["gap_counts"]
+                    text = counts_text(counts, r.get("gap_congestion"), r.get("gap_after_exclusion", 0))
+                    causes = f" {text} | {counts.get('off-board', 0)} / {r.get('gap_excluded', '?')} |"
             if "error" in r:
-                block.append(f"| {shown(b)} | {r['error'][:60]} | | | {time_cell(r)} | | | | |")
+                block.append(f"| {shown(b)} | {r['error'][:60]} |{causes} | | {time_cell(r)} | | | | |")
                 continue
             pct = f"{100.0 * r['routed'] / r['connections']:.1f}" if r.get("connections") else ""
             p = prev_rows.get(b)
@@ -482,13 +496,13 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
             types = r.get("violation_types")
             viol = violations_text(r.get("new_violations", 0), capped(r)) + \
                 (" (" + ", ".join(f"{k} {v}" for k, v in types.items()) + ")" if types else "")
-            block.append(f"| {shown(b)} | {r['routed']}/{r['connections']}{off_text(off_board(r))} | {pct} | {d_routed} | "
+            block.append(f"| {shown(b)} | {r['routed']}/{r['connections']}{off_text(off_board(r))} |{causes} {pct} | {d_routed} | "
                          f"{time_cell(r)} | {d_time} | {r.get('vias', '')} | {r.get('track_mm', '')} | {viol} |")
         routed, _, secs, viol = totals(by_board(rows), [r["board"] for r in rows])
         conns = sum(entry_board_conns(e).get(r["board"], 0) for r in rows)  # a failed board routed nothing
         pct = f"{100.0 * routed / conns:.1f}" if conns else ""
         off = sum(entry_board_off(e).get(r["board"], 0) for r in rows)
-        block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} | {pct} | | {secs:.1f} | | | | "
+        block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} |{' | |' if gaps else ''} {pct} | | {secs:.1f} | | | | "
                      f"{violations_text(viol, any(capped(r) for r in rows))} |")
         for extra in (phase_table(rows, boards, synthetic), stage_table(rows, boards, synthetic)):
             if extra:

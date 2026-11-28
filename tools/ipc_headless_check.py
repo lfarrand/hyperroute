@@ -153,18 +153,18 @@ class Editor:
 
     def start(self, timeout_s=120):
         import kipy
-        version = config_version(subprocess.run(["kicad-cli", "version"], capture_output=True, text=True,
-                                                check=True).stdout)
+        version = config_version(kr.run_hidden(["kicad-cli", "version"], capture_output=True, text=True,
+                                               check=True).stdout)
         home = os.path.join(self.out, "config")
         write_config(home, version)
         display = ":%d" % free_display()
         with open(os.path.join(self.out, "xvfb.log"), "w") as xlog:
-            self.procs.append(subprocess.Popen(["Xvfb", display, "-screen", "0", "1280x1024x24"], stdout=xlog,
-                                               stderr=subprocess.STDOUT))
+            self.procs.append(kr.popen_hidden(["Xvfb", display, "-screen", "0", "1280x1024x24"], stdout=xlog,
+                                              stderr=subprocess.STDOUT))
         time.sleep(1.0)
         env = dict(os.environ, DISPLAY=display, KICAD_CONFIG_HOME=home)
         with open(os.path.join(self.out, "pcbnew.log"), "w") as plog:
-            editor = subprocess.Popen(["pcbnew", self.board_path], stdout=plog, stderr=subprocess.STDOUT, env=env)
+            editor = kr.popen_hidden(["pcbnew", self.board_path], stdout=plog, stderr=subprocess.STDOUT, env=env)
         self.procs.append(editor)
         deadline = time.monotonic() + timeout_s
         last = "the editor never opened a socket"
@@ -276,8 +276,8 @@ def run_action(action, socket, router, python, out):
     env = dict(os.environ, KICAD_API_SOCKET=socket, HYPERROUTE=router, HYPERROUTE_UI="none", HYPERROUTE_WORKDIR=work)
     env.pop("KICAD_API_TOKEN", None)
     t0 = time.perf_counter()
-    done = subprocess.run([python, os.path.join(PLUGIN, action + ".py")], capture_output=True, text=True, env=env,
-                          timeout=1800)
+    done = kr.run_hidden([python, os.path.join(PLUGIN, action + ".py")], capture_output=True, text=True, env=env,
+                         timeout=1800)
     seconds = round(time.perf_counter() - t0, 3)
     with open(os.path.join(out, action + ".log"), "w", encoding="utf-8") as f:
         f.write(done.stdout + done.stderr)

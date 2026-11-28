@@ -122,6 +122,10 @@ jobs:
           packages: kicad kicad-demos
       - name: KiCad's Python module
         run: python3 -c "import pcbnew; print(pcbnew.Version())"
+      - name: Verify all item 16 fixtures with native KiCad
+        env:
+          KR_REQUIRE_LIVE: "1"
+        run: python3 tests/python/test_item16_via_prep.py -v
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
@@ -141,6 +145,12 @@ jobs:
             $(cat rules.txt)
       - name: Check for regressions
         run: python3 tools/ci_regression.py bench.json
+      - name: Check StickHub ground connections after refill
+        run: |
+          python3 tools/kicad_roundtrip.py run /usr/share/kicad/demos/stickhub/StickHub.kicad_pcb \
+            stickhub-refill build/hyperroute --keep-pours
+          python3 -S tests/python/test_stickhub_refill.py
+          python3 tests/python/check_stickhub_refill.py stickhub-refill/StickHub.routed.kicad_pcb
       - name: Check determinism
         # The same DSNs and project rules, routed twice with all threads and once with one:
         # identical sessions and work.
@@ -177,10 +187,18 @@ jobs:
           rc=0
           python3 -m coverage run --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tools.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_dev_dashboard.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1
+          TILED_VIDEO_DEMO=/usr/share/kicad/demos/video python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tiled_video.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_off_board.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_krt_drc_reproduction.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_ulx3s_drc_repros.py || rc=1
+          python3 bench/sweeps/2026-11-23_per-pad-clearance-qualification/test_native_contacts.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_checks.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_incremental.py || rc=1
+          python3 tests/python/test_reverse_path_evidence.py HistoricalPaths.test_native_bottom_via_land_can_change_a_clearance_verdict || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_graphic_keepouts.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tools/ipc_headless_check.py \
             --router build/hyperroute --out ipc-headless-out --json ipc-headless.json --max-seconds 10 \
             /usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb || rc=1
