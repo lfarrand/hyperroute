@@ -1410,12 +1410,7 @@ in the GUI.
 - Results arrive as one undo step. Cancel keeps what is routed. Progress shows the phase and the
   nets in conflict.
 
-- For a future **Review proposed route** action, keep the original board open and show the proposed
-  copper as an overlay. Let the user select a net to see which tracks and vias would be added,
-  moved or removed, the change in connected pads, and any new native DRC finding at its location.
-  Test Accept as one undoable edit and Discard against a byte-identical saved board. If the board
-  changed after the preview, recompute the proposal before applying it. The existing direct route
-  and cancel actions retain their documented behaviour.
+- Offer item 63's route preview through the IPC plugin alongside the direct routing actions.
 
 - Raise Python coverage of `tools` and `kicad_plugin` to Lee's preferred 90% (decision 9): the gap
   left by item 2 is the old plugin's wx dialog.
@@ -5456,6 +5451,11 @@ on both comparison copies under the same project rules. Use item 52 to list join
 pad groups by net even when the total is unchanged. Selecting a row highlights the affected
 pads on the preview. List new DRC violations separately from those already on the board.
 [HeyPCB's KiCad route preview](https://heypcb.ai/kicad)
+
+In the preview, let the designer select a net and overlay its proposed copper on the original.
+Distinguish added, moved and removed tracks and vias, and highlight each new DRC finding at
+its board location. Compare both the recovered connections and the width errors in the
+[Waffle shove controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md#four-waffle-v2-controls).
 
 **Apply** commits exactly the reviewed copper in one KiCad undo step. Recheck the live board
 and rules at Apply, including edits made while the preview was open. **Discard** closes the
