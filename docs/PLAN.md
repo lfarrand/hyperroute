@@ -807,7 +807,8 @@ item's work can be done on a cloud machine.
 | 59 | Validate meander geometries with offline field solutions | VM | signal-integrity fixtures and reference data | 56 | open |
 | 60 | Tune skew locally against impedance and area budgets | VM, PC | pair tuning, cleanup, verifier | 58, 59 | open |
 | 61 | Score placement alternatives by actually routing them | VM, PC | placement evaluation, corpus tooling | 46, 50, 54 | open |
-| 62 | Verify board explanations and schematic intent against native facts | CI, VM | importer, diagnostics, future plugin | 50, 52, 56 | open |
+| 62 | Verify board explanations and schematic intent against native facts | CI, VM | importer, diagnostics, IPC plugin | 50, 52, 56, 63 | open |
+| 63 | Preview a route in KiCad before applying it | CI, VM, PC | IPC plugin, native comparison | 52 | open |
 
 ### Order of work
 
@@ -823,6 +824,7 @@ run than a wave has items, take them in the order the wave lists them.
 1. **Wave 1, start at once:** **32**; alongside it **50** and **51** on saved evidence (items 24, 29, 36, 37 and 38 are done).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
+   The first HeyPCB feature is the KiCad route preview, **63**, as soon as 52 can identify changed pad groups.
 3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70).
    The selective-release trial is a recorded no-go (run 45357847830, 2026-11-24); guidance stays opt-in.
    Item 30 was measured on Lee's PC on 2026-11-22 and recorded as not kept.
@@ -832,7 +834,7 @@ run than a wave has items, take them in the order the wave lists them.
    reorder what is left). Item 31 opens with a measurement that can end it.
 7. Then: **18**, **19**, **20**.
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations.
+   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** adds explanations from a selected pad and a way to share the location of a finding.
 9. A later phase, placement with thermals (Lee, 2026-11-23; decision 40): **42** first; then
    **43**, **45** and **46** side by side; **44** after 43; **47** and **48**; and **49**, which
    closes it. Evaluate the placement alternatives in **61**.
@@ -910,6 +912,7 @@ flowchart LR
     i60["60 Tune skew locally against impedance and area budgets"]
     i61["61 Score placement alternatives by actually routing them"]
     i62["62 Verify board explanations and schematic intent against native facts"]
+    i63["63 Preview a route in KiCad before applying it"]
   end
   i39 --> i14
   i14 --> i15
@@ -950,6 +953,8 @@ flowchart LR
   i50 --> i62
   i52 --> i62
   i56 --> i62
+  i52 --> i63
+  i63 --> i62
 ```
 
 **The placement items (added 2026-11-23)** are 42 to 49, drawn under "Later": every file they
@@ -4978,6 +4983,12 @@ decided, for tracks and for pours alike.
   or a neck: whichever is smallest). Every figure under the line "simulation, not validated
   against a measurement", with the film coefficient, the ambient and the copper thicknesses
   used.
+- **Show the bottleneck.** For a named source and load, locate the smallest copper cross-section
+  that all current between them must pass. Include pad exits, tracks, filled zones and via
+  barrels, accounting for parallel paths. Give the layer, coordinates and contributing copper
+  so the designer can select the restriction on the board. Report cross-section in mm² and
+  list the assumed layer thicknesses and via plating beside any estimated current rating.
+  [HeyPCB's Quack Core copper measurements](https://github.com/HeyPCB/quack-core#measured-copper-on-the-current-path)
 - **Verify without hardware.** Cases with a closed-form answer: a uniform strip carrying a
   current (its resistance, its voltage drop, and its temperature along its length with surface
   loss); a small source on a large sheet with surface loss; two layers joined by a dielectric,
@@ -4996,7 +5007,9 @@ decided, for tracks and for pours alike.
 **Tests.** Each closed-form case within its tolerance; convergence; a board with no current
 and no power gives no rise; symmetry (a mirrored board gives the mirrored answer); heat in
 equals heat out; the same result at 1 and N threads; the report never prints a temperature
-without its label and assumptions.
+without its label and assumptions. On a wide pour fed through a single narrow neck, selecting
+the reported bottleneck must land on that neck. Add a second feed in parallel and check the
+reported cross-section against the sum of the two known neck areas.
 
 **Done when.** The closed-form cases agree within 2% on the finest grid tried, and the order
 of convergence is reported; heat in and heat out agree within 0.1%; one routed demo is solved
@@ -5365,6 +5378,14 @@ Try no change, local sparse excursions and a broad trombone on the earlier-arriv
 
 Use licensed OmniLayout-style placement cases to compare proxy wire length and congestion with achieved routing. Freeze schematic, outline, rules and allowed component moves. Keep fixed-placement router trials as controls.
 
+Start with a synthetic LED matrix that has one open data connection. Keep the other
+footprints fixed, try each permitted orientation of one unlocked LED and reroute only its
+affected nets. Compare with the same reroute at the original orientation. Offer the rotation
+if KiCad confirms the missing connection closes, every previously connected pad group stays
+connected and no new DRC violation appears. Repeat with the LED locked and check it stays put.
+Record the footprint, angle and affected pads beside the fixed-placement control.
+[HeyPCB's LED matrix example](https://heypcb.ai/blog/your-agent-can-now-build-hardware)
+
 **Done when.** For each placement, publish moved parts, clean net and pad scores, vias, lengths and routing work. Distinguish gains from placement changes from gains at fixed placement and report cases where the proxy ranks them incorrectly.
 
 [OmniLayout](https://www.omnieda.com/)
@@ -5375,9 +5396,42 @@ Use licensed OmniLayout-style placement cases to compare proxy wire length and c
 
 Use PCB-Bench-style image questions for layer and location, PCB-QA-style questions for connectivity and component identity, and HWE-Bench-style upstream schematic cases for electrical intent. Give each question an independent expected answer or refusal. Anchor any inferred intent to an authoritative netlist; plain-language explanations cannot override native rules.
 
+After the route preview, let a designer select an open pad in KiCad and ask **Why is this open?**
+Use the existing unrouted report to show the attempted connection, the observed blocker and
+its location. Say when the search found no blocker or the report does not cover the selected
+pad. Let another designer open the same finding from a saved report. Record the board revision,
+net, pad, copper layer and coordinates needed to return to that spot.
+[HeyPCB's pinned questions](https://heypcb.ai/comment) and [shared viewport demonstration](https://x.com/heypcbai/status/2103923590836179406)
+
 **Done when.** Produce replayable positive and negative cases including conflicting labels, missing reference planes and a visually plausible disconnected route. Score identity and factual correctness separately from routing quality.
+Select two open pads on the same net with different causes and check each answer against its
+own report entry. Reopen a shared finding on a second copy of the same board and verify the
+selected pad, layer and location. Detect a stale board revision before highlighting a finding.
 
 [PCB-Bench](https://github.com/digailab/PCB-Bench), [PCB-QA](https://arxiv.org/abs/2606.23704) and [HWE-Bench](https://arxiv.org/abs/2603.18102)
+
+### 63. Preview a route in KiCad before applying it
+
+**Status:** open
+
+For each routing action in the IPC plugin, let the designer inspect the proposed tracks and
+vias on a copy of the current editor board, including unsaved edits. Show the copper before
+and after, track and via counts, and KiCad's open connections and DRC findings. Refill zones
+on both comparison copies under the same project rules. Use item 52 to list joined and split
+pad groups by net even when the total is unchanged. Selecting a row highlights the affected
+pads on the preview. List new DRC violations separately from those already on the board.
+[HeyPCB's KiCad route preview](https://heypcb.ai/kicad)
+
+**Apply** commits exactly the reviewed copper in one KiCad undo step. Recheck the live board
+and rules at Apply, including edits made while the preview was open. **Discard** closes the
+preview without editing or saving the board. If verification fails, a new DRC violation
+appears or the preview is stale, explain why the proposal cannot be applied.
+
+**Done when.** On a fixture where one connection closes and another opens, the preview
+shows both nets and selects the right pads despite equal totals. Cover a zone-dependent
+connection, an existing violation and a newly introduced one. In KiCad, verify Discard
+preserves unsaved edits, editing after preview invalidates Apply, and applying a clean
+candidate then undoing it once restores the original copper.
 
 ## 5. Findings for later stages, and left out on purpose
 
