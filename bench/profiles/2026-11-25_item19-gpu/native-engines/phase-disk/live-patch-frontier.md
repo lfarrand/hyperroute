@@ -1859,3 +1859,26 @@ The reader reproduced the selection, tile directories and first scalar keys. Eve
 | First ring | 70.27371 | 16.45770 | 86.73141 | 102.550768 |
 
 Each arm has one observation, so its median and both range endpoints equal the displayed value. The entry test identifies terminal geometry as a prerequisite for useful work on these sampled seeds.
+
+### Validating only the edges requested from a seed
+
+On the same 24 seed queues, assuming each directed edge would pass geometry and checking that assumption before retirement let the full tile set commit **7,471 scalar expansions**. It finished one entire 348-pop second-chance search. The smaller set committed 933 expansions and reached its tile boundary at every entry. The inputs for both arms were byte-identical to their [first-seed counterparts](m5-cold-seed-tiles.zip).
+
+The portable HIP search returned an eight-direction request mask with each proposed expansion. Before accepting any row, the host checked the requested terminal segments and near-obstacle edges without writing the edge cache or charging logical work. It stopped at the first denial. Retiring each accepted row ran its ordinary geometry calls in scalar direction order to update the original counters and cache. The diagnostic made one proposal per window and discarded the speculative snapshot on a cut. At negotiation window 4,956 the scalar router denied direction 1 from node 3,313,344 on expansion 223. The full arm kept the first 222 of 480 proposed rows, dropped the remaining 258 and resumed the original scalar search. All observed terminal checks passed.
+
+| Phase and tiles | Proposed | Committed | Accepted offers | Terminal / near-edge checks | Packed input (bytes) | Direction masks (bytes) |
+|---|---:|---:|---:|---:|---:|---:|
+| Negotiation, full | 3,872 | 3,614 | 10,901 | 130 / 1,399 | 316,540 | 15,488 |
+| Negotiation, ring | 498 | 498 | 729 | 79 / 434 | 97,480 | 1,992 |
+| Second chance, full | 3,857 | 3,857 | 11,115 | 259 / 1,611 | 335,216 | 15,428 |
+| Second chance, ring | 435 | 435 | 746 | 119 / 442 | 99,136 | 1,740 |
+
+Fourteen full-set commands stopped at a tile boundary, nine reached the 480-pop cap, and the remaining command emptied its queue in window 20,316. The independent scalar trace contained 348 accepted pops in that complete window. The verifier compared the ordered geometry requests through the first denial, all retired labels, offers, probes and memo writes, and replayed every proposal into its dense snapshot. Each of the three complete routes matched scalar copper, all non-time report fields and 22,410 ordered windows. Three fresh same-export KiCad 10.0.8 imports reproduced 1,347/1,458 connected, 5,371 tracks, 707 vias and zero new violations. [All proposals, independent oracle, sessions, imports and source](m5-seed-edge-demand.zip) · [Offline verifier](seed_edge_evidence.py)
+
+| M5 correctness trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Whole (s) |
+|---|---:|---:|---:|---:|
+| Scalar with Metal pricing | 69.68870 | 16.35980 | 86.04850 | 101.816019 |
+| Full tile set | 70.89333 | 16.45940 | 87.35273 | 103.457203 |
+| First ring | 71.08994 | 16.44040 | 87.53034 | 103.420219 |
+
+The two proposal arms used the CPU adapter on the M5 Max. Each arm ran once, so its median and both range endpoints are the displayed value. The physical-device cost of returning and validating edge requests needs a native trial.

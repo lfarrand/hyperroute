@@ -10,6 +10,8 @@ On StudyPC, the fused search matched the ordered work at all 24 handoffs. Each a
 
 At the first seed in 24 predicted video windows, the full and first-ring tile sets both reached a terminal geometry check before committing an expansion. [Paired entry sizes and three correctness routes](live-patch-frontier.md#starting-forward-search-at-the-first-seed)
 
+Checking the requested geometry before committing the proposed rows advanced the same full tile set by 7,471 scalar expansions, including one complete 348-pop window. One denied near-obstacle edge exercised fallback. [Per-phase work, full-route verification and trial clocks](live-patch-frontier.md#validating-only-the-edges-requested-from-a-seed)
+
 ## What would halve each phase?
 
 Six complete StudyPC routes measured the forward search separately from its nested backward searches. On HIP, long-window forward work covered 61.628 s of the 75.558 s median negotiation phase. Running that work 3× faster would leave 3.306 s [3.277–3.360] for integration. In second chance the same improvement would fall short by 3.079 s [3.043–3.207]. The backward search on the block grid used 7.195 s [7.117–7.482]. Doubling its speed as well would leave 0.519 s [0.516–0.534] for the combined integration cost. These budgets include predictions that select short windows. The six instrumented sessions matched scalar and passed fresh KiCad imports. [Per-trial phase and whole times, per-stage ranges and assumptions](studypc-window-clocks.md)

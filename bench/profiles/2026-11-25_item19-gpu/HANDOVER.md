@@ -16,6 +16,8 @@ All 29 StudyPC candidate verification routes and their fresh KiCad 10.0.8 import
 
 The 81-tile and first-ring layouts both stopped on terminal geometry before the first committed expansion in all 24 sampled windows. The independent scalar oracle, both complete portable routes and three fresh imports are in the [cold-entry archive](native-engines/phase-disk/m5-cold-seed-tiles.zip). [Paired bytes, stops and trial clocks](native-engines/phase-disk/live-patch-frontier.md#starting-forward-search-at-the-first-seed)
 
+The next portable diagnostic validated directed edge requests before retiring proposed pops. The 81-tile layout completed 7,471 expansions, including an entire 348-pop search, and discarded a 258-row suffix at a scalar-confirmed denial. [Three full correctness routes and source](native-engines/phase-disk/live-patch-frontier.md#validating-only-the-edges-requested-from-a-seed)
+
 The fused Radeon search executes at most 480 pops per command. The earlier budget used its 1,024-row result allocation. Applying the executed limit to the original six trials raises the causal minimum command count to 1,275,287 and the modeled HIP floor at observed host costs to 260.100 s [259.679–261.995]. [Corrected trial model](native-engines/phase-disk/studypc-whole-window-budget.md)
 
 ## Compact four-layer forward bounds, 28 November
