@@ -1659,3 +1659,25 @@ Each audit read all four layer counts for every requested tile. The live router 
 | Median [full range] | 78.84315 [78.84315–78.84315] | 18.62850 [18.62850–18.62850] | 97.47165 [97.47165–97.47165] | 115.077899 [115.077899–115.077899] |
 
 The full non-time logical report, 715,034,267 expansions, 22,410 ordered window digests and modes, and canonical scalar session matched. A fresh KiCad 10.0.8 import returned 1,347/1,458 connections, 707 vias and zero new violations. StudyPC was running another 32-thread video benchmark. Project speed remains open. [New build, actual updates and readbacks, process journal, route and import](m4-occupancy-atlas.zip)
+
+## Reusing a track cell across backward builds
+
+Across 456 second-chance block-grid builds on video, a cell saved from an earlier build certified 1,758,463 track-square minima. Taking those returns would skip 10,795,535 scalar cell visits at the cost of 2,200,721 cell probes, including 442,258 that failed. That leaves **8,594,814 fewer visits out of 86,365,899 (9.95%)** in the track-square scan. The calculation charges each probe one visit. It excludes the cost of looking up the saved offset, testing its bounds and updating it. Negotiation made no block-grid builds. [Per-build verifier](track_witness.py) · [Full video evidence, including builds.csv](m4-track-witness.zip)
+
+The earlier unit-mask experiment asked which squares a current mask could certify. This audit stored one byte per layer and 4×4 square (1,020,608 bytes on video). After the original shortcuts and first scalar visit, an eligible single-cell, non-neck track scan looked up its saved cell. Only a cell beyond the next scalar position and inside the current clip could trigger a probe. The probe applied the current corridor, forbid set, net or terminal permission, selected occupancy map, hard-routing rule and history cost. A hit retained the offset. On a miss, an original unit return beyond the second visit supplied the next offset. The ordinary per-build price cache already evaluates each square at most once. The saved offsets survived across builds and phases. [Original unit-mask study](../unit-masks/README.md) · [Private source, pins and commands](m4-track-witness.zip)
+
+| Video phase | Builds | Original cell visits | Offset lookups | Cell probes | Failed probes | Scalar visits skipped on hits | Net visits saved |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Negotiation | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Endgame | 289 | 37,645,114 | 2,556,924 | 647,809 | 54,500 | 3,910,226 | 3,262,417 |
+| Second chance | 456 | 86,365,899 | 5,936,308 | 2,200,721 | 442,258 | 10,795,535 | 8,594,814 |
+| Cleanup | 437 | 56,489,743 | 3,828,780 | 1,480,879 | 476,242 | 6,708,496 | 5,227,617 |
+
+The M4 Pro audit executed the scalar scan on every hit and checked that it returned unit cost. Across all 1,182 builds, requests, scans, eligible unit returns and original visits agreed build by build with the independent demand trace. All 22,410 ordered window digests and modes, the full non-time logical report, and the canonical scalar session matched. A fresh KiCad 10.0.8 import reproduced 5,371 tracks, 707 vias, 1,347 of 1,458 connections, and zero new violations. [Independent demand](../field-profile/m5-square-demand.zip) · [Route, actual device, journals and import](m4-track-witness.zip)
+
+| Complete M4 Pro video audit, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Trial 1 | 78.18169 | 18.51900 | 96.70069 | 114.582670 |
+| Median [full range] | 78.18169 [78.18169–78.18169] | 18.51900 [18.51900–18.51900] | 96.70069 [96.70069–96.70069] | 114.582670 [114.582670–114.582670] |
+
+The saved offset addresses one part of track pricing. Via pricing, cache writes, ordered settlements and fine-grid backward search still execute. In the earlier nine sampled builds, every corner requesting a fresh track price also required a fresh via price. This shortcut alone therefore removes no host synchronization at those corners. Its effect on StudyPC whole-route time remains unmeasured. [Nine-build dependency counts](corner-page-batch-builds.csv)
