@@ -1,0 +1,158 @@
+kit-dev-coldfire-xilinx_5213: grid 84.600 um, 2m = 119.6 um
+  trial-1 /AN1 U102-44: KiCad refused
+    clearance: /DSCLK (not a blocker), its copper smoothed
+    shorting_items: /DSCLK (not a blocker), its copper smoothed
+  trial-2 /AN2 U102-45: KiCad refused
+    clearance: /DSCLK (not a blocker), its copper smoothed
+    shorting_items: /DSCLK (not a blocker), its copper smoothed
+  trial-3 /AN3 U102-46: KiCad refused
+    clearance: /DSCLK (not a blocker), its copper smoothed
+    shorting_items: /DSCLK (not a blocker), its copper smoothed
+  trial-4 /AN4 U102-54: KiCad refused
+    clearance: /IRQ-4 (not a blocker), its copper smoothed
+  trial-5 /QSPI_CLK U102-18: KiCad refused
+    shorting_items: /DSPI_DOUT (a reverse blocker), its copper smoothed
+    clearance: /DSPI_DOUT (a reverse blocker), its copper smoothed
+  trial-6 /UTXD2 U102-29: KiCad clean
+    /UCTS2: its via beside the trial track, centres 598.7 um apart, rule needs 550.0 (+48.7, in the 2m rim)
+video: grid 90.700 um, 2m = 128.3 um
+  trial-1 +5V U23-3: KiCad clean
+    /DQ4: its via beside the trial track, centres 816.4 um apart, rule needs 744.5 (+71.9, in the 2m rim)
+    /DQ7: its via beside the trial track, centres 769.7 um apart, rule needs 744.5 (+25.2, in the 2m rim)
+  trial-2 /buspci.sch/P_SERR# U11-26: KiCad clean
+    +3.3V: its via beside the trial track, centres 705.6 um apart, rule needs 700.0 (+5.6, in the 2m rim)
+    /buspci.sch/P_PAR: its via beside the trial track, centres 833.9 um apart, rule needs 744.5 (+89.4, in the 2m rim)
+    /DQ29: its via beside the trial track, centres 769.7 um apart, rule needs 744.5 (+25.2, in the 2m rim)
+  trial-3 /buspci.sch/EA4 U11-81: KiCad refused
+    shorting_items: /DQ11 (not a blocker), its copper smoothed
+    shorting_items: /DQ11 (not a blocker), its copper smoothed
+  trial-4 /DQ4 U10-96: KiCad refused
+    clearance: /DQ7 (not a blocker), its copper smoothed
+    clearance: /DQ3 (not a blocker), its copper smoothed
+    clearance: /DQ7 (not a blocker), its copper smoothed
+    clearance: /DQ3 (not a blocker), its copper smoothed
+    clearance: /DQ3 (not a blocker), its copper smoothed
+    clearance: /DQ3 (not a blocker), its copper smoothed
+    shorting_items: /DQ7 (not a blocker), its copper smoothed
+    clearance: /DQ3 (not a blocker), its copper smoothed
+    clearance: /DQ3 (not a blocker), its copper smoothed
+    shorting_items: /DQ3 (not a blocker), its copper smoothed
+    clearance: /DQ7 (not a blocker), its copper smoothed
+    shorting_items: /DQ3 (not a blocker), its copper smoothed
+    clearance: /DQ7 (not a blocker), its copper smoothed
+    shorting_items: /TVB6 (not a blocker), its copper smoothed
+    shorting_items: /DQ3 (not a blocker), its copper smoothed
+  trial-5 /DQ6 U10-99: KiCad refused
+    shorting_items: /DQ7 (not a blocker), its copper smoothed
+    clearance: /DQ3 (not a blocker), its copper smoothed
+    tracks_crossing: /DQ7 (not a blocker), its copper smoothed
+    clearance: /DQ3 (not a blocker), its copper smoothed
+    clearance: /DQ7 (not a blocker), its copper smoothed
+    shorting_items: /DQ7 (not a blocker), its copper smoothed
+    clearance: /DQ7 (not a blocker), its copper smoothed
+    tracks_crossing: /DQ7 (not a blocker), its copper smoothed
+    shorting_items: /DQ7 (not a blocker), its copper smoothed
+    shorting_items: /TVB6 (not a blocker), its copper smoothed
+  trial-6 /DQ6 U24-27: KiCad refused
+    clearance: /DQ11 (not a blocker), its copper smoothed
+  trial-7 /DQ10 U4-4: KiCad refused
+    shorting_items: /DQ8 (not a blocker), its copper smoothed
+    shorting_items: GND (a reverse blocker), its copper smoothed
+    clearance: /DQ8 (not a blocker), its copper smoothed
+  trial-8 /graphic/HDOUT U24-7: KiCad refused
+    shorting_items: /{slash}PCRD (not a blocker), its copper smoothed
+  trial-9 /graphic/HDREFOUT U24-6: KiCad refused
+    shorting_items: /{slash}PCRD (not a blocker), its copper smoothed
+  trial-10 /TVB4 U8-28: KiCad refused
+    shorting_items: /DQ7 (not a blocker), its copper smoothed
+    clearance: /DQ7 (not a blocker), its copper smoothed
+    clearance: /DQ7 (not a blocker), its copper smoothed
+    shorting_items: /DQ7 (not a blocker), its copper smoothed
+    clearance: /DQ3 (not a blocker), its copper smoothed
+    clearance: /DQ3 (not a blocker), its copper smoothed
+    shorting_items: /TVB6 (not a blocker), its copper smoothed
+  trial-11 /TVB4 U9-65: KiCad refused
+    shorting_items: +5V (not a blocker), its copper smoothed
+  trial-12 /TVB3 U10-52: KiCad refused
+    clearance: /TVB6 (not a blocker), its copper smoothed
+  trial-13 /TVB3 U22-95: KiCad refused
+    clearance: /TVB6 (not a blocker), its copper smoothed
+  trial-14 /TVB2 U8-30: KiCad refused
+    shorting_items: /TVB7 (not a blocker), its copper smoothed
+  trial-15 /TVB2 U9-63: KiCad clean
+    GND: its via beside the trial track, centres 769.8 um apart, rule needs 744.5 (+25.3, in the 2m rim)
+    /TVR7: its via beside the trial track, centres 769.7 um apart, rule needs 744.5 (+25.2, in the 2m rim)
+  trial-16 /TVB1 U8-31: KiCad refused
+    shorting_items: /TVB7 (not a blocker), its copper smoothed
+  trial-17 /TVB1 U9-62: KiCad clean
+    GND: its via beside the trial track, centres 769.7 um apart, rule needs 744.5 (+25.2, in the 2m rim)
+    /TVR7: its via beside the trial track, centres 769.7 um apart, rule needs 744.5 (+25.2, in the 2m rim)
+  trial-18 /TVG4 U10-70: KiCad clean
+    /TVB6: its via beside the trial track, centres 769.7 um apart, rule needs 744.5 (+25.2, in the 2m rim)
+    /TVR0: its via beside the trial track, centres 769.7 um apart, rule needs 744.5 (+25.2, in the 2m rim)
+  trial-19 /TVG0 U10-74: KiCad refused
+    shorting_items: /TVB7 (not a blocker), its copper smoothed
+    clearance: GND (not a blocker), its copper smoothed
+  trial-20 /TVR2 U10-63: KiCad refused
+    shorting_items: /TVR3 (not a blocker), its copper smoothed
+    shorting_items: /TVG2 (not a blocker), its copper smoothed
+    shorting_items: /TVB7 (not a blocker), its copper smoothed
+    tracks_crossing: /TVG3 (a reverse blocker), its copper smoothed
+    tracks_crossing: /TVG3 (a reverse blocker), its copper smoothed
+  trial-21 /TVR1 U10-64: KiCad refused
+    clearance: /TVR3 (a reverse blocker), its copper smoothed
+    clearance: /TVR3 (a reverse blocker), its copper smoothed
+    shorting_items: /CLKCAD (not a blocker), its copper smoothed
+  trial-22 /BLANK- U24-53: KiCad refused
+    clearance: /DQ8 (not a blocker), its copper smoothed
+    clearance: /DQ8 (not a blocker), its copper smoothed
+  trial-23 /CLKCDA U22-79: KiCad refused
+    clearance: GND (not a blocker), its copper smoothed
+    shorting_items: /TVR6 (not a blocker), its copper smoothed
+    clearance: GND (not a blocker), its copper smoothed
+  trial-24 /TVI1 U24-107: KiCad refused
+    shorting_items: /CSYNC-OUT (not a blocker), its copper smoothed
+    clearance: /PCA2 (not a blocker), its copper smoothed
+    shorting_items: /PCA2 (not a blocker), its copper smoothed
+    shorting_items: /PCA2 (not a blocker), its copper smoothed
+    clearance: GND (not a blocker), its copper smoothed
+    shorting_items: /CSYNC-OUT (not a blocker), its copper smoothed
+    shorting_items: /DQ8 (not a blocker), its copper smoothed
+    clearance: /DQ7 (not a blocker), its copper smoothed
+    shorting_items: /TVB6 (not a blocker), its copper smoothed
+  trial-25 /HD_PAL- U24-52: KiCad refused
+    clearance: /DQ8 (not a blocker), its copper smoothed
+    clearance: /DQ8 (not a blocker), its copper smoothed
+  trial-26 /SYSRST- U10-87: KiCad refused
+    clearance: /CSYNC-OUT (a reverse blocker), its copper smoothed
+    shorting_items: /PCA2 (a reverse blocker), its copper smoothed
+    clearance: /PCA2 (a reverse blocker), its copper smoothed
+    shorting_items: /DQ8 (not a blocker), its copper smoothed
+    clearance: /PCA2 (a reverse blocker), its copper smoothed
+    clearance: /CSYNC-OUT (a reverse blocker), its copper smoothed
+  trial-27 /BE-3 U23-35: KiCad clean
+    /buspci.sch/P_RST#: its via beside the trial track, centres 816.4 um apart, rule needs 744.5 (+71.9, in the 2m rim)
+    /DQ17: its via beside the trial track, centres 816.4 um apart, rule needs 744.5 (+71.9, in the 2m rim)
+    /DQ0: its via beside the trial track, centres 816.4 um apart, rule needs 744.5 (+71.9, in the 2m rim)
+    /BE-2: its via beside the trial track, centres 769.8 um apart, rule needs 744.5 (+25.3, in the 2m rim)
+  trial-28 /BE-1 U11-63: KiCad refused
+    clearance: /CSYNC-OUT (not a blocker), its copper smoothed
+    shorting_items: /DQ5 (a reverse blocker), its copper smoothed
+    clearance: /ADR4 (not a blocker), its copper smoothed
+    clearance: /DQ16 (not a blocker), its copper smoothed
+    shorting_items: /DQ16 (not a blocker), its copper smoothed
+    shorting_items: /DQ8 (not a blocker), its copper smoothed
+    clearance: /DQ8 (not a blocker), its copper smoothed
+  trial-29 /ADR6 U23-39: KiCad clean
+    /DQ18: its via beside the trial track, centres 769.7 um apart, rule needs 744.5 (+25.2, in the 2m rim)
+    +5V: its via beside the trial track, centres 769.8 um apart, rule needs 744.5 (+25.3, in the 2m rim)
+    /buspci.sch/P_RST#: its via beside the trial track, centres 816.4 um apart, rule needs 744.5 (+71.9, in the 2m rim)
+    /DQ0: its via beside the trial track, centres 816.4 um apart, rule needs 744.5 (+71.9, in the 2m rim)
+
+Totals
+  kit-dev-coldfire-xilinx_5213 | clean | its via beside the trial track | in the 2m rim : 1
+  kit-dev-coldfire-xilinx_5213 | refused | a reverse blocker | smoothed : 2
+  kit-dev-coldfire-xilinx_5213 | refused | not a blocker | smoothed : 7
+  video | clean | its via beside the trial track | in the 2m rim : 19
+  video | refused | a reverse blocker | smoothed : 11
+  video | refused | not a blocker | smoothed : 73

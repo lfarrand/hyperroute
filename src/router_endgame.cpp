@@ -321,11 +321,26 @@ bool GridRouter::introduced_conflicts(int net, const std::vector<int>& before) c
     if (opt_.self_check) {
         // The rule the scoped test stands for: no routed net, anywhere, has more conflicts than
         // it had before this net was put back.
-        bool whole = conflicts(net) > 0;
-        for (std::size_t o = 0; !whole && o < states_.size(); ++o)
-            whole = static_cast<int>(o) != net && !states_[o].conns.empty() && conflicts(static_cast<int>(o)) > before[o];
+        const bool self_bad = conflicts(net) > 0;
+        bool rev = false;
+        for (std::size_t o = 0; o < states_.size(); ++o)
+            if (static_cast<int>(o) != net && !states_[o].conns.empty() && conflicts(static_cast<int>(o)) > before[o]) {
+                rev = true;
+                break;
+            }
+        const bool whole = self_bad || rev;
         ++self_.runs;
         if (whole != scoped) ++self_.introduced;
+        // Plan item 40: a net accepted as forward-clean must put no other net into conflict.
+        if (rev && !self_bad) {
+            bool forward_clean = true;
+            for (const auto& c : states_[net].conns)
+                if (!conn_forward_clean(net, c)) {
+                    forward_clean = false;
+                    break;
+                }
+            if (forward_clean) ++self_.forward_reverse;
+        }
     }
     return scoped;
 }
@@ -374,7 +389,7 @@ void GridRouter::check_maps() const {
                 const int l = node_l(n), x = node_x(n), y = node_y(n);
                 int nn = k + 1 < c.nodes.size() ? c.nodes[k + 1] : n;
                 if (node_l(nn) != l) {  // a via: a disk on every layer
-                    const double vr = p.via_stamp_r / g_, vx = p.via_padded ? 2 * m_ / g_ : 0.0;
+                    const double vr = p.via_stamp_r / g_, vx = 0.0;
                     const int r = static_cast<int>(std::ceil(vr + mc + vx));
                     for (int yy = std::max(0, y - r); yy <= std::min(ny_ - 1, y + r); ++yy)
                         for (int xx = std::max(0, x - r); xx <= std::min(nx_ - 1, x + r); ++xx) {
@@ -387,7 +402,7 @@ void GridRouter::check_maps() const {
                 }
                 const bool narrow = c.narrow[k] || (k + 1 < c.nodes.size() && nn != n && c.narrow[k + 1]);
                 const double rs = (narrow ? p.stamp_r_neck : p.stamp_r) / g_;
-                const double tx = (narrow ? !p.neck_exact_edges : !p.exact_edges) ? 2 * m_ / g_ : 0.0;
+                const double tx = 0.0;
                 stamp_segment_by_distance(l, x, y, node_x(nn), node_y(nn), rs, tx, touch);
             }
         for (std::size_t i : touched) mark[i] = 0;
@@ -409,9 +424,23 @@ void GridRouter::check_maps() const {
             if (nz != 0) ++blk_m[blk_idx(x, y)];
         }
     for (std::size_t b = 0; b < blk.size(); ++b) self_.site_maps += (blk[b] != blk_nz_[b]) + (blk_m[b] != blk_nz_m_[b]);
-    // 3. Every routed net's box holds its nodes (the scoped tests reject by box).
+    // 3. Every routed net's box holds its nodes (the scoped tests reject by box) and net_stamped_ matches.
     for (std::size_t net = 0; net < states_.size(); ++net) {
-        if (states_[net].conns.empty()) continue;
+        const bool has = !states_[net].conns.empty();
+        if ((net_stamped_[net] != 0) != has) ++self_.net_boxes;
+        if (!has) continue;
+        // ...and its exact-check index is its copper (plan item 40).
+        {
+            std::vector<ExactItem> fresh;
+            build_exact_items(static_cast<int>(net), fresh);
+            const std::vector<ExactItem>& kept_items = exact_items_[net];
+            bool same = fresh.size() == kept_items.size();
+            for (std::size_t i = 0; same && i < fresh.size(); ++i)
+                same = std::tie(fresh[i].key, fresh[i].x, fresh[i].y, fresh[i].x2, fresh[i].y2, fresh[i].l, fresh[i].flags) ==
+                       std::tie(kept_items[i].key, kept_items[i].x, kept_items[i].y, kept_items[i].x2, kept_items[i].y2,
+                                kept_items[i].l, kept_items[i].flags);
+            if (!same) ++self_.net_boxes;
+        }
         const std::array<int, 4> bx = box_of(static_cast<int>(net)), &kept = net_box_[net];
         if (bx[0] < kept[0] || bx[1] < kept[1] || bx[2] > kept[2] || bx[3] > kept[3]) ++self_.net_boxes;
     }

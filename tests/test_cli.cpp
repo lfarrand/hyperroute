@@ -395,24 +395,22 @@ TEST_CASE("cli: --explain-unrouted reports blockers on stderr and in the report"
     CHECK_THAT(read_file(rep), !ContainsSubstring("\"explain\""));
 }
 
-TEST_CASE("cli: --explain-unrouted names a net only the reverse check sees", "[cli][explain][reverse]") {
-    // T's least-conflicting path is clean by its own vertices but inside W's wider clearance
-    // (see reverse_conflict_board): the text and the report both name W with its reverse cells.
+TEST_CASE("cli: a path beside a wider net is no longer refused by the reverse check alone", "[cli][explain][reverse]") {
+    // Plan item 40. T's path beside W (see reverse_conflict_board) is clear of W's copper by
+    // the exact rule but lay in the 2m rim of W's padded conflict disk, so before item 40 T was
+    // left open and --explain-unrouted named W by its reverse cells only. The rim is now
+    // confirmed against W's exact copper: both nets route, and nothing is left to explain.
     TempDir d;
     std::string dsn = d.file("rev.dsn", krtest::make_dsn(krtest::reverse_conflict_board(6000)));
     std::string rep = d.at("rev.json");
     Run r = cli({"--input", dsn, "--output", d.at("rev.ses"), "--report", rep, "--edge-clearance-um", "300", "--grid-um", "50",
                  "--max-iterations", "3", "--repair-rounds", "0", "--explain-unrouted"});
     INFO(r.err);
-    CHECK(r.code == kExitPartial);
-    CHECK_THAT(r.err, ContainsSubstring("(0 conflicting vertices on a "));
-    CHECK_THAT(r.err, ContainsSubstring("vertices of other nets in conflict)"));
-    CHECK_THAT(r.err, ContainsSubstring("; blockers: W (0; "));
-    CHECK_THAT(r.err, ContainsSubstring(" of its own)"));
+    CHECK(r.code == 0);
+    CHECK_THAT(r.err, !ContainsSubstring("explained"));
     const std::string report = read_file(rep);
-    CHECK_THAT(report, ContainsSubstring("\"conflict_cells\": 0, \"reverse_cells\": "));
-    CHECK_THAT(report, ContainsSubstring("\"blockers\": [{\"net\": \"W\", \"cells\": 0, \"reverse_cells\": "));
-    CHECK_THAT(report, !ContainsSubstring("\"reverse_cells\": 0}"));
+    CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 3"));
+    CHECK_THAT(report, !ContainsSubstring("\"reverse_cells\""));
 }
 
 TEST_CASE("cli: repair rounds option", "[cli][repair]") {
@@ -612,25 +610,47 @@ TEST_CASE("cli: the optional endgame trace distinguishes no choices from profili
     CHECK_THAT(run(true), ContainsSubstring("\"endgame_attempts\": []"));
 }
 
-TEST_CASE("cli: a rejected seed emits both calls and its numeric launch interval", "[cli][profile]") {
-    TempDir d;
-    std::vector<std::string> args{"--input", KR_REJECTED_SEED_DSN, "--output", d.at("out.ses"), "--report", d.at("out.json"),
-                                  "--edge-clearance-um", "300", "--grid-um", "50", "--max-iterations", "1",
-                                  "--repair-rounds", "0", "--threads", "1"};
-    REQUIRE(cli(args).code == kExitOk);
-    const auto session = read_file(d.at("out.ses"));
-    CHECK_THAT(read_file(d.at("out.json")), !ContainsSubstring("endgame_attempts"));
-    args.push_back("--profile-endgame");
-    REQUIRE(cli(args).code == kExitOk);
-    CHECK(read_file(d.at("out.ses")) == session);
-    // Both calls and the interval must come from the same serialized choice.
-    const auto report = read_file(d.at("out.json"));
-    const std::regex pair(R"("net": 0, "has_seed": true, "seeded": \{"route_ns": ([0-9]+), "expansions": [0-9]+\}, )"
-                          R"("whole": \{"route_ns": [0-9]+, "expansions": [0-9]+\}, )"
-                          R"("kept": "whole", "seed_to_fallback_ns": ([0-9]+)\})");
-    std::smatch fields;
-    REQUIRE(std::regex_search(report, fields, pair));
-    CHECK(std::stoll(fields[2].str()) >= std::stoll(fields[1].str()));
+// Plan item 40 made the search and the conflict check agree, so the endgame no longer refuses a
+// seed the search found legal, and the report no longer shows both calls with a launch interval
+// on this fixture (the report code for it stays). The two router tests "a legal seed is kept"
+// and "with no clean seed, the whole net is routed" use the same two boards. Evidence:
+// bench/sweeps/2026-11-24_item40-check-agreement/merge-main-tests.md
+TEST_CASE("cli: --profile-endgame reports a kept seed and a whole-net route", "[cli][profile]") {
+    const std::string base = read_file(KR_REJECTED_SEED_DSN);
+    const std::string old_rule = "(rule (width 250) (clearance 720)))";
+    REQUIRE(base.find(old_rule) != std::string::npos);
+    struct Case {
+        int clearance_um;
+        const char* choice;
+    };
+    const Case cases[] = {
+        // 740 um: T's first connection is 750 um from W, legal; the seed is kept.
+        {740, R"("net": 0, "has_seed": true, "seeded": \{"route_ns": [0-9]+, "expansions": [1-9][0-9]*\}, )"
+              R"("whole": null, "kept": "seeded", "seed_to_fallback_ns": null\})"},
+        // 760 um: the same connection breaks the rule; no clean seed, the whole net is routed.
+        {760, R"("net": 0, "has_seed": false, "seeded": null, )"
+              R"("whole": \{"route_ns": [0-9]+, "expansions": [1-9][0-9]*\}, "kept": "whole", "seed_to_fallback_ns": null\})"},
+    };
+    for (const Case& c : cases) {
+        INFO("W clearance " << c.clearance_um << " um");
+        TempDir d;
+        std::string dsn = base;
+        dsn.replace(dsn.find(old_rule), old_rule.size(), "(rule (width 250) (clearance " + std::to_string(c.clearance_um) + ")))");
+        std::vector<std::string> args{"--input", d.file("seed.dsn", dsn), "--output", d.at("out.ses"), "--report", d.at("out.json"),
+                                      "--edge-clearance-um", "300", "--grid-um", "50", "--max-iterations", "1",
+                                      "--repair-rounds", "0", "--threads", "1"};
+        REQUIRE(cli(args).code == kExitOk);
+        const auto session = read_file(d.at("out.ses"));
+        CHECK_THAT(read_file(d.at("out.json")), !ContainsSubstring("endgame_attempts"));
+        args.push_back("--profile-endgame");
+        REQUIRE(cli(args).code == kExitOk);
+        CHECK(read_file(d.at("out.ses")) == session);
+        const auto report = read_file(d.at("out.json"));
+        CHECK(std::regex_search(report, std::regex(c.choice)));
+        CHECK_THAT(report, ContainsSubstring("\"connections\": 5"));
+        CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 5"));
+        CHECK_THAT(report, ContainsSubstring("\"nets_dropped_by_verifier\": 0"));
+    }
 }
 
 TEST_CASE("cli: --profile-nets adds the nets each pass left in conflict", "[cli][profile][convergence]") {

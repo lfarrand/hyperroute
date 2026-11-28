@@ -173,6 +173,8 @@ struct NetPlan {
     std::vector<Offset> track_disk;
     std::vector<Offset> via_disk;
     int via = -1;             // via padstack index, -1 = no vias
+    double via_dia = 0;       // via land diameter (um), 0 when via < 0
+    double via_drill = 0;     // via drill diameter (um), 0 when via < 0 or unknown
     double via_spacing = 0;   // min centre distance between this net's own vias
     int via_class = -1;       // index into GridRouter::via_classes_
     int track_stamp_class = -1;  // index into GridRouter::track_stamp_classes_
@@ -394,6 +396,44 @@ private:
     // Per-net cell bounding box {x0, y0, x1, y1} (updated by stamp_net(+1)) and incremental
     // conflict counts used in the endgame, second chance and clean-up.
     std::vector<std::array<int, 4>> net_box_;
+    std::vector<uint8_t> net_stamped_;  // 1 while net's copper is stamped into count_/count_m_
+    // Plan item 40: each stamped net's vertices as the exact checks read them, sorted by a
+    // block of kExactBlock x kExactBlock cells, so an exact check visits only the vertices
+    // near it instead of the whole net. Built by stamp_net(+1), emptied by stamp_net(-1).
+    struct ExactItem {
+        int key;          // block row * exact_bx_ + block column of (x, y), or -1 for a long step
+        int x, y;         // the vertex
+        int x2, y2;       // the next vertex, when kExactSeg
+        uint8_t l;        // its layer
+        uint8_t flags;    // kExactVia, kExactSeg, kExactNarrow
+    };
+    static constexpr int kExactBlock = 16;
+    static constexpr uint8_t kExactVia = 1, kExactSeg = 2, kExactNarrow = 4;
+    std::vector<std::vector<ExactItem>> exact_items_;
+    int exact_bx_ = 0;  // blocks per row
+    void build_exact_items(int net, std::vector<ExactItem>& out) const;
+    // Calls f on every item of `other` whose vertex lies in the cell box [x0, x1] x [y0, y1]
+    // (and on some just outside it); stops and returns true at the first f that does.
+    template <class F>
+    bool any_exact_item(int other, int x0, int y0, int x1, int y1, F&& f) const {
+        const std::vector<ExactItem>& v = exact_items_[static_cast<std::size_t>(other)];
+        if (v.empty()) return false;
+        // Long steps can cross the query box with both ends outside. Their key sorts first.
+        for (const auto& item : v) {
+            if (item.key >= 0) break;
+            if (f(item)) return true;
+        }
+        const int bx0 = std::max(0, x0) / kExactBlock, bx1 = std::min(nx_ - 1, x1) / kExactBlock;
+        const int by0 = std::max(0, y0) / kExactBlock, by1 = std::min(ny_ - 1, y1) / kExactBlock;
+        if (bx0 > bx1 || by0 > by1) return false;
+        for (int by = by0; by <= by1; ++by) {
+            const int lo = by * exact_bx_ + bx0, hi = by * exact_bx_ + bx1;
+            auto it = std::lower_bound(v.begin(), v.end(), lo, [](const ExactItem& a, int k) { return a.key < k; });
+            for (; it != v.end() && it->key <= hi; ++it)
+                if (f(*it)) return true;
+        }
+        return false;
+    }
     std::vector<int> net_conflicts_;
     double via_cost_ = 10;
     float pres_ = 0;
@@ -621,6 +661,7 @@ private:
     bool pass_corr_prof_ = false;
     std::vector<std::vector<int>> corr_pad_hw_;
     int reach_cells_ = 0;  // farthest any net's stamp reaches from its copper, in cells (+ margin)
+    int exact_reach_cells_ = 0;  // max cell reach for exact routed-vs-routed clearance queries
     int threads_ = 1;
     std::unique_ptr<WorkerPool> pool_;  // threads_ workers; made with the contexts
     // Worker t's context, its arrays sized on first use. Called by worker t only, so the
@@ -781,7 +822,7 @@ private:
     int32_t disk_value(Ctx& cx, int k, int l, int x, int y) const;
     // occupancy() of a padded disk at a cell, remembered in the context (which: 0 the track
     // disk, 1 the neck disk).
-    int class_occupancy(Ctx& cx, int l, int x, int y, int which, const std::vector<Offset>& disk) const;
+    int class_occupancy(Ctx& cx, int net, int l, int x, int y, int which, bool narrow) const;
     // The three tests are asked at every move of a class net, so the answer already kept is
     // read in the search's loop itself (the *_kept functions, in router_search.cpp) and only a
     // first asking, or the self-check, comes to the functions above.
@@ -891,6 +932,22 @@ private:
 
     // Exact-radius occupancy, used for conflict accounting regardless of mode.
     int occupancy_exact(int l, int x, int y, const std::vector<Offset>& disk) const;
+
+    // Occupancy of a net's track vertex (exact on padded-disk rim hits).
+    int track_occupancy(int net, int l, int x, int y, bool narrow, bool exact_only = false) const;
+    // Exact routed-vs-routed clearance check of one vertex (track and/or via) against one stamped net or all stamped nets.
+    bool net_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track, double extra_margin,
+                            int other) const;
+    bool vertex_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track = true,
+                               double extra_margin = 0.0) const;
+    // Exact routed-vs-routed clearance check of a single grid track step against one or all stamped nets.
+    bool segment_exact_conflict_with(int net, int l, int x0, int y0, int x1, int y1, double width, int other) const;
+    bool segment_exact_conflict(int net, int l, int x0, int y0, int x1, int y1, double width) const;
+    // Exact-map via occupancy for an unstamped candidate path vertex (explain_path / path_crosses).
+    int via_exact_occ(int net, int x, int y) const;
+    // True when every vertex, diagonal step and via of `c` passes the exact forward clearance test
+    // against all other stamped nets (used by RouterOptions::self_check).
+    bool conn_forward_clean(int net, const Conn& c) const;
 
     bool is_term(const Ctx& cx, int n) const { return (cx.nodes[n].flags & kFlagTerm) != 0; }
     // Empty one generation mark of every node (when search_gen wraps to 0).
