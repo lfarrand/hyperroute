@@ -64,7 +64,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**; alongside it **50** and **51** on saved evidence (24, 29, 36, 37 and 38 are done).
+1. Wave 1, start at once: **32**, **64**; alongside it **50** and **51** on saved evidence (24, 29, 36, 37 and 38 are done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
    Start the KiCad route preview, **63**, once item 52 identifies changed pad groups.
 3. Wave 3: **11**, **16**.

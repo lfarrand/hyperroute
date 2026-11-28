@@ -809,6 +809,7 @@ item's work can be done on a cloud machine.
 | 61 | Score placement alternatives by actually routing them | VM, PC | placement evaluation, corpus tooling | 46, 50, 54 | open |
 | 62 | Verify board explanations and schematic intent against native facts | CI, VM | importer, diagnostics, IPC plugin | 50, 52, 56, 63 | open |
 | 63 | Preview a route in KiCad before applying it | CI, VM, PC | IPC plugin, native comparison | 52 | open |
+| 64 | Wide-batch CPU routing and parallel rip-up repair | PC, VM | router negotiation, endgame, repair, cleanup, CLI | | in progress |
 
 ### Order of work
 
@@ -821,7 +822,7 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32**; alongside it **50** and **51** on saved evidence (items 24, 29, 36, 37 and 38 are done).
+1. **Wave 1, start at once:** **32**, **64**; alongside it **50** and **51** on saved evidence (items 24, 29, 36, 37 and 38 are done).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
    The first HeyPCB feature is the KiCad route preview, **63**, as soon as 52 can identify changed pad groups.
@@ -913,6 +914,7 @@ flowchart LR
     i61["61 Score placement alternatives by actually routing them"]
     i62["62 Verify board explanations and schematic intent against native facts"]
     i63["63 Preview a route in KiCad before applying it"]
+    i64["64 Wide-batch CPU routing and parallel repair"]
   end
   i39 --> i14
   i14 --> i15
@@ -5467,6 +5469,43 @@ shows both nets and selects the right pads despite equal totals. Cover a zone-de
 connection, an existing violation and a newly introduced one. In KiCad, verify Discard
 preserves unsaved edits, editing after preview invalidates Apply, and applying a clean
 candidate then undoing it once restores the original copper.
+
+### 64. Wide-batch CPU routing and parallel rip-up repair
+
+**Status:** in progress
+
+**Why.** Item 19's GPU spike showed that relaxing bit-identical sequential net ordering unlocks
+60–130+ independent nets per wave while keeping thread-count-independent, cross-OS byte-identical
+determinism. On StudyPC (16-core / 32-thread Ryzen 9 9950X3D2, `--large-pages`), the wide-batch
+CPU prototype routed `video` in **34.35 s [33.65–36.75]** (`3.77×` vs `129.40 s [129.03–135.21]`
+scalar; negotiation `15.43 s` = `5.46×`, second chance `5.40 s` = `4.40×`, `1,352/1,458` `+5`,
+`0` new KiCad 10.0.8 DRC) and all 29 boards in **165.14 s** vs `554.85 s` (`3.36×`, `+81` net
+connections, 87/87 deterministic StudyPC trials, `0` new StudyPC Windows KiCad 10.0.8 DRC
+violations on all 29/29 boards). Follow-up instrumentation of `endgame` and `repair` further
+established that `94.9%` of `video` `endgame` is accepted single-pass A* (so `settle_conflicts`
+stays sequential), while `75.3%–100%` of `repair` (`~51 s` across 29 boards) is failed single-net
+A* attempts (`7.1×` oracle speedup and `+3` connections on the four heaviest repair boards).
+
+**Do.**
+- Productize the zero-memory own-stamp subtraction (`kFlagOwnExact`/`kFlagOwnMargin` in
+  `NodeRec::flags`, `SiteRec::own_stamp`), true Jacobi `K=4` hash-partitioned negotiation waves
+  with wave-0 power-net co-scheduling (`CO_POWER=4`) and small-tail fallback (`MIN_NETS=16`),
+  batched `second_chance` with parallel reverse-clearance `forbid_retries`, and batched `cleanup`
+  behind `--wide-batch` (`RouterOptions::wide_batch`, opt-in first so existing defaults and gates
+  remain byte-identical until StudyPC benchmark records and baselines land).
+- Add parallel CPU rip-up repair (building on the repair oracle finding that `75–100%` of repair
+  attempts fail without mutating the board) with deterministic commit order and `0` new DRC.
+- Measure interleaved StudyPC timings across all 29 boards (8 demos + 21 KRT), verify fresh KiCad
+  10.0.8 DRC (`0` new violations) and thread-count determinism, and resolve whether `--wide-batch`
+  becomes the default with updated PC benchmark records and gate baselines.
+
+**Tests.** Multi-net synthetic boards verifying `copper_connected()`, zero verifier violations,
+and byte-identical output across `1` vs `4` threads under `--wide-batch`, plus `check_options.py`
+and `test_briefs.py`.
+
+**Done when.** `--wide-batch` is merged with tests and passing CI, and StudyPC interleaved
+measurements confirm ≥ 3× faster `video` and faster 29-board total with zero new KiCad 10.0.8 DRC
+violations and thread-count-independent determinism.
 
 ## 5. Findings for later stages, and left out on purpose
 

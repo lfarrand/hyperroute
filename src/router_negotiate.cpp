@@ -578,6 +578,97 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
 }
 
 void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
+    if (opt_.wide_batch && !hard_) {
+        constexpr int kWideBatchWaves = 4;
+        constexpr int kWideBatchCoPower = 4;
+        constexpr int kWideBatchMinNets = 16;
+        if (pass_index_ == 0 || static_cast<int>(todo.size()) >= kWideBatchMinNets) {
+            const int waves_n = pass_index_ == 0 ? 1 : std::min(kWideBatchWaves, static_cast<int>(todo.size()));
+            std::vector<std::vector<int>> waves(static_cast<std::size_t>(waves_n));
+            if (waves_n == 1) {
+                waves[0] = todo;
+            } else {
+                // Co-schedule the top kWideBatchCoPower largest nets together in wave 0 so high-fanout
+                // power nets run concurrently on separate cores rather than stalling consecutive waves.
+                std::vector<uint8_t> pinned0(todo.size(), 0);
+                if (todo.size() > static_cast<std::size_t>(kWideBatchCoPower)) {
+                    std::vector<std::size_t> by_hpwl(todo.size());
+                    std::iota(by_hpwl.begin(), by_hpwl.end(), std::size_t{0});
+                    std::stable_sort(by_hpwl.begin(), by_hpwl.end(), [&](std::size_t a, std::size_t b) {
+                        const auto& pa = plans_[todo[a]];
+                        const auto& pb = plans_[todo[b]];
+                        const double sa = pa.hpwl * static_cast<double>(std::max<std::size_t>(1, pa.terms.size()));
+                        const double sb = pb.hpwl * static_cast<double>(std::max<std::size_t>(1, pb.terms.size()));
+                        return sa > sb;
+                    });
+                    for (int c = 0; c < kWideBatchCoPower; ++c) pinned0[by_hpwl[static_cast<std::size_t>(c)]] = 1;
+                }
+                for (std::size_t i = 0; i < todo.size(); ++i) {
+                    const int n = todo[i];
+                    int w = 0;
+                    if (!pinned0[i]) {
+                        uint32_t h = static_cast<uint32_t>(n) * 2654435761u ^
+                                     static_cast<uint32_t>(pass_index_ + 1) * 2246822519u;
+                        h ^= h >> 16;
+                        h *= 0x7feb352du;
+                        h ^= h >> 15;
+                        w = static_cast<int>(h % static_cast<uint32_t>(waves_n));
+                    }
+                    waves[static_cast<std::size_t>(w)].push_back(n);
+                }
+            }
+            for (const auto& W : waves) {
+                if (W.empty() || out_of_time()) continue;
+                const bool use_seed = partial && pass_index_ > 0;
+                std::vector<Seed> seeds(W.size());
+                if (use_seed) {
+                    for (std::size_t k = 0; k < W.size(); ++k)
+                        seeds[k].ok = clean_seed(W[k], seeds[k].conns, seeds[k].pads);
+                }
+                std::vector<NetState> old_states(W.size());
+                for (std::size_t k = 0; k < W.size(); ++k) old_states[k] = states_[W[k]];
+                const long long e0 = W.size() > 1 ? work_now().expansions : 0;
+                std::vector<std::size_t> disp(W.size());
+                std::iota(disp.begin(), disp.end(), std::size_t{0});
+                std::stable_sort(disp.begin(), disp.end(), [&](std::size_t a, std::size_t b) {
+                    return plans_[W[a]].hpwl > plans_[W[b]].hpwl;
+                });
+                pool_->run(
+                    W.size(),
+                    [&](std::size_t t, std::size_t rk) {
+                        const std::size_t k = disp[rk];
+                        Ctx& wcx = worker_ctx(t);
+                        const int n = W[k];
+                        wcx.concurrent = W.size() > 1;
+                        wcx.clipped = false;
+                        wcx.clip_failed = false;
+                        mark_own_stamp(wcx, n, old_states[k]);
+                        if (seeds[k].ok) route_net_from(wcx, n, seeds[k].conns, seeds[k].pads);
+                        else route_net(wcx, n);
+                        clear_own_stamp(wcx);
+                        wcx.concurrent = false;
+                    },
+                    [&] { return out_of_time(); },
+                    WorkerPool::Deal::Spread, 0);
+                commit_search_tables();
+                std::vector<NetState> new_states(W.size());
+                for (std::size_t k = 0; k < W.size(); ++k) {
+                    new_states[k] = std::move(states_[W[k]]);
+                    states_[W[k]] = std::move(old_states[k]);
+                }
+                for (int n : W) stamp_net(n, -1);
+                for (std::size_t k = 0; k < W.size(); ++k) {
+                    states_[W[k]] = std::move(new_states[k]);
+                    stamp_net(W[k], +1);
+                }
+                ++phase_open_.batches;
+                phase_open_.batched_nets += static_cast<int>(W.size());
+                if (W.size() > 1) phase_open_.parallel_expansions += work_now().expansions - e0;
+            }
+            return;
+        }
+    }
+
     if (pass_is_free(todo, partial)) {
         route_pass_at_once(todo);
         return;
