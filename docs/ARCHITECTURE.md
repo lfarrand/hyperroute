@@ -38,8 +38,9 @@ obstacles owned by the pad's net. They add no terminals and do not depend on ima
   `pcbnew` pad positions for every pad of four demo boards.
 - Back-side parts reuse front padstacks; the layer index flips `i → N-1-i`.
 - `REF-PIN` references are split at the first `-` that yields a known reference with that pin,
-  because both parts may contain dashes. Duplicate pad numbers appear as `N@1`, `N@2` and share
-  the net.
+  because both parts may contain dashes. KiCad gives repeated pad numbers distinct image pin IDs
+  such as `N`, `N@1` and `N@2`. An explicitly listed copy belongs to the net that names it. An unlisted copy
+  inherits the base pin's net when the network lists the base.
 - **KiCad quotes each half of a pin reference on its own** (seen in 10.0.8's exports, plan item
   37): a part reference or a pad number that holds a space, a parenthesis, or a hyphen after
   its first character is written in quotes, and the rest of the reference stays outside them.

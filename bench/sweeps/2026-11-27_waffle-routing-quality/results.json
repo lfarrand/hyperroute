@@ -1,0 +1,841 @@
+{
+  "hyperroute_source": "e53a43c856e7f8e1dd733252dddd7ff86797f5ca",
+  "waffle_source": "802b78717001aceebf57bb218be16cc035b008c9",
+  "kicad": "10.0.8",
+  "boards": {
+    "cap_chain": {
+      "source_board_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "stripped_board_sha256": "4e90e8934c0d7eeb4c5dc5db8570f12b64b47c2c14ab0a54ffb08d4c01742b76",
+      "waffle_inputs": {
+        "clearance": 0.2,
+        "width": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "baseline": {
+        "hyperroute": {
+          "connections": 4,
+          "routed": 4,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 8,
+          "track_mm": 26.9,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "connections": 4,
+          "routed": 4,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 12,
+          "track_mm": 31.8,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v2": {
+          "connections": 4,
+          "routed": 4,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 8,
+          "track_mm": 32.2,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        }
+      },
+      "waffle_effective_styles": [
+        {
+          "width": 0.2,
+          "clearance": 0.2,
+          "via_diameter": 0.6,
+          "via_drill": 0.3
+        }
+      ]
+    },
+    "ecc83-pp": {
+      "source_board_sha256": "dec4d97c6c0e4551e0d42dfa99e27d3cb64979f9d70a3ee0d44c2101881dfceb",
+      "stripped_board_sha256": "ee337a5120eea008afcd4bce41050b7e653e7436806e09aac869690ef29efe36",
+      "waffle_inputs": {
+        "clearance": 0.4,
+        "width": 0.8,
+        "viaDiameter": 1.2,
+        "viaDrill": 0.6,
+        "edgeClearance": 0.01,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "baseline": {
+        "hyperroute": {
+          "connections": 20,
+          "routed": 20,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 36,
+          "track_mm": 206.0,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "connections": 20,
+          "routed": 20,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 71,
+          "track_mm": 248.4,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v2": {
+          "connections": 20,
+          "routed": 20,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 41,
+          "track_mm": 250.9,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        }
+      },
+      "waffle_effective_styles": [
+        {
+          "width": 0.8,
+          "clearance": 0.4,
+          "via_diameter": 1.2,
+          "via_drill": 0.6
+        }
+      ]
+    },
+    "esp_prog": {
+      "source_board_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "stripped_board_sha256": "bd556e5bbc5b461c5f69ee5837a78d338ae36b426197020013dfe87002784bb0",
+      "waffle_inputs": {
+        "clearance": 0.2,
+        "width": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "baseline": {
+        "hyperroute": {
+          "connections": 46,
+          "routed": 45,
+          "unconnected": 1,
+          "percent": 97.83,
+          "off_board": 0,
+          "tracks": 136,
+          "track_mm": 236.4,
+          "vias": 18,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "connections": 46,
+          "routed": 44,
+          "unconnected": 2,
+          "percent": 95.65,
+          "off_board": 0,
+          "tracks": 191,
+          "track_mm": 267.2,
+          "vias": 23,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v2": {
+          "connections": 46,
+          "routed": 44,
+          "unconnected": 2,
+          "percent": 95.65,
+          "off_board": 0,
+          "tracks": 186,
+          "track_mm": 293.5,
+          "vias": 22,
+          "new_drc": 2,
+          "new_types": {
+            "clearance": 2
+          }
+        }
+      },
+      "waffle_effective_styles": [
+        {
+          "width": 0.2,
+          "clearance": 0.2,
+          "via_diameter": 0.6,
+          "via_drill": 0.3
+        }
+      ]
+    },
+    "flat_hierarchy": {
+      "source_board_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "stripped_board_sha256": "525ee85b1e9f75ac16e13df7a7363b44fde025f076ceea50289dc2304b324e6c",
+      "waffle_inputs": {
+        "clearance": 0.2,
+        "width": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.4,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": true
+      },
+      "baseline": {
+        "hyperroute": {
+          "connections": 127,
+          "routed": 127,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 312,
+          "track_mm": 1697.5,
+          "vias": 10,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "connections": 127,
+          "routed": 127,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 558,
+          "track_mm": 1970.6,
+          "vias": 15,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v2": {
+          "connections": 127,
+          "routed": 127,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 323,
+          "track_mm": 1993.8,
+          "vias": 8,
+          "new_drc": 0,
+          "new_types": {}
+        }
+      },
+      "waffle_effective_styles": [
+        {
+          "width": 0.2,
+          "clearance": 0.4,
+          "via_diameter": 0.6,
+          "via_drill": 0.4
+        },
+        {
+          "width": 0.5,
+          "clearance": 0.4,
+          "via_diameter": 1,
+          "via_drill": 0.7
+        }
+      ]
+    },
+    "lvds_converter_dualclk": {
+      "source_board_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "stripped_board_sha256": "f8c198c95e13c44d1c6f0493e2983dbbc1b3b598a0f4285dac7e696c3d3033d6",
+      "waffle_inputs": {
+        "clearance": 0.2,
+        "width": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "baseline": {
+        "hyperroute": {
+          "connections": 54,
+          "routed": 54,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 161,
+          "track_mm": 399.5,
+          "vias": 21,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "connections": 54,
+          "routed": 54,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 239,
+          "track_mm": 466.3,
+          "vias": 33,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v2": {
+          "connections": 54,
+          "routed": 54,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 196,
+          "track_mm": 482.4,
+          "vias": 30,
+          "new_drc": 0,
+          "new_types": {}
+        }
+      },
+      "waffle_effective_styles": [
+        {
+          "width": 0.2,
+          "clearance": 0.2,
+          "via_diameter": 0.6,
+          "via_drill": 0.3
+        }
+      ],
+      "declared_pair_trials": {
+        "v2_stock_pair_rule": {
+          "connections": 54,
+          "routed": 54,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 222,
+          "track_mm": 487.1,
+          "vias": 24,
+          "new_drc": 70,
+          "new_types": {
+            "track_width": 70
+          }
+        },
+        "v2_explicit_pair_rule": {
+          "connections": 54,
+          "routed": 54,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 221,
+          "track_mm": 481.9,
+          "vias": 26,
+          "new_drc": 0,
+          "new_types": {}
+        }
+      }
+    },
+    "pic_programmer": {
+      "source_board_sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5",
+      "stripped_board_sha256": "3b2d7adc567fda443acb75c5d92dd7dc649244805b2246b8e04a652b7c18a713",
+      "waffle_inputs": {
+        "clearance": 0.25,
+        "width": 0.5,
+        "viaDiameter": 1.6,
+        "viaDrill": 0.6,
+        "edgeClearance": 0.01,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": true
+      },
+      "baseline": {
+        "hyperroute": {
+          "connections": 125,
+          "routed": 125,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 319,
+          "track_mm": 1739.9,
+          "vias": 7,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "connections": 125,
+          "routed": 122,
+          "unconnected": 3,
+          "percent": 97.6,
+          "off_board": 0,
+          "tracks": 539,
+          "track_mm": 1901.4,
+          "vias": 16,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v2": {
+          "connections": 125,
+          "routed": 122,
+          "unconnected": 3,
+          "percent": 97.6,
+          "off_board": 0,
+          "tracks": 347,
+          "track_mm": 1934.9,
+          "vias": 7,
+          "new_drc": 0,
+          "new_types": {}
+        }
+      },
+      "waffle_effective_styles": [
+        {
+          "width": 0.5,
+          "clearance": 0.28,
+          "via_diameter": 1.6,
+          "via_drill": 0.6
+        },
+        {
+          "width": 0.8,
+          "clearance": 0.28,
+          "via_diameter": 1.6,
+          "via_drill": 0.6
+        }
+      ]
+    },
+    "qfn_csi_underpad_diff": {
+      "source_board_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "stripped_board_sha256": "2f752d67a7a2723358e2c8aa030ff8d966b3a8df174efd6a880ffd426dbc0746",
+      "waffle_inputs": {
+        "clearance": 0.2,
+        "width": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Inner 1",
+          "Inner 2",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "baseline": {
+        "hyperroute": {
+          "connections": 4,
+          "routed": 4,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 16,
+          "track_mm": 74.6,
+          "vias": 3,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "connections": 4,
+          "routed": 4,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 24,
+          "track_mm": 80.5,
+          "vias": 4,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v2": {
+          "connections": 4,
+          "routed": 4,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 22,
+          "track_mm": 84.3,
+          "vias": 1,
+          "new_drc": 0,
+          "new_types": {}
+        }
+      },
+      "waffle_effective_styles": [
+        {
+          "width": 0.2,
+          "clearance": 0.2,
+          "via_diameter": 0.6,
+          "via_drill": 0.3
+        }
+      ],
+      "declared_pair_trials": {
+        "v2_stock_pair_rule": {
+          "connections": 4,
+          "routed": 4,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 40,
+          "track_mm": 83.8,
+          "vias": 6,
+          "new_drc": 40,
+          "new_types": {
+            "track_width": 40
+          }
+        },
+        "v2_explicit_pair_rule": {
+          "connections": 4,
+          "routed": 4,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 46,
+          "track_mm": 83.7,
+          "vias": 4,
+          "new_drc": 0,
+          "new_types": {}
+        }
+      }
+    },
+    "qfn_diffpair_escape": {
+      "source_board_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "stripped_board_sha256": "2529e90a63997238e4b4de6ebc78d682890647ebd7300eaa2a46509c5930841c",
+      "waffle_inputs": {
+        "clearance": 0.2,
+        "width": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "baseline": {
+        "hyperroute": {
+          "connections": 1,
+          "routed": 1,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 1,
+          "track_mm": 0.3,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "connections": 1,
+          "routed": 1,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 2,
+          "track_mm": 0.6,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v2": {
+          "connections": 1,
+          "routed": 1,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 1,
+          "track_mm": 0.5,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        }
+      },
+      "waffle_effective_styles": [
+        {
+          "width": 0.2,
+          "clearance": 0.2,
+          "via_diameter": 0.6,
+          "via_drill": 0.3
+        }
+      ]
+    },
+    "qfn_interior_pads": {
+      "source_board_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "stripped_board_sha256": "18785aa8b1b2bfa39cb169dcd9341a7624b889d7aaadb29e187bd9ce9f8d94ce",
+      "waffle_inputs": {
+        "clearance": 0.2,
+        "width": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "baseline": {
+        "hyperroute": {
+          "connections": 3,
+          "routed": 3,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 3,
+          "track_mm": 1.4,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "connections": 3,
+          "routed": 3,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 6,
+          "track_mm": 4.5,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v2": {
+          "connections": 3,
+          "routed": 3,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 5,
+          "track_mm": 4.4,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        }
+      },
+      "waffle_effective_styles": [
+        {
+          "width": 0.2,
+          "clearance": 0.2,
+          "via_diameter": 0.6,
+          "via_drill": 0.3
+        }
+      ]
+    },
+    "qfn_underpad_coupling": {
+      "source_board_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "stripped_board_sha256": "c47538e9f590e944b893563fa93fad586a06ff29a328015e5fca938b30cbf9b7",
+      "waffle_inputs": {
+        "clearance": 0.2,
+        "width": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "baseline": {
+        "hyperroute": {
+          "connections": 0,
+          "routed": 0,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 0,
+          "track_mm": 0.0,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "connections": 0,
+          "routed": 0,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 0,
+          "track_mm": 0.0,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v2": {
+          "connections": 0,
+          "routed": 0,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 0,
+          "track_mm": 0.0,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {}
+        }
+      },
+      "waffle_effective_styles": [
+        {
+          "width": 0.2,
+          "clearance": 0.2,
+          "via_diameter": 0.6,
+          "via_drill": 0.3
+        }
+      ]
+    },
+    "StickHub": {
+      "source_board_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+      "stripped_board_sha256": "d9fca1b4f5d42b3d2f47fd47f4c3849e9c60eef7172fdc4a23824c705c55a758",
+      "waffle_inputs": {
+        "clearance": 0.15,
+        "width": 0.15,
+        "viaDiameter": 0.5,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.0,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "baseline": {
+        "hyperroute": {
+          "connections": 226,
+          "routed": 224,
+          "unconnected": 2,
+          "percent": 99.12,
+          "off_board": 0,
+          "tracks": 518,
+          "track_mm": 472.2,
+          "vias": 65,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "connections": 226,
+          "routed": 219,
+          "unconnected": 7,
+          "percent": 96.9,
+          "off_board": 0,
+          "tracks": 836,
+          "track_mm": 714.0,
+          "vias": 90,
+          "new_drc": 2,
+          "new_types": {
+            "hole_clearance": 1,
+            "copper_edge_clearance": 1
+          }
+        },
+        "v2": {
+          "connections": 226,
+          "routed": 225,
+          "unconnected": 1,
+          "percent": 99.56,
+          "off_board": 0,
+          "tracks": 751,
+          "track_mm": 677.5,
+          "vias": 93,
+          "new_drc": 2,
+          "new_types": {
+            "hole_clearance": 1,
+            "copper_edge_clearance": 1
+          }
+        }
+      },
+      "waffle_effective_styles": [
+        {
+          "width": 0.15,
+          "clearance": 0.15,
+          "via_diameter": 0.5,
+          "via_drill": 0.3
+        }
+      ]
+    }
+  },
+  "two_pin_pair_geometry": [
+    {
+      "board": "qfn_csi_underpad_diff",
+      "engine": "hyperroute",
+      "positive": "CSI_CLK_P",
+      "negative": "CSI_CLK_N",
+      "track_lengths_mm": [
+        21.9095454429505,
+        20.46812408671319
+      ],
+      "abs_length_skew_mm": 1.44142135623731,
+      "parallel_gap_fraction": 0.0
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "engine": "hyperroute",
+      "positive": "CSI_D0_P",
+      "negative": "CSI_D0_N",
+      "track_lengths_mm": [
+        17.163961030678927,
+        15.091168824543143
+      ],
+      "abs_length_skew_mm": 2.0727922061357837,
+      "parallel_gap_fraction": 0.0
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "engine": "v2",
+      "positive": "CSI_CLK_P",
+      "negative": "CSI_CLK_N",
+      "track_lengths_mm": [
+        24.532846301849606,
+        20.38035713374682
+      ],
+      "abs_length_skew_mm": 4.152489168102786,
+      "parallel_gap_fraction": 0.0
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "engine": "v2",
+      "positive": "CSI_D0_P",
+      "negative": "CSI_D0_N",
+      "track_lengths_mm": [
+        20.195069395320967,
+        19.154267658086912
+      ],
+      "abs_length_skew_mm": 1.0408017372340552,
+      "parallel_gap_fraction": 0.0
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "engine": "v2-matched",
+      "positive": "CSI_CLK_P",
+      "negative": "CSI_CLK_N",
+      "track_lengths_mm": [
+        24.245891404224462,
+        23.198771642191275
+      ],
+      "abs_length_skew_mm": 1.0471197620331871,
+      "parallel_gap_fraction": 0.6993957609636285
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "engine": "v2-matched",
+      "positive": "CSI_D0_P",
+      "negative": "CSI_D0_N",
+      "track_lengths_mm": [
+        18.398545108078668,
+        17.894110005415605
+      ],
+      "abs_length_skew_mm": 0.5044351026630629,
+      "parallel_gap_fraction": 0.7110502603660548
+    }
+  ]
+}
