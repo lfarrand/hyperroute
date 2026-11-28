@@ -16,7 +16,7 @@ The 3× forward and 2× block-grid model, now applied across endgame and cleanup
 
 The final via-mask journal and redacted survey are in the release archive. Recovery produced zero orphan files. The final SHA-256 is `93b63c1202c0d8fbed88097be2926034283790f9650e39357d887535ed65aab3`. The Windows wrapper exited after the final completion marker. The collector verified 377 clear pre-route guards and the attested 132-row prefix. [Full release archive](native-engines/phase-disk/studypc-via-lanes-all-board-timings.zip)
 
-The queued native first-seed stage is `$w/native-seed-edge-demand`. Its `after-release.py` coordinator waits for the host, takes the existing lock, launches one diagnostic and fetches its closed capture. The Mac slot is reserved for its fresh import. The `after-fetch.py` coordinator then runs the import and packages the verified archive. Inspect both logs and actual host processes before any retry. The bounded adaptive replay is staged in `$w/adaptive-resident-pc`, with its coordinator gated on the verified native first-seed archive.
+The native first-seed route and fresh import have finished. It took 165.004 s on StudyPC and matched scalar copper and the full logical report. The observed starts used 935.070 ms, including 820.059 ms from command submission through receipt of the header. The original Windows compile stopped before routing when the SDK macro `small` collided with a local name. The archived v2 payload reproduces the corrected build. The bounded adaptive comparison is queued in `$w/adaptive-resident-pc` for the next available StudyPC slot. [First-seed archive, comparisons and reproduction](native-engines/phase-disk/seed_native_envelope.md)
 
 ## First-seed forward entries, 28 November
 

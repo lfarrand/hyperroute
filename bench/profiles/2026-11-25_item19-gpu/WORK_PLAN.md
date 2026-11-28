@@ -62,6 +62,8 @@ Two checks narrow the resident-search experiment. In window 19,903 both adaptive
 
 The targeted CPU oracle now follows window 19,903 to its goal. Replay matched 223,692 accepted suffix pops, 158,529 stale pops, 667,483 improving offers, both rekeys, the exit heap and the 498-node path. The full route and fresh KiCad import matched scalar. The capture records the final occupancy of 24,468 sites written only by nested backward work. Reproducing those individual writes remains open. [Continuous suffix evidence](native-engines/phase-disk/seed_adaptive_crossing.md)
 
+Experiments 14, 26 and 33 finished on the RX 9070 XT. All 24 first-seed commands reproduced the portable bytes and scalar cuts, including 222 accepted rows before the sole denial. All 22,410 window records and the full logical report matched. A fresh same-export KiCad import found zero new violations. The diagnostic took 109.500 s in negotiation, 27.295 s in second chance and 165.004 s overall. Three of 13 active-router polls saw concurrent work. The 24 starts cost 935.070 ms through the dense audit and host mirror, including 820.059 ms for execution through receipt of the header. Gather alone exceeded every allocated allowance. Even with 3× remaining forward speed, 2× block-grid speed and free remaining handoffs, the whole-process shortfall is 8.184–15.647 s. Experiments 1–37 now have completion evidence. [Measured clocks, constraints and correctness](native-engines/phase-disk/seed_native_envelope.md)
+
 ## Dependencies and completion evidence
 
 | Item | Depends on | Work and completion evidence |
