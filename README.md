@@ -22,7 +22,8 @@ repository first (the standing rules), then `STATUS.md` (what is merged and what
 ## Build
 
 Needs CMake 3.20+ and a C++20 compiler (GCC 11+, Clang 14+, MSVC 2022). Tests use Catch2,
-fetched automatically if it isn't installed.
+fetched automatically if it isn't installed. On Windows, MinGW-w64 GCC also works (checked with
+GCC 16.2: add `-DCMAKE_EXE_LINKER_FLAGS=-static` so the program needs no MinGW DLL).
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
