@@ -44,6 +44,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_micro_ab_summary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_micro_ab_summary.py)
   # Plan item 32 remaining PC experiments prep: manifest, hoist patch, launcher logic (mocked, no router runs).
   add_test(NAME python_item32_prep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item32_prep.py)
+  add_test(NAME python_waffle_adapters COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_waffle_adapters.py)
   # The analysis script of the video single-thread profile: its tables are quoted in docs/PERFORMANCE.md.
   add_test(NAME python_video_profile COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_video_profile.py)
   # Check the archived item 12 screen against its saved evidence.

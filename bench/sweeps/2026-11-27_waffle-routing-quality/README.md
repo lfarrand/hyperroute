@@ -1,5 +1,7 @@
 # Waffle and HyperRoute on the same KiCad boards
 
+The follow-up covers all eight demos and all 21 KRT boards, with four controlled reruns of individual Waffle v2 passes. [Full comparison](all29/README.md)
+
 27 November 2026. On the ten inputs with routing work, KiCad counted 607 of 610 connections for HyperRoute with zero new DRC errors, 598 for Waffle v1 with two, and 604 for Waffle v2 with four. On all seven boards where the three engines completed the same number of connections with zero new errors, HyperRoute used the least track. Waffle v2 used fewer vias than HyperRoute on two of those seven. The extra zero-demand fixture is shown below.
 
 ## Whole-board runs
