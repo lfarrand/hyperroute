@@ -75,48 +75,63 @@ Source JSONs: [results/studypc_smoke_interfu.json](results/studypc_smoke_interfu
 
 ## 3. StudyPC 29-Board Qualification of `wb_cpu_t24` (3 Trials × 29 Boards = 87 Runs)
 
-Source JSONs: [results/studypc_all29_wb_cpu_3trial.json](results/studypc_all29_wb_cpu_3trial.json), [results/mac_all29_drc.json](results/mac_all29_drc.json).
-Baseline column: newest StudyPC default-settings records (`bench/history/pc/0013_...json` and `bench/history/krt-boards/0006_...json`, note those `bench.py` times include process startup on sub-second boards, while `wb_cpu_t24` is `report["seconds"]`). **All 29/29 boards were 100% byte-deterministic across all 3 StudyPC trials.**
+Source JSONs: [results/studypc_all29_wb_cpu_3trial.json](results/studypc_all29_wb_cpu_3trial.json), [results/studypc_win_kicad_8demos.json](results/studypc_win_kicad_8demos.json), [results/studypc_win_kicad_21krt.json](results/studypc_win_kicad_21krt.json), [results/mac_all29_drc.json](results/mac_all29_drc.json).
+Baseline column: newest StudyPC default-settings records (`bench/history/pc/0013_...json` and `bench/history/krt-boards/0006_...json`, note those `bench.py` times include process startup on sub-second boards, while `wb_cpu_t24` is `report["seconds"]`). **All 29/29 boards were 100% byte-deterministic across all 3 StudyPC trials and passed fresh StudyPC Windows KiCad 10.0.8 DRC with `0` new violations on all 29/29 boards.**
 
-| Board | Routed (`Δ` vs base) | KiCad 10.0.8 DRC (Mac) | `wb_cpu_t24` StudyPC Median [Min–Max] (s) | Base PC (s) | Ratio | `neg` med (s) | `sc` med (s) | `neg+sc` med (s) |
+| Board | Routed (`Δ` vs base) | KiCad 10.0.8 DRC (Win / Mac) | `wb_cpu_t24` StudyPC Median [Min–Max] (s) | Base PC (s) | Ratio | `neg` med (s) | `sc` med (s) | `neg+sc` med (s) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `StickHub` | 223/226 (-1) | 0 | 1.23 [1.21–1.30] | 1.74 | 1.42× | 0.52 | 0.22 | 0.73 |
-| `cap_chain` | 4/4 (+0) | 0 | 0.01 [0.01–0.01] | 0.24 | — | 0.00 | 0.00 | 0.00 |
-| `complex_hierarchy` | 112/112 (+0) | 0 | 0.23 [0.21–0.26] | 0.51 | 2.18× | 0.16 | 0.00 | 0.16 |
-| `ecc83-pp` | 20/20 (+0) | 0 | 0.01 [0.01–0.01] | 0.23 | — | 0.01 | 0.00 | 0.01 |
-| `esp_prog` | 45/46 (+0) | 0 | 0.16 [0.16–0.18] | 0.48 | 3.00× | 0.14 | 0.00 | 0.14 |
-| `fb_t2q_fresh` | 110/139 (-1) | 0 | 8.46 [8.20–8.51] | 24.18 | 2.86× | 1.91 | 0.82 | 2.73 |
-| `fb_t2q_human` | 112/139 (-3) | 0 | 6.54 [6.51–6.64] | 21.67 | 3.31× | 1.97 | 1.14 | 3.11 |
-| `fb_t2q_pairs` | 110/139 (-1) | 0 | 8.71 [8.70–9.04] | 23.65 | 2.72× | 1.88 | 0.91 | 2.82 |
-| `fb_t2q_pairs2` | 112/139 (+1) | 0 | 6.96 [6.93–7.09] | 27.38 | 3.94× | 1.57 | 0.87 | 2.45 |
-| `flat_hierarchy` | 127/127 (+0) | 0 | 1.42 [1.39–1.49] | 2.13 | 1.50× | 0.94 | 0.00 | 0.94 |
-| `glasgow_revC` | 716/879 (+59) | 0 | 10.32 [10.01–10.63] | 47.72 | 4.62× | 6.59 | 1.90 | 8.48 |
-| `haasoscope_pro_max_test` | 253/544 (-3) | 0 | 16.63 [16.40–17.11] | 37.71 | 2.27× | 9.89 | 2.10 | 11.96 |
-| `interf_u` | 194/200 (-4) | 0 | 6.09 [6.03–6.18] | 10.57 | 1.74× | 0.96 | 1.05 | 2.03 |
-| `kit-dev-coldfire-xilinx_5213` | 522/534 (+4) | 0 | 21.02 [20.42–21.36] | 45.49 | 2.16× | 5.76 | 3.55 | 9.30 |
-| `lvds_converter_dualclk` | 54/54 (+0) | 0 | 0.21 [0.18–0.25] | 0.52 | 2.48× | 0.18 | 0.00 | 0.18 |
-| `multichannel_mixer-unrouted` | 160/160 (+0) | 0 | 0.48 [0.47–0.55] | 0.96 | 2.02× | 0.37 | 0.00 | 0.37 |
-| `orangecrab_ext_pll` | 486/740 (-7) | 0 | 5.70 [5.61–5.79] | 36.81 | 6.46× | 3.35 | 1.63 | 4.98 |
-| `pic_programmer` | 125/125 (+0) | 0 | 0.75 [0.75–0.76] | 1.42 | 1.88× | 0.56 | 0.00 | 0.56 |
-| `qfn_csi_underpad_diff` | 4/4 (+0) | 0 | 0.13 [0.13–0.14] | 0.42 | 3.17× | 0.06 | 0.00 | 0.06 |
-| `qfn_diffpair_escape` | 1/1 (+0) | 0 | 0.00 [0.00–0.01] | 0.30 | — | 0.00 | 0.00 | 0.00 |
-| `qfn_interior_pads` | 3/3 (+0) | 0 | 0.01 [0.01–0.01] | 0.24 | — | 0.00 | 0.00 | 0.00 |
-| `qfn_underpad_coupling` | 0/0 (+0) | 0 | 0.00 [0.00–0.00] | 0.28 | — | 0.00 | 0.00 | 0.00 |
-| `rp2350_fpga_eensy_prePlane` | 158/241 (+18) | 0 | 8.24 [8.04–8.57] | 16.67 | 2.02× | 0.96 | 0.36 | 1.32 |
-| `sonde_u` | 66/66 (+0) | 0 | 0.18 [0.17–0.18] | 0.46 | 2.62× | 0.11 | 0.00 | 0.11 |
-| `splitflap_driver` | 201/201 (+0) | 0 | 1.20 [1.18–1.26] | 3.21 | 2.67× | 1.05 | 0.00 | 1.05 |
-| `tigard` | 280/311 (+19) | 0 | 4.94 [4.87–5.04] | 8.09 | 1.64× | 1.39 | 0.58 | 1.98 |
-| `ulx3s` | 603/831 (-5) | 1* | 16.64 [16.26–16.94] | 87.30 | 5.25× | 6.70 | 0.95 | 7.65 |
-| `video` | 1,352/1,458 (+5) | 0 | 38.02 [37.80–38.05] | 152.67 | 4.02× | 16.17 | 7.77 | 23.94 |
-| `watchy` | 157/192 (+0) | 0 | 0.87 [0.85–0.89] | 1.80 | 2.08× | 0.68 | 0.07 | 0.75 |
-| **Total (29 boards)** | **6,310 vs 6,229 (+81)** | **28/29 clean** | **165.14 s** | **554.85 s** | **3.36×** | — | — | — |
+| `StickHub` | 223/226 (-1) | 0 / 0 | 1.23 [1.21–1.30] | 1.74 | 1.42× | 0.52 | 0.22 | 0.73 |
+| `cap_chain` | 4/4 (+0) | 0 / 0 | 0.01 [0.01–0.01] | 0.24 | — | 0.00 | 0.00 | 0.00 |
+| `complex_hierarchy` | 112/112 (+0) | 0 / 0 | 0.23 [0.21–0.26] | 0.51 | 2.18× | 0.16 | 0.00 | 0.16 |
+| `ecc83-pp` | 20/20 (+0) | 0 / 0 | 0.01 [0.01–0.01] | 0.23 | — | 0.01 | 0.00 | 0.01 |
+| `esp_prog` | 45/46 (+0) | 0 / 0 | 0.16 [0.16–0.18] | 0.48 | 3.00× | 0.14 | 0.00 | 0.14 |
+| `fb_t2q_fresh` | 110/139 (-1) | 0 / 0 | 8.46 [8.20–8.51] | 24.18 | 2.86× | 1.91 | 0.82 | 2.73 |
+| `fb_t2q_human` | 112/139 (-3) | 0 / 0 | 6.54 [6.51–6.64] | 21.67 | 3.31× | 1.97 | 1.14 | 3.11 |
+| `fb_t2q_pairs` | 110/139 (-1) | 0 / 0 | 8.71 [8.70–9.04] | 23.65 | 2.72× | 1.88 | 0.91 | 2.82 |
+| `fb_t2q_pairs2` | 112/139 (+1) | 0 / 0 | 6.96 [6.93–7.09] | 27.38 | 3.94× | 1.57 | 0.87 | 2.45 |
+| `flat_hierarchy` | 127/127 (+0) | 0 / 0 | 1.42 [1.39–1.49] | 2.13 | 1.50× | 0.94 | 0.00 | 0.94 |
+| `glasgow_revC` | 716/879 (+59) | 0 / 0 | 10.32 [10.01–10.63] | 47.72 | 4.62× | 6.59 | 1.90 | 8.48 |
+| `haasoscope_pro_max_test` | 253/544 (-3) | 0 / 0 | 16.63 [16.40–17.11] | 37.71 | 2.27× | 9.89 | 2.10 | 11.96 |
+| `interf_u` | 194/200 (-4) | 0 / 0 | 6.09 [6.03–6.18] | 10.57 | 1.74× | 0.96 | 1.05 | 2.03 |
+| `kit-dev-coldfire-xilinx_5213` | 522/534 (+4) | 0 / 0 | 21.02 [20.42–21.36] | 45.49 | 2.16× | 5.76 | 3.55 | 9.30 |
+| `lvds_converter_dualclk` | 54/54 (+0) | 0 / 0 | 0.21 [0.18–0.25] | 0.52 | 2.48× | 0.18 | 0.00 | 0.18 |
+| `multichannel_mixer-unrouted` | 160/160 (+0) | 0 / 0 | 0.48 [0.47–0.55] | 0.96 | 2.02× | 0.37 | 0.00 | 0.37 |
+| `orangecrab_ext_pll` | 486/740 (-7) | 0 / 0 | 5.70 [5.61–5.79] | 36.81 | 6.46× | 3.35 | 1.63 | 4.98 |
+| `pic_programmer` | 125/125 (+0) | 0 / 0 | 0.75 [0.75–0.76] | 1.42 | 1.88× | 0.56 | 0.00 | 0.56 |
+| `qfn_csi_underpad_diff` | 4/4 (+0) | 0 / 0 | 0.13 [0.13–0.14] | 0.42 | 3.17× | 0.06 | 0.00 | 0.06 |
+| `qfn_diffpair_escape` | 1/1 (+0) | 0 / 0 | 0.00 [0.00–0.01] | 0.30 | — | 0.00 | 0.00 | 0.00 |
+| `qfn_interior_pads` | 3/3 (+0) | 0 / 0 | 0.01 [0.01–0.01] | 0.24 | — | 0.00 | 0.00 | 0.00 |
+| `qfn_underpad_coupling` | 0/0 (+0) | 0 / 0 | 0.00 [0.00–0.00] | 0.28 | — | 0.00 | 0.00 | 0.00 |
+| `rp2350_fpga_eensy_prePlane` | 158/241 (+18) | 0 / 0 | 8.24 [8.04–8.57] | 16.67 | 2.02× | 0.96 | 0.36 | 1.32 |
+| `sonde_u` | 66/66 (+0) | 0 / 0 | 0.18 [0.17–0.18] | 0.46 | 2.62× | 0.11 | 0.00 | 0.11 |
+| `splitflap_driver` | 201/201 (+0) | 0 / 0 | 1.20 [1.18–1.26] | 3.21 | 2.67× | 1.05 | 0.00 | 1.05 |
+| `tigard` | 280/311 (+19) | 0 / 0 | 4.94 [4.87–5.04] | 8.09 | 1.64× | 1.39 | 0.58 | 1.98 |
+| `ulx3s` | 603/831 (-5) | 0 / 1* | 16.64 [16.26–16.94] | 87.30 | 5.25× | 6.70 | 0.95 | 7.65 |
+| `video` | 1,352/1,458 (+5) | 0 / 0 | 38.02 [37.80–38.05] | 152.67 | 4.02× | 16.17 | 7.77 | 23.94 |
+| `watchy` | 157/192 (+0) | 0 / 0 | 0.87 [0.85–0.89] | 1.80 | 2.08× | 0.68 | 0.07 | 0.75 |
+| **Total (29 boards)** | **6,310 vs 6,229 (+81)** | **29/29 Win (28/29 Mac)** | **165.14 s** | **554.85 s** | **3.36×** | — | — | — |
 
-\* `ulx3s` single DRC item: `solder_mask_bridge` between `Segment of RP2 on B.Mask` and `Pad 2 [+2V5] of RP2 on B.Cu`, triggered by a `/power/P2V5` `B.Cu` track exiting `RP2` Pad 1 across `RP2`'s `B.Mask` graphic (`0` copper clearance violations; must be fixed in `add_graphic_keepouts` / mask-claim handling before landing wide-batch CPU as a production default on `main`).
+\* `ulx3s` macOS-only DRC item: `solder_mask_bridge` between `Segment of RP2 on B.Mask` and `Pad 2 [+2V5] of RP2 on B.Cu` (`0` copper violations). StudyPC Windows KiCad 10.0.8 reported **`0` new violations** on `ulx3s` and on all 29/29 boards ([results/studypc_win_kicad_21krt.json](results/studypc_win_kicad_21krt.json)).
+
+## 4. Non-Maze-Search GPU Falsification (Warm-Start Oracle & 29-Board Phase Budget)
+
+To test whether a GPU can help **outside** per-net maze search (e.g., GPU PDHG multi-commodity flow global routing, GPU U-Net / Flow-Matching congestion prediction, GPU obstacle rasterization/distance fields, or GPU post-processing), we ran two upper-bound checks:
+
+1. **22-run omniscient `hist_ + init_pres` warm-start oracle on `video` (Mac 12T screen, zero GPU time charged; [results/mac_oracle_hist_warmstart.json](results/mac_oracle_hist_warmstart.json)):**
+   We dumped the exact converged pass-14 `hist_` array from `wb_cpu` (`ctrl_14p`: `1,352/1,458`, `endC = 209`, `736.57M` exp, `42.63 s` on Mac: `neg 23.19`, `end 9.32`, `sc 7.48`) and re-loaded it at Pass 0 at full `1×1` resolution (exact omniscient upper bound) and block-averaged `8×8` / `16×16` coarse grids (exact upper bound for GPU PDHG dual prices or GPU neural congestion predictors), sweeping scale (`0.5–4.0`), `max_iterations` (`3–8`), and accelerated initial `pres` (`HR_INIT_PRES = 2, 5, 10`):
+   - **Exact `1×1` oracle (`fine_s1.0_m5`):** fastest run (`28.76 s`, `neg 8.60`, `end 8.62`, `sc 8.83`), but **lost 8 connections** (`1,344/1,458`, `endC = 235`) and still only reached `1.48×` at zero GPU cost. The only `1×1` run reaching scalar quality (`fine_s1_p10_m5`, `1,347/1,458`, `-5` vs control) took **`38.75 s`** (`1.10×`, `end 13.82`, `sc 11.76`).
+   - **Coarse `8×8` oracle (PDHG / U-Net upper bound):** best 5-pass quality (`c8_s2_p5_m5`, `1,350/1,458`) took **`39.83 s`** (`1.07×`, `neg 10.44`, `end 11.13`, `sc 13.25`); the only coarse run matching `1,352/1,458` (`c8_s4.0_m8`) took **`43.27 s`** (**1.5% slower** than cold start, `neg 16.93`, `end 15.03`).
+   - **Coarse `16×16` oracle:** `1,342–1,351/1,458`, `35.82–59.61 s` (`c16_s4.0_m8`: `59.61 s`, `+40%` slower, `end 25.83 s`).
+   - **Mechanism:** `hist_` encodes fine micro-channel arbitration tied to live `count_` trajectories. Stopping negotiation early (`5–8` passes vs `14`) leaves `220–255` unresolved `endC` conflict nets instead of `209`, pushing work straight into sequential `endgame` (`9.32 s → 11.1–25.8 s`) and `second_chance` (`7.48 s → 8.8–13.3 s`). Even a free omniscient coarse congestion predictor cannot meaningfully speed up whole `video`.
+2. **29-board StudyPC phase budget (`bench/history/pc/0013` + `krt-boards/0006`):**
+   - `static build` (obstacle rasterization + clearance maps): **`0.59 s`** on `video`, **`2.54 s`** summed across all 29 boards (`1.5%` of `wb_cpu_t24`'s `165.14 s`) — GPU rasterization cannot move the needle.
+   - `smoothing` (`0.25 s`) + `export` (`0.06 s`) + `verify` (`0.03 s`): **`0.34 s`** total across all 29 boards (`0.2%`).
+   - `repair` (`~51 s` of `165.14 s` on `wb_cpu_t24`): sequential single-net rip-up/undo (`batch_size = 1`, `src/router_repair.cpp`) — not GPU-parallel (though multi-threading on CPU is a candidate for a future CPU item).
 
 ## Files in This Directory
 
 - [screen_jacobi.py](screen_jacobi.py) — Stage 1 Jacobi wave-splitting & own-stamp quality screen.
 - [parallel_wb.py](parallel_wb.py) — Zero-memory `own_stamp` parallel CPU wide-batch (`K` hash waves, `CO_POWER`, `MIN_NETS`, batched `second_chance` with parallel `forbid_retries`, batched `cleanup`).
-- [gpu_wb_abi.h](gpu_wb_abi.h), [gpu_wb_host.hpp](gpu_wb_host.hpp), [gpu_wb_solver.hip](gpu_wb_solver.hip), [gpu_wb_build.py](gpu_wb_build.py) — VRAM-resident RX 9070 XT HIP wavefront solver (v1–v4) + concurrent heterogeneous GPU+CPU host integration.
+- [gpu_wb_abi.h](gpu_wb_abi.h), [gpu_wb_host.hpp](gpu_wb_host.hpp), [gpu_wb_solver.hip](gpu_wb_solver.hip), [gpu_wb_build.py](gpu_wb_build.py) — VRAM-resident RX 9070 XT HIP wavefront solver (v1–v4) + GAMER alternating X/Y+45°/Z sweep kernel + concurrent heterogeneous GPU+CPU host integration.
 - [studypc_wb_eval.py](studypc_wb_eval.py) — Guarded StudyPC evaluation, Latin-square interleaved benchmark, 29-board qualification, and fresh KiCad 10.0.8 DRC verifier.
-- [results/](results/) — Raw StudyPC and Mac JSON results (`studypc_interleaved_video_3trial.json`, `studypc_all29_wb_cpu_3trial.json`, `studypc_k4_m14_co4_threads.json`, `studypc_v4_video.json`, `studypc_v4b_video.json`, `studypc_smoke_interfu.json`, `mac_all29_drc.json`).
+- [results/](results/) — Raw StudyPC and Mac JSON results (`studypc_interleaved_video_3trial.json`, `studypc_all29_wb_cpu_3trial.json`, `studypc_win_kicad_8demos.json`, `studypc_win_kicad_21krt.json`, `studypc_gamer_rx9070xt.json`, `studypc_k4_m14_co4_threads.json`, `studypc_v4_video.json`, `studypc_v4b_video.json`, `studypc_smoke_interfu.json`, `mac_all29_drc.json`, `mac_oracle_hist_warmstart.json`).
