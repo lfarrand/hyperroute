@@ -18,6 +18,8 @@ Use `--boards cap_chain interf_u` to replay particular inputs. The replay writes
 
 ## Reading the scores
 
+For the four diagnostic reruns, use a fresh output directory and set one option in `waffle.cjs` immediately before `classic.prepare`, for engine `v2` only. Set `options.router = {viaMinimize: false}` on flat_hierarchy and qfn_csi_underpad_diff, or `options.shove = false` on interf_u and orangecrab_ext_pll. The ordinary v2 run on each board supplies the enabled score. [Recorded control scores](controls.json)
+
 - **Demand** counts independent pad connections on the stripped KiCad board. KiCad excludes off-board pads from both sides of the comparison. It retains all four `fb_t2q_*` manifest entries, including the two with identical source board bytes.
 - **Connected** is demand minus the open connections on the final native board. Short circuits and clearance violations can coexist with a high connected count. **Clean completion** requires zero opens and zero new DRC errors. A board with no routing demand is listed as a control.
 - **New DRC** counts error-severity violations by type and native object identity relative to the stripped board, including multiplicity. Pre-existing errors are recorded separately. Vias and planar track length are read from the native copper. Geometry comparisons in the findings identify where completion and DRC are equal.

@@ -1,5 +1,4 @@
 {
-  "status": "in progress",
   "hyperroute": "e53a43c856e7f8e1dd733252dddd7ff86797f5ca",
   "waffle": "802b78717001aceebf57bb218be16cc035b008c9",
   "kicad": "10.0.8",
@@ -405,6 +404,434 @@
       }
     },
     {
+      "board": "fb_t2q_fresh",
+      "suite": "krt",
+      "source_board_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "stripped_board_sha256": "87d7147e690446f9d2c639a18e3d61c8bff8a9935288818bdc61bb518ddd1c24",
+      "rules_sha256": {
+        ".kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158"
+      },
+      "connections": 139,
+      "off_board": 0,
+      "baseline_drc": 0,
+      "waffle_inputs": {
+        "width": 0.1,
+        "clearance": 0.0,
+        "viaDiameter": 0.25,
+        "viaDrill": 0.15,
+        "edgeClearance": 0.2,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": true
+      },
+      "waffle_effective_styles": [
+        {
+          "width_mm": 0.1143,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.45,
+          "via_drill_mm": 0.2,
+          "nets": 57
+        },
+        {
+          "width_mm": 0.254,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.45,
+          "via_drill_mm": 0.2,
+          "nets": 2
+        }
+      ],
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 111,
+          "unconnected": 28,
+          "percent": 79.86,
+          "off_board": 0,
+          "tracks": 584,
+          "track_mm": 824.3,
+          "vias": 87,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 94,
+          "unconnected": 45,
+          "percent": 67.63,
+          "off_board": 0,
+          "tracks": 676,
+          "track_mm": 965.8,
+          "vias": 112,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 139,
+          "waffle_reported_routed": 93,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 214
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 98,
+          "unconnected": 41,
+          "percent": 70.5,
+          "off_board": 0,
+          "tracks": 749,
+          "track_mm": 1043.5,
+          "vias": 132,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 139,
+          "waffle_reported_routed": 98,
+          "declared_pairs": 0,
+          "strategy": "finer grid, cheap vias",
+          "pairs_reported": [],
+          "proposal_tracks": 240,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 98,
+              "saved": 6
+            },
+            "shove": {
+              "tried": 42,
+              "routed": 1
+            },
+            "gloss": {
+              "changed": 110,
+              "reverted": 12
+            }
+          }
+        }
+      }
+    },
+    {
+      "board": "fb_t2q_human",
+      "suite": "krt",
+      "source_board_sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "stripped_board_sha256": "d6923cd8bc4f809f66422d720782d4c8d81b2a7f4071b66bb5c049244a078cd8",
+      "rules_sha256": {
+        ".kicad_pro": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11"
+      },
+      "connections": 139,
+      "off_board": 0,
+      "baseline_drc": 0,
+      "waffle_inputs": {
+        "width": 0.254,
+        "clearance": 0.0,
+        "viaDiameter": 0.8,
+        "viaDrill": 0.4,
+        "edgeClearance": 0.0,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": true
+      },
+      "waffle_effective_styles": [
+        {
+          "width_mm": 0.1143,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.45,
+          "via_drill_mm": 0.2,
+          "nets": 57
+        },
+        {
+          "width_mm": 0.254,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.45,
+          "via_drill_mm": 0.2,
+          "nets": 2
+        }
+      ],
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 115,
+          "unconnected": 24,
+          "percent": 82.73,
+          "off_board": 0,
+          "tracks": 645,
+          "track_mm": 931.1,
+          "vias": 105,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 94,
+          "unconnected": 45,
+          "percent": 67.63,
+          "off_board": 0,
+          "tracks": 667,
+          "track_mm": 864.4,
+          "vias": 113,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 139,
+          "waffle_reported_routed": 94,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 215
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 98,
+          "unconnected": 41,
+          "percent": 70.5,
+          "off_board": 0,
+          "tracks": 709,
+          "track_mm": 1044.1,
+          "vias": 119,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 139,
+          "waffle_reported_routed": 96,
+          "declared_pairs": 0,
+          "strategy": "finer grid",
+          "pairs_reported": [],
+          "proposal_tracks": 229,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 93,
+              "saved": 8
+            },
+            "shove": {
+              "tried": 43,
+              "routed": 0
+            },
+            "gloss": {
+              "changed": 115,
+              "reverted": 7
+            }
+          }
+        }
+      }
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "suite": "krt",
+      "source_board_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "stripped_board_sha256": "87d7147e690446f9d2c639a18e3d61c8bff8a9935288818bdc61bb518ddd1c24",
+      "rules_sha256": {
+        ".kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158"
+      },
+      "connections": 139,
+      "off_board": 0,
+      "baseline_drc": 0,
+      "waffle_inputs": {
+        "width": 0.1,
+        "clearance": 0.0,
+        "viaDiameter": 0.25,
+        "viaDrill": 0.15,
+        "edgeClearance": 0.2,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": true
+      },
+      "waffle_effective_styles": [
+        {
+          "width_mm": 0.1143,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.45,
+          "via_drill_mm": 0.2,
+          "nets": 57
+        },
+        {
+          "width_mm": 0.254,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.45,
+          "via_drill_mm": 0.2,
+          "nets": 2
+        }
+      ],
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 111,
+          "unconnected": 28,
+          "percent": 79.86,
+          "off_board": 0,
+          "tracks": 584,
+          "track_mm": 824.3,
+          "vias": 87,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 94,
+          "unconnected": 45,
+          "percent": 67.63,
+          "off_board": 0,
+          "tracks": 676,
+          "track_mm": 965.8,
+          "vias": 112,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 139,
+          "waffle_reported_routed": 93,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 214
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 98,
+          "unconnected": 41,
+          "percent": 70.5,
+          "off_board": 0,
+          "tracks": 749,
+          "track_mm": 1043.5,
+          "vias": 132,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 139,
+          "waffle_reported_routed": 98,
+          "declared_pairs": 0,
+          "strategy": "finer grid, cheap vias",
+          "pairs_reported": [],
+          "proposal_tracks": 240,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 98,
+              "saved": 6
+            },
+            "shove": {
+              "tried": 42,
+              "routed": 1
+            },
+            "gloss": {
+              "changed": 110,
+              "reverted": 12
+            }
+          }
+        }
+      }
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "suite": "krt",
+      "source_board_sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "stripped_board_sha256": "87d7147e690446f9d2c639a18e3d61c8bff8a9935288818bdc61bb518ddd1c24",
+      "rules_sha256": {
+        ".kicad_pro": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b"
+      },
+      "connections": 139,
+      "off_board": 0,
+      "baseline_drc": 0,
+      "waffle_inputs": {
+        "width": 0.1,
+        "clearance": 0.1,
+        "viaDiameter": 0.25,
+        "viaDrill": 0.15,
+        "edgeClearance": 0.2,
+        "layers": [
+          "Top",
+          "Bottom"
+        ],
+        "multipleClasses": true
+      },
+      "waffle_effective_styles": [
+        {
+          "width_mm": 0.1143,
+          "clearance_mm": 0.1,
+          "via_diameter_mm": 0.45,
+          "via_drill_mm": 0.2,
+          "nets": 57
+        },
+        {
+          "width_mm": 0.254,
+          "clearance_mm": 0.1,
+          "via_diameter_mm": 0.45,
+          "via_drill_mm": 0.2,
+          "nets": 2
+        }
+      ],
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 111,
+          "unconnected": 28,
+          "percent": 79.86,
+          "off_board": 0,
+          "tracks": 507,
+          "track_mm": 741.7,
+          "vias": 86,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 84,
+          "unconnected": 55,
+          "percent": 60.43,
+          "off_board": 0,
+          "tracks": 826,
+          "track_mm": 585.8,
+          "vias": 81,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 139,
+          "waffle_reported_routed": 84,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 175
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 139,
+          "routed": 113,
+          "unconnected": 26,
+          "percent": 81.29,
+          "off_board": 0,
+          "tracks": 1205,
+          "track_mm": 1433.5,
+          "vias": 213,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 139,
+          "waffle_reported_routed": 112,
+          "declared_pairs": 0,
+          "strategy": "finer grid, cheap vias",
+          "pairs_reported": [],
+          "proposal_tracks": 337,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 137,
+              "saved": 12
+            },
+            "shove": {
+              "tried": 27,
+              "routed": 0
+            },
+            "gloss": {
+              "changed": 140,
+              "reverted": 26
+            }
+          }
+        }
+      }
+    },
+    {
       "board": "flat_hierarchy",
       "suite": "krt",
       "source_board_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
@@ -508,6 +935,114 @@
       }
     },
     {
+      "board": "glasgow_revC",
+      "suite": "krt",
+      "source_board_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "stripped_board_sha256": "ee3656c8efb3c96609a67b827aab35a82167fbc4a3c4a01d5e8c65e1111221c7",
+      "rules_sha256": {
+        ".kicad_pro": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714"
+      },
+      "connections": 811,
+      "off_board": 0,
+      "baseline_drc": 74,
+      "waffle_inputs": {
+        "width": 0.2,
+        "clearance": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Inner 1",
+          "Inner 2",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "waffle_effective_styles": [
+        {
+          "width_mm": 0.2,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.6,
+          "via_drill_mm": 0.3,
+          "nets": 227
+        }
+      ],
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 811,
+          "routed": 657,
+          "unconnected": 154,
+          "percent": 81.01,
+          "off_board": 0,
+          "tracks": 1890,
+          "track_mm": 2753.7,
+          "vias": 262,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "scored",
+          "connections": 811,
+          "routed": 0,
+          "unconnected": 811,
+          "percent": 0.0,
+          "off_board": 0,
+          "tracks": 0,
+          "track_mm": 0.0,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 811,
+          "waffle_reported_routed": 0,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 0
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 811,
+          "routed": 0,
+          "unconnected": 811,
+          "percent": 0.0,
+          "off_board": 0,
+          "tracks": 0,
+          "track_mm": 0.0,
+          "vias": 0,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 811,
+          "waffle_reported_routed": 0,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 0,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 0,
+              "saved": 0
+            },
+            "shove": {
+              "tried": 811,
+              "routed": 0
+            },
+            "gloss": {
+              "changed": 0,
+              "reverted": 0
+            },
+            "fanout": {
+              "fanned": 0,
+              "vias": 0,
+              "microvias": 0,
+              "powerVias": 0
+            }
+          }
+        }
+      }
+    },
+    {
       "board": "haasoscope_pro_max_test",
       "suite": "krt",
       "source_board_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
@@ -536,7 +1071,29 @@
         ],
         "multipleClasses": false
       },
-      "engines": {}
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 544,
+          "routed": 256,
+          "unconnected": 288,
+          "percent": 47.06,
+          "off_board": 0,
+          "tracks": 583,
+          "track_mm": 1483.9,
+          "vias": 78,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "timeout",
+          "cap_seconds": 1200
+        },
+        "v2": {
+          "status": "timeout",
+          "cap_seconds": 1200
+        }
+      }
     },
     {
       "board": "interf_u",
@@ -718,6 +1275,39 @@
           "strategy": null,
           "pairs_reported": [],
           "proposal_tracks": 877
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 534,
+          "routed": 467,
+          "unconnected": 67,
+          "percent": 87.45,
+          "off_board": 0,
+          "tracks": 2445,
+          "track_mm": 8424.4,
+          "vias": 376,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 534,
+          "waffle_reported_routed": 467,
+          "declared_pairs": 0,
+          "strategy": "global routing guides",
+          "pairs_reported": [],
+          "proposal_tracks": 858,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 375,
+              "saved": 42
+            },
+            "shove": {
+              "tried": 71,
+              "routed": 4
+            },
+            "gloss": {
+              "changed": 466,
+              "reverted": 0
+            }
+          }
         }
       }
     },
@@ -908,6 +1498,123 @@
             "gloss": {
               "changed": 140,
               "reverted": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "suite": "krt",
+      "source_board_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "stripped_board_sha256": "910e91e56edf78f4ac9f34624c1a741f1a031f82f4e3bc56da330ff67d6141d6",
+      "rules_sha256": {},
+      "connections": 735,
+      "off_board": 0,
+      "baseline_drc": 205,
+      "waffle_inputs": {
+        "width": 0.2,
+        "clearance": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Inner 1",
+          "Inner 2",
+          "Inner 3",
+          "Inner 4",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "waffle_effective_styles": [
+        {
+          "width_mm": 0.2,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.6,
+          "via_drill_mm": 0.3,
+          "nets": 169
+        }
+      ],
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 735,
+          "routed": 493,
+          "unconnected": 242,
+          "percent": 67.07,
+          "off_board": 0,
+          "tracks": 1140,
+          "track_mm": 1223.8,
+          "vias": 114,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "scored",
+          "connections": 735,
+          "routed": 482,
+          "unconnected": 253,
+          "percent": 65.58,
+          "off_board": 0,
+          "tracks": 1890,
+          "track_mm": 1588.9,
+          "vias": 198,
+          "new_drc": 5,
+          "new_types": {
+            "clearance": 2,
+            "hole_clearance": 1,
+            "solder_mask_bridge": 2
+          },
+          "waffle_requested": 735,
+          "waffle_reported_routed": 481,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 768
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 735,
+          "routed": 507,
+          "unconnected": 228,
+          "percent": 68.98,
+          "off_board": 0,
+          "tracks": 1824,
+          "track_mm": 1630.3,
+          "vias": 198,
+          "new_drc": 43,
+          "new_types": {
+            "clearance": 4,
+            "hole_clearance": 1,
+            "track_width": 34,
+            "solder_mask_bridge": 4
+          },
+          "waffle_requested": 735,
+          "waffle_reported_routed": 495,
+          "declared_pairs": 0,
+          "strategy": "finer grid",
+          "pairs_reported": [],
+          "proposal_tracks": 795,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 257,
+              "saved": 17
+            },
+            "shove": {
+              "tried": 252,
+              "routed": 19
+            },
+            "gloss": {
+              "changed": 468,
+              "reverted": 5
+            },
+            "fanout": {
+              "fanned": 16,
+              "vias": 16,
+              "microvias": 0,
+              "powerVias": 16
             }
           }
         }
@@ -1399,6 +2106,119 @@
       }
     },
     {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "suite": "krt",
+      "source_board_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "stripped_board_sha256": "5e9ddda3847935511d4706663e28fcee438450560736a8c3c56e96d14344ecd9",
+      "rules_sha256": {},
+      "connections": 227,
+      "off_board": 0,
+      "baseline_drc": 104,
+      "waffle_inputs": {
+        "width": 0.2,
+        "clearance": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Inner 1",
+          "Inner 2",
+          "Inner 3",
+          "Inner 4",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "waffle_effective_styles": [
+        {
+          "width_mm": 0.2,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.6,
+          "via_drill_mm": 0.3,
+          "nets": 74
+        }
+      ],
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 227,
+          "routed": 140,
+          "unconnected": 87,
+          "percent": 61.67,
+          "off_board": 0,
+          "tracks": 362,
+          "track_mm": 389.2,
+          "vias": 41,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "scored",
+          "connections": 227,
+          "routed": 124,
+          "unconnected": 103,
+          "percent": 54.63,
+          "off_board": 0,
+          "tracks": 379,
+          "track_mm": 337.3,
+          "vias": 37,
+          "new_drc": 12,
+          "new_types": {
+            "hole_clearance": 12
+          },
+          "waffle_requested": 227,
+          "waffle_reported_routed": 124,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 166
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 227,
+          "routed": 138,
+          "unconnected": 89,
+          "percent": 60.79,
+          "off_board": 0,
+          "tracks": 408,
+          "track_mm": 369.6,
+          "vias": 52,
+          "new_drc": 33,
+          "new_types": {
+            "hole_clearance": 15,
+            "track_width": 18
+          },
+          "waffle_requested": 227,
+          "waffle_reported_routed": 135,
+          "declared_pairs": 0,
+          "strategy": "finer grid, cheap vias",
+          "pairs_reported": [],
+          "proposal_tracks": 190,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 43,
+              "saved": 4
+            },
+            "shove": {
+              "tried": 93,
+              "routed": 4
+            },
+            "gloss": {
+              "changed": 118,
+              "reverted": 0
+            },
+            "fanout": {
+              "fanned": 15,
+              "vias": 15,
+              "microvias": 0,
+              "powerVias": 15
+            }
+          }
+        }
+      }
+    },
+    {
       "board": "sonde_u",
       "suite": "krt",
       "source_board_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
@@ -1687,6 +2507,434 @@
             "gloss": {
               "changed": 172,
               "reverted": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "board": "tigard",
+      "suite": "krt",
+      "source_board_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "stripped_board_sha256": "28c83b6bd562e900cbe167654941240371b36dd5f98068ca8617eaa781b19fee",
+      "rules_sha256": {},
+      "connections": 290,
+      "off_board": 0,
+      "baseline_drc": 48,
+      "waffle_inputs": {
+        "width": 0.2,
+        "clearance": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Inner 1",
+          "Inner 2",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "waffle_effective_styles": [
+        {
+          "width_mm": 0.2,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.6,
+          "via_drill_mm": 0.3,
+          "nets": 85
+        }
+      ],
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 290,
+          "routed": 261,
+          "unconnected": 29,
+          "percent": 90.0,
+          "off_board": 0,
+          "tracks": 709,
+          "track_mm": 1387.9,
+          "vias": 98,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "scored",
+          "connections": 290,
+          "routed": 289,
+          "unconnected": 1,
+          "percent": 99.66,
+          "off_board": 0,
+          "tracks": 1238,
+          "track_mm": 1823.5,
+          "vias": 154,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 290,
+          "waffle_reported_routed": 289,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 454
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 290,
+          "routed": 290,
+          "unconnected": 0,
+          "percent": 100.0,
+          "off_board": 0,
+          "tracks": 1086,
+          "track_mm": 1908.2,
+          "vias": 158,
+          "new_drc": 14,
+          "new_types": {
+            "track_width": 14
+          },
+          "waffle_requested": 290,
+          "waffle_reported_routed": 289,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 457,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 159,
+              "saved": 16
+            },
+            "gloss": {
+              "changed": 245,
+              "reverted": 0
+            },
+            "fanout": {
+              "fanned": 18,
+              "vias": 18,
+              "microvias": 0,
+              "powerVias": 18
+            }
+          }
+        }
+      }
+    },
+    {
+      "board": "ulx3s",
+      "suite": "krt",
+      "source_board_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "stripped_board_sha256": "b3250f1381195e7857e5e11e745fa5b8ce32e0ade26239d6d39a70432df96140",
+      "rules_sha256": {},
+      "connections": 827,
+      "off_board": 0,
+      "baseline_drc": 283,
+      "waffle_inputs": {
+        "width": 0.2,
+        "clearance": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Inner 1",
+          "Inner 2",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "waffle_effective_styles": [
+        {
+          "width_mm": 0.2,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.6,
+          "via_drill_mm": 0.3,
+          "nets": 329
+        }
+      ],
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 827,
+          "routed": 608,
+          "unconnected": 219,
+          "percent": 73.52,
+          "off_board": 0,
+          "tracks": 1398,
+          "track_mm": 3061.3,
+          "vias": 198,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "scored",
+          "connections": 827,
+          "routed": 717,
+          "unconnected": 110,
+          "percent": 86.7,
+          "off_board": 0,
+          "tracks": 3616,
+          "track_mm": 6306.3,
+          "vias": 494,
+          "new_drc": 35,
+          "new_types": {
+            "hole_clearance": 25,
+            "clearance": 10
+          },
+          "waffle_requested": 827,
+          "waffle_reported_routed": 716,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 1260
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 827,
+          "routed": 716,
+          "unconnected": 111,
+          "percent": 86.58,
+          "off_board": 0,
+          "tracks": 3064,
+          "track_mm": 6480.4,
+          "vias": 447,
+          "new_drc": 15,
+          "new_types": {
+            "clearance": 5,
+            "hole_clearance": 10
+          },
+          "waffle_requested": 827,
+          "waffle_reported_routed": 716,
+          "declared_pairs": 0,
+          "strategy": "global routing guides",
+          "pairs_reported": [],
+          "proposal_tracks": 1202,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 392,
+              "saved": 55
+            },
+            "shove": {
+              "tried": 113,
+              "routed": 2
+            },
+            "gloss": {
+              "changed": 675,
+              "reverted": 0
+            },
+            "fanout": {
+              "fanned": 0,
+              "vias": 0,
+              "microvias": 0,
+              "powerVias": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "board": "video",
+      "suite": "demo",
+      "source_board_sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7",
+      "stripped_board_sha256": "a5737f4b8477351247102dc3b61eb931d66845704c868032c74cfb06fc2538be",
+      "rules_sha256": {
+        ".kicad_pro": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140"
+      },
+      "connections": 1458,
+      "off_board": 0,
+      "baseline_drc": 0,
+      "waffle_inputs": {
+        "width": 0.2,
+        "clearance": 0.2,
+        "viaDiameter": 0.889,
+        "viaDrill": 0.4,
+        "edgeClearance": 0.01,
+        "layers": [
+          "Top",
+          "Inner 1",
+          "Inner 2",
+          "Bottom"
+        ],
+        "multipleClasses": true
+      },
+      "waffle_effective_styles": [
+        {
+          "width_mm": 0.2,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.889,
+          "via_drill_mm": 0.4,
+          "nets": 369
+        },
+        {
+          "width_mm": 0.25,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.8,
+          "via_drill_mm": 0.4,
+          "nets": 2
+        }
+      ],
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 1458,
+          "routed": 1347,
+          "unconnected": 111,
+          "percent": 92.39,
+          "off_board": 0,
+          "tracks": 5371,
+          "track_mm": 27336.7,
+          "vias": 707,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "scored",
+          "connections": 1458,
+          "routed": 1400,
+          "unconnected": 58,
+          "percent": 96.02,
+          "off_board": 0,
+          "tracks": 9253,
+          "track_mm": 33736.5,
+          "vias": 1084,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 1458,
+          "waffle_reported_routed": 1401,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 2550
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 1458,
+          "routed": 1439,
+          "unconnected": 19,
+          "percent": 98.7,
+          "off_board": 0,
+          "tracks": 7632,
+          "track_mm": 34382.6,
+          "vias": 1016,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 1458,
+          "waffle_reported_routed": 1440,
+          "declared_pairs": 0,
+          "strategy": "finer grid",
+          "pairs_reported": [],
+          "proposal_tracks": 2536,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 723,
+              "saved": 96
+            },
+            "shove": {
+              "tried": 20,
+              "routed": 2
+            },
+            "gloss": {
+              "changed": 1758,
+              "reverted": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "board": "watchy",
+      "suite": "krt",
+      "source_board_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "stripped_board_sha256": "53f1930462b92f38729ed9486ad209d50a3464da3e2c39b5a47c09e9211132c0",
+      "rules_sha256": {},
+      "connections": 192,
+      "off_board": 0,
+      "baseline_drc": 219,
+      "waffle_inputs": {
+        "width": 0.2,
+        "clearance": 0.2,
+        "viaDiameter": 0.6,
+        "viaDrill": 0.3,
+        "edgeClearance": 0.5,
+        "layers": [
+          "Top",
+          "Inner 1",
+          "Inner 2",
+          "Bottom"
+        ],
+        "multipleClasses": false
+      },
+      "waffle_effective_styles": [
+        {
+          "width_mm": 0.2,
+          "clearance_mm": 0.2,
+          "via_diameter_mm": 0.6,
+          "via_drill_mm": 0.3,
+          "nets": 53
+        }
+      ],
+      "engines": {
+        "hyperroute": {
+          "status": "scored",
+          "connections": 192,
+          "routed": 157,
+          "unconnected": 35,
+          "percent": 81.77,
+          "off_board": 0,
+          "tracks": 352,
+          "track_mm": 537.7,
+          "vias": 59,
+          "new_drc": 0,
+          "new_types": {}
+        },
+        "v1": {
+          "status": "scored",
+          "connections": 192,
+          "routed": 148,
+          "unconnected": 44,
+          "percent": 77.08,
+          "off_board": 0,
+          "tracks": 502,
+          "track_mm": 535.5,
+          "vias": 75,
+          "new_drc": 0,
+          "new_types": {},
+          "waffle_requested": 192,
+          "waffle_reported_routed": 148,
+          "declared_pairs": 0,
+          "strategy": null,
+          "pairs_reported": [],
+          "proposal_tracks": 227
+        },
+        "v2": {
+          "status": "scored",
+          "connections": 192,
+          "routed": 158,
+          "unconnected": 34,
+          "percent": 82.29,
+          "off_board": 0,
+          "tracks": 499,
+          "track_mm": 596.6,
+          "vias": 66,
+          "new_drc": 4,
+          "new_types": {
+            "track_width": 2,
+            "solder_mask_bridge": 2
+          },
+          "waffle_requested": 192,
+          "waffle_reported_routed": 158,
+          "declared_pairs": 0,
+          "strategy": "finer grid",
+          "pairs_reported": [],
+          "proposal_tracks": 230,
+          "waffle_pass_counts": {
+            "viaMinimize": {
+              "tried": 82,
+              "saved": 16
+            },
+            "shove": {
+              "tried": 36,
+              "routed": 2
+            },
+            "gloss": {
+              "changed": 138,
+              "reverted": 0
             }
           }
         }

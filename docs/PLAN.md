@@ -5237,6 +5237,8 @@ Try a small deterministic set of legal approaches around the affected pads and a
 
 Try Waffle's local shove on a remaining open connection. Only copper created in the current proposal may move. Freeze pre-existing tracks, vias and out-of-scope nets. Verify geometry and connectivity before committing the move. On native reimport, require a recovered connection, preservation of every previously connected pad group and zero new DRC errors. Test a movable blocker beside an otherwise identical locked one. Record attempted shoves, verified recoveries and rollbacks separately from the router's own success count.
 
+Check the effective width floor on every moved or inserted segment. Enabling shove in Waffle v2 gained one clean connection on interf_u. On OrangeCrab it gained 19 connections and added 23 track-width errors. Use video (1,439/1,458 clean in v2) and Tigard (289/290 clean in v1) as whole-board reference points for recovery experiments. Those runs do not isolate the contribution of shove. [Full comparison and controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md)
+
 **Done when.** Generate the native-verified StickHub repair and reject its blocked companion. Record candidate generation, rejection reason, new connections per expansion and cost when none are recovered. Compare both arms on all 29 boards under existing gates.
 
 [Copperhead drafting engine](https://docs.copperhead.sh/reference/schematic-drafting/)
@@ -5275,7 +5277,7 @@ Resolve a pair's preferred width and gap against the applicable board, net-class
 
 On a hand-routed fixture, check the two paths against their KiCad pads, tracks and vias, including a crossing of a gap in the reference fill. Reading the fixture for inspection leaves the board byte-identical. Removing its dielectric data preserves the located copper geometry and records which model input is missing.
 
-[KRT parity decisions](KRT_PARITY.md#differential-pairs)
+[KRT parity decisions](KRT_PARITY.md#differential-pairs) · [Measured effect of the pair-width floor](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md#what-pair-intent-changed)
 
 ### 57. Route coupled differential pairs and paired vias
 
@@ -5301,7 +5303,7 @@ Write versioned JSON with explicit units. Identify each finding and impedance sa
 
 **Done when.** On a fixture with two opposite bends, the CLI reports near-zero final mismatch and locates the signed peak at the first bend. With the stackup removed, it returns the same geometric findings and explains why delay and impedance are unavailable. Cover unequal launches and an in-budget pair, and distinguish an estimated delay from a calibrated one. On a pair that passes its uncoupled-length limit but leaves its impedance band, verify both results independently and use the reported coordinates to identify the offending span on the board.
 
-[Differential-pair study](https://copperhead.sh/research/diffpair-meanders/) · [Waffle EDA signal-integrity inspector](https://github.com/YutingXu/waffle-eda/blob/802b78717001aceebf57bb218be16cc035b008c9/app/analysis/si.js) · [Waffle comparison on shared KiCad boards](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md)
+[Differential-pair study](https://copperhead.sh/research/diffpair-meanders/) · [Waffle EDA signal-integrity inspector](https://github.com/YutingXu/waffle-eda/blob/802b78717001aceebf57bb218be16cc035b008c9/app/analysis/si.js) · [Declared-pair measurements](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md#what-pair-intent-changed) · [All 29 boards and pass controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md)
 
 ### 59. Validate meander geometries with offline field solutions
 
