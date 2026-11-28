@@ -380,6 +380,8 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 
 ## Latest measurements, and where each came from
 
+- **GCC 16.2.0 with libstdc++ against Clang 23.1.6, 2026-11-28** (Lee's PC, `main` `111d29b`, 3 interleaved rounds, all 8 demos, `--threads 32 --large-pages`, PC in use; `bench/sweeps/2026-11-28_gcc-vs-clang/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)): sum of medians 176.07 s against 176.09 s, no board resolved, every session and expansion count identical. The MinGW-w64 GCC build passes 353 of 353 tests with warnings as errors. Not kept as a change: the build stays Clang and C++20.
+
 - **Item 24, differential study against `pcb-routing` (`21650e7`) and `fastroute` (`368a815`), 2026-11-23** (Lee's PC, KiCad 10.0.8, `main` `e5ae357`, not a timing benchmark; `bench/sweeps/2026-11-23_item24-differential-study/`, [docs/BENCHMARKS.md](docs/BENCHMARKS.md)):
   - `interf_u` (`198/200` vs `200/200` clean in both): both `/DONE` and `/MA10` pass fixed-grid `158.75 µm` `T1` (`2/2`, 0 existing violations) in both reference boards; ripping up `/DONE` + 2 explain blockers on our own board completes `/DONE` (`199/200`, 0 DRC), while `/MA10` needs multi-order re-negotiation so `/OE-`/`/MA0`/`/CS1-` flip to `bottom_copper` (item 14). Vias (`77` vs `45` `fastroute`): `42` vs `9` `th_only` (item 16).
   - `StickHub` (`224/226` vs `225/226`): HyperRoute misses `+1V8`, `pcb-routing` routes `+1V8` cleanly and misses `/U1D+`, `fastroute` routes `+1V8` (with 9 illegal `0.1124 mm` segments) and misses `/U5D-`; every connection is routed cleanly by at least one clean router, and fixed-grid `T1` (`71.43 µm`) routes both missed `+1V8` corner links (`5/7`, with 4 `+10 µm` pad hits at `0.1537–0.1593 mm`).

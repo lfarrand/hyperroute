@@ -1154,6 +1154,17 @@ full KiCad 10.0.8 round-trip PC record `pc/0005` in [BENCHMARK_HISTORY.md](BENCH
   operating systems and both variants match byte for byte (`--require-identical` passed on both, and
   Windows/Linux `.ses` SHA-256 hashes match on all 8 demos).
 
+## GCC with libstdc++ against Clang on Lee's PC (2026-11-28)
+
+Lee asked whether C++23, or GCC and libstdc++, could make the router faster. Measured on the PC
+(`main` `111d29b`, 3 interleaved rounds, all 8 demos, `--threads 32 --large-pages`, PC in use):
+GCC 16.2.0 (MinGW-w64, libstdc++, `-static`) against Clang 23.1.6 (MSVC STL). **Sum of medians
+176.07 s against 176.09 s; no board resolved; every session and expansion count identical.** The
+GCC build passes 353 of 353 tests with warnings as errors, and large pages work under MinGW.
+With the `std::max` fix above in place, the two standard libraries are level on this code. No
+C++23 feature targets the hot path, so the build stays C++20. Details in
+[bench/sweeps/2026-11-28_gcc-vs-clang](../bench/sweeps/2026-11-28_gcc-vs-clang/README.md).
+
 ## Why `video` runs on one thread (2026-11-22, Lee's PC)
 
 Profiled on Lee's PC (`AMD Ryzen 9 9950X3D2`, Clang 23.1.6 `-O3 -g -gcodeview -ffp-contract=off`,
