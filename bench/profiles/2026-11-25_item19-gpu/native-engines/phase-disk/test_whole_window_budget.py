@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import csv
 import json
 import unittest
 
-from whole_window_budget import ROOT, budget, host_limit, partition, study
+from whole_window_budget import PREFIX_CAP, ROOT, budget, host_limit, partition, study
 
 
 class WholeWindowBudgetTest(unittest.TestCase):
     def test_reproduce_studypc_trials(self):
         self.assertEqual(study(), json.loads((ROOT/'studypc-whole-window-budget.json').read_bytes()))
+
+    def test_limit_agrees_with_completed_native_prefixes(self):
+        with (ROOT / 'studypc-fused-bound-runs.csv').open() as source:
+            rows = list(csv.DictReader(source))
+        self.assertEqual({int(r['pops']) for r in rows if int(r['stop']) == 0}, {PREFIX_CAP})
+        self.assertTrue(all(int(r['pops']) <= PREFIX_CAP for r in rows))
 
     def test_separate_backward_from_selected_suffix(self):
         key = (1, 0, 0, 10, 10, 8200)
@@ -17,7 +24,7 @@ class WholeWindowBudgetTest(unittest.TestCase):
         grouped = partition(windows, [calls, calls], [clock, clock])['endgame']
         self.assertEqual(grouped['forward_ns'], 1000)
         self.assertEqual(grouped['selected_ns'], 550)
-        self.assertEqual(grouped['selected_commands'], 1 + 9)
+        self.assertEqual(grouped['selected_commands'], 1 + 18)
         self.assertEqual(grouped['block_only'], 400)
         self.assertEqual(grouped['fine_only'], 200)
 

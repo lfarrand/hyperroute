@@ -12,6 +12,12 @@ The pre-existing backward qualification began in its hidden Windows console afte
 
 All 29 StudyPC candidate verification routes and their fresh KiCad 10.0.8 imports have now passed. [Native per-board check results](native-engines/phase-disk/studypc-via-lanes-checks.md) The 348-trial interleaved comparison entered its timing phase. Its post-run collector is `$w/backward-via-lanes/pc/collect.py`, with verified checks in `pc/verified`. Reopen the journal, observer samples and actual processes before any recovery.
 
+## First-seed forward entries, 28 November
+
+The 81-tile and first-ring layouts both stopped on terminal geometry before the first committed expansion in all 24 sampled windows. The independent scalar oracle, both complete portable routes and three fresh imports are in the [cold-entry archive](native-engines/phase-disk/m5-cold-seed-tiles.zip). [Paired bytes, stops and trial clocks](native-engines/phase-disk/live-patch-frontier.md#starting-forward-search-at-the-first-seed)
+
+The fused Radeon search executes at most 480 pops per command. The earlier budget used its 1,024-row result allocation. Applying the executed limit to the original six trials raises the causal minimum command count to 1,275,287 and the modeled HIP floor at observed host costs to 260.100 s [259.679–261.995]. [Corrected trial model](native-engines/phase-disk/studypc-whole-window-budget.md)
+
 ## Compact four-layer forward bounds, 28 November
 
 The forward search now has a checked encoding that sends four base-layer square prices per tile and only the other layers’ exceptions. Across seven second-chance refills it cut combined input from 103,484 to 99,868 bytes. One complete portable CPU route reproduced all scalar work and passed fresh KiCad. An M5 Max Metal replay reproduced every requested square in the independent Radeon captures. [Full result, per-entry data and source](native-engines/phase-disk/live-patch-frontier.md#reading-four-layer-bounds-from-a-base-layer-and-exceptions)

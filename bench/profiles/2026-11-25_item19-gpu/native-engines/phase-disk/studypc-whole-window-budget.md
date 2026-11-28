@@ -9,17 +9,17 @@ Each of the six StudyPC runs, one worker and large pages, contributes its own 22
 | Whole process at 3× forward, s | 53.718 [52.864–56.721] | 50.037 [49.257–52.810] |
 | Whole process with zero eligible forward time, s | 26.296 [25.874–28.190] | 20.774 [20.465–22.324] |
 | Forward speedup required for 41.997 s | 5.240 [5.022–6.199] | 4.136 [4.012–4.649] |
-| Maximum average overhead per 1,024-pop command with zero eligible forward time, µs | 26.167 [23.010–26.870] | 33.116 [30.697–33.599] |
+| Maximum average overhead per 480-pop command with zero eligible forward time, µs | 12.312 [10.826–12.642] | 15.711 [14.564–15.941] |
 
 The causal 3× projection halves both target phases in each HIP trial. Median phase times are 34.165 s in negotiation, 4.379 s in endgame, 9.542 s in second chance and 4.544 s in cleanup. Outside all measured windows the complete processes spent 11.945 s [11.759–13.088], including diagnostic output and process overhead. The whole-route projections use each trial’s own clocks.
 
 ## Charging the fused host gather
 
-A 1,024-pop cap and scalar window boundaries require at least 600,030 causal commands across 8,321 placements. Counting separate ceilings per window also charges a command for each selected empty window. With every-entry placement the lower bound rises to 640,866 commands. Earlier geometry exits, scalar fallback work and additional rekeys can raise these counts. The counter covers accepted forward pops. [Per-window enumeration](whole_window_budget.py)
+The fused Radeon kernel stops after 480 accepted pops. Three measured prefixes reached that limit. Its result allocation holds 1,024 rows. The kernel limit and scalar window boundaries require at least 1,275,287 causal commands across 8,321 placements. Counting separate ceilings per window also charges a command for each selected empty window. With every-entry placement the lower bound rises to 1,350,799 commands. Earlier geometry exits, scalar fallback work and additional rekeys can raise these counts. The counter covers accepted forward pops. [Per-window enumeration](whole_window_budget.py)
 
 As a sensitivity check, charge each placement the shortest combined host gather and encode from the twelve first handoffs of the completed fused Radeon run (1,056.5 µs), and each additional command the shortest of twelve refills (177.6 µs). These costs were observed at mid-search handoffs. A new entry path, different board, or resident implementation can have different costs. The calculation grants zero time to eligible forward execution, uploads, launches, waits, downloads and audit, and still halves block-grid work. [Actual command clocks](studypc-fused-bound-runs.csv)
 
-Under that fixed-cost assumption the causal whole-process floor at the current cap is 140.175 [139.753–142.069] s. To meet all three targets even with instantaneous forward search, the cap would have to accommodate at least 14,309 [13,546–19,120] pops, and each command would have to fill whenever the window has enough work. With every-entry placement and even one command per window, first gathers alone raise the whole-process floor to 44.450 [44.141–46.001] s. This sets a quantitative reason to test cheaper entry or resident data before another packet-size reduction.
+Under that fixed-cost assumption the causal whole-process floor at the current cap is 260.100 [259.679–261.995] s. To meet all three targets even with instantaneous forward search, the cap would have to accommodate at least 14,309 [13,546–19,120] pops, and each command would have to fill whenever the window has enough work. With every-entry placement and even one command per window, first gathers alone raise the whole-process floor to 44.450 [44.141–46.001] s. This sets a quantitative reason to test cheaper entry or resident data before another packet-size reduction.
 
 ## Individual StudyPC trials
 

@@ -1838,3 +1838,24 @@ Even the measured upload alone exceeded each of the three prior per-prefix integ
 | Video, one worker and large pages | 86.01790 | 23.78550 | 109.80340 | 132.325955 |
 
 There was one instrumented trial, so its median and both range endpoints equal the recorded values. The whole time includes diagnostic capture and verification. At the 1,024-pop cap, the complete-route clock analysis gives a conditional limit of 26.167 µs [23.010–26.870] per causal command even with instantaneous eligible forward work. The earlier layer-exception packet saves only 15,864 bytes over the fourteen second-chance handoffs. The much larger costs here are repeated preparation, submission, synchronization and return. [Whole-route assumptions, bounds on cap and per-trial phase sums](studypc-whole-window-budget.md)
+
+### Starting forward search at the first seed
+
+The fused kernel stopped before committing its first pop in all 48 attempts. Both tile layouts supplied the first scalar key at all 24 entries. Every first node was a terminal, and the kernel returned its geometry stop when it needed a directed edge decision. Shrinking the input saved about 70% of the packed bytes. It left the missing edge decision on the first expansion. [Packets, scalar answers, source, settings and KiCad imports](m5-cold-seed-tiles.zip)
+
+The sample took 12 chronological stratum midpoints in each phase among four-layer, single-disk searches selected by the prior-net placement rule. Two negotiation windows and three second-chance windows finished within 8,192 pops. Both arms used the same seeds and one command per window. The full arm grew the tile set to 81 starting at the highest-priority seeds. The ring arm included the seed tiles and their immediate orthogonal neighbours. The queue could supply up to 256 keys. One negotiation queue and four second-chance queues exceeded that limit.
+
+| Phase | Full / ring core tiles | Full / ring halo tiles | Full / ring packed bytes | Committed pops |
+|---|---:|---:|---:|---:|
+| Negotiation | 972 / 160 | 620 / 258 | 316,540 / 97,480 | 0 / 0 |
+| Second chance | 972 / 142 | 618 / 248 | 335,216 / 99,136 | 0 / 0 |
+
+The reader reproduced the selection, tile directories and first scalar keys. Every returned snapshot matched its input after the uncommitted expansion. All three routes matched the complete scalar report, copper and 22,410 ordered windows. Each fresh KiCad 10.0.8 import returned 1,347/1,458 connections, 5,371 tracks, 707 vias and zero new violations. The scalar route opened the M5 Max Metal pricing module. Both forward-search arms executed the HIP source through the portable CPU adapter. [Ordered evidence reader](cold_seed_evidence.py)
+
+| M5 correctness trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Whole (s) |
+|---|---:|---:|---:|---:|
+| Scalar with Metal pricing | 69.02566 | 16.36640 | 85.39206 | 101.118804 |
+| Full tile set | 70.35537 | 16.38850 | 86.74387 | 102.731742 |
+| First ring | 70.27371 | 16.45770 | 86.73141 | 102.550768 |
+
+Each arm has one observation, so its median and both range endpoints equal the displayed value. The entry test identifies terminal geometry as a prerequisite for useful work on these sampled seeds.

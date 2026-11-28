@@ -14,7 +14,7 @@ from window_budget import oracle, reconcile
 
 ROOT = Path(__file__).resolve().parent
 TARGET_S = 41.997
-PREFIX_CAP = 1024
+PREFIX_CAP = 480
 
 
 def partition(identities, calls, clocks):
@@ -88,8 +88,8 @@ def host_limit(histogram, model, target, first_us, refill_us):
                 lower = middle + 1
         minimum = lower
     remaining = free - refills(PREFIX_CAP) * refill_us / 1e6
-    return dict(starts=starts, first_gathers_s=first_s, refills_at_1024=refills(PREFIX_CAP),
-                floor_at_1024_s=target - remaining,
+    return dict(prefix_cap=PREFIX_CAP, starts=starts, first_gathers_s=first_s, refills_at_cap=refills(PREFIX_CAP),
+                floor_at_cap_s=target - remaining,
                 minimum_cap_at_infinite_forward=minimum,
                 required_forward_x_one_command_per_window=model['eligible_forward_s'] / free if free > 0 else None)
 
@@ -156,7 +156,7 @@ def study():
                 for name in ('negotiation', 'second chance'):
                     host[name] = host_limit(hist[name], phases[name], phase_times[name]/2, first_us, refill_us)
                 required_caps = [h['minimum_cap_at_infinite_forward'] for h in host.values()]
-                if host['whole']['starts'] + host['whole']['refills_at_1024'] != whole['commands']:
+                if host['whole']['starts'] + host['whole']['refills_at_cap'] != whole['commands']:
                     raise ValueError('prefix capacity does not reconstruct whole-route command count')
                 policies[label] = dict(whole=whole, phases=phases, host_cost=host,
                                        joint_minimum_cap=max(required_caps) if None not in required_caps else None)
