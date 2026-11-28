@@ -1,0 +1,78 @@
+{
+  "run": 45243961347,
+  "url": "https://github.com/lfarrand/hyperroute/actions/runs/45243961347",
+  "reference": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+  "candidate": "554fcc2ffa4fe2a1c376b242552e19f5a0a9f3fe",
+  "jobs": [
+    {
+      "name": "demos (reference, default)",
+      "conclusion": "success",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45243961347/job/137935718416",
+      "failed": [],
+      "skipped": [
+        "Apply the ordinary-first-pass experiment",
+        "Check connectivity, clearance, cancellation and thread determinism"
+      ]
+    },
+    {
+      "name": "demos (reference, guided)",
+      "conclusion": "success",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45243961347/job/137935718423",
+      "failed": [],
+      "skipped": [
+        "Apply the ordinary-first-pass experiment",
+        "Check connectivity, clearance, cancellation and thread determinism"
+      ]
+    },
+    {
+      "name": "demos (candidate, default)",
+      "conclusion": "success",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45243961347/job/137935718608",
+      "failed": [],
+      "skipped": [
+        "Check connectivity, clearance, cancellation and thread determinism"
+      ]
+    },
+    {
+      "name": "demos (candidate, guided)",
+      "conclusion": "success",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45243961347/job/137935718655",
+      "failed": [],
+      "skipped": []
+    },
+    {
+      "name": "compare",
+      "conclusion": "failure",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45243961347/job/137961566682",
+      "failed": [
+        "Verify pinned controls and ordinary first-pass fixture"
+      ],
+      "skipped": [
+        "Compare connectivity, expansions and default session hashes"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 14856936212,
+      "name": "item11-reference-guided",
+      "digest": "sha256:4688576ef6d8da37ccb9430a5fc799517696300bea84bb8476cc408474806ffc"
+    },
+    {
+      "id": 14856681694,
+      "name": "item11-candidate-default",
+      "digest": "sha256:ce7604e85e596da552bbaf78579a55bd4698ab4f2b917754c4820cdf2f5c13a4"
+    },
+    {
+      "id": 14856336711,
+      "name": "item11-reference-default",
+      "digest": "sha256:b2318420baada790c127aa8629c46bf78ec12126dfa0d85f31f9be17cf121ff8"
+    },
+    {
+      "id": 14855213031,
+      "name": "item11-candidate-guided",
+      "digest": "sha256:bded68ca1da86720697d820a6271a8597266242ed83e90db1585de886807d880"
+    }
+  ],
+  "reported_error": "ValueError: reference-default: profiling changed the interf_u result"
+}

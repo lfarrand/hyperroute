@@ -756,7 +756,7 @@ item's work can be done on a cloud machine.
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | done 2026-11-22 |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
-| 11 | Congestion-aware global routing | VM | router | 9 | open |
+| 11 | Congestion-aware global routing | VM | router | 9 | in progress |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | in progress |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | in progress |
 | 14 | Region rip-up and re-negotiation | VM | router repair | 23, 35, 39 | open |
@@ -825,9 +825,9 @@ run than a wave has items, take them in the order the wave lists them.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
    The first HeyPCB feature is the KiCad route preview, **63**, as soon as 52 can identify changed pad groups.
-3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70,
-   open for Lee to close or redirect). Item 30 was measured on Lee's PC on 2026-11-22 and recorded
-   as not kept.
+3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70).
+   The selective-release trial is a recorded no-go (run 45357847830, 2026-11-24); guidance stays opt-in.
+   Item 30 was measured on Lee's PC on 2026-11-22 and recorded as not kept.
 4. **Wave 4:** **15**.
 5. **Wave 5:** **41**, which ends the completeness work. Try bounded local repair **53** after items 14 and 52.
 6. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
@@ -967,8 +967,7 @@ here; Phase L's opening has the placement graph drawn alone and still shows it, 
 definition came from.
 
 Item 11's opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`) and PC record
-`pc/0004` landed in PR #70; the item remains `open` for Lee to close or redirect because no tested
-variant met every **Done when** bar simultaneously.
+`pc/0004` landed in PR #70; Lee chose connection recovery on 2026-11-23. The original **Done when** still applies.
 
 **The completeness items (added 2026-11-22)** are 36 to 41 with 14, 15 and 29. Read from the
 left: 36, 37 and 38 are done. Item 39 opens the way for 14; 40, 14 and 29 open
@@ -1019,7 +1018,7 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32** | PC build experiments |
-| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
+| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, connection recovery in progress; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12** (item 28 done 2026-11-23) | use of the cores |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **39**; **13** and **14** (whichever lands second adapts), then **16** | use of the cores; 11 connections of coldfire and video; interf_u, StickHub |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
@@ -1969,11 +1968,28 @@ allocator it leaves. The item changes output, so it lands after item 35's record
 
 ### 11. Congestion-aware global routing
 
-**Status:** open
+**Status:** in progress
 
-**Status note (2026-11-22):** Opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`)
-and PC record `pc/0004` landed in PR #70, leaving default routing unchanged. Left `open` for Lee to
-close as done or redirect, because no tested variant met every **Done when** clause simultaneously.
+**Decision (Lee, 2026-11-23).** Recover the connections lost with opt-in `--global-route` while retaining the expansion gains required below. PR #70 and PC record `pc/0004` measured the original trade-off. Test recovery against the item 9 reference and compare default and guided routes on current main. See the [per-net comparison and recovery screen](../bench/sweeps/2026-11-23_item11-recovery/README.md).
+
+**Recovery screen (2026-11-23).** The congested-pad fallback left interf_u at 189/200, dropped coldfire from 516 to 507 and video from 1342 to 1337, and exceeded the video expansion ceiling. All eight default sessions matched. The rejected patch has no PC slot. The ordinary-first-pass screen also missed acceptance: interf_u recovered three against incumbent guidance but video fell to 1333 at 510,697,993 expansions. The matched seed shows 63 ordinary versus 82 guided conflicts after pass two on interf_u. The ordinary-second-pass screen ([run 45264515461](https://github.com/lfarrand/hyperroute/actions/runs/45264515461), `026205a`) passed every control and was rejected on routing. Interf_u reached 191/200 at 65,640,510 expansions, coldfire 507/534 and video 1341/1458 at 614,832,195. There were zero new DRC and the default sessions were unchanged. Pass two cut interf_u's conflicts from 86 to 67. Once guidance resumed, all three boards returned to the incumbent's conflict plateau, as with the ordinary first pass. The early-pass hypothesis is rejected and no PC slot is requested. Guided passes three onward produce both the plateau and video's expansion gain, so changing them is a separate trade-off, not a narrow recovery. Item 11 remains in progress.
+
+**Decision (Lee, 2026-11-24, roadmap step 07).** Keep item 11 open for one [bounded selective-release trial](../bench/sweeps/2026-11-23_item11-recovery/selective-release.md). Preserve guided passes one and two; give at most one ordinary retry to a repeatedly conflicted net from pass three. Keep guidance opt-in and all existing acceptance thresholds.
+
+**Selective-release trial (2026-11-24, recorded no-go).** [Run 45357847830](https://github.com/lfarrand/hyperroute/actions/runs/45357847830) attempt 2, head `ef12dcf`, KiCad 10.0.8, protocol unchanged. All five routing jobs succeeded. Defaults matched on all eight demos. The one-thread guided replay matched the two-thread candidate. Grants reconciled, the first two guided passes were unchanged, and every board had zero new DRC. Acceptance rejected the candidate. Raw rows are in [bench/sweeps/2026-11-23_item11-recovery](../bench/sweeps/2026-11-23_item11-recovery/README.md).
+
+| Demo | Default / guided / candidate KiCad | Candidate expansions | Bar | Verdict |
+|---|---|---:|---|---|
+| ecc83-pp | 20 / 20 / 20 of 20 | 51,968 | — | pass |
+| interf_u | 198 / 189 / 192 of 200 | 69,176,686 | 198 within 57,178,706 | fail: 6 short, 11,997,980 over |
+| pic_programmer | 125 / 125 / 125 of 125 | 4,116,745 | 125 within 5,311,093 | pass |
+| StickHub | 224 / 224 / 224 of 226 | 6,632,984 | 224 within 6,632,984 | pass |
+| multichannel_mixer-unrouted | 160 / 160 / 160 of 160 | 3,673,084 | — | pass |
+| complex_hierarchy | 112 / 112 / 112 of 112 | 1,928,999 | — | pass |
+| kit-dev-coldfire-xilinx_5213 | 517 / 516 / 516 of 534 | 172,297,457 | at least default 517 | fail: 1 below default |
+| video | 1347 / 1342 / 1342 of 1458 | 423,804,600 | 1347 within 429,019,122 | fail: 5 short |
+
+Video's session is the guided reference: 15 grants, none kept, 983,040 expansions charged. Interf_u used 16 grants, kept 4, and charged 820,976, then finished at 192/200. Guidance stays opt-in. The 29-board qualification and PC timing are not run for this candidate. Item 11 stays in progress.
 
 **Result (2026-11-22, opt-in `--global-route`, pull request #70, PC record `pc/0004`; raw data in
 [bench/sweeps/2026-11-22_item11-global-routing](../bench/sweeps/2026-11-22_item11-global-routing/README.md)).**
@@ -2055,12 +2071,7 @@ when the corridor fails.
 **Done when.** video's expansions down at least 40% against item 9's result with at least as many
 routed; interf_u, StickHub and pic_programmer route no fewer and take no more expansions; 0 new DRC.
 
-**In absolute terms (item 22, `f8c6c7b`).** The denominator is item 9's result, which does not
-exist yet. video expands 1,178,726,653 today; if item 9 exactly meets its target (825,108,657),
-this item's bar is at most 495,065,194, which is 42% of today's. Whatever item 9 records
-replaces the 825,108,657. Today's figures for the three small boards, to be replaced the same
-way: interf_u 64,367,582 expansions and 194/200 routed, StickHub 6,901,002 and 224/226,
-pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
+**Fixed reference.** Item 9 PC record `pc/0002` at `624332c` supplies the denominator. Video must route at least 1347/1458 with at most 429,019,122 expansions (60% of 715,031,871, rounded down). Interf_u must reach 198/200 within 57,178,706 expansions, StickHub 224/226 within 6,632,984, and pic_programmer 125/125 within 5,311,093. These are KiCad counts. Compare the router counts and current-main results separately.
 
 ### 12. Snapshot batches: negotiation that scales with cores
 
