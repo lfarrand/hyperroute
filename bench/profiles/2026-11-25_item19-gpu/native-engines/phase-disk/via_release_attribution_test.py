@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Offline fixtures. Terminal-box seconds never enter the via-mask output."""
+"""Reopen the published via-mask results and exercise the reader with offline fixtures."""
 import csv
 from hashlib import sha256
 import io
@@ -148,6 +148,78 @@ class ReleaseAttributionTest(unittest.TestCase):
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("documented ulx3s", result.stderr)
+
+    def test_published_join_reopens_via_mask_archive_and_recovery(self):
+        with (ZipFile(via.CHECKS) as checks,
+              ZipFile(via.ROOT / "studypc-via-lanes-all-board-timings.zip") as run,
+              TemporaryDirectory() as tmp):
+            for archive in (checks, run):
+                manifest = json.loads(archive.read("archive-sha256.json"))
+                self.assertCountEqual(archive.namelist(), [*manifest, "archive-sha256.json"])
+                for name, digest in manifest.items():
+                    self.assertEqual(sha256(archive.read(name)).hexdigest(), digest, name)
+
+            def read(name):
+                return run.read("timings/" + name)
+            raw = read("runs.jsonl")
+            digest = sha256(raw).hexdigest()
+            self.assertEqual(digest, "93b63c1202c0d8fbed88097be2926034283790f9650e39357d887535ed65aab3")
+            recovery = json.loads(run.read("resume-v1/verified.json"))
+            lines = raw.splitlines(keepends=True)
+            self.assertEqual((len(lines), recovery["rows"]), (348, 132))
+            self.assertEqual(sha256(b"".join(lines[:132])).hexdigest(), recovery["journal_sha256"])
+            self.assertEqual(sha256(read("settings.json")).hexdigest(), recovery["settings_sha256"])
+            self.assertEqual(json.loads(run.read("trial-results.json"))["journal_sha256"], digest)
+            self.assertEqual(list(json.loads(read("settings.json"))["boards"]), list(self.checks))
+            audit_path = Path(tmp) / "trial-observations.csv"
+            audit_path.write_bytes(run.read("trial-observations.csv"))
+            audit = via.audit_rows(audit_path, digest)
+            self.assertEqual(audit["ulx3s", 2, "cpu"], "overlap")
+            samples = via.read_trials(read, self.settings, self.gold, self.checks, audit, raw)
+            output = io.StringIO()
+            ranges = list(via.joined_ranges(self.profiles, samples, audit))
+            self.assertEqual(len(ranges), 812)
+            writer = csv.DictWriter(output, fieldnames=ranges[0], lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(ranges)
+            self.assertEqual(output.getvalue(), (via.ROOT / "via_release_attribution_ranges.csv").read_text())
+
+            # Independently recover clean pairs from active host samples and the three
+            # affected release phases. Include boards whose routes fell between samples.
+            observed, intersected = set(), set()
+            for poll in json.loads(run.read("host-samples.json")):
+                sessions = {job["session"] for job in poll["jobs"] if "session" in job}
+                observed.update(sessions)
+                if any(job["lane_root"] is None for job in poll["jobs"]):
+                    intersected.update(sessions)
+            by_trial = {}
+            for row in map(json.loads, lines):
+                board, rnd, mode = key = (row["board"], row["round"], row["mode"])
+                stem = f"{board}-{rnd}-{mode}"
+                session = f"timings/{stem}.ses"
+                expected = "overlap" if session in intersected else "clean" if session in observed else "unknown"
+                self.assertEqual(audit[key], expected, key)
+                if expected == "clean":
+                    phases = {p["phase"]: p["seconds"] for p in json.loads(read(stem + ".json"))["phases"]}
+                    affected = phases["endgame"] + phases["second chance"] + phases["cleanup"]
+                    by_trial[key] = {via.WHOLE: row["wall_s"], via.REMAINDER: row["wall_s"] - affected}
+            for row in ranges:
+                board, engine, metric = row["board"], row["engine"], row["metric"]
+                if metric not in (via.WHOLE, via.REMAINDER):
+                    continue
+                pairs = []
+                for rnd in (1, 2, 3):
+                    control = by_trial.get((board, rnd, engine))
+                    candidate = by_trial.get((board, rnd, "candidate-" + engine))
+                    if control is not None and candidate is not None:
+                        pairs.append(control[metric] - candidate[metric])
+                self.assertEqual(row["paired_saving_clean_n"], len(pairs))
+                for name, op in (("minimum", min), ("median", median), ("maximum", max)):
+                    actual = row[f"paired_saving_{name}_s"]
+                    if pairs:
+                        self.assertAlmostEqual(actual, op(pairs), places=10)
+                    else:
+                        self.assertIsNone(actual)
 
     def test_checked_csv_is_reproducible(self):
         output = io.StringIO()
