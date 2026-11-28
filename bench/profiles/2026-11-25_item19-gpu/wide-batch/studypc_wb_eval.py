@@ -261,6 +261,42 @@ def main():
             shs = [r["session"] for r in results if r["board"] == b]
             assert len(set(shs)) == 1, f"Non-deterministic {b}: {shs}"
         print("PASS: ALL 29 BOARDS 100% BYTE-DETERMINISTIC ACROSS ALL 3 STUDYPC TRIALS!", flush=True)
+    elif mode == "gamer":
+        # Benchmark GAMER-style alternating coalesced X/Y+Diag/Z sweeps on RX 9070 XT (gfx1201):
+        # 1) interf_u determinism + KiCad 10.0.8 DRC smoke (2 runs)
+        # 2) video GPU-primary (max_sweeps=8, 12) + concurrent heterogeneous (max_sweeps=8)
+        dll = str(DLL)
+        base = {"HR_JACOBI_WAVES": "4", "HR_JACOBI_MODE": "self", "HR_JACOBI_SPLIT": "hash",
+                "HR_JACOBI_CO_POWER": "4", "HR_JACOBI_MIN_NETS": "16",
+                "HR_BATCH_SC": "1", "HR_BATCH_CLEANUP": "1"}
+        g_smoke = dict(base, HR_GPU_WB_DLL=dll, HR_GPU_SOLVER="gamer", HR_GPU_MAX_ROUNDS="10", HR_GPU_MAX_WIN="1000000")
+        s1 = run_route("interf_u", "gamer_smoke_1", 24, g_smoke, extra_args=("--max-iterations", "14"))
+        s2 = run_route("interf_u", "gamer_smoke_2", 24, g_smoke, extra_args=("--max-iterations", "14"))
+        assert s1["session"] == s2["session"], f"GAMER non-deterministic on interf_u: {s1['session']} vs {s2['session']}"
+        print("PASS: interf_u GAMER RX 9070 XT is 100% BYTE-DETERMINISTIC!", flush=True)
+        s1["kicad"] = check_kicad("interf_u", "gamer_smoke_1")
+        assert s1["kicad"]["new_violations"] == 0, "GAMER DRC VIOLATION on interf_u!"
+        results.extend([s1, s2])
+
+        v_arms = [
+            ("gamer_pure_s8", dict(base, HR_GPU_WB_DLL=dll, HR_GPU_SOLVER="gamer", HR_GPU_HETERO="0",
+                                   HR_GPU_MAX_ROUNDS="8", HR_GPU_MAX_WIN="1000000")),
+            ("gamer_pure_s12", dict(base, HR_GPU_WB_DLL=dll, HR_GPU_SOLVER="gamer", HR_GPU_HETERO="0",
+                                    HR_GPU_MAX_ROUNDS="12", HR_GPU_MAX_WIN="1000000")),
+            ("gamer_het_s8", dict(base, HR_GPU_WB_DLL=dll, HR_GPU_SOLVER="gamer", HR_GPU_HETERO="1",
+                                  HR_GPU_MAX_ROUNDS="8", HR_GPU_MAX_WIN="500000",
+                                  HR_GPU_MAX_HPWL="1200", HR_GPU_MAX_PADS="10")),
+            ("gamer_het_s8_r2", dict(base, HR_GPU_WB_DLL=dll, HR_GPU_SOLVER="gamer", HR_GPU_HETERO="1",
+                                     HR_GPU_MAX_ROUNDS="8", HR_GPU_MAX_WIN="500000",
+                                     HR_GPU_MAX_HPWL="1200", HR_GPU_MAX_PADS="10")),
+        ]
+        for tag, env in v_arms:
+            r = run_route("video", tag, 24, env, extra_args=("--max-iterations", "14"))
+            if tag != "gamer_het_s8_r2":
+                r["kicad"] = check_kicad("video", tag)
+            results.append(r)
+        assert results[-1]["session"] == results[-2]["session"], "GAMER hetero video non-deterministic!"
+        print("PASS: video GAMER RX 9070 XT hetero is 100% BYTE-DETERMINISTIC!", flush=True)
     (STAGE / f"eval_{mode}.json").write_text(json.dumps(results, indent=2))
 
 
