@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**Status at 09:00 UTC on 28 November 2026.** Main at `a90fdda` includes #125. The four-worker affinity tests reproduced the same video route across all 27 runs with zero new DRC violations. PC timing remains inconclusive. [Roadmap update](docs/NEXT_50.md#state-at-0900-utc-on-28-november)
+
 **Status at 08:27 UTC on 28 November 2026.** Main at `ad4a541` includes #124. [Roadmap update](docs/NEXT_50.md#state-at-0827-utc-on-28-november)
 
 The first HeyPCB follow-up is a KiCad

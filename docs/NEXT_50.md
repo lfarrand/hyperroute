@@ -58,6 +58,10 @@ Each old step occurs in one row. A completed experiment that missed its target c
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
 
+## State at 09:00 UTC on 28 November
+
+[#125](https://github.com/lfarrand/hyperroute/pull/125) merged at `a90fdda`. On the video demo, all 27 four-worker runs across the two affinity experiments produced the same session, 1,347 of 1,458 connections and 715,031,871 expansions. KiCad found zero new DRC violations on that session. PC timing remains inconclusive, and the screen establishes no preferred core group. [First experiment](../bench/sweeps/2026-11-27_video-ccd-affinity/README.md) · [Repeat](../bench/sweeps/2026-11-28_video-ccd-core-groups/README.md)
+
 ## State at 08:27 UTC on 28 November
 
 [#124](https://github.com/lfarrand/hyperroute/pull/124) merged at `ad4a541`. Item 52 must identify joined and split pad groups before item 63 can preview a route in KiCad. Item 62 then uses the preview to explain an open pad and share its location. The preview, the item 61 LED rotation test and the item 45 copper bottleneck measurement are open. [Item 63 acceptance criteria](PLAN.md#63-preview-a-route-in-kicad-before-applying-it)
