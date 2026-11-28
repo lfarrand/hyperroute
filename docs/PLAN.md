@@ -764,7 +764,7 @@ item's work can be done on a cloud machine.
 | 16 | Post-route optimisation | VM | router clean-up | 13, 24 | open |
 | 17 | Pours and power nets | VM | router, harness | 25 | open |
 | 18 | KiCad 11 readiness: the harness without SWIG | VM | tools, CI | 7 | open |
-| 19 | GPU backend spike, with a go/no-go | PC | new backend | 13 | open |
+| 19 | GPU backend spike, with a go/no-go | PC | new backend | 13 | done 2026-11-28 |
 | 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
 | 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | done 2026-11-20 |
@@ -832,7 +832,7 @@ run than a wave has items, take them in the order the wave lists them.
 5. **Wave 5:** **41**, which ends the completeness work. Try bounded local repair **53** after items 14 and 52.
 6. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
    reorder what is left). Item 31 opens with a measurement that can end it.
-7. Then: **18**, **19**, **20**.
+7. Then: **18**, **20** (item 19 done 2026-11-28, no-go).
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
    For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** adds explanations from a selected pad and a way to share the location of a finding.
 9. A later phase, placement with thermals (Lee, 2026-11-23; decision 40): **42** first; then
@@ -887,7 +887,6 @@ flowchart LR
     i7[7 IPC plugin]
     i17[17 pours and power nets]
     i18[18 KiCad 11 readiness]
-    i19[19 GPU spike]
     i20[20 v0.2 release]
     i31[31 multilevel above a size]
     i41[41 every demo complete, held by the gate]
@@ -921,8 +920,6 @@ flowchart LR
   i15 --> i41
   i13 --> i16
   i7 --> i18
-  i13 --> i19
-  i19 --> i20
   i11 --> i31
   i42 --> i43
   i43 --> i44
@@ -2774,15 +2771,60 @@ current KiCad nightly, with results on KiCad 10 identical to the SWIG path.
 
 ### 19. GPU backend spike, with a go/no-go
 
-**Status:** open
+**Status:** done 2026-11-28
 
-A [preliminary GPU correctness experiment](../bench/profiles/2026-11-25_item19-gpu/README.md)
+**Result (2026-11-28).** **No-go** for a GPU backend on today's 29-board corpus (up to `video`'s
+`3445 × 1181 × 4` grid and 1,458 connections) against StudyPC's 16-core Ryzen 9 9950X3D2 CPU,
+written up with full StudyPC measurements and fresh KiCad 10.0.8 DRC receipts in
+[docs/GPU_SPIKE.md](GPU_SPIKE.md) and
+[bench/profiles/2026-11-25_item19-gpu/wide-batch/README.md](../bench/profiles/2026-11-25_item19-gpu/wide-batch/README.md):
+
+- **Exact bit-identical v0.1 GPU (7 mechanisms, StudyPC RX 9070 XT `gfx1201`):** Every mechanism
+  missed both the `≤ 41.997 s` whole-`video` bar and the half-phase bars — backward distance fields
+  and via masks across 348 trials on all 29 boards (fastest HIP `video` `136.528 s`), wavefront /
+  directional Dijkstra (`408.3 ms` vs `301.6 ms` 1-core CPU, `1.062×` equal-cost batch width),
+  shallow 480-pop resident prefix (`260.100 s` modeled floor), full resident adaptive suffix on
+  window 19,903 (`14.585 s` single window vs `4.523–7.435 s` allowed for all 6,866 suffixes),
+  intra-window parallel expansion batching (`≤ 4.07` oracle / `1.84` online pops/batch), exact A*
+  read-set negotiation lookahead (`42.884–46.113 s` unlimited 1× worker floor), and second-chance
+  lookahead (`124.823 s` 1 replica, `119.027 s` 7 replicas).
+- **Relaxed bit-identical wide-batch GPU (StudyPC RX 9070 XT vs 24T Ryzen 9 9950X3D2):** True
+  Jacobi wide-batch (`self` own-stamp subtraction, `K=4` hash waves, wave-0 power-net
+  co-scheduling, batched `second_chance` and `cleanup`) exposed 60–130+ independent nets per wave,
+  yet RX 9070 XT remained disjointly slower than 24T CPU under both VRAM-resident wavefront A*
+  (`102.71 s` GPU-primary `4.2×` slower in negotiation; `43.03 s [40.22–46.38]` concurrent hetero
+  vs `34.35 s [33.65–36.75]` 24T CPU, caused by `2.3–2.7×` band inflation and `9.13×` median /
+  `23×` p90 CU straggler skew) and zero-atomic deterministic GAMER alternating X / Y+45° / Z sweeps
+  (`98.64–109.72 s` GPU-primary, `43.14–44.21 s` hetero, `~10×` dense fine-window cell updates).
+- **Non-maze-search GPU avenues:** A 22-run omniscient `hist_ + init_pres` warm-start oracle on
+  `video` (`mac_oracle_hist_warmstart.json`) bounded `8×8` coarse congestion predictors (GPU PDHG
+  multi-commodity flow duals or GPU U-Net / Flow-Matching) to `≤ 1.07×` at zero GPU cost
+  (`39.83 s` vs `42.63 s` at `1,350/1,458`; `43.27 s` = slower at `1,352/1,458`); 29-board
+  `static build` (`2.54 s`) and `smoothing+export+verify` (`0.34 s`) are too small to matter; an
+  independent Parallel Deep Research review ([parallel_deep_research_gpu.md](../bench/profiles/2026-11-25_item19-gpu/wide-batch/parallel_deep_research_gpu.md))
+  confirmed no published 2019–2026 GPU method beats the `34.35 s` 24T CPU baseline on today's
+  boards; and empirical `endgame`/`repair` instrumentation + free oracle replay
+  (`mac_endgame_repair_profile.json`) proved embedded geometry is only `0.19%–1.2%` of board time
+  and `94.9%` of `video` `endgame` is accepted single-pass A* (`1.1%` rejected, `0` trims/clashes).
+- **CPU follow-up discovered:** On StudyPC, the wide-batch **CPU** router achieved
+  **`34.35 s [33.65–36.75]`** on `video` (`3.77×` vs `129.40 s [129.03–135.21]` scalar; `neg`
+  `15.43 s` = `5.46×`, `sc` `5.40 s` = `4.40×`, `1,352/1,458` `+5`, `0` new DRC, byte-identical
+  across `16T/24T/32T` and macOS) and **`165.14 s` vs `554.85 s` (`3.36×`)** across all 29 boards
+  (87 deterministic StudyPC trials, `+81` net connections, `0` new StudyPC Windows KiCad 10.0.8 DRC
+  violations on all 29/29 boards), while `75.3%–100%` of `repair` time (`~51 s` across 29 boards)
+  is failed single-net A* attempts directly parallelizable on CPU. Productizing wide-batch CPU and
+  parallel CPU repair moves to a dedicated CPU plan item and pull request.
+- **Reopen threshold:** Large multi-layer boards (`≥ 8–16` layers, `≥ 5,000–20,000` connections,
+  `≥ 1,000` simultaneous independent nets or active conflicting connections per wave), benchmarked
+  end-to-end against the multi-core CPU wide-batch router.
+
+Earlier preliminary notes: a [preliminary GPU correctness experiment](../bench/profiles/2026-11-25_item19-gpu/README.md)
 on 2026-11-25 compared a WGSL distance field with the CPU on 40 synthetic windows. On both
 Apple M5 Max (Metal) and Radeon RX 9070 XT (Vulkan), all 1,371 lookups matched when the CPU
 exhausted each window. With its production stopping policy, the same 22 lookups differed.
 A second kernel reproduced the CPU stopping key, settled order and lookup bits on both GPUs
 for the original 40 windows and four boundary cases. An [ordered replay of three real video windows](../bench/profiles/2026-11-25_item19-gpu/video/README.md) matched all CPU field bits and took longer on the PC in each case. A parallel frontier reproduced two windows but overran the settled set on the budget-limited window.
-A [native Vulkan via-table screen](../bench/profiles/2026-11-25_item19-gpu/native-via/README.md) preserved three complete sessions and KiCad results. Its video process times overlapped the CPU's range. Early device setup improved the preparation stage on video, coldfire and flat_hierarchy in a [29-board stage test](../bench/profiles/2026-11-25_item19-gpu/native-via/stages.md). A [live forward-search kernel](../bench/profiles/2026-11-25_item19-gpu/forward-batches/README.md#whole-routes-on-studypc) reproduced 753 video windows and the complete session. The three-run medians were 120.236 s on the CPU and 140.328 s with offload. The [dynamic via-occupancy screen](../bench/profiles/2026-11-25_item19-gpu/dynamic-vias/README.md) also preserved all three boards' sessions. Video took 121.611 s on the scalar CPU and 136.190 s with GPU tile fills. A [sample of the live heap](../bench/profiles/2026-11-25_item19-gpu/heap-lookahead/README.md) found that 62.2% of pops at positions 65–256 still matched a label in the first 256 candidates, supporting a test of preparing neighbours ahead of the CPU. The end-to-end decision remains open.
+A [native Vulkan via-table screen](../bench/profiles/2026-11-25_item19-gpu/native-via/README.md) preserved three complete sessions and KiCad results. Its video process times overlapped the CPU's range. Early device setup improved the preparation stage on video, coldfire and flat_hierarchy in a [29-board stage test](../bench/profiles/2026-11-25_item19-gpu/native-via/stages.md). A [live forward-search kernel](../bench/profiles/2026-11-25_item19-gpu/forward-batches/README.md#whole-routes-on-studypc) reproduced 753 video windows and the complete session. The three-run medians were 120.236 s on the CPU and 140.328 s with offload. The [dynamic via-occupancy screen](../bench/profiles/2026-11-25_item19-gpu/dynamic-vias/README.md) also preserved all three boards' sessions. Video took 121.611 s on the scalar CPU and 136.190 s with GPU tile fills. A [sample of the live heap](../bench/profiles/2026-11-25_item19-gpu/heap-lookahead/README.md) found that 62.2% of pops at positions 65–256 still matched a label in the first 256 candidates, supporting a test of preparing neighbours ahead of the CPU.
 
 **Why.** It is in the project's name, and it is worth building only if it beats a CPU that items 8
 to 13 have made several times faster. The decision rule is fixed in advance.
