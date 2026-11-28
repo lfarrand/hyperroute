@@ -1681,3 +1681,32 @@ The M4 Pro audit executed the scalar scan on every hit and checked that it retur
 | Median [full range] | 78.18169 [78.18169–78.18169] | 18.51900 [18.51900–18.51900] | 96.70069 [96.70069–96.70069] | 114.582670 [114.582670–114.582670] |
 
 The saved offset addresses one part of track pricing. Via pricing, cache writes, ordered settlements and fine-grid backward search still execute. In the earlier nine sampled builds, every corner requesting a fresh track price also required a fresh via price. This shortcut alone therefore removes no host synchronization at those corners. Its effect on StudyPC whole-route time remains unmeasured. [Nine-build dependency counts](corner-page-batch-builds.csv)
+
+## Reconstructing the forward heuristic from the goal box on StudyPC
+
+At 12 negotiation entries, the Radeon reproduced all 248,832 core heuristic values from the current goal box, weight and tile directory. The 12 packets occupied 4,416 bytes. Replacing the heuristic portion of the existing shared dictionary with these packets would save 141,780 bytes, or **9.49% of the core input**. At all 12 second-chance entries the block-grid backward field was active. It changed 226,591 of 248,832 values. Sending those corrections cost **809,900 extra bytes** compared with keeping the existing dictionary. [All 24 entries and clock joins](studypc-goal-box-runs.csv)
+
+The probe used the same chronological sample and the same first 81 writable tiles as the earlier Radeon upload. On accepted pop 8,193 it sent the board dimensions, clipped goal box, binary64 weight, tile and layer counts, stage and sorted tile IDs. The kernel computed the octile distance in binary64 with floating-point contraction disabled, then rounded to binary32. Stage zero needed no per-layer directory. With a backward field active, the host inspected the current lookup inside the clip. Each 64-cell layer of a tile used the formula throughout, a single constant, two exception masks plus replacement words, or all 64 literals. The host retained the original heap, cache, rekeys, backward search and scalar fallback. The Radeon wrote a separate heuristic buffer for verification. [New source, settings, images, packets and readbacks](studypc-goal-box.zip)
+
+| Quantity over 12 video entries per phase | Negotiation | Second chance |
+|---|---:|---:|
+| Values different from the goal-box formula | 0 | 226,591 |
+| Tile layers using formula / constant / masks / literals | 3,888 / 0 / 0 / 0 | 212 / 140 / 259 / 3,277 |
+| Existing core packet bytes | 1,493,408 | 1,735,460 |
+| Removable heuristic references / exclusive definition bytes | 15,552 / 130,644 | 15,552 / 67,704 |
+| New packet bytes, including the tile directory | 4,416 | 893,156 |
+| Tile selection / host packing, ms | 0.628 / 0.004 | 0.448 / 3.914 |
+| Host setup / device buffer reservation, including first use, ms | 19.688 / 10.989 | 0.036 / 0.082 |
+| Copy to pinned host memory, ms | 0.011 | 0.030 |
+| Enqueue through synchronization, ms | 5.042 | 7.130 |
+| Per-entry enqueue through synchronization, µs, full range | 165.6–930.3 | 344.8–1,086.9 |
+| Separate verification download, ms | 2.437 | 2.447 |
+
+The verifier reconstructed every device output independently and compared all 497,664 binary32 words with the original scalar captures by tile, layer and lane. Byte accounting kept the original dictionary epochs and every definition referenced by another field. It charged the full new packet, including another copy of the tile IDs. The byte savings assume integration into the existing core packet. The measured command ran separately and synchronized once per entry. Each command exceeded even the largest of the three conditional StudyPC integration allowances for its entry, before charging host preparation or the verification download. Charging these command times to a fused search would require a new measurement. [Independent decoder and accounting](goal_box_evidence.py) · [Prior full-packet measurement and conditional budget](studypc-border-decode-runs.csv)
+
+| Complete StudyPC HIP video diagnostic, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Trial 1 | 87.86761 | 23.12300 | 110.99061 | 133.608552 |
+| Median [full range] | 87.86761 [87.86761–87.86761] | 23.12300 [23.12300–23.12300] | 110.99061 [110.99061–110.99061] | 133.608552 [133.608552–133.608552] |
+
+StudyPC reported a Ryzen 9 9950X3D2, 32 logical processors and an RX 9070 XT (gfx1201). This one-worker diagnostic used large pages and the pinned nightly HIP runtime. The full non-time logical report, 715,034,267 expansions, 22,410 ordered window digests and modes, and canonical scalar session matched. A fresh KiCad 10.0.8 import reproduced 5,371 tracks, 707 vias, 1,347 of 1,458 connections and zero new violations. The measurements support testing in-kernel goal-box evaluation in negotiation. In second chance the next input to investigate is the underlying backward grid used by the lookup, where multiple output cells can share a source corner. Whole-route acceleration remains open. [Route, process records and fresh import](studypc-goal-box.zip)
