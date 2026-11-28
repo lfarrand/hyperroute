@@ -6,6 +6,8 @@ On video, a per-build mask skipped 31.24% of second-chance via-square cell visit
 
 On seven second-chance refills, encoding layer differences cut the combined forward search input from 103,484 to 99,868 bytes. The portable route and the separate Metal lookup reproduced the scalar results. [Layer encoding, trial and hardware replay](live-patch-frontier.md#reading-four-layer-bounds-from-a-base-layer-and-exceptions)
 
+On StudyPC, the fused search matched the ordered work at all 24 handoffs. Each actual upload alone exceeded the conditional per-prefix allowance. [Radeon clocks](live-patch-frontier.md#fused-forward-lookup-on-the-rx-9070-xt) · [Whole-route model including endgame and cleanup](studypc-whole-window-budget.md)
+
 ## What would halve each phase?
 
 Six complete StudyPC routes measured the forward search separately from its nested backward searches. On HIP, long-window forward work covered 61.628 s of the 75.558 s median negotiation phase. Running that work 3× faster would leave 3.306 s [3.277–3.360] for integration. In second chance the same improvement would fall short by 3.079 s [3.043–3.207]. The backward search on the block grid used 7.195 s [7.117–7.482]. Doubling its speed as well would leave 0.519 s [0.516–0.534] for the combined integration cost. These budgets include predictions that select short windows. The six instrumented sessions matched scalar and passed fresh KiCad imports. [Per-trial phase and whole times, per-stage ranges and assumptions](studypc-window-clocks.md)

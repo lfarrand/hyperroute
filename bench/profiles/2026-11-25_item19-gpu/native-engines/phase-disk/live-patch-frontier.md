@@ -1816,3 +1816,25 @@ Across the 14 second-chance handoffs, the layer encoding removed 15,864 bytes, o
 The M5 Max CPU ran the changed HIP search source through the portable adapter on the complete video route. All 24 inputs decoded as expected. The returned buffers matched every ordered expansion, offer and probe, plus the committed or restored label state. The route matched all 22,410 window digests and modes, scalar copper and full non-time report. Fresh KiCad 10.0.8 import found 1,347/1,458 connected, 5,371 tracks, 707 vias and zero new violations. The single diagnostic trial took 69.42717 s in negotiation, 16.31950 s in second chance, 85.74667 s for their sum and 101.742667 s for the whole process. For each clock the median and both endpoints equal this one observation. [Source, packets, trial clocks, session and import](m5-layer-bound-exceptions.zip)
 
 A separate M5 Max Metal kernel executed the changed lookup on all 48 earlier Radeon field captures. On the 36 second-chance captures it reproduced all 46,656 requested bound words, including reused slots and one first handoff that kept the flat payload. Twelve stage-zero captures returned the expected inactive sentinel. The six held-out second-chance windows used 23,260 bytes on first entry and 7,112 bytes on refill, down from 33,432 and 11,864. Their refills reused 337 of 486 slots. Metal ran the bound lookup only. The full-route timings above are portable CPU diagnostics. StudyPC has yet to measure the lookup's added instructions against the upload saving. [Independent encoder and replay checks](layer_bound_evidence.py) · [Individual GPU inputs and outputs](m5-layer-bound-exceptions.zip)
+
+## Fused forward lookup on the RX 9070 XT
+
+StudyPC completed the video route with the forward search reading the goal box and retained coarse bounds inside the HIP kernel. Its 24 handoffs reproduced the scalar-checked 5,610 ordered expansions, 17,875 offers and 17,875 cache probes. Every returned prefix, stop, committed or restored snapshot, and all 22,410 ordered search windows matched. The same-export KiCad 10.0.8 import reproduced the scalar 1,347/1,458 connections, 5,371 tracks, 707 vias and zero new violations. Source, input rules, app-local HIP runtime and loaded device were checked. The host observer sampled the routing process under the item 19 harness after the independent CCD run ended. [Full input and output packets, logs, process samples, session and import](studypc-fused-bound.zip)
+
+| Actual Radeon handoffs, summed milliseconds | Negotiation (10) | Second chance (14) |
+|---|---:|---:|
+| Host gather | 3.671 | 7.614 |
+| Host encoding | 4.809 | 8.230 |
+| Upload | 3.522 | 23.053 |
+| Launch through synchronized result header | 286.707 | 203.194 |
+| Return of rows | 3.590 | 42.377 |
+| Gather through rows, including setup | 304.421 | 286.505 |
+| Additional audit download | 3.373 | 5.484 |
+
+Even the measured upload alone exceeded each of the three prior per-prefix integration allowances on all 24 commands. The host gather-through-rows interval, excluding the separate audit download, ranged from 2.190 to 83.705 ms in negotiation and 1.413 to 44.741 ms in second chance. The first device setup includes initialization. One HIP replay event duration was negative. The synchronized host intervals above use the monotonic clock. These are short audited prefixes inside one route. [All host and device clock boundaries, work counts and allowances](studypc-fused-bound-runs.csv)
+
+| StudyPC HIP correctness trial | Negotiation (s) | Second chance (s) | Within-trial sum (s) | Whole process (s) |
+|---|---:|---:|---:|---:|
+| Video, one worker and large pages | 86.01790 | 23.78550 | 109.80340 | 132.325955 |
+
+There was one instrumented trial, so its median and both range endpoints equal the recorded values. The whole time includes diagnostic capture and verification. At the 1,024-pop cap, the complete-route clock analysis gives a conditional limit of 26.167 µs [23.010–26.870] per causal command even with instantaneous eligible forward work. The earlier layer-exception packet saves only 15,864 bytes over the fourteen second-chance handoffs. The much larger costs here are repeated preparation, submission, synchronization and return. [Whole-route assumptions, bounds on cap and per-trial phase sums](studypc-whole-window-budget.md)

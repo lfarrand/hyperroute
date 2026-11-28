@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import csv
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -40,6 +41,34 @@ class FusedBound(unittest.TestCase):
             imported = json.loads(run.read('import.json'))
             self.assertEqual(imported.pop('kicad'), '10.0.8')
             self.assertEqual(imported, json.loads(previous.read('imports/video.json')))
+
+    def test_native_fused_prefix_and_full_route(self):
+        with (ZipFile(ROOT/'studypc-fused-bound.zip') as native,
+              ZipFile(ROOT/'m5-fused-bound.zip') as portable, TemporaryDirectory() as directory):
+            log = native.read('checks/video-0-hip.log').decode()
+            self.assertEqual(log.splitlines().count('hr_prefix_device AMD Radeon RX 9070 XT gfx1201'), 1)
+            self.assertEqual(list(checked_windows(log.splitlines(), source_windows()[0])), window_modes())
+            rows = study(native.read, 'checks/video-0-hip.log')
+            data = native.read('prefixes.csv')
+            self.assertEqual(data, (ROOT/'studypc-fused-bound-runs.csv').read_bytes())
+            for row, saved in zip(rows, csv.DictReader(data.decode().splitlines()), strict=True):
+                self.assertEqual({k: str(v) for k, v in row.items()}, {k: saved[k] for k in row})
+                largest = max(float(saved[f'round{i}_allowance_us']) for i in (1, 2, 3))
+                self.assertGreater(float(saved['upload_us']), largest)
+            golden = json.loads(portable.read('import.json'))
+            self.assertEqual(golden.pop('kicad'), '10.0.8')
+            self.assertEqual(json.loads(native.read('imports/checked.json')),
+                             dict(kicad='10.0.8', matched_scalar=True, boards=[golden]))
+            session = Path(directory)/'video.ses'
+            session.write_bytes(native.read('checks/video-0-hip.ses'))
+            self.assertEqual(session_hash(session), golden['session'])
+            report = json.loads(native.read('checks/video-0-hip.json'))
+            self.assertEqual(logical_report(report), logical_report(json.loads(portable.read('checks/video.json'))))
+            trial = json.loads(native.read('route.json'))
+            negotiation = sum(p['seconds'] for p in report['phases'] if p['phase'].startswith('negotiate '))
+            chance, = [p['seconds'] for p in report['phases'] if p['phase'] == 'second chance']
+            self.assertEqual(trial['combined_s'], negotiation + chance)
+            self.assertEqual(trial['whole_s'], json.loads(native.read('process.json'))['wall_ns'] / 1e9)
 
     def test_stale_bounds_and_fine_stage_are_rejected(self):
         with (ZipFile(ROOT/'m5-fused-bound.zip') as run,

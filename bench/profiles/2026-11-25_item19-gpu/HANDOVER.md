@@ -1,12 +1,20 @@
 # HyperRoute item 19 handover · 28 November 2026
 
-Continue on `item-19-gpu-investigation` in the existing worktree and draft PR. Lee's target is **the identical complete video route in 41.997 seconds or less on StudyPC**, with negotiation and second chance each taking at most half their reference time. At `2c6b783` the Radeon reproduced the backward heuristic across two handoffs. The fused implementation has since passed the portable correctness check below. The whole-route and phase speed targets are open. [Draft PR #118](https://github.com/lfarrand/hyperroute/pull/118) · [StudyPC reference clocks and target](native-engines/phase-disk/studypc-window-clocks.md)
+Continue on `item-19-gpu-investigation` in the existing worktree and draft PR. Lee's target is **the identical complete video route in 41.997 seconds or less on StudyPC**, with negotiation and second chance each taking at most half their reference time. At `2c6b783` the Radeon reproduced the backward heuristic across two handoffs. The fused implementation has since passed the native Radeon correctness check below. The whole-route and phase speed targets are open. [Draft PR #118](https://github.com/lfarrand/hyperroute/pull/118) · [StudyPC reference clocks and target](native-engines/phase-disk/studypc-window-clocks.md)
+
+## Native fused result and whole-route budget, 28 November
+
+StudyPC completed the `native-fused-bound-v2` route. The original scalar session, full non-time report, 22,410 windows, 24 device prefixes and fresh KiCad import matched. Every upload exceeded its prefix allowance, before kernel execution and return. [Native route and host clocks](native-engines/phase-disk/live-patch-frontier.md#fused-forward-lookup-on-the-rx-9070-xt)
+
+The 3× forward and 2× block-grid model, now applied across endgame and cleanup as well, projects 53.718 s [52.864–56.721] with free causal handoffs on the three HIP trials. At the measured fused host preparation costs the model requires much longer uninterrupted execution or cheaper entry. [All six per-trial calculations](native-engines/phase-disk/studypc-whole-window-budget.md)
+
+The pre-existing backward qualification began in its hidden Windows console after the forward run finished. Its Windows parent survived the T3 server restart. The Mac observer is `$w/backward-via-lanes/pc/observe-qualification.py` with its journal in `live-qualification.jsonl`. Check both the Windows harness and trial journals before any recovery.
 
 ## Compact four-layer forward bounds, 28 November
 
 The forward search now has a checked encoding that sends four base-layer square prices per tile and only the other layers’ exceptions. Across seven second-chance refills it cut combined input from 103,484 to 99,868 bytes. One complete portable CPU route reproduced all scalar work and passed fresh KiCad. An M5 Max Metal replay reproduced every requested square in the independent Radeon captures. [Full result, per-entry data and source](native-engines/phase-disk/live-patch-frontier.md#reading-four-layer-bounds-from-a-base-layer-and-exceptions)
 
-The new diagnostic is archived in `m5-layer-bound-exceptions.zip`, with its local build in `$w/layer-bound-exceptions`. Existing StudyPC stage `native-fused-bound-v2` measures the preceding fused layout. Use its actual gather, upload, kernel and return costs to judge whether another native forward run is warranted. The backward release qualification retains its place behind that stage.
+The new diagnostic is archived in `m5-layer-bound-exceptions.zip`, with its local build in `$w/layer-bound-exceptions`. The native clocks above are for the preceding fused layout.
 
 ## Backward via scan checkpoint, 28 November
 
@@ -14,7 +22,7 @@ Three complete M5 Max Metal routes passed the scalar copper, full report, ordere
 
 The M5 release build also passed all 29 boards, including fresh KiCad imports and full report, copper and device checks. [Per-board trials and source archive](native-engines/phase-disk/m5-via-lanes-release-all29.md)
 
-The completed local release run is in `$w/backward-via-lanes/release`. On StudyPC the forward diagnostic owns the next free slot. Behind it, `$w/backward-via-lanes/pc/launch.py` queues `D:/hr-gpu-item19-a6b3dc2/native-via-lanes-all29-v1`. Read `pc/queue.jsonl`, the actual host process ancestry and both stages’ journals before recovery. This stage verifies all 29 boards and runs 348 interleaved release trials. The first preflight found an independent CCD benchmark controller and router. Project timing remains open. [Release payload](native-engines/phase-disk/via-lanes-release-stage.zip)
+The completed local release run is in `$w/backward-via-lanes/release`. On StudyPC, `$w/backward-via-lanes/pc/launch.py` launched `D:/hr-gpu-item19-a6b3dc2/native-via-lanes-all29-v1`. Read `pc/queue.jsonl`, the actual host process ancestry and both stages’ journals before recovery. This stage verifies all 29 boards and runs 348 interleaved release trials. The first preflight found an independent CCD benchmark controller and router. Project timing remains open. [Release payload](native-engines/phase-disk/via-lanes-release-stage.zip)
 
 ## Fused lookup checkpoint, 28 November
 
@@ -24,7 +32,7 @@ A paired portable transition test interrupted a 343-pop prefix after two commits
 
 StudyPC stage `native-fused-bound-v2` holds that same pinned candidate. The Mac cache stage is `$w/radeon-fused-bound`. Its local `launch-when-free.py` starts one hidden Windows console after waiting for routers and parent harnesses to finish, including the independent CCD benchmark's `repeat.py`. Its `observe.py` records ancestry in `live-processes.jsonl`. Inspect the actual processes on both hosts, `preflight-hosts.jsonl`, `work.pid`, the checks journal, settings, source/image pins and partials before taking action. Stage v1 was superseded before build. Its local launcher was stopped. The pinned v2 payload is `candidate.tar.gz` in the Mac stage and the source archive above.
 
-When the native route completes, use `$w/fetch-radeon-fused-bound.py`, recheck the reference report, session, ordered windows and AMD device, and run a fresh KiCad import. Apply `fused_bound_evidence.study` to the captured HIP files with log name `checks/video-0-hip.log`. The prepared `$w/package-radeon-fused-bound.py` checks the native packets against the portable run and records gather, packing, actual upload, command-through-header, return, snapshot audit and whole-route clocks. The CPU correctness run cannot answer whether the native command meets its integration budget.
+The completed native route was recovered using `$w/fetch-radeon-fused-bound.py`. The verification checked the reference report, session, ordered windows and AMD device, and ran a fresh KiCad import. It used `fused_bound_evidence.study` to the captured HIP files with log name `checks/video-0-hip.log`. The prepared `$w/package-radeon-fused-bound.py` checks the native packets against the portable run and records gather, packing, actual upload, command-through-header, return, snapshot audit and whole-route clocks. The CPU correctness run cannot answer whether the native command meets its integration budget.
 
 ## First five minutes
 
@@ -54,12 +62,7 @@ git ls-remote origin refs/heads/item-19-gpu-investigation
 
 ## Next experiment
 
-**Measure fused lookup inside forward expansion on StudyPC’s Radeon.** The candidate is staged. The earlier block-field audit constructed a separate device buffer, downloaded it and compared every answer while still executing scalar lookups. Both the queue and actual expansion remained on the host in that run. Its 140.743482 s whole-process time includes the audit. It cannot establish the performance of a fused implementation.
-
-- Use the prior live Radeon prefix/refill implementation as the consumer and the `radeon-block-field` stage as the source for the new lookup. In negotiation compute the goal-box term inside the search kernel. In second chance read the retained per-layer 4×4 bound and combine it with the goal-box value inside the original clip. Remove the replaced heuristic field from the actual input packet, taking shared dictionary references into account. [Radeon prefix and refill work](native-engines/phase-disk/live-patch-frontier.md#measuring-the-compact-forward-refill-on-studypc) · [Independent resident-slot replay](native-engines/phase-disk/block_field_evidence.py)
-- Keep the radix heap's last key, exact tie order, label generations, lazy heuristic and via-cache effects, pathmax, rekey, and scalar continuation. Invalidate resident slots on rekey and window exit. Test clipped edges, off-tile fallback and the fine-stage transition. The latest 48 handoffs covered stage zero and block-grid stage one. They do not qualify fine-stage GPU lookup.
-- Compare device-consumed expansions and ordered offers with the independent scalar continuation on held-out cases in both phases. Charge real host gathering, bytes in both directions, command submission, synchronization, and returns. The key question is whether a combined command leaves enough time for search. A separate field-transfer timing or another increase in the pop cap would repeat completed work.
-- For the separate second-chance backward cost, use the measured block-grid clocks and prior queue and via-price studies to select a new hypothesis. Preserve via-cache mutations and exact settlement order. A fused forward lookup alone does not accelerate construction of the backward field.
+Finish the StudyPC backward via-mask release comparison. Reopen the complete non-time report and scalar copper for every trial, verify the candidate’s same-export imports and device evidence, and account for host overlap. The next forward experiment should measure a longer uninterrupted device-owned search or a cheaper entry path against the whole-process budget. Another standalone change to the field encoding would address only a small part of the measured cost.
 
 ## Machines, locations and recovery
 
