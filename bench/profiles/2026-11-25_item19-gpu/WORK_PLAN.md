@@ -48,6 +48,8 @@ The extended scalar trace certified the remaining 337 rows and all 589 improving
 
 On the six StudyPC clocks, giving away the first 8,192 expansions in every window and halving block-grid backward work still leaves whole video at 93.817–100.137 s. Even with free, instantaneous forward execution, meeting all three targets requires further savings after pop 8,192 in at least 1,369–1,595 distinct windows per trial. The new sparse native return reduced occupied bytes in emulation. Its effect on physical device clocks remains to be measured. [Minimum deep windows](native-engines/phase-disk/seed_deep_ownership.md) · [Native return emulation](native-engines/phase-disk/seed_native_sparse_emit.md)
 
+One on-demand tile refill was available from independent captures in seven windows. It retained the interrupted expansion and added 593 scalar-certified rows. The replies cost 75,348 bytes. In a separate native-interface emulation, a guarded receipt transported the full 55-node goal path and the empty-queue result. Pending price work keeps the original scalar polling sequence. [Refill replay](native-engines/phase-disk/seed_resident_first_refill.md) · [Native receipt and price guard](native-engines/phase-disk/seed_native_goal_receipt.md)
+
 The Radeon seed diagnostic follows the release comparison on StudyPC. The item 33 reader relates each of the 24 measured entries to the three HIP trial allowances and leaves unobserved refill cost open. [Native cost comparisons](native-engines/phase-disk/seed_native_envelope.md)
 
 ## Dependencies and completion evidence
