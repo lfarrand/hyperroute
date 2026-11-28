@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**Status at 12:11 UTC on 28 November 2026.** Main at `111d29b` includes #123’s 29-board routing comparison. HyperRoute connected 6,229 of 7,523 with zero new KiCad errors. Waffle v1 connected 5,298 and v2 connected 5,452. Each Waffle version timed out on Haasoscope. [Board scores](bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md) · [Roadmap update](docs/NEXT_50.md#state-at-1211-utc-on-28-november)
+
 **Status at 11:24 UTC on 28 November 2026.** #94 merged at `9ad3362`. The Windows rehearsal verified the starting copper and DSN export on a public board. Item 7 still needs a visible toolbar re-route and one Undo on a separate local working copy. [Roadmap update](docs/NEXT_50.md#state-at-1124-utc-on-28-november)
 
 **Status at 10:00 UTC on 28 November 2026.** Main at `93e4304` includes #97’s item 32 evidence. All six compiler and instruction-set configurations matched sessions and expansions across 29 boards. PC timing remains inconclusive. [Results](bench/sweeps/2026-11-23_item32-remaining-prep/results/README.md) · [Roadmap update](docs/NEXT_50.md#state-at-1000-utc-on-28-november)

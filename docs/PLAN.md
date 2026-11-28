@@ -1410,6 +1410,8 @@ in the GUI.
 - Results arrive as one undo step. Cancel keeps what is routed. Progress shows the phase and the
   nets in conflict.
 
+- Offer item 63's route preview through the IPC plugin alongside the direct routing actions.
+
 - Raise Python coverage of `tools` and `kicad_plugin` to Lee's preferred 90% (decision 9): the gap
   left by item 2 is the old plugin's wx dialog.
 
@@ -2617,6 +2619,11 @@ designer sees first.
 **Do.**
 - Via minimisation beyond the per-net reroute: try removing each via pair by rerouting between its
   neighbours on one layer, in a fixed order, keeping only strict improvements.
+- If the single-layer attempt fails, test Waffle v2's second attempt. Reroute just that
+  connection with a higher via cost and a fixed expansion allowance.
+  Compare both attempts against the original copper. Give the vias saved and added millimetres
+  per accepted change. Respect the permitted length detour, locks and declared pair constraints.
+  A control with the second attempt disabled measures its contribution.
 - Pull-tight across junctions, and a pass that slides parallel segments apart where there is room.
 - A quality table in the history records: vias, track length, segments, acute angles.
 - Never lose a connection, never add a violation. Budget in expansions.
@@ -5305,6 +5312,10 @@ Report newly split and joined native pad groups by net, layer and location. Link
 
 Try a small deterministic set of legal approaches around the affected pads and actual blockers before a whole-net search. Include shifting an adjacent bend, a bounded pair reroute and a soft reservation for a future landing. Charge every discarded candidate to the same work allowance.
 
+Try Waffle's local shove on a remaining open connection. Only copper created in the current proposal may move. Freeze pre-existing tracks, vias and out-of-scope nets. Verify geometry and connectivity before committing the move. On native reimport, require a recovered connection, preservation of every previously connected pad group and zero new DRC errors. Test a movable blocker beside an otherwise identical locked one. Record attempted shoves, verified recoveries and rollbacks separately from the router's own success count.
+
+Check the effective width floor on every moved or inserted segment. Enabling shove in Waffle v2 gained one clean connection on interf_u. On OrangeCrab it gained 19 connections and added 23 track-width errors. Use video (1,439/1,458 clean in v2) and Tigard (289/290 clean in v1) as whole-board reference points for recovery experiments. Those runs do not isolate the contribution of shove. [Full comparison and controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md)
+
 **Done when.** Generate the native-verified StickHub repair and reject its blocked companion. Record candidate generation, rejection reason, new connections per expansion and cost when none are recovered. Compare both arms on all 29 boards under existing gates.
 
 [Copperhead drafting engine](https://docs.copperhead.sh/reference/schematic-drafting/)
@@ -5337,17 +5348,21 @@ Implement the part of K1 needed by differential pairs: explicit P/N identities, 
 
 Give item 58 a read-only view of a declared pair on an already-routed board, including hand-routed copper. Follow each leg from its source pad to its load. Retain the track geometry, layer, via spans and filled reference copper along that path. Carry the differential impedance target and tolerance, skew and uncoupled-length limits, and edge rate where supplied. Identify the span and missing input when the electrical model cannot be evaluated there.
 
+Resolve a pair's preferred width and gap against the applicable board, net-class, layer and custom-rule floors. Record the effective values and their source before search. Reproduce the Waffle import case where a 0.15 mm pair preference meets a 0.20 mm board minimum. Verify both legs meet the floor, or report the incompatible hard limits before proposing copper.
+
 **Done when.** Round-trip native fixtures and cross-check pin, layer and rule identities in KiCad. Refuse an unsupported or ambiguous electrical estimate with a specific reason. Keep ordinary DSN/SES routing available.
 
 On a hand-routed fixture, check the two paths against their KiCad pads, tracks and vias, including a crossing of a gap in the reference fill. Reading the fixture for inspection leaves the board byte-identical. Removing its dielectric data preserves the located copper geometry and records which model input is missing.
 
-[KRT parity decisions](KRT_PARITY.md#differential-pairs)
+[KRT parity decisions](KRT_PARITY.md#differential-pairs) · [Measured effect of the pair-width floor](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md#what-pair-intent-changed)
 
 ### 57. Route coupled differential pairs and paired vias
 
 **Status:** open
 
 Route both members together through pin escapes, bends and legal layer changes. Check polarity, via span, return-path provision where known, pair gap and endpoints. Preserve coupled geometry across subsequent repairs.
+
+Compare the joint search with Waffle's lead-and-follow approach on the same declared pair. Route the first leg, guide its mate along a band at the required centreline pitch, and retry or roll back both legs together. On the four-layer CSI fixture, compare ordinary-net routing and both pair strategies at the same 0.20 mm width and gap. On the final native copper, measure the fraction of each leg parallel within the gap tolerance, its longest uncoupled run, signed skew and via transitions. A paired-via escape and an impossible gap test whether the approach preserves both endpoints and respects hard limits.
 
 **Done when.** Native reimport verifies correct P/N pad groups, gap, connectivity and zero new DRC on positive and impossible fixtures. Verify the actual pair definitions on lvds_converter_dualclk and qfn_diffpair_escape before using them. Check determinism and the protected corpus.
 
@@ -5365,7 +5380,7 @@ Write versioned JSON with explicit units. Identify each finding and impedance sa
 
 **Done when.** On a fixture with two opposite bends, the CLI reports near-zero final mismatch and locates the signed peak at the first bend. With the stackup removed, it returns the same geometric findings and explains why delay and impedance are unavailable. Cover unequal launches and an in-budget pair, and distinguish an estimated delay from a calibrated one. On a pair that passes its uncoupled-length limit but leaves its impedance band, verify both results independently and use the reported coordinates to identify the offending span on the board.
 
-[Differential-pair study](https://copperhead.sh/research/diffpair-meanders/) · [Waffle EDA signal-integrity inspector](https://github.com/YutingXu/waffle-eda/blob/802b78717001aceebf57bb218be16cc035b008c9/app/analysis/si.js) · [Waffle comparison on shared KiCad boards](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md)
+[Differential-pair study](https://copperhead.sh/research/diffpair-meanders/) · [Waffle EDA signal-integrity inspector](https://github.com/YutingXu/waffle-eda/blob/802b78717001aceebf57bb218be16cc035b008c9/app/analysis/si.js) · [Declared-pair measurements](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md#what-pair-intent-changed) · [All 29 boards and pass controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md)
 
 ### 59. Validate meander geometries with offline field solutions
 
@@ -5436,6 +5451,11 @@ on both comparison copies under the same project rules. Use item 52 to list join
 pad groups by net even when the total is unchanged. Selecting a row highlights the affected
 pads on the preview. List new DRC violations separately from those already on the board.
 [HeyPCB's KiCad route preview](https://heypcb.ai/kicad)
+
+In the preview, let the designer select a net and overlay its proposed copper on the original.
+Distinguish added, moved and removed tracks and vias, and highlight each new DRC finding at
+its board location. Compare both the recovered connections and the width errors in the
+[Waffle shove controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md#four-waffle-v2-controls).
 
 **Apply** commits exactly the reviewed copper in one KiCad undo step. Recheck the live board
 and rules at Apply, including edits made while the preview was open. **Discard** closes the

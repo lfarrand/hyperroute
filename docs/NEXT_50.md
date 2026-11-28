@@ -58,6 +58,10 @@ Each old step occurs in one row. A completed experiment that missed its target c
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
 
+## State at 12:11 UTC on 28 November
+
+#123 merged at `111d29b`. HyperRoute connected 6,229 of 7,523 with zero new KiCad errors across 29 scored boards. Waffle v1 connected 5,298 with 69 new errors and v2 connected 5,452 with 126 new errors across their scored outputs. Both Waffle versions timed out on Haasoscope, which counts as zero connected in the suite totals and has no DRC score. On video, Waffle v2 connected 1,439 of 1,458 against HyperRoute’s 1,347, both clean. The OrangeCrab shove control gained 19 connections and introduced 23 width errors. Item 53 must check width floors before accepting moved copper. Item 63 will show proposed changes and DRC findings by net. [Comparison and controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md) · [Updated plan](PLAN.md)
+
 ## State at 11:24 UTC on 28 November
 
 #94 merged at `9ad3362`. On Windows, KiCad opened the public `fb_t2q_human` working copy, the IPC snapshot matched its starting copper and R5 position, and the export helper wrote a DSN. Step 05 (item 7) stays in progress. On the separate local working copy, time the visible toolbar re-route, record additions and removals, then verify that one Undo restores the post-move copper and leaves the part in its moved position. [Merged rehearsal](https://github.com/lfarrand/hyperroute/pull/94)
