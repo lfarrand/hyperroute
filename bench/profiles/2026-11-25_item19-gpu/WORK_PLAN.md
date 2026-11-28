@@ -8,7 +8,7 @@ Items sharing only a completed input can run concurrently. Each host runs one ro
 
 Items 1–12 started on 28 November. The parent owns the StudyPC timing sequence. Eleven GPT-6.2 Astra agents at high reasoning effort own items 2–12 and their first dependent tasks. Ten work on archived evidence and one owns the Mac routing sequence. The first 120 StudyPC journal rows reproduced the expected order, sessions, routing counts and device selections across all 29 boards.
 
-Experiments 2–12, 15–25 and 30 have now returned results. The release timing harness stopped during a Windows process-inventory call after 132 of 348 trials. Its recovery waits for other host users, reopens all 132 committed rows and resumes the pinned sequence. All 29 release correctness routes and fresh imports already passed. The remaining release timings determine items 1 and 13. [Release correctness](native-engines/phase-disk/studypc-via-lanes-checks.md)
+Experiments 2–12, 15–25 and 30 have now returned results. The release timing harness stopped during a Windows process-inventory call after 132 of 348 trials. After the independent calibration, recovery verified all 132 committed rows and resumed the pinned sequence. The recovered prefix SHA-256 is `dba4ba6059eac9a5bcb7195bde8325bd1892638bd8fea35090f3561f2febffab`. There were no orphan files. All 29 release correctness routes and fresh imports already passed. The remaining release timings determine items 1 and 13. [Release correctness](native-engines/phase-disk/studypc-via-lanes-checks.md)
 
 | Items | Result |
 |---|---|
@@ -36,11 +36,13 @@ The next set of portable prototypes has reached the following checks.
 
 The full-directory Mac route for item 36 retired 2,287 of 2,288 held-out negotiation rows and all 2,369 held-out second-chance rows. The remaining pop reached the goal and returned to the host. All 8,722 retired rows, 26,532 probes, 22,410 ordered windows, full logical report and scalar copper matched. Fresh KiCad 10.0.8 found zero new violations. [Complete correctness run](native-engines/phase-disk/seed_coupled_route.md)
 
-Items 31 and 37 verified host handback for the complete empty search in window 20,316. The private portable build replayed its 99 geometry calls, accounted for 348 expansions and skipped 428 offer writes. The denial and rekey tests recovered the next scalar queue key. Window 16,982 now supplies a live case for checking successful goal return. [Handback contracts and cases](native-engines/phase-disk/seed_host_handback.md)
+Items 31 and 37 verified host handback for the complete empty search in window 20,316. The private portable build replayed its 99 geometry calls, accounted for 348 expansions and skipped 428 offer writes. The denial and rekey tests recovered the next scalar queue key. A later full Mac route returned the 55-node scalar path in window 16,982 after 269 prefix expansions and the goal pop. Every window digest, mode and path matched scalar. The fresh KiCad import found zero new violations. [Goal return](native-engines/phase-disk/seed_goal_handback.md) [Handback contracts and cases](native-engines/phase-disk/seed_host_handback.md)
 
 Item 32 has the per-board logical inputs for the release timing join. Thirteen boards made zero second-chance searches. Only video has the separate diagnostic counts of skipped visits. The final interpretation awaits the recovered release journal and per-trial overlap assessment. [Board profiles and join](native-engines/phase-disk/via_release_attribution.md)
 
-The Radeon seed diagnostic follows the release comparison on StudyPC.
+The preselection build combines the sparse return, coupled tile selection and empty-queue handback under separate switches. It reproduced all 384 packet configurations. With the coupled directory, window 20,316 hands back after 334 expansions. Its original full directory completed the 348-pop search. The feature choice for item 38 still depends on release and native measurement. [Integrated packet replay](native-engines/phase-disk/seed_integration_readiness.md)
+
+The Radeon seed diagnostic follows the release comparison on StudyPC. The item 33 reader relates each of the 24 measured entries to the three HIP trial allowances and leaves unobserved refill cost open. [Native cost comparisons](native-engines/phase-disk/seed_native_envelope.md)
 
 ## Dependencies and completion evidence
 
