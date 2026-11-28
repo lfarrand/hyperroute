@@ -42,6 +42,8 @@ Item 32 has the per-board logical inputs for the release timing join. Thirteen b
 
 The preselection build combines the sparse return, coupled tile selection and empty-queue handback under separate switches. It reproduced all 384 packet configurations. With the coupled directory, window 20,316 hands back after 334 expansions. Its original full directory completed the 348-pop search. The feature choice for item 38 still depends on release and native measurement. [Integrated packet replay](native-engines/phase-disk/seed_integration_readiness.md)
 
+On the new 81-tile directories, increasing the command ceiling from 480 to 4,096 certified 3,415 additional scalar expansions and 13,292 improving offers against the existing oracle. Ten of the thirteen capped proposals reached missing neighbor tiles inside scalar coverage. Window 4,956 still retired 222 rows. Another 337 proposed rows fell beyond the existing oracle in two windows. [Long-prefix replay](native-engines/phase-disk/seed_coupled_long_prefix.md)
+
 The Radeon seed diagnostic follows the release comparison on StudyPC. The item 33 reader relates each of the 24 measured entries to the three HIP trial allowances and leaves unobserved refill cost open. [Native cost comparisons](native-engines/phase-disk/seed_native_envelope.md)
 
 ## Dependencies and completion evidence
