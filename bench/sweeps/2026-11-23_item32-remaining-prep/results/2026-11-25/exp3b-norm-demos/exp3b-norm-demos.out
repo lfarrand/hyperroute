@@ -1,0 +1,10 @@
+| board | pre42-hypot (s) | pr42-sqrt (s) | pr42-sqrt vs pre42-hypot | session | exp |
+|---|---|---|---|---|---|
+| StickHub | 7.29 [7.27..7.51] | 7.03 [7.01..7.20] | 1.04x (faster) | same | same |
+| complex_hierarchy | 1.09 [1.07..1.13] | 1.06 [1.04..1.09] | 1.03x (not resolved) | same | same |
+| ecc83-pp | 0.15 [0.12..0.15] | 0.14 [0.12..0.17] | 1.07x (not resolved) | same | same |
+| interf_u | 12.96 [12.93..13.80] | 12.73 [12.68..13.60] | 1.02x (not resolved) | same | same |
+| kit-dev-coldfire-xilinx_5213 | 111.78 [108.78..114.35] | 107.25 [107.21..107.87] | 1.04x (faster) | same | same |
+| multichannel_mixer-unrouted | 1.94 [1.94..2.00] | 1.85 [1.83..1.86] | 1.05x (faster) | same | same |
+| pic_programmer | 2.83 [2.82..2.83] | 2.72 [2.70..2.76] | 1.04x (faster) | same | same |
+| video | 290.01 [289.62..290.79] | 284.19 [283.56..288.07] | 1.02x (faster) | same | same |

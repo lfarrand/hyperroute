@@ -56,6 +56,12 @@ target_link_libraries(kr_core PUBLIC Threads::Threads)
 if(MSVC)
   target_compile_options(kr_core PRIVATE /W4 /permissive- /utf-8)
   target_compile_definitions(kr_core PRIVATE _CRT_SECURE_NO_WARNINGS)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # clang-cl sets MSVC=TRUE and skips the else() branch below; with /arch:AVX2 or higher it
+    # defaults to -ffp-contract=on, which enables FMA contraction and changes rounding. Routing
+    # must be identical across compilers and instruction sets.
+    target_compile_options(kr_core PUBLIC /clang:-ffp-contract=off)
+  endif()
   if(KR_WERROR)
     target_compile_options(kr_core PRIVATE /WX)
   endif()
