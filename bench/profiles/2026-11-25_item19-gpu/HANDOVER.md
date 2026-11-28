@@ -20,6 +20,8 @@ The next portable diagnostic validated directed edge requests before retiring pr
 
 The fused Radeon search executes at most 480 pops per command. The earlier budget used its 1,024-row result allocation. Applying the executed limit to the original six trials raises the causal minimum command count to 1,275,287 and the modeled HIP floor at observed host costs to 260.100 s [259.679–261.995]. [Corrected trial model](native-engines/phase-disk/studypc-whole-window-budget.md)
 
+The coupled policy gives the CPU adapter 128 seed keys and selects 81 tiles from the initial search direction. One complete Mac video route retired 8,722 scalar rows, reproduced all 22,410 ordered windows and passed a fresh KiCad 10.0.8 import. Held-out counts reached 4,656 of the 4,657-row ceiling. The last row reached the goal. The diagnostic ran on the M5 Max CPU. [Complete route](native-engines/phase-disk/seed_coupled_route.md) · [Compiled sparse returns](native-engines/phase-disk/seed_portable_return.md)
+
 ## Compact four-layer forward bounds, 28 November
 
 The forward search now has a checked encoding that sends four base-layer square prices per tile and only the other layers’ exceptions. Across seven second-chance refills it cut combined input from 103,484 to 99,868 bytes. One complete portable CPU route reproduced all scalar work and passed fresh KiCad. An M5 Max Metal replay reproduced every requested square in the independent Radeon captures. [Full result, per-entry data and source](native-engines/phase-disk/live-patch-frontier.md#reading-four-layer-bounds-from-a-base-layer-and-exceptions)

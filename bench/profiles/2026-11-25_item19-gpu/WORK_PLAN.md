@@ -34,7 +34,13 @@ The next set of portable prototypes has reached the following checks.
 | 29, 36 | Training selected 128 seed keys and 81 tiles. In six held-out windows per phase, negotiation and second-chance ceilings rose to 2,288 and 2,369 rows. The archive contained 43–73 of the selected tiles. With those tiles the portable kernel verified 1,772 and 2,002 rows. [Selection and compiled replay](native-engines/phase-disk/seed_coupled_policy.md) |
 | 35 | A retained-state replay matched all 91,858 retired journal events across 24 commands, including the denial and scalar continuation. The input dictionary saved 15,996 bytes through 9,266 evictions. [Retained-state evidence](native-engines/phase-disk/seed_retained_replay.md) |
 
-The Mac lane is gathering the complete selected tile directories for a new correctness route. Items 31 and 37 cover the host handback. The Radeon seed diagnostic follows the release comparison on StudyPC.
+The full-directory Mac route for item 36 retired 2,287 of 2,288 held-out negotiation rows and all 2,369 held-out second-chance rows. The remaining pop reached the goal and returned to the host. All 8,722 retired rows, 26,532 probes, 22,410 ordered windows, full logical report and scalar copper matched. Fresh KiCad 10.0.8 found zero new violations. [Complete correctness run](native-engines/phase-disk/seed_coupled_route.md)
+
+Items 31 and 37 verified host handback for the complete empty search in window 20,316. The private portable build replayed its 99 geometry calls, accounted for 348 expansions and skipped 428 offer writes. The denial and rekey tests recovered the next scalar queue key. Window 16,982 now supplies a live case for checking successful goal return. [Handback contracts and cases](native-engines/phase-disk/seed_host_handback.md)
+
+Item 32 has the per-board logical inputs for the release timing join. Thirteen boards made zero second-chance searches. Only video has the separate diagnostic counts of skipped visits. The final interpretation awaits the recovered release journal and per-trial overlap assessment. [Board profiles and join](native-engines/phase-disk/via_release_attribution.md)
+
+The Radeon seed diagnostic follows the release comparison on StudyPC.
 
 ## Dependencies and completion evidence
 
