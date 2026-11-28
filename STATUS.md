@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**Status at 11:24 UTC on 28 November 2026.** #94 merged at `9ad3362`. The Windows rehearsal verified the starting copper and DSN export on a public board. Item 7 still needs a visible toolbar re-route and one Undo on a separate local working copy. [Roadmap update](docs/NEXT_50.md#state-at-1124-utc-on-28-november)
+
 **Status at 10:00 UTC on 28 November 2026.** Main at `93e4304` includes #97’s item 32 evidence. All six compiler and instruction-set configurations matched sessions and expansions across 29 boards. PC timing remains inconclusive. [Results](bench/sweeps/2026-11-23_item32-remaining-prep/results/README.md) · [Roadmap update](docs/NEXT_50.md#state-at-1000-utc-on-28-november)
 
 **Status at 09:29 UTC on 28 November 2026.** #93 merged into main at `7cb66f5`. The item 11 selective-release trial missed its connectivity floors on three demos. Global guidance stays opt-in. [Trial results](bench/sweeps/2026-11-23_item11-recovery/README.md) · [Roadmap update](docs/NEXT_50.md#state-at-0929-utc-on-28-november)

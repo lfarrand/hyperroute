@@ -35,7 +35,7 @@ Each old step occurs in one row. A completed experiment that missed its target c
 | 01 | The roadmap landed in #89 at `af8e792`. Documentation reconciliation stays outside router timing. |
 | 04 | #97 filed the matching routes on main. The timing evidence remains inconclusive. S1 and S2 cover the unresolved comparisons. Allocator and PGO trials already have a verdict. |
 | 06, 07, 18, 22, 23, 24 | The tested conflict colouring (#99), selective global guidance (#93), budget reserve (#106), one-ahead designs (#90) and two regional repairs (#110) missed their targets. The merged corridor study (#111) rules out the whole-domain candidate. A different parallel design needs evidence that it can meet the original target before implementation. |
-| 05, 16, 20, 26 | Open PRs cover the visible Undo check (#94), search/conflict agreement (#112) and via reduction (#113). Step 16 merged in #98. Use its PC records when pinning S3. [Merged change](https://github.com/lfarrand/hyperroute/pull/98) |
+| 05, 16, 20, 26 | The Windows rehearsal merged in #94. The visible Undo check remains open. #112 covers search/conflict agreement and #113 covers via reduction. Step 16 merged in #98. Use its PC records when pinning S3. [Merged change](https://github.com/lfarrand/hyperroute/pull/98) |
 | 25, 27–30, 31–33 | Regional repair, pad access, planner choice, connectivity floors, private boards and power rules stay in the project plan. Step 31 has a first private-board trial. Step 32 has a current-data contract. Neither completes its parent task. |
 | 34, 35, 37 | **Conditional speed work.** Step 34 already has tiled inputs (#107). Once the existing guidance and completion decisions allow it, time the two-level router across 2×–16× tiles. Step 35 needs that scaling curve and a crossover. Its bar is ≥25% faster on the largest case with preserved quality. Step 37 needs the late-phase decision and a post-CPU profile that identifies a GPU kernel. Its original bar is ≥3× end-to-end on video, including transfers. |
 | 36, 38–50 | Harness migration, parity, release, native I/O, placement and thermal work remain in the full plan. The speed queue can proceed independently. |
@@ -57,6 +57,10 @@ Each old step occurs in one row. A completed experiment that missed its target c
 **Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
+
+## State at 11:24 UTC on 28 November
+
+#94 merged at `9ad3362`. On Windows, KiCad opened the public `fb_t2q_human` working copy, the IPC snapshot matched its starting copper and R5 position, and the export helper wrote a DSN. Step 05 (item 7) stays in progress. On the separate local working copy, time the visible toolbar re-route, record additions and removals, then verify that one Undo restores the post-move copper and leaves the part in its moved position. [Merged rehearsal](https://github.com/lfarrand/hyperroute/pull/94)
 
 ## State at 10:00 UTC on 28 November
 
