@@ -2072,6 +2072,8 @@ routed; interf_u, StickHub and pic_programmer route no fewer and take no more ex
 
 **Status:** in progress
 
+**Conflict-colouring screen (#99, 2026-11-25).** All five candidates lost connections on StickHub and interf_u. None qualified for PC timing. Lee chose to remove this prototype and retain the [screen results, scripts and source revision](../bench/sweeps/2026-11-23_item12-conflict-coloring-design/README.md). Item 12 remains open.
+
 **Disjoint padded-corridor upper-bound experiment (2026-11-24, roadmap step 06; `--profile-corridors`,
 `src/corridor_profile.hpp`, [bench/sweeps/2026-11-24_item12-corridors](../bench/sweeps/2026-11-24_item12-corridors/README.md)):
 whole-domain candidate stopped.** The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. On video the unordered LPT simulation gives 4.74x for expanded cells. The 5.63x ceiling leaves 5x open with another schedule. The fixed-order DAG figures also describe one list schedule. Determinism alone does not require the original commit order. See the sweep for all eight boards. Item 12 remains in progress. Timing is to be measured on the PC.
@@ -2672,6 +2674,22 @@ assumption and record it.
   needs a model of where current enters and leaves the net, which the input does not give today.
 
 **Do.**
+- [ ] **Evaluate a steady-state trace-heating estimate for the pre-route width preview.**
+  For a uniform track carrying a known continuous current, use its finished copper width `w`
+  and thickness `t` to report resistive loss per metre, `I²ρ/(w t)` (SI units). Trial the
+  supplied graphic's empirical fit `I = K sqrt(t) w^0.64 sqrt(ΔT)`, with `t` and `w` in mm,
+  `I` in A and rise above ambient in K. Invert it for a candidate width. As an arithmetic
+  test, `K = 3.3`, `t = 0.070 mm`, `w = 1 mm` and `ΔT = 60 K` should give about `6.8 A`;
+  the inverse should recover `1 mm` from the unrounded current. The 60 K rise is a fixture.
+  Require a design limit from the caller.
+  - Compare predicted widths with independent IPC-2152 conductor data at multiple widths,
+    copper thicknesses and layer positions. Record stackup, nearby planes, cooling conditions,
+    valid range and the worst width underestimate before proposing any routing default.
+    [IPC-2152 test conditions](https://www.electronics.org/system/files/technical_resource/E7%26S22_03.pdf)
+  - Show the assumptions beside the estimate. Leave unsupported cases unresolved and preserve
+    all hard width floors. For parallel tracks, vias, neck-downs and pours, use item 45 to
+    examine current sharing and local heating. The graphic's layer-count multipliers came
+    from one simulated board and cannot establish how much current each path carries.
 - Read a current per connection and, before routing, turn it into a width for that connection or
   a pour for its net. If the decision above settles on a figure per net instead, every connection
   of the net is sized for the net's figure: no branch is assumed to carry less. A board that gives
@@ -5011,14 +5029,43 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
   synthetic and pin it as item 25's stand-in is. (c) Each demo under `all`, against the
   designer's placement. (d) Cypress's benchmark boards, if their licence allows and they can
   be read.
+- **Withhold the original coordinates.** For (b) and (c), keep the designer's board in the
+  evaluation harness. Give both placers the same input built from the netlist, local footprint
+  geometry, outline, rules and declared mechanical constraints. Keep fixed and locked parts
+  at their real positions. For each movable part, discard its original coordinates before
+  planning. If the file needs a staging position, assign one by refdes on an off-board grid.
+  Strip the designer's routes and hints derived from movable parts' old positions, including
+  their absolute pad locations, reference targets and regions fitted to the original layout.
+  Keep the permitted side and rotations. Use this input for seeding, mechanical placement,
+  gap search and repair.
+  Copperhead's reuse path passes reference targets to every variant, and mechanical placement
+  and recovery can still read them with attraction set to zero. See its
+  [variant loop](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/run.ts)
+  and [fallbacks](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/phases.ts).
 - **Global placement.** The movable parts are those decision 35 names for the mode; every
   other part is a fixed term and an obstacle. A moved part is turned in quarter turns only, and
   stays on its side unless an option allows both (two assumptions; a part that is not moved
   keeps whatever angle it has). Per-net weights are an input (item 47
   sets them; here they are uniform).
+- **Try phased placement alongside the analytical placer for `missing`.** Start with
+  multichannel_mixer's 19 off-board parts, then repeat on the eight synthetic cases in (b).
+  Use the same movable parts, allowed rotations, uniform net weights and legality checks for
+  both methods. In the phased candidate, place constrained anchors first, then the parts that
+  connect to them. Use a preferred position as a soft pull towards the connected pads. Search
+  interior gaps on the placement grid as well as the perimeter of the parts already placed.
+  Rank legal poses by pad-to-pad distance, with fixed tie-breaks. Leave electrical class
+  weights to item 47. This candidate needs no model.
+  Copperhead's [phase order](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/phases.ts),
+  [soft targets](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/compile.ts)
+  and [free-space search](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/freespace.ts)
+  are the implementation references. Its [StickHub comparison](https://x.com/copperheadhq/status/2126231330077954139)
+  compared rule-written and model-written plans. The rules left 14 parts unplaced.
 - **Make it legal.** No two courtyards overlap; every pad is on the board by item 36's
   definition; no part in a rule area that forbids it; parts on a placement grid.
-- **Improve.** Moves, swaps and turns that lower the score and keep it legal.
+- **Improve.** Moves, swaps and turns that lower the score and keep it legal. If an early
+  placement blocks the only pocket large enough for a remaining part, try relocating the
+  blocker within a fixed move budget if it is movable. Copperhead's [five-part local search](https://github.com/copperheadhq/copperhead/blob/fcd823dfdf2eb1c42b0b26c69987f5b31978d9ed/.github/pr-assets/393/README.md)
+  cut estimated wirelength from 74.460 to 33.607 mm while eight connections stayed open.
 - **The hard constraints, each with a check of its own** (a first list, a proposal under
   decision 37): courtyards do not overlap; every placed part's pads are on the board; rule
   areas; fixed and locked parts have not moved, to the last digit; and between the pads of two
@@ -5030,6 +5077,15 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
   predicts the routed result (routed count, vias, length) across candidates of one board
   before relying on it. The last few candidates are routed, and the choice among them is by a
   fixed ranking: no new DRC violation, then routed count, then vias, then length.
+  Route the whole board from scratch for each finalist and for the original designer placement
+  with the same settings and expansion budget. Copperhead's synthetic `decoupling-far` case cut
+  half-perimeter wirelength from 72.0 to 32.8 mm while its routing probe fell from 100% to
+  50% completion. Its later reuse benchmark routed only critical nets.
+  [B2 results](https://github.com/copperheadhq/copperhead/blob/02dba4ce3ab4a4473bad49099acfc27c0382f424/bench/reports/B2-2026-09-06.md)
+  and [reuse benchmark protocol](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/docs/src/content/docs/concepts/routing.md).
+  Report unplaced parts and use the board's original connection total for both, including connections
+  to parts still off the board. Record where the wirelength estimate and the routed result
+  prefer different candidates for item 61.
 - CPU first. Fixed seeds and iteration counts.
 
 **Output.** None with `--place off`. With `missing` or `all`, parts move.
@@ -5038,7 +5094,11 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
 locked part does not move under `all`; no output ever has an overlap (try a board too full to
 place: it must say so); every hard constraint has a synthetic board that breaks it and a check
 that reports it; the same result at 1 and N threads; `--place off` leaves the session as it
-was.
+was. Test the reference boundary with two designer boards that differ only in the original
+coordinates of the same movable parts. Prepare each independently. Require byte-identical
+placer inputs and, for each method, byte-identical placement results, including on a fixture
+that forces the fallback search. Include an overhanging connector and a footprint-owned
+antenna keepout so the geometry checks distinguish the body, pads and restricted area.
 
 **Done when.** **multichannel_mixer under `missing`:** its 19 parts are placed with no hard
 constraint broken and no new DRC violation, and the board is then routed: say how many of its
@@ -5047,7 +5107,8 @@ set (b), on all 8 demos:** a legal placement on every one; routed connections at
 what the same router routes on the designer's placement; total routed length within 15% of it
 (both proposals). **Under `all`:** the figures are recorded against the designer's placement
 and no bar is set until they are seen. The correlation between the smooth score and the routed
-result is recorded. Times are from Lee's PC.
+result is recorded. File the hash of each reference-free input beside its evaluator-only
+reference hash and the corresponding whole-board control result. Times are from Lee's PC.
 
 ### 47. Regions and nets: power or digital inferred, and the weights and constraints of each
 
@@ -5246,7 +5307,11 @@ On a regular BGA or connector region, generate candidate lanes with directional 
 
 Implement the part of K1 needed by differential pairs: explicit P/N identities, endpoints, widths and gaps, stackup, reference layers, permitted transitions and available package delay or length. Preserve unrelated board content on read/write. Represent missing data and explicit user budgets.
 
+Give item 58 a read-only view of a declared pair on an already-routed board, including hand-routed copper. Follow each leg from its source pad to its load. Retain the track geometry, layer, via spans and filled reference copper along that path. Carry the differential impedance target and tolerance, skew and uncoupled-length limits, and edge rate where supplied. Identify the span and missing input when the electrical model cannot be evaluated there.
+
 **Done when.** Round-trip native fixtures and cross-check pin, layer and rule identities in KiCad. Refuse an unsupported or ambiguous electrical estimate with a specific reason. Keep ordinary DSN/SES routing available.
+
+On a hand-routed fixture, check the two paths against their KiCad pads, tracks and vias, including a crossing of a gap in the reference fill. Reading the fixture for inspection leaves the board byte-identical. Removing its dielectric data preserves the located copper geometry and records which model input is missing.
 
 [KRT parity decisions](KRT_PARITY.md#differential-pairs)
 
@@ -5266,9 +5331,13 @@ Route both members together through pin escapes, bends and legal layer changes. 
 
 Use routed segment lengths, per-layer propagation and available via and package delay. Track signed mismatch along the pair, including cancellation at opposing bends. Show the user’s edge rate, skew budget, model assumptions and uncertainty.
 
-**Done when.** Fixtures distinguish opposite-turn cancellation, unequal launches, an in-budget pair and missing stackup. A report flags the affected bend and distinguishes a geometric estimate from calibrated delay.
+Expose a read-only CLI inspector for one declared pair on existing copper. Report each leg’s copper length, signed end-to-end mismatch (P minus N), peak local mismatch with its sign and location, and the length and location of uncoupled runs. Where item 56 supplies the inputs, report delay skew, estimated differential impedance along the route against its target band, gaps in reference copper and layer changes missing a nearby return via. Give each check its own result, including the reason for an unavailable estimate. Treat edge-rate-dependent crosstalk screening as a later extension.
 
-[Differential-pair study](https://copperhead.sh/research/diffpair-meanders/)
+Write versioned JSON with explicit units. Identify each finding and impedance sample by leg, layer, board coordinates and distance from its source pad. A future **Analyse selected pair** action in the KiCad IPC plugin can use this report to draw the pair table and impedance plot, and highlight the corresponding copper when a user selects a finding.
+
+**Done when.** On a fixture with two opposite bends, the CLI reports near-zero final mismatch and locates the signed peak at the first bend. With the stackup removed, it returns the same geometric findings and explains why delay and impedance are unavailable. Cover unequal launches and an in-budget pair, and distinguish an estimated delay from a calibrated one. On a pair that passes its uncoupled-length limit but leaves its impedance band, verify both results independently and use the reported coordinates to identify the offending span on the board.
+
+[Differential-pair study](https://copperhead.sh/research/diffpair-meanders/) · [Waffle EDA signal-integrity inspector](https://github.com/YutingXu/waffle-eda/blob/802b78717001aceebf57bb218be16cc035b008c9/app/analysis/si.js) · [Waffle comparison on shared KiCad boards](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md)
 
 ### 59. Validate meander geometries with offline field solutions
 
