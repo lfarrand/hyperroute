@@ -756,7 +756,7 @@ item's work can be done on a cloud machine.
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | done 2026-11-22 |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
-| 11 | Congestion-aware global routing | VM | router | 9 | open |
+| 11 | Congestion-aware global routing | VM | router | 9 | in progress |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | in progress |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | in progress |
 | 14 | Region rip-up and re-negotiation | VM | router repair | 23, 35, 39 | open |
@@ -807,7 +807,8 @@ item's work can be done on a cloud machine.
 | 59 | Validate meander geometries with offline field solutions | VM | signal-integrity fixtures and reference data | 56 | open |
 | 60 | Tune skew locally against impedance and area budgets | VM, PC | pair tuning, cleanup, verifier | 58, 59 | open |
 | 61 | Score placement alternatives by actually routing them | VM, PC | placement evaluation, corpus tooling | 46, 50, 54 | open |
-| 62 | Verify board explanations and schematic intent against native facts | CI, VM | importer, diagnostics, future plugin | 50, 52, 56 | open |
+| 62 | Verify board explanations and schematic intent against native facts | CI, VM | importer, diagnostics, IPC plugin | 50, 52, 56, 63 | open |
+| 63 | Preview a route in KiCad before applying it | CI, VM, PC | IPC plugin, native comparison | 52 | open |
 
 ### Order of work
 
@@ -823,16 +824,17 @@ run than a wave has items, take them in the order the wave lists them.
 1. **Wave 1, start at once:** **32**; alongside it **50** and **51** on saved evidence (items 24, 29, 36, 37 and 38 are done).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
-3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70,
-   open for Lee to close or redirect). Item 30 was measured on Lee's PC on 2026-11-22 and recorded
-   as not kept.
+   The first HeyPCB feature is the KiCad route preview, **63**, as soon as 52 can identify changed pad groups.
+3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70).
+   The selective-release trial is a recorded no-go (run 45357847830, 2026-11-24); guidance stays opt-in.
+   Item 30 was measured on Lee's PC on 2026-11-22 and recorded as not kept.
 4. **Wave 4:** **15**.
 5. **Wave 5:** **41**, which ends the completeness work. Try bounded local repair **53** after items 14 and 52.
 6. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
    reorder what is left). Item 31 opens with a measurement that can end it.
 7. Then: **18**, **19**, **20**.
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations.
+   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** adds explanations from a selected pad and a way to share the location of a finding.
 9. A later phase, placement with thermals (Lee, 2026-11-23; decision 40): **42** first; then
    **43**, **45** and **46** side by side; **44** after 43; **47** and **48**; and **49**, which
    closes it. Evaluate the placement alternatives in **61**.
@@ -910,6 +912,7 @@ flowchart LR
     i60["60 Tune skew locally against impedance and area budgets"]
     i61["61 Score placement alternatives by actually routing them"]
     i62["62 Verify board explanations and schematic intent against native facts"]
+    i63["63 Preview a route in KiCad before applying it"]
   end
   i39 --> i14
   i14 --> i15
@@ -950,6 +953,8 @@ flowchart LR
   i50 --> i62
   i52 --> i62
   i56 --> i62
+  i52 --> i63
+  i63 --> i62
 ```
 
 **The placement items (added 2026-11-23)** are 42 to 49, drawn under "Later": every file they
@@ -962,8 +967,7 @@ here; Phase L's opening has the placement graph drawn alone and still shows it, 
 definition came from.
 
 Item 11's opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`) and PC record
-`pc/0004` landed in PR #70; the item remains `open` for Lee to close or redirect because no tested
-variant met every **Done when** bar simultaneously.
+`pc/0004` landed in PR #70; Lee chose connection recovery on 2026-11-23. The original **Done when** still applies.
 
 **The completeness items (added 2026-11-22)** are 36 to 41 with 14, 15 and 29. Read from the
 left: 36, 37 and 38 are done. Item 39 opens the way for 14; 40, 14 and 29 open
@@ -1014,7 +1018,7 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32** | PC build experiments |
-| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
+| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, connection recovery in progress; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12** (item 28 done 2026-11-23) | use of the cores |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **39**; **13** and **14** (whichever lands second adapts), then **16** | use of the cores; 11 connections of coldfire and video; interf_u, StickHub |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
@@ -1979,11 +1983,28 @@ allocator it leaves. The item changes output, so it lands after item 35's record
 
 ### 11. Congestion-aware global routing
 
-**Status:** open
+**Status:** in progress
 
-**Status note (2026-11-22):** Opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`)
-and PC record `pc/0004` landed in PR #70, leaving default routing unchanged. Left `open` for Lee to
-close as done or redirect, because no tested variant met every **Done when** clause simultaneously.
+**Decision (Lee, 2026-11-23).** Recover the connections lost with opt-in `--global-route` while retaining the expansion gains required below. PR #70 and PC record `pc/0004` measured the original trade-off. Test recovery against the item 9 reference and compare default and guided routes on current main. See the [per-net comparison and recovery screen](../bench/sweeps/2026-11-23_item11-recovery/README.md).
+
+**Recovery screen (2026-11-23).** The congested-pad fallback left interf_u at 189/200, dropped coldfire from 516 to 507 and video from 1342 to 1337, and exceeded the video expansion ceiling. All eight default sessions matched. The rejected patch has no PC slot. The ordinary-first-pass screen also missed acceptance: interf_u recovered three against incumbent guidance but video fell to 1333 at 510,697,993 expansions. The matched seed shows 63 ordinary versus 82 guided conflicts after pass two on interf_u. The ordinary-second-pass screen ([run 45264515461](https://github.com/lfarrand/hyperroute/actions/runs/45264515461), `026205a`) passed every control and was rejected on routing. Interf_u reached 191/200 at 65,640,510 expansions, coldfire 507/534 and video 1341/1458 at 614,832,195. There were zero new DRC and the default sessions were unchanged. Pass two cut interf_u's conflicts from 86 to 67. Once guidance resumed, all three boards returned to the incumbent's conflict plateau, as with the ordinary first pass. The early-pass hypothesis is rejected and no PC slot is requested. Guided passes three onward produce both the plateau and video's expansion gain, so changing them is a separate trade-off, not a narrow recovery. Item 11 remains in progress.
+
+**Decision (Lee, 2026-11-24, roadmap step 07).** Keep item 11 open for one [bounded selective-release trial](../bench/sweeps/2026-11-23_item11-recovery/selective-release.md). Preserve guided passes one and two; give at most one ordinary retry to a repeatedly conflicted net from pass three. Keep guidance opt-in and all existing acceptance thresholds.
+
+**Selective-release trial (2026-11-24, recorded no-go).** [Run 45357847830](https://github.com/lfarrand/hyperroute/actions/runs/45357847830) attempt 2, head `ef12dcf`, KiCad 10.0.8, protocol unchanged. All five routing jobs succeeded. Defaults matched on all eight demos. The one-thread guided replay matched the two-thread candidate. Grants reconciled, the first two guided passes were unchanged, and every board had zero new DRC. Acceptance rejected the candidate. Raw rows are in [bench/sweeps/2026-11-23_item11-recovery](../bench/sweeps/2026-11-23_item11-recovery/README.md).
+
+| Demo | Default / guided / candidate KiCad | Candidate expansions | Bar | Verdict |
+|---|---|---:|---|---|
+| ecc83-pp | 20 / 20 / 20 of 20 | 51,968 | — | pass |
+| interf_u | 198 / 189 / 192 of 200 | 69,176,686 | 198 within 57,178,706 | fail: 6 short, 11,997,980 over |
+| pic_programmer | 125 / 125 / 125 of 125 | 4,116,745 | 125 within 5,311,093 | pass |
+| StickHub | 224 / 224 / 224 of 226 | 6,632,984 | 224 within 6,632,984 | pass |
+| multichannel_mixer-unrouted | 160 / 160 / 160 of 160 | 3,673,084 | — | pass |
+| complex_hierarchy | 112 / 112 / 112 of 112 | 1,928,999 | — | pass |
+| kit-dev-coldfire-xilinx_5213 | 517 / 516 / 516 of 534 | 172,297,457 | at least default 517 | fail: 1 below default |
+| video | 1347 / 1342 / 1342 of 1458 | 423,804,600 | 1347 within 429,019,122 | fail: 5 short |
+
+Video's session is the guided reference: 15 grants, none kept, 983,040 expansions charged. Interf_u used 16 grants, kept 4, and charged 820,976, then finished at 192/200. Guidance stays opt-in. The 29-board qualification and PC timing are not run for this candidate. Item 11 stays in progress.
 
 **Result (2026-11-22, opt-in `--global-route`, pull request #70, PC record `pc/0004`; raw data in
 [bench/sweeps/2026-11-22_item11-global-routing](../bench/sweeps/2026-11-22_item11-global-routing/README.md)).**
@@ -2065,12 +2086,7 @@ when the corridor fails.
 **Done when.** video's expansions down at least 40% against item 9's result with at least as many
 routed; interf_u, StickHub and pic_programmer route no fewer and take no more expansions; 0 new DRC.
 
-**In absolute terms (item 22, `f8c6c7b`).** The denominator is item 9's result, which does not
-exist yet. video expands 1,178,726,653 today; if item 9 exactly meets its target (825,108,657),
-this item's bar is at most 495,065,194, which is 42% of today's. Whatever item 9 records
-replaces the 825,108,657. Today's figures for the three small boards, to be replaced the same
-way: interf_u 64,367,582 expansions and 194/200 routed, StickHub 6,901,002 and 224/226,
-pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
+**Fixed reference.** Item 9 PC record `pc/0002` at `624332c` supplies the denominator. Video must route at least 1347/1458 with at most 429,019,122 expansions (60% of 715,031,871, rounded down). Interf_u must reach 198/200 within 57,178,706 expansions, StickHub 224/226 within 6,632,984, and pic_programmer 125/125 within 5,311,093. These are KiCad counts. Compare the router counts and current-main results separately.
 
 ### 12. Snapshot batches: negotiation that scales with cores
 
@@ -4982,6 +4998,12 @@ decided, for tracks and for pours alike.
   or a neck: whichever is smallest). Every figure under the line "simulation, not validated
   against a measurement", with the film coefficient, the ambient and the copper thicknesses
   used.
+- **Show the bottleneck.** For a named source and load, locate the smallest copper cross-section
+  that all current between them must pass. Include pad exits, tracks, filled zones and via
+  barrels, accounting for parallel paths. Give the layer, coordinates and contributing copper
+  so the designer can select the restriction on the board. Report cross-section in mm² and
+  list the assumed layer thicknesses and via plating beside any estimated current rating.
+  [HeyPCB's Quack Core copper measurements](https://github.com/HeyPCB/quack-core#measured-copper-on-the-current-path)
 - **Verify without hardware.** Cases with a closed-form answer: a uniform strip carrying a
   current (its resistance, its voltage drop, and its temperature along its length with surface
   loss); a small source on a large sheet with surface loss; two layers joined by a dielectric,
@@ -5000,7 +5022,9 @@ decided, for tracks and for pours alike.
 **Tests.** Each closed-form case within its tolerance; convergence; a board with no current
 and no power gives no rise; symmetry (a mirrored board gives the mirrored answer); heat in
 equals heat out; the same result at 1 and N threads; the report never prints a temperature
-without its label and assumptions.
+without its label and assumptions. On a wide pour fed through a single narrow neck, selecting
+the reported bottleneck must land on that neck. Add a second feed in parallel and check the
+reported cross-section against the sum of the two known neck areas.
 
 **Done when.** The closed-form cases agree within 2% on the finest grid tried, and the order
 of convergence is reported; heat in and heat out agree within 0.1%; one routed demo is solved
@@ -5369,6 +5393,14 @@ Try no change, local sparse excursions and a broad trombone on the earlier-arriv
 
 Use licensed OmniLayout-style placement cases to compare proxy wire length and congestion with achieved routing. Freeze schematic, outline, rules and allowed component moves. Keep fixed-placement router trials as controls.
 
+Start with a synthetic LED matrix that has one open data connection. Keep the other
+footprints fixed, try each permitted orientation of one unlocked LED and reroute only its
+affected nets. Compare with the same reroute at the original orientation. Offer the rotation
+if KiCad confirms the missing connection closes, every previously connected pad group stays
+connected and no new DRC violation appears. Repeat with the LED locked and check it stays put.
+Record the footprint, angle and affected pads beside the fixed-placement control.
+[HeyPCB's LED matrix example](https://heypcb.ai/blog/your-agent-can-now-build-hardware)
+
 **Done when.** For each placement, publish moved parts, clean net and pad scores, vias, lengths and routing work. Distinguish gains from placement changes from gains at fixed placement and report cases where the proxy ranks them incorrectly.
 
 [OmniLayout](https://www.omnieda.com/)
@@ -5379,9 +5411,42 @@ Use licensed OmniLayout-style placement cases to compare proxy wire length and c
 
 Use PCB-Bench-style image questions for layer and location, PCB-QA-style questions for connectivity and component identity, and HWE-Bench-style upstream schematic cases for electrical intent. Give each question an independent expected answer or refusal. Anchor any inferred intent to an authoritative netlist; plain-language explanations cannot override native rules.
 
+After the route preview, let a designer select an open pad in KiCad and ask **Why is this open?**
+Use the existing unrouted report to show the attempted connection, the observed blocker and
+its location. Say when the search found no blocker or the report does not cover the selected
+pad. Let another designer open the same finding from a saved report. Record the board revision,
+net, pad, copper layer and coordinates needed to return to that spot.
+[HeyPCB's pinned questions](https://heypcb.ai/comment) and [shared viewport demonstration](https://x.com/heypcbai/status/2103923590836179406)
+
 **Done when.** Produce replayable positive and negative cases including conflicting labels, missing reference planes and a visually plausible disconnected route. Score identity and factual correctness separately from routing quality.
+Select two open pads on the same net with different causes and check each answer against its
+own report entry. Reopen a shared finding on a second copy of the same board and verify the
+selected pad, layer and location. Detect a stale board revision before highlighting a finding.
 
 [PCB-Bench](https://github.com/digailab/PCB-Bench), [PCB-QA](https://arxiv.org/abs/2606.23704) and [HWE-Bench](https://arxiv.org/abs/2603.18102)
+
+### 63. Preview a route in KiCad before applying it
+
+**Status:** open
+
+For each routing action in the IPC plugin, let the designer inspect the proposed tracks and
+vias on a copy of the current editor board, including unsaved edits. Show the copper before
+and after, track and via counts, and KiCad's open connections and DRC findings. Refill zones
+on both comparison copies under the same project rules. Use item 52 to list joined and split
+pad groups by net even when the total is unchanged. Selecting a row highlights the affected
+pads on the preview. List new DRC violations separately from those already on the board.
+[HeyPCB's KiCad route preview](https://heypcb.ai/kicad)
+
+**Apply** commits exactly the reviewed copper in one KiCad undo step. Recheck the live board
+and rules at Apply, including edits made while the preview was open. **Discard** closes the
+preview without editing or saving the board. If verification fails, a new DRC violation
+appears or the preview is stale, explain why the proposal cannot be applied.
+
+**Done when.** On a fixture where one connection closes and another opens, the preview
+shows both nets and selects the right pads despite equal totals. Cover a zone-dependent
+connection, an existing violation and a newly introduced one. In KiCad, verify Discard
+preserves unsaved edits, editing after preview invalidates Apply, and applying a clean
+candidate then undoing it once restores the original copper.
 
 ## 5. Findings for later stages, and left out on purpose
 

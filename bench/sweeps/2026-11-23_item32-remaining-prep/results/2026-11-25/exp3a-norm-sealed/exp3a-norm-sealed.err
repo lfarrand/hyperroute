@@ -1,0 +1,9 @@
+=== Round 1/3: variants=['pre42-hypot', 'pr42-sqrt'] ===
+  R1 StickHub-rules-sealed        pre42-hypot: wall=417.54s cpu=415.02s exp=15662482
+  R1 StickHub-rules-sealed        pr42-sqrt: wall=376.92s cpu=375.31s exp=15662482
+=== Round 2/3: variants=['pr42-sqrt', 'pre42-hypot'] ===
+  R2 StickHub-rules-sealed        pr42-sqrt: wall=376.27s cpu=373.25s exp=15662482
+  R2 StickHub-rules-sealed        pre42-hypot: wall=362.30s cpu=360.48s exp=15662482
+=== Round 3/3: variants=['pre42-hypot', 'pr42-sqrt'] ===
+  R3 StickHub-rules-sealed        pre42-hypot: wall=357.06s cpu=355.22s exp=15662482
+  R3 StickHub-rules-sealed        pr42-sqrt: wall=337.70s cpu=337.14s exp=15662482
