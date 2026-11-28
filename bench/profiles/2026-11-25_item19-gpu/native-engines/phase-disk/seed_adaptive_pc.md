@@ -1,6 +1,6 @@
 # One resident adaptive search on StudyPC · 28 November 2026
 
-**The RX 9070 XT reproduced the complete suffix of video window 19,903. Its fastest dispatch took 14.585 s.** In the four-mode model, all 6,866 selected suffixes together have 4.523–7.435 s for execution and integration. Charging just this window at its fastest observed dispatch exceeds that allowance by 7.151–10.062 s on every reference trial, even granting every other selected window zero time. The model pays for the scalar prefixes and grants twice-as-fast block-grid work. The comparison assumes synchronous dispatch on the routing critical path. [Twelve phase and process comparisons](seed_adaptive_pc_budget.csv) · [Original six-trial model](seed_deep_transfer.md)
+**The RX 9070 XT reproduced the complete suffix of video window 19,903. Its fastest dispatch took 14.585 s.** In the four-mode model, all 6,866 selected suffixes together have 4.523–7.435 s for execution and integration. Charging just this window at its fastest observed dispatch exceeds that allowance by 7.150–10.062 s on every reference trial, even granting every other selected window zero time. The model pays for the scalar prefixes and grants twice-as-fast block-grid work. The comparison assumes synchronous dispatch on the routing critical path. [Twelve phase and process comparisons](seed_adaptive_pc_budget.csv) · [Original six-trial model](seed_deep_transfer.md)
 
 ## What the replay checked
 
