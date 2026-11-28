@@ -2,6 +2,8 @@
 
 Continue on `item-19-gpu-investigation` in the existing worktree and draft PR. Lee's target is **the identical complete video route in 41.997 seconds or less on StudyPC**, with negotiation and second chance each taking at most half their reference time. At `2c6b783` the Radeon reproduced the backward heuristic across two handoffs. The fused implementation has since passed the native Radeon correctness check below. The whole-route and phase speed targets are open. [Draft PR #118](https://github.com/lfarrand/hyperroute/pull/118) · [StudyPC reference clocks and target](native-engines/phase-disk/studypc-window-clocks.md)
 
+The [50-item investigation plan](WORK_PLAN.md) starts at `334d405`. Its execution record identifies active lanes. Check that record before starting another experiment.
+
 ## Native fused result and whole-route budget, 28 November
 
 StudyPC completed the `native-fused-bound-v2` route. The original scalar session, full non-time report, 22,410 windows, 24 device prefixes and fresh KiCad import matched. Every upload exceeded its prefix allowance, before kernel execution and return. [Native route and host clocks](native-engines/phase-disk/live-patch-frontier.md#fused-forward-lookup-on-the-rx-9070-xt)
