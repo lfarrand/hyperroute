@@ -1710,3 +1710,29 @@ The verifier reconstructed every device output independently and compared all 49
 | Median [full range] | 87.86761 [87.86761–87.86761] | 23.12300 [23.12300–23.12300] | 110.99061 [110.99061–110.99061] | 133.608552 [133.608552–133.608552] |
 
 StudyPC reported a Ryzen 9 9950X3D2, 32 logical processors and an RX 9070 XT (gfx1201). This one-worker diagnostic used large pages and the pinned nightly HIP runtime. The full non-time logical report, 715,034,267 expansions, 22,410 ordered window digests and modes, and canonical scalar session matched. A fresh KiCad 10.0.8 import reproduced 5,371 tracks, 707 vias, 1,347 of 1,458 connections and zero new violations. The measurements support testing in-kernel goal-box evaluation in negotiation. In second chance the next input to investigate is the underlying backward grid used by the lookup, where multiple output cells can share a source corner. Whole-route acceleration remains open. [Route, process records and fresh import](studypc-goal-box.zip)
+
+## Keeping the coarse backward bounds through a second forward handoff
+
+StudyPC's Radeon reconstructed the forward heuristic at the same 12 second-chance entries using **66,864 bytes** of square bounds, tile addresses and search parameters. The earlier per-cell correction packets occupied 893,156 bytes. All 248,832 answers matched the earlier readbacks bit for bit. The existing core dictionary already shares most of these values. Its removable heuristic references and exclusive definitions occupied 83,256 bytes, leaving a potential saving of **16,392 bytes (0.94% of core input)** at these first handoffs. [Paired transfers and individual command intervals](studypc-block-field-runs.csv) · [Prior correction experiment](studypc-goal-box-runs.csv)
+
+Within each layer and 4×4 square, the scalar backward lookup returns a single bound derived from four corner distances, goal membership and the current search generation. The host took that exact value once per square that intersected the clip. Each newly requested 8×8 tile supplied sixteen binary32 values across the four layers. The Radeon appended those values to private device storage and combined them with its goal-box estimate inside the clip. Each command sent a 64-byte header and 81 four-byte tile addresses. A second selection in the same search reused installed slots and appended only missing tiles. The host discarded the mapping at rekey and window exit. Negotiation required only the header and addresses.
+
+The live router consumed the returned values for on-tile heuristic calls for up to 1,024 accepted pops after each handoff. It executed the ordinary lookup as an audit on each call, preserving lazy cache writes and checking the bits before using the device result. Off-tile calls used the scalar result. Both handoffs left heap ordering and fallback under host control. The test covered the 12 paired second-chance windows and six additional windows per phase. The additional windows were the six chronological stratum midpoints among eligible searches reaching pop 9,217 after excluding the earlier rank and node-access samples. The eligible pools contained 6,070 negotiation and 318 second-chance windows. [Selection and independent resident-slot replay](block_field_evidence.py)
+
+| Window group | Pop at handoff | Reused tiles / requested | Actual upload bytes | Device answers used / off-tile scalar calls | Enqueue through sync, ms total |
+|---|---:|---:|---:|---:|---:|
+| Held-out negotiation, 6 windows | 8,193 | No backward field | 2,328 | 19,957 / 9,511 | 2.087 |
+| Held-out negotiation | 9,217 | No backward field | 2,328 | 22,304 / 6,442 | 1.294 |
+| Held-out second chance, 6 windows | 8,193 | 0 / 486 | 33,432 | 24,684 / 2,368 | 4.839 |
+| Held-out second chance | 9,217 | 337 / 486 | 11,864 | 21,156 / 8,156 | 2.097 |
+| Paired second chance, 12 windows | 8,193 | 0 / 972 | 66,864 | 31,604 / 12,803 | 8.548 |
+| Paired second chance | 9,217 | 532 / 972 | 32,816 | 37,838 / 9,752 | 5.152 |
+
+Retaining 337 of 486 tiles avoided 21,568 upload bytes on the second held-out second-chance handoff. Setup and synchronization still dominate this command at the measured intervals. Negotiation enqueue through completion ranged from 144.8 to 623.5 µs and second chance from 204.1 to 1,126.8 µs. Every one of the 48 commands exceeded all three conditional integration allowances, even crediting the command for every accepted pop up to its next boundary, including off-tile work. The clock excludes host gathering, pinned staging and the separate 82,944-byte download per command. The result supports retaining the bounds for direct use by an on-device search. Measuring that search requires fusing lookup into expansion so the host need not wait for a separate heuristic command. [Per-entry selection, packing, setup, submission, wait, readback and budget joins](studypc-block-field-runs.csv)
+
+| Complete StudyPC HIP video audit, seconds | Negotiation | Second chance | Within-trial sum | Whole process |
+|---|---:|---:|---:|---:|
+| Trial 1 | 92.58678 | 24.22060 | 116.80738 | 140.743482 |
+| Median [full range] | 92.58678 [92.58678–92.58678] | 24.22060 [24.22060–24.22060] | 116.80738 [116.80738–116.80738] | 140.743482 [140.743482–140.743482] |
+
+The one-worker route used large pages, the pinned nightly HIP runtime and the RX 9070 XT (gfx1201). All 995,328 device output words matched the live scalar fields and independent packet replay. The router used 157,543 checked GPU answers. The canonical session, 22,410 ordered window digests and modes, and every non-time logical report and phase field matched scalar. A fresh KiCad 10.0.8 import reproduced 5,371 tracks, 707 vias, 1,347 of 1,458 connections and zero new violations. This diagnostic leaves the whole-video speed target open. [Full route, sources, pinned images, packets, readbacks, process journal and import](studypc-block-field.zip)
