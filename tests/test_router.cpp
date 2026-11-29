@@ -3247,3 +3247,95 @@ TEST_CASE("router: repair_bar_locked goes round locked nets, cleanly and the sam
     CHECK(undone_on < undone_off);
     CHECK(undone_on > 0);
 }
+
+TEST_CASE("wide_batch routes congested multi-net boards cleanly and deterministically across thread counts", "[router][wide_batch]") {
+    // 20 crossing two-pin nets on a 2-layer board: enough nets (>= 16) to exercise multi-wave
+    // Jacobi negotiation, own-stamp subtraction, wave-0 co-scheduling, batched clean-up and
+    // batched second chance while staying fast in unit tests.
+    BoardSpec s;
+    s.w = 28000;
+    s.h = 28000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 200;
+    for (int i = 0; i < 20; ++i) {
+        const double y = 2500 + i * 1200;
+        const std::string lref = "L" + std::to_string(i);
+        const std::string rref = "R" + std::to_string(i);
+        s.comps.push_back({"SMD1", lref, 3000, y, "front", 0});
+        s.comps.push_back({"SMD1", rref, 25000, y, (i % 2 == 0) ? "front" : "back", 0});
+    }
+    // Reversed pin pairings force dense crossing conflicts and vias during negotiation + cleanup.
+    for (int i = 0; i < 20; ++i) {
+        s.nets.push_back({"N" + std::to_string(i), {"L" + std::to_string(i) + "-1", "R" + std::to_string(19 - i) + "-1"}});
+    }
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o1 = opts();
+    o1.wide_batch = true;
+    o1.max_iterations = 14;
+    o1.threads = 1;
+    const RouteResult r1 = route_board(b, o1);
+
+    RouterOptions o4 = o1;
+    o4.threads = 4;
+    const RouteResult r4 = route_board(b, o4);
+
+    CHECK(r1.connections_routed >= 18);
+    CHECK(r1.connections_routed == r4.connections_routed);
+    CHECK(verify_routes(b, r1, o1).empty());
+    CHECK(verify_routes(b, r4, o4).empty());
+    for (std::size_t i = 0; i < b.nets.size(); ++i) {
+        if (r1.nets[i].complete()) CHECK(copper_connected(b, r1, i));
+        REQUIRE(r1.nets[i].wires.size() == r4.nets[i].wires.size());
+        REQUIRE(r1.nets[i].vias.size() == r4.nets[i].vias.size());
+        for (std::size_t w = 0; w < r1.nets[i].wires.size(); ++w) {
+            CHECK(r1.nets[i].wires[w].layer == r4.nets[i].wires[w].layer);
+            CHECK(r1.nets[i].wires[w].pts.size() == r4.nets[i].wires[w].pts.size());
+        }
+    }
+    std::ostringstream s1, s4;
+    write_ses(s1, b, r1, "wb", "wb.dsn");
+    write_ses(s4, b, r4, "wb", "wb.dsn");
+    CHECK(s1.str() == s4.str());
+}
+
+TEST_CASE("wide_batch exercises second_chance, cleanup, and small-tail fallback cleanly", "[router][wide_batch]") {
+    // Tight 2-layer board with wider power/signal classes + crossings to exercise wide_batch
+    // negotiation, own_stamp via/margin checks, batched second_chance (including penalised pass),
+    // and batched cleanup while staying deterministic across thread counts.
+    BoardSpec s;
+    s.w = 18000;
+    s.h = 12000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 200;
+    for (int i = 0; i < 8; ++i) {
+        const double y = 2000 + i * 1100;
+        s.comps.push_back({"SMD1", "A" + std::to_string(i), 2500, y, "front", 0});
+        s.comps.push_back({"SMD1", "B" + std::to_string(i), 15500, y, (i % 2 == 0) ? "back" : "front", 0});
+    }
+    for (int i = 0; i < 8; ++i) {
+        s.nets.push_back({"W" + std::to_string(i), {"A" + std::to_string(i) + "-1", "B" + std::to_string(7 - i) + "-1"}});
+    }
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o = opts();
+    o.wide_batch = true;
+    o.max_iterations = 4;  // stop early to force endgame + batched second_chance + batched cleanup
+    o.threads = 1;
+    const RouteResult r1 = route_board(b, o);
+    o.threads = 4;
+    const RouteResult r4 = route_board(b, o);
+
+    CHECK(r1.connections_routed >= 6);
+    CHECK(r1.connections_routed == r4.connections_routed);
+    CHECK(verify_routes(b, r1, o).empty());
+    CHECK(verify_routes(b, r4, o).empty());
+    for (std::size_t i = 0; i < b.nets.size(); ++i)
+        if (r1.nets[i].complete()) CHECK(copper_connected(b, r1, i));
+    std::ostringstream s1, s4;
+    write_ses(s1, b, r1, "wb2", "wb2.dsn");
+    write_ses(s4, b, r4, "wb2", "wb2.dsn");
+    CHECK(s1.str() == s4.str());
+}

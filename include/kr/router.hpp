@@ -207,6 +207,12 @@ struct RouterOptions {
     // Does nothing with global_route or snapshot_batch.
     // Off by default until it is timed on the PC.
     bool first_pass_at_once = false;
+    // Plan item 64: true Jacobi wide-batch CPU routing (per-context own-stamp subtraction, K=4
+    // hash-partitioned negotiation waves with wave-0 power-net co-scheduling and small-tail
+    // fallback, batched second_chance with parallel reverse-clearance retries, and batched
+    // cleanup). Opt-in; changes routes relative to sequential negotiation and stays deterministic
+    // independent of thread count.
+    bool wide_batch = false;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.

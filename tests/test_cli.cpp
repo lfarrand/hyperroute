@@ -992,3 +992,27 @@ TEST_CASE("cli: existing copper breaking a clearance rule is in the report", "[c
     CHECK_THAT(read_file(rep), ContainsSubstring("{\"what\": \"clearance "));  // (no newline: CRLF on Windows)
     CHECK_THAT(read_file(rep), ContainsSubstring("\"net\": \"A\", \"other\": \"B\""));
 }
+
+TEST_CASE("cli: --wide-batch routes cleanly and is byte-identical across thread counts", "[cli][wide_batch]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.w = 20000;
+    s.h = 14000;
+    s.layers = 2;
+    for (int i = 0; i < 6; ++i) {
+        const double y = 2500 + i * 1800;
+        s.comps.push_back({"TP1", "L" + std::to_string(i), 3000, y});
+        s.comps.push_back({"TP1", "R" + std::to_string(i), 17000, y});
+        s.nets.push_back({"N" + std::to_string(i), {"L" + std::to_string(i) + "-1", "R" + std::to_string(5 - i) + "-1"}});
+    }
+    const std::string dsn = d.file("wb.dsn", krtest::make_dsn(s));
+    const std::string out = d.at("wb.ses");
+    const std::string rep = d.at("wb.json");
+    Run r1 = cli({"--input", dsn, "--output", out, "--report", rep, "--wide-batch", "--threads", "1", "--edge-clearance-um", "300"});
+    INFO(r1.err);
+    CHECK(r1.code == kExitOk);
+    const std::string ses1 = read_file(out);
+    Run r4 = cli({"--input", dsn, "--output", out, "--report", rep, "--wide-batch", "--threads", "4", "--edge-clearance-um", "300"});
+    CHECK(r4.code == kExitOk);
+    CHECK(read_file(out) == ses1);
+}
