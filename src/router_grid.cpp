@@ -542,6 +542,9 @@ void GridRouter::allocate_edge_cache() {
 }
 
 void GridRouter::build_class_tests() {
+#ifdef KR_PERSISTENT_RT
+    init_ray_tiles();
+#endif
     // Plan item 10: the classes whose static tests are remembered. A net is in one when the
     // search takes it through the general loop: a padded disk, or a neck-down zone. Called
     // after build_terminals, which is what finds the nets that neck down.

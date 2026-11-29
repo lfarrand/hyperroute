@@ -1,0 +1,126 @@
+{
+  "board": "video",
+  "configuration": "32 threads, large pages, asynchronous persistent GPU",
+  "flags": [
+    "--edge-clearance-um",
+    "10.0",
+    "--min-clearance-um",
+    "100.0",
+    "--hole-clearance-um",
+    "0.0",
+    "--hole-to-hole-um",
+    "250.0",
+    "--threads",
+    "32",
+    "--large-pages"
+  ],
+  "environment": {
+    "HYPERROUTE_RT_SHADER": "D:\\hr-async-rt-f042771b\\persistent.spv",
+    "HYPERROUTE_RT_ASYNC": "1"
+  },
+  "input_paths": {
+    "exe": "D:\\hr-async-rt-f042771b\\Release\\hyperroute.exe",
+    "shader": "D:\\hr-async-rt-f042771b\\persistent.spv",
+    "dsn": "D:\\hr-item16-demos\\video\\video.dsn",
+    "reference": "D:\\hr-async-rt-f042771b\\video\\r1_cpu\\video.ses"
+  },
+  "input_sha256": {
+    "exe": "64d4a66eee699095eb4148a39fdfa392b21da0a0c54e7fa12d8dadccbfcaf598",
+    "shader": "5631787d1a616cff2ba6c3d409f3a3311c3268f1889170f5a170ef4460e2a3ba",
+    "dsn": "b955630d05e4608abf33e10fb63c14a989015ce63633db307ec7147d937aec70",
+    "reference": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+  },
+  "reference_bytes": 245191,
+  "expansions": 715031871,
+  "searches": 37011,
+  "primary_metric": "Within each pair calculate 100 * (free_wall_s - pinned_wall_s) / free_wall_s, then take the median.",
+  "adoption": {
+    "min_median_saving_percent": 3,
+    "min_wins": 10,
+    "pairs": 12,
+    "min_session_median_exclusive_percent": 0
+  },
+  "normal_calibration": {
+    "pairs": 4,
+    "warmup_runs": 1,
+    "record": [
+      "signed within-pair wall change",
+      "absolute within-pair wall change",
+      "main-thread CPU time",
+      "negotiation pass timings"
+    ],
+    "pause_rule": "If median of 100 * abs(first wall minus second wall) / first wall reaches 3%, or any pair has mismatched backing, stabilize allocation or host conditions and repeat calibration before interpreting confirmation."
+  },
+  "confirmation": {
+    "sessions": 2,
+    "scheduled_orders": [
+      [
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "CPU20",
+          "free"
+        ],
+        [
+          "CPU20",
+          "free"
+        ],
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "CPU20",
+          "free"
+        ]
+      ],
+      [
+        [
+          "CPU20",
+          "free"
+        ],
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "CPU20",
+          "free"
+        ],
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "CPU20",
+          "free"
+        ]
+      ]
+    ],
+    "warmup": "One complete run per condition before timing each session. Reverse warm-up order in the second session.",
+    "diagnostics": [
+      "paired range",
+      "results by order",
+      "per-session medians"
+    ],
+    "invalid_pair": "After a foreign router overlaps, a launcher/monitor interruption, or a partial large-page allocation, retain the original files and reason. Repeat the entire pair in its scheduled order. Limit to two retries per pair and report the incomplete session if matching cannot be achieved. Byte, work-count or asynchronous correctness failures halt confirmation for investigation. Keep every qualifying pair irrespective of timing."
+  },
+  "validity": [
+    "Held exclusive router slot.",
+    "Same executable, DSN and shader fingerprints.",
+    "Async work recorded with zero conflicts and failures.",
+    "Worker masks allow all 32 logical CPUs. Only primary thread changes mask in pinned condition.",
+    "Search and expansion counts match. Compare every session directly with the CPU reference. Preserve any mismatching session."
+  ],
+  "large_page_measurement": "Record requested, status, bytes, large_bytes and per-array byte counts for every attempt. Primary confirmation is conditional on all reported bytes being large-page-backed in both arms. Retain all other pairs and report their timing and coverage separately."
+}

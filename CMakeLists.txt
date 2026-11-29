@@ -81,6 +81,24 @@ if(KR_COVERAGE AND NOT MSVC)
   target_link_options(kr_core PUBLIC --coverage)
 endif()
 
+option(KR_PERSISTENT_RT "Build experimental Vulkan ray index for static track clearance" OFF)
+if(KR_PERSISTENT_RT)
+  find_package(Vulkan REQUIRED)
+  find_program(KR_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
+  set(rt_dir "${CMAKE_CURRENT_SOURCE_DIR}/bench/gridless_rt")
+  add_library(kr_ray_backend STATIC "${rt_dir}/gpu.cpp")
+  target_compile_features(kr_ray_backend PRIVATE cxx_std_20)
+  target_link_libraries(kr_ray_backend PRIVATE Vulkan::Vulkan)
+  target_sources(kr_core PRIVATE "${rt_dir}/live.cpp")
+  target_compile_definitions(kr_core PUBLIC KR_PERSISTENT_RT)
+  target_link_libraries(kr_core PRIVATE kr_ray_backend)
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/persistent.spv"
+    COMMAND "${KR_GLSLC}" --target-env=vulkan1.2 -O "${rt_dir}/persistent.comp" -o "${CMAKE_CURRENT_BINARY_DIR}/persistent.spv"
+    DEPENDS "${rt_dir}/persistent.comp" VERBATIM)
+  add_custom_target(kr_ray_shader DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/persistent.spv")
+  add_dependencies(kr_core kr_ray_shader)
+endif()
+
 add_executable(hyperroute src/main.cpp)
 target_link_libraries(hyperroute PRIVATE kr_core)
 

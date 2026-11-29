@@ -1,0 +1,162 @@
+{
+  "description": "8-byte pair of main-context search generation and shared history per node. NodeRec shrinks from 16 to 12 bytes. Other contexts hold a separate private generation array.",
+  "dataset": "video",
+  "mode": "persistent asynchronous GPU",
+  "flags": [
+    "--edge-clearance-um",
+    "10.0",
+    "--min-clearance-um",
+    "100.0",
+    "--hole-clearance-um",
+    "0.0",
+    "--hole-to-hole-um",
+    "250.0",
+    "--threads",
+    "32",
+    "--large-pages"
+  ],
+  "pairs": [
+    {
+      "round": 1,
+      "baseline_s": 128.50141830000211,
+      "candidate_s": 131.4349988999893,
+      "extra_s": 2.933580599987181,
+      "extra_pct": 2.2829169037950865
+    },
+    {
+      "round": 2,
+      "baseline_s": 127.2762447000132,
+      "candidate_s": 126.86353139998391,
+      "extra_s": -0.4127133000292815,
+      "extra_pct": -0.32426577402722406
+    },
+    {
+      "round": 3,
+      "baseline_s": 125.67857590000494,
+      "candidate_s": 127.21500579998246,
+      "extra_s": 1.53642989997752,
+      "extra_pct": 1.2225074074677351
+    },
+    {
+      "round": 4,
+      "baseline_s": 126.26507250001305,
+      "candidate_s": 126.1298241999757,
+      "extra_s": -0.13524830003734678,
+      "extra_pct": -0.10711457837030332
+    }
+  ],
+  "candidate_wins": 2,
+  "median_paired_extra_s": 0.7005907999700867,
+  "median_paired_extra_pct": 0.5576964145487159,
+  "runs": [
+    {
+      "run_dir": "D:\\hr-async-rt-f042771b\\layout-ab-_gdn6ha2\\runs\\r1_candidate",
+      "attempt": 1,
+      "round": 1,
+      "variant": "candidate",
+      "wall_s": 131.4349988999893,
+      "router_s": 130.935,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "run_dir": "D:\\hr-async-rt-f042771b\\layout-ab-_gdn6ha2\\runs\\r1_baseline",
+      "attempt": 1,
+      "round": 1,
+      "variant": "baseline",
+      "wall_s": 128.50141830000211,
+      "router_s": 127.969,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "run_dir": "D:\\hr-async-rt-f042771b\\layout-ab-_gdn6ha2\\runs\\r2_baseline",
+      "attempt": 1,
+      "round": 2,
+      "variant": "baseline",
+      "wall_s": 127.2762447000132,
+      "router_s": 126.807,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "run_dir": "D:\\hr-async-rt-f042771b\\layout-ab-_gdn6ha2\\runs\\r2_candidate",
+      "attempt": 1,
+      "round": 2,
+      "variant": "candidate",
+      "wall_s": 126.86353139998391,
+      "router_s": 126.389,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "run_dir": "D:\\hr-async-rt-f042771b\\layout-ab-_gdn6ha2\\runs\\r3_candidate",
+      "attempt": 1,
+      "round": 3,
+      "variant": "candidate",
+      "wall_s": 127.21500579998246,
+      "router_s": 126.81,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "run_dir": "D:\\hr-async-rt-f042771b\\layout-ab-_gdn6ha2\\runs\\r3_baseline",
+      "attempt": 1,
+      "round": 3,
+      "variant": "baseline",
+      "wall_s": 125.67857590000494,
+      "router_s": 125.156,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "run_dir": "D:\\hr-async-rt-f042771b\\layout-ab-_gdn6ha2\\runs\\r4_baseline",
+      "attempt": 1,
+      "round": 4,
+      "variant": "baseline",
+      "wall_s": 126.26507250001305,
+      "router_s": 125.771,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "run_dir": "D:\\hr-async-rt-f042771b\\layout-ab-_gdn6ha2\\runs\\r4_candidate",
+      "attempt": 1,
+      "round": 4,
+      "variant": "candidate",
+      "wall_s": 126.1298241999757,
+      "router_s": 125.616,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    }
+  ],
+  "verified_sessions": 8,
+  "reference_bytes": 245191,
+  "reference_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+  "patch": "D:\\hr-async-rt-f042771b\\layout-ab-_gdn6ha2\\layout.patch",
+  "benchmark": "D:\\hr-async-rt-f042771b\\layout-ab-_gdn6ha2\\runs\\benchmark.py"
+}
