@@ -1,0 +1,17 @@
+device Apple M4 Pro
+/tmp/hr19-squares.rqzbzg/captures/build-1121.bin requests 8192 scalar_unit 6433 certified 6380
+/tmp/hr19-squares.rqzbzg/captures/build-1164.bin requests 2060 scalar_unit 1583 certified 1479
+/tmp/hr19-squares.rqzbzg/captures/build-161.bin requests 122 scalar_unit 50 certified 39
+/tmp/hr19-squares.rqzbzg/captures/build-530.bin requests 542 scalar_unit 390 certified 373
+/tmp/hr19-squares.rqzbzg/captures/build-540.bin requests 8266 scalar_unit 6082 certified 5992
+/tmp/hr19-squares.rqzbzg/captures/build-560.bin requests 1926 scalar_unit 1309 certified 1296
+2dd61ae74c5422a7f0f9e8de7d06d293fc11e8b8de929e5578d57246a351b1a8  check
+b4f519262a01fa29b6e547a05ccf6540b04d11127cb5b923d25f6f8a62e8dbf0  unit-masks/check.mm
+1468f88f6016d833e83a298b590b675026a4fa42497154eb6fa72c95e93fff96  unit-masks/mask.metal
+1a9d713ffdcb05705ac38d1e9ce6510663d0f980c0f0edcc4ae20b53fb4ea328  coarse-square-replay/replay.hpp
+42e5676a0a882d5ea5600b8b0aa8c711e7787fadf65097f62c0d084a37ae1525  /tmp/hr19-squares.rqzbzg/captures/build-1121.bin
+ee7f637c7205de2a75caa475c92361634c9aeed0f8ce732c1f2ca7d520544b03  /tmp/hr19-squares.rqzbzg/captures/build-1164.bin
+acdd960e14e7e875bebab2468e5a6e2401f7d386b7b381481945174d48621bab  /tmp/hr19-squares.rqzbzg/captures/build-161.bin
+be252c1c2c109568622e2162d822a17c8c03b79072ce0a0abeb820254e8d92c6  /tmp/hr19-squares.rqzbzg/captures/build-530.bin
+c3569432d88389feffc544249c1fb06645235e36671e771d1e35c250ed17792d  /tmp/hr19-squares.rqzbzg/captures/build-540.bin
+ecd261933a7fd9333297ac43a4e3b171641fcdb09b897e447c1ec460a6ff58ea  /tmp/hr19-squares.rqzbzg/captures/build-560.bin

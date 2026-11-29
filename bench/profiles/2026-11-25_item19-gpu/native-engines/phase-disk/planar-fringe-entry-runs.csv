@@ -1,0 +1,6 @@
+phase,window,part,holdout,previous,committed,stop,boundary,cells,nodes,added_bytes,base_bytes,parent_bytes,result_bytes,accesses,distinct_nodes,distinct_cells,blocked,outer_offers,fringe_gather_ns,setup_ns,sync_ns,read_ns
+negotiation,17545,0,True,305,436,1,queue minimum outside,708,2832,110456,899156,4,60832,99,35,35,0,35,91416,76215208,37756834,42000
+second chance,19950,0,True,375,456,1,queue minimum outside,490,1960,76448,896252,4,47668,16,6,6,0,10,116667,173000,21878291,40959
+second chance,19950,1,True,330,340,1,queue minimum outside,1004,4016,156632,918692,1412,26848,6,6,6,0,2,150084,145250,9299667,40167
+second chance,20355,0,False,231,232,1,queue minimum outside,571,2283,89048,898100,4,27004,3,3,3,0,3,113166,169916,17492167,31250
+second chance,20370,0,True,359,360,1,queue minimum outside,680,2720,106088,899948,292,47284,2,2,2,0,2,131917,162375,21056292,44541

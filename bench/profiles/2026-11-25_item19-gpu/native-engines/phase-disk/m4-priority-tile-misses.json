@@ -1,0 +1,554 @@
+{
+  "first_misses": [
+    {
+      "ordinal": 2074,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 2,
+      "kind": "via disk occupancy",
+      "node": 2912327,
+      "x": 1302,
+      "y": 845,
+      "missing_x": 1304,
+      "missing_y": 848,
+      "missing_tile": 45849
+    },
+    {
+      "ordinal": 2074,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 45,
+      "kind": "planar neighbour",
+      "node": 3170745,
+      "x": 1345,
+      "y": 920,
+      "missing_x": 1344,
+      "missing_y": 919,
+      "missing_tile": 49302
+    },
+    {
+      "ordinal": 8321,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 74,
+      "kind": "via block occupancy",
+      "node": 10338027,
+      "x": 3027,
+      "y": 638,
+      "missing_x": 3016,
+      "missing_y": 632,
+      "missing_tile": 34426
+    },
+    {
+      "ordinal": 10066,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": false,
+      "committed": 0,
+      "kind": "via disk occupancy",
+      "node": 14022567,
+      "x": 1417,
+      "y": 527,
+      "missing_x": 1412,
+      "missing_y": 528,
+      "missing_tile": 28622
+    },
+    {
+      "ordinal": 10066,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": false,
+      "committed": 20,
+      "kind": "planar neighbour",
+      "node": 1631221,
+      "x": 1736,
+      "y": 473,
+      "missing_x": 1735,
+      "missing_y": 474,
+      "missing_tile": 25645
+    },
+    {
+      "ordinal": 14532,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 3,
+      "kind": "via disk occupancy",
+      "node": 10373534,
+      "x": 639,
+      "y": 649,
+      "missing_x": 640,
+      "missing_y": 644,
+      "missing_tile": 34560
+    },
+    {
+      "ordinal": 16300,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": false,
+      "committed": 6,
+      "kind": "via disk occupancy",
+      "node": 11326316,
+      "x": 2601,
+      "y": 925,
+      "missing_x": 2597,
+      "missing_y": 928,
+      "missing_tile": 50320
+    },
+    {
+      "ordinal": 17545,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 0,
+      "kind": "via disk occupancy",
+      "node": 6705002,
+      "x": 1032,
+      "y": 765,
+      "missing_x": 1028,
+      "missing_y": 768,
+      "missing_tile": 41504
+    },
+    {
+      "ordinal": 17545,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 71,
+      "kind": "via block occupancy",
+      "node": 6750751,
+      "x": 1996,
+      "y": 778,
+      "missing_x": 1984,
+      "missing_y": 768,
+      "missing_tile": 41624
+    },
+    {
+      "ordinal": 20027,
+      "part": 0,
+      "phase": "second chance",
+      "holdout": false,
+      "committed": 42,
+      "kind": "via block occupancy",
+      "node": 2081665,
+      "x": 885,
+      "y": 604,
+      "missing_x": 880,
+      "missing_y": 592,
+      "missing_tile": 32004
+    },
+    {
+      "ordinal": 20027,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": false,
+      "committed": 92,
+      "kind": "planar neighbour",
+      "node": 15592900,
+      "x": 830,
+      "y": 983,
+      "missing_x": 831,
+      "missing_y": 984,
+      "missing_tile": 53116
+    },
+    {
+      "ordinal": 20032,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 0,
+      "kind": "parent",
+      "node": 2532727,
+      "x": 652,
+      "y": 735,
+      "missing_x": 656,
+      "missing_y": 744,
+      "missing_tile": 40165
+    },
+    {
+      "ordinal": 20273,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 2,
+      "kind": "planar neighbour",
+      "node": 14355271,
+      "x": 3401,
+      "y": 623,
+      "missing_x": 3402,
+      "missing_y": 624,
+      "missing_tile": 34043
+    },
+    {
+      "ordinal": 20355,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": false,
+      "committed": 4,
+      "kind": "parent",
+      "node": 8617035,
+      "x": 1090,
+      "y": 139,
+      "missing_x": 1079,
+      "missing_y": 140,
+      "missing_tile": 7461
+    },
+    {
+      "ordinal": 20370,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 4,
+      "kind": "parent",
+      "node": 9382979,
+      "x": 2244,
+      "y": 361,
+      "missing_x": 2239,
+      "missing_y": 356,
+      "missing_tile": 19243
+    },
+    {
+      "ordinal": 20752,
+      "part": 0,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 120,
+      "kind": "planar neighbour",
+      "node": 15455433,
+      "x": 1163,
+      "y": 943,
+      "missing_x": 1164,
+      "missing_y": 944,
+      "missing_tile": 51003
+    }
+  ],
+  "occupancy_halos": [
+    {
+      "ordinal": 2074,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 2,
+      "tiles": 113,
+      "bytes": 29832
+    },
+    {
+      "ordinal": 2074,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 45,
+      "tiles": 189,
+      "bytes": 49896
+    },
+    {
+      "ordinal": 3775,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": false,
+      "committed": 0,
+      "tiles": 89,
+      "bytes": 23496
+    },
+    {
+      "ordinal": 3775,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": false,
+      "committed": 11,
+      "tiles": 261,
+      "bytes": 68904
+    },
+    {
+      "ordinal": 5097,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 10,
+      "tiles": 127,
+      "bytes": 33528
+    },
+    {
+      "ordinal": 5097,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 21,
+      "tiles": 315,
+      "bytes": 83160
+    },
+    {
+      "ordinal": 8321,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 128,
+      "tiles": 53,
+      "bytes": 13992
+    },
+    {
+      "ordinal": 8321,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 74,
+      "tiles": 110,
+      "bytes": 29040
+    },
+    {
+      "ordinal": 10066,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": false,
+      "committed": 0,
+      "tiles": 158,
+      "bytes": 41712
+    },
+    {
+      "ordinal": 10066,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": false,
+      "committed": 20,
+      "tiles": 243,
+      "bytes": 64152
+    },
+    {
+      "ordinal": 11422,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 128,
+      "tiles": 93,
+      "bytes": 24552
+    },
+    {
+      "ordinal": 11422,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 108,
+      "tiles": 100,
+      "bytes": 26400
+    },
+    {
+      "ordinal": 14532,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 3,
+      "tiles": 100,
+      "bytes": 26400
+    },
+    {
+      "ordinal": 14532,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 18,
+      "tiles": 106,
+      "bytes": 27984
+    },
+    {
+      "ordinal": 16300,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": false,
+      "committed": 128,
+      "tiles": 59,
+      "bytes": 15576
+    },
+    {
+      "ordinal": 16300,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": false,
+      "committed": 6,
+      "tiles": 239,
+      "bytes": 63096
+    },
+    {
+      "ordinal": 17545,
+      "part": 0,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 0,
+      "tiles": 86,
+      "bytes": 22704
+    },
+    {
+      "ordinal": 17545,
+      "part": 1,
+      "phase": "negotiation",
+      "holdout": true,
+      "committed": 71,
+      "tiles": 299,
+      "bytes": 78936
+    },
+    {
+      "ordinal": 19950,
+      "part": 0,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 128,
+      "tiles": 75,
+      "bytes": 19800
+    },
+    {
+      "ordinal": 19950,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 128,
+      "tiles": 160,
+      "bytes": 42240
+    },
+    {
+      "ordinal": 20027,
+      "part": 0,
+      "phase": "second chance",
+      "holdout": false,
+      "committed": 42,
+      "tiles": 98,
+      "bytes": 25872
+    },
+    {
+      "ordinal": 20027,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": false,
+      "committed": 92,
+      "tiles": 233,
+      "bytes": 61512
+    },
+    {
+      "ordinal": 20032,
+      "part": 0,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 128,
+      "tiles": 70,
+      "bytes": 18480
+    },
+    {
+      "ordinal": 20032,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 0,
+      "tiles": 161,
+      "bytes": 42504
+    },
+    {
+      "ordinal": 20100,
+      "part": 0,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 128,
+      "tiles": 75,
+      "bytes": 19800
+    },
+    {
+      "ordinal": 20100,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 128,
+      "tiles": 52,
+      "bytes": 13728
+    },
+    {
+      "ordinal": 20273,
+      "part": 0,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 128,
+      "tiles": 82,
+      "bytes": 21648
+    },
+    {
+      "ordinal": 20273,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 2,
+      "tiles": 215,
+      "bytes": 56760
+    },
+    {
+      "ordinal": 20355,
+      "part": 0,
+      "phase": "second chance",
+      "holdout": false,
+      "committed": 128,
+      "tiles": 82,
+      "bytes": 21648
+    },
+    {
+      "ordinal": 20355,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": false,
+      "committed": 4,
+      "tiles": 331,
+      "bytes": 87384
+    },
+    {
+      "ordinal": 20370,
+      "part": 0,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 128,
+      "tiles": 89,
+      "bytes": 23496
+    },
+    {
+      "ordinal": 20370,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 4,
+      "tiles": 327,
+      "bytes": 86328
+    },
+    {
+      "ordinal": 20411,
+      "part": 0,
+      "phase": "second chance",
+      "holdout": false,
+      "committed": 128,
+      "tiles": 54,
+      "bytes": 14256
+    },
+    {
+      "ordinal": 20411,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": false,
+      "committed": 9,
+      "tiles": 299,
+      "bytes": 78936
+    },
+    {
+      "ordinal": 20752,
+      "part": 0,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 120,
+      "tiles": 81,
+      "bytes": 21384
+    },
+    {
+      "ordinal": 20752,
+      "part": 1,
+      "phase": "second chance",
+      "holdout": true,
+      "committed": 1,
+      "tiles": 195,
+      "bytes": 51480
+    }
+  ]
+}

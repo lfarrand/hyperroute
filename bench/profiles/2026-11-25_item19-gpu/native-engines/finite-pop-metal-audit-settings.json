@@ -1,0 +1,12 @@
+{
+  "router": "67691d63fe7b2b12be4cea8fbd3853dfb619cd3f859d7ec75a943d4166f13e56",
+  "module": "40d4f5ee1deff6b4ba3f8942b2418109126205fd95e001131205f02a945f8a8a",
+  "mode": "metal",
+  "boards": [
+    "ecc83-pp",
+    "StickHub",
+    "video"
+  ],
+  "reference": "0d99e687085e5ea494091964caafc673673bb3226a8f3ca23611aac1175a4301",
+  "inputs": "27d574c0762540a928565fcc8f6ebb4e15a29de338f15150436895faf1531185"
+}

@@ -1,0 +1,4 @@
+phase,window,part,holdout,previous,committed,stop,boundary,seeds,visited_at_gather,entries,added_bytes,base_bytes,parent_walks,external_reads,unique_read,result_bytes,audit_capacity_bytes,parent_gather_ns,setup_ns,sync_ns,read_ns,entry_entries,entry_bytes,entry_covered_prefix,adjacent_entries,adjacent_bytes,adjacent_covered_prefix
+second chance,19950,1,True,325,330,1,dependency outside,421,4047,2645,21164,918692,1,8,8,25632,49152,345458,379735791,22965417,54833,176,1412,330,480,3844,330
+second chance,20100,0,True,259,373,2,,57,523,265,2124,896252,4,15,9,43892,49152,122459,153167,20119916,45917,31,252,373,64,516,373
+second chance,20370,0,True,180,359,1,dependency outside,161,1026,542,4340,899948,1,3,3,47084,49152,120333,168333,20248875,43625,36,292,359,42,340,359
