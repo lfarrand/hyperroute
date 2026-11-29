@@ -1,0 +1,21 @@
+# Gridless PCB routing
+
+27 November 2026. Parallel Deep Research response `resp_4232558f-4857-4c9b-bc22-73c34a653627`.
+
+A gridless router derives candidate track positions from pads, obstacles and spacing rules. It can still use A* to choose a path. Its potential speed gain comes from representing a large open area with fewer search states. The costs include constructing that geometry and updating it when another net changes the available space.
+
+## Three ways to represent free space
+
+**Expansion rectangles.** Finch and colleagues grow a rectangle until an obstacle limits it. The search can leave along an interval of its boundary wide enough for the trace and clearance. The algorithm also represents possible via sites as regions. After the search reaches a target, it traces back through the chosen regions to place copper. This gives a multilayer method and an explicit way to account for trace width. The paper's example gives limited evidence about whole-board speed. [Finch et al., DAC 1985](https://www.cs.york.ac.uk/rts/docs/DAC-1964-2006/PAPERS/1985/DAC85_509.PDF)
+
+**Line exploration.** Yang describes a gridless PCB and multichip-module router for varied pad shapes, track widths and spacings. More recently, 3D LineExplore chose candidate points near relevant obstacles and tested layer changes. Its published results show the practical tradeoff. Across 11 PCB cases, it averaged 23 s, 98% completion and 87 vias. The authors’ optimized 3D A* averaged 33 s, 96% and 30 vias. On bm1, the geometric method took 119 s and reached 90% completion, while A* took 58 s and reached 96%. Check via count and completion when interpreting a timing gain. [Yang, journal abstract](https://jcad.cn/en/article/id/78011b1e-c1ec-4abc-90e1-e474d3406e15) · [3D LineExplore, Table 2](https://www.nature.com/articles/s41598-026-36925-0/tables/2)
+
+**Topological routing.** The search chooses which side of each obstacle a track passes and in which order tracks cross a passage. A geometry step assigns positions and checks widths and spacing. SURF describes multilayer rubber-band sketches in chip and package routing. Topola provides a PCB implementation to study. Its developers describe a Delaunay navigation mesh and an alternative based on a Voronoi diagram. They also describe how small numerical errors cause trouble when traces lie tight against constraints. The project identifies the router as work in progress. [SURF, DAC 1991](https://dl.acm.org/doi/10.1145/127601.127622) · [Topola geometry and mesh notes](https://topola.dev/blog/2025/06/19/june-2025-development-update/) · [Topola source](https://codeberg.org/topola/topola)
+
+One historical result needs care. Dion’s GRR routed the Titan boards using a track grid and a coarser via grid. Its compact representation let it search long stretches efficiently. The primary report attributes the result to that grid-based design. [DEC technical report](https://bitsavers.org/pdf/dec/tech_reports/WRL-88-1.pdf)
+
+## What to test in HyperRoute
+
+For **speed**, replay a costly routing window using connected free rectangles on each layer. Generate openings wide enough for the active track class. At a layer change, require the full via pad and hole to clear every affected layer. Charge room construction, invalidation after a copper change, exact geometry checks and fallback to elapsed time. Use an open window and a congested pad field. Count connected terminals and vias alongside time. A large room may offer many routes with different bend and congestion costs, so one cost per room can discard a useful entry.
+
+For **correctness**, the existing off-grid pad-access code gives a small first case. It tries eight directions and eight distances. Place a legal pad contact between successive samples, then add an obstacle to create a blocked control. Solve for the legal interval along the approach and use the existing track-clearance check. The first case should connect, the control should remain open, and both should pass clearance checks. This test assesses access geometry. A whole-board speed claim needs separate timing on the project’s 29 boards. [Pad-access code](../src/router_grid.cpp) · [Router tests](../tests/test_router.cpp) · [Benchmark rules](../AGENTS.md)
