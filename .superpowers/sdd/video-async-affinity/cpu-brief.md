@@ -1,0 +1,3 @@
+Compute whole-process main-thread CPU and wall accounting in all six free rounds and use both pinned policies across 18 reports to contextualize whether the phase findings persist across rounds or reflect just an endpoint. Report observational limits and the most informative next telemetry.
+Read bench/gridless_rt/video_async_pin_repeat_results.json to locate the 18 session files. Each sibling video.json is the raw phase report. Work offline and only create the new report file for this brief. No benchmark reruns, source edits, commits or subagents.
+Write cpu-report.md in this folder and return your main results and any concerns.

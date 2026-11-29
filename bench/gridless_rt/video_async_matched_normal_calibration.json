@@ -1,0 +1,747 @@
+{
+  "status": "blocked",
+  "blocker": "Warm-up did not qualify. Partial large-page backing. 1427140153 of 2338494233 bytes.",
+  "board": "video",
+  "configuration": "async persistent GPU, normal Windows scheduling",
+  "host": "StudyPC",
+  "windows_version": "10.0.26300",
+  "logical_cpus": 32,
+  "raw_directory": "D:\\hr-async-rt-f042771b\\async-matched-normal-mRmZC4",
+  "source_launcher": "D:\\hr-async-rt-f042771b\\async-normal-calibration-7s8hSg\\calibrate.py",
+  "protocol": "D:\\worktrees\\hyperroute\\t3-f042771b-4cf999756867dbb3\\bench\\gridless_rt\\video_async_affinity_protocol_v2.json",
+  "protocol_sha256": "8a832e46b9463417a4c08dbc62547ddacd1784b034eced7e3244020efe716f52",
+  "flags": [
+    "--edge-clearance-um",
+    "10.0",
+    "--min-clearance-um",
+    "100.0",
+    "--hole-clearance-um",
+    "0.0",
+    "--hole-to-hole-um",
+    "250.0",
+    "--threads",
+    "32",
+    "--large-pages"
+  ],
+  "environment": {
+    "HYPERROUTE_RT_SHADER": "D:\\hr-async-rt-f042771b\\persistent.spv",
+    "HYPERROUTE_RT_ASYNC": "1"
+  },
+  "input_paths": {
+    "exe": "D:\\hr-async-rt-f042771b\\Release\\hyperroute.exe",
+    "shader": "D:\\hr-async-rt-f042771b\\persistent.spv",
+    "dsn": "D:\\hr-item16-demos\\video\\video.dsn",
+    "reference": "D:\\hr-async-rt-f042771b\\video\\r1_cpu\\video.ses"
+  },
+  "input_sha256": {
+    "exe": "64d4a66eee699095eb4148a39fdfa392b21da0a0c54e7fa12d8dadccbfcaf598",
+    "shader": "5631787d1a616cff2ba6c3d409f3a3311c3268f1889170f5a170ef4460e2a3ba",
+    "dsn": "b955630d05e4608abf33e10fb63c14a989015ce63633db307ec7147d937aec70",
+    "reference": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+  },
+  "reference_bytes": 245191,
+  "reference_expansions": 715031871,
+  "reference_searches": 37011,
+  "guard": "Saved launcher checks for foreign HyperRoute processes every 100 ms. Reject a measured gap over 1 s.",
+  "attempts": [
+    {
+      "directory": "D:\\hr-async-rt-f042771b\\async-matched-normal-mRmZC4\\r0_async_free_1",
+      "pair": null,
+      "role": "warmup",
+      "attempt": 1,
+      "input_sha256": {
+        "exe": "64d4a66eee699095eb4148a39fdfa392b21da0a0c54e7fa12d8dadccbfcaf598",
+        "shader": "5631787d1a616cff2ba6c3d409f3a3311c3268f1889170f5a170ef4460e2a3ba",
+        "dsn": "b955630d05e4608abf33e10fb63c14a989015ce63633db307ec7147d937aec70",
+        "reference": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+      },
+      "quiet_wait_s": 969.44,
+      "required_quiet_s": 60,
+      "mean_host_cpu_busy_pct_during_wait": 65.17385847140739,
+      "start_utc": "2026-11-28T10:02:59.415527+00:00",
+      "measurement": {
+        "block": 0,
+        "mode": "async",
+        "policy": "free",
+        "wall": 184.97053620000952,
+        "main_cpu": 163.84375,
+        "process_cpu": 188.40625,
+        "tid": 117576,
+        "affinity_changes": 0,
+        "mask_sets": 0,
+        "target_counts": {},
+        "full_mask": 4294967295,
+        "worker_masks": [
+          4294967295
+        ],
+        "worker_checks": 283,
+        "max_tick_gap_s": 0.42039750001276843,
+        "expansions": 715031871,
+        "searches": 37011,
+        "bytes": 245191,
+        "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+        "equals_reference": true,
+        "session": "D:\\hr-async-rt-f042771b\\async-matched-normal-mRmZC4\\r0_async_free_1\\video.ses"
+      },
+      "large_pages": {
+        "requested": true,
+        "status": "ok",
+        "page_bytes": 2097152,
+        "bytes": 2338494233,
+        "large_bytes": 1166753273,
+        "arrays": [
+          {
+            "name": "class_disk",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "class_edge",
+            "blocks": 1,
+            "bytes": 83245216,
+            "large_blocks": 1,
+            "large_bytes": 83245216,
+            "refused": 0
+          },
+          {
+            "name": "class_occ",
+            "blocks": 4,
+            "bytes": 520773760,
+            "large_blocks": 3,
+            "large_bytes": 390580320,
+            "refused": 1
+          },
+          {
+            "name": "class_slot",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "count",
+            "blocks": 1,
+            "bytes": 32548360,
+            "large_blocks": 1,
+            "large_bytes": 32548360,
+            "refused": 0
+          },
+          {
+            "name": "count_m",
+            "blocks": 1,
+            "bytes": 32548360,
+            "large_blocks": 1,
+            "large_bytes": 32548360,
+            "refused": 0
+          },
+          {
+            "name": "edge_slot",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "edge_val",
+            "blocks": 1,
+            "bytes": 70440352,
+            "large_blocks": 1,
+            "large_bytes": 70440352,
+            "refused": 0
+          },
+          {
+            "name": "forbid",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "hist",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "no_via",
+            "blocks": 1,
+            "bytes": 4068545,
+            "large_blocks": 1,
+            "large_bytes": 4068545,
+            "refused": 0
+          },
+          {
+            "name": "nodes",
+            "blocks": 4,
+            "bytes": 1041547520,
+            "large_blocks": 0,
+            "large_bytes": 0,
+            "refused": 4
+          },
+          {
+            "name": "site_m_nz",
+            "blocks": 1,
+            "bytes": 8137090,
+            "large_blocks": 1,
+            "large_bytes": 8137090,
+            "refused": 0
+          },
+          {
+            "name": "site_occ",
+            "blocks": 1,
+            "bytes": 8137090,
+            "large_blocks": 1,
+            "large_bytes": 8137090,
+            "refused": 0
+          },
+          {
+            "name": "sites",
+            "blocks": 4,
+            "bytes": 130193440,
+            "large_blocks": 4,
+            "large_bytes": 130193440,
+            "refused": 0
+          },
+          {
+            "name": "stamp_mark",
+            "blocks": 1,
+            "bytes": 16274180,
+            "large_blocks": 1,
+            "large_bytes": 16274180,
+            "refused": 0
+          },
+          {
+            "name": "static_cell",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          }
+        ]
+      },
+      "full_backing": false,
+      "counters": {
+        "rt_async": {
+          "queued": 18182,
+          "dropped": 668,
+          "late": 6286,
+          "conflicts": 0,
+          "failed": 0
+        },
+        "persistent_rt": {
+          "builds": 1,
+          "batches": 11881,
+          "probes": 14973592,
+          "free_edges": 350650
+        }
+      },
+      "reported_workers": 4,
+      "negotiation_pass_s": [
+        5.84912,
+        8.58709,
+        7.43534,
+        8.50574,
+        9.69613,
+        7.41102,
+        6.92419,
+        7.53022,
+        7.22228,
+        8.17652,
+        7.24137,
+        7.49346,
+        7.08155,
+        8.3065,
+        7.95325
+      ],
+      "byte_verification": {
+        "match": true,
+        "bytes": 245191,
+        "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+      },
+      "foreign_router_observed": false,
+      "end_utc": "2026-11-28T10:06:04.647086+00:00",
+      "qualified": false,
+      "rejection_reasons": [
+        "Partial large-page backing. 1166753273 of 2338494233 bytes."
+      ],
+      "fatal": false
+    },
+    {
+      "directory": "D:\\hr-async-rt-f042771b\\async-matched-normal-mRmZC4\\r0_async_free_2",
+      "pair": null,
+      "role": "warmup",
+      "attempt": 2,
+      "input_sha256": {
+        "exe": "64d4a66eee699095eb4148a39fdfa392b21da0a0c54e7fa12d8dadccbfcaf598",
+        "shader": "5631787d1a616cff2ba6c3d409f3a3311c3268f1889170f5a170ef4460e2a3ba",
+        "dsn": "b955630d05e4608abf33e10fb63c14a989015ce63633db307ec7147d937aec70",
+        "reference": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+      },
+      "quiet_wait_s": 391.43,
+      "required_quiet_s": 60,
+      "mean_host_cpu_busy_pct_during_wait": 56.46799061923058,
+      "start_utc": "2026-11-28T10:12:36.079039+00:00",
+      "measurement": {
+        "block": 0,
+        "mode": "async",
+        "policy": "free",
+        "wall": 170.64156950000324,
+        "main_cpu": 154.765625,
+        "process_cpu": 175.625,
+        "tid": 29168,
+        "affinity_changes": 0,
+        "mask_sets": 0,
+        "target_counts": {},
+        "full_mask": 4294967295,
+        "worker_masks": [
+          4294967295
+        ],
+        "worker_checks": 268,
+        "max_tick_gap_s": 0.3077055999892764,
+        "expansions": 715031871,
+        "searches": 37011,
+        "bytes": 245191,
+        "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+        "equals_reference": true,
+        "session": "D:\\hr-async-rt-f042771b\\async-matched-normal-mRmZC4\\r0_async_free_2\\video.ses"
+      },
+      "large_pages": {
+        "requested": true,
+        "status": "ok",
+        "page_bytes": 2097152,
+        "bytes": 2338494233,
+        "large_bytes": 1296946713,
+        "arrays": [
+          {
+            "name": "class_disk",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "class_edge",
+            "blocks": 1,
+            "bytes": 83245216,
+            "large_blocks": 1,
+            "large_bytes": 83245216,
+            "refused": 0
+          },
+          {
+            "name": "class_occ",
+            "blocks": 4,
+            "bytes": 520773760,
+            "large_blocks": 2,
+            "large_bytes": 260386880,
+            "refused": 2
+          },
+          {
+            "name": "class_slot",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "count",
+            "blocks": 1,
+            "bytes": 32548360,
+            "large_blocks": 1,
+            "large_bytes": 32548360,
+            "refused": 0
+          },
+          {
+            "name": "count_m",
+            "blocks": 1,
+            "bytes": 32548360,
+            "large_blocks": 1,
+            "large_bytes": 32548360,
+            "refused": 0
+          },
+          {
+            "name": "edge_slot",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "edge_val",
+            "blocks": 1,
+            "bytes": 70440352,
+            "large_blocks": 1,
+            "large_bytes": 70440352,
+            "refused": 0
+          },
+          {
+            "name": "forbid",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "hist",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "no_via",
+            "blocks": 1,
+            "bytes": 4068545,
+            "large_blocks": 1,
+            "large_bytes": 4068545,
+            "refused": 0
+          },
+          {
+            "name": "nodes",
+            "blocks": 4,
+            "bytes": 1041547520,
+            "large_blocks": 1,
+            "large_bytes": 260386880,
+            "refused": 3
+          },
+          {
+            "name": "site_m_nz",
+            "blocks": 1,
+            "bytes": 8137090,
+            "large_blocks": 1,
+            "large_bytes": 8137090,
+            "refused": 0
+          },
+          {
+            "name": "site_occ",
+            "blocks": 1,
+            "bytes": 8137090,
+            "large_blocks": 1,
+            "large_bytes": 8137090,
+            "refused": 0
+          },
+          {
+            "name": "sites",
+            "blocks": 4,
+            "bytes": 130193440,
+            "large_blocks": 4,
+            "large_bytes": 130193440,
+            "refused": 0
+          },
+          {
+            "name": "stamp_mark",
+            "blocks": 1,
+            "bytes": 16274180,
+            "large_blocks": 1,
+            "large_bytes": 16274180,
+            "refused": 0
+          },
+          {
+            "name": "static_cell",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          }
+        ]
+      },
+      "full_backing": false,
+      "counters": {
+        "rt_async": {
+          "queued": 17772,
+          "dropped": 1078,
+          "late": 6205,
+          "conflicts": 0,
+          "failed": 0
+        },
+        "persistent_rt": {
+          "builds": 1,
+          "batches": 11667,
+          "probes": 14665107,
+          "free_edges": 340372
+        }
+      },
+      "reported_workers": 4,
+      "negotiation_pass_s": [
+        5.02537,
+        8.07499,
+        7.32832,
+        6.43218,
+        7.16005,
+        6.33958,
+        5.82269,
+        5.95387,
+        6.3167,
+        7.06343,
+        6.83273,
+        7.6614,
+        7.98192,
+        7.12501,
+        6.89853
+      ],
+      "byte_verification": {
+        "match": true,
+        "bytes": 245191,
+        "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+      },
+      "foreign_router_observed": false,
+      "end_utc": "2026-11-28T10:15:26.960901+00:00",
+      "qualified": false,
+      "rejection_reasons": [
+        "Partial large-page backing. 1296946713 of 2338494233 bytes."
+      ],
+      "fatal": false
+    },
+    {
+      "directory": "D:\\hr-async-rt-f042771b\\async-matched-normal-mRmZC4\\r0_async_free_3",
+      "pair": null,
+      "role": "warmup",
+      "attempt": 3,
+      "input_sha256": {
+        "exe": "64d4a66eee699095eb4148a39fdfa392b21da0a0c54e7fa12d8dadccbfcaf598",
+        "shader": "5631787d1a616cff2ba6c3d409f3a3311c3268f1889170f5a170ef4460e2a3ba",
+        "dsn": "b955630d05e4608abf33e10fb63c14a989015ce63633db307ec7147d937aec70",
+        "reference": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+      },
+      "quiet_wait_s": 383.73,
+      "required_quiet_s": 60,
+      "mean_host_cpu_busy_pct_during_wait": 60.841171919537416,
+      "start_utc": "2026-11-28T10:21:50.685690+00:00",
+      "measurement": {
+        "block": 0,
+        "mode": "async",
+        "policy": "free",
+        "wall": 204.32325439999113,
+        "main_cpu": 176.078125,
+        "process_cpu": 201.96875,
+        "tid": 127536,
+        "affinity_changes": 0,
+        "mask_sets": 0,
+        "target_counts": {},
+        "full_mask": 4294967295,
+        "worker_masks": [
+          4294967295
+        ],
+        "worker_checks": 307,
+        "max_tick_gap_s": 0.45949839998502284,
+        "expansions": 715031871,
+        "searches": 37011,
+        "bytes": 245191,
+        "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+        "equals_reference": true,
+        "session": "D:\\hr-async-rt-f042771b\\async-matched-normal-mRmZC4\\r0_async_free_3\\video.ses"
+      },
+      "large_pages": {
+        "requested": true,
+        "status": "ok",
+        "page_bytes": 2097152,
+        "bytes": 2338494233,
+        "large_bytes": 1427140153,
+        "arrays": [
+          {
+            "name": "class_disk",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "class_edge",
+            "blocks": 1,
+            "bytes": 83245216,
+            "large_blocks": 1,
+            "large_bytes": 83245216,
+            "refused": 0
+          },
+          {
+            "name": "class_occ",
+            "blocks": 4,
+            "bytes": 520773760,
+            "large_blocks": 3,
+            "large_bytes": 390580320,
+            "refused": 1
+          },
+          {
+            "name": "class_slot",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "count",
+            "blocks": 1,
+            "bytes": 32548360,
+            "large_blocks": 1,
+            "large_bytes": 32548360,
+            "refused": 0
+          },
+          {
+            "name": "count_m",
+            "blocks": 1,
+            "bytes": 32548360,
+            "large_blocks": 1,
+            "large_bytes": 32548360,
+            "refused": 0
+          },
+          {
+            "name": "edge_slot",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "edge_val",
+            "blocks": 1,
+            "bytes": 70440352,
+            "large_blocks": 1,
+            "large_bytes": 70440352,
+            "refused": 0
+          },
+          {
+            "name": "forbid",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "hist",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          },
+          {
+            "name": "no_via",
+            "blocks": 1,
+            "bytes": 4068545,
+            "large_blocks": 1,
+            "large_bytes": 4068545,
+            "refused": 0
+          },
+          {
+            "name": "nodes",
+            "blocks": 4,
+            "bytes": 1041547520,
+            "large_blocks": 1,
+            "large_bytes": 260386880,
+            "refused": 3
+          },
+          {
+            "name": "site_m_nz",
+            "blocks": 1,
+            "bytes": 8137090,
+            "large_blocks": 1,
+            "large_bytes": 8137090,
+            "refused": 0
+          },
+          {
+            "name": "site_occ",
+            "blocks": 1,
+            "bytes": 8137090,
+            "large_blocks": 1,
+            "large_bytes": 8137090,
+            "refused": 0
+          },
+          {
+            "name": "sites",
+            "blocks": 4,
+            "bytes": 130193440,
+            "large_blocks": 4,
+            "large_bytes": 130193440,
+            "refused": 0
+          },
+          {
+            "name": "stamp_mark",
+            "blocks": 1,
+            "bytes": 16274180,
+            "large_blocks": 1,
+            "large_bytes": 16274180,
+            "refused": 0
+          },
+          {
+            "name": "static_cell",
+            "blocks": 1,
+            "bytes": 65096720,
+            "large_blocks": 1,
+            "large_bytes": 65096720,
+            "refused": 0
+          }
+        ]
+      },
+      "full_backing": false,
+      "counters": {
+        "rt_async": {
+          "queued": 18188,
+          "dropped": 662,
+          "late": 6275,
+          "conflicts": 0,
+          "failed": 0
+        },
+        "persistent_rt": {
+          "builds": 1,
+          "batches": 11908,
+          "probes": 14994195,
+          "free_edges": 350442
+        }
+      },
+      "reported_workers": 4,
+      "negotiation_pass_s": [
+        4.84772,
+        8.74921,
+        8.85805,
+        10.1392,
+        8.27832,
+        9.27097,
+        9.16884,
+        8.20891,
+        6.92932,
+        8.93257,
+        8.50934,
+        10.706,
+        9.95835,
+        9.8136,
+        9.22086
+      ],
+      "byte_verification": {
+        "match": true,
+        "bytes": 245191,
+        "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+      },
+      "foreign_router_observed": false,
+      "end_utc": "2026-11-28T10:25:15.174944+00:00",
+      "qualified": false,
+      "rejection_reasons": [
+        "Partial large-page backing. 1427140153 of 2338494233 bytes."
+      ],
+      "fatal": false
+    }
+  ],
+  "pair_attempts": [],
+  "pairs": [],
+  "pair_metric": "100 * (first wall seconds - second wall seconds) / first wall seconds",
+  "median_absolute_percent": null,
+  "below_3_percent": null,
+  "completed_utc": "2026-11-28T10:25:15.325855+00:00"
+}

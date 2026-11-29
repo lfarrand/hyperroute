@@ -1,0 +1,220 @@
+{
+  "raw": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-02",
+  "note": "Single allowed ordinary-page recalibration + confirmation following lossless ETW/PMC diagnostics (ordinary-negotiation-etw-retry-2, ordinary-free-vs-cpu20-etw-20261128, ordinary-cpu20-vs-cpu4-etw-20261128). Note: the earlier recovery-01 ~239 s slowdown was not reproduced during tracing.",
+  "warmup_wall_s": 133.72587159999966,
+  "calibration": [
+    {
+      "pair": 1,
+      "wall_s": [
+        133.49912550000226,
+        135.42379280000023
+      ],
+      "signed_percent": -1.4417077960543876,
+      "absolute_percent": 1.4417077960543876
+    },
+    {
+      "pair": 2,
+      "wall_s": [
+        162.42852299999868,
+        160.82922120000148
+      ],
+      "signed_percent": 0.9846188159928079,
+      "absolute_percent": 0.9846188159928079
+    },
+    {
+      "pair": 3,
+      "wall_s": [
+        131.81797420000294,
+        131.93722179999895
+      ],
+      "signed_percent": -0.09046383903236509,
+      "absolute_percent": 0.09046383903236509
+    },
+    {
+      "pair": 4,
+      "wall_s": [
+        132.12909170000057,
+        132.75349049999932
+      ],
+      "signed_percent": -0.47256723857335137,
+      "absolute_percent": 0.47256723857335137
+    }
+  ],
+  "median_absolute_percent": 0.7285930272830796,
+  "threshold_percent": 3,
+  "status": "confirmation completed",
+  "confirmation_pairs": 12,
+  "pairs": [
+    {
+      "session": 1,
+      "pair": 1,
+      "order": [
+        "free",
+        "CPU20"
+      ],
+      "walls": [
+        131.8765321000028,
+        123.96828009999808
+      ],
+      "saving_percent": 5.996709099089628
+    },
+    {
+      "session": 1,
+      "pair": 2,
+      "order": [
+        "free",
+        "CPU20"
+      ],
+      "walls": [
+        133.18466120000085,
+        125.19874530000016
+      ],
+      "saving_percent": 5.9961228478168325
+    },
+    {
+      "session": 1,
+      "pair": 3,
+      "order": [
+        "CPU20",
+        "free"
+      ],
+      "walls": [
+        123.56926800000292,
+        131.05864600000132
+      ],
+      "saving_percent": 5.71452416805704
+    },
+    {
+      "session": 1,
+      "pair": 4,
+      "order": [
+        "CPU20",
+        "free"
+      ],
+      "walls": [
+        124.88124529999914,
+        131.59224689999974
+      ],
+      "saving_percent": 5.099845741748341
+    },
+    {
+      "session": 1,
+      "pair": 5,
+      "order": [
+        "free",
+        "CPU20"
+      ],
+      "walls": [
+        133.49571280000237,
+        123.96584799999982
+      ],
+      "saving_percent": 7.138704756968325
+    },
+    {
+      "session": 1,
+      "pair": 6,
+      "order": [
+        "CPU20",
+        "free"
+      ],
+      "walls": [
+        123.65142600000036,
+        130.76509350000197
+      ],
+      "saving_percent": 5.440035493877045
+    },
+    {
+      "session": 2,
+      "pair": 1,
+      "order": [
+        "CPU20",
+        "free"
+      ],
+      "walls": [
+        124.44115839999722,
+        128.25153639999917
+      ],
+      "saving_percent": 2.971019378760418
+    },
+    {
+      "session": 2,
+      "pair": 2,
+      "order": [
+        "free",
+        "CPU20"
+      ],
+      "walls": [
+        129.9710645999985,
+        127.00764840000193
+      ],
+      "saving_percent": 2.280058418477098
+    },
+    {
+      "session": 2,
+      "pair": 3,
+      "order": [
+        "CPU20",
+        "free"
+      ],
+      "walls": [
+        129.08504449999964,
+        128.46070599999803
+      ],
+      "saving_percent": -0.4860151554839056
+    },
+    {
+      "session": 2,
+      "pair": 4,
+      "order": [
+        "free",
+        "CPU20"
+      ],
+      "walls": [
+        125.28532529999939,
+        124.4809763000012
+      ],
+      "saving_percent": 0.6420137378995869
+    },
+    {
+      "session": 2,
+      "pair": 5,
+      "order": [
+        "free",
+        "CPU20"
+      ],
+      "walls": [
+        134.80197960000078,
+        127.1155295000026
+      ],
+      "saving_percent": 5.702030580564366
+    },
+    {
+      "session": 2,
+      "pair": 6,
+      "order": [
+        "CPU20",
+        "free"
+      ],
+      "walls": [
+        124.65343910000229,
+        132.04799230000208
+      ],
+      "saving_percent": 5.599898242451109
+    }
+  ],
+  "wins": 11,
+  "median_saving_percent": 5.519966868164077,
+  "range_percent": [
+    -0.4860151554839056,
+    7.138704756968325
+  ],
+  "order_medians": {
+    "free/CPU20": 5.849076714190599,
+    "CPU20/free": 5.2699406178126935
+  },
+  "session_medians": [
+    5.855323507936936,
+    2.6255388986187578
+  ],
+  "adoption_gate_pass": true
+}

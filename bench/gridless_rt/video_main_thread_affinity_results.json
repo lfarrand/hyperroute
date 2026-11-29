@@ -1,0 +1,816 @@
+{
+  "topology": {
+    "cores": [
+      [
+        0,
+        1
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        6,
+        7
+      ],
+      [
+        8,
+        9
+      ],
+      [
+        10,
+        11
+      ],
+      [
+        12,
+        13
+      ],
+      [
+        14,
+        15
+      ],
+      [
+        16,
+        17
+      ],
+      [
+        18,
+        19
+      ],
+      [
+        20,
+        21
+      ],
+      [
+        22,
+        23
+      ],
+      [
+        24,
+        25
+      ],
+      [
+        26,
+        27
+      ],
+      [
+        28,
+        29
+      ],
+      [
+        30,
+        31
+      ]
+    ],
+    "l3": [
+      {
+        "cpus": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "bytes": 100663296
+      },
+      {
+        "cpus": [
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ],
+        "bytes": 100663296
+      }
+    ]
+  },
+  "policies": {
+    "free": "normal scheduling",
+    "A": "CPU 4",
+    "B": "CPU 20",
+    "cross": "alternate CPU 4 and 20",
+    "same": "alternate CPU 4 and 6"
+  },
+  "period_target_ms": 100,
+  "scope": "main thread for entire process",
+  "verified_sessions": 24,
+  "session_bytes": 245191,
+  "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+  "excluded_run": "r2_rt_B_1 affinity update failed during shutdown. Repeated in r2_rt_B_2.",
+  "runs": [
+    {
+      "block": 1,
+      "mode": "async",
+      "policy": "A",
+      "wall": 159.12005229998613,
+      "main_cpu": 141.953125,
+      "process_cpu": 161.65625,
+      "tid": 109148,
+      "affinity_changes": 0,
+      "mask_sets": 1424,
+      "target_counts": {
+        "4": 1424
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 250,
+      "max_tick_gap_s": 0.2808505000139121,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r1_async_A_1\\video.ses"
+    },
+    {
+      "block": 1,
+      "mode": "rt",
+      "policy": "cross",
+      "wall": 149.52323459999752,
+      "main_cpu": 132.21875,
+      "process_cpu": 152.390625,
+      "tid": 109056,
+      "affinity_changes": 1337,
+      "mask_sets": 1338,
+      "target_counts": {
+        "4": 669,
+        "20": 669
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 217,
+      "max_tick_gap_s": 0.34094910000567324,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r1_rt_cross_1\\video.ses"
+    },
+    {
+      "block": 1,
+      "mode": "rt",
+      "policy": "free",
+      "wall": 161.00557810001192,
+      "main_cpu": 148.15625,
+      "process_cpu": 166.453125,
+      "tid": 97512,
+      "affinity_changes": 0,
+      "mask_sets": 0,
+      "target_counts": {},
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 227,
+      "max_tick_gap_s": 0.2649620000156574,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r1_rt_free_1\\video.ses"
+    },
+    {
+      "block": 1,
+      "mode": "async",
+      "policy": "B",
+      "wall": 132.28703450001194,
+      "main_cpu": 120.015625,
+      "process_cpu": 137.84375,
+      "tid": 102976,
+      "affinity_changes": 0,
+      "mask_sets": 1189,
+      "target_counts": {
+        "20": 1189
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 220,
+      "max_tick_gap_s": 0.3114681000006385,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r1_async_B_1\\video.ses"
+    },
+    {
+      "block": 1,
+      "mode": "rt",
+      "policy": "B",
+      "wall": 175.3268049999897,
+      "main_cpu": 154.734375,
+      "process_cpu": 178.796875,
+      "tid": 108936,
+      "affinity_changes": 0,
+      "mask_sets": 1556,
+      "target_counts": {
+        "20": 1556
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 242,
+      "max_tick_gap_s": 0.35580430002301,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r1_rt_B_1\\video.ses"
+    },
+    {
+      "block": 1,
+      "mode": "async",
+      "policy": "free",
+      "wall": 198.64139870001236,
+      "main_cpu": 183.0625,
+      "process_cpu": 209.0625,
+      "tid": 102492,
+      "affinity_changes": 0,
+      "mask_sets": 0,
+      "target_counts": {},
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 301,
+      "max_tick_gap_s": 0.35984040002222173,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r1_async_free_1\\video.ses"
+    },
+    {
+      "block": 1,
+      "mode": "async",
+      "policy": "cross",
+      "wall": 187.4283671999874,
+      "main_cpu": 165.71875,
+      "process_cpu": 194.75,
+      "tid": 107752,
+      "affinity_changes": 1656,
+      "mask_sets": 1657,
+      "target_counts": {
+        "4": 829,
+        "20": 828
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 289,
+      "max_tick_gap_s": 0.3574332999996841,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r1_async_cross_1\\video.ses"
+    },
+    {
+      "block": 1,
+      "mode": "rt",
+      "policy": "A",
+      "wall": 163.12151139997877,
+      "main_cpu": 148.703125,
+      "process_cpu": 168.390625,
+      "tid": 103952,
+      "affinity_changes": 0,
+      "mask_sets": 1455,
+      "target_counts": {
+        "4": 1455
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 227,
+      "max_tick_gap_s": 0.33854820000124164,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r1_rt_A_1\\video.ses"
+    },
+    {
+      "block": 2,
+      "mode": "rt",
+      "policy": "A",
+      "wall": 135.83297499999753,
+      "main_cpu": 123.890625,
+      "process_cpu": 141.125,
+      "tid": 24040,
+      "affinity_changes": 0,
+      "mask_sets": 1223,
+      "target_counts": {
+        "4": 1223
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 202,
+      "max_tick_gap_s": 0.2795378000009805,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r2_rt_A_1\\video.ses"
+    },
+    {
+      "block": 2,
+      "mode": "async",
+      "policy": "cross",
+      "wall": 140.53588829998625,
+      "main_cpu": 127.90625,
+      "process_cpu": 144.0,
+      "tid": 89628,
+      "affinity_changes": 1262,
+      "mask_sets": 1263,
+      "target_counts": {
+        "20": 632,
+        "4": 631
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 232,
+      "max_tick_gap_s": 0.2802197999844793,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r2_async_cross_1\\video.ses"
+    },
+    {
+      "block": 2,
+      "mode": "async",
+      "policy": "free",
+      "wall": 146.51384049997432,
+      "main_cpu": 133.765625,
+      "process_cpu": 154.9375,
+      "tid": 85896,
+      "affinity_changes": 0,
+      "mask_sets": 0,
+      "target_counts": {},
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 241,
+      "max_tick_gap_s": 0.3105803999933414,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r2_async_free_1\\video.ses"
+    },
+    {
+      "block": 2,
+      "mode": "rt",
+      "policy": "B",
+      "wall": 120.11336909999955,
+      "main_cpu": 110.609375,
+      "process_cpu": 125.421875,
+      "tid": 63556,
+      "affinity_changes": 0,
+      "mask_sets": 1094,
+      "target_counts": {
+        "20": 1094
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 178,
+      "max_tick_gap_s": 0.15653959999326617,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r2_rt_B_2\\video.ses"
+    },
+    {
+      "block": 2,
+      "mode": "async",
+      "policy": "B",
+      "wall": 119.2651800000167,
+      "main_cpu": 109.65625,
+      "process_cpu": 125.53125,
+      "tid": 12412,
+      "affinity_changes": 0,
+      "mask_sets": 1086,
+      "target_counts": {
+        "20": 1086
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 202,
+      "max_tick_gap_s": 0.17221210000570863,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r2_async_B_1\\video.ses"
+    },
+    {
+      "block": 2,
+      "mode": "rt",
+      "policy": "free",
+      "wall": 126.22802280000178,
+      "main_cpu": 115.859375,
+      "process_cpu": 130.40625,
+      "tid": 73812,
+      "affinity_changes": 0,
+      "mask_sets": 0,
+      "target_counts": {},
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 186,
+      "max_tick_gap_s": 0.17018519999692217,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r2_rt_free_1\\video.ses"
+    },
+    {
+      "block": 2,
+      "mode": "rt",
+      "policy": "cross",
+      "wall": 126.54228809999768,
+      "main_cpu": 114.78125,
+      "process_cpu": 129.296875,
+      "tid": 68536,
+      "affinity_changes": 1152,
+      "mask_sets": 1153,
+      "target_counts": {
+        "20": 577,
+        "4": 576
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 186,
+      "max_tick_gap_s": 0.15666069998405874,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r2_rt_cross_1\\video.ses"
+    },
+    {
+      "block": 2,
+      "mode": "async",
+      "policy": "A",
+      "wall": 124.83651059999829,
+      "main_cpu": 115.15625,
+      "process_cpu": 131.0,
+      "tid": 100968,
+      "affinity_changes": 0,
+      "mask_sets": 1136,
+      "target_counts": {
+        "4": 1136
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 211,
+      "max_tick_gap_s": 0.1578414999821689,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r2_async_A_1\\video.ses"
+    },
+    {
+      "block": 3,
+      "mode": "async",
+      "policy": "same",
+      "wall": 129.59360609998112,
+      "main_cpu": 117.3125,
+      "process_cpu": 133.171875,
+      "tid": 72716,
+      "affinity_changes": 1179,
+      "mask_sets": 1180,
+      "target_counts": {
+        "4": 590,
+        "6": 590
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 220,
+      "max_tick_gap_s": 0.1719479000021238,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r3_async_same_1\\video.ses"
+    },
+    {
+      "block": 3,
+      "mode": "async",
+      "policy": "cross",
+      "wall": 126.14268340001581,
+      "main_cpu": 114.65625,
+      "process_cpu": 130.265625,
+      "tid": 101016,
+      "affinity_changes": 1147,
+      "mask_sets": 1148,
+      "target_counts": {
+        "4": 574,
+        "20": 574
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 211,
+      "max_tick_gap_s": 0.1563769000058528,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r3_async_cross_1\\video.ses"
+    },
+    {
+      "block": 3,
+      "mode": "rt",
+      "policy": "cross",
+      "wall": 127.09167750002234,
+      "main_cpu": 115.1875,
+      "process_cpu": 129.9375,
+      "tid": 79676,
+      "affinity_changes": 1156,
+      "mask_sets": 1157,
+      "target_counts": {
+        "4": 579,
+        "20": 578
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 186,
+      "max_tick_gap_s": 0.15805950001231395,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r3_rt_cross_1\\video.ses"
+    },
+    {
+      "block": 3,
+      "mode": "rt",
+      "policy": "same",
+      "wall": 127.82510529999854,
+      "main_cpu": 115.640625,
+      "process_cpu": 130.5,
+      "tid": 90964,
+      "affinity_changes": 1163,
+      "mask_sets": 1164,
+      "target_counts": {
+        "4": 582,
+        "6": 582
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 186,
+      "max_tick_gap_s": 0.1560241999977734,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r3_rt_same_1\\video.ses"
+    },
+    {
+      "block": 4,
+      "mode": "rt",
+      "policy": "same",
+      "wall": 129.06640619999962,
+      "main_cpu": 117.171875,
+      "process_cpu": 131.796875,
+      "tid": 103788,
+      "affinity_changes": 1174,
+      "mask_sets": 1175,
+      "target_counts": {
+        "6": 588,
+        "4": 587
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 201,
+      "max_tick_gap_s": 0.15612119997967966,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r4_rt_same_1\\video.ses"
+    },
+    {
+      "block": 4,
+      "mode": "rt",
+      "policy": "cross",
+      "wall": 126.63720850000391,
+      "main_cpu": 114.796875,
+      "process_cpu": 129.5,
+      "tid": 103572,
+      "affinity_changes": 1152,
+      "mask_sets": 1153,
+      "target_counts": {
+        "20": 577,
+        "4": 576
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 186,
+      "max_tick_gap_s": 0.1737073000113014,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r4_rt_cross_1\\video.ses"
+    },
+    {
+      "block": 4,
+      "mode": "async",
+      "policy": "cross",
+      "wall": 126.30500839999877,
+      "main_cpu": 114.859375,
+      "process_cpu": 130.171875,
+      "tid": 45444,
+      "affinity_changes": 1150,
+      "mask_sets": 1151,
+      "target_counts": {
+        "20": 576,
+        "4": 575
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 211,
+      "max_tick_gap_s": 0.15535499999532476,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r4_async_cross_1\\video.ses"
+    },
+    {
+      "block": 4,
+      "mode": "async",
+      "policy": "same",
+      "wall": 133.73938119999366,
+      "main_cpu": 120.09375,
+      "process_cpu": 136.53125,
+      "tid": 70716,
+      "affinity_changes": 1215,
+      "mask_sets": 1216,
+      "target_counts": {
+        "6": 608,
+        "4": 608
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 224,
+      "max_tick_gap_s": 0.20122610000544228,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\r4_async_same_1\\video.ses"
+    }
+  ],
+  "contrasts": [
+    {
+      "block": 1,
+      "mode": "rt",
+      "control": "A/B",
+      "wall_extra_s": -19.70092359998671,
+      "cpu_extra_s": -19.5
+    },
+    {
+      "block": 1,
+      "mode": "async",
+      "control": "A/B",
+      "wall_extra_s": 41.72482379998837,
+      "cpu_extra_s": 34.734375
+    },
+    {
+      "block": 2,
+      "mode": "rt",
+      "control": "A/B",
+      "wall_extra_s": -1.4308839500008617,
+      "cpu_extra_s": -2.46875
+    },
+    {
+      "block": 2,
+      "mode": "async",
+      "control": "A/B",
+      "wall_extra_s": 18.48504299997876,
+      "cpu_extra_s": 15.5
+    },
+    {
+      "block": 3,
+      "mode": "rt",
+      "control": "same",
+      "wall_extra_s": -0.733427799976198,
+      "cpu_extra_s": -0.453125
+    },
+    {
+      "block": 3,
+      "mode": "async",
+      "control": "same",
+      "wall_extra_s": -3.4509226999653038,
+      "cpu_extra_s": -2.65625
+    },
+    {
+      "block": 4,
+      "mode": "rt",
+      "control": "same",
+      "wall_extra_s": -2.4291976999957114,
+      "cpu_extra_s": -2.375
+    },
+    {
+      "block": 4,
+      "mode": "async",
+      "control": "same",
+      "wall_extra_s": -7.43437279999489,
+      "cpu_extra_s": -5.234375
+    }
+  ],
+  "harness": "D:\\hr-async-rt-f042771b\\main-affinity-_uyy00vb\\continue.py"
+}
