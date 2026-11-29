@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#version 450
+layout(local_size_x=64) in;
+layout(set=0,binding=0,std430) buffer Data { uint v[]; } a;
+layout(push_constant) uniform Params { uint side,radius,halo,tiles,taps,groups_x; } p;
+void main(){
+    uint i=(gl_WorkGroupID.y*p.groups_x+gl_WorkGroupID.x)*64u+gl_LocalInvocationIndex;
+    uint per=p.side*p.side;
+    if(i>=per*p.tiles)return;
+    uint tile=i/per,within=i%per;
+    uint center=(tile*p.halo+p.radius+within/p.side)*p.halo+p.radius+within%p.side;
+    uint offsets=p.tiles*p.halo*p.halo, value=0u;
+    for(uint k=0u;k<p.taps;k++)value=max(value,a.v[center+a.v[offsets+k]]);
+    a.v[offsets+p.taps+i]=value;
+}

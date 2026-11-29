@@ -1,0 +1,4 @@
+hip_reference,observer_errors,foreign_samples,overlap_samples,negotiation_s,second_chance_s,combined_s,whole_s,owned_router_polls,native_log_sha256,negotiation_target_s,negotiation_diagnostic_minus_target_s,second_chance_target_s,second_chance_diagnostic_minus_target_s,whole_target_s,whole_diagnostic_minus_target_s
+1,0,144,3,109.49982,27.2952,136.79502,165.0042239,13,77c9ba7eb97a760386e72f6d58ea4e3a1c3708e02e03dce7ac19d93afffeb1b0,39.414345,70.085475,10.5188,16.776400000000002,41.997,123.0072239
+2,0,144,3,109.49982,27.2952,136.79502,165.0042239,13,77c9ba7eb97a760386e72f6d58ea4e3a1c3708e02e03dce7ac19d93afffeb1b0,37.778845000000004,71.720975,10.15405,17.141150000000003,41.997,123.0072239
+3,0,144,3,109.49982,27.2952,136.79502,165.0042239,13,77c9ba7eb97a760386e72f6d58ea4e3a1c3708e02e03dce7ac19d93afffeb1b0,37.210955,72.288865,9.9944,17.300800000000002,41.997,123.0072239

@@ -1,0 +1,1334 @@
+[
+  {
+    "round": 1,
+    "engine": "hip",
+    "whole_s": 120.51281580000068,
+    "negotiation_s": 78.82869,
+    "second_chance_s": 21.0376,
+    "combined_s": 99.86628999999999,
+    "policies": {
+      "negotiation": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 6330,
+            "checkpoint_bytes": 3131946437,
+            "eligible_ns": 57129407300,
+            "headroom_3x_forward_s": -1.328073466666666,
+            "headroom_with_2x_block_s": -1.328073466666666,
+            "mean_integration_us": -209.80623486045278
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 2695,
+            "checkpoint_bytes": 1354903781,
+            "eligible_ns": 24404549900
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 3635,
+            "checkpoint_bytes": 1777042656,
+            "eligible_ns": 32724857400
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 5444,
+            "short_entries": 411,
+            "late": 1297,
+            "checkpoint_bytes": 643088182,
+            "eligible_ns": 64161057400,
+            "headroom_3x_forward_s": 3.3596932666666675,
+            "headroom_with_2x_block_s": 3.3596932666666675,
+            "mean_integration_us": 498.3968649557436
+          },
+          "odd nets": {
+            "entry": 2346,
+            "short_entries": 129,
+            "late": 478,
+            "checkpoint_bytes": 244280775,
+            "eligible_ns": 27512249100
+          },
+          "even nets": {
+            "entry": 3098,
+            "short_entries": 282,
+            "late": 819,
+            "checkpoint_bytes": 398807407,
+            "eligible_ns": 36648808300
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 6104,
+            "short_entries": 800,
+            "late": 1026,
+            "checkpoint_bytes": 504722123,
+            "eligible_ns": 64651151900,
+            "headroom_3x_forward_s": 3.6864229333333327,
+            "headroom_with_2x_block_s": 3.6864229333333327,
+            "mean_integration_us": 517.0298644226273
+          },
+          "odd nets": {
+            "entry": 2606,
+            "short_entries": 265,
+            "late": 354,
+            "checkpoint_bytes": 183211958,
+            "eligible_ns": 27730842800
+          },
+          "even nets": {
+            "entry": 3498,
+            "short_entries": 535,
+            "late": 672,
+            "checkpoint_bytes": 321510165,
+            "eligible_ns": 36920309100
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 19225,
+            "short_entries": 12895,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 69236891200,
+            "headroom_3x_forward_s": 6.743582466666666,
+            "headroom_with_2x_block_s": 6.743582466666666,
+            "mean_integration_us": 350.7715197225834
+          },
+          "odd nets": {
+            "entry": 6842,
+            "short_entries": 4147,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 29092403200
+          },
+          "even nets": {
+            "entry": 12383,
+            "short_entries": 8748,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 40144488000
+          }
+        }
+      },
+      "second chance": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 358,
+            "checkpoint_bytes": 151700609,
+            "eligible_ns": 10648550300,
+            "headroom_3x_forward_s": -3.419766466666667,
+            "headroom_with_2x_block_s": 0.32100118333333283,
+            "mean_integration_us": 896.6513500931085
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 209,
+            "checkpoint_bytes": 87158692,
+            "eligible_ns": 7567036700
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 149,
+            "checkpoint_bytes": 64541917,
+            "eligible_ns": 3081513600
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 148,
+            "short_entries": 4,
+            "late": 214,
+            "checkpoint_bytes": 74539982,
+            "eligible_ns": 10967571700,
+            "headroom_3x_forward_s": -3.207085533333334,
+            "headroom_with_2x_block_s": 0.5336821166666659,
+            "mean_integration_us": 1474.2599907918948
+          },
+          "even nets": {
+            "entry": 90,
+            "short_entries": 4,
+            "late": 123,
+            "checkpoint_bytes": 41187052,
+            "eligible_ns": 7760378900
+          },
+          "odd nets": {
+            "entry": 58,
+            "short_entries": 0,
+            "late": 91,
+            "checkpoint_bytes": 33352930,
+            "eligible_ns": 3207192800
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 275,
+            "short_entries": 75,
+            "late": 158,
+            "checkpoint_bytes": 47917228,
+            "eligible_ns": 11112376100,
+            "headroom_3x_forward_s": -3.110549266666667,
+            "headroom_with_2x_block_s": 0.6302183833333328,
+            "mean_integration_us": 1455.4697074672813
+          },
+          "even nets": {
+            "entry": 166,
+            "short_entries": 48,
+            "late": 91,
+            "checkpoint_bytes": 27353279,
+            "eligible_ns": 7838206100
+          },
+          "odd nets": {
+            "entry": 109,
+            "short_entries": 27,
+            "late": 67,
+            "checkpoint_bytes": 20563949,
+            "eligible_ns": 3274170000
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 1150,
+            "short_entries": 792,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 11505716900,
+            "headroom_3x_forward_s": -2.8483220666666673,
+            "headroom_with_2x_block_s": 0.8924455833333327,
+            "mean_integration_us": 776.0396376811589
+          },
+          "even nets": {
+            "entry": 654,
+            "short_entries": 445,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 8062355800
+          },
+          "odd nets": {
+            "entry": 496,
+            "short_entries": 347,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 3443361100
+          }
+        }
+      }
+    }
+  },
+  {
+    "round": 1,
+    "engine": "cpu",
+    "whole_s": 119.91529570000421,
+    "negotiation_s": 78.32805,
+    "second_chance_s": 21.5846,
+    "combined_s": 99.91265,
+    "policies": {
+      "negotiation": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 6330,
+            "checkpoint_bytes": 3131946437,
+            "eligible_ns": 57031312800,
+            "headroom_3x_forward_s": -1.1431498000000033,
+            "headroom_with_2x_block_s": -1.1431498000000033,
+            "mean_integration_us": -180.59238546603527
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 2695,
+            "checkpoint_bytes": 1354903781,
+            "eligible_ns": 24298534100
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 3635,
+            "checkpoint_bytes": 1777042656,
+            "eligible_ns": 32732778700
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 5444,
+            "short_entries": 411,
+            "late": 1297,
+            "checkpoint_bytes": 643088182,
+            "eligible_ns": 64027275500,
+            "headroom_3x_forward_s": 3.5208253333333275,
+            "headroom_with_2x_block_s": 3.5208253333333275,
+            "mean_integration_us": 522.3001532908066
+          },
+          "odd nets": {
+            "entry": 2346,
+            "short_entries": 129,
+            "late": 478,
+            "checkpoint_bytes": 244280775,
+            "eligible_ns": 27387534700
+          },
+          "even nets": {
+            "entry": 3098,
+            "short_entries": 282,
+            "late": 819,
+            "checkpoint_bytes": 398807407,
+            "eligible_ns": 36639740800
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 6104,
+            "short_entries": 800,
+            "late": 1026,
+            "checkpoint_bytes": 504722123,
+            "eligible_ns": 64501028800,
+            "headroom_3x_forward_s": 3.836660866666662,
+            "headroom_with_2x_block_s": 3.836660866666662,
+            "mean_integration_us": 538.1011033193074
+          },
+          "odd nets": {
+            "entry": 2606,
+            "short_entries": 265,
+            "late": 354,
+            "checkpoint_bytes": 183211958,
+            "eligible_ns": 27599104100
+          },
+          "even nets": {
+            "entry": 3498,
+            "short_entries": 535,
+            "late": 672,
+            "checkpoint_bytes": 321510165,
+            "eligible_ns": 36901924700
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 19225,
+            "short_entries": 12895,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 68795479700,
+            "headroom_3x_forward_s": 6.699628133333327,
+            "headroom_with_2x_block_s": 6.699628133333327,
+            "mean_integration_us": 348.4852084958818
+          },
+          "odd nets": {
+            "entry": 6842,
+            "short_entries": 4147,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 28896978400
+          },
+          "even nets": {
+            "entry": 12383,
+            "short_entries": 8748,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 39898501300
+          }
+        }
+      },
+      "second chance": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 358,
+            "checkpoint_bytes": 151700609,
+            "eligible_ns": 11056050300,
+            "headroom_3x_forward_s": -3.421599799999999,
+            "headroom_with_2x_block_s": 0.36967080000000063,
+            "mean_integration_us": 1032.6000000000017
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 209,
+            "checkpoint_bytes": 87158692,
+            "eligible_ns": 7861502300
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 149,
+            "checkpoint_bytes": 64541917,
+            "eligible_ns": 3194548000
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 148,
+            "short_entries": 4,
+            "late": 214,
+            "checkpoint_bytes": 74539982,
+            "eligible_ns": 11384146400,
+            "headroom_3x_forward_s": -3.2028690666666657,
+            "headroom_with_2x_block_s": 0.5884015333333341,
+            "mean_integration_us": 1625.4186003683265
+          },
+          "even nets": {
+            "entry": 90,
+            "short_entries": 4,
+            "late": 123,
+            "checkpoint_bytes": 41187052,
+            "eligible_ns": 8060109000
+          },
+          "odd nets": {
+            "entry": 58,
+            "short_entries": 0,
+            "late": 91,
+            "checkpoint_bytes": 33352930,
+            "eligible_ns": 3324037400
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 275,
+            "short_entries": 75,
+            "late": 158,
+            "checkpoint_bytes": 47917228,
+            "eligible_ns": 11524853900,
+            "headroom_3x_forward_s": -3.109064066666666,
+            "headroom_with_2x_block_s": 0.6822065333333338,
+            "mean_integration_us": 1575.5347190146276
+          },
+          "even nets": {
+            "entry": 166,
+            "short_entries": 48,
+            "late": 91,
+            "checkpoint_bytes": 27353279,
+            "eligible_ns": 8134890700
+          },
+          "odd nets": {
+            "entry": 109,
+            "short_entries": 27,
+            "late": 67,
+            "checkpoint_bytes": 20563949,
+            "eligible_ns": 3389963200
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 1150,
+            "short_entries": 792,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 11913048400,
+            "headroom_3x_forward_s": -2.8502677333333333,
+            "headroom_with_2x_block_s": 0.9410028666666665,
+            "mean_integration_us": 818.2633623188404
+          },
+          "even nets": {
+            "entry": 654,
+            "short_entries": 445,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 8354462000
+          },
+          "odd nets": {
+            "entry": 496,
+            "short_entries": 347,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 3558586400
+          }
+        }
+      }
+    }
+  },
+  {
+    "round": 2,
+    "engine": "cpu",
+    "whole_s": 120.71219140000176,
+    "negotiation_s": 79.24350999999999,
+    "second_chance_s": 21.434,
+    "combined_s": 100.67750999999998,
+    "policies": {
+      "negotiation": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 6330,
+            "checkpoint_bytes": 3131946437,
+            "eligible_ns": 57743603800,
+            "headroom_3x_forward_s": -1.1260191333333296,
+            "headroom_with_2x_block_s": -1.1260191333333296,
+            "mean_integration_us": -177.88611901000468
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 2695,
+            "checkpoint_bytes": 1354903781,
+            "eligible_ns": 24642113100
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 3635,
+            "checkpoint_bytes": 1777042656,
+            "eligible_ns": 33101490700
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 5444,
+            "short_entries": 411,
+            "late": 1297,
+            "checkpoint_bytes": 643088182,
+            "eligible_ns": 64770815200,
+            "headroom_3x_forward_s": 3.5587884666666696,
+            "headroom_with_2x_block_s": 3.5587884666666696,
+            "mean_integration_us": 527.9318300944474
+          },
+          "odd nets": {
+            "entry": 2346,
+            "short_entries": 129,
+            "late": 478,
+            "checkpoint_bytes": 244280775,
+            "eligible_ns": 27746210400
+          },
+          "even nets": {
+            "entry": 3098,
+            "short_entries": 282,
+            "late": 819,
+            "checkpoint_bytes": 398807407,
+            "eligible_ns": 37024604800
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 6104,
+            "short_entries": 800,
+            "late": 1026,
+            "checkpoint_bytes": 504722123,
+            "eligible_ns": 65256468400,
+            "headroom_3x_forward_s": 3.882557266666673,
+            "headroom_with_2x_block_s": 3.882557266666673,
+            "mean_integration_us": 544.5381860682571
+          },
+          "odd nets": {
+            "entry": 2606,
+            "short_entries": 265,
+            "late": 354,
+            "checkpoint_bytes": 183211958,
+            "eligible_ns": 27963923500
+          },
+          "even nets": {
+            "entry": 3498,
+            "short_entries": 535,
+            "late": 672,
+            "checkpoint_bytes": 321510165,
+            "eligible_ns": 37292544900
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 19225,
+            "short_entries": 12895,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 69640531200,
+            "headroom_3x_forward_s": 6.805265800000008,
+            "headroom_with_2x_block_s": 6.805265800000008,
+            "mean_integration_us": 353.98001560468185
+          },
+          "odd nets": {
+            "entry": 6842,
+            "short_entries": 4147,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 29280243200
+          },
+          "even nets": {
+            "entry": 12383,
+            "short_entries": 8748,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 40360288000
+          }
+        }
+      },
+      "second chance": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 358,
+            "checkpoint_bytes": 151700609,
+            "eligible_ns": 10799166500,
+            "headroom_3x_forward_s": -3.5175556666666674,
+            "headroom_with_2x_block_s": 0.32266163333333253,
+            "mean_integration_us": 901.2894785847278
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 209,
+            "checkpoint_bytes": 87158692,
+            "eligible_ns": 7588468400
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 149,
+            "checkpoint_bytes": 64541917,
+            "eligible_ns": 3210698100
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 148,
+            "short_entries": 4,
+            "late": 214,
+            "checkpoint_bytes": 74539982,
+            "eligible_ns": 11131412600,
+            "headroom_3x_forward_s": -3.296058266666668,
+            "headroom_with_2x_block_s": 0.5441590333333322,
+            "mean_integration_us": 1503.2017495395917
+          },
+          "even nets": {
+            "entry": 90,
+            "short_entries": 4,
+            "late": 123,
+            "checkpoint_bytes": 41187052,
+            "eligible_ns": 7789742700
+          },
+          "odd nets": {
+            "entry": 58,
+            "short_entries": 0,
+            "late": 91,
+            "checkpoint_bytes": 33352930,
+            "eligible_ns": 3341669900
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 275,
+            "short_entries": 75,
+            "late": 158,
+            "checkpoint_bytes": 47917228,
+            "eligible_ns": 11274543000,
+            "headroom_3x_forward_s": -3.2006380000000005,
+            "headroom_with_2x_block_s": 0.6395792999999994,
+            "mean_integration_us": 1477.088452655888
+          },
+          "even nets": {
+            "entry": 166,
+            "short_entries": 48,
+            "late": 91,
+            "checkpoint_bytes": 27353279,
+            "eligible_ns": 7866879700
+          },
+          "odd nets": {
+            "entry": 109,
+            "short_entries": 27,
+            "late": 67,
+            "checkpoint_bytes": 20563949,
+            "eligible_ns": 3407663300
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 1150,
+            "short_entries": 792,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 11660898700,
+            "headroom_3x_forward_s": -2.943067533333335,
+            "headroom_with_2x_block_s": 0.897149766666665,
+            "mean_integration_us": 780.1302318840565
+          },
+          "even nets": {
+            "entry": 654,
+            "short_entries": 445,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 8083798400
+          },
+          "odd nets": {
+            "entry": 496,
+            "short_entries": 347,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 3577100300
+          }
+        }
+      }
+    }
+  },
+  {
+    "round": 2,
+    "engine": "hip",
+    "whole_s": 114.98370150000119,
+    "negotiation_s": 75.55769000000001,
+    "second_chance_s": 20.3081,
+    "combined_s": 95.86579,
+    "policies": {
+      "negotiation": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 6330,
+            "checkpoint_bytes": 3131946437,
+            "eligible_ns": 54947743300,
+            "headroom_3x_forward_s": -1.147016133333338,
+            "headroom_with_2x_block_s": -1.147016133333338,
+            "mean_integration_us": -181.2031806213804
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 2695,
+            "checkpoint_bytes": 1354903781,
+            "eligible_ns": 23399446700
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 3635,
+            "checkpoint_bytes": 1777042656,
+            "eligible_ns": 31548296600
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 5444,
+            "short_entries": 411,
+            "late": 1297,
+            "checkpoint_bytes": 643088182,
+            "eligible_ns": 61627743900,
+            "headroom_3x_forward_s": 3.3063175999999928,
+            "headroom_with_2x_block_s": 3.3063175999999928,
+            "mean_integration_us": 490.4788013647816
+          },
+          "odd nets": {
+            "entry": 2346,
+            "short_entries": 129,
+            "late": 478,
+            "checkpoint_bytes": 244280775,
+            "eligible_ns": 26335065400
+          },
+          "even nets": {
+            "entry": 3098,
+            "short_entries": 282,
+            "late": 819,
+            "checkpoint_bytes": 398807407,
+            "eligible_ns": 35292678500
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 6104,
+            "short_entries": 800,
+            "late": 1026,
+            "checkpoint_bytes": 504722123,
+            "eligible_ns": 62088431100,
+            "headroom_3x_forward_s": 3.6134423999999967,
+            "headroom_with_2x_block_s": 3.6134423999999967,
+            "mean_integration_us": 506.79416549789573
+          },
+          "odd nets": {
+            "entry": 2606,
+            "short_entries": 265,
+            "late": 354,
+            "checkpoint_bytes": 183211958,
+            "eligible_ns": 26539766300
+          },
+          "even nets": {
+            "entry": 3498,
+            "short_entries": 535,
+            "late": 672,
+            "checkpoint_bytes": 321510165,
+            "eligible_ns": 35548664800
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 19225,
+            "short_entries": 12895,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 66387714800,
+            "headroom_3x_forward_s": 6.479631533333325,
+            "headroom_with_2x_block_s": 6.479631533333325,
+            "mean_integration_us": 337.04195231902867
+          },
+          "odd nets": {
+            "entry": 6842,
+            "short_entries": 4147,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 27816626900
+          },
+          "even nets": {
+            "entry": 12383,
+            "short_entries": 8748,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 38571087900
+          }
+        }
+      },
+      "second chance": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 358,
+            "checkpoint_bytes": 151700609,
+            "eligible_ns": 10304995400,
+            "headroom_3x_forward_s": -3.284053066666667,
+            "headroom_with_2x_block_s": 0.313509733333333,
+            "mean_integration_us": 875.7255121042821
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 209,
+            "checkpoint_bytes": 87158692,
+            "eligible_ns": 7342457200
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 149,
+            "checkpoint_bytes": 64541917,
+            "eligible_ns": 2962538200
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 148,
+            "short_entries": 4,
+            "late": 214,
+            "checkpoint_bytes": 74539982,
+            "eligible_ns": 10612932500,
+            "headroom_3x_forward_s": -3.078761666666667,
+            "headroom_with_2x_block_s": 0.5188011333333331,
+            "mean_integration_us": 1433.152302025782
+          },
+          "even nets": {
+            "entry": 90,
+            "short_entries": 4,
+            "late": 123,
+            "checkpoint_bytes": 41187052,
+            "eligible_ns": 7527255000
+          },
+          "odd nets": {
+            "entry": 58,
+            "short_entries": 0,
+            "late": 91,
+            "checkpoint_bytes": 33352930,
+            "eligible_ns": 3085677500
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 275,
+            "short_entries": 75,
+            "late": 158,
+            "checkpoint_bytes": 47917228,
+            "eligible_ns": 10752303800,
+            "headroom_3x_forward_s": -2.985847466666667,
+            "headroom_with_2x_block_s": 0.6117153333333332,
+            "mean_integration_us": 1412.7374903772127
+          },
+          "even nets": {
+            "entry": 166,
+            "short_entries": 48,
+            "late": 91,
+            "checkpoint_bytes": 27353279,
+            "eligible_ns": 7601368700
+          },
+          "odd nets": {
+            "entry": 109,
+            "short_entries": 27,
+            "late": 67,
+            "checkpoint_bytes": 20563949,
+            "eligible_ns": 3150935100
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 1150,
+            "short_entries": 792,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 11129579700,
+            "headroom_3x_forward_s": -2.7343301999999996,
+            "headroom_with_2x_block_s": 0.8632326000000003,
+            "mean_integration_us": 750.6370434782611
+          },
+          "even nets": {
+            "entry": 654,
+            "short_entries": 445,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 7816541100
+          },
+          "odd nets": {
+            "entry": 496,
+            "short_entries": 347,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 3313038600
+          }
+        }
+      }
+    }
+  },
+  {
+    "round": 3,
+    "engine": "hip",
+    "whole_s": 113.18865440000081,
+    "negotiation_s": 74.42191,
+    "second_chance_s": 19.9888,
+    "combined_s": 94.41071,
+    "policies": {
+      "negotiation": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 6330,
+            "checkpoint_bytes": 3131946437,
+            "eligible_ns": 54165927700,
+            "headroom_3x_forward_s": -1.1003365333333335,
+            "headroom_with_2x_block_s": -1.1003365333333335,
+            "mean_integration_us": -173.82883622959454
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 2695,
+            "checkpoint_bytes": 1354903781,
+            "eligible_ns": 23114706300
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 3635,
+            "checkpoint_bytes": 1777042656,
+            "eligible_ns": 31051221400
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 5444,
+            "short_entries": 411,
+            "late": 1297,
+            "checkpoint_bytes": 643088182,
+            "eligible_ns": 60731660500,
+            "headroom_3x_forward_s": 3.2768186666666637,
+            "headroom_with_2x_block_s": 3.2768186666666637,
+            "mean_integration_us": 486.10275428966975
+          },
+          "odd nets": {
+            "entry": 2346,
+            "short_entries": 129,
+            "late": 478,
+            "checkpoint_bytes": 244280775,
+            "eligible_ns": 26001119700
+          },
+          "even nets": {
+            "entry": 3098,
+            "short_entries": 282,
+            "late": 819,
+            "checkpoint_bytes": 398807407,
+            "eligible_ns": 34730540800
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 6104,
+            "short_entries": 800,
+            "late": 1026,
+            "checkpoint_bytes": 504722123,
+            "eligible_ns": 61180064000,
+            "headroom_3x_forward_s": 3.575754333333329,
+            "headroom_with_2x_block_s": 3.575754333333329,
+            "mean_integration_us": 501.50832164562814
+          },
+          "odd nets": {
+            "entry": 2606,
+            "short_entries": 265,
+            "late": 354,
+            "checkpoint_bytes": 183211958,
+            "eligible_ns": 26199088100
+          },
+          "even nets": {
+            "entry": 3498,
+            "short_entries": 535,
+            "late": 672,
+            "checkpoint_bytes": 321510165,
+            "eligible_ns": 34980975900
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 19225,
+            "short_entries": 12895,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 65396355800,
+            "headroom_3x_forward_s": 6.386615533333327,
+            "headroom_with_2x_block_s": 6.386615533333327,
+            "mean_integration_us": 332.20366883398316
+          },
+          "odd nets": {
+            "entry": 6842,
+            "short_entries": 4147,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 27446944900
+          },
+          "even nets": {
+            "entry": 12383,
+            "short_entries": 8748,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 37949410900
+          }
+        }
+      },
+      "second chance": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 358,
+            "checkpoint_bytes": 151700609,
+            "eligible_ns": 10122406300,
+            "headroom_3x_forward_s": -3.2461291333333344,
+            "headroom_with_2x_block_s": 0.3123084166666654,
+            "mean_integration_us": 872.369878957166
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 209,
+            "checkpoint_bytes": 87158692,
+            "eligible_ns": 7194940700
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 149,
+            "checkpoint_bytes": 64541917,
+            "eligible_ns": 2927465600
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 148,
+            "short_entries": 4,
+            "late": 214,
+            "checkpoint_bytes": 74539982,
+            "eligible_ns": 10427713900,
+            "headroom_3x_forward_s": -3.042590733333334,
+            "headroom_with_2x_block_s": 0.5158468166666657,
+            "mean_integration_us": 1424.9912062615074
+          },
+          "even nets": {
+            "entry": 90,
+            "short_entries": 4,
+            "late": 123,
+            "checkpoint_bytes": 41187052,
+            "eligible_ns": 7378447400
+          },
+          "odd nets": {
+            "entry": 58,
+            "short_entries": 0,
+            "late": 91,
+            "checkpoint_bytes": 33352930,
+            "eligible_ns": 3049266500
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 275,
+            "short_entries": 75,
+            "late": 158,
+            "checkpoint_bytes": 47917228,
+            "eligible_ns": 10563646300,
+            "headroom_3x_forward_s": -2.9519691333333347,
+            "headroom_with_2x_block_s": 0.6064684166666652,
+            "mean_integration_us": 1400.6198999230144
+          },
+          "even nets": {
+            "entry": 166,
+            "short_entries": 48,
+            "late": 91,
+            "checkpoint_bytes": 27353279,
+            "eligible_ns": 7451938700
+          },
+          "odd nets": {
+            "entry": 109,
+            "short_entries": 27,
+            "late": 67,
+            "checkpoint_bytes": 20563949,
+            "eligible_ns": 3111707600
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 1150,
+            "short_entries": 792,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 10934296500,
+            "headroom_3x_forward_s": -2.7048690000000004,
+            "headroom_with_2x_block_s": 0.8535685499999994,
+            "mean_integration_us": 742.23352173913
+          },
+          "even nets": {
+            "entry": 654,
+            "short_entries": 445,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 7662675200
+          },
+          "odd nets": {
+            "entry": 496,
+            "short_entries": 347,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 3271621300
+          }
+        }
+      }
+    }
+  },
+  {
+    "round": 3,
+    "engine": "cpu",
+    "whole_s": 114.74731910000264,
+    "negotiation_s": 73.59262999999999,
+    "second_chance_s": 21.5623,
+    "combined_s": 95.15492999999998,
+    "policies": {
+      "negotiation": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 6330,
+            "checkpoint_bytes": 3131946437,
+            "eligible_ns": 53778503900,
+            "headroom_3x_forward_s": -0.9439790666666639,
+            "headroom_with_2x_block_s": -0.9439790666666639,
+            "mean_integration_us": -149.1278146392834
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 2695,
+            "checkpoint_bytes": 1354903781,
+            "eligible_ns": 22895792700
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 3635,
+            "checkpoint_bytes": 1777042656,
+            "eligible_ns": 30882711200
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 5444,
+            "short_entries": 411,
+            "late": 1297,
+            "checkpoint_bytes": 643088182,
+            "eligible_ns": 60269650900,
+            "headroom_3x_forward_s": 3.383452266666673,
+            "headroom_with_2x_block_s": 3.383452266666673,
+            "mean_integration_us": 501.9214162092676
+          },
+          "odd nets": {
+            "entry": 2346,
+            "short_entries": 129,
+            "late": 478,
+            "checkpoint_bytes": 244280775,
+            "eligible_ns": 25754420800
+          },
+          "even nets": {
+            "entry": 3098,
+            "short_entries": 282,
+            "late": 819,
+            "checkpoint_bytes": 398807407,
+            "eligible_ns": 34515230100
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 6104,
+            "short_entries": 800,
+            "late": 1026,
+            "checkpoint_bytes": 504722123,
+            "eligible_ns": 60709403000,
+            "headroom_3x_forward_s": 3.6766203333333323,
+            "headroom_with_2x_block_s": 3.6766203333333323,
+            "mean_integration_us": 515.6550257129499
+          },
+          "odd nets": {
+            "entry": 2606,
+            "short_entries": 265,
+            "late": 354,
+            "checkpoint_bytes": 183211958,
+            "eligible_ns": 25949361600
+          },
+          "even nets": {
+            "entry": 3498,
+            "short_entries": 535,
+            "late": 672,
+            "checkpoint_bytes": 321510165,
+            "eligible_ns": 34760041400
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 19225,
+            "short_entries": 12895,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 64717261600,
+            "headroom_3x_forward_s": 6.348526066666672,
+            "headroom_with_2x_block_s": 6.348526066666672,
+            "mean_integration_us": 330.2224221933249
+          },
+          "odd nets": {
+            "entry": 6842,
+            "short_entries": 4147,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 27136707200
+          },
+          "even nets": {
+            "entry": 12383,
+            "short_entries": 8748,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 37580554400
+          }
+        }
+      },
+      "second chance": {
+        "checkpoint": {
+          "all": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 358,
+            "checkpoint_bytes": 151700609,
+            "eligible_ns": 11210775100,
+            "headroom_3x_forward_s": -3.3072999333333346,
+            "headroom_with_2x_block_s": 0.41530736666666535,
+            "mean_integration_us": 1160.076443202976
+          },
+          "even nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 209,
+            "checkpoint_bytes": 87158692,
+            "eligible_ns": 8159988400
+          },
+          "odd nets": {
+            "entry": 0,
+            "short_entries": 0,
+            "late": 149,
+            "checkpoint_bytes": 64541917,
+            "eligible_ns": 3050786700
+          }
+        },
+        "prior bounds": {
+          "all": {
+            "entry": 148,
+            "short_entries": 4,
+            "late": 214,
+            "checkpoint_bytes": 74539982,
+            "eligible_ns": 11532312700,
+            "headroom_3x_forward_s": -3.0929415333333345,
+            "headroom_with_2x_block_s": 0.6296657666666654,
+            "mean_integration_us": 1739.408195211783
+          },
+          "even nets": {
+            "entry": 90,
+            "short_entries": 4,
+            "late": 123,
+            "checkpoint_bytes": 41187052,
+            "eligible_ns": 8354191200
+          },
+          "odd nets": {
+            "entry": 58,
+            "short_entries": 0,
+            "late": 91,
+            "checkpoint_bytes": 33352930,
+            "eligible_ns": 3178121500
+          }
+        },
+        "net fallback": {
+          "all": {
+            "entry": 275,
+            "short_entries": 75,
+            "late": 158,
+            "checkpoint_bytes": 47917228,
+            "eligible_ns": 11672499000,
+            "headroom_3x_forward_s": -2.999484,
+            "headroom_with_2x_block_s": 0.7231233000000001,
+            "mean_integration_us": 1670.0307159353351
+          },
+          "even nets": {
+            "entry": 166,
+            "short_entries": 48,
+            "late": 91,
+            "checkpoint_bytes": 27353279,
+            "eligible_ns": 8429821000
+          },
+          "odd nets": {
+            "entry": 109,
+            "short_entries": 27,
+            "late": 67,
+            "checkpoint_bytes": 20563949,
+            "eligible_ns": 3242678000
+          }
+        },
+        "every entry": {
+          "all": {
+            "entry": 1150,
+            "short_entries": 792,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 12053635100,
+            "headroom_3x_forward_s": -2.7453932666666674,
+            "headroom_with_2x_block_s": 0.9772140333333326,
+            "mean_integration_us": 849.7513333333326
+          },
+          "even nets": {
+            "entry": 654,
+            "short_entries": 445,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 8645469300
+          },
+          "odd nets": {
+            "entry": 496,
+            "short_entries": 347,
+            "late": 0,
+            "checkpoint_bytes": 0,
+            "eligible_ns": 3408165800
+          }
+        }
+      }
+    }
+  }
+]

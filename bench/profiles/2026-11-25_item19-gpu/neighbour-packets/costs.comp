@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "round_cost.glsl"
+layout(local_size_x=64) in;
+layout(set=0,binding=0,std430) buffer Data { uint v[]; } a;
+layout(push_constant) uniform Params {uint count,pres,b,c,d,groups_x;} p;
+void main() {
+    uint i=(gl_WorkGroupID.y*p.groups_x+gl_WorkGroupID.x)*64u+gl_LocalInvocationIndex;
+    if(i>=p.count) return;
+    if(p.b!=0u) {
+        float h=add_cost(1.0,uintBitsToFloat(a.v[2u*i]));
+        uint occ=a.v[2u*i+1u];
+        precise float price=occ==0u ? h : h*add_cost(1.0,uintBitsToFloat(p.pres)*float(occ));
+        a.v[2u*p.count+i]=floatBitsToUint(price);
+        return;
+    }
+    uint j=5u*i;
+    float g=uintBitsToFloat(a.v[j]), step=uintBitsToFloat(a.v[j+1]), bend=uintBitsToFloat(a.v[j+2]);
+    float h=add_cost(1.0,uintBitsToFloat(a.v[j+3]));
+    uint occ=a.v[j+4];
+    precise float price=occ==0u ? h : h*add_cost(1.0,uintBitsToFloat(p.pres)*float(occ));
+    a.v[5u*p.count+i]=floatBitsToUint(add_cost(g,add_cost(step*price,bend)));
+}

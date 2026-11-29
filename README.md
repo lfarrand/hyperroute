@@ -33,6 +33,11 @@ ctest --test-dir build -C Release --output-on-failure --parallel 8
 
 The binary is `build/hyperroute` (`build\Release\hyperroute.exe` with Visual Studio).
 
+For the experimental native GPU build, add `-DKR_NATIVE_GPU=ON` at configure time. It builds
+the C++ router and the vendor modules available on that host. AMD GPUs use HIP through ROCm
+(TheRock on Windows), Apple GPUs use Metal, NVIDIA GPUs use CUDA, and Intel GPUs use Level Zero.
+Build commands, SDK selection and hardware checks are in experiments/native_gpu/README.md.
+
 ## Use with KiCad
 
 ### From the PCB editor: two plugins
