@@ -2816,6 +2816,13 @@ written up with full StudyPC measurements and fresh KiCad 10.0.8 DRC receipts in
   violations on all 29/29 boards), while `75.3%–100%` of `repair` time (`~51 s` across 29 boards)
   is failed single-net A* attempts directly parallelizable on CPU. Productizing wide-batch CPU and
   parallel CPU repair moves to a dedicated CPU plan item and pull request.
+- **Ray-query clearance index (follow-up, 2026-11-29):** A persistent Vulkan ray index that answers
+  the edge cache's static clearance misses (`KR_PERSISTENT_RT`, off by default) made `video`
+  slower: median `170.822 s` against `154.821 s` on the CPU (`+10.3%`), with identical sessions.
+  Asynchronous batches gave `165.64 s` against `168.93 s` over six rounds, inside the spread
+  between rounds. This agrees with the no-go:
+  [bench/gridless_rt/PERSISTENT_VIDEO.md](../bench/gridless_rt/PERSISTENT_VIDEO.md),
+  [bench/gridless_rt/ASYNC_VIDEO_SIX_ROUNDS.md](../bench/gridless_rt/ASYNC_VIDEO_SIX_ROUNDS.md).
 - **Reopen threshold:** Large multi-layer boards (`≥ 8–16` layers, `≥ 5,000–20,000` connections,
   `≥ 1,000` simultaneous independent nets or active conflicting connections per wave), benchmarked
   end-to-end against the multi-core CPU wide-batch router.
