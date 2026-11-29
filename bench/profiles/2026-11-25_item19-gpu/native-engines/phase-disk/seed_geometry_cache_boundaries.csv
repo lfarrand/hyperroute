@@ -1,0 +1,8 @@
+projection,distinct_keys,shared_keys,contradictory_shared_keys,first_witness
+drop net,5484,0,0,
+drop layer,4160,624,0,
+drop direction,2702,1813,1,"[4956, 223, 3313344, 0, 0, 1] / [4956, 223, 3313344, 1, 0, 0]"
+drop kind,5484,0,0,
+reverse near,4885,0,0,
+reverse terminal,599,0,0,
+cross window,5484,0,0,

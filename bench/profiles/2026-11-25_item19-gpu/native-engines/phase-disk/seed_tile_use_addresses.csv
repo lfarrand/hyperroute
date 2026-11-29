@@ -1,0 +1,1321 @@
+phase,stratum,window,capture,arm,tile,retired_pop,retired_offer,retired_probe,suffix_pop,suffix_offer,suffix_probe,retired_edge_to,suffix_edge_to,first_key,retired_planar,suffix_planar,stop_planar,checked_edge_to,denied_edge_to
+negotiation,1,1811,cold,full,22630,0,0,0,0,0,0,0,0,1,0,0,5,0,0
+negotiation,1,1811,edge,full,20905,6,23,23,0,0,0,11,0,0,51,0,0,11,0
+negotiation,1,1811,edge,full,20906,19,54,54,0,0,0,9,0,0,149,0,0,9,0
+negotiation,1,1811,edge,full,21337,45,104,104,0,0,0,22,0,0,363,0,0,22,0
+negotiation,1,1811,edge,full,21766,4,16,16,0,0,0,8,0,0,30,0,0,8,0
+negotiation,1,1811,edge,full,21767,72,122,122,0,0,0,26,0,0,580,0,0,26,0
+negotiation,1,1811,edge,full,21768,115,308,308,0,0,0,12,0,0,903,0,0,12,0
+negotiation,1,1811,edge,full,22197,0,2,2,0,0,0,0,0,0,2,0,0,0,0
+negotiation,1,1811,edge,full,22198,44,178,178,0,0,0,8,0,0,374,0,0,8,0
+negotiation,1,1811,edge,full,22199,137,372,372,0,0,0,135,0,0,1087,0,0,135,0
+negotiation,1,1811,edge,full,22629,0,4,4,0,0,0,4,0,0,4,0,0,4,0
+negotiation,1,1811,edge,full,22630,38,74,74,0,0,0,75,0,1,297,0,0,75,0
+negotiation,1,1811,cold,ring,22630,0,0,0,0,0,0,0,0,1,0,0,5,0,0
+negotiation,1,1811,edge,ring,22199,3,17,17,0,0,0,12,0,0,24,0,0,12,0
+negotiation,1,1811,edge,ring,22630,2,7,7,0,0,0,7,0,1,16,0,0,7,0
+negotiation,1,1811,scalar,oracle,17446,1,6,6,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,17447,0,1,1,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,17877,1,6,6,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,17878,7,33,33,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,17879,0,1,1,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,18309,1,9,9,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,18310,7,54,54,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,18311,0,1,1,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,18741,1,9,9,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,18742,7,54,54,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,18743,0,1,1,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,19173,1,9,9,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,19174,7,54,54,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,19175,0,1,1,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,19605,1,9,9,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,19606,7,54,54,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,19607,0,1,1,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,19608,0,5,5,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,19609,7,39,39,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,20037,1,9,9,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,20038,7,54,54,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,20039,0,9,9,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,20040,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,20041,3,24,24,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,20469,1,9,9,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,20470,7,52,52,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,20471,16,66,66,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,20472,31,165,165,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,20901,1,5,5,0,0,0,1,0,0,,,,1,0
+negotiation,1,1811,scalar,oracle,20902,39,88,88,0,0,0,36,0,0,,,,36,0
+negotiation,1,1811,scalar,oracle,20903,74,227,227,0,0,0,2,0,0,,,,2,0
+negotiation,1,1811,scalar,oracle,20905,6,23,23,0,0,0,11,0,0,,,,11,0
+negotiation,1,1811,scalar,oracle,20906,25,70,70,0,0,0,9,0,0,,,,9,0
+negotiation,1,1811,scalar,oracle,21333,2,10,10,0,0,0,2,0,0,,,,2,0
+negotiation,1,1811,scalar,oracle,21334,61,129,129,0,0,0,20,0,0,,,,20,0
+negotiation,1,1811,scalar,oracle,21337,52,114,114,0,0,0,22,0,0,,,,22,0
+negotiation,1,1811,scalar,oracle,21338,0,8,8,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,21765,2,12,12,0,0,0,10,0,0,,,,10,0
+negotiation,1,1811,scalar,oracle,21766,26,54,54,0,0,0,30,0,0,,,,30,0
+negotiation,1,1811,scalar,oracle,21767,82,128,128,0,0,0,28,0,0,,,,28,0
+negotiation,1,1811,scalar,oracle,21768,135,348,348,0,0,0,12,0,0,,,,12,0
+negotiation,1,1811,scalar,oracle,21769,0,14,14,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,22197,2,14,14,0,0,0,0,0,0,,,,0,0
+negotiation,1,1811,scalar,oracle,22198,113,264,264,0,0,0,12,0,0,,,,12,0
+negotiation,1,1811,scalar,oracle,22199,187,429,429,0,0,0,162,0,0,,,,162,0
+negotiation,1,1811,scalar,oracle,22200,0,21,21,0,0,0,12,0,0,,,,12,0
+negotiation,1,1811,scalar,oracle,22629,4,28,28,0,0,0,24,0,0,,,,24,0
+negotiation,1,1811,scalar,oracle,22630,83,108,108,0,0,0,109,0,1,,,,109,0
+negotiation,1,1811,scalar,oracle,22631,0,8,8,0,0,0,8,0,0,,,,8,0
+negotiation,2,3393,cold,full,45398,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+negotiation,2,3393,edge,full,44968,0,11,11,0,0,0,2,0,0,21,0,0,2,0
+negotiation,2,3393,edge,full,44969,0,2,2,0,0,0,0,0,0,3,0,0,0,0
+negotiation,2,3393,edge,full,45396,4,0,0,0,0,0,0,0,0,32,0,0,0,0
+negotiation,2,3393,edge,full,45397,8,0,0,0,0,0,0,0,0,64,0,0,0,0
+negotiation,2,3393,edge,full,45398,9,3,3,0,0,0,3,0,1,75,0,0,3,0
+negotiation,2,3393,edge,full,45399,59,120,120,0,0,0,21,0,0,448,0,0,21,0
+negotiation,2,3393,edge,full,45400,40,187,187,0,0,0,0,0,0,316,0,0,0,0
+negotiation,2,3393,edge,full,45401,14,71,71,0,0,0,0,0,0,98,0,0,0,0
+negotiation,2,3393,edge,full,45402,12,60,60,0,0,0,0,0,0,84,0,0,0,0
+negotiation,2,3393,edge,full,45403,7,45,45,0,0,0,0,0,0,56,0,0,0,0
+negotiation,2,3393,edge,full,45827,8,0,0,0,0,0,0,0,0,64,0,0,0,0
+negotiation,2,3393,edge,full,45828,16,0,0,0,0,0,0,0,0,128,0,0,0,0
+negotiation,2,3393,edge,full,45829,17,9,9,0,0,0,10,0,0,139,0,0,10,0
+negotiation,2,3393,edge,full,45830,60,134,134,0,0,0,32,0,0,477,0,0,32,0
+negotiation,2,3393,edge,full,45831,43,193,193,0,0,0,0,0,0,339,0,0,0,0
+negotiation,2,3393,edge,full,45832,0,8,8,0,0,0,0,0,0,17,0,0,0,0
+negotiation,2,3393,edge,full,45833,0,5,5,0,0,0,0,0,0,12,0,0,0,0
+negotiation,2,3393,edge,full,46261,7,29,29,0,0,0,5,0,0,56,0,0,5,0
+negotiation,2,3393,edge,full,46262,3,22,22,0,0,0,0,0,0,27,0,0,0,0
+negotiation,2,3393,cold,ring,45398,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+negotiation,2,3393,edge,ring,45398,6,3,3,0,0,0,3,0,1,51,0,0,3,0
+negotiation,2,3393,edge,ring,45399,21,47,47,0,0,0,12,0,0,162,0,0,12,0
+negotiation,2,3393,edge,ring,45829,10,9,9,0,0,0,10,0,0,80,0,0,10,0
+negotiation,2,3393,edge,ring,45830,11,38,38,0,0,0,17,0,0,91,0,0,17,0
+negotiation,2,3393,scalar,oracle,44968,7,29,29,0,0,0,4,0,0,,,,4,0
+negotiation,2,3393,scalar,oracle,44969,1,8,8,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45396,6,3,3,0,0,0,3,0,0,,,,3,0
+negotiation,2,3393,scalar,oracle,45397,8,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45398,9,3,3,0,0,0,3,0,1,,,,3,0
+negotiation,2,3393,scalar,oracle,45399,59,120,120,0,0,0,21,0,0,,,,21,0
+negotiation,2,3393,scalar,oracle,45400,48,219,219,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45401,24,108,108,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45402,24,104,104,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45403,28,124,124,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45404,32,136,136,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45405,32,67,67,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45406,25,36,36,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45407,24,32,32,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45408,24,32,32,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45409,24,32,32,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45410,24,95,95,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45411,9,50,50,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45412,2,17,17,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45413,0,8,8,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45414,0,8,8,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45415,0,5,5,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45827,12,9,9,0,0,0,9,0,0,,,,9,0
+negotiation,2,3393,scalar,oracle,45828,16,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45829,17,9,9,0,0,0,10,0,0,,,,10,0
+negotiation,2,3393,scalar,oracle,45830,60,134,134,0,0,0,32,0,0,,,,32,0
+negotiation,2,3393,scalar,oracle,45831,54,238,238,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45832,6,39,39,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45833,28,133,133,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45834,7,45,45,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45835,25,122,122,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45836,37,106,106,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45837,40,75,75,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45838,40,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45839,40,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45840,40,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45841,40,191,191,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45842,40,198,198,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45843,37,181,181,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45844,32,160,160,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45845,24,129,129,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,45846,4,25,25,0,0,0,0,0,0,,,,0,0
+negotiation,2,3393,scalar,oracle,46261,7,29,29,0,0,0,5,0,0,,,,5,0
+negotiation,2,3393,scalar,oracle,46262,8,49,49,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,cold,full,52055,0,0,0,0,0,0,0,0,1,0,0,5,0,0
+negotiation,3,4956,edge,full,51191,0,0,0,0,8,8,0,0,0,0,15,0,0,0
+negotiation,3,4956,edge,full,51192,0,0,0,0,9,9,0,1,0,0,15,0,0,0
+negotiation,3,4956,edge,full,51620,0,0,0,21,111,111,0,0,0,0,168,0,0,0
+negotiation,3,4956,edge,full,51621,18,98,98,35,156,156,0,0,0,147,277,0,0,0
+negotiation,3,4956,edge,full,51622,37,191,191,24,100,100,0,0,0,296,177,0,0,0
+negotiation,3,4956,edge,full,51623,33,75,75,17,27,27,31,7,0,264,121,0,31,0
+negotiation,3,4956,edge,full,51624,1,1,1,0,0,0,2,0,0,11,0,0,2,0
+negotiation,3,4956,edge,full,51626,2,4,4,10,23,23,7,20,0,19,80,0,7,0
+negotiation,3,4956,edge,full,52050,0,0,0,0,3,3,0,0,0,0,3,0,0,0
+negotiation,3,4956,edge,full,52051,0,0,0,42,203,203,0,0,0,0,330,0,0,0
+negotiation,3,4956,edge,full,52052,42,186,186,22,75,75,0,0,0,319,193,0,0,0
+negotiation,3,4956,edge,full,52053,48,243,243,16,61,61,0,0,0,389,123,0,0,0
+negotiation,3,4956,edge,full,52054,36,86,86,15,18,18,27,6,0,285,117,0,27,0
+negotiation,3,4956,edge,full,52055,2,1,1,0,0,0,1,0,1,13,0,0,1,0
+negotiation,3,4956,edge,full,52057,3,5,5,10,19,19,7,23,0,21,80,0,9,1
+negotiation,3,4956,edge,full,52482,0,0,0,2,16,16,0,0,0,0,22,0,0,0
+negotiation,3,4956,edge,full,52483,0,8,8,30,144,144,0,0,0,11,226,0,0,0
+negotiation,3,4956,edge,full,52484,0,1,1,11,68,68,0,0,0,1,87,0,0,0
+negotiation,3,4956,edge,full,52485,0,0,0,3,17,17,0,3,0,0,30,0,0,0
+negotiation,3,4956,cold,ring,52055,0,0,0,0,0,0,0,0,1,0,0,5,0,0
+negotiation,3,4956,edge,ring,51624,0,1,1,0,0,0,1,0,0,3,0,0,1,0
+negotiation,3,4956,edge,ring,52055,1,1,1,0,0,0,1,0,1,5,0,0,1,0
+negotiation,3,4956,scalar,oracle,51189,6,40,40,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,51190,26,129,129,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,51191,32,160,160,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,51192,21,53,53,0,0,0,12,0,0,,,,12,0
+negotiation,3,4956,scalar,oracle,51195,5,14,14,0,0,0,7,0,0,,,,7,0
+negotiation,3,4956,scalar,oracle,51196,0,5,5,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,51619,29,144,144,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,51620,58,257,257,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,51621,64,288,288,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,51622,64,300,300,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,51623,51,102,102,0,0,0,38,0,0,,,,38,0
+negotiation,3,4956,scalar,oracle,51624,1,1,1,0,0,0,2,0,0,,,,2,0
+negotiation,3,4956,scalar,oracle,51626,29,43,43,0,0,0,36,0,0,,,,36,0
+negotiation,3,4956,scalar,oracle,51627,16,30,30,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52045,15,102,102,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52046,24,152,152,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52047,24,152,152,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52048,19,122,122,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52049,15,98,98,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52050,55,262,262,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52051,64,286,286,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52052,64,261,261,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52053,64,304,304,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52054,52,104,104,0,0,0,33,0,0,,,,33,0
+negotiation,3,4956,scalar,oracle,52055,2,1,1,0,0,0,1,0,1,,,,1,0
+negotiation,3,4956,scalar,oracle,52057,27,36,36,0,0,0,40,0,0,,,,40,1
+negotiation,3,4956,scalar,oracle,52058,11,21,21,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52481,13,75,75,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52482,51,238,238,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52483,64,292,292,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52484,35,183,183,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52485,21,51,51,0,0,0,13,0,0,,,,13,0
+negotiation,3,4956,scalar,oracle,52913,0,8,8,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52914,2,22,22,0,0,0,0,0,0,,,,0,0
+negotiation,3,4956,scalar,oracle,52915,0,1,1,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,cold,full,31614,0,0,0,0,0,0,0,0,1,0,0,4,0,0
+negotiation,4,6445,edge,full,31610,7,45,45,0,0,0,0,0,0,56,0,0,0,0
+negotiation,4,6445,edge,full,31611,8,48,48,0,0,0,0,0,0,64,0,0,0,0
+negotiation,4,6445,edge,full,31612,8,48,48,0,0,0,0,0,0,64,0,0,0,0
+negotiation,4,6445,edge,full,31613,8,48,48,0,0,0,9,0,0,64,0,0,9,0
+negotiation,4,6445,edge,full,31614,4,17,17,0,0,0,11,0,1,32,0,0,11,0
+negotiation,4,6445,cold,ring,31614,0,0,0,0,0,0,0,0,1,0,0,4,0,0
+negotiation,4,6445,edge,ring,31613,7,45,45,0,0,0,9,0,0,56,0,0,9,0
+negotiation,4,6445,edge,ring,31614,4,17,17,0,0,0,11,0,1,32,0,0,11,0
+negotiation,4,6445,scalar,oracle,31594,0,1,1,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31595,19,106,106,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31596,24,128,128,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31597,17,86,86,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31598,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31599,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31600,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31601,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31602,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31603,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31604,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31605,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31606,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31607,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31608,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31609,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31610,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31611,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31612,16,80,80,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,31613,16,80,80,0,0,0,12,0,0,,,,12,0
+negotiation,4,6445,scalar,oracle,31614,9,35,35,0,0,0,17,0,1,,,,17,0
+negotiation,4,6445,scalar,oracle,32017,5,33,33,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32018,8,48,48,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32019,8,48,48,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32020,8,48,48,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32021,8,48,48,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32022,8,48,48,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32023,8,48,48,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32024,8,48,48,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32025,13,83,83,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32026,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32027,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32028,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32029,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32030,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32031,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32032,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32033,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32034,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32035,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32036,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32037,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32038,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32039,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32040,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32041,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32042,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32043,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,4,6445,scalar,oracle,32044,32,168,168,0,0,0,25,0,0,,,,25,0
+negotiation,4,6445,scalar,oracle,32045,17,71,71,0,0,0,32,0,0,,,,32,0
+negotiation,5,7971,cold,full,35023,0,0,0,0,0,0,0,0,1,0,0,6,0,0
+negotiation,5,7971,edge,full,32868,7,45,45,0,0,0,0,0,0,56,0,0,0,0
+negotiation,5,7971,edge,full,33299,8,48,48,0,0,0,0,0,0,64,0,0,0,0
+negotiation,5,7971,edge,full,33730,10,60,60,0,0,0,0,0,0,80,0,0,0,0
+negotiation,5,7971,edge,full,34161,25,143,143,0,0,0,0,0,0,203,0,0,0,0
+negotiation,5,7971,edge,full,34592,25,138,138,0,0,0,0,0,0,197,0,0,0,0
+negotiation,5,7971,edge,full,35023,21,38,38,0,0,0,33,0,1,165,0,0,33,0
+negotiation,5,7971,edge,full,35454,0,0,0,0,0,0,0,0,0,3,0,0,0,0
+negotiation,5,7971,cold,ring,35023,0,0,0,0,0,0,0,0,1,0,0,6,0,0
+negotiation,5,7971,edge,ring,34592,7,45,45,0,0,0,0,0,0,56,0,0,0,0
+negotiation,5,7971,edge,ring,35023,15,33,33,0,0,0,30,0,1,120,0,0,30,0
+negotiation,5,7971,scalar,oracle,29851,1,9,9,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,30281,0,5,5,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,30282,45,115,115,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,30712,0,8,8,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,30713,56,231,231,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,30714,0,6,6,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,31143,0,17,17,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,31144,63,283,283,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,31145,2,23,23,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,31574,0,24,24,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,31575,64,319,319,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,31576,8,72,72,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,32005,0,24,24,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,32006,64,328,328,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,32007,8,72,72,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,32436,0,24,24,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,32437,64,328,328,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,32438,8,72,72,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,32867,0,21,21,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,32868,64,328,328,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,32869,8,72,72,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,33298,0,24,24,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,33299,64,328,328,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,33300,4,46,46,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,33729,2,33,33,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,33730,57,289,289,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,33731,0,2,2,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,34160,8,72,72,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,34161,58,292,292,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,34162,0,5,5,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,34591,8,66,66,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,34592,56,270,270,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,34593,0,4,4,0,0,0,0,0,0,,,,0,0
+negotiation,5,7971,scalar,oracle,35022,6,21,21,0,0,0,11,0,0,,,,11,0
+negotiation,5,7971,scalar,oracle,35023,35,49,49,0,0,0,37,0,1,,,,37,0
+negotiation,5,7971,scalar,oracle,35454,5,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,cold,full,40157,0,0,0,0,0,0,0,0,1,0,0,6,0,0
+negotiation,6,9576,edge,full,39724,0,7,7,0,0,0,0,0,0,9,0,0,0,0
+negotiation,6,9576,edge,full,39725,44,75,75,0,0,0,24,0,0,340,0,0,24,0
+negotiation,6,9576,edge,full,39726,50,98,98,0,0,0,25,0,0,397,0,0,25,0
+negotiation,6,9576,edge,full,39727,18,33,33,0,0,0,0,0,0,144,0,0,0,0
+negotiation,6,9576,edge,full,40156,8,4,4,0,0,0,4,0,0,67,0,0,4,0
+negotiation,6,9576,edge,full,40157,18,8,8,0,0,0,8,0,1,147,0,0,8,0
+negotiation,6,9576,edge,full,40587,8,0,0,0,0,0,0,0,0,64,0,0,0,0
+negotiation,6,9576,edge,full,40588,16,0,0,0,0,0,0,0,0,128,0,0,0,0
+negotiation,6,9576,edge,full,41016,0,0,0,0,0,0,0,0,0,11,0,0,0,0
+negotiation,6,9576,edge,full,41017,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+negotiation,6,9576,edge,full,41018,9,7,7,0,0,0,7,0,0,90,0,0,7,0
+negotiation,6,9576,edge,full,41019,21,15,15,0,0,0,24,0,0,174,0,0,24,0
+negotiation,6,9576,edge,full,41447,32,92,92,0,0,0,4,0,0,221,0,0,4,0
+negotiation,6,9576,edge,full,41448,64,183,183,0,0,0,8,0,0,488,0,0,8,0
+negotiation,6,9576,edge,full,41449,64,163,163,0,0,0,16,0,0,491,0,0,16,0
+negotiation,6,9576,edge,full,41450,33,96,96,0,0,0,40,0,0,249,0,0,40,0
+negotiation,6,9576,edge,full,41451,0,3,3,0,0,0,1,0,0,3,0,0,1,0
+negotiation,6,9576,edge,full,41878,18,99,99,0,0,0,0,0,0,132,0,0,0,0
+negotiation,6,9576,edge,full,41879,40,216,216,0,0,0,0,0,0,320,0,0,0,0
+negotiation,6,9576,edge,full,41880,37,187,187,0,0,0,0,0,0,299,0,0,0,0
+negotiation,6,9576,edge,full,41881,0,3,3,0,0,0,0,0,0,6,0,0,0,0
+negotiation,6,9576,cold,ring,40157,0,0,0,0,0,0,0,0,1,0,0,6,0,0
+negotiation,6,9576,edge,ring,39725,3,16,16,0,0,0,13,0,0,27,0,0,13,0
+negotiation,6,9576,edge,ring,39726,35,80,80,0,0,0,24,0,0,274,0,0,24,0
+negotiation,6,9576,edge,ring,40156,8,4,4,0,0,0,4,0,0,64,0,0,4,0
+negotiation,6,9576,edge,ring,40157,18,8,8,0,0,0,8,0,1,147,0,0,8,0
+negotiation,6,9576,edge,ring,40587,8,0,0,0,0,0,0,0,0,62,0,0,0,0
+negotiation,6,9576,edge,ring,40588,16,0,0,0,0,0,0,0,0,127,0,0,0,0
+negotiation,6,9576,edge,ring,41018,0,0,0,0,0,0,0,0,0,11,0,0,0,0
+negotiation,6,9576,edge,ring,41019,9,4,4,0,0,0,4,0,0,64,0,0,4,0
+negotiation,6,9576,scalar,oracle,39723,1,10,10,0,0,0,1,0,0,,,,1,0
+negotiation,6,9576,scalar,oracle,39724,41,54,54,0,0,0,6,0,0,,,,6,0
+negotiation,6,9576,scalar,oracle,39725,46,75,75,0,0,0,24,0,0,,,,24,0
+negotiation,6,9576,scalar,oracle,39726,50,98,98,0,0,0,25,0,0,,,,25,0
+negotiation,6,9576,scalar,oracle,39727,42,59,59,0,0,0,6,0,0,,,,6,0
+negotiation,6,9576,scalar,oracle,39728,7,21,21,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,40156,8,4,4,0,0,0,4,0,0,,,,4,0
+negotiation,6,9576,scalar,oracle,40157,18,8,8,0,0,0,8,0,1,,,,8,0
+negotiation,6,9576,scalar,oracle,40587,8,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,40588,16,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,41018,9,7,7,0,0,0,7,0,0,,,,7,0
+negotiation,6,9576,scalar,oracle,41019,21,15,15,0,0,0,24,0,0,,,,24,0
+negotiation,6,9576,scalar,oracle,41447,32,92,92,0,0,0,4,0,0,,,,4,0
+negotiation,6,9576,scalar,oracle,41448,64,183,183,0,0,0,8,0,0,,,,8,0
+negotiation,6,9576,scalar,oracle,41449,64,163,163,0,0,0,16,0,0,,,,16,0
+negotiation,6,9576,scalar,oracle,41450,64,167,167,0,0,0,42,0,0,,,,42,0
+negotiation,6,9576,scalar,oracle,41451,64,150,150,0,0,0,32,0,0,,,,32,0
+negotiation,6,9576,scalar,oracle,41452,48,123,123,0,0,0,25,0,0,,,,25,0
+negotiation,6,9576,scalar,oracle,41453,0,3,3,0,0,0,1,0,0,,,,1,0
+negotiation,6,9576,scalar,oracle,41878,32,160,160,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,41879,64,320,320,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,41880,64,286,286,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,41881,55,247,247,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,41882,6,43,43,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,41883,3,18,18,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,42309,32,156,156,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,42310,64,283,283,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,42311,64,289,289,0,0,0,0,0,0,,,,0,0
+negotiation,6,9576,scalar,oracle,42312,37,178,178,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,cold,full,36339,0,0,0,0,0,0,0,0,1,0,0,2,0,0
+negotiation,7,10984,edge,full,35045,10,16,16,0,0,0,22,0,0,65,0,0,22,0
+negotiation,7,10984,edge,full,35046,37,46,46,0,0,0,68,0,0,269,0,0,68,0
+negotiation,7,10984,edge,full,35047,16,20,20,0,0,0,22,0,0,107,0,0,22,0
+negotiation,7,10984,edge,full,35048,6,12,12,0,0,0,14,0,0,39,0,0,14,0
+negotiation,7,10984,edge,full,35477,24,0,0,0,0,0,0,0,0,192,0,0,0,0
+negotiation,7,10984,edge,full,35908,24,0,0,0,0,0,0,0,0,192,0,0,0,0
+negotiation,7,10984,edge,full,36338,17,26,26,0,0,0,21,0,0,136,0,0,21,0
+negotiation,7,10984,edge,full,36339,47,54,54,0,0,0,86,0,1,373,0,0,86,0
+negotiation,7,10984,edge,full,36340,19,33,33,0,0,0,24,0,0,155,0,0,24,0
+negotiation,7,10984,edge,full,36769,22,86,86,0,0,0,0,0,0,179,0,0,0,0
+negotiation,7,10984,edge,full,36770,63,263,263,0,0,0,0,0,0,501,0,0,0,0
+negotiation,7,10984,edge,full,36771,35,128,128,0,0,0,0,0,0,280,0,0,0,0
+negotiation,7,10984,edge,full,37201,36,188,188,0,0,0,0,0,0,288,0,0,0,0
+negotiation,7,10984,edge,full,37202,62,308,308,0,0,0,0,0,0,489,0,0,0,0
+negotiation,7,10984,edge,full,37203,21,118,118,0,0,0,0,0,0,169,0,0,0,0
+negotiation,7,10984,edge,full,37632,6,44,44,0,0,0,0,0,0,59,0,0,0,0
+negotiation,7,10984,edge,full,37633,35,182,182,0,0,0,0,0,0,267,0,0,0,0
+negotiation,7,10984,edge,full,37634,0,3,3,0,0,0,0,0,0,5,0,0,0,0
+negotiation,7,10984,edge,full,38063,0,0,0,0,0,0,0,0,0,1,0,0,0,0
+negotiation,7,10984,edge,full,38064,0,0,0,0,0,0,0,0,0,2,0,0,0,0
+negotiation,7,10984,cold,ring,36339,0,0,0,0,0,0,0,0,1,0,0,2,0,0
+negotiation,7,10984,edge,ring,35045,1,4,4,0,0,0,5,0,0,10,0,0,5,0
+negotiation,7,10984,edge,ring,35046,37,46,46,0,0,0,68,0,0,267,0,0,68,0
+negotiation,7,10984,edge,ring,35047,14,20,20,0,0,0,22,0,0,94,0,0,22,0
+negotiation,7,10984,edge,ring,35477,24,0,0,0,0,0,0,0,0,192,0,0,0,0
+negotiation,7,10984,edge,ring,35908,24,0,0,0,0,0,0,0,0,192,0,0,0,0
+negotiation,7,10984,edge,ring,36338,0,1,1,0,0,0,1,0,0,3,0,0,1,0
+negotiation,7,10984,edge,ring,36339,34,50,50,0,0,0,86,0,1,263,0,0,86,0
+negotiation,7,10984,edge,ring,36340,1,7,7,0,0,0,4,0,0,14,0,0,4,0
+negotiation,7,10984,scalar,oracle,35044,2,6,6,0,0,0,7,0,0,,,,7,0
+negotiation,7,10984,scalar,oracle,35045,16,22,22,0,0,0,28,0,0,,,,28,0
+negotiation,7,10984,scalar,oracle,35046,37,46,46,0,0,0,68,0,0,,,,68,0
+negotiation,7,10984,scalar,oracle,35047,16,20,20,0,0,0,22,0,0,,,,22,0
+negotiation,7,10984,scalar,oracle,35048,13,22,22,0,0,0,27,0,0,,,,27,0
+negotiation,7,10984,scalar,oracle,35477,24,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,35908,24,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,36337,5,11,11,0,0,0,8,0,0,,,,8,0
+negotiation,7,10984,scalar,oracle,36338,24,32,32,0,0,0,24,0,0,,,,24,0
+negotiation,7,10984,scalar,oracle,36339,47,54,54,0,0,0,86,0,1,,,,86,0
+negotiation,7,10984,scalar,oracle,36340,26,35,35,0,0,0,26,0,0,,,,26,0
+negotiation,7,10984,scalar,oracle,36341,15,27,27,0,0,0,17,0,0,,,,17,0
+negotiation,7,10984,scalar,oracle,36768,11,51,51,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,36769,64,229,229,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,36770,64,266,266,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,36771,64,226,226,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,36772,51,196,196,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,36773,9,47,47,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,37199,1,8,8,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,37200,40,192,192,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,37201,64,292,292,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,37202,64,314,314,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,37203,64,278,278,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,37204,35,165,165,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,37631,13,77,77,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,37632,64,290,290,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,37633,64,295,295,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,37634,55,263,263,0,0,0,0,0,0,,,,0,0
+negotiation,7,10984,scalar,oracle,37635,48,223,223,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,cold,full,50139,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+negotiation,8,12581,edge,full,49705,4,15,15,0,0,0,10,0,0,35,0,0,10,0
+negotiation,8,12581,edge,full,49709,20,62,62,0,0,0,12,0,0,157,0,0,12,0
+negotiation,8,12581,edge,full,49710,19,100,100,0,0,0,0,0,0,152,0,0,0,0
+negotiation,8,12581,edge,full,49711,5,32,32,0,0,0,0,0,0,40,0,0,0,0
+negotiation,8,12581,edge,full,50136,43,87,87,0,0,0,42,0,0,320,0,0,42,0
+negotiation,8,12581,edge,full,50137,26,18,18,0,0,0,22,0,0,196,0,0,22,0
+negotiation,8,12581,edge,full,50138,24,0,0,0,0,0,0,0,0,168,0,0,0,0
+negotiation,8,12581,edge,full,50139,25,10,10,0,0,0,10,0,1,182,0,0,10,0
+negotiation,8,12581,edge,full,50140,61,159,159,0,0,0,40,0,0,485,0,0,40,0
+negotiation,8,12581,edge,full,50141,51,231,231,0,0,0,0,0,0,408,0,0,0,0
+negotiation,8,12581,edge,full,50142,13,90,90,0,0,0,0,0,0,110,0,0,0,0
+negotiation,8,12581,edge,full,50143,8,58,58,0,0,0,0,0,0,64,0,0,0,0
+negotiation,8,12581,edge,full,50144,7,52,52,0,0,0,0,0,0,56,0,0,0,0
+negotiation,8,12581,edge,full,50567,28,52,52,0,0,0,27,0,0,215,0,0,27,0
+negotiation,8,12581,edge,full,50568,2,3,3,0,0,0,3,0,0,40,0,0,3,0
+negotiation,8,12581,edge,full,50569,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+negotiation,8,12581,edge,full,50570,1,1,1,0,0,0,1,0,0,32,0,0,1,0
+negotiation,8,12581,edge,full,50571,58,137,137,0,0,0,31,0,0,446,0,0,31,0
+negotiation,8,12581,edge,full,50572,62,283,283,0,0,0,0,0,0,472,0,0,0,0
+negotiation,8,12581,edge,full,50573,5,34,34,0,0,0,0,0,0,46,0,0,0,0
+negotiation,8,12581,edge,full,51002,2,22,22,0,0,0,3,0,0,31,0,0,3,0
+negotiation,8,12581,edge,full,51003,2,26,26,0,0,0,0,0,0,31,0,0,0,0
+negotiation,8,12581,cold,ring,50139,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+negotiation,8,12581,edge,ring,50139,6,9,9,0,0,0,9,0,1,42,0,0,9,0
+negotiation,8,12581,edge,ring,50140,1,6,6,0,0,0,6,0,0,8,0,0,6,0
+negotiation,8,12581,edge,ring,50570,0,1,1,0,0,0,1,0,0,6,0,0,1,0
+negotiation,8,12581,scalar,oracle,47992,0,3,3,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,47993,33,165,165,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,47994,41,210,210,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,47995,37,195,195,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,47996,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,47997,21,119,119,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,47998,4,27,27,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,48422,2,13,13,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,48423,26,147,147,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,48424,41,204,204,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,48425,40,208,208,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,48426,36,190,190,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,48427,32,168,168,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,48428,16,95,95,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,48852,3,20,20,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,48853,32,199,199,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,48854,11,81,81,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,49282,3,20,20,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,49283,34,210,210,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,49284,11,82,82,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,49705,4,15,15,0,0,0,10,0,0,,,,10,0
+negotiation,8,12581,scalar,oracle,49709,20,62,62,0,0,0,12,0,0,,,,12,0
+negotiation,8,12581,scalar,oracle,49710,19,100,100,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,49711,6,36,36,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,49712,3,20,20,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,49713,48,280,280,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,49714,17,127,127,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,50136,43,87,87,0,0,0,42,0,0,,,,42,0
+negotiation,8,12581,scalar,oracle,50137,26,18,18,0,0,0,22,0,0,,,,22,0
+negotiation,8,12581,scalar,oracle,50138,24,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,50139,25,10,10,0,0,0,10,0,1,,,,10,0
+negotiation,8,12581,scalar,oracle,50140,61,159,159,0,0,0,40,0,0,,,,40,0
+negotiation,8,12581,scalar,oracle,50141,51,231,231,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,50142,21,125,125,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,50143,17,97,97,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,50144,22,121,121,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,50145,2,15,15,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,50567,28,52,52,0,0,0,27,0,0,,,,27,0
+negotiation,8,12581,scalar,oracle,50568,2,3,3,0,0,0,3,0,0,,,,3,0
+negotiation,8,12581,scalar,oracle,50570,1,1,1,0,0,0,1,0,0,,,,1,0
+negotiation,8,12581,scalar,oracle,50571,58,137,137,0,0,0,31,0,0,,,,31,0
+negotiation,8,12581,scalar,oracle,50572,62,283,283,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,50573,5,34,34,0,0,0,0,0,0,,,,0,0
+negotiation,8,12581,scalar,oracle,51002,2,22,22,0,0,0,3,0,0,,,,3,0
+negotiation,8,12581,scalar,oracle,51003,2,26,26,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,cold,full,44534,0,0,0,0,0,0,0,0,1,0,0,4,0,0
+negotiation,9,13982,edge,full,42809,7,24,24,0,0,0,4,0,0,56,0,0,4,0
+negotiation,9,13982,edge,full,43240,8,24,24,0,0,0,3,0,0,64,0,0,3,0
+negotiation,9,13982,edge,full,43671,8,24,24,0,0,0,3,0,0,64,0,0,3,0
+negotiation,9,13982,edge,full,44102,14,35,35,0,0,0,9,0,0,107,0,0,9,0
+negotiation,9,13982,edge,full,44103,0,0,0,0,0,0,0,0,0,5,0,0,0,0
+negotiation,9,13982,edge,full,44105,0,0,0,0,0,0,0,0,0,1,0,0,0,0
+negotiation,9,13982,edge,full,44106,0,5,5,0,0,0,5,0,0,7,0,0,5,0
+negotiation,9,13982,edge,full,44533,10,33,33,0,0,0,27,0,0,85,0,0,27,0
+negotiation,9,13982,edge,full,44534,34,23,23,0,0,0,23,0,1,267,0,0,23,0
+negotiation,9,13982,edge,full,44535,32,0,0,0,0,0,0,0,0,256,0,0,0,0
+negotiation,9,13982,edge,full,44536,32,15,15,0,0,0,15,0,0,258,0,0,15,0
+negotiation,9,13982,edge,full,44537,11,29,29,0,0,0,29,0,0,72,0,0,29,0
+negotiation,9,13982,cold,ring,44534,0,0,0,0,0,0,0,0,1,0,0,4,0,0
+negotiation,9,13982,edge,ring,44533,0,3,3,0,0,0,3,0,0,3,0,0,3,0
+negotiation,9,13982,edge,ring,44534,28,21,21,0,0,0,21,0,1,221,0,0,21,0
+negotiation,9,13982,edge,ring,44535,32,0,0,0,0,0,0,0,0,256,0,0,0,0
+negotiation,9,13982,edge,ring,44536,29,14,14,0,0,0,14,0,0,226,0,0,14,0
+negotiation,9,13982,edge,ring,44537,0,4,4,0,0,0,4,0,0,6,0,0,4,0
+negotiation,9,13982,scalar,oracle,41516,7,21,21,0,0,0,4,0,0,,,,4,0
+negotiation,9,13982,scalar,oracle,41946,10,71,71,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,41947,51,127,127,0,0,0,8,0,0,,,,8,0
+negotiation,9,13982,scalar,oracle,42376,10,76,76,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,42377,58,303,303,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,42378,57,145,145,0,0,0,7,0,0,,,,7,0
+negotiation,9,13982,scalar,oracle,42807,40,252,252,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,42808,64,328,328,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,42809,58,149,149,0,0,0,10,0,0,,,,10,0
+negotiation,9,13982,scalar,oracle,43238,40,251,251,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,43239,64,328,328,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,43240,58,150,150,0,0,0,9,0,0,,,,9,0
+negotiation,9,13982,scalar,oracle,43669,34,190,190,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,43670,64,322,322,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,43671,59,150,150,0,0,0,12,0,0,,,,12,0
+negotiation,9,13982,scalar,oracle,44100,10,74,74,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,44101,64,326,326,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,44102,58,133,133,0,0,0,13,0,0,,,,13,0
+negotiation,9,13982,scalar,oracle,44106,0,5,5,0,0,0,5,0,0,,,,5,0
+negotiation,9,13982,scalar,oracle,44531,0,3,3,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,44532,42,223,223,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,44533,56,174,174,0,0,0,31,0,0,,,,31,0
+negotiation,9,13982,scalar,oracle,44534,34,23,23,0,0,0,23,0,1,,,,23,0
+negotiation,9,13982,scalar,oracle,44535,32,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,44536,32,15,15,0,0,0,15,0,0,,,,15,0
+negotiation,9,13982,scalar,oracle,44537,22,39,39,0,0,0,38,0,0,,,,38,0
+negotiation,9,13982,scalar,oracle,44963,0,2,2,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,44964,0,1,1,0,0,0,0,0,0,,,,0,0
+negotiation,9,13982,scalar,oracle,44968,0,2,2,0,0,0,2,0,0,,,,2,0
+negotiation,10,15609,cold,full,55537,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+negotiation,10,15609,edge,full,55102,6,16,16,0,0,0,0,0,0,39,0,0,0,0
+negotiation,10,15609,edge,full,55103,6,12,12,0,0,0,11,0,0,48,0,0,11,0
+negotiation,10,15609,edge,full,55106,12,20,20,0,0,0,15,0,0,96,0,0,15,0
+negotiation,10,15609,edge,full,55107,23,106,106,0,0,0,0,0,0,187,0,0,0,0
+negotiation,10,15609,edge,full,55108,15,90,90,0,0,0,0,0,0,123,0,0,0,0
+negotiation,10,15609,edge,full,55533,16,27,27,0,0,0,0,0,0,100,0,0,0,0
+negotiation,10,15609,edge,full,55534,43,58,58,0,0,0,68,0,0,340,0,0,68,0
+negotiation,10,15609,edge,full,55535,24,0,0,0,0,0,0,0,0,192,0,0,0,0
+negotiation,10,15609,edge,full,55536,24,0,0,0,0,0,0,0,0,192,0,0,0,0
+negotiation,10,15609,edge,full,55537,50,78,78,0,0,0,45,0,1,397,0,0,45,0
+negotiation,10,15609,edge,full,55538,64,309,309,0,0,0,0,0,0,509,0,0,0,0
+negotiation,10,15609,edge,full,55539,60,287,287,0,0,0,0,0,0,465,0,0,0,0
+negotiation,10,15609,edge,full,55540,1,13,13,0,0,0,0,0,0,20,0,0,0,0
+negotiation,10,15609,edge,full,55964,0,5,5,0,0,0,0,0,0,7,0,0,0,0
+negotiation,10,15609,edge,full,55965,4,8,8,0,0,0,6,0,0,33,0,0,6,0
+negotiation,10,15609,edge,full,55968,24,38,38,0,0,0,24,0,0,198,0,0,24,0
+negotiation,10,15609,edge,full,55969,53,232,232,0,0,0,0,0,0,421,0,0,0,0
+negotiation,10,15609,edge,full,55970,53,255,255,0,0,0,0,0,0,415,0,0,0,0
+negotiation,10,15609,edge,full,55971,2,18,18,0,0,0,0,0,0,22,0,0,0,0
+negotiation,10,15609,edge,full,56401,0,3,3,0,0,0,0,0,0,3,0,0,0,0
+negotiation,10,15609,cold,ring,55537,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+negotiation,10,15609,edge,ring,55536,15,0,0,0,0,0,0,0,0,120,0,0,0,0
+negotiation,10,15609,edge,ring,55537,26,57,57,0,0,0,38,0,1,205,0,0,38,0
+negotiation,10,15609,edge,ring,55538,0,3,3,0,0,0,0,0,0,3,0,0,0,0
+negotiation,10,15609,scalar,oracle,54671,4,12,12,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,54672,6,10,10,0,0,0,14,0,0,,,,14,0
+negotiation,10,15609,scalar,oracle,54675,2,9,9,0,0,0,7,0,0,,,,7,0
+negotiation,10,15609,scalar,oracle,54676,6,41,41,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,54677,16,82,82,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,54678,18,88,88,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55102,16,32,32,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55103,17,23,23,0,0,0,20,0,0,,,,20,0
+negotiation,10,15609,scalar,oracle,55106,32,44,44,0,0,0,29,0,0,,,,29,0
+negotiation,10,15609,scalar,oracle,55107,61,253,253,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55108,64,303,303,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55109,40,183,183,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55533,16,27,27,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55534,43,58,58,0,0,0,68,0,0,,,,68,0
+negotiation,10,15609,scalar,oracle,55535,24,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55536,24,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55537,50,78,78,0,0,0,45,0,1,,,,45,0
+negotiation,10,15609,scalar,oracle,55538,64,309,309,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55539,64,300,300,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55540,40,171,171,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55964,16,25,25,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55965,18,23,23,0,0,0,23,0,0,,,,23,0
+negotiation,10,15609,scalar,oracle,55968,33,45,45,0,0,0,29,0,0,,,,29,0
+negotiation,10,15609,scalar,oracle,55969,64,260,260,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55970,64,291,291,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,55971,40,175,175,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,56395,6,8,8,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,56396,7,9,9,0,0,0,15,0,0,,,,15,0
+negotiation,10,15609,scalar,oracle,56399,22,37,37,0,0,0,27,0,0,,,,27,0
+negotiation,10,15609,scalar,oracle,56400,42,190,190,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,56401,64,276,276,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,56402,29,134,134,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,56831,1,7,7,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,56832,11,57,57,0,0,0,0,0,0,,,,0,0
+negotiation,10,15609,scalar,oracle,56833,0,3,3,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,cold,full,52086,0,0,0,0,0,0,0,0,1,0,0,4,0,0
+negotiation,11,16982,edge,full,52081,7,50,50,0,0,0,0,0,0,56,0,0,0,0
+negotiation,11,16982,edge,full,52082,16,101,101,0,0,0,0,0,0,128,0,0,0,0
+negotiation,11,16982,edge,full,52083,16,96,96,0,0,0,0,0,0,128,0,0,0,0
+negotiation,11,16982,edge,full,52084,16,96,96,0,0,0,0,0,0,128,0,0,0,0
+negotiation,11,16982,edge,full,52085,16,87,87,0,0,0,0,0,0,128,0,0,0,0
+negotiation,11,16982,edge,full,52086,21,36,36,0,0,0,42,0,1,159,0,0,42,0
+negotiation,11,16982,edge,full,52087,0,0,0,0,0,0,0,0,0,9,0,0,0,0
+negotiation,11,16982,cold,ring,52086,0,0,0,0,0,0,0,0,1,0,0,4,0,0
+negotiation,11,16982,edge,ring,52085,7,49,49,0,0,0,0,0,0,56,0,0,0,0
+negotiation,11,16982,edge,ring,52086,13,30,30,0,0,0,36,0,1,104,0,0,36,0
+negotiation,11,16982,scalar,oracle,52081,12,70,70,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52082,21,116,116,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52083,16,96,96,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52084,16,96,96,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52085,16,87,87,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52086,21,36,36,0,0,0,42,0,1,,,,42,0
+negotiation,11,16982,scalar,oracle,52087,24,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52088,12,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52510,4,17,17,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52511,45,94,94,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52512,50,281,281,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52513,6,51,51,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52941,0,3,3,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52942,26,43,43,0,0,0,0,0,0,,,,0,0
+negotiation,11,16982,scalar,oracle,52943,1,6,6,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,cold,full,28574,0,0,0,0,0,0,0,0,1,0,0,7,0,0
+negotiation,12,18304,edge,full,28139,16,47,47,0,0,0,0,0,0,131,0,0,0,0
+negotiation,12,18304,edge,full,28140,55,110,110,0,0,0,0,0,0,437,0,0,0,0
+negotiation,12,18304,edge,full,28141,56,113,113,0,0,0,0,0,0,448,0,0,0,0
+negotiation,12,18304,edge,full,28142,51,124,124,0,0,0,0,0,0,408,0,0,0,0
+negotiation,12,18304,edge,full,28143,26,112,112,0,0,0,0,0,0,211,0,0,0,0
+negotiation,12,18304,edge,full,28570,0,2,2,0,0,0,0,0,0,3,0,0,0,0
+negotiation,12,18304,edge,full,28571,10,22,22,0,0,0,3,0,0,80,0,0,3,0
+negotiation,12,18304,edge,full,28572,11,32,32,0,0,0,9,0,0,85,0,0,9,0
+negotiation,12,18304,edge,full,28573,11,13,13,0,0,0,5,0,0,91,0,0,5,0
+negotiation,12,18304,edge,full,28574,36,43,43,0,0,0,42,0,1,282,0,0,42,0
+negotiation,12,18304,edge,full,29005,24,0,0,0,0,0,0,0,0,192,0,0,0,0
+negotiation,12,18304,edge,full,29436,23,0,0,0,0,0,0,0,0,181,0,0,0,0
+negotiation,12,18304,edge,full,29867,1,9,9,0,0,0,9,0,0,11,0,0,9,0
+negotiation,12,18304,cold,ring,28574,0,0,0,0,0,0,0,0,1,0,0,7,0,0
+negotiation,12,18304,edge,ring,28573,0,2,2,0,0,0,2,0,0,3,0,0,2,0
+negotiation,12,18304,edge,ring,28574,17,27,27,0,0,0,27,0,1,133,0,0,27,0
+negotiation,12,18304,edge,ring,29005,5,0,0,0,0,0,0,0,0,40,0,0,0,0
+negotiation,12,18304,scalar,oracle,27275,0,3,3,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27276,27,143,143,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27277,27,148,148,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27278,21,109,109,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27279,1,9,9,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27706,3,24,24,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27707,60,272,272,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27708,64,297,297,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27709,64,256,256,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27710,58,208,208,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27711,54,260,260,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27712,36,177,177,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,27713,0,3,3,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,28137,0,1,1,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,28138,21,91,91,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,28139,64,148,148,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,28140,64,110,110,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,28141,64,113,113,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,28142,64,142,142,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,28143,62,214,214,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,28144,31,64,64,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,28569,0,2,2,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,28570,10,16,16,0,0,0,6,0,0,,,,6,0
+negotiation,12,18304,scalar,oracle,28571,10,22,22,0,0,0,3,0,0,,,,3,0
+negotiation,12,18304,scalar,oracle,28572,11,32,32,0,0,0,9,0,0,,,,9,0
+negotiation,12,18304,scalar,oracle,28573,11,13,13,0,0,0,5,0,0,,,,5,0
+negotiation,12,18304,scalar,oracle,28574,38,43,43,0,0,0,42,0,1,,,,42,0
+negotiation,12,18304,scalar,oracle,28575,5,11,11,0,0,0,2,0,0,,,,2,0
+negotiation,12,18304,scalar,oracle,29005,24,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,29436,24,0,0,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,29866,23,44,44,0,0,0,21,0,0,,,,21,0
+negotiation,12,18304,scalar,oracle,29867,56,99,99,0,0,0,70,0,0,,,,70,0
+negotiation,12,18304,scalar,oracle,29868,13,31,31,0,0,0,16,0,0,,,,16,0
+negotiation,12,18304,scalar,oracle,30297,4,19,19,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,30298,8,34,34,0,0,0,0,0,0,,,,0,0
+negotiation,12,18304,scalar,oracle,30299,2,9,9,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,cold,full,41475,0,0,0,0,0,0,0,0,1,0,0,4,0,0
+second chance,1,19937,edge,full,39750,0,8,8,0,0,0,0,0,0,21,0,0,0,0
+second chance,1,19937,edge,full,39751,7,16,16,0,0,0,7,0,0,35,0,0,7,0
+second chance,1,19937,edge,full,40181,0,8,8,0,0,0,0,0,0,24,0,0,0,0
+second chance,1,19937,edge,full,40182,8,16,16,0,0,0,7,0,0,40,0,0,7,0
+second chance,1,19937,edge,full,40612,5,23,23,0,0,0,0,0,0,61,0,0,0,0
+second chance,1,19937,edge,full,40613,8,16,16,0,0,0,8,0,0,46,0,0,8,0
+second chance,1,19937,edge,full,40617,0,3,3,0,0,0,0,0,0,3,0,0,0,0
+second chance,1,19937,edge,full,41043,21,50,50,0,0,0,0,0,0,162,0,0,0,0
+second chance,1,19937,edge,full,41044,18,21,21,0,0,0,17,0,0,156,0,0,17,0
+second chance,1,19937,edge,full,41045,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,1,19937,edge,full,41046,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,1,19937,edge,full,41047,26,59,59,0,0,0,19,0,0,214,0,0,19,0
+second chance,1,19937,edge,full,41048,23,141,141,0,0,0,0,0,0,178,0,0,0,0
+second chance,1,19937,edge,full,41474,7,22,22,0,0,0,0,0,0,59,0,0,0,0
+second chance,1,19937,edge,full,41475,32,44,44,0,0,0,42,0,1,244,0,0,42,0
+second chance,1,19937,edge,full,41476,24,0,0,0,0,0,0,0,0,168,0,0,0,0
+second chance,1,19937,edge,full,41477,24,0,0,0,0,0,0,0,0,168,0,0,0,0
+second chance,1,19937,edge,full,41478,36,73,73,0,0,0,43,0,0,282,0,0,43,0
+second chance,1,19937,edge,full,41479,4,29,29,0,0,0,0,0,0,35,0,0,0,0
+second chance,1,19937,cold,ring,41475,0,0,0,0,0,0,0,0,1,0,0,4,0,0
+second chance,1,19937,edge,ring,41044,0,0,0,0,0,0,0,0,0,9,0,0,0,0
+second chance,1,19937,edge,ring,41045,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,1,19937,edge,ring,41046,0,0,0,0,0,0,0,0,0,21,0,0,0,0
+second chance,1,19937,edge,ring,41475,3,2,2,0,0,0,2,0,1,15,0,0,2,0
+second chance,1,19937,edge,ring,41476,8,0,0,0,0,0,0,0,0,40,0,0,0,0
+second chance,1,19937,edge,ring,41477,7,0,0,0,0,0,0,0,0,35,0,0,0,0
+second chance,1,19937,scalar,oracle,39318,1,15,15,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,39319,14,84,84,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,39320,0,2,2,0,0,0,1,0,0,,,,1,0
+second chance,1,19937,scalar,oracle,39748,0,3,3,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,39749,47,281,281,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,39750,64,254,254,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,39751,15,17,17,0,0,0,9,0,0,,,,9,0
+second chance,1,19937,scalar,oracle,39756,3,22,22,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,39757,25,144,144,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,40179,0,3,3,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,40180,54,319,319,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,40181,64,249,249,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,40182,16,16,16,0,0,0,7,0,0,,,,7,0
+second chance,1,19937,scalar,oracle,40186,2,14,14,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,40187,49,250,250,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,40188,29,152,152,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,40611,41,227,227,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,40612,54,183,183,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,40613,16,16,16,0,0,0,8,0,0,,,,8,0
+second chance,1,19937,scalar,oracle,40617,6,41,41,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,40618,61,311,311,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,40619,4,33,33,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,41042,21,121,121,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,41043,64,217,217,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,41044,19,21,21,0,0,0,17,0,0,,,,17,0
+second chance,1,19937,scalar,oracle,41047,26,59,59,0,0,0,19,0,0,,,,19,0
+second chance,1,19937,scalar,oracle,41048,54,288,288,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,41049,38,218,218,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,41473,3,23,23,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,41474,36,150,150,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,41475,33,44,44,0,0,0,42,0,1,,,,42,0
+second chance,1,19937,scalar,oracle,41476,24,0,0,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,41477,24,0,0,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,41478,50,82,82,0,0,0,44,0,0,,,,44,0
+second chance,1,19937,scalar,oracle,41479,53,247,247,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,41480,6,39,39,0,0,0,0,0,0,,,,0,0
+second chance,1,19937,scalar,oracle,41909,8,19,19,0,0,0,8,0,0,,,,8,0
+second chance,1,19937,scalar,oracle,41910,0,4,4,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,cold,full,36312,0,0,0,0,0,0,0,0,1,0,0,2,0,0
+second chance,2,19997,edge,full,35450,11,0,0,0,0,0,0,0,0,88,0,0,0,0
+second chance,2,19997,edge,full,35881,24,0,0,0,0,0,0,0,0,192,0,0,0,0
+second chance,2,19997,edge,full,36310,7,30,30,0,0,0,6,0,0,62,0,0,6,0
+second chance,2,19997,edge,full,36311,18,41,41,0,0,0,12,0,0,144,0,0,12,0
+second chance,2,19997,edge,full,36312,46,54,54,0,0,0,40,0,1,362,0,0,40,0
+second chance,2,19997,edge,full,36313,14,29,29,0,0,0,10,0,0,118,0,0,10,0
+second chance,2,19997,edge,full,36741,26,116,116,0,0,0,0,0,0,208,0,0,0,0
+second chance,2,19997,edge,full,36742,63,243,243,0,0,0,0,0,0,501,0,0,0,0
+second chance,2,19997,edge,full,36743,64,270,270,0,0,0,0,0,0,509,0,0,0,0
+second chance,2,19997,edge,full,36744,21,85,85,0,0,0,0,0,0,171,0,0,0,0
+second chance,2,19997,edge,full,37172,17,93,93,0,0,0,0,0,0,139,0,0,0,0
+second chance,2,19997,edge,full,37173,64,296,296,0,0,0,0,0,0,502,0,0,0,0
+second chance,2,19997,edge,full,37174,54,257,257,0,0,0,0,0,0,418,0,0,0,0
+second chance,2,19997,edge,full,37175,3,22,22,0,0,0,0,0,0,39,0,0,0,0
+second chance,2,19997,edge,full,37603,0,5,5,0,0,0,0,0,0,9,0,0,0,0
+second chance,2,19997,edge,full,37604,26,138,138,0,0,0,0,0,0,200,0,0,0,0
+second chance,2,19997,edge,full,37605,20,119,119,0,0,0,0,0,0,159,0,0,0,0
+second chance,2,19997,edge,full,37606,2,14,14,0,0,0,0,0,0,19,0,0,0,0
+second chance,2,19997,cold,ring,36312,0,0,0,0,0,0,0,0,1,0,0,2,0,0
+second chance,2,19997,edge,ring,35881,8,0,0,0,0,0,0,0,0,64,0,0,0,0
+second chance,2,19997,edge,ring,36312,33,54,54,0,0,0,40,0,1,255,0,0,40,0
+second chance,2,19997,edge,ring,36313,1,5,5,0,0,0,5,0,0,14,0,0,5,0
+second chance,2,19997,edge,ring,36743,1,10,10,0,0,0,0,0,0,11,0,0,0,0
+second chance,2,19997,scalar,oracle,35019,4,2,2,0,0,0,2,0,0,,,,2,0
+second chance,2,19997,scalar,oracle,35450,24,0,0,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,35881,24,0,0,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,36310,14,45,45,0,0,0,7,0,0,,,,7,0
+second chance,2,19997,scalar,oracle,36311,25,42,42,0,0,0,13,0,0,,,,13,0
+second chance,2,19997,scalar,oracle,36312,46,54,54,0,0,0,40,0,1,,,,40,0
+second chance,2,19997,scalar,oracle,36313,20,41,41,0,0,0,12,0,0,,,,12,0
+second chance,2,19997,scalar,oracle,36741,42,187,187,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,36742,64,246,246,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,36743,64,270,270,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,36744,44,180,180,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,37172,31,150,150,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,37173,64,296,296,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,37174,64,288,288,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,37175,33,161,161,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,37603,3,25,25,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,37604,49,236,236,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,37605,64,287,287,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,37606,34,161,161,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,38035,4,34,34,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,38036,64,297,297,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,38037,32,158,158,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,38466,0,15,15,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,38467,56,257,257,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,38468,31,150,150,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,38897,0,11,11,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,38898,42,196,196,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,38899,28,137,137,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,39329,21,106,106,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,39330,20,103,103,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,39760,11,69,69,0,0,0,0,0,0,,,,0,0
+second chance,2,19997,scalar,oracle,39761,2,14,14,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,cold,full,40165,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+second chance,3,20032,edge,full,38441,2,15,15,0,0,0,0,0,0,16,0,0,0,0
+second chance,3,20032,edge,full,38872,8,48,48,0,0,0,0,0,0,64,0,0,0,0
+second chance,3,20032,edge,full,39303,8,48,48,0,0,0,0,0,0,64,0,0,0,0
+second chance,3,20032,edge,full,39733,17,49,49,0,0,0,14,0,0,133,0,0,14,0
+second chance,3,20032,edge,full,39734,38,151,151,0,0,0,35,0,0,302,0,0,35,0
+second chance,3,20032,edge,full,39735,0,3,3,0,0,0,0,0,0,5,0,0,0,0
+second chance,3,20032,edge,full,40164,1,1,1,0,0,0,1,0,0,32,0,0,1,0
+second chance,3,20032,edge,full,40165,69,159,159,0,0,0,72,0,1,530,0,0,72,0
+second chance,3,20032,edge,full,40166,36,193,193,0,0,0,13,0,0,284,0,0,13,0
+second chance,3,20032,edge,full,40167,0,3,3,0,0,0,0,0,0,5,0,0,0,0
+second chance,3,20032,edge,full,40595,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,3,20032,edge,full,40596,64,136,136,0,0,0,64,0,0,488,0,0,64,0
+second chance,3,20032,edge,full,40597,64,318,318,0,0,0,16,0,0,511,0,0,16,0
+second chance,3,20032,edge,full,40598,40,207,207,0,0,0,0,0,0,310,0,0,0,0
+second chance,3,20032,edge,full,40599,1,11,11,0,0,0,0,0,0,10,0,0,0,0
+second chance,3,20032,edge,full,41026,2,4,4,0,0,0,4,0,0,31,0,0,4,0
+second chance,3,20032,edge,full,41027,64,140,140,0,0,0,67,0,0,470,0,0,67,0
+second chance,3,20032,edge,full,41028,51,239,239,0,0,0,11,0,0,402,0,0,11,0
+second chance,3,20032,edge,full,41029,15,89,89,0,0,0,0,0,0,128,0,0,0,0
+second chance,3,20032,edge,full,41030,0,1,1,0,0,0,0,0,0,1,0,0,0,0
+second chance,3,20032,edge,full,41457,0,3,3,0,0,0,3,0,0,3,0,0,3,0
+second chance,3,20032,edge,full,41458,0,13,13,0,0,0,10,0,0,24,0,0,10,0
+second chance,3,20032,edge,full,41459,0,3,3,0,0,0,0,0,0,3,0,0,0,0
+second chance,3,20032,cold,ring,40165,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+second chance,3,20032,edge,ring,39734,20,93,93,0,0,0,32,0,0,160,0,0,32,0
+second chance,3,20032,edge,ring,40164,0,1,1,0,0,0,1,0,0,6,0,0,1,0
+second chance,3,20032,edge,ring,40165,19,46,46,0,0,0,34,0,1,146,0,0,34,0
+second chance,3,20032,scalar,oracle,37579,3,24,24,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,37580,17,95,95,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,37581,16,104,104,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,37582,4,26,26,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,38010,24,119,119,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,38011,80,426,426,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,38012,49,308,308,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,38013,3,24,24,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,38441,24,120,120,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,38442,73,351,351,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,38443,3,28,28,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,38872,24,120,120,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,38873,48,192,192,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,38875,0,2,2,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,39303,24,120,120,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,39304,48,192,192,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,39305,6,48,48,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,39306,2,13,13,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,39733,17,49,49,0,0,0,14,0,0,,,,14,0
+second chance,3,20032,scalar,oracle,39734,60,211,211,0,0,0,35,0,0,,,,35,0
+second chance,3,20032,scalar,oracle,39735,54,198,198,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,39736,2,16,16,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,40164,1,1,1,0,0,0,1,0,0,,,,1,0
+second chance,3,20032,scalar,oracle,40165,94,206,206,0,0,0,72,0,1,,,,72,0
+second chance,3,20032,scalar,oracle,40166,43,219,219,0,0,0,13,0,0,,,,13,0
+second chance,3,20032,scalar,oracle,40167,0,3,3,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,40596,64,136,136,0,0,0,64,0,0,,,,64,0
+second chance,3,20032,scalar,oracle,40597,64,318,318,0,0,0,16,0,0,,,,16,0
+second chance,3,20032,scalar,oracle,40598,40,207,207,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,40599,2,15,15,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,41026,2,4,4,0,0,0,4,0,0,,,,4,0
+second chance,3,20032,scalar,oracle,41027,64,140,140,0,0,0,67,0,0,,,,67,0
+second chance,3,20032,scalar,oracle,41028,52,239,239,0,0,0,11,0,0,,,,11,0
+second chance,3,20032,scalar,oracle,41029,17,97,97,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,41030,0,2,2,0,0,0,0,0,0,,,,0,0
+second chance,3,20032,scalar,oracle,41457,0,3,3,0,0,0,3,0,0,,,,3,0
+second chance,3,20032,scalar,oracle,41458,0,13,13,0,0,0,10,0,0,,,,10,0
+second chance,3,20032,scalar,oracle,41459,0,4,4,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,cold,full,28585,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+second chance,4,20068,edge,full,26861,6,45,45,0,0,0,0,0,0,49,0,0,0,0
+second chance,4,20068,edge,full,26862,17,80,80,0,0,0,1,0,0,135,0,0,1,0
+second chance,4,20068,edge,full,27291,2,14,14,0,0,0,0,0,0,22,0,0,0,0
+second chance,4,20068,edge,full,27292,22,132,132,0,0,0,0,0,0,169,0,0,0,0
+second chance,4,20068,edge,full,27293,0,1,1,0,0,0,0,0,0,1,0,0,0,0
+second chance,4,20068,edge,full,27722,21,100,100,0,0,0,0,0,0,168,0,0,0,0
+second chance,4,20068,edge,full,27723,16,88,88,0,0,0,0,0,0,128,0,0,0,0
+second chance,4,20068,edge,full,28153,49,145,145,0,0,0,0,0,0,389,0,0,0,0
+second chance,4,20068,edge,full,28154,16,79,79,0,0,0,0,0,0,128,0,0,0,0
+second chance,4,20068,edge,full,28584,13,19,19,0,0,0,14,0,0,116,0,0,14,0
+second chance,4,20068,edge,full,28585,19,31,31,0,0,0,39,0,1,143,0,0,39,0
+second chance,4,20068,edge,full,29015,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,4,20068,edge,full,29016,30,28,28,0,0,0,38,0,0,216,0,0,38,0
+second chance,4,20068,edge,full,29446,0,0,0,0,0,0,0,0,0,26,0,0,0,0
+second chance,4,20068,edge,full,29447,40,47,47,0,0,0,56,0,0,294,0,0,56,0
+second chance,4,20068,edge,full,29877,5,13,13,0,0,0,11,0,0,44,0,0,11,0
+second chance,4,20068,edge,full,29878,26,91,91,0,0,0,39,0,0,204,0,0,39,0
+second chance,4,20068,cold,ring,28585,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+second chance,4,20068,edge,ring,28154,1,7,7,0,0,0,0,0,0,8,0,0,0,0
+second chance,4,20068,edge,ring,28584,3,7,7,0,0,0,7,0,0,36,0,0,7,0
+second chance,4,20068,edge,ring,28585,18,31,31,0,0,0,39,0,1,132,0,0,39,0
+second chance,4,20068,edge,ring,29015,0,0,0,0,0,0,0,0,0,21,0,0,0,0
+second chance,4,20068,edge,ring,29016,29,28,28,0,0,0,38,0,0,211,0,0,38,0
+second chance,4,20068,edge,ring,29447,12,25,25,0,0,0,27,0,0,96,0,0,27,0
+second chance,4,20068,scalar,oracle,25998,20,129,129,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,25999,0,3,3,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,26000,0,2,2,0,0,0,1,0,0,,,,1,0
+second chance,4,20068,scalar,oracle,26428,10,54,54,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,26429,52,227,227,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,26430,16,106,106,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,26431,28,79,79,0,0,0,7,0,0,,,,7,0
+second chance,4,20068,scalar,oracle,26859,44,187,187,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,26860,64,256,256,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,26861,64,345,345,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,26862,32,117,117,0,0,0,3,0,0,,,,3,0
+second chance,4,20068,scalar,oracle,27289,5,34,34,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,27290,62,273,273,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,27291,64,257,257,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,27292,32,172,172,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,27293,0,1,1,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,27720,16,88,88,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,27721,64,287,287,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,27722,64,277,277,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,27723,16,88,88,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,28151,21,66,66,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,28152,64,187,187,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,28153,64,185,185,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,28154,16,79,79,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,28582,2,6,6,0,0,0,2,0,0,,,,2,0
+second chance,4,20068,scalar,oracle,28583,11,12,12,0,0,0,3,0,0,,,,3,0
+second chance,4,20068,scalar,oracle,28584,15,19,19,0,0,0,14,0,0,,,,14,0
+second chance,4,20068,scalar,oracle,28585,19,31,31,0,0,0,39,0,1,,,,39,0
+second chance,4,20068,scalar,oracle,29016,30,28,28,0,0,0,38,0,0,,,,38,0
+second chance,4,20068,scalar,oracle,29447,40,47,47,0,0,0,56,0,0,,,,56,0
+second chance,4,20068,scalar,oracle,29877,14,30,30,0,0,0,15,0,0,,,,15,0
+second chance,4,20068,scalar,oracle,29878,29,98,98,0,0,0,39,0,0,,,,39,0
+second chance,4,20068,scalar,oracle,30308,16,80,80,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,30309,10,46,46,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,30739,13,67,67,0,0,0,0,0,0,,,,0,0
+second chance,4,20068,scalar,oracle,30740,7,29,29,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,cold,full,28566,0,0,0,0,0,0,0,0,0,0,0,3,0,0
+second chance,5,20128,cold,full,28567,0,0,0,0,0,0,0,0,1,0,0,4,0,0
+second chance,5,20128,edge,full,28566,1,4,4,0,0,0,4,0,0,23,0,0,4,0
+second chance,5,20128,edge,full,28567,19,26,26,0,0,0,31,0,1,137,0,0,31,0
+second chance,5,20128,edge,full,28997,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,5,20128,edge,full,28998,24,0,0,0,0,0,0,0,0,168,0,0,0,0
+second chance,5,20128,edge,full,29428,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,5,20128,edge,full,29429,25,0,0,0,0,0,0,0,0,176,0,0,0,0
+second chance,5,20128,edge,full,29859,9,24,24,0,0,0,8,0,0,67,0,0,8,0
+second chance,5,20128,edge,full,29860,14,41,41,0,0,0,36,0,0,114,0,0,36,0
+second chance,5,20128,edge,full,30289,0,3,3,0,0,0,0,0,0,3,0,0,0,0
+second chance,5,20128,edge,full,30290,19,114,114,0,0,0,0,0,0,151,0,0,0,0
+second chance,5,20128,edge,full,30291,0,6,6,0,0,0,0,0,0,7,0,0,0,0
+second chance,5,20128,edge,full,30720,8,52,52,0,0,0,0,0,0,61,0,0,0,0
+second chance,5,20128,edge,full,30721,4,25,25,0,0,0,0,0,0,29,0,0,0,0
+second chance,5,20128,cold,ring,28566,0,0,0,0,0,0,0,0,0,0,0,3,0,0
+second chance,5,20128,cold,ring,28567,0,0,0,0,0,0,0,0,1,0,0,4,0,0
+second chance,5,20128,edge,ring,28566,1,4,4,0,0,0,4,0,0,23,0,0,4,0
+second chance,5,20128,edge,ring,28567,19,26,26,0,0,0,31,0,1,137,0,0,31,0
+second chance,5,20128,edge,ring,28997,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,5,20128,edge,ring,28998,24,0,0,0,0,0,0,0,0,168,0,0,0,0
+second chance,5,20128,edge,ring,29428,0,0,0,0,0,0,0,0,0,21,0,0,0,0
+second chance,5,20128,edge,ring,29429,15,0,0,0,0,0,0,0,0,99,0,0,0,0
+second chance,5,20128,scalar,oracle,28566,1,4,4,0,0,0,4,0,0,,,,4,0
+second chance,5,20128,scalar,oracle,28567,19,26,26,0,0,0,31,0,1,,,,31,0
+second chance,5,20128,scalar,oracle,28998,24,0,0,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,29429,25,0,0,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,29859,9,24,24,0,0,0,8,0,0,,,,8,0
+second chance,5,20128,scalar,oracle,29860,14,41,41,0,0,0,36,0,0,,,,36,0
+second chance,5,20128,scalar,oracle,30288,19,126,126,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,30289,1,20,20,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,30290,25,132,132,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,30291,3,24,24,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,30718,0,14,14,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,30719,63,303,303,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,30720,61,288,288,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,30721,63,305,305,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,30722,36,165,165,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,31149,0,7,7,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,31150,8,56,56,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,31151,27,150,150,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,31152,12,85,85,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,31153,0,7,7,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,31580,0,5,5,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,31581,3,29,29,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,31582,20,116,116,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,31583,19,96,96,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,31584,9,59,59,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,31585,0,4,4,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32011,0,15,15,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32012,61,299,299,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32013,64,361,361,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32014,64,262,262,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32015,50,243,243,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32016,0,2,2,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32442,0,16,16,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32443,64,367,367,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32444,64,376,376,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32445,63,254,254,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32446,17,84,84,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32873,0,16,16,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32874,54,327,327,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32875,29,188,188,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,32876,18,85,85,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,33304,0,11,11,0,0,0,0,0,0,,,,0,0
+second chance,5,20128,scalar,oracle,33305,15,92,92,0,0,0,0,0,0,,,,0,0
+second chance,6,20198,cold,full,35287,0,0,0,0,0,0,0,0,1,0,0,2,0,0
+second chance,6,20198,edge,full,35286,29,72,72,0,0,0,65,0,0,245,0,0,65,0
+second chance,6,20198,edge,full,35287,36,63,63,0,0,0,65,0,1,269,0,0,65,0
+second chance,6,20198,edge,full,35716,0,4,4,0,0,0,0,0,0,6,0,0,0,0
+second chance,6,20198,edge,full,35717,47,151,151,0,0,0,12,0,0,378,0,0,12,0
+second chance,6,20198,edge,full,35718,17,42,42,0,0,0,16,0,0,131,0,0,16,0
+second chance,6,20198,edge,full,36147,15,35,35,0,0,0,2,0,0,111,0,0,2,0
+second chance,6,20198,edge,full,36148,7,23,23,0,0,0,10,0,0,68,0,0,10,0
+second chance,6,20198,edge,full,36578,39,77,77,0,0,0,11,0,0,291,0,0,11,0
+second chance,6,20198,edge,full,36579,0,8,8,0,0,0,4,0,0,21,0,0,4,0
+second chance,6,20198,edge,full,37009,28,126,126,0,0,0,0,0,0,224,0,0,0,0
+second chance,6,20198,cold,ring,35287,0,0,0,0,0,0,0,0,1,0,0,2,0,0
+second chance,6,20198,edge,ring,35286,10,59,59,0,0,0,53,0,0,124,0,0,53,0
+second chance,6,20198,edge,ring,35287,18,33,33,0,0,0,33,0,1,97,0,0,33,0
+second chance,6,20198,edge,ring,35717,4,41,41,0,0,0,3,0,0,54,0,0,3,0
+second chance,6,20198,edge,ring,35718,7,18,18,0,0,0,8,0,0,37,0,0,8,0
+second chance,6,20198,scalar,oracle,35285,0,6,6,0,0,0,0,0,0,,,,0,0
+second chance,6,20198,scalar,oracle,35286,119,211,211,0,0,0,164,0,0,,,,164,0
+second chance,6,20198,scalar,oracle,35287,98,153,153,0,0,0,158,0,1,,,,158,0
+second chance,6,20198,scalar,oracle,35715,0,3,3,0,0,0,1,0,0,,,,1,0
+second chance,6,20198,scalar,oracle,35716,55,172,172,0,0,0,0,0,0,,,,0,0
+second chance,6,20198,scalar,oracle,35717,101,255,255,0,0,0,12,0,0,,,,12,0
+second chance,6,20198,scalar,oracle,35718,48,116,116,0,0,0,54,0,0,,,,54,0
+second chance,6,20198,scalar,oracle,36146,1,1,1,0,0,0,1,0,0,,,,1,0
+second chance,6,20198,scalar,oracle,36147,54,111,111,0,0,0,13,0,0,,,,13,0
+second chance,6,20198,scalar,oracle,36148,16,29,29,0,0,0,13,0,0,,,,13,0
+second chance,6,20198,scalar,oracle,36578,46,80,80,0,0,0,14,0,0,,,,14,0
+second chance,6,20198,scalar,oracle,36579,11,20,20,0,0,0,11,0,0,,,,11,0
+second chance,6,20198,scalar,oracle,37007,0,3,3,0,0,0,0,0,0,,,,0,0
+second chance,6,20198,scalar,oracle,37008,34,80,80,0,0,0,10,0,0,,,,10,0
+second chance,6,20198,scalar,oracle,37009,64,223,223,0,0,0,5,0,0,,,,5,0
+second chance,6,20198,scalar,oracle,37010,16,53,53,0,0,0,0,0,0,,,,0,0
+second chance,6,20198,scalar,oracle,37438,1,7,7,0,0,0,5,0,0,,,,5,0
+second chance,6,20198,scalar,oracle,37439,23,63,63,0,0,0,21,0,0,,,,21,0
+second chance,6,20198,scalar,oracle,37440,61,167,167,0,0,0,7,0,0,,,,7,0
+second chance,6,20198,scalar,oracle,37441,16,34,34,0,0,0,2,0,0,,,,2,0
+second chance,6,20198,scalar,oracle,37871,41,67,67,0,0,0,12,0,0,,,,12,0
+second chance,6,20198,scalar,oracle,37872,6,15,15,0,0,0,11,0,0,,,,11,0
+second chance,6,20198,scalar,oracle,38301,6,13,13,0,0,0,9,0,0,,,,9,0
+second chance,6,20198,scalar,oracle,38302,58,120,120,0,0,0,10,0,0,,,,10,0
+second chance,6,20198,scalar,oracle,38303,0,8,8,0,0,0,0,0,0,,,,0,0
+second chance,6,20198,scalar,oracle,38732,37,114,114,0,0,0,14,0,0,,,,14,0
+second chance,6,20198,scalar,oracle,38733,64,244,244,0,0,0,0,0,0,,,,0,0
+second chance,6,20198,scalar,oracle,38734,0,8,8,0,0,0,0,0,0,,,,0,0
+second chance,6,20198,scalar,oracle,39163,1,3,3,0,0,0,3,0,0,,,,3,0
+second chance,6,20198,scalar,oracle,39164,47,110,110,0,0,0,10,0,0,,,,10,0
+second chance,6,20198,scalar,oracle,39165,0,8,8,0,0,0,0,0,0,,,,0,0
+second chance,6,20198,scalar,oracle,39595,0,4,4,0,0,0,3,0,0,,,,3,0
+second chance,7,20271,cold,full,36576,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+second chance,7,20271,cold,full,37007,0,0,0,0,0,0,0,0,0,0,0,1,0,0
+second chance,7,20271,edge,full,36576,4,8,8,0,0,0,8,0,1,44,0,0,8,0
+second chance,7,20271,edge,full,37006,10,63,63,0,0,0,0,0,0,77,0,0,0,0
+second chance,7,20271,edge,full,37007,41,145,145,0,0,0,112,0,0,316,0,0,112,0
+second chance,7,20271,edge,full,37436,8,18,18,0,0,0,4,0,0,67,0,0,4,0
+second chance,7,20271,edge,full,37437,26,82,82,0,0,0,0,0,0,208,0,0,0,0
+second chance,7,20271,edge,full,37438,4,12,12,0,0,0,4,0,0,32,0,0,4,0
+second chance,7,20271,edge,full,37867,8,11,11,0,0,0,9,0,0,64,0,0,9,0
+second chance,7,20271,edge,full,37868,28,72,72,0,0,0,11,0,0,224,0,0,11,0
+second chance,7,20271,cold,ring,36576,0,0,0,0,0,0,0,0,1,0,0,1,0,0
+second chance,7,20271,cold,ring,37007,0,0,0,0,0,0,0,0,0,0,0,1,0,0
+second chance,7,20271,edge,ring,36576,1,2,2,0,0,0,2,0,1,11,0,0,2,0
+second chance,7,20271,edge,ring,37007,10,37,37,0,0,0,28,0,0,77,0,0,28,0
+second chance,7,20271,scalar,oracle,36575,12,48,48,0,0,0,44,0,0,,,,44,0
+second chance,7,20271,scalar,oracle,36576,84,60,60,0,0,0,60,0,1,,,,60,0
+second chance,7,20271,scalar,oracle,36577,7,0,0,0,0,0,0,0,0,,,,0,0
+second chance,7,20271,scalar,oracle,37005,6,29,29,0,0,0,0,0,0,,,,0,0
+second chance,7,20271,scalar,oracle,37006,153,322,322,0,0,0,28,0,0,,,,28,0
+second chance,7,20271,scalar,oracle,37007,253,419,419,0,0,0,233,0,0,,,,233,0
+second chance,7,20271,scalar,oracle,37008,36,115,115,0,0,0,97,0,0,,,,97,0
+second chance,7,20271,scalar,oracle,37436,35,74,74,0,0,0,10,0,0,,,,10,0
+second chance,7,20271,scalar,oracle,37437,138,330,330,0,0,0,26,0,0,,,,26,0
+second chance,7,20271,scalar,oracle,37438,78,160,160,0,0,0,56,0,0,,,,56,0
+second chance,7,20271,scalar,oracle,37439,4,12,12,0,0,0,6,0,0,,,,6,0
+second chance,7,20271,scalar,oracle,37867,11,13,13,0,0,0,11,0,0,,,,11,0
+second chance,7,20271,scalar,oracle,37868,58,120,120,0,0,0,49,0,0,,,,49,0
+second chance,7,20271,scalar,oracle,38297,0,2,2,0,0,0,2,0,0,,,,2,0
+second chance,7,20271,scalar,oracle,38298,34,49,49,0,0,0,16,0,0,,,,16,0
+second chance,7,20271,scalar,oracle,38299,47,115,115,0,0,0,5,0,0,,,,5,0
+second chance,7,20271,scalar,oracle,38728,1,5,5,0,0,0,0,0,0,,,,0,0
+second chance,7,20271,scalar,oracle,38729,23,95,95,0,0,0,0,0,0,,,,0,0
+second chance,7,20271,scalar,oracle,38730,37,177,177,0,0,0,0,0,0,,,,0,0
+second chance,7,20271,scalar,oracle,39161,7,28,28,0,0,0,0,0,0,,,,0,0
+second chance,8,20316,cold,full,48191,0,0,0,0,0,0,0,0,1,0,0,7,0,0
+second chance,8,20316,edge,full,48191,5,0,0,0,0,0,1,0,1,40,0,0,1,0
+second chance,8,20316,edge,full,48622,8,0,0,0,0,0,0,0,0,64,0,0,0,0
+second chance,8,20316,edge,full,49051,12,12,12,0,0,0,9,0,0,93,0,0,9,0
+second chance,8,20316,edge,full,49052,25,29,29,0,0,0,15,0,0,203,0,0,15,0
+second chance,8,20316,edge,full,49053,34,43,43,0,0,0,31,0,0,269,0,0,31,0
+second chance,8,20316,edge,full,49054,24,24,24,0,0,0,8,0,0,192,0,0,8,0
+second chance,8,20316,edge,full,49055,24,24,24,0,0,0,8,0,0,192,0,0,8,0
+second chance,8,20316,edge,full,49056,24,30,30,0,0,0,10,0,0,192,0,0,10,0
+second chance,8,20316,edge,full,49057,10,21,21,0,0,0,17,0,0,77,0,0,17,0
+second chance,8,20316,edge,full,49482,6,11,11,0,0,0,0,0,0,54,0,0,0,0
+second chance,8,20316,edge,full,49483,47,73,73,0,0,0,0,0,0,373,0,0,0,0
+second chance,8,20316,edge,full,49484,48,49,49,0,0,0,0,0,0,384,0,0,0,0
+second chance,8,20316,edge,full,49485,48,64,64,0,0,0,0,0,0,384,0,0,0,0
+second chance,8,20316,edge,full,49486,24,31,31,0,0,0,0,0,0,192,0,0,0,0
+second chance,8,20316,edge,full,49487,8,15,15,0,0,0,0,0,0,64,0,0,0,0
+second chance,8,20316,edge,full,49488,1,2,2,0,0,0,0,0,0,11,0,0,0,0
+second chance,8,20316,cold,ring,48191,0,0,0,0,0,0,0,0,1,0,0,7,0,0
+second chance,8,20316,edge,ring,48191,5,0,0,0,0,0,1,0,1,40,0,0,1,0
+second chance,8,20316,edge,ring,48622,8,0,0,0,0,0,0,0,0,64,0,0,0,0
+second chance,8,20316,edge,ring,49052,7,15,15,0,0,0,10,0,0,59,0,0,10,0
+second chance,8,20316,edge,ring,49053,20,33,33,0,0,0,27,0,0,154,0,0,27,0
+second chance,8,20316,edge,ring,49484,0,3,3,0,0,0,0,0,0,3,0,0,0,0
+second chance,8,20316,scalar,oracle,48191,5,0,0,0,0,0,1,0,1,,,,1,0
+second chance,8,20316,scalar,oracle,48622,8,0,0,0,0,0,0,0,0,,,,0,0
+second chance,8,20316,scalar,oracle,49051,12,12,12,0,0,0,9,0,0,,,,9,0
+second chance,8,20316,scalar,oracle,49052,25,29,29,0,0,0,15,0,0,,,,15,0
+second chance,8,20316,scalar,oracle,49053,34,43,43,0,0,0,31,0,0,,,,31,0
+second chance,8,20316,scalar,oracle,49054,24,24,24,0,0,0,8,0,0,,,,8,0
+second chance,8,20316,scalar,oracle,49055,24,24,24,0,0,0,8,0,0,,,,8,0
+second chance,8,20316,scalar,oracle,49056,24,30,30,0,0,0,10,0,0,,,,10,0
+second chance,8,20316,scalar,oracle,49057,10,21,21,0,0,0,17,0,0,,,,17,0
+second chance,8,20316,scalar,oracle,49482,6,11,11,0,0,0,0,0,0,,,,0,0
+second chance,8,20316,scalar,oracle,49483,47,73,73,0,0,0,0,0,0,,,,0,0
+second chance,8,20316,scalar,oracle,49484,48,49,49,0,0,0,0,0,0,,,,0,0
+second chance,8,20316,scalar,oracle,49485,48,64,64,0,0,0,0,0,0,,,,0,0
+second chance,8,20316,scalar,oracle,49486,24,31,31,0,0,0,0,0,0,,,,0,0
+second chance,8,20316,scalar,oracle,49487,8,15,15,0,0,0,0,0,0,,,,0,0
+second chance,8,20316,scalar,oracle,49488,1,2,2,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,cold,full,42770,0,0,0,0,0,0,0,0,1,0,0,0,0,0
+second chance,9,20361,cold,full,42771,0,0,0,0,0,0,0,0,0,0,0,1,0,0
+second chance,9,20361,edge,full,42342,4,34,34,0,0,0,0,0,0,35,0,0,0,0
+second chance,9,20361,edge,full,42767,3,11,11,0,0,0,0,0,0,30,0,0,0,0
+second chance,9,20361,edge,full,42768,28,35,35,0,0,0,37,0,0,209,0,0,37,0
+second chance,9,20361,edge,full,42769,24,0,0,0,0,0,0,0,0,168,0,0,0,0
+second chance,9,20361,edge,full,42770,24,0,0,0,0,0,0,0,1,168,0,0,0,0
+second chance,9,20361,edge,full,42771,32,80,80,0,0,0,45,0,0,229,0,0,45,0
+second chance,9,20361,edge,full,42772,21,115,115,0,0,0,0,0,0,147,0,0,0,0
+second chance,9,20361,edge,full,42773,49,264,264,0,0,0,0,0,0,362,0,0,0,0
+second chance,9,20361,edge,full,42774,23,150,150,0,0,0,0,0,0,178,0,0,0,0
+second chance,9,20361,edge,full,43197,3,13,13,0,0,0,0,0,0,30,0,0,0,0
+second chance,9,20361,edge,full,43198,49,130,130,0,0,0,0,0,0,386,0,0,0,0
+second chance,9,20361,edge,full,43199,19,23,23,0,0,0,18,0,0,164,0,0,18,0
+second chance,9,20361,edge,full,43200,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,9,20361,edge,full,43201,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,9,20361,edge,full,43202,0,12,12,0,0,0,9,0,0,24,0,0,9,0
+second chance,9,20361,edge,full,43203,0,16,16,0,0,0,0,0,0,24,0,0,0,0
+second chance,9,20361,edge,full,43204,0,15,15,0,0,0,0,0,0,24,0,0,0,0
+second chance,9,20361,edge,full,43205,0,7,7,0,0,0,0,0,0,9,0,0,0,0
+second chance,9,20361,edge,full,43627,0,5,5,0,0,0,0,0,0,6,0,0,0,0
+second chance,9,20361,edge,full,43628,45,99,99,0,0,0,0,0,0,342,0,0,0,0
+second chance,9,20361,edge,full,43629,37,126,126,0,0,0,0,0,0,299,0,0,0,0
+second chance,9,20361,edge,full,43630,11,17,17,0,0,0,13,0,0,88,0,0,13,0
+second chance,9,20361,edge,full,44059,4,21,21,0,0,0,0,0,0,38,0,0,0,0
+second chance,9,20361,cold,ring,42770,0,0,0,0,0,0,0,0,1,0,0,0,0,0
+second chance,9,20361,cold,ring,42771,0,0,0,0,0,0,0,0,0,0,0,1,0,0
+second chance,9,20361,edge,ring,42770,8,0,0,0,0,0,0,0,1,64,0,0,0,0
+second chance,9,20361,edge,ring,42771,6,20,20,0,0,0,20,0,0,48,0,0,20,0
+second chance,9,20361,scalar,oracle,42342,4,34,34,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,42767,3,11,11,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,42768,28,35,35,0,0,0,37,0,0,,,,37,0
+second chance,9,20361,scalar,oracle,42769,24,0,0,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,42770,24,0,0,0,0,0,0,0,1,,,,0,0
+second chance,9,20361,scalar,oracle,42771,32,80,80,0,0,0,45,0,0,,,,45,0
+second chance,9,20361,scalar,oracle,42772,21,115,115,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,42773,49,264,264,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,42774,23,150,150,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43197,3,13,13,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43198,49,130,130,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43199,19,23,23,0,0,0,18,0,0,,,,18,0
+second chance,9,20361,scalar,oracle,43202,0,12,12,0,0,0,9,0,0,,,,9,0
+second chance,9,20361,scalar,oracle,43203,0,16,16,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43204,0,15,15,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43205,0,7,7,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43621,0,1,1,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43622,0,16,16,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43623,0,16,16,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43624,0,16,16,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43625,0,16,16,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43626,0,16,16,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43627,4,23,23,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43628,46,99,99,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43629,37,126,126,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,43630,11,17,17,0,0,0,13,0,0,,,,13,0
+second chance,9,20361,scalar,oracle,44052,0,2,2,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44053,15,71,71,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44054,16,72,72,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44055,24,125,125,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44056,55,246,246,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44057,63,218,218,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44058,64,212,212,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44059,37,151,151,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44486,0,1,1,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44487,53,230,230,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44488,64,266,266,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44489,56,274,274,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44490,42,207,207,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44491,11,66,66,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44492,0,3,3,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44917,14,73,73,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44918,64,268,268,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44919,49,244,244,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,44920,3,22,22,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,45348,0,1,1,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,45349,14,84,84,0,0,0,0,0,0,,,,0,0
+second chance,9,20361,scalar,oracle,45350,3,22,22,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,cold,full,35026,0,0,0,0,0,0,0,0,1,0,0,7,0,0
+second chance,10,20404,edge,full,33733,10,64,64,0,0,0,0,0,0,82,0,0,0,0
+second chance,10,20404,edge,full,33734,0,4,4,0,0,0,0,0,0,4,0,0,0,0
+second chance,10,20404,edge,full,34164,40,210,210,0,0,0,0,0,0,315,0,0,0,0
+second chance,10,20404,edge,full,34165,33,161,161,0,0,0,0,0,0,266,0,0,0,0
+second chance,10,20404,edge,full,34594,0,1,1,0,0,0,0,0,0,1,0,0,0,0
+second chance,10,20404,edge,full,34595,44,216,216,0,0,0,0,0,0,354,0,0,0,0
+second chance,10,20404,edge,full,34596,59,215,215,0,0,0,0,0,0,460,0,0,0,0
+second chance,10,20404,edge,full,34597,0,7,7,0,0,0,0,0,0,9,0,0,0,0
+second chance,10,20404,edge,full,35025,2,8,8,0,0,0,5,0,0,18,0,0,5,0
+second chance,10,20404,edge,full,35026,42,59,59,0,0,0,43,0,1,328,0,0,43,0
+second chance,10,20404,edge,full,35027,30,38,38,0,0,0,25,0,0,234,0,0,25,0
+second chance,10,20404,edge,full,35028,0,4,4,0,0,0,3,0,0,9,0,0,3,0
+second chance,10,20404,edge,full,35457,24,0,0,0,0,0,0,0,0,168,0,0,0,0
+second chance,10,20404,edge,full,35458,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,10,20404,edge,full,35888,24,0,0,0,0,0,0,0,0,168,0,0,0,0
+second chance,10,20404,edge,full,35889,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,10,20404,edge,full,36318,0,1,1,0,0,0,0,0,0,1,0,0,0,0
+second chance,10,20404,edge,full,36319,36,51,51,0,0,0,36,0,0,287,0,0,36,0
+second chance,10,20404,edge,full,36320,28,40,40,0,0,0,24,0,0,222,0,0,24,0
+second chance,10,20404,edge,full,36321,0,2,2,0,0,0,0,0,0,2,0,0,0,0
+second chance,10,20404,edge,full,36749,14,76,76,0,0,0,0,0,0,115,0,0,0,0
+second chance,10,20404,edge,full,36750,62,251,251,0,0,0,0,0,0,469,0,0,0,0
+second chance,10,20404,edge,full,36751,31,125,125,0,0,0,0,0,0,253,0,0,0,0
+second chance,10,20404,edge,full,36752,0,1,1,0,0,0,0,0,0,1,0,0,0,0
+second chance,10,20404,edge,full,37180,1,8,8,0,0,0,0,0,0,7,0,0,0,0
+second chance,10,20404,edge,full,37181,0,12,12,0,0,0,0,0,0,19,0,0,0,0
+second chance,10,20404,cold,ring,35026,0,0,0,0,0,0,0,0,1,0,0,7,0,0
+second chance,10,20404,edge,ring,35025,0,2,2,0,0,0,2,0,0,3,0,0,2,0
+second chance,10,20404,edge,ring,35026,25,47,47,0,0,0,41,0,1,191,0,0,41,0
+second chance,10,20404,edge,ring,35027,3,8,8,0,0,0,8,0,0,30,0,0,8,0
+second chance,10,20404,edge,ring,35457,24,0,0,0,0,0,0,0,0,168,0,0,0,0
+second chance,10,20404,edge,ring,35458,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,10,20404,edge,ring,35888,24,0,0,0,0,0,0,0,0,168,0,0,0,0
+second chance,10,20404,edge,ring,35889,0,0,0,0,0,0,0,0,0,24,0,0,0,0
+second chance,10,20404,edge,ring,36319,13,21,21,0,0,0,21,0,0,101,0,0,21,0
+second chance,10,20404,edge,ring,36320,3,9,9,0,0,0,9,0,0,27,0,0,9,0
+second chance,10,20404,scalar,oracle,33302,5,39,39,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,33733,39,190,190,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,33734,20,118,118,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,34164,40,210,210,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,34165,55,259,259,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,34594,0,1,1,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,34595,44,216,216,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,34596,59,215,215,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,34597,0,7,7,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,35025,2,8,8,0,0,0,5,0,0,,,,5,0
+second chance,10,20404,scalar,oracle,35026,42,59,59,0,0,0,43,0,1,,,,43,0
+second chance,10,20404,scalar,oracle,35027,30,38,38,0,0,0,25,0,0,,,,25,0
+second chance,10,20404,scalar,oracle,35028,0,4,4,0,0,0,3,0,0,,,,3,0
+second chance,10,20404,scalar,oracle,35457,24,0,0,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,35888,24,0,0,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,36318,0,1,1,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,36319,36,51,51,0,0,0,36,0,0,,,,36,0
+second chance,10,20404,scalar,oracle,36320,31,40,40,0,0,0,24,0,0,,,,24,0
+second chance,10,20404,scalar,oracle,36321,3,8,8,0,0,0,1,0,0,,,,1,0
+second chance,10,20404,scalar,oracle,36745,0,2,2,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,36746,22,125,125,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,36747,18,94,94,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,36748,8,51,51,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,36749,30,145,145,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,36750,64,257,257,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,36751,54,211,211,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,36752,1,10,10,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37176,0,6,6,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37177,46,243,243,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37178,63,293,293,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37179,64,300,300,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37180,64,305,305,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37181,48,258,258,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37182,6,44,44,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37608,2,15,15,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37609,25,131,131,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37610,36,198,198,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37611,19,106,106,0,0,0,0,0,0,,,,0,0
+second chance,10,20404,scalar,oracle,37612,0,6,6,0,0,0,0,0,0,,,,0,0
+second chance,11,20830,cold,full,31848,0,0,0,0,0,0,0,0,1,0,0,5,0,0
+second chance,11,20830,edge,full,30122,19,35,35,0,0,0,21,0,0,154,0,0,21,0
+second chance,11,20830,edge,full,30123,20,46,46,0,0,0,1,0,0,161,0,0,1,0
+second chance,11,20830,edge,full,30553,26,41,41,0,0,0,16,0,0,201,0,0,16,0
+second chance,11,20830,edge,full,30554,61,127,127,0,0,0,14,0,0,498,0,0,14,0
+second chance,11,20830,edge,full,30984,13,35,35,0,0,0,6,0,0,109,0,0,6,0
+second chance,11,20830,edge,full,30985,131,260,260,0,0,0,27,0,0,1006,0,0,27,0
+second chance,11,20830,edge,full,30986,38,85,85,0,0,0,30,0,0,329,0,0,30,0
+second chance,11,20830,edge,full,31416,32,94,94,0,0,0,6,0,0,272,0,0,6,0
+second chance,11,20830,edge,full,31417,122,277,277,0,0,0,141,0,0,972,0,0,141,0
+second chance,11,20830,edge,full,31848,18,27,27,0,0,0,30,0,1,138,0,0,30,0
+second chance,11,20830,cold,ring,31848,0,0,0,0,0,0,0,0,1,0,0,5,0,0
+second chance,11,20830,edge,ring,31417,3,17,17,0,0,0,17,0,0,24,0,0,17,0
+second chance,11,20830,edge,ring,31848,1,2,2,0,0,0,2,0,1,8,0,0,2,0
+second chance,11,20830,scalar,oracle,29260,9,14,14,0,0,0,8,0,0,,,,8,0
+second chance,11,20830,scalar,oracle,29690,24,69,69,0,0,0,11,0,0,,,,11,0
+second chance,11,20830,scalar,oracle,29691,62,131,131,0,0,0,9,0,0,,,,9,0
+second chance,11,20830,scalar,oracle,29692,26,56,56,0,0,0,0,0,0,,,,0,0
+second chance,11,20830,scalar,oracle,30121,1,5,5,0,0,0,5,0,0,,,,5,0
+second chance,11,20830,scalar,oracle,30122,56,99,99,0,0,0,36,0,0,,,,36,0
+second chance,11,20830,scalar,oracle,30123,61,133,133,0,0,0,11,0,0,,,,11,0
+second chance,11,20830,scalar,oracle,30553,28,42,42,0,0,0,17,0,0,,,,17,0
+second chance,11,20830,scalar,oracle,30554,82,150,150,0,0,0,23,0,0,,,,23,0
+second chance,11,20830,scalar,oracle,30984,33,86,86,0,0,0,13,0,0,,,,13,0
+second chance,11,20830,scalar,oracle,30985,155,288,288,0,0,0,29,0,0,,,,29,0
+second chance,11,20830,scalar,oracle,30986,51,102,102,0,0,0,35,0,0,,,,35,0
+second chance,11,20830,scalar,oracle,30987,5,15,15,0,0,0,5,0,0,,,,5,0
+second chance,11,20830,scalar,oracle,31415,1,10,10,0,0,0,0,0,0,,,,0,0
+second chance,11,20830,scalar,oracle,31416,82,194,194,0,0,0,19,0,0,,,,19,0
+second chance,11,20830,scalar,oracle,31417,192,345,345,0,0,0,179,0,0,,,,179,0
+second chance,11,20830,scalar,oracle,31418,42,108,108,0,0,0,75,0,0,,,,75,0
+second chance,11,20830,scalar,oracle,31847,17,79,79,0,0,0,81,0,0,,,,81,0
+second chance,11,20830,scalar,oracle,31848,91,71,71,0,0,0,94,0,1,,,,94,0
+second chance,11,20830,scalar,oracle,31849,6,0,0,0,0,0,1,0,0,,,,1,0
+second chance,12,21004,cold,full,33055,0,0,0,0,0,0,0,0,1,0,0,5,0,0
+second chance,12,21004,edge,full,30900,7,24,24,0,0,0,0,0,0,56,0,0,0,0
+second chance,12,21004,edge,full,31331,12,39,39,0,0,0,0,0,0,96,0,0,0,0
+second chance,12,21004,edge,full,31762,45,113,113,0,0,0,0,0,0,360,0,0,0,0
+second chance,12,21004,edge,full,32193,56,136,136,0,0,0,0,0,0,448,0,0,0,0
+second chance,12,21004,edge,full,32624,56,136,136,0,0,0,0,0,0,448,0,0,0,0
+second chance,12,21004,edge,full,33055,42,90,90,0,0,0,90,0,1,336,0,0,90,0
+second chance,12,21004,cold,ring,33055,0,0,0,0,0,0,0,0,1,0,0,5,0,0
+second chance,12,21004,edge,ring,32624,7,24,24,0,0,0,0,0,0,56,0,0,0,0
+second chance,12,21004,edge,ring,33055,6,16,16,0,0,0,16,0,1,48,0,0,16,0
+second chance,12,21004,scalar,oracle,28314,1,3,3,0,0,0,3,0,0,,,,3,0
+second chance,12,21004,scalar,oracle,28745,8,24,24,0,0,0,12,0,0,,,,12,0
+second chance,12,21004,scalar,oracle,29176,8,24,24,0,0,0,0,0,0,,,,0,0
+second chance,12,21004,scalar,oracle,29607,8,24,24,0,0,0,0,0,0,,,,0,0
+second chance,12,21004,scalar,oracle,30038,8,24,24,0,0,0,0,0,0,,,,0,0
+second chance,12,21004,scalar,oracle,30469,8,24,24,0,0,0,0,0,0,,,,0,0
+second chance,12,21004,scalar,oracle,30900,8,24,24,0,0,0,0,0,0,,,,0,0
+second chance,12,21004,scalar,oracle,31331,12,39,39,0,0,0,0,0,0,,,,0,0
+second chance,12,21004,scalar,oracle,31762,45,113,113,0,0,0,0,0,0,,,,0,0
+second chance,12,21004,scalar,oracle,32193,56,136,136,0,0,0,0,0,0,,,,0,0
+second chance,12,21004,scalar,oracle,32624,56,136,136,0,0,0,0,0,0,,,,0,0
+second chance,12,21004,scalar,oracle,33055,42,90,90,0,0,0,90,0,1,,,,90,0

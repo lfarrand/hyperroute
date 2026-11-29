@@ -782,3 +782,15 @@ on the demo boards.
 - No differential pairs, length matching or curved traces.
 - About 1.8 to 2.8 M A* expansions/s per thread (plan item 8; 1.5 to 2.1 M before); large 4-layer boards
   still take minutes, so they are where multithreading and later the GPU matter most.
+
+
+### Experimental native GPU cost calculation (item 19)
+
+The opt-in build links the C++ router to the host interface in
+[experiments/native_gpu](../experiments/native_gpu/README.md). Its versioned module interface
+opens the appropriate native driver, exposes reusable staging memory, submits a batch and polls
+its completion. The first worker offers a frozen search window to the device. A completed batch
+can provide track destination prices for that window. CPU A* still tests legality, updates
+parents, breaks ties and applies the expansion budget. Other workers and windows outside the
+experimental size range use the scalar cost function. The runtime drops unused results at
+window boundaries.

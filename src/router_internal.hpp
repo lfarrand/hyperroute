@@ -44,6 +44,9 @@
 //   the cancel flag (atomic). What a replica found is used only by the routing thread, in
 //   order, and only while this router's state is still the one the replica started from.
 #pragma once
+#ifdef KR_NATIVE_GPU
+#include "engine.hpp"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -602,6 +605,9 @@ private:
     };
     static constexpr int kRoleOther = 0, kRoleCorridor = 1, kRoleWindow = 2, kRoleFallback = 3, kRoleDetour = 4;
     std::vector<Ctx> ctx_;
+#ifdef KR_NATIVE_GPU
+    gpu::Prices gpu_prices_;
+#endif
     // Plan item 23: the change stamp of the occupancy and history maps, and the identities of
     // the searches run so far, keyed by the event stamp (exact) and by the content stamp.
     // Written on the routing thread only; read by workers while a batch runs.

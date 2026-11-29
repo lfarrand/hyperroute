@@ -1,0 +1,359 @@
+[
+  {
+    "board": "cap_chain",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 4,
+      "routed": 4,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 8,
+      "track_mm": 26.9,
+      "vias": 0
+    }
+  },
+  {
+    "board": "esp_prog",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 46,
+      "routed": 45,
+      "unconnected": 1,
+      "percent": 97.83,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 136,
+      "track_mm": 250.5,
+      "vias": 17
+    }
+  },
+  {
+    "board": "fb_t2q_fresh",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 139,
+      "routed": 110,
+      "unconnected": 29,
+      "percent": 79.14,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 610,
+      "track_mm": 828.8,
+      "vias": 87
+    }
+  },
+  {
+    "board": "fb_t2q_human",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 139,
+      "routed": 112,
+      "unconnected": 27,
+      "percent": 80.58,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 615,
+      "track_mm": 882.6,
+      "vias": 94
+    }
+  },
+  {
+    "board": "fb_t2q_pairs",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 139,
+      "routed": 110,
+      "unconnected": 29,
+      "percent": 79.14,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 610,
+      "track_mm": 828.8,
+      "vias": 87
+    }
+  },
+  {
+    "board": "fb_t2q_pairs2",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 139,
+      "routed": 112,
+      "unconnected": 27,
+      "percent": 80.58,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 553,
+      "track_mm": 854.6,
+      "vias": 108
+    }
+  },
+  {
+    "board": "flat_hierarchy",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 127,
+      "routed": 127,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 309,
+      "track_mm": 1710.4,
+      "vias": 13
+    }
+  },
+  {
+    "board": "glasgow_revC",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 811,
+      "routed": 649,
+      "unconnected": 162,
+      "percent": 80.02,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 1824,
+      "track_mm": 2671.0,
+      "vias": 244
+    }
+  },
+  {
+    "board": "haasoscope_pro_max_test",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 544,
+      "routed": 253,
+      "unconnected": 291,
+      "percent": 46.51,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 544,
+      "track_mm": 1274.5,
+      "vias": 71
+    }
+  },
+  {
+    "board": "lvds_converter_dualclk",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 54,
+      "routed": 54,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 159,
+      "track_mm": 403.7,
+      "vias": 20
+    }
+  },
+  {
+    "board": "orangecrab_ext_pll",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 735,
+      "routed": 481,
+      "unconnected": 254,
+      "percent": 65.44,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 1027,
+      "track_mm": 972.7,
+      "vias": 96
+    }
+  },
+  {
+    "board": "qfn_csi_underpad_diff",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 4,
+      "routed": 4,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 16,
+      "track_mm": 74.6,
+      "vias": 3
+    }
+  },
+  {
+    "board": "qfn_diffpair_escape",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 1,
+      "routed": 1,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 1,
+      "track_mm": 0.3,
+      "vias": 0
+    }
+  },
+  {
+    "board": "qfn_interior_pads",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 3,
+      "routed": 3,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 3,
+      "track_mm": 1.4,
+      "vias": 0
+    }
+  },
+  {
+    "board": "qfn_underpad_coupling",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 0,
+      "routed": 0,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 0,
+      "track_mm": 0.0,
+      "vias": 0
+    }
+  },
+  {
+    "board": "rp2350_fpga_eensy_prePlane",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 227,
+      "routed": 144,
+      "unconnected": 83,
+      "percent": 63.44,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 378,
+      "track_mm": 382.5,
+      "vias": 45
+    }
+  },
+  {
+    "board": "sonde_u",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 66,
+      "routed": 66,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 155,
+      "track_mm": 515.8,
+      "vias": 7
+    }
+  },
+  {
+    "board": "splitflap_driver",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 201,
+      "routed": 201,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 647,
+      "track_mm": 2485.6,
+      "vias": 121
+    }
+  },
+  {
+    "board": "tigard",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 290,
+      "routed": 259,
+      "unconnected": 31,
+      "percent": 89.31,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 764,
+      "track_mm": 1440.3,
+      "vias": 98
+    }
+  },
+  {
+    "board": "ulx3s",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 827,
+      "routed": 601,
+      "unconnected": 226,
+      "percent": 72.67,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 1366,
+      "track_mm": 2940.5,
+      "vias": 207
+    }
+  },
+  {
+    "board": "watchy",
+    "new_violations": 0,
+    "violations": [],
+    "score": {
+      "connections": 192,
+      "routed": 157,
+      "unconnected": 35,
+      "percent": 81.77,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 350,
+      "track_mm": 516.6,
+      "vias": 63
+    }
+  }
+]
