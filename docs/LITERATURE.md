@@ -1417,6 +1417,50 @@ on that page:
 TopoR varies its cost weights, breaks ties at random and rations one pass by the clock: none of
 that fits the rule that the same input gives the same session.
 
+## TraceMaker, read as a source (2026-11-29)
+
+[TraceMaker](https://github.com/DingoOz/TraceMaker) (GPL-3.0, C++20) is the open router closest to
+this one in kind: a lattice A* with negotiated rip-up that reads and writes `.kicad_pcb`. Since
+2026-11-29 the benchmark runs it ([OTHER_ROUTERS.md](OTHER_ROUTERS.md)). Its licence is not ours:
+what follows are ideas to test, written here from scratch if built. Nothing is measured on this
+router.
+
+**[read: upstream `main` at `42304ec3`, PR #95 and #99, `src/route/router.cpp`,
+`docs/06-failure-learning.md`, `docs/20-complete-routing.md`; the commit titles of a fork's
+branch, `kaushikray2/TraceMaker` `tm-phase4-cpu`, not its code]**
+
+- **A protected net is an obstacle during the search, not a reason to reject its result after.**
+  Before PR #99 (merged 2026-11-29), TraceMaker refused in `commit()` a path that would rip a
+  `--first-nets`, bus, bundle or transaction net, after A* had already spent its expansions
+  crossing it. PR #99's `ScopedUnrippable` marks those nets' copper as hard during the search.
+  Its synthetic case: a protected net `FIRST` on one layer, a rippable `WALL` on the other, and
+  two crossing signals: 2 of 4 routed before, 4 of 4 after, with fewer expansions. HyperRoute's
+  repair has the same shape: `repair_net` (`src/router_repair.cpp`) adds each moved blocker to
+  `locked`, but the penalised search of the next net does not know of `locked`, and a result
+  that conflicts with a locked net is undone after the search. For items 14 and 53, and for
+  repair as it is.
+- **Skip connections whose cause is structural before spending repair on them.** TraceMaker
+  classifies each open connection (`bench/failure_causes.py`: `no_path_bare`, a path that does
+  not exist even on the bare board; `pin_cannot_escape`, a pin walled in by fixed copper) and,
+  in the fork's branch, orders its rip-up chains by cause and skips those classes. HyperRoute's
+  `--explain-unrouted` already separates "no blocker" from "blocked". For items 14 and 53: a
+  connection with no path on the bare board should not enter repair at all.
+- **A pair is lifted whole or not at all** (fork's branch: "rip-limited lifts keep diff pairs
+  whole"). A partial rip-up that takes one leg of a pair and leaves the other strands copper
+  and splits the pair. For item 57, as a rule on its first repair.
+- **Count pins that a repair walls in, not only connections it opens** (fork's branch: DR-22,
+  `--finish-guard-walls`, opt-in there). A repair step can close one connection and leave
+  other open pins with no way out. For items 14, 15 and 53, as a figure to report beside the
+  routed count before it is used to accept or refuse anything.
+- **Allocate the search state by pages on large boards** (fork's branch: `--paged-nodes`, a
+  paged `NodeStore` with memory counted by touched blocks). For item 31, if the per-thread node
+  arrays of `Ctx` limit memory on boards larger than today's.
+- **Move tracks together when one at a time stalls** (`docs/20-complete-routing.md` §2.3, a
+  Python prototype). On one board's final hand-over, linear programs with a trust region left 7
+  conflicting pairs (2 with a wider box) where TraceMaker's one-at-a-time projection left 71: a
+  ladder of parallel tracks has to shift together. For item 16, and only if HyperRoute's clean-up
+  meets the same ladders.
+
 ## Not recommended now
 
 End-to-end learned routers (world-model reinforcement learning around Freerouting, diffusion

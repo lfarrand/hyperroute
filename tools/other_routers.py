@@ -14,7 +14,8 @@ Each is built in DIR, and DIR/routers.json is written. That manifest gives bench
 command template and the exact version (tag and commit) of each router, and the version goes
 into the results and the benchmark history, so every run says what it was compared with.
 
-Needs git; cargo for fastroute, AutoRoute and pcb-routing; numpy, scipy and shapely for KiCad
+Needs git; cargo for fastroute, AutoRoute and pcb-routing; CMake 3.28+, Ninja, a C++20 compiler
+and TraceMaker's libraries (Boost, Eigen, CLI11, nlohmann-json, SQLite, zstd) for TraceMaker; numpy, scipy and shapely for KiCad
 Routing Tools; KiCad's Python module (pcbnew) for pcb-routing, whose KiCad bridge runs under the
 Python this script is run with; and for Freerouting a Java new enough for its jar ($KR_JAVA,
 else the newest JDK found).
@@ -83,6 +84,23 @@ ROUTERS = {
         "template": "{python} {tools}/tscircuit_bridge.py route {dsn} {ses} --autorouter {dir} --time-limit {time_limit}",
         "licence": "MIT",
     },
+}
+
+# A C++20 router that reads and writes .kicad_pcb itself. Built for the processor only, with
+# CMake and its own presets (Linux: cpu-only; macOS: macos-cpu, with CMAKE_PREFIX_PATH set in the
+# environment to `brew --prefix`); it has no native Windows build. Its tests, Python module and -Werror are
+# off: the benchmark runs only the program, and a new compiler warning upstream must not stop
+# the build. --time-total is one time limit for the whole run, its rescue passes included.
+TRACEMAKER_PRESET = "macos-cpu" if sys.platform == "darwin" else "cpu-only"
+ROUTERS["tracemaker"] = {
+    "repo": "https://github.com/DingoOz/TraceMaker.git",
+    "build": [
+        ["cmake", "--preset", TRACEMAKER_PRESET, "-B", "build/kr", "-DCMAKE_BUILD_TYPE=Release",
+         "-DTM_BUILD_TESTS=OFF", "-DTM_BUILD_PYTHON=OFF", "-DTM_WERROR=OFF"],
+        ["cmake", "--build", "build/kr", "--target", "tracemaker"],
+    ],
+    "template": "{dir}/build/kr/src/app/tracemaker route {pcb} -o {pcb_out} --time-total {time_limit}",
+    "licence": "GPL-3.0",
 }
 
 # Modules that come with an application, not from pip: what to tell the user instead.
@@ -205,7 +223,9 @@ def update_one(label, spec, root, runner=run, fetch=download, releases=False):
         if pip:
             hints.append(f"install the Python packages {', '.join(pip)} first")
         raise RuntimeError(f"{label}: {'; '.join(hints)}")
-    runner(spec["build"], cwd=path)
+    # One command, or several run in turn (configure, then build).
+    for step in spec["build"] if isinstance(spec["build"][0], list) else [spec["build"]]:
+        runner(step, cwd=path)
     if tag:
         version = tag.lstrip("v")
     else:  # e.g. v0.1.14-12-g368a815: twelve commits after the v0.1.14 release
