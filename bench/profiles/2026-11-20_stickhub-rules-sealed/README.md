@@ -34,8 +34,9 @@ violations. The board: `tools/rule_corpus.py OUT --sealed StickHub.kicad_pcb`, t
   only the name `kernel` and no caller. Two things tie it to `hypot`, and neither is a call
   graph:
   - The name. Since glibc 2.35, `sysdeps/ieee754/dbl-64/e_hypot.c` holds a static function
-    `kernel(ax, ay)`, which `__hypot` calls. glibc 2.34 has no such function. The VM's glibc
-    version was not recorded. GCC 13.3.0 points to Ubuntu 24.04, which ships glibc 2.39.
+    `kernel(ax, ay)`, which `__hypot` calls. glibc 2.34 has no such function. The VM ran
+    glibc 2.39 (Ubuntu 24.04): this run did not record it, but the same 2-core VM, on the same
+    day and at the same commit `13a9977`, recorded it for `bench/sweeps/2026-11-20_micro-ab/`.
   - The A/B run. #42 changed only `norm()`, from `std::hypot` to `sqrt`, and the sessions
     stayed byte for byte the same. StickHub-rules-sealed went from 278.9 s to 201.4 s by the
     medians (`bench/profiles/2026-11-20_hypot-ab/`), so 28% of the time went. `__hypot` alone
