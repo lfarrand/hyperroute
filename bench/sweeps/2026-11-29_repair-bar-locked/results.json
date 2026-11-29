@@ -1,0 +1,648 @@
+{
+ "commit_base": "159c384",
+ "machine": "MacBook Pro, Apple M5 Max, 18 cores, macOS; KiCad 10.0.8",
+ "arms": {
+  "off": "main (with the counting note)",
+  "on": "--repair-bar-locked"
+ },
+ "boards": [
+  {
+   "suite": "demos",
+   "board": "ecc83-pp",
+   "off": {
+    "routed": 20,
+    "connections": 20,
+    "new_drc": 0,
+    "expansions": 51968,
+    "vias": 0,
+    "track_mm": 206.0,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 20,
+    "connections": 20,
+    "new_drc": 0,
+    "expansions": 51968,
+    "vias": 0,
+    "track_mm": 206.0,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "demos",
+   "board": "interf_u",
+   "off": {
+    "routed": 198,
+    "connections": 200,
+    "new_drc": 0,
+    "expansions": 57278240,
+    "vias": 77,
+    "track_mm": 4862.8,
+    "repair_note": "rip-up repair undid 5 moves whose new copper crossed a locked net and 1 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 197,
+    "connections": 200,
+    "new_drc": 0,
+    "expansions": 58561217,
+    "vias": 75,
+    "track_mm": 4878.6,
+    "repair_note": "rip-up repair undid 2 moves whose new copper crossed a locked net and 2 that met more than 4 blockers; 8 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "demos",
+   "board": "pic_programmer",
+   "off": {
+    "routed": 125,
+    "connections": 125,
+    "new_drc": 0,
+    "expansions": 5759315,
+    "vias": 7,
+    "track_mm": 1739.9,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 125,
+    "connections": 125,
+    "new_drc": 0,
+    "expansions": 5759315,
+    "vias": 7,
+    "track_mm": 1739.9,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "demos",
+   "board": "StickHub",
+   "off": {
+    "routed": 224,
+    "connections": 226,
+    "new_drc": 0,
+    "expansions": 6632984,
+    "vias": 65,
+    "track_mm": 472.2,
+    "repair_note": "rip-up repair undid 1 moves whose new copper crossed a locked net and 0 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 224,
+    "connections": 226,
+    "new_drc": 0,
+    "expansions": 6643055,
+    "vias": 65,
+    "track_mm": 472.2,
+    "repair_note": "rip-up repair undid 1 moves whose new copper crossed a locked net and 0 that met more than 4 blockers; 1 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "demos",
+   "board": "multichannel_mixer-unrouted",
+   "off": {
+    "routed": 160,
+    "connections": 160,
+    "new_drc": 0,
+    "expansions": 4414300,
+    "vias": 34,
+    "track_mm": 1612.1,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 160,
+    "connections": 160,
+    "new_drc": 0,
+    "expansions": 4414300,
+    "vias": 34,
+    "track_mm": 1612.1,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "demos",
+   "board": "complex_hierarchy",
+   "off": {
+    "routed": 112,
+    "connections": 112,
+    "new_drc": 0,
+    "expansions": 1020459,
+    "vias": 3,
+    "track_mm": 1142.8,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 112,
+    "connections": 112,
+    "new_drc": 0,
+    "expansions": 1020459,
+    "vias": 3,
+    "track_mm": 1142.8,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "demos",
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "off": {
+    "routed": 518,
+    "connections": 534,
+    "new_drc": 0,
+    "expansions": 188376314,
+    "vias": 284,
+    "track_mm": 6999.5,
+    "repair_note": "rip-up repair undid 5 moves whose new copper crossed a locked net and 11 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 516,
+    "connections": 534,
+    "new_drc": 0,
+    "expansions": 184852393,
+    "vias": 270,
+    "track_mm": 6856.2,
+    "repair_note": "rip-up repair undid 2 moves whose new copper crossed a locked net and 9 that met more than 4 blockers; 5 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "demos",
+   "board": "video",
+   "off": {
+    "routed": 1347,
+    "connections": 1458,
+    "new_drc": 0,
+    "expansions": 715034267,
+    "vias": 707,
+    "track_mm": 27336.7,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 1347,
+    "connections": 1458,
+    "new_drc": 0,
+    "expansions": 715034267,
+    "vias": 707,
+    "track_mm": 27336.7,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "cap_chain",
+   "off": {
+    "routed": 4,
+    "connections": 4,
+    "new_drc": 0,
+    "expansions": 3252,
+    "vias": 0,
+    "track_mm": 26.9,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 4,
+    "connections": 4,
+    "new_drc": 0,
+    "expansions": 3252,
+    "vias": 0,
+    "track_mm": 26.9,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "esp_prog",
+   "off": {
+    "routed": 45,
+    "connections": 46,
+    "new_drc": 0,
+    "expansions": 1482244,
+    "vias": 18,
+    "track_mm": 236.4,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 45,
+    "connections": 46,
+    "new_drc": 0,
+    "expansions": 1482244,
+    "vias": 18,
+    "track_mm": 236.4,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "fb_t2q_fresh",
+   "off": {
+    "routed": 111,
+    "connections": 139,
+    "new_drc": 0,
+    "expansions": 122138940,
+    "vias": 87,
+    "track_mm": 824.3,
+    "repair_note": "rip-up repair undid 10 moves whose new copper crossed a locked net and 20 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 111,
+    "connections": 139,
+    "new_drc": 0,
+    "expansions": 120506796,
+    "vias": 96,
+    "track_mm": 839.9,
+    "repair_note": "rip-up repair undid 9 moves whose new copper crossed a locked net and 20 that met more than 4 blockers; 15 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "fb_t2q_human",
+   "off": {
+    "routed": 115,
+    "connections": 139,
+    "new_drc": 0,
+    "expansions": 121745950,
+    "vias": 105,
+    "track_mm": 931.1,
+    "repair_note": "rip-up repair undid 10 moves whose new copper crossed a locked net and 21 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 116,
+    "connections": 139,
+    "new_drc": 0,
+    "expansions": 121277395,
+    "vias": 110,
+    "track_mm": 952.3,
+    "repair_note": "rip-up repair undid 4 moves whose new copper crossed a locked net and 25 that met more than 4 blockers; 17 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "fb_t2q_pairs",
+   "off": {
+    "routed": 111,
+    "connections": 139,
+    "new_drc": 0,
+    "expansions": 122138940,
+    "vias": 87,
+    "track_mm": 824.3,
+    "repair_note": "rip-up repair undid 13 moves whose new copper crossed a locked net and 24 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 111,
+    "connections": 139,
+    "new_drc": 0,
+    "expansions": 120506796,
+    "vias": 96,
+    "track_mm": 839.9,
+    "repair_note": "rip-up repair undid 8 moves whose new copper crossed a locked net and 21 that met more than 4 blockers; 21 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "fb_t2q_pairs2",
+   "off": {
+    "routed": 111,
+    "connections": 139,
+    "new_drc": 0,
+    "expansions": 148724984,
+    "vias": 86,
+    "track_mm": 741.7,
+    "repair_note": "rip-up repair undid 13 moves whose new copper crossed a locked net and 24 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 111,
+    "connections": 139,
+    "new_drc": 0,
+    "expansions": 148729632,
+    "vias": 86,
+    "track_mm": 741.7,
+    "repair_note": "rip-up repair undid 8 moves whose new copper crossed a locked net and 21 that met more than 4 blockers; 21 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "flat_hierarchy",
+   "off": {
+    "routed": 127,
+    "connections": 127,
+    "new_drc": 0,
+    "expansions": 6060717,
+    "vias": 10,
+    "track_mm": 1697.5,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 127,
+    "connections": 127,
+    "new_drc": 0,
+    "expansions": 6060717,
+    "vias": 10,
+    "track_mm": 1697.5,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "glasgow_revC",
+   "off": {
+    "routed": 657,
+    "connections": 811,
+    "new_drc": 0,
+    "expansions": 251204182,
+    "vias": 262,
+    "track_mm": 2753.7,
+    "repair_note": "rip-up repair undid 3 moves whose new copper crossed a locked net and 1 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 657,
+    "connections": 811,
+    "new_drc": 0,
+    "expansions": 251266046,
+    "vias": 262,
+    "track_mm": 2753.7,
+    "repair_note": "rip-up repair undid 2 moves whose new copper crossed a locked net and 1 that met more than 4 blockers; 4 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "haasoscope_pro_max_test",
+   "off": {
+    "routed": 256,
+    "connections": 544,
+    "new_drc": 0,
+    "expansions": 242664496,
+    "vias": 78,
+    "track_mm": 1483.9,
+    "repair_note": "rip-up repair undid 5 moves whose new copper crossed a locked net and 2 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 256,
+    "connections": 544,
+    "new_drc": 0,
+    "expansions": 242659023,
+    "vias": 78,
+    "track_mm": 1483.9,
+    "repair_note": "rip-up repair undid 3 moves whose new copper crossed a locked net and 3 that met more than 4 blockers; 11 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "lvds_converter_dualclk",
+   "off": {
+    "routed": 54,
+    "connections": 54,
+    "new_drc": 0,
+    "expansions": 1853340,
+    "vias": 21,
+    "track_mm": 399.5,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 54,
+    "connections": 54,
+    "new_drc": 0,
+    "expansions": 1853340,
+    "vias": 21,
+    "track_mm": 399.5,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "orangecrab_ext_pll",
+   "off": {
+    "routed": 493,
+    "connections": 735,
+    "new_drc": 0,
+    "expansions": 219398143,
+    "vias": 114,
+    "track_mm": 1223.8,
+    "repair_note": "rip-up repair undid 5 moves whose new copper crossed a locked net and 3 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 493,
+    "connections": 735,
+    "new_drc": 0,
+    "expansions": 220947675,
+    "vias": 114,
+    "track_mm": 1223.8,
+    "repair_note": "rip-up repair undid 2 moves whose new copper crossed a locked net and 1 that met more than 4 blockers; 10 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "qfn_csi_underpad_diff",
+   "off": {
+    "routed": 4,
+    "connections": 4,
+    "new_drc": 0,
+    "expansions": 1534125,
+    "vias": 3,
+    "track_mm": 74.6,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 4,
+    "connections": 4,
+    "new_drc": 0,
+    "expansions": 1534125,
+    "vias": 3,
+    "track_mm": 74.6,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "qfn_diffpair_escape",
+   "off": {
+    "routed": 1,
+    "connections": 1,
+    "new_drc": 0,
+    "expansions": 4,
+    "vias": 0,
+    "track_mm": 0.3,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 1,
+    "connections": 1,
+    "new_drc": 0,
+    "expansions": 4,
+    "vias": 0,
+    "track_mm": 0.3,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "qfn_interior_pads",
+   "off": {
+    "routed": 3,
+    "connections": 3,
+    "new_drc": 0,
+    "expansions": 38,
+    "vias": 0,
+    "track_mm": 1.4,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 3,
+    "connections": 3,
+    "new_drc": 0,
+    "expansions": 38,
+    "vias": 0,
+    "track_mm": 1.4,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "qfn_underpad_coupling",
+   "off": {
+    "routed": 0,
+    "connections": 0,
+    "new_drc": 0,
+    "expansions": 0,
+    "vias": 0,
+    "track_mm": 0.0,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 0,
+    "connections": 0,
+    "new_drc": 0,
+    "expansions": 0,
+    "vias": 0,
+    "track_mm": 0.0,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "rp2350_fpga_eensy_prePlane",
+   "off": {
+    "routed": 140,
+    "connections": 227,
+    "new_drc": 0,
+    "expansions": 102799821,
+    "vias": 41,
+    "track_mm": 389.2,
+    "repair_note": "rip-up repair undid 15 moves whose new copper crossed a locked net and 0 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 140,
+    "connections": 227,
+    "new_drc": 0,
+    "expansions": 103010697,
+    "vias": 41,
+    "track_mm": 389.2,
+    "repair_note": "rip-up repair undid 8 moves whose new copper crossed a locked net and 3 that met more than 4 blockers; 18 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "sonde_u",
+   "off": {
+    "routed": 66,
+    "connections": 66,
+    "new_drc": 0,
+    "expansions": 1041031,
+    "vias": 4,
+    "track_mm": 515.3,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 66,
+    "connections": 66,
+    "new_drc": 0,
+    "expansions": 1041031,
+    "vias": 4,
+    "track_mm": 515.3,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "splitflap_driver",
+   "off": {
+    "routed": 201,
+    "connections": 201,
+    "new_drc": 0,
+    "expansions": 18998709,
+    "vias": 116,
+    "track_mm": 2363.3,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 201,
+    "connections": 201,
+    "new_drc": 0,
+    "expansions": 18998709,
+    "vias": 116,
+    "track_mm": 2363.3,
+    "repair_note": null
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "tigard",
+   "off": {
+    "routed": 261,
+    "connections": 290,
+    "new_drc": 0,
+    "expansions": 45606556,
+    "vias": 98,
+    "track_mm": 1387.9,
+    "repair_note": "rip-up repair undid 5 moves whose new copper crossed a locked net and 6 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 261,
+    "connections": 290,
+    "new_drc": 0,
+    "expansions": 46227390,
+    "vias": 98,
+    "track_mm": 1387.9,
+    "repair_note": "rip-up repair undid 3 moves whose new copper crossed a locked net and 7 that met more than 4 blockers; 9 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "ulx3s",
+   "off": {
+    "routed": 608,
+    "connections": 827,
+    "new_drc": 0,
+    "expansions": 531110050,
+    "vias": 198,
+    "track_mm": 3061.3,
+    "repair_note": "rip-up repair undid 8 moves whose new copper crossed a locked net and 7 that met more than 4 blockers"
+   },
+   "on": {
+    "routed": 608,
+    "connections": 827,
+    "new_drc": 0,
+    "expansions": 531114117,
+    "vias": 198,
+    "track_mm": 3061.3,
+    "repair_note": "rip-up repair undid 6 moves whose new copper crossed a locked net and 7 that met more than 4 blockers; 15 searches went round locked nets"
+   }
+  },
+  {
+   "suite": "krt-boards",
+   "board": "watchy",
+   "off": {
+    "routed": 157,
+    "connections": 192,
+    "new_drc": 0,
+    "expansions": 10200839,
+    "vias": 59,
+    "track_mm": 537.7,
+    "repair_note": null
+   },
+   "on": {
+    "routed": 157,
+    "connections": 192,
+    "new_drc": 0,
+    "expansions": 10200839,
+    "vias": 59,
+    "track_mm": 537.7,
+    "repair_note": null
+   }
+  }
+ ]
+}

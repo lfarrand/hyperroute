@@ -2458,6 +2458,8 @@ record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/
 The [step 24 hosted screens](../bench/sweeps/2026-11-23_item14-region-screen/step24.md)
 compare bounded regional trials on the four filed open edges against the unchanged step 18 budget.
 
+**Measured 2026-11-29 ([bench/sweeps/2026-11-29_repair-bar-locked](../bench/sweeps/2026-11-29_repair-bar-locked/README.md)).** Repair undoes moves whose new copper crosses a locked net on interf_u (5), StickHub (1), coldfire (5) and fb_t2q_* (10 to 13); the report's notes now count them. Barring the locked nets' copper during that search (`--repair-bar-locked`, off) routes 6,227 of the 29 boards' connections against 6,229, with no new DRC in either arm: interf_u −1, coldfire −2, fb_t2q_human +1. Not for repair at depth 1 as it is; the same bars may still serve this item's fixed outside nets.
+
 **Read first (2026-11-21, pull request #58).** `touches()` rejects by `net_box_`, which only `stamp_net(net, +1)` rewrites, and repair leaves `net_conflicts_` alone on the ground that it keeps a change only when no net is in conflict. A region rip-up that keeps a state with conflicts in it breaks that ground: recount there, and run the item's tests with `RouterOptions::self_check` on.
 
 **Revised 2026-11-22 (section 1, "the completeness gaps").** interf_u has two connections left

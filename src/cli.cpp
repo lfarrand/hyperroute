@@ -104,6 +104,8 @@ Options:
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --repair-rounds N      after the endgame, passes in which incomplete nets push the nets in
                          their way aside (default 3, 0 = off)
+  --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
+                         of crossing them (off by default)
   --explain-unrouted     for each pad left unrouted, list the nets blocking its cheapest path, the
                          congestion there and the stage that lost it (stderr and --report)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
@@ -855,6 +857,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--repair-rounds") {
             if (!need(v, 0, kMaxCount)) return kExitUsage;
             opt.repair_rounds = static_cast<int>(v);
+        } else if (a == "--repair-bar-locked") {
+            opt.repair_bar_locked = true;
         } else if (a == "--explain-unrouted") {
             opt.explain_unrouted = true;
         } else if (a == "--escape-planner") {
