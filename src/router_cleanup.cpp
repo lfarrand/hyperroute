@@ -19,6 +19,88 @@ std::pair<int, double> GridRouter::via_len(int net) const {
 }
 
 void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
+    if (opt_.wide_batch) {
+        const double saved_via_cost = via_cost_;
+        via_cost_ = saved_via_cost * 3;
+        int improved = 0, vias_removed = 0;
+        std::vector<int> cand;
+        std::vector<std::pair<int, double>> old_vl;
+        for (int n : order) {
+            const NetState& st = states_[n];
+            if (st.conns.empty() || conflicts(n) > 0) continue;
+            auto vl = via_len(n);
+            if (vl.first == 0) continue;
+            cand.push_back(n);
+            old_vl.push_back(vl);
+        }
+        if (!cand.empty() && !out_of_time()) {
+            ++phase_open_.batches;
+            phase_open_.batched_nets += static_cast<int>(cand.size());
+            std::vector<NetState> old_states(cand.size());
+            for (std::size_t k = 0; k < cand.size(); ++k) old_states[k] = states_[cand[k]];
+            std::vector<std::size_t> cdisp(cand.size());
+            std::iota(cdisp.begin(), cdisp.end(), std::size_t{0});
+            std::stable_sort(cdisp.begin(), cdisp.end(), [&](std::size_t a, std::size_t b) {
+                return plans_[cand[a]].hpwl > plans_[cand[b]].hpwl;
+            });
+            const long long e0 = cand.size() > 1 ? work_now().expansions : 0;
+            pool_->run(
+                cand.size(),
+                [&](std::size_t ti, std::size_t rk) {
+                    const std::size_t k = cdisp[rk];
+                    Ctx& wcx = worker_ctx(ti);
+                    const int n = cand[k];
+                    wcx.concurrent = cand.size() > 1;
+                    wcx.clipped = false;
+                    wcx.clip_failed = false;
+                    mark_own_stamp(wcx, n, old_states[k]);
+                    route_net(wcx, n);
+                    clear_own_stamp(wcx);
+                    wcx.concurrent = false;
+                },
+                [&] { return out_of_time(); },
+                WorkerPool::Deal::Spread, 0);
+            commit_search_tables();
+            if (cand.size() > 1) phase_open_.parallel_expansions += work_now().expansions - e0;
+            std::vector<NetState> cand_states(cand.size());
+            for (std::size_t k = 0; k < cand.size(); ++k) {
+                cand_states[k] = std::move(states_[cand[k]]);
+                states_[cand[k]] = std::move(old_states[k]);
+            }
+            for (std::size_t k = 0; k < cand.size(); ++k) {
+                const int n = cand[k];
+                NetState& st = states_[n];
+                if (cand_states[k].routed < st.routed) continue;
+                NetState saved = st;
+                int obx[4];
+                const bool had_box = net_widen_box(n, obx);
+                stamp_net(n, -1);
+                std::vector<std::pair<int, int>> saved_c;
+                if (had_box) refresh_conflicts_near(n, obx, &saved_c);
+                st = std::move(cand_states[k]);
+                stamp_net(n, +1);
+                auto [v1, l1] = via_len(n);
+                auto [v0, l0] = old_vl[k];
+                const bool better = v1 < v0 || (v1 == v0 && l1 < l0 - 1e-9);
+                if (!better || introduced_conflicts(n, net_conflicts_)) {
+                    stamp_net(n, -1);
+                    st = std::move(saved);
+                    stamp_net(n, +1);
+                    for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
+                    continue;
+                }
+                net_conflicts_[static_cast<std::size_t>(n)] = 0;
+                ++improved;
+                vias_removed += v0 - v1;
+            }
+        }
+        via_cost_ = saved_via_cost;
+        if (improved > 0)
+            note(res, "clean-up rerouted " + std::to_string(improved) + " nets, removing " + std::to_string(vias_removed) +
+                          " vias");
+        return;
+    }
+
     Ctx& cx = ctx_[0];
     const double saved_via_cost = via_cost_;
     via_cost_ = saved_via_cost * 3;

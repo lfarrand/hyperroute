@@ -73,6 +73,9 @@ Options:
                          threads instead of batch after batch (plan item 12; default off). The same
                          routes and the same work either way: sharing is free in that pass, so no
                          net's search can see another's route
+  --wide-batch           plan item 64: true Jacobi wide-batch CPU routing across negotiation,
+                         second chance and clean-up (default off; changes routes, deterministic
+                         independent of thread count; defaults --max-iterations to 14 unless set)
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -720,6 +723,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool progress = false;
     RouterOptions opt;
     std::vector<RuleFloor> floors;
+    bool max_iterations_set = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
@@ -796,6 +800,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--max-iterations") {
             if (!need(v, 1, kMaxCount)) return kExitUsage;
             opt.max_iterations = static_cast<int>(v);
+            max_iterations_set = true;
         } else if (a == "--stall-iterations") {
             if (!need(v, 0, kMaxCount)) return kExitUsage;
             opt.stall_iterations = static_cast<int>(v);
@@ -911,6 +916,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.snapshot_halve_every = static_cast<int>(v);
         } else if (a == "--first-pass-at-once") {
             opt.first_pass_at_once = true;
+        } else if (a == "--wide-batch") {
+            opt.wide_batch = true;
         } else if (a == "--large-pages") {
             opt.large_pages = true;
         } else if (a == "--speculate") {
@@ -936,6 +943,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
     }
+    if (opt.wide_batch && !max_iterations_set) opt.max_iterations = 14;
     if (input.empty() || output.empty()) {
         err << "error: --input and --output are required\n\n" << kUsage;
         return kExitUsage;
