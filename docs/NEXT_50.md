@@ -60,7 +60,7 @@ The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-valida
 
 ## State at 09:40 UTC on 30 November
 
-**`main` is at `01101f1`.** Fifteen pull requests merged after the 25 November state, in this order: #116, #119, #99, #120, #121, #122, #124, #125, #93, #97, #94, #123, #126, #118 and #128. #130 and #132 are not merged at this time.
+**`main` is at `48a7649`.** Seventeen pull requests merged after the 25 November state, in this order: #116, #119, #99, #120, #121, #122, #124, #125, #93, #97, #94, #123, #126, #118, #128, #130 and #132. #130 answers two review notes of #40 (documents only). #132 counts the repair moves undone for crossing a locked net and adds an option to bar them, off by default; the stored sessions do not change. Neither completes a step.
 
 | State | Steps | Where |
 |---|---|---|
