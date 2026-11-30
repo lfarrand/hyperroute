@@ -621,7 +621,12 @@ out.
    afresh without and with penalised sharing. Keep the first that restores all its connections
    cleanly, else the best clean partial result, else rip it up.
 3. A blocker that lost connections may itself repair once more (depth 1), with the nets
-   already in the chain locked so the chain can't undo itself.
+   already in the chain locked so the chain can't undo itself. Its search does not know which
+   nets are locked: a move whose new copper crosses one is undone, and the report's notes count
+   those moves. `--repair-bar-locked` bars the cells where the locked nets' copper is in the way
+   (the cells their stamps add to the counts, through the per-cell `forbid` marks) for that
+   search; off by default, since on the 29 boards it routed 2 fewer connections
+   (`bench/sweeps/2026-11-29_repair-bar-locked/`).
 4. Moving nets can free room for other incomplete nets nearby, so each of those near the
    changed area gets one more clean placement attempt. A repair that costs a blocker one
    connection can still pay off when it lets two others in (interf_u's /DONE and /PROG- are
