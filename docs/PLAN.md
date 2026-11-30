@@ -1904,9 +1904,13 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
      within a guard band of the threshold. Identical output by construction if the band is
      wide enough for the rounding of the squares; a test asserts it against today's function
      on random segments and shapes at the threshold.
-  2. `sqrt(dx*dx + dy*dy)` in `norm()`, as `len2` does. Simpler and the same on every
-     platform, but a length may differ from `hypot`'s in the last bit, so a check at the
-     threshold may flip: run the gate and the golden hashes, and treat any moved board as a
+  2. `sqrt(dx*dx + dy*dy)` in `norm()`, as `len2` does. Simpler, and the same on every
+     platform while each build rounds each `double` operation once: IEEE 754 makes `*`, `+`
+     and `sqrt` correctly rounded, `-ffp-contract=off` (`/clang:-ffp-contract=off` for
+     clang-cl) stops fused multiply-add, and the x86-64 and ARM64 builds do not use x87's
+     wider registers. A build that contracts or uses x87 could differ; the golden hashes in
+     the three `build-test` jobs check this. A length may differ from `hypot`'s in the last
+     bit, so a check at the threshold may flip: run the gate and the golden hashes, and treat any moved board as a
      baseline change to show.
   Either is a small change in `src/geometry.cpp` and `include/kr/geometry.hpp`, which every
   lane reads: say so in the pull request.
@@ -2459,6 +2463,8 @@ record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/
 
 The [step 24 hosted screens](../bench/sweeps/2026-11-23_item14-region-screen/step24.md)
 compare bounded regional trials on the four filed open edges against the unchanged step 18 budget.
+
+**Measured 2026-11-29 ([bench/sweeps/2026-11-29_repair-bar-locked](../bench/sweeps/2026-11-29_repair-bar-locked/README.md)).** Repair undoes moves whose new copper crosses a locked net on interf_u (5), StickHub (1), coldfire (5) and fb_t2q_* (10 to 13); the report's notes now count them. Barring the locked nets' copper during that search (`--repair-bar-locked`, off) routes 6,227 of the 29 boards' connections against 6,229, with no new DRC in either arm: interf_u −1, coldfire −2, fb_t2q_human +1. Not for repair at depth 1 as it is; the same bars may still serve this item's fixed outside nets.
 
 **Read first (2026-11-21, pull request #58).** `touches()` rejects by `net_box_`, which only `stamp_net(net, +1)` rewrites, and repair leaves `net_conflicts_` alone on the ground that it keeps a change only when no net is in conflict. A region rip-up that keeps a state with conflicts in it breaks that ground: recount there, and run the item's tests with `RouterOptions::self_check` on.
 

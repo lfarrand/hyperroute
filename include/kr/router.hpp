@@ -132,6 +132,10 @@ struct RouterOptions {
     // least-conflicting path and the nets in its way are rerouted around it (kept only when
     // the board then routes more, conflict-free). 0 = off.
     int repair_rounds = 3;
+    // In repair, bar the copper of the nets already moved (and of the net that started the
+    // repair) to the search of the next net moved, so that it goes round them instead of
+    // crossing them and being undone.
+    bool repair_bar_locked = false;
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it.
