@@ -40,10 +40,10 @@ violations. The board: `tools/rule_corpus.py OUT --sealed StickHub.kicad_pcb`, t
   - The A/B run. #42 changed only `norm()`, from `std::hypot` to `sqrt`, and the sessions
     stayed byte for byte the same. StickHub-rules-sealed went from 278.9 s to 201.4 s by the
     medians (`bench/profiles/2026-11-20_hypot-ab/`), so 28% of the time went. `__hypot` alone
-    is 10.7% of these samples. If `kernel` were not part of `hypot`, the change could save at
-    most that share, for 1.12x. It gave 1.38x, so most of `kernel` went with `hypot`. The A/B
-    ran on `593144f`, not `13a9977`, on another day, so this is a check of size, not a split
-    of the 46.3%.
+    is 10.7% of these samples. Removing a 10.7% share alone would give only 1.12x.
+    The measured 1.38x is consistent with additional time in the helper. The A/B ran on
+    `593144f` on a different day. Only a caller trace could identify which `kernel` samples
+    came from `hypot`.
 - `hypot` is reached through `norm()` in `include/kr/geometry.hpp`, mostly from
   `dist_point_segment` (one call each). `dist_segment_segment` (`src/geometry.cpp`) returns 0
   at once for a pair of segments that cross, and calls `dist_point_segment` four times only for
