@@ -35,9 +35,9 @@ Each old step occurs in one row. A completed experiment that missed its target c
 | 01 | The roadmap landed in #89 at `af8e792`. Documentation reconciliation stays outside router timing. |
 | 04 | Five demos qualified on the repeated norm comparison. Every build arm produced matching routes. S1 and S2 cover the unresolved comparisons. Allocator and PGO trials already have a verdict. |
 | 06, 07, 18, 22, 23, 24 | The tested conflict colouring (#99), selective global guidance (#93), budget reserve (#106), one-ahead designs (#90) and two regional repairs (#110) missed their targets. The merged corridor study (#111) rules out the whole-domain candidate. A different parallel design needs evidence that it can meet the original target before implementation. |
-| 05, 16, 20, 26 | Open PRs cover the visible Undo check (#94), search/conflict agreement (#112) and via reduction (#113). Step 16 merged in #98. Use its PC records when pinning S3. [Merged change](https://github.com/lfarrand/hyperroute/pull/98) |
+| 05, 16, 20, 26 | #94 merged the rehearsal; the visible Undo check remains. Open PRs cover search/conflict agreement (#112) and via reduction (#113). Step 16 merged in #98. Use its PC records when pinning S3. [Merged change](https://github.com/lfarrand/hyperroute/pull/98) |
 | 25, 27–30, 31–33 | Regional repair, pad access, planner choice, connectivity floors, private boards and power rules stay in the project plan. Step 31 has a first private-board trial. Step 32 has a current-data contract. Neither completes its parent task. |
-| 34, 35, 37 | **Conditional speed work.** Step 34 already has tiled inputs (#107). Once the existing guidance and completion decisions allow it, time the two-level router across 2×–16× tiles. Step 35 needs that scaling curve and a crossover. Its bar is ≥25% faster on the largest case with preserved quality. Step 37 needs the late-phase decision and a post-CPU profile that identifies a GPU kernel. Its original bar is ≥3× end-to-end on video, including transfers. |
+| 34, 35, 37 | **Conditional speed work.** Step 34 already has tiled inputs (#107). Once the existing guidance and completion decisions allow it, time the two-level router across 2×–16× tiles. Step 35 needs that scaling curve and a crossover. Its bar is ≥25% faster on the largest case with preserved quality. Step 37 closed as a measured no-go in #118 (30 November update): no GPU kernel met its ≥3× end-to-end bar on video. |
 | 36, 38–50 | Harness migration, parity, release, native I/O, placement and thermal work remain in the full plan. The speed queue can proceed independently. |
 
 [Full project plan](PLAN.md#4-the-items) · [Existing decisions and review history](#historical-review-of-the-50-step-plan)
@@ -57,6 +57,33 @@ Each old step occurs in one row. A completed experiment that missed its target c
 **Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
+
+## State at 09:40 UTC on 30 November
+
+**`main` is at `01101f1`.** Fifteen pull requests merged after the 25 November state, in this order: #116, #119, #99, #120, #121, #122, #124, #125, #93, #97, #94, #123, #126, #118 and #128. #130 and #132 are not merged at this time.
+
+| State | Steps | Where |
+|---|---|---|
+| Complete on `main` | 01–03, 08–17, 19, 21 | No change since 25 November |
+| In progress | 04 · 05 · 20 · 26 · 31 · 32 · 34 | #97 (merged) · #94 (merged) · [#112](https://github.com/lfarrand/hyperroute/pull/112) · [#113](https://github.com/lfarrand/hyperroute/pull/113) · #115 (merged) · #108 (merged) · #107 (merged) |
+| Measured, bar missed | 06 · 07 · 18 · 22, 23 · 24 · 37 | #111 and #99 (merged) · #93 (merged) · #106 · #90 · #110 · #118 (merged) |
+| Not started | 25, 27–30, 33, 35, 36, 38–50 | — |
+
+**Per-step notes**
+
+- **Step 04 (item 32).** #97 merged with every job filed. The norm change gives 1.02× to 1.05× on five demos. The hoist patch shows no gain. #126 adds a GCC 16.2 and libstdc++ build: it routes the same sessions as Clang 23.1.6, within 0.01% in time. The `exp1b-clangcl-isa` and `exp3c-norm-krt` repeats still wait for Lee.
+- **Step 05 (item 7).** #94 merged the public-board rehearsal. The visible re-route, its time and the single Undo still need Lee's PC.
+- **Step 06 (item 12).** #99 merged. It archives the five conflict-colouring candidates and removes the prototype. Item 12 stays open.
+- **Step 07 (item 11).** #93 merged the evidence for the selective-release trial, which missed its floors. Guidance stays opt-in. A new trial needs a port of the patch and a new workflow.
+- **Step 20 (item 40), [#112](https://github.com/lfarrand/hyperroute/pull/112).** Lee decided on 30 November: the interf_u trade is accepted at 197 of 200, the control at `359b866` without the restored track penalty. The restored penalty gives 195 of 200, and it is not adopted. Next: merge with `main`, the hosted checks, PC records on that base, then the steward.
+- **Step 37 (item 19).** #118 merged and closed item 19 as a no-go. No GPU kernel met 3× end to end on video. The spike found a CPU result instead: #128 adds opt-in `--wide-batch` routing as new item 64. Default routing does not change. Its 29-board PC benchmark is still to run.
+- **PC timing.** On 25 November the PC slept during a timed run and ran the same router at two speed levels about 1.28× apart. The cause is not known. Times in PC records are not speed evidence. Their connections, expansions, sessions and DRC counts are valid.
+
+**Other merges.** #116 and #119 changed the roadmap pages. #120, #121, #122 and #124 are plans for items 17, 56 and 58, 46 and 63. #123 compares two other autorouters on all 29 boards. #125 records worker-affinity tests on a second PC. None completes a step.
+
+**Landing order.** #112 is next in the output-changing queue. #113 stays out of the merge queue. #127 conflicts with `main`. #130, #131 and #132 are ready for review. #133, #134 and #135 are drafts.
+
+**Waiting for Lee.** The two timing repeats from step 04, the visible KiCad check of step 05, the remaining private boards and the item 5 corpus decision.
 
 ## State at 21:59 UTC on 25 November
 
