@@ -5076,8 +5076,14 @@ decided, for tracks and for pours alike.
   current (its resistance, its voltage drop, and its temperature along its length with surface
   loss); a small source on a large sheet with surface loss; two layers joined by a dielectric,
   in the limits of a very thin and a very thick one. The order of convergence under
-  refinement. Heat in against heat out. One board solved by this solver and by an independent
-  open one, which is to be chosen (none was looked at).
+  refinement. Heat in against heat out. Solve one board with HyperRoute and an independent
+  open solver. Try FieldCraft's steady-state heat solver first on a uniform copper trace on
+  a substrate. Apply the same total heat (`I²R`) uniformly in the trace in both models.
+  Match the geometry, material properties, ambient temperature and cooling at the boundaries.
+  Compare the temperature rise along the trace and report the largest difference after mesh
+  refinement. Agreement checks the thermal calculation under those assumptions. Accuracy on
+  hardware still needs a measurement.
+  [FieldCraft thermal solver](https://github.com/tangency-labs/fieldcraft/tree/v0.9.1#readme)
 - **A stand-in for validation, to be read before it is trusted:** manufacturers state a
   junction-to-ambient figure measured on a standard test board. Modelling that board with the
   part on it and comparing would test the model against a measurement someone else made. It
@@ -5448,6 +5454,15 @@ Write versioned JSON with explicit units. Identify each finding and impedance sa
 **Status:** open
 
 Use the published geometry, four-port data and solver inputs for broad, sparse, dense, remote and untuned cases. Check mesh convergence, reciprocity, passivity, mode conversion, differential return loss, impedance and edge-rate-dependent delay. Add an independent stackup and via/launch cases.
+
+FieldCraft is a candidate for an independent offline check once it can solve a driven PCB
+pair and return four-port S-parameters. Its 0.9.0 cavity example gives resonant frequencies
+and wall losses. Version 0.9.1 can describe a driven sweep and waveguide ports, but cannot
+run that sweep. When a release supports the PCB case, start with the published straight pair
+as a control. Match the stackup, port references and frequency sweep, then check whether
+FieldCraft reproduces the published meander ranking within the reported uncertainty before
+using its results to guide item 60.
+[FieldCraft driven-sweep support in 0.9.1](https://github.com/tangency-labs/fieldcraft/pull/1193)
 
 **Done when.** Reproduce the published geometry ranking and its numerical uncertainty before fitting a cheap selection model. Withhold hardware accuracy claims until de-embedded coupon measurements support them. Keep solver work outside A*.
 
