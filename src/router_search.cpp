@@ -2262,7 +2262,7 @@ void GridRouter::build_corridor_pad_disks() {
         const NetPlan& p = plans_[u];
         if (!p.routable) continue;
         const double r_um = std::max(0.0, std::max(p.stamp_r, p.via_stamp_r) - 0.5 * w_def_) + soft_extra + m_;
-        corr_pad_hw_[u] = detail::disk_half_widths(r_um, g_);
+        corr_pad_hw_[u] = detail::disk_half_widths(r_um, g_, nx_, ny_);
     }
 }
 

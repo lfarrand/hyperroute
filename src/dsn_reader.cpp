@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <fstream>
 #include <map>
@@ -872,7 +873,17 @@ double via_drill_from_name(const std::string& name) {
     double scale = unit_to_um(unit);
     if (scale == 0) return 0;
     double v = 0;
-    if (!parse_number(name.substr(colon + 1, us - colon - 1), v) || v <= 0) return 0;
+    const std::string token = name.substr(colon + 1, us - colon - 1);
+    if (!parse_number(token, v)) {
+        // Keep symbolic drills unknown. A numeric prefix (including inf/nan) signals
+        // a broken measurement, which the reader must reject instead.
+        char* end = nullptr;
+        std::strtod(token.c_str(), &end);
+        const auto start = token.find_first_not_of(" \t\n\r\f\v");
+        if (end == token.c_str() && (start == std::string::npos ||
+            std::string_view("+-.").find(token[start]) == std::string_view::npos)) return 0;
+        return std::numeric_limits<double>::quiet_NaN();
+    }
     return v * scale;
 }
 

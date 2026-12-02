@@ -223,10 +223,13 @@ TEST_CASE("DSN: a width, clearance or diameter beyond KiCad's 32-bit range is re
         CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
     }
     s.classes.clear();
-    auto dsn = krtest::make_dsn(s);
-    for (std::size_t pos; (pos = dsn.find(":300_um")) != std::string::npos;)
-        dsn.replace(pos, 7, ":3000_mm");
-    CHECK_THROWS_WITH(read_dsn(dsn), ContainsSubstring("via drill length is out of range"));
+    for (const char* drill : {":3000_mm", ":-1_um", ":1e309_um", ":12x_um", ":1e_um", ":._um", ":NaN_um", ":INF_um"}) {
+        CAPTURE(drill);
+        auto dsn = krtest::make_dsn(s);
+        for (std::size_t pos; (pos = dsn.find(":300_um")) != std::string::npos;)
+            dsn.replace(pos, 7, drill);
+        CHECK_THROWS_WITH(read_dsn(dsn), ContainsSubstring("via drill length is out of range"));
+    }
     auto board = read_dsn(krtest::make_dsn(s));
     CHECK_THROWS_WITH(apply_rule_floors(board, {{RuleFloor::Target::Net, "N", 3000000, 0}}),
                       ContainsSubstring("rule floor length is out of range"));
