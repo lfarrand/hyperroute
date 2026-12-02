@@ -234,7 +234,7 @@ void GridRouter::record_target_failure(Ctx& cx, int net, int rx0, int ry0, int r
         if (++reached > kTargetFloodCap) break;
     }
 
-    const int via_steps = p.via >= 0 ? static_cast<int>(std::ceil(p.via_spacing / g_)) + 2 : 0;
+    const int via_steps = p.via >= 0 ? detail::ceil_to_cell(p.via_spacing / g_) + 2 : 0;
     auto flood_via_near = [&](int start_idx, int x, int y) -> bool {
         int steps = via_steps;
         for (int idx = start_idx; idx >= 0 && steps-- > 0;) {
@@ -1216,7 +1216,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     unsigned gpu_poll = 0;
 #endif
     const float vc_f = static_cast<float>(via_cost_);
-    const int via_steps = p.via >= 0 ? static_cast<int>(std::ceil(p.via_spacing / g_)) + 2 : 0;
+    const int via_steps = p.via >= 0 ? detail::ceil_to_cell(p.via_spacing / g_) + 2 : 0;
     bool via_cache_valid = true;
     const int step_n[8] = {1, nx_ + 1, nx_, nx_ - 1, -1, -nx_ - 1, -nx_, -nx_ + 1};
     LegalityCounts& lc = cx.legality;
@@ -1757,7 +1757,7 @@ void GridRouter::mark_neck_zone(Ctx& cx, int net) {
 }
 
 bool GridRouter::recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const {
-    int steps = static_cast<int>(std::ceil(spacing / g_)) + 2;
+    int steps = detail::ceil_to_cell(spacing / g_) + 2;
     for (int c = n; c >= 0 && steps-- > 0;) {
         const NodeRec& r = cx.nodes[c];
         if (r.dir == kDirVia && len2(node_x(c) - x, node_y(c) - y) * g_ < spacing) return true;
@@ -1958,7 +1958,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     const NetPlan& p = plans_[net];
     st.connections = p.fanout_count;
     st.routed = p.existing;  // pads existing copper already takes to the pour (incremental)
-    const int reach = std::max(4, static_cast<int>(std::ceil(opt_.plane_fanout_um / g_)));
+    const int reach = std::max(4, detail::ceil_to_cell(opt_.plane_fanout_um / g_));
     const double via_r = p.via >= 0 ? b_.vias[p.via].diameter / 2 : 0;
     const double inset = via_r + p.c + sx_;
     auto far_inside = [&](Vec2 c, const std::vector<Vec2>& poly) {
@@ -2642,7 +2642,7 @@ int GridRouter::bar_reverse_conflicts(Ctx& cx, int net, const std::vector<int>& 
     // A vertex of another net conflicts when its disk reaches this net's stamp, which
     // itself reaches past this net's path cells.
     const NetPlan& p = plans_[net];
-    const int own = static_cast<int>(std::ceil(std::max(p.stamp_r, p.via_stamp_r) / g_)) + 1;
+    const int own = detail::ceil_to_cell(std::max(p.stamp_r, p.via_stamp_r) / g_) + 1;
     int bx[4];
     if (!net_widen_box(net, bx)) return 0;
     for (std::size_t o = 0; o < states_.size(); ++o) {
