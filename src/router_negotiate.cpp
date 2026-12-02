@@ -47,9 +47,17 @@ void GridRouter::visit_stamp(int net, Exact&& exact, Margin&& margin) const {
             const std::size_t base_c = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
             if (l2 != l) {
                 // via: stamp on every layer
-                const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
-                apply_via(vc->exact, true, base_c, x, y, interior);
-                apply_via(vc->margin, false, base_c, x, y, interior);
+                if (vc->by_distance) {
+                    for (int ll = 0; ll < nl_; ++ll)
+                        stamp_segment_by_distance(ll, x, y, x, y, vc->vr, vc->vx, [&](std::size_t i, std::size_t cc, int xx, int yy, bool ex) {
+                            if (ex) exact(i, cc, xx, yy);
+                            else margin(i, cc, xx, yy);
+                        });
+                } else {
+                    const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
+                    apply_via(vc->exact, true, base_c, x, y, interior);
+                    apply_via(vc->margin, false, base_c, x, y, interior);
+                }
                 nn = n;
                 x2 = x;
                 y2 = y;
@@ -57,7 +65,7 @@ void GridRouter::visit_stamp(int net, Exact&& exact, Margin&& margin) const {
             // a segment touching a neck-down zone is routed (and stamped) narrow
             const bool narrow = c.narrow[k] || (k + 1 < sz && nn != n && c.narrow[k + 1]);
             const TrackStampClass& tc = narrow ? tc_neck : tc_wide;
-            if (static_cast<unsigned>(x2 - x + 1) > 2u || static_cast<unsigned>(y2 - y + 1) > 2u) {
+            if (tc.by_distance || static_cast<unsigned>(x2 - x + 1) > 2u || static_cast<unsigned>(y2 - y + 1) > 2u) {
                 // The tables hold the nine steps of the search (a neighbour, or none). Every path
                 // is the search's today; a longer step is stamped by the rule the tables are
                 // built from instead of indexing outside them.

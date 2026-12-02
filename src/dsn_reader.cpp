@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <limits>
 #include <fstream>
 #include <map>
@@ -874,16 +873,21 @@ double via_drill_from_name(const std::string& name) {
     if (scale == 0) return 0;
     double v = 0;
     const std::string token = name.substr(colon + 1, us - colon - 1);
-    if (!parse_number(token, v)) {
-        // Keep symbolic drills unknown. A numeric prefix (including inf/nan) signals
-        // a broken measurement, which the reader must reject instead.
-        char* end = nullptr;
-        std::strtod(token.c_str(), &end);
-        const auto start = token.find_first_not_of(" \t\n\r\f\v");
-        if (end == token.c_str() && (start == std::string::npos ||
-            std::string_view("+-.").find(token[start]) == std::string_view::npos)) return 0;
-        return std::numeric_limits<double>::quiet_NaN();
+    std::string_view magnitude(token);
+    if (!magnitude.empty() && (magnitude.front() == '+' || magnitude.front() == '-')) magnitude.remove_prefix(1);
+    if (magnitude.empty()) return 0;
+    if (magnitude.find_first_of(".0123456789") != 0) {
+        // Only whole, case-insensitive non-finite spellings are invalid measurements.
+        // Other names, including "info" and "nanometer", mean an unknown drill.
+        if (magnitude.size() == 3 || magnitude.size() == 8) {
+            std::string word(magnitude);
+            for (char& c : word) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            if (word == "inf" || word == "infinity" || word == "nan") return std::numeric_limits<double>::quiet_NaN();
+        }
+        return 0;
     }
+    if (token.find_first_not_of("0123456789+-.eE") != std::string::npos || !parse_number(token, v))
+        return std::numeric_limits<double>::quiet_NaN();
     return v * scale;
 }
 

@@ -1623,6 +1623,30 @@ BoardSpec quad_part(double cx, double cy, double out = 6000) {
 }
 }  // namespace
 
+TEST_CASE("router: board-covering rules on fine-pitch pins use bounded stamp storage", "[router][escape][large-rule]") {
+    BoardSpec s = quad_part(15000, 15000);
+    s.nets.resize(2);
+    s.width = 100000;
+    s.clearance = 100000;
+    const Board b = read_dsn(make_dsn(s));
+    for (bool planner : {false, true}) {
+        RouterOptions o = opts();
+        o.grid_um = 500;
+        o.escape_planner = planner;
+        grid_router::GridRouter router(b, detail::with_margin(o), o);
+        const RouteResult r = router.run();
+        REQUIRE(r.grid_um == o.grid_um);
+        REQUIRE(r.grid_nx == 65);
+        REQUIRE(r.grid_ny == 65);
+        REQUIRE(r.connections == 2);
+        CHECK(router.cached_stamp_offsets() == 0);
+        CHECK(has_note(r, "0 of 2 fine-pitch pins given an escape via") == planner);
+        CHECK(verify_routes(b, r, o).empty());
+        for (std::size_t n = 0; n < r.nets.size(); ++n)
+            if (r.nets[n].complete()) CHECK(copper_connected(b, r, static_cast<int>(n)));
+    }
+}
+
 TEST_CASE("router: no escape is kept for pins existing copper already connects (review)", "[router][escape][incremental]") {
     BoardSpec s = quad_part(15000, 15000);
     // The test point first: the group's first pad is then not the pin with the escape, so it
