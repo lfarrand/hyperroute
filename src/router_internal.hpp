@@ -1331,6 +1331,15 @@ private:
 
     // Distinct-net stamping of a net's copper into count_.
     void stamp_net(int net, int delta);
+    // Calls exact(i, cell, x, y) and margin(i, cell, x, y) for every node index i the net's
+    // copper stamps (a node may come more than once). stamp_net is this with counts.
+    template <class Exact, class Margin>
+    void visit_stamp(int net, Exact&& exact, Margin&& margin) const;
+    // Repair (RouterOptions::repair_bar_locked): starts a series of barred cells in which the
+    // copper of every net in `locked` but `net` is barred to the searches of `net`, so that they
+    // go round it instead of crossing it and being undone. Returns the cells barred (0: none,
+    // and no series started).
+    int bar_locked_copper(Ctx& cx, int net, const std::vector<int>& locked) const;
 
     // Number of this net's vertices that sit inside another net's stamp.
     int conflicts(int net, std::vector<int>* cells = nullptr) const;
@@ -1504,6 +1513,7 @@ private:
     // 2 and 3 the same with sharing allowed but priced above any detour. The net is left
     // stamped; returns false (doing nothing) for mode 0/2 when it has no clean part.
     long long repair_attempts_ = 0, repair_reroutes_ = 0;
+    long long repair_locked_rejects_ = 0, repair_many_rejects_ = 0, repair_barred_searches_ = 0;  // repair_net results undone, by cause
     bool reroute(Ctx& cx, int net, int mode);
 
     // Reroute net b (stamped) in the first way that is clean (b crosses nothing and no other

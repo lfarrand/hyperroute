@@ -6,50 +6,32 @@
 
 namespace kr::grid_router {
 
-void GridRouter::stamp_net(int net, int delta) {
+template <class Exact, class Margin>
+void GridRouter::visit_stamp(int net, Exact&& exact, Margin&& margin) const {
     const NetPlan& p = plans_[net];
     const NetState& st = states_[net];
-    if (st.conns.empty()) return;
-    ++map_epoch_;
-    Timed timed(stamps_, stamp_seconds_, stamp_depth_);
-    auto stamp_exact = [&](std::size_t i, std::size_t c, int x, int y) {
-        uint8_t& mk = stamp_mark_[i];
-        if (mk == 3) return;
-        if (mk == 0) stamp_touched_.push_back(i);
-        if (!(mk & 2)) add_count_m(i, c, x, y, delta);
-        if (!(mk & 1)) add_count(i, c, x, y, delta);
-        mk = 3;
-    };
-    auto stamp_margin = [&](std::size_t i, std::size_t c, int x, int y) {
-        uint8_t& mk = stamp_mark_[i];
-        if (mk & 2) return;
-        if (mk == 0) stamp_touched_.push_back(i);
-        mk |= 2;
-        add_count_m(i, c, x, y, delta);
-    };
-    auto apply_track = [&](const std::vector<StampOff>& offs, bool exact, std::size_t loff, std::size_t base_c,
-                           int x, int y, bool interior) {
+    auto apply_track = [&](const std::vector<StampOff>& offs, bool ex, std::size_t loff, std::size_t base_c, int x, int y,
+                           bool interior) {
         for (const auto& o : offs) {
             const int xx = x + o.dx, yy = y + o.dy;
             if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
             const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
-            if (exact) stamp_exact(loff + cc, cc, xx, yy);
-            else stamp_margin(loff + cc, cc, xx, yy);
+            if (ex) exact(loff + cc, cc, xx, yy);
+            else margin(loff + cc, cc, xx, yy);
         }
     };
-    auto apply_via = [&](const std::vector<StampOff>& offs, bool exact, std::size_t base_c, int x, int y, bool interior) {
+    auto apply_via = [&](const std::vector<StampOff>& offs, bool ex, std::size_t base_c, int x, int y, bool interior) {
         for (const auto& o : offs) {
             const int xx = x + o.dx, yy = y + o.dy;
             if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
             const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
             for (int ll = 0; ll < nl_; ++ll) {
                 const std::size_t i = static_cast<std::size_t>(ll) * layer_cells_ + cc;
-                if (exact) stamp_exact(i, cc, xx, yy);
-                else stamp_margin(i, cc, xx, yy);
+                if (ex) exact(i, cc, xx, yy);
+                else margin(i, cc, xx, yy);
             }
         }
     };
-    int bx0 = nx_, by0 = ny_, bx1 = -1, by1 = -1;
     const TrackStampClass& tc_wide = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)];
     const TrackStampClass& tc_neck = track_stamp_classes_[static_cast<std::size_t>(p.neck_stamp_class)];
     const ViaStampClass* vc = p.via_stamp_class >= 0 ? &via_stamp_classes_[static_cast<std::size_t>(p.via_stamp_class)] : nullptr;
@@ -59,12 +41,6 @@ void GridRouter::stamp_net(int net, int delta) {
             const int n = c.nodes[k];
             int l, x, y;
             decode(n, l, x, y);
-            if (delta > 0) {
-                bx0 = std::min(bx0, x);
-                by0 = std::min(by0, y);
-                bx1 = std::max(bx1, x);
-                by1 = std::max(by1, y);
-            }
             int nn = k + 1 < sz ? c.nodes[k + 1] : n;
             int l2 = l, x2 = x, y2 = y;
             if (nn != n) decode(nn, l2, x2, y2);
@@ -85,9 +61,9 @@ void GridRouter::stamp_net(int net, int delta) {
                 // The tables hold the nine steps of the search (a neighbour, or none). Every path
                 // is the search's today; a longer step is stamped by the rule the tables are
                 // built from instead of indexing outside them.
-                stamp_segment_by_distance(l, x, y, x2, y2, tc.rs, tc.tx, [&](std::size_t i, std::size_t cc, int xx, int yy, bool exact) {
-                    if (exact) stamp_exact(i, cc, xx, yy);
-                    else stamp_margin(i, cc, xx, yy);
+                stamp_segment_by_distance(l, x, y, x2, y2, tc.rs, tc.tx, [&](std::size_t i, std::size_t cc, int xx, int yy, bool ex) {
+                    if (ex) exact(i, cc, xx, yy);
+                    else margin(i, cc, xx, yy);
                 });
                 continue;
             }
@@ -98,10 +74,72 @@ void GridRouter::stamp_net(int net, int delta) {
             apply_track(tc.margin[s], false, loff, base_c, x, y, interior);
         }
     }
-    if (delta > 0) net_box_[static_cast<std::size_t>(net)] = {bx0, by0, bx1, by1};
+}
+
+void GridRouter::stamp_net(int net, int delta) {
+    const NetState& st = states_[net];
+    if (st.conns.empty()) return;
+    ++map_epoch_;
+    Timed timed(stamps_, stamp_seconds_, stamp_depth_);
+    auto stamp_exact = [&](std::size_t i, std::size_t c, int x, int y) {
+        uint8_t& mk = stamp_mark_[i];
+        if (mk == 3) return;
+        if (mk == 0) stamp_touched_.push_back(i);
+        if (!(mk & 2)) add_count_m(i, c, x, y, delta);
+        if (!(mk & 1)) add_count(i, c, x, y, delta);
+        mk = 3;
+    };
+    auto stamp_margin = [&](std::size_t i, std::size_t c, int x, int y) {
+        uint8_t& mk = stamp_mark_[i];
+        if (mk & 2) return;
+        if (mk == 0) stamp_touched_.push_back(i);
+        mk |= 2;
+        add_count_m(i, c, x, y, delta);
+    };
+    visit_stamp(net, stamp_exact, stamp_margin);
+    if (delta > 0) {
+        int bx0 = nx_, by0 = ny_, bx1 = -1, by1 = -1;
+        for (const auto& c : st.conns)
+            for (int n : c.nodes) {
+                const int x = node_x(n), y = node_y(n);
+                bx0 = std::min(bx0, x);
+                by0 = std::min(by0, y);
+                bx1 = std::max(bx1, x);
+                by1 = std::max(by1, y);
+            }
+        net_box_[static_cast<std::size_t>(net)] = {bx0, by0, bx1, by1};
+    }
     for (std::size_t i : stamp_touched_) stamp_mark_[i] = 0;
     stamp_touched_.clear();
     grid_stamp_.flush();
+}
+
+int GridRouter::bar_locked_copper(Ctx& cx, int net, const std::vector<int>& locked) const {
+    if (!opt_.repair_bar_locked) return 0;
+    bool any = false;
+    for (int o : locked) any = any || (o != net && !states_[o].conns.empty());
+    if (!any || cx.forbid_on) return 0;  // nothing to bar, or inside another series of bars
+    begin_forbid(cx);
+    int barred = 0;
+    const uint32_t u_net = static_cast<uint32_t>(net);
+    // The cells where another net's copper puts a track of the default class in conflict:
+    // what the counts the search reads hold for that net. A wider class or a via conflicts
+    // further out; the check after the search still catches those.
+    auto bar = [&](std::size_t i, std::size_t, int, int) {
+        if (cx.forbid[i] == cx.forbid_gen || cell_owner(static_cell_[i]) == u_net) return;  // its own pads stay open
+        cx.forbid[i] = cx.forbid_gen;
+        ++barred;
+    };
+    auto skip = [](std::size_t, std::size_t, int, int) {};
+    for (int o : locked)
+        if (o != net && !states_[o].conns.empty()) visit_stamp(o, bar, skip);
+    if (barred > 0) {
+        cx.forbid_any = true;
+        ++cx.forbid_bars;
+    } else {
+        cx.forbid_on = false;  // nothing barred: no series
+    }
+    return barred;
 }
 
 int GridRouter::conflicts(int net, std::vector<int>* cells) const {
@@ -1008,10 +1046,17 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         repairs += gained;
         log("repair round " + std::to_string(round + 1) + ": " + std::to_string(gained) + " nets improved, " +
             std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +
-            std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count()) + " s");
+            std::to_string(repair_locked_rejects_) + " crossed a locked net, " + std::to_string(repair_many_rejects_) +
+            " too many blockers, " + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count()) + " s");
         if (gained == 0) break;
     }
     if (!extra_left() && opt_.repair_rounds > 0) note(res, "rip-up repair stopped at its work budget");
+    if (repair_locked_rejects_ > 0 || repair_many_rejects_ > 0)
+        note(res, "rip-up repair undid " + std::to_string(repair_locked_rejects_) + " moves whose new copper crossed a locked net and " +
+                      std::to_string(repair_many_rejects_) + " that met more than " + std::to_string(kRepairMaxBlockers) +
+                      " blockers" +
+                      (opt_.repair_bar_locked ? "; " + std::to_string(repair_barred_searches_) + " searches went round locked nets"
+                                              : std::string()));
     if (repairs > 0) {
         note(res, std::to_string(repairs) + " incomplete nets were completed further by ripping up and rerouting the nets in their way");
         // Only the nets that had conflicts are counted again. A net at 0 stays at 0 through

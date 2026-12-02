@@ -1904,9 +1904,13 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
      within a guard band of the threshold. Identical output by construction if the band is
      wide enough for the rounding of the squares; a test asserts it against today's function
      on random segments and shapes at the threshold.
-  2. `sqrt(dx*dx + dy*dy)` in `norm()`, as `len2` does. Simpler and the same on every
-     platform, but a length may differ from `hypot`'s in the last bit, so a check at the
-     threshold may flip: run the gate and the golden hashes, and treat any moved board as a
+  2. `sqrt(dx*dx + dy*dy)` in `norm()`, as `len2` does. Simpler, and the same on every
+     platform while each build rounds each `double` operation once: IEEE 754 makes `*`, `+`
+     and `sqrt` correctly rounded, `-ffp-contract=off` (`/clang:-ffp-contract=off` for
+     clang-cl) stops fused multiply-add, and the x86-64 and ARM64 builds do not use x87's
+     wider registers. A build that contracts or uses x87 could differ; the golden hashes in
+     the three `build-test` jobs check this. A length may differ from `hypot`'s in the last
+     bit, so a check at the threshold may flip: run the gate and the golden hashes, and treat any moved board as a
      baseline change to show.
   Either is a small change in `src/geometry.cpp` and `include/kr/geometry.hpp`, which every
   lane reads: say so in the pull request.
@@ -2459,6 +2463,8 @@ record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/
 
 The [step 24 hosted screens](../bench/sweeps/2026-11-23_item14-region-screen/step24.md)
 compare bounded regional trials on the four filed open edges against the unchanged step 18 budget.
+
+**Measured 2026-11-29 ([bench/sweeps/2026-11-29_repair-bar-locked](../bench/sweeps/2026-11-29_repair-bar-locked/README.md)).** Repair undoes moves whose new copper crosses a locked net on interf_u (5), StickHub (1), coldfire (5) and fb_t2q_* (10 to 13); the report's notes now count them. Barring the locked nets' copper during that search (`--repair-bar-locked`, off) routes 6,227 of the 29 boards' connections against 6,229, with no new DRC in either arm: interf_u −1, coldfire −2, fb_t2q_human +1. Not for repair at depth 1 as it is; the same bars may still serve this item's fixed outside nets.
 
 **Read first (2026-11-21, pull request #58).** `touches()` rejects by `net_box_`, which only `stamp_net(net, +1)` rewrites, and repair leaves `net_conflicts_` alone on the ground that it keeps a change only when no net is in conflict. A region rip-up that keeps a state with conflicts in it breaks that ground: recount there, and run the item's tests with `RouterOptions::self_check` on.
 
@@ -5077,8 +5083,14 @@ decided, for tracks and for pours alike.
   current (its resistance, its voltage drop, and its temperature along its length with surface
   loss); a small source on a large sheet with surface loss; two layers joined by a dielectric,
   in the limits of a very thin and a very thick one. The order of convergence under
-  refinement. Heat in against heat out. One board solved by this solver and by an independent
-  open one, which is to be chosen (none was looked at).
+  refinement. Heat in against heat out. Solve one board with HyperRoute and an independent
+  open solver. Try FieldCraft's steady-state heat solver first on a uniform copper trace on
+  a substrate. Apply the same total heat (`I²R`) uniformly in the trace in both models.
+  Match the geometry, material properties, ambient temperature and cooling at the boundaries.
+  Compare the temperature rise along the trace and report the largest difference after mesh
+  refinement. Agreement checks the thermal calculation under those assumptions. Accuracy on
+  hardware still needs a measurement.
+  [FieldCraft thermal solver](https://github.com/tangency-labs/fieldcraft/tree/v0.9.1#readme)
 - **A stand-in for validation, to be read before it is trusted:** manufacturers state a
   junction-to-ambient figure measured on a standard test board. Modelling that board with the
   part on it and comparing would test the model against a measurement someone else made. It
@@ -5449,6 +5461,15 @@ Write versioned JSON with explicit units. Identify each finding and impedance sa
 **Status:** open
 
 Use the published geometry, four-port data and solver inputs for broad, sparse, dense, remote and untuned cases. Check mesh convergence, reciprocity, passivity, mode conversion, differential return loss, impedance and edge-rate-dependent delay. Add an independent stackup and via/launch cases.
+
+FieldCraft is a candidate for an independent offline check once it can solve a driven PCB
+pair and return four-port S-parameters. Its 0.9.0 cavity example gives resonant frequencies
+and wall losses. Version 0.9.1 can describe a driven sweep and waveguide ports, but cannot
+run that sweep. When a release supports the PCB case, start with the published straight pair
+as a control. Match the stackup, port references and frequency sweep, then check whether
+FieldCraft reproduces the published meander ranking within the reported uncertainty before
+using its results to guide item 60.
+[FieldCraft driven-sweep support in 0.9.1](https://github.com/tangency-labs/fieldcraft/pull/1193)
 
 **Done when.** Reproduce the published geometry ranking and its numerical uncertainty before fitting a cheap selection model. Withhold hardware accuracy claims until de-embedded coupon measurements support them. Keep solver work outside A*.
 
