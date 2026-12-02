@@ -12,6 +12,7 @@
 #include "fixtures.hpp"
 #include "obstacles.hpp"
 #include "route_checks.hpp"
+#include "router_internal.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -20,6 +21,17 @@ using namespace kr;
 using krtest::BoardSpec;
 using krtest::make_dsn;
 using krtest::copper_connected;
+
+TEST_CASE("Disk offsets cover each reachable edge on a rectangular grid", "[grid]") {
+    using grid_router::disk_offsets;
+    using grid_router::Offset;
+    std::vector<Offset> rectangle;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -3; dx <= 3; ++dx) rectangle.push_back({dx, dy});
+    CHECK(disk_offsets(2147483.647, 1, 4, 2) == rectangle);
+    const std::vector<Offset> cross = {{0, -1}, {-1, 0}, {0, 0}, {1, 0}, {0, 1}};
+    CHECK(disk_offsets(1, 1, 4, 2) == cross);
+}
 
 namespace {
 bool has_note(const RouteResult& r, const std::string& text) {

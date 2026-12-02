@@ -6,15 +6,17 @@
 
 namespace kr::grid_router {
 
-std::vector<Offset> disk_offsets(double r, double g) {
+std::vector<Offset> disk_offsets(double r, double g, int nx, int ny) {
     std::vector<Offset> out;
     if (r <= 0) {
         out.push_back({0, 0});
         return out;
     }
     const int rc = detail::ceil_to_cell(r / g);
-    for (int dy = -rc; dy <= rc; ++dy)
-        for (int dx = -rc; dx <= rc; ++dx)
+    // Two grid cells can differ by at most the axis length minus one.
+    const int rx = std::min(rc, nx - 1), ry = std::min(rc, ny - 1);
+    for (int dy = -ry; dy <= ry; ++dy)
+        for (int dx = -rx; dx <= rx; ++dx)
             if (len2(dx * g, dy * g) <= r + 1e-9) out.push_back({dx, dy});
     return out;
 }
@@ -194,18 +196,18 @@ void GridRouter::choose_grid(RouteResult& res) {
         p.stamp_r = p.w / 2 + p.c + w_def_ / 2;
         double e = (p.w - w_def_) / 2 + (p.c - c_def_);
         p.exact_edges = e <= 1e-9;
-        p.track_disk = e > 1e-9 ? disk_offsets(e + 2 * m_, g_) : disk_offsets(0, g_);
+        p.track_disk = e > 1e-9 ? disk_offsets(e + 2 * m_, g_, nx_, ny_) : disk_offsets(0, g_, nx_, ny_);
         double e_neck = p.c - c_def_;
         p.stamp_r_neck = w_def_ / 2 + p.c + w_def_ / 2;
         p.neck_exact_edges = e_neck <= 1e-9;
-        p.neck_disk = e_neck > 1e-9 ? disk_offsets(e_neck + 2 * m_, g_) : disk_offsets(0, g_);
+        p.neck_disk = e_neck > 1e-9 ? disk_offsets(e_neck + 2 * m_, g_, nx_, ny_) : disk_offsets(0, g_, nx_, ny_);
         if (p.via >= 0) {
             double dv = b_.vias[p.via].diameter, dr = b_.vias[p.via].drill;
             // How far this via's copper/hole must stay from foreign copper centre-lines.
             double reach = std::max(dv / 2 + p.c, dr > 0 ? dr / 2 + opt_.hole_clearance_um : 0.0);
             p.via_stamp_r = reach + w_def_ / 2;
             double rho = reach - c_def_ - w_def_ / 2;
-            p.via_disk = rho > 1e-9 ? disk_offsets(rho + 2 * m_, g_) : disk_offsets(0, g_);
+            p.via_disk = rho > 1e-9 ? disk_offsets(rho + 2 * m_, g_, nx_, ny_) : disk_offsets(0, g_, nx_, ny_);
             p.via_padded = rho > 1e-9;
             p.via_spacing = std::max(dv, dr > 0 ? dr + opt_.hole_to_hole_um : 0.0);
         }

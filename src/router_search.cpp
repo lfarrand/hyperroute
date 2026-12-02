@@ -1768,7 +1768,7 @@ bool GridRouter::recent_via_near(const Ctx& cx, int n, int x, int y, double spac
 
 void GridRouter::mark_own_vias(Ctx& cx, int net, const std::vector<int>& path) {
     const NetPlan& p = plans_[net];
-    auto disk = disk_offsets(p.via_spacing, g_);
+    auto disk = disk_offsets(p.via_spacing, g_, nx_, ny_);
     for (std::size_t k = 0; k + 1 < path.size(); ++k) {
         if (node_l(path[k]) == node_l(path[k + 1])) continue;
         int x = node_x(path[k]), y = node_y(path[k]);

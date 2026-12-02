@@ -153,7 +153,7 @@ struct ViaStampClass {
 };
 
 // Grid cells whose centres lie within `r` (um) of the origin cell centre.
-std::vector<Offset> disk_offsets(double r, double g);
+std::vector<Offset> disk_offsets(double r, double g, int nx, int ny);
 
 // Chebyshev reach of a disk (max |dx|, |dy|), in cells.
 int disk_reach(const std::vector<Offset>& disk);
