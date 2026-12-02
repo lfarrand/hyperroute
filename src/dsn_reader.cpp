@@ -5,6 +5,7 @@
 #include "kr/dsn_reader.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <fstream>
@@ -154,6 +155,18 @@ private:
 
     double num(const SNode& n, std::size_t i) const { return n.number_at(i) * scale_; }
 
+    // KiCad stores each physical length in a signed 32-bit count of nanometres, so no real
+    // board has a width, clearance or diameter beyond this. A larger one (the fuzz input
+    // fuzz/regressions/huge-class-width.dsn has a width of 4e46 um) is rejected here: the
+    // router turns these lengths into grid cells, and casting such a count to int is undefined.
+    static constexpr double kMaxLengthUm = std::numeric_limits<std::int32_t>::max() / 1000.0;
+    double length(const SNode& n, std::size_t i) const {
+        const double v = num(n, i);
+        if (!(std::abs(v) <= kMaxLengthUm))
+            throw ParseError("'" + n.head() + "' length " + n.atom_at(i) + " is out of range", n.line);
+        return v;
+    }
+
     void read_units() {
         if (const SNode* r = root_.find("resolution")) {
             board_.resolution_unit = r->atom_at(1);
@@ -192,15 +205,13 @@ private:
     // shapes, never a pin number as a physical-pad key (duplicate and empty numbers exist).
     void read_pad_clearances(const SNode& parser) {
         constexpr std::string_view prefix = "HR_PAD_V1_";
-        // KiCad stores each physical length in a signed 32-bit count of nanometres.
-        constexpr double max_length = std::numeric_limits<std::int32_t>::max() / 1000.0;
         for (const SNode* entry : parser.find_all("constant")) {
             if (entry->size() < 2 || !entry->atom_at(1).starts_with(prefix)) continue;
             PadClearance pad;
             pad.uuid = entry->atom_at(1).substr(prefix.size());
             const auto data = parse_sexpr(entry->atom_at(2));
             pad.floor = num(data, 0);
-            if (pad.uuid.empty() || data.size() < 3 || !(pad.floor > 0 && pad.floor <= max_length))
+            if (pad.uuid.empty() || data.size() < 3 || !(pad.floor > 0 && pad.floor <= kMaxLengthUm))
                 throw ParseError("invalid local pad clearance", entry->line);
             const auto& hex = data.atom_at(1);
             if (hex != "-") {
@@ -262,10 +273,10 @@ private:
 
     void read_rules(const SNode* rule, double& width, double& clearance) {
         if (!rule) return;
-        if (const SNode* w = rule->find("width")) width = num(*w, 1);
+        if (const SNode* w = rule->find("width")) width = length(*w, 1);
         for (const SNode* c : rule->find_all("clearance")) {
             if (c->find("type")) continue;  // typed clearances (smd_smd, ...) apply between pads only
-            clearance = num(*c, 1);
+            clearance = length(*c, 1);
         }
     }
 
@@ -275,7 +286,7 @@ private:
         const std::string& kind = n.head();
         if (kind == "circle") {
             layer = n.atom_at(1);
-            double d = num(n, 2);
+            double d = length(n, 2);
             Vec2 c;
             if (n.size() >= 5) c = {num(n, 3), num(n, 4)};
             out.push_back(Shape::circle(c, d / 2));
@@ -288,7 +299,7 @@ private:
         }
         if (kind == "polygon") {
             layer = n.atom_at(1);
-            double aperture = num(n, 2);
+            double aperture = length(n, 2);
             auto pts = coords(n, 3);
             if (pts.size() >= 2 && pts.front().x == pts.back().x && pts.front().y == pts.back().y) pts.pop_back();
             if (pts.size() < 3) return false;
@@ -300,7 +311,7 @@ private:
         }
         if (kind == "path") {
             layer = n.atom_at(1);
-            double w = num(n, 2);
+            double w = length(n, 2);
             auto pts = coords(n, 3);
             if (pts.empty()) return false;
             if (pts.size() == 1) pts.push_back(pts[0]);
@@ -415,7 +426,7 @@ private:
                 for (const SNode* c : rule->find_all("clearance")) {
                     const SNode* type = c->find("type");
                     if (type && type->atom_at(1) == "via_via")
-                        via_clearance = std::max(via_clearance, num(*c, 1));
+                        via_clearance = std::max(via_clearance, length(*c, 1));
                 }
             }
         }
@@ -826,7 +837,7 @@ private:
                 FixedWire fw;
                 fw.net = net;
                 fw.layer = board_.layer_index(item.atom_at(1));
-                fw.width = num(item, 2);
+                fw.width = length(item, 2);
                 fw.pts = coords(item, 3);
                 if (fw.layer < 0 || fw.pts.empty()) {
                     board_.warnings.push_back("existing wire on unknown layer ignored");

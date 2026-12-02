@@ -207,6 +207,32 @@ TEST_CASE("DSN: structural errors are reported", "[dsn]") {
                       ContainsSubstring("without a reference"));
 }
 
+TEST_CASE("DSN: a width, clearance or diameter beyond KiCad's 32-bit range is rejected", "[dsn]") {
+    // fuzz/regressions/huge-class-width.dsn: a class width of 4e46 um reached the router, which
+    // cast its stamp radius in cells to int (undefined; the fuzz job's sanitizer stopped on it).
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+    s.nets = {{"N", {"A-1", "B-1"}}};
+    REQUIRE_NOTHROW(read_dsn(krtest::make_dsn(s)));
+    // KiCad's largest length, 2147483.647 um, still reads.
+    s.classes = "    (class wide N (rule (width 2147483) (clearance 2147483)))\n";
+    CHECK_NOTHROW(read_dsn(krtest::make_dsn(s)));
+    for (const char* rule : {"(width 4e46)", "(width 2147484)", "(width -1e300)", "(clearance 4e46)"}) {
+        CAPTURE(rule);
+        s.classes = std::string("    (class wide N (rule ") + rule + "))\n";
+        CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
+    }
+    s.classes.clear();
+    s.width = 1e300;
+    CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
+    s.width = 250;
+    s.extra_library = "    (padstack Huge (shape (circle F.Cu 1e30)))\n";
+    CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
+    s.extra_library.clear();
+    s.wiring = "    (wire (path F.Cu 1e30 2000 2000 3000 2000) (net N) (type protect))\n";
+    CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
+}
+
 namespace {
 // A board with the awkward references KiCad 10.0.8 was seen to export (plan item 37): the
 // images hold pins "A-1", "B 2" and "-2", and the parts are TA-101, "R 7", -X, Q"1 and P1.

@@ -12,7 +12,7 @@ std::vector<Offset> disk_offsets(double r, double g) {
         out.push_back({0, 0});
         return out;
     }
-    int rc = static_cast<int>(std::ceil(r / g));
+    const int rc = detail::ceil_to_cell(r / g);
     for (int dy = -rc; dy <= rc; ++dy)
         for (int dx = -rc; dx <= rc; ++dx)
             if (len2(dx * g, dy * g) <= r + 1e-9) out.push_back({dx, dy});
@@ -530,7 +530,8 @@ void GridRouter::compute_reach() {
         for (const auto* d : {&p.track_disk, &p.via_disk, &p.neck_disk})
             for (const auto& o : *d) disk = std::max({disk, std::abs(o.dx), std::abs(o.dy)});
     }
-    reach_cells_ = static_cast<int>(std::ceil((stamp + 3 * m_) / g_)) + disk + 2;
+    // The grid bounds the reach, and the bound keeps the sum below int's limit.
+    reach_cells_ = std::min(detail::ceil_to_cell((stamp + 3 * m_) / g_), std::max(nx_, ny_)) + disk + 2;
 }
 
 void GridRouter::allocate_edge_cache() {
@@ -685,7 +686,7 @@ void GridRouter::build_stamp_tables() {
         TrackStampClass tc;
         tc.rs = rs;
         tc.tx = tx;
-        const int r = static_cast<int>(std::ceil(rs + mc + tx));
+        const int r = detail::ceil_to_cell(rs + mc + tx);
         for (int sdy = -1; sdy <= 1; ++sdy)
             for (int sdx = -1; sdx <= 1; ++sdx) {
                 const int s = (sdy + 1) * 3 + (sdx + 1);
@@ -715,7 +716,7 @@ void GridRouter::build_stamp_tables() {
         ViaStampClass vc;
         vc.vr = vr;
         vc.vx = vx;
-        const int r = static_cast<int>(std::ceil(vr + mc + vx));
+        const int r = detail::ceil_to_cell(vr + mc + vx);
         const int dy0 = std::max(-(ny_ - 1), -r), dy1 = std::min(ny_ - 1, r);
         const int dx0 = std::max(-(nx_ - 1), -r), dx1 = std::min(nx_ - 1, r);
         for (int dy = dy0; dy <= dy1; ++dy)
