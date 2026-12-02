@@ -159,10 +159,9 @@ private:
     // board has a width, clearance or diameter beyond this. A larger one (the fuzz input
     // fuzz/regressions/huge-class-width.dsn has a width of 4e46 um) is rejected here: the
     // router turns these lengths into grid cells, and casting such a count to int is undefined.
-    static constexpr double kMaxLengthUm = std::numeric_limits<std::int32_t>::max() / 1000.0;
     double length(const SNode& n, std::size_t i) const {
         const double v = num(n, i);
-        if (!(std::abs(v) <= kMaxLengthUm))
+        if (!valid_length_um(v))
             throw ParseError("'" + n.head() + "' length " + n.atom_at(i) + " is out of range", n.line);
         return v;
     }
@@ -631,6 +630,7 @@ private:
         v.top = top;
         v.bot = bot;
         v.drill = via_drill_from_name(name);
+        if (!valid_length_um(v.drill)) throw ParseError("via drill length is out of range", root_.line);
         board_.vias.push_back(v);
         return static_cast<int>(board_.vias.size()) - 1;
     }

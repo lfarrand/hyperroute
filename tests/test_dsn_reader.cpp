@@ -217,12 +217,21 @@ TEST_CASE("DSN: a width, clearance or diameter beyond KiCad's 32-bit range is re
     // KiCad's largest length, 2147483.647 um, still reads.
     s.classes = "    (class wide N (rule (width 2147483) (clearance 2147483)))\n";
     CHECK_NOTHROW(read_dsn(krtest::make_dsn(s)));
-    for (const char* rule : {"(width 4e46)", "(width 2147484)", "(width -1e300)", "(clearance 4e46)"}) {
+    for (const char* rule : {"(width 4e46)", "(width 2147484)", "(width -1)", "(clearance -1)", "(clearance 4e46)"}) {
         CAPTURE(rule);
         s.classes = std::string("    (class wide N (rule ") + rule + "))\n";
         CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
     }
     s.classes.clear();
+    auto dsn = krtest::make_dsn(s);
+    for (std::size_t pos; (pos = dsn.find(":300_um")) != std::string::npos;)
+        dsn.replace(pos, 7, ":3000_mm");
+    CHECK_THROWS_WITH(read_dsn(dsn), ContainsSubstring("via drill length is out of range"));
+    auto board = read_dsn(krtest::make_dsn(s));
+    CHECK_THROWS_WITH(apply_rule_floors(board, {{RuleFloor::Target::Net, "N", 3000000, 0}}),
+                      ContainsSubstring("rule floor length is out of range"));
+    CHECK_THROWS_WITH(apply_rule_floors(board, {{RuleFloor::Target::Net, "N", 0, -1}}),
+                      ContainsSubstring("rule floor length is out of range"));
     s.width = 1e300;
     CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
     s.width = 250;
