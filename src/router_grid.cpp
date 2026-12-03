@@ -682,9 +682,6 @@ void GridRouter::build_stamp_tables() {
     track_stamp_classes_.clear();
     via_stamp_classes_.clear();
     const double mc = m_ / g_;
-    // Larger stamps use the same distance rule directly on the grid. Cap each cached
-    // direction at (2 * 32 + 2)^2 candidate offsets, independent of board and rule size.
-    constexpr int max_cached_radius = 32;
     auto get_track = [&](double rs, double tx) {
         for (std::size_t k = 0; k < track_stamp_classes_.size(); ++k)
             if (track_stamp_classes_[k].rs == rs && track_stamp_classes_[k].tx == tx) return static_cast<int>(k);
@@ -692,8 +689,7 @@ void GridRouter::build_stamp_tables() {
         tc.rs = rs;
         tc.tx = tx;
         const int r = detail::ceil_to_cell(rs + mc + tx);
-        tc.by_distance = r > max_cached_radius;
-        if (!tc.by_distance) for (int sdy = -1; sdy <= 1; ++sdy)
+        for (int sdy = -1; sdy <= 1; ++sdy)
             for (int sdx = -1; sdx <= 1; ++sdx) {
                 const int s = (sdy + 1) * 3 + (sdx + 1);
                 const int dy0 = std::max(-(ny_ - 1), std::min(0, sdy) - r);
@@ -725,8 +721,7 @@ void GridRouter::build_stamp_tables() {
         const int r = detail::ceil_to_cell(vr + mc + vx);
         const int dy0 = std::max(-(ny_ - 1), -r), dy1 = std::min(ny_ - 1, r);
         const int dx0 = std::max(-(nx_ - 1), -r), dx1 = std::min(nx_ - 1, r);
-        vc.by_distance = r > max_cached_radius;
-        if (!vc.by_distance) for (int dy = dy0; dy <= dy1; ++dy)
+        for (int dy = dy0; dy <= dy1; ++dy)
             for (int dx = dx0; dx <= dx1; ++dx) {
                 const double d = len2(dx, dy);
                 if (d > vr + mc + vx + 1e-9) continue;

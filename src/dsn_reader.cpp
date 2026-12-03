@@ -872,7 +872,10 @@ double via_drill_from_name(const std::string& name) {
     double scale = unit_to_um(unit);
     if (scale == 0) return 0;
     double v = 0;
-    const std::string token = name.substr(colon + 1, us - colon - 1);
+    auto token = std::string_view(name).substr(colon + 1, us - colon - 1);
+    const auto first = token.find_first_not_of(" \t\r\n\f\v");
+    if (first == std::string_view::npos) return 0;
+    token.remove_prefix(first);
     std::string_view magnitude(token);
     if (!magnitude.empty() && (magnitude.front() == '+' || magnitude.front() == '-')) magnitude.remove_prefix(1);
     if (magnitude.empty()) return 0;

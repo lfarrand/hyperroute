@@ -1623,7 +1623,7 @@ BoardSpec quad_part(double cx, double cy, double out = 6000) {
 }
 }  // namespace
 
-TEST_CASE("router: board-covering rules on fine-pitch pins use bounded stamp storage", "[router][escape][large-rule]") {
+TEST_CASE("router: board-covering rules on fine-pitch pins with and without escape planning", "[router][escape][large-rule]") {
     BoardSpec s = quad_part(15000, 15000);
     s.nets.resize(2);
     s.width = 100000;
@@ -1633,13 +1633,11 @@ TEST_CASE("router: board-covering rules on fine-pitch pins use bounded stamp sto
         RouterOptions o = opts();
         o.grid_um = 500;
         o.escape_planner = planner;
-        grid_router::GridRouter router(b, detail::with_margin(o), o);
-        const RouteResult r = router.run();
+        const RouteResult r = route_board(b, o);
         REQUIRE(r.grid_um == o.grid_um);
         REQUIRE(r.grid_nx == 65);
         REQUIRE(r.grid_ny == 65);
         REQUIRE(r.connections == 2);
-        CHECK(router.cached_stamp_offsets() == 0);
         CHECK(has_note(r, "0 of 2 fine-pitch pins given an escape via") == planner);
         CHECK(verify_routes(b, r, o).empty());
         for (std::size_t n = 0; n < r.nets.size(); ++n)

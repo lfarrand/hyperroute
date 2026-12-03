@@ -138,7 +138,6 @@ struct StampOff {
 // s = (sdy + 1) * 3 + (sdx + 1) for sdx, sdy in {-1, 0, 1}. exact[s] updates both count_ and
 // count_m_; margin[s] holds the ring that updates count_m_ only.
 struct TrackStampClass {
-    bool by_distance = false;
     double rs = 0, tx = 0;
     int reach = 0;
     std::array<std::vector<StampOff>, 9> exact;
@@ -147,7 +146,6 @@ struct TrackStampClass {
 
 // Precomputed via stamp offsets for one (via_stamp_r, extra) pair (stamped on every layer).
 struct ViaStampClass {
-    bool by_distance = false;
     double vr = 0, vx = 0;
     int reach = 0;
     std::vector<StampOff> exact;
@@ -961,24 +959,16 @@ private:
                 if (nn != n) decode(nn, l2, x2, y2);
                 const std::size_t base_c = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
                 if (l2 != l) {
-                    if (vc->by_distance) {
-                        for (int ll = 0; ll < nl_; ++ll)
-                            stamp_segment_by_distance(ll, x, y, x, y, vc->vr, vc->vx, [&](std::size_t i, std::size_t cc, int, int, bool ex) {
-                                if (ex) mark_exact(i, cc);
-                                else mark_margin(i, cc);
-                            });
-                    } else {
-                        const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
-                        apply_via(vc->exact, true, base_c, x, y, interior);
-                        apply_via(vc->margin, false, base_c, x, y, interior);
-                    }
+                    const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
+                    apply_via(vc->exact, true, base_c, x, y, interior);
+                    apply_via(vc->margin, false, base_c, x, y, interior);
                     nn = n;
                     x2 = x;
                     y2 = y;
                 }
                 const bool narrow = c.narrow[k] || (k + 1 < sz && nn != n && c.narrow[k + 1]);
                 const TrackStampClass& tc = narrow ? tc_neck : tc_wide;
-                if (tc.by_distance || static_cast<unsigned>(x2 - x + 1) > 2u || static_cast<unsigned>(y2 - y + 1) > 2u) {
+                if (static_cast<unsigned>(x2 - x + 1) > 2u || static_cast<unsigned>(y2 - y + 1) > 2u) {
                     stamp_segment_by_distance(l, x, y, x2, y2, tc.rs, tc.tx, [&](std::size_t i, std::size_t cc, int, int, bool exact) {
                         if (exact) mark_exact(i, cc);
                         else mark_margin(i, cc);
@@ -1694,13 +1684,6 @@ private:
 public:
     // Tests only (kr::self_check_long_steps): set the board up as run() does, then stamp one
     // path as unit steps and as runs given by their ends, and compare the occupancy maps.
-    std::size_t cached_stamp_offsets() const {
-        std::size_t total = 0;
-        for (const auto& tc : track_stamp_classes_)
-            for (std::size_t s = 0; s < tc.exact.size(); ++s) total += tc.exact[s].size() + tc.margin[s].size();
-        for (const auto& vc : via_stamp_classes_) total += vc.exact.size() + vc.margin.size();
-        return total;
-    }
     SelfCheck probe_long_steps();
 private:
     // run()'s setup, up to the point where routing starts. False when there is no grid.
