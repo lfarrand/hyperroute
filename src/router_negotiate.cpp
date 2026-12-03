@@ -435,7 +435,7 @@ void GridRouter::profile_batch_net(const PassBatch& b, std::size_t k, int batch_
         out[0] = std::max(0, bx[0] - by), out[1] = std::max(0, bx[1] - by);
         out[2] = std::min(nx_ - 1, bx[2] + by), out[3] = std::min(ny_ - 1, bx[3] + by);
     };
-    const int stamp_reach = static_cast<int>(std::ceil(std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_));
+    const int stamp_reach = detail::ceil_to_cell(std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_);
     grown(read, search_read_reach(), t.read);
     grown(old_box, stamp_reach, t.route_old);
     grown(states_[net].conns.empty() ? std::array<int, 4>{0, 0, -1, -1} : box_of(net), stamp_reach, t.route_new);

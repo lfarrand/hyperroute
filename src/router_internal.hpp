@@ -153,7 +153,7 @@ struct ViaStampClass {
 };
 
 // Grid cells whose centres lie within `r` (um) of the origin cell centre.
-std::vector<Offset> disk_offsets(double r, double g);
+std::vector<Offset> disk_offsets(double r, double g, int nx, int ny);
 
 // Chebyshev reach of a disk (max |dx|, |dy|), in cells.
 int disk_reach(const std::vector<Offset>& disk);
@@ -1695,7 +1695,7 @@ private:
     template <class F>
     void stamp_segment_by_distance(int l, int x, int y, int x2, int y2, double rs, double tx, F&& touch) const {
         const double mc = m_ / g_;
-        const int r = static_cast<int>(std::ceil(rs + mc + tx));
+        const int r = detail::ceil_to_cell(rs + mc + tx);
         for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
             for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
                 const double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});

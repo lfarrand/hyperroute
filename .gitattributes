@@ -3,3 +3,5 @@
 *.zip binary
 # Other people's boards, kept byte for byte: bench/corpus/krt/PROVENANCE.json holds their sha256.
 bench/corpus/** -text
+# Fuzz inputs that once broke something, kept byte for byte (some hold NUL bytes).
+fuzz/regressions/** -text

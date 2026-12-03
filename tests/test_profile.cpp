@@ -646,10 +646,15 @@ TEST_CASE("profile: empty and large corridor pass counts", "[profile][corridors]
     CHECK_THROWS_AS(detail::analyse_corridor_pass(1, 1, recs), std::overflow_error);
 }
 
+TEST_CASE("profile: clearance disk fits each axis before integer conversion", "[profile][corridors]") {
+    CHECK(detail::disk_half_widths(2147483, 10, 4, 2) == std::vector<int>{3, 3});
+    CHECK(detail::disk_half_widths(2147483, 0.0001, 1, 3) == std::vector<int>{0, 0, 0});
+}
+
 TEST_CASE("profile: corridor_profile separates diagonal tubes with overlapping boxes and obeys span bounds",
           "[profile][corridors]") {
     const int nx = 100, ny = 100;
-    const auto hw = detail::disk_half_widths(250.0, 100.0);  // 2-cell Euclidean disk
+    const auto hw = detail::disk_half_widths(250.0, 100.0, nx, ny);  // 2-cell Euclidean disk
     REQUIRE(hw == std::vector<int>{2, 2, 1});
 
     // Eight parallel diagonal tubes y = x + 12*(k - 4) whose bounding boxes all overlap heavily,
