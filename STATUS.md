@@ -4,6 +4,15 @@
 
 **Item 19 closeout, 2026-11-28 (PR #118, no-go).** Plan item 19 (GPU backend spike) is **done 2026-11-28** as a **no-go** on today's 29-board corpus against StudyPC's 16-core Ryzen 9 9950X3D2 CPU across exact bit-identical v0.1 (7 mechanisms), relaxed wide-batch RX 9070 XT wavefront A* and GAMER sweeps, non-maze-search GPU congestion warm-start / rasterization / embedded geometry / joint conflict-set oracles, and an independent Parallel Deep Research literature review ([docs/GPU_SPIKE.md](docs/GPU_SPIKE.md), [wide-batch/README.md](bench/profiles/2026-11-25_item19-gpu/wide-batch/README.md)). Relaxing bit-identical ordering instead proved a **wide-batch CPU** win (`34.35 s [33.65–36.75]` = `3.77×` on `video`, `165.14 s` vs `554.85 s` = `3.36×` across all 29 boards, `+81` net connections, 100% deterministic across 87 StudyPC trials, `0` new StudyPC Windows KiCad 10.0.8 DRC violations on all 29/29 boards), tracked in a separate CPU follow-up item and PR.
 
+**Plan update, 2026-11-28, against main at `159c384`.** Functional-block floorplanning research
+from `@yashiro_ld`'s EasyNMR rev8 post and KRT's `floorplan-intent` schema is folded into the
+queued placement items without changing wave order (decision 40): item 42 also reads KiCad
+groups and schematic sheet paths, item 46 adds an optional declarative block-floorplan input
+with soft regions, `keep_away` and pre-placement feasibility checks, item 47 generalizes
+regions to named functional blocks with a deterministic SVG floorplan preview, and item 61 adds
+a reference-free block-guided against flat placement A/B scored by full routing.
+[Placement plan items](docs/PLAN.md#phase-l-added-on-2026-11-23-placement-with-thermals)
+
 **Plan update, 2026-11-28, against main at `cbd8f73`.** The first HeyPCB follow-up is a KiCad
 route preview with Apply and Discard. Item 63 uses item 52's changed pad groups to show which
 connections a reroute gains or loses. Item 62 follows with selected-pad explanations and

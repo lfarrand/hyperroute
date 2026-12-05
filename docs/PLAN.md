@@ -4814,8 +4814,10 @@ outline is refused.
   KiCad, leaving everything it does not understand in a board file as it found it), and says
   so there. Read that page's notes on KiCad's file versions first.
 - **The model of a part**: place, rotation, side, pads (as today), courtyard on each side,
-  locked or not, and its fields as text. The board: the outline with its cut-outs, the rule
-  areas with what each forbids, and the copper thickness of each layer.
+  locked or not, its fields as text, its KiCad `(group ...)` memberships, and its schematic
+  sheet path and `Sheetname` where present (preserving them untouched on write-back so item 47
+  can seed functional blocks when a board carries hierarchy or groups). The board: the outline
+  with its cut-outs, the rule areas with what each forbids, and the copper thickness of each layer.
 - **Sort every part into one of three**, by item 36's one definition of a pad off the board
   (its copper not wholly inside the outline):
   - *on the board*: every pad is on the board. A body or courtyard that overhangs the edge
@@ -4845,9 +4847,10 @@ place either; it only refuses, sorts and reports.
 **Tests.** The sorting on synthetic boards: every pad inside; one pad outside; a pad crossing
 the outline; a pad inside a cut-out; a body overhanging with its pads inside; a footprint with
 no pad, with and without a courtyard; a locked part on the board and off it. The refusal with
-no outline, for each of `missing` and `all`, and no refusal with `off`. Read and write back
-with nothing moved, on a file with an object the reader does not know. The option's
-documentation.
+no outline, for each of `missing` and `all`, and no refusal with `off`. Reading and preserving
+KiCad `(group ...)` entries and multi-level sheet paths / `Sheetname` metadata on write-back.
+Read and write back with nothing moved, on a file with an object the reader does not know.
+The option's documentation.
 
 **Done when.** Each of the 8 demos is read and written back with no part moved, KiCad 10.0.8
 opens the result, and its DRC and unconnected counts are those of the file read (say whether
@@ -5156,6 +5159,19 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
   stays on its side unless an option allows both (two assumptions; a part that is not moved
   keeps whatever angle it has). Per-net weights are an input (item 47
   sets them; here they are uniform).
+- **Optional functional-block floorplan input.** Accept an optional declarative floorplan file
+  (from a designer or an external AI agent) grouping parts into named functional blocks (by
+  part refs/globs, schematic sheet, or KiCad group) with optional soft target regions, board
+  side preferences, inter-block `keep_away` or adjacency preferences, and opt-in hard fences
+  (for example shield cans or HV isolation). Treat block regions as soft pulls and cohesion
+  terms by default rather than rigid bounding boxes, because real blocks interlock and can be
+  non-convex (as in [Yashiro's EasyNMR rev8](https://x.com/yashiro_ld/status/2126584187654443507)
+  block 16). Reject unknown keys at load time, flag unresolved part references, and run
+  pre-placement feasibility checks (overfull exclusive zones, fixed parts conflicting with
+  hard fences) before searching, following [KRT's floorplan-intent schema](https://github.com/drandyhaas/KiCadRoutingTools/blob/main/docs/floorplan-intent.md).
+  The placement stays a deterministic function of `(board, floorplan, options)`; the same
+  reference-free boundary applies, so evaluation runs must never fit block zones from movable
+  parts' original coordinates.
 - **Try phased placement alongside the analytical placer for `missing`.** Start with
   multichannel_mixer's 19 off-board parts, then repeat on the eight synthetic cases in (b).
   Use the same movable parts, allowed rotations, uniform net weights and legality checks for
@@ -5203,7 +5219,10 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
 locked part does not move under `all`; no output ever has an overlap (try a board too full to
 place: it must say so); every hard constraint has a synthetic board that breaks it and a check
 that reports it; the same result at 1 and N threads; `--place off` leaves the session as it
-was. Test the reference boundary with two designer boards that differ only in the original
+was. For the floorplan input: unknown keys are rejected with a clear error, unresolved refs and
+overfull exclusive zones fail pre-placement checks, soft block regions pull members without
+forcing illegality, `keep_away` separates two blocks on a synthetic mixed-signal fixture, and
+a hard fence rejects intrusion. Test the reference boundary with two designer boards that differ only in the original
 coordinates of the same movable parts. Prepare each independently. Require byte-identical
 placer inputs and, for each method, byte-identical placement results, including on a fixture
 that forces the fallback search. Include an overhanging connector and a footprint-owned
@@ -5233,9 +5252,27 @@ weights and not as a field solve.
   repository, each part given a region and each region a label by a person: power, digital, or
   neither. Lee named two kinds; say how many parts fall in neither, and treat them by the
   digital set with no rule of their own until he says otherwise.
-- **Find the regions.** Candidates: connected groups once the power and ground nets are set
-  aside; a clustering of the netlist (the hypergraph partitioners of the third literature
-  round have a use here: section 1). Judge each against the hand labels before choosing.
+- **Find the regions (generalized to named functional blocks).** Seed blocks from an optional
+  declarative floorplan file (item 46) first, then from native KiCad `(group ...)` entries and
+  multi-level schematic sheet paths / `Sheetname` read by item 42 where present, and fall back
+  to automatic grouping when absent (on the 21 `.kicad_pcb` boards in `bench/corpus/krt`, 0
+  carry KiCad groups, 10 carry multi-level sheet paths — of which only 4 have multiple named
+  sub-sheets, 4 are `fb_t2q_*` variants with one sub-sheet, and 2 carry UUID paths without
+  sheet names — so native hierarchy alone is not enough). Automatic candidates: connected groups
+  once the power and ground nets are set aside; a clustering of the netlist (the hypergraph
+  partitioners of the third literature round have a use here: section 1). Judge each against the
+  hand labels before choosing.
+- **Domain isolation and signal-flow adjacency.** Beyond the automatic `power` and `digital`
+  rule sets of decision 36, let named blocks carry domain labels (such as analog/RF RX, TX/PA,
+  clock, split LDOs) with inter-block `keep_away` separation and signal-flow adjacency weights
+  passed to item 46's placer, without changing the automatic power/digital defaults when no
+  domain intent is supplied.
+- **Deterministic SVG block-floorplan preview.** Emit an optional deterministic SVG diagram of
+  the board outline, footprint geometry, back-side hatching, DNP outlines, mounting holes,
+  translucent soft block envelopes, and a numbered domain-grouped legend (modelled on
+  [Yashiro's EasyNMR rev8](https://x.com/yashiro_ld/status/2126584187654443507) floorplan view)
+  so a designer or AI workflow can inspect block assignments and domain boundaries before
+  committing placement or routing.
 - **The evidence**, read from the board and the part data: a net's width and clearance class;
   a high-voltage rule; pairs and length or skew rules; a part's pin count and pitch; its kind
   (an inductor, a power transistor, a bulk capacitor); pins per unit area; and, strongest
@@ -5254,13 +5291,18 @@ weights and not as a field solve.
   and are not here.
 - **Nets that cross from one region to the other** (a gate drive, a current sense) get a rule
   of their own: short, and for a sense pair, taken from the part's own pads.
-- A pure function of the board and the part-data file.
+- The board, the part-data file, the optional declarative floorplan and the placement options
+  determine the block assignments and weights. Those same inputs and the preview options
+  determine the SVG.
 
-**Output.** Changes placements when placement is on.
+**Output.** Changes placements when placement is on. Writes the SVG preview on request.
 
 **Tests.** A synthetic board for each kind of evidence; a small edit near a switch changes the
 weights by a small amount; the forcing option; a board with no evidence; a mixed board whose
-two regions get different sets.
+two regions get different sets; seeding blocks from KiCad groups/sheets and from a declarative
+floorplan file; inter-block `keep_away` separation between noisy and sensitive domains; and
+byte-identical SVG previews across runs with the same inputs and options. Toggle the preview
+and check that the block assignments, weights and placements stay the same.
 
 **Done when.** On the labelled set the inferred label agrees with the hand label for at least
 90% of parts (a proposal), with every disagreement listed. With the two sets on, against
@@ -5499,7 +5541,14 @@ connected and no new DRC violation appears. Repeat with the LED locked and check
 Record the footprint, angle and affected pads beside the fixed-placement control.
 [HeyPCB's LED matrix example](https://heypcb.ai/blog/your-agent-can-now-build-hardware)
 
-**Done when.** For each placement, publish moved parts, clean net and pad scores, vias, lengths and routing work. Distinguish gains from placement changes from gains at fixed placement and report cases where the proxy ranks them incorrectly.
+Also run a reference-free A/B comparing functional-block-guided placement (item 46's optional
+floorplan input, and item 47's inferred blocks once landed) against flat placement on
+multi-block or mixed-signal boards. Derive block membership and region intent strictly from
+the schematic/netlist or an independent brief without reading movable parts' original
+coordinates, then score both placements by full routing and KiCad DRC alongside domain
+separation.
+
+**Done when.** For each placement, publish moved parts, clean net and pad scores, vias, lengths and routing work. Distinguish gains from placement changes from gains at fixed placement and report cases where the proxy ranks them incorrectly. Record the block-guided against flat placement comparison under the same reference-free protocol.
 
 [OmniLayout](https://www.omnieda.com/)
 
