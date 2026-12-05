@@ -12,6 +12,7 @@
 #include "fixtures.hpp"
 #include "obstacles.hpp"
 #include "route_checks.hpp"
+#include "router_internal.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -20,6 +21,17 @@ using namespace kr;
 using krtest::BoardSpec;
 using krtest::make_dsn;
 using krtest::copper_connected;
+
+TEST_CASE("Disk offsets cover each reachable edge on a rectangular grid", "[grid]") {
+    using grid_router::disk_offsets;
+    using grid_router::Offset;
+    std::vector<Offset> rectangle;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -3; dx <= 3; ++dx) rectangle.push_back({dx, dy});
+    CHECK(disk_offsets(2147483.647, 1, 4, 2) == rectangle);
+    const std::vector<Offset> cross = {{0, -1}, {-1, 0}, {0, 0}, {1, 0}, {0, 1}};
+    CHECK(disk_offsets(1, 1, 4, 2) == cross);
+}
 
 namespace {
 bool has_note(const RouteResult& r, const std::string& text) {
@@ -1610,6 +1622,28 @@ BoardSpec quad_part(double cx, double cy, double out = 6000) {
     return s;
 }
 }  // namespace
+
+TEST_CASE("router: board-covering rules on fine-pitch pins with and without escape planning", "[router][escape][large-rule]") {
+    BoardSpec s = quad_part(15000, 15000);
+    s.nets.resize(2);
+    s.width = 100000;
+    s.clearance = 100000;
+    const Board b = read_dsn(make_dsn(s));
+    for (bool planner : {false, true}) {
+        RouterOptions o = opts();
+        o.grid_um = 500;
+        o.escape_planner = planner;
+        const RouteResult r = route_board(b, o);
+        REQUIRE(r.grid_um == o.grid_um);
+        REQUIRE(r.grid_nx == 65);
+        REQUIRE(r.grid_ny == 65);
+        REQUIRE(r.connections == 2);
+        CHECK(has_note(r, "0 of 2 fine-pitch pins given an escape via") == planner);
+        CHECK(verify_routes(b, r, o).empty());
+        for (std::size_t n = 0; n < r.nets.size(); ++n)
+            if (r.nets[n].complete()) CHECK(copper_connected(b, r, static_cast<int>(n)));
+    }
+}
 
 TEST_CASE("router: no escape is kept for pins existing copper already connects (review)", "[router][escape][incremental]") {
     BoardSpec s = quad_part(15000, 15000);

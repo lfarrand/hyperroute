@@ -353,6 +353,23 @@ TEST_CASE("floor_to_cell: floor for every in-range value, saturated outside int"
     CHECK(floor_to_cell(-1e18) - 1 < 0);
 }
 
+TEST_CASE("ceil_to_cell: ceil for every in-range value, saturated outside int", "[smooth][obstacles]") {
+    using kr::detail::ceil_to_cell;
+    using kr::detail::kCellLimit;
+    CHECK(ceil_to_cell(0.0) == 0);
+    CHECK(ceil_to_cell(2.1) == 3);
+    CHECK(ceil_to_cell(3.0) == 3);
+    CHECK(ceil_to_cell(-0.5) == 0);
+    CHECK(ceil_to_cell(-2.7) == -2);
+    CHECK(ceil_to_cell(kCellLimit - 0.5) == kCellLimit);
+    // The fuzz job's case (fuzz/regressions/huge-class-width.dsn): a stamp radius of 8e43 cells.
+    CHECK(ceil_to_cell(8.01333e43) == kCellLimit);
+    CHECK(ceil_to_cell(-1e300) == -kCellLimit);
+    CHECK(ceil_to_cell(std::numeric_limits<double>::infinity()) == kCellLimit);
+    CHECK(ceil_to_cell(std::numeric_limits<double>::quiet_NaN()) == kCellLimit);
+    CHECK(ceil_to_cell(1e18) + 1 > 0);
+}
+
 TEST_CASE("router: an existing track ending 2e8 mm off the board routes legally", "[smooth][router]") {
     // Found by the fuzz job on pull request #32: the far end's cell index was cast from a double
     // beyond int's range (undefined; the sanitizers stop on it). The route of N must be unchanged.
