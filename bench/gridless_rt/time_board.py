@@ -62,11 +62,14 @@ def main():
         for row in rows:
             key = row["round"], row["variant"]
             old_session = args.out / f"r{key[0]}_{key[1]}" / args.dsn.with_suffix(".ses").name
-            if digest(old_session) != row["raw_sha256"]:
+            session = old_session.read_bytes()
+            if hashlib.sha256(session).hexdigest() != row["raw_sha256"]:
                 raise ValueError(f"resume session changed: {old_session}")
             completed.add(key)
             if reference is None:
-                reference = old_session.read_bytes()
+                reference = session
+            elif reference != session:
+                raise RuntimeError(f"session bytes differ in {old_session.parent}")
         data["runs"] = rows
     for idx, modes in enumerate(rounds):
         for mode in modes:
@@ -125,7 +128,7 @@ def main():
             if reference is None:
                 reference = session
             row["identical_to_first"] = reference == session
-            if not row["identical_to_first"] and not args.input_manifest:
+            if not row["identical_to_first"]:
                 raise RuntimeError(f"session bytes differ in {folder}")
             report = json.loads((folder / args.dsn.with_suffix(".json").name).read_text())
             for key in ("work", "phases"):
