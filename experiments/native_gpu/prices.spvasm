@@ -1,0 +1,57 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Level Zero input module with the OpenCL Kernel execution model.
+OpCapability Addresses
+OpCapability Kernel
+OpCapability Int64
+OpCapability Linkage
+OpMemoryModel Physical64 OpenCL
+OpEntryPoint Kernel %prices "prices" %gid
+OpExecutionMode %prices ContractionOff
+OpDecorate %gid BuiltIn GlobalInvocationId
+%void = OpTypeVoid
+%bool = OpTypeBool
+%u32 = OpTypeInt 32 0
+%u64 = OpTypeInt 64 0
+%f32 = OpTypeFloat 32
+%vec = OpTypeVector %u64 3
+%builtin_ptr = OpTypePointer Input %vec
+%gid = OpVariable %builtin_ptr Input
+%cells = OpTypePointer CrossWorkgroup %u32
+%results = OpTypePointer CrossWorkgroup %f32
+%type = OpTypeFunction %void %cells %results %u32 %f32
+%zero = OpConstant %u32 0
+%one = OpConstant %u32 1
+%two = OpConstant %u32 2
+%unit = OpConstant %f32 1
+%prices = OpFunction %void None %type
+%input = OpFunctionParameter %cells
+%output = OpFunctionParameter %results
+%n = OpFunctionParameter %u32
+%pres = OpFunctionParameter %f32
+%entry = OpLabel
+%id3 = OpLoad %vec %gid
+%id64 = OpCompositeExtract %u64 %id3 0
+%i = OpUConvert %u32 %id64
+%inside = OpULessThan %bool %i %n
+OpBranchConditional %inside %calc %end
+%calc = OpLabel
+%j = OpIMul %u32 %i %two
+%k = OpIAdd %u32 %j %one
+%ph = OpInBoundsPtrAccessChain %cells %input %j
+%po = OpInBoundsPtrAccessChain %cells %input %k
+%hbits = OpLoad %u32 %ph Aligned 4
+%h = OpBitcast %f32 %hbits
+%occ = OpLoad %u32 %po Aligned 4
+%base = OpFAdd %f32 %unit %h
+%empty = OpIEqual %bool %occ %zero
+%count = OpConvertUToF %f32 %occ
+%penalty = OpFMul %f32 %pres %count
+%factor = OpFAdd %f32 %unit %penalty
+%price = OpFMul %f32 %base %factor
+%value = OpSelect %f32 %empty %base %price
+%ptr = OpInBoundsPtrAccessChain %results %output %i
+OpStore %ptr %value Aligned 4
+OpBranch %end
+%end = OpLabel
+OpReturn
+OpFunctionEnd

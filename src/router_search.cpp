@@ -234,7 +234,7 @@ void GridRouter::record_target_failure(Ctx& cx, int net, int rx0, int ry0, int r
         if (++reached > kTargetFloodCap) break;
     }
 
-    const int via_steps = p.via >= 0 ? static_cast<int>(std::ceil(p.via_spacing / g_)) + 2 : 0;
+    const int via_steps = p.via >= 0 ? detail::ceil_to_cell(p.via_spacing / g_) + 2 : 0;
     auto flood_via_near = [&](int start_idx, int x, int y) -> bool {
         int steps = via_steps;
         for (int idx = start_idx; idx >= 0 && steps-- > 0;) {
@@ -459,7 +459,7 @@ void GridRouter::begin_class_memo(Ctx& cx, int net) const {
         }
     // A new generation whenever what the answers were read from may have changed: the maps (a
     // stamp), which of the two maps is read (hard_), or the net (its disks).
-    if (cx.occ_epoch == map_epoch_ && cx.occ_hard == margin_map() && cx.occ_net == net) return;
+    if (!cx.own_stamp_on && cx.occ_epoch == map_epoch_ && cx.occ_hard == margin_map() && cx.occ_net == net) return;
     cx.occ_epoch = map_epoch_;
     cx.occ_hard = margin_map();
     cx.occ_net = net;
@@ -475,17 +475,20 @@ int GridRouter::class_occupancy(Ctx& cx, int l, int x, int y, int which, const s
     Ctx::OccMemo& m = cx.occ_memo[which][idx(l, x, y)];
     if (m.gen == cx.occ_gen) {
         ++cx.self_class_compared;
-        cx.self_class_bad += m.val != occupancy(l, x, y, disk) ? 1 : 0;
+        cx.self_class_bad += m.val != occupancy_ctx(cx, l, x, y, disk) ? 1 : 0;
         return m.val;
     }
     ++cx.occ_misses;
-    const int occ = occupancy(l, x, y, disk);
+    const int occ = occupancy_ctx(cx, l, x, y, disk);
     m.gen = cx.occ_gen;
     m.val = static_cast<uint16_t>(occ);
     return occ;
 }
 
 void GridRouter::allocate() {
+#ifdef KR_NATIVE_GPU
+    gpu_prices_.configure();
+#endif
     std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
     layer_cells_ = layer_cells;
@@ -529,7 +532,7 @@ void GridRouter::allocate() {
     int routable = 0;
     for (const auto& p : plans_) routable += p.routable ? 1 : 0;
     want = std::min(want, std::max(1, routable));
-    if (!opt_.first_pass_at_once) want = std::min(want, std::max(1, opt_.batch_size));
+    if (!opt_.first_pass_at_once && !opt_.wide_batch) want = std::min(want, std::max(1, opt_.batch_size));
     // Only ctx_[0] runs post-negotiation searches (endgame, second chance, repair, clean-up,
     // explain), and it alone allocates `forbid` (4 B/node), the B=4 coarse backward heuristic
     // (~2 B/node) and, lazily on Stage-2 escalation, the fine backward heuristic (8 B/node):
@@ -569,6 +572,11 @@ void GridRouter::init_ctx(Ctx& cx) const {
         cx.cgoal.assign(cn, 0);
         cx.corr.assign(static_cast<std::size_t>(cnx_) * cny_, 0);
         if (opt_.global_route) cx.layer_pref.assign(static_cast<std::size_t>(cnx_) * cny_, 0);
+    }
+    if (nx_ > 0 && ny_ > 0 && nl_ > 0) {
+        cx.heur.init(nl_, nx_, ny_, kHeurShift);
+        cx.hterm_sq.assign(static_cast<std::size_t>(nl_) * hsx_ * hsy_, 0);
+        cx.hterm_gen = 0;
     }
     cx.hcache_valid = false;
 }
@@ -648,23 +656,50 @@ int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
         if (any_blk) {
             const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
             if (!hard_ && soft_margin_on_) {
-                // Plan item 28 (soft_margin): the margin map with its multiplicity, so that a
-                // via through N nets' margins is priced N times, as a track is.
-                occ = detail::disk_max_count(count_m_.data(), site_m_nz_.data(), vc.spans.data(), vc.spans.size(), nl_, nx_,
-                                             ny_, layer_cells_, x, y);
-            } else if (hard_) {
-                if (site_m_nz_[c] != 0) {
-                    occ = 1;
+                if (!cx.own_stamp_on) {
+                    occ = detail::disk_max_count(count_m_.data(), site_m_nz_.data(), vc.spans.data(), vc.spans.size(), nl_, nx_,
+                                                 ny_, layer_cells_, x, y);
                 } else {
-                    const uint16_t* base = site_m_nz_.data();
+                    int m = 0;
                     for (const auto& sp : vc.spans) {
                         const int yy = y + sp.dy;
                         if (!interior && (yy < 0 || yy >= ny_)) continue;
                         const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
                         const int x1 = interior ? x + sp.dx1 : std::min(nx_ - 1, x + sp.dx1);
-                        const uint16_t* row = base + static_cast<std::size_t>(yy) * nx_;
+                        const std::size_t rbase = static_cast<std::size_t>(yy) * nx_;
+                        for (int xx = x0; xx <= x1; ++xx) {
+                            const std::size_t cc = rbase + xx;
+                            if (site_m_nz_[cc] == 0) continue;
+                            for (int ll = 0; ll < nl_; ++ll) {
+                                const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + cc;
+                                const int v = static_cast<int>(count_m_[ii]) - ((cx.nodes[ii].flags & kFlagOwnMargin) ? 1 : 0);
+                                if (v > m) m = v;
+                            }
+                        }
+                    }
+                    occ = m;
+                }
+            } else if (hard_) {
+                auto site_hard_occ = [&](std::size_t cc) -> bool {
+                    if (site_m_nz_[cc] == 0) return false;
+                    if (!cx.own_stamp_on || !(cx.sites[cc].own_stamp & 2u)) return true;
+                    for (int ll = 0; ll < nl_; ++ll) {
+                        const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + cc;
+                        if (static_cast<int>(count_m_[ii]) - ((cx.nodes[ii].flags & kFlagOwnMargin) ? 1 : 0) > 0) return true;
+                    }
+                    return false;
+                };
+                if (site_hard_occ(c)) {
+                    occ = 1;
+                } else {
+                    for (const auto& sp : vc.spans) {
+                        const int yy = y + sp.dy;
+                        if (!interior && (yy < 0 || yy >= ny_)) continue;
+                        const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
+                        const int x1 = interior ? x + sp.dx1 : std::min(nx_ - 1, x + sp.dx1);
+                        const std::size_t rbase = static_cast<std::size_t>(yy) * nx_;
                         for (int xx = x0; xx <= x1; ++xx)
-                            if (row[xx] != 0) {
+                            if (site_hard_occ(rbase + xx)) {
                                 occ = 1;
                                 break;
                             }
@@ -674,13 +709,27 @@ int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
             } else {
                 int m = 0;
                 const uint16_t* base = site_occ_.data();
+                const bool own = cx.own_stamp_on;
+                const SiteRec* sites = cx.sites.data();
                 for (const auto& sp : vc.spans) {
                     const int yy = y + sp.dy;
                     if (!interior && (yy < 0 || yy >= ny_)) continue;
                     const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
                     const int x1 = interior ? x + sp.dx1 : std::min(nx_ - 1, x + sp.dx1);
-                    const uint16_t* row = base + static_cast<std::size_t>(yy) * nx_;
-                    for (int xx = x0; xx <= x1; ++xx) m = std::max(m, static_cast<int>(row[xx]));
+                    const std::size_t rbase = static_cast<std::size_t>(yy) * nx_;
+                    for (int xx = x0; xx <= x1; ++xx) {
+                        const std::size_t cc = rbase + xx;
+                        int v = static_cast<int>(base[cc]);
+                        if (v > m && own && (sites[cc].own_stamp & 1u)) {
+                            v = 0;
+                            for (int ll = 0; ll < nl_; ++ll) {
+                                const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + cc;
+                                const int lv = static_cast<int>(count_[ii]) - ((cx.nodes[ii].flags & kFlagOwnExact) ? 1 : 0);
+                                if (lv > v) v = lv;
+                            }
+                        }
+                        if (v > m) m = v;
+                    }
                 }
                 occ = m;
             }
@@ -881,7 +930,6 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
         if (!cx.fheur.initialized()) cx.fheur.init(nl_, nx_, ny_);
         const NodeRec* const nodes = cx.nodes.data();
         const uint32_t* const sc_arr = static_cell_.data();
-        const uint16_t* const cnt_arr = (margin_map() ? count_m_ : count_).data();
         const float* const hist_arr = hist_.data();
         const uint8_t* const no_via_arr = no_via_.data();
         const SiteRec* const sites = cx.sites.data();
@@ -909,8 +957,8 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
                     if (!wide_cell_ok(l, x, y, static_cast<std::size_t>(n), sc)) return detail::kHeurInf;
                 }
             }
-            const int occ = one ? static_cast<int>(cnt_arr[n])
-                                : occupancy(l, x, y, narrow ? p.neck_disk : p.track_disk);
+            const int occ = one ? cell_occ_ctx(cx, static_cast<std::size_t>(n))
+                                : occupancy_ctx(cx, l, x, y, narrow ? p.neck_disk : p.track_disk);
             if (hard) {
                 if (occ > 0) return detail::kHeurInf;
                 return 1.0f + hist_arr[n];
@@ -944,8 +992,8 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
                     if (!static_and_wire_ok(net, l, x, y, narrow ? p.neck_disk : p.track_disk)) return detail::kHeurInf;
                 }
             }
-            const int tocc = one ? static_cast<int>(cnt_arr[n])
-                                 : occupancy(l, x, y, narrow ? p.neck_disk : p.track_disk);
+            const int tocc = one ? cell_occ_ctx(cx, static_cast<std::size_t>(n))
+                                 : occupancy_ctx(cx, l, x, y, narrow ? p.neck_disk : p.track_disk);
             if (hard && tocc > 0) return detail::kHeurInf;
             const int vocc = via_check(cx, net, x, y);
             if (vocc < 0 || (hard && vocc > 0)) return detail::kHeurInf;
@@ -1005,8 +1053,8 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
                 if (!term && !wide_cell_ok(l, x, y, ni, sc)) continue;
                 const bool narrow = p.has_neck && ((cx.nodes[ni].flags & kFlagNeck) != 0);
                 const bool one = narrow ? (p.neck_disk.size() == 1) : single;
-                const int occ = one ? static_cast<int>((margin_map() ? count_m_ : count_)[ni])
-                                    : occupancy(l, x, y, narrow ? p.neck_disk : p.track_disk);
+                const int occ = one ? cell_occ_ctx(cx, ni)
+                                    : occupancy_ctx(cx, l, x, y, narrow ? p.neck_disk : p.track_disk);
                 if (hard_ && occ > 0) continue;
                 const float nc = hard_ ? (1.0f + hist_[ni]) : node_cost(static_cast<int>(ni), occ);
                 if (nc < best) {
@@ -1052,8 +1100,8 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
                 const bool narrow = p.has_neck && ((cx.nodes[ni].flags & kFlagNeck) != 0);
                 const bool one = narrow ? (p.neck_disk.size() == 1) : single;
                 if (!term && !cell_track_ok(sc, u_net) && !(!one && (sc & (kStaticNear | kStaticNearWide)))) continue;
-                const int tocc = one ? static_cast<int>((margin_map() ? count_m_ : count_)[ni])
-                                     : occupancy(dest_l, x, y, narrow ? p.neck_disk : p.track_disk);
+                const int tocc = one ? cell_occ_ctx(cx, ni)
+                                     : occupancy_ctx(cx, dest_l, x, y, narrow ? p.neck_disk : p.track_disk);
                 if (hard_ && tocc > 0) continue;
                 const int vocc = via_check(cx, net, x, y);
                 if (vocc < 0 || (hard_ && vocc > 0)) continue;
@@ -1109,7 +1157,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                     div_cf_.div(static_cast<uint32_t>(gx))] != cx.corr_gen)
             continue;
         if (cx.forbid_on && cx.forbid[gn] == cx.forbid_gen) continue;
-        if (hard_ && count_m_[gn] > 0) continue;
+        if (hard_ && cell_occ_ctx(cx, static_cast<std::size_t>(gn)) > 0) continue;
         if (gx < tx0) tx0 = gx;
         if (gx > tx1) tx1 = gx;
         if (gy < ty0) ty0 = gy;
@@ -1159,8 +1207,16 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     const auto& cnt = margin_map() ? count_m_ : count_;
     const bool count_dom = opt_.count_cost_first;
     const bool hist_nonneg = opt_.hist_increment >= 0.0;
+#ifdef KR_NATIVE_GPU
+    // All workers read frozen maps. Only worker zero owns the native queue.
+    bool gpu_pending = &cx == &ctx_[0] && single && !p.has_neck && !count_dom && hist_nonneg &&
+        pres_ >= 0 && !cx.spec_record &&
+        gpu_prices_.begin(cx.expansions, rx0, ry0, rx1, ry1, nl_, nx_, ny_, hist_.data(), cnt.data(), pres_);
+    const float* gpu_prices = nullptr;
+    unsigned gpu_poll = 0;
+#endif
     const float vc_f = static_cast<float>(via_cost_);
-    const int via_steps = p.via >= 0 ? static_cast<int>(std::ceil(p.via_spacing / g_)) + 2 : 0;
+    const int via_steps = p.via >= 0 ? detail::ceil_to_cell(p.via_spacing / g_) + 2 : 0;
     bool via_cache_valid = true;
     const int step_n[8] = {1, nx_ + 1, nx_, nx_ - 1, -1, -nx_ - 1, -nx_, -nx_ + 1};
     LegalityCounts& lc = cx.legality;
@@ -1235,7 +1291,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         // Start cells are subject to the same sharing rules as any other cell.
         const bool neck_s = p.has_neck && in_neck(cx, s);
         const auto& disk_s = neck_s ? p.neck_disk : p.track_disk;
-        int occ = disk_s.size() > 1 ? occ_kept(node_l(s), x, y, s, neck_s ? 1 : 0, disk_s) : occupancy(node_l(s), x, y, disk_s);
+        int occ = disk_s.size() > 1 ? occ_kept(node_l(s), x, y, s, neck_s ? 1 : 0, disk_s) : occupancy_ctx(cx, node_l(s), x, y, disk_s);
         if (hard_ && occ > 0) continue;
         if (use_heur) valid_sources.push_back(s);
         NodeRec& sr = cx.nodes[s];
@@ -1331,6 +1387,12 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         const float hn = h(l, x, y);
         if (!std::isfinite(hn) || (nrec.flags & kFlagExpanded)) continue;
         ++cx.expansions;
+#ifdef KR_NATIVE_GPU
+        if (gpu_pending && (gpu_poll++ & 63u) == 0) {
+            gpu_prices = gpu_prices_.poll();
+            gpu_pending = gpu_prices == nullptr;
+        }
+#endif
         if (prof_corr) cx.corr_expanded_raw.push_back({y, x, x});
         // A replica (plan item 13): its unit is no longer wanted, so the search stops. What it
         // leaves behind is thrown away with the unit.
@@ -1370,6 +1432,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                 const bool forbid_on = cx.forbid_on;
                 const uint32_t forbid_gen = cx.forbid_gen;
                 const uint32_t* const forbid_arr = forbid_on ? cx.forbid.data() : nullptr;
+                const uint8_t own_bit = cx.own_stamp_on ? (margin_map() ? kFlagOwnMargin : kFlagOwnExact) : 0u;
                 for (int d = 0; d < 8; ++d) {
                     const int xx = x + kDx[d], yy = y + kDy[d];
                     if (xx < rx0 || xx > rx1 || yy < ry0 || yy > ry1) continue;
@@ -1397,10 +1460,31 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                         const int32_t bl = edge_blocker(cx, n, d);
                         if (bl != kFree && bl != net) continue;
                     }
-                    const int occ = static_cast<int>(cnt_arr[nb]);
+                    const int occ = static_cast<int>(cnt_arr[nb]) - ((nrf & own_bit) ? 1 : 0);
                     if (hard && occ > 0) continue;
-                    const float h_term = 1.0f + hist_arr[nb];
-                    const float nc = occ == 0 ? h_term : h_term * (1.0f + pres * static_cast<float>(occ));
+                    float nc;
+#ifdef KR_NATIVE_GPU
+                    if (gpu_prices) {
+                        const auto index = (l * (ry1 - ry0 + 1) + (yy - ry0)) * (rx1 - rx0 + 1) + (xx - rx0);
+                        nc = gpu_prices[index];
+                        ++gpu_prices_.consumed;
+                        if (gpu_prices_.verify || self_check) {
+                            const float h_term = 1.0f + hist_arr[nb];
+                            const float ref = occ == 0 ? h_term : h_term * (1.0f + pres * static_cast<float>(occ));
+                            if (std::bit_cast<uint32_t>(nc) != std::bit_cast<uint32_t>(ref))
+                                throw std::runtime_error("native GPU cell price differs from CPU: history_bits=" +
+                                    std::to_string(std::bit_cast<uint32_t>(hist_arr[nb])) +
+                                    " occupancy=" + std::to_string(occ) +
+                                    " pressure_bits=" + std::to_string(std::bit_cast<uint32_t>(pres)) +
+                                    " expected_bits=" + std::to_string(std::bit_cast<uint32_t>(ref)) +
+                                    " actual_bits=" + std::to_string(std::bit_cast<uint32_t>(nc)));
+                        }
+                    } else
+#endif
+                    {
+                        const float h_term = 1.0f + hist_arr[nb];
+                        nc = occ == 0 ? h_term : h_term * (1.0f + pres * static_cast<float>(occ));
+                    }
                     const float ng = gn + (step * nc + bend);
                     if (!seen) {
                         const float hv = h(l, xx, yy);
@@ -1531,7 +1615,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                         int32_t bl = edge_blocker(cx, n, d);
                         if (bl != kFree && bl != net) continue;
                     }
-                    int occ = one ? static_cast<int>(cnt[nb]) : occ_kept(l, xx, yy, nb, narrow_nb ? 1 : 0, disk);
+                    int occ = one ? cell_occ_ctx(cx, static_cast<std::size_t>(nb)) : occ_kept(l, xx, yy, nb, narrow_nb ? 1 : 0, disk);
                     if (hard_ && occ > 0) continue;
                     float step = dir_row[static_cast<std::size_t>(d)];
                     float cost = step * node_cost(nb, occ);
@@ -1583,7 +1667,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                 }
                 if (single && !p.has_neck && l2 < 64) {
                     if (!(nr.flags & kFlagTerm) && !cell_track_ok(static_cell_[nb], u_net)) continue;
-                    if (hard_ && cnt[nb] > 0) continue;
+                    if (hard_ && cell_occ_ctx(cx, static_cast<std::size_t>(nb)) > 0) continue;
                 }
                 any_cand = true;
                 if (l2 < 64) cand_mask |= uint64_t{1} << l2;
@@ -1601,7 +1685,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                             NodeRec& nr = cx.nodes[nb];
                             int tocc = 0;
                             if (single && !p.has_neck && l2 < 64) {
-                                tocc = static_cast<int>(cnt[nb]);
+                                tocc = cell_occ_ctx(cx, static_cast<std::size_t>(nb));
                             } else {
                                 const bool narrow_nb = p.has_neck && ((nr.flags & kFlagNeck) != 0);
                                 const bool one = narrow_nb ? (p.neck_disk.size() == 1) : single;
@@ -1612,7 +1696,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                                         if (!disk_kept(l2, x, y, nb, narrow_nb)) continue;
                                     }
                                 }
-                                tocc = one ? static_cast<int>(cnt[nb])
+                                tocc = one ? cell_occ_ctx(cx, static_cast<std::size_t>(nb))
                                            : occ_kept(l2, x, y, nb, narrow_nb ? 1 : 0, narrow_nb ? p.neck_disk : p.track_disk);
                                 if (hard_ && tocc > 0) continue;
                             }
@@ -1673,7 +1757,7 @@ void GridRouter::mark_neck_zone(Ctx& cx, int net) {
 }
 
 bool GridRouter::recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const {
-    int steps = static_cast<int>(std::ceil(spacing / g_)) + 2;
+    int steps = detail::ceil_to_cell(spacing / g_) + 2;
     for (int c = n; c >= 0 && steps-- > 0;) {
         const NodeRec& r = cx.nodes[c];
         if (r.dir == kDirVia && len2(node_x(c) - x, node_y(c) - y) * g_ < spacing) return true;
@@ -1684,7 +1768,7 @@ bool GridRouter::recent_via_near(const Ctx& cx, int n, int x, int y, double spac
 
 void GridRouter::mark_own_vias(Ctx& cx, int net, const std::vector<int>& path) {
     const NetPlan& p = plans_[net];
-    auto disk = disk_offsets(p.via_spacing, g_);
+    auto disk = disk_offsets(p.via_spacing, g_, nx_, ny_);
     for (std::size_t k = 0; k + 1 < path.size(); ++k) {
         if (node_l(path[k]) == node_l(path[k + 1])) continue;
         int x = node_x(path[k]), y = node_y(path[k]);
@@ -1874,7 +1958,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     const NetPlan& p = plans_[net];
     st.connections = p.fanout_count;
     st.routed = p.existing;  // pads existing copper already takes to the pour (incremental)
-    const int reach = std::max(4, static_cast<int>(std::ceil(opt_.plane_fanout_um / g_)));
+    const int reach = std::max(4, detail::ceil_to_cell(opt_.plane_fanout_um / g_));
     const double via_r = p.via >= 0 ? b_.vias[p.via].diameter / 2 : 0;
     const double inset = via_r + p.c + sx_;
     auto far_inside = [&](Vec2 c, const std::vector<Vec2>& poly) {
@@ -2178,7 +2262,7 @@ void GridRouter::build_corridor_pad_disks() {
         const NetPlan& p = plans_[u];
         if (!p.routable) continue;
         const double r_um = std::max(0.0, std::max(p.stamp_r, p.via_stamp_r) - 0.5 * w_def_) + soft_extra + m_;
-        corr_pad_hw_[u] = detail::disk_half_widths(r_um, g_);
+        corr_pad_hw_[u] = detail::disk_half_widths(r_um, g_, nx_, ny_);
     }
 }
 
@@ -2396,13 +2480,13 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
                     found = search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], path);
                     if (interior && contains(w, a)) count_interior(cx, found, e0);
                 }
-            } else if (penalised() && want_clean_ && path_crosses(net, path)) {
+            } else if (penalised() && want_clean_ && path_crosses(cx, net, path)) {
                 // A crossing path from a corridor or window: a legal detour beyond it may exist.
                 int w[4];
                 fallback_window(sb2, w);
                 std::vector<int> alt;
                 cx.role = kRoleDetour;
-                if (search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], alt) && !path_crosses(net, alt)) path.swap(alt);
+                if (search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], alt) && !path_crosses(cx, net, alt)) path.swap(alt);
             }
             cx.role = kRoleOther;
             if (!found) return false;
@@ -2437,12 +2521,12 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
                 found = search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], path);
                 if (interior && contains(w, a)) count_interior(cx, found, e0);
             }
-        } else if (found && !full && penalised() && want_clean_ && path_crosses(net, path)) {
+        } else if (found && !full && penalised() && want_clean_ && path_crosses(cx, net, path)) {
             int w[4];
             fallback_window(sb, w);
             std::vector<int> alt;
             cx.role = kRoleDetour;
-            if (search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], alt) && !path_crosses(net, alt)) path.swap(alt);
+            if (search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], alt) && !path_crosses(cx, net, alt)) path.swap(alt);
         }
         cx.role = kRoleOther;
         if (!found) return false;
@@ -2558,7 +2642,7 @@ int GridRouter::bar_reverse_conflicts(Ctx& cx, int net, const std::vector<int>& 
     // A vertex of another net conflicts when its disk reaches this net's stamp, which
     // itself reaches past this net's path cells.
     const NetPlan& p = plans_[net];
-    const int own = static_cast<int>(std::ceil(std::max(p.stamp_r, p.via_stamp_r) / g_)) + 1;
+    const int own = detail::ceil_to_cell(std::max(p.stamp_r, p.via_stamp_r) / g_) + 1;
     int bx[4];
     if (!net_widen_box(net, bx)) return 0;
     for (std::size_t o = 0; o < states_.size(); ++o) {
@@ -2598,15 +2682,15 @@ int GridRouter::bar_reverse_conflicts(Ctx& cx, int net, const std::vector<int>& 
     return barred;
 }
 
-bool GridRouter::path_crosses(int net, const std::vector<int>& path) const {
+bool GridRouter::path_crosses(const Ctx& cx, int net, const std::vector<int>& path) const {
     const NetPlan& p = plans_[net];
     for (std::size_t k = 0; k < path.size(); ++k) {
         const int n = path[k];
         const int l = node_l(n), x = node_x(n), y = node_y(n);
-        if (occupancy_exact(l, x, y, p.track_disk) > 0) return true;
+        if (occupancy_exact_ctx(cx, l, x, y, p.track_disk) > 0) return true;
         if (k + 1 < path.size() && node_l(path[k + 1]) != l)
             for (int ll = 0; ll < nl_; ++ll)
-                if (occupancy_exact(ll, x, y, p.via_disk) > 0) return true;
+                if (occupancy_exact_ctx(cx, ll, x, y, p.via_disk) > 0) return true;
     }
     return false;
 }

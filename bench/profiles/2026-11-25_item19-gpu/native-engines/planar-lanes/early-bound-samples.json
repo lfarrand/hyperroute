@@ -1,0 +1,219 @@
+{
+  "active": 7818,
+  "predicates": {
+    "corridor": 137,
+    "seen": 168,
+    "first bound": 100,
+    "history bound": 163,
+    "forbid": 26
+  },
+  "phases": {
+    "process startup": {
+      "active": 2,
+      "predicates": {}
+    },
+    "setup": {
+      "active": 0,
+      "predicates": {}
+    },
+    "static build": {
+      "active": 68,
+      "predicates": {}
+    },
+    "negotiate 1": {
+      "active": 171,
+      "predicates": {
+        "corridor": 6,
+        "seen": 3,
+        "first bound": 2,
+        "history bound": 1
+      }
+    },
+    "negotiate 2": {
+      "active": 397,
+      "predicates": {
+        "seen": 11,
+        "corridor": 11,
+        "history bound": 11,
+        "first bound": 3,
+        "forbid": 2
+      }
+    },
+    "negotiate 3": {
+      "active": 386,
+      "predicates": {
+        "corridor": 10,
+        "history bound": 9,
+        "first bound": 6,
+        "seen": 6,
+        "forbid": 1
+      }
+    },
+    "negotiate 4": {
+      "active": 363,
+      "predicates": {
+        "history bound": 15,
+        "corridor": 10,
+        "first bound": 4,
+        "seen": 4
+      }
+    },
+    "negotiate 5": {
+      "active": 357,
+      "predicates": {
+        "corridor": 11,
+        "seen": 8,
+        "history bound": 8,
+        "first bound": 7
+      }
+    },
+    "negotiate 6": {
+      "active": 353,
+      "predicates": {
+        "seen": 14,
+        "history bound": 7,
+        "corridor": 7,
+        "first bound": 3,
+        "forbid": 1
+      }
+    },
+    "negotiate 7": {
+      "active": 348,
+      "predicates": {
+        "history bound": 13,
+        "seen": 12,
+        "corridor": 8,
+        "first bound": 5
+      }
+    },
+    "negotiate 8": {
+      "active": 339,
+      "predicates": {
+        "seen": 6,
+        "corridor": 4,
+        "first bound": 2,
+        "history bound": 2,
+        "forbid": 1
+      }
+    },
+    "negotiate 9": {
+      "active": 329,
+      "predicates": {
+        "history bound": 13,
+        "corridor": 10,
+        "seen": 9,
+        "first bound": 6,
+        "forbid": 1
+      }
+    },
+    "negotiate 10": {
+      "active": 346,
+      "predicates": {
+        "seen": 12,
+        "history bound": 9,
+        "corridor": 9,
+        "first bound": 8,
+        "forbid": 1
+      }
+    },
+    "negotiate 11": {
+      "active": 330,
+      "predicates": {
+        "corridor": 10,
+        "history bound": 8,
+        "seen": 6,
+        "first bound": 3,
+        "forbid": 2
+      }
+    },
+    "negotiate 12": {
+      "active": 340,
+      "predicates": {
+        "history bound": 11,
+        "first bound": 8,
+        "seen": 7,
+        "corridor": 6
+      }
+    },
+    "negotiate 13": {
+      "active": 349,
+      "predicates": {
+        "corridor": 11,
+        "seen": 10,
+        "history bound": 7,
+        "first bound": 5
+      }
+    },
+    "negotiate 14": {
+      "active": 354,
+      "predicates": {
+        "history bound": 11,
+        "corridor": 8,
+        "first bound": 6,
+        "seen": 4,
+        "forbid": 2
+      }
+    },
+    "negotiate 15": {
+      "active": 340,
+      "predicates": {
+        "seen": 10,
+        "corridor": 8,
+        "history bound": 6,
+        "first bound": 5
+      }
+    },
+    "endgame": {
+      "active": 617,
+      "predicates": {
+        "seen": 16,
+        "first bound": 9,
+        "history bound": 7,
+        "corridor": 1
+      }
+    },
+    "second chance": {
+      "active": 1408,
+      "predicates": {
+        "seen": 25,
+        "forbid": 15,
+        "history bound": 15,
+        "first bound": 10,
+        "corridor": 4
+      }
+    },
+    "repair": {
+      "active": 0,
+      "predicates": {}
+    },
+    "cleanup": {
+      "active": 609,
+      "predicates": {
+        "history bound": 10,
+        "first bound": 8,
+        "seen": 5,
+        "corridor": 3
+      }
+    },
+    "cleanup second chance": {
+      "active": 1,
+      "predicates": {}
+    },
+    "export": {
+      "active": 1,
+      "predicates": {}
+    },
+    "smoothing": {
+      "active": 4,
+      "predicates": {}
+    },
+    "verify": {
+      "active": 0,
+      "predicates": {}
+    },
+    "router finalization": {
+      "active": 6,
+      "predicates": {}
+    }
+  }
+}

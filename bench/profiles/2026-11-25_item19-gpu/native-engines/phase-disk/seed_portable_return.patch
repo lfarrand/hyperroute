@@ -1,0 +1,234 @@
+--- a/src/portable_run.hpp
++++ b/src/portable_run.hpp
+@@ -19,6 +19,7 @@
+ inline double __longlong_as_double(unsigned long long x){return std::bit_cast<double>(x);}
+ inline unsigned __popc(unsigned x){return std::popcount(x);}
+ #include "prefix_search.hip.hpp"
++#include "seed_portable_return.hpp"
+ static int portable_run(const uint* wire,size_t bytes,size_t dense,uint part,uint groups,uint prefix,
+                         uint corrections,uint offset,std::vector<uint>& returned,uint* audit,double*) {
+     static std::vector<uint> first_packet,clean;
+@@ -44,18 +45,10 @@
+     auto out = scratch.data();
+     run_patch(raw.data(),heap.data(),out,wire+offset,first_packet.data()+first_offset);
+     if(out[1]>6 || out[0]>1024) throw std::logic_error("portable prefix failed");
++    returned = seed_return::encode(scratch, seed_return::Grid(raw));
+     if(!part) replay_committed(clean.data(),out,prefix);
+     else decode();
+     const auto& capture=part?raw:clean;
+     std::copy(capture.begin(),capture.end(),audit);
+-    // This is the complete contiguous result exposed across the adapter.
+-    // Fixed row/probe slots are preserved; the kernel scratch gaps stay private.
+-    const size_t n = out[0];
+-    const auto probes = out + 2 + 1024*73;
+-    const auto masks = probes + 1024*12;
+-    returned.resize(2 + n*(73+12) + (n+3)/4);
+-    auto dest = std::copy_n(out, 2 + n*73, returned.begin());
+-    dest = std::copy_n(probes, n*12, dest);
+-    std::copy_n(masks, (n+3)/4, dest);
+     return 0;
+ }
+--- a/src/radeon_prefix_host.cpp
++++ b/src/radeon_prefix_host.cpp
+@@ -83,20 +83,7 @@
+     double times[8]{};
+     if (execute(wire.data(),4*wire.size(),4*dense,input[2],groups,m.prefix,corrections,bound_offset,
+                 result,audit.data(),times)) throw std::runtime_error("Radeon refill failed");
+-    Batch batch;
+-    const size_t count = result.at(0);
+-    if (count > 1024 || result.size() != 2 + 85*count + (count+3)/4)
+-        throw std::runtime_error("invalid portable result length");
+-    batch.stop = result.at(1);
+-    batch.pops.resize(result[0]);
+-    for (size_t i=0; i<batch.pops.size(); ++i) {
+-        batch.pops[i].geometry_requests = (result[2+85*count+i/4] >> (8*(i%4))) & 255u;
+-        auto words = result.data()+2+73*i;
+-        auto probes = result.data()+2+73*count+12*i;
+-        if (words[2]>11 || probes[0]>11) throw std::runtime_error("invalid Radeon offer or probe count");
+-        std::copy_n(words, 7+6*words[2], batch.pops[i].words.begin());
+-        std::copy_n(probes, 1+probes[0], batch.pops[i].probes.begin());
+-    }
++    Batch batch = seed_return::decode(result, seed_return::Grid(input));
+     auto mirrored=Clock::now();
+     if (!input[2]) {
+         mirror=input;
+--- /dev/null
++++ b/src/seed_portable_return.hpp
+@@ -0,0 +1,177 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "patch_live.hpp"
++#include <bit>
++#include <limits>
++#include <span>
++
++namespace seed_return {
++using patch_live::Words;
++using View = std::span<const uint32_t>;
++constexpr uint32_t sparse = 1u << 31;
++constexpr size_t cap = 480;
++constexpr size_t probe_base = 2 + 1024*73;
++constexpr size_t mask_base = probe_base + 1024*12;
++
++inline void require(bool ok) {
++    if (!ok) throw std::invalid_argument("invalid sparse first-seed return");
++}
++
++struct Grid {
++    uint32_t nx, ny, generation;
++    explicit Grid(View grid) {
++        require(grid.size() >= 8 && grid[5] == 4);
++        nx = grid[3];
++        ny = grid[4];
++        generation = grid[7];
++        require(nx && ny && uint64_t(nx)*ny <= (uint64_t{1} << 30));
++    }
++
++    // Use a sentinel above every possible uint32 node ID, including UINT32_MAX.
++    std::array<uint64_t, 12> neighbors(uint32_t node) const {
++        constexpr int dx[] = {1,1,0,-1,-1,-1,0,1};
++        constexpr int dy[] = {0,1,1,1,0,-1,-1,-1};
++        const uint64_t plane = uint64_t(nx)*ny;
++        const uint32_t point = node % plane;
++        const uint32_t layer = node / plane;
++        require(layer < 4);
++        std::array<uint64_t, 12> result;
++        result.fill(uint64_t{1} << 32);
++        for (int d = 0; d < 8; ++d) {
++            const int64_t x = int64_t(point%nx) + dx[d];
++            const int64_t y = int64_t(point/nx) + dy[d];
++            if (x >= 0 && x < nx && y >= 0 && y < ny)
++                result[d] = layer*plane + uint64_t(y)*nx + uint64_t(x);
++        }
++        for (unsigned z = 0; z < 4; ++z)
++            if (z != layer) result[8+z] = z*plane + point;
++        return result;
++    }
++};
++
++struct Predictor {
++    std::array<uint32_t, 3> keys;
++    std::array<uint32_t, 3> costs{};
++    uint32_t fields = 0;
++    explicit Predictor(uint32_t priority) { keys.fill(priority); }
++    static unsigned kind(unsigned d) { return d < 8 ? d%2 : 2; }
++    std::array<uint32_t, 3> predict(unsigned d) const {
++        return {keys[kind(d)], costs[kind(d)], fields | std::min(d, 8u)};
++    }
++    void record(unsigned d, const std::array<uint32_t, 3>& values) {
++        keys[kind(d)] = values[0];
++        costs[kind(d)] = values[1];
++        fields = values[2] & 0xffffff00u;
++    }
++};
++
++inline Words encode(View scratch, const Grid& grid) {
++    require(scratch.size() >= 2);
++    const auto count = scratch[0];
++    require(count <= cap && scratch[1] <= 6);
++    const size_t mask_words = (count+3)/4;
++    require(scratch.size() >= mask_base+mask_words);
++    Words packet{count, scratch[1], sparse};
++    for (unsigned i = 0; i < count; ++i) {
++        auto row = scratch.subspan(2+73*i, 73);
++        auto probes = scratch.subspan(probe_base+12*i, 12);
++        require(row[2] <= 11 && probes[0] <= 11 && row[3] <= 1 && row[4] <= 1);
++        const auto dest = grid.neighbors(row[0]);
++        const size_t start = packet.size();
++        packet.insert(packet.end(), {row[0], row[1], 0, row[5], row[6]});
++        if (row[2] > 2) packet.push_back(0);
++        uint32_t control = (row[3] << 24) | (row[4] << 25);
++        uint64_t literals = 0;
++        unsigned hit = 0, offered = 0;
++        Predictor history(row[1]);
++        for (unsigned d = 0; d < dest.size(); ++d) {
++            if (hit == probes[0] || probes[1+hit] != dest[d]) continue;
++            ++hit;
++            control |= 1u << d;
++            const size_t at = 7+6*offered;
++            if (offered == row[2] || row[at] != dest[d]) continue;
++            require(row[at+3] == row[0] && row[at+4] == grid.generation);
++            control |= 1u << (12+d);
++            const std::array<uint32_t,3> values{row[at+1], row[at+2], row[at+5]};
++            const auto predicted = history.predict(d);
++            for (unsigned j = 0; j < values.size(); ++j) {
++                if (values[j] != predicted[j]) {
++                    literals |= uint64_t{1} << (3*offered+j);
++                    packet.push_back(values[j]);
++                }
++            }
++            history.record(d, values);
++            ++offered;
++        }
++        require(hit == probes[0] && offered == row[2]);
++        packet[start+2] = control | (uint32_t(literals & 63) << 26);
++        if (offered > 2) packet[start+5] = uint32_t(literals >> 6);
++    }
++    packet[2] |= uint32_t(packet.size()-3);
++    packet.insert(packet.end(), scratch.begin()+mask_base, scratch.begin()+mask_base+mask_words);
++    if (count%4) require((packet.back() >> (8*(count%4))) == 0);
++    return packet;
++}
++
++inline patch_live::Batch decode(View packet, const Grid& grid) {
++    require(packet.size() >= 3);
++    const auto count = packet[0];
++    require(count <= cap && packet[1] <= 6 && (packet[2] & sparse));
++    const size_t body = packet[2] & ~sparse;
++    // 5 header words, 1 extended directory and up to 3 literals for 11 offers.
++    require(body >= 5*count && body <= 39*count);
++    const size_t end = 3+body;
++    require(packet.size() == end+(count+3)/4);
++    if (count%4) require((packet.back() >> (8*(count%4))) == 0);
++    patch_live::Batch batch;
++    batch.stop = packet[1];
++    batch.pops.resize(count);
++    size_t cursor = 3;
++    auto take = [&]() {
++        require(cursor < end);
++        return packet[cursor++];
++    };
++    for (unsigned i = 0; i < count; ++i) {
++        auto& pop = batch.pops[i];
++        auto& row = pop.words;
++        row[0] = take();
++        row[1] = take();
++        const auto control = take();
++        row[5] = take();
++        row[6] = take();
++        const auto hits = control & 4095u, offers = (control >> 12) & 4095u;
++        require((offers & ~hits) == 0);
++        row[2] = std::popcount(offers);
++        row[3] = (control >> 24) & 1;
++        row[4] = (control >> 25) & 1;
++        uint64_t literals = control >> 26;
++        if (row[2] > 2) literals |= uint64_t(take()) << 6;
++        require((literals >> (3*row[2])) == 0);
++        Predictor history(row[1]);
++        const auto dest = grid.neighbors(row[0]);
++        unsigned hit = 0, at = 7;
++        for (unsigned d = 0; d < dest.size(); ++d) {
++            if (!(hits & (1u << d))) continue;
++            require(dest[d] <= std::numeric_limits<uint32_t>::max());
++            pop.probes[++hit] = uint32_t(dest[d]);
++            if (!(offers & (1u << d))) continue;
++            auto values = history.predict(d);
++            for (auto& value : values) {
++                if (literals & 1) value = take();
++                literals >>= 1;
++            }
++            history.record(d, values);
++            row[at++] = uint32_t(dest[d]);
++            row[at++] = values[0];
++            row[at++] = values[1];
++            row[at++] = row[0];
++            row[at++] = grid.generation;
++            row[at++] = values[2];
++        }
++        pop.probes[0] = hit;
++        pop.geometry_requests = (packet[end+i/4] >> (8*(i%4))) & 255u;
++    }
++    require(cursor == end);
++    return batch;
++}
++}

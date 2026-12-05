@@ -621,7 +621,12 @@ out.
    afresh without and with penalised sharing. Keep the first that restores all its connections
    cleanly, else the best clean partial result, else rip it up.
 3. A blocker that lost connections may itself repair once more (depth 1), with the nets
-   already in the chain locked so the chain can't undo itself.
+   already in the chain locked so the chain can't undo itself. Its search does not know which
+   nets are locked: a move whose new copper crosses one is undone, and the report's notes count
+   those moves. `--repair-bar-locked` bars the cells where the locked nets' copper is in the way
+   (the cells their stamps add to the counts, through the per-cell `forbid` marks) for that
+   search; off by default, since on the 29 boards it routed 2 fewer connections
+   (`bench/sweeps/2026-11-29_repair-bar-locked/`).
 4. Moving nets can free room for other incomplete nets nearby, so each of those near the
    changed area gets one more clean placement attempt. A repair that costs a blocker one
    connection can still pay off when it lets two others in (interf_u's /DONE and /PROG- are
@@ -782,3 +787,15 @@ on the demo boards.
 - No differential pairs, length matching or curved traces.
 - About 1.8 to 2.8 M A* expansions/s per thread (plan item 8; 1.5 to 2.1 M before); large 4-layer boards
   still take minutes, so they are where multithreading and later the GPU matter most.
+
+
+### Experimental native GPU cost calculation (item 19)
+
+The opt-in build links the C++ router to the host interface in
+[experiments/native_gpu](../experiments/native_gpu/README.md). Its versioned module interface
+opens the appropriate native driver, exposes reusable staging memory, submits a batch and polls
+its completion. The first worker offers a frozen search window to the device. A completed batch
+can provide track destination prices for that window. CPU A* still tests legality, updates
+parents, breaks ties and applies the expansion budget. Other workers and windows outside the
+experimental size range use the scalar cost function. The runtime drops unused results at
+window boundaries.

@@ -1,0 +1,4 @@
+phase,window,part,committed,stop,roots,visits,entries,added_bytes,base_bytes,external_reads,unique_read,parent_gather_ns,setup_ns,sync_ns,read_ns
+second chance,19950,1,330,1,206,224,176,1412,918692,8,8,43417,74334417,17892041,43792
+second chance,20100,0,373,2,256,58,31,252,896252,15,9,34791,162291,20929250,47625
+second chance,20370,0,359,1,256,125,36,292,899948,3,3,36750,160667,20400167,46875

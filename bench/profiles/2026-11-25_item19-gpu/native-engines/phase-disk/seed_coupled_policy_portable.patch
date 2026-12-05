@@ -1,0 +1,183 @@
+--- a/src/router_search.cpp
++++ b/src/router_search.cpp
+@@ -5,6 +5,7 @@
+ // Part of GridRouter: see router_internal.hpp.
+ #include "router_internal.hpp"
+ #include "forward_changed_tiles.hpp"
++#include "seed_coupled_policy.hpp"
+ #include <optional>
+ #include <fstream>
+ #include "live_queue_trace.hpp"
+@@ -1403,33 +1404,18 @@
+             auto f = [&](float v) { u(std::bit_cast<uint32_t>(v)); };
+ 
+             const auto& vc=via_classes_[p.via_class];
+-            auto copy=open;
+-            std::vector<uint64_t> keys{top};
+-            while (keys.size()<256 && !copy.empty()) keys.push_back(copy.pop());
+-            const bool truncated=!copy.empty();
+-            const auto floor=truncated ? copy.pop() : uint64_t{0};
+-            const int bx=(nx_+7)/8, by=(ny_+7)/8;
+-            std::vector<int> centers;
+-            for (auto key:keys) {
+-                const int node=detail::heap_node(key), tile=(node_y(node)/8)*bx+node_x(node)/8;
+-                if (std::find(centers.begin(),centers.end(),tile)==centers.end()) centers.push_back(tile);
+-                if (centers.size()==40) break;
+-            }
+-            std::vector<int> tiles=centers;
+-            const bool small = std::getenv("HR_COLD_SEED_RING") != nullptr;
+-            const size_t budget=std::min<size_t>(81,size_t(bx)*by);
+-            for (int radius=1; tiles.size()<budget && (!small || radius==1); ++radius) {
+-                for (int t:centers) {
+-                    for (int dy=-radius;dy<=radius;++dy) for (int dx=-radius;dx<=radius;++dx) {
+-                        if (std::abs(dx)+std::abs(dy)!=radius || tiles.size()==budget) continue;
+-                        int tx=t%bx+dx, ty=t/bx+dy;
+-                        if (tx<0 || tx>=bx || ty<0 || ty>=by) continue;
+-                        int tile=ty*bx+tx;
+-                        if (std::find(tiles.begin(),tiles.end(),tile)==tiles.end()) tiles.push_back(tile);
+-                    }
+-                }
+-            }
+-            std::fprintf(stderr,"hr_cold_seed %u %zu %zu %zu %u\n",ordinal,keys.size(),centers.size(),tiles.size(),unsigned(truncated));
++            const bool coupled = std::getenv("HR_COUPLED_SEED_POLICY") != nullptr;
++            const auto policy = coupled ? seed_coupled_policy::budget(phase_open_.name)
++                                        : seed_coupled_policy::Budget{256, 81, 0};
++            const auto seeds = seed_coupled_policy::gather(top, open, policy.keys);
++            const auto& keys = seeds.keys;
++            const bool truncated = seeds.floor.has_value();
++            const auto floor = seeds.floor.value_or(0);
++            const int bx=(nx_+7)/8;
++            size_t centers = 0;
++            const bool small = !coupled && std::getenv("HR_COLD_SEED_RING") != nullptr;
++            auto tiles = seed_coupled_policy::directory(nx_, ny_, keys, policy, small, centers);
++            std::fprintf(stderr,"hr_cold_seed %u %zu %zu %zu %u\n",ordinal,keys.size(),centers,tiles.size(),unsigned(truncated));
+             std::sort(tiles.begin(),tiles.end());
+             // Cover all via-disk reads from writable cells, including block probes.
+             std::vector<int> halo;
+--- /dev/null
++++ b/src/seed_coupled_policy.hpp
+@@ -0,0 +1,97 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++#include <cstdlib>
++#include <optional>
++#include <stdexcept>
++#include <string_view>
++#include <utility>
++#include <vector>
++
++namespace seed_coupled_policy {
++struct Budget {
++    unsigned keys, tiles;
++    int reach;
++};
++
++inline Budget budget(std::string_view phase) {
++    if (phase.starts_with("negotiate ")) return {128, 81, 8};
++    if (phase == "second chance") return {128, 81, 4};
++    throw std::logic_error("unknown sampled first-seed phase");
++}
++
++struct Queue {
++    std::vector<uint64_t> keys;
++    std::optional<uint64_t> floor;
++};
++
++template <class Heap>
++Queue gather(uint64_t top, Heap copy, unsigned cap) {
++    if (!cap) return {{}, top};
++    Queue q{{top}, {}};
++    while (q.keys.size() < cap && !copy.empty()) q.keys.push_back(copy.pop());
++    if (!copy.empty()) q.floor = copy.pop();
++    return q;
++}
++
++// Integer floor division agrees with the training replay on westward and northward rays.
++inline int64_t step_offset(int delta, int step, int norm) {
++    const auto n = int64_t(8) * step * delta;
++    return n / norm - (n % norm < 0);
++}
++
++inline std::vector<int> directory(int nx, int ny, const std::vector<uint64_t>& keys,
++                                  Budget policy, bool first_ring, size_t& seed_centers) {
++    const int bx = (nx + 7) / 8, by = (ny + 7) / 8;
++    std::vector<int> anchors;
++    auto append = [](std::vector<int>& ids, int id) {
++        if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
++    };
++    for (auto key : keys) {
++        const auto node = uint32_t(key);
++        append(anchors, int(node / nx % ny / 8) * bx + int(node % nx / 8));
++        if (anchors.size() == 40) break;
++    }
++    seed_centers = anchors.size();
++    if (anchors.empty()) return {};
++    if (policy.reach) {
++        auto centroid = [&](uint64_t priority) {
++            std::vector<uint32_t> cells;
++            for (auto key : keys) {
++                if (key >> 32 == priority) cells.push_back(uint32_t(key) % (uint64_t(nx) * ny));
++            }
++            std::sort(cells.begin(), cells.end());
++            cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
++            int64_t x = 0, y = 0;
++            for (auto p : cells) { x += p % nx; y += p / nx; }
++            return std::pair{int(x / int64_t(cells.size())), int(y / int64_t(cells.size()))};
++        };
++        auto [x, y] = centroid(keys.front() >> 32);
++        auto [last_x, last_y] = centroid(keys.back() >> 32);
++        int dx = x - last_x, dy = y - last_y;
++        int norm = std::max(std::abs(dx), std::abs(dy));
++        for (int step = 1; norm && step <= policy.reach; ++step) {
++            auto xx = x + step_offset(dx, step, norm), yy = y + step_offset(dy, step, norm);
++            if (xx < 0 || yy < 0 || xx >= nx || yy >= ny) break;
++            append(anchors, int(yy / 8) * bx + int(xx / 8));
++        }
++    }
++    const size_t goal = std::min<size_t>(policy.tiles, size_t(bx) * by);
++    std::vector<int> tiles(anchors.begin(), anchors.begin() + std::min(goal, anchors.size()));
++    for (int radius = 1; tiles.size() < goal && (!first_ring || radius == 1); ++radius) {
++        for (int anchor : anchors) {
++            for (int dy = -radius; dy <= radius; ++dy) {
++                const int span = radius - std::abs(dy);
++                for (int dx : {-span, span}) {
++                    int tx = anchor % bx + dx, ty = anchor / bx + dy;
++                    if (tx >= 0 && tx < bx && ty >= 0 && ty < by) append(tiles, ty * bx + tx);
++                    if (tiles.size() == goal) return tiles;
++                }
++            }
++        }
++    }
++    return tiles;
++}
++} // namespace seed_coupled_policy
+--- a/src/prefix_search.hip.hpp
++++ b/src/prefix_search.hip.hpp
+@@ -251,7 +251,7 @@
+                         int px=dx(parent),py=dy(parent), t=slot(px,py);
+                         if (t<0) return missing_parent;
+                         Node& prev=nodes[layer(parent)*area()+t];
+-                        if (prev.seen!=p->gen) return Stop(7);
++                        if (prev.seen!=p->gen) return missing_parent;
+                         int ax=px-x,ay=py-y,steps=int(p->steps);
+                         if ((prev.fields&255u)==8 && abs(ax)<=steps && abs(ay)<=steps &&
+                             near_mask[(ay+steps)*(2*steps+1)+ax+steps]) { near=true; break; }
+@@ -290,13 +290,13 @@
+     uint completed=0;
+     Stop reason=limit;
+     while (completed<480) {
+-        if (!s.size) { reason=empty_queue; break; }
++        if (!s.size) { reason=p->limited ? external_key : empty_queue; break; }
+         PrefixKey k=s.pop();
+         if (p->limited && k>=((PrefixKey(p->floor_hi)<<32)|p->floor_lo)) { reason=external_key; break; }
+         int n=int(uint(k)), x=s.dx(n), y=s.dy(n), l=s.layer(n), index=s.slot(x,y);
+         if (index<0) { reason=outside; break; }
+         Node& node=s.nodes[l*s.area()+index];
+-        if (node.seen!=p->gen) { result[0]=0; result[1]=7; return; }
++        if (node.seen!=p->gen) { reason=outside; break; }
+         if ((node.fields&0x1000u) || !isfinite(s.estimate(x,y,l,index))) continue;
+         uint hi=uint(k>>32);
+         float f=__uint_as_float((hi&0x80000000u)?(hi&0x7fffffffu):~hi);

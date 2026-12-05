@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#version 450
+layout(local_size_x=64) in;
+layout(set=0,binding=0,std430) buffer Data { int v[]; } buf;
+layout(push_constant) uniform Params { uint nx,ny,tiles_x,tiles_y,nodes,groups_x; } p;
+// The first five words locate the slot map, tile offsets, item indices, boxes and output.
+const ivec2 step8[8]=ivec2[8](ivec2(1,0),ivec2(1,1),ivec2(0,1),ivec2(-1,1),
+                             ivec2(-1,0),ivec2(-1,-1),ivec2(0,-1),ivec2(1,-1));
+const int clear=-1, blocked=-2, unknown=int(0x80000000u);
+int combine(int seen,int owner) {
+    if(seen==clear || seen==owner) return owner;
+    return blocked;
+}
+bool inside(ivec2 pt,ivec2 low,ivec2 high) {
+    return all(greaterThanEqual(pt,low)) && all(lessThanEqual(pt,high));
+}
+void main() {
+    uint n=(gl_WorkGroupID.y*p.groups_x+gl_WorkGroupID.x)*64+gl_LocalInvocationIndex;
+    if(n>=p.nodes) return;
+    int slot=buf.v[buf.v[0]+n];
+    if(slot<0) return;
+    uint x=n%p.nx, y=(n/p.nx)%p.ny, layer=n/(p.nx*p.ny);
+    uint tile=(layer*p.tiles_y+y/16)*p.tiles_x+x/16;
+    int first=buf.v[buf.v[1]+tile], end=buf.v[buf.v[1]+tile+1];
+    ivec2 a=ivec2(x,y);
+    for(int d=0;d<8;d++) {
+        ivec2 b=a+step8[d], low=min(a,b), high=max(a,b);
+        int certain=clear, possible=clear;
+        for(int k=first;k<end;k++) {
+            int j=buf.v[3]+9*buf.v[buf.v[2]+k];
+            if(high.x<buf.v[j] || high.y<buf.v[j+1] || low.x>buf.v[j+2] || low.y>buf.v[j+3]) continue;
+            int owner=buf.v[j+8];
+            possible=combine(possible,owner);
+            ivec2 il=ivec2(buf.v[j+4],buf.v[j+5]), ih=ivec2(buf.v[j+6],buf.v[j+7]);
+            if(inside(a,il,ih) || inside(b,il,ih)) certain=combine(certain,owner);
+            if(certain==blocked) break;
+        }
+        buf.v[buf.v[4]+8*slot+d]=(certain==possible || certain==blocked) ? certain : unknown;
+    }
+}

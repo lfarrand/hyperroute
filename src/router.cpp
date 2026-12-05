@@ -3,6 +3,9 @@
 // The router's driver: run() and its phases, the profile, export and --explain-unrouted.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#ifdef KR_NATIVE_GPU
+#include <iostream>
+#endif
 
 namespace kr::grid_router {
 
@@ -187,6 +190,9 @@ void GridRouter::phase(const std::string& next) {
     const auto now = std::chrono::steady_clock::now();
     const WorkSnap w = work_now();
     if (phase_is_open_) {
+#ifdef KR_NATIVE_GPU_PROFILE
+        gpu_prices_.report_phase(phase_open_.name);
+#endif
         if (phase_open_.budget_limit >= 0) phase_open_.budget_used_after = extra_used_;
         phase_open_.seconds = std::chrono::duration<double>(now - phase_t0_).count();
         phase_open_.expansions = w.expansions - phase_w0_.expansions;
@@ -224,6 +230,10 @@ void GridRouter::phase(const std::string& next) {
 }
 
 void GridRouter::finish_profile(RouteResult& res) {
+#ifdef KR_NATIVE_GPU
+    std::cerr << "native GPU prices " << gpu_prices_.submitted << " batches, "
+              << gpu_prices_.consumed << " consumed\n";
+#endif
     phase("");
     res.phases = phases_;
     res.workers = threads_;
@@ -561,7 +571,7 @@ void GridRouter::explain_path(int net, const std::vector<int>& path, const std::
         if (static_cast<int>(other) == net || states_[other].conns.empty()) continue;
         const NetPlan& q = plans_[other];
         const int reach =
-            static_cast<int>(std::ceil((std::max(q.stamp_r, q.via_stamp_r) + 2 * m_) / g_)) + own + kExplainReach;
+            detail::ceil_to_cell((std::max(q.stamp_r, q.via_stamp_r) + 2 * m_) / g_) + own + kExplainReach;
         bool nearby = false;
         for (const auto& c : states_[other].conns) {
             for (int n : c.nodes) {
@@ -599,7 +609,7 @@ void GridRouter::explain_reverse(int net, const std::vector<int>& path, const st
     // vertex can change only if its own disk reaches a changed cell: count each net's
     // conflicts inside that box, not over the whole board (one count per unrouted pad).
     const NetPlan& p = plans_[net];
-    const int own = static_cast<int>(std::ceil(std::max(p.stamp_r, p.via_stamp_r) / g_)) + 1;
+    const int own = detail::ceil_to_cell(std::max(p.stamp_r, p.via_stamp_r) / g_) + 1;
     int px0 = nx_, py0 = ny_, px1 = -1, py1 = -1;
     for (int n : path) {
         px0 = std::min(px0, node_x(n));

@@ -1,0 +1,98 @@
+[
+  {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "ctrl": {
+      "routed": 522,
+      "total": 534,
+      "mac_s": 15.788,
+      "rep_s": 6.216,
+      "eg_s": 1.769,
+      "exp_M": 200.09,
+      "ses": "c1bb492c5ed516b9"
+    },
+    "oracle": {
+      "routed": 523,
+      "total": 534,
+      "mac_s": 12.85,
+      "rep_s": 1.801,
+      "eg_s": 1.641,
+      "exp_M": 203.62,
+      "ses": "44bfec681f16ba71"
+    },
+    "ses_identical": false,
+    "saved_s": 2.938,
+    "speedup": 1.229
+  },
+  {
+    "board": "ulx3s",
+    "ctrl": {
+      "routed": 603,
+      "total": 831,
+      "mac_s": 15.288,
+      "rep_s": 5.777,
+      "eg_s": 0.156,
+      "exp_M": 496.29,
+      "ses": "2dfc3b28bc21cad3"
+    },
+    "oracle": {
+      "routed": 603,
+      "total": 831,
+      "mac_s": 10.094,
+      "rep_s": 0.45,
+      "eg_s": 0.156,
+      "exp_M": 472.26,
+      "ses": "cdc05ac38ccb9d94"
+    },
+    "ses_identical": false,
+    "saved_s": 5.194,
+    "speedup": 1.515
+  },
+  {
+    "board": "fb_t2q_pairs",
+    "ctrl": {
+      "routed": 110,
+      "total": 139,
+      "mac_s": 6.702,
+      "rep_s": 3.298,
+      "eg_s": 0.63,
+      "exp_M": 132.63,
+      "ses": "c4914121e73cf4aa"
+    },
+    "oracle": {
+      "routed": 112,
+      "total": 139,
+      "mac_s": 3.993,
+      "rep_s": 0.0,
+      "eg_s": 0.689,
+      "exp_M": 139.41,
+      "ses": "7ac757d9156a8f39"
+    },
+    "ses_identical": false,
+    "saved_s": 2.709,
+    "speedup": 1.678
+  },
+  {
+    "board": "rp2350_fpga_eensy_prePlane",
+    "ctrl": {
+      "routed": 158,
+      "total": 241,
+      "mac_s": 6.761,
+      "rep_s": 5.217,
+      "eg_s": 0.068,
+      "exp_M": 85.72,
+      "ses": "ac059f3e27cf6839"
+    },
+    "oracle": {
+      "routed": 158,
+      "total": 241,
+      "mac_s": 2.112,
+      "rep_s": 0.628,
+      "eg_s": 0.069,
+      "exp_M": 49.51,
+      "ses": "6cdad69ff3ccd055"
+    },
+    "ses_identical": false,
+    "saved_s": 4.649,
+    "speedup": 3.201
+  }
+]

@@ -12,6 +12,7 @@
 #include "fixtures.hpp"
 #include "obstacles.hpp"
 #include "route_checks.hpp"
+#include "router_internal.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -20,6 +21,17 @@ using namespace kr;
 using krtest::BoardSpec;
 using krtest::make_dsn;
 using krtest::copper_connected;
+
+TEST_CASE("Disk offsets cover each reachable edge on a rectangular grid", "[grid]") {
+    using grid_router::disk_offsets;
+    using grid_router::Offset;
+    std::vector<Offset> rectangle;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -3; dx <= 3; ++dx) rectangle.push_back({dx, dy});
+    CHECK(disk_offsets(2147483.647, 1, 4, 2) == rectangle);
+    const std::vector<Offset> cross = {{0, -1}, {-1, 0}, {0, 0}, {1, 0}, {0, 1}};
+    CHECK(disk_offsets(1, 1, 4, 2) == cross);
+}
 
 namespace {
 bool has_note(const RouteResult& r, const std::string& text) {
@@ -1611,6 +1623,28 @@ BoardSpec quad_part(double cx, double cy, double out = 6000) {
 }
 }  // namespace
 
+TEST_CASE("router: board-covering rules on fine-pitch pins with and without escape planning", "[router][escape][large-rule]") {
+    BoardSpec s = quad_part(15000, 15000);
+    s.nets.resize(2);
+    s.width = 100000;
+    s.clearance = 100000;
+    const Board b = read_dsn(make_dsn(s));
+    for (bool planner : {false, true}) {
+        RouterOptions o = opts();
+        o.grid_um = 500;
+        o.escape_planner = planner;
+        const RouteResult r = route_board(b, o);
+        REQUIRE(r.grid_um == o.grid_um);
+        REQUIRE(r.grid_nx == 65);
+        REQUIRE(r.grid_ny == 65);
+        REQUIRE(r.connections == 2);
+        CHECK(has_note(r, "0 of 2 fine-pitch pins given an escape via") == planner);
+        CHECK(verify_routes(b, r, o).empty());
+        for (std::size_t n = 0; n < r.nets.size(); ++n)
+            if (r.nets[n].complete()) CHECK(copper_connected(b, r, static_cast<int>(n)));
+    }
+}
+
 TEST_CASE("router: no escape is kept for pins existing copper already connects (review)", "[router][escape][incremental]") {
     BoardSpec s = quad_part(15000, 15000);
     // The test point first: the group's first pad is then not the pin with the escape, so it
@@ -3160,4 +3194,182 @@ TEST_CASE("router and verifier: keepout (window ...) preserves rim clearances, v
         probe.nets[0].vias[0].pos = {10000, 6500};
         CHECK_FALSE(verify_routes(b, probe, o).empty());
     }
+}
+
+namespace {
+// Two-layer boards on which repair often undoes a move because the moved net's new copper
+// crosses a net already locked (seeds found by a scan of 400 such boards, 2026-11-29).
+Board locked_repair_board(int seed) {
+    std::mt19937 rng(static_cast<unsigned>(seed + 5000));
+    BoardSpec s;
+    s.w = 12000;
+    s.h = 9000;
+    s.layers = 2;
+    int nnets = 8 + static_cast<int>(rng() % 6), k = 0;
+    for (int n = 0; n < nnets; ++n) {
+        int np = 2 + static_cast<int>(rng() % 2);
+        krtest::NetDef nd{"N" + std::to_string(n), {}};
+        for (int p = 0; p < np; ++p) {
+            std::string ref = "P" + std::to_string(k++);
+            double x = 1500 + static_cast<double>(rng() % 19) * 500, y = 1500 + static_cast<double>(rng() % 13) * 500;
+            s.comps.push_back({"SMD1", ref, x, y});
+            nd.pins.push_back(ref + "-1");
+        }
+        s.nets.push_back(nd);
+    }
+    return read_dsn(make_dsn(s));
+}
+
+// The first count of the repair note ("undid N moves whose new copper crossed a locked net"), 0 without it.
+long long locked_undone(const RouteResult& r) {
+    for (const auto& n : r.notes) {
+        const auto at = n.find("rip-up repair undid ");
+        if (at != std::string::npos) return std::stoll(n.substr(at + 20));
+    }
+    return 0;
+}
+}  // namespace
+
+TEST_CASE("router: repair counts the moves it undoes for crossing a locked net", "[router][repair]") {
+    // Seed 7: five moves undone because the new copper of a moved net crossed a locked one.
+    Board b = locked_repair_board(7);
+    RouterOptions o = opts();
+    o.max_iterations = 2;
+    const RouteResult r = route_board(b, o);
+    CHECK(locked_undone(r) == 5);
+    CHECK(has_note(r, "that met more than 4 blockers"));
+    CHECK_FALSE(has_note(r, "searches went round locked nets"));  // off by default
+}
+
+TEST_CASE("router: repair_bar_locked goes round locked nets, cleanly and the same on any thread count", "[router][repair]") {
+    long long undone_off = 0, undone_on = 0;
+    int boards = 0;
+    for (int seed : {0, 7, 29, 33, 45, 57, 78}) {
+        INFO("seed " << seed);
+        Board b = locked_repair_board(seed);
+        RouterOptions o = opts();
+        o.max_iterations = 2;
+        const RouteResult off = route_board(b, o);
+        o.repair_bar_locked = true;
+        const RouteResult on = route_board(b, o);
+        undone_off += locked_undone(off);
+        undone_on += locked_undone(on);
+        CHECK(has_note(on, "searches went round locked nets"));
+        CHECK(verify_routes(b, on, opts()).empty());
+        CHECK(on.nets_dropped_by_verifier == 0);
+        for (std::size_t n = 0; n < on.nets.size(); ++n)
+            if (on.nets[n].complete()) CHECK(copper_connected(b, on, static_cast<int>(n)));
+        // The barred cells are per search context: the session does not depend on the threads.
+        o.threads = 4;
+        const RouteResult on4 = route_board(b, o);
+        CHECK(on4.connections_routed == on.connections_routed);
+        CHECK(on4.expansions == on.expansions);
+        REQUIRE(on4.nets.size() == on.nets.size());
+        for (std::size_t n = 0; n < on.nets.size(); ++n) {
+            REQUIRE(on4.nets[n].wires.size() == on.nets[n].wires.size());
+            for (std::size_t w = 0; w < on.nets[n].wires.size(); ++w) {
+                const auto &p4 = on4.nets[n].wires[w].pts, &p1 = on.nets[n].wires[w].pts;
+                REQUIRE(p4.size() == p1.size());
+                for (std::size_t k = 0; k < p1.size(); ++k) CHECK((p4[k].x == p1[k].x && p4[k].y == p1[k].y));
+            }
+        }
+        ++boards;
+    }
+    CHECK(boards == 7);
+    // Fewer moves crossed a locked net. Not none: the bar covers what the counts the search
+    // reads hold for a track of the default class, not a via's or a wider class's reach.
+    CHECK(undone_on < undone_off);
+    CHECK(undone_on > 0);
+}
+
+TEST_CASE("wide_batch routes congested multi-net boards cleanly and deterministically across thread counts", "[router][wide_batch]") {
+    // 20 crossing two-pin nets on a 2-layer board: enough nets (>= 16) to exercise multi-wave
+    // Jacobi negotiation, own-stamp subtraction, wave-0 co-scheduling, batched clean-up and
+    // batched second chance while staying fast in unit tests.
+    BoardSpec s;
+    s.w = 28000;
+    s.h = 28000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 200;
+    for (int i = 0; i < 20; ++i) {
+        const double y = 2500 + i * 1200;
+        const std::string lref = "L" + std::to_string(i);
+        const std::string rref = "R" + std::to_string(i);
+        s.comps.push_back({"SMD1", lref, 3000, y, "front", 0});
+        s.comps.push_back({"SMD1", rref, 25000, y, (i % 2 == 0) ? "front" : "back", 0});
+    }
+    // Reversed pin pairings force dense crossing conflicts and vias during negotiation + cleanup.
+    for (int i = 0; i < 20; ++i) {
+        s.nets.push_back({"N" + std::to_string(i), {"L" + std::to_string(i) + "-1", "R" + std::to_string(19 - i) + "-1"}});
+    }
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o1 = opts();
+    o1.wide_batch = true;
+    o1.max_iterations = 14;
+    o1.threads = 1;
+    const RouteResult r1 = route_board(b, o1);
+
+    RouterOptions o4 = o1;
+    o4.threads = 4;
+    const RouteResult r4 = route_board(b, o4);
+
+    CHECK(r1.connections_routed >= 18);
+    CHECK(r1.connections_routed == r4.connections_routed);
+    CHECK(verify_routes(b, r1, o1).empty());
+    CHECK(verify_routes(b, r4, o4).empty());
+    for (std::size_t i = 0; i < b.nets.size(); ++i) {
+        if (r1.nets[i].complete()) CHECK(copper_connected(b, r1, i));
+        REQUIRE(r1.nets[i].wires.size() == r4.nets[i].wires.size());
+        REQUIRE(r1.nets[i].vias.size() == r4.nets[i].vias.size());
+        for (std::size_t w = 0; w < r1.nets[i].wires.size(); ++w) {
+            CHECK(r1.nets[i].wires[w].layer == r4.nets[i].wires[w].layer);
+            CHECK(r1.nets[i].wires[w].pts.size() == r4.nets[i].wires[w].pts.size());
+        }
+    }
+    std::ostringstream s1, s4;
+    write_ses(s1, b, r1, "wb", "wb.dsn");
+    write_ses(s4, b, r4, "wb", "wb.dsn");
+    CHECK(s1.str() == s4.str());
+}
+
+TEST_CASE("wide_batch exercises second_chance, cleanup, and small-tail fallback cleanly", "[router][wide_batch]") {
+    // Tight 2-layer board with wider power/signal classes + crossings to exercise wide_batch
+    // negotiation, own_stamp via/margin checks, batched second_chance (including penalised pass),
+    // and batched cleanup while staying deterministic across thread counts.
+    BoardSpec s;
+    s.w = 18000;
+    s.h = 12000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 200;
+    for (int i = 0; i < 8; ++i) {
+        const double y = 2000 + i * 1100;
+        s.comps.push_back({"SMD1", "A" + std::to_string(i), 2500, y, "front", 0});
+        s.comps.push_back({"SMD1", "B" + std::to_string(i), 15500, y, (i % 2 == 0) ? "back" : "front", 0});
+    }
+    for (int i = 0; i < 8; ++i) {
+        s.nets.push_back({"W" + std::to_string(i), {"A" + std::to_string(i) + "-1", "B" + std::to_string(7 - i) + "-1"}});
+    }
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o = opts();
+    o.wide_batch = true;
+    o.max_iterations = 4;  // stop early to force endgame + batched second_chance + batched cleanup
+    o.threads = 1;
+    const RouteResult r1 = route_board(b, o);
+    o.threads = 4;
+    const RouteResult r4 = route_board(b, o);
+
+    CHECK(r1.connections_routed >= 6);
+    CHECK(r1.connections_routed == r4.connections_routed);
+    CHECK(verify_routes(b, r1, o).empty());
+    CHECK(verify_routes(b, r4, o).empty());
+    for (std::size_t i = 0; i < b.nets.size(); ++i)
+        if (r1.nets[i].complete()) CHECK(copper_connected(b, r1, i));
+    std::ostringstream s1, s4;
+    write_ses(s1, b, r1, "wb2", "wb2.dsn");
+    write_ses(s4, b, r4, "wb2", "wb2.dsn");
+    CHECK(s1.str() == s4.str());
 }

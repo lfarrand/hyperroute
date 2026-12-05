@@ -1,0 +1,97 @@
+phase,stratum,window,capture,arm,stop,core,halo,proposed,retired,retired_tiles,suffix_tiles,suffix_only_tiles,observed,core_unobserved,known_core,core_without_known_access,halo_unobserved
+negotiation,1,1811,cold,full,3,81,54,0,0,0,0,0,0,81,1,80,54
+negotiation,1,1811,edge,full,0,81,54,480,480,11,0,0,11,70,11,70,54
+negotiation,1,1811,cold,ring,3,10,20,0,0,0,0,0,0,10,1,9,20
+negotiation,1,1811,edge,ring,1,10,20,5,5,2,0,0,2,8,2,8,20
+negotiation,2,3393,cold,full,3,81,50,0,0,0,0,0,0,81,1,80,50
+negotiation,2,3393,edge,full,1,81,50,307,307,19,0,0,19,62,19,62,50
+negotiation,2,3393,cold,ring,3,16,22,0,0,0,0,0,0,16,1,15,22
+negotiation,2,3393,edge,ring,1,16,22,48,48,4,0,0,4,12,4,12,22
+negotiation,3,4956,cold,full,3,81,54,0,0,0,0,0,0,81,1,80,54
+negotiation,3,4956,edge,full,0,81,54,480,222,12,17,7,19,62,19,62,54
+negotiation,3,4956,cold,ring,3,9,22,0,0,0,0,0,0,9,1,8,22
+negotiation,3,4956,edge,ring,1,9,22,1,1,2,0,0,2,7,2,7,22
+negotiation,4,6445,cold,full,3,81,50,0,0,0,0,0,0,81,1,80,50
+negotiation,4,6445,edge,full,1,81,50,35,35,5,0,0,5,76,5,76,50
+negotiation,4,6445,cold,ring,3,20,24,0,0,0,0,0,0,20,1,19,24
+negotiation,4,6445,edge,ring,1,20,24,11,11,2,0,0,2,18,2,18,24
+negotiation,5,7971,cold,full,3,81,52,0,0,0,0,0,0,81,1,80,52
+negotiation,5,7971,edge,full,1,81,52,96,96,6,0,0,6,75,7,74,52
+negotiation,5,7971,cold,ring,3,14,22,0,0,0,0,0,0,14,1,13,22
+negotiation,5,7971,edge,ring,1,14,22,22,22,2,0,0,2,12,2,12,22
+negotiation,6,9576,cold,full,3,81,50,0,0,0,0,0,0,81,1,80,50
+negotiation,6,9576,edge,full,0,81,50,480,480,19,0,0,19,62,21,60,50
+negotiation,6,9576,cold,ring,3,16,22,0,0,0,0,0,0,16,1,15,22
+negotiation,6,9576,edge,ring,1,16,22,97,97,7,0,0,7,9,8,8,22
+negotiation,7,10984,cold,full,3,81,52,0,0,0,0,0,0,81,1,80,52
+negotiation,7,10984,edge,full,0,81,52,480,480,18,0,0,18,63,20,61,52
+negotiation,7,10984,cold,ring,3,14,22,0,0,0,0,0,0,14,1,13,22
+negotiation,7,10984,edge,ring,1,14,22,135,135,8,0,0,8,6,8,6,22
+negotiation,8,12581,cold,full,3,81,52,0,0,0,0,0,0,81,1,80,52
+negotiation,8,12581,edge,full,1,81,52,466,466,21,0,0,21,60,22,59,52
+negotiation,8,12581,cold,ring,3,11,20,0,0,0,0,0,0,11,1,10,20
+negotiation,8,12581,edge,ring,1,11,20,7,7,3,0,0,3,8,3,8,20
+negotiation,9,13982,cold,full,3,81,52,0,0,0,0,0,0,81,1,80,52
+negotiation,9,13982,edge,full,1,81,52,156,156,10,0,0,10,71,12,69,52
+negotiation,9,13982,cold,ring,3,11,20,0,0,0,0,0,0,11,1,10,20
+negotiation,9,13982,edge,ring,1,11,20,89,89,5,0,0,5,6,5,6,20
+negotiation,10,15609,cold,full,3,81,52,0,0,0,0,0,0,81,1,80,52
+negotiation,10,15609,edge,full,0,81,52,480,480,20,0,0,20,61,20,61,52
+negotiation,10,15609,cold,ring,3,14,22,0,0,0,0,0,0,14,1,13,22
+negotiation,10,15609,edge,ring,1,14,22,41,41,3,0,0,3,11,3,11,22
+negotiation,11,16982,cold,full,3,81,52,0,0,0,0,0,0,81,1,80,52
+negotiation,11,16982,edge,full,1,81,52,92,92,6,0,0,6,75,7,74,52
+negotiation,11,16982,cold,ring,3,14,22,0,0,0,0,0,0,14,1,13,22
+negotiation,11,16982,edge,ring,1,14,22,20,20,2,0,0,2,12,2,12,22
+negotiation,12,18304,cold,full,3,81,50,0,0,0,0,0,0,81,1,80,50
+negotiation,12,18304,edge,full,1,81,50,320,320,13,0,0,13,68,13,68,50
+negotiation,12,18304,cold,ring,3,11,20,0,0,0,0,0,0,11,1,10,20
+negotiation,12,18304,edge,ring,1,11,20,22,22,3,0,0,3,8,3,8,20
+second chance,1,19937,cold,full,3,81,52,0,0,0,0,0,0,81,1,80,52
+second chance,1,19937,edge,full,1,81,52,243,243,17,0,0,17,64,19,62,52
+second chance,1,19937,cold,ring,3,11,20,0,0,0,0,0,0,11,1,10,20
+second chance,1,19937,edge,ring,1,11,20,18,18,3,0,0,3,8,6,5,20
+second chance,2,19997,cold,full,3,81,52,0,0,0,0,0,0,81,1,80,52
+second chance,2,19997,edge,full,0,81,52,480,480,18,0,0,18,63,18,63,52
+second chance,2,19997,cold,ring,3,14,22,0,0,0,0,0,0,14,1,13,22
+second chance,2,19997,edge,ring,1,14,22,43,43,4,0,0,4,10,4,10,22
+second chance,3,20032,cold,full,3,81,50,0,0,0,0,0,0,81,1,80,50
+second chance,3,20032,edge,full,0,81,50,480,480,22,0,0,22,59,23,58,50
+second chance,3,20032,cold,ring,3,11,20,0,0,0,0,0,0,11,1,10,20
+second chance,3,20032,edge,ring,1,11,20,39,39,3,0,0,3,8,3,8,20
+second chance,4,20068,cold,full,3,81,50,0,0,0,0,0,0,81,1,80,50
+second chance,4,20068,edge,full,1,81,50,282,282,15,0,0,15,66,17,64,50
+second chance,4,20068,cold,ring,3,11,20,0,0,0,0,0,0,11,1,10,20
+second chance,4,20068,edge,ring,1,11,20,63,63,5,0,0,5,6,6,5,20
+second chance,5,20128,cold,full,3,81,50,0,0,0,0,0,0,81,2,79,50
+second chance,5,20128,edge,full,1,81,50,123,123,11,0,0,11,70,13,68,50
+second chance,5,20128,cold,ring,3,11,20,0,0,0,0,0,0,11,2,9,20
+second chance,5,20128,edge,ring,1,11,20,59,59,4,0,0,4,7,6,5,20
+second chance,6,20198,cold,full,3,81,52,0,0,0,0,0,0,81,1,80,52
+second chance,6,20198,edge,full,1,81,52,218,218,10,0,0,10,71,10,71,52
+second chance,6,20198,cold,ring,3,14,22,0,0,0,0,0,0,14,1,13,22
+second chance,6,20198,edge,ring,1,14,22,39,39,4,0,0,4,10,4,10,22
+second chance,7,20271,cold,full,3,81,54,0,0,0,0,0,0,81,2,79,54
+second chance,7,20271,edge,full,1,81,54,129,129,8,0,0,8,73,8,73,54
+second chance,7,20271,cold,ring,3,8,18,0,0,0,0,0,0,8,2,6,18
+second chance,7,20271,edge,ring,1,8,18,11,11,2,0,0,2,6,2,6,18
+second chance,8,20316,cold,full,3,81,50,0,0,0,0,0,0,81,1,80,50
+second chance,8,20316,edge,full,6,81,50,348,348,16,0,0,16,65,16,65,50
+second chance,8,20316,cold,ring,3,11,20,0,0,0,0,0,0,11,1,10,20
+second chance,8,20316,edge,ring,1,11,20,40,40,5,0,0,5,6,5,6,20
+second chance,9,20361,cold,full,3,81,52,0,0,0,0,0,0,81,2,79,52
+second chance,9,20361,edge,full,1,81,52,376,376,21,0,0,21,60,23,58,52
+second chance,9,20361,cold,ring,3,11,20,0,0,0,0,0,0,11,2,9,20
+second chance,9,20361,edge,ring,1,11,20,14,14,2,0,0,2,9,2,9,20
+second chance,10,20404,cold,full,3,81,52,0,0,0,0,0,0,81,1,80,52
+second chance,10,20404,edge,full,0,81,52,480,480,24,0,0,24,57,26,55,52
+second chance,10,20404,cold,ring,3,16,24,0,0,0,0,0,0,16,1,15,24
+second chance,10,20404,edge,ring,1,16,24,92,92,7,0,0,7,9,9,7,24
+second chance,11,20830,cold,full,3,81,54,0,0,0,0,0,0,81,1,80,54
+second chance,11,20830,edge,full,0,81,54,480,480,10,0,0,10,71,10,71,54
+second chance,11,20830,cold,ring,3,10,20,0,0,0,0,0,0,10,1,9,20
+second chance,11,20830,edge,ring,1,10,20,4,4,2,0,0,2,8,2,8,20
+second chance,12,21004,cold,full,3,81,50,0,0,0,0,0,0,81,1,80,50
+second chance,12,21004,edge,full,1,81,50,218,218,6,0,0,6,75,6,75,50
+second chance,12,21004,cold,ring,3,14,22,0,0,0,0,0,0,14,1,13,22
+second chance,12,21004,edge,ring,1,14,22,13,13,2,0,0,2,12,2,12,22

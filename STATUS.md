@@ -1,5 +1,9 @@
 # HyperRoute: status
 
+**Status at 11:05 UTC on 1 December 2026.** Main had moved to `6c31837`. Eighteen pull requests merged after 25 November, the last #137 (a plan for FieldCraft comparisons, documents only). Fifteen of the 50 roadmap steps are complete, seven are in progress and seven missed their bar; step 37 is now a measured no-go (#118). Lee accepted #112 at 197 of 200 on interf_u on 30 November. Times in PC records since 25 November are not speed evidence. [Roadmap update](docs/NEXT_50.md#state-at-1105-utc-on-1-december).
+
+**Item 19 closeout, 2026-11-28 (PR #118, no-go).** Plan item 19 (GPU backend spike) is **done 2026-11-28** as a **no-go** on today's 29-board corpus against StudyPC's 16-core Ryzen 9 9950X3D2 CPU across exact bit-identical v0.1 (7 mechanisms), relaxed wide-batch RX 9070 XT wavefront A* and GAMER sweeps, non-maze-search GPU congestion warm-start / rasterization / embedded geometry / joint conflict-set oracles, and an independent Parallel Deep Research literature review ([docs/GPU_SPIKE.md](docs/GPU_SPIKE.md), [wide-batch/README.md](bench/profiles/2026-11-25_item19-gpu/wide-batch/README.md)). Relaxing bit-identical ordering instead proved a **wide-batch CPU** win (`34.35 s [33.65–36.75]` = `3.77×` on `video`, `165.14 s` vs `554.85 s` = `3.36×` across all 29 boards, `+81` net connections, 100% deterministic across 87 StudyPC trials, `0` new StudyPC Windows KiCad 10.0.8 DRC violations on all 29/29 boards), tracked in a separate CPU follow-up item and PR.
+
 **Plan update, 2026-11-28, against main at `159c384`.** Functional-block floorplanning research
 from `@yashiro_ld`'s EasyNMR rev8 post and KRT's `floorplan-intent` schema is folded into the
 queued placement items without changing wave order (decision 40): item 42 also reads KiCad
@@ -65,6 +69,7 @@ are not done.
   [Evidence](bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
 - At `d9d00429` the plan has 22 done items (1, 2, 3, 4, 6, 8, 9, 10, 21–28, 30, 33–37), five in progress, 21 open and one blocked. Merging an experiment leaves its acceptance work open where the item says so.
 - The latest default demo record is [pc/0006](bench/history/pc/0006_2026-11-23_pr-79-plan-item-36-pads-off-the-board-not-counted_8873c92.json), measured on the PC at `8873c92` with large pages. KiCad counted 2703/2835, with zero new DRC violations and 40 off-board connections excluded. Video has 111 opens, coldfire 17, interf_u two and StickHub two. The other four demos are complete. The opt-in global-routing record `pc/0004` uses the older denominator and its own contemporary default comparator, `pc/0003`.
+- **Merged after 25 November, in order:** #116, #119, #99, #120, #121, #122, #124, #125, #93, #97, #94, #123, #126, #118, #128, #130, #132 and #137. Main is at `6c31837`. Steps 04 and 05 stay in progress (#97, #94), steps 06 and 07 keep their missed bars with the evidence on main (#99, #93), and step 37 is a measured no-go (#118).
 - Lee's decisions following that review (2026-11-23): keep item 12 open for a different experiment and redirect item 11 toward recovering the lost connections.
 
 ## Order of work
@@ -73,14 +78,14 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**; alongside it **50** and **51** on saved evidence (24, 29, 36, 37 and 38 are done).
+1. Wave 1, start at once: **32**, **64**; alongside it **50** and **51** on saved evidence (24, 29, 36, 37 and 38 are done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
    Start the KiCad route preview, **63**, once item 52 identifies changed pad groups.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
 5. Wave 5: **41** and the bounded local repair experiment **53**.
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
-7. Then: **18**, **19**, **20**.
+7. Then: **18**, **20**.
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
    For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations and lets designers open and share a finding at its pad.
 9. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
@@ -93,6 +98,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
+- **State at 11:05 UTC on 2026-12-01:** roadmap steps 01 to 03, 08 to 17, 19 and 21 are complete on `main`. #112 (step 20) next needs a merge with `main`, the hosted checks, PC records on that base, then the steward. #113 stays out of the merge queue, and #127 conflicts with `main`. Waiting for Lee: the `exp1b-clangcl-isa` and `exp3c-norm-krt` timing repeats and item 7's visible check. On 25 November the PC slept during a timed run and ran the same router at two speed levels about 1.28x apart; the cause is not known. The [roadmap](docs/NEXT_50.md#state-at-1105-utc-on-1-december) lists each step.
 - **State at 04:15 UTC on 2026-11-25:** thirteen pull requests have merged since the review;
   roadmap steps 02, 03, 08 to 15, 17, 19 and 21 are complete on `main`, the first two KRT fixes of
   steps 15 and 16 (#100 and #103) are on `main`, and the first private board of step 31 is

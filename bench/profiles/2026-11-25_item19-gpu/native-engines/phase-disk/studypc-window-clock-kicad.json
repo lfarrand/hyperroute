@@ -1,0 +1,203 @@
+{
+  "kicad": "10.0.8",
+  "trials": [
+    {
+      "stem": "video-1-cpu",
+      "board": "video",
+      "suite": "demos",
+      "dsn_sha256": "24b73ce27ab69e0894a2ab4c74e01bb54c53807b32fe9ed79a9e58d475647471",
+      "project_sha256": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+      "stripped_sha256": "448259888f11c68bea74f268f6599039aabe136ae60b1f9403c0cc306232a149",
+      "rules_sha256": null,
+      "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+      "baseline_errors": 0,
+      "routed_errors": 0,
+      "new_violations": 0,
+      "new_types": {},
+      "score": {
+        "connections": 1458,
+        "routed": 1347,
+        "unconnected": 111,
+        "percent": 92.39,
+        "off_board": 0
+      },
+      "off_board": {
+        "connections": 0,
+        "pads": [],
+        "router_agrees": true,
+        "only_kicad": [],
+        "only_router": []
+      },
+      "copper": {
+        "tracks": 5371,
+        "track_mm": 27336.7,
+        "vias": 707
+      }
+    },
+    {
+      "stem": "video-1-hip",
+      "board": "video",
+      "suite": "demos",
+      "dsn_sha256": "24b73ce27ab69e0894a2ab4c74e01bb54c53807b32fe9ed79a9e58d475647471",
+      "project_sha256": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+      "stripped_sha256": "448259888f11c68bea74f268f6599039aabe136ae60b1f9403c0cc306232a149",
+      "rules_sha256": null,
+      "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+      "baseline_errors": 0,
+      "routed_errors": 0,
+      "new_violations": 0,
+      "new_types": {},
+      "score": {
+        "connections": 1458,
+        "routed": 1347,
+        "unconnected": 111,
+        "percent": 92.39,
+        "off_board": 0
+      },
+      "off_board": {
+        "connections": 0,
+        "pads": [],
+        "router_agrees": true,
+        "only_kicad": [],
+        "only_router": []
+      },
+      "copper": {
+        "tracks": 5371,
+        "track_mm": 27336.7,
+        "vias": 707
+      }
+    },
+    {
+      "stem": "video-2-cpu",
+      "board": "video",
+      "suite": "demos",
+      "dsn_sha256": "24b73ce27ab69e0894a2ab4c74e01bb54c53807b32fe9ed79a9e58d475647471",
+      "project_sha256": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+      "stripped_sha256": "448259888f11c68bea74f268f6599039aabe136ae60b1f9403c0cc306232a149",
+      "rules_sha256": null,
+      "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+      "baseline_errors": 0,
+      "routed_errors": 0,
+      "new_violations": 0,
+      "new_types": {},
+      "score": {
+        "connections": 1458,
+        "routed": 1347,
+        "unconnected": 111,
+        "percent": 92.39,
+        "off_board": 0
+      },
+      "off_board": {
+        "connections": 0,
+        "pads": [],
+        "router_agrees": true,
+        "only_kicad": [],
+        "only_router": []
+      },
+      "copper": {
+        "tracks": 5371,
+        "track_mm": 27336.7,
+        "vias": 707
+      }
+    },
+    {
+      "stem": "video-2-hip",
+      "board": "video",
+      "suite": "demos",
+      "dsn_sha256": "24b73ce27ab69e0894a2ab4c74e01bb54c53807b32fe9ed79a9e58d475647471",
+      "project_sha256": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+      "stripped_sha256": "448259888f11c68bea74f268f6599039aabe136ae60b1f9403c0cc306232a149",
+      "rules_sha256": null,
+      "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+      "baseline_errors": 0,
+      "routed_errors": 0,
+      "new_violations": 0,
+      "new_types": {},
+      "score": {
+        "connections": 1458,
+        "routed": 1347,
+        "unconnected": 111,
+        "percent": 92.39,
+        "off_board": 0
+      },
+      "off_board": {
+        "connections": 0,
+        "pads": [],
+        "router_agrees": true,
+        "only_kicad": [],
+        "only_router": []
+      },
+      "copper": {
+        "tracks": 5371,
+        "track_mm": 27336.7,
+        "vias": 707
+      }
+    },
+    {
+      "stem": "video-3-cpu",
+      "board": "video",
+      "suite": "demos",
+      "dsn_sha256": "24b73ce27ab69e0894a2ab4c74e01bb54c53807b32fe9ed79a9e58d475647471",
+      "project_sha256": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+      "stripped_sha256": "448259888f11c68bea74f268f6599039aabe136ae60b1f9403c0cc306232a149",
+      "rules_sha256": null,
+      "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+      "baseline_errors": 0,
+      "routed_errors": 0,
+      "new_violations": 0,
+      "new_types": {},
+      "score": {
+        "connections": 1458,
+        "routed": 1347,
+        "unconnected": 111,
+        "percent": 92.39,
+        "off_board": 0
+      },
+      "off_board": {
+        "connections": 0,
+        "pads": [],
+        "router_agrees": true,
+        "only_kicad": [],
+        "only_router": []
+      },
+      "copper": {
+        "tracks": 5371,
+        "track_mm": 27336.7,
+        "vias": 707
+      }
+    },
+    {
+      "stem": "video-3-hip",
+      "board": "video",
+      "suite": "demos",
+      "dsn_sha256": "24b73ce27ab69e0894a2ab4c74e01bb54c53807b32fe9ed79a9e58d475647471",
+      "project_sha256": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+      "stripped_sha256": "448259888f11c68bea74f268f6599039aabe136ae60b1f9403c0cc306232a149",
+      "rules_sha256": null,
+      "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+      "baseline_errors": 0,
+      "routed_errors": 0,
+      "new_violations": 0,
+      "new_types": {},
+      "score": {
+        "connections": 1458,
+        "routed": 1347,
+        "unconnected": 111,
+        "percent": 92.39,
+        "off_board": 0
+      },
+      "off_board": {
+        "connections": 0,
+        "pads": [],
+        "router_agrees": true,
+        "only_kicad": [],
+        "only_router": []
+      },
+      "copper": {
+        "tracks": 5371,
+        "track_mm": 27336.7,
+        "vias": 707
+      }
+    }
+  ]
+}

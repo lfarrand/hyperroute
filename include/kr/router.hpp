@@ -132,6 +132,10 @@ struct RouterOptions {
     // least-conflicting path and the nets in its way are rerouted around it (kept only when
     // the board then routes more, conflict-free). 0 = off.
     int repair_rounds = 3;
+    // In repair, bar the copper of the nets already moved (and of the net that started the
+    // repair) to the search of the next net moved, so that it goes round them instead of
+    // crossing them and being undone.
+    bool repair_bar_locked = false;
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it.
@@ -203,6 +207,12 @@ struct RouterOptions {
     // Does nothing with global_route or snapshot_batch.
     // Off by default until it is timed on the PC.
     bool first_pass_at_once = false;
+    // Plan item 64: true Jacobi wide-batch CPU routing (per-context own-stamp subtraction, K=4
+    // hash-partitioned negotiation waves with wave-0 power-net co-scheduling and small-tail
+    // fallback, batched second_chance with parallel reverse-clearance retries, and batched
+    // cleanup). Opt-in; changes routes relative to sequential negotiation and stays deterministic
+    // independent of thread count.
+    bool wide_batch = false;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
