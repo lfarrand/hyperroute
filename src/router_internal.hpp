@@ -83,6 +83,9 @@
 #include "corridor_profile.hpp"
 
 namespace kr::grid_router {
+#ifdef KR_PERSISTENT_RT
+struct LiveRayTiles;
+#endif
 
 using detail::SpatialIndex;
 using detail::StaticItem;
@@ -810,6 +813,15 @@ private:
     // One cache slot (8 directions) per near node, allocated up front so concurrent searches
     // only ever touch existing atomics.
     void allocate_edge_cache();
+#ifdef KR_PERSISTENT_RT
+    std::shared_ptr<LiveRayTiles> ray_tiles_;
+    void init_ray_tiles();
+    void query_ray_tile(int n);
+    void stop_ray_worker();
+    void run_ray_worker();
+    void gather_ray_tile(int n, uint32_t& count);
+    void publish_ray_batch(uint32_t count);
+#endif
 
     void stamp_no_via(const Shape& s, double r, ViaClass* mask_class = nullptr, int owner = -1);
 
