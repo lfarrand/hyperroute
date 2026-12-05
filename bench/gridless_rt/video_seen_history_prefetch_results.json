@@ -1,0 +1,106 @@
+{
+  "decision": "Experimental only. The wall-time ranges overlap.",
+  "mode": "asynchronous persistent GPU, 32 threads, large pages",
+  "rounds": [
+    {
+      "round": 1,
+      "variant": "baseline",
+      "wall_s": 130.03031269999337,
+      "router_s": 129.579,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "round": 1,
+      "variant": "candidate",
+      "wall_s": 129.560521300009,
+      "router_s": 129.06,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "round": 2,
+      "variant": "candidate",
+      "wall_s": 127.01594339997973,
+      "router_s": 126.503,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "round": 2,
+      "variant": "baseline",
+      "wall_s": 127.37164730002405,
+      "router_s": 126.771,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "round": 3,
+      "variant": "baseline",
+      "wall_s": 128.5811156000127,
+      "router_s": 128.097,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "round": 3,
+      "variant": "candidate",
+      "wall_s": 128.42249139997875,
+      "router_s": 127.888,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "round": 4,
+      "variant": "candidate",
+      "wall_s": 129.65475700001116,
+      "router_s": 129.054,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    },
+    {
+      "round": 4,
+      "variant": "baseline",
+      "wall_s": 130.8041055999929,
+      "router_s": 130.28,
+      "expansions": 715031871,
+      "searches": 37011,
+      "connections_routed": 1347,
+      "hash": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "byte_identical": true
+    }
+  ],
+  "paired_seconds_saved": [
+    0.4697913999843877,
+    0.3557039000443183,
+    0.15862420003395528,
+    1.1493485999817494
+  ],
+  "median_paired_seconds_saved": 0.412747650014353,
+  "reference_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+  "session_bytes": 245191,
+  "files_compared": 8,
+  "patch": "D:\\hr-async-rt-f042771b\\seen-history-ab-hs_bhyc1\\prefetch.patch",
+  "harness": "D:\\hr-async-rt-f042771b\\seen-history-ab-hs_bhyc1\\benchmark.py"
+}

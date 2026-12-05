@@ -1,0 +1,329 @@
+--- /dev/null
++++ .superpowers/sdd/video-async-affinity/phases-report.md
+@@ -0,0 +1,77 @@
++# Video phase timings under normal Windows scheduling
++
++Round 6 finished 40.212 s earlier than round 1. Negotiation accounted for 26.662 s (66.3%) and second chance for 7.146 s (17.8%). The same two groups led when either endpoint moved by one round.
++
++## First and last rounds
++
++The difference is round 1 minus round 6. A positive value means round 6 took less time. Shares use the full wall difference.
++
++| Group | Round 1 (s) | Round 6 (s) | Difference (s) | Share of wall difference |
++| --- | ---: | ---: | ---: | ---: |
++| Negotiate | 101.717 | 75.055 | +26.662 | 66.3% |
++| Second chance | 29.601 | 22.455 | +7.146 | 17.8% |
++| Endgame | 13.603 | 10.242 | +3.361 | 8.4% |
++| Cleanup | 13.424 | 11.153 | +2.272 | 5.6% |
++| Static build | 1.051 | 0.577 | +0.474 | 1.2% |
++| Outside phases | 0.627 | 0.331 | +0.296 | 0.7% |
++| Other phases | 0.104 | 0.101 | +0.002 | 0.0% |
++| Wall | 160.127 | 119.914 | +40.212 | 100% |
++
++Cleanup includes cleanup second chance. Other phases include setup, repair, export, smoothing and verify. Outside phases equals harness wall time minus the sum of the 25 phase timers. The timed phases account for 39.917 s of the difference. The remaining 0.296 s came from outside those timers.
++
++## Negotiation passes
++
++All 15 passes took less time in round 6. Passes 7, 4 and 5 together account for 10.759 s, or 40.4% of the negotiation difference.
++
++| Pass | Round 1 (s) | Round 6 (s) | Difference (s) |
++| --- | ---: | ---: | ---: |
++| 7 | 9.133 | 5.033 | +4.100 |
++| 4 | 9.143 | 5.267 | +3.875 |
++| 5 | 8.162 | 5.379 | +2.783 |
++| 6 | 7.093 | 5.032 | +2.061 |
++| 12 | 6.940 | 5.034 | +1.906 |
++| 8 | 6.801 | 4.950 | +1.850 |
++| 10 | 6.760 | 5.093 | +1.667 |
++| 11 | 6.485 | 4.967 | +1.518 |
++| 13 | 6.145 | 4.903 | +1.242 |
++| 3 | 6.752 | 5.614 | +1.137 |
++| 15 | 6.204 | 5.108 | +1.096 |
++| 9 | 6.009 | 4.945 | +1.064 |
++| 14 | 6.081 | 5.086 | +0.994 |
++| 1 | 3.584 | 2.774 | +0.810 |
++| 2 | 6.427 | 5.871 | +0.557 |
++
++## All six normal rounds
++
++| Group (seconds) | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 |
++| --- | ---: | ---: | ---: | ---: | ---: | ---: |
++| Negotiate | 101.717 | 85.856 | 78.429 | 78.888 | 76.548 | 75.055 |
++| Second chance | 29.601 | 28.356 | 23.333 | 22.817 | 22.649 | 22.455 |
++| Endgame | 13.603 | 12.765 | 10.185 | 10.301 | 9.906 | 10.242 |
++| Cleanup | 13.424 | 12.599 | 11.061 | 10.768 | 10.389 | 11.153 |
++| Static build | 1.051 | 0.577 | 0.580 | 1.348 | 0.771 | 0.577 |
++| Other phases | 0.104 | 0.111 | 0.103 | 0.100 | 0.101 | 0.101 |
++| Outside phases | 0.627 | 5.355 | 0.326 | 0.280 | 0.286 | 0.331 |
++| Phase sum | 159.500 | 140.264 | 123.692 | 124.223 | 120.363 | 119.583 |
++| Wall | 160.127 | 145.619 | 124.019 | 124.503 | 120.649 | 119.914 |
++
++Wall time fell 36.108 s by round 3. Rounds 3–6 stayed within 4.589 s of one another. Negotiation took slightly longer in round 4 than round 3. Outside the phase timers, round 2 took 5.355 s. The other rounds took 0.280–0.627 s. These records do not identify what used that time.
++
++## Endpoint sensitivity
++
++| Earlier to later round | Wall difference (s) | Negotiation (s) | Negotiation share | Second chance (s) | Outside phases (s) |
++| --- | ---: | ---: | ---: | ---: | ---: |
++| 1 to 6 | +40.212 | +26.662 | 66.3% | +7.146 | +0.296 |
++| 1 to 5 | +39.478 | +25.170 | 63.8% | +6.952 | +0.341 |
++| 2 to 6 | +25.705 | +10.801 | 42.0% | +5.901 | +5.024 |
++| 2 to 5 | +24.971 | +9.308 | 37.3% | +5.708 | +5.069 |
++| 3 to 6 | +4.104 | +3.374 | 82.2% | +0.878 | -0.005 |
++
++Moving the last endpoint to round 5 keeps the negotiation share near two thirds. Starting at round 2 drops it to 42.0% against round 6. Round 2 also contributes 5.024 s outside the timers to that comparison. The endpoint choice affects the size of each contribution. These six normal runs cannot establish an effect of CPU affinity or a cause for the timing changes.
++
++## Source and checks
++
++Read the 18 session paths in the run index and opened the sibling video.json for each. The timing tables use the six records with policy free, in block order. The index supplies wall seconds and the phase reports supply phase seconds. [Run index](../../../bench/gridless_rt/video_async_pin_repeat_results.json)
++
++All 18 reports have the same 25 phase names, expansion counts and search counts in order. Each run reports 715,031,871 expansions and 37,011 searches. All 18 session files have the reference length of 245,191 bytes and SHA-256 hash `761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569`. In each normal run the phase sum agrees with the router’s total seconds within 0.0005 s. Calculations use the saved precision, then round for display.
++
+--- /dev/null
++++ .superpowers/sdd/video-async-affinity/work-report.md
+@@ -0,0 +1,54 @@
++# Video async affinity audit
++
++All 18 saved sessions matched the CPU reference byte for byte. Each run made 715,031,871 expansions and 37,011 searches. All 25 phases matched across six runs each of the free, A and B affinity policies.
++
++## Evidence
++
++The [run manifest](../../../bench/gridless_rt/video_async_pin_repeat_results.json) identifies the 18 distinct session paths. For each path, I read the sibling video.json and stderr.log and compared the complete video.ses buffer with the [CPU reference](D:/hr-async-rt-f042771b/video/r1_cpu/video.ses). Each file had 245,191 bytes. Its computed SHA-256 matched the manifest and the reference.
++
++CPU reference SHA-256: `761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569`.
++
++Every run routed 1,347 of 1,458 connections and completed 286 of 371 nets. The router verifier dropped zero nets.
++
++## Search work per run
++
++I matched rows by position and phase name. Each row below gives the counts common to all 18 runs. The expansion and search columns sum to the totals in each raw report and its manifest entry.
++
++| Phase | Expansions | Searches | Coarse expansions | Parallel expansions |
++|---|---:|---:|---:|---:|
++| setup | 0 | 0 | 0 | 0 |
++| static build | 0 | 0 | 0 | 0 |
++| negotiate 1 | 20,046,706 | 2,346 | 847,643 | 4,088,874 |
++| negotiate 2 | 42,140,480 | 2,313 | 851,735 | 8,422,300 |
++| negotiate 3 | 39,479,879 | 2,260 | 857,288 | 8,150,241 |
++| negotiate 4 | 36,508,062 | 2,198 | 858,173 | 6,859,314 |
++| negotiate 5 | 35,563,865 | 2,176 | 856,467 | 7,110,184 |
++| negotiate 6 | 33,766,018 | 2,146 | 794,282 | 7,182,597 |
++| negotiate 7 | 33,545,236 | 2,094 | 791,590 | 7,925,300 |
++| negotiate 8 | 33,093,466 | 2,081 | 823,446 | 8,015,717 |
++| negotiate 9 | 32,611,433 | 2,094 | 819,629 | 7,776,301 |
++| negotiate 10 | 34,371,433 | 2,043 | 816,980 | 9,900,847 |
++| negotiate 11 | 33,287,721 | 2,088 | 833,290 | 8,225,659 |
++| negotiate 12 | 33,460,734 | 2,053 | 807,597 | 8,227,526 |
++| negotiate 13 | 33,288,825 | 2,104 | 824,785 | 8,556,071 |
++| negotiate 14 | 34,923,655 | 2,076 | 840,836 | 10,058,016 |
++| negotiate 15 | 34,618,249 | 2,049 | 840,345 | 9,166,813 |
++| endgame | 58,963,135 | 1,033 | 14,093,552 | 0 |
++| second chance | 93,834,759 | 1,721 | 30,866,000 | 0 |
++| repair | 0 | 0 | 0 | 0 |
++| cleanup | 51,528,215 | 2,136 | 15,126,807 | 0 |
++| cleanup second chance | 0 | 0 | 0 | 0 |
++| export | 0 | 0 | 0 | 0 |
++| smoothing | 0 | 0 | 0 | 0 |
++| verify | 0 | 0 | 0 | 0 |
++| **Total** | 715,031,871 | 37,011 | 72,550,445 | 119,665,760 |
++
++Each run recorded 2,619 batches and 3,827 worker-pool tasks. The batch, solo-reroute and speculation counters also matched in each phase.
++
++## Work that varied
++
++- Workers stole 97–107 tasks per run. Phase times and worker busy times varied.
++- Each run made 31,841,874 edge-cache lookups. Misses ranged from 1,556,559 to 1,657,628. All other non-time counters in the work object matched.
++- All 18 stderr logs contained an rt_async summary. Queued requests ranged from 14,220–18,361, dropped requests from 489–4,630, and late results from 4,716–7,143. Queued plus dropped totaled 18,850 in every run. Each log recorded zero conflicts and zero failures.
++
++The counts establish equal routing search work on this board. The cache, scheduler and async queue did different amounts of work. These files do not measure the timing cost of each difference.
+--- /dev/null
++++ .superpowers/sdd/video-async-affinity/cpu-report.md
+@@ -0,0 +1,63 @@
++# Video async affinity · main-thread CPU time
++
++Windows charged 33.81 s more CPU time to the main thread in free round 1 than in free round 6. That accounts for 84.1% of the 40.21 s wall difference. The remaining 6.40 s fell outside charged main-thread CPU time. Both early free runs showed the same broad pattern.
++
++## All six free runs
++
++Wall time starts just before the harness resumes the suspended process and ends when the harness observes its exit. Main CPU is user plus kernel time for its primary thread, from Windows GetThreadTimes. Process CPU sums user and kernel time over all process threads. Other CPU is process CPU minus main CPU. Threads can run at the same time, so their CPU seconds can exceed elapsed seconds.
++
++| Round | Run order | Wall (s) | Main CPU (s) | Wall − main (s) | Main / wall (%) | Process CPU (s) | Other CPU (s) |
++| --- | --- | --- | --- | --- | --- | --- | --- |
++| 1 | free → A → B | 160.13 | 144.72 | 15.41 | 90.38 | 167.13 | 22.41 |
++| 2 | B → A → free | 145.62 | 129.69 | 15.93 | 89.06 | 147.25 | 17.56 |
++| 3 | A → B → free | 124.02 | 114.75 | 9.27 | 92.53 | 130.89 | 16.14 |
++| 4 | free → B → A | 124.50 | 114.47 | 10.03 | 91.94 | 132.11 | 17.64 |
++| 5 | B → free → A | 120.65 | 111.42 | 9.23 | 92.35 | 127.22 | 15.80 |
++| 6 | A → free → B | 119.91 | 110.91 | 9.01 | 92.49 | 125.67 | 14.77 |
++
++The wall-minus-main column includes time ready to run, time blocked, and any difference between the harness and thread timing boundaries. It cannot isolate a GPU wait or scheduler delay. Other CPU fell by 7.64 s between rounds 1 and 6. Those seconds can overlap main CPU time.
++
++## Matched policy differences
++
++Each row subtracts a pinned run from the free run in the same round, in seconds. Positive values mean the pinned run used less time. A pins only the main thread to logical CPU 4. B uses logical CPU 20 in the other L3 cache group. The harness sampled the full affinity mask on the other threads. The run order used all six policy permutations.
++
++| Round | Pin | Wall | Main CPU | Wall − main | Negotiation | Endgame | Second chance | Cleanup | Remainder |
++| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
++| 1 | A | 18.39 | 16.70 | 1.68 | 11.83 | 0.16 | 4.06 | 2.07 | 0.27 |
++| 1 | B | 40.25 | 34.73 | 5.52 | 25.32 | 3.56 | 7.50 | 3.06 | 0.82 |
++| 2 | A | 19.43 | 13.58 | 5.85 | 7.04 | 1.95 | 4.39 | 1.20 | 4.84 |
++| 2 | B | 25.49 | 19.36 | 6.13 | 9.19 | 2.69 | 6.17 | 2.35 | 5.09 |
++| 3 | A | -17.15 | -15.94 | -1.21 | -8.57 | -1.56 | -5.99 | -0.79 | -0.25 |
++| 3 | B | -1.09 | 0.22 | -1.30 | -0.35 | -0.60 | -0.51 | 0.43 | -0.06 |
++| 4 | A | 4.02 | 3.50 | 0.52 | 2.54 | 0.14 | 0.59 | 0.10 | 0.65 |
++| 4 | B | 6.31 | 5.55 | 0.77 | 3.78 | 0.42 | 0.90 | 0.52 | 0.70 |
++| 5 | A | -4.60 | -1.70 | -2.90 | -5.76 | 0.29 | 0.63 | 0.12 | 0.12 |
++| 5 | B | 2.20 | 2.13 | 0.07 | 1.75 | 0.06 | 0.53 | -0.02 | -0.13 |
++| 6 | A | -0.96 | 0.00 | -0.96 | -2.10 | -0.01 | 0.14 | 0.97 | 0.04 |
++| 6 | B | 1.77 | 2.06 | -0.29 | -0.22 | 0.32 | 0.61 | 1.04 | 0.02 |
++
++Negotiation sums the 15 negotiation timers. Second chance and cleanup use their named timers. Remainder includes every other named phase and time outside the reported phases. The four phase columns plus remainder account for the wall difference. Main CPU plus wall minus main give a separate account of that same difference. Round 2 free spent 5.36 s outside the named phases.
++
++B finished earlier in five of six pairs. The median paired saving was 4.26 s (range −1.09 to 40.25 s). Main CPU fell in all six, by a median 3.84 s. In round 3, B saved only 0.22 s of main CPU while wall minus main grew by 1.30 s. In round 6, B finished 1.77 s earlier even though negotiation took 0.22 s longer. B reduced negotiation in four rounds and second chance in five.
++
++A finished earlier in three of six pairs. The median paired saving was 1.53 s (range −17.15 to 19.43 s). A reduced negotiation in three rounds and second chance in five. In round 5, its 5.76 s longer negotiation outweighed its shorter endgame, second chance and cleanup. The phase pattern varies with the round and the pin.
++
++## Early and late rounds
++
++Each entry subtracts the mean for rounds 3–6 from the mean for rounds 1–2, in seconds. This split describes the six recorded rounds. It does not establish a warm-up period.
++
++| Policy | Wall | Main CPU | Wall − main | Negotiation | Endgame | Second chance | Cleanup | Remainder |
++| --- | --- | --- | --- | --- | --- | --- | --- | --- |
++| free | 30.60 | 24.32 | 6.29 | 16.56 | 3.03 | 6.17 | 2.17 | 2.69 |
++| A | 7.02 | 5.64 | 1.38 | 3.65 | 1.69 | 0.78 | 0.63 | 0.27 |
++| B | 0.03 | -0.24 | 0.28 | 0.54 | -0.05 | -0.28 | -0.04 | -0.13 |
++
++In free runs, the early mean included 24.32 s more main CPU (79.4% of 30.60 s more wall time). Negotiation accounted for 16.56 s of the wall difference and second chance for 6.17 s. Each early free run exceeded each later free run on both timers. A showed a smaller early excess and had a slow third round. B had similar early and late means, with a slower third round. These six rounds on video support a timing pattern on this board. They leave its cause unresolved.
++
++## Source checks and next measurement
++
++The run index supplies each session path and all CPU measurements. Its harness identifies the primary thread before resume and reads thread and process CPU after exit. I read all 18 sibling video.json files, checked their output paths and verified the session SHA-256 and size. All 18 produced 245,191 bytes with the same digest, 715,031,871 expansions and 37,011 searches. The four phase totals match the saved phase attribution in every report. [Run index](../../../bench/gridless_rt/video_async_pin_repeat_results.json) · [Phase attribution](../../../bench/gridless_rt/video_async_pin_phase_attribution.json)
++
++The CPU counters cover the whole run. The phase counters measure elapsed time. The records cannot assign the extra CPU seconds to negotiation or show which processor ran the free thread. Equal search counts and output do not measure instructions, clock rate, cache misses or GPU overlap.
++
++For the next measurement, timestamp each phase boundary on the same clock as a Windows ETW context-switch and ready-thread trace. Record the main thread ID, logical CPU and cumulative user and kernel time at each boundary. This yields charged CPU, ready delay, blocked time and cache-group moves for each phase. Align GPU submit and completion events if the trace shows blocked time. If charged CPU per expansion changes, compare effective clock, retired instructions and cache misses over the same phases.
+--- /dev/null
++++ bench/gridless_rt/video_async_affinity_protocol.json
+@@ -0,0 +1,123 @@
++{
++  "board": "video",
++  "configuration": "32 threads, large pages, asynchronous persistent GPU",
++  "flags": [
++    "--edge-clearance-um",
++    "10.0",
++    "--min-clearance-um",
++    "100.0",
++    "--hole-clearance-um",
++    "0.0",
++    "--hole-to-hole-um",
++    "250.0",
++    "--threads",
++    "32",
++    "--large-pages"
++  ],
++  "environment": {
++    "HYPERROUTE_RT_SHADER": "D:\\hr-async-rt-f042771b\\persistent.spv",
++    "HYPERROUTE_RT_ASYNC": "1"
++  },
++  "input_paths": {
++    "exe": "D:\\hr-async-rt-f042771b\\Release\\hyperroute.exe",
++    "shader": "D:\\hr-async-rt-f042771b\\persistent.spv",
++    "dsn": "D:\\hr-item16-demos\\video\\video.dsn",
++    "reference": "D:\\hr-async-rt-f042771b\\video\\r1_cpu\\video.ses"
++  },
++  "input_sha256": {
++    "exe": "64d4a66eee699095eb4148a39fdfa392b21da0a0c54e7fa12d8dadccbfcaf598",
++    "shader": "5631787d1a616cff2ba6c3d409f3a3311c3268f1889170f5a170ef4460e2a3ba",
++    "dsn": "b955630d05e4608abf33e10fb63c14a989015ce63633db307ec7147d937aec70",
++    "reference": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
++  },
++  "reference_bytes": 245191,
++  "expansions": 715031871,
++  "searches": 37011,
++  "primary_metric": "Within each pair calculate 100 * (free_wall_s - pinned_wall_s) / free_wall_s, then take the median.",
++  "adoption": {
++    "min_median_saving_percent": 3,
++    "min_wins": 10,
++    "pairs": 12,
++    "min_session_median_exclusive_percent": 0
++  },
++  "normal_calibration": {
++    "pairs": 4,
++    "warmup_runs": 1,
++    "record": [
++      "signed within-pair wall change",
++      "absolute within-pair wall change",
++      "main-thread CPU time",
++      "negotiation pass timings"
++    ]
++  },
++  "confirmation": {
++    "sessions": 2,
++    "scheduled_orders": [
++      [
++        [
++          "free",
++          "CPU20"
++        ],
++        [
++          "free",
++          "CPU20"
++        ],
++        [
++          "CPU20",
++          "free"
++        ],
++        [
++          "CPU20",
++          "free"
++        ],
++        [
++          "free",
++          "CPU20"
++        ],
++        [
++          "CPU20",
++          "free"
++        ]
++      ],
++      [
++        [
++          "CPU20",
++          "free"
++        ],
++        [
++          "free",
++          "CPU20"
++        ],
++        [
++          "CPU20",
++          "free"
++        ],
++        [
++          "free",
++          "CPU20"
++        ],
++        [
++          "free",
++          "CPU20"
++        ],
++        [
++          "CPU20",
++          "free"
++        ]
++      ]
++    ],
++    "warmup": "One complete run per condition before timing each session. Reverse warm-up order in the second session.",
++    "diagnostics": [
++      "paired range",
++      "results by order",
++      "per-session medians"
++    ]
++  },
++  "validity": [
++    "Held exclusive router slot.",
++    "Same executable, DSN and shader fingerprints.",
++    "Async work recorded with zero conflicts and failures.",
++    "Worker masks allow all 32 logical CPUs. Only primary thread changes mask in pinned condition.",
++    "Search and expansion counts match. Compare every session directly with the CPU reference. Preserve any mismatching session."
++  ]
++}

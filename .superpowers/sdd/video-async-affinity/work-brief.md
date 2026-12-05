@@ -1,0 +1,3 @@
+Check all 18 saved video reports for per-phase expansion/search stability, coarse and parallel work, output integrity, async corroboration. Verify actual saved SES bytes against D:/hr-async-rt-f042771b/video/r1_cpu/video.ses. Distinguish any variable ancillary work and total work.
+Read bench/gridless_rt/video_async_pin_repeat_results.json to locate the 18 session files. Each sibling video.json is the raw phase report. Work offline and only create the new report file for this brief. No benchmark reruns, source edits, commits or subagents.
+Write work-report.md in this folder and return your main results and any concerns.

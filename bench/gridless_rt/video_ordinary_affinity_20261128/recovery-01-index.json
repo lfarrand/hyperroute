@@ -1,0 +1,9 @@
+{
+  "raw_directory": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01",
+  "driver_pid": 123972,
+  "driver": "ordinary_recovery.py",
+  "observer": "diagnostic_counters.py",
+  "checkpoints": "event-*.json",
+  "rejected_warmup": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\warmup-try1\\1-free\\validated.json",
+  "reason": "Monitor gap exceeded one second"
+}

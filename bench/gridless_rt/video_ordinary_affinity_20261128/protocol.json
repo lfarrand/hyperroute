@@ -1,0 +1,160 @@
+{
+  "board": "video",
+  "configuration": "32 threads, ordinary pages, asynchronous persistent GPU",
+  "flags": [
+    "--edge-clearance-um",
+    "10.0",
+    "--min-clearance-um",
+    "100.0",
+    "--hole-clearance-um",
+    "0.0",
+    "--hole-to-hole-um",
+    "250.0",
+    "--threads",
+    "32"
+  ],
+  "environment": {
+    "HYPERROUTE_RT_SHADER": "D:\\hr-async-rt-f042771b\\persistent.spv",
+    "HYPERROUTE_RT_ASYNC": "1"
+  },
+  "input_paths": {
+    "exe": "D:\\hr-async-rt-f042771b\\Release\\hyperroute.exe",
+    "shader": "D:\\hr-async-rt-f042771b\\persistent.spv",
+    "dsn": "D:\\hr-item16-demos\\video\\video.dsn",
+    "reference": "D:\\hr-async-rt-f042771b\\video\\r1_cpu\\video.ses"
+  },
+  "input_sha256": {
+    "exe": "64d4a66eee699095eb4148a39fdfa392b21da0a0c54e7fa12d8dadccbfcaf598",
+    "shader": "5631787d1a616cff2ba6c3d409f3a3311c3268f1889170f5a170ef4460e2a3ba",
+    "dsn": "b955630d05e4608abf33e10fb63c14a989015ce63633db307ec7147d937aec70",
+    "reference": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+  },
+  "reference_bytes": 245191,
+  "expansions": 715031871,
+  "searches": 37011,
+  "primary_metric": "Within each pair calculate 100 * (free_wall_s - pinned_wall_s) / free_wall_s, then take the median.",
+  "adoption": {
+    "min_median_saving_percent": 3,
+    "min_wins": 10,
+    "pairs": 12,
+    "min_session_median_exclusive_percent": 0
+  },
+  "normal_calibration": {
+    "pairs": 4,
+    "warmup_runs": 1,
+    "record": [
+      "signed within-pair wall change",
+      "absolute within-pair wall change",
+      "main-thread CPU time",
+      "negotiation pass timings"
+    ],
+    "pause_rule": "At or above 3% median absolute paired change, run a diagnostic free/free pair. Repeat calibration once only after addressing a measured source of variance.",
+    "orders": [
+      [
+        "free",
+        "free"
+      ],
+      [
+        "free",
+        "free"
+      ],
+      [
+        "free",
+        "free"
+      ],
+      [
+        "free",
+        "free"
+      ]
+    ],
+    "signed_metric": "100 * (first_wall_s - second_wall_s) / first_wall_s",
+    "absolute_metric": "abs(signed_metric)"
+  },
+  "confirmation": {
+    "sessions": 2,
+    "scheduled_orders": [
+      [
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "CPU20",
+          "free"
+        ],
+        [
+          "CPU20",
+          "free"
+        ],
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "CPU20",
+          "free"
+        ]
+      ],
+      [
+        [
+          "CPU20",
+          "free"
+        ],
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "CPU20",
+          "free"
+        ],
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "free",
+          "CPU20"
+        ],
+        [
+          "CPU20",
+          "free"
+        ]
+      ]
+    ],
+    "warmup": "One complete run per condition before timing each session. Reverse warm-up order in the second session.",
+    "diagnostics": [
+      "paired range",
+      "results by order",
+      "per-session medians"
+    ],
+    "invalid_pair": "Retain original files and reasons for interference or monitor interruption. Repeat the entire pair in the same order up to two times. Halt on any byte, work, async, affinity or ordinary-page mismatch.",
+    "warmup_orders": [
+      [
+        "free",
+        "CPU20"
+      ],
+      [
+        "CPU20",
+        "free"
+      ]
+    ]
+  },
+  "validity": [
+    "Held exclusive router slot.",
+    "Same executable, DSN and shader fingerprints.",
+    "Async work recorded with zero conflicts and failures.",
+    "Worker masks allow all 32 logical CPUs. Only primary thread changes mask in pinned condition.",
+    "Search and expansion counts match. Compare every session directly with the CPU reference. Preserve any mismatching session."
+  ],
+  "parent_protocol_sha256": "8a832e46b9463417a4c08dbc62547ddacd1784b034eced7e3244020efe716f52",
+  "recorded_utc": "2026-11-28T11:09:55.180Z",
+  "raw_directory": "D:/hr-async-rt-f042771b/video-ordinary-plan47-20261128",
+  "exclusive_slot": "Local\\HyperRouteVideoAffinityPlan47",
+  "overlap_guard": "Hold the mutex during preflight, all runs in the pair and verification. Poll for foreign routers every 100 ms. Reject sampling gaps above 1 s. Wait for 60 s clear before the first warm-up and 10 s before each other run.",
+  "page_measurement": "Require requested == false, large_bytes == 0 and zero large_bytes for all reported arrays. Preserve the full large_pages report."
+}
