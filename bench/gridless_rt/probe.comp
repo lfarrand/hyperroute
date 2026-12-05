@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#version 460
+#ifdef HARDWARE_RT
+#extension GL_EXT_ray_query : require
+layout(set=0,binding=4) uniform accelerationStructureEXT scene;
+#endif
+layout(local_size_x=64) in;
+struct Box { vec4 lo; vec4 hi; };
+struct Node { Box box; ivec4 meta; };
+struct Ray { vec4 origin; vec4 delta; };
+layout(std430,binding=0) readonly buffer Boxes { Box boxes[]; };
+layout(std430,binding=1) readonly buffer Nodes { Node nodes[]; };
+layout(std430,binding=2) readonly buffer Rays { Ray rays[]; };
+layout(std430,binding=3) buffer Results { uint masks[]; };
+layout(push_constant) uniform Params { uint queryCount; uint boxCount; };
+
+bool intersects(Ray r, Box b) {
+    float first = 0.0, last = 1.0;
+    for (int i = 0; i < 3; ++i) {
+        if (r.delta[i] == 0.0) {
+            if (r.origin[i] < b.lo[i] || r.origin[i] > b.hi[i]) return false;
+        } else {
+            float a = (b.lo[i] - r.origin[i]) / r.delta[i];
+            float z = (b.hi[i] - r.origin[i]) / r.delta[i];
+            first = max(first, min(a,z));
+            last = min(last, max(a,z));
+            if (first > last) return false;
+        }
+    }
+    return true;
+}
+
+void main() {
+    uint q = gl_GlobalInvocationID.x;
+    if (q >= queryCount) return;
+    uint words = (boxCount + 31u) / 32u;
+    uint base = q * words;
+    for (uint i = 0; i < words; ++i) masks[base+i] = 0u;
+    Ray r = rays[q];
+#ifdef HARDWARE_RT
+    rayQueryEXT rq;
+    // For point containment use a short nonzero ray starting at the point.
+    // The original point/box test below discards any incidental hits.
+    vec3 d = r.delta.xyz;
+    if (all(equal(d,vec3(0)))) d = vec3(0,0,1);
+    rayQueryInitializeEXT(rq, scene, gl_RayFlagsNoOpaqueEXT, 0xff,
+                          r.origin.xyz, 0.0, d, 1.0);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq,false) != gl_RayQueryCandidateIntersectionAABBEXT) continue;
+        uint id = rayQueryGetIntersectionPrimitiveIndexEXT(rq,false);
+        if (intersects(r,boxes[id])) masks[base+(id>>5)] |= 1u << (id&31u);
+    }
+#else
+    // Median splits bound the depth by ceil(log2(boxCount)) + 1.
+    int stack[64];
+    int used = 1;
+    stack[0] = 0;
+    while (used != 0) {
+        Node n = nodes[stack[--used]];
+        if (!intersects(r,n.box)) continue;
+        if (n.meta.z >= 0) {
+            uint id = uint(n.meta.z);
+            masks[base+(id>>5)] |= 1u << (id&31u);
+        } else {
+            stack[used++] = n.meta.x;
+            stack[used++] = n.meta.y;
+        }
+    }
+#endif
+}

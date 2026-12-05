@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#version 460
+#extension GL_EXT_ray_query : require
+layout(local_size_x=64) in;
+struct Ray { vec4 origin; vec4 delta; };
+layout(std430,binding=0) readonly buffer Rays { Ray rays[]; };
+layout(std430,binding=1) writeonly buffer Results { uint possible[]; };
+layout(binding=2) uniform accelerationStructureEXT scene;
+layout(push_constant) uniform Params { uint count; };
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= count) return;
+    Ray r = rays[i];
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, scene, gl_RayFlagsNoOpaqueEXT, 255u, r.origin.xyz, 0.0, r.delta.xyz, 1.0);
+    // Any candidate keeps this edge on the CPU clearance path.
+    possible[i] = rayQueryProceedEXT(q) ? 1u : 0u;
+}

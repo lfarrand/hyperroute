@@ -20,6 +20,13 @@ int32_t GridRouter::edge_blocker(Ctx& cx, int n, int d) {
     if (v) {
         int32_t cached = v->load(std::memory_order_relaxed);
         if (cached != kUnknown) return cached;
+#ifdef KR_PERSISTENT_RT
+        if (ray_tiles_) {
+            query_ray_tile(edge_slot_[n] >= 0 ? n : n + kDy[d] * nx_ + kDx[d]);
+            cached = v->load(std::memory_order_relaxed);
+            if (cached != kUnknown) return cached;
+        }
+#endif
     }
     // A miss runs its own exact query. The cache is shared between threads, so two
     // workers may both miss one edge: unlike every other count, this one can vary.
