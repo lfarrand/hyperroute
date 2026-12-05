@@ -2461,6 +2461,8 @@ record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/
 
 **Status:** open
 
+**Added 2026-11-29** ([LITERATURE.md, "TraceMaker, read as a source"](LITERATURE.md#tracemaker-read-as-a-source-2026-11-29)). Bar the copper of every net the region keeps fixed, and of every net already moved, inside the search itself, so that no expansion is spent on a path that is undone because it crosses one. Keep connections with no path on the bare board out of the region. Report beside the routed count how many open pins a kept region walls in.
+
 The [step 24 hosted screens](../bench/sweeps/2026-11-23_item14-region-screen/step24.md)
 compare bounded regional trials on the four filed open edges against the unchanged step 18 budget.
 
@@ -3896,6 +3898,8 @@ profile or the failing step's figures, and added to the ruled-out list.
 ### 31. Multilevel routing above a size threshold
 
 **Status:** open
+
+**Added 2026-11-29** ([LITERATURE.md, "TraceMaker, read as a source"](LITERATURE.md#tracemaker-read-as-a-source-2026-11-29)). If the per-thread node arrays limit memory on a board above the threshold, try allocating the search state by pages, counted by pages touched. Measure the peak memory first.
 
 **Input preparation (2026-11-23, roadmap step 34).** The pinned local generator and
 the four synthetic input counts are in [BENCHMARKS.md](BENCHMARKS.md#synthetic-tiled-video-inputs-item-31).
@@ -5426,6 +5430,8 @@ Report newly split and joined native pad groups by net, layer and location. Link
 
 **Status:** open
 
+**Added 2026-11-29** ([LITERATURE.md, "TraceMaker, read as a source"](LITERATURE.md#tracemaker-read-as-a-source-2026-11-29)). Frozen and locked copper is an obstacle during the candidate's search, not a reason to discard it after. Skip a connection whose cause is structural (no path on the bare board, or a pin that fixed copper walls in) before generating candidates. Report the pins a kept candidate walls in.
+
 Try a small deterministic set of legal approaches around the affected pads and actual blockers before a whole-net search. Include shifting an adjacent bend, a bounded pair reroute and a soft reservation for a future landing. Charge every discarded candidate to the same work allowance.
 
 Try Waffle's local shove on a remaining open connection. Only copper created in the current proposal may move. Freeze pre-existing tracks, vias and out-of-scope nets. Verify geometry and connectivity before committing the move. On native reimport, require a recovered connection, preservation of every previously connected pad group and zero new DRC errors. Test a movable blocker beside an otherwise identical locked one. Record attempted shoves, verified recoveries and rollbacks separately from the router's own success count.
@@ -5475,6 +5481,8 @@ On a hand-routed fixture, check the two paths against their KiCad pads, tracks a
 ### 57. Route coupled differential pairs and paired vias
 
 **Status:** open
+
+**Added 2026-11-29** ([LITERATURE.md, "TraceMaker, read as a source"](LITERATURE.md#tracemaker-read-as-a-source-2026-11-29)). When repair rips up one leg of a pair, it rips up both or neither.
 
 Route both members together through pin escapes, bends and legal layer changes. Check polarity, via span, return-path provision where known, pair gap and endpoints. Preserve coupled geometry across subsequent repairs.
 

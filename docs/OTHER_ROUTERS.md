@@ -26,6 +26,7 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 | [KiCad Routing Tools](https://github.com/drandyhaas/KiCadRoutingTools) (KRT) | MIT | Python with a Rust A* core | `.kicad_pcb` → `.kicad_pcb` | yes |
 | [pcb-routing](https://github.com/9thAxis/pcb-routing) | MIT or Apache-2.0 | Rust negotiated-congestion grid router, driven by its Python KiCad bridge | `.kicad_pcb` → `.kicad_pcb` | yes |
 | [tscircuit autorouter](https://github.com/tscircuit/tscircuit-autorouter) (`@tscircuit/capacity-autorouter`) | MIT | JavaScript library, a pipeline of solvers over hypergraphs; reads its own SimpleRouteJson | DSN → SES through this repository's bridge (`tools/tscircuit_bridge.py`) | yes, from npm |
+| [TraceMaker](https://github.com/DingoOz/TraceMaker) | GPL-3.0 | C++20 lattice router with rip-up chains, a relaxed-clearance rescue and optional CUDA/Metal cost fields; built here for the processor only | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-11-29 |
 | [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
 | [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
@@ -60,7 +61,7 @@ the routers roughly; they are not the PC's. The jobs run other projects' newest 
 repository: their token can only read it and is not left on disk, and that they can read the
 source while they run is accepted (Lee, 2026-11-22). It can also be started by hand (Run workflow).
 
-What you need (Node and npm as well, for tscircuit): KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
+What you need (Node and npm as well, for tscircuit; for TraceMaker CMake 3.28+, Ninja, GCC 13+ or Clang and the libraries its README lists, on Linux or macOS only): KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
 router, git, a Rust toolchain (`cargo`), `pip install numpy scipy shapely` for KiCad Routing
 Tools, and for Freerouting 2.5 a Java 25 runtime (`sudo apt install openjdk-25-jre-headless`;
 the jar is class file version 69). pcb-routing's KiCad bridge is a Python script that imports
@@ -79,7 +80,7 @@ Runs made one router at a time (`update DIR --only fastroute`, then `bench.py --
 
 `update` never pins a version: every run fetches and builds the latest of each router.
 
-- Routers built from source (fastroute, AutoRoute, KiCad Routing Tools, pcb-routing) are taken at the tip
+- Routers built from source (fastroute, AutoRoute, KiCad Routing Tools, pcb-routing, TraceMaker) are taken at the tip
   of their default branch, the newest code there is. `--releases` takes their newest
   `vX.Y.Z` tag instead.
 - Freerouting, run from its release jar, is taken at its newest release; pre-releases are
@@ -130,6 +131,18 @@ How routers are given:
   DRC violations. How much of either figure is the bridge's rectangles and single clearance is
   not known.
 
+- **TraceMaker** (added 2026-11-29) is built at the tip of its `main` with its own `cpu-only`
+  CMake preset (`macos-cpu` on a Mac), with its tests, Python module and `-Werror` turned off,
+  and run as `tracemaker route {pcb} -o {pcb_out} --time-total {time_limit}`: its defaults
+  apart from one time limit for the whole run. Those defaults include a rescue pass that routes
+  at reduced clearance (`--relax`) and moves the tracks back out to the board's rules; a result
+  is kept only if it is better. It has no native Windows build (its README says the Linux
+  release may run under WSL2, untested), so on Lee's PC it would need WSL2. It writes the
+  board when it finishes, so a run that the 1200 s cap stops scores nothing, as for
+  Freerouting and pcb-routing. The workflow's runner is Ubuntu 24.04 with GCC 14; TraceMaker's
+  own CI builds on Ubuntu 26.04 with GCC 15, so a build failure on the runner may be ours to fix.
+  Its licence is GPL-3.0: benchmarking it is fine, and any idea taken from it is written here
+  from scratch, as everything here is.
 - **What KRT does beyond routing**, feature by feature against HyperRoute, is in
   [KRT_PARITY.md](KRT_PARITY.md) (Lee, 2026-11-23: HyperRoute is to support all of it). The
   benchmark runs KRT's `py_router/autoroute.py`, its whole-board chain: planes, fanouts,
