@@ -126,8 +126,8 @@ TEST_CASE("golden: sessions are identical on every platform", "[golden]") {
     rev.max_iterations = 2;
     rev.repair_rounds = 0;
     const Case cases[] = {
-        {"crossing", crossing_board(), golden_opts(), 0x4dbc43df208590ccULL},
-        {"smd-4-layer", smd_board(), golden_opts(), 0x56c052bb760412d7ULL},
+        {"crossing", crossing_board(), golden_opts(), 0xf9a17129e708fbedULL},
+        {"smd-4-layer", smd_board(), golden_opts(), 0x5af7c01df9954821ULL},
         {"reverse-conflict", reverse_conflict_board(4000), rev, 0xccd9983cb5533c6aULL},
     };
     for (const auto& c : cases) {

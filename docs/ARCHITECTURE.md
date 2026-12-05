@@ -683,8 +683,20 @@ a blocker all the same.
 
 **Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
 vias priced three times higher. The result is kept only if it routes as many connections,
-introduces no conflict, and has fewer vias, or as many vias and less track. Nets go in a fixed
-order on one thread, so the output stays deterministic. `--no-cleanup` turns it off.
+introduces no conflict, and has fewer vias, or as many vias and less track. The 3× reroute still runs before clean-up's second chance, which gives an incomplete net another
+whole-board detour in the room that reroute opened. Two further passes then run, after that
+second chance, on the same thread and in the same fixed net order, so the detour cannot put a
+via back. The first removes a via pair that returns to its entry layer: it searches between the
+pair's neighbours on that layer only, with vias forbidden (`Ctx::forbid_vias`, which is part of
+the heuristic key and the search memo key). The second reroutes a through-hole-only net, any net
+that still has such a pair, and any other non-fanout net with 2 to 8 vias (the item 24 study's
+2-to-6 trunks, plus a 7-via power net such as interf_u VCC), with vias priced 80 times higher.
+That reroute skips corridors and grows the search window by twice the elevated via cost, so a
+same-layer detour of that length is actually searched. A detour then wins over a layer change; a
+via that is still required has no same-layer path, so the search takes it. The pass runs once.
+Both passes check the pads joined to the net's tree before and after the change, including pads
+joined by kept existing copper. Each pass restores the old route if any joined pad leaves the
+tree, the routed count falls, the via count fails to drop, or a new conflict appears. `--no-cleanup` turns all three passes off.
 
 **Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
 exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets

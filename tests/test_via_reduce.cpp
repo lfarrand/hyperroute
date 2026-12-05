@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+// Plan item 16: the post-route via-reduction passes. The 14 before/after session scenarios of the
+// six fixtures are scored by tests/python/test_item16_via_prep.py (the geometry oracle). These
+// cases route the empty fixture designs and the rejection boards, and check copper_connected()
+// as well as verify_routes().
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <fstream>
+#include <set>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "router_internal.hpp"
+#include "fixtures.hpp"
+#include "obstacles.hpp"
+#include "route_checks.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
+
+using namespace kr;
+using krtest::BoardSpec;
+using krtest::make_dsn;
+using krtest::copper_connected;
+
+namespace {
+
+RouterOptions opts() {
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    return o;
+}
+
+std::string read_text(const std::string& path) {
+    std::ifstream in(path);
+    REQUIRE(in.good());
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+Board load_fixture(const std::string& dir) {
+    const std::string path = std::string(KR_SOURCE_DIR) + "/bench/sweeps/2026-11-23_item16-via-pair-prep/fixtures/" + dir + "/" + dir + ".dsn";
+    return read_dsn(read_text(path));
+}
+
+int via_count(const NetRoute& net) { return static_cast<int>(net.vias.size()); }
+
+double wire_length(const NetRoute& net) {
+    double len = 0;
+    for (const auto& w : net.wires)
+        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+            const double dx = w.pts[k + 1].x - w.pts[k].x;
+            const double dy = w.pts[k + 1].y - w.pts[k].y;
+            len += std::sqrt(dx * dx + dy * dy);
+        }
+    return len;
+}
+
+void expect_clean(const Board& b, const RouteResult& r, const RouterOptions& o) {
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    CHECK(r.connections_routed == r.connections);
+    CHECK(verify_routes(b, r, o).empty());
+    for (std::size_t i = 0; i < r.nets.size(); ++i) {
+        if (r.nets[i].connections > 0 && r.nets[i].complete()) CHECK(copper_connected(b, r, static_cast<int>(i)));
+    }
+}
+
+// A same-layer detour of about 36 mm around a wall. Two vias are cheaper than that detour at the
+// normal via cost and at the 3x clean-up cost, and more expensive at the 25x pass.
+BoardSpec long_detour() {
+    BoardSpec s;
+    s.w = 60000;
+    s.h = 40000;
+    s.comps = {{"SMD1", "A1", 8000, 20000}, {"SMD1", "A2", 52000, 20000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  28000 2500 32000 2500 32000 37500 28000 37500))\n";
+    return s;
+}
+
+}  // namespace
+
+TEST_CASE("via reduce: fixture designs meet the oracle via counts", "[via][item16]") {
+    struct Case {
+        const char* dir;
+        const char* net;
+        int vias;
+    };
+    const Case cases[] = {
+        {"f1_th_only_via_pair", "N_TH", 0},
+        {"f2_th_only_pin_switch", "N_TH3", 0},
+        {"f3_signal_trunk_via_pair_4l", "N_SIG", 1},
+        {"f4_smd_same_layer_bounce", "N_SMD", 0},
+        {"f5_necessary_via_pair_keep", "N_SIG", 2},
+        {"f6_power_daisy_chain_guard", "PWR", 1},
+    };
+    const RouterOptions o;
+    for (const auto& c : cases) {
+        CAPTURE(c.dir, c.net);
+        Board b = load_fixture(c.dir);
+        RouteResult r = route_board(b, o);
+        expect_clean(b, r, o);
+        const int ni = b.net_index(c.net);
+        REQUIRE(ni >= 0);
+        CHECK(via_count(r.nets[static_cast<std::size_t>(ni)]) == c.vias);
+    }
+}
+
+TEST_CASE("via reduce: a blocked layer keeps its vias", "[via][item16]") {
+    BoardSpec s;
+    s.comps = {{"SMD1", "U1", 4000, 5000}, {"SMD1", "U2", 16000, 5000}};
+    s.nets = {{"A", {"U1-1", "U2-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  9500 -100 10500 -100 10500 10100 9500 10100))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    expect_clean(b, r, opts());
+    REQUIRE(r.nets[0].complete());
+    CHECK(via_count(r.nets[0]) >= 2);
+}
+
+TEST_CASE("via reduce: an illegal via is not added outside the corridor", "[via][item16]") {
+    BoardSpec s;
+    s.w = 40000;
+    s.h = 20000;
+    s.extra_library = "    (image SMD1B (pin RectB 1 0 0))\n"
+                      "    (padstack RectB (shape (rect B.Cu -400 -500 400 500)) (attach off))\n";
+    s.comps = {{"SMD1", "U1", 5000, 10000}, {"SMD1B", "U2", 35000, 10000}};
+    s.nets = {{"A", {"U1-1", "U2-1"}}};
+    s.extra_structure = "    (via_keepout \"\" (rect signal -100 -100 17000 20100))\n"
+                        "    (via_keepout \"\" (rect signal 23000 -100 40100 20100))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    expect_clean(b, r, opts());
+    REQUIRE(r.nets[0].complete());
+    REQUIRE(via_count(r.nets[0]) == 1);
+    const Vec2 p = r.nets[0].vias[0].pos;
+    CHECK(p.x > 17000);
+    CHECK(p.x < 23000);
+}
+
+TEST_CASE("via reduce: a detour that would disconnect a neighbour is rolled back", "[via][item16]") {
+    // The only front-layer crossing of the wall is a 1 mm slot. Net B fills it. Net A's via pair
+    // is shorter than the slot detour at 3x via cost and longer at 25x, so the new pass tries the
+    // slot and must put the pair back.
+    BoardSpec s;
+    s.w = 50000;
+    s.h = 32000;
+    s.comps = {{"SMD1", "A1", 5000, 8000}, {"SMD1", "A2", 45000, 8000}, {"SMD1", "B1", 6000, 27900}, {"SMD1", "B2", 44000, 27900}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  20000 -100 24000 -100 24000 27400 20000 27400))\n"
+                        "    (keepout \"\" (polygon F.Cu 0  20000 28400 24000 28400 24000 32100 20000 32100))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.self_check = true;
+    RouteResult r = route_board(b, o);
+    expect_clean(b, r, o);
+    REQUIRE(r.work.self_check.runs > 0);
+    CHECK(r.work.self_check.failures() == 0);
+    const int a = b.net_index("A");
+    const int nb = b.net_index("B");
+    REQUIRE(a >= 0);
+    REQUIRE(nb >= 0);
+    REQUIRE(r.nets[static_cast<std::size_t>(a)].complete());
+    REQUIRE(r.nets[static_cast<std::size_t>(nb)].complete());
+    CHECK(via_count(r.nets[static_cast<std::size_t>(a)]) == 2);
+    CHECK(via_count(r.nets[static_cast<std::size_t>(nb)]) == 0);
+    o.cleanup = false;
+    const auto original = route_board(b, o);
+    std::ostringstream before, after;
+    write_ses(before, b, original, "rollback", "rollback.dsn");
+    write_ses(after, b, r, "rollback", "rollback.dsn");
+    CHECK(after.str() == before.str());
+}
+
+TEST_CASE("via reduce: a long same-layer detour drops a via pair the 3x pass keeps", "[via][item16]") {
+    Board b = read_dsn(make_dsn(long_detour()));
+    RouterOptions o = opts();
+    RouteResult kept = route_board(b, o);
+    expect_clean(b, kept, o);
+    REQUIRE(kept.nets[0].complete());
+    CHECK(via_count(kept.nets[0]) == 0);
+    const double straight = 44000;
+    const double extra = wire_length(kept.nets[0]) - straight;
+    const double sx = kr::detail::static_extra_margin(b, o);
+    const double via_cost = std::max(4.0, 2.0 * (600.0 + b.default_clearance + sx) / kept.grid_um);
+    // Six via-costs is the length at which the 3x reroute still prefers the pair.
+    CHECK(extra > 6.0 * via_cost * kept.grid_um);
+
+    o.cleanup = false;
+    RouteResult raw = route_board(b, o);
+    expect_clean(b, raw, o);
+    REQUIRE(raw.nets[0].complete());
+    CHECK(via_count(raw.nets[0]) == 2);
+
+    o.cleanup = true;
+    o.threads = 1;
+    RouteResult one = route_board(b, o);
+    o.threads = 4;
+    RouteResult four = route_board(b, o);
+    REQUIRE(one.nets[0].wires.size() == four.nets[0].wires.size());
+    REQUIRE(one.nets[0].vias.size() == four.nets[0].vias.size());
+    for (std::size_t i = 0; i < one.nets[0].wires.size(); ++i) {
+        REQUIRE(one.nets[0].wires[i].pts.size() == four.nets[0].wires[i].pts.size());
+        CHECK(one.nets[0].wires[i].layer == four.nets[0].wires[i].layer);
+        for (std::size_t k = 0; k < one.nets[0].wires[i].pts.size(); ++k) {
+            CHECK(one.nets[0].wires[i].pts[k].x == four.nets[0].wires[i].pts[k].x);
+            CHECK(one.nets[0].wires[i].pts[k].y == four.nets[0].wires[i].pts[k].y);
+        }
+    }
+}
+
+TEST_CASE("via reduce: preserve each pad of a partially routed tree", "[via][item16]") {
+    using grid_router::keeps_joined_pads;
+    const std::vector<uint8_t> before{1, 1, 0, 0};
+    CHECK_FALSE(keeps_joined_pads(before, {1, 0, 1, 0}));
+    CHECK_FALSE(keeps_joined_pads(before, {1, 0, 1, 1}));
+    CHECK(keeps_joined_pads(before, before));
+    CHECK(keeps_joined_pads(before, {1, 1, 1, 0}));
+}
+
+TEST_CASE("via reduce: both cache keys distinguish all via search modes", "[via][item16]") {
+    std::set<uint32_t> keys;
+    for (bool forbid : {false, true})
+        for (bool wide : {false, true})
+            for (uint32_t other = 0; other < 32; ++other)
+                CHECK(keys.insert(other | grid_router::via_search_flags(forbid, wide)).second);
+}

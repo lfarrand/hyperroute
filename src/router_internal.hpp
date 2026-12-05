@@ -241,6 +241,20 @@ struct NetState {
     bool operator==(const NetState&) const = default;
 };
 
+// Shared by the heuristic cache and both search keys. Keep these bits clear of the
+// hard, corridor, barred-cell, soft-margin and fine-heuristic flags (bits 0 to 4).
+constexpr uint32_t via_search_flags(bool forbid_vias, bool wide_route) {
+    return (forbid_vias ? 32u : 0u) | (wide_route ? 64u : 0u);
+}
+
+// A whole-net reroute can reach a different set of pads at the same count.
+inline bool keeps_joined_pads(const std::vector<uint8_t>& before, const std::vector<uint8_t>& after) {
+    if (before.size() != after.size()) return false;
+    for (std::size_t k = 0; k < before.size(); ++k)
+        if (before[k] && !after[k]) return false;
+    return true;
+}
+
 class GridRouter {
 public:
     // The router works on its own copy of the board, so that planned escapes can sit in it as
@@ -498,6 +512,13 @@ private:
         // Plane fan-out: tracks may not run on the pour layers (bit per layer), so a pour-layer
         // goal can only be reached through a via landing on it.
         uint32_t no_track_layers = 0;
+        // Plan item 16: pair removal searches on one layer. Via expansion is skipped, and the
+        // bit is part of the heuristic and search keys so a later search does not reuse it.
+        bool forbid_vias = false;
+        // Item 16 elevated reroute. Skip corridors, which would accept the via path in the
+        // current corridor, and grow the search window by the current via cost so a same-layer
+        // detour of that length is visible. The search keys include this mode and the via cost.
+        bool wide_route = false;
         detail::RadixHeap cheap;
         long long corridor_searches = 0, corridor_hits = 0;
         long long global_corridor_searches = 0, global_corridor_hits = 0;
@@ -596,7 +617,7 @@ private:
         std::vector<int> rekey_buf;
         struct HCacheKey {
             int net = -1, rx0 = 0, ry0 = 0, rx1 = 0, ry1 = 0;
-            uint64_t goal_hash = 0, own_hash = 0, corr_hash = 0, forbid_key = 0, stamp_events = 0;
+            uint64_t goal_hash = 0, own_hash = 0, corr_hash = 0, forbid_key = 0, stamp_events = 0, via_cost_bits = 0;
             uint32_t no_track_layers = 0, mode_flags = 0, pres_bits = 0;
             bool operator==(const HCacheKey& o) const = default;
         };
@@ -1202,6 +1223,7 @@ private:
         if (record_) spec_record_call(cx, net, std::move(seed_conns), std::move(seed_pads));
         else route_net_work(cx, net, std::move(seed_conns), std::move(seed_pads));
     }
+    void mark_net_terms(Ctx& cx, int net);
     void route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads);
 
     // Plane fan-out: connect each pad that needs it to the nearest legal via site inside one
@@ -1671,9 +1693,22 @@ private:
 
     // Clean-up pass: each net with vias is rerouted on the settled board, without sharing and
     // with vias priced higher. The new routing is kept only if it routes as much, introduces
-    // no conflict, and has fewer vias (or as many and less track). Nets are taken in order,
-    // so the result is deterministic.
+    // no conflict, and has fewer vias (or as many and less track). Nets are taken in order, so
+    // the result is deterministic. Via-pair removal and the elevated reroute are
+    // reduce_layer_changes, after clean-up's second chance.
     void cleanup(RouteResult& res, const std::vector<int>& order);
+    // After clean-up's second chance: via-pair removal and the elevated via-cost reroute.
+    void reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
+    // Every on-board pad has copper on every signal layer (a through-hole-only net).
+    bool through_hole_only(int net) const;
+    // The next A-B-A via pair on `net` whose B-run is not shared with another connection.
+    // `skip` holds (connection, entry node, exit node) pairs already rejected.
+    bool next_return_pair(int net, const std::vector<std::array<int, 3>>& skip, int& ci, std::size_t& i, std::size_t& j) const;
+    bool has_return_pair(int net) const;
+    void restore_stamped(int net, NetState saved, const std::vector<std::pair<int, int>>& saved_c);
+    void remove_return_pairs(RouteResult& res, const std::vector<int>& order);
+    // Returns how many vias the elevated reroute removed.
+    int reroute_layer_changes(RouteResult& res, const std::vector<int>& order);
 
     // Set a net's state to just the given clean connections (from clean_seed): the pads they
     // join count as routed, the rest are left unrouted.

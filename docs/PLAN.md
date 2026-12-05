@@ -2655,6 +2655,16 @@ designer sees first.
 **Done when.** interf_u at or under 48 vias; total vias on the 8 demos down at least 10%; nothing
 lost; 0 new DRC; time up by no more than 5%.
 
+**Reviewed 2026-11-24, still open.** On the eight KiCad 10.0.8 demos with each project's
+rules, against the fixture base `91b202d`, vias fell from 1192 to 965 (19.0%). KiCad
+counted 2703 to 2704 routed connections and the router counted 2732 to 2733. Video gained
+one connection by both counts. Every previously joined pad pair stayed connected after session
+import, and KiCad found zero new DRC violations. interf_u fell from 77 to 66 vias against a
+target of 48. The earlier 1169-to-917 screen omitted project rules. Expansions rose from
+4,414,300 to 11,628,151 on multichannel_mixer and from 192,475,837 to 248,569,732 on coldfire.
+The PC timing gate, pull-tight across junctions, parallel segment spacing and same-layer
+daisy-chaining remain open.
+
 ### 17. Pours and power nets
 
 **Status:** open
