@@ -1462,8 +1462,7 @@ that fits the rule that the same input gives the same session.
 [TraceMaker](https://github.com/DingoOz/TraceMaker) (GPL-3.0, C++20) is the open router closest to
 this one in kind: a lattice A* with negotiated rip-up that reads and writes `.kicad_pcb`. Since
 2026-11-29 the benchmark runs it ([OTHER_ROUTERS.md](OTHER_ROUTERS.md)). Its licence is not ours:
-what follows are ideas to test, written here from scratch if built. Nothing is measured on this
-router.
+what follows are ideas to test, written here from scratch if built.
 
 **[read: upstream `main` at `42304ec3`, PR #95 and #99, `src/route/router.cpp`,
 `docs/06-failure-learning.md`, `docs/20-complete-routing.md`; the commit titles of a fork's
@@ -1475,10 +1474,11 @@ branch, `kaushikray2/TraceMaker` `tm-phase4-cpu`, not its code]**
   crossing it. PR #99's `ScopedUnrippable` marks those nets' copper as hard during the search.
   Its synthetic case: a protected net `FIRST` on one layer, a rippable `WALL` on the other, and
   two crossing signals: 2 of 4 routed before, 4 of 4 after, with fewer expansions. HyperRoute's
-  repair has the same shape: `repair_net` (`src/router_repair.cpp`) adds each moved blocker to
-  `locked`, but the penalised search of the next net does not know of `locked`, and a result
-  that conflicts with a locked net is undone after the search. For items 14 and 53, and for
-  repair as it is.
+  default repair also checks for locked-net conflicts after the search. Its optional
+  `--repair-bar-locked` check bars locked copper during the search. In the
+  [29-board test](../bench/sweeps/2026-11-29_repair-bar-locked/README.md), it routed 6,227
+  connections against 6,229 by default. Keep the default; test the idea separately for
+  items 14 and 53, where nets outside the repair region stay fixed.
 - **Skip connections whose cause is structural before spending repair on them.** TraceMaker
   classifies each open connection (`bench/failure_causes.py`: `no_path_bare`, a path that does
   not exist even on the bare board; `pin_cannot_escape`, a pin walled in by fixed copper) and,

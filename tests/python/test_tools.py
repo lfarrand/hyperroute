@@ -2831,7 +2831,7 @@ class OtherRouters(unittest.TestCase):
             self.assertTrue(any("fetch" in c for c, _ in git.calls))
 
     def test_tracemaker_is_configured_then_built_and_routes_the_board_file(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(prefix="router test ") as d:
             git = FakeGit(["v0.12.1"])
             e = orr.update_one("tracemaker", orr.ROUTERS["tracemaker"], d, runner=git)
             path = os.path.join(d, "tracemaker")
@@ -2855,6 +2855,22 @@ class OtherRouters(unittest.TestCase):
             (label, spec, _), = orr.load_manifest(manifest, 1200)
             self.assertEqual(label, "tracemaker")
             self.assertTrue(spec.endswith("--time-total 1200"))
+
+    def test_tracemaker_failed_step_leaves_no_runnable_manifest_entry(self):
+        for failed_step in ("--preset", "--build"):
+            with self.subTest(step=failed_step), tempfile.TemporaryDirectory() as d:
+                git = FakeGit([])
+
+                def runner(cmd, cwd=None):
+                    result = git(cmd, cwd)
+                    if cmd[:2] == ["cmake", failed_step]:
+                        raise RuntimeError("step failed")
+                    return result
+
+                path, manifest = orr.update(d, {"tracemaker"}, runner=runner)
+                self.assertEqual(manifest["failed"], {"tracemaker": "step failed"})
+                self.assertEqual(orr.load_manifest(path, 1200), [])
+                self.assertEqual(git.calls[-1][0][:2], ["cmake", failed_step])
 
     def test_a_single_build_command_is_still_one_step(self):
         with tempfile.TemporaryDirectory() as d:
