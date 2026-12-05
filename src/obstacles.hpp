@@ -126,6 +126,10 @@ inline int floor_to_cell(double v) {
     if (!(v < static_cast<double>(kCellLimit))) return kCellLimit;
     return static_cast<int>(std::floor(v));
 }
+// ceil(v) as an int, saturated the same way (NaN gives the high end). For a reach in cells: a
+// width or clearance far beyond the board made the stamp radius 8e43 cells
+// (fuzz/regressions/huge-class-width.dsn).
+inline int ceil_to_cell(double v) { return -floor_to_cell(-v); }
 double bucket_grid(const Box& area, double bucket, int& nx, int& ny);
 
 // Per-caller de-duplication state for SpatialIndex::query, so several threads can query

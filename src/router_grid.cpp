@@ -6,15 +6,17 @@
 
 namespace kr::grid_router {
 
-std::vector<Offset> disk_offsets(double r, double g) {
+std::vector<Offset> disk_offsets(double r, double g, int nx, int ny) {
     std::vector<Offset> out;
     if (r <= 0) {
         out.push_back({0, 0});
         return out;
     }
-    int rc = static_cast<int>(std::ceil(r / g));
-    for (int dy = -rc; dy <= rc; ++dy)
-        for (int dx = -rc; dx <= rc; ++dx)
+    const int rc = detail::ceil_to_cell(r / g);
+    // Two grid cells can differ by at most the axis length minus one.
+    const int rx = std::min(rc, nx - 1), ry = std::min(rc, ny - 1);
+    for (int dy = -ry; dy <= ry; ++dy)
+        for (int dx = -rx; dx <= rx; ++dx)
             if (len2(dx * g, dy * g) <= r + 1e-9) out.push_back({dx, dy});
     return out;
 }
@@ -194,18 +196,18 @@ void GridRouter::choose_grid(RouteResult& res) {
         p.stamp_r = p.w / 2 + p.c + w_def_ / 2;
         double e = (p.w - w_def_) / 2 + (p.c - c_def_);
         p.exact_edges = e <= 1e-9;
-        p.track_disk = e > 1e-9 ? disk_offsets(e + 2 * m_, g_) : disk_offsets(0, g_);
+        p.track_disk = e > 1e-9 ? disk_offsets(e + 2 * m_, g_, nx_, ny_) : disk_offsets(0, g_, nx_, ny_);
         double e_neck = p.c - c_def_;
         p.stamp_r_neck = w_def_ / 2 + p.c + w_def_ / 2;
         p.neck_exact_edges = e_neck <= 1e-9;
-        p.neck_disk = e_neck > 1e-9 ? disk_offsets(e_neck + 2 * m_, g_) : disk_offsets(0, g_);
+        p.neck_disk = e_neck > 1e-9 ? disk_offsets(e_neck + 2 * m_, g_, nx_, ny_) : disk_offsets(0, g_, nx_, ny_);
         if (p.via >= 0) {
             double dv = b_.vias[p.via].diameter, dr = b_.vias[p.via].drill;
             // How far this via's copper/hole must stay from foreign copper centre-lines.
             double reach = std::max(dv / 2 + p.c, dr > 0 ? dr / 2 + opt_.hole_clearance_um : 0.0);
             p.via_stamp_r = reach + w_def_ / 2;
             double rho = reach - c_def_ - w_def_ / 2;
-            p.via_disk = rho > 1e-9 ? disk_offsets(rho + 2 * m_, g_) : disk_offsets(0, g_);
+            p.via_disk = rho > 1e-9 ? disk_offsets(rho + 2 * m_, g_, nx_, ny_) : disk_offsets(0, g_, nx_, ny_);
             p.via_padded = rho > 1e-9;
             p.via_spacing = std::max(dv, dr > 0 ? dr + opt_.hole_to_hole_um : 0.0);
         }
@@ -530,7 +532,8 @@ void GridRouter::compute_reach() {
         for (const auto* d : {&p.track_disk, &p.via_disk, &p.neck_disk})
             for (const auto& o : *d) disk = std::max({disk, std::abs(o.dx), std::abs(o.dy)});
     }
-    reach_cells_ = static_cast<int>(std::ceil((stamp + 3 * m_) / g_)) + disk + 2;
+    // The grid bounds the reach, and the bound keeps the sum below int's limit.
+    reach_cells_ = std::min(detail::ceil_to_cell((stamp + 3 * m_) / g_), std::max(nx_, ny_)) + disk + 2;
 }
 
 void GridRouter::allocate_edge_cache() {
@@ -542,6 +545,9 @@ void GridRouter::allocate_edge_cache() {
 }
 
 void GridRouter::build_class_tests() {
+#ifdef KR_PERSISTENT_RT
+    init_ray_tiles();
+#endif
     // Plan item 10: the classes whose static tests are remembered. A net is in one when the
     // search takes it through the general loop: a padded disk, or a neck-down zone. Called
     // after build_terminals, which is what finds the nets that neck down.
@@ -685,7 +691,7 @@ void GridRouter::build_stamp_tables() {
         TrackStampClass tc;
         tc.rs = rs;
         tc.tx = tx;
-        const int r = static_cast<int>(std::ceil(rs + mc + tx));
+        const int r = detail::ceil_to_cell(rs + mc + tx);
         for (int sdy = -1; sdy <= 1; ++sdy)
             for (int sdx = -1; sdx <= 1; ++sdx) {
                 const int s = (sdy + 1) * 3 + (sdx + 1);
@@ -715,7 +721,7 @@ void GridRouter::build_stamp_tables() {
         ViaStampClass vc;
         vc.vr = vr;
         vc.vx = vx;
-        const int r = static_cast<int>(std::ceil(vr + mc + vx));
+        const int r = detail::ceil_to_cell(vr + mc + vx);
         const int dy0 = std::max(-(ny_ - 1), -r), dy1 = std::min(ny_ - 1, r);
         const int dx0 = std::max(-(nx_ - 1), -r), dx1 = std::min(nx_ - 1, r);
         for (int dy = dy0; dy <= dy1; ++dy)

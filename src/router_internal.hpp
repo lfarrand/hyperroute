@@ -83,6 +83,9 @@
 #include "corridor_profile.hpp"
 
 namespace kr::grid_router {
+#ifdef KR_PERSISTENT_RT
+struct LiveRayTiles;
+#endif
 
 using detail::SpatialIndex;
 using detail::StaticItem;
@@ -153,7 +156,7 @@ struct ViaStampClass {
 };
 
 // Grid cells whose centres lie within `r` (um) of the origin cell centre.
-std::vector<Offset> disk_offsets(double r, double g);
+std::vector<Offset> disk_offsets(double r, double g, int nx, int ny);
 
 // Chebyshev reach of a disk (max |dx|, |dy|), in cells.
 int disk_reach(const std::vector<Offset>& disk);
@@ -810,6 +813,15 @@ private:
     // One cache slot (8 directions) per near node, allocated up front so concurrent searches
     // only ever touch existing atomics.
     void allocate_edge_cache();
+#ifdef KR_PERSISTENT_RT
+    std::shared_ptr<LiveRayTiles> ray_tiles_;
+    void init_ray_tiles();
+    void query_ray_tile(int n);
+    void stop_ray_worker();
+    void run_ray_worker();
+    void gather_ray_tile(int n, uint32_t& count);
+    void publish_ray_batch(uint32_t count);
+#endif
 
     void stamp_no_via(const Shape& s, double r, ViaClass* mask_class = nullptr, int owner = -1);
 
@@ -1319,6 +1331,15 @@ private:
 
     // Distinct-net stamping of a net's copper into count_.
     void stamp_net(int net, int delta);
+    // Calls exact(i, cell, x, y) and margin(i, cell, x, y) for every node index i the net's
+    // copper stamps (a node may come more than once). stamp_net is this with counts.
+    template <class Exact, class Margin>
+    void visit_stamp(int net, Exact&& exact, Margin&& margin) const;
+    // Repair (RouterOptions::repair_bar_locked): starts a series of barred cells in which the
+    // copper of every net in `locked` but `net` is barred to the searches of `net`, so that they
+    // go round it instead of crossing it and being undone. Returns the cells barred (0: none,
+    // and no series started).
+    int bar_locked_copper(Ctx& cx, int net, const std::vector<int>& locked) const;
 
     // Number of this net's vertices that sit inside another net's stamp.
     int conflicts(int net, std::vector<int>* cells = nullptr) const;
@@ -1492,6 +1513,7 @@ private:
     // 2 and 3 the same with sharing allowed but priced above any detour. The net is left
     // stamped; returns false (doing nothing) for mode 0/2 when it has no clean part.
     long long repair_attempts_ = 0, repair_reroutes_ = 0;
+    long long repair_locked_rejects_ = 0, repair_many_rejects_ = 0, repair_barred_searches_ = 0;  // repair_net results undone, by cause
     bool reroute(Ctx& cx, int net, int mode);
 
     // Reroute net b (stamped) in the first way that is clean (b crosses nothing and no other
@@ -1685,7 +1707,7 @@ private:
     template <class F>
     void stamp_segment_by_distance(int l, int x, int y, int x2, int y2, double rs, double tx, F&& touch) const {
         const double mc = m_ / g_;
-        const int r = static_cast<int>(std::ceil(rs + mc + tx));
+        const int r = detail::ceil_to_cell(rs + mc + tx);
         for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
             for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
                 const double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});

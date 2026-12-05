@@ -1392,6 +1392,46 @@ pull request #83's page says of KiCad Routing Tools.
 **What this changes:** nothing in the order of work. It is the reason items 46 and 48 are
 written the way they are, and each begins by reading its sources in full.
 
+### Functional-block floorplanning (2026-11-28)
+
+Follow-up research triggered by Lee sharing Ryo Yashiro's (`@yashiro_ld`) EasyNMR rev8 post.
+**Nothing here was built, placed or timed;** KRT's floorplan docs and our own corpus metadata
+were read directly, while the two papers below were seen by summary/abstract only.
+
+- **Yashiro (`@yashiro_ld`), EasyNMR rev8** (2026-11-28,
+  <https://x.com/yashiro_ld/status/2126584187654443507>, **[read: post text and attached 222-footprint diagram]**).
+  Organizes a 4-layer mixed-signal/RF board into 16 numbered functional blocks across three
+  domains (Power & Control, RX, Clock & TX) drawn as soft organic regions over footprint
+  outlines (marking back-side hatched parts, DNP outlines and mounting holes), captioned as
+  placement guidelines rather than rigid boxes (block 16 spans two adjacent pockets). Shows
+  that real mixed-signal placement needs signal-flow adjacency, domain isolation (e.g.
+  separate ESP32 and analog LDOs, RX LNA/mixer away from PA drive), and a fast visual review
+  artifact rather than flat wirelength alone.
+- **KiCad Routing Tools `floorplan-intent` and `design-brief`** (`drandyhaas/KiCadRoutingTools`,
+  `docs/floorplan-intent.md` and `docs/design-brief.md`, **[read: schema, keys, rules and brief compiler tables, 2026-11-28]**).
+  Declares `blocks[]` (`refs` globs or `group: "sheet:..."`, `zone`, `side`, `exclusive`,
+  `fence_mm`), `keep_away[]`, `proximity[]`, `links[]`, `edge_connectors[]` and `fixed_poses[]`
+  in one strict JSON schema (rejecting unknown keys) that both drives `place_simple.py --intent`
+  and grades the result with `check_floorplan.py` plus pre-placement feasibility checks
+  (`plan_zone_overfull`, `plan_zone_exclusive_unsatisfiable`). Explicitly warns against
+  self-emitting intent from a board being repaired or evaluated.
+- **HiePlace** (Li, Zhuang, Liu, Sheng, Yu and Ho, *IEEE TCAD* 2026, **[summary/abstract only]**)
+  and **Automatic Placement of PCB Functional Modules Based on Regional Division** (Chen, Chen
+  and Xu, *ICCCAS* 2024, **[summary/abstract only]**). Both introduce hierarchical/regional
+  module placement stages ahead of detailed PCB placement to handle irregular shapes and
+  board-level constraints that flat VLSI-style placers miss.
+- **Native KiCad grouping metadata check on `bench/corpus/krt` (measured 2026-11-28):** across
+  all 21 `.kicad_pcb` boards in `bench/corpus/krt`, 0 contain KiCad `(group ...)` entries and
+  10 contain multi-level sheet paths: 4 with multiple named sub-sheets (`glasgow_revC`,
+  `rp2350_fpga_eensy_prePlane`, `haasoscope_pro_max_test`, `flat_hierarchy`), 4 `fb_t2q_*`
+  variants with a single sub-sheet (`DDR3 16x1`), and 2 with multi-level UUID paths but no
+  sheet names (`orangecrab_ext_pll`, `ulx3s`). Native hierarchy is therefore a useful seed
+  (item 42) but cannot replace explicit floorplan input (item 46) or automatic clustering
+  (item 47).
+
+**What this changes:** nothing in the order of work (decision 40 keeps placement queued).
+Folded into items 42, 46, 47 and 61 on 2026-11-28.
+
 ## A commercial router read as a source: TopoR (2026-11-23)
 
 [TOPOR_COMPARISON.md](TOPOR_COMPARISON.md) records how Eremex's TopoR works, from its
