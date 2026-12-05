@@ -5291,15 +5291,18 @@ weights and not as a field solve.
   and are not here.
 - **Nets that cross from one region to the other** (a gate drive, a current sense) get a rule
   of their own: short, and for a sense pair, taken from the part's own pads.
-- A pure function of the board and the part-data file.
+- The board, the part-data file, the optional declarative floorplan and the placement options
+  determine the block assignments and weights. Those same inputs and the preview options
+  determine the SVG.
 
-**Output.** Changes placements when placement is on.
+**Output.** Changes placements when placement is on. Writes the SVG preview on request.
 
 **Tests.** A synthetic board for each kind of evidence; a small edit near a switch changes the
 weights by a small amount; the forcing option; a board with no evidence; a mixed board whose
 two regions get different sets; seeding blocks from KiCad groups/sheets and from a declarative
 floorplan file; inter-block `keep_away` separation between noisy and sensitive domains; and
-deterministic SVG floorplan preview output across repeated runs.
+byte-identical SVG previews across runs with the same inputs and options. Toggle the preview
+and check that the block assignments, weights and placements stay the same.
 
 **Done when.** On the labelled set the inferred label agrees with the hand label for at least
 90% of parts (a proposal), with every disagreement listed. With the two sets on, against
