@@ -18,6 +18,28 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def backend_counters(tail):
+    counters = {}
+    match = re.search(r"persistent_rt builds=(\d+) batches=(\d+) probes=(\d+) free_edges=(\d+)", tail)
+    if match:
+        counters.update(zip(("builds", "batches", "probes", "free_edges"), map(int, match.groups())))
+    worker = re.search(r"rt_async queued=(\d+) dropped=(\d+) late=(\d+) conflicts=(\d+) failed=(\d+)", tail)
+    if worker:
+        counters.update(zip(("queued", "dropped", "late", "conflicts", "failed"), map(int, worker.groups())))
+    return counters
+
+
+def check_backend(mode, counters, folder):
+    # The RT path emits its summary even for an empty scene (builds=0).
+    # A worker can also receive no work. Test for the summaries, not nonzero work.
+    if (mode != "cpu") != ("builds" in counters):
+        raise RuntimeError(f"unexpected RT activity in {folder}")
+    if (mode == "async") != ("queued" in counters):
+        raise RuntimeError(f"invalid async worker counters in {folder}")
+    if counters.get("failed") or counters.get("conflicts"):
+        raise RuntimeError(f"async worker error in {folder}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("exe", "shader", "dsn", "out"):
@@ -53,7 +75,8 @@ def main():
     saved = args.out / "results.json"
     if args.resume and saved.exists():
         previous = json.loads(saved.read_text())
-        if any(previous[k] != v for k, v in data.items() if k != "runs"):
+        if previous.get("manifest_sha256") != data.get("manifest_sha256") or any(
+                previous.get(k) != v for k, v in data.items() if k != "runs"):
             raise ValueError("resume inputs or flags differ")
         expected = [(i + 1, mode) for i, modes in enumerate(rounds) for mode in modes]
         rows = previous["runs"]
@@ -70,6 +93,7 @@ def main():
                 reference = session
             elif reference != session:
                 raise RuntimeError(f"session bytes differ in {old_session.parent}")
+            check_backend(key[1], row, old_session.parent)
         data["runs"] = rows
     for idx, modes in enumerate(rounds):
         for mode in modes:
@@ -106,12 +130,7 @@ def main():
                     print("Retrying", folder.name, audit, flush=True)
                 cpu = None
                 tail = (folder / "stderr.log").read_text(encoding="utf-8", errors="replace")
-                match = re.search(r"persistent_rt builds=(\d+) batches=(\d+) probes=(\d+) free_edges=(\d+)", tail)
-                if match:
-                    counters.update(zip(("builds", "batches", "probes", "free_edges"), map(int, match.groups())))
-                worker = re.search(r"rt_async queued=(\d+) dropped=(\d+) late=(\d+) conflicts=(\d+) failed=(\d+)", tail)
-                if worker:
-                    counters.update(zip(("queued", "dropped", "late", "conflicts", "failed"), map(int, worker.groups())))
+                counters.update(backend_counters(tail))
                 return rc, wall, cpu, tail
             os.environ.pop("HYPERROUTE_RT_SHADER", None)
             os.environ.pop("HYPERROUTE_RT_ASYNC", None)
@@ -124,6 +143,7 @@ def main():
             if "error" in row:
                 raise RuntimeError(row["error"])
             folder = args.out / f"r{idx+1}_{mode}"
+            check_backend(mode, counters, folder)
             session = (folder / args.dsn.with_suffix(".ses").name).read_bytes()
             if reference is None:
                 reference = session
@@ -138,12 +158,6 @@ def main():
             row["ses_bytes"] = len(session)
             row["edge_misses"] = report["work"].get("edge_cache_misses")
             row["large_pages"] = report["large_pages"]
-            if counters.get("failed") or counters.get("conflicts"):
-                raise RuntimeError(f"async worker error in {folder}: {counters}")
-            if not args.input_manifest and (mode == "async") != bool(counters.get("queued")):
-                raise RuntimeError(f"invalid async worker counters in {folder}: {counters}")
-            if (not args.input_manifest or mode == "cpu") and (mode != "cpu") != bool(counters.get("batches")):
-                raise RuntimeError(f"unexpected RT activity in {folder}: {counters}")
             data["runs"].append(row)
             (args.out / "results.json").write_text(json.dumps(data, indent=2) + "\n")
             print(idx + 1, mode, row["wall_s"], row["raw_sha256"], counters, flush=True)
