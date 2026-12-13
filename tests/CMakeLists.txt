@@ -2,6 +2,9 @@ add_executable(kr_tests
   test_sexpr.cpp
   test_geometry.cpp
   test_dsn_reader.cpp
+  test_kicad_pcb.cpp
+  test_diff_pair_router.cpp
+  test_diff_pair_inspector.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp

@@ -23,6 +23,9 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `existing` | Incremental routing's view of existing copper: which pads it joins, and what `--reroute-nets` and `--drop-dangling` remove. Pure functions of the board. |
 | `verify` | Independent exact clearance checker. |
 | `ses_writer` | Session output: via padstacks in `library_out`, wires and vias in `network_out`, existing wiring re-emitted. |
+| `kicad_pcb` | Clean-room native KiCad `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` I/O (`include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`; plan item 56): lossless byte-span reader/writer, physical stackup extraction, differential-pair intent and rule-floor resolution, and read-only routed-pair inspection with reference-copper gap detection and electrical-model readiness checks. |
+| `diff_pair_router` | Native KiCad coupled differential-pair and paired-via router (`include/kr/diff_pair_router.hpp`, `src/diff_pair_router.cpp`; plan item 57): deterministic `Joint` coupled-ribbon state-space A* (45° mitred bends and symmetric paired vias) and `LeadAndFollow` pitch-band routing, hard rule-floor and impossible-gap refusal, atomic pair rip-up and rollback, and final-copper coupling/skew metrics. |
+| `diff_pair_inspector` | Read-only differential-pair delay, signed-skew, impedance, reference-copper, and return-via inspector (`include/kr/diff_pair_inspector.hpp`, `src/diff_pair_inspector.cpp`; plan item 58): monotone wavefront skew tracking with opposing-bend cancellation, analytical Hammerstad-Jensen microstrip and Cohn stripline models, estimated vs calibrated delay distinction, independent per-check verdicts, and versioned JSON output (`--inspect-diff-pair`). |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 
 ## DSN interpretation (observed from KiCad 10 exports)
@@ -688,7 +691,8 @@ apply the same split. The diagnostics found this: on interf_u, Freerouting's DRC
 this version 1691 in 178 s. Every run gained: interf_u 188-194 became 193-198, StickHub
 218-222 became 225-231.
 
-**Failure diagnostics** (`--explain-unrouted`, after export, on the final board): each unjoined
+**Failure diagnostics** (`--explain-unrouted`, after export and pull-tight, in its own `explain`
+phase on the final board): each unjoined
 pad's connection is searched again with the penalised search, against the net's clean tree,
 with every net still stamped as it is. Blockers are attributed exactly: a candidate net near
 the path is unstamped, and it blocks the vertices whose occupancy drops. The reverse direction is
@@ -697,9 +701,11 @@ would put in conflict (`reverse_cells`). Before plan item 40 a net could have on
 of the path's copper, but with its padded conflict disk (a wider class, or a via) reaching the
 path (KiCad passed 8 of 35 such paths and refused 27, all 27 for copper that pull-tight moved:
 `bench/sweeps/2026-11-24_item40-check-agreement`). Both directions now confirm such rim hits exactly, so `reverse_cells` without
-`conflict_cells` should not occur, and `self_check` counts it if it does. The diagnostics search
-the board as negotiation left it, before pull-tight straightens wires, so a path they report is
-checked against copper the exported session no longer has.
+`conflict_cells` should not occur, and `self_check` counts it if it does. Before running the
+diagnostic searches, nets whose wires pull-tight moved are re-stamped onto the grid and
+exact-copper index from their smoothed octilinear geometry (preserving vias and narrow widths),
+so every path and blocker list is checked against the copper the exported session ends with
+(`bench/sweeps/2026-12-13_c2-item40-closeout`).
 
 **Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
 vias priced three times higher. The result is kept only if it routes as many connections,

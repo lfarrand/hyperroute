@@ -21,16 +21,166 @@ import publish_dashboard as cloud
 class DashboardTest(unittest.TestCase):
     def test_graph_sources(self):
         plan = dash.plan_items((ROOT / "docs/PLAN.md").read_text(encoding="utf8"))
-        steps = dash.roadmap_items(
-            (ROOT / "docs/NEXT_50.html").read_text(encoding="utf8")
-        )
+        next_html = (ROOT / "docs/NEXT_STEPS.html").read_text(encoding="utf8")
+        steps = dash.roadmap_items(next_html)
+        self.assertGreater(len(steps), 0)
         for rows in (plan, steps):
             ids = {x["id"] for x in rows}
             self.assertEqual(len(ids), len(rows))
             for r in rows:
                 self.assertLessEqual(set(r["deps"] + r["after"]), ids - {r["id"]})
+        # Verify the roadmap graph is acyclic (topological peel empties it).
+        left = {r["id"]: set(r["deps"] + r["after"]) for r in steps}
+        while True:
+            free = [i for i, deps in left.items() if not deps]
+            if not free:
+                break
+            for i in free:
+                del left[i]
+            for deps in left.values():
+                deps.difference_update(free)
+        self.assertEqual(left, {})
+        self.assertTrue(any(x["deps"] for x in steps))
         self.assertTrue(any(x["after"] for x in steps))
         self.assertTrue(any(x["deps"] for x in plan))
+        valid_statuses = {
+            "ready",
+            "waiting",
+            "in progress",
+            "waiting for Lee",
+            "conditional",
+            "complete",
+        }
+        for step in steps:
+            self.assertIsInstance(step["id"], str)
+            self.assertEqual(step["ref"], "docs/NEXT_STEPS.md")
+            self.assertIn(" · ", step["lane"])
+            self.assertIn(step["status"], valid_statuses)
+
+    def test_roadmap_status_mapping_and_validation(self):
+        payload = {
+            "reviewed": "test",
+            "lanes": [["A", "Alpha"], ["B", "Beta"]],
+            "steps": [
+                {
+                    "id": "A1",
+                    "lane": "A",
+                    "title": "Finished step",
+                    "item": "1",
+                    "needs": [],
+                    "after": [],
+                    "status": "done 2026-12-14",
+                    "text": "Completed.",
+                },
+                {
+                    "id": "A2",
+                    "lane": "A",
+                    "title": "Unblocked step",
+                    "item": "2",
+                    "needs": ["A1"],
+                    "after": ["A5"],
+                    "status": "open",
+                    "text": "Ready now despite soft after edge.",
+                },
+                {
+                    "id": "A3",
+                    "lane": "A",
+                    "title": "Waiting step",
+                    "item": "3",
+                    "needs": ["A2"],
+                    "after": ["A1"],
+                    "status": "open",
+                    "text": "Waits for A2.",
+                },
+                {
+                    "id": "A4",
+                    "lane": "Z",
+                    "title": "Custom status step",
+                    "item": None,
+                    "needs": [],
+                    "after": [],
+                    "status": "deferred",
+                    "text": None,
+                },
+                {
+                    "id": "A5",
+                    "lane": "B",
+                    "title": "Active step",
+                    "item": "none",
+                    "needs": [],
+                    "after": [],
+                    "status": "in progress",
+                    "text": "Underway.",
+                },
+                {
+                    "id": "A6",
+                    "lane": "B",
+                    "title": "Decision step",
+                    "item": "decision 8",
+                    "needs": ["A2"],
+                    "after": [],
+                    "status": "waiting for Lee",
+                    "text": "Needs decision.",
+                },
+                {
+                    "id": "A7",
+                    "lane": "B",
+                    "title": "Conditional step",
+                    "item": "19 (closed)",
+                    "needs": ["A2"],
+                    "after": [],
+                    "status": "conditional",
+                    "text": "Only if warranted.",
+                },
+            ],
+        }
+        html = (
+            '<html><script type="application/json" id="plan">'
+            + json.dumps(payload)
+            + "</script></html>"
+        )
+        rows = {r["id"]: r for r in dash.roadmap_items(html)}
+        self.assertEqual(rows["A1"]["status"], "complete")
+        self.assertEqual(rows["A1"]["lane"], "A · Alpha")
+        self.assertEqual(rows["A2"]["status"], "ready")
+        self.assertEqual(rows["A2"]["after"], ["A5"])
+        self.assertEqual(rows["A3"]["status"], "waiting")
+        self.assertEqual(rows["A3"]["deps"], ["A2"])
+        self.assertEqual(rows["A3"]["after"], ["A1"])
+        self.assertEqual(rows["A4"]["status"], "deferred")
+        self.assertEqual(rows["A4"]["lane"], "Z")
+        self.assertEqual(rows["A4"]["item"], "")
+        self.assertEqual(rows["A4"]["evidence"], "")
+        self.assertEqual(rows["A5"]["status"], "in progress")
+        self.assertEqual(rows["A5"]["lane"], "B · Beta")
+        self.assertEqual(rows["A6"]["status"], "waiting for Lee")
+        self.assertEqual(rows["A7"]["status"], "conditional")
+
+        bad_inputs = [
+            "<html><body>No plan script</body></html>",
+            '<script id="plan" type="application/json">{not json</script>',
+            '<script id="plan" type="application/json">[]</script>',
+            '<script id="plan" type="application/json">{"steps": []}</script>',
+            '<script id="plan" type="application/json">{"lanes": "bad", "steps": [{"id": "A1", "title": "x"}]}</script>',
+            '<script id="plan" type="application/json">{"lanes": [["only-one"]], "steps": [{"id": "A1", "title": "x"}]}</script>',
+            '<script id="plan" type="application/json">{"lanes": [[null, "Alpha"]], "steps": [{"id": "A1", "title": "x"}]}</script>',
+            '<script id="plan" type="application/json">{"steps": ["not-an-object"]}</script>',
+            '<script id="plan" type="application/json">{"steps": [{"id": null, "title": "x"}]}</script>',
+            '<script id="plan" type="application/json">{"steps": [{"id": "A1", "title": ""}]}</script>',
+            '<script id="plan" type="application/json">{"steps": [{"id": "A1", "title": "x", "needs": "A0"}]}</script>',
+            '<script id="plan" type="application/json">{"steps": [{"id": "A1", "title": "x", "after": [123]}]}</script>',
+            '<script id="plan" type="application/json">{"steps": [{"id": "A1", "title": "x"}, {"id": "A1", "title": "dup"}]}</script>',
+        ]
+        for bad in bad_inputs:
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    dash.roadmap_items(bad)
+
+    def test_history_pages_marked_superseded(self):
+        for rel in ("docs/NEXT_50.md", "docs/NEXT_50.html", "docs/RAW_SPEED.html"):
+            text = (ROOT / rel).read_text(encoding="utf8")
+            self.assertIn("NEXT_STEPS", text, rel)
+            self.assertIn("history", text.lower(), rel)
 
     def test_refresh_keeps_last_observation_when_github_is_down(self):
         def endpoint(path):
@@ -88,9 +238,14 @@ class DashboardTest(unittest.TestCase):
             cache = {}
             state = dash.snapshot({}, cache)
             self.assertEqual(state["errors"], [])
-            self.assertEqual(state["plans"]["branch"], "docs/next-50-status")
+            self.assertEqual(state["plans"]["branch"], "main")
+            self.assertEqual(state["plans"]["sha"], "main")
+            self.assertGreater(len(state["plans"]["roadmap"]), 0)
             self.assertTrue(state["ci"]["current"])
             self.assertEqual(state["ci"]["jobs"][0]["status"], "success")
+            pinned = dash.snapshot({}, {}, pinned=("pinsha", "pinbranch"))
+            self.assertEqual(pinned["plans"]["sha"], "pinsha")
+            self.assertEqual(pinned["plans"]["branch"], "pinbranch")
             with patch.object(dash, "api", side_effect=RuntimeError("offline")):
                 stale = dash.snapshot(state, cache)
             self.assertEqual(stale["pulls"], state["pulls"])
@@ -114,7 +269,7 @@ class DashboardTest(unittest.TestCase):
             repo.mkdir()
             with patch.object(dash, "ROOT", repo):
                 dash.git("init", "--quiet")
-                for name in ("docs/PLAN.md", "docs/NEXT_50.html"):
+                for name in ("docs/PLAN.md", "docs/NEXT_STEPS.html"):
                     target = repo / name
                     target.parent.mkdir(exist_ok=True)
                     target.write_bytes((ROOT / name).read_bytes())
@@ -154,12 +309,17 @@ class DashboardTest(unittest.TestCase):
                     self.assertEqual(
                         state["plans"]["sha"], dash.git("rev-parse", "HEAD").strip()
                     )
+                    roadmap = state["plans"]["roadmap"]
+                    self.assertGreater(len(roadmap), 0)
+                    self.assertTrue(any(r["deps"] for r in roadmap))
+                    self.assertTrue(any(r["after"] for r in roadmap))
                     self.assertEqual(state["local"]["code"]["path"], "src/router.cpp")
                     self.assertIn("+int version = 1;", state["local"]["code"]["lines"])
-                    self.assertNotIn(
-                        "private local edit",
-                        (site / "index.html").read_text(encoding="utf8"),
-                    )
+                    page_html = (site / "index.html").read_text(encoding="utf8")
+                    self.assertNotIn("private local edit", page_html)
+                    self.assertIn("Needs (required)", page_html)
+                    self.assertIn("Better after (proposed order)", page_html)
+                    self.assertIn(f'"id":"{roadmap[0]["id"]}"', page_html)
                     self.assertEqual(
                         datetime.fromisoformat(state["checked"]).utcoffset(),
                         timedelta(0),
@@ -263,7 +423,7 @@ class DashboardTest(unittest.TestCase):
             ])
 
     def test_public_output(self):
-        row = {
+        plan_row = {
             "id": 1,
             "title": "Route",
             "lane": "Engine",
@@ -272,8 +432,23 @@ class DashboardTest(unittest.TestCase):
             "status": "open",
             "evidence": "private",
         }
+        road_row = {
+            "id": "H2",
+            "title": "Point the dashboard at this roadmap",
+            "lane": "H · Keep the record true",
+            "deps": ["H1"],
+            "after": ["M1"],
+            "status": "waiting",
+            "item": "none",
+            "evidence": "private",
+        }
         data = {
-            "plans": {"sha": "abc", "branch": "main", "plan": [row], "roadmap": [row]},
+            "plans": {
+                "sha": "abc",
+                "branch": "main",
+                "plan": [plan_row],
+                "roadmap": [road_row],
+            },
             "repository": "org/repo",
             "local": {
                 "head": "abc",
@@ -302,6 +477,11 @@ class DashboardTest(unittest.TestCase):
             state = json.loads(side.split("(", 1)[1].strip()[:-2])
             self.assertTrue(state["hosted"])
             self.assertNotIn("private", json.dumps(state))
+            self.assertEqual(state["plans"]["roadmap"][0]["id"], "H2")
+            self.assertEqual(state["plans"]["roadmap"][0]["deps"], ["H1"])
+            self.assertEqual(state["plans"]["roadmap"][0]["after"], ["M1"])
+            self.assertEqual(state["plans"]["roadmap"][0]["item"], "none")
+            self.assertNotIn("evidence", state["plans"]["roadmap"][0])
             self.assertIn("Merged PR #12", page)
             self.assertNotIn("/* INITIAL_DATA */", page)
             self.assertTrue((out / "assets" / "404.html").is_file())
