@@ -108,16 +108,25 @@ struct Offset {
     bool operator==(const Offset& o) const { return dx == o.dx && dy == o.dy; }
 };
 
+// One horizontal span of a grid disk: cells (dx0..dx1, dy) relative to the origin cell.
+struct RowSpan {
+    int32_t dy = 0, dx0 = 0, dx1 = 0;
+    bool operator==(const RowSpan&) const = default;
+};
+
+// Bounded O(min(r, ny)) representation of a Euclidean clearance disk as horizontal row spans.
+struct DiskSpans {
+    std::vector<RowSpan> spans;  // sorted by dy, each dx0 <= dx1
+    int reach = 0;               // max(|dx|, |dy|) over covered cells
+    bool single = true;          // true iff the disk covers only the origin cell {(0, 0)}
+    bool operator==(const DiskSpans&) const = default;
+};
+
 // Via legality shape shared by every net with the same via disk, plus a cache of the
 // grid positions where that disk touches no static obstacle of any net at all (so the
 // static part of the via check passes for every net without looking at the disk).
 struct ViaClass {
-    struct RowSpan {
-        int dy, dx0, dx1;
-    };
-    std::vector<Offset> disk;
-    std::vector<int> lin;          // disk as linear offsets within one layer
-    std::vector<RowSpan> spans;    // contiguous horizontal spans of disk for 2D site scans
+    int disk_id = -1;              // index into GridRouter::clearance_disks_
     int r = 0;                     // max |dx|, |dy|
     enum class Site : uint8_t { CheckStatic, Free, MaskBlocked };
     std::vector<Site> sites;       // per (x,y), shared by nets with the same via class
@@ -132,34 +141,58 @@ struct ViaClass {
     }
 };
 
-// Precomputed cell offset for stamp_net(): relative (dx, dy) and linear offset dy * nx_ + dx.
-struct StampOff {
-    int32_t dx, dy, lin;
+// One horizontal row of a capsule or disk stamp:
+// - [m0, m1] is the outer (exact U margin) interval (always non-empty: m0 <= m1)
+// - [e0, e1] is the exact interval (empty when e0 > e1; otherwise m0 <= e0 <= e1 <= m1)
+// Margin-only cells on this row are [m0, e0 - 1] and [e1 + 1, m1] when e0 <= e1, else [m0, m1].
+struct StampRow {
+    int32_t dy = 0;
+    int32_t m0 = 0, m1 = -1;
+    int32_t e0 = 1, e1 = 0;
+    bool operator==(const StampRow&) const = default;
 };
 
-// Precomputed track stamp offsets for one (stamp_r, extra) pair, indexed by relative step
-// s = (sdy + 1) * 3 + (sdx + 1) for sdx, sdy in {-1, 0, 1}. exact[s] updates both count_ and
-// count_m_; margin[s] holds the ring that updates count_m_ only.
+// Precomputed bounded O(min(r, ny)) track stamp rows for the four canonical unit steps:
+// (0, 0), (+1, 0), (0, +1), (+1, +1). The other five steps of {-1, 0, 1}^2 follow by reflection.
 struct TrackStampClass {
-    double rs = 0, tx = 0;
+    static constexpr int kZero = 0, kHoriz = 1, kVert = 2, kDiag = 3;
     int reach = 0;
-    std::array<std::vector<StampOff>, 9> exact;
-    std::array<std::vector<StampOff>, 9> margin;
+    std::array<std::vector<StampRow>, 4> rows;
+    bool operator==(const TrackStampClass&) const = default;
 };
 
-// Precomputed via stamp offsets for one (via_stamp_r, extra) pair (stamped on every layer).
+// Precomputed bounded O(min(r, ny)) via stamp rows (stamped on every layer).
 struct ViaStampClass {
-    double vr = 0, vx = 0;
     int reach = 0;
-    std::vector<StampOff> exact;
-    std::vector<StampOff> margin;
+    std::vector<StampRow> rows;
+    bool operator==(const ViaStampClass&) const = default;
 };
+
+// Summary of clearance disk and stamp table storage on a GridRouter (tests and diagnostics).
+struct ClearanceStorageStats {
+    std::size_t disk_classes = 0;
+    std::size_t disk_spans = 0;
+    std::size_t disk_bytes = 0;
+    std::size_t track_stamp_classes = 0;
+    std::size_t track_stamp_rows = 0;
+    std::size_t track_stamp_bytes = 0;
+    std::size_t via_stamp_classes = 0;
+    std::size_t via_stamp_rows = 0;
+    std::size_t via_stamp_bytes = 0;
+};
+
+// Horizontal row spans of grid cells whose centres lie within `r` (um) of the origin cell.
+DiskSpans make_disk_spans(double r, double g, int nx, int ny);
+
+// Horizontal row spans of grid cells strictly closer than `spacing` (um) for own-via spacing.
+DiskSpans make_via_spacing_spans(double spacing, double g, int nx, int ny);
+
+// Bounded row-span builders for track and via stamp classes.
+TrackStampClass make_track_stamp_class(double rs, double mc, double tx, int nx, int ny);
+ViaStampClass make_via_stamp_class(double vr, double mc, double vx, int nx, int ny);
 
 // Grid cells whose centres lie within `r` (um) of the origin cell centre.
 std::vector<Offset> disk_offsets(double r, double g, int nx, int ny);
-
-// Chebyshev reach of a disk (max |dx|, |dy|), in cells.
-int disk_reach(const std::vector<Offset>& disk);
 
 struct NetPlan {
     bool routable = false;
@@ -176,8 +209,9 @@ struct NetPlan {
     // largest excess over the default class plus 2m (GridRouter::near_gap_). Infinite until
     // the classes are made, so that the board-wide zone alone decides.
     double near_thr = std::numeric_limits<double>::infinity();
-    std::vector<Offset> track_disk;
-    std::vector<Offset> via_disk;
+    int track_disk = 0;       // index into GridRouter::clearance_disks_
+    int via_disk = -1;        // index into GridRouter::clearance_disks_ (-1 when via < 0)
+    int via_spacing_disk = -1;  // index into GridRouter::clearance_disks_ (-1 when none)
     int via = -1;             // via padstack index, -1 = no vias
     double via_dia = 0;       // via land diameter (um), 0 when via < 0
     double via_drill = 0;     // via drill diameter (um), 0 when via < 0 or unknown
@@ -192,7 +226,7 @@ struct NetPlan {
     std::vector<uint8_t> neck_pad;   // per net pad
     double stamp_r_neck = 0;
     bool neck_exact_edges = false;
-    std::vector<Offset> neck_disk;
+    int neck_disk = 0;        // index into GridRouter::clearance_disks_
     std::vector<std::vector<int>> terms;  // per net pad: terminal node indices
     // Per net pad: label of obstructing static keepout/graphic when terms[k] is empty; empty
     // when every pad has legal terminals or none was blocked by a named keepout.
@@ -353,7 +387,7 @@ private:
         detail::PageVec<std::atomic<int32_t>> val;
     };
     struct DiskClass {
-        std::vector<Offset> disk;
+        int disk_id = -1;  // index into GridRouter::clearance_disks_
         detail::PageVec<std::atomic<int32_t>> val;
     };
     detail::PageVec<int32_t> class_slot_{paged<int32_t>("class_slot")};  // per node, -1 = none
@@ -410,9 +444,17 @@ private:
     std::vector<std::size_t> stamp_touched_;
     detail::PageVec<float> hist_{paged<float>("hist")};
 
+    std::vector<DiskSpans> clearance_disks_;
     std::vector<ViaClass> via_classes_;
     std::vector<TrackStampClass> track_stamp_classes_;
     std::vector<ViaStampClass> via_stamp_classes_;
+
+    const DiskSpans& disk_of(int id) const { return clearance_disks_[static_cast<std::size_t>(id)]; }
+    const std::vector<RowSpan>& via_spans(const ViaClass& vc) const {
+        return clearance_disks_[static_cast<std::size_t>(vc.disk_id)].spans;
+    }
+    int disk_reach(int id) const { return id >= 0 ? clearance_disks_[static_cast<std::size_t>(id)].reach : 0; }
+    bool disk_single(int id) const { return id < 0 || clearance_disks_[static_cast<std::size_t>(id)].single; }
     // Per-net cell bounding box {x0, y0, x1, y1} (updated by stamp_net(+1)) and incremental
     // conflict counts used in the endgame, second chance and clean-up.
     std::vector<std::array<int, 4>> net_box_;
@@ -860,7 +902,7 @@ private:
     int32_t exact_blocker(Ctx& cx, int layer, Vec2 a, Vec2 b, double w, double c) const;
     bool class_edge_ok(Ctx& cx, int net, int n, int d, bool narrow) const;
     bool class_disk_ok(Ctx& cx, int net, int l, int x, int y, bool narrow) const;
-    int32_t disk_blocker(int l, int x, int y, const std::vector<Offset>& disk) const;
+    int32_t disk_blocker(int l, int x, int y, const DiskSpans& disk) const;
     // The kept answer of disk class k at a cell, made if not yet asked.
     int32_t disk_value(Ctx& cx, int k, int l, int x, int y) const;
     // occupancy() of a padded disk at a cell, remembered in the context (which: 0 the track
@@ -977,56 +1019,77 @@ private:
     void init_ctx(Ctx& cx) const;
 
     // ------------------------------------------------------- legality / cost
-    bool static_ok(int net, int l, int x, int y, const std::vector<Offset>& disk) const;
-    bool static_and_wire_ok(int net, int l, int x, int y, const std::vector<Offset>& disk) const;
+    bool static_ok(int net, int l, int x, int y, const DiskSpans& disk) const;
+    bool static_and_wire_ok(int net, int l, int x, int y, const DiskSpans& disk) const;
 
-    int occupancy(int l, int x, int y, const std::vector<Offset>& disk) const;
+    int occupancy(int l, int x, int y, const DiskSpans& disk) const;
 
-    // Plan item 64: zero-memory own-stamp subtraction for true Jacobi wide-batch routing.
-    void mark_own_stamp(Ctx& cx, int net, const NetState& st) const {
-        if (st.conns.empty()) {
-            cx.own_stamp_on = false;
-            return;
-        }
+    template <class Exact, class Margin>
+    void visit_stamp_state(int net, const NetState& st, Exact&& exact, Margin&& margin) const {
         const NetPlan& p = plans_[static_cast<std::size_t>(net)];
-        auto mark_exact = [&](std::size_t i, std::size_t c) {
-            uint8_t& fl = cx.nodes[i].flags;
-            if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
-            fl |= static_cast<uint8_t>(kFlagOwnExact | kFlagOwnMargin);
-            uint8_t& os = cx.sites[c].own_stamp;
-            if (!os) cx.marked_own_stamp_sites.push_back(c);
-            os |= 3u;
-        };
-        auto mark_margin = [&](std::size_t i, std::size_t c) {
-            uint8_t& fl = cx.nodes[i].flags;
-            if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
-            fl |= kFlagOwnMargin;
-            uint8_t& os = cx.sites[c].own_stamp;
-            if (!os) cx.marked_own_stamp_sites.push_back(c);
-            os |= 2u;
-        };
-        auto apply_track = [&](const std::vector<StampOff>& offs, bool exact, std::size_t loff, std::size_t base_c,
+        auto apply_track = [&](const std::vector<StampRow>& rows, bool flip_x, bool flip_y, std::size_t loff,
                                int x, int y, bool interior) {
-            for (const auto& o : offs) {
-                const int xx = x + o.dx, yy = y + o.dy;
-                if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
-                const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
-                if (exact) mark_exact(loff + cc, cc);
-                else mark_margin(loff + cc, cc);
-            }
-        };
-        auto apply_via = [&](const std::vector<StampOff>& offs, bool exact, std::size_t base_c, int x, int y, bool interior) {
-            for (const auto& o : offs) {
-                const int xx = x + o.dx, yy = y + o.dy;
-                if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
-                const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
-                for (int ll = 0; ll < nl_; ++ll) {
-                    const std::size_t i = static_cast<std::size_t>(ll) * layer_cells_ + cc;
-                    if (exact) mark_exact(i, cc);
-                    else mark_margin(i, cc);
+            for (const auto& r : rows) {
+                const int yy = flip_y ? (y - r.dy) : (y + r.dy);
+                if (!interior && (yy < 0 || yy >= ny_)) continue;
+                const std::size_t row_c = static_cast<std::size_t>(yy) * nx_;
+                const std::size_t row_i = loff + row_c;
+                const int m0 = flip_x ? -r.m1 : r.m0;
+                const int m1 = flip_x ? -r.m0 : r.m1;
+                auto run = [&](int dx_lo, int dx_hi, bool ex) {
+                    const int x0 = interior ? (x + dx_lo) : std::max(0, x + dx_lo);
+                    const int x1 = interior ? (x + dx_hi) : std::min(nx_ - 1, x + dx_hi);
+                    for (int xx = x0; xx <= x1; ++xx) {
+                        const std::size_t cc = row_c + static_cast<std::size_t>(xx);
+                        if (ex) exact(row_i + static_cast<std::size_t>(xx), cc, xx, yy);
+                        else margin(row_i + static_cast<std::size_t>(xx), cc, xx, yy);
+                    }
+                };
+                if (r.e0 <= r.e1) {
+                    const int e0 = flip_x ? -r.e1 : r.e0;
+                    const int e1 = flip_x ? -r.e0 : r.e1;
+                    if (m0 < e0) run(m0, e0 - 1, false);
+                    run(e0, e1, true);
+                    if (e1 < m1) run(e1 + 1, m1, false);
+                } else {
+                    run(m0, m1, false);
                 }
             }
         };
+        auto apply_via = [&](const std::vector<StampRow>& rows, int x, int y, bool interior) {
+            for (const auto& r : rows) {
+                const int yy = y + r.dy;
+                if (!interior && (yy < 0 || yy >= ny_)) continue;
+                const std::size_t row_c = static_cast<std::size_t>(yy) * nx_;
+                auto run = [&](int dx_lo, int dx_hi, bool ex) {
+                    const int x0 = interior ? (x + dx_lo) : std::max(0, x + dx_lo);
+                    const int x1 = interior ? (x + dx_hi) : std::min(nx_ - 1, x + dx_hi);
+                    if (x0 > x1) return;
+                    for (int ll = 0; ll < nl_; ++ll) {
+                        const std::size_t row_i = static_cast<std::size_t>(ll) * layer_cells_ + row_c;
+                        for (int xx = x0; xx <= x1; ++xx) {
+                            const std::size_t cc = row_c + static_cast<std::size_t>(xx);
+                            if (ex) exact(row_i + static_cast<std::size_t>(xx), cc, xx, yy);
+                            else margin(row_i + static_cast<std::size_t>(xx), cc, xx, yy);
+                        }
+                    }
+                };
+                if (r.e0 <= r.e1) {
+                    if (r.m0 < r.e0) run(r.m0, r.e0 - 1, false);
+                    run(r.e0, r.e1, true);
+                    if (r.e1 < r.m1) run(r.e1 + 1, r.m1, false);
+                } else {
+                    run(r.m0, r.m1, false);
+                }
+            }
+        };
+        static constexpr int kCanonShape[9] = {
+            TrackStampClass::kDiag,  TrackStampClass::kVert,  TrackStampClass::kDiag,
+            TrackStampClass::kHoriz, TrackStampClass::kZero,  TrackStampClass::kHoriz,
+            TrackStampClass::kDiag,  TrackStampClass::kVert,  TrackStampClass::kDiag,
+        };
+        static constexpr bool kFlipX[9] = {true, false, false, true, false, false, true, false, false};
+        static constexpr bool kFlipY[9] = {true, true, true, false, false, false, false, false, false};
         const TrackStampClass& tc_wide = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)];
         const TrackStampClass& tc_neck = track_stamp_classes_[static_cast<std::size_t>(p.neck_stamp_class)];
         const ViaStampClass* vc = p.via_stamp_class >= 0 ? &via_stamp_classes_[static_cast<std::size_t>(p.via_stamp_class)] : nullptr;
@@ -1039,11 +1102,9 @@ private:
                 int nn = k + 1 < sz ? c.nodes[k + 1] : n;
                 int l2 = l, x2 = x, y2 = y;
                 if (nn != n) decode(nn, l2, x2, y2);
-                const std::size_t base_c = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
                 if (l2 != l) {
                     const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
-                    apply_via(vc->exact, true, base_c, x, y, interior);
-                    apply_via(vc->margin, false, base_c, x, y, interior);
+                    apply_via(vc->rows, x, y, interior);
                     nn = n;
                     x2 = x;
                     y2 = y;
@@ -1051,19 +1112,45 @@ private:
                 const bool narrow = c.narrow[k] || (k + 1 < sz && nn != n && c.narrow[k + 1]);
                 const TrackStampClass& tc = narrow ? tc_neck : tc_wide;
                 if (static_cast<unsigned>(x2 - x + 1) > 2u || static_cast<unsigned>(y2 - y + 1) > 2u) {
-                    stamp_segment_by_distance(l, x, y, x2, y2, tc.rs, tc.tx, [&](std::size_t i, std::size_t cc, int, int, bool exact) {
-                        if (exact) mark_exact(i, cc);
-                        else mark_margin(i, cc);
-                    });
+                    const double rs = (narrow ? p.stamp_r_neck : p.stamp_r) / g_;
+                    stamp_segment_by_distance(l, x, y, x2, y2, rs, 0.0,
+                                              [&](std::size_t i, std::size_t cc, int xx, int yy, bool ex) {
+                                                  if (ex) exact(i, cc, xx, yy);
+                                                  else margin(i, cc, xx, yy);
+                                              });
                     continue;
                 }
                 const int s = (y2 - y + 1) * 3 + (x2 - x + 1);
                 const std::size_t loff = static_cast<std::size_t>(l) * layer_cells_;
                 const bool interior = x >= tc.reach && x < nx_ - tc.reach && y >= tc.reach && y < ny_ - tc.reach;
-                apply_track(tc.exact[s], true, loff, base_c, x, y, interior);
-                apply_track(tc.margin[s], false, loff, base_c, x, y, interior);
+                apply_track(tc.rows[static_cast<std::size_t>(kCanonShape[s])], kFlipX[s], kFlipY[s], loff, x, y, interior);
             }
         }
+    }
+
+    // Plan item 64: zero-memory own-stamp subtraction for true Jacobi wide-batch routing.
+    void mark_own_stamp(Ctx& cx, int net, const NetState& st) const {
+        if (st.conns.empty()) {
+            cx.own_stamp_on = false;
+            return;
+        }
+        auto mark_exact = [&](std::size_t i, std::size_t c, int, int) {
+            uint8_t& fl = cx.nodes[i].flags;
+            if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
+            fl |= static_cast<uint8_t>(kFlagOwnExact | kFlagOwnMargin);
+            uint8_t& os = cx.sites[c].own_stamp;
+            if (!os) cx.marked_own_stamp_sites.push_back(c);
+            os |= 3u;
+        };
+        auto mark_margin = [&](std::size_t i, std::size_t c, int, int) {
+            uint8_t& fl = cx.nodes[i].flags;
+            if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
+            fl |= kFlagOwnMargin;
+            uint8_t& os = cx.sites[c].own_stamp;
+            if (!os) cx.marked_own_stamp_sites.push_back(c);
+            os |= 2u;
+        };
+        visit_stamp_state(net, st, mark_exact, mark_margin);
         cx.own_stamp_on = true;
     }
     static void clear_own_stamp(Ctx& cx) {
@@ -1113,37 +1200,51 @@ private:
         }
         return false;
     }
-    int occupancy_ctx(const Ctx& cx, int l, int x, int y, const std::vector<Offset>& disk) const {
+    int occupancy_ctx(const Ctx& cx, int l, int x, int y, const DiskSpans& disk) const {
         if (!cx.own_stamp_on) return occupancy(l, x, y, disk);
         const bool m = margin_map();
-        const auto& cnt = m ? count_m_ : count_;
+        const uint16_t* cnt = (m ? count_m_ : count_).data();
         const uint8_t bit = m ? kFlagOwnMargin : kFlagOwnExact;
+        const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
+        const bool interior = x >= disk.reach && y >= disk.reach && x < nx_ - disk.reach && y < ny_ - disk.reach;
         int best = 0;
-        for (const auto& o : disk) {
-            const int xx = x + o.dx, yy = y + o.dy;
-            if (xx < 0 || yy < 0 || xx >= nx_ || yy >= ny_) continue;
-            const std::size_t ii = idx(l, xx, yy);
-            const int v = static_cast<int>(cnt[ii]) - ((cx.nodes[ii].flags & bit) ? 1 : 0);
-            if (v > best) best = v;
+        for (const auto& sp : disk.spans) {
+            const int yy = y + sp.dy;
+            if (!interior && (yy < 0 || yy >= ny_)) continue;
+            const int x0 = interior ? (x + sp.dx0) : std::max(0, x + sp.dx0);
+            const int x1 = interior ? (x + sp.dx1) : std::min(nx_ - 1, x + sp.dx1);
+            const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
+            for (int xx = x0; xx <= x1; ++xx) {
+                const std::size_t ii = row + static_cast<std::size_t>(xx);
+                const int v = static_cast<int>(cnt[ii]) - ((cx.nodes[ii].flags & bit) ? 1 : 0);
+                if (v > best) best = v;
+            }
         }
         return best;
     }
-    int occupancy_exact_ctx(const Ctx& cx, int l, int x, int y, const std::vector<Offset>& disk) const {
+    int occupancy_exact_ctx(const Ctx& cx, int l, int x, int y, const DiskSpans& disk) const {
         if (!cx.own_stamp_on) return occupancy_exact(l, x, y, disk);
+        const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
+        const bool interior = x >= disk.reach && y >= disk.reach && x < nx_ - disk.reach && y < ny_ - disk.reach;
         int best = 0;
-        for (const auto& o : disk) {
-            const int xx = x + o.dx, yy = y + o.dy;
-            if (xx < 0 || yy < 0 || xx >= nx_ || yy >= ny_) continue;
-            const std::size_t ii = idx(l, xx, yy);
-            const int v = static_cast<int>(count_[ii]) - ((cx.nodes[ii].flags & kFlagOwnExact) ? 1 : 0);
-            if (v > best) best = v;
+        for (const auto& sp : disk.spans) {
+            const int yy = y + sp.dy;
+            if (!interior && (yy < 0 || yy >= ny_)) continue;
+            const int x0 = interior ? (x + sp.dx0) : std::max(0, x + sp.dx0);
+            const int x1 = interior ? (x + sp.dx1) : std::min(nx_ - 1, x + sp.dx1);
+            const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
+            for (int xx = x0; xx <= x1; ++xx) {
+                const std::size_t ii = row + static_cast<std::size_t>(xx);
+                const int v = static_cast<int>(count_[ii]) - ((cx.nodes[ii].flags & kFlagOwnExact) ? 1 : 0);
+                if (v > best) best = v;
+            }
         }
         return best;
     }
 
 
     // Exact-radius occupancy, used for conflict accounting regardless of mode.
-    int occupancy_exact(int l, int x, int y, const std::vector<Offset>& disk) const;
+    int occupancy_exact(int l, int x, int y, const DiskSpans& disk) const;
 
     // Occupancy of a net's track vertex (exact on padded-disk rim hits).
     int track_occupancy(int net, int l, int x, int y, bool narrow, bool exact_only = false, const Ctx* cx = nullptr) const;
@@ -1447,7 +1548,10 @@ private:
     // Calls exact(i, cell, x, y) and margin(i, cell, x, y) for every node index i the net's
     // copper stamps (a node may come more than once). stamp_net is this with counts.
     template <class Exact, class Margin>
-    void visit_stamp(int net, Exact&& exact, Margin&& margin) const;
+    void visit_stamp(int net, Exact&& exact, Margin&& margin) const {
+        visit_stamp_state(net, states_[static_cast<std::size_t>(net)], std::forward<Exact>(exact),
+                          std::forward<Margin>(margin));
+    }
     // Repair (RouterOptions::repair_bar_locked): starts a series of barred cells in which the
     // copper of every net in `locked` but `net` is barred to the searches of `net`, so that they
     // go round it instead of crossing it and being undone. Returns the cells barred (0: none,
@@ -1825,6 +1929,13 @@ public:
     // Tests only (kr::self_check_long_steps): set the board up as run() does, then stamp one
     // path as unit steps and as runs given by their ends, and compare the occupancy maps.
     SelfCheck probe_long_steps();
+    // Tests only: inspect bounded clearance disk and stamp table storage sizes.
+    ClearanceStorageStats clearance_storage_stats() const;
+    // Tests only: prepare grid and stamp tables without routing, returning storage stats.
+    bool prepare_for_test(RouteResult& res);
+    // Tests only: run spread_history on a prepared router and copy out hist_.
+    bool probe_spread_history(RouteResult& res, const std::vector<std::pair<int, std::vector<int>>>& found, float step,
+                              std::vector<float>& hist_out);
 private:
     // run()'s setup, up to the point where routing starts. False when there is no grid.
     bool prepare(RouteResult& res);
@@ -1835,7 +1946,7 @@ private:
     template <class F>
     void stamp_segment_by_distance(int l, int x, int y, int x2, int y2, double rs, double tx, F&& touch) const {
         const double mc = m_ / g_;
-        const int r = detail::ceil_to_cell(rs + mc + tx);
+        const int r = std::min(detail::ceil_to_cell(rs + mc + tx), std::max(nx_, ny_));
         for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
             for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
                 const double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});
