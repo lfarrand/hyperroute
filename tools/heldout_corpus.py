@@ -73,7 +73,6 @@ PAD_QUANT_MM = 0.05  # 50 um quantization for translation/rotation-invariant pad
 NEAR_DUPLICATE_JACCARD = 0.85
 NEAR_DUPLICATE_OUTLINE_REL = 0.05
 NEAR_DUPLICATE_OUTLINE_ABS_MM = 1.0
-NEAR_DUPLICATE_PAD_REL = 0.10
 
 # Stratification thresholds (documented in bench/corpus/heldout/README.md).
 DENSITY_HIGH_CONNS = 80
@@ -169,16 +168,17 @@ def _pad_net_key(pad_node):
     return rt.plain_net_name(raw)
 
 
-def _pad_has_copper(pad_node):
+def _pad_has_copper(pad_node, copper_layer_names=None):
     kind = str(pad_node[2]) if len(pad_node) > 2 else ""
     if kind == "np_thru_hole":
         return False
     layers_node = _sexpr_first(pad_node, "layers")
     if not layers_node:
         return kind in ("thru_hole", "smd", "connect")
+    known = copper_layer_names or ()
     for tok in layers_node[1:]:
         s = str(tok)
-        if s.endswith(".Cu") or s == "*.Cu":
+        if s.endswith(".Cu") or s == "*.Cu" or s in known:
             return True
     return False
 
@@ -285,12 +285,16 @@ def extract_board_geometry(pcb_text, *, sha256=None, board_name=""):
     if not root or root[0] != "kicad_pcb":
         raise ValueError("not a KiCad board file")
 
-    copper_layers = 0
+    copper_layer_names = set()
     for group in _sexpr_children(root, "layers"):
-        copper_layers += sum(
-            1 for entry in group[1:]
-            if isinstance(entry, list) and len(entry) > 1 and str(entry[1]).endswith(".Cu")
-        )
+        for entry in group[1:]:
+            if not (isinstance(entry, list) and len(entry) > 1):
+                continue
+            lname = str(entry[1])
+            ltype = str(entry[2]) if len(entry) > 2 else ""
+            if lname.endswith(".Cu") or ltype in ("signal", "power", "mixed", "jumper"):
+                copper_layer_names.add(lname)
+    copper_layers = len(copper_layer_names)
 
     outline_pts = []
     for tag in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly"):
@@ -315,7 +319,7 @@ def extract_board_geometry(pcb_text, *, sha256=None, board_name=""):
 
         fp_pads = []
         for pad in _sexpr_children(fp, "pad"):
-            if not _pad_has_copper(pad):
+            if not _pad_has_copper(pad, copper_layer_names):
                 continue
             kind = str(pad[2]) if len(pad) > 2 else ""
             px, py, _ = _parse_at(pad)
@@ -468,7 +472,7 @@ def compare_fingerprints(a, b, *, near_threshold=NEAR_DUPLICATE_JACCARD):
     pa, pb = int(a.get("pad_count") or 0), int(b.get("pad_count") or 0)
     if pa < 4 or pb < 4:
         return "distinct", 0.0
-    if abs(pa - pb) / max(pa, pb) > NEAR_DUPLICATE_PAD_REL:
+    if abs(pa - pb) / max(pa, pb) > (1.0 - near_threshold) + 1e-9:
         return "distinct", 0.0
 
     oa, ob = a.get("outline_mm") or [0.0, 0.0], b.get("outline_mm") or [0.0, 0.0]
@@ -606,7 +610,7 @@ STRATIFIED_SYNTHETIC_SPECS = (
         "density": "high",
         "pad_access": "dense-bga-like",
         "seed": 54103,
-        "description": "2L high-density 0.80 mm 6x6 interior BGA-like array with compact perimeter escape",
+        "description": "2L high-density dual 0.80 mm 6x6 BGA-like arrays with compact perimeter breakout",
     },
     {
         "name": "synth_4l_low_fine",
@@ -646,7 +650,7 @@ STRATIFIED_SYNTHETIC_SPECS = (
         "density": "medium",
         "pad_access": "standard-tht",
         "seed": 54108,
-        "description": "6L medium-density through-hole dual-bank backplane harness",
+        "description": "6L medium-density 4-bank through-hole backplane harness",
     },
     {
         "name": "synth_6l_high_fine",
@@ -654,7 +658,7 @@ STRATIFIED_SYNTHETIC_SPECS = (
         "density": "high",
         "pad_access": "fine-pitch-smd",
         "seed": 54109,
-        "description": "6L high-density dual 0.50 mm QFP cross-coupled bus with SMD decoupling",
+        "description": "6L high-density quad 0.50 mm QFP cross-coupled bus",
     },
 )
 
@@ -800,6 +804,117 @@ def _make_kicad_pro_dict(board_name, rules):
     }
 
 
+def extract_legacy_kicad_project(pcb_text, project_filename):
+    """Derive a KiCad 10 `.kicad_pro` dict faithfully from a legacy KiCad 4/5 `.kicad_pcb`.
+
+    Preserves the board's own `(setup ...)` and `(net_class ...)` rules when KiCad 10 loads
+    and re-saves a legacy `.kicad_pcb` that ships without a `.kicad_pro` (without modifying
+    a single byte of the upstream `.kicad_pcb`).
+    """
+    tree = rt.sexpr_parse(pcb_text)
+    root = tree[0] if tree and isinstance(tree[0], list) else []
+    if not root or root[0] != "kicad_pcb":
+        raise ValueError("not a KiCad board file")
+    setup = _sexpr_first(root, "setup") or []
+
+    def _sfloat(node, key, default):
+        sub = _sexpr_first(node, key)
+        return _float(sub[1], default) if sub and len(sub) > 1 else default
+
+    trace_min = _sfloat(setup, "trace_min", 0.15)
+    trace_clr = _sfloat(setup, "trace_clearance", 0.15)
+    via_min_dia = _sfloat(setup, "via_min_size", 0.5)
+    via_min_drill = _sfloat(setup, "via_min_drill", 0.25)
+    last_w = _sfloat(setup, "last_trace_width", 0.2)
+    via_dia = _sfloat(setup, "via_size", 0.6)
+    via_drill = _sfloat(setup, "via_drill", 0.3)
+
+    classes = []
+    patterns = []
+    for nc in _sexpr_children(root, "net_class"):
+        cname = str(nc[1]) if len(nc) > 1 else "Default"
+        clr = _sfloat(nc, "clearance", trace_clr)
+        tw = _sfloat(nc, "trace_width", last_w)
+        vd = _sfloat(nc, "via_dia", via_dia)
+        vdr = _sfloat(nc, "via_drill", via_drill)
+        classes.append({
+            "clearance": clr,
+            "diff_pair_gap": clr,
+            "diff_pair_via_gap": clr,
+            "diff_pair_width": tw,
+            "name": cname,
+            "priority": 2147483647 if cname == "Default" else 0,
+            "track_width": tw,
+            "via_diameter": vd,
+            "via_drill": vdr,
+        })
+        if cname != "Default":
+            for an in _sexpr_children(nc, "add_net"):
+                if len(an) > 1:
+                    patterns.append({"netclass": cname, "pattern": str(an[1])})
+
+    if not any(c["name"] == "Default" for c in classes):
+        classes.insert(0, {
+            "clearance": trace_clr,
+            "diff_pair_gap": trace_clr,
+            "diff_pair_via_gap": trace_clr,
+            "diff_pair_width": last_w,
+            "name": "Default",
+            "priority": 2147483647,
+            "track_width": last_w,
+            "via_diameter": via_dia,
+            "via_drill": via_drill,
+        })
+
+    min_clr = min([c["clearance"] for c in classes] + [trace_clr])
+    min_tw = min([c["track_width"] for c in classes] + [trace_min])
+    min_vd = min([c["via_diameter"] for c in classes] + [via_min_dia])
+    min_vdr = min([c["via_drill"] for c in classes] + [via_min_drill])
+    min_ann = max(0.05, round((min_vd - min_vdr) / 2.0 - 0.01, 4))
+
+    return {
+        "board": {
+            "design_settings": {
+                "drc_exclusions": [],
+                "meta": {"version": 2},
+                "rule_severities": {
+                    "annular_width": "error",
+                    "clearance": "error",
+                    "copper_edge_clearance": "error",
+                    "drill_out_of_range": "error",
+                    "hole_clearance": "error",
+                    "hole_to_hole": "warning",
+                    "invalid_outline": "error",
+                    "shorting_items": "error",
+                    "solder_mask_bridge": "ignore",
+                    "track_width": "error",
+                    "tracks_crossing": "error",
+                    "unconnected_items": "error",
+                },
+                "rules": {
+                    "max_error": 0.005,
+                    "min_clearance": min_clr,
+                    "min_connection": 0.0,
+                    "min_copper_edge_clearance": 0.25,
+                    "min_hole_clearance": min_clr,
+                    "min_hole_to_hole": 0.25,
+                    "min_through_hole_diameter": min(0.2, min_vdr),
+                    "min_track_width": min_tw,
+                    "min_via_annular_width": min(0.1, min_ann),
+                    "min_via_diameter": min_vd,
+                    "solder_mask_to_copper_clearance": 0.0,
+                },
+            }
+        },
+        "meta": {"filename": project_filename, "version": 3},
+        "net_settings": {
+            "classes": classes,
+            "meta": {"version": 5},
+            "netclass_patterns": patterns,
+        },
+    }
+
+
 def _build_tht_layout(density, rng):
     """Build deterministic 2.54 mm through-hole header/DIP placements."""
     pitch = 2.54
@@ -830,16 +945,10 @@ def _build_tht_layout(density, rng):
 
     footprints = []
     if density == "high":
-        # Pair banks (0,1), (2,3), (4,5) plus cross-bank 4-pin and 3-pin bus nets -> >= 80 conns.
+        # 12 nets of 8 pads each across 6 banks -> 96 pads, 84 connections (high density >= 80).
         net_grid = [[""] * n_rows for _ in range(n_cols)]
-        # 12 cross-board 6-pin bus nets -> 12 * 5 = 60 conns; plus 4 rows split into 3 pairs -> 4 * 3 = 12...
-        # Better: 12 nets of 6 pins (60 conns) + 12 extra 3-pin/2-pin nets? Wait: 96 pads total -> max conns = 96 - n_nets!
-        # With 12 nets spanning all 6 columns -> 12 * 5 = 60 conns, plus 4 nets spanning all 6 columns -> 4 * 5 = 20 conns => 80 conns!
-        # Wait: 16 nets * 6 pins = 96 pads, 16 * 5 = 80 conns! Add one extra 1x8 header or make n_rows=18?
-        # Let's use 14 nets of 6 pins (70 conns) + 2 nets of 6 pins (10 conns) = 80 conns, or 16 rows x 6 cols with 12 nets of 8 pins (84 conns)!
         all_slots = [(c, r) for c in range(n_cols) for r in range(n_rows)]
         rng.shuffle(all_slots)
-        # 12 nets of 8 pads each -> 12 * 7 = 84 connections (96 pads, 12 routable nets, >= 80 conns!)
         for ni in range(12):
             for c, r in all_slots[ni * 8:(ni + 1) * 8]:
                 net_grid[c][r] = f"BUS_{ni + 1:02d}"
@@ -1250,9 +1359,13 @@ def validate_manifest(corpus_dir, *, reference_fps=None, near_threshold=NEAR_DUP
             if not lic_files:
                 problems.append(f"{name}: real board missing licence_files notice")
             for lf in lic_files:
-                lpath = os.path.join(corpus_dir, *str(lf).split("/"))
+                lf_str = str(lf)
+                if not corpus.inside_folder(lf_str):
+                    problems.append(f"{name}: licence notice file {lf_str!r} escapes corpus folder")
+                    continue
+                lpath = os.path.join(corpus_dir, *lf_str.split("/"))
                 if not os.path.isfile(lpath) or os.path.getsize(lpath) < 50:
-                    problems.append(f"{name}: licence notice file missing or too small: {lf}")
+                    problems.append(f"{name}: licence notice file missing or too small: {lf_str}")
             src = entry.get("source") or {}
             for req_key in ("upstream_repo", "commit", "url"):
                 if not str(src.get(req_key) or "").strip():
@@ -1442,12 +1555,13 @@ def evaluate_board_entry(entry, corpus_dir, outdir, router, router_args=(),
     """Route and score a single held-out corpus entry on frozen placements."""
     board_name = entry["board"]
     board_path = os.path.join(corpus_dir, *entry["file"].split("/"))
+    file_stem = os.path.splitext(os.path.basename(board_path))[0]
     board_out = os.path.join(outdir, board_name)
     os.makedirs(board_out, exist_ok=True)
 
     if simulate_missing:
         stripped, _ = rt.prepare(board_path, board_out)
-        base_drc_meta = rt.drc(stripped, os.path.join(board_out, f"{board_name}.unrouted.drc.json"))
+        base_drc_meta = rt.drc(stripped, os.path.join(board_out, f"{file_stem}.unrouted.drc.json"))
         sc_entry = cs.score_kicad_pair(
             stripped,
             None,
@@ -1462,10 +1576,10 @@ def evaluate_board_entry(entry, corpus_dir, outdir, router, router_args=(),
     else:
         run_res = rt.run(board_path, board_out, router, list(router_args), keep_pours=False, route_timeout=route_timeout)
         status, err = cs.execution_status_from_bench_row(run_res)
-        stripped = os.path.join(board_out, f"{board_name}.kicad_pcb")
-        routed = os.path.join(board_out, f"{board_name}.routed.kicad_pcb")
-        base_drc_path = os.path.join(board_out, f"{board_name}.unrouted.drc.json")
-        routed_drc_path = os.path.join(board_out, f"{board_name}.routed.drc.json")
+        stripped = os.path.join(board_out, f"{file_stem}.kicad_pcb")
+        routed = os.path.join(board_out, f"{file_stem}.routed.kicad_pcb")
+        base_drc_path = os.path.join(board_out, f"{file_stem}.unrouted.drc.json")
+        routed_drc_path = os.path.join(board_out, f"{file_stem}.routed.drc.json")
         sc_entry = cs.score_kicad_pair(
             stripped,
             routed if os.path.exists(routed) else None,
@@ -1487,6 +1601,9 @@ def evaluate_board_entry(entry, corpus_dir, outdir, router, router_args=(),
     whole_clean = (
         sc_entry["execution_status"] == "ok"
         and sc_entry["whole_nets"]["clean_complete"] == sc_entry["whole_nets"]["routable"]
+        and sc_entry["independent_connections"]["clean_connected"] == sc_entry["independent_connections"]["total"]
+        and sc_entry["native_metrics"]["opens"] == 0
+        and sc_entry["native_metrics"]["shorts"] == 0
         and sc_entry["native_metrics"]["new_drc_violations"] == 0
     )
     row = {
@@ -1663,6 +1780,9 @@ def main(argv=None):
         }
         text = json.dumps(payload, indent=2)
         if args.json:
+            parent = os.path.dirname(os.path.abspath(args.json))
+            if parent:
+                os.makedirs(parent, exist_ok=True)
             with open(args.json, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text + "\n")
         else:
@@ -1706,10 +1826,16 @@ def main(argv=None):
         )
         md = format_evaluation_markdown(summary)
         if args.json:
+            parent = os.path.dirname(os.path.abspath(args.json))
+            if parent:
+                os.makedirs(parent, exist_ok=True)
             with open(args.json, "w", encoding="utf-8", newline="\n") as f:
                 json.dump(summary, f, indent=2)
                 f.write("\n")
         if args.markdown:
+            parent = os.path.dirname(os.path.abspath(args.markdown))
+            if parent:
+                os.makedirs(parent, exist_ok=True)
             with open(args.markdown, "w", encoding="utf-8", newline="\n") as f:
                 f.write(md + "\n")
         if not args.json and not args.markdown:
