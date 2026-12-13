@@ -1,0 +1,51 @@
+{
+  "ledger_sha256": "6563ef2a8430981dbbecdcf09148c897fb6ff67f6bc166739c8bf3c4fea614ab",
+  "values_bin_sha256": "a8b2978f7f724af96809384c2cc8694af8a8678dfd7ecdeeee7219cc699d7e59",
+  "dictionary_bin_sha256": "e127be3dcee6d4b8598e4f49a153a19ca747aa24d6d8495f9da7691988e9c1a4",
+  "unique_tiles": 383133,
+  "stamps": 9120,
+  "negotiation_windows": 19225,
+  "selected_windows": 6276,
+  "private_proof_pairs_checked": 228148,
+  "private_proof_violations": 0,
+  "private_identity_spot_checks": 250,
+  "non_monotonic_windows": {
+    "priv_blk": 2,
+    "priv_cell": 1,
+    "priv_tile": 1
+  },
+  "import_check": {
+    "kicad": "10.0.8",
+    "board": "video",
+    "suite": "demos",
+    "dsn_sha256": "24b73ce27ab69e0894a2ab4c74e01bb54c53807b32fe9ed79a9e58d475647471",
+    "project_sha256": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+    "stripped_sha256": "448259888f11c68bea74f268f6599039aabe136ae60b1f9403c0cc306232a149",
+    "rules_sha256": null,
+    "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+    "baseline_errors": 0,
+    "routed_errors": 0,
+    "new_violations": 0,
+    "new_types": {},
+    "score": {
+      "connections": 1458,
+      "routed": 1347,
+      "unconnected": 111,
+      "percent": 92.39,
+      "off_board": 0
+    },
+    "off_board": {
+      "connections": 0,
+      "pads": [],
+      "router_agrees": true,
+      "only_kicad": [],
+      "only_router": []
+    },
+    "copper": {
+      "tracks": 5371,
+      "track_mm": 27336.7,
+      "vias": 707
+    }
+  },
+  "published_stamp_deadline_rows_matched": 720
+}

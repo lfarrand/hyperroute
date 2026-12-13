@@ -23,17 +23,62 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --parallel 8
   coverage:
+    # Clang source-based coverage at -O1 across 4 Catch2 shards. Python tests are excluded here
+    # because this job gates C++ coverage of src/ and include/ (Python coverage runs in
+    # kicad-roundtrip).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: pip install gcovr
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DKR_COVERAGE=ON
-      - run: cmake --build build --parallel 4
-      # The tests are separate processes that share nothing but the .gcda files, which gcov
-      # locks as each process exits. This job's test step was the longest in CI when run serially.
-      - run: ctest --test-dir build --output-on-failure --parallel 8
-      # A hot inline helper is executed more than 2^32 times, which gcovr calls suspicious: warn.
-      - run: gcovr -r . --filter src --filter include build --fail-under-line 90 --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file
+      - name: Configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_COVERAGE=ON
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Test
+        run: |
+          set -euo pipefail
+          mkdir -p build/prof
+          export LLVM_PROFILE_FILE="$PWD/build/prof/%p-%m.profraw"
+          pids=()
+          for i in 0 1 2 3; do
+            build/tests/kr_tests --order rand --rng-seed 1 --shard-index "$i" --shard-count 4 \
+              > "build/prof/shard-$i.log" 2>&1 &
+            pids+=($!)
+          done
+          rc=0
+          for i in 0 1 2 3; do
+            if ! wait "${pids[$i]}"; then
+              rc=1
+              echo "=== shard $i FAILED ==="
+              cat "build/prof/shard-$i.log"
+            else
+              echo "=== shard $i ==="
+              tail -n 5 "build/prof/shard-$i.log"
+            fi
+          done
+          exit $rc
+      - name: Coverage report
+        run: |
+          set -euo pipefail
+          LLVM_BIN=$(dirname "$(readlink -f "$(command -v clang++)")")
+          LLVM_PROFDATA=$([ -x "$LLVM_BIN/llvm-profdata" ] && echo "$LLVM_BIN/llvm-profdata" || command -v llvm-profdata)
+          LLVM_COV=$([ -x "$LLVM_BIN/llvm-cov" ] && echo "$LLVM_BIN/llvm-cov" || command -v llvm-cov)
+          test -n "$LLVM_PROFDATA" && test -n "$LLVM_COV"
+          "$LLVM_PROFDATA" merge -sparse build/prof/*.profraw -o build/coverage.profdata
+          "$LLVM_COV" report build/tests/kr_tests -object build/hyperroute \
+            -instr-profile=build/coverage.profdata src include
+          "$LLVM_COV" export --summary-only build/tests/kr_tests -object build/hyperroute \
+            -instr-profile=build/coverage.profdata src include > build/coverage-summary.json
+          python3 - build/coverage-summary.json <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              s = json.load(f)["data"][0]["totals"]["lines"]
+          pct = s["percent"]
+          print(f"Line coverage (src + include): {s['covered']}/{s['count']} ({pct:.2f}%)")
+          if pct < 90.0:
+              sys.exit(f"FAIL: line coverage {pct:.2f}% is below 90%")
+          PY
   sanitizers:
     # Address + undefined-behaviour sanitizers over the whole suite (including the fuzz tests),
     # and the thread sanitizer over the router tests, which run batches on several threads.
@@ -145,6 +190,12 @@ jobs:
             $(cat rules.txt)
       - name: Check for regressions
         run: python3 tools/ci_regression.py bench.json
+      - name: Check StickHub ground connections after refill
+        run: |
+          python3 tools/kicad_roundtrip.py run /usr/share/kicad/demos/stickhub/StickHub.kicad_pcb \
+            stickhub-refill build/hyperroute --keep-pours
+          python3 -S tests/python/test_stickhub_refill.py
+          python3 tests/python/check_stickhub_refill.py stickhub-refill/StickHub.routed.kicad_pcb
       - name: Check determinism
         # The same DSNs and project rules, routed twice with all threads and once with one:
         # identical sessions and work.
@@ -181,6 +232,7 @@ jobs:
           rc=0
           python3 -m coverage run --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tools.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_dev_dashboard.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1
           TILED_VIDEO_DEMO=/usr/share/kicad/demos/video python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tiled_video.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_off_board.py || rc=1

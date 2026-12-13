@@ -1,0 +1,1610 @@
+[
+  {
+    "round": 1,
+    "mode": "hip",
+    "wall_s": 120.51281580000068,
+    "negotiation_s": 78.82869,
+    "second_chance_s": 21.0376,
+    "combined_s": 99.86628999999999,
+    "outside_windows_s": 13.08831280000068,
+    "phase_times": {
+      "setup": 0.0009663,
+      "static build": 1.46395,
+      "negotiation": 78.82869,
+      "endgame": 9.50136,
+      "second chance": 21.0376,
+      "repair": 1.69e-05,
+      "cleanup": 9.43229,
+      "cleanup second chance": 0.0119117,
+      "export": 0.0167914,
+      "smoothing": 0.0648889,
+      "verify": 0.0066297
+    },
+    "counts": {
+      "negotiation": {
+        "block_only": 0,
+        "fine_only": 0,
+        "mixed": 0,
+        "windows": 19225,
+        "window_ns": 69236891200,
+        "forward_ns": 69236891200,
+        "selected_ns": 64651151900,
+        "selected_pops": 474898909,
+        "entries": 6104,
+        "late": 1026,
+        "all_pops": 498241676,
+        "selected_commands": 992925,
+        "all_commands": 1048379
+      },
+      "endgame": {
+        "block_only": 2446462400,
+        "fine_only": 553083100,
+        "mixed": 0,
+        "windows": 672,
+        "window_ns": 8831206000,
+        "forward_ns": 5831660500,
+        "selected_ns": 5534527200,
+        "selected_pops": 42501708,
+        "entries": 103,
+        "late": 155,
+        "all_pops": 44869583,
+        "selected_commands": 88689,
+        "all_commands": 93901
+      },
+      "second chance": {
+        "block_only": 7481535300,
+        "fine_only": 1596778900,
+        "mixed": 0,
+        "windows": 1150,
+        "window_ns": 20584031100,
+        "forward_ns": 11505716900,
+        "selected_ns": 11112376100,
+        "selected_pops": 60389722,
+        "entries": 275,
+        "late": 158,
+        "all_pops": 62970539,
+        "selected_commands": 126036,
+        "all_commands": 131877
+      },
+      "cleanup": {
+        "block_only": 3533056900,
+        "fine_only": 355735200,
+        "mixed": 0,
+        "windows": 1363,
+        "window_ns": 8772374700,
+        "forward_ns": 4883582600,
+        "selected_ns": 4293916300,
+        "selected_pops": 32336885,
+        "entries": 204,
+        "late": 296,
+        "all_pops": 36401408,
+        "selected_commands": 67637,
+        "all_commands": 76642
+      }
+    },
+    "totals": {
+      "windows": 22410,
+      "window_ns": 107424503000,
+      "forward_ns": 91457851200,
+      "selected_ns": 85591971500,
+      "selected_pops": 610127224,
+      "entries": 6686,
+      "late": 1635,
+      "all_pops": 642483206,
+      "selected_commands": 1275287,
+      "all_commands": 1350799,
+      "block_only": 13461054600,
+      "fine_only": 2505597200
+    },
+    "policies": {
+      "causal": {
+        "whole": {
+          "base_s": 120.51281580000068,
+          "eligible_forward_s": 85.5919715,
+          "block_s": 13.4610546,
+          "commands": 1275287,
+          "floor_s": 28.190317000000682,
+          "at_3x_s": 56.72097416666735,
+          "required_forward_x": 6.199314600038563,
+          "max_us_per_command_at_infinite_forward": 10.826333993837714
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 78.82869,
+            "eligible_forward_s": 64.6511519,
+            "block_s": 0.0,
+            "commands": 992925,
+            "floor_s": 14.177538099999992,
+            "at_3x_s": 35.727922066666665,
+            "required_forward_x": 2.5617801870172405,
+            "max_us_per_command_at_infinite_forward": 25.41662955409523
+          },
+          "endgame": {
+            "base_s": 9.50136,
+            "eligible_forward_s": 5.5345272,
+            "block_s": 2.4464624,
+            "commands": 88689,
+            "floor_s": 2.7436016,
+            "at_3x_s": 4.588444,
+            "required_forward_x": 2.7575042409902872,
+            "max_us_per_command_at_infinite_forward": 22.63052238721826
+          },
+          "second chance": {
+            "base_s": 21.0376,
+            "eligible_forward_s": 11.1123761,
+            "block_s": 7.4815353,
+            "commands": 126036,
+            "floor_s": 6.18445625,
+            "at_3x_s": 9.888581616666666,
+            "required_forward_x": 2.5637966762557767,
+            "max_us_per_command_at_infinite_forward": 34.38972793487575
+          },
+          "cleanup": {
+            "base_s": 9.43229,
+            "eligible_forward_s": 4.2939163,
+            "block_s": 3.5330569,
+            "commands": 67637,
+            "floor_s": 3.37184525,
+            "at_3x_s": 4.8031506833333335,
+            "required_forward_x": 3.1941658101178696,
+            "max_us_per_command_at_infinite_forward": 19.87521253160253
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 8321,
+            "first_gathers_s": 8.7911365,
+            "refills_at_cap": 1266966,
+            "floor_at_cap_s": 261.9946151000007,
+            "minimum_cap_at_infinite_forward": 19120,
+            "required_forward_x_one_command_per_window": 17.065333059919123
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 7130,
+            "first_gathers_s": 7.532845,
+            "refills_at_cap": 985795,
+            "floor_at_cap_s": 196.78757510000003,
+            "minimum_cap_at_infinite_forward": 4606,
+            "required_forward_x_one_command_per_window": 3.651790049322236
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 433,
+            "first_gathers_s": 0.4574645,
+            "refills_at_cap": 125603,
+            "floor_at_cap_s": 28.949013550000004,
+            "minimum_cap_at_infinite_forward": 2740,
+            "required_forward_x_one_command_per_window": 2.8663198886062804
+          }
+        },
+        "joint_minimum_cap": 19120
+      },
+      "every entry": {
+        "whole": {
+          "base_s": 120.51281580000068,
+          "eligible_forward_s": 91.4578512,
+          "block_s": 13.4610546,
+          "commands": 1350799,
+          "floor_s": 22.32443730000069,
+          "at_3x_s": 52.81038770000069,
+          "required_forward_x": 4.649005449605363,
+          "max_us_per_command_at_infinite_forward": 14.563649143950588
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 78.82869,
+            "eligible_forward_s": 69.2368912,
+            "block_s": 0.0,
+            "commands": 1048379,
+            "floor_s": 9.591798799999992,
+            "at_3x_s": 32.67076253333333,
+            "required_forward_x": 2.321629103553874,
+            "max_us_per_command_at_infinite_forward": 28.446340684046522
+          },
+          "endgame": {
+            "base_s": 9.50136,
+            "eligible_forward_s": 5.8316605,
+            "block_s": 2.4464624,
+            "commands": 93901,
+            "floor_s": 2.4464683000000003,
+            "at_3x_s": 4.390355133333333,
+            "required_forward_x": 2.530870101909473,
+            "max_us_per_command_at_infinite_forward": 24.5387344117741
+          },
+          "second chance": {
+            "base_s": 21.0376,
+            "eligible_forward_s": 11.5057169,
+            "block_s": 7.4815353,
+            "commands": 131877,
+            "floor_s": 5.791115450000001,
+            "at_3x_s": 9.626354416666668,
+            "required_forward_x": 2.4336896377741617,
+            "max_us_per_command_at_infinite_forward": 35.84919697900315
+          },
+          "cleanup": {
+            "base_s": 9.43229,
+            "eligible_forward_s": 4.8835826,
+            "block_s": 3.5330569,
+            "commands": 76642,
+            "floor_s": 2.7821789499999996,
+            "at_3x_s": 4.410039816666666,
+            "required_forward_x": 2.525164596348524,
+            "max_us_per_command_at_infinite_forward": 25.23376281934188
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 22410,
+            "first_gathers_s": 23.676165,
+            "refills_at_cap": 1328389,
+            "floor_at_cap_s": 281.9224887000007,
+            "minimum_cap_at_infinite_forward": null,
+            "required_forward_x_one_command_per_window": null
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 19225,
+            "first_gathers_s": 20.3112125,
+            "refills_at_cap": 1029154,
+            "floor_at_cap_s": 212.68076170000003,
+            "minimum_cap_at_infinite_forward": 8503,
+            "required_forward_x_one_command_per_window": 7.279409321954498
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 1150,
+            "first_gathers_s": 1.214975,
+            "refills_at_cap": 130727,
+            "floor_at_cap_s": 30.223205650000004,
+            "minimum_cap_at_infinite_forward": 3125,
+            "required_forward_x_one_command_per_window": 3.2754535313060544
+          }
+        },
+        "joint_minimum_cap": null
+      }
+    }
+  },
+  {
+    "round": 1,
+    "mode": "cpu",
+    "wall_s": 119.91529570000421,
+    "negotiation_s": 78.32805,
+    "second_chance_s": 21.5846,
+    "combined_s": 99.91265,
+    "outside_windows_s": 12.496687200004203,
+    "phase_times": {
+      "setup": 0.0010944,
+      "static build": 1.0267,
+      "negotiation": 78.32805,
+      "endgame": 9.35072,
+      "second chance": 21.5846,
+      "repair": 1.42e-05,
+      "cleanup": 9.4482,
+      "cleanup second chance": 0.0114808,
+      "export": 0.0151806,
+      "smoothing": 0.0631456,
+      "verify": 0.0059669
+    },
+    "counts": {
+      "negotiation": {
+        "block_only": 0,
+        "fine_only": 0,
+        "mixed": 0,
+        "windows": 19225,
+        "window_ns": 68795479700,
+        "forward_ns": 68795479700,
+        "selected_ns": 64501028800,
+        "selected_pops": 474898909,
+        "entries": 6104,
+        "late": 1026,
+        "all_pops": 498241676,
+        "selected_commands": 992925,
+        "all_commands": 1048379
+      },
+      "endgame": {
+        "block_only": 2419862300,
+        "fine_only": 542218500,
+        "mixed": 0,
+        "windows": 672,
+        "window_ns": 8692667700,
+        "forward_ns": 5730586900,
+        "selected_ns": 5441678200,
+        "selected_pops": 42501708,
+        "entries": 103,
+        "late": 155,
+        "all_pops": 44869583,
+        "selected_commands": 88689,
+        "all_commands": 93901
+      },
+      "second chance": {
+        "block_only": 7582541200,
+        "fine_only": 1630273800,
+        "mixed": 0,
+        "windows": 1150,
+        "window_ns": 21125863400,
+        "forward_ns": 11913048400,
+        "selected_ns": 11524853900,
+        "selected_pops": 60389722,
+        "entries": 275,
+        "late": 158,
+        "all_pops": 62970539,
+        "selected_commands": 126036,
+        "all_commands": 131877
+      },
+      "cleanup": {
+        "block_only": 3547504800,
+        "fine_only": 363033400,
+        "mixed": 0,
+        "windows": 1363,
+        "window_ns": 8804597700,
+        "forward_ns": 4894059500,
+        "selected_ns": 4321470600,
+        "selected_pops": 32336885,
+        "entries": 204,
+        "late": 296,
+        "all_pops": 36401408,
+        "selected_commands": 67637,
+        "all_commands": 76642
+      }
+    },
+    "totals": {
+      "windows": 22410,
+      "window_ns": 107418608500,
+      "forward_ns": 91333174500,
+      "selected_ns": 85789031500,
+      "selected_pops": 610127224,
+      "entries": 6686,
+      "late": 1635,
+      "all_pops": 642483206,
+      "selected_commands": 1275287,
+      "all_commands": 1350799,
+      "block_only": 13549908300,
+      "fine_only": 2535525700
+    },
+    "policies": {
+      "causal": {
+        "whole": {
+          "base_s": 119.91529570000421,
+          "eligible_forward_s": 85.7890315,
+          "block_s": 13.5499083,
+          "commands": 1275287,
+          "floor_s": 27.351310050004216,
+          "at_3x_s": 55.94765388333755,
+          "required_forward_x": 5.857629909748614,
+          "max_us_per_command_at_infinite_forward": 11.484230569272473
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 78.32805,
+            "eligible_forward_s": 64.5010288,
+            "block_s": 0.0,
+            "commands": 992925,
+            "floor_s": 13.827021200000004,
+            "at_3x_s": 35.32736413333333,
+            "required_forward_x": 2.5457244001360575,
+            "max_us_per_command_at_infinite_forward": 25.517540398318097
+          },
+          "endgame": {
+            "base_s": 9.35072,
+            "eligible_forward_s": 5.4416782,
+            "block_s": 2.4198623,
+            "commands": 88689,
+            "floor_s": 2.6991106500000006,
+            "at_3x_s": 4.513003383333334,
+            "required_forward_x": 2.7535382617583153,
+            "max_us_per_command_at_infinite_forward": 22.282913890110382
+          },
+          "second chance": {
+            "base_s": 21.5846,
+            "eligible_forward_s": 11.5248539,
+            "block_s": 7.5825412,
+            "commands": 126036,
+            "floor_s": 6.268475499999998,
+            "at_3x_s": 10.110093466666665,
+            "required_forward_x": 2.5475908492913457,
+            "max_us_per_command_at_infinite_forward": 35.89311387222699
+          },
+          "cleanup": {
+            "base_s": 9.4482,
+            "eligible_forward_s": 4.3214706,
+            "block_s": 3.5475048,
+            "commands": 67637,
+            "floor_s": 3.352977,
+            "at_3x_s": 4.7934672,
+            "required_forward_x": 3.15177456727077,
+            "max_us_per_command_at_infinite_forward": 20.27178910951106
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 8321,
+            "first_gathers_s": 8.7911365,
+            "refills_at_cap": 1266966,
+            "floor_at_cap_s": 261.15560815000424,
+            "minimum_cap_at_infinite_forward": 16648,
+            "required_forward_x_one_command_per_window": 14.65338598967984
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 7130,
+            "first_gathers_s": 7.532845,
+            "refills_at_cap": 985795,
+            "floor_at_cap_s": 196.43705820000005,
+            "minimum_cap_at_infinite_forward": 4580,
+            "required_forward_x_one_command_per_window": 3.6228068691456525
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 433,
+            "first_gathers_s": 0.4574645,
+            "refills_at_cap": 125603,
+            "floor_at_cap_s": 29.0330328,
+            "minimum_cap_at_infinite_forward": 2616,
+            "required_forward_x_one_command_per_window": 2.834194193332612
+          }
+        },
+        "joint_minimum_cap": 16648
+      },
+      "every entry": {
+        "whole": {
+          "base_s": 119.91529570000421,
+          "eligible_forward_s": 91.3331745,
+          "block_s": 13.5499083,
+          "commands": 1350799,
+          "floor_s": 21.80716705000421,
+          "at_3x_s": 52.251558550004205,
+          "required_forward_x": 4.5237211583773425,
+          "max_us_per_command_at_infinite_forward": 14.946585650415635
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 78.32805,
+            "eligible_forward_s": 68.7954797,
+            "block_s": 0.0,
+            "commands": 1048379,
+            "floor_s": 9.532570300000003,
+            "at_3x_s": 32.464396866666675,
+            "required_forward_x": 2.321704431878601,
+            "max_us_per_command_at_infinite_forward": 28.264067384028102
+          },
+          "endgame": {
+            "base_s": 9.35072,
+            "eligible_forward_s": 5.7305869,
+            "block_s": 2.4198623,
+            "commands": 93901,
+            "floor_s": 2.410201950000001,
+            "at_3x_s": 4.320397583333334,
+            "required_forward_x": 2.5298839081008064,
+            "max_us_per_command_at_infinite_forward": 24.12283202521804
+          },
+          "second chance": {
+            "base_s": 21.5846,
+            "eligible_forward_s": 11.9130484,
+            "block_s": 7.5825412,
+            "commands": 131877,
+            "floor_s": 5.880280999999999,
+            "at_3x_s": 9.851297133333333,
+            "required_forward_x": 2.425285488512972,
+            "max_us_per_command_at_infinite_forward": 37.246972557762156
+          },
+          "cleanup": {
+            "base_s": 9.4482,
+            "eligible_forward_s": 4.8940595,
+            "block_s": 3.5475048,
+            "commands": 76642,
+            "floor_s": 2.7803880999999997,
+            "at_3x_s": 4.411741266666667,
+            "required_forward_x": 2.517893469706081,
+            "max_us_per_command_at_infinite_forward": 25.360923514522067
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 22410,
+            "first_gathers_s": 23.676165,
+            "refills_at_cap": 1328389,
+            "floor_at_cap_s": 281.40521845000427,
+            "minimum_cap_at_infinite_forward": null,
+            "required_forward_x_one_command_per_window": null
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 19225,
+            "first_gathers_s": 20.3112125,
+            "refills_at_cap": 1029154,
+            "floor_at_cap_s": 212.62153320000004,
+            "minimum_cap_at_infinite_forward": 8660,
+            "required_forward_x_one_command_per_window": 7.381297419502683
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 1150,
+            "first_gathers_s": 1.214975,
+            "refills_at_cap": 130727,
+            "floor_at_cap_s": 30.3123712,
+            "minimum_cap_at_infinite_forward": 2971,
+            "required_forward_x_one_command_per_window": 3.2223171809694446
+          }
+        },
+        "joint_minimum_cap": null
+      }
+    }
+  },
+  {
+    "round": 2,
+    "mode": "cpu",
+    "wall_s": 120.71219140000176,
+    "negotiation_s": 79.24350999999999,
+    "second_chance_s": 21.434,
+    "combined_s": 100.67750999999998,
+    "outside_windows_s": 12.568978800001759,
+    "phase_times": {
+      "setup": 0.0008803,
+      "static build": 1.03045,
+      "negotiation": 79.24350999999999,
+      "endgame": 9.73879,
+      "second chance": 21.434,
+      "repair": 1.22e-05,
+      "cleanup": 9.1044,
+      "cleanup second chance": 0.0108398,
+      "export": 0.0143591,
+      "smoothing": 0.0599963,
+      "verify": 0.0059527
+    },
+    "counts": {
+      "negotiation": {
+        "block_only": 0,
+        "fine_only": 0,
+        "mixed": 0,
+        "windows": 19225,
+        "window_ns": 69640531200,
+        "forward_ns": 69640531200,
+        "selected_ns": 65256468400,
+        "selected_pops": 474898909,
+        "entries": 6104,
+        "late": 1026,
+        "all_pops": 498241676,
+        "selected_commands": 992925,
+        "all_commands": 1048379
+      },
+      "endgame": {
+        "block_only": 2504037500,
+        "fine_only": 554426400,
+        "mixed": 0,
+        "windows": 672,
+        "window_ns": 9028330200,
+        "forward_ns": 5969866300,
+        "selected_ns": 5669643800,
+        "selected_pops": 42501708,
+        "entries": 103,
+        "late": 155,
+        "all_pops": 44869583,
+        "selected_commands": 88689,
+        "all_commands": 93901
+      },
+      "second chance": {
+        "block_only": 7680434600,
+        "fine_only": 1643612000,
+        "mixed": 0,
+        "windows": 1150,
+        "window_ns": 20984945300,
+        "forward_ns": 11660898700,
+        "selected_ns": 11274543000,
+        "selected_pops": 60389722,
+        "entries": 275,
+        "late": 158,
+        "all_pops": 62970539,
+        "selected_commands": 126036,
+        "all_commands": 131877
+      },
+      "cleanup": {
+        "block_only": 3430086400,
+        "fine_only": 348746400,
+        "mixed": 0,
+        "windows": 1363,
+        "window_ns": 8489405900,
+        "forward_ns": 4710573100,
+        "selected_ns": 4164983400,
+        "selected_pops": 32336885,
+        "entries": 204,
+        "late": 296,
+        "all_pops": 36401408,
+        "selected_commands": 67637,
+        "all_commands": 76642
+      }
+    },
+    "totals": {
+      "windows": 22410,
+      "window_ns": 108143212600,
+      "forward_ns": 91981869300,
+      "selected_ns": 86365638600,
+      "selected_pops": 610127224,
+      "entries": 6686,
+      "late": 1635,
+      "all_pops": 642483206,
+      "selected_commands": 1275287,
+      "all_commands": 1350799,
+      "block_only": 13614558500,
+      "fine_only": 2546784800
+    },
+    "policies": {
+      "causal": {
+        "whole": {
+          "base_s": 120.71219140000176,
+          "eligible_forward_s": 86.3656386,
+          "block_s": 13.6145585,
+          "commands": 1275287,
+          "floor_s": 27.53927355000176,
+          "at_3x_s": 56.32781975000176,
+          "required_forward_x": 5.973666668732033,
+          "max_us_per_command_at_infinite_forward": 11.336841393347726
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 79.24350999999999,
+            "eligible_forward_s": 65.2564684,
+            "block_s": 0.0,
+            "commands": 992925,
+            "floor_s": 13.987041599999984,
+            "at_3x_s": 35.73919773333331,
+            "required_forward_x": 2.545628943914777,
+            "max_us_per_command_at_infinite_forward": 25.817371301961387
+          },
+          "endgame": {
+            "base_s": 9.73879,
+            "eligible_forward_s": 5.6696438,
+            "block_s": 2.5040375,
+            "commands": 88689,
+            "floor_s": 2.8171274499999996,
+            "at_3x_s": 4.7070087166666665,
+            "required_forward_x": 2.762624103275423,
+            "max_us_per_command_at_infinite_forward": 23.140046116203816
+          },
+          "second chance": {
+            "base_s": 21.434,
+            "eligible_forward_s": 11.274543,
+            "block_s": 7.6804346,
+            "commands": 126036,
+            "floor_s": 6.319239700000002,
+            "at_3x_s": 10.077420700000001,
+            "required_forward_x": 2.563701118498887,
+            "max_us_per_command_at_infinite_forward": 34.892890126630476
+          },
+          "cleanup": {
+            "base_s": 9.1044,
+            "eligible_forward_s": 4.1649834,
+            "block_s": 3.4300864,
+            "commands": 67637,
+            "floor_s": 3.2243734,
+            "at_3x_s": 4.6127012,
+            "required_forward_x": 3.1366922458098068,
+            "max_us_per_command_at_infinite_forward": 19.63166018599287
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 8321,
+            "first_gathers_s": 8.7911365,
+            "refills_at_cap": 1266966,
+            "floor_at_cap_s": 261.34357165000176,
+            "minimum_cap_at_infinite_forward": 17135,
+            "required_forward_x_one_command_per_window": 15.241201386034085
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 7130,
+            "first_gathers_s": 7.532845,
+            "refills_at_cap": 985795,
+            "floor_at_cap_s": 196.59707860000003,
+            "minimum_cap_at_infinite_forward": 4508,
+            "required_forward_x_one_command_per_window": 3.6049576186290238
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 433,
+            "first_gathers_s": 0.4574645,
+            "refills_at_cap": 125603,
+            "floor_at_cap_s": 29.083797000000004,
+            "minimum_cap_at_infinite_forward": 2697,
+            "required_forward_x_one_command_per_window": 2.861344318363104
+          }
+        },
+        "joint_minimum_cap": 17135
+      },
+      "every entry": {
+        "whole": {
+          "base_s": 120.71219140000176,
+          "eligible_forward_s": 91.9818693,
+          "block_s": 13.6145585,
+          "commands": 1350799,
+          "floor_s": 21.923042850001757,
+          "at_3x_s": 52.58366595000176,
+          "required_forward_x": 4.582149329735321,
+          "max_us_per_command_at_infinite_forward": 14.860802495410674
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 79.24350999999999,
+            "eligible_forward_s": 69.6405312,
+            "block_s": 0.0,
+            "commands": 1048379,
+            "floor_s": 9.602978799999988,
+            "at_3x_s": 32.81648919999999,
+            "required_forward_x": 2.319899077031661,
+            "max_us_per_command_at_infinite_forward": 28.633515360380173
+          },
+          "endgame": {
+            "base_s": 9.73879,
+            "eligible_forward_s": 5.9698663,
+            "block_s": 2.5040375,
+            "commands": 93901,
+            "floor_s": 2.5169049500000003,
+            "at_3x_s": 4.506860383333334,
+            "required_forward_x": 2.537679723661318,
+            "max_us_per_command_at_infinite_forward": 25.052875368739414
+          },
+          "second chance": {
+            "base_s": 21.434,
+            "eligible_forward_s": 11.6608987,
+            "block_s": 7.6804346,
+            "commands": 131877,
+            "floor_s": 5.9328840000000005,
+            "at_3x_s": 9.819850233333334,
+            "required_forward_x": 2.43741972393646,
+            "max_us_per_command_at_infinite_forward": 36.2771066979079
+          },
+          "cleanup": {
+            "base_s": 9.1044,
+            "eligible_forward_s": 4.7105731,
+            "block_s": 3.4300864,
+            "commands": 76642,
+            "floor_s": 2.6787836999999994,
+            "at_3x_s": 4.248974733333333,
+            "required_forward_x": 2.514429441016393,
+            "max_us_per_command_at_infinite_forward": 24.443729286814026
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 22410,
+            "first_gathers_s": 23.676165,
+            "refills_at_cap": 1328389,
+            "floor_at_cap_s": 281.5210942500018,
+            "minimum_cap_at_infinite_forward": null,
+            "required_forward_x_one_command_per_window": null
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 19225,
+            "first_gathers_s": 20.3112125,
+            "refills_at_cap": 1029154,
+            "floor_at_cap_s": 212.69194170000003,
+            "minimum_cap_at_infinite_forward": 8334,
+            "required_forward_x_one_command_per_window": 7.173842310197765
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 1150,
+            "first_gathers_s": 1.214975,
+            "refills_at_cap": 130727,
+            "floor_at_cap_s": 30.3649742,
+            "minimum_cap_at_infinite_forward": 3075,
+            "required_forward_x_one_command_per_window": 3.267144307271694
+          }
+        },
+        "joint_minimum_cap": null
+      }
+    }
+  },
+  {
+    "round": 2,
+    "mode": "hip",
+    "wall_s": 114.98370150000119,
+    "negotiation_s": 75.55769000000001,
+    "second_chance_s": 20.3081,
+    "combined_s": 95.86579,
+    "outside_windows_s": 11.944785600001183,
+    "phase_times": {
+      "setup": 0.0008398,
+      "static build": 0.87535,
+      "negotiation": 75.55769000000001,
+      "endgame": 9.10985,
+      "second chance": 20.3081,
+      "repair": 1.37e-05,
+      "cleanup": 8.92131,
+      "cleanup second chance": 0.0106852,
+      "export": 0.0142076,
+      "smoothing": 0.0609143,
+      "verify": 0.0059992
+    },
+    "counts": {
+      "negotiation": {
+        "block_only": 0,
+        "fine_only": 0,
+        "mixed": 0,
+        "windows": 19225,
+        "window_ns": 66387714800,
+        "forward_ns": 66387714800,
+        "selected_ns": 62088431100,
+        "selected_pops": 474898909,
+        "entries": 6104,
+        "late": 1026,
+        "all_pops": 498241676,
+        "selected_commands": 992925,
+        "all_commands": 1048379
+      },
+      "endgame": {
+        "block_only": 2326166300,
+        "fine_only": 521141200,
+        "mixed": 0,
+        "windows": 672,
+        "window_ns": 8483379000,
+        "forward_ns": 5636071500,
+        "selected_ns": 5351629700,
+        "selected_pops": 42501708,
+        "entries": 103,
+        "late": 155,
+        "all_pops": 44869583,
+        "selected_commands": 88689,
+        "all_commands": 93901
+      },
+      "second chance": {
+        "block_only": 7195125600,
+        "fine_only": 1539991300,
+        "mixed": 0,
+        "windows": 1150,
+        "window_ns": 19864696600,
+        "forward_ns": 11129579700,
+        "selected_ns": 10752303800,
+        "selected_pops": 60389722,
+        "entries": 275,
+        "late": 158,
+        "all_pops": 62970539,
+        "selected_commands": 126036,
+        "all_commands": 131877
+      },
+      "cleanup": {
+        "block_only": 3322591300,
+        "fine_only": 346285500,
+        "mixed": 0,
+        "windows": 1363,
+        "window_ns": 8303125500,
+        "forward_ns": 4634248700,
+        "selected_ns": 4073366600,
+        "selected_pops": 32336885,
+        "entries": 204,
+        "late": 296,
+        "all_pops": 36401408,
+        "selected_commands": 67637,
+        "all_commands": 76642
+      }
+    },
+    "totals": {
+      "windows": 22410,
+      "window_ns": 103038915900,
+      "forward_ns": 87787614700,
+      "selected_ns": 82265731200,
+      "selected_pops": 610127224,
+      "entries": 6686,
+      "late": 1635,
+      "all_pops": 642483206,
+      "selected_commands": 1275287,
+      "all_commands": 1350799,
+      "block_only": 12843883200,
+      "fine_only": 2407418000
+    },
+    "policies": {
+      "causal": {
+        "whole": {
+          "base_s": 114.98370150000119,
+          "eligible_forward_s": 82.2657312,
+          "block_s": 12.8438832,
+          "commands": 1275287,
+          "floor_s": 26.296028700001184,
+          "at_3x_s": 53.71793910000119,
+          "required_forward_x": 5.239531340332188,
+          "max_us_per_command_at_infinite_forward": 12.311715950996769
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 75.55769000000001,
+            "eligible_forward_s": 62.0884311,
+            "block_s": 0.0,
+            "commands": 992925,
+            "floor_s": 13.469258900000007,
+            "at_3x_s": 34.16540260000001,
+            "required_forward_x": 2.554071914042173,
+            "max_us_per_command_at_infinite_forward": 24.482801923609536
+          },
+          "endgame": {
+            "base_s": 9.10985,
+            "eligible_forward_s": 5.3516297,
+            "block_s": 2.3261663,
+            "commands": 88689,
+            "floor_s": 2.5951371499999993,
+            "at_3x_s": 4.379013716666666,
+            "required_forward_x": 2.730718888781762,
+            "max_us_per_command_at_infinite_forward": 22.09730462627835
+          },
+          "second chance": {
+            "base_s": 20.3081,
+            "eligible_forward_s": 10.7523038,
+            "block_s": 7.1951256,
+            "commands": 126036,
+            "floor_s": 5.958233399999999,
+            "at_3x_s": 9.542334666666665,
+            "required_forward_x": 2.5626248296934615,
+            "max_us_per_command_at_infinite_forward": 33.29062014027738
+          },
+          "cleanup": {
+            "base_s": 8.92131,
+            "eligible_forward_s": 4.0733666,
+            "block_s": 3.3225913,
+            "commands": 67637,
+            "floor_s": 3.18664775,
+            "at_3x_s": 4.544436616666667,
+            "required_forward_x": 3.19728682862676,
+            "max_us_per_command_at_infinite_forward": 18.83595147626299
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 8321,
+            "first_gathers_s": 8.7911365,
+            "refills_at_cap": 1266966,
+            "floor_at_cap_s": 260.1003268000012,
+            "minimum_cap_at_infinite_forward": 14309,
+            "required_forward_x_one_command_per_window": 11.905600290185534
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 7130,
+            "first_gathers_s": 7.532845,
+            "refills_at_cap": 985795,
+            "floor_at_cap_s": 196.07929590000003,
+            "minimum_cap_at_infinite_forward": 4850,
+            "required_forward_x_one_command_per_window": 3.7008636379326387
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 433,
+            "first_gathers_s": 0.4574645,
+            "refills_at_cap": 125603,
+            "floor_at_cap_s": 28.722790700000004,
+            "minimum_cap_at_infinite_forward": 2841,
+            "required_forward_x_one_command_per_window": 2.876214843433287
+          }
+        },
+        "joint_minimum_cap": 14309
+      },
+      "every entry": {
+        "whole": {
+          "base_s": 114.98370150000119,
+          "eligible_forward_s": 87.7876147,
+          "block_s": 12.8438832,
+          "commands": 1350799,
+          "floor_s": 20.774145200001183,
+          "at_3x_s": 50.03668343333452,
+          "required_forward_x": 4.1364658773429905,
+          "max_us_per_command_at_infinite_forward": 15.711334402822933
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 75.55769000000001,
+            "eligible_forward_s": 66.3877148,
+            "block_s": 0.0,
+            "commands": 1048379,
+            "floor_s": 9.16997520000001,
+            "at_3x_s": 31.299213466666675,
+            "required_forward_x": 2.3205290968886865,
+            "max_us_per_command_at_infinite_forward": 27.28867117712201
+          },
+          "endgame": {
+            "base_s": 9.10985,
+            "eligible_forward_s": 5.6360715,
+            "block_s": 2.3261663,
+            "commands": 93901,
+            "floor_s": 2.3106953499999996,
+            "at_3x_s": 4.18938585,
+            "required_forward_x": 2.5113613038665625,
+            "max_us_per_command_at_infinite_forward": 23.899954739566144
+          },
+          "second chance": {
+            "base_s": 20.3081,
+            "eligible_forward_s": 11.1295797,
+            "block_s": 7.1951256,
+            "commands": 131877,
+            "floor_s": 5.5809574999999985,
+            "at_3x_s": 9.290817399999998,
+            "required_forward_x": 2.4337097270610637,
+            "max_us_per_command_at_infinite_forward": 34.67695276659312
+          },
+          "cleanup": {
+            "base_s": 8.92131,
+            "eligible_forward_s": 4.6342487,
+            "block_s": 3.3225913,
+            "commands": 76642,
+            "floor_s": 2.6257656500000004,
+            "at_3x_s": 4.170515216666667,
+            "required_forward_x": 2.525628425496066,
+            "max_us_per_command_at_infinite_forward": 23.941042117898796
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 22410,
+            "first_gathers_s": 23.676165,
+            "refills_at_cap": 1328389,
+            "floor_at_cap_s": 280.37219660000125,
+            "minimum_cap_at_infinite_forward": null,
+            "required_forward_x_one_command_per_window": null
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 19225,
+            "first_gathers_s": 20.3112125,
+            "refills_at_cap": 1029154,
+            "floor_at_cap_s": 212.25893810000002,
+            "minimum_cap_at_infinite_forward": 9651,
+            "required_forward_x_one_command_per_window": 8.000778099138904
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 1150,
+            "first_gathers_s": 1.214975,
+            "refills_at_cap": 130727,
+            "floor_at_cap_s": 30.0130477,
+            "minimum_cap_at_infinite_forward": 3269,
+            "required_forward_x_one_command_per_window": 3.314231768245154
+          }
+        },
+        "joint_minimum_cap": null
+      }
+    }
+  },
+  {
+    "round": 3,
+    "mode": "hip",
+    "wall_s": 113.18865440000081,
+    "negotiation_s": 74.42191,
+    "second_chance_s": 19.9888,
+    "combined_s": 94.41071,
+    "outside_windows_s": 11.759318800000813,
+    "phase_times": {
+      "setup": 0.0008698,
+      "static build": 0.87276,
+      "negotiation": 74.42191,
+      "endgame": 8.8305,
+      "second chance": 19.9888,
+      "repair": 1.35e-05,
+      "cleanup": 8.85302,
+      "cleanup second chance": 0.010999,
+      "export": 0.0142334,
+      "smoothing": 0.0600736,
+      "verify": 0.0064418
+    },
+    "counts": {
+      "negotiation": {
+        "block_only": 0,
+        "fine_only": 0,
+        "mixed": 0,
+        "windows": 19225,
+        "window_ns": 65396355800,
+        "forward_ns": 65396355800,
+        "selected_ns": 61180064000,
+        "selected_pops": 474898909,
+        "entries": 6104,
+        "late": 1026,
+        "all_pops": 498241676,
+        "selected_commands": 992925,
+        "all_commands": 1048379
+      },
+      "endgame": {
+        "block_only": 2252183200,
+        "fine_only": 505969900,
+        "mixed": 0,
+        "windows": 672,
+        "window_ns": 8224518700,
+        "forward_ns": 5466365600,
+        "selected_ns": 5190722900,
+        "selected_pops": 42501708,
+        "entries": 103,
+        "late": 155,
+        "all_pops": 44869583,
+        "selected_commands": 88689,
+        "all_commands": 93901
+      },
+      "second chance": {
+        "block_only": 7116875100,
+        "fine_only": 1513288400,
+        "mixed": 0,
+        "windows": 1150,
+        "window_ns": 19564460000,
+        "forward_ns": 10934296500,
+        "selected_ns": 10563646300,
+        "selected_pops": 60389722,
+        "entries": 275,
+        "late": 158,
+        "all_pops": 62970539,
+        "selected_commands": 126036,
+        "all_commands": 131877
+      },
+      "cleanup": {
+        "block_only": 3321970300,
+        "fine_only": 340448400,
+        "mixed": 0,
+        "windows": 1363,
+        "window_ns": 8244001100,
+        "forward_ns": 4581582400,
+        "selected_ns": 4034265400,
+        "selected_pops": 32336885,
+        "entries": 204,
+        "late": 296,
+        "all_pops": 36401408,
+        "selected_commands": 67637,
+        "all_commands": 76642
+      }
+    },
+    "totals": {
+      "windows": 22410,
+      "window_ns": 101429335600,
+      "forward_ns": 86378600300,
+      "selected_ns": 80968698600,
+      "selected_pops": 610127224,
+      "entries": 6686,
+      "late": 1635,
+      "all_pops": 642483206,
+      "selected_commands": 1275287,
+      "all_commands": 1350799,
+      "block_only": 12691028600,
+      "fine_only": 2359706700
+    },
+    "policies": {
+      "causal": {
+        "whole": {
+          "base_s": 113.18865440000081,
+          "eligible_forward_s": 80.9686986,
+          "block_s": 12.6910286,
+          "commands": 1275287,
+          "floor_s": 25.87444150000082,
+          "at_3x_s": 52.86400770000082,
+          "required_forward_x": 5.022075038524693,
+          "max_us_per_command_at_infinite_forward": 12.642298165039854
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 74.42191,
+            "eligible_forward_s": 61.180064,
+            "block_s": 0.0,
+            "commands": 992925,
+            "floor_s": 13.241845999999995,
+            "at_3x_s": 33.63520066666666,
+            "required_forward_x": 2.552454661539567,
+            "max_us_per_command_at_infinite_forward": 24.13989878389607
+          },
+          "endgame": {
+            "base_s": 8.8305,
+            "eligible_forward_s": 5.1907229,
+            "block_s": 2.2521832,
+            "commands": 88689,
+            "floor_s": 2.5136855000000007,
+            "at_3x_s": 4.243926466666667,
+            "required_forward_x": 2.729711718955629,
+            "max_us_per_command_at_infinite_forward": 21.440815659213655
+          },
+          "second chance": {
+            "base_s": 19.9888,
+            "eligible_forward_s": 10.5636463,
+            "block_s": 7.1168751,
+            "commands": 126036,
+            "floor_s": 5.866716150000001,
+            "at_3x_s": 9.387931583333334,
+            "required_forward_x": 2.55921884618174,
+            "max_us_per_command_at_infinite_forward": 32.7500384810689
+          },
+          "cleanup": {
+            "base_s": 8.85302,
+            "eligible_forward_s": 4.0342654,
+            "block_s": 3.3219703,
+            "commands": 67637,
+            "floor_s": 3.157769450000001,
+            "at_3x_s": 4.502524583333334,
+            "required_forward_x": 3.1797402550111613,
+            "max_us_per_command_at_infinite_forward": 18.758084332539877
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 8321,
+            "first_gathers_s": 8.7911365,
+            "refills_at_cap": 1266966,
+            "floor_at_cap_s": 259.6787396000008,
+            "minimum_cap_at_infinite_forward": 13546,
+            "required_forward_x_one_command_per_window": 11.044064657580625
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 7130,
+            "first_gathers_s": 7.532845,
+            "refills_at_cap": 985795,
+            "floor_at_cap_s": 195.85188300000004,
+            "minimum_cap_at_infinite_forward": 4947,
+            "required_forward_x_one_command_per_window": 3.7222609712280113
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 433,
+            "first_gathers_s": 0.4574645,
+            "refills_at_cap": 125603,
+            "floor_at_cap_s": 28.631273450000002,
+            "minimum_cap_at_infinite_forward": 2896,
+            "required_forward_x_one_command_per_window": 2.8782057126912597
+          }
+        },
+        "joint_minimum_cap": 13546
+      },
+      "every entry": {
+        "whole": {
+          "base_s": 113.18865440000081,
+          "eligible_forward_s": 86.3786003,
+          "block_s": 12.6910286,
+          "commands": 1350799,
+          "floor_s": 20.464539800000814,
+          "at_3x_s": 49.257406566667484,
+          "required_forward_x": 4.011552767203224,
+          "max_us_per_command_at_infinite_forward": 15.940536082717848
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 74.42191,
+            "eligible_forward_s": 65.3963558,
+            "block_s": 0.0,
+            "commands": 1048379,
+            "floor_s": 9.025554200000002,
+            "at_3x_s": 30.824339466666668,
+            "required_forward_x": 2.3202208925125523,
+            "max_us_per_command_at_infinite_forward": 26.88474378063658
+          },
+          "endgame": {
+            "base_s": 8.8305,
+            "eligible_forward_s": 5.4663656,
+            "block_s": 2.2521832,
+            "commands": 93901,
+            "floor_s": 2.238042800000001,
+            "at_3x_s": 4.060164666666667,
+            "required_forward_x": 2.510723646330033,
+            "max_us_per_command_at_infinite_forward": 23.186198230050792
+          },
+          "second chance": {
+            "base_s": 19.9888,
+            "eligible_forward_s": 10.9342965,
+            "block_s": 7.1168751,
+            "commands": 131877,
+            "floor_s": 5.496065950000001,
+            "at_3x_s": 9.14083145,
+            "required_forward_x": 2.4307435549389673,
+            "max_us_per_command_at_infinite_forward": 34.11007264344806
+          },
+          "cleanup": {
+            "base_s": 8.85302,
+            "eligible_forward_s": 4.5815824,
+            "block_s": 3.3219703,
+            "commands": 76642,
+            "floor_s": 2.6104524500000004,
+            "at_3x_s": 4.137646583333334,
+            "required_forward_x": 2.5228178479255794,
+            "max_us_per_command_at_infinite_forward": 23.695330889068657
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 22410,
+            "first_gathers_s": 23.676165,
+            "refills_at_cap": 1328389,
+            "floor_at_cap_s": 280.06259120000084,
+            "minimum_cap_at_infinite_forward": null,
+            "required_forward_x_one_command_per_window": null
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 19225,
+            "first_gathers_s": 20.3112125,
+            "refills_at_cap": 1029154,
+            "floor_at_cap_s": 212.11451710000006,
+            "minimum_cap_at_infinite_forward": 10126,
+            "required_forward_x_one_command_per_window": 8.305155186598729
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 1150,
+            "first_gathers_s": 1.214975,
+            "refills_at_cap": 130727,
+            "floor_at_cap_s": 29.92815615,
+            "minimum_cap_at_infinite_forward": 3345,
+            "required_forward_x_one_command_per_window": 3.3302165049539743
+          }
+        },
+        "joint_minimum_cap": null
+      }
+    }
+  },
+  {
+    "round": 3,
+    "mode": "cpu",
+    "wall_s": 114.74731910000264,
+    "negotiation_s": 73.59262999999999,
+    "second_chance_s": 21.5623,
+    "combined_s": 95.15492999999998,
+    "outside_windows_s": 11.742150000002638,
+    "phase_times": {
+      "setup": 0.0008182,
+      "static build": 0.966759,
+      "negotiation": 73.59262999999999,
+      "endgame": 8.96608,
+      "second chance": 21.5623,
+      "repair": 1.65e-05,
+      "cleanup": 9.48674,
+      "cleanup second chance": 0.0112374,
+      "export": 0.0150588,
+      "smoothing": 0.0615191,
+      "verify": 0.0062167
+    },
+    "counts": {
+      "negotiation": {
+        "block_only": 0,
+        "fine_only": 0,
+        "mixed": 0,
+        "windows": 19225,
+        "window_ns": 64717261600,
+        "forward_ns": 64717261600,
+        "selected_ns": 60709403000,
+        "selected_pops": 474898909,
+        "entries": 6104,
+        "late": 1026,
+        "all_pops": 498241676,
+        "selected_commands": 992925,
+        "all_commands": 1048379
+      },
+      "endgame": {
+        "block_only": 2298768800,
+        "fine_only": 510394100,
+        "mixed": 0,
+        "windows": 672,
+        "window_ns": 8345503900,
+        "forward_ns": 5536341000,
+        "selected_ns": 5256422000,
+        "selected_pops": 42501708,
+        "entries": 103,
+        "late": 155,
+        "all_pops": 44869583,
+        "selected_commands": 88689,
+        "all_commands": 93901
+      },
+      "second chance": {
+        "block_only": 7445214600,
+        "fine_only": 1609263100,
+        "mixed": 0,
+        "windows": 1150,
+        "window_ns": 21108112800,
+        "forward_ns": 12053635100,
+        "selected_ns": 11672499000,
+        "selected_pops": 60389722,
+        "entries": 275,
+        "late": 158,
+        "all_pops": 62970539,
+        "selected_commands": 126036,
+        "all_commands": 131877
+      },
+      "cleanup": {
+        "block_only": 3605784900,
+        "fine_only": 353409600,
+        "mixed": 0,
+        "windows": 1363,
+        "window_ns": 8834290800,
+        "forward_ns": 4875096300,
+        "selected_ns": 4299533300,
+        "selected_pops": 32336885,
+        "entries": 204,
+        "late": 296,
+        "all_pops": 36401408,
+        "selected_commands": 67637,
+        "all_commands": 76642
+      }
+    },
+    "totals": {
+      "windows": 22410,
+      "window_ns": 103005169100,
+      "forward_ns": 87182334000,
+      "selected_ns": 81937857300,
+      "selected_pops": 610127224,
+      "entries": 6686,
+      "late": 1635,
+      "all_pops": 642483206,
+      "selected_commands": 1275287,
+      "all_commands": 1350799,
+      "block_only": 13349768300,
+      "fine_only": 2473066800
+    },
+    "policies": {
+      "causal": {
+        "whole": {
+          "base_s": 114.74731910000264,
+          "eligible_forward_s": 81.9378573,
+          "block_s": 13.3497683,
+          "commands": 1275287,
+          "floor_s": 26.134577650002637,
+          "at_3x_s": 53.44719675000264,
+          "required_forward_x": 5.165532444671896,
+          "max_us_per_command_at_infinite_forward": 12.438315728143833
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 73.59262999999999,
+            "eligible_forward_s": 60.709403,
+            "block_s": 0.0,
+            "commands": 992925,
+            "floor_s": 12.883226999999984,
+            "at_3x_s": 33.119694666666646,
+            "required_forward_x": 2.5387521260324046,
+            "max_us_per_command_at_infinite_forward": 24.083478611174066
+          },
+          "endgame": {
+            "base_s": 8.96608,
+            "eligible_forward_s": 5.256422,
+            "block_s": 2.2987688,
+            "commands": 88689,
+            "floor_s": 2.5602736000000004,
+            "at_3x_s": 4.312414266666667,
+            "required_forward_x": 2.73378086906449,
+            "max_us_per_command_at_infinite_forward": 21.67987461804733
+          },
+          "second chance": {
+            "base_s": 21.5623,
+            "eligible_forward_s": 11.672499,
+            "block_s": 7.4452146,
+            "commands": 126036,
+            "floor_s": 6.1671937,
+            "at_3x_s": 10.058026700000001,
+            "required_forward_x": 2.5298243505253835,
+            "max_us_per_command_at_infinite_forward": 36.60824129613761
+          },
+          "cleanup": {
+            "base_s": 9.48674,
+            "eligible_forward_s": 4.2995333,
+            "block_s": 3.6057849,
+            "commands": 67637,
+            "floor_s": 3.384314249999999,
+            "at_3x_s": 4.817492016666666,
+            "required_forward_x": 3.1636180487812946,
+            "max_us_per_command_at_infinite_forward": 20.093377145645142
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 8321,
+            "first_gathers_s": 8.7911365,
+            "refills_at_cap": 1266966,
+            "floor_at_cap_s": 259.93887575000264,
+            "minimum_cap_at_infinite_forward": 13978,
+            "required_forward_x_one_command_per_window": 11.587405606015851
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 7130,
+            "first_gathers_s": 7.532845,
+            "refills_at_cap": 985795,
+            "floor_at_cap_s": 195.493264,
+            "minimum_cap_at_infinite_forward": 4964,
+            "required_forward_x_one_command_per_window": 3.7062577765177216
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 433,
+            "first_gathers_s": 0.4574645,
+            "refills_at_cap": 125603,
+            "floor_at_cap_s": 28.931751000000002,
+            "minimum_cap_at_infinite_forward": 2560,
+            "required_forward_x_one_command_per_window": 2.8082574347915235
+          }
+        },
+        "joint_minimum_cap": 13978
+      },
+      "every entry": {
+        "whole": {
+          "base_s": 114.74731910000264,
+          "eligible_forward_s": 87.182334,
+          "block_s": 13.3497683,
+          "commands": 1350799,
+          "floor_s": 20.890100950002644,
+          "at_3x_s": 49.95087895000265,
+          "required_forward_x": 4.130513619906233,
+          "max_us_per_command_at_infinite_forward": 15.625492060622902
+        },
+        "phases": {
+          "negotiation": {
+            "base_s": 73.59262999999999,
+            "eligible_forward_s": 64.7172616,
+            "block_s": 0.0,
+            "commands": 1048379,
+            "floor_s": 8.875368399999985,
+            "at_3x_s": 30.447788933333317,
+            "required_forward_x": 2.3178749104444756,
+            "max_us_per_command_at_infinite_forward": 26.632493210947576
+          },
+          "endgame": {
+            "base_s": 8.96608,
+            "eligible_forward_s": 5.536341,
+            "block_s": 2.2987688,
+            "commands": 93901,
+            "floor_s": 2.2803546,
+            "at_3x_s": 4.1258016,
+            "required_forward_x": 2.513450627129957,
+            "max_us_per_command_at_infinite_forward": 23.45752867381604
+          },
+          "second chance": {
+            "base_s": 21.5623,
+            "eligible_forward_s": 12.0536351,
+            "block_s": 7.4452146,
+            "commands": 131877,
+            "floor_s": 5.786057600000001,
+            "at_3x_s": 9.803935966666668,
+            "required_forward_x": 2.413095521516279,
+            "max_us_per_command_at_infinite_forward": 37.87690347824108
+          },
+          "cleanup": {
+            "base_s": 9.48674,
+            "eligible_forward_s": 4.8750963,
+            "block_s": 3.6057849,
+            "commands": 76642,
+            "floor_s": 2.8087512499999994,
+            "at_3x_s": 4.43378335,
+            "required_forward_x": 2.519926109472473,
+            "max_us_per_command_at_infinite_forward": 25.242279037603407
+          }
+        },
+        "host_cost": {
+          "whole": {
+            "prefix_cap": 480,
+            "starts": 22410,
+            "first_gathers_s": 23.676165,
+            "refills_at_cap": 1328389,
+            "floor_at_cap_s": 280.4881523500027,
+            "minimum_cap_at_infinite_forward": null,
+            "required_forward_x_one_command_per_window": null
+          },
+          "negotiation": {
+            "prefix_cap": 480,
+            "starts": 19225,
+            "first_gathers_s": 20.3112125,
+            "refills_at_cap": 1029154,
+            "floor_at_cap_s": 211.96433130000003,
+            "minimum_cap_at_infinite_forward": 10444,
+            "required_forward_x_one_command_per_window": 8.504536525132979
+          },
+          "second chance": {
+            "prefix_cap": 480,
+            "starts": 1150,
+            "first_gathers_s": 1.214975,
+            "refills_at_cap": 130727,
+            "floor_at_cap_s": 30.218147800000004,
+            "minimum_cap_at_infinite_forward": 2905,
+            "required_forward_x_one_command_per_window": 3.188693319419128
+          }
+        },
+        "joint_minimum_cap": null
+      }
+    }
+  }
+]

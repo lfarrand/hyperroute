@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(KR_BUILD_TESTS "Build unit tests (fetches Catch2 if not installed)" ON)
+option(KR_NATIVE_GPU "Build the experimental native GPU router and vendor modules (plan item 19)" OFF)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
 option(KR_WERROR "Treat warnings as errors" OFF)
 option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
@@ -55,6 +56,12 @@ target_link_libraries(kr_core PUBLIC Threads::Threads)
 if(MSVC)
   target_compile_options(kr_core PRIVATE /W4 /permissive- /utf-8)
   target_compile_definitions(kr_core PRIVATE _CRT_SECURE_NO_WARNINGS)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # clang-cl sets MSVC=TRUE and skips the else() branch below; with /arch:AVX2 or higher it
+    # defaults to -ffp-contract=on, which enables FMA contraction and changes rounding. Routing
+    # must be identical across compilers and instruction sets.
+    target_compile_options(kr_core PUBLIC /clang:-ffp-contract=off)
+  endif()
   if(KR_WERROR)
     target_compile_options(kr_core PRIVATE /WX)
   endif()
@@ -70,13 +77,41 @@ else()
 endif()
 
 if(KR_COVERAGE AND NOT MSVC)
-  # Atomic counters: the router is multithreaded, and racy counters give gcovr negative hits.
-  target_compile_options(kr_core PUBLIC --coverage -O0 -g -fprofile-update=atomic)
-  target_link_options(kr_core PUBLIC --coverage)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # Source-based coverage at -O1: keeps the A* test suite fast with accurate line mapping and
+    # per-process .profraw output (no shared .gcda lock contention).
+    target_compile_options(kr_core PUBLIC -fprofile-instr-generate -fcoverage-mapping -O1 -g)
+    target_link_options(kr_core PUBLIC -fprofile-instr-generate)
+  else()
+    # Atomic counters: the router is multithreaded, and racy counters give gcovr negative hits.
+    target_compile_options(kr_core PUBLIC --coverage -O0 -g -fprofile-update=atomic)
+    target_link_options(kr_core PUBLIC --coverage)
+  endif()
+endif()
+
+option(KR_PERSISTENT_RT "Build experimental Vulkan ray index for static track clearance" OFF)
+if(KR_PERSISTENT_RT)
+  find_package(Vulkan REQUIRED)
+  find_program(KR_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
+  set(rt_dir "${CMAKE_CURRENT_SOURCE_DIR}/bench/gridless_rt")
+  add_library(kr_ray_backend STATIC "${rt_dir}/gpu.cpp")
+  target_compile_features(kr_ray_backend PRIVATE cxx_std_20)
+  target_link_libraries(kr_ray_backend PRIVATE Vulkan::Vulkan)
+  target_sources(kr_core PRIVATE "${rt_dir}/live.cpp")
+  target_compile_definitions(kr_core PUBLIC KR_PERSISTENT_RT)
+  target_link_libraries(kr_core PRIVATE kr_ray_backend)
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/persistent.spv"
+    COMMAND "${KR_GLSLC}" --target-env=vulkan1.2 -O "${rt_dir}/persistent.comp" -o "${CMAKE_CURRENT_BINARY_DIR}/persistent.spv"
+    DEPENDS "${rt_dir}/persistent.comp" VERBATIM)
+  add_custom_target(kr_ray_shader DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/persistent.spv")
+  add_dependencies(kr_core kr_ray_shader)
 endif()
 
 add_executable(hyperroute src/main.cpp)
 target_link_libraries(hyperroute PRIVATE kr_core)
+if(KR_NATIVE_GPU)
+  add_subdirectory(experiments/native_gpu)
+endif()
 
 if(KR_LTO OR NOT KR_PGO STREQUAL "OFF")
   # MSVC's profile-guided build needs whole-program optimisation; for the others it is what the
@@ -160,6 +195,14 @@ install(TARGETS hyperroute RUNTIME DESTINATION bin)
 
 if(KR_BUILD_TESTS)
   enable_testing()
+  if(KR_NATIVE_GPU)
+    add_test(NAME native_gpu_deferred COMMAND hr_gpu_check --deferred)
+    set_tests_properties(native_gpu_deferred PROPERTIES ENVIRONMENT "HR_GPU_DEFER_INIT=1;HR_GPU_ENGINE=auto")
+    add_test(NAME native_gpu_hardware COMMAND hr_gpu_check auto)
+    if(TARGET hr_metal_error_check)
+      add_test(NAME native_metal_encoder_failure COMMAND hr_metal_error_check)
+    endif()
+  endif()
   find_package(Catch2 3 QUIET)
   if(NOT Catch2_FOUND)
     include(FetchContent)

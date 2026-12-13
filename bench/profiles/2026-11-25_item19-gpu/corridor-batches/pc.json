@@ -1,0 +1,123 @@
+{
+  "adapter": {
+    "vendor": "AMD proprietary driver",
+    "architecture": "",
+    "device": "AMD Radeon RX 9070 XT",
+    "description": "26.11.2 (LLPC)",
+    "stackgroup_min_size": 4,
+    "stackgroup_max_size": 128,
+    "vendor_id": 4098,
+    "device_id": 30032,
+    "adapter_type": "DiscreteGPU",
+    "backend_type": "Vulkan"
+  },
+  "setup_ms": 592.6124999969034,
+  "capture_sha256": "4791375b983ab8f838b0015d89a129befb20db97d58db78c9c1dd0a098d60cb7",
+  "jobs": 58,
+  "expansions": 40805,
+  "group_sizes": [
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    1,
+    2,
+    3,
+    3,
+    1,
+    2,
+    3,
+    2,
+    2,
+    3,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    1,
+    1,
+    3,
+    2,
+    2,
+    1,
+    1,
+    1,
+    2,
+    1,
+    2,
+    2,
+    2
+  ],
+  "rounds": [
+    {
+      "round": 0,
+      "order": [
+        "cpu",
+        "original",
+        "aggregate"
+      ],
+      "cpu": 3.58,
+      "original": 602.1449999680044,
+      "aggregate": 103.51649999211077
+    },
+    {
+      "round": 1,
+      "order": [
+        "original",
+        "aggregate",
+        "cpu"
+      ],
+      "original": 401.6239000193309,
+      "aggregate": 92.84709999337792,
+      "cpu": 3.3868
+    },
+    {
+      "round": 2,
+      "order": [
+        "aggregate",
+        "cpu",
+        "original"
+      ],
+      "aggregate": 94.21049999946263,
+      "cpu": 3.5829,
+      "original": 399.21460002369713
+    },
+    {
+      "round": 3,
+      "order": [
+        "cpu",
+        "original",
+        "aggregate"
+      ],
+      "cpu": 3.3795,
+      "original": 402.122799976496,
+      "aggregate": 93.34980000858195
+    },
+    {
+      "round": 4,
+      "order": [
+        "original",
+        "aggregate",
+        "cpu"
+      ],
+      "original": 391.9875999999931,
+      "aggregate": 92.23149999161251,
+      "cpu": 3.2887
+    },
+    {
+      "round": 5,
+      "order": [
+        "aggregate",
+        "cpu",
+        "original"
+      ],
+      "aggregate": 92.87580000818707,
+      "cpu": 3.1901,
+      "original": 388.0495999765117
+    }
+  ]
+}

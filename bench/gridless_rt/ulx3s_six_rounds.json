@@ -1,0 +1,2815 @@
+{
+  "verification": {
+    "rounds": [
+      {
+        "cpu": 73.3701,
+        "async": 73.9278,
+        "rt": 73.6923
+      },
+      {
+        "async": 73.6203,
+        "rt": 75.3277,
+        "cpu": 94.4075
+      },
+      {
+        "rt": 97.2583,
+        "cpu": 94.4087,
+        "async": 100.5654
+      },
+      {
+        "rt": 98.3903,
+        "async": 101.219,
+        "cpu": 100.4544
+      },
+      {
+        "cpu": 99.8098,
+        "rt": 97.764,
+        "async": 97.7608
+      },
+      {
+        "async": 97.5505,
+        "cpu": 96.67,
+        "rt": 96.4219
+      }
+    ],
+    "orders": [
+      [
+        "cpu",
+        "async",
+        "rt"
+      ],
+      [
+        "async",
+        "rt",
+        "cpu"
+      ],
+      [
+        "rt",
+        "cpu",
+        "async"
+      ],
+      [
+        "rt",
+        "async",
+        "cpu"
+      ],
+      [
+        "cpu",
+        "rt",
+        "async"
+      ],
+      [
+        "async",
+        "cpu",
+        "rt"
+      ]
+    ],
+    "old": {
+      "median": {
+        "cpu": 94.4075,
+        "rt": 75.3277,
+        "async": 73.9278
+      },
+      "wins": {
+        "cpu": 1,
+        "rt": 1
+      },
+      "paired_cpu_s": 0.5577000000000112
+    },
+    "new": {
+      "median": {
+        "cpu": 99.8098,
+        "rt": 97.764,
+        "async": 97.7608
+      },
+      "wins": {
+        "cpu": 1,
+        "rt": 1
+      },
+      "paired_cpu_s": 0.7645999999999873
+    },
+    "combined": {
+      "median": {
+        "cpu": 95.53935,
+        "rt": 96.8401,
+        "async": 97.65565000000001
+      },
+      "wins": {
+        "cpu": 2,
+        "rt": 2
+      },
+      "paired_cpu_s": 0.6611499999999992
+    },
+    "sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+    "bytes": 76328,
+    "routed": 612,
+    "connections": 831,
+    "expansions": 531110050
+  },
+  "original": {
+    "dsn_sha256": "72c5e42d1aac71a61e86f0f42a565deb993a9b397f4c1a0170aacce658415ea4",
+    "exe_sha256": "64d4a66eee699095eb4148a39fdfa392b21da0a0c54e7fa12d8dadccbfcaf598",
+    "shader_sha256": "5631787d1a616cff2ba6c3d409f3a3311c3268f1889170f5a170ef4460e2a3ba",
+    "flags": [
+      "--threads",
+      "32",
+      "--large-pages"
+    ],
+    "runs": [
+      {
+        "round": 1,
+        "board": "ulx3s",
+        "variant": "cpu",
+        "returncode": 2,
+        "wall_s": 73.3701,
+        "cpu_s": null,
+        "router_seconds": 73.1267,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 90288,
+            "samples": 584,
+            "max_gap_s": 0.1702,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.07,
+            "wall_s": 73.3701
+          }
+        ],
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 549428,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 1,
+        "board": "ulx3s",
+        "variant": "async",
+        "returncode": 2,
+        "wall_s": 73.9278,
+        "cpu_s": null,
+        "router_seconds": 73.547,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 17636,
+            "samples": 588,
+            "max_gap_s": 0.1872,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.08,
+            "wall_s": 73.9278
+          }
+        ],
+        "builds": 1,
+        "batches": 2439,
+        "probes": 3823488,
+        "free_edges": 915,
+        "queued": 3243,
+        "dropped": 218,
+        "late": 9,
+        "conflicts": 0,
+        "failed": 0,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 548531,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 1,
+        "board": "ulx3s",
+        "variant": "rt",
+        "returncode": 2,
+        "wall_s": 73.6923,
+        "cpu_s": null,
+        "router_seconds": 73.3312,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 97960,
+            "samples": 587,
+            "max_gap_s": 0.1705,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.09,
+            "wall_s": 73.6923
+          }
+        ],
+        "builds": 1,
+        "batches": 3461,
+        "probes": 4172112,
+        "free_edges": 1094,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 548352,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 2,
+        "board": "ulx3s",
+        "variant": "async",
+        "returncode": 2,
+        "wall_s": 73.6203,
+        "cpu_s": null,
+        "router_seconds": 73.2425,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 81784,
+            "samples": 587,
+            "max_gap_s": 0.1772,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.07,
+            "wall_s": 73.6203
+          }
+        ],
+        "builds": 1,
+        "batches": 1901,
+        "probes": 3051402,
+        "free_edges": 430,
+        "queued": 2644,
+        "dropped": 817,
+        "late": 2,
+        "conflicts": 0,
+        "failed": 0,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 549016,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 2,
+        "board": "ulx3s",
+        "variant": "rt",
+        "returncode": 2,
+        "wall_s": 75.3277,
+        "cpu_s": null,
+        "router_seconds": 74.5006,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 104232,
+            "samples": 598,
+            "max_gap_s": 0.1845,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.1,
+            "wall_s": 75.3277
+          }
+        ],
+        "builds": 1,
+        "batches": 3461,
+        "probes": 4172112,
+        "free_edges": 1094,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 548352,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 2,
+        "board": "ulx3s",
+        "variant": "cpu",
+        "returncode": 2,
+        "wall_s": 94.4075,
+        "cpu_s": null,
+        "router_seconds": 94.1598,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 82460,
+            "samples": 1,
+            "max_gap_s": 1.1509,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": false,
+            "wait_s": 1.08,
+            "wall_s": 1.1517
+          },
+          {
+            "pid": 26408,
+            "samples": 734,
+            "max_gap_s": 0.1672,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 10.13,
+            "wall_s": 94.4075
+          }
+        ],
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 549428,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 3,
+        "board": "ulx3s",
+        "variant": "rt",
+        "returncode": 2,
+        "wall_s": 97.2583,
+        "cpu_s": null,
+        "router_seconds": 96.9975,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 82356,
+            "samples": 754,
+            "max_gap_s": 0.1725,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.1,
+            "wall_s": 97.2583
+          }
+        ],
+        "builds": 1,
+        "batches": 3461,
+        "probes": 4172112,
+        "free_edges": 1094,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 548352,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 3,
+        "board": "ulx3s",
+        "variant": "cpu",
+        "returncode": 2,
+        "wall_s": 94.4087,
+        "cpu_s": null,
+        "router_seconds": 94.1852,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 90920,
+            "samples": 718,
+            "max_gap_s": 0.1751,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.07,
+            "wall_s": 94.4087
+          }
+        ],
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 549428,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 3,
+        "board": "ulx3s",
+        "variant": "async",
+        "returncode": 2,
+        "wall_s": 100.5654,
+        "cpu_s": null,
+        "router_seconds": 100.201,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 96804,
+            "samples": 744,
+            "max_gap_s": 0.2845,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.09,
+            "wall_s": 100.5654
+          }
+        ],
+        "builds": 1,
+        "batches": 2444,
+        "probes": 3740249,
+        "free_edges": 923,
+        "queued": 3193,
+        "dropped": 268,
+        "late": 7,
+        "conflicts": 0,
+        "failed": 0,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 548523,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      }
+    ],
+    "manifest_sha256": "27d574c0762540a928565fcc8f6ebb4e15a29de338f15150436895faf1531185"
+  },
+  "followup": {
+    "dsn_sha256": "72c5e42d1aac71a61e86f0f42a565deb993a9b397f4c1a0170aacce658415ea4",
+    "exe_sha256": "64d4a66eee699095eb4148a39fdfa392b21da0a0c54e7fa12d8dadccbfcaf598",
+    "shader_sha256": "5631787d1a616cff2ba6c3d409f3a3311c3268f1889170f5a170ef4460e2a3ba",
+    "flags": [
+      "--threads",
+      "32",
+      "--large-pages"
+    ],
+    "runs": [
+      {
+        "round": 1,
+        "board": "ulx3s",
+        "variant": "rt",
+        "returncode": 2,
+        "wall_s": 98.3903,
+        "cpu_s": null,
+        "router_seconds": 98.0145,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 37604,
+            "samples": 715,
+            "max_gap_s": 0.2081,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.12,
+            "wall_s": 98.3903
+          }
+        ],
+        "builds": 1,
+        "batches": 3461,
+        "probes": 4172112,
+        "free_edges": 1094,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 548352,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 108033528,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 1,
+              "large_bytes": 31026240,
+              "refused": 12
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 5,
+              "large_bytes": 19391400,
+              "refused": 8
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 1,
+        "board": "ulx3s",
+        "variant": "async",
+        "returncode": 2,
+        "wall_s": 101.219,
+        "cpu_s": null,
+        "router_seconds": 100.835,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 41092,
+            "samples": 749,
+            "max_gap_s": 0.1899,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.11,
+            "wall_s": 101.219
+          }
+        ],
+        "builds": 1,
+        "batches": 1528,
+        "probes": 2577239,
+        "free_edges": 405,
+        "queued": 2245,
+        "dropped": 1216,
+        "late": 0,
+        "conflicts": 0,
+        "failed": 0,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 549041,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 111911808,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 1,
+              "large_bytes": 31026240,
+              "refused": 12
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 6,
+              "large_bytes": 23269680,
+              "refused": 7
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 1,
+        "board": "ulx3s",
+        "variant": "cpu",
+        "returncode": 2,
+        "wall_s": 100.4544,
+        "cpu_s": null,
+        "router_seconds": 100.133,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 45680,
+            "samples": 764,
+            "max_gap_s": 0.1856,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.08,
+            "wall_s": 100.4544
+          }
+        ],
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 549428,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 108033528,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 1
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 1,
+              "large_bytes": 31026240,
+              "refused": 12
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 7,
+              "large_bytes": 27147960,
+              "refused": 6
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 2,
+        "board": "ulx3s",
+        "variant": "cpu",
+        "returncode": 2,
+        "wall_s": 99.8098,
+        "cpu_s": null,
+        "router_seconds": 99.5106,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 97936,
+            "samples": 756,
+            "max_gap_s": 0.181,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.09,
+            "wall_s": 99.8098
+          }
+        ],
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 549428,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 111911808,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 1,
+              "large_bytes": 31026240,
+              "refused": 12
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 6,
+              "large_bytes": 23269680,
+              "refused": 7
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 2,
+        "board": "ulx3s",
+        "variant": "rt",
+        "returncode": 2,
+        "wall_s": 97.764,
+        "cpu_s": null,
+        "router_seconds": 97.4093,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 79204,
+            "samples": 768,
+            "max_gap_s": 0.1833,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.08,
+            "wall_s": 97.764
+          }
+        ],
+        "builds": 1,
+        "batches": 3461,
+        "probes": 4172112,
+        "free_edges": 1094,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 548352,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 88642128,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 1,
+              "large_bytes": 31026240,
+              "refused": 12
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 13
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 2,
+        "board": "ulx3s",
+        "variant": "async",
+        "returncode": 2,
+        "wall_s": 97.7608,
+        "cpu_s": null,
+        "router_seconds": 97.4238,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 85708,
+            "samples": 773,
+            "max_gap_s": 0.1638,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.07,
+            "wall_s": 97.7608
+          }
+        ],
+        "builds": 1,
+        "batches": 2373,
+        "probes": 3635908,
+        "free_edges": 910,
+        "queued": 3106,
+        "dropped": 355,
+        "late": 2,
+        "conflicts": 0,
+        "failed": 0,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 548536,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 100276968,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 1,
+              "large_bytes": 31026240,
+              "refused": 12
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 3,
+              "large_bytes": 11634840,
+              "refused": 10
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 3,
+        "board": "ulx3s",
+        "variant": "async",
+        "returncode": 2,
+        "wall_s": 97.5505,
+        "cpu_s": null,
+        "router_seconds": 97.2456,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 60696,
+            "samples": 772,
+            "max_gap_s": 0.1743,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.08,
+            "wall_s": 97.5505
+          }
+        ],
+        "builds": 1,
+        "batches": 2203,
+        "probes": 3429887,
+        "free_edges": 674,
+        "queued": 2941,
+        "dropped": 520,
+        "late": 2,
+        "conflicts": 0,
+        "failed": 0,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 548772,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 3,
+        "board": "ulx3s",
+        "variant": "cpu",
+        "returncode": 2,
+        "wall_s": 96.67,
+        "cpu_s": null,
+        "router_seconds": 96.3896,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 90240,
+            "samples": 764,
+            "max_gap_s": 0.181,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.06,
+            "wall_s": 96.67
+          }
+        ],
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 549428,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      },
+      {
+        "round": 3,
+        "board": "ulx3s",
+        "variant": "rt",
+        "returncode": 2,
+        "wall_s": 96.4219,
+        "cpu_s": null,
+        "router_seconds": 96.1175,
+        "expansions": 531110050,
+        "searches": 39211,
+        "connections_routed": 612,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "18e1f5541bbccb5396227282b66a85eb03c98cf89cdd4e680cab6ee25b75adeb",
+        "identical_to_first": true,
+        "process_audit": [
+          {
+            "pid": 103632,
+            "samples": 765,
+            "max_gap_s": 0.1695,
+            "seen_child": true,
+            "foreign_pids": [],
+            "accepted": true,
+            "wait_s": 1.07,
+            "wall_s": 96.4219
+          }
+        ],
+        "builds": 1,
+        "batches": 3461,
+        "probes": 4172112,
+        "free_edges": 1094,
+        "raw_sha256": "c68c365d3db2b875a1cf3a19b5b48eb3bead722eac34c00255801c32e1ba502d",
+        "ses_bytes": 76328,
+        "edge_misses": 548352,
+        "large_pages": {
+          "requested": true,
+          "status": "ok",
+          "page_bytes": 2097152,
+          "bytes": 515737713,
+          "large_bytes": 511374648,
+          "arrays": [
+            {
+              "name": "count",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "count_m",
+              "blocks": 1,
+              "bytes": 3878280,
+              "large_blocks": 1,
+              "large_bytes": 3878280,
+              "refused": 0
+            },
+            {
+              "name": "edge_slot",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "edge_val",
+              "blocks": 1,
+              "bytes": 18833088,
+              "large_blocks": 1,
+              "large_bytes": 18833088,
+              "refused": 0
+            },
+            {
+              "name": "forbid",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "hist",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            },
+            {
+              "name": "no_via",
+              "blocks": 1,
+              "bytes": 484785,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "nodes",
+              "blocks": 13,
+              "bytes": 403341120,
+              "large_blocks": 13,
+              "large_bytes": 403341120,
+              "refused": 0
+            },
+            {
+              "name": "site_m_nz",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "site_occ",
+              "blocks": 1,
+              "bytes": 969570,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "sites",
+              "blocks": 13,
+              "bytes": 50417640,
+              "large_blocks": 13,
+              "large_bytes": 50417640,
+              "refused": 0
+            },
+            {
+              "name": "stamp_mark",
+              "blocks": 1,
+              "bytes": 1939140,
+              "large_blocks": 0,
+              "large_bytes": 0,
+              "refused": 0
+            },
+            {
+              "name": "static_cell",
+              "blocks": 1,
+              "bytes": 7756560,
+              "large_blocks": 1,
+              "large_bytes": 7756560,
+              "refused": 0
+            }
+          ]
+        }
+      }
+    ],
+    "manifest_sha256": "27d574c0762540a928565fcc8f6ebb4e15a29de338f15150436895faf1531185"
+  }
+}

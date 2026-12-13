@@ -3,6 +3,9 @@
 // The router's driver: run() and its phases, the profile, export and --explain-unrouted.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#ifdef KR_NATIVE_GPU
+#include <iostream>
+#endif
 
 namespace kr::grid_router {
 
@@ -202,6 +205,9 @@ void GridRouter::phase(const std::string& next) {
     const auto now = std::chrono::steady_clock::now();
     const WorkSnap w = work_now();
     if (phase_is_open_) {
+#ifdef KR_NATIVE_GPU_PROFILE
+        gpu_prices_.report_phase(phase_open_.name);
+#endif
         if (phase_open_.budget_limit >= 0) phase_open_.budget_used_after = extra_used_;
         phase_open_.seconds = std::chrono::duration<double>(now - phase_t0_).count();
         phase_open_.expansions = w.expansions - phase_w0_.expansions;
@@ -239,6 +245,10 @@ void GridRouter::phase(const std::string& next) {
 }
 
 void GridRouter::finish_profile(RouteResult& res) {
+#ifdef KR_NATIVE_GPU
+    std::cerr << "native GPU prices " << gpu_prices_.submitted << " batches, "
+              << gpu_prices_.consumed << " consumed\n";
+#endif
     phase("");
     res.phases = phases_;
     res.workers = threads_;
@@ -563,7 +573,7 @@ void GridRouter::explain_path(int net, const std::vector<int>& path, const std::
                         bx1 + exact_reach_cells_ + kExplainReach, by1 + exact_reach_cells_ + kExplainReach};
     std::map<int, int> cells;  // net -> conflicting vertices it physically blocks
     for (std::size_t other = 0; other < plans_.size(); ++other) {
-        if (static_cast<int>(other) == net || !net_stamped_[other] || states_[other].conns.empty()) continue;
+        if (static_cast<int>(other) == net || !net_stamped_[other] || exact_items_[other].empty()) continue;
         if (!boxes_overlap(net_box_[other].data(), qbx)) continue;
         int covered = 0;
         for (int k : bad) {
@@ -594,7 +604,7 @@ void GridRouter::explain_reverse(int net, const std::vector<int>& path, const st
     // vertex can change only if its own disk reaches a changed cell: count each net's
     // conflicts inside that box, not over the whole board (one count per unrouted pad).
     const NetPlan& p = plans_[net];
-    const int own = static_cast<int>(std::ceil(std::max(p.stamp_r, p.via_stamp_r) / g_)) + 1;
+    const int own = detail::ceil_to_cell(std::max(p.stamp_r, p.via_stamp_r) / g_) + 1;
     int px0 = nx_, py0 = ny_, px1 = -1, py1 = -1;
     for (int n : path) {
         px0 = std::min(px0, node_x(n));

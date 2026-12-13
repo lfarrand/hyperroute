@@ -1,0 +1,17 @@
+{
+  "board": "video",
+  "source": "cf53e5e",
+  "adapter": "Apple M5 Max via MoltenVK",
+  "mode": "async",
+  "verify": true,
+  "queries": 225637078,
+  "checked_hits": 132716281,
+  "flushes": 22933,
+  "tiles": 1350040,
+  "discarded_tiles": 21423,
+  "connections": 1458,
+  "connections_routed": 1347,
+  "expansions": 715031871,
+  "searches": 37011,
+  "session_sha256": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7"
+}

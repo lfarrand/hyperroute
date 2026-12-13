@@ -1,0 +1,344 @@
+{
+  "revision": "cbd8f73cd521eb2426dfa723b94cfde4419c141d",
+  "exe": "D:\\hr-ccd-screen-04f5d584\\Release\\hyperroute.exe",
+  "exe_sha256": "b8c7468c750b8348ad54f2165ed443faeec7d5735e50291a99733a5929470f58",
+  "dsn": "D:\\hr-item16-demos\\video\\video.dsn",
+  "dsn_sha256": "b955630d05e4608abf33e10fb63c14a989015ce63633db307ec7147d937aec70",
+  "board_sha256": "71e9da0c5879b806be916caa8d5438e037e81bb56bf3463fa33b40863f7ef186",
+  "project_sha256": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+  "flags": [
+    "--edge-clearance-um",
+    "10.0",
+    "--min-clearance-um",
+    "100.0",
+    "--hole-clearance-um",
+    "0.0",
+    "--hole-to-hole-um",
+    "250.0",
+    "--threads",
+    "4",
+    "--max-scratch-mb",
+    "2048",
+    "--large-pages"
+  ],
+  "cpu_sets": [
+    {
+      "group": 0,
+      "lp": 0,
+      "core": 0,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 1,
+      "core": 0,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 2,
+      "core": 2,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 3,
+      "core": 2,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 4,
+      "core": 4,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 5,
+      "core": 4,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 6,
+      "core": 6,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 7,
+      "core": 6,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 8,
+      "core": 8,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 9,
+      "core": 8,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 10,
+      "core": 10,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 11,
+      "core": 10,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 12,
+      "core": 12,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 13,
+      "core": 12,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 14,
+      "core": 14,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 15,
+      "core": 14,
+      "llc": 0,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 16,
+      "core": 16,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 17,
+      "core": 16,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 18,
+      "core": 18,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 19,
+      "core": 18,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 20,
+      "core": 20,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 21,
+      "core": 20,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 22,
+      "core": 22,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 23,
+      "core": 22,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 24,
+      "core": 24,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 25,
+      "core": 24,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 26,
+      "core": 26,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 27,
+      "core": 26,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 28,
+      "core": 28,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 29,
+      "core": 28,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 30,
+      "core": 30,
+      "llc": 16,
+      "numa": 0
+    },
+    {
+      "group": 0,
+      "lp": 31,
+      "core": 30,
+      "llc": 16,
+      "numa": 0
+    }
+  ],
+  "host": "Windows-11-10.0.26300-SP0",
+  "processor": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+  "power_plan": "Power Scheme GUID: 7ac32b06-9bd4-4654-85da-4f0ef309a929  (Bitsum Highest Performance)",
+  "cmake": "cmake version 4.5.1",
+  "masks": {
+    "A": "0x55",
+    "B": "0x550000",
+    "A_other": "0x5500",
+    "B_other": "0x55000000",
+    "free": "0x0"
+  },
+  "orders": [
+    [
+      "B_other",
+      "A_other",
+      "free",
+      "B",
+      "A"
+    ],
+    [
+      "A",
+      "B",
+      "A_other",
+      "B_other",
+      "free"
+    ],
+    [
+      "free",
+      "B_other",
+      "A",
+      "A_other",
+      "B"
+    ]
+  ],
+  "groups": {
+    "A": [
+      0,
+      2,
+      4,
+      6
+    ],
+    "B": [
+      16,
+      18,
+      20,
+      22
+    ],
+    "A_other": [
+      8,
+      10,
+      12,
+      14
+    ],
+    "B_other": [
+      24,
+      26,
+      28,
+      30
+    ],
+    "free": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31
+    ]
+  }
+}

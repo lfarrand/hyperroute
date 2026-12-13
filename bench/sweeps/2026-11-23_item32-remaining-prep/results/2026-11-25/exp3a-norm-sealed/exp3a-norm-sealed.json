@@ -1,0 +1,148 @@
+{
+  "variants": [
+    "pre42-hypot",
+    "pr42-sqrt"
+  ],
+  "boards": {
+    "StickHub-rules-sealed": {
+      "variants": {
+        "pre42-hypot": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 362.3026,
+          "wall_min": 357.0588,
+          "wall_max": 417.5354,
+          "expansions": 15662482,
+          "connections_routed": 213,
+          "session_sha256": "ccac24736c0f3aafc17908954c8366243a574d0ad7398694d23daf2ffa66c7bb",
+          "self_consistent": true,
+          "cpu_median": 360.4844,
+          "cpu_min": 355.2188,
+          "cpu_max": 415.0156
+        },
+        "pr42-sqrt": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 376.273,
+          "wall_min": 337.6953,
+          "wall_max": 376.9235,
+          "expansions": 15662482,
+          "connections_routed": 213,
+          "session_sha256": "ccac24736c0f3aafc17908954c8366243a574d0ad7398694d23daf2ffa66c7bb",
+          "self_consistent": true,
+          "cpu_median": 373.25,
+          "cpu_min": 337.1406,
+          "cpu_max": 375.3125
+        }
+      },
+      "comparisons": {
+        "pr42-sqrt": {
+          "ratio": 0.963,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    }
+  },
+  "failures": [],
+  "differences": [],
+  "date": "2026-11-25",
+  "machine": "Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor",
+  "machine_state": "in use",
+  "rounds": 3,
+  "runs": [
+    {
+      "round": 1,
+      "board": "StickHub-rules-sealed",
+      "variant": "pre42-hypot",
+      "returncode": 2,
+      "wall_s": 417.5354,
+      "cpu_s": 415.0156,
+      "router_seconds": 417.401,
+      "expansions": 15662482,
+      "searches": 5167,
+      "connections_routed": 213,
+      "connections": 233,
+      "stopped_early": false,
+      "session_sha256": "ccac24736c0f3aafc17908954c8366243a574d0ad7398694d23daf2ffa66c7bb"
+    },
+    {
+      "round": 1,
+      "board": "StickHub-rules-sealed",
+      "variant": "pr42-sqrt",
+      "returncode": 2,
+      "wall_s": 376.9235,
+      "cpu_s": 375.3125,
+      "router_seconds": 376.789,
+      "expansions": 15662482,
+      "searches": 5167,
+      "connections_routed": 213,
+      "connections": 233,
+      "stopped_early": false,
+      "session_sha256": "ccac24736c0f3aafc17908954c8366243a574d0ad7398694d23daf2ffa66c7bb"
+    },
+    {
+      "round": 2,
+      "board": "StickHub-rules-sealed",
+      "variant": "pr42-sqrt",
+      "returncode": 2,
+      "wall_s": 376.273,
+      "cpu_s": 373.25,
+      "router_seconds": 376.156,
+      "expansions": 15662482,
+      "searches": 5167,
+      "connections_routed": 213,
+      "connections": 233,
+      "stopped_early": false,
+      "session_sha256": "ccac24736c0f3aafc17908954c8366243a574d0ad7398694d23daf2ffa66c7bb"
+    },
+    {
+      "round": 2,
+      "board": "StickHub-rules-sealed",
+      "variant": "pre42-hypot",
+      "returncode": 2,
+      "wall_s": 362.3026,
+      "cpu_s": 360.4844,
+      "router_seconds": 362.162,
+      "expansions": 15662482,
+      "searches": 5167,
+      "connections_routed": 213,
+      "connections": 233,
+      "stopped_early": false,
+      "session_sha256": "ccac24736c0f3aafc17908954c8366243a574d0ad7398694d23daf2ffa66c7bb"
+    },
+    {
+      "round": 3,
+      "board": "StickHub-rules-sealed",
+      "variant": "pre42-hypot",
+      "returncode": 2,
+      "wall_s": 357.0588,
+      "cpu_s": 355.2188,
+      "router_seconds": 356.936,
+      "expansions": 15662482,
+      "searches": 5167,
+      "connections_routed": 213,
+      "connections": 233,
+      "stopped_early": false,
+      "session_sha256": "ccac24736c0f3aafc17908954c8366243a574d0ad7398694d23daf2ffa66c7bb"
+    },
+    {
+      "round": 3,
+      "board": "StickHub-rules-sealed",
+      "variant": "pr42-sqrt",
+      "returncode": 2,
+      "wall_s": 337.6953,
+      "cpu_s": 337.1406,
+      "router_seconds": 337.576,
+      "expansions": 15662482,
+      "searches": 5167,
+      "connections_routed": 213,
+      "connections": 233,
+      "stopped_early": false,
+      "session_sha256": "ccac24736c0f3aafc17908954c8366243a574d0ad7398694d23daf2ffa66c7bb"
+    }
+  ],
+  "require_identical": true
+}

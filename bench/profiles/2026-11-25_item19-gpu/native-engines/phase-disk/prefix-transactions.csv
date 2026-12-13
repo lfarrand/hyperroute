@@ -1,0 +1,862 @@
+suite,ordinal,part,phase,holdout,width,committed,batches,proposals,retired,stale,preempted,label_conflicts,site_conflicts,valid_conflicts,node_records,site_records,max_batch_nodes,max_batch_sites,rechecked,equivalent,validation,max_commits
+halo,2074,0,negotiation,True,1,75,129,129,129,53,0,0,0,0,955,75,12,1,0,0,records,1
+halo,2074,0,negotiation,True,4,75,46,184,129,53,8,14,0,0,1439,114,48,4,0,0,records,4
+halo,2074,0,negotiation,True,8,75,33,264,129,53,8,14,0,0,2102,167,96,8,0,0,records,7
+halo,2074,0,negotiation,True,32,75,26,832,129,53,8,16,0,0,6088,469,296,24,0,0,records,11
+halo,2074,0,negotiation,True,1,75,129,129,129,53,0,0,0,0,955,75,12,1,0,0,expanded bit,1
+halo,2074,0,negotiation,True,4,75,45,180,129,53,7,13,0,0,1413,112,48,4,0,0,expanded bit,4
+halo,2074,0,negotiation,True,8,75,32,256,129,53,7,13,0,0,2061,164,96,8,0,0,expanded bit,7
+halo,2074,0,negotiation,True,32,75,26,832,129,53,8,16,0,0,6066,467,296,24,0,0,expanded bit,11
+halo,2074,0,negotiation,True,1,75,129,129,129,53,0,0,0,0,955,75,12,1,0,0,lower bounds,1
+halo,2074,0,negotiation,True,4,75,39,156,129,53,8,3,0,0,1136,89,48,4,0,0,lower bounds,4
+halo,2074,0,negotiation,True,8,75,25,200,129,53,8,3,0,0,1477,116,96,8,0,0,lower bounds,8
+halo,2074,0,negotiation,True,32,75,15,480,129,53,8,4,0,0,3091,230,285,23,0,0,lower bounds,23
+halo,2074,0,negotiation,True,1,75,129,129,129,53,0,0,0,0,955,75,12,1,0,0,offers,1
+halo,2074,0,negotiation,True,4,75,39,156,129,53,8,3,0,0,1136,89,48,4,0,0,offers,4
+halo,2074,0,negotiation,True,8,75,25,200,129,53,8,3,0,0,1477,116,96,8,0,0,offers,8
+halo,2074,0,negotiation,True,32,75,15,480,129,53,8,4,0,0,3091,230,285,23,0,0,offers,23
+halo,2074,0,negotiation,True,0,75,23,206,129,53,7,3,0,0,1393,107,285,23,0,0,offers,23
+halo,2074,0,negotiation,True,1,75,129,129,129,53,0,0,0,0,955,75,12,1,0,0,effects,1
+halo,2074,0,negotiation,True,4,75,39,156,129,53,8,3,0,0,1136,89,48,4,10,7,effects,4
+halo,2074,0,negotiation,True,8,75,25,200,129,53,8,3,0,0,1477,116,96,8,12,9,effects,8
+halo,2074,0,negotiation,True,32,75,15,480,129,53,8,4,0,0,3091,230,285,23,17,13,effects,23
+halo,2074,1,negotiation,True,1,45,69,69,69,23,0,0,0,0,568,45,12,1,0,0,records,1
+halo,2074,1,negotiation,True,4,45,37,148,69,23,0,30,0,0,1439,117,48,4,0,0,records,3
+halo,2074,1,negotiation,True,8,45,34,272,69,23,0,31,0,0,2729,223,96,8,0,0,records,3
+halo,2074,1,negotiation,True,32,45,32,1024,69,23,0,31,0,0,8260,654,351,29,0,0,records,3
+halo,2074,1,negotiation,True,1,45,69,69,69,23,0,0,0,0,568,45,12,1,0,0,expanded bit,1
+halo,2074,1,negotiation,True,4,45,37,148,69,23,0,30,0,0,1439,117,48,4,0,0,expanded bit,3
+halo,2074,1,negotiation,True,8,45,34,272,69,23,0,31,0,0,2729,223,96,8,0,0,expanded bit,3
+halo,2074,1,negotiation,True,32,45,32,1024,69,23,0,31,0,0,8260,654,351,29,0,0,expanded bit,3
+halo,2074,1,negotiation,True,1,45,69,69,69,23,0,0,0,0,568,45,12,1,0,0,lower bounds,1
+halo,2074,1,negotiation,True,4,45,22,88,69,23,0,7,0,0,785,63,48,4,0,0,lower bounds,4
+halo,2074,1,negotiation,True,8,45,14,112,69,23,0,7,0,0,1040,84,96,8,0,0,lower bounds,8
+halo,2074,1,negotiation,True,32,45,8,256,69,23,0,7,0,0,2036,161,351,29,0,0,lower bounds,26
+halo,2074,1,negotiation,True,1,45,69,69,69,23,0,0,0,0,568,45,12,1,0,0,offers,1
+halo,2074,1,negotiation,True,4,45,22,88,69,23,0,7,0,0,785,63,48,4,0,0,offers,4
+halo,2074,1,negotiation,True,8,45,14,112,69,23,0,7,0,0,1040,84,96,8,0,0,offers,8
+halo,2074,1,negotiation,True,32,45,8,256,69,23,0,7,0,0,2036,161,351,29,0,0,offers,26
+halo,2074,1,negotiation,True,0,45,16,100,69,23,0,6,0,0,885,71,181,15,0,0,offers,12
+halo,2074,1,negotiation,True,1,45,69,69,69,23,0,0,0,0,568,45,12,1,0,0,effects,1
+halo,2074,1,negotiation,True,4,45,22,88,69,23,0,7,0,0,785,63,48,4,23,16,effects,4
+halo,2074,1,negotiation,True,8,45,14,112,69,23,0,7,0,0,1040,84,96,8,29,22,effects,8
+halo,2074,1,negotiation,True,32,45,8,256,69,23,0,7,0,0,2036,161,351,29,32,25,effects,26
+halo,3775,0,negotiation,False,1,0,1,1,1,0,0,0,0,0,3,0,3,0,0,0,records,0
+halo,3775,0,negotiation,False,4,0,1,4,1,0,0,0,0,0,32,2,32,2,0,0,records,0
+halo,3775,0,negotiation,False,8,0,1,8,1,0,0,0,0,0,59,4,59,4,0,0,records,0
+halo,3775,0,negotiation,False,32,0,1,32,1,0,0,0,0,0,286,22,286,22,0,0,records,0
+halo,3775,0,negotiation,False,1,0,1,1,1,0,0,0,0,0,3,0,3,0,0,0,expanded bit,0
+halo,3775,0,negotiation,False,4,0,1,4,1,0,0,0,0,0,32,2,32,2,0,0,expanded bit,0
+halo,3775,0,negotiation,False,8,0,1,8,1,0,0,0,0,0,59,4,59,4,0,0,expanded bit,0
+halo,3775,0,negotiation,False,32,0,1,32,1,0,0,0,0,0,286,22,286,22,0,0,expanded bit,0
+halo,3775,0,negotiation,False,1,0,1,1,1,0,0,0,0,0,3,0,3,0,0,0,lower bounds,0
+halo,3775,0,negotiation,False,4,0,1,4,1,0,0,0,0,0,32,2,32,2,0,0,lower bounds,0
+halo,3775,0,negotiation,False,8,0,1,8,1,0,0,0,0,0,59,4,59,4,0,0,lower bounds,0
+halo,3775,0,negotiation,False,32,0,1,32,1,0,0,0,0,0,286,22,286,22,0,0,lower bounds,0
+halo,3775,0,negotiation,False,1,0,1,1,1,0,0,0,0,0,3,0,3,0,0,0,offers,0
+halo,3775,0,negotiation,False,4,0,1,4,1,0,0,0,0,0,32,2,32,2,0,0,offers,0
+halo,3775,0,negotiation,False,8,0,1,8,1,0,0,0,0,0,59,4,59,4,0,0,offers,0
+halo,3775,0,negotiation,False,32,0,1,32,1,0,0,0,0,0,286,22,286,22,0,0,offers,0
+halo,3775,0,negotiation,False,0,0,1,2,1,0,0,0,0,0,8,0,8,0,0,0,offers,0
+halo,3775,0,negotiation,False,1,0,1,1,1,0,0,0,0,0,3,0,3,0,0,0,effects,0
+halo,3775,0,negotiation,False,4,0,1,4,1,0,0,0,0,0,32,2,32,2,0,0,effects,0
+halo,3775,0,negotiation,False,8,0,1,8,1,0,0,0,0,0,59,4,59,4,0,0,effects,0
+halo,3775,0,negotiation,False,32,0,1,32,1,0,0,0,0,0,286,22,286,22,0,0,effects,0
+halo,3775,1,negotiation,False,1,11,16,16,16,4,0,0,0,0,136,11,12,1,0,0,records,1
+halo,3775,1,negotiation,False,4,11,6,24,16,4,0,2,0,0,198,15,39,3,0,0,records,3
+halo,3775,1,negotiation,False,8,11,4,32,16,4,0,2,0,0,268,20,76,6,0,0,records,5
+halo,3775,1,negotiation,False,32,11,4,128,16,4,0,3,0,0,525,32,195,14,0,0,records,5
+halo,3775,1,negotiation,False,1,11,16,16,16,4,0,0,0,0,136,11,12,1,0,0,expanded bit,1
+halo,3775,1,negotiation,False,4,11,6,24,16,4,0,2,0,0,198,15,39,3,0,0,expanded bit,3
+halo,3775,1,negotiation,False,8,11,4,32,16,4,0,2,0,0,268,20,76,6,0,0,expanded bit,5
+halo,3775,1,negotiation,False,32,11,3,96,16,4,0,2,0,0,382,23,195,14,0,0,expanded bit,9
+halo,3775,1,negotiation,False,1,11,16,16,16,4,0,0,0,0,136,11,12,1,0,0,lower bounds,1
+halo,3775,1,negotiation,False,4,11,6,24,16,4,0,2,0,0,198,15,39,3,0,0,lower bounds,3
+halo,3775,1,negotiation,False,8,11,4,32,16,4,0,2,0,0,268,20,76,6,0,0,lower bounds,5
+halo,3775,1,negotiation,False,32,11,3,96,16,4,0,2,0,0,382,23,195,14,0,0,lower bounds,9
+halo,3775,1,negotiation,False,1,11,16,16,16,4,0,0,0,0,136,11,12,1,0,0,offers,1
+halo,3775,1,negotiation,False,4,11,6,24,16,4,0,2,0,0,198,15,39,3,0,0,offers,3
+halo,3775,1,negotiation,False,8,11,4,32,16,4,0,2,0,0,268,20,76,6,0,0,offers,5
+halo,3775,1,negotiation,False,32,11,3,96,16,4,0,2,0,0,382,23,195,14,0,0,offers,9
+halo,3775,1,negotiation,False,0,11,5,24,16,4,0,2,0,0,206,16,82,7,0,0,offers,6
+halo,3775,1,negotiation,False,1,11,16,16,16,4,0,0,0,0,136,11,12,1,0,0,effects,1
+halo,3775,1,negotiation,False,4,11,6,24,16,4,0,2,0,0,198,15,39,3,2,0,effects,3
+halo,3775,1,negotiation,False,8,11,4,32,16,4,0,2,0,0,268,20,76,6,2,0,effects,5
+halo,3775,1,negotiation,False,32,11,3,96,16,4,0,2,0,0,382,23,195,14,3,1,effects,9
+halo,5097,0,negotiation,True,1,10,16,16,16,5,0,0,0,0,128,10,12,1,0,0,records,1
+halo,5097,0,negotiation,True,4,10,5,20,16,5,0,1,0,0,162,13,37,3,0,0,records,3
+halo,5097,0,negotiation,True,8,10,3,24,16,5,0,1,0,0,199,16,74,6,0,0,records,5
+halo,5097,0,negotiation,True,32,10,2,64,16,5,0,1,0,0,612,50,306,25,0,0,records,9
+halo,5097,0,negotiation,True,1,10,16,16,16,5,0,0,0,0,128,10,12,1,0,0,expanded bit,1
+halo,5097,0,negotiation,True,4,10,5,20,16,5,0,1,0,0,162,13,37,3,0,0,expanded bit,3
+halo,5097,0,negotiation,True,8,10,3,24,16,5,0,1,0,0,199,16,74,6,0,0,expanded bit,5
+halo,5097,0,negotiation,True,32,10,2,64,16,5,0,1,0,0,612,50,306,25,0,0,expanded bit,9
+halo,5097,0,negotiation,True,1,10,16,16,16,5,0,0,0,0,128,10,12,1,0,0,lower bounds,1
+halo,5097,0,negotiation,True,4,10,5,20,16,5,0,1,0,0,162,13,37,3,0,0,lower bounds,3
+halo,5097,0,negotiation,True,8,10,3,24,16,5,0,1,0,0,199,16,74,6,0,0,lower bounds,5
+halo,5097,0,negotiation,True,32,10,2,64,16,5,0,1,0,0,612,50,306,25,0,0,lower bounds,9
+halo,5097,0,negotiation,True,1,10,16,16,16,5,0,0,0,0,128,10,12,1,0,0,offers,1
+halo,5097,0,negotiation,True,4,10,5,20,16,5,0,1,0,0,162,13,37,3,0,0,offers,3
+halo,5097,0,negotiation,True,8,10,3,24,16,5,0,1,0,0,199,16,74,6,0,0,offers,5
+halo,5097,0,negotiation,True,32,10,2,64,16,5,0,1,0,0,612,50,306,25,0,0,offers,9
+halo,5097,0,negotiation,True,0,10,5,32,16,5,0,1,0,0,306,25,169,14,0,0,offers,5
+halo,5097,0,negotiation,True,1,10,16,16,16,5,0,0,0,0,128,10,12,1,0,0,effects,1
+halo,5097,0,negotiation,True,4,10,5,20,16,5,0,1,0,0,162,13,37,3,1,0,effects,3
+halo,5097,0,negotiation,True,8,10,3,24,16,5,0,1,0,0,199,16,74,6,1,0,effects,5
+halo,5097,0,negotiation,True,32,10,2,64,16,5,0,1,0,0,612,50,306,25,1,0,effects,9
+halo,5097,1,negotiation,True,1,21,23,23,23,1,0,0,0,0,292,21,22,1,0,0,records,1
+halo,5097,1,negotiation,True,4,21,15,60,23,1,0,14,0,0,789,55,78,4,0,0,records,2
+halo,5097,1,negotiation,True,8,21,15,120,23,1,0,14,0,0,1544,107,126,8,0,0,records,2
+halo,5097,1,negotiation,True,32,21,15,480,23,1,0,14,0,0,4899,321,368,25,0,0,records,2
+halo,5097,1,negotiation,True,1,21,23,23,23,1,0,0,0,0,292,21,22,1,0,0,expanded bit,1
+halo,5097,1,negotiation,True,4,21,14,56,23,1,0,12,0,0,747,53,78,4,0,0,expanded bit,3
+halo,5097,1,negotiation,True,8,21,13,104,23,1,0,12,0,0,1380,98,126,8,0,0,expanded bit,5
+halo,5097,1,negotiation,True,32,21,13,416,23,1,0,12,0,0,4359,287,368,25,0,0,expanded bit,5
+halo,5097,1,negotiation,True,1,21,23,23,23,1,0,0,0,0,292,21,22,1,0,0,lower bounds,1
+halo,5097,1,negotiation,True,4,21,6,24,23,1,0,0,0,0,304,22,78,4,0,0,lower bounds,4
+halo,5097,1,negotiation,True,8,21,3,24,23,1,0,0,0,0,304,22,126,8,0,0,lower bounds,8
+halo,5097,1,negotiation,True,32,21,1,32,23,1,0,0,0,0,368,25,368,25,0,0,lower bounds,21
+halo,5097,1,negotiation,True,1,21,23,23,23,1,0,0,0,0,292,21,22,1,0,0,offers,1
+halo,5097,1,negotiation,True,4,21,6,24,23,1,0,0,0,0,304,22,78,4,0,0,offers,4
+halo,5097,1,negotiation,True,8,21,3,24,23,1,0,0,0,0,304,22,126,8,0,0,offers,8
+halo,5097,1,negotiation,True,32,21,1,32,23,1,0,0,0,0,368,25,368,25,0,0,offers,21
+halo,5097,1,negotiation,True,0,21,4,30,23,1,0,0,0,0,360,25,162,11,0,0,offers,8
+halo,5097,1,negotiation,True,1,21,23,23,23,1,0,0,0,0,292,21,22,1,0,0,effects,1
+halo,5097,1,negotiation,True,4,21,6,24,23,1,0,0,0,0,304,22,78,4,11,11,effects,4
+halo,5097,1,negotiation,True,8,21,3,24,23,1,0,0,0,0,304,22,126,8,13,13,effects,8
+halo,5097,1,negotiation,True,32,21,1,32,23,1,0,0,0,0,368,25,368,25,15,15,effects,21
+halo,8321,0,negotiation,True,1,128,188,188,188,60,0,0,0,0,1596,128,12,1,0,0,records,1
+halo,8321,0,negotiation,True,4,128,141,564,188,60,1,124,0,0,6075,501,48,4,0,0,records,2
+halo,8321,0,negotiation,True,8,128,133,1064,188,60,1,124,0,0,11987,993,96,8,0,0,records,2
+halo,8321,0,negotiation,True,32,128,127,4064,188,60,1,124,0,0,46854,3890,384,32,0,0,records,2
+halo,8321,0,negotiation,True,1,128,188,188,188,60,0,0,0,0,1596,128,12,1,0,0,expanded bit,1
+halo,8321,0,negotiation,True,4,128,139,556,188,60,1,121,0,0,6012,496,48,4,0,0,expanded bit,3
+halo,8321,0,negotiation,True,8,128,131,1048,188,60,1,121,0,0,11916,988,96,8,0,0,expanded bit,3
+halo,8321,0,negotiation,True,32,128,125,4000,188,60,1,121,0,0,46735,3885,384,32,0,0,expanded bit,3
+halo,8321,0,negotiation,True,1,128,188,188,188,60,0,0,0,0,1596,128,12,1,0,0,lower bounds,1
+halo,8321,0,negotiation,True,4,128,139,556,188,60,1,121,0,0,6012,496,48,4,0,0,lower bounds,3
+halo,8321,0,negotiation,True,8,128,131,1048,188,60,1,121,0,0,11916,988,96,8,0,0,lower bounds,3
+halo,8321,0,negotiation,True,32,128,125,4000,188,60,1,121,0,0,46735,3885,384,32,0,0,lower bounds,3
+halo,8321,0,negotiation,True,1,128,188,188,188,60,0,0,0,0,1596,128,12,1,0,0,offers,1
+halo,8321,0,negotiation,True,4,128,48,192,188,60,1,1,0,0,1644,132,48,4,0,0,offers,4
+halo,8321,0,negotiation,True,8,128,25,200,188,60,1,1,0,0,1740,140,96,8,0,0,offers,8
+halo,8321,0,negotiation,True,32,128,7,224,188,60,1,1,0,0,2028,164,384,32,0,0,offers,32
+halo,8321,0,negotiation,True,0,128,13,220,188,60,0,1,0,0,1980,160,384,32,0,0,offers,32
+halo,8321,0,negotiation,True,1,128,188,188,188,60,0,0,0,0,1596,128,12,1,0,0,effects,1
+halo,8321,0,negotiation,True,4,128,48,192,188,60,1,1,0,0,1644,132,48,4,94,93,effects,4
+halo,8321,0,negotiation,True,8,128,25,200,188,60,1,1,0,0,1740,140,96,8,109,108,effects,8
+halo,8321,0,negotiation,True,32,128,7,224,188,60,1,1,0,0,2028,164,384,32,121,120,effects,32
+halo,8321,1,negotiation,True,1,76,107,107,107,30,0,0,0,0,989,76,19,1,0,0,records,1
+halo,8321,1,negotiation,True,4,76,72,288,107,30,0,62,0,0,3160,252,64,4,0,0,records,3
+halo,8321,1,negotiation,True,8,76,68,544,107,30,0,63,0,0,6122,488,104,8,0,0,records,3
+halo,8321,1,negotiation,True,32,76,65,2080,107,30,0,63,0,0,20770,1628,413,32,0,0,records,4
+halo,8321,1,negotiation,True,1,76,107,107,107,30,0,0,0,0,989,76,19,1,0,0,expanded bit,1
+halo,8321,1,negotiation,True,4,76,45,180,107,30,0,26,0,0,1858,145,64,4,0,0,expanded bit,4
+halo,8321,1,negotiation,True,8,76,35,280,107,30,0,26,0,0,2876,225,104,8,0,0,expanded bit,8
+halo,8321,1,negotiation,True,32,76,28,896,107,30,0,26,0,0,9036,709,413,32,0,0,expanded bit,23
+halo,8321,1,negotiation,True,1,76,107,107,107,30,0,0,0,0,989,76,19,1,0,0,lower bounds,1
+halo,8321,1,negotiation,True,4,76,43,172,107,30,0,23,0,0,1766,138,64,4,0,0,lower bounds,4
+halo,8321,1,negotiation,True,8,76,32,256,107,30,0,23,0,0,2619,204,104,8,0,0,lower bounds,8
+halo,8321,1,negotiation,True,32,76,25,800,107,30,0,23,0,0,7883,616,413,32,0,0,lower bounds,23
+halo,8321,1,negotiation,True,1,76,107,107,107,30,0,0,0,0,989,76,19,1,0,0,offers,1
+halo,8321,1,negotiation,True,4,76,27,108,107,30,0,0,0,0,1001,77,64,4,0,0,offers,4
+halo,8321,1,negotiation,True,8,76,14,112,107,30,0,0,0,0,1062,81,104,8,0,0,offers,8
+halo,8321,1,negotiation,True,32,76,4,128,107,30,0,0,0,0,1287,94,398,32,0,0,offers,32
+halo,8321,1,negotiation,True,0,76,7,126,107,30,0,0,0,0,1263,92,392,32,0,0,offers,32
+halo,8321,1,negotiation,True,1,76,107,107,107,30,0,0,0,0,989,76,19,1,0,0,effects,1
+halo,8321,1,negotiation,True,4,76,27,108,107,30,0,0,0,0,1001,77,64,4,47,47,effects,4
+halo,8321,1,negotiation,True,8,76,14,112,107,30,0,0,0,0,1062,81,104,8,55,55,effects,8
+halo,8321,1,negotiation,True,32,76,4,128,107,30,0,0,0,0,1287,94,398,32,61,61,effects,32
+halo,10066,0,negotiation,False,1,40,51,51,51,10,0,0,0,0,495,40,12,1,0,0,records,1
+halo,10066,0,negotiation,False,4,40,36,144,51,10,0,31,0,0,1604,132,48,4,0,0,records,3
+halo,10066,0,negotiation,False,8,40,34,272,51,10,0,31,0,0,3074,254,96,8,0,0,records,4
+halo,10066,0,negotiation,False,32,40,32,1024,51,10,0,31,0,0,9440,756,384,32,0,0,records,8
+halo,10066,0,negotiation,False,1,40,51,51,51,10,0,0,0,0,495,40,12,1,0,0,expanded bit,1
+halo,10066,0,negotiation,False,4,40,30,120,51,10,0,23,0,0,1323,109,48,4,0,0,expanded bit,4
+halo,10066,0,negotiation,False,8,40,27,216,51,10,0,23,0,0,2468,204,96,8,0,0,expanded bit,8
+halo,10066,0,negotiation,False,32,40,24,768,51,10,0,23,0,0,7580,616,384,32,0,0,expanded bit,17
+halo,10066,0,negotiation,False,1,40,51,51,51,10,0,0,0,0,495,40,12,1,0,0,lower bounds,1
+halo,10066,0,negotiation,False,4,40,30,120,51,10,0,23,0,0,1323,109,48,4,0,0,lower bounds,4
+halo,10066,0,negotiation,False,8,40,27,216,51,10,0,23,0,0,2468,204,96,8,0,0,lower bounds,8
+halo,10066,0,negotiation,False,32,40,24,768,51,10,0,23,0,0,7580,616,384,32,0,0,lower bounds,17
+halo,10066,0,negotiation,False,1,40,51,51,51,10,0,0,0,0,495,40,12,1,0,0,offers,1
+halo,10066,0,negotiation,False,4,40,30,120,51,10,0,23,0,0,1323,109,48,4,0,0,offers,4
+halo,10066,0,negotiation,False,8,40,27,216,51,10,0,23,0,0,2468,204,96,8,0,0,offers,8
+halo,10066,0,negotiation,False,32,40,24,768,51,10,0,23,0,0,7580,616,384,32,0,0,offers,17
+halo,10066,0,negotiation,False,0,40,27,76,51,10,0,23,0,0,788,64,85,7,0,0,offers,7
+halo,10066,0,negotiation,False,1,40,51,51,51,10,0,0,0,0,495,40,12,1,0,0,effects,1
+halo,10066,0,negotiation,False,4,40,30,120,51,10,0,23,0,0,1323,109,48,4,30,7,effects,4
+halo,10066,0,negotiation,False,8,40,27,216,51,10,0,23,0,0,2468,204,96,8,31,8,effects,8
+halo,10066,0,negotiation,False,32,40,24,768,51,10,0,23,0,0,7580,616,384,32,31,8,effects,17
+halo,10066,1,negotiation,False,1,20,33,33,33,12,0,0,0,0,250,20,12,1,0,0,records,1
+halo,10066,1,negotiation,False,4,20,10,40,33,12,0,2,0,0,309,25,48,4,0,0,records,4
+halo,10066,1,negotiation,False,8,20,6,48,33,12,0,2,0,0,339,27,96,8,0,0,records,8
+halo,10066,1,negotiation,False,32,20,3,96,33,12,0,2,0,0,742,59,255,20,0,0,records,15
+halo,10066,1,negotiation,False,1,20,33,33,33,12,0,0,0,0,250,20,12,1,0,0,expanded bit,1
+halo,10066,1,negotiation,False,4,20,10,40,33,12,0,2,0,0,309,25,48,4,0,0,expanded bit,4
+halo,10066,1,negotiation,False,8,20,6,48,33,12,0,2,0,0,339,27,96,8,0,0,expanded bit,8
+halo,10066,1,negotiation,False,32,20,3,96,33,12,0,2,0,0,742,59,255,20,0,0,expanded bit,15
+halo,10066,1,negotiation,False,1,20,33,33,33,12,0,0,0,0,250,20,12,1,0,0,lower bounds,1
+halo,10066,1,negotiation,False,4,20,10,40,33,12,0,2,0,0,309,25,48,4,0,0,lower bounds,4
+halo,10066,1,negotiation,False,8,20,6,48,33,12,0,2,0,0,339,27,96,8,0,0,lower bounds,8
+halo,10066,1,negotiation,False,32,20,3,96,33,12,0,2,0,0,742,59,255,20,0,0,lower bounds,15
+halo,10066,1,negotiation,False,1,20,33,33,33,12,0,0,0,0,250,20,12,1,0,0,offers,1
+halo,10066,1,negotiation,False,4,20,10,40,33,12,0,2,0,0,309,25,48,4,0,0,offers,4
+halo,10066,1,negotiation,False,8,20,6,48,33,12,0,2,0,0,339,27,96,8,0,0,offers,8
+halo,10066,1,negotiation,False,32,20,3,96,33,12,0,2,0,0,742,59,255,20,0,0,offers,15
+halo,10066,1,negotiation,False,0,20,8,48,33,12,0,2,0,0,361,29,140,11,0,0,offers,7
+halo,10066,1,negotiation,False,1,20,33,33,33,12,0,0,0,0,250,20,12,1,0,0,effects,1
+halo,10066,1,negotiation,False,4,20,10,40,33,12,0,2,0,0,309,25,48,4,2,0,effects,4
+halo,10066,1,negotiation,False,8,20,6,48,33,12,0,2,0,0,339,27,96,8,2,0,effects,8
+halo,10066,1,negotiation,False,32,20,3,96,33,12,0,2,0,0,742,59,255,20,2,0,effects,15
+halo,11422,0,negotiation,True,1,128,128,128,128,0,0,0,0,0,1546,128,22,1,0,0,records,1
+halo,11422,0,negotiation,True,4,128,119,476,128,0,94,24,0,0,5742,476,58,4,0,0,records,2
+halo,11422,0,negotiation,True,8,128,119,952,128,0,94,24,0,0,11494,952,106,8,0,0,records,2
+halo,11422,0,negotiation,True,32,128,119,3808,128,0,94,24,0,0,46976,3808,404,32,0,0,records,2
+halo,11422,0,negotiation,True,1,128,128,128,128,0,0,0,0,0,1546,128,22,1,0,0,expanded bit,1
+halo,11422,0,negotiation,True,4,128,102,408,128,0,94,1,0,0,4916,408,58,4,0,0,expanded bit,4
+halo,11422,0,negotiation,True,8,128,99,792,128,0,94,1,0,0,9524,792,106,8,0,0,expanded bit,8
+halo,11422,0,negotiation,True,32,128,97,3104,128,0,94,2,0,0,38238,3104,404,32,0,0,expanded bit,23
+halo,11422,0,negotiation,True,1,128,128,128,128,0,0,0,0,0,1546,128,22,1,0,0,lower bounds,1
+halo,11422,0,negotiation,True,4,128,102,408,128,0,94,1,0,0,4916,408,58,4,0,0,lower bounds,4
+halo,11422,0,negotiation,True,8,128,99,792,128,0,94,1,0,0,9524,792,106,8,0,0,lower bounds,8
+halo,11422,0,negotiation,True,32,128,97,3104,128,0,94,2,0,0,38238,3104,404,32,0,0,lower bounds,23
+halo,11422,0,negotiation,True,1,128,128,128,128,0,0,0,0,0,1546,128,22,1,0,0,offers,1
+halo,11422,0,negotiation,True,4,128,102,408,128,0,94,1,0,0,4916,408,58,4,0,0,offers,4
+halo,11422,0,negotiation,True,8,128,99,792,128,0,94,1,0,0,9524,792,106,8,0,0,offers,8
+halo,11422,0,negotiation,True,32,128,97,3104,128,0,94,2,0,0,38238,3104,404,32,0,0,offers,23
+halo,11422,0,negotiation,True,0,128,99,248,128,0,87,1,0,0,2996,248,202,16,0,0,offers,11
+halo,11422,0,negotiation,True,1,128,128,128,128,0,0,0,0,0,1546,128,22,1,0,0,effects,1
+halo,11422,0,negotiation,True,4,128,102,408,128,0,94,1,0,0,4916,408,58,4,18,17,effects,4
+halo,11422,0,negotiation,True,8,128,99,792,128,0,94,1,0,0,9524,792,106,8,21,20,effects,8
+halo,11422,0,negotiation,True,32,128,97,3104,128,0,94,2,0,0,38238,3104,404,32,24,22,effects,23
+halo,11422,1,negotiation,True,1,108,285,285,285,176,0,0,0,0,1260,108,22,1,0,0,records,1
+halo,11422,1,negotiation,True,4,108,152,606,285,176,28,79,0,0,3453,342,36,4,0,0,records,1
+halo,11422,1,negotiation,True,8,108,130,1034,285,176,28,79,0,0,6265,640,72,8,0,0,records,1
+halo,11422,1,negotiation,True,32,108,113,3602,285,176,28,79,0,0,20449,2092,288,32,0,0,records,1
+halo,11422,1,negotiation,True,1,108,285,285,285,176,0,0,0,0,1260,108,22,1,0,0,expanded bit,1
+halo,11422,1,negotiation,True,4,108,152,606,285,176,28,79,0,0,3453,342,36,4,0,0,expanded bit,1
+halo,11422,1,negotiation,True,8,108,130,1034,285,176,28,79,0,0,6265,640,72,8,0,0,expanded bit,1
+halo,11422,1,negotiation,True,32,108,113,3602,285,176,28,79,0,0,20449,2092,288,32,0,0,expanded bit,1
+halo,11422,1,negotiation,True,1,108,285,285,285,176,0,0,0,0,1260,108,22,1,0,0,lower bounds,1
+halo,11422,1,negotiation,True,4,108,93,370,285,176,28,1,0,0,1353,109,36,4,0,0,lower bounds,4
+halo,11422,1,negotiation,True,8,108,61,482,285,176,28,1,0,0,1465,109,72,8,0,0,lower bounds,8
+halo,11422,1,negotiation,True,32,108,37,1170,285,176,28,1,0,0,2153,109,288,32,0,0,lower bounds,32
+halo,11422,1,negotiation,True,1,108,285,285,285,176,0,0,0,0,1260,108,22,1,0,0,offers,1
+halo,11422,1,negotiation,True,4,108,93,370,285,176,28,1,0,0,1353,109,36,4,0,0,offers,4
+halo,11422,1,negotiation,True,8,108,61,482,285,176,28,1,0,0,1465,109,72,8,0,0,offers,8
+halo,11422,1,negotiation,True,32,108,37,1170,285,176,28,1,0,0,2153,109,288,32,0,0,offers,32
+halo,11422,1,negotiation,True,0,108,43,358,285,176,28,1,0,0,1341,109,288,32,0,0,offers,32
+halo,11422,1,negotiation,True,1,108,285,285,285,176,0,0,0,0,1260,108,22,1,0,0,effects,1
+halo,11422,1,negotiation,True,4,108,93,370,285,176,28,1,0,0,1353,109,36,4,60,59,effects,4
+halo,11422,1,negotiation,True,8,108,61,482,285,176,28,1,0,0,1465,109,72,8,70,69,effects,8
+halo,11422,1,negotiation,True,32,108,37,1170,285,176,28,1,0,0,2153,109,288,32,77,76,effects,32
+halo,14532,0,negotiation,True,1,128,137,137,137,9,0,0,0,0,1685,128,22,1,0,0,records,1
+halo,14532,0,negotiation,True,4,128,115,460,137,9,7,103,0,0,5733,442,88,4,0,0,records,4
+halo,14532,0,negotiation,True,8,128,112,896,137,9,7,104,0,0,11209,868,142,8,0,0,records,5
+halo,14532,0,negotiation,True,32,128,112,3584,137,9,7,104,0,0,44836,3443,476,32,0,0,records,5
+halo,14532,0,negotiation,True,1,128,137,137,137,9,0,0,0,0,1685,128,22,1,0,0,expanded bit,1
+halo,14532,0,negotiation,True,4,128,112,448,137,9,7,97,0,0,5590,431,88,4,0,0,expanded bit,4
+halo,14532,0,negotiation,True,8,128,108,864,137,9,7,98,0,0,10904,841,142,8,0,0,expanded bit,8
+halo,14532,0,negotiation,True,32,128,106,3392,137,9,7,98,0,0,42410,3265,476,32,0,0,expanded bit,16
+halo,14532,0,negotiation,True,1,128,137,137,137,9,0,0,0,0,1685,128,22,1,0,0,lower bounds,1
+halo,14532,0,negotiation,True,4,128,112,448,137,9,7,97,0,0,5590,431,88,4,0,0,lower bounds,4
+halo,14532,0,negotiation,True,8,128,108,864,137,9,7,98,0,0,10904,841,142,8,0,0,lower bounds,8
+halo,14532,0,negotiation,True,32,128,106,3392,137,9,7,98,0,0,42410,3265,476,32,0,0,lower bounds,16
+halo,14532,0,negotiation,True,1,128,137,137,137,9,0,0,0,0,1685,128,22,1,0,0,offers,1
+halo,14532,0,negotiation,True,4,128,112,448,137,9,7,97,0,0,5590,431,88,4,0,0,offers,4
+halo,14532,0,negotiation,True,8,128,108,864,137,9,7,98,0,0,10904,841,142,8,0,0,offers,8
+halo,14532,0,negotiation,True,32,128,106,3392,137,9,7,98,0,0,42410,3265,476,32,0,0,offers,16
+halo,14532,0,negotiation,True,0,128,110,262,137,9,6,96,0,0,3353,251,216,14,0,0,offers,7
+halo,14532,0,negotiation,True,1,128,137,137,137,9,0,0,0,0,1685,128,22,1,0,0,effects,1
+halo,14532,0,negotiation,True,4,128,75,300,137,9,7,60,0,0,3758,283,88,4,100,40,effects,4
+halo,14532,0,negotiation,True,8,128,70,560,137,9,7,60,0,0,7072,537,142,8,103,43,effects,8
+halo,14532,0,negotiation,True,32,128,68,2176,137,9,7,60,0,0,26728,2049,476,32,104,44,effects,17
+halo,14532,1,negotiation,True,1,18,45,45,45,26,0,0,0,0,247,18,12,1,0,0,records,1
+halo,14532,1,negotiation,True,4,18,12,48,45,26,0,0,0,0,273,20,48,4,0,0,records,4
+halo,14532,1,negotiation,True,8,18,6,48,45,26,0,0,0,0,273,20,74,6,0,0,records,6
+halo,14532,1,negotiation,True,32,18,3,96,45,26,0,1,0,0,631,48,259,20,0,0,records,11
+halo,14532,1,negotiation,True,1,18,45,45,45,26,0,0,0,0,247,18,12,1,0,0,expanded bit,1
+halo,14532,1,negotiation,True,4,18,12,48,45,26,0,0,0,0,273,20,48,4,0,0,expanded bit,4
+halo,14532,1,negotiation,True,8,18,6,48,45,26,0,0,0,0,273,20,74,6,0,0,expanded bit,6
+halo,14532,1,negotiation,True,32,18,3,96,45,26,0,1,0,0,631,48,259,20,0,0,expanded bit,11
+halo,14532,1,negotiation,True,1,18,45,45,45,26,0,0,0,0,247,18,12,1,0,0,lower bounds,1
+halo,14532,1,negotiation,True,4,18,12,48,45,26,0,0,0,0,273,20,48,4,0,0,lower bounds,4
+halo,14532,1,negotiation,True,8,18,6,48,45,26,0,0,0,0,273,20,74,6,0,0,lower bounds,6
+halo,14532,1,negotiation,True,32,18,3,96,45,26,0,1,0,0,631,48,259,20,0,0,lower bounds,11
+halo,14532,1,negotiation,True,1,18,45,45,45,26,0,0,0,0,247,18,12,1,0,0,offers,1
+halo,14532,1,negotiation,True,4,18,12,48,45,26,0,0,0,0,273,20,48,4,0,0,offers,4
+halo,14532,1,negotiation,True,8,18,6,48,45,26,0,0,0,0,273,20,74,6,0,0,offers,6
+halo,14532,1,negotiation,True,32,18,3,96,45,26,0,1,0,0,631,48,259,20,0,0,offers,11
+halo,14532,1,negotiation,True,0,18,8,76,45,26,0,1,0,0,501,38,237,18,0,0,offers,5
+halo,14532,1,negotiation,True,1,18,45,45,45,26,0,0,0,0,247,18,12,1,0,0,effects,1
+halo,14532,1,negotiation,True,4,18,12,48,45,26,0,0,0,0,273,20,48,4,0,0,effects,4
+halo,14532,1,negotiation,True,8,18,6,48,45,26,0,0,0,0,273,20,74,6,0,0,effects,6
+halo,14532,1,negotiation,True,32,18,3,96,45,26,0,1,0,0,631,48,259,20,1,0,effects,11
+halo,16300,0,negotiation,False,1,128,141,141,141,13,0,0,0,0,1549,128,12,1,0,0,records,1
+halo,16300,0,negotiation,False,4,128,116,464,141,13,96,15,0,0,5337,443,48,4,0,0,records,3
+halo,16300,0,negotiation,False,8,128,114,912,141,13,96,16,0,0,10548,876,96,8,0,0,records,3
+halo,16300,0,negotiation,False,32,128,113,3616,141,13,96,16,0,0,42721,3555,384,32,0,0,records,3
+halo,16300,0,negotiation,False,1,128,141,141,141,13,0,0,0,0,1549,128,12,1,0,0,expanded bit,1
+halo,16300,0,negotiation,False,4,128,107,428,141,13,96,0,0,0,4905,407,48,4,0,0,expanded bit,4
+halo,16300,0,negotiation,False,8,128,102,816,141,13,96,0,0,0,9429,783,96,8,0,0,expanded bit,8
+halo,16300,0,negotiation,False,32,128,98,3136,141,13,96,1,0,0,37071,3085,384,32,0,0,expanded bit,25
+halo,16300,0,negotiation,False,1,128,141,141,141,13,0,0,0,0,1549,128,12,1,0,0,lower bounds,1
+halo,16300,0,negotiation,False,4,128,107,428,141,13,96,0,0,0,4905,407,48,4,0,0,lower bounds,4
+halo,16300,0,negotiation,False,8,128,102,816,141,13,96,0,0,0,9429,783,96,8,0,0,lower bounds,8
+halo,16300,0,negotiation,False,32,128,98,3136,141,13,96,1,0,0,37071,3085,384,32,0,0,lower bounds,25
+halo,16300,0,negotiation,False,1,128,141,141,141,13,0,0,0,0,1549,128,12,1,0,0,offers,1
+halo,16300,0,negotiation,False,4,128,107,428,141,13,96,0,0,0,4905,407,48,4,0,0,offers,4
+halo,16300,0,negotiation,False,8,128,102,816,141,13,96,0,0,0,9429,783,96,8,0,0,offers,8
+halo,16300,0,negotiation,False,32,128,98,3136,141,13,96,1,0,0,37071,3085,384,32,0,0,offers,25
+halo,16300,0,negotiation,False,0,128,101,274,141,13,93,0,0,0,3101,257,384,32,0,0,offers,14
+halo,16300,0,negotiation,False,1,128,141,141,141,13,0,0,0,0,1549,128,12,1,0,0,effects,1
+halo,16300,0,negotiation,False,4,128,107,428,141,13,96,0,0,0,4905,407,48,4,13,13,effects,4
+halo,16300,0,negotiation,False,8,128,102,816,141,13,96,0,0,0,9429,783,96,8,17,17,effects,8
+halo,16300,0,negotiation,False,32,128,98,3136,141,13,96,1,0,0,37071,3085,384,32,20,19,effects,25
+halo,16300,1,negotiation,False,1,30,79,79,79,48,0,0,0,0,409,30,12,1,0,0,records,1
+halo,16300,1,negotiation,False,4,30,25,100,79,48,0,7,0,0,650,50,48,4,0,0,records,3
+halo,16300,1,negotiation,False,8,30,18,144,79,48,0,12,0,0,914,70,96,8,0,0,records,4
+halo,16300,1,negotiation,False,32,30,14,448,79,48,0,13,0,0,2449,181,230,18,0,0,records,6
+halo,16300,1,negotiation,False,1,30,79,79,79,48,0,0,0,0,409,30,12,1,0,0,expanded bit,1
+halo,16300,1,negotiation,False,4,30,25,100,79,48,0,7,0,0,650,50,48,4,0,0,expanded bit,3
+halo,16300,1,negotiation,False,8,30,18,144,79,48,0,12,0,0,914,70,96,8,0,0,expanded bit,4
+halo,16300,1,negotiation,False,32,30,14,448,79,48,0,13,0,0,2449,181,230,18,0,0,expanded bit,6
+halo,16300,1,negotiation,False,1,30,79,79,79,48,0,0,0,0,409,30,12,1,0,0,lower bounds,1
+halo,16300,1,negotiation,False,4,30,25,100,79,48,0,7,0,0,650,50,48,4,0,0,lower bounds,3
+halo,16300,1,negotiation,False,8,30,18,144,79,48,0,12,0,0,914,70,96,8,0,0,lower bounds,4
+halo,16300,1,negotiation,False,32,30,14,448,79,48,0,13,0,0,2449,181,230,18,0,0,lower bounds,6
+halo,16300,1,negotiation,False,1,30,79,79,79,48,0,0,0,0,409,30,12,1,0,0,offers,1
+halo,16300,1,negotiation,False,4,30,25,100,79,48,0,7,0,0,650,50,48,4,0,0,offers,3
+halo,16300,1,negotiation,False,8,30,18,144,79,48,0,12,0,0,914,70,96,8,0,0,offers,4
+halo,16300,1,negotiation,False,32,30,13,416,79,48,0,12,0,0,2252,166,230,18,0,0,offers,6
+halo,16300,1,negotiation,False,0,30,18,120,79,48,0,10,0,0,725,55,126,10,0,0,offers,4
+halo,16300,1,negotiation,False,1,30,79,79,79,48,0,0,0,0,409,30,12,1,0,0,effects,1
+halo,16300,1,negotiation,False,4,30,25,100,79,48,0,7,0,0,650,50,48,4,7,0,effects,3
+halo,16300,1,negotiation,False,8,30,18,144,79,48,0,12,0,0,914,70,96,8,12,0,effects,4
+halo,16300,1,negotiation,False,32,30,13,416,79,48,0,12,0,0,2252,166,230,18,13,1,effects,6
+halo,17545,0,negotiation,True,1,128,136,136,136,8,0,0,0,0,1544,128,12,1,0,0,records,1
+halo,17545,0,negotiation,True,4,128,125,500,136,8,0,122,0,0,5901,491,48,4,0,0,records,2
+halo,17545,0,negotiation,True,8,128,124,992,136,8,0,122,0,0,11651,969,96,8,0,0,records,2
+halo,17545,0,negotiation,True,32,128,123,3936,136,8,0,122,0,0,45032,3736,384,32,0,0,records,3
+halo,17545,0,negotiation,True,1,128,136,136,136,8,0,0,0,0,1544,128,12,1,0,0,expanded bit,1
+halo,17545,0,negotiation,True,4,128,125,500,136,8,0,122,0,0,5901,491,48,4,0,0,expanded bit,2
+halo,17545,0,negotiation,True,8,128,124,992,136,8,0,122,0,0,11651,969,96,8,0,0,expanded bit,2
+halo,17545,0,negotiation,True,32,128,123,3936,136,8,0,122,0,0,45032,3736,384,32,0,0,expanded bit,3
+halo,17545,0,negotiation,True,1,128,136,136,136,8,0,0,0,0,1544,128,12,1,0,0,lower bounds,1
+halo,17545,0,negotiation,True,4,128,125,500,136,8,0,122,0,0,5901,491,48,4,0,0,lower bounds,2
+halo,17545,0,negotiation,True,8,128,124,992,136,8,0,122,0,0,11651,969,96,8,0,0,lower bounds,2
+halo,17545,0,negotiation,True,32,128,123,3936,136,8,0,122,0,0,45032,3736,384,32,0,0,lower bounds,3
+halo,17545,0,negotiation,True,1,128,136,136,136,8,0,0,0,0,1544,128,12,1,0,0,offers,1
+halo,17545,0,negotiation,True,4,128,122,488,136,8,0,118,0,0,5768,480,48,4,0,0,offers,3
+halo,17545,0,negotiation,True,8,128,121,968,136,8,0,119,0,0,11418,950,96,8,0,0,offers,3
+halo,17545,0,negotiation,True,32,128,120,3840,136,8,0,119,0,0,44001,3651,384,32,0,0,offers,4
+halo,17545,0,negotiation,True,0,128,124,268,136,8,0,118,0,0,3128,260,96,8,0,0,offers,2
+halo,17545,0,negotiation,True,1,128,136,136,136,8,0,0,0,0,1544,128,12,1,0,0,effects,1
+halo,17545,0,negotiation,True,4,128,122,488,136,8,0,118,0,0,5768,480,48,4,121,3,effects,3
+halo,17545,0,negotiation,True,8,128,121,968,136,8,0,119,0,0,11418,950,96,8,122,3,effects,3
+halo,17545,0,negotiation,True,32,128,120,3840,136,8,0,119,0,0,44001,3651,384,32,122,3,effects,4
+halo,17545,1,negotiation,True,1,72,82,82,82,9,0,0,0,0,837,72,12,1,0,0,records,1
+halo,17545,1,negotiation,True,4,72,49,196,82,9,0,38,0,0,2202,186,48,4,0,0,records,4
+halo,17545,1,negotiation,True,8,72,44,352,82,9,0,39,0,0,3994,335,96,8,0,0,records,8
+halo,17545,1,negotiation,True,32,72,42,1344,82,9,0,41,0,0,14779,1244,384,32,0,0,records,13
+halo,17545,1,negotiation,True,1,72,82,82,82,9,0,0,0,0,837,72,12,1,0,0,expanded bit,1
+halo,17545,1,negotiation,True,4,72,49,196,82,9,0,38,0,0,2202,186,48,4,0,0,expanded bit,4
+halo,17545,1,negotiation,True,8,72,44,352,82,9,0,39,0,0,3994,335,96,8,0,0,expanded bit,8
+halo,17545,1,negotiation,True,32,72,42,1344,82,9,0,41,0,0,14779,1244,384,32,0,0,expanded bit,13
+halo,17545,1,negotiation,True,1,72,82,82,82,9,0,0,0,0,837,72,12,1,0,0,lower bounds,1
+halo,17545,1,negotiation,True,4,72,49,196,82,9,0,38,0,0,2202,186,48,4,0,0,lower bounds,4
+halo,17545,1,negotiation,True,8,72,44,352,82,9,0,39,0,0,3994,335,96,8,0,0,lower bounds,8
+halo,17545,1,negotiation,True,32,72,42,1344,82,9,0,41,0,0,14779,1244,384,32,0,0,lower bounds,13
+halo,17545,1,negotiation,True,1,72,82,82,82,9,0,0,0,0,837,72,12,1,0,0,offers,1
+halo,17545,1,negotiation,True,4,72,49,196,82,9,0,38,0,0,2202,186,48,4,0,0,offers,4
+halo,17545,1,negotiation,True,8,72,44,352,82,9,0,39,0,0,3994,335,96,8,0,0,offers,8
+halo,17545,1,negotiation,True,32,72,42,1344,82,9,0,41,0,0,14779,1244,384,32,0,0,offers,13
+halo,17545,1,negotiation,True,0,72,43,136,82,9,0,39,0,0,1447,122,156,15,0,0,offers,13
+halo,17545,1,negotiation,True,1,72,82,82,82,9,0,0,0,0,837,72,12,1,0,0,effects,1
+halo,17545,1,negotiation,True,4,72,30,120,82,9,0,19,0,0,1293,110,48,4,38,19,effects,4
+halo,17545,1,negotiation,True,8,72,25,200,82,9,0,20,0,0,2212,186,96,8,39,19,effects,8
+halo,17545,1,negotiation,True,32,72,23,736,82,9,0,22,0,0,7972,672,384,32,41,19,effects,13
+halo,19950,0,second chance,True,1,128,137,137,137,9,0,0,0,0,1969,128,22,1,0,0,records,1
+halo,19950,0,second chance,True,4,128,50,200,137,9,17,13,0,0,2964,189,84,4,0,0,records,4
+halo,19950,0,second chance,True,8,128,40,320,137,9,17,19,0,0,4567,296,144,8,0,0,records,8
+halo,19950,0,second chance,True,32,128,40,1280,137,9,17,22,0,0,17579,1157,494,32,0,0,records,10
+halo,19950,0,second chance,True,1,128,137,137,137,9,0,0,0,0,1969,128,22,1,0,0,expanded bit,1
+halo,19950,0,second chance,True,4,128,47,188,137,9,16,6,0,0,2791,177,84,4,0,0,expanded bit,4
+halo,19950,0,second chance,True,8,128,37,296,137,9,17,14,0,0,4167,272,144,8,0,0,expanded bit,8
+halo,19950,0,second chance,True,32,128,37,1184,137,9,17,19,0,0,16185,1066,494,32,0,0,expanded bit,11
+halo,19950,0,second chance,True,1,128,137,137,137,9,0,0,0,0,1969,128,22,1,0,0,lower bounds,1
+halo,19950,0,second chance,True,4,128,47,188,137,9,16,6,0,0,2791,177,84,4,0,0,lower bounds,4
+halo,19950,0,second chance,True,8,128,37,296,137,9,17,14,0,0,4167,272,144,8,0,0,lower bounds,8
+halo,19950,0,second chance,True,32,128,37,1184,137,9,17,19,0,0,16185,1066,494,32,0,0,lower bounds,11
+halo,19950,0,second chance,True,1,128,137,137,137,9,0,0,0,0,1969,128,22,1,0,0,offers,1
+halo,19950,0,second chance,True,4,128,46,184,137,9,15,5,0,0,2734,174,84,4,0,0,offers,4
+halo,19950,0,second chance,True,8,128,36,288,137,9,17,13,0,0,4054,265,144,8,0,0,offers,8
+halo,19950,0,second chance,True,32,128,36,1152,137,9,17,18,0,0,15717,1035,494,32,0,0,offers,11
+halo,19950,0,second chance,True,0,128,44,236,137,9,12,9,0,0,3447,224,250,16,0,0,offers,10
+halo,19950,0,second chance,True,1,128,137,137,137,9,0,0,0,0,1969,128,22,1,0,0,effects,1
+halo,19950,0,second chance,True,4,128,46,184,137,9,15,5,0,0,2734,174,84,4,11,6,effects,4
+halo,19950,0,second chance,True,8,128,36,288,137,9,17,13,0,0,4054,265,144,8,17,4,effects,8
+halo,19950,0,second chance,True,32,128,36,1152,137,9,17,18,0,0,15717,1035,494,32,24,6,effects,11
+halo,19950,1,second chance,True,1,128,128,128,128,0,0,0,0,0,2380,128,22,1,0,0,records,1
+halo,19950,1,second chance,True,4,128,87,348,128,0,76,10,0,0,6041,348,88,4,0,0,records,3
+halo,19950,1,second chance,True,8,128,87,696,128,0,76,10,0,0,10589,681,166,8,0,0,records,3
+halo,19950,1,second chance,True,32,128,87,2784,128,0,76,10,0,0,35341,2559,457,30,0,0,records,3
+halo,19950,1,second chance,True,1,128,128,128,128,0,0,0,0,0,2380,128,22,1,0,0,expanded bit,1
+halo,19950,1,second chance,True,4,128,82,328,128,0,76,5,0,0,5601,328,88,4,0,0,expanded bit,3
+halo,19950,1,second chance,True,8,128,82,656,128,0,76,5,0,0,9869,641,166,8,0,0,expanded bit,3
+halo,19950,1,second chance,True,32,128,82,2624,128,0,76,5,0,0,33194,2411,457,30,0,0,expanded bit,3
+halo,19950,1,second chance,True,1,128,128,128,128,0,0,0,0,0,2380,128,22,1,0,0,lower bounds,1
+halo,19950,1,second chance,True,4,128,82,328,128,0,76,5,0,0,5601,328,88,4,0,0,lower bounds,3
+halo,19950,1,second chance,True,8,128,82,656,128,0,76,5,0,0,9869,641,166,8,0,0,lower bounds,3
+halo,19950,1,second chance,True,32,128,82,2624,128,0,76,5,0,0,33194,2411,457,30,0,0,lower bounds,3
+halo,19950,1,second chance,True,1,128,128,128,128,0,0,0,0,0,2380,128,22,1,0,0,offers,1
+halo,19950,1,second chance,True,4,128,82,328,128,0,76,5,0,0,5601,328,88,4,0,0,offers,3
+halo,19950,1,second chance,True,8,128,82,656,128,0,76,5,0,0,9869,641,166,8,0,0,offers,3
+halo,19950,1,second chance,True,32,128,82,2624,128,0,76,5,0,0,33194,2411,457,30,0,0,offers,3
+halo,19950,1,second chance,True,0,128,97,252,128,0,62,5,0,0,4391,252,88,4,0,0,offers,2
+halo,19950,1,second chance,True,1,128,128,128,128,0,0,0,0,0,2380,128,22,1,0,0,effects,1
+halo,19950,1,second chance,True,4,128,82,328,128,0,76,5,0,0,5601,328,88,4,10,5,effects,3
+halo,19950,1,second chance,True,8,128,82,656,128,0,76,5,0,0,9869,641,166,8,10,5,effects,3
+halo,19950,1,second chance,True,32,128,82,2624,128,0,76,5,0,0,33194,2411,457,30,10,5,effects,3
+halo,20027,0,second chance,False,1,62,66,66,66,3,0,0,0,0,753,62,12,1,0,0,records,1
+halo,20027,0,second chance,False,4,62,44,176,66,3,18,22,0,0,2037,166,48,4,0,0,records,3
+halo,20027,0,second chance,False,8,62,44,352,66,3,18,25,0,0,3940,323,96,8,0,0,records,5
+halo,20027,0,second chance,False,32,62,44,1408,66,3,18,25,0,0,15820,1307,384,32,0,0,records,5
+halo,20027,0,second chance,False,1,62,66,66,66,3,0,0,0,0,753,62,12,1,0,0,expanded bit,1
+halo,20027,0,second chance,False,4,62,38,152,66,3,18,16,0,0,1749,142,48,4,0,0,expanded bit,3
+halo,20027,0,second chance,False,8,62,36,288,66,3,18,17,0,0,3227,264,96,8,0,0,expanded bit,6
+halo,20027,0,second chance,False,32,62,36,1152,66,3,18,17,0,0,12913,1066,384,32,0,0,expanded bit,6
+halo,20027,0,second chance,False,1,62,66,66,66,3,0,0,0,0,753,62,12,1,0,0,lower bounds,1
+halo,20027,0,second chance,False,4,62,38,152,66,3,18,16,0,0,1749,142,48,4,0,0,lower bounds,3
+halo,20027,0,second chance,False,8,62,36,288,66,3,18,17,0,0,3227,264,96,8,0,0,lower bounds,6
+halo,20027,0,second chance,False,32,62,36,1152,66,3,18,17,0,0,12913,1066,384,32,0,0,lower bounds,6
+halo,20027,0,second chance,False,1,62,66,66,66,3,0,0,0,0,753,62,12,1,0,0,offers,1
+halo,20027,0,second chance,False,4,62,33,132,66,3,18,10,0,0,1521,124,48,4,0,0,offers,4
+halo,20027,0,second chance,False,8,62,31,248,66,3,18,12,0,0,2781,228,96,8,0,0,offers,6
+halo,20027,0,second chance,False,32,62,31,992,66,3,18,12,0,0,11148,921,384,32,0,0,offers,6
+halo,20027,0,second chance,False,0,62,35,112,66,3,13,7,0,0,1265,103,85,7,0,0,offers,6
+halo,20027,0,second chance,False,1,62,66,66,66,3,0,0,0,0,753,62,12,1,0,0,effects,1
+halo,20027,0,second chance,False,4,62,33,132,66,3,18,10,0,0,1521,124,48,4,22,12,effects,4
+halo,20027,0,second chance,False,8,62,31,248,66,3,18,12,0,0,2781,228,96,8,27,15,effects,6
+halo,20027,0,second chance,False,32,62,31,992,66,3,18,12,0,0,11148,921,384,32,27,15,effects,6
+halo,20027,1,second chance,False,1,92,98,98,98,5,0,0,0,0,1231,92,19,1,0,0,records,1
+halo,20027,1,second chance,False,4,92,77,308,98,5,30,46,0,0,3615,275,72,4,0,0,records,3
+halo,20027,1,second chance,False,8,92,77,616,98,5,30,46,0,0,5920,441,107,8,0,0,records,3
+halo,20027,1,second chance,False,32,92,77,2464,98,5,30,46,0,0,20925,1303,331,22,0,0,records,3
+halo,20027,1,second chance,False,1,92,98,98,98,5,0,0,0,0,1231,92,19,1,0,0,expanded bit,1
+halo,20027,1,second chance,False,4,92,63,252,98,5,31,31,0,0,2968,228,72,4,0,0,expanded bit,3
+halo,20027,1,second chance,False,8,92,63,504,98,5,31,31,0,0,4960,373,107,8,0,0,expanded bit,3
+halo,20027,1,second chance,False,32,92,63,2016,98,5,31,31,0,0,17239,1074,331,22,0,0,expanded bit,3
+halo,20027,1,second chance,False,1,92,98,98,98,5,0,0,0,0,1231,92,19,1,0,0,lower bounds,1
+halo,20027,1,second chance,False,4,92,60,240,98,5,32,25,0,0,2854,219,72,4,0,0,lower bounds,4
+halo,20027,1,second chance,False,8,92,60,480,98,5,34,25,0,0,4748,357,107,8,0,0,lower bounds,4
+halo,20027,1,second chance,False,32,92,60,1920,98,5,34,25,0,0,16471,1027,331,22,0,0,lower bounds,4
+halo,20027,1,second chance,False,1,92,98,98,98,5,0,0,0,0,1231,92,19,1,0,0,offers,1
+halo,20027,1,second chance,False,4,92,48,192,98,5,31,11,0,0,2351,179,72,4,0,0,offers,4
+halo,20027,1,second chance,False,8,92,47,376,98,5,35,11,0,0,3797,285,107,8,0,0,offers,5
+halo,20027,1,second chance,False,32,92,47,1504,98,5,35,11,0,0,13006,809,331,22,0,0,offers,5
+halo,20027,1,second chance,False,0,92,53,174,98,5,24,6,0,0,2006,151,96,8,0,0,offers,4
+halo,20027,1,second chance,False,1,92,98,98,98,5,0,0,0,0,1231,92,19,1,0,0,effects,1
+halo,20027,1,second chance,False,4,92,48,192,98,5,31,11,0,0,2351,179,72,4,41,30,effects,4
+halo,20027,1,second chance,False,8,92,47,376,98,5,35,11,0,0,3797,285,107,8,43,32,effects,5
+halo,20027,1,second chance,False,32,92,47,1504,98,5,35,11,0,0,13006,809,331,22,43,32,effects,5
+halo,20032,0,second chance,True,1,128,137,137,137,9,0,0,0,0,1617,128,22,1,0,0,records,1
+halo,20032,0,second chance,True,4,128,36,144,137,9,1,2,0,0,1701,135,66,4,0,0,records,4
+halo,20032,0,second chance,True,8,128,20,160,137,9,1,5,0,0,1915,151,124,8,0,0,records,8
+halo,20032,0,second chance,True,32,128,12,384,137,9,2,8,0,0,4690,368,429,32,0,0,records,32
+halo,20032,0,second chance,True,1,128,137,137,137,9,0,0,0,0,1617,128,22,1,0,0,expanded bit,1
+halo,20032,0,second chance,True,4,128,36,144,137,9,1,1,0,0,1698,135,66,4,0,0,expanded bit,4
+halo,20032,0,second chance,True,8,128,19,152,137,9,1,4,0,0,1814,143,124,8,0,0,expanded bit,8
+halo,20032,0,second chance,True,32,128,11,352,137,9,2,7,0,0,4324,339,429,32,0,0,expanded bit,32
+halo,20032,0,second chance,True,1,128,137,137,137,9,0,0,0,0,1617,128,22,1,0,0,lower bounds,1
+halo,20032,0,second chance,True,4,128,36,144,137,9,1,1,0,0,1698,135,66,4,0,0,lower bounds,4
+halo,20032,0,second chance,True,8,128,19,152,137,9,1,3,0,0,1812,143,124,8,0,0,lower bounds,8
+halo,20032,0,second chance,True,32,128,10,320,137,9,2,6,0,0,3931,308,429,32,0,0,lower bounds,31
+halo,20032,0,second chance,True,1,128,137,137,137,9,0,0,0,0,1617,128,22,1,0,0,offers,1
+halo,20032,0,second chance,True,4,128,35,140,137,9,1,0,0,0,1653,131,66,4,0,0,offers,4
+halo,20032,0,second chance,True,8,128,19,152,137,9,1,3,0,0,1817,143,124,8,0,0,offers,8
+halo,20032,0,second chance,True,32,128,9,288,137,9,2,5,0,0,3533,277,429,32,0,0,offers,31
+halo,20032,0,second chance,True,0,128,12,190,137,9,1,5,0,0,2292,180,393,32,0,0,offers,31
+halo,20032,0,second chance,True,1,128,137,137,137,9,0,0,0,0,1617,128,22,1,0,0,effects,1
+halo,20032,0,second chance,True,4,128,35,140,137,9,1,0,0,0,1653,131,66,4,2,2,effects,4
+halo,20032,0,second chance,True,8,128,19,152,137,9,1,3,0,0,1817,143,124,8,8,5,effects,8
+halo,20032,0,second chance,True,32,128,9,288,137,9,2,5,0,0,3533,277,429,32,11,6,effects,31
+halo,20032,1,second chance,True,1,0,1,1,1,0,0,0,0,0,19,1,19,1,0,0,records,0
+halo,20032,1,second chance,True,4,0,1,4,1,0,0,0,0,0,31,1,31,1,0,0,records,0
+halo,20032,1,second chance,True,8,0,1,8,1,0,0,0,0,0,35,1,35,1,0,0,records,0
+halo,20032,1,second chance,True,32,0,1,32,1,0,0,0,0,0,269,13,269,13,0,0,records,0
+halo,20032,1,second chance,True,1,0,1,1,1,0,0,0,0,0,19,1,19,1,0,0,expanded bit,0
+halo,20032,1,second chance,True,4,0,1,4,1,0,0,0,0,0,31,1,31,1,0,0,expanded bit,0
+halo,20032,1,second chance,True,8,0,1,8,1,0,0,0,0,0,35,1,35,1,0,0,expanded bit,0
+halo,20032,1,second chance,True,32,0,1,32,1,0,0,0,0,0,269,13,269,13,0,0,expanded bit,0
+halo,20032,1,second chance,True,1,0,1,1,1,0,0,0,0,0,19,1,19,1,0,0,lower bounds,0
+halo,20032,1,second chance,True,4,0,1,4,1,0,0,0,0,0,31,1,31,1,0,0,lower bounds,0
+halo,20032,1,second chance,True,8,0,1,8,1,0,0,0,0,0,35,1,35,1,0,0,lower bounds,0
+halo,20032,1,second chance,True,32,0,1,32,1,0,0,0,0,0,269,13,269,13,0,0,lower bounds,0
+halo,20032,1,second chance,True,1,0,1,1,1,0,0,0,0,0,19,1,19,1,0,0,offers,0
+halo,20032,1,second chance,True,4,0,1,4,1,0,0,0,0,0,31,1,31,1,0,0,offers,0
+halo,20032,1,second chance,True,8,0,1,8,1,0,0,0,0,0,35,1,35,1,0,0,offers,0
+halo,20032,1,second chance,True,32,0,1,32,1,0,0,0,0,0,269,13,269,13,0,0,offers,0
+halo,20032,1,second chance,True,0,0,1,2,1,0,0,0,0,0,25,1,25,1,0,0,offers,0
+halo,20032,1,second chance,True,1,0,1,1,1,0,0,0,0,0,19,1,19,1,0,0,effects,0
+halo,20032,1,second chance,True,4,0,1,4,1,0,0,0,0,0,31,1,31,1,0,0,effects,0
+halo,20032,1,second chance,True,8,0,1,8,1,0,0,0,0,0,35,1,35,1,0,0,effects,0
+halo,20032,1,second chance,True,32,0,1,32,1,0,0,0,0,0,269,13,269,13,0,0,effects,0
+halo,20100,0,second chance,True,1,128,132,132,132,4,0,0,0,0,1561,128,22,1,0,0,records,1
+halo,20100,0,second chance,True,4,128,36,144,132,4,1,6,0,0,1719,140,63,4,0,0,records,4
+halo,20100,0,second chance,True,8,128,21,168,132,4,1,6,0,0,2005,164,106,8,0,0,records,8
+halo,20100,0,second chance,True,32,128,11,352,132,4,1,7,0,0,4203,343,388,32,0,0,records,32
+halo,20100,0,second chance,True,1,128,132,132,132,4,0,0,0,0,1561,128,22,1,0,0,expanded bit,1
+halo,20100,0,second chance,True,4,128,36,144,132,4,1,3,0,0,1725,140,63,4,0,0,expanded bit,4
+halo,20100,0,second chance,True,8,128,20,160,132,4,1,4,0,0,1901,154,106,8,0,0,expanded bit,8
+halo,20100,0,second chance,True,32,128,9,288,132,4,1,5,0,0,3440,281,388,32,0,0,expanded bit,32
+halo,20100,0,second chance,True,1,128,132,132,132,4,0,0,0,0,1561,128,22,1,0,0,lower bounds,1
+halo,20100,0,second chance,True,4,128,35,140,132,4,1,2,0,0,1677,136,63,4,0,0,lower bounds,4
+halo,20100,0,second chance,True,8,128,19,152,132,4,1,2,0,0,1804,146,106,8,0,0,lower bounds,8
+halo,20100,0,second chance,True,32,128,8,256,132,4,1,4,0,0,3055,249,388,32,0,0,lower bounds,32
+halo,20100,0,second chance,True,1,128,132,132,132,4,0,0,0,0,1561,128,22,1,0,0,offers,1
+halo,20100,0,second chance,True,4,128,35,140,132,4,1,2,0,0,1677,136,63,4,0,0,offers,4
+halo,20100,0,second chance,True,8,128,19,152,132,4,1,2,0,0,1804,146,106,8,0,0,offers,8
+halo,20100,0,second chance,True,32,128,8,256,132,4,1,4,0,0,3055,249,388,32,0,0,offers,32
+halo,20100,0,second chance,True,0,128,14,212,132,4,1,2,0,0,2543,205,399,32,0,0,offers,31
+halo,20100,0,second chance,True,1,128,132,132,132,4,0,0,0,0,1561,128,22,1,0,0,effects,1
+halo,20100,0,second chance,True,4,128,35,140,132,4,1,2,0,0,1677,136,63,4,4,2,effects,4
+halo,20100,0,second chance,True,8,128,19,152,132,4,1,2,0,0,1804,146,106,8,5,3,effects,8
+halo,20100,0,second chance,True,32,128,8,256,132,4,1,4,0,0,3055,249,388,32,8,4,effects,32
+halo,20100,1,second chance,True,1,128,206,206,206,78,0,0,0,0,2536,128,22,1,0,0,records,1
+halo,20100,1,second chance,True,4,128,85,340,206,78,40,9,0,0,3478,177,88,4,0,0,records,4
+halo,20100,1,second chance,True,8,128,67,536,206,78,42,9,0,0,4990,255,155,7,0,0,records,7
+halo,20100,1,second chance,True,32,128,54,1728,206,78,41,11,0,0,17118,840,390,18,0,0,records,18
+halo,20100,1,second chance,True,1,128,206,206,206,78,0,0,0,0,2536,128,22,1,0,0,expanded bit,1
+halo,20100,1,second chance,True,4,128,85,340,206,78,40,9,0,0,3478,177,88,4,0,0,expanded bit,4
+halo,20100,1,second chance,True,8,128,67,536,206,78,42,9,0,0,4990,255,155,7,0,0,expanded bit,7
+halo,20100,1,second chance,True,32,128,54,1728,206,78,42,10,0,0,17161,844,412,21,0,0,expanded bit,18
+halo,20100,1,second chance,True,1,128,206,206,206,78,0,0,0,0,2536,128,22,1,0,0,lower bounds,1
+halo,20100,1,second chance,True,4,128,85,340,206,78,40,9,0,0,3478,177,88,4,0,0,lower bounds,4
+halo,20100,1,second chance,True,8,128,67,536,206,78,42,9,0,0,4990,255,155,7,0,0,lower bounds,7
+halo,20100,1,second chance,True,32,128,54,1728,206,78,42,10,0,0,17161,844,412,21,0,0,lower bounds,18
+halo,20100,1,second chance,True,1,128,206,206,206,78,0,0,0,0,2536,128,22,1,0,0,offers,1
+halo,20100,1,second chance,True,4,128,80,320,206,78,40,4,0,0,3262,165,88,4,0,0,offers,4
+halo,20100,1,second chance,True,8,128,62,496,206,78,42,4,0,0,4643,236,155,7,0,0,offers,7
+halo,20100,1,second chance,True,32,128,49,1568,206,78,42,5,0,0,15602,766,412,21,0,0,offers,18
+halo,20100,1,second chance,True,0,128,69,354,206,78,35,4,0,0,3855,194,400,18,0,0,offers,18
+halo,20100,1,second chance,True,1,128,206,206,206,78,0,0,0,0,2536,128,22,1,0,0,effects,1
+halo,20100,1,second chance,True,4,128,80,320,206,78,40,4,0,0,3262,165,88,4,9,5,effects,4
+halo,20100,1,second chance,True,8,128,62,496,206,78,42,4,0,0,4643,236,155,7,9,5,effects,7
+halo,20100,1,second chance,True,32,128,49,1568,206,78,42,5,0,0,15602,766,412,21,11,6,effects,18
+halo,20273,0,second chance,True,1,128,133,133,133,5,0,0,0,0,1541,128,12,1,0,0,records,1
+halo,20273,0,second chance,True,4,128,34,136,133,5,0,1,0,0,1577,131,48,4,0,0,records,4
+halo,20273,0,second chance,True,8,128,18,144,133,5,0,2,0,0,1673,139,96,8,0,0,records,8
+halo,20273,0,second chance,True,32,128,7,224,133,5,0,5,0,0,2554,211,384,32,0,0,records,30
+halo,20273,0,second chance,True,1,128,133,133,133,5,0,0,0,0,1541,128,12,1,0,0,expanded bit,1
+halo,20273,0,second chance,True,4,128,34,136,133,5,0,1,0,0,1577,131,48,4,0,0,expanded bit,4
+halo,20273,0,second chance,True,8,128,18,144,133,5,0,2,0,0,1673,139,96,8,0,0,expanded bit,8
+halo,20273,0,second chance,True,32,128,7,224,133,5,0,5,0,0,2554,211,384,32,0,0,expanded bit,30
+halo,20273,0,second chance,True,1,128,133,133,133,5,0,0,0,0,1541,128,12,1,0,0,lower bounds,1
+halo,20273,0,second chance,True,4,128,34,136,133,5,0,1,0,0,1577,131,48,4,0,0,lower bounds,4
+halo,20273,0,second chance,True,8,128,18,144,133,5,0,2,0,0,1673,139,96,8,0,0,lower bounds,8
+halo,20273,0,second chance,True,32,128,7,224,133,5,0,5,0,0,2554,211,384,32,0,0,lower bounds,30
+halo,20273,0,second chance,True,1,128,133,133,133,5,0,0,0,0,1541,128,12,1,0,0,offers,1
+halo,20273,0,second chance,True,4,128,34,136,133,5,0,1,0,0,1577,131,48,4,0,0,offers,4
+halo,20273,0,second chance,True,8,128,18,144,133,5,0,2,0,0,1673,139,96,8,0,0,offers,8
+halo,20273,0,second chance,True,32,128,7,224,133,5,0,5,0,0,2558,211,384,32,0,0,offers,30
+halo,20273,0,second chance,True,0,128,13,210,133,5,0,5,0,0,2408,199,373,31,0,0,offers,28
+halo,20273,0,second chance,True,1,128,133,133,133,5,0,0,0,0,1541,128,12,1,0,0,effects,1
+halo,20273,0,second chance,True,4,128,34,136,133,5,0,1,0,0,1577,131,48,4,1,0,effects,4
+halo,20273,0,second chance,True,8,128,18,144,133,5,0,2,0,0,1673,139,96,8,3,1,effects,8
+halo,20273,0,second chance,True,32,128,7,224,133,5,0,5,0,0,2558,211,384,32,7,2,effects,30
+halo,20273,1,second chance,True,1,2,67,67,67,64,0,0,0,0,90,2,12,1,0,0,records,1
+halo,20273,1,second chance,True,4,2,17,68,67,64,0,0,0,0,91,2,15,1,0,0,records,1
+halo,20273,1,second chance,True,8,2,9,72,67,64,0,0,0,0,107,3,30,2,0,0,records,2
+halo,20273,1,second chance,True,32,2,3,96,67,64,0,0,0,0,156,4,70,2,0,0,records,2
+halo,20273,1,second chance,True,1,2,67,67,67,64,0,0,0,0,90,2,12,1,0,0,expanded bit,1
+halo,20273,1,second chance,True,4,2,17,68,67,64,0,0,0,0,91,2,15,1,0,0,expanded bit,1
+halo,20273,1,second chance,True,8,2,9,72,67,64,0,0,0,0,107,3,30,2,0,0,expanded bit,2
+halo,20273,1,second chance,True,32,2,3,96,67,64,0,0,0,0,156,4,70,2,0,0,expanded bit,2
+halo,20273,1,second chance,True,1,2,67,67,67,64,0,0,0,0,90,2,12,1,0,0,lower bounds,1
+halo,20273,1,second chance,True,4,2,17,68,67,64,0,0,0,0,91,2,15,1,0,0,lower bounds,1
+halo,20273,1,second chance,True,8,2,9,72,67,64,0,0,0,0,107,3,30,2,0,0,lower bounds,2
+halo,20273,1,second chance,True,32,2,3,96,67,64,0,0,0,0,156,4,70,2,0,0,lower bounds,2
+halo,20273,1,second chance,True,1,2,67,67,67,64,0,0,0,0,90,2,12,1,0,0,offers,1
+halo,20273,1,second chance,True,4,2,17,68,67,64,0,0,0,0,91,2,15,1,0,0,offers,1
+halo,20273,1,second chance,True,8,2,9,72,67,64,0,0,0,0,107,3,30,2,0,0,offers,2
+halo,20273,1,second chance,True,32,2,3,96,67,64,0,0,0,0,156,4,70,2,0,0,offers,2
+halo,20273,1,second chance,True,0,2,6,94,67,64,0,0,0,0,149,4,65,2,0,0,offers,1
+halo,20273,1,second chance,True,1,2,67,67,67,64,0,0,0,0,90,2,12,1,0,0,effects,1
+halo,20273,1,second chance,True,4,2,17,68,67,64,0,0,0,0,91,2,15,1,0,0,effects,1
+halo,20273,1,second chance,True,8,2,9,72,67,64,0,0,0,0,107,3,30,2,0,0,effects,2
+halo,20273,1,second chance,True,32,2,3,96,67,64,0,0,0,0,156,4,70,2,0,0,effects,2
+halo,20355,0,second chance,False,1,128,157,157,157,29,0,0,0,0,2018,128,22,1,0,0,records,1
+halo,20355,0,second chance,False,4,128,85,340,157,29,28,44,0,0,4826,293,88,4,0,0,records,4
+halo,20355,0,second chance,False,8,128,79,632,157,29,31,47,0,0,8500,530,176,8,0,0,records,6
+halo,20355,0,second chance,False,32,128,79,2528,157,29,31,47,0,0,31769,2174,494,32,0,0,records,6
+halo,20355,0,second chance,False,1,128,157,157,157,29,0,0,0,0,2018,128,22,1,0,0,expanded bit,1
+halo,20355,0,second chance,False,4,128,82,328,157,29,28,41,0,0,4693,284,88,4,0,0,expanded bit,4
+halo,20355,0,second chance,False,8,128,76,608,157,29,31,44,0,0,8235,510,176,8,0,0,expanded bit,6
+halo,20355,0,second chance,False,32,128,76,2432,157,29,31,44,0,0,30688,2093,494,32,0,0,expanded bit,6
+halo,20355,0,second chance,False,1,128,157,157,157,29,0,0,0,0,2018,128,22,1,0,0,lower bounds,1
+halo,20355,0,second chance,False,4,128,81,324,157,29,29,39,0,0,4631,280,88,4,0,0,lower bounds,4
+halo,20355,0,second chance,False,8,128,75,600,157,29,32,42,0,0,8106,502,176,8,0,0,lower bounds,6
+halo,20355,0,second chance,False,32,128,75,2400,157,29,32,42,0,0,30253,2067,494,32,0,0,lower bounds,6
+halo,20355,0,second chance,False,1,128,157,157,157,29,0,0,0,0,2018,128,22,1,0,0,offers,1
+halo,20355,0,second chance,False,4,128,74,296,157,29,28,32,0,0,4203,254,88,4,0,0,offers,4
+halo,20355,0,second chance,False,8,128,68,544,157,29,31,34,0,0,7378,457,176,8,0,0,offers,7
+halo,20355,0,second chance,False,32,128,67,2144,157,29,32,34,0,0,27114,1851,494,32,0,0,offers,7
+halo,20355,0,second chance,False,0,128,81,270,157,29,29,21,0,0,3621,228,125,8,0,0,offers,4
+halo,20355,0,second chance,False,1,128,157,157,157,29,0,0,0,0,2018,128,22,1,0,0,effects,1
+halo,20355,0,second chance,False,4,128,74,296,157,29,28,32,0,0,4203,254,88,4,44,12,effects,4
+halo,20355,0,second chance,False,8,128,68,544,157,29,31,34,0,0,7378,457,176,8,47,13,effects,7
+halo,20355,0,second chance,False,32,128,67,2144,157,29,32,34,0,0,27114,1851,494,32,47,13,effects,7
+halo,20355,1,second chance,False,1,4,13,13,13,8,0,0,0,0,87,5,22,1,0,0,records,1
+halo,20355,1,second chance,False,4,4,4,16,13,8,0,1,0,0,135,8,58,3,0,0,records,2
+halo,20355,1,second chance,False,8,4,2,16,13,8,0,1,0,0,135,8,84,5,0,0,records,2
+halo,20355,1,second chance,False,32,4,2,64,13,8,0,1,0,0,528,32,273,17,0,0,records,2
+halo,20355,1,second chance,False,1,4,13,13,13,8,0,0,0,0,87,5,22,1,0,0,expanded bit,1
+halo,20355,1,second chance,False,4,4,4,16,13,8,0,0,0,0,124,7,58,3,0,0,expanded bit,2
+halo,20355,1,second chance,False,8,4,2,16,13,8,0,0,0,0,124,7,73,4,0,0,expanded bit,3
+halo,20355,1,second chance,False,32,4,1,32,13,8,0,0,0,0,255,15,255,15,0,0,expanded bit,4
+halo,20355,1,second chance,False,1,4,13,13,13,8,0,0,0,0,87,5,22,1,0,0,lower bounds,1
+halo,20355,1,second chance,False,4,4,4,16,13,8,0,0,0,0,124,7,58,3,0,0,lower bounds,2
+halo,20355,1,second chance,False,8,4,2,16,13,8,0,0,0,0,124,7,73,4,0,0,lower bounds,3
+halo,20355,1,second chance,False,32,4,1,32,13,8,0,0,0,0,255,15,255,15,0,0,lower bounds,4
+halo,20355,1,second chance,False,1,4,13,13,13,8,0,0,0,0,87,5,22,1,0,0,offers,1
+halo,20355,1,second chance,False,4,4,4,16,13,8,0,0,0,0,124,7,58,3,0,0,offers,2
+halo,20355,1,second chance,False,8,4,2,16,13,8,0,0,0,0,124,7,73,4,0,0,offers,3
+halo,20355,1,second chance,False,32,4,1,32,13,8,0,0,0,0,255,15,255,15,0,0,offers,4
+halo,20355,1,second chance,False,0,4,3,14,13,8,0,0,0,0,105,6,78,5,0,0,offers,3
+halo,20355,1,second chance,False,1,4,13,13,13,8,0,0,0,0,87,5,22,1,0,0,effects,1
+halo,20355,1,second chance,False,4,4,4,16,13,8,0,0,0,0,124,7,58,3,1,1,effects,2
+halo,20355,1,second chance,False,8,4,2,16,13,8,0,0,0,0,124,7,73,4,1,1,effects,3
+halo,20355,1,second chance,False,32,4,1,32,13,8,0,0,0,0,255,15,255,15,1,1,effects,4
+halo,20370,0,second chance,True,1,128,132,132,132,4,0,0,0,0,1970,128,22,1,0,0,records,1
+halo,20370,0,second chance,True,4,128,74,296,132,4,30,35,0,0,4839,292,88,4,0,0,records,4
+halo,20370,0,second chance,True,8,128,71,568,132,4,30,38,0,0,9108,559,167,8,0,0,records,8
+halo,20370,0,second chance,True,32,128,70,2240,132,4,30,39,0,0,32050,1947,541,32,0,0,records,9
+halo,20370,0,second chance,True,1,128,132,132,132,4,0,0,0,0,1970,128,22,1,0,0,expanded bit,1
+halo,20370,0,second chance,True,4,128,62,248,132,4,28,22,0,0,3970,244,88,4,0,0,expanded bit,4
+halo,20370,0,second chance,True,8,128,58,464,132,4,30,24,0,0,7346,454,167,8,0,0,expanded bit,8
+halo,20370,0,second chance,True,32,128,57,1824,132,4,30,26,0,0,26059,1594,541,32,0,0,expanded bit,9
+halo,20370,0,second chance,True,1,128,132,132,132,4,0,0,0,0,1970,128,22,1,0,0,lower bounds,1
+halo,20370,0,second chance,True,4,128,58,232,132,4,28,18,0,0,3683,228,88,4,0,0,lower bounds,4
+halo,20370,0,second chance,True,8,128,54,432,132,4,30,20,0,0,6771,423,167,8,0,0,lower bounds,8
+halo,20370,0,second chance,True,32,128,53,1696,132,4,30,22,0,0,24062,1490,541,32,0,0,lower bounds,9
+halo,20370,0,second chance,True,1,128,132,132,132,4,0,0,0,0,1970,128,22,1,0,0,offers,1
+halo,20370,0,second chance,True,4,128,54,216,132,4,27,14,0,0,3399,212,88,4,0,0,offers,4
+halo,20370,0,second chance,True,8,128,50,400,132,4,30,16,0,0,6228,391,167,8,0,0,offers,8
+halo,20370,0,second chance,True,32,128,49,1568,132,4,30,18,0,0,22158,1381,541,32,0,0,offers,9
+halo,20370,0,second chance,True,0,128,64,222,132,4,25,12,0,0,3319,216,97,8,0,0,offers,6
+halo,20370,0,second chance,True,1,128,132,132,132,4,0,0,0,0,1970,128,22,1,0,0,effects,1
+halo,20370,0,second chance,True,4,128,54,216,132,4,27,14,0,0,3399,212,88,4,34,20,effects,4
+halo,20370,0,second chance,True,8,128,50,400,132,4,30,16,0,0,6228,391,167,8,38,22,effects,8
+halo,20370,0,second chance,True,32,128,49,1568,132,4,30,18,0,0,22158,1381,541,32,39,21,effects,9
+halo,20370,1,second chance,True,1,4,7,7,7,2,0,0,0,0,65,5,15,1,0,0,records,1
+halo,20370,1,second chance,True,4,4,3,12,7,2,0,1,0,0,134,10,49,4,0,0,records,3
+halo,20370,1,second chance,True,8,4,2,16,7,2,0,1,0,0,167,12,86,6,0,0,records,3
+halo,20370,1,second chance,True,32,4,2,64,7,2,0,1,0,0,815,53,413,27,0,0,records,3
+halo,20370,1,second chance,True,1,4,7,7,7,2,0,0,0,0,65,5,15,1,0,0,expanded bit,1
+halo,20370,1,second chance,True,4,4,3,12,7,2,0,1,0,0,134,10,49,4,0,0,expanded bit,3
+halo,20370,1,second chance,True,8,4,2,16,7,2,0,1,0,0,167,12,86,6,0,0,expanded bit,3
+halo,20370,1,second chance,True,32,4,2,64,7,2,0,1,0,0,815,53,413,27,0,0,expanded bit,3
+halo,20370,1,second chance,True,1,4,7,7,7,2,0,0,0,0,65,5,15,1,0,0,lower bounds,1
+halo,20370,1,second chance,True,4,4,2,8,7,2,0,0,0,0,81,6,48,4,0,0,lower bounds,4
+halo,20370,1,second chance,True,8,4,1,8,7,2,0,0,0,0,81,6,81,6,0,0,lower bounds,4
+halo,20370,1,second chance,True,32,4,1,32,7,2,0,0,0,0,413,27,413,27,0,0,lower bounds,4
+halo,20370,1,second chance,True,1,4,7,7,7,2,0,0,0,0,65,5,15,1,0,0,offers,1
+halo,20370,1,second chance,True,4,4,2,8,7,2,0,0,0,0,81,6,48,4,0,0,offers,4
+halo,20370,1,second chance,True,8,4,1,8,7,2,0,0,0,0,81,6,81,6,0,0,offers,4
+halo,20370,1,second chance,True,32,4,1,32,7,2,0,0,0,0,413,27,413,27,0,0,offers,4
+halo,20370,1,second chance,True,0,4,3,14,7,2,0,0,0,0,198,12,148,8,0,0,offers,2
+halo,20370,1,second chance,True,1,4,7,7,7,2,0,0,0,0,65,5,15,1,0,0,effects,1
+halo,20370,1,second chance,True,4,4,2,8,7,2,0,0,0,0,81,6,48,4,1,1,effects,4
+halo,20370,1,second chance,True,8,4,1,8,7,2,0,0,0,0,81,6,81,6,1,1,effects,4
+halo,20370,1,second chance,True,32,4,1,32,7,2,0,0,0,0,413,27,413,27,1,1,effects,4
+halo,20411,0,second chance,False,1,128,132,132,132,4,0,0,0,0,1228,128,15,1,0,0,records,1
+halo,20411,0,second chance,False,4,128,38,152,132,4,1,9,0,0,1438,148,45,4,0,0,records,4
+halo,20411,0,second chance,False,8,128,25,200,132,4,2,13,0,0,1918,196,87,8,0,0,records,8
+halo,20411,0,second chance,False,32,128,20,640,132,4,2,17,0,0,6056,628,320,32,0,0,records,14
+halo,20411,0,second chance,False,1,128,132,132,132,4,0,0,0,0,1228,128,15,1,0,0,expanded bit,1
+halo,20411,0,second chance,False,4,128,34,136,132,4,2,0,0,0,1267,132,45,4,0,0,expanded bit,4
+halo,20411,0,second chance,False,8,128,18,144,132,4,2,1,0,0,1351,140,86,8,0,0,expanded bit,8
+halo,20411,0,second chance,False,32,128,8,256,132,4,2,5,0,0,2403,251,310,32,0,0,expanded bit,26
+halo,20411,0,second chance,False,1,128,132,132,132,4,0,0,0,0,1228,128,15,1,0,0,lower bounds,1
+halo,20411,0,second chance,False,4,128,34,136,132,4,2,0,0,0,1267,132,45,4,0,0,lower bounds,4
+halo,20411,0,second chance,False,8,128,18,144,132,4,2,0,0,0,1356,140,86,8,0,0,lower bounds,8
+halo,20411,0,second chance,False,32,128,8,256,132,4,2,5,0,0,2401,251,310,32,0,0,lower bounds,26
+halo,20411,0,second chance,False,1,128,132,132,132,4,0,0,0,0,1228,128,15,1,0,0,offers,1
+halo,20411,0,second chance,False,4,128,34,136,132,4,2,0,0,0,1267,132,45,4,0,0,offers,4
+halo,20411,0,second chance,False,8,128,18,144,132,4,2,0,0,0,1356,140,86,8,0,0,offers,8
+halo,20411,0,second chance,False,32,128,8,256,132,4,2,5,0,0,2401,251,310,32,0,0,offers,26
+halo,20411,0,second chance,False,0,128,12,214,132,4,2,3,0,0,2008,207,310,32,0,0,offers,22
+halo,20411,0,second chance,False,1,128,132,132,132,4,0,0,0,0,1228,128,15,1,0,0,effects,1
+halo,20411,0,second chance,False,4,128,34,136,132,4,2,0,0,0,1267,132,45,4,9,9,effects,4
+halo,20411,0,second chance,False,8,128,18,144,132,4,2,0,0,0,1356,140,86,8,12,12,effects,8
+halo,20411,0,second chance,False,32,128,8,256,132,4,2,5,0,0,2401,251,310,32,29,24,effects,26
+halo,20411,1,second chance,False,1,9,11,11,11,1,0,0,0,0,89,9,12,1,0,0,records,1
+halo,20411,1,second chance,False,4,9,9,36,11,1,1,7,0,0,288,30,39,4,0,0,records,1
+halo,20411,1,second chance,False,8,9,9,72,11,1,1,7,0,0,588,53,82,8,0,0,records,1
+halo,20411,1,second chance,False,32,9,9,288,11,1,1,7,0,0,2401,199,276,24,0,0,records,1
+halo,20411,1,second chance,False,1,9,11,11,11,1,0,0,0,0,89,9,12,1,0,0,expanded bit,1
+halo,20411,1,second chance,False,4,9,4,16,11,1,1,0,0,0,135,13,39,4,0,0,expanded bit,4
+halo,20411,1,second chance,False,8,9,3,24,11,1,1,0,0,0,236,21,97,8,0,0,expanded bit,7
+halo,20411,1,second chance,False,32,9,2,64,11,1,1,0,0,0,548,47,276,24,0,0,expanded bit,7
+halo,20411,1,second chance,False,1,9,11,11,11,1,0,0,0,0,89,9,12,1,0,0,lower bounds,1
+halo,20411,1,second chance,False,4,9,4,16,11,1,1,0,0,0,135,13,39,4,0,0,lower bounds,4
+halo,20411,1,second chance,False,8,9,3,24,11,1,1,0,0,0,236,21,97,8,0,0,lower bounds,7
+halo,20411,1,second chance,False,32,9,2,64,11,1,1,0,0,0,548,47,276,24,0,0,lower bounds,7
+halo,20411,1,second chance,False,1,9,11,11,11,1,0,0,0,0,89,9,12,1,0,0,offers,1
+halo,20411,1,second chance,False,4,9,4,16,11,1,1,0,0,0,135,13,39,4,0,0,offers,4
+halo,20411,1,second chance,False,8,9,3,24,11,1,1,0,0,0,236,21,97,8,0,0,offers,7
+halo,20411,1,second chance,False,32,9,2,64,11,1,1,0,0,0,548,47,276,24,0,0,offers,7
+halo,20411,1,second chance,False,0,9,3,14,11,1,0,0,0,0,117,11,60,5,0,0,offers,4
+halo,20411,1,second chance,False,1,9,11,11,11,1,0,0,0,0,89,9,12,1,0,0,effects,1
+halo,20411,1,second chance,False,4,9,4,16,11,1,1,0,0,0,135,13,39,4,6,6,effects,4
+halo,20411,1,second chance,False,8,9,3,24,11,1,1,0,0,0,236,21,97,8,7,7,effects,7
+halo,20411,1,second chance,False,32,9,2,64,11,1,1,0,0,0,548,47,276,24,7,7,effects,7
+halo,20752,0,second chance,True,1,120,164,164,164,43,0,0,0,0,1476,120,12,1,0,0,records,1
+halo,20752,0,second chance,True,4,120,85,340,164,43,18,46,0,0,3169,259,48,4,0,0,records,3
+halo,20752,0,second chance,True,8,120,76,608,164,43,20,52,0,0,5262,426,96,8,0,0,records,5
+halo,20752,0,second chance,True,32,120,75,2400,164,43,21,53,0,0,22247,1830,375,32,0,0,records,6
+halo,20752,0,second chance,True,1,120,164,164,164,43,0,0,0,0,1476,120,12,1,0,0,expanded bit,1
+halo,20752,0,second chance,True,4,120,77,308,164,43,16,39,0,0,2829,231,48,4,0,0,expanded bit,3
+halo,20752,0,second chance,True,8,120,69,552,164,43,20,45,0,0,4667,377,96,8,0,0,expanded bit,5
+halo,20752,0,second chance,True,32,120,68,2176,164,43,21,46,0,0,19828,1622,375,32,0,0,expanded bit,6
+halo,20752,0,second chance,True,1,120,164,164,164,43,0,0,0,0,1476,120,12,1,0,0,lower bounds,1
+halo,20752,0,second chance,True,4,120,72,288,164,43,20,29,0,0,2625,214,48,4,0,0,lower bounds,4
+halo,20752,0,second chance,True,8,120,64,512,164,43,25,35,0,0,4333,350,96,8,0,0,lower bounds,5
+halo,20752,0,second chance,True,32,120,63,2016,164,43,26,36,0,0,18347,1500,375,32,0,0,lower bounds,6
+halo,20752,0,second chance,True,1,120,164,164,164,43,0,0,0,0,1476,120,12,1,0,0,offers,1
+halo,20752,0,second chance,True,4,120,69,276,164,43,21,24,0,0,2481,202,48,4,0,0,offers,4
+halo,20752,0,second chance,True,8,120,60,480,164,43,27,28,0,0,3982,321,96,8,0,0,offers,5
+halo,20752,0,second chance,True,32,120,59,1888,164,43,28,30,0,0,17020,1388,375,32,0,0,offers,6
+halo,20752,0,second chance,True,0,120,74,286,164,43,20,24,0,0,2479,200,98,7,0,0,offers,4
+halo,20752,0,second chance,True,1,120,164,164,164,43,0,0,0,0,1476,120,12,1,0,0,effects,1
+halo,20752,0,second chance,True,4,120,69,276,164,43,21,24,0,0,2481,202,48,4,42,18,effects,4
+halo,20752,0,second chance,True,8,120,60,480,164,43,27,28,0,0,3982,321,96,8,47,19,effects,5
+halo,20752,0,second chance,True,32,120,59,1888,164,43,28,30,0,0,17020,1388,375,32,49,19,effects,6
+halo,20752,1,second chance,True,1,1,2,2,2,0,0,0,0,0,15,1,12,1,0,0,records,1
+halo,20752,1,second chance,True,4,1,2,8,2,0,0,1,0,0,30,1,20,1,0,0,records,1
+halo,20752,1,second chance,True,8,1,2,16,2,0,0,1,0,0,92,4,46,2,0,0,records,1
+halo,20752,1,second chance,True,32,1,2,64,2,0,0,1,0,0,562,39,286,20,0,0,records,1
+halo,20752,1,second chance,True,1,1,2,2,2,0,0,0,0,0,15,1,12,1,0,0,expanded bit,1
+halo,20752,1,second chance,True,4,1,2,8,2,0,0,1,0,0,30,1,20,1,0,0,expanded bit,1
+halo,20752,1,second chance,True,8,1,2,16,2,0,0,1,0,0,92,4,46,2,0,0,expanded bit,1
+halo,20752,1,second chance,True,32,1,2,64,2,0,0,1,0,0,562,39,286,20,0,0,expanded bit,1
+halo,20752,1,second chance,True,1,1,2,2,2,0,0,0,0,0,15,1,12,1,0,0,lower bounds,1
+halo,20752,1,second chance,True,4,1,2,8,2,0,0,1,0,0,30,1,20,1,0,0,lower bounds,1
+halo,20752,1,second chance,True,8,1,2,16,2,0,0,1,0,0,92,4,46,2,0,0,lower bounds,1
+halo,20752,1,second chance,True,32,1,2,64,2,0,0,1,0,0,562,39,286,20,0,0,lower bounds,1
+halo,20752,1,second chance,True,1,1,2,2,2,0,0,0,0,0,15,1,12,1,0,0,offers,1
+halo,20752,1,second chance,True,4,1,2,8,2,0,0,1,0,0,30,1,20,1,0,0,offers,1
+halo,20752,1,second chance,True,8,1,2,16,2,0,0,1,0,0,92,4,46,2,0,0,offers,1
+halo,20752,1,second chance,True,32,1,2,64,2,0,0,1,0,0,562,39,286,20,0,0,offers,1
+halo,20752,1,second chance,True,0,1,2,4,2,0,0,1,0,0,21,1,15,1,0,0,offers,1
+halo,20752,1,second chance,True,1,1,2,2,2,0,0,0,0,0,15,1,12,1,0,0,effects,1
+halo,20752,1,second chance,True,4,1,2,8,2,0,0,1,0,0,30,1,20,1,1,0,effects,1
+halo,20752,1,second chance,True,8,1,2,16,2,0,0,1,0,0,92,4,46,2,1,0,effects,1
+halo,20752,1,second chance,True,32,1,2,64,2,0,0,1,0,0,562,39,286,20,1,0,effects,1
+queue,8321,0,negotiation,True,1,155,364,364,364,208,0,0,0,0,2071,155,12,1,0,0,records,1
+queue,8321,0,negotiation,True,4,155,203,812,364,208,3,147,0,0,7301,589,48,4,0,0,records,2
+queue,8321,0,negotiation,True,8,155,176,1408,364,208,3,147,0,0,14068,1149,96,8,0,0,records,2
+queue,8321,0,negotiation,True,32,155,156,4992,364,208,3,147,0,0,51365,4213,384,32,0,0,records,2
+queue,8321,0,negotiation,True,1,155,364,364,364,208,0,0,0,0,2071,155,12,1,0,0,expanded bit,1
+queue,8321,0,negotiation,True,4,155,199,796,364,208,3,141,0,0,7170,579,48,4,0,0,expanded bit,3
+queue,8321,0,negotiation,True,8,155,172,1376,364,208,3,141,0,0,13879,1136,96,8,0,0,expanded bit,3
+queue,8321,0,negotiation,True,32,155,151,4832,364,208,3,141,0,0,50214,4125,384,32,0,0,expanded bit,4
+queue,8321,0,negotiation,True,1,155,364,364,364,208,0,0,0,0,2071,155,12,1,0,0,lower bounds,1
+queue,8321,0,negotiation,True,4,155,199,796,364,208,3,141,0,0,7170,579,48,4,0,0,lower bounds,3
+queue,8321,0,negotiation,True,8,155,172,1376,364,208,3,141,0,0,13879,1136,96,8,0,0,lower bounds,3
+queue,8321,0,negotiation,True,32,155,151,4832,364,208,3,141,0,0,50214,4125,384,32,0,0,lower bounds,4
+queue,8321,0,negotiation,True,1,155,364,364,364,208,0,0,0,0,2071,155,12,1,0,0,offers,1
+queue,8321,0,negotiation,True,4,155,94,376,364,208,3,2,0,0,2174,163,48,4,0,0,offers,4
+queue,8321,0,negotiation,True,8,155,49,392,364,208,3,2,0,0,2313,174,96,8,0,0,offers,8
+queue,8321,0,negotiation,True,32,155,14,448,364,208,3,2,0,0,2765,210,384,32,0,0,offers,32
+queue,8321,0,negotiation,True,0,155,25,438,364,208,1,2,0,0,2676,203,384,32,0,0,offers,32
+queue,8321,0,negotiation,True,1,155,364,364,364,208,0,0,0,0,2071,155,12,1,0,0,effects,1
+queue,8321,0,negotiation,True,4,155,94,376,364,208,3,2,0,0,2174,163,48,4,111,109,effects,4
+queue,8321,0,negotiation,True,8,155,49,392,364,208,3,2,0,0,2313,174,96,8,129,127,effects,8
+queue,8321,0,negotiation,True,32,155,14,448,364,208,3,2,0,0,2765,210,384,32,144,142,effects,32
+queue,11422,0,negotiation,True,1,350,737,737,737,386,0,0,0,0,4606,350,22,1,0,0,records,1
+queue,11422,0,negotiation,True,4,350,421,1684,737,386,272,51,0,0,15932,1290,58,4,0,0,records,3
+queue,11422,0,negotiation,True,8,350,373,2984,737,386,272,52,0,0,31401,2571,106,8,0,0,records,3
+queue,11422,0,negotiation,True,32,350,337,10784,737,386,272,52,0,0,109761,8821,404,32,0,0,records,3
+queue,11422,0,negotiation,True,1,350,737,737,737,386,0,0,0,0,4606,350,22,1,0,0,expanded bit,1
+queue,11422,0,negotiation,True,4,350,385,1540,737,386,271,3,0,0,14196,1148,58,4,0,0,expanded bit,4
+queue,11422,0,negotiation,True,8,350,330,2640,737,386,271,3,0,0,27218,2232,106,8,0,0,expanded bit,8
+queue,11422,0,negotiation,True,32,350,290,9280,737,386,272,5,0,0,94460,7604,404,32,0,0,expanded bit,23
+queue,11422,0,negotiation,True,1,350,737,737,737,386,0,0,0,0,4606,350,22,1,0,0,lower bounds,1
+queue,11422,0,negotiation,True,4,350,385,1540,737,386,271,3,0,0,14196,1148,58,4,0,0,lower bounds,4
+queue,11422,0,negotiation,True,8,350,330,2640,737,386,271,3,0,0,27218,2232,106,8,0,0,lower bounds,8
+queue,11422,0,negotiation,True,32,350,290,9280,737,386,272,5,0,0,94460,7604,404,32,0,0,lower bounds,23
+queue,11422,0,negotiation,True,1,350,737,737,737,386,0,0,0,0,4606,350,22,1,0,0,offers,1
+queue,11422,0,negotiation,True,4,350,384,1536,737,386,271,2,0,0,14182,1147,58,4,0,0,offers,4
+queue,11422,0,negotiation,True,8,350,329,2632,737,386,271,2,0,0,27199,2231,106,8,0,0,offers,8
+queue,11422,0,negotiation,True,32,350,288,9216,737,386,272,3,0,0,94067,7575,404,32,0,0,offers,23
+queue,11422,0,negotiation,True,0,350,299,1098,737,386,254,2,0,0,8538,674,202,16,0,0,offers,11
+queue,11422,0,negotiation,True,1,350,737,737,737,386,0,0,0,0,4606,350,22,1,0,0,effects,1
+queue,11422,0,negotiation,True,4,350,384,1536,737,386,271,2,0,0,14182,1147,58,4,40,38,effects,4
+queue,11422,0,negotiation,True,8,350,329,2632,737,386,271,2,0,0,27199,2231,106,8,47,45,effects,8
+queue,11422,0,negotiation,True,32,350,288,9216,737,386,272,3,0,0,94067,7575,404,32,52,49,effects,23
+queue,14532,0,negotiation,True,1,789,1003,1003,1003,213,0,0,0,0,10388,789,22,1,0,0,records,1
+queue,14532,0,negotiation,True,4,789,602,2408,1003,213,76,430,0,0,27182,2082,88,4,0,0,records,4
+queue,14532,0,negotiation,True,8,789,558,4464,1003,213,77,455,0,0,51053,3951,146,8,0,0,records,7
+queue,14532,0,negotiation,True,32,789,537,17184,1003,213,77,459,0,0,184908,14017,512,32,0,0,records,10
+queue,14532,0,negotiation,True,1,789,1003,1003,1003,213,0,0,0,0,10388,789,22,1,0,0,expanded bit,1
+queue,14532,0,negotiation,True,4,789,573,2292,1003,213,77,368,2,0,25927,1981,88,4,0,0,expanded bit,4
+queue,14532,0,negotiation,True,8,789,504,4032,1003,213,77,375,2,0,47050,3625,146,8,0,0,expanded bit,8
+queue,14532,0,negotiation,True,32,789,462,14784,1003,213,77,380,2,0,161872,12261,512,32,0,0,expanded bit,20
+queue,14532,0,negotiation,True,1,789,1003,1003,1003,213,0,0,0,0,10388,789,22,1,0,0,lower bounds,1
+queue,14532,0,negotiation,True,4,789,573,2292,1003,213,77,366,2,0,25997,1983,88,4,0,0,lower bounds,4
+queue,14532,0,negotiation,True,8,789,501,4008,1003,213,77,371,2,0,46710,3604,146,8,0,0,lower bounds,8
+queue,14532,0,negotiation,True,32,789,457,14624,1003,213,77,373,3,0,160105,12139,512,32,0,0,lower bounds,20
+queue,14532,0,negotiation,True,1,789,1003,1003,1003,213,0,0,0,0,10388,789,22,1,0,0,offers,1
+queue,14532,0,negotiation,True,4,789,534,2136,1003,213,77,325,2,0,23966,1827,88,4,0,0,offers,4
+queue,14532,0,negotiation,True,8,789,460,3680,1003,213,77,329,2,0,42532,3281,146,8,0,0,offers,8
+queue,14532,0,negotiation,True,32,789,416,13312,1003,213,77,331,3,0,143573,10878,512,32,0,0,offers,20
+queue,14532,0,negotiation,True,0,789,481,1828,1003,213,76,305,3,0,19629,1474,397,29,0,0,offers,12
+queue,14532,0,negotiation,True,1,789,1003,1003,1003,213,0,0,0,0,10388,789,22,1,0,0,effects,1
+queue,14532,0,negotiation,True,4,789,490,1960,1003,213,77,283,0,0,21742,1651,88,4,420,137,effects,4
+queue,14532,0,negotiation,True,8,789,414,3312,1003,213,77,285,0,0,37819,2916,146,8,453,168,effects,8
+queue,14532,0,negotiation,True,32,789,370,11840,1003,213,77,288,0,0,124948,9441,512,32,476,188,effects,20
+queue,20100,1,second chance,True,1,499,832,832,832,332,0,0,0,0,10040,499,22,1,0,0,records,1
+queue,20100,1,second chance,True,4,499,332,1328,832,332,122,67,0,0,16229,796,88,4,0,0,records,4
+queue,20100,1,second chance,True,8,499,258,2064,832,332,125,68,0,0,24229,1170,176,8,0,0,records,7
+queue,20100,1,second chance,True,32,499,208,6656,832,332,127,72,0,0,65238,3144,476,23,0,0,records,18
+queue,20100,1,second chance,True,1,499,832,832,832,332,0,0,0,0,10040,499,22,1,0,0,expanded bit,1
+queue,20100,1,second chance,True,4,499,318,1272,832,332,123,50,0,0,15400,753,88,4,0,0,expanded bit,4
+queue,20100,1,second chance,True,8,499,243,1944,832,332,127,52,0,0,22753,1096,176,8,0,0,expanded bit,7
+queue,20100,1,second chance,True,32,499,192,6144,832,332,129,54,0,0,60805,2942,476,23,0,0,expanded bit,18
+queue,20100,1,second chance,True,1,499,832,832,832,332,0,0,0,0,10040,499,22,1,0,0,lower bounds,1
+queue,20100,1,second chance,True,4,499,313,1252,832,332,123,42,0,0,15023,736,88,4,0,0,lower bounds,4
+queue,20100,1,second chance,True,8,499,238,1904,832,332,128,45,0,0,22229,1072,176,8,0,0,lower bounds,7
+queue,20100,1,second chance,True,32,499,186,5952,832,332,130,47,0,0,59101,2863,476,23,0,0,lower bounds,18
+queue,20100,1,second chance,True,1,499,832,832,832,332,0,0,0,0,10040,499,22,1,0,0,offers,1
+queue,20100,1,second chance,True,4,499,300,1200,832,332,122,27,0,0,14384,703,88,4,0,0,offers,4
+queue,20100,1,second chance,True,8,499,224,1792,832,332,128,31,0,0,20873,1006,176,8,0,0,offers,7
+queue,20100,1,second chance,True,32,499,173,5536,832,332,131,33,0,0,55279,2678,476,23,0,0,offers,18
+queue,20100,1,second chance,True,0,499,244,1422,832,332,111,24,0,0,16142,793,400,19,0,0,offers,18
+queue,20100,1,second chance,True,1,499,832,832,832,332,0,0,0,0,10040,499,22,1,0,0,effects,1
+queue,20100,1,second chance,True,4,499,300,1200,832,332,122,27,0,0,14384,703,88,4,61,34,effects,4
+queue,20100,1,second chance,True,8,499,224,1792,832,332,128,31,0,0,20873,1006,176,8,67,36,effects,7
+queue,20100,1,second chance,True,32,499,173,5536,832,332,131,33,0,0,55279,2678,476,23,71,38,effects,18
+queue,20411,0,second chance,False,1,748,940,940,940,191,0,0,0,0,8911,748,22,1,0,0,records,1
+queue,20411,0,second chance,False,4,748,308,1232,940,191,84,37,0,0,11818,970,79,4,0,0,records,4
+queue,20411,0,second chance,False,8,748,222,1776,940,191,104,51,0,0,16599,1349,112,8,0,0,records,8
+queue,20411,0,second chance,False,32,748,170,5440,940,191,105,62,0,0,50016,4195,358,32,0,0,records,22
+queue,20411,0,second chance,False,1,748,940,940,940,191,0,0,0,0,8911,748,22,1,0,0,expanded bit,1
+queue,20411,0,second chance,False,4,748,292,1168,940,191,84,13,0,0,11140,908,79,4,0,0,expanded bit,4
+queue,20411,0,second chance,False,8,748,201,1608,940,191,105,19,0,0,14904,1189,112,8,0,0,expanded bit,8
+queue,20411,0,second chance,False,32,748,140,4480,940,191,105,28,0,0,41039,3342,358,32,0,0,expanded bit,30
+queue,20411,0,second chance,False,1,748,940,940,940,191,0,0,0,0,8911,748,22,1,0,0,lower bounds,1
+queue,20411,0,second chance,False,4,748,292,1168,940,191,84,13,0,0,11140,908,79,4,0,0,lower bounds,4
+queue,20411,0,second chance,False,8,748,201,1608,940,191,105,18,0,0,14909,1189,112,8,0,0,lower bounds,8
+queue,20411,0,second chance,False,32,748,140,4480,940,191,105,28,0,0,41037,3342,358,32,0,0,lower bounds,30
+queue,20411,0,second chance,False,1,748,940,940,940,191,0,0,0,0,8911,748,22,1,0,0,offers,1
+queue,20411,0,second chance,False,4,748,291,1164,940,191,84,12,0,0,11121,907,79,4,0,0,offers,4
+queue,20411,0,second chance,False,8,748,200,1600,940,191,105,17,0,0,14864,1186,112,8,0,0,offers,8
+queue,20411,0,second chance,False,32,748,138,4416,940,191,105,26,0,0,40446,3300,358,32,0,0,offers,30
+queue,20411,0,second chance,False,0,748,186,1602,940,191,84,17,0,0,15761,1309,358,32,0,0,offers,22
+queue,20411,0,second chance,False,1,748,940,940,940,191,0,0,0,0,8911,748,22,1,0,0,effects,1
+queue,20411,0,second chance,False,4,748,290,1160,940,191,84,11,0,0,11085,905,79,4,36,25,effects,4
+queue,20411,0,second chance,False,8,748,199,1592,940,191,105,16,0,0,14810,1183,112,8,48,32,effects,8
+queue,20411,0,second chance,False,32,748,137,4384,940,191,105,25,0,0,40162,3278,358,32,82,57,effects,30

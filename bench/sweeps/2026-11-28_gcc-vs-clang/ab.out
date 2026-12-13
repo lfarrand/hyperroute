@@ -1,0 +1,10 @@
+| board | clang (s) | gcc (s) | gcc vs clang | session | exp |
+|---|---|---|---|---|---|
+| StickHub | 1.46 [1.42..1.52] | 1.46 [1.42..1.47] | 1.00x (not resolved) | same | same |
+| complex_hierarchy | 0.36 [0.36..0.37] | 0.37 [0.36..0.37] | 0.99x (not resolved) | same | same |
+| ecc83-pp | 0.17 [0.16..0.17] | 0.17 [0.16..0.17] | 1.01x (not resolved) | same | same |
+| interf_u | 8.89 [8.85..9.16] | 8.67 [8.47..8.96] | 1.02x (not resolved) | same | same |
+| kit-dev-coldfire-xilinx_5213 | 38.93 [38.32..40.32] | 38.01 [37.23..38.64] | 1.02x (not resolved) | same | same |
+| multichannel_mixer-unrouted | 0.80 [0.79..0.82] | 0.79 [0.78..0.80] | 1.01x (not resolved) | same | same |
+| pic_programmer | 1.01 [0.94..1.01] | 0.98 [0.92..1.05] | 1.02x (not resolved) | same | same |
+| video | 124.47 [123.83..125.48] | 125.62 [125.16..130.24] | 0.99x (not resolved) | same | same |

@@ -1,0 +1,15 @@
+{
+  "files": {
+    "seed_request_packing.zip": "23416977001942c085b1c313184665b778b05b620f7039bef99e855fa6919388",
+    "m5-seed-edge-demand.zip": "5db0f00997f05e34e5ef43a5dd56cf55e30aee5043bc9af241e01c2504557602",
+    "seed_tile_use.py": "ea5e9bd35e296fbcffb7b887b0219072c33b992d8b6f39ae3ae60c25c91fc820",
+    "seed_queue_codec.py": "04c35c77aa8a2cbed84cfb658cc4cdcb41e1e107571d8a71a48e89b807c9f8b6",
+    "seed_coupled_policy_portable.patch": "de9b171e9e002ea584023ccdece7b29f7befde2bfe9546cd4c117098a08cdd43",
+    "seed_coupled_policy_kernel.cpp": "8361a9f23ae1d6ea436e161fd88299882b87aed126257a8430f0ee5bea762a40"
+  },
+  "patched": {
+    "src/router_search.cpp": "550c15d6fc7839fe74588449b7e31e2ff18af463c1cb528e5af4f4103de9d0a3",
+    "src/prefix_search.hip.hpp": "4598f64b9bad51fa580aef302deaac109ec455d3527910a8daa9107d71481e73",
+    "src/seed_coupled_policy.hpp": "c345222c080fe2ec0b3fe7cb597c15d4f5344c545ea0c08408434df09be50d42"
+  }
+}

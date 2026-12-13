@@ -1,0 +1,130 @@
+[
+  {
+    "board": "complex_hierarchy",
+    "new_violations": 0,
+    "score": {
+      "connections": 112,
+      "routed": 112,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 265,
+      "track_mm": 1140.7,
+      "vias": 4
+    }
+  },
+  {
+    "board": "ecc83-pp",
+    "new_violations": 0,
+    "score": {
+      "connections": 20,
+      "routed": 20,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 36,
+      "track_mm": 206.0,
+      "vias": 0
+    }
+  },
+  {
+    "board": "interf_u",
+    "new_violations": 0,
+    "score": {
+      "connections": 200,
+      "routed": 194,
+      "unconnected": 6,
+      "percent": 97.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 981,
+      "track_mm": 4807.2,
+      "vias": 99
+    }
+  },
+  {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "new_violations": 0,
+    "score": {
+      "connections": 534,
+      "routed": 522,
+      "unconnected": 12,
+      "percent": 97.75,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 2053,
+      "track_mm": 7369.0,
+      "vias": 301
+    }
+  },
+  {
+    "board": "multichannel_mixer-unrouted",
+    "new_violations": 0,
+    "score": {
+      "connections": 160,
+      "routed": 160,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 40
+    },
+    "copper": {
+      "tracks": 394,
+      "track_mm": 1611.1,
+      "vias": 45
+    }
+  },
+  {
+    "board": "pic_programmer",
+    "new_violations": 0,
+    "score": {
+      "connections": 125,
+      "routed": 125,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 319,
+      "track_mm": 1721.2,
+      "vias": 5
+    }
+  },
+  {
+    "board": "StickHub",
+    "new_violations": 0,
+    "score": {
+      "connections": 226,
+      "routed": 223,
+      "unconnected": 3,
+      "percent": 98.67,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 533,
+      "track_mm": 500.6,
+      "vias": 71
+    }
+  },
+  {
+    "board": "video",
+    "new_violations": 0,
+    "score": {
+      "connections": 1458,
+      "routed": 1352,
+      "unconnected": 106,
+      "percent": 92.73,
+      "off_board": 0
+    },
+    "copper": {
+      "tracks": 5938,
+      "track_mm": 28397.6,
+      "vias": 835
+    }
+  }
+]

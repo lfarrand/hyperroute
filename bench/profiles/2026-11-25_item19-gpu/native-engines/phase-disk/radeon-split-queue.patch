@@ -1,0 +1,289 @@
+--- a/src/backward_kernels.hpp
++++ b/src/backward_kernels.hpp
+@@ -21,6 +21,17 @@
+         heap[parent]=heap[child]; parent=child;
+     }
+     heap[parent]=last;
++}
++
++// The original sorted keys stay immutable. On an exact tie retire the seed first.
++__device__ bool seed_wins(const uint2* seed, uint end, uint cursor,
++                          const uint2* heap, uint size) {
++    return cursor < end && (!size || !earlier(heap[0], seed[cursor]));
++}
++
++__device__ void pop_split(bool take_seed, uint& cursor, uint2* heap, uint& size) {
++    if (take_seed) ++cursor;
++    else retire(heap, size);
+ }
+
+ __device__ void offer(uint* log,uint& used,Vertex* base,uint2* heap,uint& size,Vertex& target,float distance) {
+@@ -82,67 +93,85 @@
+                  Site* sites,const ushort* occ,
+                  const Span* spans,Pop* pops,
+                  uint4* result,
+-                 uint2* heap,uint* size_ptr, uint* journal,
++                 const uint2* seed, uint end, uint2* backup, uint2* counts, bool local, uint* journal,
+                  const uchar* v_valid,const uchar* sq_valid,
+                  int2 shape) {
+-    uint& size=*size_ptr;
+-    int stride=c.grid_w, plane=stride*int(c.grid_height);
+-    uint count=0,reason=0,used=0; uint* log=journal+1;
+-    while (count<c.limit) {
+-        if (!size) { reason=1; break; }
+-        uint2 top=heap[0];
+-        uint id=top.x,key=top.y;
+-        int x=int(id%uint(c.grid_w)), row=int(id/uint(c.grid_w));
+-        int y=row%int(c.grid_height),l=row/int(c.grid_height);
+-        if (!v_valid[y*stride+x]) { reason=1; break; }
+-        int rem=y*stride+x,winner=l*plane+rem;
+-        if (v[winner].flags&4) { retire(heap,size); continue; }
+-        int xl=max(c.cx0,x-1),xh=min(c.cx1,x),yl=max(c.cy0,y-1),yh=min(c.cy1,y);
+-
+-        bool missing=false;
+-        for (int Y=yl;Y<=yh;++Y) for (int X=xl;X<=xh;++X)
+-            missing=missing || !sq_valid[Y*stride+X];
+-        if (missing) { reason=2; break; }
+-
+-        // Return before the first source can establish a new cap, or the active cap stops the build.
+-        if ((v[winner].flags&1) || (c.has_cap && __uint_as_float(key)>=c.cap)) { reason=3; break; }
+-        float d=v[winner].distance;
+-        retire(heap,size);
+-        pops[count++]={id,key,d};
+-        v[winner].flags|=4; log[used++]=uint(winner)<<2;
+-        if (l>=32 || !(c.no_tracks&(1u<<l))) {
+-            for (int Y=yl;Y<=yh;++Y) for (int X=xl;X<=xh;++X) {
+-                Square& s=sq[l*plane+Y*stride+X];
+-                if (!isfinite(s.track)) continue;
+-                int dx=(x==X ? 1 : -1),dy=(y==Y ? stride : -stride);
+-                offer(log,used,v,heap,size,v[winner+dx],d+fmaf(s.horizontal,s.track,0.0f));
+-                offer(log,used,v,heap,size,v[winner+dy],d+fmaf(s.vertical,s.track,0.0f));
+-                offer(log,used,v,heap,size,v[winner+dx+dy],d+fmaf(s.diagonal,s.track,0.0f));
+-            }
+-        }
+-        if (c.vias) {
+-            for (int Y=yl;Y<=yh;++Y) for (int X=xl;X<=xh;++X) {
+-                int j=Y*stride+X;
+-                uint index=uint(l*plane+j);
+-                Square& square=sq[index];
+-                bool fresh=!square.cached;
+-                float price=via_price(log,used,c,square,X,Y,l,cells,sites,occ,spans,shape);
+-                if (fresh) {
+-                    log[used++]=(index<<2)|3u; log[used++]=__float_as_uint(price);
+-                    log[used++]=square.called; log[used++]=square.written;
++    extern __shared__ uint2 local_keys[];
++    uint2* heap = local ? local_keys : backup;
++    uint size = counts->y;
++    if (local) {
++        for (uint i=threadIdx.x; i<size; i+=blockDim.x) heap[i]=backup[i];
++    }
++    __syncthreads();
++    if (threadIdx.x==0) {
++        uint cursor = counts->x;
++        int stride=c.grid_w, plane=stride*int(c.grid_height);
++        uint count=0,reason=0,used=0; uint* log=journal+1;
++        while (count<c.limit) {
++            if (!size && cursor==end) { reason=1; break; }
++            bool take_seed=seed_wins(seed,end,cursor,heap,size);
++            uint2 top=take_seed ? seed[cursor] : heap[0];
++            uint id=top.x,key=top.y;
++            int x=int(id%uint(c.grid_w)), row=int(id/uint(c.grid_w));
++            int y=row%int(c.grid_height),l=row/int(c.grid_height);
++            if (!v_valid[y*stride+x]) { reason=1; break; }
++            int rem=y*stride+x,winner=l*plane+rem;
++            if (v[winner].flags&4) { pop_split(take_seed,cursor,heap,size); continue; }
++            int xl=max(c.cx0,x-1),xh=min(c.cx1,x),yl=max(c.cy0,y-1),yh=min(c.cy1,y);
++
++            bool missing=false;
++            for (int Y=yl;Y<=yh;++Y) for (int X=xl;X<=xh;++X)
++                missing=missing || !sq_valid[Y*stride+X];
++            if (missing) { reason=2; break; }
++
++            // Return before the first source can establish a new cap, or the active cap stops the build.
++            if ((v[winner].flags&1) || (c.has_cap && __uint_as_float(key)>=c.cap)) { reason=3; break; }
++            float d=v[winner].distance;
++            pop_split(take_seed,cursor,heap,size);
++            pops[count++]={id,key,d};
++            v[winner].flags|=4; log[used++]=uint(winner)<<2;
++            if (l>=32 || !(c.no_tracks&(1u<<l))) {
++                for (int Y=yl;Y<=yh;++Y) for (int X=xl;X<=xh;++X) {
++                    Square& s=sq[l*plane+Y*stride+X];
++                    if (!isfinite(s.track)) continue;
++                    int dx=(x==X ? 1 : -1),dy=(y==Y ? stride : -stride);
++                    offer(log,used,v,heap,size,v[winner+dx],d+fmaf(s.horizontal,s.track,0.0f));
++                    offer(log,used,v,heap,size,v[winner+dy],d+fmaf(s.vertical,s.track,0.0f));
++                    offer(log,used,v,heap,size,v[winner+dx+dy],d+fmaf(s.diagonal,s.track,0.0f));
+                 }
+-                if (!isfinite(price)) continue;
+-                for (int dest=0;dest<c.layers;++dest) {
+-                    if (dest==l) continue;
+-                    Vertex& target=v[dest*plane+rem];
+-                    if ((target.flags&1) || isfinite(sq[dest*plane+j].track))
+-                        offer(log,used,v,heap,size,target,d+price);
++            }
++            if (c.vias) {
++                for (int Y=yl;Y<=yh;++Y) for (int X=xl;X<=xh;++X) {
++                    int j=Y*stride+X;
++                    uint index=uint(l*plane+j);
++                    Square& square=sq[index];
++                    bool fresh=!square.cached;
++                    float price=via_price(log,used,c,square,X,Y,l,cells,sites,occ,spans,shape);
++                    if (fresh) {
++                        log[used++]=(index<<2)|3u; log[used++]=__float_as_uint(price);
++                        log[used++]=square.called; log[used++]=square.written;
++                    }
++                    if (!isfinite(price)) continue;
++                    for (int dest=0;dest<c.layers;++dest) {
++                        if (dest==l) continue;
++                        Vertex& target=v[dest*plane+rem];
++                        if ((target.flags&1) || isfinite(sq[dest*plane+j].track))
++                            offer(log,used,v,heap,size,target,d+price);
++                    }
+                 }
+             }
+         }
+-    }
+-    journal[0]=used;
+-    *result=make_uint4(count,reason,size?heap[0].x:0xffffffffu,size);
++        journal[0]=used;
++        uint total=end-cursor+size;
++        uint next=0xffffffffu;
++        if (total) next=seed_wins(seed,end,cursor,heap,size) ? seed[cursor].x : heap[0].x;
++        *result=make_uint4(count,reason,next,total);
++        *counts=make_uint2(cursor,size);
++    }
++    __syncthreads();
++    if (local) {
++        for (uint i=threadIdx.x; i<counts->y; i+=blockDim.x) backup[i]=heap[i];
++    }
+ }
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ __global__ void load_rows(const uint* wire,
+--- a/src/radeon_backward.hip
++++ b/src/radeon_backward.hip
+@@ -21,10 +21,17 @@
+     if (earlier(keys[b],keys[a])) return true;
+     return !earlier(keys[a],keys[b]) && a>b;
+ }
+-__global__ void rank_keys(const uint2* heap, const unsigned* size, unsigned count, Key* out) {
+-    unsigned frontier[258], n=1;
++__global__ void rank_keys(const uint2* seed, unsigned end, const uint2* heap,
++                          const uint2* counts, unsigned count, Key* out) {
++    unsigned cursor=counts->x, size=counts->y;
++    unsigned frontier[258], n=size ? 1 : 0;
+     frontier[0]=0;
+     for (unsigned rank=0;rank<count;++rank) {
++        if (cursor<end && (!n || !earlier(heap[frontier[0]],seed[cursor]))) {
++            uint2 key=seed[cursor++];
++            out[rank]={key.x,key.y};
++            continue;
++        }
+         unsigned index=frontier[0];
+         out[rank]={heap[index].x,heap[index].y};
+         if (rank+1==count) break;
+@@ -36,7 +43,7 @@
+             frontier[parent]=frontier[child]; parent=child;
+         }
+         frontier[parent]=last;
+-        for (unsigned child=2*index+1;child<2*index+3 && child<*size;++child) {
++        for (unsigned child=2*index+1;child<2*index+3 && child<size;++child) {
+             unsigned at=n++;
+             while (at && later(heap,frontier[(at-1)/2],child)) {
+                 frontier[at]=frontier[(at-1)/2]; at=(at-1)/2;
+@@ -67,8 +74,11 @@
+     ~Buffer() { if(ptr) (void)hipFree(ptr); }
+ };
+ struct State {
+-    Buffer<uint2> heap;
+-    Buffer<U> size,wire,journal;
++    Buffer<uint2> seed,generated,counts;
++    std::vector<Key> original;
++    uint2 previous{};
++    size_t shared_bytes=0;
++    Buffer<U> wire,journal;
+     Buffer<Key> ranked;
+     Buffer<uint4> status;
+     Buffer<Vertex> vertex;
+@@ -105,12 +115,19 @@
+     state=new State;
+     auto& s=*state;
+     s.build=build; s.pending=U(keys.size());
+-    s.heap.reserve(keys.size()+extra);
++    s.original=keys;
++    s.seed.reserve(keys.size());
++    s.generated.reserve(extra);
+     static_assert(sizeof(Key)==sizeof(uint2));
+-    check(hipMemcpy(s.heap.ptr,keys.data(),keys.size()*sizeof(Key),hipMemcpyHostToDevice));
+-    s.size.put(&s.pending,1); s.ranked.reserve(257);
++    check(hipMemcpy(s.seed.ptr,keys.data(),keys.size()*sizeof(Key),hipMemcpyHostToDevice));
++    s.counts.put(&s.previous,1);
++    hipFuncAttributes attr{};
++    check(hipFuncGetAttributes(&attr,reinterpret_cast<const void*>(walk)));
++    size_t required=size_t(extra)*sizeof(uint2);
++    if (required+attr.sharedSizeBytes<=prop.sharedMemPerBlock) s.shared_bytes=required;
++    s.ranked.reserve(257);
+     for(auto& event:s.events) check(hipEventCreate(&event));
+-    std::fprintf(stderr,"hr_global_init %u %u %zu %lld\n",build,s.pending,s.heap.capacity,(long long)nanos(begin,Clock::now()));
++    std::fprintf(stderr,"hr_global_init %u %u %zu %lld\n",build,s.pending,(s.generated.capacity+s.seed.capacity),(long long)nanos(begin,Clock::now()));
+     heap_file(build,"initial",keys);
+     return keys[0].id;
+ }
+@@ -119,7 +136,7 @@
+     count=std::min(count,s.pending);
+     if (!count || count>257) throw std::runtime_error("invalid rank count");
+     std::vector<Key> result(count);
+-    rank_keys<<<1,1>>>(s.heap.ptr,s.size.ptr,count,s.ranked.ptr); check(hipGetLastError());
++    rank_keys<<<1,1>>>(s.seed.ptr,U(s.seed.capacity),s.generated.ptr,s.counts.ptr,count,s.ranked.ptr); check(hipGetLastError());
+     s.ranked.get(result.data(),count);
+     fetched=count; // Number of ranked keys read back by the host.
+     return result;
+@@ -127,12 +144,18 @@
+ void check_queue(U build,const std::vector<Key>& expected) {
+     auto begin=Clock::now();
+     auto& s=*state;
+-    U n; s.size.get(&n,1);
+-    if (build!=s.build || n!=expected.size() || n!=s.pending || n>s.heap.capacity) throw std::runtime_error("heap size differs");
+-    std::vector<Key> keys(n);
+-    check(hipMemcpy(keys.data(),s.heap.ptr,8*n,hipMemcpyDeviceToHost));
++    uint2 counters;
++    s.counts.get(&counters,1);
++    if (counters.x>s.original.size() || counters.y>s.generated.capacity)
++        throw std::runtime_error("invalid split queue counters");
++    U n=U(s.original.size())-counters.x+counters.y;
++    if (build!=s.build || n!=expected.size() || n!=s.pending) throw std::runtime_error("heap size differs");
++    std::vector<Key> keys(counters.y);
++    if (counters.y) check(hipMemcpy(keys.data(),s.generated.ptr,keys.size()*sizeof(Key),hipMemcpyDeviceToHost));
+     auto less=[](Key a,Key b){return a.key<b.key || (a.key==b.key && a.id<b.id);};
+-    if (!std::is_heap(keys.begin(),keys.end(),[&](Key a,Key b){return less(b,a);})) throw std::runtime_error("heap order differs");
++    if (!std::is_heap(keys.begin(),keys.end(),[&](Key a,Key b){return less(b,a);})) throw std::runtime_error("generated heap order differs");
++    std::fprintf(stderr,"hr_split_final %u %u %u %zu\n",build,counters.x,counters.y,sizeof(counters)+keys.size()*sizeof(Key));
++    keys.insert(keys.end(),s.original.begin()+counters.x,s.original.end());
+     std::sort(keys.begin(),keys.end(),less);
+     if(std::memcmp(keys.data(),expected.data(),8*n)) throw std::runtime_error("final key multiset differs");
+     heap_file(build,"final",keys);
+@@ -173,14 +196,22 @@
+     if (wire[0]) load_rows<<<wire[0],64>>>(s.wire.ptr,(uint*)s.vertex.ptr,(uint*)s.square.ptr,
+         (uint*)s.cell.ptr,(uint*)s.site.ptr,s.occupancy.ptr,s.vvalid.ptr,s.svalid.ptr,cfg);
+     check(hipGetLastError()); check(hipEventRecord(s.events[1]));
+-    walk<<<1,1>>>(cfg,s.vertex.ptr,s.square.ptr,s.cell.ptr,s.site.ptr,s.occupancy.ptr,s.spans.ptr,
+-                  s.pops.ptr,s.status.ptr,s.heap.ptr,s.size.ptr,s.journal.ptr,s.vvalid.ptr,s.svalid.ptr,shape);
++    walk<<<1,64,s.shared_bytes>>>(cfg,s.vertex.ptr,s.square.ptr,s.cell.ptr,s.site.ptr,s.occupancy.ptr,s.spans.ptr,
++                  s.pops.ptr,s.status.ptr,s.seed.ptr,U(s.seed.capacity),s.generated.ptr,s.counts.ptr,s.shared_bytes!=0,
++                  s.journal.ptr,s.vvalid.ptr,s.svalid.ptr,shape);
+     check(hipGetLastError()); check(hipEventRecord(s.events[2])); check(hipEventSynchronize(s.events[2]));
+     auto done=Clock::now();
+     float unpack_ms=0,walk_ms=0; check(hipEventElapsedTime(&unpack_ms,s.events[0],s.events[1]));
+     check(hipEventElapsedTime(&walk_ms,s.events[1],s.events[2]));
+     uint4 status; s.status.get(&status,1);
+-    if (status.x>cfg.limit || status.y>3 || status.w>s.heap.capacity) throw std::runtime_error("invalid backward status");
++    if (status.x>cfg.limit || status.y>3 || status.w>(s.generated.capacity+s.seed.capacity)) throw std::runtime_error("invalid backward status");
++    uint2 now;
++    s.counts.get(&now,1); // Extra diagnostic read included in the read/apply interval.
++    if (now.x<s.previous.x || now.x>s.seed.capacity || now.y>s.generated.capacity ||
++        s.seed.capacity-now.x+now.y!=status.w) throw std::runtime_error("split sizes differ");
++    std::fprintf(stderr,"hr_split_walk %u %u %u %u %u %u %zu\n",build,sequence,
++                 s.previous.x,now.x,s.previous.y,now.y,s.shared_bytes);
++    s.previous=now;
+     reason=status.y; next=status.z; s.pending=status.w;
+     pops.resize(status.x); s.pops.get(pops.data(),pops.size());
+     U used; s.journal.get(&used,1);

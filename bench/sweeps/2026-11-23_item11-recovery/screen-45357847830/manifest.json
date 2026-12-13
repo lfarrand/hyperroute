@@ -1,0 +1,58 @@
+{
+  "run": 45357847830,
+  "attempt": 2,
+  "url": "https://github.com/lfarrand/hyperroute/actions/runs/45357847830",
+  "reference": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+  "candidate_head": "ef12dcf995bff84400fcf8d252a9c57080836ad6",
+  "candidate_patch": "bench/sweeps/2026-11-23_item11-recovery/selective-release.patch",
+  "protocol": "bench/sweeps/2026-11-23_item11-recovery/selective-release.md",
+  "kicad": "10.0.8",
+  "verdict": "no-go",
+  "jobs": [
+    {
+      "name": "demos (candidate, guided-1t)",
+      "conclusion": "success",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45357847830/job/138654121616"
+    },
+    {
+      "name": "demos (candidate, guided)",
+      "conclusion": "success",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45357847830/job/138654122033"
+    },
+    {
+      "name": "demos (reference, default)",
+      "conclusion": "success",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45357847830/job/138654122091"
+    },
+    {
+      "name": "demos (candidate, default)",
+      "conclusion": "success",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45357847830/job/138654122131"
+    },
+    {
+      "name": "demos (reference, guided)",
+      "conclusion": "success",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45357847830/job/138654122138"
+    },
+    {
+      "name": "compare",
+      "conclusion": "failure",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45357847830/job/138668247243",
+      "failed": ["Compare connectivity, expansions and default session hashes"],
+      "passed_before_acceptance": [
+        "Replay the archived first-pass accounting regression",
+        "Verify guidance, retry accounting and thread determinism",
+        "File board rows and per-net changes"
+      ]
+    }
+  ],
+  "artifacts": [
+    {"id": 14947554806, "name": "item11-reference-guided", "digest": "sha256:c5bdac05704f770021b8655c3ee2b2f7026fd87bc5bdf8b6891219a17ae8f857"},
+    {"id": 14948849938, "name": "item11-candidate-guided", "digest": "sha256:3c656fbf5efc2de7a41236e80f67cd6a08f53b1dc8488d3e1208a3485f06eaec"},
+    {"id": 14949307390, "name": "item11-candidate-guided-1t", "digest": "sha256:b9050e0d6950146ab92b65dc1b8ffa1127d14ec491cabd3c419487957eed1f6f"},
+    {"id": 14950557497, "name": "item11-reference-default", "digest": "sha256:e1c5f5eab61713087350adc28f9092b0cebe069ddf2d4effb0bce8002b3cea90"},
+    {"id": 14951095686, "name": "item11-candidate-default", "digest": "sha256:27475726796cd7dfff7c0c6069d89680323013c8f744ca57780d6eade75e6291"},
+    {"id": 14951517704, "name": "selective-tables", "digest": "sha256:feb1d11bf217878d64a04a0aa374274443d09c61dd166c4a1a2b78b3943940ee"}
+  ],
+  "reported_error": "Recovery criteria missed on interf_u, kit-dev-coldfire-xilinx_5213, video"
+}

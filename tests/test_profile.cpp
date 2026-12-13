@@ -129,7 +129,8 @@ TEST_CASE("profile: phases run in order and add up to the totals", "[profile]") 
     for (const auto& n : v)
         if (n.rfind("negotiate ", 0) == 0) CHECK(n == "negotiate " + std::to_string(++passes));
     CHECK(passes == r.iterations);
-    for (const char* n : {"endgame", "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing"})
+    for (const char* n : {"endgame", "second chance", "repair", "cleanup", "cleanup second chance", "via pair removal",
+                          "layer-change reroute", "export", "smoothing"})
         CHECK(has_phase(r, n));
     CHECK_FALSE(has_phase(r, "escape planning"));
     CHECK_FALSE(has_phase(r, "finish escapes"));
@@ -158,7 +159,9 @@ TEST_CASE("profile: phases that don't run are left out", "[profile]") {
     o.repair_rounds = 0;
     RouteResult r = route_board(b, o);
     check_sums(r);
-    for (const char* n : {"repair", "cleanup", "cleanup second chance", "smoothing"}) CHECK_FALSE(has_phase(r, n));
+    for (const char* n :
+         {"repair", "cleanup", "cleanup second chance", "via pair removal", "layer-change reroute", "smoothing"})
+        CHECK_FALSE(has_phase(r, n));
     CHECK(has_phase(r, "endgame"));
     CHECK(has_phase(r, "second chance"));
 
@@ -648,10 +651,15 @@ TEST_CASE("profile: empty and large corridor pass counts", "[profile][corridors]
     CHECK_THROWS_AS(detail::analyse_corridor_pass(1, 1, recs), std::overflow_error);
 }
 
+TEST_CASE("profile: clearance disk fits each axis before integer conversion", "[profile][corridors]") {
+    CHECK(detail::disk_half_widths(2147483, 10, 4, 2) == std::vector<int>{3, 3});
+    CHECK(detail::disk_half_widths(2147483, 0.0001, 1, 3) == std::vector<int>{0, 0, 0});
+}
+
 TEST_CASE("profile: corridor_profile separates diagonal tubes with overlapping boxes and obeys span bounds",
           "[profile][corridors]") {
     const int nx = 100, ny = 100;
-    const auto hw = detail::disk_half_widths(250.0, 100.0);  // 2-cell Euclidean disk
+    const auto hw = detail::disk_half_widths(250.0, 100.0, nx, ny);  // 2-cell Euclidean disk
     REQUIRE(hw == std::vector<int>{2, 2, 1});
 
     // Eight parallel diagonal tubes y = x + 12*(k - 4) whose bounding boxes all overlap heavily,

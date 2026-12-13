@@ -1,0 +1,6 @@
+phase,window,part,holdout,first,committed,additional,spatial_ceiling,boundary,x,y,pending_keys,retained_border_pops,refill_bytes,overlapping_bytes,queue_audit_bytes,added_result_bytes,first_setup_ns,first_wait_ns,audit_ns,gather_ns,refill_setup_ns,refill_wait_ns,final_read_ns,dense_bytes,decode_audit_bytes,resident_bytes,constant_fields,uniform_savings_bytes,directory_bytes,changed_words
+negotiation,17545,0,True,436,439,3,17,via occupancy,952,776,1476,1,8356,3120,11832,768,97903334,34557333,13708,43042,37750,624875,31625,16808,16808,3120,17,5452,120,41
+second chance,19950,0,True,456,646,190,190,exterior minimum,1248,256,842,8,5700,5304,6760,24308,155292,24290291,9042,27083,48334,6464583,58958,16808,16808,5304,22,5924,120,76
+second chance,19950,1,True,340,344,4,4,exterior minimum,1272,104,444,1,8388,3072,3576,492,159417,8894458,9125,35542,46625,367625,36333,16808,16808,3072,17,5468,120,10
+second chance,20355,0,False,232,356,124,124,exterior minimum,1104,408,682,4,8072,5616,5480,13768,196375,17923292,15208,34250,34292,4395250,62375,16808,16808,5616,12,3240,120,30
+second chance,20370,0,True,360,371,11,11,exterior minimum,888,768,1123,1,5740,5592,9008,1948,193833,21733083,16459,36416,28334,706708,64833,16808,16808,5592,21,5596,120,56

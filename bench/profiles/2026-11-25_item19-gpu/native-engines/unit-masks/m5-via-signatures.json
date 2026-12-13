@@ -1,0 +1,337 @@
+{
+  "device": "Apple M5 Max",
+  "kernel_sha256": "241117d021ffa18d8121a2f7623a6599a20d25b5ef06b82eded9ef007fdf24d2",
+  "executable_sha256": "02bdb5ead54878f179c217871aac0d7c51460bd05ae184026eeb0a3334154756",
+  "fields": [
+    {
+      "board": "ecc83-pp",
+      "file": "ecc83-pp.0.i32",
+      "input_sha256": "b69814c02e2fd237178d830523747ea26b0e06f6c2c196c424340143a2784f09",
+      "nx": 251,
+      "ny": 224,
+      "squares": 3528,
+      "no_bits": 511,
+      "all_bits": 2523
+    },
+    {
+      "board": "interf_u",
+      "file": "interf_u.0.i32",
+      "input_sha256": "b2913cd9ebca81e6b09ff65a0da7dc0fd0552da2fc80e46bba1b312ae20bedf6",
+      "nx": 733,
+      "ny": 687,
+      "squares": 31648,
+      "no_bits": 7903,
+      "all_bits": 21723
+    },
+    {
+      "board": "interf_u",
+      "file": "interf_u.1.i32",
+      "input_sha256": "7769413604c8ed6ec210ba7591b8d52e4856dd6ee0c31fc323df6c9bd109f779",
+      "nx": 733,
+      "ny": 687,
+      "squares": 31648,
+      "no_bits": 8262,
+      "all_bits": 20964
+    },
+    {
+      "board": "pic_programmer",
+      "file": "pic_programmer.0.i32",
+      "input_sha256": "6506f9846c16dda6eff138ac1d97b5676ca4f944ba11ea5dd02242a769605d79",
+      "nx": 1013,
+      "ny": 629,
+      "squares": 40132,
+      "no_bits": 8772,
+      "all_bits": 28750
+    },
+    {
+      "board": "pic_programmer",
+      "file": "pic_programmer.1.i32",
+      "input_sha256": "5eee3adb6e4c83831ab0cfa772c78f8b0fffb6e273f83cec2f0dcb69e2a567ab",
+      "nx": 1013,
+      "ny": 629,
+      "squares": 40132,
+      "no_bits": 8303,
+      "all_bits": 29753
+    },
+    {
+      "board": "StickHub",
+      "file": "StickHub.0.i32",
+      "input_sha256": "11d735a5861c93afaa36ddc9d0e626131329efea8919baead953106a148c9547",
+      "nx": 236,
+      "ny": 565,
+      "squares": 8378,
+      "no_bits": 2292,
+      "all_bits": 2272
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "file": "multichannel_mixer-unrouted.0.i32",
+      "input_sha256": "d2b20ad382208a25c93d5ae1c8e313a871c7450ea5d07dfe497b8cb274b5e6ae",
+      "nx": 1105,
+      "ny": 1115,
+      "squares": 77283,
+      "no_bits": 7139,
+      "all_bits": 60869
+    },
+    {
+      "board": "complex_hierarchy",
+      "file": "complex_hierarchy.0.i32",
+      "input_sha256": "f8af8eba634c0c315f07ee0334e33f83f5e6d2b3bfd1ab867203d39980ee51c8",
+      "nx": 640,
+      "ny": 510,
+      "squares": 20480,
+      "no_bits": 4309,
+      "all_bits": 14250
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "file": "kit-dev-coldfire-xilinx_5213.0.i32",
+      "input_sha256": "c255768c8e2f0ec237538426899acdd3eba557621dea2416bd62c710579168df",
+      "nx": 1865,
+      "ny": 1085,
+      "squares": 127024,
+      "no_bits": 15857,
+      "all_bits": 96905
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "file": "kit-dev-coldfire-xilinx_5213.1.i32",
+      "input_sha256": "9a9e143468e8547840186605012bb40c35d4100bf0e65f8a471572334a3e2c7a",
+      "nx": 1865,
+      "ny": 1085,
+      "squares": 127024,
+      "no_bits": 17295,
+      "all_bits": 93616
+    },
+    {
+      "board": "video",
+      "file": "video.0.i32",
+      "input_sha256": "6298a753d21f6ebe6c1489a37df0cae68c87468ee9f40dbcb20b11963bc7ad51",
+      "nx": 3445,
+      "ny": 1181,
+      "squares": 255152,
+      "no_bits": 41185,
+      "all_bits": 143144
+    },
+    {
+      "board": "video",
+      "file": "video.1.i32",
+      "input_sha256": "a188fdb35276850e2a7df2cd5cd8816bc7f42150267dcc620f4afb4c8eed018a",
+      "nx": 3445,
+      "ny": 1181,
+      "squares": 255152,
+      "no_bits": 38652,
+      "all_bits": 148883
+    },
+    {
+      "board": "cap_chain",
+      "file": "cap_chain.0.i32",
+      "input_sha256": "6241afcb294f0698874f8f60f77f1b6fd32c2585b1781b501ba4c9d70a40a6dc",
+      "nx": 265,
+      "ny": 205,
+      "squares": 3484,
+      "no_bits": 228,
+      "all_bits": 2624
+    },
+    {
+      "board": "esp_prog",
+      "file": "esp_prog.0.i32",
+      "input_sha256": "dcaf55cf867c46c15866470a62f76360363c4ab1fa0fcfc0f81edf87dff1ee12",
+      "nx": 323,
+      "ny": 150,
+      "squares": 3078,
+      "no_bits": 819,
+      "all_bits": 965
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "file": "fb_t2q_fresh.0.i32",
+      "input_sha256": "2feb6246944c869e15111f8125a30a0ee58e3b751a67d4a13da172e7acc37c7c",
+      "nx": 869,
+      "ny": 513,
+      "squares": 28122,
+      "no_bits": 1423,
+      "all_bits": 19780
+    },
+    {
+      "board": "fb_t2q_human",
+      "file": "fb_t2q_human.0.i32",
+      "input_sha256": "59662c7f48218c7c511fb731de0e8ff9805257930193738a0115a3602023eb50",
+      "nx": 869,
+      "ny": 513,
+      "squares": 28122,
+      "no_bits": 1399,
+      "all_bits": 20339
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "file": "fb_t2q_pairs.0.i32",
+      "input_sha256": "2feb6246944c869e15111f8125a30a0ee58e3b751a67d4a13da172e7acc37c7c",
+      "nx": 869,
+      "ny": 513,
+      "squares": 28122,
+      "no_bits": 1423,
+      "all_bits": 19780
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "file": "fb_t2q_pairs2.0.i32",
+      "input_sha256": "f5ba61980c27d347770a17d45468055eebbfc8c71734f853ed01c8aa7efdbb83",
+      "nx": 869,
+      "ny": 513,
+      "squares": 28122,
+      "no_bits": 1431,
+      "all_bits": 19752
+    },
+    {
+      "board": "flat_hierarchy",
+      "file": "flat_hierarchy.0.i32",
+      "input_sha256": "467b7e237e25a2bdbdb8b71245b4644b81ed7398b61d72173ead04f5803d89b8",
+      "nx": 1770,
+      "ny": 1097,
+      "squares": 121825,
+      "no_bits": 18912,
+      "all_bits": 98117
+    },
+    {
+      "board": "flat_hierarchy",
+      "file": "flat_hierarchy.1.i32",
+      "input_sha256": "863699c57fd35f90451bde92c8f39fbce6aaf9ca2baa0f5baaa85eb75a64216b",
+      "nx": 1770,
+      "ny": 1097,
+      "squares": 121825,
+      "no_bits": 21572,
+      "all_bits": 89574
+    },
+    {
+      "board": "glasgow_revC",
+      "file": "glasgow_revC.0.i32",
+      "input_sha256": "741f48a9c996f2034faa4f76971a9e4002872f10c2d79288b943d27380746631",
+      "nx": 805,
+      "ny": 495,
+      "squares": 25048,
+      "no_bits": 9379,
+      "all_bits": 10269
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "file": "haasoscope_pro_max_test.0.i32",
+      "input_sha256": "cb1a15db1ac6a913cc1e76ba2af18361accc8245f892bfcbe9af4770d6ad22ee",
+      "nx": 1012,
+      "ny": 628,
+      "squares": 39721,
+      "no_bits": 3396,
+      "all_bits": 31921
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "file": "lvds_converter_dualclk.0.i32",
+      "input_sha256": "38ee844d1d93aa969de3504148f706b63fb658107e303e08a3738e87131d6592",
+      "nx": 505,
+      "ny": 355,
+      "squares": 11303,
+      "no_bits": 953,
+      "all_bits": 8575
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "file": "orangecrab_ext_pll.0.i32",
+      "input_sha256": "c33f2046f901693c32bc2026b7e57d68491c255f0d03cf21cc1dc9c941fc9371",
+      "nx": 513,
+      "ny": 234,
+      "squares": 7611,
+      "no_bits": 3705,
+      "all_bits": 1242
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "file": "qfn_csi_underpad_diff.0.i32",
+      "input_sha256": "a22cb8e80939f469fa5f20c92372f5255d400b49fdfa0cfca8722e4462be0363",
+      "nx": 255,
+      "ny": 355,
+      "squares": 5696,
+      "no_bits": 263,
+      "all_bits": 4295
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "file": "qfn_diffpair_escape.0.i32",
+      "input_sha256": "a074d76ed3886775042c335942c797e2b493aa586bab67b89d47d96863acb1dd",
+      "nx": 205,
+      "ny": 205,
+      "squares": 2704,
+      "no_bits": 126,
+      "all_bits": 1859
+    },
+    {
+      "board": "qfn_interior_pads",
+      "file": "qfn_interior_pads.0.i32",
+      "input_sha256": "975e392255e0c53d6a7860ce9b3c58935af4bfa298480ef3945cca304795ecb2",
+      "nx": 205,
+      "ny": 205,
+      "squares": 2704,
+      "no_bits": 147,
+      "all_bits": 1866
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "file": "rp2350_fpga_eensy_prePlane.0.i32",
+      "input_sha256": "9bd8b92be25b758c14cc4e9c0bd351b1a18316834a32ebb151cb17f269b0b409",
+      "nx": 183,
+      "ny": 364,
+      "squares": 4186,
+      "no_bits": 2083,
+      "all_bits": 846
+    },
+    {
+      "board": "sonde_u",
+      "file": "sonde_u.0.i32",
+      "input_sha256": "91c1209b35bf0cd1c2ed2d599c50f920737d4df26a0500c5e9ff056749d40c79",
+      "nx": 828,
+      "ny": 447,
+      "squares": 23184,
+      "no_bits": 4369,
+      "all_bits": 16341
+    },
+    {
+      "board": "splitflap_driver",
+      "file": "splitflap_driver.0.i32",
+      "input_sha256": "128d468744d866b78047e8969d745c20ec0f5a48a664574cf76733343fdc302a",
+      "nx": 2189,
+      "ny": 341,
+      "squares": 47128,
+      "no_bits": 4594,
+      "all_bits": 32820
+    },
+    {
+      "board": "tigard",
+      "file": "tigard.0.i32",
+      "input_sha256": "3e19248b2dcc451af699d28faace5167670b9195ac467c563f854ab1e4eef6a1",
+      "nx": 465,
+      "ny": 465,
+      "squares": 13689,
+      "no_bits": 2872,
+      "all_bits": 6682
+    },
+    {
+      "board": "ulx3s",
+      "file": "ulx3s.0.i32",
+      "input_sha256": "3b23358bff98505446cfc2c5024d20a2b64f0a0ffbf52dbb627887211b630b9b",
+      "nx": 945,
+      "ny": 513,
+      "squares": 30573,
+      "no_bits": 8927,
+      "all_bits": 11103
+    },
+    {
+      "board": "watchy",
+      "file": "watchy.0.i32",
+      "input_sha256": "5db38742e3ec1db956dab04f3e4fd478ffa6665965f6f9d795519c2f3eeb852c",
+      "nx": 343,
+      "ny": 465,
+      "squares": 10062,
+      "no_bits": 2686,
+      "all_bits": 3966
+    }
+  ]
+}

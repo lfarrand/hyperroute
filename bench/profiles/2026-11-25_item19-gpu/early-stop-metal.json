@@ -1,0 +1,22 @@
+{
+  "device": "Apple M5 Max",
+  "backend": "Metal",
+  "windows": 44,
+  "reference_sha256": "d8f4b5ac3800295e47ef48c9d93d16beaaae6148f8ebbbdc50a6b7dff108fe71",
+  "policies": {
+    "production": {
+      "lookups": 2011,
+      "settlements": 1156,
+      "stopped": 6,
+      "exhausted": 38,
+      "inactive": 11
+    },
+    "three_expansions": {
+      "lookups": 2011,
+      "settlements": 127,
+      "stopped": 38,
+      "exhausted": 6,
+      "inactive": 6
+    }
+  }
+}

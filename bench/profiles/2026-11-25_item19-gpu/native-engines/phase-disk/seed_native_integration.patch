@@ -1,0 +1,1590 @@
+--- a/experiments/native_gpu/engine.hpp
++++ b/experiments/native_gpu/engine.hpp
+@@ -22,6 +22,7 @@
+     const float* output() const { return queue_.output; }
+     const char* device() const { return queue_.device; }
+     void submit(unsigned count, float pressure);
++    bool outstanding() const { return pending_; }
+     bool ready();
+ private:
+     Engine() = default;
+@@ -38,6 +39,7 @@
+     bool begin(long long expansions, int x0, int y0, int x1, int y1, int layers, int nx, int ny,
+                const float* history, const std::uint16_t* occupancy, float pressure);
+     const float* poll();
++    bool outstanding() const { return engine_ && engine_->outstanding(); }
+     std::uint64_t submitted{}, consumed{};
+     bool verify{};
+ #ifdef KR_NATIVE_GPU_PROFILE
+--- a/src/patch_live.hpp
++++ b/src/patch_live.hpp
+@@ -15,6 +15,8 @@
+ struct Batch {
+     std::vector<Pop> pops;
+     uint32_t stop=0;
++    uint64_t goal_key=0;
++    std::vector<uint32_t> path; // source to goal, only when the kernel can prove its chain
+ };
+ using Words = std::vector<uint32_t>;
+ struct SharedSpan {
+--- a/src/prefix_search.hip.hpp
++++ b/src/prefix_search.hip.hpp
+@@ -1,5 +1,7 @@
+ #define HR_PATCH_LIVE 1
+ // SPDX-License-Identifier: AGPL-3.0-or-later
++#include "seed_native_goal_receipt_emit.hpp"
++#include "seed_native_frame.hpp"
+ using PrefixKey = unsigned long long;
+ #pragma clang fp contract(off)
+ 
+@@ -251,7 +253,7 @@
+                         int px=dx(parent),py=dy(parent), t=slot(px,py);
+                         if (t<0) return missing_parent;
+                         Node& prev=nodes[layer(parent)*area()+t];
+-                        if (prev.seen!=p->gen) return Stop(7);
++                        if (prev.seen!=p->gen) return missing_parent;
+                         int ax=px-x,ay=py-y,steps=int(p->steps);
+                         if ((prev.fields&255u)==8 && abs(ax)<=steps && abs(ay)<=steps &&
+                             near_mask[(ay+steps)*(2*steps+1)+ax+steps]) { near=true; break; }
+@@ -271,7 +273,8 @@
+ };
+ 
+ __global__ void run_patch(uint* raw,PrefixKey* heap,
+-                      uint* result,const uint* bounds,const uint* first_bounds) {
++                      uint* result,const uint* bounds,const uint* first_bounds, uint* goal, uint* frame, uint flags, uint serial) {
++    if (goal) goal[2]=0; // An incomplete chain must never expose a previous receipt.
+     const Params* p=reinterpret_cast<const Params*>(raw);
+     Search s;
+     s.bounds=bounds; s.first_bounds=first_bounds;
+@@ -290,13 +293,13 @@
+     uint completed=0;
+     Stop reason=limit;
+     while (completed<480) {
+-        if (!s.size) { reason=empty_queue; break; }
++        if (!s.size) { reason=p->limited ? external_key : empty_queue; break; }
+         PrefixKey k=s.pop();
+         if (p->limited && k>=((PrefixKey(p->floor_hi)<<32)|p->floor_lo)) { reason=external_key; break; }
+         int n=int(uint(k)), x=s.dx(n), y=s.dy(n), l=s.layer(n), index=s.slot(x,y);
+         if (index<0) { reason=outside; break; }
+         Node& node=s.nodes[l*s.area()+index];
+-        if (node.seen!=p->gen) { result[0]=0; result[1]=7; return; }
++        if (node.seen!=p->gen) { reason=outside; break; }
+         if ((node.fields&0x1000u) || !isfinite(s.estimate(x,y,l,index))) continue;
+         uint hi=uint(k>>32);
+         float f=__uint_as_float((hi&0x80000000u)?(hi&0x7fffffffu):~hi);
+@@ -306,11 +309,59 @@
+ #endif
+         s.geometry_requests=0;
+         reason=s.expand(k,n,l,x,y,index,f,result+2+completed*73);
++        if (reason==reached_goal && goal) {
++            // A first-seed chain contains at most one source plus one node per expansion.
++            uint length=0;
++            int c=n;
++            while (c>=0 && uint(c)<p->nx*p->ny*p->nl && length<=completed) {
++                const int pos=s.slot(s.dx(c),s.dy(c));
++                if (pos<0) break;
++                const auto& label=s.nodes[s.layer(c)*s.area()+pos];
++                if (label.seen!=p->gen) break;
++                goal[3+length++]=uint(c);
++                c=label.parent;
++            }
++            if (c==-1 && length) {
++                goal[0]=uint(k); goal[1]=uint(k>>32); goal[2]=length;
++                for (uint i=0;i<length/2;++i) {
++                    uint v=goal[3+i]; goal[3+i]=goal[2+length-i]; goal[2+length-i]=v;
++                }
++            }
++        }
+         if (reason!=limit) break;
+-        result[2+1024*(73+12)+completed] = s.geometry_requests;
++        // Four successive direction masks share a word. Start each group clean
++        // so the tail of a short final group is defined on every device.
++        uint& masks = result[2+1024*(73+12)+completed/4];
++        if (completed%4 == 0) masks = 0;
++        masks |= s.geometry_requests << (8*(completed%4));
+         ++completed;
+     }
+     result[0]=completed; result[1]=uint(reason);
++    // Emit one row payload from the same proposal. Only a proven goal has a trailer.
++    frame[0]=0;
++    uint* body=frame+seed_frame::header;
++    unsigned used;
++    if (flags & seed_frame::sparse) {
++        if (!native_sparse::emit(result,native_sparse::scratch_words,p->nx,p->ny,p->nl,p->gen,
++                                 body,native_sparse::max_words)) return;
++        used=3+(body[2] & ~native_sparse::flag)+(completed+3)/4;
++    } else {
++        seed_native_goal_receipt::emit(result,nullptr,body);
++        if (!body[0]) return;
++        used=body[0];
++    }
++    uint path=goal && reason==reached_goal ? goal[2] : 0;
++    if (path>completed+1) return;
++    uint at=seed_frame::header+used;
++    if (path) {
++        frame[at++]=goal[0];
++        frame[at++]=goal[1];
++        for (uint i=0;i<path;++i) frame[at++]=goal[3+i];
++    }
++    frame[1]=serial;
++    frame[2]=flags;
++    frame[3]=path;
++    frame[0]=at;
+ }
+ 
+ 
+@@ -422,19 +473,23 @@
+         uint mid=(lo+hi)/2;
+         if(a[prefix-tiles+mid]<id) lo=mid+1; else hi=mid;
+     }
++    if (l>=4 || lo==tiles || a[prefix-tiles+lo]!=id) return make_uint2(~0u,~0u);
+     uint pos=y%8*8+x%8;
+     return make_uint2(prefix+tiles*384+((l*tiles+lo)*64+pos)*9, prefix+(lo*64+pos)*6);
+ }
+ __global__ void replay_committed(uint* snapshot,const uint* result,
+-                             uint prefix) {
++                             uint prefix,uint* frame) {
++    if (!frame[0]) return;
+     for(uint i=0;i<result[0];++i) {
+         const uint* r=result+2+73*i;
+         uint2 loc=label_slot(snapshot,r[0],prefix);
++        if (loc.x==~0u) { frame[0]=0; return; }
+         snapshot[loc.x+3]|=0x1000u;
+         snapshot[loc.y+1]=r[5]; snapshot[loc.y+2]=r[6];
+         for(uint j=0;j<r[2];++j) {
+             const uint* v=r+7+j*6;
+             uint dst=label_slot(snapshot,v[0],prefix).x;
++            if (dst==~0u) { frame[0]=0; return; }
+             for(uint k=0;k<4;++k) snapshot[dst+k]=v[2+k];
+         }
+     }
+--- a/src/radeon_prefix_host.cpp
++++ b/src/radeon_prefix_host.cpp
+@@ -7,12 +7,13 @@
+ #include <filesystem>
+ #include <fstream>
+ #include <stdexcept>
+-#include "patch_live.hpp"
++#include "seed_native_frame_decode.hpp"
++#include "seed_native_controls.hpp"
+ #include "forward_changed_tiles.hpp"
+ 
+ namespace patch_live {
+ using Clock = std::chrono::steady_clock;
+-using Run = int (*)(const unsigned*, size_t, size_t,unsigned,unsigned,unsigned,unsigned,unsigned, unsigned*,unsigned*, double*);
++using Run = seed_frame::Run*;
+ 
+ static Run load() {
+     wchar_t executable[32768];
+@@ -21,7 +22,7 @@
+     auto path = std::filesystem::path(executable).parent_path() / L"hr_prefix_hip.dll";
+     HMODULE module = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+     if (!module) throw std::runtime_error("cannot load sibling hr_prefix_hip.dll: "+std::to_string(GetLastError()));
+-    auto entry = reinterpret_cast<Run>(GetProcAddress(module, "hr_prefix_run"));
++    auto entry = reinterpret_cast<Run>(GetProcAddress(module, "hr_prefix_seed_integrated_v1"));
+     if (!entry) throw std::runtime_error("prefix entry point missing");
+     return entry;
+ }
+@@ -75,45 +76,43 @@
+     return result;
+ }
+ Batch run(const Words& input,const Words& bounds,const Words* changes,const RefillSpans* spans) {
++    if (input.at(2) || changes || spans) throw std::logic_error("expected a first-seed command");
++    static unsigned serial = 0; // One synchronous caller. Never reuse an invocation ID.
++    if (serial == UINT32_MAX) throw std::overflow_error("prefix serial exhausted");
++    ++serial;
++    const unsigned flags = (seed_controls::sparse() ? seed_frame::sparse : 0u)
++                         | (seed_controls::receipt() ? seed_frame::receipt : 0u);
++    const bool auditing = std::getenv("HR_SEED_SPARSE_AUDIT")
++                        ? seed_controls::enabled("HR_SEED_SPARSE_AUDIT") : !seed_controls::sparse();
+     static forward_vectors::Encoder vectors;
+     auto begin=Clock::now();
+-    auto wire=vectors.pack(input,input[2] ? &mirror : nullptr,changes,spans);
++    auto wire=vectors.pack(input,nullptr,nullptr,nullptr);
+     const unsigned bound_offset=unsigned(wire.size());
+     auto encoded = pack_layer_bounds(bounds);
+     wire.insert(wire.end(), encoded.begin(), encoded.end());
+     auto packed_at=Clock::now();
+     static Run execute=load();
+-    size_t dense=input.size()+(spans ? spans->omitted : 0);
+-    changed_tiles::Layout m(input,spans ? spans->omitted : 0);
++    size_t dense=input.size();
++    changed_tiles::Layout m(input);
+     unsigned dirs=m.prefix+2*m.halos;
+     unsigned groups=m.tiles*38+m.halos*m.copies+(dirs+63)/64;
+-    unsigned corrections=wire[0]==2 ? unsigned((bound_offset-wire.at(4+dirs+3))/2) : 0;
+-    std::vector<unsigned> result(2+1024*(73+12+1)),audit(dense);
++    std::vector<unsigned> result(seed_frame::capacity(flags)),audit(auditing ? dense : 0);
+     auto setup_done=Clock::now();
+     double times[8]{};
+-    if (execute(wire.data(),4*wire.size(),4*dense,input[2],groups,m.prefix,corrections,bound_offset,
+-                result.data(),audit.data(),times)) throw std::runtime_error("Radeon refill failed");
+-    Batch batch;
+-    batch.stop = result[1];
+-    batch.pops.resize(result[0]);
+-    for (size_t i=0; i<batch.pops.size(); ++i) {
+-        batch.pops[i].geometry_requests = result[2+1024*(73+12)+i];
+-        auto words = result.data()+2+73*i;
+-        auto probes = result.data()+2+73*1024+12*i;
+-        if (words[2]>11 || probes[0]>11) throw std::runtime_error("invalid Radeon offer or probe count");
+-        std::copy_n(words, 7+6*words[2], batch.pops[i].words.begin());
+-        std::copy_n(probes, 1+probes[0], batch.pops[i].probes.begin());
+-    }
++    unsigned used=0;
++    if (execute(wire.data(),4*wire.size(),4*dense,input[2],groups,m.prefix,0,bound_offset,flags,serial,
++                result.data(),result.size(),&used,auditing ? audit.data() : nullptr,times)) throw std::runtime_error("Radeon first-seed receipt failed");
++    if (used>result.size()) throw std::runtime_error("invalid native receipt size");
++    result.resize(used);
++    Batch batch=seed_frame::decode(result,input,flags,serial);
+     auto mirrored=Clock::now();
+-    if (!input[2]) {
+-        mirror=input;
+-        changed_tiles::apply_commits(mirror,batch);
+-        if (audit!=mirror) throw std::runtime_error("committed Radeon state differs");
+-    } else if (!spans && audit!=input) throw std::runtime_error("restored Radeon state differs");
++    mirror=input;
++    changed_tiles::apply_commits(mirror,batch);
++    if (auditing && audit!=mirror) throw std::runtime_error("committed Radeon state differs");
+     auto ns=[](auto a,auto b){return std::chrono::duration_cast<std::chrono::nanoseconds>(b-a).count();};
+     auto mirror_ns=ns(mirrored,Clock::now());
+     std::fprintf(stderr,"hr_radeon_span %u %u %u %zu %zu %zu %zu %lld %lld %lld",
+-        input[1],input[2],wire[0],wire.size()*4,8+344*batch.pops.size(),4*dense,mirror.size()*4,
++        input[1],input[2],wire[0],wire.size()*4,4*result.size(),4*audit.size(),mirror.size()*4,
+         (long long)ns(begin,packed_at),(long long)ns(packed_at,setup_done),(long long)mirror_ns);
+     for (auto t:times) std::fprintf(stderr," %.3f",t);
+     std::fprintf(stderr,"\n");
+@@ -128,11 +127,10 @@
+     Words probes;
+     for (const auto& pop : batch.pops)
+         probes.insert(probes.end(),pop.probes.begin(),pop.probes.begin()+1+pop.probes[0]);
++    save("seed_native_integration-"+stem+".bin",result);
+     save("probes-"+stem+".bin",probes);
+     save("wire-"+stem+".bin",wire);
+-    save("audit-"+stem+".bin",audit);
+-    if (spans) save("tiles-"+stem+".bin",audit);
+-    if (input[2]) Words{}.swap(mirror);
++    if (auditing) save("audit-"+stem+".bin",audit);
+     return batch;
+ }
+ }
+--- a/src/radeon_prefix_run.hip
++++ b/src/radeon_prefix_run.hip
+@@ -1,9 +1,11 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ #include <hip/hip_runtime.h>
++#include <algorithm>
+ #include <chrono>
+ #include <cstdio>
+ #include <stdexcept>
+ #include <string>
++#include <type_traits>
+ #include "prefix_search.hip.hpp"
+ 
+ namespace {
+@@ -28,8 +30,7 @@
+     ~Buffer() { if (data) hipFree(data); }
+ };
+ struct State {
+-    Buffer packets[2], clean, raw, heap, result;
+-    unsigned first_bound_offset = 0;
++    Buffer packet, clean, raw, heap, result, goal, frame;
+     hipEvent_t events[4]{};
+     State() {
+         int index;
+@@ -46,64 +47,64 @@
+ };
+ }
+ 
+-extern "C" __declspec(dllexport) int hr_prefix_run(const unsigned* wire, size_t bytes, size_t dense,
+-        unsigned part,unsigned groups,unsigned prefix,unsigned corrections,unsigned bound_offset,unsigned* output,
+-        unsigned* audited,double* times) {
++extern "C" __declspec(dllexport) int hr_prefix_seed_integrated_v1(const unsigned* wire, size_t bytes, size_t dense,
++        unsigned part,unsigned groups,unsigned prefix,unsigned corrections,unsigned bound_offset,unsigned flags,unsigned serial,unsigned* output,
++        size_t capacity_words,unsigned* used,unsigned* audited,double* times) {
+     try {
++        namespace receipt=seed_native_goal_receipt;
++        if (!used) return 1;
++        *used=0;
++        if (!wire || !output || !times || flags>3 || !serial || part!=0 || capacity_words<seed_frame::header ||
++            bytes%4 || dense%4 || !dense || !groups || corrections || bound_offset<34)
++            throw std::logic_error("invalid prefix ABI arguments");
+         auto start=Clock::now();
+         static State state;
+         constexpr size_t capacity=1024;
+-        if (bound_offset+16ull>bytes/4 || !wire[bound_offset+8] || wire[bound_offset+8]>81 || wire[bound_offset+10]>1)
++        if (bound_offset+16ull>bytes/4 || wire[0]>1 || wire[6]!=part || wire[1]!=dense/4 || wire[2]!=prefix ||
++            (!wire[0] && bound_offset-4!=dense/4) || !wire[bound_offset+8] || wire[bound_offset+8]>81 || wire[bound_offset+10]>1)
+             throw std::logic_error("invalid fused heuristic header");
+-        if (!part) state.first_bound_offset=bound_offset;
+-        Buffer& packet=state.packets[part];
++        Buffer& packet=state.packet;
+         packet.reserve(bytes);
+         state.raw.reserve(dense);
+-        if (!part) state.clean.reserve(dense);
++        if (audited) state.clean.reserve(dense);
+         state.heap.reserve(8*(256+11*capacity));
+-        state.result.reserve(4*(2+(73+12+1)*capacity));
++        state.result.reserve(4*receipt::scratch);
++        if (flags & seed_frame::receipt) state.goal.reserve(4*receipt::goal_capacity);
++        state.frame.reserve(4*seed_frame::capacity(flags));
+         times[0]=elapsed(start);
+         start=Clock::now();
+         checked(hipMemcpy(packet.data,wire,bytes,hipMemcpyHostToDevice));
+         times[1]=elapsed(start);
+-        auto decode=[&] {
+-            if (wire[0]) {
+-                decode_vectors<<<groups,64>>>(packet.data,state.packets[0].data,state.raw.data,state.clean.data);
+-                checked(hipGetLastError());
+-            } else {
+-                checked(hipMemcpyAsync(state.raw.data,packet.data+4,dense,hipMemcpyDeviceToDevice));
+-            }
+-            if (corrections) {
+-                auto* pairs=packet.data+(bound_offset-2*corrections);
+-                correct_words<<<(corrections+63)/64,64>>>(pairs,state.raw.data,corrections);
+-                checked(hipGetLastError());
+-            }
+-        };
+         start=Clock::now();
+         checked(hipEventRecord(state.events[0],nullptr));
+-        decode();
+-        if (!part) checked(hipMemcpyAsync(state.clean.data,state.raw.data,dense,hipMemcpyDeviceToDevice));
++        if (wire[0]) {
++            decode_vectors<<<groups,64>>>(packet.data,packet.data,state.raw.data,state.clean.data);
++            checked(hipGetLastError());
++        } else {
++            checked(hipMemcpyAsync(state.raw.data,packet.data+4,dense,hipMemcpyDeviceToDevice));
++        }
++        if (audited) checked(hipMemcpyAsync(state.clean.data,state.raw.data,dense,hipMemcpyDeviceToDevice));
+         checked(hipEventRecord(state.events[1],nullptr));
+         run_patch<<<1,1>>>(state.raw.data,reinterpret_cast<PrefixKey*>(state.heap.data),state.result.data,
+-            packet.data+bound_offset,state.packets[0].data+state.first_bound_offset);
++            packet.data+bound_offset,packet.data+bound_offset,
++            (flags & seed_frame::receipt) ? state.goal.data : nullptr,state.frame.data,flags,serial);
+         checked(hipGetLastError());
+         checked(hipEventRecord(state.events[2],nullptr));
+-        if (!part) {
+-            replay_committed<<<1,1>>>(state.clean.data,state.result.data,prefix);
++        if (audited) {
++            replay_committed<<<1,1>>>(state.clean.data,state.result.data,prefix,state.frame.data);
+             checked(hipGetLastError());
+         }
+         checked(hipEventRecord(state.events[3],nullptr));
+-        checked(hipMemcpy(output,state.result.data,8,hipMemcpyDeviceToHost));
++        unsigned head[seed_frame::header];
++        checked(hipMemcpy(head,state.frame.data,sizeof(head),hipMemcpyDeviceToHost));
+         times[2]=elapsed(start);
+-        if (output[0]>capacity || output[1]>6) throw std::runtime_error("invalid device prefix");
++        if (!seed_frame::valid(head,flags,serial) || head[0]>capacity_words)
++            throw std::runtime_error("invalid device receipt extent");
+         start=Clock::now();
+-        if (output[0]) {
+-            checked(hipMemcpy(output+2,state.result.data+2,4*73*output[0],hipMemcpyDeviceToHost));
+-            checked(hipMemcpy(output+2+(73+12)*capacity,state.result.data+2+(73+12)*capacity,
+-                              4*output[0],hipMemcpyDeviceToHost));
+-            checked(hipMemcpy(output+2+73*capacity,state.result.data+2+73*capacity,
+-                              4*12*output[0],hipMemcpyDeviceToHost));
+-        }
++        std::copy_n(head,seed_frame::header,output);
++        if (head[0]>seed_frame::header)
++            checked(hipMemcpy(output+seed_frame::header,state.frame.data+seed_frame::header,
++                              4*(head[0]-seed_frame::header),hipMemcpyDeviceToHost));
+         times[3]=elapsed(start);
+         for (unsigned i=0;i<3;++i) {
+             float ms;
+@@ -111,12 +112,14 @@
+             times[4+i]=1000.0*ms;
+         }
+         start=Clock::now();
+-        if (part) decode();
+-        checked(hipMemcpy(audited,part ? state.raw.data : state.clean.data,dense,hipMemcpyDeviceToHost));
+-        times[7]=elapsed(start);
++        if (audited) checked(hipMemcpy(audited,state.clean.data,dense,hipMemcpyDeviceToHost));
++        times[7]=audited ? elapsed(start) : 0;
++        *used=head[0];
+         return 0;
+     } catch (const std::exception& error) {
+         std::fprintf(stderr,"hr_prefix_failure %s\n",error.what());
+         return 1;
+     }
+ }
++
++static_assert(std::is_same_v<decltype(hr_prefix_seed_integrated_v1),seed_frame::Run>);
+--- a/src/router_internal.hpp
++++ b/src/router_internal.hpp
+@@ -775,6 +775,8 @@
+ 
+     static constexpr int32_t kUnknown = std::numeric_limits<int32_t>::min();
+ 
++    bool seed_edge(Ctx& cx, int net, int from, int dir, bool inspect, bool& terminal);
++
+     // Exact static clearance of the grid edge n -> n+dir for default-class nets:
+     // kFree, the single net whose copper it may touch, or kBlocked.
+     int32_t edge_blocker(Ctx& cx, int n, int d, bool inspect=false);
+--- a/src/router_search.cpp
++++ b/src/router_search.cpp
+@@ -5,6 +5,10 @@
+ // Part of GridRouter: see router_internal.hpp.
+ #include "router_internal.hpp"
+ #include "forward_changed_tiles.hpp"
++#include "seed_goal_handback.hpp"
++#include "seed_native_controls.hpp"
++#include "seed_native_goal_receipt_price.hpp"
++#include "seed_coupled_policy.hpp"
+ #include <optional>
+ #include <fstream>
+ #include "live_queue_trace.hpp"
+@@ -1098,11 +1102,37 @@
+     return ok;
+ }
+ 
++bool GridRouter::seed_edge(Ctx& cx, int net, int from, int dir, bool inspect, bool& terminal) {
++    const int target = from + kDy[dir] * nx_ + kDx[dir];
++    terminal = (cx.nodes[from].flags | cx.nodes[target].flags) & kFlagTerm;
++    if (terminal) {
++        int layer, x, y;
++        decode(from, layer, x, y);
++        const auto a = center(x, y), b = center(x + kDx[dir], y + kDy[dir]);
++        return inspect ? exact_ok_ro(cx.qs, net, layer, a, b, plans_[net].w)
++                       : exact_ok(cx, net, layer, a, b, plans_[net].w);
++    }
++    const int blocker = edge_blocker(cx, from, dir, inspect);
++    return blocker == kFree || blocker == net;
++}
++
+ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1,
+                                int ry1, std::vector<int>& path) {
+     if (opt_.threads != 1) throw std::logic_error("window mode audit requires one worker");
+     indexed_search::WindowTrace trace(net, rx0, ry0, rx1, ry1);
+     const unsigned ordinal = patch_ordinal_++;
++    static std::ofstream paths = [] {
++        std::ofstream out;
++        out.exceptions(std::ios::failbit | std::ios::badbit);
++        out.open("seed_native_integration_paths.bin",std::ios::binary);
++        return out;
++    }();
++    auto finish = [&](bool found) {
++        uint32_t header[] = {ordinal, found ? uint32_t(path.size()) : 0};
++        paths.write(reinterpret_cast<const char*>(header),sizeof(header));
++        if (found) paths.write(reinterpret_cast<const char*>(path.data()),4*path.size());
++        return found;
++    };
+     const bool sampled = ordinal==1811 || ordinal==3393 || ordinal==4956 || ordinal==6445 || ordinal==7971 || ordinal==9576 || ordinal==10984 || ordinal==12581 || ordinal==13982 || ordinal==15609 || ordinal==16982 || ordinal==18304 || ordinal==19937 || ordinal==19997 || ordinal==20032 || ordinal==20068 || ordinal==20128 || ordinal==20198 || ordinal==20271 || ordinal==20316 || ordinal==20361 || ordinal==20404 || ordinal==20830 || ordinal==21004;
+     std::vector<int> installed_bounds;
+     int next_handoff=1, handoff=0;
+@@ -1166,7 +1196,7 @@
+     if (tx1 < tx0) {
+         // No legal goal inside this window/corridor; leave met_edge true so a wider fallback still runs.
+         cx.met_edge = true;
+-        return false;
++        return finish(false);
+     }
+     (void)tbox;
+     auto octile_h = [tx0, ty0, tx1, ty1, hw](int x, int y) {
+@@ -1215,6 +1245,24 @@
+         gpu_prices_.begin(cx.expansions, rx0, ry0, rx1, ry1, nl_, nx_, ny_, hist_.data(), cnt.data(), pres_);
+     const float* gpu_prices = nullptr;
+     unsigned gpu_poll = 0;
++    const bool queue_pending = gpu_prices_.outstanding();
++    const bool quiet_prices = seed_native_goal_receipt::quiet(gpu_pending, gpu_prices, gpu_poll, queue_pending);
++    const bool native_exit = seed_controls::receipt();
++    // Account at exit, without adding a poll or blocking on the price event.
++    struct PriceAudit {
++        bool sampled, began, outstanding, quiet;
++        unsigned ordinal;
++        unsigned& tick;
++        kr::gpu::Prices& prices;
++        uint64_t consumed_before;
++        unsigned polls=0, ready_at=0;
++        ~PriceAudit() {
++            if (sampled)
++                std::fprintf(stderr,"hr_seed_native_goal_receipt_price %u %d %d %d %u %u %u %llu %d\n",
++                    ordinal,int(began),int(outstanding),int(quiet),tick,polls,ready_at,
++                    static_cast<unsigned long long>(prices.consumed-consumed_before),int(prices.outstanding()));
++        }
++    } price_audit{sampled,gpu_pending,queue_pending,quiet_prices,ordinal,gpu_poll,gpu_prices_,gpu_prices_.consumed};
+ #endif
+     const float vc_f = static_cast<float>(via_cost_);
+     const int via_steps = p.via >= 0 ? static_cast<int>(std::ceil(p.via_spacing / g_)) + 2 : 0;
+@@ -1304,7 +1352,7 @@
+         sr.since_via = 255;
+     }
+     cx.met_edge = false;
+-    if (use_heur && valid_sources.empty()) return false;
++    if (use_heur && valid_sources.empty()) return finish(false);
+     // Reuse a cached distance map immediately at zero build cost when the net tree, window and
+     // grid state match (and either the map is exhausted for the whole window or the sources match).
+     const uint64_t src_hash = use_heur ? source_set_hash(valid_sources) : 0;
+@@ -1316,7 +1364,7 @@
+         if (!activate_coarse_heuristic(cx, net, valid_sources, rx0, ry0, rx1, ry1, false)) {
+             if (opt_.heuristic_fail_test) {
+                 if (cx.heur.met_window_edge()) cx.met_edge = true;
+-                return false;
++                return finish(false);
+             }
+         } else {
+             heur_b4_active = true;
+@@ -1333,9 +1381,32 @@
+     }
+     const int layer_stride = nx_ * ny_;
+     const long long e_start = cx.expansions;
++    auto position = [&] {
++        return seed_host_handback::Position{
++            {ordinal, cx.search_gen, unsigned(heur_b4_active) | (unsigned(heur_fine_active) << 1),
++             cx.corr_gen, cx.forbid_gen, net, map_epoch_, cx.goal_hash, cx.own_hash, cx.forbid_bars},
++            cx.expansions};
++    };
++    seed_host_handback::Position entry{};
++    auto geometry = [&](const patch_live::Pop& pop, bool inspect, size_t at) {
++        const int from = int(pop.words[0]);
++        for (int dir = 0; dir < 8; ++dir) if (pop.geometry_requests & (1u << dir)) {
++            bool terminal;
++            const bool allowed = seed_edge(cx, net, from, dir, inspect, terminal);
++            if (inspect)
++                std::fprintf(stderr, "hr_checked_edge %u %zu %d %d %d %d\n",
++                             ordinal, at, from, dir, int(terminal), int(allowed));
++            if (!allowed) {
++                if (inspect) return false;
++                throw std::runtime_error("validated seed edge changed under exclusive ownership");
++            }
++        }
++        return true;
++    };
+     while (!open.empty()) {
+         auto trigger_rekey = [&](bool fine_stage) -> bool {
+             installed_bounds.clear();
++            if (handoff) patch_live::discard_speculative_snapshot();
+             if (handoff==1) rekeyed=true;
+             record_offers=false;
+             device.pops.clear(); cursor=0;
+@@ -1373,7 +1444,7 @@
+         };
+         if (lazy_trigger && (cx.expansions - e_start) >= active_trigger) {
+             lazy_trigger = false;
+-            if (!trigger_rekey(false)) return false;
++            if (!trigger_rekey(false)) return finish(false);
+         }
+         const uint64_t top = open.pop();
+         const int n = detail::heap_node(top);
+@@ -1382,7 +1453,7 @@
+             // Put `top` back before rekeying so it is not lost.
+             open.push(top);
+             stage2_pending = false;
+-            if (!trigger_rekey(true)) return false;
++            if (!trigger_rekey(true)) return finish(false);
+             continue;
+         }
+         int l, x, y;
+@@ -1392,7 +1463,11 @@
+         const float hn = h(l, x, y);
+         if (!std::isfinite(hn) || (nrec.flags & kFlagExpanded)) continue;
+         const int at = int(cx.expansions - e_start) + 1;
+-        if (sampled && !heur_fine_active && handoff<1 && at==next_handoff) {
++        if (sampled
++#ifdef KR_NATIVE_GPU
++            && seed_controls::can_launch(quiet_prices)
++#endif
++            && !heur_fine_active && handoff<1 && at==next_handoff) {
+             record_offers=false;
+             const int part=handoff++;
+             if (!single || p.has_neck || count_dom || nl_ != 4 || p.via < 0 || !hist_nonneg)
+@@ -1403,33 +1478,17 @@
+             auto f = [&](float v) { u(std::bit_cast<uint32_t>(v)); };
+ 
+             const auto& vc=via_classes_[p.via_class];
+-            auto copy=open;
+-            std::vector<uint64_t> keys{top};
+-            while (keys.size()<256 && !copy.empty()) keys.push_back(copy.pop());
+-            const bool truncated=!copy.empty();
+-            const auto floor=truncated ? copy.pop() : uint64_t{0};
+-            const int bx=(nx_+7)/8, by=(ny_+7)/8;
+-            std::vector<int> centers;
+-            for (auto key:keys) {
+-                const int node=detail::heap_node(key), tile=(node_y(node)/8)*bx+node_x(node)/8;
+-                if (std::find(centers.begin(),centers.end(),tile)==centers.end()) centers.push_back(tile);
+-                if (centers.size()==40) break;
+-            }
+-            std::vector<int> tiles=centers;
+-            const bool small = std::getenv("HR_COLD_SEED_RING") != nullptr;
+-            const size_t budget=std::min<size_t>(81,size_t(bx)*by);
+-            for (int radius=1; tiles.size()<budget && (!small || radius==1); ++radius) {
+-                for (int t:centers) {
+-                    for (int dy=-radius;dy<=radius;++dy) for (int dx=-radius;dx<=radius;++dx) {
+-                        if (std::abs(dx)+std::abs(dy)!=radius || tiles.size()==budget) continue;
+-                        int tx=t%bx+dx, ty=t/bx+dy;
+-                        if (tx<0 || tx>=bx || ty<0 || ty>=by) continue;
+-                        int tile=ty*bx+tx;
+-                        if (std::find(tiles.begin(),tiles.end(),tile)==tiles.end()) tiles.push_back(tile);
+-                    }
+-                }
+-            }
+-            std::fprintf(stderr,"hr_cold_seed %u %zu %zu %zu %u\n",ordinal,keys.size(),centers.size(),tiles.size(),unsigned(truncated));
++            const bool coupled = seed_controls::coupled();
++            const auto policy = seed_controls::budget(phase_open_.name);
++            const auto seeds = seed_coupled_policy::gather(top, open, policy.keys);
++            const auto& keys = seeds.keys;
++            const bool truncated = seeds.floor.has_value();
++            const auto floor = seeds.floor.value_or(0);
++            const int bx=(nx_+7)/8;
++            size_t centers = 0;
++            const bool small = !coupled && std::getenv("HR_COLD_SEED_RING") != nullptr;
++            auto tiles = seed_coupled_policy::directory(nx_, ny_, keys, policy, small, centers);
++            std::fprintf(stderr,"hr_cold_seed %u %zu %zu %zu %u\n",ordinal,keys.size(),centers,tiles.size(),unsigned(truncated));
+             std::sort(tiles.begin(),tiles.end());
+             // Cover all via-disk reads from writable cells, including block probes.
+             std::vector<int> halo;
+@@ -1625,38 +1684,17 @@
+             std::fprintf(stderr,"hr_span_gather %u %d %zu %zu %u %zu %zu\n",ordinal,part,
+                          input.size()*4,input.capacity()*4,spans.omitted*4,spans.entries.size(),
+                          spans.entries.capacity()*sizeof(patch_live::SharedSpan));
++            entry = position();
+             device=patch_live::run(input,wire,reuse ? &changes : nullptr,reuse ? &spans : nullptr);
+             const auto validation_start=std::chrono::steady_clock::now();
+             const size_t proposed=device.pops.size();
+-            size_t accepted=0;
+-            for (const auto& pop : device.pops) {
+-                const int from=int(pop.words[0]);
+-                int layer, sx, sy;
+-                decode(from, layer, sx, sy);
+-                bool accepted_row=true;
+-                for (int dir=0; dir<8; ++dir) if (pop.geometry_requests & (1u << dir)) {
+-                    const int ex=sx+kDx[dir], ey=sy+kDy[dir];
+-                    const int target=from+step_n[dir];
+-                    const bool terminal=(cx.nodes[from].flags|cx.nodes[target].flags)&kFlagTerm;
+-                    bool allowed;
+-                    if (terminal) {
+-                        allowed=exact_ok_ro(cx.qs,net,layer,center(sx,sy),center(ex,ey),p.w);
+-                    } else {
+-                        const int blocker=edge_blocker(cx,from,dir,true);
+-                        allowed=blocker==kFree || blocker==net;
+-                    }
+-                    std::fprintf(stderr,"hr_checked_edge %u %zu %d %d %d %d\n",ordinal,accepted+1,from,dir,int(terminal),int(allowed));
+-                    if (!allowed) { accepted_row=false; break; }
+-                }
+-                if (!accepted_row) break;
+-                ++accepted;
+-            }
++            size_t inspected = 0;
++            const size_t accepted = seed_host_handback::accepted_prefix(device, [&](const auto& pop) {
++                return geometry(pop, true, ++inspected);
++            });
+             const auto validation_end=std::chrono::steady_clock::now();
+             std::fprintf(stderr,"hr_seed_proposal %u %zu %zu %u %lld\n",ordinal,proposed,accepted,device.stop,
+                 (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(validation_end-validation_start).count());
+-            std::vector<uint32_t> requests;
+-            for (const auto& pop:device.pops) requests.push_back(pop.geometry_requests);
+-            write("requests-"+std::to_string(ordinal)+".bin",requests);
+             if (accepted<proposed) patch_live::discard_speculative_snapshot();
+             next_handoff=at+int(accepted)+1;
+             std::fprintf(stderr,"hr_neighbor_entry %u %d %d %zu\n",ordinal,part,at,device.pops.size());
+@@ -1664,65 +1702,116 @@
+             for (const auto& pop:device.pops)
+                 result.insert(result.end(),pop.words.begin(),pop.words.begin()+7+6*pop.words[2]);
+             write(stem+".device",result);
++            // Stage zero's octile probes are pure. A rekey after the last accepted
++            // pop can still run before trailing stale keys disappear on the host.
++            const long long end_pop = at - 1 + static_cast<long long>(accepted);
++            bool fixed_stage = at == 1 && !part && !prof_corr && !cx.spec_record
++                && seed_host_handback::before_triggers(end_pop, lazy_trigger, active_trigger,
++                                                       stage2_pending, s2_trig);
++#ifdef KR_NATIVE_GPU
++            fixed_stage = fixed_stage && native_exit &&
++                seed_native_goal_receipt::quiet(gpu_pending,gpu_prices,gpu_poll,gpu_prices_.outstanding());
++#endif
++            auto replay = [&](const auto& pop) { geometry(pop, false, 0); };
++            auto account = [&](uint64_t k, unsigned fresh_vias) {
++                const int node = detail::heap_node(k);
++                seed_host_handback::account_empty(k, fresh_vias, trace, mode, cx,
++                            node_x(node), node_y(node), rx0, ry0, rx1, ry1);
++            };
++            auto release = [&] {
++                open.clear();
++                patch_live::discard_speculative_snapshot();
++            };
++            auto source = [&](unsigned node) {
++                return node < cx.nodes.size() && cx.nodes[node].seen == cx.search_gen
++                    && cx.nodes[node].parent == -1 && !(cx.nodes[node].flags & kFlagExpanded)
++                    && std::find(sources.begin(),sources.end(),int(node)) != sources.end();
++            };
++            auto goal = [&](unsigned node) {
++                return node < cx.nodes.size() && (cx.nodes[node].flags & kFlagGoal);
++            };
++            if (seed_goal_handback::accepts(device, accepted, entry, position(), top, seeds,
++                                            fixed_stage, source, goal)) {
++                const auto exact_before = cx.exact_checks, lookups_before = cx.edge_lookups,
++                           misses_before = cx.edge_misses;
++                const auto vias_before = cx.via_checks, expansions_before = cx.expansions;
++                for (const auto& pop : device.pops) {
++                    replay(pop);
++                    account(seed_host_handback::key(pop),pop.words[4]);
++                }
++                account(device.goal_key,0);
++                path.assign(device.path.begin(),device.path.end());
++                release();
++                std::fprintf(stderr,"hr_seed_goal %u %zu %llu %zu %d\n",ordinal,accepted,
++                    static_cast<unsigned long long>(device.goal_key),path.size(),int(cx.met_edge));
++                std::fprintf(stderr,"hr_goal_effects %u %lld %lld %lld %lld %lld\n",ordinal,
++                    (long long)(cx.expansions-expansions_before),(long long)(cx.via_checks-vias_before),
++                    (long long)(cx.exact_checks-exact_before),(long long)(cx.edge_lookups-lookups_before),
++                    (long long)(cx.edge_misses-misses_before));
++                return finish(true);
++            }
++            if (seed_host_handback::retire_empty(device, accepted, entry, position(), top,
++                    !truncated, fixed_stage && device.stop==6 &&
++                    seed_goal_handback::certifies_empty(device,accepted,entry,position(),top,seeds,source,goal),
++                    replay, account, release)) {
++                std::fprintf(stderr, "hr_seed_empty %u %zu %d\n", ordinal, accepted, int(cx.met_edge));
++                return finish(false);
++            }
+             device.pops.resize(accepted);
+             cursor=0;
+             std::fprintf(stderr,"hr_patch_batch %u %d %zu %u %zu\n",ordinal,part,device.pops.size(),device.stop,(input.size()+spans.omitted)*4);
+         }
++        if (cursor < device.pops.size())
++            seed_host_handback::check_row(entry, position(), cursor, top, device.pops[cursor]);
+         trace.accepted(top);
+         const unsigned stage = unsigned(heur_b4_active) | (unsigned(heur_fine_active) << 1);
+         ++mode.stages[stage];
+         if (++mode.pops > 8192) ++mode.suffix[stage];
+         ++cx.expansions;
+ #ifdef KR_NATIVE_GPU
+-        if (gpu_pending && (gpu_poll++ & 63u) == 0) {
+-            gpu_prices = gpu_prices_.poll();
+-            gpu_pending = gpu_prices == nullptr;
++        if (seed_native_goal_receipt::poll_if_due(gpu_pending,gpu_prices,gpu_poll,gpu_prices_)) {
++            if (sampled) {
++                ++price_audit.polls;
++                if (!gpu_pending) price_audit.ready_at=at;
++            }
+         }
+ #endif
+         if (prof_corr) cx.corr_expanded_raw.push_back({y, x, x});
+         // A replica (plan item 13): its unit is no longer wanted, so the search stops. What it
+         // leaves behind is thrown away with the unit.
+         if (cx.spec_record && (cx.expansions & 1023) == 0 && spec_cancel_ && spec_cancel_->load(std::memory_order_relaxed))
+-            return false;
++            return finish(false);
+         if (x == rx0 || x == rx1 || y == ry0 || y == ry1) cx.met_edge = true;
+         if (nrec.flags & kFlagGoal) {
+             path.clear();
+             for (int c = n; c >= 0; c = cx.nodes[c].parent) path.push_back(c);
+             std::reverse(path.begin(), path.end());
+-            return true;
++            return finish(true);
+         }
+         nrec.flags |= kFlagExpanded;
+         if (cursor<device.pops.size()) {
+             const int part=handoff-1;
+             const auto& pop=device.pops[cursor++];
+             const auto& row=pop.words;
+-            if (top!=((uint64_t(row[1])<<32)|row[0]) || part<0)
+-                throw std::runtime_error("live patch prefix disagrees with ordered heap");
+-            for (int dir=0; dir<8; ++dir) if (pop.geometry_requests & (1u<<dir)) {
+-                const int nb=n+step_n[dir];
+-                bool ok;
+-                if ((nrec.flags | cx.nodes[nb].flags) & kFlagTerm) {
+-                    ok=exact_ok(cx,net,l,center(x,y),center(x+kDx[dir],y+kDy[dir]),p.w);
+-                } else {
+-                    const int blocker=edge_blocker(cx,n,dir);
+-                    ok=blocker==kFree || blocker==net;
+-                }
+-                if (!ok) throw std::runtime_error("validated seed edge changed before commit");
+-            }
+-            for (uint32_t j=0;j<pop.probes[0];++j) {
+-                int el,ex,ey;
+-                decode(int(pop.probes[j+1]),el,ex,ey);
+-                (void)h(el,ex,ey);
+-            }
+-            for (uint32_t j=0;j<row[2];++j) {
+-                const auto* data=row.data()+7+6*j;
+-                auto& dest=cx.nodes[data[0]];
+-                std::memcpy(&dest,data+2,sizeof(dest));
+-                open.push((uint64_t(data[1])<<32)|data[0]);
+-            }
+-            via_cache_valid=row[3]!=0; cx.via_checks+=row[4];
+-            auto& site=cx.sites[y*nx_+x];
+-            site.seen=row[5]; std::memcpy(&site.occ,row.data()+6,4);
++            seed_host_handback::apply_row(pop,
++                [&](const auto& accepted) { geometry(accepted, false, 0); },
++                [&](unsigned node) {
++                    int el, ex, ey;
++                    decode(int(node), el, ex, ey);
++                    (void)h(el, ex, ey);
++                },
++                [&](unsigned node, uint64_t k, const uint32_t* label) {
++                    auto& dest = cx.nodes[node];
++                    std::memcpy(&dest, label, sizeof(dest));
++                    open.push(k);
++                },
++                [&](bool valid, unsigned fresh, unsigned gen, unsigned packed) {
++                    via_cache_valid = valid;
++                    cx.via_checks += fresh;
++                    auto& site = cx.sites[y * nx_ + x];
++                    site.seen = gen;
++                    std::memcpy(&site.occ, &packed, sizeof(packed));
++                });
+             std::fprintf(stderr,"hr_patch_commit %u %d %d %llu %u %u %u\n",
+                          ordinal,part,at,static_cast<unsigned long long>(top),row[2],row[4],pop.probes[0]);
+             continue;
+@@ -2058,7 +2147,7 @@
+             }
+         }
+     }
+-    return false;
++    return finish(false);
+ }
+ 
+ void GridRouter::mark_neck_zone(Ctx& cx, int net) {
+--- /dev/null
++++ b/src/seed_coupled_policy.hpp
+@@ -0,0 +1,97 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++#include <cstdlib>
++#include <optional>
++#include <stdexcept>
++#include <string_view>
++#include <utility>
++#include <vector>
++
++namespace seed_coupled_policy {
++struct Budget {
++    unsigned keys, tiles;
++    int reach;
++};
++
++inline Budget budget(std::string_view phase) {
++    if (phase.starts_with("negotiate ")) return {128, 81, 8};
++    if (phase == "second chance") return {128, 81, 4};
++    throw std::logic_error("unknown sampled first-seed phase");
++}
++
++struct Queue {
++    std::vector<uint64_t> keys;
++    std::optional<uint64_t> floor;
++};
++
++template <class Heap>
++Queue gather(uint64_t top, Heap copy, unsigned cap) {
++    if (!cap) return {{}, top};
++    Queue q{{top}, {}};
++    while (q.keys.size() < cap && !copy.empty()) q.keys.push_back(copy.pop());
++    if (!copy.empty()) q.floor = copy.pop();
++    return q;
++}
++
++// Integer floor division agrees with the training replay on westward and northward rays.
++inline int64_t step_offset(int delta, int step, int norm) {
++    const auto n = int64_t(8) * step * delta;
++    return n / norm - (n % norm < 0);
++}
++
++inline std::vector<int> directory(int nx, int ny, const std::vector<uint64_t>& keys,
++                                  Budget policy, bool first_ring, size_t& seed_centers) {
++    const int bx = (nx + 7) / 8, by = (ny + 7) / 8;
++    std::vector<int> anchors;
++    auto append = [](std::vector<int>& ids, int id) {
++        if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
++    };
++    for (auto key : keys) {
++        const auto node = uint32_t(key);
++        append(anchors, int(node / nx % ny / 8) * bx + int(node % nx / 8));
++        if (anchors.size() == 40) break;
++    }
++    seed_centers = anchors.size();
++    if (anchors.empty()) return {};
++    if (policy.reach) {
++        auto centroid = [&](uint64_t priority) {
++            std::vector<uint32_t> cells;
++            for (auto key : keys) {
++                if (key >> 32 == priority) cells.push_back(uint32_t(key) % (uint64_t(nx) * ny));
++            }
++            std::sort(cells.begin(), cells.end());
++            cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
++            int64_t x = 0, y = 0;
++            for (auto p : cells) { x += p % nx; y += p / nx; }
++            return std::pair{int(x / int64_t(cells.size())), int(y / int64_t(cells.size()))};
++        };
++        auto [x, y] = centroid(keys.front() >> 32);
++        auto [last_x, last_y] = centroid(keys.back() >> 32);
++        int dx = x - last_x, dy = y - last_y;
++        int norm = std::max(std::abs(dx), std::abs(dy));
++        for (int step = 1; norm && step <= policy.reach; ++step) {
++            auto xx = x + step_offset(dx, step, norm), yy = y + step_offset(dy, step, norm);
++            if (xx < 0 || yy < 0 || xx >= nx || yy >= ny) break;
++            append(anchors, int(yy / 8) * bx + int(xx / 8));
++        }
++    }
++    const size_t goal = std::min<size_t>(policy.tiles, size_t(bx) * by);
++    std::vector<int> tiles(anchors.begin(), anchors.begin() + std::min(goal, anchors.size()));
++    for (int radius = 1; tiles.size() < goal && (!first_ring || radius == 1); ++radius) {
++        for (int anchor : anchors) {
++            for (int dy = -radius; dy <= radius; ++dy) {
++                const int span = radius - std::abs(dy);
++                for (int dx : {-span, span}) {
++                    int tx = anchor % bx + dx, ty = anchor / bx + dy;
++                    if (tx >= 0 && tx < bx && ty >= 0 && ty < by) append(tiles, ty * bx + tx);
++                    if (tiles.size() == goal) return tiles;
++                }
++            }
++        }
++    }
++    return tiles;
++}
++} // namespace seed_coupled_policy
+--- /dev/null
++++ b/src/seed_goal_handback.hpp
+@@ -0,0 +1,84 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "seed_host_handback.hpp"
++#include "seed_coupled_policy.hpp"
++#include <queue>
++#include <unordered_map>
++
++namespace seed_goal_handback {
++// At a cold stage-zero entry every retained seed is an unexpanded source.
++// Replay keys and the latest parent in temporary storage before changing the host.
++template<class IsSource, class IsGoal>
++bool certifies(const patch_live::Batch& batch, size_t accepted,
++             seed_host_handback::Position entry, seed_host_handback::Position live,
++             uint64_t top, const seed_coupled_policy::Queue& seeds, bool fixed,
++             IsSource source, IsGoal goal, bool empty) {
++    if (batch.stop != (empty ? 6u : 5u) || !fixed || live.world.stage || accepted != batch.pops.size()
++        || entry.world != live.world || entry.expansions != live.expansions
++        || (empty ? (!batch.path.empty() || seeds.floor.has_value())
++                  : (batch.path.empty() || batch.path.size() > accepted + 1))
++        || seeds.keys.empty() || seeds.keys.front() != top) return false;
++
++    struct Label { int parent; bool expanded; };
++    std::unordered_map<unsigned,Label> labels;
++    std::priority_queue<uint64_t,std::vector<uint64_t>,std::greater<>> queue;
++    for (auto key : seeds.keys) {
++        unsigned node = uint32_t(key);
++        if (!source(node)) return false;
++        queue.push(key);
++        labels[node] = {-1, false};
++    }
++    auto consume = [&](uint64_t expected) {
++        while (!queue.empty()) {
++            auto k = queue.top();
++            queue.pop();
++            if (seeds.floor && k >= *seeds.floor) return false;
++            auto& label = labels.at(uint32_t(k));
++            if (label.expanded) continue;
++            label.expanded = true;
++            return k == expected;
++        }
++        return false;
++    };
++    for (const auto& pop : batch.pops) {
++        auto k = seed_host_handback::key(pop);
++        if (!consume(k) || goal(uint32_t(k))) return false;
++        const auto& r = pop.words;
++        for (unsigned i = 0; i < r[2]; ++i) {
++            auto v = r.data() + 7 + 6*i;
++            if (v[3] != uint32_t(k) || v[4] != live.world.generation || (v[5]&0x1000u))
++                return false;
++            labels[v[0]] = {int(v[3]), false};
++            queue.push(uint64_t(v[1]) << 32 | v[0]);
++        }
++    }
++    if (empty) {
++        while (!queue.empty()) {
++            if (!labels.at(uint32_t(queue.top())).expanded) return false;
++            queue.pop();
++        }
++        return true;
++    }
++    if (!consume(batch.goal_key) || batch.path.back() != uint32_t(batch.goal_key)
++        || !goal(batch.path.back())) return false;
++    int parent = -1;
++    for (auto node : batch.path) {
++        auto it = labels.find(node);
++        if (it == labels.end() || it->second.parent != parent) return false;
++        parent = int(node);
++    }
++    return true;
++}
++template<class S,class G>
++bool accepts(const patch_live::Batch& b,size_t n,seed_host_handback::Position entry,
++             seed_host_handback::Position live,uint64_t top,const seed_coupled_policy::Queue& seeds,
++             bool fixed,S source,G goal) {
++    return certifies(b,n,entry,live,top,seeds,fixed,source,goal,false);
++}
++template<class S,class G>
++bool certifies_empty(const patch_live::Batch& b,size_t n,seed_host_handback::Position entry,
++                     seed_host_handback::Position live,uint64_t top,const seed_coupled_policy::Queue& seeds,
++                     S source,G goal) {
++    return certifies(b,n,entry,live,top,seeds,true,source,goal,true);
++}
++}
+--- /dev/null
++++ b/src/seed_host_handback.hpp
+@@ -0,0 +1,98 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "patch_live.hpp"
++
++namespace seed_host_handback {
++// This synchronous command belongs to one search on one worker with frozen maps.
++// No persisted token may be reused for a different router or worker.
++struct World {
++    unsigned window, generation, stage, corridor, forbid;
++    int net;
++    long long map_epoch;
++    uint64_t goals, own_vias, barred_cells;
++    bool operator==(const World&) const = default;
++};
++struct Position {
++    World world;
++    long long expansions;
++};
++inline uint64_t key(const patch_live::Pop& pop) {
++    return uint64_t(pop.words[1]) << 32 | pop.words[0];
++}
++inline void check_row(Position entry, Position live, size_t index, uint64_t top,
++                      const patch_live::Pop& row) {
++    if (entry.world != live.world || live.expansions - entry.expansions != static_cast<long long>(index)
++        || top != key(row)) {
++        patch_live::discard_speculative_snapshot();
++        throw std::logic_error("stale seed handback at retirement");
++    }
++}
++
++// Validate in order, never charging calls made on a rejected row.
++template<class Inspect>
++size_t accepted_prefix(const patch_live::Batch& batch, Inspect inspect) {
++    size_t count = 0;
++    for (const auto& pop : batch.pops) {
++        if (!inspect(pop)) break;
++        ++count;
++    }
++    return count;
++}
++
++// Live same-generation continuation needs every ordered probe, label and key,
++// including repeated writes. Preserve the site's packed owner byte.
++template<class Geometry, class Probe, class Offer, class Memo>
++void apply_row(const patch_live::Pop& pop, Geometry geometry, Probe probe, Offer offer, Memo memo) {
++    geometry(pop);
++    for (unsigned j = 0; j < pop.probes[0]; ++j) probe(pop.probes[j + 1]);
++    const auto& r = pop.words;
++    for (unsigned j = 0; j < r[2]; ++j) {
++        const auto* v = r.data() + 7 + 6 * j;
++        offer(v[0], uint64_t(v[1]) << 32 | v[0], v + 2);
++    }
++    memo(r[3] != 0, r[4], r[5], r[6]);
++}
++
++inline bool before_triggers(long long last, bool lazy, long long coarse,
++                            bool pending_fine, long long fine) {
++    // The host can encounter a trigger while draining trailing stale keys.
++    return (!lazy || coarse > last) && (!pending_fine || fine > last);
++}
++
++template<class Trace, class Mode, class Context>
++void account_empty(uint64_t k, unsigned fresh, Trace& trace, Mode& mode, Context& cx,
++                   int x, int y, int x0, int y0, int x1, int y1) {
++    trace.accepted(k);
++    ++mode.stages[0];
++    if (++mode.pops > 8192) ++mode.suffix[0];
++    ++cx.expansions;
++    cx.via_checks += fresh;
++    cx.met_edge |= x == x0 || x == x1 || y == y0 || y == y1;
++}
++
++// A stop at a goal does not include the goal pop or its path in this protocol.
++// Only an untruncated empty queue can release the search's working storage.
++// The callbacks run synchronously under the same one-worker ownership.
++template<class Replay, class Account, class Release>
++bool retire_empty(const patch_live::Batch& batch, size_t accepted, Position entry,
++                  Position live, uint64_t top, bool all_seeds, bool fixed_stage,
++                  Replay replay, Account account, Release release) {
++    if (accepted == 0) {
++        if (entry.world != live.world || entry.expansions != live.expansions) {
++            patch_live::discard_speculative_snapshot();
++            throw std::logic_error("stale seed handback before scalar fallback");
++        }
++        return false;
++    }
++    check_row(entry, live, 0, top, batch.pops.at(0));
++    constexpr unsigned empty_queue = 6;
++    if (batch.stop != empty_queue || accepted != batch.pops.size()
++        || !all_seeds || !fixed_stage || live.world.stage != 0) return false;
++    for (const auto& pop : batch.pops) {
++        replay(pop);
++        account(key(pop), pop.words[4]);
++    }
++    release();
++    return true;
++}
++}
+--- /dev/null
++++ b/src/seed_native_controls.hpp
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "seed_coupled_policy.hpp"
++#include <cstdlib>
++#include <string_view>
++namespace seed_controls {
++inline bool enabled(const char* name) {
++    const char* value = std::getenv(name);
++    return value && std::string_view(value) == "1";
++}
++inline bool receipt() { return enabled("HR_SEED_NATIVE_GOAL_RECEIPT"); }
++inline bool sparse() { return enabled("HR_PACKED_RETURN"); }
++inline bool coupled() { return enabled("HR_COUPLED_SEED_POLICY"); }
++inline bool can_launch(bool quiet_prices) { return quiet_prices && !enabled("HR_PREFIX_CPU_CONTROL"); }
++inline seed_coupled_policy::Budget budget(std::string_view phase) {
++    return coupled() ? seed_coupled_policy::budget(phase) : seed_coupled_policy::Budget{256,81,0};
++}
++}
+--- /dev/null
++++ b/src/seed_native_frame.hpp
+@@ -0,0 +1,23 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "seed_native_goal_receipt.hpp"
++#include "seed_native_sparse_emit.hpp"
++namespace seed_frame {
++using Run = int(const unsigned*, std::size_t, std::size_t, unsigned, unsigned, unsigned,
++                unsigned, unsigned, unsigned flags, unsigned serial, unsigned*, std::size_t,
++                unsigned*, unsigned*, double*);
++constexpr unsigned sparse = 1, receipt = 2, header = 4;
++constexpr unsigned row_max = seed_native_goal_receipt::maximum - (seed_native_goal_receipt::goal_capacity-1);
++constexpr unsigned capacity(unsigned flags) {
++    return header + ((flags & sparse) ? native_sparse::max_words : row_max)
++                  + ((flags & receipt) ? seed_native_goal_receipt::goal_capacity-1 : 0);
++}
++// The first copy checks the invocation ID and bounds the entire second copy.
++inline bool valid(const unsigned* h, unsigned flags, unsigned serial) {
++    const unsigned min_rows = (flags & sparse) ? 3 : seed_native_goal_receipt::header;
++    const unsigned path = h[3];
++    if (flags > 3 || !serial || h[1] != serial || h[2] != flags ||
++        path > seed_native_goal_receipt::limit+1 || (path && !(flags & receipt))) return false;
++    return h[0] >= header + min_rows + (path ? 2+path : 0) && h[0] <= capacity(flags);
++}
++}
+--- /dev/null
++++ b/src/seed_native_frame_decode.hpp
+@@ -0,0 +1,29 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "seed_native_frame.hpp"
++#include "seed_native_sparse_decode.hpp"
++#include "seed_native_goal_receipt_decode.hpp"
++namespace seed_frame {
++inline patch_live::Batch decode(const patch_live::Words& frame, const patch_live::Words& grid,
++                                unsigned flags, unsigned serial) {
++    if (frame.size() < header || !valid(frame.data(),flags,serial) || frame[0] != frame.size())
++        throw std::runtime_error("invalid first-seed command header");
++    const unsigned length = frame[3];
++    const auto trailer = frame.end() - (length ? 2+length : 0);
++    const auto body = std::span<const unsigned>(frame.begin()+header,trailer);
++    patch_live::Batch batch;
++    if (flags & sparse) {
++        batch = seed_return::decode(body, seed_return::Grid(grid));
++    } else {
++        if (body[3]) throw std::runtime_error("unexpected inner goal trailer");
++        batch = seed_native_goal_receipt::decode({body.begin(),body.end()});
++    }
++    if (length) {
++        if (batch.stop != 5 || length > batch.pops.size()+1 || trailer[0] != frame.back())
++            throw std::runtime_error("invalid first-seed goal trailer");
++        batch.goal_key = (uint64_t(trailer[1]) << 32) | trailer[0];
++        batch.path.assign(trailer+2,frame.end());
++    }
++    return batch;
++}
++}
+--- /dev/null
++++ b/src/seed_native_goal_receipt.hpp
+@@ -0,0 +1,34 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include <cstddef>
++namespace seed_native_goal_receipt {
++// First-seed ABI. Input extents are bytes, output capacity and used are words.
++using Run = int(const unsigned* wire, std::size_t bytes, std::size_t dense_bytes,
++                unsigned part, unsigned groups, unsigned prefix, unsigned corrections,
++                unsigned bound_offset, unsigned* output, std::size_t capacity_words,
++                unsigned* used, unsigned* audit, double* times);
++static_assert(sizeof(unsigned)==4);
++
++// Device-private rows and probes keep their original fixed-stride layout.
++// Only a completed row's 7+6*offers words and 1+probes words cross the ABI.
++constexpr unsigned stride_count = 1024, limit = 480, header = 4;
++constexpr unsigned probe_at = 2 + stride_count*73;
++constexpr unsigned mask_at = probe_at + stride_count*12;
++constexpr unsigned scratch = mask_at + (stride_count+3)/4;
++constexpr unsigned goal_capacity = 3 + limit + 1;
++constexpr unsigned maximum = header + limit*85 + (limit+3)/4 + goal_capacity-1;
++#ifdef __HIPCC__
++#define HR_RECEIPT_HD __host__ __device__
++#else
++#define HR_RECEIPT_HD
++#endif
++// Header: total occupied words, completed ordinary pops, stop, path length.
++// The empty stop has no trailer. Goal without a proven path also has none.
++HR_RECEIPT_HD inline bool valid_header(const unsigned* p) {
++    const unsigned size=p[0], count=p[1], stop=p[2], length=p[3];
++    if (count>limit || stop>6 || length>count+1 || (length && stop!=5)) return false;
++    const unsigned overhead=header+(count+3)/4+(length ? 2+length : 0);
++    return size>=overhead+8*count && size<=overhead+85*count;
++}
++#undef HR_RECEIPT_HD
++}
+--- /dev/null
++++ b/src/seed_native_goal_receipt_decode.hpp
+@@ -0,0 +1,39 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "patch_live.hpp"
++#include "seed_native_goal_receipt.hpp"
++namespace seed_native_goal_receipt {
++inline patch_live::Batch decode(const patch_live::Words& frame) {
++    if (frame.size()<header || !valid_header(frame.data()) || frame.size()!=frame[0])
++        throw std::runtime_error("invalid native receipt header");
++    const unsigned count=frame[1], stop=frame[2], length=frame[3];
++    const unsigned masks=frame[0]-(length ? 2+length : 0)-(count+3)/4;
++    if (count%4 && frame[masks+count/4]>>(8*(count%4)))
++        throw std::runtime_error("invalid final native mask");
++    patch_live::Batch batch;
++    batch.stop=stop;
++    batch.pops.resize(count);
++    unsigned at=header;
++    for (unsigned i=0;i<count;++i) {
++        if (masks-at<8 || frame[at+2]>11) throw std::runtime_error("invalid native row");
++        const unsigned n=7+6*frame[at+2];
++        if (n>=masks-at) throw std::runtime_error("truncated native row");
++        auto& pop=batch.pops[i];
++        std::copy_n(frame.begin()+at,n,pop.words.begin());
++        at+=n;
++        if (frame[at]>11 || frame[at]>=masks-at) throw std::runtime_error("invalid native probes");
++        const unsigned probes=1+frame[at];
++        std::copy_n(frame.begin()+at,probes,pop.probes.begin());
++        at+=probes;
++        pop.geometry_requests=(frame[masks+i/4]>>(8*(i%4)))&255u;
++    }
++    if (at!=masks) throw std::runtime_error("extra native row words");
++    if (length) {
++        const unsigned key=frame.size()-length-2;
++        batch.goal_key=uint64_t(frame[key+1])<<32 | frame[key];
++        batch.path.assign(frame.begin()+key+2,frame.end());
++        if (batch.path.back()!=frame[key]) throw std::runtime_error("wrong native goal endpoint");
++    }
++    return batch;
++}
++}
+--- /dev/null
++++ b/src/seed_native_goal_receipt_emit.hpp
+@@ -0,0 +1,30 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "seed_native_goal_receipt.hpp"
++namespace seed_native_goal_receipt {
++__device__ inline void emit(const unsigned* result,const unsigned* goal,unsigned* frame) {
++    const unsigned count=result[0], stop=result[1];
++    frame[0]=0; // Invalid header on any failure, even with reused device buffers.
++    if (count>limit || stop>6) return;
++    const unsigned length=stop==5 && goal ? goal[2] : 0;
++    if (length>count+1) return;
++    frame[1]=count;
++    frame[2]=stop;
++    frame[3]=length;
++    unsigned at=header;
++    for (unsigned i=0;i<count;++i) {
++        const unsigned* row=result+2+73*i;
++        const unsigned* probe=result+probe_at+12*i;
++        if (row[2]>11 || probe[0]>11) return;
++        for (unsigned j=0;j<7+6*row[2];++j) frame[at++]=row[j];
++        for (unsigned j=0;j<=probe[0];++j) frame[at++]=probe[j];
++    }
++    for (unsigned i=0;i<(count+3)/4;++i) frame[at++]=result[mask_at+i];
++    if (length) {
++        frame[at++]=goal[0];
++        frame[at++]=goal[1];
++        for (unsigned i=0;i<length;++i) frame[at++]=goal[3+i];
++    }
++    frame[0]=at;
++}
++}
+--- /dev/null
++++ b/src/seed_native_goal_receipt_price.hpp
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++namespace seed_native_goal_receipt {
++// A timed-out prior window may still own the shared engine even if this
++// window's begin returned false. Reading these flags must never query HIP.
++inline bool quiet(bool pending,const float* prices,unsigned poll,bool engine_pending) {
++    return !pending && !prices && !poll && !engine_pending;
++}
++
++// Preserve the scalar poll on pop 1 and each 64 pending pops thereafter.
++template<class Prices>
++bool poll_if_due(bool& pending,const float*& prices,unsigned& tick,Prices& engine) {
++    if (!pending || (tick++ & 63u) != 0) return false;
++    prices=engine.poll();
++    pending=prices==nullptr;
++    return true;
++}
++}
+--- /dev/null
++++ b/src/seed_native_sparse_decode.hpp
+@@ -0,0 +1,129 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "patch_live.hpp"
++#include <bit>
++#include <limits>
++#include <span>
++
++namespace seed_return {
++using patch_live::Words;
++using View = std::span<const uint32_t>;
++constexpr uint32_t sparse = 1u << 31;
++constexpr size_t cap = 480;
++
++inline void require(bool ok) {
++    if (!ok) throw std::invalid_argument("invalid sparse first-seed return");
++}
++
++struct Grid {
++    uint32_t nx, ny, generation;
++    explicit Grid(View grid) {
++        require(grid.size() >= 8 && grid[5] == 4);
++        nx = grid[3];
++        ny = grid[4];
++        generation = grid[7];
++        require(nx && ny && uint64_t(nx)*ny <= (uint64_t{1} << 30));
++    }
++
++    // Use a sentinel above every possible uint32 node ID, including UINT32_MAX.
++    std::array<uint64_t, 12> neighbors(uint32_t node) const {
++        constexpr int dx[] = {1,1,0,-1,-1,-1,0,1};
++        constexpr int dy[] = {0,1,1,1,0,-1,-1,-1};
++        const uint64_t plane = uint64_t(nx)*ny;
++        const uint32_t point = node % plane;
++        const uint32_t layer = node / plane;
++        require(layer < 4);
++        std::array<uint64_t, 12> result;
++        result.fill(uint64_t{1} << 32);
++        for (int d = 0; d < 8; ++d) {
++            const int64_t x = int64_t(point%nx) + dx[d];
++            const int64_t y = int64_t(point/nx) + dy[d];
++            if (x >= 0 && x < nx && y >= 0 && y < ny)
++                result[d] = layer*plane + uint64_t(y)*nx + uint64_t(x);
++        }
++        for (unsigned z = 0; z < 4; ++z)
++            if (z != layer) result[8+z] = z*plane + point;
++        return result;
++    }
++};
++
++struct Predictor {
++    std::array<uint32_t, 3> keys;
++    std::array<uint32_t, 3> costs{};
++    uint32_t fields = 0;
++    explicit Predictor(uint32_t priority) { keys.fill(priority); }
++    static unsigned kind(unsigned d) { return d < 8 ? d%2 : 2; }
++    std::array<uint32_t, 3> predict(unsigned d) const {
++        return {keys[kind(d)], costs[kind(d)], fields | std::min(d, 8u)};
++    }
++    void record(unsigned d, const std::array<uint32_t, 3>& values) {
++        keys[kind(d)] = values[0];
++        costs[kind(d)] = values[1];
++        fields = values[2] & 0xffffff00u;
++    }
++};
++
++inline patch_live::Batch decode(View packet, const Grid& grid) {
++    require(packet.size() >= 3);
++    const auto count = packet[0];
++    require(count <= cap && packet[1] <= 6 && (packet[2] & sparse));
++    const size_t body = packet[2] & ~sparse;
++    // 5 header words, 1 extended directory and up to 3 literals for 11 offers.
++    require(body >= 5*count && body <= 39*count);
++    const size_t end = 3+body;
++    require(packet.size() == end+(count+3)/4);
++    if (count%4) require((packet.back() >> (8*(count%4))) == 0);
++    patch_live::Batch batch;
++    batch.stop = packet[1];
++    batch.pops.resize(count);
++    size_t cursor = 3;
++    auto take = [&]() {
++        require(cursor < end);
++        return packet[cursor++];
++    };
++    for (unsigned i = 0; i < count; ++i) {
++        auto& pop = batch.pops[i];
++        auto& row = pop.words;
++        row[0] = take();
++        row[1] = take();
++        const auto control = take();
++        row[5] = take();
++        row[6] = take();
++        const auto hits = control & 4095u, offers = (control >> 12) & 4095u;
++        require((offers & ~hits) == 0);
++        row[2] = std::popcount(offers);
++        row[3] = (control >> 24) & 1;
++        row[4] = (control >> 25) & 1;
++        uint64_t literals = control >> 26;
++        if (row[2] > 2) literals |= uint64_t(take()) << 6;
++        require((literals >> (3*row[2])) == 0);
++        Predictor history(row[1]);
++        const auto dest = grid.neighbors(row[0]);
++        unsigned hit = 0, at = 7;
++        for (unsigned d = 0; d < dest.size(); ++d) {
++            if (!(hits & (1u << d))) continue;
++            require(dest[d] <= std::numeric_limits<uint32_t>::max());
++            pop.probes[++hit] = uint32_t(dest[d]);
++            if (!(offers & (1u << d))) continue;
++            auto values = history.predict(d);
++            for (auto& value : values) {
++                if (literals & 1) value = take();
++                literals >>= 1;
++            }
++            history.record(d, values);
++            row[at++] = uint32_t(dest[d]);
++            row[at++] = values[0];
++            row[at++] = values[1];
++            row[at++] = row[0];
++            row[at++] = grid.generation;
++            row[at++] = values[2];
++        }
++        pop.probes[0] = hit;
++        pop.geometry_requests = (packet[end+i/4] >> (8*(i%4))) & 255u;
++        for (unsigned d = 0; d < 8; ++d)
++            if (pop.geometry_requests & (1u << d)) require(dest[d] <= UINT32_MAX);
++    }
++    require(cursor == end);
++    return batch;
++}
++}
+--- /dev/null
++++ b/src/seed_native_sparse_emit.hpp
+@@ -0,0 +1,119 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++// The HIP DLL is C++17. The fixture calls the same single-lane routine.
++#if defined(__HIPCC__)
++#define HR_EMIT_DEVICE __device__
++#else
++#define HR_EMIT_DEVICE
++#endif
++namespace native_sparse {
++using U = unsigned;
++using Wide = unsigned long long;
++static_assert(sizeof(U) == 4 && sizeof(Wide) == 8);
++constexpr U cap = 480, slots = 1024, probes_at = 2 + 73*slots, masks_at = probes_at + 12*slots;
++constexpr U scratch_words = masks_at + (slots+3)/4;
++constexpr U flag = 1u << 31, max_words = 3 + 39*cap + (cap+3)/4;
++
++// Zero is an invalid extent. Only the three header words are needed for this check.
++inline U occupied(const U* header) {
++    const U n = header[0], body = header[2] & ~flag;
++    if (n > cap || header[1] > 6 || !(header[2] & flag) || body < 5*n || body > 39*n) return 0;
++    return 3 + body + (n+3)/4;
++}
++
++// Copy consumes word counts; the production callback checks every HIP memcpy.
++template<class Copy>
++inline U download(const U* device, U* host, U capacity, Copy copy) {
++    if (capacity < 3) return 0;
++    copy(host, device, 3);
++    const U n = occupied(host);
++    if (!n || n > capacity) return 0;
++    if (n > 3) copy(host+3, device+3, n-3);
++    return n;
++}
++
++HR_EMIT_DEVICE inline bool append(U* dst, U limit, U& pos, U word) {
++    if (pos >= limit) return false;
++    dst[pos++] = word;
++    return true;
++}
++
++// Four ordinary pops share a mask word in the integrated search scratch. A failed
++// command has an invalid descriptor even if it overwrote part of an old body.
++HR_EMIT_DEVICE inline bool emit(const U* src, U size, U nx, U ny, U layers, U gen, U* dst, U capacity) {
++    if (capacity < 3) return false;
++    dst[0] = 0;
++    dst[1] = 7;
++    dst[2] = 0;
++    if (size < 2 || src[0] > cap || src[1] > 6 || !nx || !ny || layers != 4) return false;
++    const Wide plane = Wide(nx)*ny;
++    if (plane > (1ull<<30)) return false;
++    const U n = src[0], tail = (n+3)/4;
++    if ((n && size < masks_at+tail) || capacity-3 < tail) return false;
++    U pos = 3;
++    const U limit = capacity-tail;
++    for (U i = 0; i < n; ++i) {
++        const auto* row = src+2+73*i;
++        const auto* probes = src+probes_at+12*i;
++        const U node = row[0], offers = row[2], hits = probes[0], mask = (src[masks_at+i/4] >> (8*(i%4))) & 255u;
++        if (node >= 4*plane || offers > hits || hits > 11 || row[3] > 1 || row[4] > 1 || mask > 255)
++            return false;
++        const U layer = U(node/plane), point = U(node%plane), x = point%nx, y = point/nx;
++        const U start = pos, header = 5 + (offers > 2);
++        if (limit-pos < header) return false;
++        pos += header;
++        dst[start] = node;
++        dst[start+1] = row[1];
++        dst[start+3] = row[5];
++        dst[start+4] = row[6];
++        U control = (row[3]<<24) | (row[4]<<25);
++        Wide literals = 0;
++        U keys[3] = {row[1],row[1],row[1]}, costs[3] = {}, fields = 0, hit = 0, offered = 0;
++        constexpr int dx[] = {1,1,0,-1,-1,-1,0,1}, dy[] = {0,1,1,1,0,-1,-1,-1};
++        for (U d = 0; d < 12; ++d) {
++            U dest;
++            if (d < 8) {
++                const int xx = int(x)+dx[d], yy = int(y)+dy[d];
++                if (xx < 0 || yy < 0 || U(xx) >= nx || U(yy) >= ny) {
++                    if (mask & (1u<<d)) return false;
++                    continue;
++                }
++                dest = U(layer*plane + U(yy)*nx + U(xx));
++            } else {
++                if (d-8 == layer) continue;
++                dest = U((d-8)*plane + point);
++            }
++            if (hit == hits || probes[1+hit] != dest) continue;
++            ++hit;
++            control |= 1u<<d;
++            if (offered == offers) continue;
++            const U* offer = row+7+6*offered;
++            if (offer[0] != dest) continue;
++            if (offer[3] != node || offer[4] != gen) return false;
++            control |= 1u<<(12+d);
++            const U kind = d < 8 ? d%2 : 2;
++            const U predicted[] = {keys[kind], costs[kind], fields | (d < 8 ? d : 8)};
++            const U actual[] = {offer[1],offer[2],offer[5]};
++            for (U j = 0; j < 3; ++j) {
++                if (actual[j] == predicted[j]) continue;
++                literals |= 1ull<<(3*offered+j);
++                if (!append(dst,limit,pos,actual[j])) return false;
++            }
++            keys[kind] = actual[0];
++            costs[kind] = actual[1];
++            fields = actual[2] & 0xffffff00u;
++            ++offered;
++        }
++        if (offered != offers || hit != hits) return false;
++        dst[start+2] = control | (U(literals & 63)<<26);
++        if (offers > 2) dst[start+5] = U(literals>>6);
++    }
++    if (n%4 && src[masks_at+n/4] >> (8*(n%4))) return false;
++    for (U j = 0; j < tail; ++j) dst[pos+j] = src[masks_at+j];
++    dst[0] = n;
++    dst[1] = src[1];
++    dst[2] = flag | (pos-3);
++    return true;
++}
++}
++#undef HR_EMIT_DEVICE

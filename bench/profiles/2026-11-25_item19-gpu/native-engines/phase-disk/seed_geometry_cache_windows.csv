@@ -1,0 +1,73 @@
+stream,phase,window,capacity,queries,terminal,hits,terminal_hits,misses,denied_hits,denied_misses,evictions
+scalar,negotiation,1811,64,510,56,0,0,510,0,0,446
+scalar,negotiation,3393,64,87,10,0,0,87,0,0,87
+scalar,negotiation,4956,64,182,4,0,0,182,0,1,182
+scalar,negotiation,6445,64,86,17,0,0,86,0,0,86
+scalar,negotiation,7971,64,48,6,0,0,48,0,0,48
+scalar,negotiation,9576,64,233,13,0,0,233,0,0,233
+scalar,negotiation,10984,64,313,12,0,0,313,0,0,313
+scalar,negotiation,12581,64,201,10,0,0,201,0,0,201
+scalar,negotiation,13982,64,177,14,0,0,177,0,0,177
+scalar,negotiation,15609,64,277,12,0,0,277,0,0,277
+scalar,negotiation,16982,64,42,5,0,0,42,0,0,42
+scalar,negotiation,18304,64,174,11,0,0,174,0,0,174
+scalar,second chance,19937,64,155,11,0,0,155,0,0,155
+scalar,second chance,19997,64,74,8,0,0,74,0,0,74
+scalar,second chance,20032,64,310,51,0,0,310,0,0,310
+scalar,second chance,20068,64,217,57,0,0,217,0,0,217
+scalar,second chance,20128,64,79,13,0,0,79,0,0,79
+scalar,second chance,20198,64,563,64,0,0,563,0,0,563
+scalar,second chance,20271,64,643,82,0,0,643,0,0,643
+scalar,second chance,20316,64,99,2,0,0,99,0,0,99
+scalar,second chance,20361,64,122,11,0,0,122,0,0,122
+scalar,second chance,20404,64,137,14,0,0,137,0,0,137
+scalar,second chance,20830,64,651,92,1,0,650,0,0,650
+scalar,second chance,21004,64,105,24,0,0,105,0,0,105
+full,negotiation,1811,64,310,34,0,0,310,0,0,246
+full,negotiation,3393,64,73,5,0,0,73,0,0,73
+full,negotiation,4956,64,77,4,0,0,77,0,1,77
+full,negotiation,6445,64,20,5,0,0,20,0,0,20
+full,negotiation,7971,64,33,6,0,0,33,0,0,33
+full,negotiation,9576,64,161,13,0,0,161,0,0,161
+full,negotiation,10984,64,257,12,0,0,257,0,0,257
+full,negotiation,12581,64,201,10,0,0,201,0,0,201
+full,negotiation,13982,64,118,14,0,0,118,0,0,118
+full,negotiation,15609,64,169,12,0,0,169,0,0,169
+full,negotiation,16982,64,42,5,0,0,42,0,0,42
+full,negotiation,18304,64,68,10,0,0,68,0,0,68
+full,second chance,19937,64,143,11,0,0,143,0,0,143
+full,second chance,19997,64,68,6,0,0,68,0,0,68
+full,second chance,20032,64,310,51,0,0,310,0,0,310
+full,second chance,20068,64,198,57,0,0,198,0,0,198
+full,second chance,20128,64,79,13,0,0,79,0,0,79
+full,second chance,20198,64,185,24,0,0,185,0,0,185
+full,second chance,20271,64,148,16,0,0,148,0,0,148
+full,second chance,20316,64,99,2,0,0,99,0,0,99
+full,second chance,20361,64,122,11,0,0,122,0,0,122
+full,second chance,20404,64,136,14,0,0,136,0,0,136
+full,second chance,20830,64,292,32,1,0,291,0,0,291
+full,second chance,21004,64,90,22,0,0,90,0,0,90
+ring,negotiation,1811,64,19,4,0,0,19,0,0,0
+ring,negotiation,3393,64,42,5,0,0,42,0,0,0
+ring,negotiation,4956,64,2,2,0,0,2,0,0,0
+ring,negotiation,6445,64,20,5,0,0,20,0,0,19
+ring,negotiation,7971,64,30,6,0,0,30,0,0,30
+ring,negotiation,9576,64,53,10,0,0,53,0,0,53
+ring,negotiation,10984,64,186,12,0,0,186,0,0,186
+ring,negotiation,12581,64,16,5,0,0,16,0,0,16
+ring,negotiation,13982,64,42,14,0,0,42,0,0,42
+ring,negotiation,15609,64,38,6,0,0,38,0,0,38
+ring,negotiation,16982,64,36,5,0,0,36,0,0,36
+ring,negotiation,18304,64,29,5,0,0,29,0,0,29
+ring,second chance,19937,64,2,2,0,0,2,0,0,2
+ring,second chance,19997,64,45,6,0,0,45,0,0,45
+ring,second chance,20032,64,67,12,0,0,67,0,0,67
+ring,second chance,20068,64,111,45,0,0,111,0,0,111
+ring,second chance,20128,64,35,6,0,0,35,0,0,35
+ring,second chance,20198,64,97,16,0,0,97,0,0,97
+ring,second chance,20271,64,30,4,0,0,30,0,0,30
+ring,second chance,20316,64,38,2,0,0,38,0,0,38
+ring,second chance,20361,64,20,4,0,0,20,0,0,20
+ring,second chance,20404,64,81,14,0,0,81,0,0,81
+ring,second chance,20830,64,19,4,0,0,19,0,0,19
+ring,second chance,21004,64,16,4,0,0,16,0,0,16

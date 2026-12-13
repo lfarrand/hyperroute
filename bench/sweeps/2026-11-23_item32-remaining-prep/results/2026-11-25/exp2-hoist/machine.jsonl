@@ -1,0 +1,2 @@
+{"event":"job-start","docker":0,"utc":"2026-11-25T03:01:56.6259945Z","job":"exp2-hoist","foreign_at_start":null,"cpu_total_pct":20.8,"mps":{"n":3,"cpu":155.7}}
+{"exit":0,"mps_cpu_s_during":15.0,"event":"job-end","foreign_seen":{},"utc":"2026-11-25T03:50:59.6904946Z","docker":0,"cpu_total_pct":6.2,"job":"exp2-hoist"}
