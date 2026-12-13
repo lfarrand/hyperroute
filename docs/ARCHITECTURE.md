@@ -148,8 +148,9 @@ neighbours plus a through via to any other layer.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
   radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
   checking every net's vertices against every other net's stamps is complete. A second count
-  with a grid margin gives a one-sided test that is safe on its own; it is used when routing
-  without sharing.
+  with a grid margin (+m) gives a one-sided test; it is used when routing without sharing. A hit
+  that only a padded disk sees is confirmed against the other net's exact copper (plan item 40,
+  "Endgame" below).
 - Nets in wider or higher-clearance classes check a disk of cells instead of a single cell. The
   disk is padded by 2m to stay safe between cell centres, which is too coarse in tight spots:
   a 0.5 mm power track couldn't pass between 0.1" PGA pins it really fits between. So near
@@ -587,9 +588,24 @@ conflict is kept (a net's conflict count rising counts; conflicts other pairs al
 No-sharing reroutes check the new route's vertices against other nets' stamps; the clash
 check looks the other way, at other nets' vertices near the new route. Where a vertex's
 conflict disk is padded by 2m (m = half a cell diagonal): vias with a real disk, and tracks of
-a wider or higher-clearance class. Those stamps go into the no-sharing margin map 2m wider too,
-otherwise a legal reroute could still count as a clash. On dense random boards this cut clashes
-from 1040 to 0, with or without mixed classes (tested).
+a wider or higher-clearance class. Until plan item 40 those stamps went into the no-sharing
+margin map 2m wider too, so that the forward test was as strict as the padded clash check (on
+dense random boards that cut clashes from 1040 to 0). That made both tests refuse legal copper
+in the 2m rim: KiCad passed 8 of 35 such paths on video and coldfire, each a track 5.6 to 89.4
+µm clear of another net's via that the padded disk still covered.
+
+Since item 40 neither test stops at the padded disk. A hit in the rim, where the centre cell is
+free and only the padded disk sees another net, is confirmed against that net's exact copper
+(`vertex_exact_conflict`, `segment_exact_conflict`: track, via land and drill, at the board's
+clearance, hole clearance and hole-to-hole rules), and the margin map holds only its own +m.
+A diagonal step near another net is also checked exactly as a segment, because a lattice
+vertex can be nearer its middle than either end. The two tests now ask the same exact question
+from both ends, and `RouterOptions::self_check` counts any path or net accepted by the forward test that puts
+another net into conflict (`forward_reverse`). To keep the exact check local, each stamped net
+keeps its vertices sorted by 16 × 16-cell block (`exact_items_`, built by `stamp_net`), and the
+check reads the blocks round the full query. It also checks any step longer than one cell,
+because its middle can cross the query with both ends outside. The self-check compares the index
+with the net's copper. Pull-tight works on the exported result after the last indexed query.
 
 Before step 3 existed, a big net that clashed was deleted outright; on StickHub that cost
 about 100 connections when GND and +3.3V went. Incomplete nets then get a second chance: first
@@ -621,7 +637,12 @@ out.
    afresh without and with penalised sharing. Keep the first that restores all its connections
    cleanly, else the best clean partial result, else rip it up.
 3. A blocker that lost connections may itself repair once more (depth 1), with the nets
-   already in the chain locked so the chain can't undo itself.
+   already in the chain locked so the chain can't undo itself. Its search does not know which
+   nets are locked: a move whose new copper crosses one is undone, and the report's notes count
+   those moves. `--repair-bar-locked` bars the cells where the locked nets' copper is in the way
+   (the cells their stamps add to the counts, through the per-cell `forbid` marks) for that
+   search; off by default, since on the 29 boards it routed 2 fewer connections
+   (`bench/sweeps/2026-11-29_repair-bar-locked/`).
 4. Moving nets can free room for other incomplete nets nearby, so each of those near the
    changed area gets one more clean placement attempt. A repair that costs a blocker one
    connection can still pay off when it lets two others in (interf_u's /DONE and /PROG- are
@@ -672,14 +693,35 @@ pad's connection is searched again with the penalised search, against the net's 
 with every net still stamped as it is. Blockers are attributed exactly: a candidate net near
 the path is unstamped, and it blocks the vertices whose occupancy drops. The reverse direction is
 checked too: the path alone is stamped, and each net gets the count of its own vertices it
-would put in conflict (`reverse_cells`). A net that has only those is clear of the path's
-copper, but its padded conflict disk (a wider class, or a via) reaches the path; it is named as
-a blocker all the same.
+would put in conflict (`reverse_cells`). Before plan item 40 a net could have only those: clear
+of the path's copper, but with its padded conflict disk (a wider class, or a via) reaching the
+path (KiCad passed 8 of 35 such paths and refused 27, all 27 for copper that pull-tight moved:
+`bench/sweeps/2026-11-24_item40-check-agreement`). Both directions now confirm such rim hits exactly, so `reverse_cells` without
+`conflict_cells` should not occur, and `self_check` counts it if it does. The diagnostics search
+the board as negotiation left it, before pull-tight straightens wires, so a path they report is
+checked against copper the exported session no longer has.
 
 **Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
 vias priced three times higher. The result is kept only if it routes as many connections,
-introduces no conflict, and has fewer vias, or as many vias and less track. Nets go in a fixed
-order on one thread, so the output stays deterministic. `--no-cleanup` turns it off.
+introduces no conflict, and has fewer vias, or as many vias and less track. The 3× reroute still runs before clean-up's second chance, which gives an incomplete net another
+whole-board detour in the room that reroute opened. Two further passes then run as their own
+profiled phases (`"via pair removal"` and `"layer-change reroute"`, each recording per-attempt
+outcomes and expansion counts in `PhaseProfile::via_attempts`), on the same thread, in the same
+fixed net order, and under a shared deterministic expansion budget (`max(40,000, 3.5%` of
+pre-pass expansions`)`), so the detour cannot put a via back and post-cleanup search work stays
+bounded. The first pass removes a via pair that returns to its entry layer: it searches between
+the pair's neighbours on that layer only, with vias forbidden (`Ctx::forbid_vias`, part of the
+heuristic and search memo keys), weighted A* (`1.5×`), an early capped B=4 coarse backward
+heuristic (16,000 coarse cells), and a per-search cap of 4,000 expansions. The second pass
+replaces individual via-bearing connections in place (Tier 1) by splitting the net's tree into
+two components around that connection—skipping any connection that serves as a 3-way junction
+for another component—and searching first with vias forbidden and then, if the connection has
+two or more vias, with vias priced 40 times higher, under the same `1.5×` weighted B=4
+heuristic-guided search and 4,000-expansion cap. Tier 2 retries small through-hole-only
+multi-connection nets (2 to 6 connections) as a whole with early via-budget and join aborts.
+Both passes check the pads joined to the net's tree before and after the change, including pads
+joined by kept existing copper. Each pass restores the old route if any joined pad leaves the
+tree, the routed count falls, the via count fails to drop, or a new conflict appears. `--no-cleanup` turns all three passes off.
 
 **Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
 exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets

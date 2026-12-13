@@ -132,6 +132,10 @@ struct RouterOptions {
     // least-conflicting path and the nets in its way are rerouted around it (kept only when
     // the board then routes more, conflict-free). 0 = off.
     int repair_rounds = 3;
+    // In repair, bar the copper of the nets already moved (and of the net that started the
+    // repair) to the search of the next net moved, so that it goes round them instead of
+    // crossing them and being undone.
+    bool repair_bar_locked = false;
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it.
@@ -466,10 +470,23 @@ struct CleanupChoice {
     long long expansions = 0, route_ns = 0, rollback_ns = 0;
 };
 
+struct ViaReduceAttempt {
+    std::string net;
+    std::string mode;     // "return_pair", "conn_0via", "conn_elev", "whole_0via", "whole_elev"
+    std::string outcome;  // "accepted", "no_path", "cap_hit", "no_via_drop", "lost_connections", "lost_pad", "new_conflict", "bad_path"
+    int old_vias = 0;
+    int new_vias = 0;
+    long long expansions = 0;
+    long long coarse_expansions = 0;
+    long long searches = 0;
+    bool operator==(const ViaReduceAttempt&) const = default;
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
-    // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
-    // "finish escapes" or "verify"; phases that did not run are left out.
+    // "second chance", "repair", "cleanup", "cleanup second chance", "via pair removal",
+    // "layer-change reroute", "export", "smoothing", "finish escapes" or "verify"; phases that
+    // did not run are left out.
     std::string name;
     double seconds = 0;               // wall time (informative: machine and thread dependent)
     long long expansions = 0;         // as RouteResult::expansions (coarse ones included)
@@ -537,6 +554,7 @@ struct PhaseProfile {
     // In serial selection order. Engaged (even if empty) only for a profiled endgame.
     std::optional<std::vector<EndgameChoice>> endgame_attempts;
     std::optional<std::vector<CleanupChoice>> cleanup_choices;
+    std::vector<ViaReduceAttempt> via_attempts;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
@@ -615,13 +633,20 @@ struct SelfCheck {
                                     // every net (by distance, without the tables) disagrees with
     long long site_maps = 0;        // entries of the 2D via maps and their block counts that
                                     // the occupancy maps do not give
-    long long net_boxes = 0;        // routed nets with a node outside their kept box
+    long long net_boxes = 0;        // routed nets with a node outside their kept box, a stamped
+                                    // flag that is wrong, or an exact-check index (plan item 40)
+                                    // that is not their copper
     // Plan item 10: answers of the three remembered tests of the nets outside the default class
     // (the exact check of a grid edge, the static disk test, the occupancy under a disk) that
     // were compared with the test done afresh, and how many differed.
     long long class_compared = 0;
     long long class_tests = 0;
-    long long failures() const { return conflict_counts + introduced + occupancy + site_maps + net_boxes + class_tests; }
+    // Plan item 40: forward-clean paths or nets whose stamped copper put another net into
+    // conflict (forward/reverse disagreement).
+    long long forward_reverse = 0;
+    long long failures() const {
+        return conflict_counts + introduced + occupancy + site_maps + net_boxes + class_tests + forward_reverse;
+    }
 };
 
 // Tests only. Sets `board` up as route_board does, routes nothing, and stamps one path twice on

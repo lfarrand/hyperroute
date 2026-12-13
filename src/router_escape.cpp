@@ -171,12 +171,12 @@ void GridRouter::plan_escapes(RouteResult& res) {
                 for (int side : {odd ? -1 : 1, odd ? 1 : -1}) {
                     const int dx = pin.ux * side, dy = pin.uy * side;
                     const double reach = dx > 0 ? bb.x1 - e.from.x : dx < 0 ? e.from.x - bb.x0 : dy > 0 ? bb.y1 - e.from.y : e.from.y - bb.y0;
-                    const int steps0 = static_cast<int>(std::ceil((reach + vp.diameter / 2 + detail::net_clearance(b_, net, opt_)) / g_));
+                    const int steps0 = detail::ceil_to_cell((reach + vp.diameter / 2 + detail::net_clearance(b_, net, opt_)) / g_);
                     for (int extra = 0; extra <= kEscapeTries; ++extra)
                         for (int turn : {1, -1}) {
                             if (jog == 0 && turn == -1) break;
                             const int straight = steps0 + extra - jog;
-                            if (straight < 1) continue;
+                            if (straight < 1 || straight + jog >= (dx ? nx_ : ny_)) continue;
                             const int sx = -dy * turn, sy = dx * turn;  // sideways
                             e.cells.clear();
                             for (int t = 1; t <= straight; ++t) e.cells.push_back({e.px + dx * t, e.py + dy * t});

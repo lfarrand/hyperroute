@@ -14,7 +14,8 @@ namespace kr {
 Board read_dsn(std::string_view text);
 
 // Drill diameter (um) encoded in a KiCad via padstack name such as
-// "Via[0-1]_600:300_um"; 0 if the name does not follow that pattern.
+// "Via[0-1]_600:300_um". Returns 0 for unknown drills and NaN for malformed numbers.
+// Call valid_length_um on the result before using it.
 double via_drill_from_name(const std::string& name);
 
 // Read a whole file into a string. Throws std::runtime_error on I/O failure.

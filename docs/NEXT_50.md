@@ -35,9 +35,9 @@ Each old step occurs in one row. A completed experiment that missed its target c
 | 01 | The roadmap landed in #89 at `af8e792`. Documentation reconciliation stays outside router timing. |
 | 04 | Five demos qualified on the repeated norm comparison. Every build arm produced matching routes. S1 and S2 cover the unresolved comparisons. Allocator and PGO trials already have a verdict. |
 | 06, 07, 18, 22, 23, 24 | The tested conflict colouring (#99), selective global guidance (#93), budget reserve (#106), one-ahead designs (#90) and two regional repairs (#110) missed their targets. The merged corridor study (#111) rules out the whole-domain candidate. A different parallel design needs evidence that it can meet the original target before implementation. |
-| 05, 16, 20, 26 | Open PRs cover the visible Undo check (#94), search/conflict agreement (#112) and via reduction (#113). Step 16 merged in #98. Use its PC records when pinning S3. [Merged change](https://github.com/lfarrand/hyperroute/pull/98) |
+| 05, 16, 20, 26 | #94 merged the rehearsal; the visible Undo check remains. Open PRs cover search/conflict agreement (#112) and via reduction (#113). Step 16 merged in #98. Use its PC records when pinning S3. [Merged change](https://github.com/lfarrand/hyperroute/pull/98) |
 | 25, 27–30, 31–33 | Regional repair, pad access, planner choice, connectivity floors, private boards and power rules stay in the project plan. Step 31 has a first private-board trial. Step 32 has a current-data contract. Neither completes its parent task. |
-| 34, 35, 37 | **Conditional speed work.** Step 34 already has tiled inputs (#107). Once the existing guidance and completion decisions allow it, time the two-level router across 2×–16× tiles. Step 35 needs that scaling curve and a crossover. Its bar is ≥25% faster on the largest case with preserved quality. Step 37 needs the late-phase decision and a post-CPU profile that identifies a GPU kernel. Its original bar is ≥3× end-to-end on video, including transfers. |
+| 34, 35, 37 | **Conditional speed work.** Step 34 already has tiled inputs (#107). Once the existing guidance and completion decisions allow it, time the two-level router across 2×–16× tiles. Step 35 needs that scaling curve and a crossover. Its bar is ≥25% faster on the largest case with preserved quality. Step 37 closed as a measured no-go in #118 (30 November update): no GPU kernel met its ≥3× end-to-end bar on video. |
 | 36, 38–50 | Harness migration, parity, release, native I/O, placement and thermal work remain in the full plan. The speed queue can proceed independently. |
 
 [Full project plan](PLAN.md#4-the-items) · [Existing decisions and review history](#historical-review-of-the-50-step-plan)
@@ -57,6 +57,54 @@ Each old step occurs in one row. A completed experiment that missed its target c
 **Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
 
 The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
+
+## State at 07:13 UTC on 13 December
+
+**Main at `48148a8`.** Since #136 recorded the 1 December state, four PRs have merged. The [step counts](#state-at-1105-utc-on-1-december) are unchanged. Fifteen steps are complete, seven are in progress, seven missed their bar and 21 have yet to start.
+
+| Merged | Change | Effect on the roadmap |
+|---|---|---|
+| 3 Dec · [#138](https://github.com/lfarrand/hyperroute/pull/138) · `da2ba4c` | The DSN reader rejects out-of-range lengths. Grid cell conversions saturate and disk scans stop at the grid edges. | The fuzz input found while testing #133 is now a regression case. Memory use for large valid rules remains open. |
+| 5 Dec · [#133](https://github.com/lfarrand/hyperroute/pull/133) · `c95189e` | The Vulkan ray-query clearance index on video preserved the sessions. Asynchronous batches showed no gain outside the run spread. | Step 37 (item 19) stays closed as a no-go. The experimental build option `KR_PERSISTENT_RT` defaults to off. |
+| 5 Dec · [#127](https://github.com/lfarrand/hyperroute/pull/127) · `5d88be7` | The placement plan now covers KiCad groups and sheets, block constraints, a floorplan preview and a comparison with flat placement. | Items 42, 46, 47 and 61 remain planned. The dependencies and order of work are unchanged. |
+| 5 Dec · [#131](https://github.com/lfarrand/hyperroute/pull/131) · `48148a8` | TraceMaker joined both benchmark suites. Items 14, 31, 53 and 57 link to the literature notes. | In the [first benchmark on main](https://github.com/lfarrand/hyperroute/actions/runs/47512932333), the KRT job passed. The demos runner received a shutdown signal during routing, leaving that comparison incomplete. |
+
+**Follow-up to #138 · [issue #139](https://github.com/lfarrand/hyperroute/issues/139)**
+
+- Bound memory for both stamp tables and per-net clearance disks. Test large rules with several nets and preserve history spreading under `--converge spread`.
+- Test the exact length limit of 2,147,483,647 nm and one nm above it, plus both cell saturation boundaries.
+- Include the padstack name in an out-of-range via drill error and check that the diagnostic identifies the right padstack.
+
+**Planner gate.** On 7 December the [weekly run](https://github.com/lfarrand/hyperroute/actions/runs/47742314231) counted 533/534 on coldfire in both the router and KiCad, with zero new DRC violations and a matching determinism repeat. The router floor still expects 542 from before #98 removed duplicate pad memberships. [#140](https://github.com/lfarrand/hyperroute/pull/140) proposes 533. Step 28 still requires 534/534 to promote the planner.
+
+**Open routing work.** [#112](https://github.com/lfarrand/hyperroute/pull/112) conflicts with main. It needs an updated base, passing checks, PC records on that base and review. [#113](https://github.com/lfarrand/hyperroute/pull/113) remains outside the merge queue. Both last failed `kicad-roundtrip`. The affinity study (#134) and research notes (#135) remain drafts.
+
+## State at 11:05 UTC on 1 December
+
+**`main` is at `6c31837`.** Eighteen pull requests merged after the 25 November state, in this order: #116, #119, #99, #120, #121, #122, #124, #125, #93, #97, #94, #123, #126, #118, #128, #130, #132 and #137. #130 answers two review notes of #40 (documents only). #132 counts the repair moves undone for crossing a locked net and adds an option to bar them, off by default; the stored sessions do not change. #137 plans FieldCraft comparisons for trace heating and differential pairs (documents only). None of the three completes a step.
+
+| State | Steps | Where |
+|---|---|---|
+| Complete on `main` | 01–03, 08–17, 19, 21 | No change since 25 November |
+| In progress | 04 · 05 · 20 · 26 · 31 · 32 · 34 | #97 (merged) · #94 (merged) · [#112](https://github.com/lfarrand/hyperroute/pull/112) · [#113](https://github.com/lfarrand/hyperroute/pull/113) · #115 (merged) · #108 (merged) · #107 (merged) |
+| Measured, bar missed | 06 · 07 · 18 · 22, 23 · 24 · 37 | #111 and #99 (merged) · #93 (merged) · #106 · #90 · #110 · #118 (merged) |
+| Not started | 25, 27–30, 33, 35, 36, 38–50 | — |
+
+**Per-step notes**
+
+- **Step 04 (item 32).** #97 merged with every job filed. The norm change gives 1.02× to 1.05× on five demos. The hoist patch shows no gain. #126 adds a GCC 16.2 and libstdc++ build: it routes the same sessions as Clang 23.1.6, within 0.01% in time. The `exp1b-clangcl-isa` and `exp3c-norm-krt` repeats still wait for Lee.
+- **Step 05 (item 7).** #94 merged the public-board rehearsal. The visible re-route, its time and the single Undo still need Lee's PC.
+- **Step 06 (item 12).** #99 merged. It archives the five conflict-colouring candidates and removes the prototype. Item 12 stays open.
+- **Step 07 (item 11).** #93 merged the evidence for the selective-release trial, which missed its floors. Guidance stays opt-in. A new trial needs a port of the patch and a new workflow.
+- **Step 20 (item 40), [#112](https://github.com/lfarrand/hyperroute/pull/112).** Lee decided on 30 November: the interf_u trade is accepted at 197 of 200, the control at `359b866` without the restored track penalty. The restored penalty gives 195 of 200, and it is not adopted. Next: merge with `main`, the hosted checks, PC records on that base, then the steward.
+- **Step 37 (item 19).** #118 merged and closed item 19 as a no-go. No GPU kernel met 3× end to end on video. The spike found a CPU result instead: #128 adds opt-in `--wide-batch` routing as new item 64. Default routing does not change. Its 29-board PC benchmark is still to run.
+- **PC timing.** On 25 November the PC slept during a timed run and ran the same router at two speed levels about 1.28× apart. The cause is not known. Times in PC records are not speed evidence. Their connections, expansions, sessions and DRC counts are valid.
+
+**Other merges.** #116 and #119 changed the roadmap pages. #120, #121, #122 and #124 are plans for items 17, 56 and 58, 46 and 63. #123 compares two other autorouters on all 29 boards. #125 records worker-affinity tests on a second PC. None completes a step.
+
+**Landing order.** #112 is next in the output-changing queue. #113 stays out of the merge queue. #127 conflicts with `main`. #131 is ready for review. #133, #134 and #135 are drafts.
+
+**Waiting for Lee.** The two timing repeats from step 04, the visible KiCad check of step 05, the remaining private boards and the item 5 corpus decision.
 
 ## State at 21:59 UTC on 25 November
 
@@ -265,12 +313,12 @@ Of 50 steps, 14 are complete on main, one has evidence awaiting merge, seven are
 | Step | Action and exit evidence | Needs | Schedule after |
 |---|---|---|---|
 | 41 | **Build the shared native board I/O** · K1 · proposed<br>Read and write .kicad_pcb beside DSN/SES. Preserve unknown content, locks, groups and untouched geometry; round-trip representative files through KiCad. This is the shared prerequisite for placement and parity features. Schedule it here to avoid a second placement-only parser. | 38 | 40 |
-| 42 | **Round-trip placement without moving parts** · Item 42<br>Decision 40 holds placement until every earlier plan item is closed, including any redirect. On all eight demos, check that KiCad opens the output with unchanged DRC and unconnected counts, --place off yields identical sessions, and only the mixer has the 19 parts holding the 44 off-board pads. | 41 | 33, 35 |
+| 42 | **Round-trip placement without moving parts** · Item 42<br>Read and preserve KiCad groups and schematic sheet paths. Decision 40 holds placement until every earlier plan item is closed, including any redirect. On all eight demos, check that KiCad opens the output with unchanged DRC and unconnected counts, --place off yields identical sessions, and only the mixer has the 19 parts holding the 44 off-board pads. | 41 | 33, 35 |
 | 43 | **Fetch and cache part data in the run** · Item 43<br>Verify provider terms and limits, then query pcbparts.dev and Zenode in-run and record provenance, maxima versus typical values and cost. Every demo’s second run must reproduce the first with zero calls. Audit 50 values; more than two wrong or any typical-as-maximum error holds item 44. | 42 | — |
 | 44 | **Infer branch currents and part power** · Item 44<br>Attach derivations and uncertainty to every inferred current and power. Compare against independent current data on ≥3 boards, list any underestimate, report excess margin and pass the figures to the item 17 interface. Keep route output unchanged when input data is absent. | 43 | — |
 | 45 | **Verify the thermal and DC solver** · Item 45<br>Compare with closed-form solutions and an independent solver. Seek ≤2% error on the finest grid, ≤0.1% heat imbalance and explanations for differences >5%. Report mesh refinement, material assumptions and PC cost; label demo loads synthetic and temperatures simulated. | 42 | — |
-| 46 | **Place parts with hard constraints** · Item 46<br>Implement missing/all modes and evaluate the result by routing it. In missing mode place the mixer’s 19 parts legally and compare against the proposed 195/200 target. On eight labelled synthetic cases test ≥98% of designer-placement routability and routed length within 15% (proposed bars). | 42 | — |
-| 47 | **Test power and digital region weights** · Item 47<br>Label a board set independently and compare inferred classes against the proposed 90% agreement threshold. Measure loop area, decoupling distance, hard constraints and routed count against uniform weights per board. Keep uniform weights wherever the change fails. | 44, 46 | — |
+| 46 | **Place parts with hard constraints** · Item 46<br>Check block constraints and feasibility before placement. Implement missing/all modes and evaluate the result by routing it. In missing mode place the mixer’s 19 parts legally and compare against the proposed 195/200 target. On eight labelled synthetic cases test ≥98% of designer-placement routability and routed length within 15% (proposed bars). | 42 | — |
+| 47 | **Test power and digital region weights** · Item 47<br>Preview named functional blocks and their regions in a deterministic SVG. Label a board set independently and compare inferred classes against the proposed 90% agreement threshold. Measure loop area, decoupling distance, hard constraints and routed count against uniform weights per board. Keep uniform weights wherever the change fails. | 44, 46 | — |
 | 48 | **Check thermal placement rankings** · Item 48<br>Compare 20 candidate placements per board against the full solver; proposed rank correlation ≥0.9. Test the synthetic inductor/capacitor case, record predicted temperature-rise and length changes, and reproduce the ordinary placer when all powers are zero. | 44, 45, 46 | — |
 | 49 | **Close the place–route–solve loop** · Item 49<br>Re-route placed parts, solve on the actual routed copper, and feed current/thermal results back through a bounded deterministic iteration. Test that changing copper thickness changes required widths and that every accepted iteration respects hard constraints. | 33, 47, 48 | — |
 | 50 | **Qualify the integrated workflow** · Item 49<br>Run the mixer in missing mode and at least one power board with independent currents. Compare against the designer and the nonthermal placer for routability, vias, length and PC time. Require clean DRC and solver-checked current capacity, report every temperature as simulated and record unresolved limits. | 49 | — |

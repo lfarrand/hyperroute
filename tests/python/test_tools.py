@@ -2521,6 +2521,18 @@ class Regression(unittest.TestCase):
             self.assertEqual(ci_regression.main(["x", path]), 1)
             self.assertEqual(ci_regression.main(["x"]), 64)
 
+    def test_coldfire_planner_floors_after_pad_deduplication(self):
+        board = "kit-dev-coldfire-xilinx_5213"
+        baseline = ci_regression.PLANNER_BASELINES[board]
+
+        def check(router, kicad):
+            row = self.ok(board, router, expansions=baseline["expansions"], kicad=kicad)
+            return ci_regression.check([row], {board: baseline})
+
+        self.assertEqual(check(534, 534), [])
+        self.assertEqual(check(533, 534), [f"{board}: routed 533, floor is 534"])
+        self.assertEqual(check(534, 533), [f"{board}: KiCad counts 533 routed, floor is 534"])
+
     def test_main_with_the_planner_baselines(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "r.json")
@@ -2830,6 +2842,55 @@ class OtherRouters(unittest.TestCase):
             self.assertFalse(any(c[:2] == ["git", "clone"] for c, _ in git.calls))
             self.assertTrue(any("fetch" in c for c, _ in git.calls))
 
+    def test_tracemaker_is_configured_then_built_and_routes_the_board_file(self):
+        with tempfile.TemporaryDirectory(prefix="router test ") as d:
+            git = FakeGit(["v0.12.1"])
+            e = orr.update_one("tracemaker", orr.ROUTERS["tracemaker"], d, runner=git)
+            path = os.path.join(d, "tracemaker")
+            self.assertEqual(e["version"], "tip v0.1.14-12-g1234abc")
+            self.assertEqual(e["licence"], "GPL-3.0")
+            # Two build steps, in order, both in the checkout: configure, then build the program.
+            builds = [(c, cwd) for c, cwd in git.calls if c[0] == "cmake"]
+            self.assertEqual(len(builds), 2)
+            self.assertEqual(builds[0][0][:3], ["cmake", "--preset", orr.TRACEMAKER_PRESET])
+            self.assertIn("-DTM_BUILD_TESTS=OFF", builds[0][0])
+            self.assertIn("-DTM_WERROR=OFF", builds[0][0])
+            self.assertEqual(builds[1][0], ["cmake", "--build", "build/kr", "--target", "tracemaker"])
+            self.assertTrue(all(cwd == path for _, cwd in builds))
+            argv = kr.split_command(e["template"])
+            self.assertEqual(argv[0], path + "/build/kr/src/app/tracemaker")
+            self.assertEqual(argv[1:], ["route", "{pcb}", "-o", "{pcb_out}", "--time-total", "{time_limit}"])
+            self.assertEqual(kr.router_kind(e["template"]), "template-pcb")
+            manifest = os.path.join(d, "routers.json")
+            with open(manifest, "w") as f:
+                json.dump({"routers": [e]}, f)
+            (label, spec, _), = orr.load_manifest(manifest, 1200)
+            self.assertEqual(label, "tracemaker")
+            self.assertTrue(spec.endswith("--time-total 1200"))
+
+    def test_tracemaker_failed_step_leaves_no_runnable_manifest_entry(self):
+        for failed_step in ("--preset", "--build"):
+            with self.subTest(step=failed_step), tempfile.TemporaryDirectory() as d:
+                git = FakeGit([])
+
+                def runner(cmd, cwd=None):
+                    result = git(cmd, cwd)
+                    if cmd[:2] == ["cmake", failed_step]:
+                        raise RuntimeError("step failed")
+                    return result
+
+                path, manifest = orr.update(d, {"tracemaker"}, runner=runner)
+                self.assertEqual(manifest["failed"], {"tracemaker": "step failed"})
+                self.assertEqual(orr.load_manifest(path, 1200), [])
+                self.assertEqual(git.calls[-1][0][:2], ["cmake", failed_step])
+
+    def test_a_single_build_command_is_still_one_step(self):
+        with tempfile.TemporaryDirectory() as d:
+            git = FakeGit([])
+            orr.update_one("autoroute", orr.ROUTERS["autoroute"], d, runner=git)
+            self.assertEqual([c for c, _ in git.calls if c[0] == "cargo"],
+                             [["cargo", "build", "--release", "-p", "autoroute-cli"]])
+
     def test_source_router_without_releases_uses_the_tip(self):
         with tempfile.TemporaryDirectory() as d:
             git = FakeGit([])
@@ -3061,13 +3122,16 @@ class History(unittest.TestCase):
                              {"phase": "second chance", "seconds": 1.0, "expansions": 5},
                              {"phase": "cleanup second chance", "seconds": 1.0, "expansions": 5},
                              {"phase": "repair", "seconds": 4.0, "expansions": 30},
-                             {"phase": "cleanup", "seconds": 1.0, "expansions": 7}, {"phase": "smoothing", "seconds": 1.0},
+                             {"phase": "cleanup", "seconds": 1.0, "expansions": 7},
+                             {"phase": "via pair removal", "seconds": 0.25, "expansions": 3},
+                             {"phase": "layer-change reroute", "seconds": 0.75, "expansions": 4},
+                             {"phase": "smoothing", "seconds": 1.0},
                              {"phase": "export", "seconds": 0.25}, {"phase": "verify", "seconds": 0.25},
                              {"phase": "finish escapes", "seconds": 0.5}])
         self.assertEqual(g["setup"], {"seconds": 3.5, "expansions": 0})
         self.assertEqual(g["negotiation"], {"seconds": 4.0, "expansions": 200})
         self.assertEqual(g["second chance"], {"seconds": 2.0, "expansions": 10})
-        self.assertEqual(g["cleanup"], {"seconds": 2.0, "expansions": 7})
+        self.assertEqual(g["cleanup"], {"seconds": 3.0, "expansions": 14})
         self.assertEqual(g["other"], {"seconds": 1.0, "expansions": 0})
         self.assertAlmostEqual(g["parallel"], 0.25)
         self.assertIsNone(bh.phase_groups([{"phase": "setup", "seconds": 1.0}])["parallel"])

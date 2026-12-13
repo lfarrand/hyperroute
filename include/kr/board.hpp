@@ -4,12 +4,18 @@
 // In-memory board model built from a Specctra DSN file. All lengths in micrometres,
 // coordinates in the DSN frame (y up). Layer index 0 is the top copper layer.
 
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
 #include "kr/geometry.hpp"
 
 namespace kr {
+
+// KiCad stores physical lengths as signed 32-bit nanometres.
+inline constexpr double kMaxLengthUm = std::numeric_limits<std::int32_t>::max() / 1000.0;
+inline bool valid_length_um(double v) { return v >= 0 && v <= kMaxLengthUm; }
 
 struct Layer {
     std::string name;
@@ -181,7 +187,7 @@ struct Board {
 };
 
 // Raise the matched nets' width and clearance to each floor (never lowers them). Returns a
-// warning per floor that matches no net.
+// warning per floor that matches no net. An invalid length throws std::invalid_argument.
 std::vector<std::string> apply_rule_floors(Board& board, const std::vector<RuleFloor>& floors);
 
 // Unit name -> micrometres per unit (um, mm, cm, mil, inch). Returns 0 if unknown.

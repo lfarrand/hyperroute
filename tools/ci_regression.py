@@ -45,30 +45,37 @@ import sys
 # box, 3D B=4 coarse backward A* with Stage-2 capped fine backward A*, exact failure test, and
 # kExtraWorkFloor raised from 40M to 65M; interf_u 194 -> 198/200, expansions down on all boards).
 # The seconds stay the 2-core cloud VM's, because kicad-roundtrip runs on GitHub's runners.
+# Updated at PR #113 (item 16, pc/0014, 2026-12-13: bounded post-cleanup via pair removal and
+# layer-change reroute; routed counts unchanged, 0 new DRC, total demo vias 1,190 -> 1,049 (-11.8%),
+# expansions +0.00% to +3.47% within the 5% gate).
+# Updated at PR #112 (item 40, pc/0015, 2026-12-13: confirm padded conflict-disk rim hits against
+# exact copper geometry in both directions and drop +2m bloat from count_m_; interf_u 198 -> 197/200
+# accepted by Lee 2026-11-24 and 2026-11-30, StickHub-rules 197 -> 216/226 (+19) with 2-core cloud
+# runner wall time updated from 3.6 s to 8.3 s from run 49105107707, pic_programmer 6.50M expansions
+# at 125/125, 0 new DRC on every board).
 BASELINES = {
-    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51968, "seconds": 0.1},                   # (20)
-    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1020459, "seconds": 1.9},      # (112)
-    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5759315, "seconds": 5.9},         # (125)
-    "StickHub": {"routed": 224, "kicad": 224, "expansions": 6632984, "seconds": 8.2},               # (226)
-    "interf_u": {"routed": 198, "kicad": 198, "expansions": 57278240, "seconds": 25.9},             # (200)
+    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                   # (20)
+    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1022729, "seconds": 1.9},      # (112)
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 6497388, "seconds": 5.9},         # (125)
+    "StickHub": {"routed": 224, "kicad": 224, "expansions": 3252462, "seconds": 8.2},               # (226)
+    "interf_u": {"routed": 197, "kicad": 197, "expansions": 28295293, "seconds": 25.9},             # (200)
     # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
     # PR #104 preserves the exact copper glyphs on pic_programmer and its rule variant.
-    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5795618, "seconds": 5.2},   # (125)
-    "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1443483, "seconds": 4.8}, # (112)
+    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 6117335, "seconds": 5.2},   # (125)
+    "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1080866, "seconds": 4.8}, # (112)
     # Joined at plan item 10 (2026-11-22), once its high-clearance class no longer cost minutes:
     # the 2-core VM, KiCad 10.0.8, the router of that item on top of item 9's heuristic.
-    "StickHub-rules": {"routed": 197, "kicad": 197, "expansions": 10401143, "seconds": 3.6},          # (226)
+    "StickHub-rules": {"routed": 216, "kicad": 216, "expansions": 11224521, "seconds": 8.3},        # (226)
 }
 # The boards gated with --escape-planner, weekly, by .github/workflows/planner-gate.yml (docs/PLAN.md
 # decision 7): coldfire, the dense 4-layer QFP board the planner was built for. Updated at plan
 # item 9 (2026-11-22: routed 539 -> 541, KiCad 530 -> 532, 0 new DRC; expansions 287,853,392 with
 # the clipped target box and 65M extra-work floor). Cloud seconds kept from the 2-core VM.
 PLANNER_BASELINES = {
-    # Plan item 37 (2026-11-22): one more connection, of the net whose pin `"TA-101"-1` the reader
-    # used to lose: 541 -> 542 by the router's count, of 543 connections where it saw 542, and
-    # 532 -> 533 of KiCad's 534. Its search adds 1,856 expansions (287,853,392 before). The
-    # seconds are left as they were: the work is the same to five digits.
-    "kit-dev-coldfire-xilinx_5213": {"routed": 542, "kicad": 533, "expansions": 287855248, "seconds": 210.6},  # (543; KiCad 534)
+    # After #98 removed duplicate pad memberships, the router counts the same 534 connections
+    # as KiCad. Updated at PR #112 (item 40, 2026-12-13): reaches 534/534 (100%) with 0 new DRC
+    # and 225,667,907 expansions (-21.6%). Cloud seconds kept from the 2-core VM.
+    "kit-dev-coldfire-xilinx_5213": {"routed": 534, "kicad": 534, "expansions": 225667907, "seconds": 210.6},  # (534)
 }
 # All 8 KiCad demos at default settings, gated weekly, by hand, and before a release by
 # .github/workflows/full-gate.yml (docs/PLAN.md item 26, decision 13). Set at plan item 26 with
@@ -81,22 +88,25 @@ PLANNER_BASELINES = {
 # newest one at default settings in the PC's series, bench/history/pc/ (baseline_record below):
 # KiCad's counts and the expansions are the same on every machine. The seconds here stay the
 # 2-core cloud runner's, because the gate that reads them (full-gate.yml) runs there; a PC
-# record's seconds are never copied into these lines. All 8 boards updated from `pc/0002` (plan
-# item 9, 2026-11-22: interf_u 194 -> 198/200, coldfire -34.45% and video -36.25% expansions).
+# record's seconds are never copied into these lines. Updated from `pc/0015` (PR #112, item 40,
+# 2026-12-13: confirm padded conflict-disk rim hits against exact copper; 2,704 -> 2,792/2,835 (+88)
+# routed with 0 new DRC: coldfire 518 -> 530/534 (-39.0% expansions), video 1,347 -> 1,424/1,458
+# (+61.3% expansions, accepted by Lee 2026-11-24), interf_u 198 -> 197/200 (accepted by Lee
+# 2026-11-24 and 2026-11-30, -51.3% expansions)).
 FULL_BASELINES = {
-    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51968, "seconds": 0.1},                         # (20)
-    "interf_u": {"routed": 198, "kicad": 198, "expansions": 57278240, "seconds": 25.7},                   # (200)
-    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5759315, "seconds": 3.5},               # (125)
-    "StickHub": {"routed": 224, "kicad": 224, "expansions": 6632984, "seconds": 7.7},                     # (226)
+    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                         # (20)
+    "interf_u": {"routed": 197, "kicad": 197, "expansions": 28295293, "seconds": 25.7},                   # (200)
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 6497388, "seconds": 3.5},               # (125)
+    "StickHub": {"routed": 224, "kicad": 224, "expansions": 3252462, "seconds": 7.7},                     # (226)
     # Plan item 36 (pc/0006): the session is unchanged; 5,026,043 -> 4,414,300 expansions because
     # the two second-chance phases no longer run on a board that is complete.
-    "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 4414300, "seconds": 2.6},  # (160; 40 off the board are not counted: plan item 36. pc/0005 and earlier counted 200)
-    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1020459, "seconds": 1.1},            # (112)
+    "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 3183005, "seconds": 2.6},  # (160; 40 off the board are not counted: plan item 36. pc/0005 and earlier counted 200)
+    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1022729, "seconds": 1.1},            # (112)
     # Plan item 37 (e5ae357, 2026-11-22) recovered quoted pin "TA-101"-1 (+1 connection: 525 -> 526
     # router, 516 -> 517 KiCad, 192,474,031 -> 192,475,837 expansions); synced here with pc/0005
     # (PR #82, which changes zero routes). Cloud seconds stay 240.2.
-    "kit-dev-coldfire-xilinx_5213": {"routed": 518, "kicad": 518, "expansions": 188376314, "seconds": 240.2},  # (534)
-    "video": {"routed": 1347, "kicad": 1347, "expansions": 715034267, "seconds": 631.2},                 # (1458)
+    "kit-dev-coldfire-xilinx_5213": {"routed": 530, "kicad": 530, "expansions": 116027594, "seconds": 240.2},  # (534)
+    "video": {"routed": 1424, "kicad": 1424, "expansions": 1162163375, "seconds": 631.2},                 # (1458)
 }
 BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
