@@ -480,10 +480,7 @@ void GridRouter::sync_smoothed_copper(const RouteResult& res,
         // Preserve every via transition (with its exact layer pair and narrow flags) and any
         // single-node connection that emitted no wire.
         for (const auto& c : states_[ni].conns) {
-            if (c.nodes.size() == 1) {
-                rebuilt.push_back(c);
-                continue;
-            }
+            if (c.nodes.size() == 1) rebuilt.push_back(c);
             for (std::size_t k = 0; k + 1 < c.nodes.size(); ++k)
                 if (node_l(c.nodes[k]) != node_l(c.nodes[k + 1])) {
                     Conn vc;
@@ -506,18 +503,10 @@ void GridRouter::sync_smoothed_copper(const RouteResult& res,
             for (std::size_t k = 1; k < w.pts.size(); ++k) {
                 const int x = std::clamp(to_cx(w.pts[k].x), 0, nx_ - 1);
                 const int y = std::clamp(to_cy(w.pts[k].y), 0, ny_ - 1);
-                if (x == px && y == py) continue;
-                const int dx = x - px, dy = y - py;
-                if (dx == 0 || dy == 0 || std::abs(dx) == std::abs(dy)) {
-                    const int sx = (dx > 0) - (dx < 0), sy = (dy > 0) - (dy < 0);
-                    while (px != x || py != y) {
-                        px += sx;
-                        py += sy;
-                        wc.nodes.push_back(static_cast<int>(idx(l, px, py)));
-                    }
-                } else {
-                    px = x;
-                    py = y;
+                const int sx = (x > px) - (x < px), sy = (y > py) - (y < py);
+                while (px != x || py != y) {
+                    if (px != x) px += sx;
+                    if (py != y) py += sy;
                     wc.nodes.push_back(static_cast<int>(idx(l, px, py)));
                 }
             }
@@ -567,7 +556,6 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
     std::vector<UnroutedExplain> out;
     const NetPlan& p = plans_[net];
     const Net& bn = b_.nets[net];
-    if (reasons.empty()) return out;
     Ctx& cx = ctx_[0];
     const bool saved_hard = hard_;
     const float saved_pres = pres_;
