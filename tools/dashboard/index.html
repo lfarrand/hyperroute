@@ -18,6 +18,7 @@
         --pos: #80d4ae;
         --neg: #ff998c;
         --info: #96c9f0;
+        --purple: #c6a6ff;
         --mono: 'IBM Plex Mono', Consolas, monospace;
         font:
           14px/1.48 'Instrument Sans',
@@ -38,6 +39,7 @@
         --pos: #216743;
         --neg: #a12f24;
         --info: #275c82;
+        --purple: #6b38b5;
       }
       * {
         box-sizing: border-box;
@@ -197,14 +199,21 @@
         color: var(--muted);
         font-size: 12px;
       }
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
       .legend i {
         display: inline-block;
-        width: 15px;
+        width: 20px;
         border-top: 2px solid var(--muted);
         vertical-align: middle;
       }
       .legend i.dashed {
         border-top-style: dashed;
+        border-top-color: var(--copper);
       }
       .map {
         height: 315px;
@@ -215,6 +224,9 @@
         border: 1px solid var(--rule);
         border-radius: 6px;
         position: relative;
+      }
+      .map.full {
+        height: 520px;
       }
       .map svg {
         display: block;
@@ -228,6 +240,27 @@
         fill: var(--panel);
         stroke: var(--rule);
         stroke-width: 1.5;
+      }
+      .node.st-complete rect {
+        stroke: var(--pos);
+        fill: color-mix(in srgb, var(--pos) 12%, var(--panel));
+      }
+      .node.st-ready rect {
+        stroke: var(--pos);
+      }
+      .node.st-progress rect {
+        stroke: var(--info);
+      }
+      .node.st-lee rect {
+        stroke: var(--purple);
+        stroke-dasharray: 5 3;
+      }
+      .node.st-cond rect {
+        stroke: var(--copper);
+        stroke-dasharray: 2 3;
+      }
+      .node.st-blocked rect {
+        stroke: var(--neg);
       }
       .node text {
         fill: var(--fg);
@@ -244,15 +277,22 @@
       .node:focus rect {
         stroke: var(--copper);
         stroke-width: 2.5;
+        stroke-dasharray: none;
       }
       .wire {
         stroke: var(--muted);
-        opacity: 0.7;
+        opacity: 0.6;
         fill: none;
         stroke-width: 1.5;
       }
-      .follow {
+      .wire.follow {
+        stroke: var(--copper);
         stroke-dasharray: 5 4;
+        opacity: 0.75;
+      }
+      .wire.hot {
+        opacity: 1;
+        stroke-width: 2.2;
       }
       .item-detail {
         border-left: 3px solid var(--copper);
@@ -261,6 +301,31 @@
       }
       .item-detail p {
         margin-top: 5px;
+      }
+      .detail-meta {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+        margin-top: 8px;
+        font-size: 12px;
+      }
+      .chips b {
+        color: var(--muted);
+        font-weight: 600;
+        min-width: 84px;
+      }
+      .chip {
+        padding: 2px 7px;
+        font-size: 12px;
+      }
+      .chip.after {
+        border-style: dashed;
+        border-color: var(--copper);
       }
       .pill {
         font-size: 11px;
@@ -281,6 +346,9 @@
       }
       .orange {
         color: var(--copper);
+      }
+      .purple {
+        color: var(--purple);
       }
       .scroll {
         max-height: 340px;
@@ -309,6 +377,9 @@
         border: 0;
         border-top: 1px solid var(--rule);
         border-radius: 0;
+      }
+      .selectrow .num {
+        min-width: 3ch;
       }
       .selectrow.active {
         background: var(--panel2);
@@ -404,6 +475,9 @@
         .map {
           height: 280px;
         }
+        .map.full {
+          height: 380px;
+        }
         .search {
           width: 135px;
         }
@@ -446,7 +520,10 @@
               </div>
             </div>
             <div class="section-head">
-              <div class="legend"><i></i>Requires <i class="dashed"></i>Schedule after</div>
+              <div class="legend">
+                <span><i></i>Needs (required)</span>
+                <span><i class="dashed"></i>Better after (proposed order)</span>
+              </div>
               <button id="scope">Show full graph</button>
             </div>
             <div id="map" class="map" tabindex="0" aria-label="Selectable dependency graph"></div>
@@ -461,7 +538,7 @@
                   class="search"
                   type="search"
                   aria-label="Find a step or item"
-                  placeholder="Find by name or number"
+                  placeholder="Find by ID, name, or lane"
                 /><select id="filter" aria-label="Filter by status"></select>
               </div>
             </div>
@@ -504,22 +581,25 @@
         initial = /* INITIAL_DATA */ null;
       let data,
         kind = 'roadmap',
-        selected = 20,
+        selected = null,
         full = false,
         reloader = null;
       const names = {
         complete: 'Complete',
+        ready: 'Ready',
+        waiting: 'Waits for needs',
+        'waiting for Lee': 'Waiting for Lee',
+        conditional: 'Conditional',
+        'in progress': 'In progress',
+        open: 'Open',
+        blocked: 'Blocked',
         review: 'In review',
         partial: 'In progress',
         missed: 'Target missed',
-        ready: 'Can start',
         work: 'Planned',
-        open: 'Open',
         input: 'Needs input',
         proposed: 'Proposed',
         deferred: 'Deferred',
-        'in progress': 'In progress',
-        blocked: 'Blocked',
         success: 'Passed',
         failure: 'Failed',
         queued: 'Queued',
@@ -528,15 +608,36 @@
         cancelled: 'Cancelled',
       };
       const tone = (s) =>
-        ['complete', 'success'].includes(s)
+        ['complete', 'ready', 'success'].includes(s)
           ? 'green'
           : ['missed', 'failure', 'blocked', 'cancelled'].includes(s)
             ? 'red'
             : ['partial', 'review', 'in progress', 'in_progress'].includes(s)
               ? 'blue'
-              : ['input', 'queued'].includes(s)
-                ? 'orange'
-                : '';
+              : ['waiting for Lee'].includes(s)
+                ? 'purple'
+                : ['conditional', 'input', 'queued'].includes(s)
+                  ? 'orange'
+                  : '';
+      const nodeStateClass = (s) =>
+        s === 'complete'
+          ? 'st-complete'
+          : s === 'ready'
+            ? 'st-ready'
+            : s === 'in progress' || s === 'partial' || s === 'review'
+              ? 'st-progress'
+              : s === 'waiting for Lee'
+                ? 'st-lee'
+                : s === 'conditional' || s === 'input'
+                  ? 'st-cond'
+                  : s === 'blocked' || s === 'missed'
+                    ? 'st-blocked'
+                    : '';
+      const cleanTitle = (t) => String(t ?? '').replace(/\*+/g, '');
+      const formatId = (id) => (typeof id === 'number' ? String(id).padStart(2, '0') : String(id));
+      const nodeTag = (id) => (kind === 'plan' ? 'I' + id : String(id));
+      const formatItemRef = (ref) =>
+        !ref ? '' : /^\d/.test(ref) ? 'plan item ' + ref : ref === 'none' ? 'no plan item' : ref;
       const esc = (s) =>
         String(s ?? '').replace(
           /[&<>"']/g,
@@ -596,6 +697,15 @@
           r = p.roadmap || [],
           plan = p.plan || [],
           done = r.filter((x) => x.status === 'complete').length,
+          ready = r.filter((x) => x.status === 'ready' || x.status === 'in progress').length,
+          lee = r.filter((x) => x.status === 'waiting for Lee').length,
+          roadCap =
+            done +
+            ' of ' +
+            r.length +
+            ' complete' +
+            (ready ? ' · ' + ready + ' ready' : '') +
+            (lee ? ' · ' + lee + ' for Lee' : ''),
           ci = data.ci,
           jobs = ci?.jobs || [],
           pass = jobs.filter((x) => x.status === 'success').length,
@@ -607,7 +717,7 @@
           metric(
             'Roadmap',
             r.length ? Math.round((done * 100) / r.length) + '%' : '—',
-            done + ' of ' + r.length + ' steps complete',
+            roadCap,
             r.length ? (done * 100) / r.length : 0,
           ) +
           metric(
@@ -695,46 +805,85 @@
       }
       function setKind(k) {
         kind = k;
-        selected = k === 'plan' ? 50 : 20;
+        selected = k === 'plan' ? 50 : null;
         full = false;
         $('filter').value = '';
         $('search').value = '';
         view();
       }
-      function view() {
+      function view(center = false) {
         let a = rows();
         if (!a.length) {
+          $('map').classList.toggle('full', false);
           $('map').textContent = 'Waiting for plan data.';
+          $('detail').innerHTML = '';
+          $('items').innerHTML = '';
           return;
         }
         if (!a.some((x) => x.id === selected)) selected = a[0].id;
         for (const k of ['plan', 'roadmap']) $(k).setAttribute('aria-pressed', String(kind === k));
         let old = $('filter').value;
+        const states = [...new Set(a.map((x) => x.status))].sort();
         $('filter').innerHTML =
           '<option value="">All states</option>' +
-          [...new Set(a.map((x) => x.status))]
-            .sort()
+          states
             .map((s) => '<option value="' + esc(s) + '">' + esc(names[s] || s) + '</option>')
             .join('');
-        $('filter').value = old;
-        let current = a.find((x) => x.id === selected);
+        $('filter').value = states.includes(old) ? old : '';
+        const byId = new Map(a.map((x) => [x.id, x]));
+        let current = byId.get(selected);
+        const metaParts = [current.lane, formatItemRef(current.item)].filter(Boolean);
+        const chipRow = (label, ids, afterStyle) => {
+          const valid = ids.filter((id) => byId.has(id));
+          if (!valid.length) return '';
+          return (
+            '<div class="chips"><b>' +
+            esc(label) +
+            '</b>' +
+            valid
+              .map((id) => {
+                const target = byId.get(id);
+                return (
+                  '<button type="button" class="chip' +
+                  (afterStyle ? ' after' : '') +
+                  '" data-id="' +
+                  esc(id) +
+                  '">' +
+                  esc(nodeTag(id) + ' · ' + cleanTitle(target.title)) +
+                  '</button>'
+                );
+              })
+              .join('') +
+            '</div>'
+          );
+        };
+        const unlocks = a.filter((x) => x.deps.includes(current.id)).map((x) => x.id);
+        const thenAfter = a.filter((x) => x.after.includes(current.id)).map((x) => x.id);
         $('detail').innerHTML =
           '<div class="row"><h3>' +
-          esc((kind === 'plan' ? 'Item ' : 'Step ') + current.id + ' · ' + current.title) +
+          esc((kind === 'plan' ? 'Item ' : 'Step ') + current.id + ' · ' + cleanTitle(current.title)) +
           '</h3>' +
           pill(current.status) +
-          '</div><p>' +
-          esc(current.evidence || current.lane) +
-          '</p>';
+          '</div>' +
+          (metaParts.length ? '<p class="detail-meta">' + esc(metaParts.join(' · ')) + '</p>' : '') +
+          (current.evidence ? '<p>' + esc(current.evidence) + '</p>' : '') +
+          chipRow('Needs', current.deps, false) +
+          chipRow('Better after', current.after, true) +
+          chipRow('Unlocks', unlocks, false) +
+          chipRow('Then, in order', thenAfter, true);
         $('listTitle').textContent = kind === 'plan' ? 'Numbered plan' : 'Roadmap steps';
         list();
-        graph(a);
+        graph(a, center);
         $('scope').textContent = full ? 'Show selected neighbourhood' : 'Show full graph';
         $('scope').setAttribute('aria-pressed', String(full));
       }
       function choose(n) {
         selected = n;
-        view();
+        view(true);
+      }
+      function pickId(raw) {
+        const hit = rows().find((x) => String(x.id) === String(raw));
+        if (hit) choose(hit.id);
       }
       function list() {
         let query = $('search').value.trim().toLowerCase(),
@@ -742,7 +891,7 @@
         let a = rows().filter(
           (x) =>
             (!state || x.status === state) &&
-            (!query || [x.id, x.title, x.lane].join(' ').toLowerCase().includes(query)),
+            (!query || [x.id, x.title, x.lane, x.item || ''].join(' ').toLowerCase().includes(query)),
         );
         $('items').innerHTML =
           a
@@ -751,21 +900,22 @@
                 '<button class="row selectrow ' +
                 (x.id === selected ? 'active' : '') +
                 '" data-id="' +
-                x.id +
+                esc(x.id) +
                 '"><span class="num">' +
-                String(x.id).padStart(2, '0') +
+                esc(formatId(x.id)) +
                 '</span><span class="title">' +
-                esc(x.title) +
+                esc(cleanTitle(x.title)) +
                 '</span>' +
                 pill(x.status) +
                 '</button>',
             )
             .join('') || '<small>No matching items.</small>';
       }
-      function graph(all) {
-        const focus = all.find((x) => x.id === selected),
-          deps = (x) => [...x.deps, ...x.after],
-          next = all.filter((x) => deps(x).includes(selected));
+      function graph(all, center = false) {
+        $('map').classList.toggle('full', full);
+        const byId = new Map(all.map((n) => [n.id, n])),
+          focus = byId.get(selected),
+          deps = (x) => [...x.deps, ...x.after];
         let nodes, cols;
         if (full) {
           nodes = all;
@@ -774,7 +924,7 @@
             if (levels.has(x.id)) return levels.get(x.id);
             if (seen.has(x.id)) return 0;
             let up = deps(x)
-              .map((id) => all.find((n) => n.id === id))
+              .map((id) => byId.get(id))
               .filter(Boolean);
             let d = up.length ? 1 + Math.max(...up.map((n) => depth(n, new Set([...seen, x.id])))) : 0;
             levels.set(x.id, d);
@@ -786,75 +936,103 @@
             (cols[l] ??= []).push(x);
           }
         } else {
-          cols = [all.filter((x) => deps(focus).includes(x.id)), [focus], next].filter((c) => c.length);
+          const upIds = new Set(deps(focus));
+          const up = all.filter((x) => upIds.has(x.id));
+          const next = all.filter(
+            (x) => deps(x).includes(selected) && x.id !== selected && !upIds.has(x.id),
+          );
+          cols = [up, [focus], next].filter((c) => c.length);
           nodes = cols.flat();
         }
+        const nw = 168,
+          nh = 50,
+          cw = 208;
         let pos = new Map(),
           max = Math.max(...cols.map((c) => c.length)),
-          height = Math.max(205, max * 67 + 22),
-          cw = 184;
+          height = Math.max(205, max * 67 + 22);
         cols.forEach((col, i) =>
           col.forEach((n, k) =>
             pos.set(n.id, { x: 10 + i * cw, y: 12 + (height - 24 - col.length * 67) / 2 + k * 67 }),
           ),
         );
         let width = cols.length * cw + 6;
-        let wires = nodes
-          .flatMap((n) =>
-            deps(n)
-              .filter((id) => pos.has(id))
-              .map((id) => {
-                let a = pos.get(id),
-                  b = pos.get(n.id),
-                  x = a.x + 144,
-                  y = a.y + 25,
-                  x2 = b.x,
-                  y2 = b.y + 25,
-                  m = (x + x2) / 2;
-                return (
-                  '<path marker-end="url(#arrow)" class="wire ' +
-                  (n.after.includes(id) ? 'follow' : '') +
-                  '" d="M' +
-                  x +
-                  ' ' +
-                  y +
-                  ' C' +
-                  m +
-                  ' ' +
-                  y +
-                  ' ' +
-                  m +
-                  ' ' +
-                  y2 +
-                  ' ' +
-                  (x2 - 3) +
-                  ' ' +
-                  y2 +
-                  '"/>'
-                );
-              }),
-          )
-          .join('');
+        let edgeItems = [];
+        for (const n of nodes) {
+          const pairs = [
+            ...n.deps.map((id) => [id, false]),
+            ...n.after.map((id) => [id, true]),
+          ];
+          for (const [id, isAfter] of pairs) {
+            if (id === n.id || !pos.has(id)) continue;
+            if (!full && id !== focus.id && n.id !== focus.id) continue;
+            const hot = full && (id === selected || n.id === selected);
+            let a = pos.get(id),
+              b = pos.get(n.id),
+              x = a.x + nw,
+              y = a.y + nh / 2,
+              x2 = b.x,
+              y2 = b.y + nh / 2,
+              m = (x + x2) / 2;
+            edgeItems.push({
+              hot,
+              svg:
+                '<path marker-end="url(#' +
+                (isAfter ? 'arrow-after' : 'arrow') +
+                ')" class="wire' +
+                (isAfter ? ' follow' : '') +
+                (hot ? ' hot' : '') +
+                '" data-edge="' +
+                (isAfter ? 'after' : 'needs') +
+                '" d="M' +
+                x +
+                ' ' +
+                y +
+                ' C' +
+                m +
+                ' ' +
+                y +
+                ' ' +
+                m +
+                ' ' +
+                y2 +
+                ' ' +
+                (x2 - 3) +
+                ' ' +
+                y2 +
+                '"/>',
+            });
+          }
+        }
+        let wires = [
+          ...edgeItems.filter((e) => !e.hot).map((e) => e.svg),
+          ...edgeItems.filter((e) => e.hot).map((e) => e.svg),
+        ].join('');
         let labels = nodes
           .map((n) => {
             let { x, y } = pos.get(n.id),
-              name = n.title.replace(/\*+/g, ''),
-              cut = name.length > 20 ? name.slice(0, 19) + '…' : name;
+              name = cleanTitle(n.title),
+              cut = name.length > 23 ? name.slice(0, 22) + '…' : name,
+              st = nodeStateClass(n.status);
             return (
               '<g class="node ' +
+              (st ? st + ' ' : '') +
               (n.id === selected ? 'selected' : '') +
               '" transform="translate(' +
               x +
               ',' +
               y +
               ')" role="button" tabindex="0" data-id="' +
-              n.id +
+              esc(n.id) +
               '" aria-label="' +
               esc(n.id + ' ' + name + ' ' + (names[n.status] || n.status)) +
               '"><title>' +
               esc(name) +
-              '</title><rect width="144" height="50" rx="6"/><text x="9" y="18" class="nid">' +
-              esc((kind === 'plan' ? 'I' : 'S') + n.id + ' · ' + (names[n.status] || n.status)) +
+              '</title><rect width="' +
+              nw +
+              '" height="' +
+              nh +
+              '" rx="6"/><text x="9" y="18" class="nid">' +
+              esc(nodeTag(n.id) + ' · ' + (names[n.status] || n.status)) +
               '</text><text x="9" y="37">' +
               esc(cut) +
               '</text></g>'
@@ -870,28 +1048,36 @@
           width +
           ' ' +
           height +
-          '"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="var(--muted)"/></marker></defs>' +
+          '"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="var(--muted)"/></marker><marker id="arrow-after" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="var(--copper)"/></marker></defs>' +
           wires +
           labels +
           '</svg>';
+        if (center && full && pos.has(selected)) {
+          const box = $('map'),
+            p = pos.get(selected);
+          if (p.x < box.scrollLeft || p.x + nw > box.scrollLeft + box.clientWidth)
+            box.scrollLeft = Math.max(0, p.x - (box.clientWidth - nw) / 2);
+          if (p.y < box.scrollTop || p.y + nh > box.scrollTop + box.clientHeight)
+            box.scrollTop = Math.max(0, p.y - (box.clientHeight - nh) / 2);
+        }
       }
-      for (let id of ['items', 'map'])
+      for (let id of ['items', 'map', 'detail'])
         $(id).addEventListener('click', (e) => {
           let n = e.target.closest('[data-id]');
-          if (n) choose(Number(n.dataset.id));
+          if (n) pickId(n.dataset.id);
         });
       $('map').addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           let n = e.target.closest('[data-id]');
           if (n) {
             e.preventDefault();
-            choose(Number(n.dataset.id));
+            pickId(n.dataset.id);
           }
         }
       });
       $('scope').onclick = () => {
         full = !full;
-        view();
+        view(true);
       };
       $('plan').onclick = () => setKind('plan');
       $('roadmap').onclick = () => setKind('roadmap');

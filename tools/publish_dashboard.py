@@ -37,7 +37,8 @@ def hosted_data(data):
                 kind: [
                     {
                         k: row[k]
-                        for k in ("id", "title", "lane", "deps", "after", "status")
+                        for k in ("id", "title", "lane", "deps", "after", "status", "item")
+                        if k in row
                     }
                     for row in plans[kind]
                 ]
