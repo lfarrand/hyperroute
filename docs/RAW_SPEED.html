@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HyperRoute · Raw routing speed</title>
+<title>HyperRoute · Raw routing speed (history)</title>
 <style>
 :root { color-scheme: light dark; font-family: var(--font-sans, "Inter", system-ui, sans-serif); }
 body { margin: 0; color: var(--foreground, CanvasText); }
 main { max-width: 52rem; margin: auto; }
 h1 { font-size: 1.4rem; margin: .4rem 0; }
 p { line-height: 1.45; }
+.notice { margin: .6rem 0 1rem; padding: .65rem .8rem; border: 1px solid var(--border, GrayText); border-left: 4px solid var(--primary, currentColor); border-radius: var(--radius, .45rem); }
 .tracks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1.2rem; }
 h2 { font-size: 1rem; font-weight: 550; margin: 0 0 .7rem; }
 details { border: 1px solid var(--border, GrayText); border-radius: var(--radius, .45rem); padding: .65rem; }
@@ -25,6 +26,7 @@ small { display: block; margin-bottom: .25rem; font-weight: 400; }
 <body>
 <main id="all">
 <h1>HyperRoute raw routing speed</h1>
+<p class="notice" role="note"><strong>History · Replaced on 13 December 2026.</strong> This speed queue (S1–S6) is superseded by <a href="NEXT_STEPS.html">the next steps graph</a> and <a href="NEXT_STEPS.md">docs/NEXT_STEPS.md</a> (see <a href="NEXT_STEPS.md#where-the-earlier-steps-went">where each earlier step went</a>). Kept as history.</p>
 <p>Start both tracks on the same revision. Select a task for its test.</p>
 <div class="tracks">
 <section aria-labelledby="timing">
