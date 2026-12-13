@@ -808,7 +808,9 @@ def select_decision32_menu(evaluations: list[dict[str, Any]]) -> list[dict[str, 
     for sig, group in by_sig.items():
         group.sort(
             key=lambda e: (
+                0 if not e["boards_triggered"] and e["rule"]["name"].startswith("baseline") else 1,
                 kind_rank.get(e["rule"]["kind"], 99),
+                abs(e["rule"]["window"] - 4),
                 e["rule"]["window"],
                 e["rule"]["max_exp_per_cleared"],
                 e["rule"]["pass1_mult"],
