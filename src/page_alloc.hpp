@@ -163,9 +163,22 @@ private:
     mutable std::mutex mu_;
     std::map<void*, Block> blocks_;                 // only while on_
     std::map<std::string, std::size_t> refused_;    // by array name
-    std::size_t live_large_bytes_ = 0;              // live bytes in large-mapped blocks
-    std::optional<PageAllocEvent> first_refusal_;   // first refused event by completion order
-    std::vector<PageAllocEvent> events_;            // every large-page attempt
+    std::size_t live_large_bytes_ = 0;                // live bytes in large-mapped blocks
+    std::optional<std::size_t> first_refusal_idx_;    // index in events_ of first refusal by completion order
+    std::vector<PageAllocEvent> events_;              // every large-page attempt
+};
+
+// Tests only: forces PagePool::configure(true) on the current thread to refuse every large-page
+// request with `error_code`, so CLI/router refusal reporting is testable on every platform.
+struct ScopedForceLargePageRefusal {
+    explicit ScopedForceLargePageRefusal(std::uint32_t error_code = PagePool::kTestRefusalError);
+    ~ScopedForceLargePageRefusal();
+    ScopedForceLargePageRefusal(const ScopedForceLargePageRefusal&) = delete;
+    ScopedForceLargePageRefusal& operator=(const ScopedForceLargePageRefusal&) = delete;
+
+private:
+    bool prev_enabled_ = false;
+    std::uint32_t prev_error_ = 0;
 };
 
 // std::vector's allocator over a PagePool. A default one (no pool) is std::allocator.

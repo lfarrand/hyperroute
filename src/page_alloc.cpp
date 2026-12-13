@@ -29,6 +29,8 @@ namespace kr::detail {
 namespace {
 
 thread_local std::optional<PageStats> g_last_page_stats;
+thread_local bool g_force_refuse = false;
+thread_local std::uint32_t g_force_refuse_error = PagePool::kTestRefusalError;
 
 // Rounds up to a multiple of `to`; 0 when that does not fit.
 std::size_t round_up(std::size_t v, std::size_t to) {
@@ -113,6 +115,17 @@ std::vector<Vma> read_smaps() {
 void clear_last_page_stats() { g_last_page_stats.reset(); }
 
 const std::optional<PageStats>& last_page_stats() { return g_last_page_stats; }
+
+ScopedForceLargePageRefusal::ScopedForceLargePageRefusal(std::uint32_t error_code)
+    : prev_enabled_(g_force_refuse), prev_error_(g_force_refuse_error) {
+    g_force_refuse = true;
+    g_force_refuse_error = error_code;
+}
+
+ScopedForceLargePageRefusal::~ScopedForceLargePageRefusal() {
+    g_force_refuse = prev_enabled_;
+    g_force_refuse_error = prev_error_;
+}
 
 SystemMemorySnapshot sample_system_memory() {
     SystemMemorySnapshot snap;
@@ -209,9 +222,13 @@ void PagePool::configure(bool on) {
     in_flight_.store(0, std::memory_order_relaxed);
     refused_.clear();
     live_large_bytes_ = 0;
-    first_refusal_.reset();
+    first_refusal_idx_.reset();
     events_.clear();
     if (!on) return;
+    if (g_force_refuse) {
+        refuse_ = true;
+        refuse_error_ = g_force_refuse_error;
+    }
     page_ = system_page_bytes();
     if (page_ == 0) {
         status_ = "unsupported";
@@ -306,11 +323,11 @@ void* PagePool::allocate(const char* name, std::size_t bytes) {
     if ((usable_ || refuse_) && bytes >= page) {
         attempted = true;
         const std::size_t want = round_up(bytes, page);
-        ev.seq = next_seq_.fetch_add(1, std::memory_order_relaxed) + 1;
-        ev.in_flight = in_flight_.fetch_add(1, std::memory_order_relaxed) + 1;
         ev.name = name ? name : "";
         ev.bytes = bytes;
         ev.mapped_bytes = want;
+        ev.seq = next_seq_.fetch_add(1, std::memory_order_relaxed) + 1;
+        ev.in_flight = in_flight_.fetch_add(1, std::memory_order_relaxed) + 1;
         const auto t0 = std::chrono::steady_clock::now();
         std::uint32_t os_error = 0;
         if (refuse_) {
@@ -322,8 +339,8 @@ void* PagePool::allocate(const char* name, std::size_t bytes) {
         const auto t1 = std::chrono::steady_clock::now();
         in_flight_.fetch_sub(1, std::memory_order_relaxed);
         ev.completion_seq = next_completion_.fetch_add(1, std::memory_order_relaxed) + 1;
-        ev.duration_us = static_cast<std::uint64_t>(
-            std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count());
+        const auto dt_us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+        ev.duration_us = dt_us > 0 ? static_cast<std::uint64_t>(dt_us) : 0u;
         ev.large_granted = p != nullptr;
         ev.os_error = p ? 0u : os_error;
         ev.memory = sample_system_memory();
@@ -344,8 +361,13 @@ void* PagePool::allocate(const char* name, std::size_t bytes) {
             ev.cumulative_large_bytes_before = live_large_bytes_;
             if (mapped) live_large_bytes_ += bytes;
             ev.cumulative_large_bytes = live_large_bytes_;
-            if (!ev.large_granted && !first_refusal_) first_refusal_ = ev;
+            const std::size_t idx = events_.size();
+            const bool is_refusal = !ev.large_granted;
+            const std::uint64_t comp = ev.completion_seq;
             events_.push_back(std::move(ev));
+            if (is_refusal &&
+                (!first_refusal_idx_ || comp < events_[*first_refusal_idx_].completion_seq))
+                first_refusal_idx_ = idx;
         }
         if (array) {
             array->live += bytes;
@@ -396,7 +418,7 @@ PageStats PagePool::stats() const {
         s.page_bytes = page_;
         s.status = on_ && refuse_ ? "refused (test)" : status_;
         s.setup_error = setup_error_;
-        s.first_refusal = first_refusal_;
+        if (first_refusal_idx_) s.first_refusal = events_[*first_refusal_idx_];
         s.events = events_;
         std::sort(s.events.begin(), s.events.end(),
                   [](const PageAllocEvent& a, const PageAllocEvent& b) { return a.seq < b.seq; });
