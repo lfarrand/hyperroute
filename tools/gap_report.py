@@ -179,14 +179,18 @@ def dsn_pin_positions(dsn_text):
         return {}
     root = tree[0]
     unit_scale = 1e-3
+    saw_unit = False
     images = {}
     placements = []
     for node in root[1:]:
         if not isinstance(node, list) or not node:
             continue
         head = node[0]
-        if head == "unit" and len(node) > 1 and isinstance(node[1], str):
+        if head == "resolution" and not saw_unit and len(node) > 1 and isinstance(node[1], str):
             unit_scale = {"um": 1e-3, "mm": 1.0, "mil": 0.0254}.get(node[1].lower(), 1e-3)
+        elif head == "unit" and len(node) > 1 and isinstance(node[1], str):
+            unit_scale = {"um": 1e-3, "mm": 1.0, "mil": 0.0254}.get(node[1].lower(), 1e-3)
+            saw_unit = True
         elif head == "library":
             for child in node[1:]:
                 if isinstance(child, list) and len(child) > 1 and child[0] == "image":
@@ -546,7 +550,7 @@ def from_timeout(folder, name, bench_row=None, stripped_pour_nets=()):
                 on_board_open = cc["unconnected"]
                 all_open = cc["unconnected_all"]
                 excluded = all_open - on_board_open
-            except (ImportError, OSError, RuntimeError):
+            except (ImportError, OSError, RuntimeError, ValueError, AttributeError):
                 pass
         if on_board_open is None:
             base = (bench_row or {}).get("unrouted_baseline") or {}
