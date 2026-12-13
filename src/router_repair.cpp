@@ -237,7 +237,12 @@ bool GridRouter::boxes_overlap(const int a[4], const int b[4]) {
 bool GridRouter::repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked) {
     const std::size_t m0 = undo_.size();
     const int routed0 = states_[n].routed;
+    // A move that crosses a net already moved (or the net that started the repair) is undone
+    // below; with repair_bar_locked the search goes round them instead.
+    const bool barred = bar_locked_copper(cx, n, locked) > 0;
+    if (barred) ++repair_barred_searches_;
     if (!reroute(cx, n, 2)) reroute(cx, n, 3);
+    if (barred) cx.forbid_on = false;
     if (states_[n].routed <= routed0) {
         undo_to(m0);
         return false;
@@ -251,8 +256,12 @@ bool GridRouter::repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked)
                 conflicts_in(static_cast<int>(o), bx) > 0)
                 blockers.push_back(static_cast<int>(o));
     bool ok = static_cast<int>(blockers.size()) <= kRepairMaxBlockers;
+    if (!ok) ++repair_many_rejects_;
     for (int b : blockers)
-        if (std::find(locked.begin(), locked.end(), b) != locked.end()) ok = false;
+        if (ok && std::find(locked.begin(), locked.end(), b) != locked.end()) {
+            ok = false;
+            ++repair_locked_rejects_;
+        }
     if (!ok) {
         undo_to(m0);
         return false;

@@ -519,6 +519,13 @@ def folder_problems(readme, folders):
 
 
 class Briefs(unittest.TestCase):
+    def test_status_roadmap_sections_exist(self):
+        roadmap = read("docs/NEXT_50.md")
+        headings = re.findall(r"^#+ (.+)$", roadmap, re.M)
+        anchors = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
+        for target in re.findall(r"docs/NEXT_50\.md#([\w-]+)", read("STATUS.md")):
+            self.assertIn(target, anchors)
+
     def test_briefs_exist(self):
         for rel in BRIEFS:
             self.assertTrue(os.path.isfile(os.path.join(ROOT, rel)), rel)

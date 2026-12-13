@@ -277,8 +277,7 @@ When reading the second suite:
   `docs/research/` and `bench/corpus/` are excluded from it.
 - A reader and writer for `.kicad_pcb` is to be built beside the DSN path, for what a DSN cannot
   carry and a session cannot return (Lee, 2026-11-23: it "sounds more flexible" than going
-  through the IPC plugin; [docs/KRT_PARITY.md](docs/KRT_PARITY.md), decision K1). Not built, and
-  not a plan item yet.
+  through the IPC plugin; [docs/KRT_PARITY.md](docs/KRT_PARITY.md), decision K1). Plan item 56 covers the native data needed for pairs; the wider file-format work remains open.
 - KiCad custom rules reach the router as floors that only tighten, never loosen.
 - The internal C++ prefix stays `kr` (namespace, `include/kr`, `kr_core`, `KR_*` options).
 - The safety margin is 10 µm against pads, keepouts, pours, existing copper, the edge and holes, and
@@ -385,6 +384,12 @@ When reading the second suite:
 - KiCad's DSN export writes coordinates to about six significant digits: existing copper more than
   100 mm from the origin comes back from a round trip moved by up to 0.5 µm. The session repeats
   the DSN exactly; the shift is KiCad's.
+- On Lee's Windows PC a console program started from a process that has no console opens a
+  Terminal window on his desktop: `ctest` started that way opens one for every test (measured
+  2026-11-24: 12 tests, 12 windows; inside one hidden console, none). An agent's shell often has
+  no console. Start `ctest`, `kr_tests.exe`, `hyperroute.exe`, `kicad-cli` and the benchmark
+  scripts inside one hidden console and read the output from a file:
+  `Start-Process cmd -ArgumentList '/c','<command> > <log> 2>&1' -WindowStyle Hidden -PassThru -Wait`.
 
 ## Every pull request
 

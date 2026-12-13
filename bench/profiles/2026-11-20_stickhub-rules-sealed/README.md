@@ -30,6 +30,20 @@ violations. The board: `tools/rule_corpus.py OUT --sealed StickHub.kicad_pcb`, t
 | of which `point_in_polygon` (two rows) | 8.9% |
 | the grid's disk loops: `occupancy` 4.6%, `static_ok` 1.5%, `wire_ok` 1.0% | 7.2% |
 
+- Why `kernel` counts as `hypot` (added 2026-11-29, after review of #40). pprof gave the row
+  only the name `kernel` and no caller. Two things tie it to `hypot`, and neither is a call
+  graph:
+  - The name. Since glibc 2.35, `sysdeps/ieee754/dbl-64/e_hypot.c` holds a static function
+    `kernel(ax, ay)`, which `__hypot` calls. glibc 2.34 has no such function. The VM ran
+    glibc 2.39 (Ubuntu 24.04): this run did not record it, but the same 2-core VM, on the same
+    day and at the same commit `13a9977`, recorded it for `bench/sweeps/2026-11-20_micro-ab/`.
+  - The A/B run. #42 changed only `norm()`, from `std::hypot` to `sqrt`, and the sessions
+    stayed byte for byte the same. StickHub-rules-sealed went from 278.9 s to 201.4 s by the
+    medians (`bench/profiles/2026-11-20_hypot-ab/`), so 28% of the time went. `__hypot` alone
+    is 10.7% of these samples. Removing a 10.7% share alone would give only 1.12x.
+    The measured 1.38x is consistent with additional time in the helper. The A/B ran on
+    `593144f` on a different day. Only a caller trace could identify which `kernel` samples
+    came from `hypot`.
 - `hypot` is reached through `norm()` in `include/kr/geometry.hpp`, mostly from
   `dist_point_segment` (one call each). `dist_segment_segment` (`src/geometry.cpp`) returns 0
   at once for a pair of segments that cross, and calls `dist_point_segment` four times only for

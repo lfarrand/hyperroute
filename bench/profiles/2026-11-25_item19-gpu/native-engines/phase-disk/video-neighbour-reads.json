@@ -1,0 +1,52 @@
+{
+  "empty": {
+    "negotiation": {
+      "calls": 116442655,
+      "cells": 10357636115,
+      "hits": 4987080,
+      "original": 443191780,
+      "fringe": 54792046,
+      "positive": 686320,
+      "occupancy_reads_saved": 388399734,
+      "occupancy_reads_left": 9969236381
+    },
+    "second chance": {
+      "calls": 35162012,
+      "cells": 3129124248,
+      "hits": 1120484,
+      "original": 99719096,
+      "fringe": 12324926,
+      "positive": 151992,
+      "occupancy_reads_saved": 87394170,
+      "occupancy_reads_left": 3041730078
+    }
+  },
+  "bounded": {
+    "negotiation": {
+      "calls": 116442655,
+      "cells": 10357636115,
+      "hits": 114438059,
+      "original": 10179274111,
+      "fringe": 1258247335,
+      "positive": 110009256,
+      "common": 443657111,
+      "probes": 171161817,
+      "zero": 4422522,
+      "occupancy_reads_saved": 8477369665,
+      "occupancy_reads_left": 1880266450
+    },
+    "second chance": {
+      "calls": 35162012,
+      "cells": 3129124248,
+      "hits": 34200505,
+      "original": 3043552545,
+      "fringe": 376176315,
+      "positive": 33139677,
+      "common": 125111279,
+      "probes": 49488097,
+      "zero": 990686,
+      "occupancy_reads_saved": 2542264951,
+      "occupancy_reads_left": 586859297
+    }
+  }
+}

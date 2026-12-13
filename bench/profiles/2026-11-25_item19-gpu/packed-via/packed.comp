@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#version 450
+layout(local_size_x=64) in;
+layout(set=0,binding=0,std430) buffer Words { uint v[]; } data;
+layout(push_constant) uniform Params { uint cols,rows,radius,pad,count,groups_x; } p;
+void main() {
+    uint word = (gl_WorkGroupID.y*p.groups_x + gl_WorkGroupID.x)*64 + gl_LocalInvocationIndex;
+    if (word >= p.cols*p.rows) return;
+    uint y = word/p.cols, stride = p.cols+2*p.pad;
+    uint taps = stride*p.rows;
+    uint available = 0u;
+    if (y>=p.radius && y+p.radius<p.rows) {
+        uint center = y*stride+word%p.cols+p.pad;
+        available = 0xffffffffu;
+        for(uint k=0u;k<p.count && available!=0u;k++) {
+            uint pos = center+data.v[taps+2*k], shift = data.v[taps+2*k+1];
+            uint aligned = data.v[pos]>>shift;
+            if(shift!=0u) aligned |= data.v[pos+1]<<(32-shift);
+            available &= aligned;
+        }
+    }
+    data.v[taps+2*p.count+word]=available;
+}

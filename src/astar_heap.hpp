@@ -153,6 +153,21 @@ public:
             last_ = k;
             return k;
         }
+#ifdef KR_NATIVE_GPU_FAST_REFILL
+        if (from.size() == 2) {
+            const uint64_t a = from[0], b = from[1];
+            from.clear();
+            last_ = a < b ? a : b;
+            const uint64_t survivor = a < b ? b : a;
+            const unsigned dest = std::bit_width(survivor ^ last_);
+            buckets_[dest].push_back(survivor);
+            if (dest) non_empty_ |= uint64_t{1} << (dest - 1);
+            return last_;
+        }
+        // During redistribution no pop observes membership. Publish the occupied
+        // bucket bits once, after all surviving keys have been filed.
+        uint64_t filled = 0;
+#endif
         uint64_t m = from[0];
         for (std::size_t idx = 1; idx < from.size(); ++idx) {
             const uint64_t k = from[idx];
@@ -170,9 +185,16 @@ public:
             } else {
                 const unsigned b = 64u - static_cast<unsigned>(std::countl_zero(k ^ m));
                 buckets_[b].push_back(k);  // every one lands strictly below bit + 1
+#ifdef KR_NATIVE_GPU_FAST_REFILL
+                filled |= uint64_t{1} << (b - 1);
+#else
                 non_empty_ |= uint64_t{1} << (b - 1);
+#endif
             }
         }
+#ifdef KR_NATIVE_GPU_FAST_REFILL
+        non_empty_ |= filled;
+#endif
         from.clear();
         return m;
     }

@@ -1,0 +1,85 @@
+{
+  "windows": 22410,
+  "succeeded": 21170,
+  "exhausted_or_failed": 1240,
+  "path_sha256": "8fced0eba8fb35786f282f23c9c9ac652a566ceb65c3e25b0623d438234b2cee",
+  "goals": [
+    {
+      "window": 16982,
+      "prefix": 269,
+      "key": 14010383842988484293,
+      "path_nodes": 55,
+      "source": 3327359,
+      "goal": 3368645,
+      "border": 0,
+      "remaining_keys": 639,
+      "offers": 996,
+      "probes": 996,
+      "effects": [
+        270,
+        191,
+        5,
+        37,
+        0
+      ]
+    }
+  ],
+  "denials": [
+    {
+      "window": 4956,
+      "retained": 222,
+      "rejected": 258,
+      "denied": [
+        223,
+        3313344,
+        1,
+        0,
+        0
+      ],
+      "next_key": 14163173250094501568
+    }
+  ],
+  "proposed": 8981,
+  "retired": 8723,
+  "discarded": 258,
+  "expansions": 715034267,
+  "scalar_copper": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+  "fresh_import": {
+    "kicad": "10.0.8",
+    "board": "video",
+    "suite": "demos",
+    "dsn_sha256": "24b73ce27ab69e0894a2ab4c74e01bb54c53807b32fe9ed79a9e58d475647471",
+    "project_sha256": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+    "stripped_sha256": "448259888f11c68bea74f268f6599039aabe136ae60b1f9403c0cc306232a149",
+    "rules_sha256": null,
+    "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+    "baseline_errors": 0,
+    "routed_errors": 0,
+    "new_violations": 0,
+    "new_types": {},
+    "score": {
+      "connections": 1458,
+      "routed": 1347,
+      "unconnected": 111,
+      "percent": 92.39,
+      "off_board": 0
+    },
+    "off_board": {
+      "connections": 0,
+      "pads": [],
+      "router_agrees": true,
+      "only_kicad": [],
+      "only_router": []
+    },
+    "copper": {
+      "tracks": 5371,
+      "track_mm": 27336.7,
+      "vias": 707
+    }
+  },
+  "negotiation_s": 70.84138,
+  "second_chance_s": 16.6122,
+  "phase_sum_s": 87.45358,
+  "router_s": 103.469,
+  "whole_s": 103.642948792
+}

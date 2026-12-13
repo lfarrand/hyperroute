@@ -1,0 +1,372 @@
+{
+  "methodology": {
+    "list_scheduler": "Feasible list-scheduling makespan on 8 identical workers for the specific schedule evaluated (not a WorkerPool simulator and not a universal upper bound).",
+    "dag_bound_note": "Infinite-worker critical-path bounds apply only to the specific fixed dependency DAG supplying them.",
+    "dsatur_note": "Greedy DSATUR produces one valid proper coloring (upper bound on chi, not optimal coloring or universal ceiling); video-coloring-witness.json verifies an improved proper coloring at 1.613069x.",
+    "serial_fraction_note": "s=3% and s=5% are illustrative Amdahl sensitivity parameters; video_prof_run.json stamp/conflict timers are whole-run totals across all phases."
+  },
+  "video_prof": {
+    "passes": 15,
+    "neg_tasks": 3827,
+    "neg_batches": 2619,
+    "avg_batch_size": 1.46,
+    "tot_exp": 715031871,
+    "neg_exp": 510705762,
+    "neg_exp_pct": 71.4,
+    "pass1_exp_pct_of_neg": 3.93,
+    "video_prof_run_whole_run_seconds": 155.38,
+    "video_prof_run_whole_run_stamp_seconds": 3.22,
+    "video_prof_run_whole_run_conflict_seconds": 0.72
+  },
+  "pc_records": [
+    {
+      "record": "0003",
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "router_s": 56.99,
+      "neg_s": 28.37,
+      "neg_s_pct": 49.8,
+      "exp": 192474031,
+      "neg_exp": 106809538,
+      "neg_exp_pct": 55.5,
+      "passes": 16,
+      "whole_run_stamp_s": 0.0,
+      "whole_run_conf_s": 0.0
+    },
+    {
+      "record": "0003",
+      "board": "video",
+      "router_s": 171.86,
+      "neg_s": 113.69,
+      "neg_s_pct": 66.2,
+      "exp": 715031871,
+      "neg_exp": 510705762,
+      "neg_exp_pct": 71.4,
+      "passes": 15,
+      "whole_run_stamp_s": 0.0,
+      "whole_run_conf_s": 0.0
+    },
+    {
+      "record": "0005",
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "router_s": 37.86,
+      "neg_s": 18.01,
+      "neg_s_pct": 47.6,
+      "exp": 192475837,
+      "neg_exp": 106811839,
+      "neg_exp_pct": 55.5,
+      "passes": 16,
+      "whole_run_stamp_s": 0.0,
+      "whole_run_conf_s": 0.0
+    },
+    {
+      "record": "0005",
+      "board": "video",
+      "router_s": 120.15,
+      "neg_s": 77.06,
+      "neg_s_pct": 64.1,
+      "exp": 715031871,
+      "neg_exp": 510705762,
+      "neg_exp_pct": 71.4,
+      "passes": 15,
+      "whole_run_stamp_s": 0.0,
+      "whole_run_conf_s": 0.0
+    },
+    {
+      "record": "0006",
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "router_s": 50.04,
+      "neg_s": 23.46,
+      "neg_s_pct": 46.9,
+      "exp": 192475837,
+      "neg_exp": 106811839,
+      "neg_exp_pct": 55.5,
+      "passes": 16,
+      "whole_run_stamp_s": 0.0,
+      "whole_run_conf_s": 0.0
+    },
+    {
+      "record": "0006",
+      "board": "video",
+      "router_s": 121.82,
+      "neg_s": 78.01,
+      "neg_s_pct": 64.0,
+      "exp": 715031871,
+      "neg_exp": 510705762,
+      "neg_exp_pct": 71.4,
+      "passes": 15,
+      "whole_run_stamp_s": 0.0,
+      "whole_run_conf_s": 0.0
+    }
+  ],
+  "box_and_serial_models": [
+    {
+      "model": "Current disjoint net_window() batches (actual)",
+      "batches": 2619,
+      "exp_sp_8w": 1.08,
+      "exp_sp_inf": 1.08
+    },
+    {
+      "model": "--first-pass-at-once (PR #75; combined with passes 2..15)",
+      "batches": 2426,
+      "exp_sp_8w": 1.12,
+      "exp_sp_inf": 1.12
+    },
+    {
+      "model": "Ternary Partition Tree (ParaDRo on fixed route_old U route_new)",
+      "batches": null,
+      "exp_sp_8w": 1.28,
+      "exp_sp_inf": 1.28
+    },
+    {
+      "model": "Exact keep-if-unchanged DAG (critical path on fixed read/route DAG)",
+      "batches": null,
+      "exp_sp_8w": 1.29,
+      "exp_sp_inf": 1.29
+    },
+    {
+      "model": "Route-box dependence DAG (critical path on fixed route_old U route_new)",
+      "batches": null,
+      "exp_sp_8w": 1.3,
+      "exp_sp_inf": 1.3
+    },
+    {
+      "model": "Greedy DSATUR proper coloring of route_old 2D boxes (evaluated)",
+      "batches": 1171,
+      "exp_sp_8w": 1.54,
+      "exp_sp_inf": 1.55
+    },
+    {
+      "model": "Improved proper coloring of route_old 2D boxes (verified witness)",
+      "batches": 1171,
+      "exp_sp_8w": 1.6,
+      "exp_sp_inf": 1.61
+    }
+  ],
+  "route_old_coloring_witness": {
+    "file": "video-coloring-witness.json",
+    "edges_verified": 164140,
+    "violations": 0,
+    "work": 510705762,
+    "span_8w_lpt": 318453885,
+    "span_inf": 316604996,
+    "batches": 1171,
+    "exp_sp_8w_exact": 1.603704,
+    "exp_sp_inf_exact": 1.613069,
+    "dsatur_span_inf": 330523729,
+    "dsatur_exp_sp_inf_exact": 1.545141
+  },
+  "dsatur_rbox_samples": [
+    {
+      "phase": "negotiate 2",
+      "nets": 344,
+      "greedy_dsatur_colors": 87,
+      "max_deg": 343,
+      "feasible_8w_lpt": 1.61
+    },
+    {
+      "phase": "negotiate 3",
+      "nets": 306,
+      "greedy_dsatur_colors": 87,
+      "max_deg": 305,
+      "feasible_8w_lpt": 1.6
+    },
+    {
+      "phase": "negotiate 8",
+      "nets": 229,
+      "greedy_dsatur_colors": 83,
+      "max_deg": 228,
+      "feasible_8w_lpt": 1.46
+    },
+    {
+      "phase": "negotiate 15",
+      "nets": 222,
+      "greedy_dsatur_colors": 82,
+      "max_deg": 221,
+      "feasible_8w_lpt": 1.48
+    }
+  ],
+  "k_color_sensitivity": [
+    {
+      "K": 1,
+      "avg_batch_size": 246.9,
+      "exp_sp_8w_todo_inorder": 6.35,
+      "exp_sp_8w_lagged_lpt": 7.89,
+      "exp_sp_8w_oracle_lpt": 8.0,
+      "amdahl_lagged_s3": 6.54,
+      "amdahl_lagged_s5": 5.87,
+      "amdahl_lagged_s3_10pct_exp": 6.05,
+      "amdahl_lagged_s5_10pct_exp": 5.48
+    },
+    {
+      "K": 2,
+      "avg_batch_size": 123.4,
+      "exp_sp_8w_todo_inorder": 5.49,
+      "exp_sp_8w_lagged_lpt": 7.72,
+      "exp_sp_8w_oracle_lpt": 7.92,
+      "amdahl_lagged_s3": 6.42,
+      "amdahl_lagged_s5": 5.78,
+      "amdahl_lagged_s3_10pct_exp": 5.94,
+      "amdahl_lagged_s5_10pct_exp": 5.39
+    },
+    {
+      "K": 3,
+      "avg_batch_size": 82.3,
+      "exp_sp_8w_todo_inorder": 5.23,
+      "exp_sp_8w_lagged_lpt": 7.21,
+      "exp_sp_8w_oracle_lpt": 7.42,
+      "amdahl_lagged_s3": 6.08,
+      "amdahl_lagged_s5": 5.5,
+      "amdahl_lagged_s3_10pct_exp": 5.62,
+      "amdahl_lagged_s5_10pct_exp": 5.13
+    },
+    {
+      "K": 4,
+      "avg_batch_size": 61.7,
+      "exp_sp_8w_todo_inorder": 5.08,
+      "exp_sp_8w_lagged_lpt": 6.69,
+      "exp_sp_8w_oracle_lpt": 6.91,
+      "amdahl_lagged_s3": 5.71,
+      "amdahl_lagged_s5": 5.21,
+      "amdahl_lagged_s3_10pct_exp": 5.28,
+      "amdahl_lagged_s5_10pct_exp": 4.85
+    },
+    {
+      "K": 5,
+      "avg_batch_size": 49.4,
+      "exp_sp_8w_todo_inorder": 4.85,
+      "exp_sp_8w_lagged_lpt": 6.34,
+      "exp_sp_8w_oracle_lpt": 6.53,
+      "amdahl_lagged_s3": 5.46,
+      "amdahl_lagged_s5": 5.0,
+      "amdahl_lagged_s3_10pct_exp": 5.04,
+      "amdahl_lagged_s5_10pct_exp": 4.65
+    },
+    {
+      "K": 6,
+      "avg_batch_size": 41.1,
+      "exp_sp_8w_todo_inorder": 4.73,
+      "exp_sp_8w_lagged_lpt": 5.95,
+      "exp_sp_8w_oracle_lpt": 6.23,
+      "amdahl_lagged_s3": 5.18,
+      "amdahl_lagged_s5": 4.77,
+      "amdahl_lagged_s3_10pct_exp": 4.77,
+      "amdahl_lagged_s5_10pct_exp": 4.43
+    },
+    {
+      "K": 8,
+      "avg_batch_size": 30.9,
+      "exp_sp_8w_todo_inorder": 4.34,
+      "exp_sp_8w_lagged_lpt": 5.51,
+      "exp_sp_8w_oracle_lpt": 5.69,
+      "amdahl_lagged_s3": 4.86,
+      "amdahl_lagged_s5": 4.5,
+      "amdahl_lagged_s3_10pct_exp": 4.47,
+      "amdahl_lagged_s5_10pct_exp": 4.18
+    },
+    {
+      "K": 10,
+      "avg_batch_size": 24.7,
+      "exp_sp_8w_todo_inorder": 3.98,
+      "exp_sp_8w_lagged_lpt": 4.96,
+      "exp_sp_8w_oracle_lpt": 5.01,
+      "amdahl_lagged_s3": 4.43,
+      "amdahl_lagged_s5": 4.14,
+      "amdahl_lagged_s3_10pct_exp": 4.08,
+      "amdahl_lagged_s5_10pct_exp": 3.83
+    },
+    {
+      "K": 12,
+      "avg_batch_size": 20.6,
+      "exp_sp_8w_todo_inorder": 3.67,
+      "exp_sp_8w_lagged_lpt": 4.4,
+      "exp_sp_8w_oracle_lpt": 4.44,
+      "amdahl_lagged_s3": 4.0,
+      "amdahl_lagged_s5": 3.76,
+      "amdahl_lagged_s3_10pct_exp": 3.67,
+      "amdahl_lagged_s5_10pct_exp": 3.48
+    },
+    {
+      "K": 16,
+      "avg_batch_size": 15.4,
+      "exp_sp_8w_todo_inorder": 3.26,
+      "exp_sp_8w_lagged_lpt": 3.69,
+      "exp_sp_8w_oracle_lpt": 3.69,
+      "amdahl_lagged_s3": 3.41,
+      "amdahl_lagged_s5": 3.25,
+      "amdahl_lagged_s3_10pct_exp": 3.13,
+      "amdahl_lagged_s5_10pct_exp": 3.0
+    }
+  ],
+  "hpwl_vs_dispersed": [
+    {
+      "K": 2,
+      "scheme": "hpwl_slice",
+      "exp_sp_8w_lagged_lpt": 7.8,
+      "rbox_overlap_pct": 48.3,
+      "mean_rbox_iou": 0.141
+    },
+    {
+      "K": 2,
+      "scheme": "min_iou",
+      "exp_sp_8w_lagged_lpt": 7.71,
+      "rbox_overlap_pct": 37.8,
+      "mean_rbox_iou": 0.078
+    },
+    {
+      "K": 3,
+      "scheme": "hpwl_slice",
+      "exp_sp_8w_lagged_lpt": 7.7,
+      "rbox_overlap_pct": 49.0,
+      "mean_rbox_iou": 0.175
+    },
+    {
+      "K": 3,
+      "scheme": "min_iou",
+      "exp_sp_8w_lagged_lpt": 7.15,
+      "rbox_overlap_pct": 37.5,
+      "mean_rbox_iou": 0.076
+    },
+    {
+      "K": 4,
+      "scheme": "hpwl_slice",
+      "exp_sp_8w_lagged_lpt": 7.54,
+      "rbox_overlap_pct": 48.3,
+      "mean_rbox_iou": 0.174
+    },
+    {
+      "K": 4,
+      "scheme": "min_iou",
+      "exp_sp_8w_lagged_lpt": 6.71,
+      "rbox_overlap_pct": 37.3,
+      "mean_rbox_iou": 0.074
+    },
+    {
+      "K": 6,
+      "scheme": "hpwl_slice",
+      "exp_sp_8w_lagged_lpt": 7.2,
+      "rbox_overlap_pct": 50.4,
+      "mean_rbox_iou": 0.21
+    },
+    {
+      "K": 6,
+      "scheme": "min_iou",
+      "exp_sp_8w_lagged_lpt": 5.95,
+      "rbox_overlap_pct": 36.8,
+      "mean_rbox_iou": 0.07
+    },
+    {
+      "K": 8,
+      "scheme": "hpwl_slice",
+      "exp_sp_8w_lagged_lpt": 6.8,
+      "rbox_overlap_pct": 52.0,
+      "mean_rbox_iou": 0.232
+    },
+    {
+      "K": 8,
+      "scheme": "min_iou",
+      "exp_sp_8w_lagged_lpt": 5.52,
+      "rbox_overlap_pct": 36.2,
+      "mean_rbox_iou": 0.067
+    }
+  ]
+}

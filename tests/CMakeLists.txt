@@ -39,14 +39,23 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_gap_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gap_report.py)
   add_test(NAME python_tiled_video COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tiled_video.py)
   # Every option documented (usage text, README.md), and the version written only in CMakeLists.txt.
+  add_test(NAME python_native_gpu_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_gpu_bench.py)
   add_test(NAME python_checks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_checks.py)
   # The agent briefs (AGENTS.md, CLAUDE.md) and docs/PLAN.md: links resolve, item statuses agree.
   add_test(NAME python_briefs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_briefs.py)
+  add_test(NAME python_gridless_extract COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_replay_extract.py)
+  add_test(NAME python_gridless_timing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_timing.py)
+  add_test(NAME python_dev_dashboard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_dev_dashboard.py)
   add_test(NAME python_reverse_path_evidence COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reverse_path_evidence.py)
   # The summary script of the micro-optimisation sweep: its table is quoted in docs/PERFORMANCE.md.
   add_test(NAME python_micro_ab_summary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_micro_ab_summary.py)
+  # Plan item 32 remaining PC experiments prep: manifest, hoist patch, launcher logic (mocked, no router runs).
+  add_test(NAME python_item32_prep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item32_prep.py)
+  add_test(NAME python_waffle_adapters COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_waffle_adapters.py)
   # The analysis script of the video single-thread profile: its tables are quoted in docs/PERFORMANCE.md.
   add_test(NAME python_video_profile COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_video_profile.py)
+  # Check the archived item 12 screen against its saved evidence.
+  add_test(NAME python_item12_stage1 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item12_stage1.py)
   # The analysis script of the plan item 12 disjoint-corridor upper-bound sweep.
   add_test(NAME python_corridor_bound COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corridor_bound.py)
   # The workflows install KiCad from the package store, one pinned release, never from the PPA.

@@ -1,0 +1,46 @@
+{
+  "negotiation": {
+    "windows": 19225,
+    "fine_pops": 498241676,
+    "windows_for_half": 886,
+    "thresholds": [
+      {
+        "after": 1024,
+        "windows": 10780,
+        "remaining_pops": 484820039
+      },
+      {
+        "after": 8192,
+        "windows": 6330,
+        "remaining_pops": 428844982
+      },
+      {
+        "after": 32768,
+        "windows": 3503,
+        "remaining_pops": 315476271
+      }
+    ]
+  },
+  "second chance": {
+    "windows": 1150,
+    "fine_pops": 62970539,
+    "windows_for_half": 20,
+    "thresholds": [
+      {
+        "after": 1024,
+        "windows": 623,
+        "remaining_pops": 62176561
+      },
+      {
+        "after": 8192,
+        "windows": 358,
+        "remaining_pops": 58534188
+      },
+      {
+        "after": 32768,
+        "windows": 224,
+        "remaining_pops": 51950970
+      }
+    ]
+  }
+}

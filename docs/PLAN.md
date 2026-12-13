@@ -692,7 +692,7 @@ kept for the record.
 | 31 | What "100% routed" is measured on for coldfire and video: the benchmark's boards with the pours stripped, as today, or with the designers' planes kept? | As today: pours stripped, every net routed as tracks, all four layers open. | Every record is made that way. The designers made 112 (coldfire) and 218 (video) of their connections with planes, but keeping the pours is not easier for us today (`--keep-pours`: coldfire 444/478, StickHub 97/128, interf_u 141/164 with 4 new violations, 2026-11-22), and pours are item 17. | Lee wants the boards measured as their designers laid them out: item 17 moves ahead of item 15, and the bars of items 15 and 41 are restated on the kept-pour counts. |
 | 32 | What may completion cost in work? | Each item of phase K names its own bound, in expansions, on the boards it changes (2% to 10%). In total, at default settings, the 8 demos take no more than 25% more expansions than record `pc/0003` (982.7M) once items 39, 40 and 14 are in. The escape planner's cost is judged apart, under decision 4. Where an item cannot hold its bound, it records what each connection costs and asks. | Lee's priority is speed on the PC (decision 27), and he has asked for completion as well. The one measured price so far is high: 12 connections on video for 38.6% more expansions, by the crudest means (item 39). | Lee gives a figure, or says that a complete board is worth any cost on that board. |
 | 33 | The bar for a board that cannot be shown to be completable. | 100% stays the target on all five. Item 41 ends either there or with each open connection's cause and how it was shown, and Lee then says whether that board's bar is restated. Nothing is called unroutable because no other router routes it. | No router routes video completely with no violation, and none reaches 226 on StickHub; neither fact shows that it cannot be done. | Lee sets a bar per board now (for example video at the best clean count any router reaches). |
-| 34 | **Settled by Lee, 2026-11-23.** "Hyper Route should support all of the features that KiCadRoutingTools does." What that takes, in what order, and how the router is given what a DSN cannot carry. | [KRT_PARITY.md](KRT_PARITY.md) is the list, feature by feature, with a proposed order of twelve steps. His four answers the same day: the list becomes plan items **after** the speed and completeness items ("after"), so the table, the graph and the order of work below are unchanged; what a DSN cannot carry comes through **a `.kicad_pcb` reader and writer** beside the DSN path ("sounds more flexible" than the IPC plugin), which is the first step when the time comes; placement, the agent skills and the renders are "for a future phase". The same day he added the boards copied from KRT to the benchmark (`AGENTS.md`, "The benchmark's boards"). | The gap is most of a toolchain (differential pairs, length matching, pours, package fanout, fab floors, placement), and about half of it needs facts the DSN does not hold. | Lee asks for the plan revision earlier. |
+| 34 | **Settled by Lee, 2026-11-23.** "Hyper Route should support all of the features that KiCadRoutingTools does." What that takes, in what order, and how the router is given what a DSN cannot carry. | [KRT_PARITY.md](KRT_PARITY.md) is the list, feature by feature, with a proposed order of twelve steps. His four answers the same day: the list becomes plan items **after** the speed and completeness items ("after"), as originally recorded. The subsequent research items 55–60 schedule the escape and pair subset after those priorities; what a DSN cannot carry comes through **a `.kicad_pcb` reader and writer** beside the DSN path ("sounds more flexible" than the IPC plugin), which is the first step when the time comes; placement, the agent skills and the renders are "for a future phase". The same day he added the boards copied from KRT to the benchmark (`AGENTS.md`, "The benchmark's boards"). | The gap is most of a toolchain (differential pairs, length matching, pours, package fanout, fab floors, placement), and about half of it needs facts the DSN does not hold. | Lee asks for the plan revision earlier. |
 | 35 | **Settled by Lee, 2026-11-23.** Which parts does placement move? | His words, 08:41 UTC: "If components are off board (outside the board outline), then they should be placed from scratch. Any components that are already within the board outline should be considered as already placed and shouldn't be moved by default, although there should be a program option or argument to override this and allow a full placement from scratch." Three readings he agreed to at 08:59 UTC ("yes I agree with this"): **the test is on pads**, by item 36's one definition, so a part is on the board when every pad is, and a connector whose body overhangs the edge with its pads inside counts as placed; **a footprint locked in KiCad stays where it is even under the override**; **a board with no outline is refused by placement**, since it has no inside. Placement is "an option" (his word, 08:36 UTC); that it is off by default, so that with it off nothing changes, is our reading. The option's names are not chosen (item 42 proposes them). | His decision. It matches the completion rule (decision 30). | Lee says otherwise. |
 | 36 | **Settled by Lee, 2026-11-23.** Power stage or dense digital? | Both: "I want to design a general solution, so they can be both. The program will need to infer which one a board is at run-time and choose an appropriate path" (08:42 UTC). Asked whether that is one label per board or per region and per net: "inference per region and per net as above" (08:45 UTC). So a region is a cluster of connected parts, each region and net is given its character from the evidence the board carries, and the two paths are two sets of weights and constraints inside one placer. A board of one kind is the case with one region. How regions are found is not decided (item 47). | Many boards are both: a converter has a power stage, a gate drive and a controller. | Lee wants one label per board after all, or names a third kind (analogue, radio) with rules of its own. |
 | 37 | **Settled by Lee, 2026-11-23.** What does placement minimise? | "yes I accept weighted wirelength with hard constraints" (08:56 UTC), in place of "absolute minimum trace length by maximum packing" as first worded. Wirelength weighted per net is one term among several (density, the thermal term, routability). A placement that breaks a hard constraint is rejected however short its traces, and each hard constraint has a check of its own, reported apart from the score. **Not settled:** the weights; which rules are hard and which are penalties; where a rule comes from when the board's design rules do not hold it (access for assembly and rework is one). Item 46 names a first list of hard constraints as a proposal. | Close packing costs room to route, works against the thermal aim, and is bounded by rules that are not preferences (creepage, courtyards). In a power stage the thing to make small is the area of the switching loop, not total length. | Lee names the weights or the list. |
@@ -756,7 +756,7 @@ item's work can be done on a cloud machine.
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | done 2026-11-22 |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
-| 11 | Congestion-aware global routing | VM | router | 9 | open |
+| 11 | Congestion-aware global routing | VM | router | 9 | in progress |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | in progress |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | in progress |
 | 14 | Region rip-up and re-negotiation | VM | router repair | 23, 35, 39 | open |
@@ -764,7 +764,7 @@ item's work can be done on a cloud machine.
 | 16 | Post-route optimisation | VM | router clean-up | 13, 24 | open |
 | 17 | Pours and power nets | VM | router, harness | 25 | open |
 | 18 | KiCad 11 readiness: the harness without SWIG | VM | tools, CI | 7 | open |
-| 19 | GPU backend spike, with a go/no-go | PC | new backend | 13 | open |
+| 19 | GPU backend spike, with a go/no-go | PC | new backend | 13 | done 2026-11-28 |
 | 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
 | 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | done 2026-11-20 |
@@ -795,6 +795,21 @@ item's work can be done on a cloud machine.
 | 47 | Regions and nets: power or digital inferred, and the weights and constraints of each | VM, PC | placer, new inference, corpus labels, docs | 44, 46 | open |
 | 48 | The thermal term in placement: each part's heat superposed, corrected by the solver | VM, PC | placer, solver, docs | 44, 45, 46 | open |
 | 49 | Place, route, verify: the loop over real copper, and width from current and copper weight | VM, PC | placer, router, solver, CLI, docs | 17, 47, 48 | open |
+| 50 | Score whole nets and independent pad connections | CI | KiCad scorer, regression tests |  | open |
+| 51 | Resume interrupted paired benchmark runs | CI, PC | benchmark harness, artifact receipts |  | open |
+| 52 | Explain changed connectivity at the affected pads | CI, VM | diagnostics, native comparison, visual reports | 50 | open |
+| 53 | Repair an open connection inside a witnessed neighbourhood | VM, PC | repair, candidate generation, tests | 14, 52 | open |
+| 54 | Test on a held-out native KiCad corpus | CI, VM, PC | corpus manifests, benchmark tools | 50 | open |
+| 55 | Test directional escape lanes and ordered bus fan-outs | VM, PC | escape planner, stress fixtures | 15, 54 | open |
+| 56 | Carry pair and stackup intent through native KiCad I/O | CI, VM | board model, native KiCad I/O, report |  | open |
+| 57 | Route coupled differential pairs and paired vias | VM, PC | pair routing, native geometry, verifier | 56 | open |
+| 58 | Report differential delay and signed skew | CI, VM | electrical-length model, pair report | 57 | open |
+| 59 | Validate meander geometries with offline field solutions | VM | signal-integrity fixtures and reference data | 56 | open |
+| 60 | Tune skew locally against impedance and area budgets | VM, PC | pair tuning, cleanup, verifier | 58, 59 | open |
+| 61 | Score placement alternatives by actually routing them | VM, PC | placement evaluation, corpus tooling | 46, 50, 54 | open |
+| 62 | Verify board explanations and schematic intent against native facts | CI, VM | importer, diagnostics, IPC plugin | 50, 52, 56, 63 | open |
+| 63 | Preview a route in KiCad before applying it | CI, VM, PC | IPC plugin, native comparison | 52 | open |
+| 64 | Wide-batch CPU routing and parallel rip-up repair | PC, VM | router negotiation, endgame, repair, cleanup, CLI | | in progress |
 
 ### Order of work
 
@@ -807,20 +822,23 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32** (items 24, 29, 36, 37 and 38 are done).
+1. **Wave 1, start at once:** **32**, **64**; alongside it **50** and **51** on saved evidence (items 24, 29, 36, 37 and 38 are done).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
-   **40**; then **14**.
-3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70,
-   open for Lee to close or redirect). Item 30 was measured on Lee's PC on 2026-11-22 and recorded
-   as not kept.
+   **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
+   The first HeyPCB feature is the KiCad route preview, **63**, as soon as 52 can identify changed pad groups.
+3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70).
+   The selective-release trial is a recorded no-go (run 45357847830, 2026-11-24); guidance stays opt-in.
+   Item 30 was measured on Lee's PC on 2026-11-22 and recorded as not kept.
 4. **Wave 4:** **15**.
-5. **Wave 5:** **41**, which ends the completeness work.
+5. **Wave 5:** **41**, which ends the completeness work. Try bounded local repair **53** after items 14 and 52.
 6. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
    reorder what is left). Item 31 opens with a measurement that can end it.
-7. Then: **18**, **19**, **20**.
-8. A later phase, placement with thermals (Lee, 2026-11-23; decision 40): **42** first; then
+7. Then: **18**, **20** (item 19 done 2026-11-28, no-go).
+8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
+   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** adds explanations from a selected pad and a way to share the location of a finding.
+9. A later phase, placement with thermals (Lee, 2026-11-23; decision 40): **42** first; then
    **43**, **45** and **46** side by side; **44** after 43; **47** and **48**; and **49**, which
-   closes it.
+   closes it. Evaluate the placement alternatives in **61**.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22: start once the speed
 items in flight have their pull requests raised, with the first that makes sense, then through
@@ -870,7 +888,6 @@ flowchart LR
     i7[7 IPC plugin]
     i17[17 pours and power nets]
     i18[18 KiCad 11 readiness]
-    i19[19 GPU spike]
     i20[20 v0.2 release]
     i31[31 multilevel above a size]
     i41[41 every demo complete, held by the gate]
@@ -882,6 +899,21 @@ flowchart LR
     i47[47 regions: power or digital]
     i48[48 thermal term in placement]
     i49[49 place, route, verify]
+    i50["50 Score whole nets and independent pad connections"]
+    i51["51 Resume interrupted paired benchmark runs"]
+    i52["52 Explain changed connectivity at the affected pads"]
+    i53["53 Repair an open connection inside a witnessed neighbourhood"]
+    i54["54 Test on a held-out native KiCad corpus"]
+    i55["55 Test directional escape lanes and ordered bus fan-outs"]
+    i56["56 Carry pair and stackup intent through native KiCad I/O"]
+    i57["57 Route coupled differential pairs and paired vias"]
+    i58["58 Report differential delay and signed skew"]
+    i59["59 Validate meander geometries with offline field solutions"]
+    i60["60 Tune skew locally against impedance and area budgets"]
+    i61["61 Score placement alternatives by actually routing them"]
+    i62["62 Verify board explanations and schematic intent against native facts"]
+    i63["63 Preview a route in KiCad before applying it"]
+    i64["64 Wide-batch CPU routing and parallel repair"]
   end
   i39 --> i14
   i14 --> i15
@@ -890,8 +922,6 @@ flowchart LR
   i15 --> i41
   i13 --> i16
   i7 --> i18
-  i13 --> i19
-  i19 --> i20
   i11 --> i31
   i42 --> i43
   i43 --> i44
@@ -905,6 +935,25 @@ flowchart LR
   i17 --> i49
   i47 --> i49
   i48 --> i49
+  i50 --> i52
+  i14 --> i53
+  i52 --> i53
+  i50 --> i54
+  i15 --> i55
+  i54 --> i55
+  i56 --> i57
+  i57 --> i58
+  i56 --> i59
+  i58 --> i60
+  i59 --> i60
+  i46 --> i61
+  i50 --> i61
+  i54 --> i61
+  i50 --> i62
+  i52 --> i62
+  i56 --> i62
+  i52 --> i63
+  i63 --> i62
 ```
 
 **The placement items (added 2026-11-23)** are 42 to 49, drawn under "Later": every file they
@@ -917,8 +966,7 @@ here; Phase L's opening has the placement graph drawn alone and still shows it, 
 definition came from.
 
 Item 11's opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`) and PC record
-`pc/0004` landed in PR #70; the item remains `open` for Lee to close or redirect because no tested
-variant met every **Done when** bar simultaneously.
+`pc/0004` landed in PR #70; Lee chose connection recovery on 2026-11-23. The original **Done when** still applies.
 
 **The completeness items (added 2026-11-22)** are 36 to 41 with 14, 15 and 29. Read from the
 left: 36, 37 and 38 are done. Item 39 opens the way for 14; 40, 14 and 29 open
@@ -969,7 +1017,7 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32** | PC build experiments |
-| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
+| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, connection recovery in progress; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12** (item 28 done 2026-11-23) | use of the cores |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **39**; **13** and **14** (whichever lands second adapts), then **16** | use of the cores; 11 connections of coldfire and video; interf_u, StickHub |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
@@ -1361,6 +1409,8 @@ in the GUI.
 - Results arrive as one undo step. Cancel keeps what is routed. Progress shows the phase and the
   nets in conflict.
 
+- Offer item 63's route preview through the IPC plugin alongside the direct routing actions.
+
 - Raise Python coverage of `tools` and `kicad_plugin` to Lee's preferred 90% (decision 9): the gap
   left by item 2 is the old plugin's wx dialog.
 
@@ -1371,6 +1421,21 @@ if KiCad's API server runs there (verify before relying on it).
 selected parts" finishes in under 10 s and is undone in one step. Needs Lee, or a session with
 computer use on the PC, for the GUI check. Until then the item is merged with the GUI check recorded
 as outstanding and stays `in progress`.
+
+**Public rehearsal on Windows (2026-11-23).** The KRT corpus contains a routed board with a
+matching project, `fb_t2q_human`. KRT cut this memory-bus bench from hvwyl's Allwinner H3/DDR3
+design. Its designer routed the bus. Use a disposable copy of both files. KiCad 10.0.8 reads
+1,252 straight tracks, 68 arcs and 119 vias. R5 starts at (141.53, 58.81) mm on F.Cu. Pad 1
+has one attached track on DU1_ZQ. The board and project retain their
+[corpus provenance](../bench/corpus/krt/README.md).
+
+The IPC plugin was installed on the PC for this check, with the router built from `9557422`.
+The PCB Editor opened the working copy. Its unsaved IPC snapshot matched the starting copper
+and R5 position, and the installed export helper wrote a DSN. The desktop-control connection
+was unavailable. Use the orange toolbar button as in steps 4 and 5 below. Record the click-to-message time and
+the reported additions and removals. Compare all copper, including arcs and vias, against the
+post-move state after one Undo, and check that R5 stays at the moved position. The timing and
+Undo result are outstanding. The acceptance check uses a separate local working copy on the PC.
 
 **Result (2026-11-19).** Landed, not done: the **Done when** needs KiCad's window on the PC and was
 not attempted. What exists, and how far each part was checked:
@@ -1839,9 +1904,13 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
      within a guard band of the threshold. Identical output by construction if the band is
      wide enough for the rounding of the squares; a test asserts it against today's function
      on random segments and shapes at the threshold.
-  2. `sqrt(dx*dx + dy*dy)` in `norm()`, as `len2` does. Simpler and the same on every
-     platform, but a length may differ from `hypot`'s in the last bit, so a check at the
-     threshold may flip: run the gate and the golden hashes, and treat any moved board as a
+  2. `sqrt(dx*dx + dy*dy)` in `norm()`, as `len2` does. Simpler, and the same on every
+     platform while each build rounds each `double` operation once: IEEE 754 makes `*`, `+`
+     and `sqrt` correctly rounded, `-ffp-contract=off` (`/clang:-ffp-contract=off` for
+     clang-cl) stops fused multiply-add, and the x86-64 and ARM64 builds do not use x87's
+     wider registers. A build that contracts or uses x87 could differ; the golden hashes in
+     the three `build-test` jobs check this. A length may differ from `hypot`'s in the last
+     bit, so a check at the threshold may flip: run the gate and the golden hashes, and treat any moved board as a
      baseline change to show.
   Either is a small change in `src/geometry.cpp` and `include/kr/geometry.hpp`, which every
   lane reads: say so in the pull request.
@@ -1919,11 +1988,28 @@ allocator it leaves. The item changes output, so it lands after item 35's record
 
 ### 11. Congestion-aware global routing
 
-**Status:** open
+**Status:** in progress
 
-**Status note (2026-11-22):** Opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`)
-and PC record `pc/0004` landed in PR #70, leaving default routing unchanged. Left `open` for Lee to
-close as done or redirect, because no tested variant met every **Done when** clause simultaneously.
+**Decision (Lee, 2026-11-23).** Recover the connections lost with opt-in `--global-route` while retaining the expansion gains required below. PR #70 and PC record `pc/0004` measured the original trade-off. Test recovery against the item 9 reference and compare default and guided routes on current main. See the [per-net comparison and recovery screen](../bench/sweeps/2026-11-23_item11-recovery/README.md).
+
+**Recovery screen (2026-11-23).** The congested-pad fallback left interf_u at 189/200, dropped coldfire from 516 to 507 and video from 1342 to 1337, and exceeded the video expansion ceiling. All eight default sessions matched. The rejected patch has no PC slot. The ordinary-first-pass screen also missed acceptance: interf_u recovered three against incumbent guidance but video fell to 1333 at 510,697,993 expansions. The matched seed shows 63 ordinary versus 82 guided conflicts after pass two on interf_u. The ordinary-second-pass screen ([run 45264515461](https://github.com/lfarrand/hyperroute/actions/runs/45264515461), `026205a`) passed every control and was rejected on routing. Interf_u reached 191/200 at 65,640,510 expansions, coldfire 507/534 and video 1341/1458 at 614,832,195. There were zero new DRC and the default sessions were unchanged. Pass two cut interf_u's conflicts from 86 to 67. Once guidance resumed, all three boards returned to the incumbent's conflict plateau, as with the ordinary first pass. The early-pass hypothesis is rejected and no PC slot is requested. Guided passes three onward produce both the plateau and video's expansion gain, so changing them is a separate trade-off, not a narrow recovery. Item 11 remains in progress.
+
+**Decision (Lee, 2026-11-24, roadmap step 07).** Keep item 11 open for one [bounded selective-release trial](../bench/sweeps/2026-11-23_item11-recovery/selective-release.md). Preserve guided passes one and two; give at most one ordinary retry to a repeatedly conflicted net from pass three. Keep guidance opt-in and all existing acceptance thresholds.
+
+**Selective-release trial (2026-11-24, recorded no-go).** [Run 45357847830](https://github.com/lfarrand/hyperroute/actions/runs/45357847830) attempt 2, head `ef12dcf`, KiCad 10.0.8, protocol unchanged. All five routing jobs succeeded. Defaults matched on all eight demos. The one-thread guided replay matched the two-thread candidate. Grants reconciled, the first two guided passes were unchanged, and every board had zero new DRC. Acceptance rejected the candidate. Raw rows are in [bench/sweeps/2026-11-23_item11-recovery](../bench/sweeps/2026-11-23_item11-recovery/README.md).
+
+| Demo | Default / guided / candidate KiCad | Candidate expansions | Bar | Verdict |
+|---|---|---:|---|---|
+| ecc83-pp | 20 / 20 / 20 of 20 | 51,968 | — | pass |
+| interf_u | 198 / 189 / 192 of 200 | 69,176,686 | 198 within 57,178,706 | fail: 6 short, 11,997,980 over |
+| pic_programmer | 125 / 125 / 125 of 125 | 4,116,745 | 125 within 5,311,093 | pass |
+| StickHub | 224 / 224 / 224 of 226 | 6,632,984 | 224 within 6,632,984 | pass |
+| multichannel_mixer-unrouted | 160 / 160 / 160 of 160 | 3,673,084 | — | pass |
+| complex_hierarchy | 112 / 112 / 112 of 112 | 1,928,999 | — | pass |
+| kit-dev-coldfire-xilinx_5213 | 517 / 516 / 516 of 534 | 172,297,457 | at least default 517 | fail: 1 below default |
+| video | 1347 / 1342 / 1342 of 1458 | 423,804,600 | 1347 within 429,019,122 | fail: 5 short |
+
+Video's session is the guided reference: 15 grants, none kept, 983,040 expansions charged. Interf_u used 16 grants, kept 4, and charged 820,976, then finished at 192/200. Guidance stays opt-in. The 29-board qualification and PC timing are not run for this candidate. Item 11 stays in progress.
 
 **Result (2026-11-22, opt-in `--global-route`, pull request #70, PC record `pc/0004`; raw data in
 [bench/sweeps/2026-11-22_item11-global-routing](../bench/sweeps/2026-11-22_item11-global-routing/README.md)).**
@@ -2005,16 +2091,13 @@ when the corridor fails.
 **Done when.** video's expansions down at least 40% against item 9's result with at least as many
 routed; interf_u, StickHub and pic_programmer route no fewer and take no more expansions; 0 new DRC.
 
-**In absolute terms (item 22, `f8c6c7b`).** The denominator is item 9's result, which does not
-exist yet. video expands 1,178,726,653 today; if item 9 exactly meets its target (825,108,657),
-this item's bar is at most 495,065,194, which is 42% of today's. Whatever item 9 records
-replaces the 825,108,657. Today's figures for the three small boards, to be replaced the same
-way: interf_u 64,367,582 expansions and 194/200 routed, StickHub 6,901,002 and 224/226,
-pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
+**Fixed reference.** Item 9 PC record `pc/0002` at `624332c` supplies the denominator. Video must route at least 1347/1458 with at most 429,019,122 expansions (60% of 715,031,871, rounded down). Interf_u must reach 198/200 within 57,178,706 expansions, StickHub 224/226 within 6,632,984, and pic_programmer 125/125 within 5,311,093. These are KiCad counts. Compare the router counts and current-main results separately.
 
 ### 12. Snapshot batches: negotiation that scales with cores
 
 **Status:** in progress
+
+**Conflict-colouring screen (#99, 2026-11-25).** All five candidates lost connections on StickHub and interf_u. None qualified for PC timing. Lee chose to remove this prototype and retain the [screen results, scripts and source revision](../bench/sweeps/2026-11-23_item12-conflict-coloring-design/README.md). Item 12 remains open.
 
 **Disjoint padded-corridor upper-bound experiment (2026-11-24, roadmap step 06; `--profile-corridors`,
 `src/corridor_profile.hpp`, [bench/sweeps/2026-11-24_item12-corridors](../bench/sweeps/2026-11-24_item12-corridors/README.md)):
@@ -2378,8 +2461,12 @@ record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/
 
 **Status:** open
 
+**Added 2026-11-29** ([LITERATURE.md, "TraceMaker, read as a source"](LITERATURE.md#tracemaker-read-as-a-source-2026-11-29)). Bar the copper of every net the region keeps fixed, and of every net already moved, inside the search itself, so that no expansion is spent on a path that is undone because it crosses one. Keep connections with no path on the bare board out of the region. Report beside the routed count how many open pins a kept region walls in.
+
 The [step 24 hosted screens](../bench/sweeps/2026-11-23_item14-region-screen/step24.md)
 compare bounded regional trials on the four filed open edges against the unchanged step 18 budget.
+
+**Measured 2026-11-29 ([bench/sweeps/2026-11-29_repair-bar-locked](../bench/sweeps/2026-11-29_repair-bar-locked/README.md)).** Repair undoes moves whose new copper crosses a locked net on interf_u (5), StickHub (1), coldfire (5) and fb_t2q_* (10 to 13); the report's notes now count them. Barring the locked nets' copper during that search (`--repair-bar-locked`, off) routes 6,227 of the 29 boards' connections against 6,229, with no new DRC in either arm: interf_u −1, coldfire −2, fb_t2q_human +1. Not for repair at depth 1 as it is; the same bars may still serve this item's fixed outside nets.
 
 **Read first (2026-11-21, pull request #58).** `touches()` rejects by `net_box_`, which only `stamp_net(net, +1)` rewrites, and repair leaves `net_conflicts_` alone on the ground that it keeps a change only when no net is in conflict. A region rip-up that keeps a state with conflicts in it breaks that ground: recount there, and run the item's tests with `RouterOptions::self_check` on.
 
@@ -2539,6 +2626,11 @@ designer sees first.
 **Do.**
 - Via minimisation beyond the per-net reroute: try removing each via pair by rerouting between its
   neighbours on one layer, in a fixed order, keeping only strict improvements.
+- If the single-layer attempt fails, test Waffle v2's second attempt. Reroute just that
+  connection with a higher via cost and a fixed expansion allowance.
+  Compare both attempts against the original copper. Give the vias saved and added millimetres
+  per accepted change. Respect the permitted length detour, locks and declared pair constraints.
+  A control with the second attempt disabled measures its contribution.
 - Pull-tight across junctions, and a pass that slides parallel segments apart where there is room.
 - A quality table in the history records: vias, track length, segments, acute angles.
 - Never lose a connection, never add a violation. Budget in expansions.
@@ -2626,6 +2718,22 @@ assumption and record it.
   needs a model of where current enters and leaves the net, which the input does not give today.
 
 **Do.**
+- [ ] **Evaluate a steady-state trace-heating estimate for the pre-route width preview.**
+  For a uniform track carrying a known continuous current, use its finished copper width `w`
+  and thickness `t` to report resistive loss per metre, `I²ρ/(w t)` (SI units). Trial the
+  supplied graphic's empirical fit `I = K sqrt(t) w^0.64 sqrt(ΔT)`, with `t` and `w` in mm,
+  `I` in A and rise above ambient in K. Invert it for a candidate width. As an arithmetic
+  test, `K = 3.3`, `t = 0.070 mm`, `w = 1 mm` and `ΔT = 60 K` should give about `6.8 A`;
+  the inverse should recover `1 mm` from the unrounded current. The 60 K rise is a fixture.
+  Require a design limit from the caller.
+  - Compare predicted widths with independent IPC-2152 conductor data at multiple widths,
+    copper thicknesses and layer positions. Record stackup, nearby planes, cooling conditions,
+    valid range and the worst width underestimate before proposing any routing default.
+    [IPC-2152 test conditions](https://www.electronics.org/system/files/technical_resource/E7%26S22_03.pdf)
+  - Show the assumptions beside the estimate. Leave unsupported cases unresolved and preserve
+    all hard width floors. For parallel tracks, vias, neck-downs and pours, use item 45 to
+    examine current sharing and local heating. The graphic's layer-count multipliers came
+    from one simulated board and cannot establish how much current each path carries.
 - Read a current per connection and, before routing, turn it into a width for that connection or
   a pour for its net. If the decision above settles on a figure per net instead, every connection
   of the net is sized for the net's figure: no branch is assumed to carry less. A board that gives
@@ -2683,7 +2791,67 @@ current KiCad nightly, with results on KiCad 10 identical to the SWIG path.
 
 ### 19. GPU backend spike, with a go/no-go
 
-**Status:** open
+**Status:** done 2026-11-28
+
+**Result (2026-11-28).** **No-go** for a GPU backend on today's 29-board corpus (up to `video`'s
+`3445 × 1181 × 4` grid and 1,458 connections) against StudyPC's 16-core Ryzen 9 9950X3D2 CPU,
+written up with full StudyPC measurements and fresh KiCad 10.0.8 DRC receipts in
+[docs/GPU_SPIKE.md](GPU_SPIKE.md) and
+[bench/profiles/2026-11-25_item19-gpu/wide-batch/README.md](../bench/profiles/2026-11-25_item19-gpu/wide-batch/README.md):
+
+- **Exact bit-identical v0.1 GPU (7 mechanisms, StudyPC RX 9070 XT `gfx1201`):** Every mechanism
+  missed both the `≤ 41.997 s` whole-`video` bar and the half-phase bars — backward distance fields
+  and via masks across 348 trials on all 29 boards (fastest HIP `video` `136.528 s`), wavefront /
+  directional Dijkstra (`408.3 ms` vs `301.6 ms` 1-core CPU, `1.062×` equal-cost batch width),
+  shallow 480-pop resident prefix (`260.100 s` modeled floor), full resident adaptive suffix on
+  window 19,903 (`14.585 s` single window vs `4.523–7.435 s` allowed for all 6,866 suffixes),
+  intra-window parallel expansion batching (`≤ 4.07` oracle / `1.84` online pops/batch), exact A*
+  read-set negotiation lookahead (`42.884–46.113 s` unlimited 1× worker floor), and second-chance
+  lookahead (`124.823 s` 1 replica, `119.027 s` 7 replicas).
+- **Relaxed bit-identical wide-batch GPU (StudyPC RX 9070 XT vs 24T Ryzen 9 9950X3D2):** True
+  Jacobi wide-batch (`self` own-stamp subtraction, `K=4` hash waves, wave-0 power-net
+  co-scheduling, batched `second_chance` and `cleanup`) exposed 60–130+ independent nets per wave,
+  yet RX 9070 XT remained disjointly slower than 24T CPU under both VRAM-resident wavefront A*
+  (`102.71 s` GPU-primary `4.2×` slower in negotiation; `43.03 s [40.22–46.38]` concurrent hetero
+  vs `34.35 s [33.65–36.75]` 24T CPU, caused by `2.3–2.7×` band inflation and `9.13×` median /
+  `23×` p90 CU straggler skew) and zero-atomic deterministic GAMER alternating X / Y+45° / Z sweeps
+  (`98.64–109.72 s` GPU-primary, `43.14–44.21 s` hetero, `~10×` dense fine-window cell updates).
+- **Non-maze-search GPU avenues:** A 22-run omniscient `hist_ + init_pres` warm-start oracle on
+  `video` (`mac_oracle_hist_warmstart.json`) bounded `8×8` coarse congestion predictors (GPU PDHG
+  multi-commodity flow duals or GPU U-Net / Flow-Matching) to `≤ 1.07×` at zero GPU cost
+  (`39.83 s` vs `42.63 s` at `1,350/1,458`; `43.27 s` = slower at `1,352/1,458`); 29-board
+  `static build` (`2.54 s`) and `smoothing+export+verify` (`0.34 s`) are too small to matter; an
+  independent Parallel Deep Research review ([parallel_deep_research_gpu.md](../bench/profiles/2026-11-25_item19-gpu/wide-batch/parallel_deep_research_gpu.md))
+  confirmed no published 2019–2026 GPU method beats the `34.35 s` 24T CPU baseline on today's
+  boards; and empirical `endgame`/`repair` instrumentation + free oracle replay
+  (`mac_endgame_repair_profile.json`) proved embedded geometry is only `0.19%–1.2%` of board time
+  and `94.9%` of `video` `endgame` is accepted single-pass A* (`1.1%` rejected, `0` trims/clashes).
+- **CPU follow-up discovered:** On StudyPC, the wide-batch **CPU** router achieved
+  **`34.35 s [33.65–36.75]`** on `video` (`3.77×` vs `129.40 s [129.03–135.21]` scalar; `neg`
+  `15.43 s` = `5.46×`, `sc` `5.40 s` = `4.40×`, `1,352/1,458` `+5`, `0` new DRC, byte-identical
+  across `16T/24T/32T` and macOS) and **`165.14 s` vs `554.85 s` (`3.36×`)** across all 29 boards
+  (87 deterministic StudyPC trials, `+81` net connections, `0` new StudyPC Windows KiCad 10.0.8 DRC
+  violations on all 29/29 boards), while `75.3%–100%` of `repair` time (`~51 s` across 29 boards)
+  is failed single-net A* attempts directly parallelizable on CPU. Productizing wide-batch CPU and
+  parallel CPU repair moves to a dedicated CPU plan item and pull request.
+- **Ray-query clearance index (follow-up, 2026-11-29):** A persistent Vulkan ray index that answers
+  the edge cache's static clearance misses (`KR_PERSISTENT_RT`, off by default) made `video`
+  slower: median `170.822 s` against `154.821 s` on the CPU (`+10.3%`), with identical sessions.
+  Asynchronous batches gave `165.64 s` against `168.93 s` over six rounds, inside the spread
+  between rounds. This agrees with the no-go:
+  [bench/gridless_rt/PERSISTENT_VIDEO.md](../bench/gridless_rt/PERSISTENT_VIDEO.md),
+  [bench/gridless_rt/ASYNC_VIDEO_SIX_ROUNDS.md](../bench/gridless_rt/ASYNC_VIDEO_SIX_ROUNDS.md).
+- **Reopen threshold:** Large multi-layer boards (`≥ 8–16` layers, `≥ 5,000–20,000` connections,
+  `≥ 1,000` simultaneous independent nets or active conflicting connections per wave), benchmarked
+  end-to-end against the multi-core CPU wide-batch router.
+
+Earlier preliminary notes: a [preliminary GPU correctness experiment](../bench/profiles/2026-11-25_item19-gpu/README.md)
+on 2026-11-25 compared a WGSL distance field with the CPU on 40 synthetic windows. On both
+Apple M5 Max (Metal) and Radeon RX 9070 XT (Vulkan), all 1,371 lookups matched when the CPU
+exhausted each window. With its production stopping policy, the same 22 lookups differed.
+A second kernel reproduced the CPU stopping key, settled order and lookup bits on both GPUs
+for the original 40 windows and four boundary cases. An [ordered replay of three real video windows](../bench/profiles/2026-11-25_item19-gpu/video/README.md) matched all CPU field bits and took longer on the PC in each case. A parallel frontier reproduced two windows but overran the settled set on the budget-limited window.
+A [native Vulkan via-table screen](../bench/profiles/2026-11-25_item19-gpu/native-via/README.md) preserved three complete sessions and KiCad results. Its video process times overlapped the CPU's range. Early device setup improved the preparation stage on video, coldfire and flat_hierarchy in a [29-board stage test](../bench/profiles/2026-11-25_item19-gpu/native-via/stages.md). A [live forward-search kernel](../bench/profiles/2026-11-25_item19-gpu/forward-batches/README.md#whole-routes-on-studypc) reproduced 753 video windows and the complete session. The three-run medians were 120.236 s on the CPU and 140.328 s with offload. The [dynamic via-occupancy screen](../bench/profiles/2026-11-25_item19-gpu/dynamic-vias/README.md) also preserved all three boards' sessions. Video took 121.611 s on the scalar CPU and 136.190 s with GPU tile fills. A [sample of the live heap](../bench/profiles/2026-11-25_item19-gpu/heap-lookahead/README.md) found that 62.2% of pops at positions 65–256 still matched a label in the first 256 candidates, supporting a test of preparing neighbours ahead of the CPU.
 
 **Why.** It is in the project's name, and it is worth building only if it beats a CPU that items 8
 to 13 have made several times faster. The decision rule is fixed in advance.
@@ -2691,7 +2859,10 @@ to 13 have made several times faster. The decision rule is fixed in advance.
 **Do.**
 - From the profile after phase C, pick what would move: wavefront expansion within a window, many
   independent connections at once, or the distance fields of items 9 and 10.
-- One kernel, on Vulkan compute or wgpu, so it covers the AMD card on Windows and Apple Silicon.
+- The initial replay used Vulkan compute and wgpu. At Lee's request (2026-11-25), the
+  experimental C++ build selects HIP/ROCm on AMD (TheRock on StudyPC), Metal on Apple,
+  CUDA on NVIDIA and oneAPI Level Zero on Intel. The first integrated operation prepares
+  destination prices. [Native engine build and hardware checks](../experiments/native_gpu/README.md).
 - The GPU result must be bit-identical to the CPU's (integer or fixed-point costs).
 - Count transfer and setup time.
 
@@ -3738,6 +3909,8 @@ profile or the failing step's figures, and added to the ruled-out list.
 
 **Status:** open
 
+**Added 2026-11-29** ([LITERATURE.md, "TraceMaker, read as a source"](LITERATURE.md#tracemaker-read-as-a-source-2026-11-29)). If the per-thread node arrays limit memory on a board above the threshold, try allocating the search state by pages, counted by pages touched. Measure the peak memory first.
+
 **Input preparation (2026-11-23, roadmap step 34).** The pinned local generator and
 the four synthetic input counts are in [BENCHMARKS.md](BENCHMARKS.md#synthetic-tiled-video-inputs-item-31).
 Only the inputs have been prepared. Routing and measurement wait for the global-guidance
@@ -4655,8 +4828,10 @@ outline is refused.
   KiCad, leaving everything it does not understand in a board file as it found it), and says
   so there. Read that page's notes on KiCad's file versions first.
 - **The model of a part**: place, rotation, side, pads (as today), courtyard on each side,
-  locked or not, and its fields as text. The board: the outline with its cut-outs, the rule
-  areas with what each forbids, and the copper thickness of each layer.
+  locked or not, its fields as text, its KiCad `(group ...)` memberships, and its schematic
+  sheet path and `Sheetname` where present (preserving them untouched on write-back so item 47
+  can seed functional blocks when a board carries hierarchy or groups). The board: the outline
+  with its cut-outs, the rule areas with what each forbids, and the copper thickness of each layer.
 - **Sort every part into one of three**, by item 36's one definition of a pad off the board
   (its copper not wholly inside the outline):
   - *on the board*: every pad is on the board. A body or courtyard that overhangs the edge
@@ -4686,9 +4861,10 @@ place either; it only refuses, sorts and reports.
 **Tests.** The sorting on synthetic boards: every pad inside; one pad outside; a pad crossing
 the outline; a pad inside a cut-out; a body overhanging with its pads inside; a footprint with
 no pad, with and without a courtyard; a locked part on the board and off it. The refusal with
-no outline, for each of `missing` and `all`, and no refusal with `off`. Read and write back
-with nothing moved, on a file with an object the reader does not know. The option's
-documentation.
+no outline, for each of `missing` and `all`, and no refusal with `off`. Reading and preserving
+KiCad `(group ...)` entries and multi-level sheet paths / `Sheetname` metadata on write-back.
+Read and write back with nothing moved, on a file with an object the reader does not know.
+The option's documentation.
 
 **Done when.** Each of the 8 demos is read and written back with no part moved, KiCad 10.0.8
 opens the result, and its DRC and unconnected counts are those of the file read (say whether
@@ -4914,12 +5090,24 @@ decided, for tracks and for pours alike.
   or a neck: whichever is smallest). Every figure under the line "simulation, not validated
   against a measurement", with the film coefficient, the ambient and the copper thicknesses
   used.
+- **Show the bottleneck.** For a named source and load, locate the smallest copper cross-section
+  that all current between them must pass. Include pad exits, tracks, filled zones and via
+  barrels, accounting for parallel paths. Give the layer, coordinates and contributing copper
+  so the designer can select the restriction on the board. Report cross-section in mm² and
+  list the assumed layer thicknesses and via plating beside any estimated current rating.
+  [HeyPCB's Quack Core copper measurements](https://github.com/HeyPCB/quack-core#measured-copper-on-the-current-path)
 - **Verify without hardware.** Cases with a closed-form answer: a uniform strip carrying a
   current (its resistance, its voltage drop, and its temperature along its length with surface
   loss); a small source on a large sheet with surface loss; two layers joined by a dielectric,
   in the limits of a very thin and a very thick one. The order of convergence under
-  refinement. Heat in against heat out. One board solved by this solver and by an independent
-  open one, which is to be chosen (none was looked at).
+  refinement. Heat in against heat out. Solve one board with HyperRoute and an independent
+  open solver. Try FieldCraft's steady-state heat solver first on a uniform copper trace on
+  a substrate. Apply the same total heat (`I²R`) uniformly in the trace in both models.
+  Match the geometry, material properties, ambient temperature and cooling at the boundaries.
+  Compare the temperature rise along the trace and report the largest difference after mesh
+  refinement. Agreement checks the thermal calculation under those assumptions. Accuracy on
+  hardware still needs a measurement.
+  [FieldCraft thermal solver](https://github.com/tangency-labs/fieldcraft/tree/v0.9.1#readme)
 - **A stand-in for validation, to be read before it is trusted:** manufacturers state a
   junction-to-ambient figure measured on a standard test board. Modelling that board with the
   part on it and comparing would test the model against a measurement someone else made. It
@@ -4932,7 +5120,9 @@ decided, for tracks and for pours alike.
 **Tests.** Each closed-form case within its tolerance; convergence; a board with no current
 and no power gives no rise; symmetry (a mirrored board gives the mirrored answer); heat in
 equals heat out; the same result at 1 and N threads; the report never prints a temperature
-without its label and assumptions.
+without its label and assumptions. On a wide pour fed through a single narrow neck, selecting
+the reported bottleneck must land on that neck. Add a second feed in parallel and check the
+reported cross-section against the sum of the two known neck areas.
 
 **Done when.** The closed-form cases agree within 2% on the finest grid tried, and the order
 of convergence is reported; heat in and heat out agree within 0.1%; one routed demo is solved
@@ -4965,14 +5155,56 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
   synthetic and pin it as item 25's stand-in is. (c) Each demo under `all`, against the
   designer's placement. (d) Cypress's benchmark boards, if their licence allows and they can
   be read.
+- **Withhold the original coordinates.** For (b) and (c), keep the designer's board in the
+  evaluation harness. Give both placers the same input built from the netlist, local footprint
+  geometry, outline, rules and declared mechanical constraints. Keep fixed and locked parts
+  at their real positions. For each movable part, discard its original coordinates before
+  planning. If the file needs a staging position, assign one by refdes on an off-board grid.
+  Strip the designer's routes and hints derived from movable parts' old positions, including
+  their absolute pad locations, reference targets and regions fitted to the original layout.
+  Keep the permitted side and rotations. Use this input for seeding, mechanical placement,
+  gap search and repair.
+  Copperhead's reuse path passes reference targets to every variant, and mechanical placement
+  and recovery can still read them with attraction set to zero. See its
+  [variant loop](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/run.ts)
+  and [fallbacks](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/phases.ts).
 - **Global placement.** The movable parts are those decision 35 names for the mode; every
   other part is a fixed term and an obstacle. A moved part is turned in quarter turns only, and
   stays on its side unless an option allows both (two assumptions; a part that is not moved
   keeps whatever angle it has). Per-net weights are an input (item 47
   sets them; here they are uniform).
+- **Optional functional-block floorplan input.** Accept an optional declarative floorplan file
+  (from a designer or an external AI agent) grouping parts into named functional blocks (by
+  part refs/globs, schematic sheet, or KiCad group) with optional soft target regions, board
+  side preferences, inter-block `keep_away` or adjacency preferences, and opt-in hard fences
+  (for example shield cans or HV isolation). Treat block regions as soft pulls and cohesion
+  terms by default rather than rigid bounding boxes, because real blocks interlock and can be
+  non-convex (as in [Yashiro's EasyNMR rev8](https://x.com/yashiro_ld/status/2126584187654443507)
+  block 16). Reject unknown keys at load time, flag unresolved part references, and run
+  pre-placement feasibility checks (overfull exclusive zones, fixed parts conflicting with
+  hard fences) before searching, following [KRT's floorplan-intent schema](https://github.com/drandyhaas/KiCadRoutingTools/blob/main/docs/floorplan-intent.md).
+  The placement stays a deterministic function of `(board, floorplan, options)`; the same
+  reference-free boundary applies, so evaluation runs must never fit block zones from movable
+  parts' original coordinates.
+- **Try phased placement alongside the analytical placer for `missing`.** Start with
+  multichannel_mixer's 19 off-board parts, then repeat on the eight synthetic cases in (b).
+  Use the same movable parts, allowed rotations, uniform net weights and legality checks for
+  both methods. In the phased candidate, place constrained anchors first, then the parts that
+  connect to them. Use a preferred position as a soft pull towards the connected pads. Search
+  interior gaps on the placement grid as well as the perimeter of the parts already placed.
+  Rank legal poses by pad-to-pad distance, with fixed tie-breaks. Leave electrical class
+  weights to item 47. This candidate needs no model.
+  Copperhead's [phase order](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/phases.ts),
+  [soft targets](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/compile.ts)
+  and [free-space search](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/src/pcb/engines/reuse/freespace.ts)
+  are the implementation references. Its [StickHub comparison](https://x.com/copperheadhq/status/2126231330077954139)
+  compared rule-written and model-written plans. The rules left 14 parts unplaced.
 - **Make it legal.** No two courtyards overlap; every pad is on the board by item 36's
   definition; no part in a rule area that forbids it; parts on a placement grid.
-- **Improve.** Moves, swaps and turns that lower the score and keep it legal.
+- **Improve.** Moves, swaps and turns that lower the score and keep it legal. If an early
+  placement blocks the only pocket large enough for a remaining part, try relocating the
+  blocker within a fixed move budget if it is movable. Copperhead's [five-part local search](https://github.com/copperheadhq/copperhead/blob/fcd823dfdf2eb1c42b0b26c69987f5b31978d9ed/.github/pr-assets/393/README.md)
+  cut estimated wirelength from 74.460 to 33.607 mm while eight connections stayed open.
 - **The hard constraints, each with a check of its own** (a first list, a proposal under
   decision 37): courtyards do not overlap; every placed part's pads are on the board; rule
   areas; fixed and locked parts have not moved, to the last digit; and between the pads of two
@@ -4984,6 +5216,15 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
   predicts the routed result (routed count, vias, length) across candidates of one board
   before relying on it. The last few candidates are routed, and the choice among them is by a
   fixed ranking: no new DRC violation, then routed count, then vias, then length.
+  Route the whole board from scratch for each finalist and for the original designer placement
+  with the same settings and expansion budget. Copperhead's synthetic `decoupling-far` case cut
+  half-perimeter wirelength from 72.0 to 32.8 mm while its routing probe fell from 100% to
+  50% completion. Its later reuse benchmark routed only critical nets.
+  [B2 results](https://github.com/copperheadhq/copperhead/blob/02dba4ce3ab4a4473bad49099acfc27c0382f424/bench/reports/B2-2026-09-06.md)
+  and [reuse benchmark protocol](https://github.com/copperheadhq/copperhead/blob/313cc2a6a6d76b498f5a2d6fcef3828b75375aca/docs/src/content/docs/concepts/routing.md).
+  Report unplaced parts and use the board's original connection total for both, including connections
+  to parts still off the board. Record where the wirelength estimate and the routed result
+  prefer different candidates for item 61.
 - CPU first. Fixed seeds and iteration counts.
 
 **Output.** None with `--place off`. With `missing` or `all`, parts move.
@@ -4992,7 +5233,14 @@ usually lacks is a fast router of its own: a candidate can be scored by routing 
 locked part does not move under `all`; no output ever has an overlap (try a board too full to
 place: it must say so); every hard constraint has a synthetic board that breaks it and a check
 that reports it; the same result at 1 and N threads; `--place off` leaves the session as it
-was.
+was. For the floorplan input: unknown keys are rejected with a clear error, unresolved refs and
+overfull exclusive zones fail pre-placement checks, soft block regions pull members without
+forcing illegality, `keep_away` separates two blocks on a synthetic mixed-signal fixture, and
+a hard fence rejects intrusion. Test the reference boundary with two designer boards that differ only in the original
+coordinates of the same movable parts. Prepare each independently. Require byte-identical
+placer inputs and, for each method, byte-identical placement results, including on a fixture
+that forces the fallback search. Include an overhanging connector and a footprint-owned
+antenna keepout so the geometry checks distinguish the body, pads and restricted area.
 
 **Done when.** **multichannel_mixer under `missing`:** its 19 parts are placed with no hard
 constraint broken and no new DRC violation, and the board is then routed: say how many of its
@@ -5001,7 +5249,8 @@ set (b), on all 8 demos:** a legal placement on every one; routed connections at
 what the same router routes on the designer's placement; total routed length within 15% of it
 (both proposals). **Under `all`:** the figures are recorded against the designer's placement
 and no bar is set until they are seen. The correlation between the smooth score and the routed
-result is recorded. Times are from Lee's PC.
+result is recorded. File the hash of each reference-free input beside its evaluator-only
+reference hash and the corresponding whole-board control result. Times are from Lee's PC.
 
 ### 47. Regions and nets: power or digital inferred, and the weights and constraints of each
 
@@ -5017,9 +5266,27 @@ weights and not as a field solve.
   repository, each part given a region and each region a label by a person: power, digital, or
   neither. Lee named two kinds; say how many parts fall in neither, and treat them by the
   digital set with no rule of their own until he says otherwise.
-- **Find the regions.** Candidates: connected groups once the power and ground nets are set
-  aside; a clustering of the netlist (the hypergraph partitioners of the third literature
-  round have a use here: section 1). Judge each against the hand labels before choosing.
+- **Find the regions (generalized to named functional blocks).** Seed blocks from an optional
+  declarative floorplan file (item 46) first, then from native KiCad `(group ...)` entries and
+  multi-level schematic sheet paths / `Sheetname` read by item 42 where present, and fall back
+  to automatic grouping when absent (on the 21 `.kicad_pcb` boards in `bench/corpus/krt`, 0
+  carry KiCad groups, 10 carry multi-level sheet paths — of which only 4 have multiple named
+  sub-sheets, 4 are `fb_t2q_*` variants with one sub-sheet, and 2 carry UUID paths without
+  sheet names — so native hierarchy alone is not enough). Automatic candidates: connected groups
+  once the power and ground nets are set aside; a clustering of the netlist (the hypergraph
+  partitioners of the third literature round have a use here: section 1). Judge each against the
+  hand labels before choosing.
+- **Domain isolation and signal-flow adjacency.** Beyond the automatic `power` and `digital`
+  rule sets of decision 36, let named blocks carry domain labels (such as analog/RF RX, TX/PA,
+  clock, split LDOs) with inter-block `keep_away` separation and signal-flow adjacency weights
+  passed to item 46's placer, without changing the automatic power/digital defaults when no
+  domain intent is supplied.
+- **Deterministic SVG block-floorplan preview.** Emit an optional deterministic SVG diagram of
+  the board outline, footprint geometry, back-side hatching, DNP outlines, mounting holes,
+  translucent soft block envelopes, and a numbered domain-grouped legend (modelled on
+  [Yashiro's EasyNMR rev8](https://x.com/yashiro_ld/status/2126584187654443507) floorplan view)
+  so a designer or AI workflow can inspect block assignments and domain boundaries before
+  committing placement or routing.
 - **The evidence**, read from the board and the part data: a net's width and clearance class;
   a high-voltage rule; pairs and length or skew rules; a part's pin count and pitch; its kind
   (an inductor, a power transistor, a bulk capacitor); pins per unit area; and, strongest
@@ -5038,13 +5305,18 @@ weights and not as a field solve.
   and are not here.
 - **Nets that cross from one region to the other** (a gate drive, a current sense) get a rule
   of their own: short, and for a sense pair, taken from the part's own pads.
-- A pure function of the board and the part-data file.
+- The board, the part-data file, the optional declarative floorplan and the placement options
+  determine the block assignments and weights. Those same inputs and the preview options
+  determine the SVG.
 
-**Output.** Changes placements when placement is on.
+**Output.** Changes placements when placement is on. Writes the SVG preview on request.
 
 **Tests.** A synthetic board for each kind of evidence; a small edit near a switch changes the
 weights by a small amount; the forcing option; a board with no evidence; a mixed board whose
-two regions get different sets.
+two regions get different sets; seeding blocks from KiCad groups/sheets and from a declarative
+floorplan file; inter-block `keep_away` separation between noisy and sensitive domains; and
+byte-identical SVG previews across runs with the same inputs and options. Toggle the preview
+and check that the block assignments, weights and placements stay the same.
 
 **Done when.** On the labelled set the inferred label agrees with the hand label for at least
 90% of parts (a proposal), with every disagreement listed. With the two sets on, against
@@ -5129,6 +5401,259 @@ routed count, vias and length are given beside the designer's placement and besi
 without thermals. The two-copper-weight test shows widths following thickness. The report
 says that every temperature is simulated. The time on Lee's PC is recorded. **"Optimum" is not
 claimed:** the result is compared, not proved best.
+
+### Phase M: routing research and validation
+
+The placement experiment stays in the placement phase. Each routing experiment uses the existing native DRC, per-board connectivity and determinism gates. Measure search work separately from wall time.
+
+### 50. Score whole nets and independent pad connections
+
+**Status:** open
+
+Replay saved boards with fixed physical pad identities and separate denominators for DRC-clean complete nets and independent clean connections. Count a missing or timed-out session against both denominators and report its execution status separately. Retain the native per-board gates, opens, shorts, via count and wire length. Add CopperBench-style assertions for the intended edit, permitted copper changes and expected refusal.
+
+**Done when.** Reconcile every score against KiCad pad groups on the 29 boards. Fixtures cover partial multi-pad nets, an ambiguous nested pad alias in both net orders, an unchanged neighbouring net and missing output. Publish false accepts and false refusals.
+
+[OmniRouting](https://www.omnieda.com/routing/) and [CopperBench](https://github.com/copperheadhq/copperbench)
+
+### 51. Resume interrupted paired benchmark runs
+
+**Status:** open
+
+Checkpoint each board and arm atomically. Key reuse on board, rules, DSN, executable, options, worker count, KiCad build and verification mode. Preserve incomplete attempts and rerun the full interrupted pair.
+
+**Done when.** Interrupt between arms, restart, and compare the resulting ledger and sessions with an uninterrupted run. Changing a rule must invalidate the cached pair. Timing and determinism trials always execute fresh.
+
+[Copperhead artifact workflow](https://copperhead.sh/blog/from-brief-to-gerbers/)
+
+### 52. Explain changed connectivity at the affected pads
+
+**Status:** open
+
+Report newly split and joined native pad groups by net, layer and location. Link a changed group to the earliest observed differing pass, selected path and blocker when the trace supports it. Display per-layer congestion and via transitions. Keep design intent and accepted floor changes distinct from measured output.
+
+**Done when.** Recover both gains and losses on an equal-total corpus comparison. A report leads to the native witnesses and distinguishes a proved blocker from an unobserved cause. Golden cases cover missing and ambiguous evidence.
+
+[Physical review findings](https://docs.copperhead.sh/reference/schematic-legibility/) and [verification guardrails](https://docs.copperhead.sh/concepts/guardrails/)
+
+### 53. Repair an open connection inside a witnessed neighbourhood
+
+**Status:** open
+
+**Added 2026-11-29** ([LITERATURE.md, "TraceMaker, read as a source"](LITERATURE.md#tracemaker-read-as-a-source-2026-11-29)). Frozen and locked copper is an obstacle during the candidate's search, not a reason to discard it after. Skip a connection whose cause is structural (no path on the bare board, or a pin that fixed copper walls in) before generating candidates. Report the pins a kept candidate walls in.
+
+Try a small deterministic set of legal approaches around the affected pads and actual blockers before a whole-net search. Include shifting an adjacent bend, a bounded pair reroute and a soft reservation for a future landing. Charge every discarded candidate to the same work allowance.
+
+Try Waffle's local shove on a remaining open connection. Only copper created in the current proposal may move. Freeze pre-existing tracks, vias and out-of-scope nets. Verify geometry and connectivity before committing the move. On native reimport, require a recovered connection, preservation of every previously connected pad group and zero new DRC errors. Test a movable blocker beside an otherwise identical locked one. Record attempted shoves, verified recoveries and rollbacks separately from the router's own success count.
+
+Check the effective width floor on every moved or inserted segment. Enabling shove in Waffle v2 gained one clean connection on interf_u. On OrangeCrab it gained 19 connections and added 23 track-width errors. Use video (1,439/1,458 clean in v2) and Tigard (289/290 clean in v1) as whole-board reference points for recovery experiments. Those runs do not isolate the contribution of shove. [Full comparison and controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md)
+
+**Done when.** Generate the native-verified StickHub repair and reject its blocked companion. Record candidate generation, rejection reason, new connections per expansion and cost when none are recovered. Compare both arms on all 29 boards under existing gates.
+
+[Copperhead drafting engine](https://docs.copperhead.sh/reference/schematic-drafting/)
+
+### 54. Test on a held-out native KiCad corpus
+
+**Status:** open
+
+Select licensed PCBWorld samples stratified by density, layer count and pad access. Use the synthetic generators for controlled difficulty and reserve disjoint real boards for evaluation. Deduplicate geometries against both training/tuning boards and the existing suites. Consider OmniRouting data only after verifying availability and permissions.
+
+**Done when.** Publish source revisions, checksums, rules, strata and exclusions. On frozen placements, reproduce whole-board clean pass, partial clean connectivity, vias, wire length, missing outputs and work. Preserve the 8-demo and 21-KRT gates.
+
+[PCBWorld](https://arxiv.org/abs/2607.05915) and [OmniRouting data card](https://huggingface.co/datasets/OmniEDA/OmniRouting)
+
+### 55. Test directional escape lanes and ordered bus fan-outs
+
+**Status:** open
+
+On a regular BGA or connector region, generate candidate lanes with directional layers, explicit via sites and ordered bus exits. Include an irregular control and a large parameterized backplane. Respect permitted via spans and return-plane information. Leave ordinary routing available outside the region.
+
+**Done when.** Compare escaped pads, inversions, vias, DRC, route length and expansions against the existing planner. A separate arm may choose a channel topology before embedding traces on the grid; score the via cost as well as success on dense boards. Score all 29 boards and both stress cases separately; measure any speed claim on the PC. Record the speed/via trade even when the fast variant loses.
+
+[OrthoRoute](https://github.com/bbenchoff/OrthoRoute), [bus routing notes](https://x.com/0x50484244/status/2110189303418769839) and [tscircuit comparison](https://x.com/seveibar/status/2109061224436736442)
+
+### 56. Carry pair and stackup intent through native KiCad I/O
+
+**Status:** open
+
+Implement the part of K1 needed by differential pairs: explicit P/N identities, endpoints, widths and gaps, stackup, reference layers, permitted transitions and available package delay or length. Preserve unrelated board content on read/write. Represent missing data and explicit user budgets.
+
+Give item 58 a read-only view of a declared pair on an already-routed board, including hand-routed copper. Follow each leg from its source pad to its load. Retain the track geometry, layer, via spans and filled reference copper along that path. Carry the differential impedance target and tolerance, skew and uncoupled-length limits, and edge rate where supplied. Identify the span and missing input when the electrical model cannot be evaluated there.
+
+Resolve a pair's preferred width and gap against the applicable board, net-class, layer and custom-rule floors. Record the effective values and their source before search. Reproduce the Waffle import case where a 0.15 mm pair preference meets a 0.20 mm board minimum. Verify both legs meet the floor, or report the incompatible hard limits before proposing copper.
+
+**Done when.** Round-trip native fixtures and cross-check pin, layer and rule identities in KiCad. Refuse an unsupported or ambiguous electrical estimate with a specific reason. Keep ordinary DSN/SES routing available.
+
+On a hand-routed fixture, check the two paths against their KiCad pads, tracks and vias, including a crossing of a gap in the reference fill. Reading the fixture for inspection leaves the board byte-identical. Removing its dielectric data preserves the located copper geometry and records which model input is missing.
+
+[KRT parity decisions](KRT_PARITY.md#differential-pairs) · [Measured effect of the pair-width floor](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md#what-pair-intent-changed)
+
+### 57. Route coupled differential pairs and paired vias
+
+**Status:** open
+
+**Added 2026-11-29** ([LITERATURE.md, "TraceMaker, read as a source"](LITERATURE.md#tracemaker-read-as-a-source-2026-11-29)). When repair rips up one leg of a pair, it rips up both or neither.
+
+Route both members together through pin escapes, bends and legal layer changes. Check polarity, via span, return-path provision where known, pair gap and endpoints. Preserve coupled geometry across subsequent repairs.
+
+Compare the joint search with Waffle's lead-and-follow approach on the same declared pair. Route the first leg, guide its mate along a band at the required centreline pitch, and retry or roll back both legs together. On the four-layer CSI fixture, compare ordinary-net routing and both pair strategies at the same 0.20 mm width and gap. On the final native copper, measure the fraction of each leg parallel within the gap tolerance, its longest uncoupled run, signed skew and via transitions. A paired-via escape and an impossible gap test whether the approach preserves both endpoints and respects hard limits.
+
+**Done when.** Native reimport verifies correct P/N pad groups, gap, connectivity and zero new DRC on positive and impossible fixtures. Verify the actual pair definitions on lvds_converter_dualclk and qfn_diffpair_escape before using them. Check determinism and the protected corpus.
+
+[HyperRoute pair requirements](KRT_PARITY.md#differential-pairs)
+
+### 58. Report differential delay and signed skew
+
+**Status:** open
+
+Use routed segment lengths, per-layer propagation and available via and package delay. Track signed mismatch along the pair, including cancellation at opposing bends. Show the user’s edge rate, skew budget, model assumptions and uncertainty.
+
+Expose a read-only CLI inspector for one declared pair on existing copper. Report each leg’s copper length, signed end-to-end mismatch (P minus N), peak local mismatch with its sign and location, and the length and location of uncoupled runs. Where item 56 supplies the inputs, report delay skew, estimated differential impedance along the route against its target band, gaps in reference copper and layer changes missing a nearby return via. Give each check its own result, including the reason for an unavailable estimate. Treat edge-rate-dependent crosstalk screening as a later extension.
+
+Write versioned JSON with explicit units. Identify each finding and impedance sample by leg, layer, board coordinates and distance from its source pad. A future **Analyse selected pair** action in the KiCad IPC plugin can use this report to draw the pair table and impedance plot, and highlight the corresponding copper when a user selects a finding.
+
+**Done when.** On a fixture with two opposite bends, the CLI reports near-zero final mismatch and locates the signed peak at the first bend. With the stackup removed, it returns the same geometric findings and explains why delay and impedance are unavailable. Cover unequal launches and an in-budget pair, and distinguish an estimated delay from a calibrated one. On a pair that passes its uncoupled-length limit but leaves its impedance band, verify both results independently and use the reported coordinates to identify the offending span on the board.
+
+[Differential-pair study](https://copperhead.sh/research/diffpair-meanders/) · [Waffle EDA signal-integrity inspector](https://github.com/YutingXu/waffle-eda/blob/802b78717001aceebf57bb218be16cc035b008c9/app/analysis/si.js) · [Declared-pair measurements](../bench/sweeps/2026-11-27_waffle-routing-quality/README.md#what-pair-intent-changed) · [All 29 boards and pass controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md)
+
+### 59. Validate meander geometries with offline field solutions
+
+**Status:** open
+
+Use the published geometry, four-port data and solver inputs for broad, sparse, dense, remote and untuned cases. Check mesh convergence, reciprocity, passivity, mode conversion, differential return loss, impedance and edge-rate-dependent delay. Add an independent stackup and via/launch cases.
+
+FieldCraft is a candidate for an independent offline check once it can solve a driven PCB
+pair and return four-port S-parameters. Its 0.9.0 cavity example gives resonant frequencies
+and wall losses. Version 0.9.1 can describe a driven sweep and waveguide ports, but cannot
+run that sweep. When a release supports the PCB case, start with the published straight pair
+as a control. Match the stackup, port references and frequency sweep, then check whether
+FieldCraft reproduces the published meander ranking within the reported uncertainty before
+using its results to guide item 60.
+[FieldCraft driven-sweep support in 0.9.1](https://github.com/tangency-labs/fieldcraft/pull/1193)
+
+**Done when.** Reproduce the published geometry ranking and its numerical uncertainty before fitting a cheap selection model. Withhold hardware accuracy claims until de-embedded coupon measurements support them. Keep solver work outside A*.
+
+[Study files and results](https://github.com/copperheadhq/copperhead-research/tree/main/diffpair-meanders)
+
+### 60. Tune skew locally against impedance and area budgets
+
+**Status:** open
+
+Try no change, local sparse excursions and a broad trombone on the earlier-arriving member. Use dense and remote corrections as controls. Choose a legal shape meeting the specified skew and impedance limits within available area; preserve it through cleanup.
+
+**Done when.** Leave in-budget pairs untouched. Demonstrate when sparse tuning meets the same budget in less area and when only the broad shape meets skew. Check final reimport, uncertainty, mode conversion, native DRC, deterministic sessions and the 29-board regression suite.
+
+[Copperhead meander paper](https://copperhead.sh/research/diffpair-meanders.pdf)
+
+### 61. Score placement alternatives by actually routing them
+
+**Status:** open
+
+Use licensed OmniLayout-style placement cases to compare proxy wire length and congestion with achieved routing. Freeze schematic, outline, rules and allowed component moves. Keep fixed-placement router trials as controls.
+
+Start with a synthetic LED matrix that has one open data connection. Keep the other
+footprints fixed, try each permitted orientation of one unlocked LED and reroute only its
+affected nets. Compare with the same reroute at the original orientation. Offer the rotation
+if KiCad confirms the missing connection closes, every previously connected pad group stays
+connected and no new DRC violation appears. Repeat with the LED locked and check it stays put.
+Record the footprint, angle and affected pads beside the fixed-placement control.
+[HeyPCB's LED matrix example](https://heypcb.ai/blog/your-agent-can-now-build-hardware)
+
+Also run a reference-free A/B comparing functional-block-guided placement (item 46's optional
+floorplan input, and item 47's inferred blocks once landed) against flat placement on
+multi-block or mixed-signal boards. Derive block membership and region intent strictly from
+the schematic/netlist or an independent brief without reading movable parts' original
+coordinates, then score both placements by full routing and KiCad DRC alongside domain
+separation.
+
+**Done when.** For each placement, publish moved parts, clean net and pad scores, vias, lengths and routing work. Distinguish gains from placement changes from gains at fixed placement and report cases where the proxy ranks them incorrectly. Record the block-guided against flat placement comparison under the same reference-free protocol.
+
+[OmniLayout](https://www.omnieda.com/)
+
+### 62. Verify board explanations and schematic intent against native facts
+
+**Status:** open
+
+Use PCB-Bench-style image questions for layer and location, PCB-QA-style questions for connectivity and component identity, and HWE-Bench-style upstream schematic cases for electrical intent. Give each question an independent expected answer or refusal. Anchor any inferred intent to an authoritative netlist; plain-language explanations cannot override native rules.
+
+After the route preview, let a designer select an open pad in KiCad and ask **Why is this open?**
+Use the existing unrouted report to show the attempted connection, the observed blocker and
+its location. Say when the search found no blocker or the report does not cover the selected
+pad. Let another designer open the same finding from a saved report. Record the board revision,
+net, pad, copper layer and coordinates needed to return to that spot.
+[HeyPCB's pinned questions](https://heypcb.ai/comment) and [shared viewport demonstration](https://x.com/heypcbai/status/2103923590836179406)
+
+**Done when.** Produce replayable positive and negative cases including conflicting labels, missing reference planes and a visually plausible disconnected route. Score identity and factual correctness separately from routing quality.
+Select two open pads on the same net with different causes and check each answer against its
+own report entry. Reopen a shared finding on a second copy of the same board and verify the
+selected pad, layer and location. Detect a stale board revision before highlighting a finding.
+
+[PCB-Bench](https://github.com/digailab/PCB-Bench), [PCB-QA](https://arxiv.org/abs/2606.23704) and [HWE-Bench](https://arxiv.org/abs/2603.18102)
+
+### 63. Preview a route in KiCad before applying it
+
+**Status:** open
+
+For each routing action in the IPC plugin, let the designer inspect the proposed tracks and
+vias on a copy of the current editor board, including unsaved edits. Show the copper before
+and after, track and via counts, and KiCad's open connections and DRC findings. Refill zones
+on both comparison copies under the same project rules. Use item 52 to list joined and split
+pad groups by net even when the total is unchanged. Selecting a row highlights the affected
+pads on the preview. List new DRC violations separately from those already on the board.
+[HeyPCB's KiCad route preview](https://heypcb.ai/kicad)
+
+In the preview, let the designer select a net and overlay its proposed copper on the original.
+Distinguish added, moved and removed tracks and vias, and highlight each new DRC finding at
+its board location. Compare both the recovered connections and the width errors in the
+[Waffle shove controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md#four-waffle-v2-controls).
+
+**Apply** commits exactly the reviewed copper in one KiCad undo step. Recheck the live board
+and rules at Apply, including edits made while the preview was open. **Discard** closes the
+preview without editing or saving the board. If verification fails, a new DRC violation
+appears or the preview is stale, explain why the proposal cannot be applied.
+
+**Done when.** On a fixture where one connection closes and another opens, the preview
+shows both nets and selects the right pads despite equal totals. Cover a zone-dependent
+connection, an existing violation and a newly introduced one. In KiCad, verify Discard
+preserves unsaved edits, editing after preview invalidates Apply, and applying a clean
+candidate then undoing it once restores the original copper.
+
+### 64. Wide-batch CPU routing and parallel rip-up repair
+
+**Status:** in progress
+
+**Why.** Item 19's GPU spike showed that relaxing bit-identical sequential net ordering unlocks
+60–130+ independent nets per wave while keeping thread-count-independent, cross-OS byte-identical
+determinism. On StudyPC (16-core / 32-thread Ryzen 9 9950X3D2, `--large-pages`), the wide-batch
+CPU prototype routed `video` in **34.35 s [33.65–36.75]** (`3.77×` vs `129.40 s [129.03–135.21]`
+scalar; negotiation `15.43 s` = `5.46×`, second chance `5.40 s` = `4.40×`, `1,352/1,458` `+5`,
+`0` new KiCad 10.0.8 DRC) and all 29 boards in **165.14 s** vs `554.85 s` (`3.36×`, `+81` net
+connections, 87/87 deterministic StudyPC trials, `0` new StudyPC Windows KiCad 10.0.8 DRC
+violations on all 29/29 boards). Follow-up instrumentation of `endgame` and `repair` further
+established that `94.9%` of `video` `endgame` is accepted single-pass A* (so `settle_conflicts`
+stays sequential), while `75.3%–100%` of `repair` (`~51 s` across 29 boards) is failed single-net
+A* attempts (`7.1×` oracle speedup and `+3` connections on the four heaviest repair boards).
+
+**Do.**
+- Productize the zero-memory own-stamp subtraction (`kFlagOwnExact`/`kFlagOwnMargin` in
+  `NodeRec::flags`, `SiteRec::own_stamp`), true Jacobi `K=4` hash-partitioned negotiation waves
+  with wave-0 power-net co-scheduling (`CO_POWER=4`) and small-tail fallback (`MIN_NETS=16`),
+  batched `second_chance` with parallel reverse-clearance `forbid_retries`, and batched `cleanup`
+  behind `--wide-batch` (`RouterOptions::wide_batch`, opt-in first so existing defaults and gates
+  remain byte-identical until StudyPC benchmark records and baselines land).
+- Add parallel CPU rip-up repair (building on the repair oracle finding that `75–100%` of repair
+  attempts fail without mutating the board) with deterministic commit order and `0` new DRC.
+- Measure interleaved StudyPC timings across all 29 boards (8 demos + 21 KRT), verify fresh KiCad
+  10.0.8 DRC (`0` new violations) and thread-count determinism, and resolve whether `--wide-batch`
+  becomes the default with updated PC benchmark records and gate baselines.
+
+**Tests.** Multi-net synthetic boards verifying `copper_connected()`, zero verifier violations,
+and byte-identical output across `1` vs `4` threads under `--wide-batch`, plus `check_options.py`
+and `test_briefs.py`.
+
+**Done when.** `--wide-batch` is merged with tests and passing CI, and StudyPC interleaved
+measurements confirm ≥ 3× faster `video` and faster 29-board total with zero new KiCad 10.0.8 DRC
+violations and thread-count-independent determinism.
 
 ## 5. Findings for later stages, and left out on purpose
 

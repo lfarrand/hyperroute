@@ -1,0 +1,1297 @@
+arm,phase,boundary,policy,slots,field,lifetime,dense_bytes,metadata_bytes,ref_bytes,cold_definition_bytes,new_definition_bytes,avoided_definition_bytes,control_bytes,invalidation_bytes,new_definitions,retained_definitions,local_refs,invalidated_slots,evicted_slots
+full,negotiation,first sample,content,64,audit zero padding,packet,82944,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,64,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,64,block occupancy,window,20736,0,324,100,100,0,0,0,25,0,56,0,23
+full,negotiation,first sample,content,64,cached via occupancy,search generation,20736,0,324,1412,1412,0,0,0,64,0,17,0,58
+full,negotiation,first sample,content,64,corridor,window,20736,0,324,0,0,0,0,0,0,0,81,0,0
+full,negotiation,first sample,content,64,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+full,negotiation,first sample,content,64,flags and pad,search generation,82944,0,1296,64,64,0,0,0,4,0,320,0,4
+full,negotiation,first sample,content,64,forbidden,window,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,content,64,g,search generation,82944,0,1296,60,60,0,0,0,3,0,321,0,3
+full,negotiation,first sample,content,64,halo block occupancy,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,64,halo ids,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,64,halo occupancy,window,13824,0,216,476,476,0,0,0,24,0,30,0,0
+full,negotiation,first sample,content,64,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,64,history,window,82944,0,1296,588,588,0,0,0,28,0,296,0,22
+full,negotiation,first sample,content,64,node stamp,search generation,82944,0,1296,68,68,0,0,0,5,0,319,0,5
+full,negotiation,first sample,content,64,relative parent,search generation,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,content,64,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,64,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,64,site occupancy,window,20736,0,324,960,960,0,0,0,54,0,27,0,45
+full,negotiation,first sample,content,64,site stamp,search generation,20736,0,324,1356,1356,0,0,0,60,0,21,0,50
+full,negotiation,first sample,content,64,static cell,board,82944,0,1296,1444,1444,0,0,0,53,0,271,0,51
+full,negotiation,first sample,content,64,tile ids,packet,324,324,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,64,track count,window,82944,0,1296,652,652,0,0,0,35,0,289,0,32
+full,negotiation,first sample,content,64,via owner,net/class,20736,0,324,1356,1356,0,0,0,54,0,27,0,52
+full,negotiation,first sample,content,64,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,64,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,64,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,256,audit zero padding,packet,82944,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,256,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,256,block occupancy,window,20736,0,324,100,100,0,0,0,25,0,56,0,15
+full,negotiation,first sample,content,256,cached via occupancy,search generation,20736,0,324,1412,1412,0,0,0,64,0,17,0,26
+full,negotiation,first sample,content,256,corridor,window,20736,0,324,0,0,0,0,0,0,0,81,0,0
+full,negotiation,first sample,content,256,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+full,negotiation,first sample,content,256,flags and pad,search generation,82944,0,1296,64,64,0,0,0,4,0,320,0,0
+full,negotiation,first sample,content,256,forbidden,window,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,content,256,g,search generation,82944,0,1296,60,60,0,0,0,3,0,321,0,0
+full,negotiation,first sample,content,256,halo block occupancy,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,256,halo ids,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,256,halo occupancy,window,13824,0,216,476,476,0,0,0,24,0,30,0,0
+full,negotiation,first sample,content,256,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,256,history,window,82944,0,1296,588,588,0,0,0,28,0,296,0,7
+full,negotiation,first sample,content,256,node stamp,search generation,82944,0,1296,68,68,0,0,0,5,0,319,0,1
+full,negotiation,first sample,content,256,relative parent,search generation,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,content,256,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,256,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,256,site occupancy,window,20736,0,324,960,960,0,0,0,54,0,27,0,19
+full,negotiation,first sample,content,256,site stamp,search generation,20736,0,324,1356,1356,0,0,0,60,0,21,0,19
+full,negotiation,first sample,content,256,static cell,board,82944,0,1296,1444,1444,0,0,0,53,0,271,0,24
+full,negotiation,first sample,content,256,tile ids,packet,324,324,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,256,track count,window,82944,0,1296,652,652,0,0,0,35,0,289,0,17
+full,negotiation,first sample,content,256,via owner,net/class,20736,0,324,1356,1356,0,0,0,54,0,27,0,25
+full,negotiation,first sample,content,256,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,256,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,256,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,1024,audit zero padding,packet,82944,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,1024,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,1024,block occupancy,window,20736,0,324,100,100,0,0,0,25,0,56,0,0
+full,negotiation,first sample,content,1024,cached via occupancy,search generation,20736,0,324,1412,1412,0,0,0,64,0,17,0,0
+full,negotiation,first sample,content,1024,corridor,window,20736,0,324,0,0,0,0,0,0,0,81,0,0
+full,negotiation,first sample,content,1024,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+full,negotiation,first sample,content,1024,flags and pad,search generation,82944,0,1296,64,64,0,0,0,4,0,320,0,0
+full,negotiation,first sample,content,1024,forbidden,window,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,content,1024,g,search generation,82944,0,1296,60,60,0,0,0,3,0,321,0,0
+full,negotiation,first sample,content,1024,halo block occupancy,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,1024,halo ids,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,1024,halo occupancy,window,13824,0,216,476,476,0,0,0,24,0,30,0,0
+full,negotiation,first sample,content,1024,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,1024,history,window,82944,0,1296,588,588,0,0,0,28,0,296,0,0
+full,negotiation,first sample,content,1024,node stamp,search generation,82944,0,1296,68,68,0,0,0,5,0,319,0,0
+full,negotiation,first sample,content,1024,relative parent,search generation,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,content,1024,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,1024,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,1024,site occupancy,window,20736,0,324,960,960,0,0,0,54,0,27,0,0
+full,negotiation,first sample,content,1024,site stamp,search generation,20736,0,324,1356,1356,0,0,0,60,0,21,0,0
+full,negotiation,first sample,content,1024,static cell,board,82944,0,1296,1444,1444,0,0,0,53,0,271,0,0
+full,negotiation,first sample,content,1024,tile ids,packet,324,324,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,1024,track count,window,82944,0,1296,652,652,0,0,0,35,0,289,0,0
+full,negotiation,first sample,content,1024,via owner,net/class,20736,0,324,1356,1356,0,0,0,54,0,27,0,0
+full,negotiation,first sample,content,1024,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,1024,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,1024,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,65536,audit zero padding,packet,82944,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,65536,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,65536,block occupancy,window,20736,0,324,100,100,0,0,0,25,0,56,0,0
+full,negotiation,first sample,content,65536,cached via occupancy,search generation,20736,0,324,1412,1412,0,0,0,64,0,17,0,0
+full,negotiation,first sample,content,65536,corridor,window,20736,0,324,0,0,0,0,0,0,0,81,0,0
+full,negotiation,first sample,content,65536,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+full,negotiation,first sample,content,65536,flags and pad,search generation,82944,0,1296,64,64,0,0,0,4,0,320,0,0
+full,negotiation,first sample,content,65536,forbidden,window,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,content,65536,g,search generation,82944,0,1296,60,60,0,0,0,3,0,321,0,0
+full,negotiation,first sample,content,65536,halo block occupancy,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,65536,halo ids,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,65536,halo occupancy,window,13824,0,216,476,476,0,0,0,24,0,30,0,0
+full,negotiation,first sample,content,65536,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,65536,history,window,82944,0,1296,588,588,0,0,0,28,0,296,0,0
+full,negotiation,first sample,content,65536,node stamp,search generation,82944,0,1296,68,68,0,0,0,5,0,319,0,0
+full,negotiation,first sample,content,65536,relative parent,search generation,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,content,65536,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,65536,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,65536,site occupancy,window,20736,0,324,960,960,0,0,0,54,0,27,0,0
+full,negotiation,first sample,content,65536,site stamp,search generation,20736,0,324,1356,1356,0,0,0,60,0,21,0,0
+full,negotiation,first sample,content,65536,static cell,board,82944,0,1296,1444,1444,0,0,0,53,0,271,0,0
+full,negotiation,first sample,content,65536,tile ids,packet,324,324,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,65536,track count,window,82944,0,1296,652,652,0,0,0,35,0,289,0,0
+full,negotiation,first sample,content,65536,via owner,net/class,20736,0,324,1356,1356,0,0,0,54,0,27,0,0
+full,negotiation,first sample,content,65536,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,65536,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,content,65536,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,64,audit zero padding,packet,82944,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,64,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,64,block occupancy,window,20736,0,324,100,100,0,0,0,25,0,56,0,23
+full,negotiation,first sample,scoped,64,cached via occupancy,search generation,20736,0,324,1412,1412,0,0,0,64,0,17,0,58
+full,negotiation,first sample,scoped,64,corridor,window,20736,0,324,0,0,0,0,0,0,0,81,0,0
+full,negotiation,first sample,scoped,64,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+full,negotiation,first sample,scoped,64,flags and pad,search generation,82944,0,1296,64,64,0,0,0,4,0,320,0,4
+full,negotiation,first sample,scoped,64,forbidden,window,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,scoped,64,g,search generation,82944,0,1296,60,60,0,0,0,3,0,321,0,3
+full,negotiation,first sample,scoped,64,halo block occupancy,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,64,halo ids,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,64,halo occupancy,window,13824,0,216,476,476,0,0,0,24,0,30,0,0
+full,negotiation,first sample,scoped,64,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,64,history,window,82944,0,1296,588,588,0,0,0,28,0,296,0,22
+full,negotiation,first sample,scoped,64,node stamp,search generation,82944,0,1296,68,68,0,0,0,5,0,319,0,5
+full,negotiation,first sample,scoped,64,relative parent,search generation,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,scoped,64,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,64,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,64,site occupancy,window,20736,0,324,960,960,0,0,0,54,0,27,0,45
+full,negotiation,first sample,scoped,64,site stamp,search generation,20736,0,324,1356,1356,0,0,0,60,0,21,0,50
+full,negotiation,first sample,scoped,64,static cell,board,82944,0,1296,1444,1444,0,0,0,53,0,271,0,51
+full,negotiation,first sample,scoped,64,tile ids,packet,324,324,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,64,track count,window,82944,0,1296,652,652,0,0,0,35,0,289,0,32
+full,negotiation,first sample,scoped,64,via owner,net/class,20736,0,324,1356,1356,0,0,0,54,0,27,0,52
+full,negotiation,first sample,scoped,64,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,64,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,64,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,256,audit zero padding,packet,82944,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,256,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,256,block occupancy,window,20736,0,324,100,100,0,0,0,25,0,56,0,15
+full,negotiation,first sample,scoped,256,cached via occupancy,search generation,20736,0,324,1412,1412,0,0,0,64,0,17,0,26
+full,negotiation,first sample,scoped,256,corridor,window,20736,0,324,0,0,0,0,0,0,0,81,0,0
+full,negotiation,first sample,scoped,256,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+full,negotiation,first sample,scoped,256,flags and pad,search generation,82944,0,1296,64,64,0,0,0,4,0,320,0,0
+full,negotiation,first sample,scoped,256,forbidden,window,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,scoped,256,g,search generation,82944,0,1296,60,60,0,0,0,3,0,321,0,0
+full,negotiation,first sample,scoped,256,halo block occupancy,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,256,halo ids,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,256,halo occupancy,window,13824,0,216,476,476,0,0,0,24,0,30,0,0
+full,negotiation,first sample,scoped,256,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,256,history,window,82944,0,1296,588,588,0,0,0,28,0,296,0,7
+full,negotiation,first sample,scoped,256,node stamp,search generation,82944,0,1296,68,68,0,0,0,5,0,319,0,1
+full,negotiation,first sample,scoped,256,relative parent,search generation,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,scoped,256,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,256,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,256,site occupancy,window,20736,0,324,960,960,0,0,0,54,0,27,0,19
+full,negotiation,first sample,scoped,256,site stamp,search generation,20736,0,324,1356,1356,0,0,0,60,0,21,0,19
+full,negotiation,first sample,scoped,256,static cell,board,82944,0,1296,1444,1444,0,0,0,53,0,271,0,24
+full,negotiation,first sample,scoped,256,tile ids,packet,324,324,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,256,track count,window,82944,0,1296,652,652,0,0,0,35,0,289,0,17
+full,negotiation,first sample,scoped,256,via owner,net/class,20736,0,324,1356,1356,0,0,0,54,0,27,0,25
+full,negotiation,first sample,scoped,256,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,256,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,256,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,audit zero padding,packet,82944,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,block occupancy,window,20736,0,324,100,100,0,0,0,25,0,56,0,0
+full,negotiation,first sample,scoped,1024,cached via occupancy,search generation,20736,0,324,1412,1412,0,0,0,64,0,17,0,0
+full,negotiation,first sample,scoped,1024,corridor,window,20736,0,324,0,0,0,0,0,0,0,81,0,0
+full,negotiation,first sample,scoped,1024,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,flags and pad,search generation,82944,0,1296,64,64,0,0,0,4,0,320,0,0
+full,negotiation,first sample,scoped,1024,forbidden,window,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,scoped,1024,g,search generation,82944,0,1296,60,60,0,0,0,3,0,321,0,0
+full,negotiation,first sample,scoped,1024,halo block occupancy,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,halo ids,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,halo occupancy,window,13824,0,216,476,476,0,0,0,24,0,30,0,0
+full,negotiation,first sample,scoped,1024,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,history,window,82944,0,1296,588,588,0,0,0,28,0,296,0,0
+full,negotiation,first sample,scoped,1024,node stamp,search generation,82944,0,1296,68,68,0,0,0,5,0,319,0,0
+full,negotiation,first sample,scoped,1024,relative parent,search generation,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,scoped,1024,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,site occupancy,window,20736,0,324,960,960,0,0,0,54,0,27,0,0
+full,negotiation,first sample,scoped,1024,site stamp,search generation,20736,0,324,1356,1356,0,0,0,60,0,21,0,0
+full,negotiation,first sample,scoped,1024,static cell,board,82944,0,1296,1444,1444,0,0,0,53,0,271,0,0
+full,negotiation,first sample,scoped,1024,tile ids,packet,324,324,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,track count,window,82944,0,1296,652,652,0,0,0,35,0,289,0,0
+full,negotiation,first sample,scoped,1024,via owner,net/class,20736,0,324,1356,1356,0,0,0,54,0,27,0,0
+full,negotiation,first sample,scoped,1024,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,1024,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,audit zero padding,packet,82944,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,block occupancy,window,20736,0,324,100,100,0,0,0,25,0,56,0,0
+full,negotiation,first sample,scoped,65536,cached via occupancy,search generation,20736,0,324,1412,1412,0,0,0,64,0,17,0,0
+full,negotiation,first sample,scoped,65536,corridor,window,20736,0,324,0,0,0,0,0,0,0,81,0,0
+full,negotiation,first sample,scoped,65536,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,flags and pad,search generation,82944,0,1296,64,64,0,0,0,4,0,320,0,0
+full,negotiation,first sample,scoped,65536,forbidden,window,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,scoped,65536,g,search generation,82944,0,1296,60,60,0,0,0,3,0,321,0,0
+full,negotiation,first sample,scoped,65536,halo block occupancy,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,halo ids,packet,216,216,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,halo occupancy,window,13824,0,216,476,476,0,0,0,24,0,30,0,0
+full,negotiation,first sample,scoped,65536,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,history,window,82944,0,1296,588,588,0,0,0,28,0,296,0,0
+full,negotiation,first sample,scoped,65536,node stamp,search generation,82944,0,1296,68,68,0,0,0,5,0,319,0,0
+full,negotiation,first sample,scoped,65536,relative parent,search generation,82944,0,1296,0,0,0,0,0,0,0,324,0,0
+full,negotiation,first sample,scoped,65536,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,site occupancy,window,20736,0,324,960,960,0,0,0,54,0,27,0,0
+full,negotiation,first sample,scoped,65536,site stamp,search generation,20736,0,324,1356,1356,0,0,0,60,0,21,0,0
+full,negotiation,first sample,scoped,65536,static cell,board,82944,0,1296,1444,1444,0,0,0,53,0,271,0,0
+full,negotiation,first sample,scoped,65536,tile ids,packet,324,324,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,track count,window,82944,0,1296,652,652,0,0,0,35,0,289,0,0
+full,negotiation,first sample,scoped,65536,via owner,net/class,20736,0,324,1356,1356,0,0,0,54,0,27,0,0
+full,negotiation,first sample,scoped,65536,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,first sample,scoped,65536,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,64,audit zero padding,packet,912384,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,64,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,64,block occupancy,window,228096,0,3564,808,808,0,0,0,202,0,689,0,204
+full,negotiation,net and generation,content,64,cached via occupancy,search generation,228096,0,3564,6368,6368,0,0,0,348,0,543,0,351
+full,negotiation,net and generation,content,64,corridor,window,228096,0,3564,576,576,0,0,0,45,0,846,0,45
+full,negotiation,net and generation,content,64,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+full,negotiation,net and generation,content,64,flags and pad,search generation,912384,0,14256,756,756,0,0,0,48,0,3516,0,48
+full,negotiation,net and generation,content,64,forbidden,window,912384,0,14256,0,0,0,0,0,0,0,3564,0,0
+full,negotiation,net and generation,content,64,g,search generation,912384,0,14256,108,108,0,0,0,9,0,3555,0,9
+full,negotiation,net and generation,content,64,halo block occupancy,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,64,halo ids,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,64,halo occupancy,window,144896,0,2264,6752,6752,0,0,0,377,0,189,0,362
+full,negotiation,net and generation,content,64,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,64,history,window,912384,0,14256,20536,20536,0,0,0,974,0,2590,0,972
+full,negotiation,net and generation,content,64,node stamp,search generation,912384,0,14256,664,664,0,0,0,49,0,3515,0,49
+full,negotiation,net and generation,content,64,relative parent,search generation,912384,0,14256,24,24,0,0,0,6,0,3558,0,6
+full,negotiation,net and generation,content,64,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,64,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,64,site occupancy,window,228096,0,3564,11536,11536,0,0,0,649,0,242,0,656
+full,negotiation,net and generation,content,64,site stamp,search generation,228096,0,3564,7720,7720,0,0,0,371,0,520,0,381
+full,negotiation,net and generation,content,64,static cell,board,912384,0,14256,17472,17472,0,0,0,526,0,3038,0,528
+full,negotiation,net and generation,content,64,tile ids,packet,3564,3564,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,64,track count,window,912384,0,14256,22296,22232,64,0,0,1226,4,2334,0,1217
+full,negotiation,net and generation,content,64,via owner,net/class,228096,0,3564,6916,6916,0,0,0,292,0,599,0,294
+full,negotiation,net and generation,content,64,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,64,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,64,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,256,audit zero padding,packet,912384,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,256,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,256,block occupancy,window,228096,0,3564,808,744,64,0,0,186,16,689,0,195
+full,negotiation,net and generation,content,256,cached via occupancy,search generation,228096,0,3564,6368,6344,24,0,0,345,3,543,0,372
+full,negotiation,net and generation,content,256,corridor,window,228096,0,3564,576,556,20,0,0,43,2,846,0,42
+full,negotiation,net and generation,content,256,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+full,negotiation,net and generation,content,256,flags and pad,search generation,912384,0,14256,756,756,0,0,0,48,0,3516,0,52
+full,negotiation,net and generation,content,256,forbidden,window,912384,0,14256,0,0,0,0,0,0,0,3564,0,0
+full,negotiation,net and generation,content,256,g,search generation,912384,0,14256,108,108,0,0,0,9,0,3555,0,12
+full,negotiation,net and generation,content,256,halo block occupancy,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,256,halo ids,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,256,halo occupancy,window,144896,0,2264,6752,6752,0,0,0,377,0,189,0,362
+full,negotiation,net and generation,content,256,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,256,history,window,912384,0,14256,20536,20456,80,0,0,969,5,2590,0,919
+full,negotiation,net and generation,content,256,node stamp,search generation,912384,0,14256,664,664,0,0,0,49,0,3515,0,53
+full,negotiation,net and generation,content,256,relative parent,search generation,912384,0,14256,24,24,0,0,0,6,0,3558,0,6
+full,negotiation,net and generation,content,256,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,256,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,256,site occupancy,window,228096,0,3564,11536,11488,48,0,0,646,3,242,0,656
+full,negotiation,net and generation,content,256,site stamp,search generation,228096,0,3564,7720,7720,0,0,0,371,0,520,0,406
+full,negotiation,net and generation,content,256,static cell,board,912384,0,14256,17472,17468,4,0,0,525,1,3038,0,539
+full,negotiation,net and generation,content,256,tile ids,packet,3564,3564,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,256,track count,window,912384,0,14256,22296,21976,320,0,0,1210,20,2334,0,1150
+full,negotiation,net and generation,content,256,via owner,net/class,228096,0,3564,6916,6916,0,0,0,292,0,599,0,312
+full,negotiation,net and generation,content,256,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,256,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,256,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,1024,audit zero padding,packet,912384,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,1024,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,1024,block occupancy,window,228096,0,3564,808,284,524,0,0,71,131,689,0,80
+full,negotiation,net and generation,content,1024,cached via occupancy,search generation,228096,0,3564,6368,6136,232,0,0,317,31,543,0,334
+full,negotiation,net and generation,content,1024,corridor,window,228096,0,3564,576,336,240,0,0,21,24,846,0,17
+full,negotiation,net and generation,content,1024,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+full,negotiation,net and generation,content,1024,flags and pad,search generation,912384,0,14256,756,756,0,0,0,48,0,3516,0,47
+full,negotiation,net and generation,content,1024,forbidden,window,912384,0,14256,0,0,0,0,0,0,0,3564,0,0
+full,negotiation,net and generation,content,1024,g,search generation,912384,0,14256,108,96,12,0,0,6,3,3555,0,9
+full,negotiation,net and generation,content,1024,halo block occupancy,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,1024,halo ids,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,1024,halo occupancy,window,144896,0,2264,6752,6560,192,0,0,365,12,189,0,312
+full,negotiation,net and generation,content,1024,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,1024,history,window,912384,0,14256,20536,19656,880,0,0,922,52,2590,0,667
+full,negotiation,net and generation,content,1024,node stamp,search generation,912384,0,14256,664,664,0,0,0,49,0,3515,0,48
+full,negotiation,net and generation,content,1024,relative parent,search generation,912384,0,14256,24,0,24,0,0,0,6,3558,0,0
+full,negotiation,net and generation,content,1024,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,1024,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,1024,site occupancy,window,228096,0,3564,11536,11216,320,0,0,626,23,242,0,557
+full,negotiation,net and generation,content,1024,site stamp,search generation,228096,0,3564,7720,7720,0,0,0,371,0,520,0,394
+full,negotiation,net and generation,content,1024,static cell,board,912384,0,14256,17472,17000,472,0,0,497,29,3038,0,469
+full,negotiation,net and generation,content,1024,tile ids,packet,3564,3564,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,1024,track count,window,912384,0,14256,22296,20072,2224,0,0,1090,140,2334,0,826
+full,negotiation,net and generation,content,1024,via owner,net/class,228096,0,3564,6916,6816,100,0,0,273,19,599,0,281
+full,negotiation,net and generation,content,1024,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,1024,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,1024,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,65536,audit zero padding,packet,912384,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,65536,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,65536,block occupancy,window,228096,0,3564,808,124,684,0,0,31,171,689,0,0
+full,negotiation,net and generation,content,65536,cached via occupancy,search generation,228096,0,3564,6368,5968,400,0,0,305,43,543,0,0
+full,negotiation,net and generation,content,65536,corridor,window,228096,0,3564,576,288,288,0,0,18,27,846,0,0
+full,negotiation,net and generation,content,65536,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+full,negotiation,net and generation,content,65536,flags and pad,search generation,912384,0,14256,756,756,0,0,0,48,0,3516,0,0
+full,negotiation,net and generation,content,65536,forbidden,window,912384,0,14256,0,0,0,0,0,0,0,3564,0,0
+full,negotiation,net and generation,content,65536,g,search generation,912384,0,14256,108,80,28,0,0,5,4,3555,0,0
+full,negotiation,net and generation,content,65536,halo block occupancy,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,65536,halo ids,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,65536,halo occupancy,window,144896,0,2264,6752,6208,544,0,0,344,33,189,0,0
+full,negotiation,net and generation,content,65536,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,65536,history,window,912384,0,14256,20536,18448,2088,0,0,850,124,2590,0,0
+full,negotiation,net and generation,content,65536,node stamp,search generation,912384,0,14256,664,664,0,0,0,49,0,3515,0,0
+full,negotiation,net and generation,content,65536,relative parent,search generation,912384,0,14256,24,0,24,0,0,0,6,3558,0,0
+full,negotiation,net and generation,content,65536,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,65536,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,65536,site occupancy,window,228096,0,3564,11536,10664,872,0,0,592,57,242,0,0
+full,negotiation,net and generation,content,65536,site stamp,search generation,228096,0,3564,7720,7720,0,0,0,371,0,520,0,0
+full,negotiation,net and generation,content,65536,static cell,board,912384,0,14256,17472,15456,2016,0,0,444,82,3038,0,0
+full,negotiation,net and generation,content,65536,tile ids,packet,3564,3564,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,65536,track count,window,912384,0,14256,22296,18232,4064,0,0,976,254,2334,0,0
+full,negotiation,net and generation,content,65536,via owner,net/class,228096,0,3564,6916,6464,452,0,0,260,32,599,0,0
+full,negotiation,net and generation,content,65536,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,65536,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,content,65536,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,audit zero padding,packet,912384,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,block occupancy,window,228096,0,3564,808,808,0,0,0,202,0,689,16,188
+full,negotiation,net and generation,scoped,64,cached via occupancy,search generation,228096,0,3564,6368,6368,0,0,0,348,0,543,20,331
+full,negotiation,net and generation,scoped,64,corridor,window,228096,0,3564,576,576,0,0,0,45,0,846,1,44
+full,negotiation,net and generation,scoped,64,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,flags and pad,search generation,912384,0,14256,756,756,0,0,0,48,0,3516,0,48
+full,negotiation,net and generation,scoped,64,forbidden,window,912384,0,14256,0,0,0,0,0,0,0,3564,0,0
+full,negotiation,net and generation,scoped,64,g,search generation,912384,0,14256,108,108,0,0,0,9,0,3555,0,9
+full,negotiation,net and generation,scoped,64,halo block occupancy,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,halo ids,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,halo occupancy,window,144896,0,2264,6752,6752,0,0,0,377,0,189,362,0
+full,negotiation,net and generation,scoped,64,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,history,window,912384,0,14256,20536,20536,0,0,0,974,0,2590,48,924
+full,negotiation,net and generation,scoped,64,node stamp,search generation,912384,0,14256,664,664,0,0,0,49,0,3515,0,49
+full,negotiation,net and generation,scoped,64,relative parent,search generation,912384,0,14256,24,24,0,0,0,6,0,3558,0,6
+full,negotiation,net and generation,scoped,64,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,site occupancy,window,228096,0,3564,11536,11536,0,0,0,649,0,242,60,596
+full,negotiation,net and generation,scoped,64,site stamp,search generation,228096,0,3564,7720,7720,0,0,0,371,0,520,35,346
+full,negotiation,net and generation,scoped,64,static cell,board,912384,0,14256,17472,17472,0,0,0,526,0,3038,0,528
+full,negotiation,net and generation,scoped,64,tile ids,packet,3564,3564,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,track count,window,912384,0,14256,22296,22296,0,0,0,1230,0,2334,85,1136
+full,negotiation,net and generation,scoped,64,via owner,net/class,228096,0,3564,6916,6916,0,0,0,292,0,599,21,273
+full,negotiation,net and generation,scoped,64,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,64,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,audit zero padding,packet,912384,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,block occupancy,window,228096,0,3564,808,808,0,0,0,202,0,689,105,106
+full,negotiation,net and generation,scoped,256,cached via occupancy,search generation,228096,0,3564,6368,6368,0,0,0,348,0,543,211,164
+full,negotiation,net and generation,scoped,256,corridor,window,228096,0,3564,576,576,0,0,0,45,0,846,9,35
+full,negotiation,net and generation,scoped,256,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,flags and pad,search generation,912384,0,14256,756,756,0,0,0,48,0,3516,38,14
+full,negotiation,net and generation,scoped,256,forbidden,window,912384,0,14256,0,0,0,0,0,0,0,3564,0,0
+full,negotiation,net and generation,scoped,256,g,search generation,912384,0,14256,108,108,0,0,0,9,0,3555,6,6
+full,negotiation,net and generation,scoped,256,halo block occupancy,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,halo ids,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,halo occupancy,window,144896,0,2264,6752,6752,0,0,0,377,0,189,362,0
+full,negotiation,net and generation,scoped,256,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,history,window,912384,0,14256,20536,20536,0,0,0,974,0,2590,453,471
+full,negotiation,net and generation,scoped,256,node stamp,search generation,912384,0,14256,664,664,0,0,0,49,0,3515,29,24
+full,negotiation,net and generation,scoped,256,relative parent,search generation,912384,0,14256,24,24,0,0,0,6,0,3558,0,6
+full,negotiation,net and generation,scoped,256,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,site occupancy,window,228096,0,3564,11536,11536,0,0,0,649,0,242,352,307
+full,negotiation,net and generation,scoped,256,site stamp,search generation,228096,0,3564,7720,7720,0,0,0,371,0,520,218,188
+full,negotiation,net and generation,scoped,256,static cell,board,912384,0,14256,17472,17468,4,0,0,525,1,3038,0,539
+full,negotiation,net and generation,scoped,256,tile ids,packet,3564,3564,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,track count,window,912384,0,14256,22296,22296,0,0,0,1230,0,2334,561,609
+full,negotiation,net and generation,scoped,256,via owner,net/class,228096,0,3564,6916,6916,0,0,0,292,0,599,173,139
+full,negotiation,net and generation,scoped,256,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,256,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,audit zero padding,packet,912384,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,block occupancy,window,228096,0,3564,808,808,0,0,0,202,0,689,218,0
+full,negotiation,net and generation,scoped,1024,cached via occupancy,search generation,228096,0,3564,6368,6368,0,0,0,348,0,543,389,0
+full,negotiation,net and generation,scoped,1024,corridor,window,228096,0,3564,576,576,0,0,0,45,0,846,40,0
+full,negotiation,net and generation,scoped,1024,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,flags and pad,search generation,912384,0,14256,756,756,0,0,0,48,0,3516,50,0
+full,negotiation,net and generation,scoped,1024,forbidden,window,912384,0,14256,0,0,0,0,0,0,0,3564,0,0
+full,negotiation,net and generation,scoped,1024,g,search generation,912384,0,14256,108,108,0,0,0,9,0,3555,11,0
+full,negotiation,net and generation,scoped,1024,halo block occupancy,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,halo ids,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,halo occupancy,window,144896,0,2264,6752,6752,0,0,0,377,0,189,362,0
+full,negotiation,net and generation,scoped,1024,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,history,window,912384,0,14256,20536,20536,0,0,0,974,0,2590,815,0
+full,negotiation,net and generation,scoped,1024,node stamp,search generation,912384,0,14256,664,664,0,0,0,49,0,3515,51,0
+full,negotiation,net and generation,scoped,1024,relative parent,search generation,912384,0,14256,24,24,0,0,0,6,0,3558,6,0
+full,negotiation,net and generation,scoped,1024,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,site occupancy,window,228096,0,3564,11536,11536,0,0,0,649,0,242,637,0
+full,negotiation,net and generation,scoped,1024,site stamp,search generation,228096,0,3564,7720,7720,0,0,0,371,0,520,402,0
+full,negotiation,net and generation,scoped,1024,static cell,board,912384,0,14256,17472,15456,2016,0,0,444,82,3038,0,46
+full,negotiation,net and generation,scoped,1024,tile ids,packet,3564,3564,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,track count,window,912384,0,14256,22296,22296,0,0,0,1230,0,2334,1081,0
+full,negotiation,net and generation,scoped,1024,via owner,net/class,228096,0,3564,6916,6916,0,0,0,292,0,599,321,0
+full,negotiation,net and generation,scoped,1024,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,1024,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,audit zero padding,packet,912384,0,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,block occupancy,window,228096,0,3564,808,808,0,0,0,202,0,689,218,0
+full,negotiation,net and generation,scoped,65536,cached via occupancy,search generation,228096,0,3564,6368,6368,0,0,0,348,0,543,389,0
+full,negotiation,net and generation,scoped,65536,corridor,window,228096,0,3564,576,576,0,0,0,45,0,846,40,0
+full,negotiation,net and generation,scoped,65536,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,flags and pad,search generation,912384,0,14256,756,756,0,0,0,48,0,3516,50,0
+full,negotiation,net and generation,scoped,65536,forbidden,window,912384,0,14256,0,0,0,0,0,0,0,3564,0,0
+full,negotiation,net and generation,scoped,65536,g,search generation,912384,0,14256,108,108,0,0,0,9,0,3555,11,0
+full,negotiation,net and generation,scoped,65536,halo block occupancy,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,halo ids,packet,2264,2264,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,halo occupancy,window,144896,0,2264,6752,6752,0,0,0,377,0,189,362,0
+full,negotiation,net and generation,scoped,65536,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,history,window,912384,0,14256,20536,20536,0,0,0,974,0,2590,815,0
+full,negotiation,net and generation,scoped,65536,node stamp,search generation,912384,0,14256,664,664,0,0,0,49,0,3515,51,0
+full,negotiation,net and generation,scoped,65536,relative parent,search generation,912384,0,14256,24,24,0,0,0,6,0,3558,6,0
+full,negotiation,net and generation,scoped,65536,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,site occupancy,window,228096,0,3564,11536,11536,0,0,0,649,0,242,637,0
+full,negotiation,net and generation,scoped,65536,site stamp,search generation,228096,0,3564,7720,7720,0,0,0,371,0,520,402,0
+full,negotiation,net and generation,scoped,65536,static cell,board,912384,0,14256,17472,15456,2016,0,0,444,82,3038,0,0
+full,negotiation,net and generation,scoped,65536,tile ids,packet,3564,3564,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,track count,window,912384,0,14256,22296,22296,0,0,0,1230,0,2334,1081,0
+full,negotiation,net and generation,scoped,65536,via owner,net/class,228096,0,3564,6916,6916,0,0,0,292,0,599,321,0
+full,negotiation,net and generation,scoped,65536,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+full,negotiation,net and generation,scoped,65536,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,64,audit zero padding,packet,995328,0,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,64,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,64,block occupancy,window,248832,0,3888,1232,1228,4,0,0,307,1,664,0,305
+full,second chance,net and generation,content,64,cached via occupancy,search generation,248832,0,3888,9044,9044,0,0,0,491,0,481,0,488
+full,second chance,net and generation,content,64,corridor,window,248832,0,3888,284,284,0,0,0,23,0,949,0,23
+full,second chance,net and generation,content,64,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+full,second chance,net and generation,content,64,flags and pad,search generation,995328,0,15552,1036,1036,0,0,0,58,0,3830,0,58
+full,second chance,net and generation,content,64,forbidden,window,995328,0,15552,208,208,0,0,0,13,0,3875,0,13
+full,second chance,net and generation,content,64,g,search generation,995328,0,15552,136,136,0,0,0,16,0,3872,0,16
+full,second chance,net and generation,content,64,halo block occupancy,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,64,halo ids,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,64,halo occupancy,window,158208,0,2472,6860,6860,0,0,0,370,0,248,0,380
+full,second chance,net and generation,content,64,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,64,history,window,995328,0,15552,35476,35460,16,0,0,1565,1,2322,0,1563
+full,second chance,net and generation,content,64,node stamp,search generation,995328,0,15552,956,956,0,0,0,68,0,3820,0,68
+full,second chance,net and generation,content,64,relative parent,search generation,995328,0,15552,20,20,0,0,0,5,0,3883,0,5
+full,second chance,net and generation,content,64,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,64,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,64,site occupancy,window,248832,0,3888,11524,11524,0,0,0,624,0,348,0,619
+full,second chance,net and generation,content,64,site stamp,search generation,248832,0,3888,12128,12128,0,0,0,434,0,538,0,433
+full,second chance,net and generation,content,64,static cell,board,995328,0,15552,17876,17876,0,0,0,567,0,3321,0,567
+full,second chance,net and generation,content,64,tile ids,packet,3888,3888,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,64,track count,window,995328,0,15552,18668,18636,32,0,0,1115,2,2771,0,1123
+full,second chance,net and generation,content,64,via owner,net/class,248832,0,3888,10040,10040,0,0,0,411,0,561,0,406
+full,second chance,net and generation,content,64,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,64,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,64,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,256,audit zero padding,packet,995328,0,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,256,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,256,block occupancy,window,248832,0,3888,1232,1196,36,0,0,299,9,664,0,287
+full,second chance,net and generation,content,256,cached via occupancy,search generation,248832,0,3888,9044,9036,8,0,0,489,2,481,0,469
+full,second chance,net and generation,content,256,corridor,window,248832,0,3888,284,284,0,0,0,23,0,949,0,24
+full,second chance,net and generation,content,256,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+full,second chance,net and generation,content,256,flags and pad,search generation,995328,0,15552,1036,1036,0,0,0,58,0,3830,0,45
+full,second chance,net and generation,content,256,forbidden,window,995328,0,15552,208,208,0,0,0,13,0,3875,0,13
+full,second chance,net and generation,content,256,g,search generation,995328,0,15552,136,136,0,0,0,16,0,3872,0,16
+full,second chance,net and generation,content,256,halo block occupancy,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,256,halo ids,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,256,halo occupancy,window,158208,0,2472,6860,6860,0,0,0,370,0,248,0,380
+full,second chance,net and generation,content,256,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,256,history,window,995328,0,15552,35476,35412,64,0,0,1562,4,2322,0,1617
+full,second chance,net and generation,content,256,node stamp,search generation,995328,0,15552,956,956,0,0,0,68,0,3820,0,55
+full,second chance,net and generation,content,256,relative parent,search generation,995328,0,15552,20,20,0,0,0,5,0,3883,0,5
+full,second chance,net and generation,content,256,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,256,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,256,site occupancy,window,248832,0,3888,11524,11396,128,0,0,616,8,348,0,615
+full,second chance,net and generation,content,256,site stamp,search generation,248832,0,3888,12128,12128,0,0,0,434,0,538,0,408
+full,second chance,net and generation,content,256,static cell,board,995328,0,15552,17876,17872,4,0,0,566,1,3321,0,550
+full,second chance,net and generation,content,256,tile ids,packet,3888,3888,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,256,track count,window,995328,0,15552,18668,18316,352,0,0,1095,22,2771,0,1153
+full,second chance,net and generation,content,256,via owner,net/class,248832,0,3888,10040,10040,0,0,0,411,0,561,0,388
+full,second chance,net and generation,content,256,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,256,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,256,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,1024,audit zero padding,packet,995328,0,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,1024,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,1024,block occupancy,window,248832,0,3888,1232,444,788,0,0,111,197,664,0,91
+full,second chance,net and generation,content,1024,cached via occupancy,search generation,248832,0,3888,9044,8424,620,0,0,438,53,481,0,378
+full,second chance,net and generation,content,1024,corridor,window,248832,0,3888,284,128,156,0,0,8,15,949,0,9
+full,second chance,net and generation,content,1024,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+full,second chance,net and generation,content,1024,flags and pad,search generation,995328,0,15552,1036,1004,32,0,0,56,2,3830,0,38
+full,second chance,net and generation,content,1024,forbidden,window,995328,0,15552,208,176,32,0,0,11,2,3875,0,11
+full,second chance,net and generation,content,1024,g,search generation,995328,0,15552,136,96,40,0,0,6,10,3872,0,6
+full,second chance,net and generation,content,1024,halo block occupancy,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,1024,halo ids,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,1024,halo occupancy,window,158208,0,2472,6860,6592,268,0,0,353,17,248,0,349
+full,second chance,net and generation,content,1024,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,1024,history,window,995328,0,15552,35476,32612,2864,0,0,1406,160,2322,0,1539
+full,second chance,net and generation,content,1024,node stamp,search generation,995328,0,15552,956,956,0,0,0,68,0,3820,0,50
+full,second chance,net and generation,content,1024,relative parent,search generation,995328,0,15552,20,0,20,0,0,0,5,3883,0,0
+full,second chance,net and generation,content,1024,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,1024,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,1024,site occupancy,window,248832,0,3888,11524,10388,1136,0,0,550,74,348,0,565
+full,second chance,net and generation,content,1024,site stamp,search generation,248832,0,3888,12128,12068,60,0,0,431,3,538,0,335
+full,second chance,net and generation,content,1024,static cell,board,995328,0,15552,17876,16832,1044,0,0,514,53,3321,0,483
+full,second chance,net and generation,content,1024,tile ids,packet,3888,3888,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,1024,track count,window,995328,0,15552,18668,15276,3392,0,0,905,212,2771,0,1059
+full,second chance,net and generation,content,1024,via owner,net/class,248832,0,3888,10040,9332,708,0,0,368,43,561,0,312
+full,second chance,net and generation,content,1024,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,1024,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,1024,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,65536,audit zero padding,packet,995328,0,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,65536,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,65536,block occupancy,window,248832,0,3888,1232,16,1216,0,0,4,304,664,0,0
+full,second chance,net and generation,content,65536,cached via occupancy,search generation,248832,0,3888,9044,7656,1388,0,0,393,98,481,0,0
+full,second chance,net and generation,content,65536,corridor,window,248832,0,3888,284,16,268,0,0,1,22,949,0,0
+full,second chance,net and generation,content,65536,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+full,second chance,net and generation,content,65536,flags and pad,search generation,995328,0,15552,1036,972,64,0,0,54,4,3830,0,0
+full,second chance,net and generation,content,65536,forbidden,window,995328,0,15552,208,160,48,0,0,10,3,3875,0,0
+full,second chance,net and generation,content,65536,g,search generation,995328,0,15552,136,64,72,0,0,4,12,3872,0,0
+full,second chance,net and generation,content,65536,halo block occupancy,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,65536,halo ids,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,65536,halo occupancy,window,158208,0,2472,6860,5684,1176,0,0,296,74,248,0,0
+full,second chance,net and generation,content,65536,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,65536,history,window,995328,0,15552,35476,26748,8728,0,0,1109,457,2322,0,0
+full,second chance,net and generation,content,65536,node stamp,search generation,995328,0,15552,956,956,0,0,0,68,0,3820,0,0
+full,second chance,net and generation,content,65536,relative parent,search generation,995328,0,15552,20,0,20,0,0,0,5,3883,0,0
+full,second chance,net and generation,content,65536,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,65536,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,65536,site occupancy,window,248832,0,3888,11524,8748,2776,0,0,449,175,348,0,0
+full,second chance,net and generation,content,65536,site stamp,search generation,248832,0,3888,12128,12068,60,0,0,431,3,538,0,0
+full,second chance,net and generation,content,65536,static cell,board,995328,0,15552,17876,12860,5016,0,0,392,175,3321,0,0
+full,second chance,net and generation,content,65536,tile ids,packet,3888,3888,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,65536,track count,window,995328,0,15552,18668,9708,8960,0,0,563,554,2771,0,0
+full,second chance,net and generation,content,65536,via owner,net/class,248832,0,3888,10040,7956,2084,0,0,312,99,561,0,0
+full,second chance,net and generation,content,65536,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,65536,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,content,65536,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,64,audit zero padding,packet,995328,0,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,64,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,64,block occupancy,window,248832,0,3888,1232,1232,0,0,0,308,0,664,13,293
+full,second chance,net and generation,scoped,64,cached via occupancy,search generation,248832,0,3888,9044,9044,0,0,0,491,0,481,29,459
+full,second chance,net and generation,scoped,64,corridor,window,248832,0,3888,284,284,0,0,0,23,0,949,0,23
+full,second chance,net and generation,scoped,64,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+full,second chance,net and generation,scoped,64,flags and pad,search generation,995328,0,15552,1036,1036,0,0,0,58,0,3830,0,58
+full,second chance,net and generation,scoped,64,forbidden,window,995328,0,15552,208,208,0,0,0,13,0,3875,2,11
+full,second chance,net and generation,scoped,64,g,search generation,995328,0,15552,136,136,0,0,0,16,0,3872,0,16
+full,second chance,net and generation,scoped,64,halo block occupancy,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,64,halo ids,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,64,halo occupancy,window,158208,0,2472,6860,6860,0,0,0,370,0,248,380,0
+full,second chance,net and generation,scoped,64,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,64,history,window,995328,0,15552,35476,35476,0,0,0,1566,0,2322,148,1416
+full,second chance,net and generation,scoped,64,node stamp,search generation,995328,0,15552,956,956,0,0,0,68,0,3820,0,68
+full,second chance,net and generation,scoped,64,relative parent,search generation,995328,0,15552,20,20,0,0,0,5,0,3883,0,5
+full,second chance,net and generation,scoped,64,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,64,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,64,site occupancy,window,248832,0,3888,11524,11524,0,0,0,624,0,348,46,573
+full,second chance,net and generation,scoped,64,site stamp,search generation,248832,0,3888,12128,12128,0,0,0,434,0,538,25,408
+full,second chance,net and generation,scoped,64,static cell,board,995328,0,15552,17876,17876,0,0,0,567,0,3321,0,567
+full,second chance,net and generation,scoped,64,tile ids,packet,3888,3888,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,64,track count,window,995328,0,15552,18668,18668,0,0,0,1117,0,2771,80,1045
+full,second chance,net and generation,scoped,64,via owner,net/class,248832,0,3888,10040,10040,0,0,0,411,0,561,13,393
+full,second chance,net and generation,scoped,64,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,64,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,64,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,256,audit zero padding,packet,995328,0,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,256,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,256,block occupancy,window,248832,0,3888,1232,1232,0,0,0,308,0,664,94,202
+full,second chance,net and generation,scoped,256,cached via occupancy,search generation,248832,0,3888,9044,9044,0,0,0,491,0,481,211,260
+full,second chance,net and generation,scoped,256,corridor,window,248832,0,3888,284,284,0,0,0,23,0,949,6,18
+full,second chance,net and generation,scoped,256,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+full,second chance,net and generation,scoped,256,flags and pad,search generation,995328,0,15552,1036,1036,0,0,0,58,0,3830,14,31
+full,second chance,net and generation,scoped,256,forbidden,window,995328,0,15552,208,208,0,0,0,13,0,3875,3,10
+full,second chance,net and generation,scoped,256,g,search generation,995328,0,15552,136,136,0,0,0,16,0,3872,3,13
+full,second chance,net and generation,scoped,256,halo block occupancy,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,256,halo ids,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,256,halo occupancy,window,158208,0,2472,6860,6860,0,0,0,370,0,248,380,0
+full,second chance,net and generation,scoped,256,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,256,history,window,995328,0,15552,35476,35476,0,0,0,1566,0,2322,877,744
+full,second chance,net and generation,scoped,256,node stamp,search generation,995328,0,15552,956,956,0,0,0,68,0,3820,14,41
+full,second chance,net and generation,scoped,256,relative parent,search generation,995328,0,15552,20,20,0,0,0,5,0,3883,0,5
+full,second chance,net and generation,scoped,256,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,256,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,256,site occupancy,window,248832,0,3888,11524,11524,0,0,0,624,0,348,297,326
+full,second chance,net and generation,scoped,256,site stamp,search generation,248832,0,3888,12128,12128,0,0,0,434,0,538,162,246
+full,second chance,net and generation,scoped,256,static cell,board,995328,0,15552,17876,17368,508,0,0,547,20,3321,0,531
+full,second chance,net and generation,scoped,256,tile ids,packet,3888,3888,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,256,track count,window,995328,0,15552,18668,18668,0,0,0,1117,0,2771,589,586
+full,second chance,net and generation,scoped,256,via owner,net/class,248832,0,3888,10040,10040,0,0,0,411,0,561,169,219
+full,second chance,net and generation,scoped,256,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,256,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,256,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,audit zero padding,packet,995328,0,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,block occupancy,window,248832,0,3888,1232,1232,0,0,0,308,0,664,294,0
+full,second chance,net and generation,scoped,1024,cached via occupancy,search generation,248832,0,3888,9044,9044,0,0,0,491,0,481,459,0
+full,second chance,net and generation,scoped,1024,corridor,window,248832,0,3888,284,284,0,0,0,23,0,949,28,0
+full,second chance,net and generation,scoped,1024,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,flags and pad,search generation,995328,0,15552,1036,1036,0,0,0,58,0,3830,47,0
+full,second chance,net and generation,scoped,1024,forbidden,window,995328,0,15552,208,208,0,0,0,13,0,3875,13,0
+full,second chance,net and generation,scoped,1024,g,search generation,995328,0,15552,136,136,0,0,0,16,0,3872,16,0
+full,second chance,net and generation,scoped,1024,halo block occupancy,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,halo ids,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,halo occupancy,window,158208,0,2472,6860,6860,0,0,0,370,0,248,380,0
+full,second chance,net and generation,scoped,1024,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,history,window,995328,0,15552,35476,35476,0,0,0,1566,0,2322,1730,0
+full,second chance,net and generation,scoped,1024,node stamp,search generation,995328,0,15552,956,956,0,0,0,68,0,3820,57,0
+full,second chance,net and generation,scoped,1024,relative parent,search generation,995328,0,15552,20,20,0,0,0,5,0,3883,5,0
+full,second chance,net and generation,scoped,1024,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,site occupancy,window,248832,0,3888,11524,11524,0,0,0,624,0,348,648,0
+full,second chance,net and generation,scoped,1024,site stamp,search generation,248832,0,3888,12128,12128,0,0,0,434,0,538,407,0
+full,second chance,net and generation,scoped,1024,static cell,board,995328,0,15552,17876,13424,4452,0,0,408,159,3321,0,381
+full,second chance,net and generation,scoped,1024,tile ids,packet,3888,3888,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,track count,window,995328,0,15552,18668,18668,0,0,0,1117,0,2771,1268,0
+full,second chance,net and generation,scoped,1024,via owner,net/class,248832,0,3888,10040,10040,0,0,0,411,0,561,378,0
+full,second chance,net and generation,scoped,1024,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,1024,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,audit zero padding,packet,995328,0,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,block occupancy,window,248832,0,3888,1232,1232,0,0,0,308,0,664,294,0
+full,second chance,net and generation,scoped,65536,cached via occupancy,search generation,248832,0,3888,9044,9044,0,0,0,491,0,481,459,0
+full,second chance,net and generation,scoped,65536,corridor,window,248832,0,3888,284,284,0,0,0,23,0,949,28,0
+full,second chance,net and generation,scoped,65536,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,flags and pad,search generation,995328,0,15552,1036,1036,0,0,0,58,0,3830,47,0
+full,second chance,net and generation,scoped,65536,forbidden,window,995328,0,15552,208,208,0,0,0,13,0,3875,13,0
+full,second chance,net and generation,scoped,65536,g,search generation,995328,0,15552,136,136,0,0,0,16,0,3872,16,0
+full,second chance,net and generation,scoped,65536,halo block occupancy,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,halo ids,packet,2472,2472,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,halo occupancy,window,158208,0,2472,6860,6860,0,0,0,370,0,248,380,0
+full,second chance,net and generation,scoped,65536,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,history,window,995328,0,15552,35476,35476,0,0,0,1566,0,2322,1730,0
+full,second chance,net and generation,scoped,65536,node stamp,search generation,995328,0,15552,956,956,0,0,0,68,0,3820,57,0
+full,second chance,net and generation,scoped,65536,relative parent,search generation,995328,0,15552,20,20,0,0,0,5,0,3883,5,0
+full,second chance,net and generation,scoped,65536,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,site occupancy,window,248832,0,3888,11524,11524,0,0,0,624,0,348,648,0
+full,second chance,net and generation,scoped,65536,site stamp,search generation,248832,0,3888,12128,12128,0,0,0,434,0,538,407,0
+full,second chance,net and generation,scoped,65536,static cell,board,995328,0,15552,17876,12860,5016,0,0,392,175,3321,0,0
+full,second chance,net and generation,scoped,65536,tile ids,packet,3888,3888,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,track count,window,995328,0,15552,18668,18668,0,0,0,1117,0,2771,1268,0
+full,second chance,net and generation,scoped,65536,via owner,net/class,248832,0,3888,10040,10040,0,0,0,411,0,561,378,0
+full,second chance,net and generation,scoped,65536,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+full,second chance,net and generation,scoped,65536,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,64,audit zero padding,packet,10240,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,64,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,64,block occupancy,window,2560,0,40,28,28,0,0,0,7,0,3,0,3
+ring,negotiation,first sample,content,64,cached via occupancy,search generation,2560,0,40,248,248,0,0,0,10,0,0,0,4
+ring,negotiation,first sample,content,64,corridor,window,2560,0,40,4,4,0,0,0,1,0,9,0,1
+ring,negotiation,first sample,content,64,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+ring,negotiation,first sample,content,64,flags and pad,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,1
+ring,negotiation,first sample,content,64,forbidden,window,10240,0,160,0,0,0,0,0,0,0,40,0,0
+ring,negotiation,first sample,content,64,g,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,1
+ring,negotiation,first sample,content,64,halo block occupancy,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,64,halo ids,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,64,halo occupancy,window,5120,0,80,344,344,0,0,0,18,0,2,0,0
+ring,negotiation,first sample,content,64,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,64,history,window,10240,0,160,88,88,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,content,64,node stamp,search generation,10240,0,160,68,68,0,0,0,5,0,35,0,2
+ring,negotiation,first sample,content,64,relative parent,search generation,10240,0,160,4,4,0,0,0,1,0,39,0,1
+ring,negotiation,first sample,content,64,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,64,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,64,site occupancy,window,2560,0,40,164,164,0,0,0,9,0,1,0,4
+ring,negotiation,first sample,content,64,site stamp,search generation,2560,0,40,228,228,0,0,0,10,0,0,0,4
+ring,negotiation,first sample,content,64,static cell,board,10240,0,160,268,268,0,0,0,10,0,30,0,4
+ring,negotiation,first sample,content,64,tile ids,packet,40,40,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,64,track count,window,10240,0,160,104,104,0,0,0,6,0,34,0,4
+ring,negotiation,first sample,content,64,via owner,net/class,2560,0,40,196,196,0,0,0,8,0,2,0,4
+ring,negotiation,first sample,content,64,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,64,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,64,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,256,audit zero padding,packet,10240,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,256,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,256,block occupancy,window,2560,0,40,28,28,0,0,0,7,0,3,0,0
+ring,negotiation,first sample,content,256,cached via occupancy,search generation,2560,0,40,248,248,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,content,256,corridor,window,2560,0,40,4,4,0,0,0,1,0,9,0,0
+ring,negotiation,first sample,content,256,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+ring,negotiation,first sample,content,256,flags and pad,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,content,256,forbidden,window,10240,0,160,0,0,0,0,0,0,0,40,0,0
+ring,negotiation,first sample,content,256,g,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,content,256,halo block occupancy,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,256,halo ids,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,256,halo occupancy,window,5120,0,80,344,344,0,0,0,18,0,2,0,0
+ring,negotiation,first sample,content,256,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,256,history,window,10240,0,160,88,88,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,content,256,node stamp,search generation,10240,0,160,68,68,0,0,0,5,0,35,0,0
+ring,negotiation,first sample,content,256,relative parent,search generation,10240,0,160,4,4,0,0,0,1,0,39,0,0
+ring,negotiation,first sample,content,256,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,256,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,256,site occupancy,window,2560,0,40,164,164,0,0,0,9,0,1,0,0
+ring,negotiation,first sample,content,256,site stamp,search generation,2560,0,40,228,228,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,content,256,static cell,board,10240,0,160,268,268,0,0,0,10,0,30,0,0
+ring,negotiation,first sample,content,256,tile ids,packet,40,40,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,256,track count,window,10240,0,160,104,104,0,0,0,6,0,34,0,0
+ring,negotiation,first sample,content,256,via owner,net/class,2560,0,40,196,196,0,0,0,8,0,2,0,0
+ring,negotiation,first sample,content,256,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,256,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,256,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,1024,audit zero padding,packet,10240,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,1024,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,1024,block occupancy,window,2560,0,40,28,28,0,0,0,7,0,3,0,0
+ring,negotiation,first sample,content,1024,cached via occupancy,search generation,2560,0,40,248,248,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,content,1024,corridor,window,2560,0,40,4,4,0,0,0,1,0,9,0,0
+ring,negotiation,first sample,content,1024,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+ring,negotiation,first sample,content,1024,flags and pad,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,content,1024,forbidden,window,10240,0,160,0,0,0,0,0,0,0,40,0,0
+ring,negotiation,first sample,content,1024,g,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,content,1024,halo block occupancy,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,1024,halo ids,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,1024,halo occupancy,window,5120,0,80,344,344,0,0,0,18,0,2,0,0
+ring,negotiation,first sample,content,1024,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,1024,history,window,10240,0,160,88,88,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,content,1024,node stamp,search generation,10240,0,160,68,68,0,0,0,5,0,35,0,0
+ring,negotiation,first sample,content,1024,relative parent,search generation,10240,0,160,4,4,0,0,0,1,0,39,0,0
+ring,negotiation,first sample,content,1024,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,1024,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,1024,site occupancy,window,2560,0,40,164,164,0,0,0,9,0,1,0,0
+ring,negotiation,first sample,content,1024,site stamp,search generation,2560,0,40,228,228,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,content,1024,static cell,board,10240,0,160,268,268,0,0,0,10,0,30,0,0
+ring,negotiation,first sample,content,1024,tile ids,packet,40,40,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,1024,track count,window,10240,0,160,104,104,0,0,0,6,0,34,0,0
+ring,negotiation,first sample,content,1024,via owner,net/class,2560,0,40,196,196,0,0,0,8,0,2,0,0
+ring,negotiation,first sample,content,1024,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,1024,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,1024,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,65536,audit zero padding,packet,10240,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,65536,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,65536,block occupancy,window,2560,0,40,28,28,0,0,0,7,0,3,0,0
+ring,negotiation,first sample,content,65536,cached via occupancy,search generation,2560,0,40,248,248,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,content,65536,corridor,window,2560,0,40,4,4,0,0,0,1,0,9,0,0
+ring,negotiation,first sample,content,65536,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+ring,negotiation,first sample,content,65536,flags and pad,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,content,65536,forbidden,window,10240,0,160,0,0,0,0,0,0,0,40,0,0
+ring,negotiation,first sample,content,65536,g,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,content,65536,halo block occupancy,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,65536,halo ids,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,65536,halo occupancy,window,5120,0,80,344,344,0,0,0,18,0,2,0,0
+ring,negotiation,first sample,content,65536,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,65536,history,window,10240,0,160,88,88,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,content,65536,node stamp,search generation,10240,0,160,68,68,0,0,0,5,0,35,0,0
+ring,negotiation,first sample,content,65536,relative parent,search generation,10240,0,160,4,4,0,0,0,1,0,39,0,0
+ring,negotiation,first sample,content,65536,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,65536,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,65536,site occupancy,window,2560,0,40,164,164,0,0,0,9,0,1,0,0
+ring,negotiation,first sample,content,65536,site stamp,search generation,2560,0,40,228,228,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,content,65536,static cell,board,10240,0,160,268,268,0,0,0,10,0,30,0,0
+ring,negotiation,first sample,content,65536,tile ids,packet,40,40,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,65536,track count,window,10240,0,160,104,104,0,0,0,6,0,34,0,0
+ring,negotiation,first sample,content,65536,via owner,net/class,2560,0,40,196,196,0,0,0,8,0,2,0,0
+ring,negotiation,first sample,content,65536,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,65536,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,content,65536,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,audit zero padding,packet,10240,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,block occupancy,window,2560,0,40,28,28,0,0,0,7,0,3,0,3
+ring,negotiation,first sample,scoped,64,cached via occupancy,search generation,2560,0,40,248,248,0,0,0,10,0,0,0,4
+ring,negotiation,first sample,scoped,64,corridor,window,2560,0,40,4,4,0,0,0,1,0,9,0,1
+ring,negotiation,first sample,scoped,64,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,flags and pad,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,1
+ring,negotiation,first sample,scoped,64,forbidden,window,10240,0,160,0,0,0,0,0,0,0,40,0,0
+ring,negotiation,first sample,scoped,64,g,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,1
+ring,negotiation,first sample,scoped,64,halo block occupancy,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,halo ids,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,halo occupancy,window,5120,0,80,344,344,0,0,0,18,0,2,0,0
+ring,negotiation,first sample,scoped,64,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,history,window,10240,0,160,88,88,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,scoped,64,node stamp,search generation,10240,0,160,68,68,0,0,0,5,0,35,0,2
+ring,negotiation,first sample,scoped,64,relative parent,search generation,10240,0,160,4,4,0,0,0,1,0,39,0,1
+ring,negotiation,first sample,scoped,64,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,site occupancy,window,2560,0,40,164,164,0,0,0,9,0,1,0,4
+ring,negotiation,first sample,scoped,64,site stamp,search generation,2560,0,40,228,228,0,0,0,10,0,0,0,4
+ring,negotiation,first sample,scoped,64,static cell,board,10240,0,160,268,268,0,0,0,10,0,30,0,4
+ring,negotiation,first sample,scoped,64,tile ids,packet,40,40,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,track count,window,10240,0,160,104,104,0,0,0,6,0,34,0,4
+ring,negotiation,first sample,scoped,64,via owner,net/class,2560,0,40,196,196,0,0,0,8,0,2,0,4
+ring,negotiation,first sample,scoped,64,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,64,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,audit zero padding,packet,10240,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,block occupancy,window,2560,0,40,28,28,0,0,0,7,0,3,0,0
+ring,negotiation,first sample,scoped,256,cached via occupancy,search generation,2560,0,40,248,248,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,scoped,256,corridor,window,2560,0,40,4,4,0,0,0,1,0,9,0,0
+ring,negotiation,first sample,scoped,256,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,flags and pad,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,scoped,256,forbidden,window,10240,0,160,0,0,0,0,0,0,0,40,0,0
+ring,negotiation,first sample,scoped,256,g,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,scoped,256,halo block occupancy,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,halo ids,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,halo occupancy,window,5120,0,80,344,344,0,0,0,18,0,2,0,0
+ring,negotiation,first sample,scoped,256,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,history,window,10240,0,160,88,88,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,scoped,256,node stamp,search generation,10240,0,160,68,68,0,0,0,5,0,35,0,0
+ring,negotiation,first sample,scoped,256,relative parent,search generation,10240,0,160,4,4,0,0,0,1,0,39,0,0
+ring,negotiation,first sample,scoped,256,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,site occupancy,window,2560,0,40,164,164,0,0,0,9,0,1,0,0
+ring,negotiation,first sample,scoped,256,site stamp,search generation,2560,0,40,228,228,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,scoped,256,static cell,board,10240,0,160,268,268,0,0,0,10,0,30,0,0
+ring,negotiation,first sample,scoped,256,tile ids,packet,40,40,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,track count,window,10240,0,160,104,104,0,0,0,6,0,34,0,0
+ring,negotiation,first sample,scoped,256,via owner,net/class,2560,0,40,196,196,0,0,0,8,0,2,0,0
+ring,negotiation,first sample,scoped,256,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,256,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,audit zero padding,packet,10240,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,block occupancy,window,2560,0,40,28,28,0,0,0,7,0,3,0,0
+ring,negotiation,first sample,scoped,1024,cached via occupancy,search generation,2560,0,40,248,248,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,scoped,1024,corridor,window,2560,0,40,4,4,0,0,0,1,0,9,0,0
+ring,negotiation,first sample,scoped,1024,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,flags and pad,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,scoped,1024,forbidden,window,10240,0,160,0,0,0,0,0,0,0,40,0,0
+ring,negotiation,first sample,scoped,1024,g,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,scoped,1024,halo block occupancy,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,halo ids,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,halo occupancy,window,5120,0,80,344,344,0,0,0,18,0,2,0,0
+ring,negotiation,first sample,scoped,1024,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,history,window,10240,0,160,88,88,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,scoped,1024,node stamp,search generation,10240,0,160,68,68,0,0,0,5,0,35,0,0
+ring,negotiation,first sample,scoped,1024,relative parent,search generation,10240,0,160,4,4,0,0,0,1,0,39,0,0
+ring,negotiation,first sample,scoped,1024,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,site occupancy,window,2560,0,40,164,164,0,0,0,9,0,1,0,0
+ring,negotiation,first sample,scoped,1024,site stamp,search generation,2560,0,40,228,228,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,scoped,1024,static cell,board,10240,0,160,268,268,0,0,0,10,0,30,0,0
+ring,negotiation,first sample,scoped,1024,tile ids,packet,40,40,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,track count,window,10240,0,160,104,104,0,0,0,6,0,34,0,0
+ring,negotiation,first sample,scoped,1024,via owner,net/class,2560,0,40,196,196,0,0,0,8,0,2,0,0
+ring,negotiation,first sample,scoped,1024,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,1024,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,audit zero padding,packet,10240,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,bend and direction tables,packet,416,416,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,block occupancy,window,2560,0,40,28,28,0,0,0,7,0,3,0,0
+ring,negotiation,first sample,scoped,65536,cached via occupancy,search generation,2560,0,40,248,248,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,scoped,65536,corridor,window,2560,0,40,4,4,0,0,0,1,0,9,0,0
+ring,negotiation,first sample,scoped,65536,dictionary control,packet,0,0,0,0,0,0,12,4,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,flags and pad,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,scoped,65536,forbidden,window,10240,0,160,0,0,0,0,0,0,0,40,0,0
+ring,negotiation,first sample,scoped,65536,g,search generation,10240,0,160,64,64,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,scoped,65536,halo block occupancy,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,halo ids,packet,80,80,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,halo occupancy,window,5120,0,80,344,344,0,0,0,18,0,2,0,0
+ring,negotiation,first sample,scoped,65536,heuristic command,packet,0,64,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,history,window,10240,0,160,88,88,0,0,0,4,0,36,0,0
+ring,negotiation,first sample,scoped,65536,node stamp,search generation,10240,0,160,68,68,0,0,0,5,0,35,0,0
+ring,negotiation,first sample,scoped,65536,relative parent,search generation,10240,0,160,4,4,0,0,0,1,0,39,0,0
+ring,negotiation,first sample,scoped,65536,seed header,packet,120,120,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,seed keys,packet,2048,2048,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,site occupancy,window,2560,0,40,164,164,0,0,0,9,0,1,0,0
+ring,negotiation,first sample,scoped,65536,site stamp,search generation,2560,0,40,228,228,0,0,0,10,0,0,0,0
+ring,negotiation,first sample,scoped,65536,static cell,board,10240,0,160,268,268,0,0,0,10,0,30,0,0
+ring,negotiation,first sample,scoped,65536,tile ids,packet,40,40,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,track count,window,10240,0,160,104,104,0,0,0,6,0,34,0,0
+ring,negotiation,first sample,scoped,65536,via owner,net/class,2560,0,40,196,196,0,0,0,8,0,2,0,0
+ring,negotiation,first sample,scoped,65536,via spacing disk,packet,2500,2500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,via spans,packet,132,132,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,first sample,scoped,65536,wire header,packet,0,16,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,64,audit zero padding,packet,153600,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,64,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,64,block occupancy,window,38400,0,600,224,212,12,0,0,53,3,94,0,57
+ring,negotiation,net and generation,content,64,cached via occupancy,search generation,38400,0,600,628,628,0,0,0,39,0,111,0,45
+ring,negotiation,net and generation,content,64,corridor,window,38400,0,600,204,204,0,0,0,21,0,129,0,21
+ring,negotiation,net and generation,content,64,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+ring,negotiation,net and generation,content,64,flags and pad,search generation,153600,0,2400,640,640,0,0,0,40,0,560,0,42
+ring,negotiation,net and generation,content,64,forbidden,window,153600,0,2400,0,0,0,0,0,0,0,600,0,0
+ring,negotiation,net and generation,content,64,g,search generation,153600,0,2400,132,132,0,0,0,15,0,585,0,18
+ring,negotiation,net and generation,content,64,halo block occupancy,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,64,halo ids,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,64,halo occupancy,window,60928,0,952,3236,3236,0,0,0,178,0,60,0,180
+ring,negotiation,net and generation,content,64,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,64,history,window,153600,0,2400,3208,3192,16,0,0,148,1,451,0,141
+ring,negotiation,net and generation,content,64,node stamp,search generation,153600,0,2400,660,660,0,0,0,48,0,552,0,50
+ring,negotiation,net and generation,content,64,relative parent,search generation,153600,0,2400,44,44,0,0,0,11,0,589,0,11
+ring,negotiation,net and generation,content,64,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,64,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,64,site occupancy,window,38400,0,600,1800,1800,0,0,0,105,0,45,0,105
+ring,negotiation,net and generation,content,64,site stamp,search generation,38400,0,600,1268,1268,0,0,0,75,0,75,0,78
+ring,negotiation,net and generation,content,64,static cell,board,153600,0,2400,4680,4680,0,0,0,153,0,447,0,152
+ring,negotiation,net and generation,content,64,tile ids,packet,600,600,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,64,track count,window,153600,0,2400,3248,3248,0,0,0,187,0,413,0,170
+ring,negotiation,net and generation,content,64,via owner,net/class,38400,0,600,1180,1180,0,0,0,58,0,92,0,61
+ring,negotiation,net and generation,content,64,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,64,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,64,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,256,audit zero padding,packet,153600,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,256,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,256,block occupancy,window,38400,0,600,224,152,72,0,0,38,18,94,0,40
+ring,negotiation,net and generation,content,256,cached via occupancy,search generation,38400,0,600,628,588,40,0,0,29,10,111,0,34
+ring,negotiation,net and generation,content,256,corridor,window,38400,0,600,204,128,76,0,0,8,13,129,0,7
+ring,negotiation,net and generation,content,256,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+ring,negotiation,net and generation,content,256,flags and pad,search generation,153600,0,2400,640,640,0,0,0,40,0,560,0,39
+ring,negotiation,net and generation,content,256,forbidden,window,153600,0,2400,0,0,0,0,0,0,0,600,0,0
+ring,negotiation,net and generation,content,256,g,search generation,153600,0,2400,132,96,36,0,0,6,9,585,0,9
+ring,negotiation,net and generation,content,256,halo block occupancy,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,256,halo ids,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,256,halo occupancy,window,60928,0,952,3236,3188,48,0,0,175,3,60,0,139
+ring,negotiation,net and generation,content,256,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,256,history,window,153600,0,2400,3208,3144,64,0,0,145,4,451,0,107
+ring,negotiation,net and generation,content,256,node stamp,search generation,153600,0,2400,660,660,0,0,0,48,0,552,0,48
+ring,negotiation,net and generation,content,256,relative parent,search generation,153600,0,2400,44,0,44,0,0,0,11,589,0,0
+ring,negotiation,net and generation,content,256,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,256,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,256,site occupancy,window,38400,0,600,1800,1764,36,0,0,102,3,45,0,85
+ring,negotiation,net and generation,content,256,site stamp,search generation,38400,0,600,1268,1268,0,0,0,75,0,75,0,78
+ring,negotiation,net and generation,content,256,static cell,board,153600,0,2400,4680,4640,40,0,0,143,10,447,0,124
+ring,negotiation,net and generation,content,256,tile ids,packet,600,600,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,256,track count,window,153600,0,2400,3248,3132,116,0,0,179,8,413,0,120
+ring,negotiation,net and generation,content,256,via owner,net/class,38400,0,600,1180,1140,40,0,0,48,10,92,0,47
+ring,negotiation,net and generation,content,256,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,256,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,256,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,audit zero padding,packet,153600,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,block occupancy,window,38400,0,600,224,104,120,0,0,26,30,94,0,2
+ring,negotiation,net and generation,content,1024,cached via occupancy,search generation,38400,0,600,628,572,56,0,0,28,11,111,0,9
+ring,negotiation,net and generation,content,1024,corridor,window,38400,0,600,204,64,140,0,0,4,17,129,0,0
+ring,negotiation,net and generation,content,1024,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,flags and pad,search generation,153600,0,2400,640,640,0,0,0,40,0,560,0,3
+ring,negotiation,net and generation,content,1024,forbidden,window,153600,0,2400,0,0,0,0,0,0,0,600,0,0
+ring,negotiation,net and generation,content,1024,g,search generation,153600,0,2400,132,96,36,0,0,6,9,585,0,3
+ring,negotiation,net and generation,content,1024,halo block occupancy,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,halo ids,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,halo occupancy,window,60928,0,952,3236,3124,112,0,0,171,7,60,0,0
+ring,negotiation,net and generation,content,1024,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,history,window,153600,0,2400,3208,3096,112,0,0,142,7,451,0,3
+ring,negotiation,net and generation,content,1024,node stamp,search generation,153600,0,2400,660,660,0,0,0,48,0,552,0,4
+ring,negotiation,net and generation,content,1024,relative parent,search generation,153600,0,2400,44,0,44,0,0,0,11,589,0,0
+ring,negotiation,net and generation,content,1024,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,site occupancy,window,38400,0,600,1800,1700,100,0,0,98,7,45,0,6
+ring,negotiation,net and generation,content,1024,site stamp,search generation,38400,0,600,1268,1268,0,0,0,75,0,75,0,9
+ring,negotiation,net and generation,content,1024,static cell,board,153600,0,2400,4680,4504,176,0,0,137,16,447,0,8
+ring,negotiation,net and generation,content,1024,tile ids,packet,600,600,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,track count,window,153600,0,2400,3248,2836,412,0,0,161,26,413,0,4
+ring,negotiation,net and generation,content,1024,via owner,net/class,38400,0,600,1180,1140,40,0,0,48,10,92,0,6
+ring,negotiation,net and generation,content,1024,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,1024,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,audit zero padding,packet,153600,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,block occupancy,window,38400,0,600,224,104,120,0,0,26,30,94,0,0
+ring,negotiation,net and generation,content,65536,cached via occupancy,search generation,38400,0,600,628,572,56,0,0,28,11,111,0,0
+ring,negotiation,net and generation,content,65536,corridor,window,38400,0,600,204,64,140,0,0,4,17,129,0,0
+ring,negotiation,net and generation,content,65536,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,flags and pad,search generation,153600,0,2400,640,640,0,0,0,40,0,560,0,0
+ring,negotiation,net and generation,content,65536,forbidden,window,153600,0,2400,0,0,0,0,0,0,0,600,0,0
+ring,negotiation,net and generation,content,65536,g,search generation,153600,0,2400,132,96,36,0,0,6,9,585,0,0
+ring,negotiation,net and generation,content,65536,halo block occupancy,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,halo ids,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,halo occupancy,window,60928,0,952,3236,3124,112,0,0,171,7,60,0,0
+ring,negotiation,net and generation,content,65536,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,history,window,153600,0,2400,3208,3096,112,0,0,142,7,451,0,0
+ring,negotiation,net and generation,content,65536,node stamp,search generation,153600,0,2400,660,660,0,0,0,48,0,552,0,0
+ring,negotiation,net and generation,content,65536,relative parent,search generation,153600,0,2400,44,0,44,0,0,0,11,589,0,0
+ring,negotiation,net and generation,content,65536,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,site occupancy,window,38400,0,600,1800,1700,100,0,0,98,7,45,0,0
+ring,negotiation,net and generation,content,65536,site stamp,search generation,38400,0,600,1268,1268,0,0,0,75,0,75,0,0
+ring,negotiation,net and generation,content,65536,static cell,board,153600,0,2400,4680,4504,176,0,0,137,16,447,0,0
+ring,negotiation,net and generation,content,65536,tile ids,packet,600,600,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,track count,window,153600,0,2400,3248,2836,412,0,0,161,26,413,0,0
+ring,negotiation,net and generation,content,65536,via owner,net/class,38400,0,600,1180,1140,40,0,0,48,10,92,0,0
+ring,negotiation,net and generation,content,65536,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,content,65536,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,audit zero padding,packet,153600,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,block occupancy,window,38400,0,600,224,224,0,0,0,56,0,94,33,27
+ring,negotiation,net and generation,scoped,64,cached via occupancy,search generation,38400,0,600,628,628,0,0,0,39,0,111,25,20
+ring,negotiation,net and generation,scoped,64,corridor,window,38400,0,600,204,204,0,0,0,21,0,129,4,17
+ring,negotiation,net and generation,scoped,64,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,flags and pad,search generation,153600,0,2400,640,640,0,0,0,40,0,560,28,14
+ring,negotiation,net and generation,scoped,64,forbidden,window,153600,0,2400,0,0,0,0,0,0,0,600,0,0
+ring,negotiation,net and generation,scoped,64,g,search generation,153600,0,2400,132,132,0,0,0,15,0,585,8,10
+ring,negotiation,net and generation,scoped,64,halo block occupancy,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,halo ids,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,halo occupancy,window,60928,0,952,3236,3236,0,0,0,178,0,60,180,0
+ring,negotiation,net and generation,scoped,64,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,history,window,153600,0,2400,3208,3208,0,0,0,149,0,451,91,51
+ring,negotiation,net and generation,scoped,64,node stamp,search generation,153600,0,2400,660,660,0,0,0,48,0,552,26,24
+ring,negotiation,net and generation,scoped,64,relative parent,search generation,153600,0,2400,44,44,0,0,0,11,0,589,0,11
+ring,negotiation,net and generation,scoped,64,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,site occupancy,window,38400,0,600,1800,1800,0,0,0,105,0,45,57,48
+ring,negotiation,net and generation,scoped,64,site stamp,search generation,38400,0,600,1268,1268,0,0,0,75,0,75,46,32
+ring,negotiation,net and generation,scoped,64,static cell,board,153600,0,2400,4680,4672,8,0,0,151,2,447,0,150
+ring,negotiation,net and generation,scoped,64,tile ids,packet,600,600,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,track count,window,153600,0,2400,3248,3248,0,0,0,187,0,413,88,82
+ring,negotiation,net and generation,scoped,64,via owner,net/class,38400,0,600,1180,1180,0,0,0,58,0,92,32,29
+ring,negotiation,net and generation,scoped,64,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,64,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,audit zero padding,packet,153600,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,block occupancy,window,38400,0,600,224,224,0,0,0,56,0,94,62,0
+ring,negotiation,net and generation,scoped,256,cached via occupancy,search generation,38400,0,600,628,628,0,0,0,39,0,111,47,0
+ring,negotiation,net and generation,scoped,256,corridor,window,38400,0,600,204,204,0,0,0,21,0,129,21,0
+ring,negotiation,net and generation,scoped,256,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,flags and pad,search generation,153600,0,2400,640,640,0,0,0,40,0,560,42,0
+ring,negotiation,net and generation,scoped,256,forbidden,window,153600,0,2400,0,0,0,0,0,0,0,600,0,0
+ring,negotiation,net and generation,scoped,256,g,search generation,153600,0,2400,132,132,0,0,0,15,0,585,18,0
+ring,negotiation,net and generation,scoped,256,halo block occupancy,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,halo ids,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,halo occupancy,window,60928,0,952,3236,3236,0,0,0,178,0,60,180,0
+ring,negotiation,net and generation,scoped,256,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,history,window,153600,0,2400,3208,3208,0,0,0,149,0,451,130,0
+ring,negotiation,net and generation,scoped,256,node stamp,search generation,153600,0,2400,660,660,0,0,0,48,0,552,51,0
+ring,negotiation,net and generation,scoped,256,relative parent,search generation,153600,0,2400,44,44,0,0,0,11,0,589,11,0
+ring,negotiation,net and generation,scoped,256,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,site occupancy,window,38400,0,600,1800,1800,0,0,0,105,0,45,104,0
+ring,negotiation,net and generation,scoped,256,site stamp,search generation,38400,0,600,1268,1268,0,0,0,75,0,75,79,0
+ring,negotiation,net and generation,scoped,256,static cell,board,153600,0,2400,4680,4504,176,0,0,137,16,447,0,0
+ring,negotiation,net and generation,scoped,256,tile ids,packet,600,600,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,track count,window,153600,0,2400,3248,3248,0,0,0,187,0,413,165,0
+ring,negotiation,net and generation,scoped,256,via owner,net/class,38400,0,600,1180,1180,0,0,0,58,0,92,63,0
+ring,negotiation,net and generation,scoped,256,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,256,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,audit zero padding,packet,153600,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,block occupancy,window,38400,0,600,224,224,0,0,0,56,0,94,62,0
+ring,negotiation,net and generation,scoped,1024,cached via occupancy,search generation,38400,0,600,628,628,0,0,0,39,0,111,47,0
+ring,negotiation,net and generation,scoped,1024,corridor,window,38400,0,600,204,204,0,0,0,21,0,129,21,0
+ring,negotiation,net and generation,scoped,1024,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,flags and pad,search generation,153600,0,2400,640,640,0,0,0,40,0,560,42,0
+ring,negotiation,net and generation,scoped,1024,forbidden,window,153600,0,2400,0,0,0,0,0,0,0,600,0,0
+ring,negotiation,net and generation,scoped,1024,g,search generation,153600,0,2400,132,132,0,0,0,15,0,585,18,0
+ring,negotiation,net and generation,scoped,1024,halo block occupancy,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,halo ids,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,halo occupancy,window,60928,0,952,3236,3236,0,0,0,178,0,60,180,0
+ring,negotiation,net and generation,scoped,1024,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,history,window,153600,0,2400,3208,3208,0,0,0,149,0,451,130,0
+ring,negotiation,net and generation,scoped,1024,node stamp,search generation,153600,0,2400,660,660,0,0,0,48,0,552,51,0
+ring,negotiation,net and generation,scoped,1024,relative parent,search generation,153600,0,2400,44,44,0,0,0,11,0,589,11,0
+ring,negotiation,net and generation,scoped,1024,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,site occupancy,window,38400,0,600,1800,1800,0,0,0,105,0,45,104,0
+ring,negotiation,net and generation,scoped,1024,site stamp,search generation,38400,0,600,1268,1268,0,0,0,75,0,75,79,0
+ring,negotiation,net and generation,scoped,1024,static cell,board,153600,0,2400,4680,4504,176,0,0,137,16,447,0,0
+ring,negotiation,net and generation,scoped,1024,tile ids,packet,600,600,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,track count,window,153600,0,2400,3248,3248,0,0,0,187,0,413,165,0
+ring,negotiation,net and generation,scoped,1024,via owner,net/class,38400,0,600,1180,1180,0,0,0,58,0,92,63,0
+ring,negotiation,net and generation,scoped,1024,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,1024,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,audit zero padding,packet,153600,0,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,bend and direction tables,packet,4576,4576,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,block occupancy,window,38400,0,600,224,224,0,0,0,56,0,94,62,0
+ring,negotiation,net and generation,scoped,65536,cached via occupancy,search generation,38400,0,600,628,628,0,0,0,39,0,111,47,0
+ring,negotiation,net and generation,scoped,65536,corridor,window,38400,0,600,204,204,0,0,0,21,0,129,21,0
+ring,negotiation,net and generation,scoped,65536,dictionary control,packet,0,0,0,0,0,0,132,44,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,flags and pad,search generation,153600,0,2400,640,640,0,0,0,40,0,560,42,0
+ring,negotiation,net and generation,scoped,65536,forbidden,window,153600,0,2400,0,0,0,0,0,0,0,600,0,0
+ring,negotiation,net and generation,scoped,65536,g,search generation,153600,0,2400,132,132,0,0,0,15,0,585,18,0
+ring,negotiation,net and generation,scoped,65536,halo block occupancy,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,halo ids,packet,952,952,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,halo occupancy,window,60928,0,952,3236,3236,0,0,0,178,0,60,180,0
+ring,negotiation,net and generation,scoped,65536,heuristic command,packet,0,704,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,history,window,153600,0,2400,3208,3208,0,0,0,149,0,451,130,0
+ring,negotiation,net and generation,scoped,65536,node stamp,search generation,153600,0,2400,660,660,0,0,0,48,0,552,51,0
+ring,negotiation,net and generation,scoped,65536,relative parent,search generation,153600,0,2400,44,44,0,0,0,11,0,589,11,0
+ring,negotiation,net and generation,scoped,65536,seed header,packet,1320,1320,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,seed keys,packet,5376,5376,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,site occupancy,window,38400,0,600,1800,1800,0,0,0,105,0,45,104,0
+ring,negotiation,net and generation,scoped,65536,site stamp,search generation,38400,0,600,1268,1268,0,0,0,75,0,75,79,0
+ring,negotiation,net and generation,scoped,65536,static cell,board,153600,0,2400,4680,4504,176,0,0,137,16,447,0,0
+ring,negotiation,net and generation,scoped,65536,tile ids,packet,600,600,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,track count,window,153600,0,2400,3248,3248,0,0,0,187,0,413,165,0
+ring,negotiation,net and generation,scoped,65536,via owner,net/class,38400,0,600,1180,1180,0,0,0,58,0,92,63,0
+ring,negotiation,net and generation,scoped,65536,via spacing disk,packet,27500,27500,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,via spans,packet,1452,1452,0,0,0,0,0,0,0,0,0,0,0
+ring,negotiation,net and generation,scoped,65536,wire header,packet,0,176,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,64,audit zero padding,packet,145408,0,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,64,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,64,block occupancy,window,36352,0,568,344,320,24,0,0,80,6,56,0,77
+ring,second chance,net and generation,content,64,cached via occupancy,search generation,36352,0,568,1396,1396,0,0,0,76,0,66,0,70
+ring,second chance,net and generation,content,64,corridor,window,36352,0,568,72,72,0,0,0,12,0,130,0,12
+ring,second chance,net and generation,content,64,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+ring,second chance,net and generation,content,64,flags and pad,search generation,145408,0,2272,988,988,0,0,0,55,0,513,0,50
+ring,second chance,net and generation,content,64,forbidden,window,145408,0,2272,16,16,0,0,0,1,0,567,0,1
+ring,second chance,net and generation,content,64,g,search generation,145408,0,2272,168,168,0,0,0,18,0,550,0,18
+ring,second chance,net and generation,content,64,halo block occupancy,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,64,halo ids,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,64,halo occupancy,window,63488,0,992,3132,3132,0,0,0,169,0,79,0,170
+ring,second chance,net and generation,content,64,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,64,history,window,145408,0,2272,4548,4532,16,0,0,192,1,375,0,201
+ring,second chance,net and generation,content,64,node stamp,search generation,145408,0,2272,900,900,0,0,0,63,0,505,0,58
+ring,second chance,net and generation,content,64,relative parent,search generation,145408,0,2272,48,48,0,0,0,12,0,556,0,12
+ring,second chance,net and generation,content,64,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,64,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,64,site occupancy,window,36352,0,568,1660,1640,20,0,0,94,2,46,0,96
+ring,second chance,net and generation,content,64,site stamp,search generation,36352,0,568,2028,2028,0,0,0,69,0,73,0,66
+ring,second chance,net and generation,content,64,static cell,board,145408,0,2272,3796,3796,0,0,0,127,0,441,0,127
+ring,second chance,net and generation,content,64,tile ids,packet,568,568,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,64,track count,window,145408,0,2272,2768,2768,0,0,0,167,0,401,0,181
+ring,second chance,net and generation,content,64,via owner,net/class,36352,0,568,1464,1464,0,0,0,66,0,76,0,62
+ring,second chance,net and generation,content,64,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,64,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,64,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,256,audit zero padding,packet,145408,0,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,256,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,256,block occupancy,window,36352,0,568,344,204,140,0,0,51,35,56,0,45
+ring,second chance,net and generation,content,256,cached via occupancy,search generation,36352,0,568,1396,1364,32,0,0,68,8,66,0,50
+ring,second chance,net and generation,content,256,corridor,window,36352,0,568,72,16,56,0,0,1,11,130,0,2
+ring,second chance,net and generation,content,256,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+ring,second chance,net and generation,content,256,flags and pad,search generation,145408,0,2272,988,956,32,0,0,53,2,513,0,37
+ring,second chance,net and generation,content,256,forbidden,window,145408,0,2272,16,16,0,0,0,1,0,567,0,1
+ring,second chance,net and generation,content,256,g,search generation,145408,0,2272,168,112,56,0,0,7,11,550,0,7
+ring,second chance,net and generation,content,256,halo block occupancy,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,256,halo ids,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,256,halo occupancy,window,63488,0,992,3132,2988,144,0,0,160,9,79,0,169
+ring,second chance,net and generation,content,256,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,256,history,window,145408,0,2272,4548,4468,80,0,0,188,5,375,0,199
+ring,second chance,net and generation,content,256,node stamp,search generation,145408,0,2272,900,900,0,0,0,63,0,505,0,45
+ring,second chance,net and generation,content,256,relative parent,search generation,145408,0,2272,48,0,48,0,0,0,12,556,0,0
+ring,second chance,net and generation,content,256,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,256,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,256,site occupancy,window,36352,0,568,1660,1544,116,0,0,85,11,46,0,100
+ring,second chance,net and generation,content,256,site stamp,search generation,36352,0,568,2028,2028,0,0,0,69,0,73,0,53
+ring,second chance,net and generation,content,256,static cell,board,145408,0,2272,3796,3740,56,0,0,116,11,441,0,121
+ring,second chance,net and generation,content,256,tile ids,packet,568,568,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,256,track count,window,145408,0,2272,2768,2368,400,0,0,142,25,401,0,186
+ring,second chance,net and generation,content,256,via owner,net/class,36352,0,568,1464,1416,48,0,0,54,12,76,0,43
+ring,second chance,net and generation,content,256,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,256,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,256,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,1024,audit zero padding,packet,145408,0,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,1024,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,1024,block occupancy,window,36352,0,568,344,76,268,0,0,19,67,56,0,15
+ring,second chance,net and generation,content,1024,cached via occupancy,search generation,36352,0,568,1396,1344,52,0,0,66,10,66,0,28
+ring,second chance,net and generation,content,1024,corridor,window,36352,0,568,72,0,72,0,0,0,12,130,0,1
+ring,second chance,net and generation,content,1024,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+ring,second chance,net and generation,content,1024,flags and pad,search generation,145408,0,2272,988,956,32,0,0,53,2,513,0,41
+ring,second chance,net and generation,content,1024,forbidden,window,145408,0,2272,16,16,0,0,0,1,0,567,0,0
+ring,second chance,net and generation,content,1024,g,search generation,145408,0,2272,168,112,56,0,0,7,11,550,0,6
+ring,second chance,net and generation,content,1024,halo block occupancy,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,1024,halo ids,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,1024,halo occupancy,window,63488,0,992,3132,2692,440,0,0,142,27,79,0,169
+ring,second chance,net and generation,content,1024,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,1024,history,window,145408,0,2272,4548,4356,192,0,0,181,12,375,0,138
+ring,second chance,net and generation,content,1024,node stamp,search generation,145408,0,2272,900,900,0,0,0,63,0,505,0,49
+ring,second chance,net and generation,content,1024,relative parent,search generation,145408,0,2272,48,0,48,0,0,0,12,556,0,0
+ring,second chance,net and generation,content,1024,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,1024,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,1024,site occupancy,window,36352,0,568,1660,1280,380,0,0,69,27,46,0,94
+ring,second chance,net and generation,content,1024,site stamp,search generation,36352,0,568,2028,2028,0,0,0,69,0,73,0,76
+ring,second chance,net and generation,content,1024,static cell,board,145408,0,2272,3796,3724,72,0,0,115,12,441,0,138
+ring,second chance,net and generation,content,1024,tile ids,packet,568,568,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,1024,track count,window,145408,0,2272,2768,1808,960,0,0,107,60,401,0,142
+ring,second chance,net and generation,content,1024,via owner,net/class,36352,0,568,1464,1416,48,0,0,54,12,76,0,49
+ring,second chance,net and generation,content,1024,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,1024,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,1024,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,65536,audit zero padding,packet,145408,0,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,65536,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,65536,block occupancy,window,36352,0,568,344,48,296,0,0,12,74,56,0,0
+ring,second chance,net and generation,content,65536,cached via occupancy,search generation,36352,0,568,1396,1328,68,0,0,65,11,66,0,0
+ring,second chance,net and generation,content,65536,corridor,window,36352,0,568,72,0,72,0,0,0,12,130,0,0
+ring,second chance,net and generation,content,65536,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+ring,second chance,net and generation,content,65536,flags and pad,search generation,145408,0,2272,988,924,64,0,0,51,4,513,0,0
+ring,second chance,net and generation,content,65536,forbidden,window,145408,0,2272,16,16,0,0,0,1,0,567,0,0
+ring,second chance,net and generation,content,65536,g,search generation,145408,0,2272,168,112,56,0,0,7,11,550,0,0
+ring,second chance,net and generation,content,65536,halo block occupancy,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,65536,halo ids,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,65536,halo occupancy,window,63488,0,992,3132,2660,472,0,0,140,29,79,0,0
+ring,second chance,net and generation,content,65536,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,65536,history,window,145408,0,2272,4548,4292,256,0,0,177,16,375,0,0
+ring,second chance,net and generation,content,65536,node stamp,search generation,145408,0,2272,900,900,0,0,0,63,0,505,0,0
+ring,second chance,net and generation,content,65536,relative parent,search generation,145408,0,2272,48,0,48,0,0,0,12,556,0,0
+ring,second chance,net and generation,content,65536,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,65536,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,65536,site occupancy,window,36352,0,568,1660,1232,428,0,0,66,30,46,0,0
+ring,second chance,net and generation,content,65536,site stamp,search generation,36352,0,568,2028,2028,0,0,0,69,0,73,0,0
+ring,second chance,net and generation,content,65536,static cell,board,145408,0,2272,3796,3712,84,0,0,112,15,441,0,0
+ring,second chance,net and generation,content,65536,tile ids,packet,568,568,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,65536,track count,window,145408,0,2272,2768,1632,1136,0,0,96,71,401,0,0
+ring,second chance,net and generation,content,65536,via owner,net/class,36352,0,568,1464,1416,48,0,0,54,12,76,0,0
+ring,second chance,net and generation,content,65536,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,65536,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,content,65536,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,audit zero padding,packet,145408,0,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,block occupancy,window,36352,0,568,344,344,0,0,0,86,0,56,42,41
+ring,second chance,net and generation,scoped,64,cached via occupancy,search generation,36352,0,568,1396,1396,0,0,0,76,0,66,31,39
+ring,second chance,net and generation,scoped,64,corridor,window,36352,0,568,72,72,0,0,0,12,0,130,1,11
+ring,second chance,net and generation,scoped,64,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,flags and pad,search generation,145408,0,2272,988,988,0,0,0,55,0,513,30,20
+ring,second chance,net and generation,scoped,64,forbidden,window,145408,0,2272,16,16,0,0,0,1,0,567,1,0
+ring,second chance,net and generation,scoped,64,g,search generation,145408,0,2272,168,168,0,0,0,18,0,550,5,13
+ring,second chance,net and generation,scoped,64,halo block occupancy,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,halo ids,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,halo occupancy,window,63488,0,992,3132,3132,0,0,0,169,0,79,170,0
+ring,second chance,net and generation,scoped,64,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,history,window,145408,0,2272,4548,4548,0,0,0,193,0,375,144,58
+ring,second chance,net and generation,scoped,64,node stamp,search generation,145408,0,2272,900,900,0,0,0,63,0,505,27,31
+ring,second chance,net and generation,scoped,64,relative parent,search generation,145408,0,2272,48,48,0,0,0,12,0,556,0,12
+ring,second chance,net and generation,scoped,64,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,site occupancy,window,36352,0,568,1660,1660,0,0,0,96,0,46,54,44
+ring,second chance,net and generation,scoped,64,site stamp,search generation,36352,0,568,2028,2028,0,0,0,69,0,73,29,37
+ring,second chance,net and generation,scoped,64,static cell,board,145408,0,2272,3796,3796,0,0,0,127,0,441,0,127
+ring,second chance,net and generation,scoped,64,tile ids,packet,568,568,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,track count,window,145408,0,2272,2768,2768,0,0,0,167,0,401,134,47
+ring,second chance,net and generation,scoped,64,via owner,net/class,36352,0,568,1464,1464,0,0,0,66,0,76,26,36
+ring,second chance,net and generation,scoped,64,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,64,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,audit zero padding,packet,145408,0,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,block occupancy,window,36352,0,568,344,344,0,0,0,86,0,56,81,0
+ring,second chance,net and generation,scoped,256,cached via occupancy,search generation,36352,0,568,1396,1396,0,0,0,76,0,66,65,0
+ring,second chance,net and generation,scoped,256,corridor,window,36352,0,568,72,72,0,0,0,12,0,130,13,0
+ring,second chance,net and generation,scoped,256,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,flags and pad,search generation,145408,0,2272,988,988,0,0,0,55,0,513,46,0
+ring,second chance,net and generation,scoped,256,forbidden,window,145408,0,2272,16,16,0,0,0,1,0,567,1,0
+ring,second chance,net and generation,scoped,256,g,search generation,145408,0,2272,168,168,0,0,0,18,0,550,18,0
+ring,second chance,net and generation,scoped,256,halo block occupancy,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,halo ids,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,halo occupancy,window,63488,0,992,3132,3132,0,0,0,169,0,79,170,0
+ring,second chance,net and generation,scoped,256,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,history,window,145408,0,2272,4548,4548,0,0,0,193,0,375,214,0
+ring,second chance,net and generation,scoped,256,node stamp,search generation,145408,0,2272,900,900,0,0,0,63,0,505,53,0
+ring,second chance,net and generation,scoped,256,relative parent,search generation,145408,0,2272,48,48,0,0,0,12,0,556,12,0
+ring,second chance,net and generation,scoped,256,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,site occupancy,window,36352,0,568,1660,1660,0,0,0,96,0,46,100,0
+ring,second chance,net and generation,scoped,256,site stamp,search generation,36352,0,568,2028,2028,0,0,0,69,0,73,62,0
+ring,second chance,net and generation,scoped,256,static cell,board,145408,0,2272,3796,3720,76,0,0,114,13,441,0,106
+ring,second chance,net and generation,scoped,256,tile ids,packet,568,568,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,track count,window,145408,0,2272,2768,2768,0,0,0,167,0,401,187,0
+ring,second chance,net and generation,scoped,256,via owner,net/class,36352,0,568,1464,1464,0,0,0,66,0,76,56,0
+ring,second chance,net and generation,scoped,256,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,256,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,audit zero padding,packet,145408,0,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,block occupancy,window,36352,0,568,344,344,0,0,0,86,0,56,81,0
+ring,second chance,net and generation,scoped,1024,cached via occupancy,search generation,36352,0,568,1396,1396,0,0,0,76,0,66,65,0
+ring,second chance,net and generation,scoped,1024,corridor,window,36352,0,568,72,72,0,0,0,12,0,130,13,0
+ring,second chance,net and generation,scoped,1024,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,flags and pad,search generation,145408,0,2272,988,988,0,0,0,55,0,513,46,0
+ring,second chance,net and generation,scoped,1024,forbidden,window,145408,0,2272,16,16,0,0,0,1,0,567,1,0
+ring,second chance,net and generation,scoped,1024,g,search generation,145408,0,2272,168,168,0,0,0,18,0,550,18,0
+ring,second chance,net and generation,scoped,1024,halo block occupancy,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,halo ids,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,halo occupancy,window,63488,0,992,3132,3132,0,0,0,169,0,79,170,0
+ring,second chance,net and generation,scoped,1024,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,history,window,145408,0,2272,4548,4548,0,0,0,193,0,375,214,0
+ring,second chance,net and generation,scoped,1024,node stamp,search generation,145408,0,2272,900,900,0,0,0,63,0,505,53,0
+ring,second chance,net and generation,scoped,1024,relative parent,search generation,145408,0,2272,48,48,0,0,0,12,0,556,12,0
+ring,second chance,net and generation,scoped,1024,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,site occupancy,window,36352,0,568,1660,1660,0,0,0,96,0,46,100,0
+ring,second chance,net and generation,scoped,1024,site stamp,search generation,36352,0,568,2028,2028,0,0,0,69,0,73,62,0
+ring,second chance,net and generation,scoped,1024,static cell,board,145408,0,2272,3796,3712,84,0,0,112,15,441,0,0
+ring,second chance,net and generation,scoped,1024,tile ids,packet,568,568,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,track count,window,145408,0,2272,2768,2768,0,0,0,167,0,401,187,0
+ring,second chance,net and generation,scoped,1024,via owner,net/class,36352,0,568,1464,1464,0,0,0,66,0,76,56,0
+ring,second chance,net and generation,scoped,1024,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,1024,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,audit zero padding,packet,145408,0,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,bend and direction tables,packet,4992,4992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,block occupancy,window,36352,0,568,344,344,0,0,0,86,0,56,81,0
+ring,second chance,net and generation,scoped,65536,cached via occupancy,search generation,36352,0,568,1396,1396,0,0,0,76,0,66,65,0
+ring,second chance,net and generation,scoped,65536,corridor,window,36352,0,568,72,72,0,0,0,12,0,130,13,0
+ring,second chance,net and generation,scoped,65536,dictionary control,packet,0,0,0,0,0,0,144,48,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,flags and pad,search generation,145408,0,2272,988,988,0,0,0,55,0,513,46,0
+ring,second chance,net and generation,scoped,65536,forbidden,window,145408,0,2272,16,16,0,0,0,1,0,567,1,0
+ring,second chance,net and generation,scoped,65536,g,search generation,145408,0,2272,168,168,0,0,0,18,0,550,18,0
+ring,second chance,net and generation,scoped,65536,halo block occupancy,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,halo ids,packet,992,992,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,halo occupancy,window,63488,0,992,3132,3132,0,0,0,169,0,79,170,0
+ring,second chance,net and generation,scoped,65536,heuristic command,packet,0,768,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,history,window,145408,0,2272,4548,4548,0,0,0,193,0,375,214,0
+ring,second chance,net and generation,scoped,65536,node stamp,search generation,145408,0,2272,900,900,0,0,0,63,0,505,53,0
+ring,second chance,net and generation,scoped,65536,relative parent,search generation,145408,0,2272,48,48,0,0,0,12,0,556,12,0
+ring,second chance,net and generation,scoped,65536,seed header,packet,1440,1440,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,seed keys,packet,11704,11704,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,site occupancy,window,36352,0,568,1660,1660,0,0,0,96,0,46,100,0
+ring,second chance,net and generation,scoped,65536,site stamp,search generation,36352,0,568,2028,2028,0,0,0,69,0,73,62,0
+ring,second chance,net and generation,scoped,65536,static cell,board,145408,0,2272,3796,3712,84,0,0,112,15,441,0,0
+ring,second chance,net and generation,scoped,65536,tile ids,packet,568,568,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,track count,window,145408,0,2272,2768,2768,0,0,0,167,0,401,187,0
+ring,second chance,net and generation,scoped,65536,via owner,net/class,36352,0,568,1464,1464,0,0,0,66,0,76,56,0
+ring,second chance,net and generation,scoped,65536,via spacing disk,packet,30000,30000,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,via spans,packet,1584,1584,0,0,0,0,0,0,0,0,0,0,0
+ring,second chance,net and generation,scoped,65536,wire header,packet,0,192,0,0,0,0,0,0,0,0,0,0,0

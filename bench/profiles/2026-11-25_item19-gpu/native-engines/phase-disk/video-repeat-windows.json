@@ -1,0 +1,186 @@
+{
+  "per_phase": {
+    "negotiate 1": {
+      "windows": 1458,
+      "nonempty": 1458,
+      "pops": 19199063,
+      "prior_box_pops": 19973,
+      "last_match_pops": 0,
+      "last_match_nonempty": 0,
+      "any_match_pops": 0,
+      "any_match_nonempty": 0
+    },
+    "negotiate 2": {
+      "windows": 1425,
+      "nonempty": 1425,
+      "pops": 41288745,
+      "prior_box_pops": 35136801,
+      "last_match_pops": 36131,
+      "last_match_nonempty": 95,
+      "any_match_pops": 37523,
+      "any_match_nonempty": 99
+    },
+    "negotiate 3": {
+      "windows": 1375,
+      "nonempty": 1375,
+      "pops": 38622591,
+      "prior_box_pops": 36697672,
+      "last_match_pops": 47058,
+      "last_match_nonempty": 128,
+      "any_match_pops": 53514,
+      "any_match_nonempty": 136
+    },
+    "negotiate 4": {
+      "windows": 1327,
+      "nonempty": 1327,
+      "pops": 35649889,
+      "prior_box_pops": 33058990,
+      "last_match_pops": 79960,
+      "last_match_nonempty": 247,
+      "any_match_pops": 84217,
+      "any_match_nonempty": 257
+    },
+    "negotiate 5": {
+      "windows": 1309,
+      "nonempty": 1309,
+      "pops": 34707398,
+      "prior_box_pops": 33109075,
+      "last_match_pops": 102506,
+      "last_match_nonempty": 284,
+      "any_match_pops": 107367,
+      "any_match_nonempty": 298
+    },
+    "negotiate 6": {
+      "windows": 1282,
+      "nonempty": 1282,
+      "pops": 32971736,
+      "prior_box_pops": 30169904,
+      "last_match_pops": 152831,
+      "last_match_nonempty": 312,
+      "any_match_pops": 160808,
+      "any_match_nonempty": 344
+    },
+    "negotiate 7": {
+      "windows": 1248,
+      "nonempty": 1248,
+      "pops": 32753646,
+      "prior_box_pops": 29511840,
+      "last_match_pops": 201664,
+      "last_match_nonempty": 374,
+      "any_match_pops": 207437,
+      "any_match_nonempty": 392
+    },
+    "negotiate 8": {
+      "windows": 1239,
+      "nonempty": 1239,
+      "pops": 32270020,
+      "prior_box_pops": 30566797,
+      "last_match_pops": 246869,
+      "last_match_nonempty": 368,
+      "any_match_pops": 253510,
+      "any_match_nonempty": 395
+    },
+    "negotiate 9": {
+      "windows": 1240,
+      "nonempty": 1240,
+      "pops": 31791804,
+      "prior_box_pops": 29481304,
+      "last_match_pops": 264108,
+      "last_match_nonempty": 382,
+      "any_match_pops": 279637,
+      "any_match_nonempty": 430
+    },
+    "negotiate 10": {
+      "windows": 1200,
+      "nonempty": 1200,
+      "pops": 33554453,
+      "prior_box_pops": 30835654,
+      "last_match_pops": 330591,
+      "last_match_nonempty": 358,
+      "any_match_pops": 366436,
+      "any_match_nonempty": 413
+    },
+    "negotiate 11": {
+      "windows": 1230,
+      "nonempty": 1230,
+      "pops": 32454431,
+      "prior_box_pops": 30025161,
+      "last_match_pops": 438830,
+      "last_match_nonempty": 391,
+      "any_match_pops": 507812,
+      "any_match_nonempty": 449
+    },
+    "negotiate 12": {
+      "windows": 1213,
+      "nonempty": 1213,
+      "pops": 32653137,
+      "prior_box_pops": 30107526,
+      "last_match_pops": 444406,
+      "last_match_nonempty": 417,
+      "any_match_pops": 464434,
+      "any_match_nonempty": 484
+    },
+    "negotiate 13": {
+      "windows": 1242,
+      "nonempty": 1242,
+      "pops": 32464040,
+      "prior_box_pops": 30603662,
+      "last_match_pops": 501054,
+      "last_match_nonempty": 438,
+      "any_match_pops": 572122,
+      "any_match_nonempty": 494
+    },
+    "negotiate 14": {
+      "windows": 1231,
+      "nonempty": 1231,
+      "pops": 34082819,
+      "prior_box_pops": 30998405,
+      "last_match_pops": 487122,
+      "last_match_nonempty": 391,
+      "any_match_pops": 575505,
+      "any_match_nonempty": 462
+    },
+    "negotiate 15": {
+      "windows": 1206,
+      "nonempty": 1206,
+      "pops": 33777904,
+      "prior_box_pops": 31199287,
+      "last_match_pops": 455256,
+      "last_match_nonempty": 380,
+      "any_match_pops": 587510,
+      "any_match_nonempty": 458
+    },
+    "second chance": {
+      "windows": 1150,
+      "nonempty": 1143,
+      "pops": 62970539,
+      "prior_box_pops": 30850383,
+      "last_match_pops": 1713300,
+      "last_match_nonempty": 82,
+      "any_match_pops": 1714009,
+      "any_match_nonempty": 84
+    }
+  },
+  "families": {
+    "negotiation": {
+      "windows": 19225,
+      "nonempty": 19225,
+      "pops": 498241676,
+      "prior_box_pops": 441522051,
+      "last_match_pops": 3788386,
+      "last_match_nonempty": 4565,
+      "any_match_pops": 4257832,
+      "any_match_nonempty": 5111
+    },
+    "second chance": {
+      "windows": 1150,
+      "nonempty": 1143,
+      "pops": 62970539,
+      "prior_box_pops": 30850383,
+      "last_match_pops": 1713300,
+      "last_match_nonempty": 82,
+      "any_match_pops": 1714009,
+      "any_match_nonempty": 84
+    }
+  }
+}

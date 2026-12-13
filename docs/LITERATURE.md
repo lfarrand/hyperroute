@@ -1392,6 +1392,46 @@ pull request #83's page says of KiCad Routing Tools.
 **What this changes:** nothing in the order of work. It is the reason items 46 and 48 are
 written the way they are, and each begins by reading its sources in full.
 
+### Functional-block floorplanning (2026-11-28)
+
+Follow-up research triggered by Lee sharing Ryo Yashiro's (`@yashiro_ld`) EasyNMR rev8 post.
+**Nothing here was built, placed or timed;** KRT's floorplan docs and our own corpus metadata
+were read directly, while the two papers below were seen by summary/abstract only.
+
+- **Yashiro (`@yashiro_ld`), EasyNMR rev8** (2026-11-28,
+  <https://x.com/yashiro_ld/status/2126584187654443507>, **[read: post text and attached 222-footprint diagram]**).
+  Organizes a 4-layer mixed-signal/RF board into 16 numbered functional blocks across three
+  domains (Power & Control, RX, Clock & TX) drawn as soft organic regions over footprint
+  outlines (marking back-side hatched parts, DNP outlines and mounting holes), captioned as
+  placement guidelines rather than rigid boxes (block 16 spans two adjacent pockets). Shows
+  that real mixed-signal placement needs signal-flow adjacency, domain isolation (e.g.
+  separate ESP32 and analog LDOs, RX LNA/mixer away from PA drive), and a fast visual review
+  artifact rather than flat wirelength alone.
+- **KiCad Routing Tools `floorplan-intent` and `design-brief`** (`drandyhaas/KiCadRoutingTools`,
+  `docs/floorplan-intent.md` and `docs/design-brief.md`, **[read: schema, keys, rules and brief compiler tables, 2026-11-28]**).
+  Declares `blocks[]` (`refs` globs or `group: "sheet:..."`, `zone`, `side`, `exclusive`,
+  `fence_mm`), `keep_away[]`, `proximity[]`, `links[]`, `edge_connectors[]` and `fixed_poses[]`
+  in one strict JSON schema (rejecting unknown keys) that both drives `place_simple.py --intent`
+  and grades the result with `check_floorplan.py` plus pre-placement feasibility checks
+  (`plan_zone_overfull`, `plan_zone_exclusive_unsatisfiable`). Explicitly warns against
+  self-emitting intent from a board being repaired or evaluated.
+- **HiePlace** (Li, Zhuang, Liu, Sheng, Yu and Ho, *IEEE TCAD* 2026, **[summary/abstract only]**)
+  and **Automatic Placement of PCB Functional Modules Based on Regional Division** (Chen, Chen
+  and Xu, *ICCCAS* 2024, **[summary/abstract only]**). Both introduce hierarchical/regional
+  module placement stages ahead of detailed PCB placement to handle irregular shapes and
+  board-level constraints that flat VLSI-style placers miss.
+- **Native KiCad grouping metadata check on `bench/corpus/krt` (measured 2026-11-28):** across
+  all 21 `.kicad_pcb` boards in `bench/corpus/krt`, 0 contain KiCad `(group ...)` entries and
+  10 contain multi-level sheet paths: 4 with multiple named sub-sheets (`glasgow_revC`,
+  `rp2350_fpga_eensy_prePlane`, `haasoscope_pro_max_test`, `flat_hierarchy`), 4 `fb_t2q_*`
+  variants with a single sub-sheet (`DDR3 16x1`), and 2 with multi-level UUID paths but no
+  sheet names (`orangecrab_ext_pll`, `ulx3s`). Native hierarchy is therefore a useful seed
+  (item 42) but cannot replace explicit floorplan input (item 46) or automatic clustering
+  (item 47).
+
+**What this changes:** nothing in the order of work (decision 40 keeps placement queued).
+Folded into items 42, 46, 47 and 61 on 2026-11-28.
+
 ## A commercial router read as a source: TopoR (2026-11-23)
 
 [TOPOR_COMPARISON.md](TOPOR_COMPARISON.md) records how Eremex's TopoR works, from its
@@ -1416,6 +1456,50 @@ on that page:
 
 TopoR varies its cost weights, breaks ties at random and rations one pass by the clock: none of
 that fits the rule that the same input gives the same session.
+
+## TraceMaker, read as a source (2026-11-29)
+
+[TraceMaker](https://github.com/DingoOz/TraceMaker) (GPL-3.0, C++20) is the open router closest to
+this one in kind: a lattice A* with negotiated rip-up that reads and writes `.kicad_pcb`. Since
+2026-11-29 the benchmark runs it ([OTHER_ROUTERS.md](OTHER_ROUTERS.md)). Its licence is not ours:
+what follows are ideas to test, written here from scratch if built.
+
+**[read: upstream `main` at `42304ec3`, PR #95 and #99, `src/route/router.cpp`,
+`docs/06-failure-learning.md`, `docs/20-complete-routing.md`; the commit titles of a fork's
+branch, `kaushikray2/TraceMaker` `tm-phase4-cpu`, not its code]**
+
+- **A protected net is an obstacle during the search, not a reason to reject its result after.**
+  Before PR #99 (merged 2026-11-29), TraceMaker refused in `commit()` a path that would rip a
+  `--first-nets`, bus, bundle or transaction net, after A* had already spent its expansions
+  crossing it. PR #99's `ScopedUnrippable` marks those nets' copper as hard during the search.
+  Its synthetic case: a protected net `FIRST` on one layer, a rippable `WALL` on the other, and
+  two crossing signals: 2 of 4 routed before, 4 of 4 after, with fewer expansions. HyperRoute's
+  default repair also checks for locked-net conflicts after the search. Its optional
+  `--repair-bar-locked` check bars locked copper during the search. In the
+  [29-board test](../bench/sweeps/2026-11-29_repair-bar-locked/README.md), it routed 6,227
+  connections against 6,229 by default. Keep the default; test the idea separately for
+  items 14 and 53, where nets outside the repair region stay fixed.
+- **Skip connections whose cause is structural before spending repair on them.** TraceMaker
+  classifies each open connection (`bench/failure_causes.py`: `no_path_bare`, a path that does
+  not exist even on the bare board; `pin_cannot_escape`, a pin walled in by fixed copper) and,
+  in the fork's branch, orders its rip-up chains by cause and skips those classes. HyperRoute's
+  `--explain-unrouted` already separates "no blocker" from "blocked". For items 14 and 53: a
+  connection with no path on the bare board should not enter repair at all.
+- **A pair is lifted whole or not at all** (fork's branch: "rip-limited lifts keep diff pairs
+  whole"). A partial rip-up that takes one leg of a pair and leaves the other strands copper
+  and splits the pair. For item 57, as a rule on its first repair.
+- **Count pins that a repair walls in, not only connections it opens** (fork's branch: DR-22,
+  `--finish-guard-walls`, opt-in there). A repair step can close one connection and leave
+  other open pins with no way out. For items 14, 15 and 53, as a figure to report beside the
+  routed count before it is used to accept or refuse anything.
+- **Allocate the search state by pages on large boards** (fork's branch: `--paged-nodes`, a
+  paged `NodeStore` with memory counted by touched blocks). For item 31, if the per-thread node
+  arrays of `Ctx` limit memory on boards larger than today's.
+- **Move tracks together when one at a time stalls** (`docs/20-complete-routing.md` §2.3, a
+  Python prototype). On one board's final hand-over, linear programs with a trust region left 7
+  conflicting pairs (2 with a wider box) where TraceMaker's one-at-a-time projection left 71: a
+  ladder of parallel tracks has to shift together. For item 16, and only if HyperRoute's clean-up
+  meets the same ladders.
 
 ## Not recommended now
 

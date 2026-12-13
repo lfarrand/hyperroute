@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#version 450
+layout(local_size_x=64) in;
+layout(set=0,binding=0,std430) buffer Data { uint v[]; } a;
+layout(push_constant) uniform Params { uint stride,metadata,tiles,taps,side,groups_x; } p;
+void main() {
+    uint i = (gl_WorkGroupID.y*p.groups_x + gl_WorkGroupID.x)*64u + gl_LocalInvocationIndex;
+    uint cells = p.side*p.side;
+    if (i >= p.tiles*cells) return;
+    uint j = i%cells;
+    uint center = a.v[p.metadata+i/cells] + (j/p.side)*p.stride + j%p.side;
+    uint offsets = p.metadata+p.tiles;
+    uint value = 0;
+    for (uint k=0; k<p.taps; ++k) value=max(value,a.v[center+a.v[offsets+k]]);
+    a.v[offsets+p.taps+i]=value;
+}

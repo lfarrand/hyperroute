@@ -1,0 +1,13 @@
+phase,window,holdout,common_fields,common_words,initial_different_fields,initial_different_words,after_gpu_different_fields,after_gpu_different_words,after_cpu_different_fields,after_cpu_different_words
+negotiation,8321,1,766,49024,36,142,1,1,0,0
+negotiation,11422,1,3367,215488,32,251,1,1,0,0
+negotiation,14532,1,2755,176320,352,1889,0,0,0,0
+negotiation,16300,0,2801,179264,263,8053,17,18,0,0
+negotiation,17545,1,2826,180864,445,4921,14,14,0,0
+second chance,19950,1,2779,177856,125,2122,17,17,0,0
+second chance,20032,1,3202,204928,477,3665,0,0,0,0
+second chance,20100,1,3424,219136,401,2921,15,16,0,0
+second chance,20273,1,2951,188864,208,1288,8,13,0,0
+second chance,20355,0,2607,166848,196,2065,4,4,0,0
+second chance,20370,1,1560,99840,133,1710,16,21,0,0
+second chance,20411,0,2893,185152,45,949,1,1,0,0

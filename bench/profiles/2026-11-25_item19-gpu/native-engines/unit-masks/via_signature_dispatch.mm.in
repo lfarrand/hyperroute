@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#import <Metal/Metal.h>
+#include <cstdint>
+#include <stdexcept>
+#include <vector>
+
+namespace kr::grid_router {
+// One immutable 32-bit owner signature per four-by-four square and via class.
+std::vector<uint32_t> metal_via_signatures(const int32_t* cells, int nx, int ny) {
+    @autoreleasepool {
+        const uint32_t sx = (nx + 3u) / 4, sy = (ny + 3u) / 4;
+        const size_t count = size_t(sx) * sy;
+        const char* source = R"MSL(@VIA_SIGNATURE_SOURCE@)MSL";
+        auto gpu = MTLCreateSystemDefaultDevice();
+        NSError* error = nil;
+        auto lib = [gpu newLibraryWithSource:[NSString stringWithUTF8String:source] options:nil error:&error];
+        auto fn = [lib newFunctionWithName:@"via_signatures"];
+        auto pipe = fn ? [gpu newComputePipelineStateWithFunction:fn error:&error] : nil;
+        if (!pipe) throw std::runtime_error("Metal via signature pipeline unavailable");
+        auto queue = [gpu newCommandQueue];
+        auto in = [gpu newBufferWithBytes:cells length:size_t(nx)*ny*sizeof(uint32_t)
+                                  options:MTLResourceStorageModeShared];
+        auto out = [gpu newBufferWithLength:count*sizeof(uint32_t) options:MTLResourceStorageModeShared];
+        auto cmd = [queue commandBuffer];
+        auto enc = [cmd computeCommandEncoder];
+        if (!in || !out || !enc) throw std::runtime_error("Metal via signature allocation failed");
+        uint32_t size[] = {uint32_t(nx),uint32_t(ny)};
+        [enc setComputePipelineState:pipe];
+        [enc setBuffer:in offset:0 atIndex:0];
+        [enc setBuffer:out offset:0 atIndex:1];
+        [enc setBytes:size length:sizeof(size) atIndex:2];
+        [enc dispatchThreads:MTLSizeMake(count,1,1) threadsPerThreadgroup:MTLSizeMake(pipe.threadExecutionWidth,1,1)];
+        [enc endEncoding];
+        [cmd commit];
+        [cmd waitUntilCompleted];
+        if (cmd.status != MTLCommandBufferStatusCompleted) throw std::runtime_error("Metal via signature dispatch failed");
+        const auto* data = static_cast<const uint32_t*>(out.contents);
+        return {data, data + count};
+    }
+}
+}

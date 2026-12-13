@@ -1,0 +1,82 @@
+[
+  {
+    "phase": "negotiate 1",
+    "active": 171,
+    "disk_max_line": 0
+  },
+  {
+    "phase": "negotiate 2",
+    "active": 397,
+    "disk_max_line": 27
+  },
+  {
+    "phase": "negotiate 3",
+    "active": 386,
+    "disk_max_line": 24
+  },
+  {
+    "phase": "negotiate 4",
+    "active": 363,
+    "disk_max_line": 25
+  },
+  {
+    "phase": "negotiate 5",
+    "active": 357,
+    "disk_max_line": 28
+  },
+  {
+    "phase": "negotiate 6",
+    "active": 353,
+    "disk_max_line": 26
+  },
+  {
+    "phase": "negotiate 7",
+    "active": 348,
+    "disk_max_line": 22
+  },
+  {
+    "phase": "negotiate 8",
+    "active": 339,
+    "disk_max_line": 24
+  },
+  {
+    "phase": "negotiate 9",
+    "active": 329,
+    "disk_max_line": 16
+  },
+  {
+    "phase": "negotiate 10",
+    "active": 346,
+    "disk_max_line": 16
+  },
+  {
+    "phase": "negotiate 11",
+    "active": 330,
+    "disk_max_line": 27
+  },
+  {
+    "phase": "negotiate 12",
+    "active": 340,
+    "disk_max_line": 18
+  },
+  {
+    "phase": "negotiate 13",
+    "active": 349,
+    "disk_max_line": 23
+  },
+  {
+    "phase": "negotiate 14",
+    "active": 354,
+    "disk_max_line": 20
+  },
+  {
+    "phase": "negotiate 15",
+    "active": 340,
+    "disk_max_line": 22
+  },
+  {
+    "phase": "second chance",
+    "active": 1408,
+    "disk_max_line": 102
+  }
+]

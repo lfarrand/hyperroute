@@ -171,7 +171,7 @@ class ThisRepository(unittest.TestCase):
     def test_no_workflow_uses_an_action_on_the_retired_node_20(self):
         # GitHub's warning of 2026-11: these majors and later run on Node 24.
         least = {"actions/upload-artifact": 7, "actions/download-artifact": 8, "actions/setup-python": 7,
-                 "actions/checkout": 5, "actions/setup-java": 6}
+                 "actions/checkout": 5, "actions/setup-java": 6, "actions/setup-node": 5}
         for name in sorted(os.listdir(WORKFLOWS)):
             text = read(os.path.join(WORKFLOWS, name))
             for action, major in re.findall(r"uses:\s*(actions/[\w-]+)@v(\d+)", code(text)):

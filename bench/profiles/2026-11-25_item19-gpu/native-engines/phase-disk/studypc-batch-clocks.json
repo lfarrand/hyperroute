@@ -1,0 +1,584 @@
+[
+  {
+    "round": 1,
+    "engine": "hip",
+    "whole_s": 120.51281580000068,
+    "combined_s": 99.86628999999999,
+    "phases": {
+      "negotiate 1": {
+        "batches": 194,
+        "overlap_s": 0.1944926000000001,
+        "overlap_after_3x_s": 0.1530737666666667
+      },
+      "negotiate 2": {
+        "batches": 194,
+        "overlap_s": 0.4954893,
+        "overlap_after_3x_s": 0.2365458666666667
+      },
+      "negotiate 3": {
+        "batches": 189,
+        "overlap_s": 0.43544430000000006,
+        "overlap_after_3x_s": 0.17462063333333333
+      },
+      "negotiate 4": {
+        "batches": 184,
+        "overlap_s": 0.3361010999999999,
+        "overlap_after_3x_s": 0.1378099
+      },
+      "negotiate 5": {
+        "batches": 178,
+        "overlap_s": 0.3489235000000001,
+        "overlap_after_3x_s": 0.14053676666666665
+      },
+      "negotiate 6": {
+        "batches": 174,
+        "overlap_s": 0.3450749000000001,
+        "overlap_after_3x_s": 0.13742593333333333
+      },
+      "negotiate 7": {
+        "batches": 166,
+        "overlap_s": 0.3986986,
+        "overlap_after_3x_s": 0.15414696666666672
+      },
+      "negotiate 8": {
+        "batches": 165,
+        "overlap_s": 0.40142300000000003,
+        "overlap_after_3x_s": 0.1553330666666667
+      },
+      "negotiate 9": {
+        "batches": 167,
+        "overlap_s": 0.3242217,
+        "overlap_after_3x_s": 0.13123936666666663
+      },
+      "negotiate 10": {
+        "batches": 161,
+        "overlap_s": 0.3767470000000001,
+        "overlap_after_3x_s": 0.14253910000000003
+      },
+      "negotiate 11": {
+        "batches": 167,
+        "overlap_s": 0.33112030000000003,
+        "overlap_after_3x_s": 0.12002940000000002
+      },
+      "negotiate 12": {
+        "batches": 167,
+        "overlap_s": 0.33975930000000004,
+        "overlap_after_3x_s": 0.12701243333333337
+      },
+      "negotiate 13": {
+        "batches": 174,
+        "overlap_s": 0.40397170000000004,
+        "overlap_after_3x_s": 0.14454650000000008
+      },
+      "negotiate 14": {
+        "batches": 170,
+        "overlap_s": 0.39236109999999996,
+        "overlap_after_3x_s": 0.14437003333333334
+      },
+      "negotiate 15": {
+        "batches": 169,
+        "overlap_s": 0.3660888999999999,
+        "overlap_after_3x_s": 0.13363843333333333
+      }
+    },
+    "targets": {
+      "negotiation": {
+        "phase_s": 78.82869,
+        "overlap_s": 5.4899173,
+        "ideal_phase_s": 73.33877269999999,
+        "integration_s_at_3x": 5.592561433333334
+      },
+      "second chance": {
+        "phase_s": 21.0376,
+        "overlap_s": 0,
+        "ideal_phase_s": 21.0376,
+        "integration_s_at_3x": -3.207085533333334
+      }
+    }
+  },
+  {
+    "round": 1,
+    "engine": "cpu",
+    "whole_s": 119.91529570000421,
+    "combined_s": 99.91265,
+    "phases": {
+      "negotiate 1": {
+        "batches": 194,
+        "overlap_s": 0.1825227,
+        "overlap_after_3x_s": 0.14220016666666668
+      },
+      "negotiate 2": {
+        "batches": 194,
+        "overlap_s": 0.48560369999999986,
+        "overlap_after_3x_s": 0.22973603333333337
+      },
+      "negotiate 3": {
+        "batches": 189,
+        "overlap_s": 0.4351158,
+        "overlap_after_3x_s": 0.17364573333333339
+      },
+      "negotiate 4": {
+        "batches": 184,
+        "overlap_s": 0.34890209999999994,
+        "overlap_after_3x_s": 0.14082990000000004
+      },
+      "negotiate 5": {
+        "batches": 178,
+        "overlap_s": 0.34995110000000007,
+        "overlap_after_3x_s": 0.14043833333333333
+      },
+      "negotiate 6": {
+        "batches": 174,
+        "overlap_s": 0.34348780000000007,
+        "overlap_after_3x_s": 0.13615590000000002
+      },
+      "negotiate 7": {
+        "batches": 166,
+        "overlap_s": 0.4022336,
+        "overlap_after_3x_s": 0.1550634
+      },
+      "negotiate 8": {
+        "batches": 165,
+        "overlap_s": 0.35141590000000006,
+        "overlap_after_3x_s": 0.13607183333333334
+      },
+      "negotiate 9": {
+        "batches": 167,
+        "overlap_s": 0.32204130000000003,
+        "overlap_after_3x_s": 0.13044850000000002
+      },
+      "negotiate 10": {
+        "batches": 161,
+        "overlap_s": 0.3723552,
+        "overlap_after_3x_s": 0.1407216
+      },
+      "negotiate 11": {
+        "batches": 167,
+        "overlap_s": 0.35054320000000005,
+        "overlap_after_3x_s": 0.12704196666666667
+      },
+      "negotiate 12": {
+        "batches": 167,
+        "overlap_s": 0.34178000000000003,
+        "overlap_after_3x_s": 0.12742266666666668
+      },
+      "negotiate 13": {
+        "batches": 174,
+        "overlap_s": 0.3984958999999999,
+        "overlap_after_3x_s": 0.1423275
+      },
+      "negotiate 14": {
+        "batches": 170,
+        "overlap_s": 0.41563890000000003,
+        "overlap_after_3x_s": 0.15240216666666667
+      },
+      "negotiate 15": {
+        "batches": 169,
+        "overlap_s": 0.3779823,
+        "overlap_after_3x_s": 0.13691216666666667
+      }
+    },
+    "targets": {
+      "negotiation": {
+        "phase_s": 78.32805,
+        "overlap_s": 5.4780695,
+        "ideal_phase_s": 72.8499805,
+        "integration_s_at_3x": 5.732243199999994
+      },
+      "second chance": {
+        "phase_s": 21.5846,
+        "overlap_s": 0,
+        "ideal_phase_s": 21.5846,
+        "integration_s_at_3x": -3.2028690666666657
+      }
+    }
+  },
+  {
+    "round": 2,
+    "engine": "cpu",
+    "whole_s": 120.71219140000176,
+    "combined_s": 100.67750999999998,
+    "phases": {
+      "negotiate 1": {
+        "batches": 194,
+        "overlap_s": 0.18950029999999995,
+        "overlap_after_3x_s": 0.14872056666666666
+      },
+      "negotiate 2": {
+        "batches": 194,
+        "overlap_s": 0.4813902000000001,
+        "overlap_after_3x_s": 0.22507530000000003
+      },
+      "negotiate 3": {
+        "batches": 189,
+        "overlap_s": 0.44944120000000004,
+        "overlap_after_3x_s": 0.17953373333333328
+      },
+      "negotiate 4": {
+        "batches": 184,
+        "overlap_s": 0.34693260000000004,
+        "overlap_after_3x_s": 0.14192546666666664
+      },
+      "negotiate 5": {
+        "batches": 178,
+        "overlap_s": 0.3508297,
+        "overlap_after_3x_s": 0.14100520000000002
+      },
+      "negotiate 6": {
+        "batches": 174,
+        "overlap_s": 0.3332948,
+        "overlap_after_3x_s": 0.1322343666666666
+      },
+      "negotiate 7": {
+        "batches": 166,
+        "overlap_s": 0.40991510000000014,
+        "overlap_after_3x_s": 0.15852936666666667
+      },
+      "negotiate 8": {
+        "batches": 165,
+        "overlap_s": 0.35951180000000005,
+        "overlap_after_3x_s": 0.13917180000000004
+      },
+      "negotiate 9": {
+        "batches": 167,
+        "overlap_s": 0.3392003,
+        "overlap_after_3x_s": 0.1374932666666667
+      },
+      "negotiate 10": {
+        "batches": 161,
+        "overlap_s": 0.3744577999999999,
+        "overlap_after_3x_s": 0.1413758
+      },
+      "negotiate 11": {
+        "batches": 167,
+        "overlap_s": 0.33988269999999987,
+        "overlap_after_3x_s": 0.12271783333333333
+      },
+      "negotiate 12": {
+        "batches": 167,
+        "overlap_s": 0.3408326,
+        "overlap_after_3x_s": 0.12674340000000003
+      },
+      "negotiate 13": {
+        "batches": 174,
+        "overlap_s": 0.4128281,
+        "overlap_after_3x_s": 0.14770086666666665
+      },
+      "negotiate 14": {
+        "batches": 170,
+        "overlap_s": 0.4002023,
+        "overlap_after_3x_s": 0.14701309999999998
+      },
+      "negotiate 15": {
+        "batches": 169,
+        "overlap_s": 0.37765269999999995,
+        "overlap_after_3x_s": 0.13739360000000003
+      }
+    },
+    "targets": {
+      "negotiation": {
+        "phase_s": 79.24350999999999,
+        "overlap_s": 5.5058722,
+        "ideal_phase_s": 73.73763779999999,
+        "integration_s_at_3x": 5.785422133333329
+      },
+      "second chance": {
+        "phase_s": 21.434,
+        "overlap_s": 0,
+        "ideal_phase_s": 21.434,
+        "integration_s_at_3x": -3.296058266666667
+      }
+    }
+  },
+  {
+    "round": 2,
+    "engine": "hip",
+    "whole_s": 114.98370150000119,
+    "combined_s": 95.86579,
+    "phases": {
+      "negotiate 1": {
+        "batches": 194,
+        "overlap_s": 0.17951250000000005,
+        "overlap_after_3x_s": 0.14083643333333337
+      },
+      "negotiate 2": {
+        "batches": 194,
+        "overlap_s": 0.4475786999999999,
+        "overlap_after_3x_s": 0.21100956666666673
+      },
+      "negotiate 3": {
+        "batches": 189,
+        "overlap_s": 0.42787709999999995,
+        "overlap_after_3x_s": 0.17111036666666668
+      },
+      "negotiate 4": {
+        "batches": 184,
+        "overlap_s": 0.3207189999999999,
+        "overlap_after_3x_s": 0.13085623333333335
+      },
+      "negotiate 5": {
+        "batches": 178,
+        "overlap_s": 0.3403110000000001,
+        "overlap_after_3x_s": 0.13660039999999996
+      },
+      "negotiate 6": {
+        "batches": 174,
+        "overlap_s": 0.3225196,
+        "overlap_after_3x_s": 0.12949293333333334
+      },
+      "negotiate 7": {
+        "batches": 166,
+        "overlap_s": 0.3915471000000001,
+        "overlap_after_3x_s": 0.1523656666666667
+      },
+      "negotiate 8": {
+        "batches": 165,
+        "overlap_s": 0.34645660000000006,
+        "overlap_after_3x_s": 0.13439683333333338
+      },
+      "negotiate 9": {
+        "batches": 167,
+        "overlap_s": 0.30806669999999997,
+        "overlap_after_3x_s": 0.12447680000000001
+      },
+      "negotiate 10": {
+        "batches": 161,
+        "overlap_s": 0.3633472,
+        "overlap_after_3x_s": 0.13738156666666668
+      },
+      "negotiate 11": {
+        "batches": 167,
+        "overlap_s": 0.3324636000000001,
+        "overlap_after_3x_s": 0.11956893333333332
+      },
+      "negotiate 12": {
+        "batches": 167,
+        "overlap_s": 0.33490919999999996,
+        "overlap_after_3x_s": 0.12515080000000003
+      },
+      "negotiate 13": {
+        "batches": 174,
+        "overlap_s": 0.40778030000000004,
+        "overlap_after_3x_s": 0.1463631
+      },
+      "negotiate 14": {
+        "batches": 170,
+        "overlap_s": 0.40311909999999995,
+        "overlap_after_3x_s": 0.1488175666666667
+      },
+      "negotiate 15": {
+        "batches": 169,
+        "overlap_s": 0.35360199999999986,
+        "overlap_after_3x_s": 0.12820113333333338
+      }
+    },
+    "targets": {
+      "negotiation": {
+        "phase_s": 75.55769000000001,
+        "overlap_s": 5.2798096999999995,
+        "ideal_phase_s": 70.2778803,
+        "integration_s_at_3x": 5.442945933333327
+      },
+      "second chance": {
+        "phase_s": 20.3081,
+        "overlap_s": 0,
+        "ideal_phase_s": 20.3081,
+        "integration_s_at_3x": -3.078761666666667
+      }
+    }
+  },
+  {
+    "round": 3,
+    "engine": "hip",
+    "whole_s": 113.18865440000081,
+    "combined_s": 94.41071,
+    "phases": {
+      "negotiate 1": {
+        "batches": 194,
+        "overlap_s": 0.17154729999999993,
+        "overlap_after_3x_s": 0.13405009999999998
+      },
+      "negotiate 2": {
+        "batches": 194,
+        "overlap_s": 0.4612009,
+        "overlap_after_3x_s": 0.2166410333333333
+      },
+      "negotiate 3": {
+        "batches": 189,
+        "overlap_s": 0.4108627999999999,
+        "overlap_after_3x_s": 0.1644625666666667
+      },
+      "negotiate 4": {
+        "batches": 184,
+        "overlap_s": 0.3237209,
+        "overlap_after_3x_s": 0.1321669666666667
+      },
+      "negotiate 5": {
+        "batches": 178,
+        "overlap_s": 0.3353151000000001,
+        "overlap_after_3x_s": 0.13429790000000003
+      },
+      "negotiate 6": {
+        "batches": 174,
+        "overlap_s": 0.318731,
+        "overlap_after_3x_s": 0.1275561
+      },
+      "negotiate 7": {
+        "batches": 166,
+        "overlap_s": 0.3824633,
+        "overlap_after_3x_s": 0.1484467333333333
+      },
+      "negotiate 8": {
+        "batches": 165,
+        "overlap_s": 0.34457150000000003,
+        "overlap_after_3x_s": 0.13359763333333335
+      },
+      "negotiate 9": {
+        "batches": 167,
+        "overlap_s": 0.3078288,
+        "overlap_after_3x_s": 0.12432073333333335
+      },
+      "negotiate 10": {
+        "batches": 161,
+        "overlap_s": 0.36610250000000005,
+        "overlap_after_3x_s": 0.13870473333333336
+      },
+      "negotiate 11": {
+        "batches": 167,
+        "overlap_s": 0.3314338,
+        "overlap_after_3x_s": 0.11983503333333334
+      },
+      "negotiate 12": {
+        "batches": 167,
+        "overlap_s": 0.32306130000000005,
+        "overlap_after_3x_s": 0.12075283333333338
+      },
+      "negotiate 13": {
+        "batches": 174,
+        "overlap_s": 0.3990984999999999,
+        "overlap_after_3x_s": 0.14294033333333342
+      },
+      "negotiate 14": {
+        "batches": 170,
+        "overlap_s": 0.3746794,
+        "overlap_after_3x_s": 0.13810986666666675
+      },
+      "negotiate 15": {
+        "batches": 169,
+        "overlap_s": 0.3402486999999999,
+        "overlap_after_3x_s": 0.12443266666666668
+      }
+    },
+    "targets": {
+      "negotiation": {
+        "phase_s": 74.42191,
+        "overlap_s": 5.1908658,
+        "ideal_phase_s": 69.2310442,
+        "integration_s_at_3x": 5.377133899999997
+      },
+      "second chance": {
+        "phase_s": 19.9888,
+        "overlap_s": 0,
+        "ideal_phase_s": 19.9888,
+        "integration_s_at_3x": -3.042590733333334
+      }
+    }
+  },
+  {
+    "round": 3,
+    "engine": "cpu",
+    "whole_s": 114.74731910000264,
+    "combined_s": 95.15492999999998,
+    "phases": {
+      "negotiate 1": {
+        "batches": 194,
+        "overlap_s": 0.16676620000000006,
+        "overlap_after_3x_s": 0.12914033333333336
+      },
+      "negotiate 2": {
+        "batches": 194,
+        "overlap_s": 0.4318035,
+        "overlap_after_3x_s": 0.20306719999999995
+      },
+      "negotiate 3": {
+        "batches": 189,
+        "overlap_s": 0.41429600000000005,
+        "overlap_after_3x_s": 0.16533113333333332
+      },
+      "negotiate 4": {
+        "batches": 184,
+        "overlap_s": 0.3281755,
+        "overlap_after_3x_s": 0.1342784333333334
+      },
+      "negotiate 5": {
+        "batches": 178,
+        "overlap_s": 0.3526668,
+        "overlap_after_3x_s": 0.14159670000000002
+      },
+      "negotiate 6": {
+        "batches": 174,
+        "overlap_s": 0.3124854,
+        "overlap_after_3x_s": 0.12419339999999995
+      },
+      "negotiate 7": {
+        "batches": 166,
+        "overlap_s": 0.37814259999999994,
+        "overlap_after_3x_s": 0.146364
+      },
+      "negotiate 8": {
+        "batches": 165,
+        "overlap_s": 0.33591469999999995,
+        "overlap_after_3x_s": 0.12919386666666668
+      },
+      "negotiate 9": {
+        "batches": 167,
+        "overlap_s": 0.30260349999999997,
+        "overlap_after_3x_s": 0.12214686666666666
+      },
+      "negotiate 10": {
+        "batches": 161,
+        "overlap_s": 0.3641904999999999,
+        "overlap_after_3x_s": 0.13793283333333337
+      },
+      "negotiate 11": {
+        "batches": 167,
+        "overlap_s": 0.33399059999999997,
+        "overlap_after_3x_s": 0.12048259999999998
+      },
+      "negotiate 12": {
+        "batches": 167,
+        "overlap_s": 0.3281174999999999,
+        "overlap_after_3x_s": 0.12250403333333337
+      },
+      "negotiate 13": {
+        "batches": 174,
+        "overlap_s": 0.3914677,
+        "overlap_after_3x_s": 0.13978496666666665
+      },
+      "negotiate 14": {
+        "batches": 170,
+        "overlap_s": 0.3721324,
+        "overlap_after_3x_s": 0.13703293333333333
+      },
+      "negotiate 15": {
+        "batches": 169,
+        "overlap_s": 0.3400581,
+        "overlap_after_3x_s": 0.12347716666666664
+      }
+    },
+    "targets": {
+      "negotiation": {
+        "phase_s": 73.59262999999999,
+        "overlap_s": 5.152811,
+        "ideal_phase_s": 68.43981899999999,
+        "integration_s_at_3x": 5.459978733333332
+      },
+      "second chance": {
+        "phase_s": 21.5623,
+        "overlap_s": 0,
+        "ideal_phase_s": 21.5623,
+        "integration_s_at_3x": -3.0929415333333337
+      }
+    }
+  }
+]

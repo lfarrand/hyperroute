@@ -154,3 +154,19 @@ TEST_CASE("FastDiv divides exactly", "[heap]") {
         for (uint32_t n = 0; n < 200000; ++n) REQUIRE(f.div(n) == n / d);
     }
 }
+
+TEST_CASE("refilling a two-key radix bucket preserves duplicates and accepts intervening lower keys", "[heap]") {
+    using kr::detail::RadixHeap;
+    for (const bool duplicate : {false, true}) {
+        RadixHeap heap;
+        const uint64_t high = uint64_t{1} << 63;
+        const uint64_t second = duplicate ? high : high + 7;
+        heap.push(second);
+        heap.push(high);
+        CHECK(heap.pop() == high);
+        heap.push(high - 1);
+        CHECK(heap.pop() == high - 1);
+        CHECK(heap.pop() == second);
+        CHECK(heap.empty());
+    }
+}

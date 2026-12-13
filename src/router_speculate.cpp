@@ -239,6 +239,9 @@ void GridRouter::SpecCrewDeleter::operator()(SpecCrew* c) const { delete c; }
 GridRouter::~GridRouter() {
     spec_finish();
     spec_crew_.reset();  // joins the crew before anything it reads goes
+#ifdef KR_PERSISTENT_RT
+    stop_ray_worker();
+#endif
 }
 
 int GridRouter::spec_width() const {

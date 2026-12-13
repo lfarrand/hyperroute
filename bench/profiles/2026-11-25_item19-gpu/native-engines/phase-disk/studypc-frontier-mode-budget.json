@@ -1,0 +1,566 @@
+[
+  {
+    "round": 1,
+    "engine": "hip",
+    "whole_s": 120.51281580000068,
+    "negotiation_s": 78.82869,
+    "second_chance_s": 21.0376,
+    "combined_s": 99.86628999999999,
+    "groups": {
+      "negotiation": {
+        "soft open": {
+          "windows": 6188,
+          "entries": 1535,
+          "checkpoints": 379,
+          "eligible_pops": 95686089,
+          "eligible_ns": 13668463600
+        },
+        "soft corridor": {
+          "windows": 12832,
+          "entries": 4513,
+          "checkpoints": 628,
+          "eligible_pops": 378239564,
+          "eligible_ns": 50826580600
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 205,
+          "entries": 56,
+          "checkpoints": 19,
+          "eligible_pops": 973256,
+          "eligible_ns": 156107700
+        }
+      },
+      "second chance": {
+        "hard open": {
+          "windows": 407,
+          "entries": 18,
+          "checkpoints": 78,
+          "eligible_pops": 13910913,
+          "eligible_ns": 1763435100
+        },
+        "hard corridor": {
+          "windows": 445,
+          "entries": 49,
+          "checkpoints": 25,
+          "eligible_pops": 856834,
+          "eligible_ns": 96401900
+        },
+        "penalised forbid": {
+          "windows": 158,
+          "entries": 128,
+          "checkpoints": 17,
+          "eligible_pops": 40624593,
+          "eligible_ns": 8527590700
+        },
+        "penalised corridor and forbid": {
+          "windows": 117,
+          "entries": 77,
+          "checkpoints": 34,
+          "eligible_pops": 4981833,
+          "eligible_ns": 723031700
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 23,
+          "entries": 3,
+          "checkpoints": 4,
+          "eligible_pops": 15549,
+          "eligible_ns": 1916700
+        }
+      }
+    },
+    "integration_allowance": {
+      "negotiation": {
+        "all_s": 3.6864229333333327,
+        "specialised_only_s": -5.5299579333333355,
+        "specialised_plus_open_s": 3.582351133333333,
+        "without_mode_s": {
+          "soft open": -5.425886133333336,
+          "soft corridor": -30.19796413333333,
+          "wide, necked or dominance-counted": 3.582351133333333
+        }
+      },
+      "second chance": {
+        "all_s": 0.6302183833333324,
+        "specialised_only_s": -1.092971883333334,
+        "specialised_plus_open_s": 0.08265151666666526,
+        "without_mode_s": {
+          "hard open": -0.5454050166666669,
+          "hard corridor": 0.565950449999999,
+          "penalised forbid": -5.054842083333334,
+          "penalised corridor and forbid": 0.14819724999999906,
+          "wide, necked or dominance-counted": 0.6289405833333319
+        }
+      }
+    }
+  },
+  {
+    "round": 1,
+    "engine": "cpu",
+    "whole_s": 119.91529570000421,
+    "negotiation_s": 78.32805,
+    "second_chance_s": 21.5846,
+    "combined_s": 99.91265,
+    "groups": {
+      "negotiation": {
+        "soft open": {
+          "windows": 6188,
+          "entries": 1535,
+          "checkpoints": 379,
+          "eligible_pops": 95686089,
+          "eligible_ns": 13678531900
+        },
+        "soft corridor": {
+          "windows": 12832,
+          "entries": 4513,
+          "checkpoints": 628,
+          "eligible_pops": 378239564,
+          "eligible_ns": 50671599700
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 205,
+          "entries": 56,
+          "checkpoints": 19,
+          "eligible_pops": 973256,
+          "eligible_ns": 150897200
+        }
+      },
+      "second chance": {
+        "hard open": {
+          "windows": 407,
+          "entries": 18,
+          "checkpoints": 78,
+          "eligible_pops": 13910913,
+          "eligible_ns": 1764213800
+        },
+        "hard corridor": {
+          "windows": 445,
+          "entries": 49,
+          "checkpoints": 25,
+          "eligible_pops": 856834,
+          "eligible_ns": 99549200
+        },
+        "penalised forbid": {
+          "windows": 158,
+          "entries": 128,
+          "checkpoints": 17,
+          "eligible_pops": 40624593,
+          "eligible_ns": 8918759500
+        },
+        "penalised corridor and forbid": {
+          "windows": 117,
+          "entries": 77,
+          "checkpoints": 34,
+          "eligible_pops": 4981833,
+          "eligible_ns": 740485000
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 23,
+          "entries": 3,
+          "checkpoints": 4,
+          "eligible_pops": 15549,
+          "eligible_ns": 1846400
+        }
+      }
+    },
+    "integration_allowance": {
+      "negotiation": {
+        "all_s": 3.836660866666662,
+        "specialised_only_s": -5.382958533333337,
+        "specialised_plus_open_s": 3.736062733333327,
+        "without_mode_s": {
+          "soft open": -5.282360400000002,
+          "soft corridor": -29.944405600000003,
+          "wide, necked or dominance-counted": 3.736062733333327
+        }
+      },
+      "second chance": {
+        "all_s": 0.6822065333333338,
+        "specialised_only_s": -1.055189733333334,
+        "specialised_plus_open_s": 0.12095279999999953,
+        "without_mode_s": {
+          "hard open": -0.4939359999999997,
+          "hard corridor": 0.6158404000000015,
+          "penalised forbid": -5.263633133333332,
+          "penalised corridor and forbid": 0.1885498666666674,
+          "wide, necked or dominance-counted": 0.6809756000000018
+        }
+      }
+    }
+  },
+  {
+    "round": 2,
+    "engine": "cpu",
+    "whole_s": 120.71219140000176,
+    "negotiation_s": 79.24350999999999,
+    "second_chance_s": 21.434,
+    "combined_s": 100.67750999999998,
+    "groups": {
+      "negotiation": {
+        "soft open": {
+          "windows": 6188,
+          "entries": 1535,
+          "checkpoints": 379,
+          "eligible_pops": 95686089,
+          "eligible_ns": 13681566800
+        },
+        "soft corridor": {
+          "windows": 12832,
+          "entries": 4513,
+          "checkpoints": 628,
+          "eligible_pops": 378239564,
+          "eligible_ns": 51423448300
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 205,
+          "entries": 56,
+          "checkpoints": 19,
+          "eligible_pops": 973256,
+          "eligible_ns": 151453300
+        }
+      },
+      "second chance": {
+        "hard open": {
+          "windows": 407,
+          "entries": 18,
+          "checkpoints": 78,
+          "eligible_pops": 13910913,
+          "eligible_ns": 1705542900
+        },
+        "hard corridor": {
+          "windows": 445,
+          "entries": 49,
+          "checkpoints": 25,
+          "eligible_pops": 856834,
+          "eligible_ns": 92136700
+        },
+        "penalised forbid": {
+          "windows": 158,
+          "entries": 128,
+          "checkpoints": 17,
+          "eligible_pops": 40624593,
+          "eligible_ns": 8728076600
+        },
+        "penalised corridor and forbid": {
+          "windows": 117,
+          "entries": 77,
+          "checkpoints": 34,
+          "eligible_pops": 4981833,
+          "eligible_ns": 746916100
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 23,
+          "entries": 3,
+          "checkpoints": 4,
+          "eligible_pops": 15549,
+          "eligible_ns": 1870700
+        }
+      }
+    },
+    "integration_allowance": {
+      "negotiation": {
+        "all_s": 3.882557266666673,
+        "specialised_only_s": -5.339456133333329,
+        "specialised_plus_open_s": 3.781588400000004,
+        "without_mode_s": {
+          "soft open": -5.238487266666667,
+          "soft corridor": -30.39974159999999,
+          "wide, necked or dominance-counted": 3.781588400000004
+        }
+      },
+      "second chance": {
+        "all_s": 0.6395792999999994,
+        "specialised_only_s": -1.0580649666666684,
+        "specialised_plus_open_s": 0.07896363333333234,
+        "without_mode_s": {
+          "hard open": -0.4974493000000013,
+          "hard corridor": 0.5781548333333326,
+          "penalised forbid": -5.179138433333334,
+          "penalised corridor and forbid": 0.14163523333333217,
+          "wide, necked or dominance-counted": 0.6383321666666664
+        }
+      }
+    }
+  },
+  {
+    "round": 2,
+    "engine": "hip",
+    "whole_s": 114.98370150000119,
+    "negotiation_s": 75.55769000000001,
+    "second_chance_s": 20.3081,
+    "combined_s": 95.86579,
+    "groups": {
+      "negotiation": {
+        "soft open": {
+          "windows": 6188,
+          "entries": 1535,
+          "checkpoints": 379,
+          "eligible_pops": 95686089,
+          "eligible_ns": 13179924200
+        },
+        "soft corridor": {
+          "windows": 12832,
+          "entries": 4513,
+          "checkpoints": 628,
+          "eligible_pops": 378239564,
+          "eligible_ns": 48762555300
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 205,
+          "entries": 56,
+          "checkpoints": 19,
+          "eligible_pops": 973256,
+          "eligible_ns": 145951600
+        }
+      },
+      "second chance": {
+        "hard open": {
+          "windows": 407,
+          "entries": 18,
+          "checkpoints": 78,
+          "eligible_pops": 13910913,
+          "eligible_ns": 1688241800
+        },
+        "hard corridor": {
+          "windows": 445,
+          "entries": 49,
+          "checkpoints": 25,
+          "eligible_pops": 856834,
+          "eligible_ns": 94856400
+        },
+        "penalised forbid": {
+          "windows": 158,
+          "entries": 128,
+          "checkpoints": 17,
+          "eligible_pops": 40624593,
+          "eligible_ns": 8261119900
+        },
+        "penalised corridor and forbid": {
+          "windows": 117,
+          "entries": 77,
+          "checkpoints": 34,
+          "eligible_pops": 4981833,
+          "eligible_ns": 706301300
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 23,
+          "entries": 3,
+          "checkpoints": 4,
+          "eligible_pops": 15549,
+          "eligible_ns": 1784400
+        }
+      }
+    },
+    "integration_allowance": {
+      "negotiation": {
+        "all_s": 3.6134423999999967,
+        "specialised_only_s": -5.270474800000002,
+        "specialised_plus_open_s": 3.516141333333323,
+        "without_mode_s": {
+          "soft open": -5.173173733333343,
+          "soft corridor": -28.894927800000005,
+          "wide, necked or dominance-counted": 3.516141333333323
+        }
+      },
+      "second chance": {
+        "all_s": 0.6117153333333327,
+        "specialised_only_s": -1.049073933333334,
+        "specialised_plus_open_s": 0.0764206000000005,
+        "without_mode_s": {
+          "hard open": -0.5137792000000001,
+          "hard corridor": 0.5484777333333337,
+          "penalised forbid": -4.8956979333333335,
+          "penalised corridor and forbid": 0.14084779999999952,
+          "wide, necked or dominance-counted": 0.6105257333333327
+        }
+      }
+    }
+  },
+  {
+    "round": 3,
+    "engine": "hip",
+    "whole_s": 113.18865440000081,
+    "negotiation_s": 74.42191,
+    "second_chance_s": 19.9888,
+    "combined_s": 94.41071,
+    "groups": {
+      "negotiation": {
+        "soft open": {
+          "windows": 6188,
+          "entries": 1535,
+          "checkpoints": 379,
+          "eligible_pops": 95686089,
+          "eligible_ns": 12885224300
+        },
+        "soft corridor": {
+          "windows": 12832,
+          "entries": 4513,
+          "checkpoints": 628,
+          "eligible_pops": 378239564,
+          "eligible_ns": 48151171600
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 205,
+          "entries": 56,
+          "checkpoints": 19,
+          "eligible_pops": 973256,
+          "eligible_ns": 143668100
+        }
+      },
+      "second chance": {
+        "hard open": {
+          "windows": 407,
+          "entries": 18,
+          "checkpoints": 78,
+          "eligible_pops": 13910913,
+          "eligible_ns": 1636048200
+        },
+        "hard corridor": {
+          "windows": 445,
+          "entries": 49,
+          "checkpoints": 25,
+          "eligible_pops": 856834,
+          "eligible_ns": 89804200
+        },
+        "penalised forbid": {
+          "windows": 158,
+          "entries": 128,
+          "checkpoints": 17,
+          "eligible_pops": 40624593,
+          "eligible_ns": 8138108300
+        },
+        "penalised corridor and forbid": {
+          "windows": 117,
+          "entries": 77,
+          "checkpoints": 34,
+          "eligible_pops": 4981833,
+          "eligible_ns": 697756000
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 23,
+          "entries": 3,
+          "checkpoints": 4,
+          "eligible_pops": 15549,
+          "eligible_ns": 1929600
+        }
+      }
+    },
+    "integration_allowance": {
+      "negotiation": {
+        "all_s": 3.575754333333329,
+        "specialised_only_s": -5.110173933333336,
+        "specialised_plus_open_s": 3.479975600000003,
+        "without_mode_s": {
+          "soft open": -5.014395199999996,
+          "soft corridor": -28.525026733333334,
+          "wide, necked or dominance-counted": 3.479975600000003
+        }
+      },
+      "second chance": {
+        "all_s": 0.6064684166666652,
+        "specialised_only_s": -1.0105569166666672,
+        "specialised_plus_open_s": 0.08014188333333117,
+        "without_mode_s": {
+          "hard open": -0.484230383333335,
+          "hard corridor": 0.5465989499999981,
+          "penalised forbid": -4.8189371166666675,
+          "penalised corridor and forbid": 0.1412977499999979,
+          "wide, necked or dominance-counted": 0.6051820166666655
+        }
+      }
+    }
+  },
+  {
+    "round": 3,
+    "engine": "cpu",
+    "whole_s": 114.74731910000264,
+    "negotiation_s": 73.59262999999999,
+    "second_chance_s": 21.5623,
+    "combined_s": 95.15492999999998,
+    "groups": {
+      "negotiation": {
+        "soft open": {
+          "windows": 6188,
+          "entries": 1535,
+          "checkpoints": 379,
+          "eligible_pops": 95686089,
+          "eligible_ns": 12915719600
+        },
+        "soft corridor": {
+          "windows": 12832,
+          "entries": 4513,
+          "checkpoints": 628,
+          "eligible_pops": 378239564,
+          "eligible_ns": 47647045900
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 205,
+          "entries": 56,
+          "checkpoints": 19,
+          "eligible_pops": 973256,
+          "eligible_ns": 146637500
+        }
+      },
+      "second chance": {
+        "hard open": {
+          "windows": 407,
+          "entries": 18,
+          "checkpoints": 78,
+          "eligible_pops": 13910913,
+          "eligible_ns": 1751509200
+        },
+        "hard corridor": {
+          "windows": 445,
+          "entries": 49,
+          "checkpoints": 25,
+          "eligible_pops": 856834,
+          "eligible_ns": 95339200
+        },
+        "penalised forbid": {
+          "windows": 158,
+          "entries": 128,
+          "checkpoints": 17,
+          "eligible_pops": 40624593,
+          "eligible_ns": 9099024500
+        },
+        "penalised corridor and forbid": {
+          "windows": 117,
+          "entries": 77,
+          "checkpoints": 34,
+          "eligible_pops": 4981833,
+          "eligible_ns": 724561300
+        },
+        "wide, necked or dominance-counted": {
+          "windows": 23,
+          "entries": 3,
+          "checkpoints": 4,
+          "eligible_pops": 15549,
+          "eligible_ns": 2064800
+        }
+      }
+    },
+    "integration_allowance": {
+      "negotiation": {
+        "all_s": 3.6766203333333323,
+        "specialised_only_s": -5.031617733333327,
+        "specialised_plus_open_s": 3.578862000000008,
+        "without_mode_s": {
+          "soft open": -4.933859399999992,
+          "soft corridor": -28.088076933333326,
+          "wide, necked or dominance-counted": 3.578862000000008
+        }
+      },
+      "second chance": {
+        "all_s": 0.723123300000001,
+        "specialised_only_s": -0.9925263666666666,
+        "specialised_plus_open_s": 0.17514643333333169,
+        "without_mode_s": {
+          "hard open": -0.4445495000000008,
+          "hard corridor": 0.6595638333333333,
+          "penalised forbid": -5.3428930333333335,
+          "penalised corridor and forbid": 0.2400824333333329,
+          "wide, necked or dominance-counted": 0.7217467666666657
+        }
+      }
+    }
+  }
+]

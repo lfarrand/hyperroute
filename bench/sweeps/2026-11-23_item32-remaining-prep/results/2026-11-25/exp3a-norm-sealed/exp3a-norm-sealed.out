@@ -1,0 +1,3 @@
+| board | pre42-hypot (s) | pr42-sqrt (s) | pr42-sqrt vs pre42-hypot | session | exp |
+|---|---|---|---|---|---|
+| StickHub-rules-sealed | 362.30 [357.06..417.54] | 376.27 [337.70..376.92] | 0.96x (not resolved) | same | same |

@@ -207,6 +207,53 @@ TEST_CASE("DSN: structural errors are reported", "[dsn]") {
                       ContainsSubstring("without a reference"));
 }
 
+TEST_CASE("DSN: a width, clearance or diameter beyond KiCad's 32-bit range is rejected", "[dsn]") {
+    // fuzz/regressions/huge-class-width.dsn: a class width of 4e46 um reached the router, which
+    // cast its stamp radius in cells to int (undefined; the fuzz job's sanitizer stopped on it).
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+    s.nets = {{"N", {"A-1", "B-1"}}};
+    REQUIRE_NOTHROW(read_dsn(krtest::make_dsn(s)));
+    // KiCad's largest length, 2147483.647 um, still reads.
+    s.classes = "    (class wide N (rule (width 2147483) (clearance 2147483)))\n";
+    CHECK_NOTHROW(read_dsn(krtest::make_dsn(s)));
+    for (const char* rule : {"(width 4e46)", "(width 2147484)", "(width -1)", "(clearance -1)", "(clearance 4e46)"}) {
+        CAPTURE(rule);
+        s.classes = std::string("    (class wide N (rule ") + rule + "))\n";
+        CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
+    }
+    s.classes.clear();
+    for (const char* drill : {":3000_mm", ":-1_um", ": -1_um", ":1e309_um", ":12x_um", ":1e_um", ":._um", ":NaN_um", ":INF_um", ":inf_um", ":nan_um", ":0x10_um"}) {
+        CAPTURE(drill);
+        auto dsn = krtest::make_dsn(s);
+        for (std::size_t pos; (pos = dsn.find(":300_um")) != std::string::npos;)
+            dsn.replace(pos, 7, drill);
+        CHECK_THROWS_WITH(read_dsn(dsn), ContainsSubstring("via drill length is out of range"));
+    }
+    for (const auto& [drill, expected] : {std::pair{":info_um", 0}, {":nanometer_um", 0}, {": 300_um", 300}}) {
+        CAPTURE(drill);
+        auto dsn = krtest::make_dsn(s);
+        for (std::size_t pos; (pos = dsn.find(":300_um")) != std::string::npos;)
+            dsn.replace(pos, 7, drill);
+        const Board named = read_dsn(dsn);
+        REQUIRE_FALSE(named.vias.empty());
+        CHECK(named.vias.front().drill == expected);
+    }
+    auto board = read_dsn(krtest::make_dsn(s));
+    CHECK_THROWS_WITH(apply_rule_floors(board, {{RuleFloor::Target::Net, "N", 3000000, 0}}),
+                      ContainsSubstring("rule floor length is out of range"));
+    CHECK_THROWS_WITH(apply_rule_floors(board, {{RuleFloor::Target::Net, "N", 0, -1}}),
+                      ContainsSubstring("rule floor length is out of range"));
+    s.width = 1e300;
+    CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
+    s.width = 250;
+    s.extra_library = "    (padstack Huge (shape (circle F.Cu 1e30)))\n";
+    CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
+    s.extra_library.clear();
+    s.wiring = "    (wire (path F.Cu 1e30 2000 2000 3000 2000) (net N) (type protect))\n";
+    CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
+}
+
 namespace {
 // A board with the awkward references KiCad 10.0.8 was seen to export (plan item 37): the
 // images hold pins "A-1", "B 2" and "-2", and the parts are TA-101, "R 7", -X, Q"1 and P1.
@@ -325,6 +372,27 @@ TEST_CASE("DSN: a quoted id fixes the split; a bare or wholly quoted reference t
         CHECK(b.pins_not_found[1].pin == "A-B-2");
         CHECK(b.pins_not_found[2].pin == "C-D-B-1");
     }
+}
+
+TEST_CASE("DSN: a bare pin alias resolves even when every image pin has an explicit net", "[dsn][pinref][pin_alias]") {
+    krtest::BoardSpec s;
+    s.extra_library = "    (image COPIES (pin Rect[T]Pad_800x1000_um EP@1 0 0)"
+                      " (pin Rect[T]Pad_800x1000_um EP@2 2000 0))\n";
+    s.comps = {{"COPIES", "J1", 4000, 5000}, {"COPIES", "J2", 12000, 5000}};
+    // J1's copies belong to one net. J2's are split across nets. Neither image has a literal EP.
+    s.nets = {{"Shield", {"J1-EP", "J1-EP@1", "J1-EP@2", "J2-EP@1"}},
+              {"Return", {"J2-EP@2", "J2-EP"}}};
+    const Board b = read_dsn(krtest::make_dsn(s));
+    CHECK(b.pins_not_found.empty());
+    CHECK(b.connections_not_attempted == 0);
+    CHECK(b.warnings.empty());
+    REQUIRE(b.nets.size() == 2);
+    CHECK(b.nets[0].pads == std::vector<int>{0, 1, 2});
+    CHECK(b.nets[1].pads == std::vector<int>{3});
+    CHECK(net_of(b, "J1", "EP@1") == 0);
+    CHECK(net_of(b, "J1", "EP@2") == 0);
+    CHECK(net_of(b, "J2", "EP@1") == 0);
+    CHECK(net_of(b, "J2", "EP@2") == 1);
 }
 
 TEST_CASE("DSN: a pin that is not found is counted, with the connections it costs", "[dsn][pinref]") {
