@@ -1,0 +1,1211 @@
+{
+  "board": "orangecrab_ext_pll",
+  "provenance": {
+    "corpus_pcb_blob": "447dc579a81b7ca8de9d3546b0fcb98bef5e78d7",
+    "corpus_pcb_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+    "sidecar_files": [],
+    "protected_control": {
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "tree": "2c1a73157e028049c33e7ace6d876e9b82d38fcb",
+      "binary_sha256": "914ff115f9f834ce68a8869dfa32e9cb18bc250fdac64b4211a26a4cad3d8fbb",
+      "compiler": "clang version 23.1.6 (https://github.com/llvm/llvm-project 5b10d2d74929eae78912771222c9855af97496f4)",
+      "kicad": "10.0.8",
+      "cpu": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+      "threads": 32,
+      "protected_files_verified_unchanged": true,
+      "protected_file_count": 89
+    },
+    "candidate": {
+      "commit": "815c83b852a21fbbaa755bfc38fd2cd0f7c1cbfb",
+      "tree": "72ba80a5e9a04e0a730a6df1193a916331c58714",
+      "parents": [
+        "23b06be8545568f9b93c338a4311c935632461e6",
+        "3cc3823a179d31fce3f42c53069197dc3d93d932"
+      ],
+      "binary_sha256": "2c56080ef43cba85e905ebacf0ead7c5bc67c29170af0fde73107cbc0c1b235a",
+      "compiler": "clang version 23.1.6 (https://github.com/llvm/llvm-project 5b10d2d74929eae78912771222c9855af97496f4)",
+      "kicad": "10.0.8",
+      "cpu": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+      "threads": 32
+    }
+  },
+  "denominators": {
+    "native_stripped_nets": 169,
+    "native_routing_nets": 154,
+    "native_stripped_pads": 909,
+    "native_stripped_components": 904,
+    "native_connections": 735,
+    "native_pre_merged": {
+      "GND": {
+        "pads": 304,
+        "components": 299,
+        "delta": -5
+      }
+    },
+    "dsn_pin_list_connections": 740,
+    "router_attempted_connections": 760,
+    "router_double_bound_N_at_k": {
+      "GND": {
+        "dsn_conns": 303,
+        "router_conns": 322,
+        "extra": 19,
+        "tokens": [
+          {
+            "token": "SW1-1",
+            "matched_ids": [
+              "1",
+              "1@1"
+            ],
+            "extra": 1
+          },
+          {
+            "token": "J5-MP",
+            "matched_ids": [
+              "MP",
+              "MP@1"
+            ],
+            "extra": 1
+          },
+          {
+            "token": "J3-6",
+            "matched_ids": [
+              "6",
+              "6@1",
+              "6@2",
+              "6@3",
+              "6@4",
+              "6@5",
+              "6@6",
+              "6@7"
+            ],
+            "extra": 7
+          },
+          {
+            "token": "U8-11",
+            "matched_ids": [
+              "11",
+              "11@1",
+              "11@2",
+              "11@3"
+            ],
+            "extra": 3
+          },
+          {
+            "token": "U6-4",
+            "matched_ids": [
+              "4",
+              "4@1"
+            ],
+            "extra": 1
+          },
+          {
+            "token": "U10-2",
+            "matched_ids": [
+              "2",
+              "2@1"
+            ],
+            "extra": 1
+          },
+          {
+            "token": "U9-12",
+            "matched_ids": [
+              "12",
+              "12@1"
+            ],
+            "extra": 1
+          },
+          {
+            "token": "J4-MP",
+            "matched_ids": [
+              "MP",
+              "MP@1",
+              "MP@2",
+              "MP@3",
+              "MP@4"
+            ],
+            "extra": 4
+          }
+        ]
+      },
+      "USER_BUTTON": {
+        "dsn_conns": 4,
+        "router_conns": 5,
+        "extra": 1,
+        "tokens": [
+          {
+            "token": "SW1-2",
+            "matched_ids": [
+              "2",
+              "2@1"
+            ],
+            "extra": 1
+          }
+        ]
+      }
+    },
+    "control": {
+      "native_routed": 494,
+      "native_opens": 241,
+      "router_routed": 518,
+      "router_missing": 242
+    },
+    "candidate": {
+      "native_routed": 484,
+      "native_opens": 251,
+      "router_routed": 508,
+      "router_missing": 252
+    },
+    "delta": {
+      "native_routed": -10,
+      "native_opens": 10,
+      "router_routed": -10,
+      "router_missing": 10
+    }
+  },
+  "dsn_delta": {
+    "control_body_sha256": "2e01540e40c80de0ecb1f587434568b4a0bbc5d6523fb280cae996a82279d05b",
+    "candidate_body_sha256": "77cb34e11b6802191db7c1a25d9da7019c93060ba09e20281748cbdccab70704",
+    "same_after_removing_floor_records": true,
+    "added_hr_pad_v1_records": 6,
+    "keepout_window_count": 0,
+    "fiducials": [
+      {
+        "ref": "FID1",
+        "layer": "B.Cu",
+        "layer_index": 5,
+        "diameter_um": 750.0,
+        "x_um": 137427.0,
+        "y_um": -97425.0,
+        "floor_um": 375.0,
+        "uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487"
+      },
+      {
+        "ref": "FID2",
+        "layer": "F.Cu",
+        "layer_index": 0,
+        "diameter_um": 750.0,
+        "x_um": 144527.0,
+        "y_um": -94350.0,
+        "floor_um": 375.0,
+        "uuid": "837863fb-a89a-427e-9821-c08cef768d00"
+      },
+      {
+        "ref": "FID3",
+        "layer": "B.Cu",
+        "layer_index": 5,
+        "diameter_um": 750.0,
+        "x_um": 181002.0,
+        "y_um": -92525.0,
+        "floor_um": 375.0,
+        "uuid": "57bd3116-e66e-45b2-8604-c6a334492074"
+      },
+      {
+        "ref": "FID4",
+        "layer": "F.Cu",
+        "layer_index": 0,
+        "diameter_um": 750.0,
+        "x_um": 181902.0,
+        "y_um": -109775.0,
+        "floor_um": 375.0,
+        "uuid": "8f9094e8-2136-44fc-8d54-05aee4bf48e1"
+      },
+      {
+        "ref": "FID5",
+        "layer": "B.Cu",
+        "layer_index": 5,
+        "diameter_um": 750.0,
+        "x_um": 180602.0,
+        "y_um": -111100.0,
+        "floor_um": 375.0,
+        "uuid": "e8d8baac-cd9f-4029-81a7-58afb4ce330b"
+      },
+      {
+        "ref": "FID6",
+        "layer": "F.Cu",
+        "layer_index": 0,
+        "diameter_um": 750.0,
+        "x_um": 180977.0,
+        "y_um": -95300.0,
+        "floor_um": 375.0,
+        "uuid": "e9f4b5cb-06c5-4bf6-a1a6-5a139d307baf"
+      }
+    ]
+  },
+  "static_grid_divergence": {
+    "edge_val_bytes_control": 8836352,
+    "edge_val_bytes_candidate": 8848288,
+    "edge_val_bytes_delta": 11936,
+    "edge_val_bytes_per_kStaticNear_cell": 32,
+    "net_new_kStaticNear_cells": 373,
+    "gross_new_blocked_cells_fid1_to_fid6": 503,
+    "gross_new_kStaticNear_cells_fid1_to_fid6": 554,
+    "no_legal_grid_terminal_pads_control": 33,
+    "no_legal_grid_terminal_pads_candidate": 33
+  },
+  "negotiation_passes": [
+    {
+      "pass": 1,
+      "control": {
+        "expansions": 45886477,
+        "searches": 809,
+        "conflict_nets": 88,
+        "failed": 229
+      },
+      "candidate": {
+        "expansions": 45852032,
+        "searches": 809,
+        "conflict_nets": 88,
+        "failed": 229
+      }
+    },
+    {
+      "pass": 2,
+      "control": {
+        "expansions": 5503749,
+        "searches": 539,
+        "conflict_nets": 85,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 5501501,
+        "searches": 539,
+        "conflict_nets": 85,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 3,
+      "control": {
+        "expansions": 5383931,
+        "searches": 541,
+        "conflict_nets": 83,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 5375732,
+        "searches": 541,
+        "conflict_nets": 82,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 4,
+      "control": {
+        "expansions": 5740229,
+        "searches": 530,
+        "conflict_nets": 81,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 5785158,
+        "searches": 530,
+        "conflict_nets": 84,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 5,
+      "control": {
+        "expansions": 6036902,
+        "searches": 534,
+        "conflict_nets": 81,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 6291891,
+        "searches": 538,
+        "conflict_nets": 84,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 6,
+      "control": {
+        "expansions": 6406408,
+        "searches": 531,
+        "conflict_nets": 83,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 6725555,
+        "searches": 519,
+        "conflict_nets": 83,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 7,
+      "control": {
+        "expansions": 7332658,
+        "searches": 525,
+        "conflict_nets": 81,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 7157884,
+        "searches": 522,
+        "conflict_nets": 82,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 8,
+      "control": {
+        "expansions": 6656127,
+        "searches": 516,
+        "conflict_nets": 80,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 7313865,
+        "searches": 514,
+        "conflict_nets": 79,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 9,
+      "control": {
+        "expansions": 7333357,
+        "searches": 516,
+        "conflict_nets": 81,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 7073340,
+        "searches": 510,
+        "conflict_nets": 82,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 10,
+      "control": {
+        "expansions": 7626834,
+        "searches": 503,
+        "conflict_nets": 82,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 7752009,
+        "searches": 511,
+        "conflict_nets": 81,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 11,
+      "control": {
+        "expansions": 6990983,
+        "searches": 510,
+        "conflict_nets": 81,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 7319192,
+        "searches": 509,
+        "conflict_nets": 83,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 12,
+      "control": {
+        "expansions": 8044151,
+        "searches": 513,
+        "conflict_nets": 80,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 7282317,
+        "searches": 507,
+        "conflict_nets": 81,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 13,
+      "control": {
+        "expansions": 7797665,
+        "searches": 494,
+        "conflict_nets": 79,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 6767625,
+        "searches": 512,
+        "conflict_nets": 81,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 14,
+      "control": {
+        "expansions": 7883514,
+        "searches": 501,
+        "conflict_nets": 81,
+        "failed": 0
+      },
+      "candidate": {
+        "expansions": 7754590,
+        "searches": 514,
+        "conflict_nets": 81,
+        "failed": 0
+      }
+    },
+    {
+      "pass": 15,
+      "control": {
+        "expansions": 7501382,
+        "searches": 498,
+        "conflict_nets": 82,
+        "failed": 0
+      },
+      "candidate": null
+    },
+    {
+      "pass": 16,
+      "control": {
+        "expansions": 7596778,
+        "searches": 509,
+        "conflict_nets": 82,
+        "failed": 0
+      },
+      "candidate": null
+    },
+    {
+      "pass": 17,
+      "control": {
+        "expansions": 6982684,
+        "searches": 511,
+        "conflict_nets": 82,
+        "failed": 0
+      },
+      "candidate": null
+    },
+    {
+      "pass": 18,
+      "control": {
+        "expansions": 6934256,
+        "searches": 515,
+        "conflict_nets": 82,
+        "failed": 0
+      },
+      "candidate": null
+    },
+    {
+      "pass": 19,
+      "control": {
+        "expansions": 8101410,
+        "searches": 511,
+        "conflict_nets": 81,
+        "failed": 0
+      },
+      "candidate": null
+    }
+  ],
+  "global_deltas": {
+    "nets_complete": [
+      28,
+      33
+    ],
+    "nets_with_copper": [
+      53,
+      57
+    ],
+    "ses_wires": [
+      548,
+      524
+    ],
+    "ses_vias": [
+      99,
+      91
+    ],
+    "ses_length_mm": [
+      1180.81,
+      1060.4
+    ],
+    "expansions": [
+      256191093,
+      202475449
+    ],
+    "iterations": [
+      19,
+      14
+    ],
+    "work": {
+      "control": {
+        "stamps": 5845,
+        "stamp_seconds": 0.866023,
+        "conflict_checks": 26838,
+        "conflict_seconds": 0.118088,
+        "exact_edge_checks": 2077016,
+        "edge_cache_lookups": 16548300,
+        "edge_cache_misses": 286147,
+        "class_edge_misses": 0,
+        "class_disk_lookups": 0,
+        "class_disk_misses": 0,
+        "class_occupancy_lookups": 0,
+        "class_occupancy_misses": 0,
+        "class_zone_skips": 0,
+        "class_free_skips": 0,
+        "via_checks": 72357920,
+        "spec_replicas": 0,
+        "spec_replica_seconds": 0,
+        "search_table_capacity": 262144,
+        "search_table_inserts": 18366,
+        "search_table_drops": 1,
+        "search_table_content_drops": 2,
+        "legality": {
+          "cell": 0,
+          "cell_skippable": 0,
+          "disk": 0,
+          "disk_skippable": 0,
+          "exact": 0,
+          "exact_skippable": 0,
+          "edge": 0,
+          "edge_skippable": 0,
+          "skippable_relaxed": 0
+        },
+        "target_failures": {
+          "failed_searches": 0,
+          "failed_expansions": 0,
+          "under_1k": 0,
+          "under_1k_expansions": 0,
+          "under_10k": 0,
+          "under_10k_expansions": 0,
+          "under_100k": 0,
+          "under_100k_expansions": 0,
+          "over_100k": 0,
+          "over_100k_expansions": 0
+        },
+        "global_nodes": 0,
+        "global_expansions": 0,
+        "global_seconds": 0
+      },
+      "candidate": {
+        "stamps": 6163,
+        "stamp_seconds": 1.41337,
+        "conflict_checks": 40204,
+        "conflict_seconds": 0.239063,
+        "exact_edge_checks": 1663502,
+        "edge_cache_lookups": 12566871,
+        "edge_cache_misses": 269591,
+        "class_edge_misses": 0,
+        "class_disk_lookups": 0,
+        "class_disk_misses": 0,
+        "class_occupancy_lookups": 0,
+        "class_occupancy_misses": 0,
+        "class_zone_skips": 0,
+        "class_free_skips": 0,
+        "via_checks": 61332707,
+        "spec_replicas": 0,
+        "spec_replica_seconds": 0,
+        "search_table_capacity": 262144,
+        "search_table_inserts": 18770,
+        "search_table_drops": 2,
+        "search_table_content_drops": 0,
+        "legality": {
+          "cell": 0,
+          "cell_skippable": 0,
+          "disk": 0,
+          "disk_skippable": 0,
+          "exact": 0,
+          "exact_skippable": 0,
+          "edge": 0,
+          "edge_skippable": 0,
+          "skippable_relaxed": 0
+        },
+        "target_failures": {
+          "failed_searches": 0,
+          "failed_expansions": 0,
+          "under_1k": 0,
+          "under_1k_expansions": 0,
+          "under_10k": 0,
+          "under_10k_expansions": 0,
+          "under_100k": 0,
+          "under_100k_expansions": 0,
+          "over_100k": 0,
+          "over_100k_expansions": 0
+        },
+        "global_nodes": 0,
+        "global_expansions": 0,
+        "global_seconds": 0
+      }
+    }
+  },
+  "routing_nets_partition": {
+    "total": 154,
+    "changed_opens_and_ses": 31,
+    "unchanged_opens_and_changed_ses": 20,
+    "identical_non_empty_ses": 14,
+    "zero_copper_both": 89,
+    "unchanged_open_changed_ses_details": [
+      {
+        "net": "/sheetIO/AREF",
+        "wires": [
+          3,
+          3
+        ],
+        "vias": [
+          1,
+          1
+        ],
+        "length_mm": [
+          17.47,
+          21.21
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "Net-(C29-Pad2)",
+        "wires": [
+          3,
+          3
+        ],
+        "vias": [
+          0,
+          0
+        ],
+        "length_mm": [
+          11.68,
+          11.94
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "Net-(D1-Pad2)",
+        "wires": [
+          1,
+          1
+        ],
+        "vias": [
+          0,
+          0
+        ],
+        "length_mm": [
+          1.41,
+          1.45
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "Net-(D1-Pad3)",
+        "wires": [
+          1,
+          1
+        ],
+        "vias": [
+          0,
+          0
+        ],
+        "length_mm": [
+          1.18,
+          1.22
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "Net-(D1-Pad4)",
+        "wires": [
+          3,
+          3
+        ],
+        "vias": [
+          2,
+          2
+        ],
+        "length_mm": [
+          8.68,
+          2.59
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "Net-(D2-Pad2)",
+        "wires": [
+          3,
+          3
+        ],
+        "vias": [
+          2,
+          2
+        ],
+        "length_mm": [
+          9.4,
+          9.36
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "Net-(D2-Pad3)",
+        "wires": [
+          1,
+          1
+        ],
+        "vias": [
+          0,
+          0
+        ],
+        "length_mm": [
+          3.93,
+          4.09
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "Net-(L1-Pad1)",
+        "wires": [
+          4,
+          4
+        ],
+        "vias": [
+          0,
+          0
+        ],
+        "length_mm": [
+          2.23,
+          2.19
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "Net-(L3-Pad1)",
+        "wires": [
+          3,
+          3
+        ],
+        "vias": [
+          0,
+          0
+        ],
+        "length_mm": [
+          1.67,
+          1.83
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "Net-(R11-Pad2)",
+        "wires": [
+          1,
+          1
+        ],
+        "vias": [
+          0,
+          0
+        ],
+        "length_mm": [
+          1.08,
+          1.04
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "P3.3V",
+        "wires": [
+          38,
+          39
+        ],
+        "vias": [
+          14,
+          12
+        ],
+        "length_mm": [
+          144.25,
+          129.17
+        ],
+        "native_airwire_swaps": 4
+      },
+      {
+        "net": "RAM_A13",
+        "wires": [
+          3,
+          3
+        ],
+        "vias": [
+          1,
+          1
+        ],
+        "length_mm": [
+          16.66,
+          16.39
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "RAM_A15",
+        "wires": [
+          2,
+          2
+        ],
+        "vias": [
+          1,
+          1
+        ],
+        "length_mm": [
+          6.79,
+          4.95
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "RAM_CAS#",
+        "wires": [
+          2,
+          2
+        ],
+        "vias": [
+          1,
+          1
+        ],
+        "length_mm": [
+          6.64,
+          3.32
+        ],
+        "native_airwire_swaps": 1
+      },
+      {
+        "net": "RAM_ODT",
+        "wires": [
+          3,
+          2
+        ],
+        "vias": [
+          2,
+          1
+        ],
+        "length_mm": [
+          20.23,
+          11.25
+        ],
+        "native_airwire_swaps": 1
+      },
+      {
+        "net": "SD0_DAT0",
+        "wires": [
+          3,
+          3
+        ],
+        "vias": [
+          2,
+          2
+        ],
+        "length_mm": [
+          32.87,
+          26.38
+        ],
+        "native_airwire_swaps": 1
+      },
+      {
+        "net": "USB_PULLUP",
+        "wires": [
+          1,
+          1
+        ],
+        "vias": [
+          0,
+          0
+        ],
+        "length_mm": [
+          2.25,
+          2.19
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "VBATT",
+        "wires": [
+          7,
+          6
+        ],
+        "vias": [
+          3,
+          1
+        ],
+        "length_mm": [
+          24.08,
+          21.43
+        ],
+        "native_airwire_swaps": 0
+      },
+      {
+        "net": "VSYS",
+        "wires": [
+          28,
+          28
+        ],
+        "vias": [
+          6,
+          4
+        ],
+        "length_mm": [
+          56.44,
+          45.98
+        ],
+        "native_airwire_swaps": 1
+      },
+      {
+        "net": "VTT",
+        "wires": [
+          38,
+          36
+        ],
+        "vias": [
+          4,
+          3
+        ],
+        "length_mm": [
+          38.07,
+          25.06
+        ],
+        "native_airwire_swaps": 0
+      }
+    ],
+    "identical_ses_nets": [
+      "/sheetIO/A2",
+      "/sheetIO/_USB_D_P",
+      "/sheetPower/PGOOD_P3.3V",
+      "Net-(C27-Pad1)",
+      "Net-(L2-Pad1)",
+      "Net-(R12-Pad2)",
+      "Net-(R15-Pad1)",
+      "Net-(R16-Pad1)",
+      "Net-(R2-Pad1)",
+      "Net-(R26-Pad2)",
+      "Net-(R7-Pad1)",
+      "Net-(R8-Pad1)",
+      "Net-(R9-Pad2)",
+      "REF_CLK"
+    ]
+  },
+  "fiducial_ses_proximity": {
+    "control": {
+      "FID1": {
+        "count_under_385um": 0,
+        "closest": []
+      },
+      "FID2": {
+        "count_under_385um": 0,
+        "closest": [
+          {
+            "gap_um": 439.15,
+            "kind": "via",
+            "net": "GND",
+            "diameter_um": 600.0,
+            "pos": [
+              144350.0,
+              -93250.0
+            ]
+          },
+          {
+            "gap_um": 639.15,
+            "kind": "wire",
+            "net": "GND",
+            "width_um": 200.0,
+            "a": [
+              144350.0,
+              -93250.0
+            ],
+            "b": [
+              145250.0,
+              -92350.0
+            ]
+          }
+        ]
+      },
+      "FID3": {
+        "count_under_385um": 0,
+        "closest": []
+      },
+      "FID4": {
+        "count_under_385um": 0,
+        "closest": []
+      },
+      "FID5": {
+        "count_under_385um": 0,
+        "closest": []
+      },
+      "FID6": {
+        "count_under_385um": 0,
+        "closest": [
+          {
+            "gap_um": 427.98,
+            "kind": "wire",
+            "net": "P3.3V",
+            "width_um": 200.0,
+            "a": [
+              180450.0,
+              -96050.0
+            ],
+            "b": [
+              179950.0,
+              -95550.0
+            ]
+          },
+          {
+            "gap_um": 441.64,
+            "kind": "wire",
+            "net": "P3.3V",
+            "width_um": 200.0,
+            "a": [
+              180450.0,
+              -96750.0
+            ],
+            "b": [
+              180450.0,
+              -96050.0
+            ]
+          },
+          {
+            "gap_um": 581.99,
+            "kind": "wire",
+            "net": "P3.3V",
+            "width_um": 200.0,
+            "a": [
+              179950.0,
+              -95550.0
+            ],
+            "b": [
+              178350.0,
+              -95550.0
+            ]
+          }
+        ]
+      }
+    },
+    "candidate": {
+      "FID1": {
+        "count_under_385um": 0,
+        "closest": [
+          {
+            "gap_um": 500.0,
+            "kind": "wire",
+            "net": "P3.3V",
+            "width_um": 200.0,
+            "a": [
+              136250.0,
+              -96450.0
+            ],
+            "b": [
+              137950.0,
+              -96450.0
+            ]
+          },
+          {
+            "gap_um": 552.42,
+            "kind": "via",
+            "net": "Net-(D1-Pad4)",
+            "diameter_um": 600.0,
+            "pos": [
+              137350.0,
+              -98650.0
+            ]
+          },
+          {
+            "gap_um": 631.41,
+            "kind": "wire",
+            "net": "P3.3V",
+            "width_um": 200.0,
+            "a": [
+              137950.0,
+              -96450.0
+            ],
+            "b": [
+              141650.0,
+              -92750.0
+            ]
+          }
+        ]
+      },
+      "FID2": {
+        "count_under_385um": 0,
+        "closest": [
+          {
+            "gap_um": 425.0,
+            "kind": "wire",
+            "net": "GND",
+            "width_um": 200.0,
+            "a": [
+              148850.0,
+              -95250.0
+            ],
+            "b": [
+              141450.0,
+              -95250.0
+            ]
+          }
+        ]
+      },
+      "FID3": {
+        "count_under_385um": 0,
+        "closest": []
+      },
+      "FID4": {
+        "count_under_385um": 0,
+        "closest": []
+      },
+      "FID5": {
+        "count_under_385um": 0,
+        "closest": []
+      },
+      "FID6": {
+        "count_under_385um": 0,
+        "closest": [
+          {
+            "gap_um": 427.98,
+            "kind": "wire",
+            "net": "P3.3V",
+            "width_um": 200.0,
+            "a": [
+              180450.0,
+              -96050.0
+            ],
+            "b": [
+              179950.0,
+              -95550.0
+            ]
+          },
+          {
+            "gap_um": 441.64,
+            "kind": "wire",
+            "net": "P3.3V",
+            "width_um": 200.0,
+            "a": [
+              180450.0,
+              -96750.0
+            ],
+            "b": [
+              180450.0,
+              -96050.0
+            ]
+          },
+          {
+            "gap_um": 581.99,
+            "kind": "wire",
+            "net": "P3.3V",
+            "width_um": 200.0,
+            "a": [
+              179950.0,
+              -95550.0
+            ],
+            "b": [
+              178350.0,
+              -95550.0
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "suite_wide_unchanged_sessions": {
+    "total_boards": 29,
+    "identical_ses_boards": 25,
+    "changed_ses_boards": [
+      "esp_prog",
+      "glasgow_revC",
+      "orangecrab_ext_pll",
+      "ulx3s"
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "control": {
+    "boards/esp_prog.dsn": "5c362f61748395d076314029886188b79edb46783c763383393111a3a4eea25c",
+    "boards/esp_prog.ses": "a5fae0c203001ba91fe6305cd3552abf5ab7b2cb62dd121facb232b55f43695b",
+    "boards/esp_prog.kicad_pcb": "caa4c4a8bf630bde7aa5991052dcc01dc557ca8674c3231a2ff699ab4155d1ff",
+    "boards/esp_prog.routed.kicad_pcb": "638f3a020f17295c5edb92a7a73f9dfda7c8ea042c3007133d02dd35b635ec50",
+    "boards/esp_prog.unrouted.drc.json": "440161739b0b0922f4db27b0b44165333c244788bd2b56af8affd18c2e17a641",
+    "boards/esp_prog.routed.drc.json": "a192b0090b467835612dbed648515b87fb24367ec0b8681ae80f2c89a250b7e0",
+    "boards/ulx3s.dsn": "bf48f45910564c55850e473b987fcc0ed3df465ee519949fbb30081afce82264",
+    "boards/ulx3s.ses": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+    "boards/ulx3s.kicad_pcb": "89f4d5f8039f20c5f7b1abc16806492a950eb9aebb4ba86f6ca877e238a1f967",
+    "boards/ulx3s.routed.kicad_pcb": "4b972d29222eb944bdd7e800fe242c09d8e8f09f7740c51a11ff23f50b418e25",
+    "boards/ulx3s.unrouted.drc.json": "8feed27ef9d109443786b45387f6b28955064328c0e04850d101e699ab0eadbc",
+    "boards/ulx3s.routed.drc.json": "0ac8c60aeecdb503418a6846ac9b053df9b494e16a387e548d6c1b547e3e4b57"
+  },
+  "capture": {
+    "krt/esp_prog.dsn": "9bbf3f4737adcecae9bfce4701f69684766cbace8856915f2393842d1be89566",
+    "krt/esp_prog.ses": "bc2b0a77f2ec9b6a81f7daf56b4f57fca703324ace06ce3572476d90d71257d2",
+    "krt/esp_prog.kicad_pcb": "caa4c4a8bf630bde7aa5991052dcc01dc557ca8674c3231a2ff699ab4155d1ff",
+    "krt/esp_prog.routed.kicad_pcb": "504d5f16c5ca83f59c732b43b9d7ba6d0550e4aa9d1dbf5b244831fd12466965",
+    "krt/esp_prog.unrouted.drc.json": "58eb69a90dc668c0673ca077504277c1979a61e6a1d0b62db89e77cd1645644a",
+    "krt/esp_prog.routed.drc.json": "35f055fe02db7f54c9f4560f2a4afdcbc8a24532cb1adfb50b8535d17b14abf6",
+    "native-review/esp_prog/esp_prog.routed.kicad_pcb": "504d5f16c5ca83f59c732b43b9d7ba6d0550e4aa9d1dbf5b244831fd12466965",
+    "native-review/esp_prog/esp_prog.routed.drc.json": "35f055fe02db7f54c9f4560f2a4afdcbc8a24532cb1adfb50b8535d17b14abf6",
+    "krt/ulx3s.dsn": "cfeed1a4df8edda3cb191409fe399b239341f45661ee24c5f43530e0329666f0",
+    "krt/ulx3s.ses": "cb3ffb102a256ad2f743512d61b4865b673aa65dd15717c8174357f8086cc801",
+    "krt/ulx3s.kicad_pcb": "058ee747f202dedcd4535250066a108cbd483c12c95a990fd30dd7ca1be91d6a",
+    "krt/ulx3s.routed.kicad_pcb": "efd17b6552db36a984207e64c57496de408998c06379e737a76501805613e3b4",
+    "krt/ulx3s.unrouted.drc.json": "22c89e5beb308413e2de888c0e42b64a75584419d6da418d958504a995e45e55",
+    "krt/ulx3s.routed.drc.json": "78d116c8e6ca9faea040afa77ee799f2c6bdc89b903d2d7929097ad771b7ab72",
+    "native-review/ulx3s/ulx3s.routed.kicad_pcb": "efd17b6552db36a984207e64c57496de408998c06379e737a76501805613e3b4",
+    "native-review/ulx3s/ulx3s.routed.drc.json": "78d116c8e6ca9faea040afa77ee799f2c6bdc89b903d2d7929097ad771b7ab72",
+    "native-review/ulx3s/reimport-1.drc.json": "8731e2c88ea3c60a020c9115a6d56c2d2b93cf5473c205c56a8da7de012ceaef",
+    "native-review/ulx3s/reimport-1.kicad_pcb": "ba75bf26bf3d454d20535651a73dea511a9e072050dff3847f44a5f54dde5994",
+    "native-review/ulx3s/reimport-2.drc.json": "8c0d82e97b60508e10d782dc1b84c2c88bb876921e535bda5b76ad39b268fafc",
+    "native-review/ulx3s/reimport-2.kicad_pcb": "1bab506f9475a4a51841286479fc964d2a5edde5f4a118f5bd69a5e707af1841",
+    "source/bench/sweeps/2026-11-23_per-pad-clearance-qualification/hosted-45246251063.json.gz": "5e78236786986022d0d71215f47270cdd3cf6014f96923af22b61ce9903f4bdd"
+  },
+  "control-reimports": {
+    "reimport-1.json": "83714525cf373e3166f5d7a66b6fa49771306ae23c720ed94a81851130f9dd5e",
+    "reimport-1.kicad_pcb": "8ff591bd6f9e28d2745daf59d592594b741265c5dbb5134911c7f5c630775214",
+    "reimport-2.json": "8163a51a3ad43edaf9ec649fa088333118c73eb6924c436df18a95a5088eb9cc",
+    "reimport-2.kicad_pcb": "756a7181899d202e675720812cf812d11140e7fcf6221c0ae1affef55c82aeb7",
+    "reimport-3.json": "042cca2908d31cdbf827430de3f84713a368107bae957d1c9ba0c102b2265327",
+    "reimport-3.kicad_pcb": "9abfb84c3b6e6db662c940fdc2ed72d40a7eaeb94e9f188a3f94d3c493d0f4a2"
+  }
+}

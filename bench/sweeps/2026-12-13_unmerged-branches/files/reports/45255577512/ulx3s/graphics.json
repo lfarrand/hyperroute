@@ -1,0 +1,420 @@
+{
+  "board": "ulx3s",
+  "arm": "graphics",
+  "source": "9b482fe212774e8c311e5e09fc09dcbd3351a5ab",
+  "scorer": "c6b6b8353cc2d6bdcb98940241c6db532a6087c0",
+  "version": "10.0.8",
+  "binary_sha": "3cae529da1555f61cf0110b7bc83063526db1df95036ce461b4cd7363617275f",
+  "board_sha": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+  "dsn_sha": "278cd610c71c7139b6e12366cfea8794fb4d0434489adc4bdcefca7415e939b3",
+  "ses_sha": "ac48cb3126357069f6c69b942a60f6a80b199e4e42bfe28d15d10cf2a68fc4fe",
+  "router": [
+    631,
+    867
+  ],
+  "expansions": 513732158,
+  "samples": {
+    "original": {
+      "score": {
+        "connections": 827,
+        "routed": 595,
+        "unconnected": 232,
+        "percent": 71.95,
+        "off_board": 0
+      },
+      "stripped_count": 283,
+      "routed_count": 286,
+      "report_sha": "59dbcdd16e8195f0b666422320503ddf23b9c31a3763b759a2b7910a2ecd8eda",
+      "routed_board_sha": "b0c6a0f2f816c0f2609e1499143d40162ec5fa3ba1416062d14add0e5625582e",
+      "copper_sha256": "06a104847c52c895a91befbc6b2cd0beeb5de6c899f2c9fb082582090be4e7e1",
+      "shorts": {
+        "[[\"fixed\",\"2b0cc4e1-e8bb-4185-b114-f975cdd5c1bd\",\"Polygon [<no net>] of D51 on B.Cu\",156.18,68.0],[\"fixed\",\"816e4f4b-df24-4c85-b74c-697c5d2ad142\",\"Pad 1 [+5V] of D51 on B.Cu\",155.68,69.1]]": 1,
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ce4b8dbf-d59a-4233-89bb-c5e62b6edab0\",\"Pad 1 [/gpio/OUT5V] of D52 on B.Cu\",160.155,65.1]]": 1,
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ac43a923-7f0f-4ba2-8d84-890238b1f46b\",\"Pad 2 [+5V] of D52 on B.Cu\",160.155,69.1]]": 1,
+        "[[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4],[\"fixed\",\"ae89d127-4de6-4bf2-b6cb-0c53d2919c6c\",\"Pad 1 [/usb/US2VBUS] of D9 on B.Cu\",166.854,73.9]]": 1
+      },
+      "identities": {
+        "only_left": {},
+        "only_right": {
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|2cfd172d-8097-45db-9253-6016c447e64c": 1,
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|df72bd2d-d6f5-43f8-b556-f48ecfafb866": 1,
+          "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|df72bd2d-d6f5-43f8-b556-f48ecfafb866": 1
+        }
+      },
+      "views": {
+        "physical": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+            "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+          }
+        },
+        "aperture_net": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+            "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+          }
+        }
+      },
+      "native_graphic_contacts": {
+        "8cfecd9d-9572-4079-bdf0-46d8d38c332d": {},
+        "ca44994d-471b-443a-8acb-a8702c2172c3": {},
+        "6e004b07-eea2-4540-96a3-af1dd8c97c78": {},
+        "8e50c73c-3a09-42e0-b53a-c02f4723abaf": {},
+        "e722cc8a-e893-416c-bb54-8f33bf5a8bb4": {},
+        "b852323d-c569-441d-abdb-36389f25255e": {}
+      },
+      "verdict": {
+        "matching_controls": [],
+        "differences": {
+          "windows": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          },
+          "reimport-1": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          },
+          "reimport-2": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          },
+          "reimport-3": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          }
+        }
+      }
+    },
+    "reimport-1": {
+      "score": {
+        "connections": 827,
+        "routed": 595,
+        "unconnected": 232,
+        "percent": 71.95,
+        "off_board": 0
+      },
+      "stripped_count": 283,
+      "routed_count": 286,
+      "report_sha": "8c49aca43b18fcdf5349481464100b617a26d02cbf36d89f67f3a71f3591d82f",
+      "routed_board_sha": "2834ee91b56305bfa141252d6f0f18995acba28d0e047483040245acf445ec17",
+      "copper_sha256": "06a104847c52c895a91befbc6b2cd0beeb5de6c899f2c9fb082582090be4e7e1",
+      "shorts": {
+        "[[\"fixed\",\"2b0cc4e1-e8bb-4185-b114-f975cdd5c1bd\",\"Polygon [<no net>] of D51 on B.Cu\",156.18,68.0],[\"fixed\",\"816e4f4b-df24-4c85-b74c-697c5d2ad142\",\"Pad 1 [+5V] of D51 on B.Cu\",155.68,69.1]]": 1,
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ac43a923-7f0f-4ba2-8d84-890238b1f46b\",\"Pad 2 [+5V] of D52 on B.Cu\",160.155,69.1]]": 1,
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ce4b8dbf-d59a-4233-89bb-c5e62b6edab0\",\"Pad 1 [/gpio/OUT5V] of D52 on B.Cu\",160.155,65.1]]": 1,
+        "[[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4],[\"fixed\",\"ae89d127-4de6-4bf2-b6cb-0c53d2919c6c\",\"Pad 1 [/usb/US2VBUS] of D9 on B.Cu\",166.854,73.9]]": 1
+      },
+      "identities": {
+        "only_left": {},
+        "only_right": {
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|3efea412-326d-4112-a936-0278edd30a80": 1,
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|47dda75f-5c70-47d4-a88e-2c82ddb259b3": 1,
+          "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|47dda75f-5c70-47d4-a88e-2c82ddb259b3": 1
+        }
+      },
+      "views": {
+        "physical": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+            "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+          }
+        },
+        "aperture_net": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+            "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+          }
+        }
+      },
+      "native_graphic_contacts": {
+        "8cfecd9d-9572-4079-bdf0-46d8d38c332d": {},
+        "ca44994d-471b-443a-8acb-a8702c2172c3": {},
+        "6e004b07-eea2-4540-96a3-af1dd8c97c78": {},
+        "8e50c73c-3a09-42e0-b53a-c02f4723abaf": {},
+        "e722cc8a-e893-416c-bb54-8f33bf5a8bb4": {},
+        "b852323d-c569-441d-abdb-36389f25255e": {}
+      },
+      "verdict": {
+        "matching_controls": [],
+        "differences": {
+          "windows": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          },
+          "reimport-1": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          },
+          "reimport-2": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          },
+          "reimport-3": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          }
+        }
+      }
+    },
+    "reimport-2": {
+      "score": {
+        "connections": 827,
+        "routed": 595,
+        "unconnected": 232,
+        "percent": 71.95,
+        "off_board": 0
+      },
+      "stripped_count": 283,
+      "routed_count": 286,
+      "report_sha": "dbf7544f71042ff97129f7a5a12c6ea1c9ba67af2c25b908a36b07f7ba61d99f",
+      "routed_board_sha": "163fcca5f1ec8e98c263e22cfe39efc1a9e4c36fb5df7e178d20b56d6a9c9584",
+      "copper_sha256": "06a104847c52c895a91befbc6b2cd0beeb5de6c899f2c9fb082582090be4e7e1",
+      "shorts": {
+        "[[\"fixed\",\"2b0cc4e1-e8bb-4185-b114-f975cdd5c1bd\",\"Polygon [<no net>] of D51 on B.Cu\",156.18,68.0],[\"fixed\",\"816e4f4b-df24-4c85-b74c-697c5d2ad142\",\"Pad 1 [+5V] of D51 on B.Cu\",155.68,69.1]]": 1,
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ac43a923-7f0f-4ba2-8d84-890238b1f46b\",\"Pad 2 [+5V] of D52 on B.Cu\",160.155,69.1]]": 1,
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ce4b8dbf-d59a-4233-89bb-c5e62b6edab0\",\"Pad 1 [/gpio/OUT5V] of D52 on B.Cu\",160.155,65.1]]": 1,
+        "[[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4],[\"fixed\",\"ae89d127-4de6-4bf2-b6cb-0c53d2919c6c\",\"Pad 1 [/usb/US2VBUS] of D9 on B.Cu\",166.854,73.9]]": 1
+      },
+      "identities": {
+        "only_left": {},
+        "only_right": {
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|4c64ae2d-cc48-469e-83a2-cf651ab666e1": 1,
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|f006a7d7-37df-494f-be87-59f2a820a9d8": 1,
+          "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|4c64ae2d-cc48-469e-83a2-cf651ab666e1": 1
+        }
+      },
+      "views": {
+        "physical": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+            "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+          }
+        },
+        "aperture_net": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+            "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+            "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+          }
+        }
+      },
+      "native_graphic_contacts": {
+        "8cfecd9d-9572-4079-bdf0-46d8d38c332d": {},
+        "ca44994d-471b-443a-8acb-a8702c2172c3": {},
+        "6e004b07-eea2-4540-96a3-af1dd8c97c78": {},
+        "8e50c73c-3a09-42e0-b53a-c02f4723abaf": {},
+        "e722cc8a-e893-416c-bb54-8f33bf5a8bb4": {},
+        "b852323d-c569-441d-abdb-36389f25255e": {}
+      },
+      "verdict": {
+        "matching_controls": [],
+        "differences": {
+          "windows": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          },
+          "reimport-1": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          },
+          "reimport-2": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          },
+          "reimport-3": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+                "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "review": [
+    "router floor or denominator",
+    "original: unmatched physical identities, counts, aperture/nets or native contacts",
+    "original: native connectivity floor or denominator",
+    "reimport-1: unmatched physical identities, counts, aperture/nets or native contacts",
+    "reimport-1: native connectivity floor or denominator",
+    "reimport-2: unmatched physical identities, counts, aperture/nets or native contacts",
+    "reimport-2: native connectivity floor or denominator"
+  ]
+}

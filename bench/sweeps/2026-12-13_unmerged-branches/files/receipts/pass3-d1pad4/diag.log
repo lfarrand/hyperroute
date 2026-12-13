@@ -1,0 +1,2 @@
+DONE verdict=GENUINELY_BLOCKED_BELOW_375UM_FLOOR trace_ok=False new_rejected_edges=0 new_rejected_vias=1 min_fid1_gap=350.258016306 only_fid1=True
+trace counters differ from the archived run; see pass3-d1pad4-summary.json

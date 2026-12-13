@@ -1,0 +1,12 @@
+template: /usr/bin/python3 /tmp/others/pcb-routing/tools/kicad_route.py {pcb} -o {pcb_out} --engine /tmp/others/pcb-routing/target/release/pcb-routing
+== hr-interf start 19:29:35
+== hr-interf exit 0 20:09:12
+== pcb-interf start 20:09:12
+== pcb-interf exit 0 20:25:51
+== hr-coldfire start 20:25:51
+== hr-coldfire exit 0 20:54:26
+== pcb-coldfire start 20:54:26
+== pcb-coldfire exit 0 21:04:35
+== hr-video start 21:04:35
+== hr-video exit 0 21:19:49
+== all done
