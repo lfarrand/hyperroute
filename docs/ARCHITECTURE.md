@@ -23,6 +23,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `existing` | Incremental routing's view of existing copper: which pads it joins, and what `--reroute-nets` and `--drop-dangling` remove. Pure functions of the board. |
 | `verify` | Independent exact clearance checker. |
 | `ses_writer` | Session output: via padstacks in `library_out`, wires and vias in `network_out`, existing wiring re-emitted. |
+| `kicad_pcb` | Clean-room native KiCad `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` I/O (`include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`; plan item 56): lossless byte-span reader/writer, physical stackup extraction, differential-pair intent and rule-floor resolution, and read-only routed-pair inspection with reference-copper gap detection and electrical-model readiness checks. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 
 ## DSN interpretation (observed from KiCad 10 exports)

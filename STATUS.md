@@ -91,7 +91,7 @@ In short:
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
 7. Then: **18**, **20**.
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations and lets designers open and share a finding at its pad.
+   For differential pairs, take **57**, **58**, **59** and **60** (item 56 done 2026-12-13). Item **62** verifies board explanations and lets designers open and share a finding at its pad.
 9. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
 

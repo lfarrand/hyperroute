@@ -501,6 +501,7 @@ struct ResolvedRuleValue {
     double effective_um = 0.0;
     std::optional<double> requested_um;
     double floor_um = 0.0;
+    std::string floor_source;
     std::optional<double> ceiling_um;
     std::string source;
     std::string ceiling_source;
