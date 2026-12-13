@@ -609,7 +609,27 @@ TEST_CASE("cli: the optional endgame trace distinguishes no choices from profili
     CHECK_THAT(residual, ContainsSubstring("\"outcome\": \"no_vias\""));
     CHECK_THAT(residual, ContainsSubstring("\"crew_profile\": {\"final_wait_ns\": 0"));
     CHECK_THAT(residual, ContainsSubstring("\"replicas\": []"));
+    CHECK_THAT(residual, ContainsSubstring("\"phase\": \"via pair removal\""));
+    CHECK_THAT(residual, ContainsSubstring("\"phase\": \"layer-change reroute\""));
     CHECK_THAT(run(true), ContainsSubstring("\"endgame_attempts\": []"));
+}
+
+TEST_CASE("cli: via-reduction phases emit via_attempts in the JSON report", "[cli][profile][item16]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.w = 60000;
+    s.h = 40000;
+    s.comps = {{"SMD1", "A1", 8000, 20000}, {"SMD1", "A2", 52000, 20000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  28000 2500 32000 2500 32000 37500 28000 37500))\n";
+    const std::string input = d.file("detour.dsn", krtest::make_dsn(s));
+    REQUIRE(cli({"--input", input, "--output", d.at("out.ses"), "--report", d.at("out.json"), "--edge-clearance-um", "300"}).code ==
+            kExitOk);
+    const auto report = read_file(d.at("out.json"));
+    CHECK_THAT(report, ContainsSubstring("\"phase\": \"via pair removal\""));
+    CHECK_THAT(report, ContainsSubstring("\"via_attempts\": ["));
+    CHECK_THAT(report, ContainsSubstring("\"mode\": \"return_pair\""));
+    CHECK_THAT(report, ContainsSubstring("\"outcome\": \"accepted\""));
 }
 
 TEST_CASE("cli: a rejected seed emits both calls and its numeric launch interval", "[cli][profile]") {

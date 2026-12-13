@@ -350,6 +350,15 @@ bool GridRouter::split_without_conn(int net, int skip_ci, std::vector<int>& comp
     const int ra = find(it_a->second);
     const int rb = find(it_b->second);
     if (ra == rb) return false;
+    // Refuse to replace a connection that serves as a junction for a third component (e.g. a
+    // pad or sibling branch touching an interior node of `skipped`): reconnecting only `ra`
+    // and `rb` would orphan that third component.
+    for (int node : skipped) {
+        auto it = owner.find(node);
+        if (it == owner.end()) continue;
+        const int r = find(it->second);
+        if (r != ra && r != rb) return false;
+    }
     comp_a.clear();
     comp_b.clear();
     for (std::size_t k = 0; k < np; ++k) {

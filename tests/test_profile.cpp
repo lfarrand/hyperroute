@@ -129,7 +129,8 @@ TEST_CASE("profile: phases run in order and add up to the totals", "[profile]") 
     for (const auto& n : v)
         if (n.rfind("negotiate ", 0) == 0) CHECK(n == "negotiate " + std::to_string(++passes));
     CHECK(passes == r.iterations);
-    for (const char* n : {"endgame", "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing"})
+    for (const char* n : {"endgame", "second chance", "repair", "cleanup", "cleanup second chance", "via pair removal",
+                          "layer-change reroute", "export", "smoothing"})
         CHECK(has_phase(r, n));
     CHECK_FALSE(has_phase(r, "escape planning"));
     CHECK_FALSE(has_phase(r, "finish escapes"));
@@ -158,7 +159,9 @@ TEST_CASE("profile: phases that don't run are left out", "[profile]") {
     o.repair_rounds = 0;
     RouteResult r = route_board(b, o);
     check_sums(r);
-    for (const char* n : {"repair", "cleanup", "cleanup second chance", "smoothing"}) CHECK_FALSE(has_phase(r, n));
+    for (const char* n :
+         {"repair", "cleanup", "cleanup second chance", "via pair removal", "layer-change reroute", "smoothing"})
+        CHECK_FALSE(has_phase(r, n));
     CHECK(has_phase(r, "endgame"));
     CHECK(has_phase(r, "second chance"));
 

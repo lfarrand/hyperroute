@@ -229,3 +229,141 @@ TEST_CASE("via reduce: both cache keys distinguish all via search modes", "[via]
             for (uint32_t other = 0; other < 32; ++other)
                 CHECK(keys.insert(other | grid_router::via_search_flags(forbid, wide)).second);
 }
+
+TEST_CASE("via reduce: split phases and per-attempt outcomes account for all search work", "[via][item16]") {
+    auto find_phase = [](const RouteResult& r, const char* name) -> const PhaseProfile* {
+        for (const auto& p : r.phases)
+            if (p.name == name) return &p;
+        return nullptr;
+    };
+    auto check_attempts = [&](const RouteResult& r) {
+        const PhaseProfile* csc = find_phase(r, "cleanup second chance");
+        const PhaseProfile* vp = find_phase(r, "via pair removal");
+        const PhaseProfile* lr = find_phase(r, "layer-change reroute");
+        REQUIRE(csc != nullptr);
+        REQUIRE(vp != nullptr);
+        REQUIRE(lr != nullptr);
+        CHECK(csc->expansions == 0);
+        for (const PhaseProfile* p : {vp, lr}) {
+            long long exp_sum = 0, coarse_sum = 0, search_sum = 0;
+            for (const auto& a : p->via_attempts) {
+                CHECK_FALSE(a.net.empty());
+                CHECK_FALSE(a.mode.empty());
+                CHECK_FALSE(a.outcome.empty());
+                CHECK(a.expansions >= 0);
+                CHECK(a.coarse_expansions >= 0);
+                CHECK(a.coarse_expansions <= a.expansions);
+                CHECK(a.searches >= 1);
+                exp_sum += a.expansions;
+                coarse_sum += a.coarse_expansions;
+                search_sum += a.searches;
+            }
+            CHECK(exp_sum == p->expansions);
+            CHECK(coarse_sum == p->coarse_expansions);
+            CHECK(search_sum == p->searches);
+        }
+    };
+
+    // Accepted return-pair removal and determinism across thread counts.
+    {
+        Board b = read_dsn(make_dsn(long_detour()));
+        RouterOptions o = opts();
+        o.threads = 1;
+        const RouteResult one = route_board(b, o);
+        o.threads = 4;
+        const RouteResult four = route_board(b, o);
+        check_attempts(one);
+        check_attempts(four);
+        const PhaseProfile* vp1 = find_phase(one, "via pair removal");
+        const PhaseProfile* vp4 = find_phase(four, "via pair removal");
+        REQUIRE(vp1 != nullptr);
+        REQUIRE(vp4 != nullptr);
+        CHECK(vp1->via_attempts == vp4->via_attempts);
+        CHECK(vp1->expansions > 0);
+        REQUIRE_FALSE(vp1->via_attempts.empty());
+        CHECK(vp1->via_attempts.front().mode == "return_pair");
+        CHECK(vp1->via_attempts.front().outcome == "accepted");
+    }
+
+    // Rejected attempt on a necessary via pair records a non-accepted outcome.
+    {
+        Board b = load_fixture("f5_necessary_via_pair_keep");
+        RouterOptions o;
+        o.self_check = true;
+        const RouteResult r = route_board(b, o);
+        expect_clean(b, r, o);
+        CHECK(r.work.self_check.failures() == 0);
+        check_attempts(r);
+        const PhaseProfile* vp = find_phase(r, "via pair removal");
+        const PhaseProfile* lr = find_phase(r, "layer-change reroute");
+        REQUIRE(vp != nullptr);
+        REQUIRE(lr != nullptr);
+        const bool any_recorded = !vp->via_attempts.empty() || !lr->via_attempts.empty();
+        CHECK(any_recorded);
+        for (const auto& a : vp->via_attempts) CHECK(a.outcome != "accepted");
+        for (const auto& a : lr->via_attempts) CHECK(a.outcome != "accepted");
+    }
+
+    // Multi-connection through-hole net: per-connection via removal drops a single via cleanly.
+    {
+        BoardSpec s;
+        s.w = 60000;
+        s.h = 40000;
+        s.comps = {{"TP1", "P1", 8000, 10000}, {"TP1", "P2", 18000, 10000}, {"TP1", "P3", 8000, 20000},
+                   {"TP1", "P4", 52000, 20000}};
+        s.nets = {{"TH", {"P1-1", "P2-1", "P3-1", "P4-1"}}};
+        s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  28000 2500 32000 2500 32000 37500 28000 37500))\n"
+                            "    (keepout \"\" (polygon B.Cu 0  12000 6000 14000 6000 14000 14000 12000 14000))\n";
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.self_check = true;
+        const RouteResult r = route_board(b, o);
+        expect_clean(b, r, o);
+        CHECK(r.work.self_check.failures() == 0);
+        CHECK(via_count(r.nets[0]) == 0);
+        check_attempts(r);
+    }
+
+    // T-branch net: a third pad branching from the middle of a via-bearing run must stay
+    // copper-connected (never orphaned by single-connection replacement).
+    {
+        BoardSpec s;
+        s.w = 60000;
+        s.h = 40000;
+        s.comps = {{"TP1", "P1", 8000, 20000}, {"TP1", "P2", 52000, 20000}, {"TP1", "P3", 30000, 34000}};
+        s.nets = {{"T", {"P1-1", "P2-1", "P3-1"}}};
+        s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  24000 10000 36000 10000 36000 28000 24000 28000))\n";
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.self_check = true;
+        const RouteResult r = route_board(b, o);
+        expect_clean(b, r, o);
+        CHECK(r.work.self_check.failures() == 0);
+        CHECK(r.nets[0].complete());
+        check_attempts(r);
+    }
+}
+
+TEST_CASE("via reduce: coarse heuristic max_exp stops early while remaining admissible", "[via][item16]") {
+    kr::detail::CoarseHeuristic h;
+    h.init(1, 32, 32, 2);
+    auto decode = [](int n, int& l, int& x, int& y) {
+        l = 0;
+        y = n / 32;
+        x = n % 32;
+    };
+    auto eval_sq = [](int, int, int, int, int, int, int) { return 1.0f; };
+    auto eval_via = [](int, int, int, int, int, int, int) { return kr::detail::kHeurInf; };
+    long long exp = 0;
+    const std::vector<int> goals{0};
+    const std::vector<int> sources{31 * 32 + 31};
+    const bool ok = h.build(goals, sources, 0, 0, 31, 31, 0u, false, 1.05f, 8.0f, decode, eval_sq, eval_via, exp, nullptr, 5);
+    CHECK(ok);
+    CHECK(h.active());
+    CHECK_FALSE(h.exhausted());
+    CHECK(exp == 5);
+    const float bound = h.lookup(0, 31, 31);
+    CHECK(std::isfinite(bound));
+    CHECK(bound >= 0.0f);
+    CHECK(bound <= 31.0f * std::sqrt(2.0f) + 1e-3f);
+}
