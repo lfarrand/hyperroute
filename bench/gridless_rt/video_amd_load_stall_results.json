@@ -1,0 +1,240 @@
+{
+  "cpu": "AMD Ryzen 9 9950X3D2, family 26 model 68",
+  "raw_event": "0xD6",
+  "unit_mask": "0xA2",
+  "catalog": "libpfm 4.13 amd64_fam19h_zen4::CYCLES_NO_RETIRE:NOT_COMPLETE_MISSING_LOAD. Functional calibration on the measured Zen 5 CPU. This is a proxy for load-blocked retirement.",
+  "scope": "Main router thread, instruction RVA 0xa4470 inclusive through 0xa810a exclusive",
+  "reference_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+  "verified_sessions": 4,
+  "profile": "D:\\hr-async-rt-f042771b\\amd-load-stall-ceugtnay\\amd.wprp",
+  "data": {
+    "control": {
+      "rows": [
+        {
+          "main_tid": 62856,
+          "start": 140697604070256,
+          "loads": 6236012544,
+          "working_set": 4096,
+          "load_pending_cycle_estimate": 14447280128,
+          "total_cycle_estimate": 32002539520,
+          "instruction_estimate": 25006440448,
+          "load_pending_pct": 45.144167758846656,
+          "load_pending_per_instruction": 0.5777423683327743,
+          "samples": {
+            "19": 7630,
+            "25": 5962,
+            "35": 13778
+          }
+        },
+        {
+          "main_tid": 24880,
+          "start": 140697604070256,
+          "loads": 45154304,
+          "working_set": 268435456,
+          "load_pending_cycle_estimate": 30540824576,
+          "total_cycle_estimate": 31314673664,
+          "instruction_estimate": 251658240,
+          "load_pending_pct": 97.52879721403697,
+          "load_pending_per_instruction": 121.35833333333333,
+          "samples": {
+            "19": 7466,
+            "25": 60,
+            "35": 29126
+          }
+        }
+      ],
+      "intervals": {
+        "19": 4194304,
+        "25": 4194304,
+        "35": 1048576
+      },
+      "summary": [
+        "first 47 bytes 16: b3db44d8f87f0000449c010023000000",
+        "first 73 bytes 48: 230000000000100000001000480072004c006f0061006400500065006e00640069006e00",
+        "eventname 35 HrLoadPendingD6A2",
+        "eventname 25 InstructionRetired",
+        "eventname 19 TotalCycles",
+        "first 34 bytes 24: 5770725f496e697469617465645f52756e646f776e000000",
+        "first 74 bytes 48: 230000000000100000001000480072004c006f0061006400500065006e00640069006e00",
+        "status 0 lost 0 0",
+        "opcode 34 4",
+        "opcode 47 887298",
+        "opcode 73 3",
+        "opcode 74 3",
+        "config 19 4194304 4194304",
+        "config 25 4194304 4194304",
+        "config 35 1048576 1048576",
+        "system 19 203987",
+        "system 25 157810",
+        "system 35 525501",
+        "mode 0 source 19 thread 7727 binary 7632 window 7630",
+        "mode 0 source 25 thread 5996 binary 5962 window 5962",
+        "mode 0 source 35 thread 14016 binary 13781 window 13778",
+        "mode 1 source 19 thread 11595 binary 7937 window 7466",
+        "mode 1 source 25 thread 2123 binary 229 window 60",
+        "mode 1 source 35 thread 42726 binary 30064 window 29126"
+      ],
+      "etl": "D:\\hr-async-rt-f042771b\\amd-load-stall-ceugtnay\\control\\video.etl"
+    },
+    "pair1": {
+      "rows": [
+        {
+          "mode": "rt",
+          "pid": 42052,
+          "base": 140697497108480,
+          "main_tid": 69228,
+          "wall_s": 188.19705799999065,
+          "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "session_bytes": 245191,
+          "byte_identical": true,
+          "expansions": 715031871,
+          "searches": 37011,
+          "load_pending_cycle_estimate": 117110210560,
+          "total_cycle_estimate": 325947752448,
+          "instruction_estimate": 719939698688,
+          "load_pending_pct": 35.92913578340539,
+          "load_pending_per_instruction": 0.16266669385424737,
+          "samples": {
+            "19": 77712,
+            "25": 171647,
+            "35": 111685
+          }
+        },
+        {
+          "mode": "async",
+          "pid": 104036,
+          "base": 140697497108480,
+          "main_tid": 104644,
+          "wall_s": 145.58730790000118,
+          "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "session_bytes": 245191,
+          "byte_identical": true,
+          "expansions": 715031871,
+          "searches": 37011,
+          "load_pending_cycle_estimate": 85325774848,
+          "total_cycle_estimate": 247929503744,
+          "instruction_estimate": 683256315904,
+          "load_pending_pct": 34.41533724687452,
+          "load_pending_per_instruction": 0.12488106273135217,
+          "samples": {
+            "19": 59111,
+            "25": 162901,
+            "35": 81373
+          }
+        }
+      ],
+      "intervals": {
+        "19": 4194304,
+        "25": 4194304,
+        "35": 1048576
+      },
+      "summary": [
+        "first 47 bytes 16: b3db44d8f87f0000449c010023000000",
+        "first 73 bytes 48: 230000000000100000001000480072004c006f0061006400500065006e00640069006e00",
+        "eventname 35 HrLoadPendingD6A2",
+        "eventname 25 InstructionRetired",
+        "eventname 19 TotalCycles",
+        "first 34 bytes 24: 5770725f496e697469617465645f52756e646f776e000000",
+        "first 74 bytes 48: 230000000000100000001000480072004c006f0061006400500065006e00640069006e00",
+        "status 0 lost 0 0",
+        "opcode 34 4",
+        "opcode 47 21331343",
+        "opcode 73 3",
+        "opcode 74 3",
+        "config 19 4194304 4194304",
+        "config 25 4194304 4194304",
+        "config 35 1048576 1048576",
+        "system 19 4850862",
+        "system 25 4406831",
+        "system 35 12073650",
+        "mode 0 source 19 thread 215690 binary 122972 window 77712",
+        "mode 0 source 25 thread 475996 binary 288087 window 171647",
+        "mode 0 source 35 thread 340283 binary 184176 window 111685",
+        "mode 1 source 19 thread 170262 binary 96394 window 59111",
+        "mode 1 source 25 thread 474864 binary 281577 window 162901",
+        "mode 1 source 35 thread 261169 binary 138763 window 81373"
+      ],
+      "etl": "D:\\hr-async-rt-f042771b\\amd-load-stall-ceugtnay\\pair1\\video.etl"
+    },
+    "pair2": {
+      "rows": [
+        {
+          "mode": "async",
+          "pid": 97232,
+          "base": 140697497108480,
+          "main_tid": 106340,
+          "wall_s": 155.59258299999055,
+          "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "session_bytes": 245191,
+          "byte_identical": true,
+          "expansions": 715031871,
+          "searches": 37011,
+          "load_pending_cycle_estimate": 93358915584,
+          "total_cycle_estimate": 267227496448,
+          "instruction_estimate": 696485150720,
+          "load_pending_pct": 34.936118784530386,
+          "load_pending_per_instruction": 0.13404293758092198,
+          "samples": {
+            "19": 63712,
+            "25": 166055,
+            "35": 89034
+          }
+        },
+        {
+          "mode": "rt",
+          "pid": 104872,
+          "base": 140697497108480,
+          "main_tid": 85444,
+          "wall_s": 152.00741859999835,
+          "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "session_bytes": 245191,
+          "byte_identical": true,
+          "expansions": 715031871,
+          "searches": 37011,
+          "load_pending_cycle_estimate": 89260032000,
+          "total_cycle_estimate": 251519827968,
+          "instruction_estimate": 683713495040,
+          "load_pending_pct": 35.48826854770124,
+          "load_pending_per_instruction": 0.13055180663762958,
+          "samples": {
+            "19": 59967,
+            "25": 163010,
+            "35": 85125
+          }
+        }
+      ],
+      "intervals": {
+        "19": 4194304,
+        "25": 4194304,
+        "35": 1048576
+      },
+      "summary": [
+        "first 47 bytes 16: 01d04bd205f8ffff7016000023000000",
+        "first 73 bytes 48: 230000000000100000001000480072004c006f0061006400500065006e00640069006e00",
+        "eventname 35 HrLoadPendingD6A2",
+        "eventname 25 InstructionRetired",
+        "eventname 19 TotalCycles",
+        "first 34 bytes 24: 5770725f496e697469617465645f52756e646f776e000000",
+        "first 74 bytes 48: 230000000000100000001000480072004c006f0061006400500065006e00640069006e00",
+        "status 0 lost 0 0",
+        "opcode 34 4",
+        "opcode 47 19831265",
+        "opcode 73 3",
+        "opcode 74 3",
+        "config 19 4194304 4194304",
+        "config 25 4194304 4194304",
+        "config 35 1048576 1048576",
+        "system 19 4466686",
+        "system 25 4013602",
+        "system 35 11350977",
+        "mode 0 source 19 thread 181250 binary 103194 window 63712",
+        "mode 0 source 25 thread 474527 binary 284382 window 166055",
+        "mode 0 source 35 thread 280147 binary 150070 window 89034",
+        "mode 1 source 19 thread 175535 binary 98392 window 59967",
+        "mode 1 source 25 thread 475454 binary 281859 window 163010",
+        "mode 1 source 35 thread 273391 binary 145615 window 85125"
+      ],
+      "etl": "D:\\hr-async-rt-f042771b\\amd-load-stall-ceugtnay\\pair2\\video.etl"
+    }
+  }
+}
