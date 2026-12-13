@@ -137,7 +137,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   [bench/corpus/krt](bench/corpus/krt/README.md) (series `krt-boards`), each with its origin,
   licence and sha256. `AGENTS.md`, "The benchmark's boards", has the rule; the comparison on
   `main` routes both suites with every router. The gates and `FULL_BASELINES` are still of the 8
-  demos. The initial PC baseline ([krt-boards/0001](bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json)
+  demos. The earlier cloud first look
+  ([bench/sweeps/2026-11-23_krt-boards-first-look](bench/sweeps/2026-11-23_krt-boards-first-look/README.md),
+  a screen) scored 2572 of 4688 connections and 10 of 21 boards complete; the initial PC baseline
+  ([krt-boards/0001](bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json)
   at `9557422`) scored 2,916/4,688 with 32 new violations on `esp_prog`, `watchy` and `ulx3s`,
   and `glasgow_revC` at 44/811. After the pad, keepout, graphic-obstacle, via-reduction and
   check-agreement fixes (#98, #100, #103, #104, #113, #112), **[krt-boards/0008](bench/history/krt-boards/0008_2026-12-13_pr-112-item-40-check-agreement-on-krt-boards_1e6664f.json)
