@@ -8,22 +8,29 @@
 // that any be obtained: they require that the answer is reported truthfully, that a refusal
 // falls back, and that the routes do not change.
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <new>
 #include <set>
 #include <sstream>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include "fixtures.hpp"
+#include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
+#include "kr/sexpr.hpp"
 #include "page_alloc.hpp"
 #include "reverse_bar.hpp"
 #include "route_checks.hpp"
@@ -459,4 +466,271 @@ TEST_CASE("pages: the router routes the same with large pages asked for, and say
     o.threads = 1;
     const RouteResult one = route_board(b, o);
     CHECK(session(b, one) == session(b, on));
+}
+
+TEST_CASE("pages: boundary sizes around the large-page threshold record exact events and errors",
+          "[pages][page_alloc]") {
+    const std::size_t sys_page = PagePool::system_page_bytes();
+    const std::size_t page = sys_page ? sys_page : 2 * kMiB;
+
+    for (const bool injected : {false, true}) {
+        PagePool pool;
+        pool.configure(true);
+        if (injected) pool.refuse_for_test(true, 1455);
+
+        const std::size_t sizes[3] = {page - 1, page, page + 1};
+        std::vector<void*> ptrs;
+        for (const std::size_t n : sizes) {
+            auto* data = static_cast<unsigned char*>(pool.allocate("boundary", n));
+            REQUIRE(data != nullptr);
+            std::memset(data, 0xB6, n);
+            CHECK(data[0] == 0xB6);
+            CHECK(data[n / 2] == 0xB6);
+            CHECK(data[n - 1] == 0xB6);
+            ptrs.push_back(data);
+        }
+
+        const PageStats s = pool.stats();
+        check_consistent(s);
+        const PageArrayStat* a = find(s, "boundary");
+        REQUIRE(a != nullptr);
+        CHECK(a->blocks == 3);
+        CHECK(a->bytes == (page - 1) + page + (page + 1));
+
+        if (injected || s.status == "ok") {
+            // page - 1 makes no large-page attempt; page and page + 1 make 2 attempts total.
+            REQUIRE(s.events.size() == 2);
+            CHECK(s.events[0].seq == 1);
+            CHECK(s.events[0].completion_seq == 1);
+            CHECK(s.events[0].in_flight == 1);
+            CHECK(s.events[0].name == "boundary");
+            CHECK(s.events[0].bytes == page);
+            CHECK(s.events[0].mapped_bytes == page);
+            CHECK(s.events[1].seq == 2);
+            CHECK(s.events[1].completion_seq == 2);
+            CHECK(s.events[1].in_flight == 1);
+            CHECK(s.events[1].name == "boundary");
+            CHECK(s.events[1].bytes == page + 1);
+            CHECK(s.events[1].mapped_bytes == 2 * page);
+#if defined(_WIN32) || defined(__linux__)
+            CHECK(s.events[0].memory.valid);
+            CHECK(s.events[0].memory.total_phys_bytes > 0);
+            CHECK(s.events[0].memory.commit_limit_bytes > 0);
+#endif
+        } else {
+            CHECK(s.events.empty());
+        }
+
+        if (injected) {
+            CHECK(s.status == "refused (test)");
+            CHECK(a->refused == 2);
+            CHECK(a->large_blocks == 0);
+            CHECK(s.large_bytes == 0);
+            for (const auto& ev : s.events) {
+                CHECK_FALSE(ev.large_granted);
+                CHECK(ev.injected);
+                CHECK(ev.os_error == 1455);
+                CHECK(ev.cumulative_large_bytes_before == 0);
+                CHECK(ev.cumulative_large_bytes == 0);
+            }
+            REQUIRE(s.first_refusal.has_value());
+            // First refusal is fixed on the first refused attempt and never overwritten by later ones.
+            CHECK(s.first_refusal->seq == 1);
+            CHECK(s.first_refusal->name == "boundary");
+            CHECK(s.first_refusal->bytes == page);
+            CHECK(s.first_refusal->mapped_bytes == page);
+            CHECK(s.first_refusal->os_error == 1455);
+        } else if (s.status == "ok") {
+            std::size_t running = 0;
+            bool saw_refusal = false;
+            for (const auto& ev : s.events) {
+                CHECK_FALSE(ev.injected);
+                CHECK(ev.cumulative_large_bytes_before == running);
+                if (ev.large_granted) {
+                    CHECK(ev.os_error == 0);
+                    running += ev.bytes;
+                } else {
+                    CHECK(ev.os_error != 0);
+                    if (!saw_refusal) {
+                        REQUIRE(s.first_refusal.has_value());
+                        CHECK(s.first_refusal->seq == ev.seq);
+                        saw_refusal = true;
+                    }
+                }
+                CHECK(ev.cumulative_large_bytes == running);
+            }
+            if (!saw_refusal) CHECK_FALSE(s.first_refusal.has_value());
+        }
+
+        for (std::size_t i = 0; i < 3; ++i) pool.deallocate(ptrs[i], sizes[i]);
+        CHECK(pool.stats().bytes == 0);
+    }
+}
+
+TEST_CASE("pages: allocation order, cumulative live bytes, last_page_stats and reconfigure reset",
+          "[pages][page_alloc]") {
+    const auto snap = kr::detail::sample_system_memory();
+#if defined(_WIN32) || defined(__linux__)
+    CHECK(snap.valid);
+    CHECK(snap.total_phys_bytes > 0);
+    CHECK(snap.commit_limit_bytes > 0);
+#else
+    (void)snap;
+#endif
+
+    kr::detail::clear_last_page_stats();
+    CHECK_FALSE(kr::detail::last_page_stats().has_value());
+
+    PagePool pool;
+    pool.configure(true);
+    const std::size_t page = PagePool::system_page_bytes() ? PagePool::system_page_bytes() : 2 * kMiB;
+
+    void* p1 = pool.allocate("first", page);
+    void* p2 = pool.allocate("second", page * 2);
+    pool.deallocate(p1, page);
+    void* p3 = pool.allocate("third", page);
+
+    const PageStats s = pool.stats();
+    REQUIRE(kr::detail::last_page_stats().has_value());
+    CHECK(kr::detail::last_page_stats()->events.size() == s.events.size());
+    if (s.status == "ok") {
+        REQUIRE(s.events.size() == 3);
+        CHECK(s.events[0].name == "first");
+        CHECK(s.events[1].name == "second");
+        CHECK(s.events[2].name == "third");
+        if (s.events[0].large_granted && s.events[1].large_granted) {
+            CHECK(s.events[1].cumulative_large_bytes_before == page);
+            CHECK(s.events[1].cumulative_large_bytes == 3 * page);
+            // After p1 was deallocated, live large bytes dropped by `page` before p3 was allocated.
+            CHECK(s.events[2].cumulative_large_bytes_before == 2 * page);
+        }
+    }
+    pool.deallocate(p2, page * 2);
+    pool.deallocate(p3, page);
+
+    // Reconfiguring clears all diagnostic history and restarts seq at 1.
+    pool.configure(true);
+    pool.refuse_for_test(true);
+    const PageStats empty = pool.stats();
+    CHECK(empty.events.empty());
+    CHECK_FALSE(empty.first_refusal.has_value());
+    void* p4 = pool.allocate("after_reset", page);
+    const PageStats reset = pool.stats();
+    REQUIRE(reset.events.size() == 1);
+    CHECK(reset.events[0].seq == 1);
+    CHECK(reset.events[0].os_error == PagePool::kTestRefusalError);
+    REQUIRE(reset.first_refusal.has_value());
+    CHECK(reset.first_refusal->name == "after_reset");
+    pool.deallocate(p4, page);
+    kr::detail::clear_last_page_stats();
+    CHECK_FALSE(kr::detail::last_page_stats().has_value());
+}
+
+TEST_CASE("pages: multi-threaded allocation records monotonic request order and first refusal",
+          "[pages][page_alloc]") {
+    PagePool pool;
+    pool.configure(true);
+    pool.refuse_for_test(true, 1450);
+    const std::size_t page = PagePool::system_page_bytes() ? PagePool::system_page_bytes() : 2 * kMiB;
+
+    std::vector<std::thread> ts;
+    for (int t = 0; t < 4; ++t) {
+        ts.emplace_back([&pool, page] {
+            for (int r = 0; r < 2; ++r) {
+                void* p = pool.allocate("nodes", page);
+                std::memset(p, 0x5A, 64);
+                pool.deallocate(p, page);
+            }
+        });
+    }
+    for (auto& th : ts) th.join();
+
+    const PageStats s = pool.stats();
+    REQUIRE(s.events.size() == 8);
+    std::set<std::uint64_t> comp_seqs;
+    for (std::size_t i = 0; i < 8; ++i) {
+        CHECK(s.events[i].seq == i + 1);
+        CHECK(s.events[i].in_flight >= 1);
+        CHECK(s.events[i].name == "nodes");
+        CHECK(s.events[i].os_error == 1450);
+        CHECK_FALSE(s.events[i].large_granted);
+        CHECK(s.events[i].injected);
+        CHECK(comp_seqs.insert(s.events[i].completion_seq).second);
+    }
+    REQUIRE(s.first_refusal.has_value());
+    CHECK(s.first_refusal->os_error == 1450);
+    CHECK(s.first_refusal->name == "nodes");
+}
+
+TEST_CASE("pages: CLI report serializes large_pages events and first_refusal without changing routes",
+          "[pages][page_alloc][cli]") {
+    using Catch::Matchers::ContainsSubstring;
+    namespace fs = std::filesystem;
+
+    BoardSpec spec;
+    spec.comps = {{"TP1", "A0", 2000.0, 2000.0}, {"TP1", "B0", 18000.0, 2000.0},
+                  {"TP1", "A1", 2000.0, 8000.0}, {"TP1", "B1", 18000.0, 8000.0}};
+    spec.nets = {{"N0", {"A0-1", "B0-1"}}, {"N1", {"A1-1", "B1-1"}}};
+
+    const fs::path dir = fs::temp_directory_path() /
+                         ("kr_pages_cli_" + std::to_string(reinterpret_cast<std::uintptr_t>(&spec)));
+    fs::create_directories(dir);
+    struct Cleanup {
+        fs::path p;
+        ~Cleanup() {
+            std::error_code ec;
+            fs::remove_all(p, ec);
+        }
+    } cleanup{dir};
+
+    const fs::path dsn_path = dir / "board.dsn";
+    {
+        std::ofstream f(dsn_path, std::ios::binary);
+        f << make_dsn(spec);
+    }
+
+    auto run = [&](const std::string& tag, const std::vector<std::string>& extra) {
+        const fs::path sub = dir / tag;
+        fs::create_directories(sub);
+        std::ostringstream out, err;
+        std::vector<std::string> args = {"--input", dsn_path.string(), "--output", (sub / "out.ses").string(),
+                                         "--report", (sub / "out.json").string(), "--edge-clearance-um", "300",
+                                         "--grid-um", "50", "--threads", "2"};
+        args.insert(args.end(), extra.begin(), extra.end());
+        const int code = run_cli(args, out, err);
+        return std::tuple<int, std::string, std::string, std::string>{
+            code, err.str(), read_file((sub / "out.ses").string()), read_file((sub / "out.json").string())};
+    };
+
+    const auto [c_off, err_off, ses_off, rep_off] = run("off", {});
+    CHECK(c_off == kExitOk);
+    CHECK(err_off.find("note: large pages:") == std::string::npos);
+    CHECK_THAT(rep_off, ContainsSubstring("\"large_pages\": {\"requested\": false, \"status\": \"off\", "
+                                          "\"page_bytes\": 0, \"bytes\": 0, \"large_bytes\": 0, \"arrays\": []}"));
+    CHECK(rep_off.find("\"events\":") == std::string::npos);
+
+    const auto [c_on, err_on, ses_on, rep_on] = run("on", {"--large-pages"});
+    CHECK(c_on == kExitOk);
+    CHECK(ses_on == ses_off);
+    CHECK_THAT(err_on, ContainsSubstring("note: large pages: "));
+    CHECK_THAT(rep_on, ContainsSubstring("\"setup_error\": "));
+    CHECK_THAT(rep_on, ContainsSubstring("\"first_refusal\": "));
+    CHECK_THAT(rep_on, ContainsSubstring("\"events\": ["));
+
+    {
+        kr::detail::ScopedForceLargePageRefusal forced(1450);
+        const auto [c_ref, err_ref, ses_ref, rep_ref] = run("refused", {"--large-pages"});
+        CHECK(c_ref == kExitOk);
+        CHECK(ses_ref == ses_off);
+        CHECK_THAT(err_ref, ContainsSubstring("note: large pages: first refusal #1 ("));
+        CHECK_THAT(err_ref, ContainsSubstring("os_error 1450"));
+        CHECK_THAT(rep_ref, ContainsSubstring("\"status\": \"refused (test)\""));
+        CHECK_THAT(rep_ref, ContainsSubstring("\"first_refusal\": {\"seq\": 1, \"completion_seq\": 1,"));
+        CHECK_THAT(rep_ref, ContainsSubstring("\"os_error\": 1450"));
+        CHECK_THAT(rep_ref, ContainsSubstring("\"injected\": true"));
+#if defined(_WIN32) || defined(__linux__)
+        CHECK_THAT(rep_ref, ContainsSubstring("\"total_phys_bytes\": "));
+        CHECK_THAT(rep_ref, ContainsSubstring("\"commit_limit_bytes\": "));
+#endif
+    }
 }
