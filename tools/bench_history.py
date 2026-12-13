@@ -58,7 +58,7 @@ PHASE_GROUPS = [
     ("endgame", lambda n: n == "endgame"),
     ("second chance", lambda n: n in ("second chance", "cleanup second chance")),
     ("repair", lambda n: n == "repair"),
-    ("cleanup", lambda n: n in ("cleanup", "smoothing")),
+    ("cleanup", lambda n: n in ("cleanup", "via pair removal", "layer-change reroute", "smoothing")),
 ]
 PHASE_KEYS = ("expansions", "searches", "coarse_expansions", "batches", "batched_nets", "solo_reroutes",
               "parallel_expansions")

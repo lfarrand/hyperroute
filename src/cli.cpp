@@ -475,6 +475,17 @@ std::string phases_json(const Board& board, const RouteResult& res) {
             }
             o << "]";
         }
+        if (!p.via_attempts.empty()) {
+            o << ", \"via_attempts\": [";
+            for (std::size_t k = 0; k < p.via_attempts.size(); ++k) {
+                const auto& a = p.via_attempts[k];
+                o << (k ? ", " : "") << "{\"net\": " << json_str(a.net) << ", \"mode\": " << json_str(a.mode)
+                  << ", \"outcome\": " << json_str(a.outcome) << ", \"old_vias\": " << a.old_vias
+                  << ", \"new_vias\": " << a.new_vias << ", \"expansions\": " << a.expansions
+                  << ", \"coarse_expansions\": " << a.coarse_expansions << ", \"searches\": " << a.searches << "}";
+            }
+            o << "]";
+        }
         o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");

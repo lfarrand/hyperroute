@@ -505,9 +505,17 @@ private:
         // bit is part of the heuristic and search keys so a later search does not reuse it.
         bool forbid_vias = false;
         // Item 16 elevated reroute. Skip corridors, which would accept the via path in the
-        // current corridor, and grow the search window by the current via cost so a same-layer
-        // detour of that length is visible. The search keys include this mode and the via cost.
+        // current corridor, and grow the search window so a same-layer detour is visible.
+        // The search keys include this mode, the via cost, the weight override and the cap.
         bool wide_route = false;
+        // Per-search override of RouterOptions::astar_weight (>0 uses this weight instead).
+        double search_weight = 0.0;
+        // Deterministic per-search A* expansion cap (>0 stops search_window and sets limit_hit).
+        long long exp_limit = 0;
+        bool limit_hit = false;
+        // Early-abort hints for route_net_work during via reduction (-1 / nullptr = off).
+        int via_budget = -1;
+        const std::vector<uint8_t>* must_join = nullptr;
         detail::RadixHeap cheap;
         long long corridor_searches = 0, corridor_hits = 0;
         long long global_corridor_searches = 0, global_corridor_hits = 0;
@@ -1539,9 +1547,11 @@ private:
     bool next_return_pair(int net, const std::vector<std::array<int, 3>>& skip, int& ci, std::size_t& i, std::size_t& j) const;
     bool has_return_pair(int net) const;
     void restore_stamped(int net, NetState saved, const std::vector<std::pair<int, int>>& saved_c);
-    void remove_return_pairs(RouteResult& res, const std::vector<int>& order);
-    // Returns how many vias the elevated reroute removed.
-    int reroute_layer_changes(RouteResult& res, const std::vector<int>& order);
+    bool remove_return_pairs(RouteResult& res, const std::vector<int>& order, long long limit_exp);
+    // Partition net's pads and connections (excluding skip_ci) into the two components joined by skip_ci.
+    bool split_without_conn(int net, int skip_ci, std::vector<int>& comp_a, std::vector<int>& comp_b) const;
+    // Returns how many vias the elevated reroute removed; sets hit_budget when limit_exp stops it.
+    int reroute_layer_changes(RouteResult& res, const std::vector<int>& order, long long limit_exp, bool& hit_budget);
 
     // Set a net's state to just the given clean connections (from clean_seed): the pads they
     // join count as routed, the rest are left unrouted.

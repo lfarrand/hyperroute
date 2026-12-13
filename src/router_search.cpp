@@ -815,7 +815,8 @@ GridRouter::Ctx::HCacheKey GridRouter::make_hcache_key(const Ctx& cx, int net, i
     key.stamp_events = grid_stamp_.window(rx0, ry0, rx1, ry1).events;
     key.no_track_layers = cx.no_track_layers;
     key.mode_flags = (hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) |
-                     (soft_margin_on_ ? 8u : 0u) | (fine_stage ? 16u : 0u) | via_search_flags(cx.forbid_vias, cx.wide_route);
+                     (soft_margin_on_ ? 8u : 0u) | (fine_stage ? 16u : 0u) | via_search_flags(cx.forbid_vias, cx.wide_route) |
+                     (cx.search_weight > 0.0 ? 128u : 0u);
     key.via_cost_bits = detail::double_bits(via_cost_);
     key.pres_bits = static_cast<uint32_t>(detail::float_bits(pres_));
     return key;
@@ -1071,9 +1072,13 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
     };
 
     long long hexp = 0;
+    const bool via_weighted = cx.search_weight > 0.0;
+    const float cmult = via_weighted ? 1.02f : kHeurCapMult;
+    const float cadd = via_weighted ? 8.0f : kHeurCapAdd;
+    const long long cmax = via_weighted ? 16000LL : 0LL;
     const bool ok = cx.heur.build(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
                                   !cx.forbid_vias && p.via >= 0,
-                                  kHeurCapMult, kHeurCapAdd, decode_fn, eval_sq, eval_via, hexp, &dir_step_);
+                                  cmult, cadd, decode_fn, eval_sq, eval_via, hexp, &dir_step_, cmax);
     cx.coarse_expansions += hexp;
     cx.heur_expansions += hexp;
     cx.hcache_key = key;
@@ -1099,10 +1104,12 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     detail::RadixHeap& open = cx.heap;
     open.clear();
     auto push = [&open](float f, int node) { open.push(detail::heap_key(f, node)); };
-    const double hw = opt_.astar_weight;
+    const double hw = cx.search_weight > 0.0 ? cx.search_weight : opt_.astar_weight;
     const bool post_neg = hard_ || penalised();
+    cx.limit_hit = false;
     // Tighten the target bounding box to goals actually reachable inside this window/corridor.
     int tx0 = nx_, ty0 = ny_, tx1 = -1, ty1 = -1;
+    uint64_t goal_layers = 0;
     for (int gn : cx.marked_goals) {
         int gl, gx, gy;
         decode(gn, gl, gx, gy);
@@ -1117,6 +1124,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         if (gx > tx1) tx1 = gx;
         if (gy < ty0) ty0 = gy;
         if (gy > ty1) ty1 = gy;
+        if (gl < 64) goal_layers |= uint64_t{1} << gl;
     }
     if (tx1 < tx0) {
         // No legal goal inside this window/corridor; leave met_edge true so a wider fallback still runs.
@@ -1124,26 +1132,37 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         return false;
     }
     (void)tbox;
-    auto octile_h = [tx0, ty0, tx1, ty1, hw](int x, int y) {
+    const bool via_weighted = cx.search_weight > 0.0;
+    const bool layer_via_lb = cx.wide_route && !cx.forbid_vias && opt_.hist_increment >= 0.0 && goal_layers != 0;
+    const float via_lb_f = static_cast<float>(via_cost_);
+    const float hw_f = static_cast<float>(hw);
+    auto octile_h = [tx0, ty0, tx1, ty1, hw, via_weighted, layer_via_lb, goal_layers, via_lb_f](int l, int x, int y) {
         const int dx = x < tx0 ? tx0 - x : (x > tx1 ? x - tx1 : 0);
         const int dy = y < ty0 ? ty0 - y : (y > ty1 ? y - ty1 : 0);
         const double mn = static_cast<double>(dx < dy ? dx : dy);
         const double mx = static_cast<double>(dx < dy ? dy : dx);
+        if (via_weighted) {
+            float d = static_cast<float>(mx - mn + mn * kSqrt2);
+            if (layer_via_lb && l < 64 && !(goal_layers & (uint64_t{1} << l))) d += via_lb_f;
+            return d;
+        }
         return static_cast<float>((mx - mn + mn * kSqrt2) * hw);
     };
     // Obstacle- and congestion-aware backward A* activates in post-negotiation when a search
-    // reaches its expansion trigger (and stays off when astar_weight > 1.0).
-    const long long active_trigger = opt_.heuristic_trigger >= 0 ? opt_.heuristic_trigger : kHeurTrigger;
-    const bool use_heur = post_neg && opt_.astar_weight <= 1.0 + 1e-9 && opt_.bend_cost >= 0.0 &&
+    // reaches its expansion trigger (and stays off when astar_weight > 1.0, except in via
+    // reduction where the B=4 coarse heuristic guides the weighted search around walls).
+    const long long active_trigger = opt_.heuristic_trigger >= 0 ? opt_.heuristic_trigger
+                                     : (via_weighted ? 512LL : kHeurTrigger);
+    const bool use_heur = post_neg && (via_weighted || opt_.astar_weight <= 1.0 + 1e-9) && opt_.bend_cost >= 0.0 &&
                           opt_.layer_direction_cost >= 0.0 && opt_.hist_increment >= 0.0;
     const long long s2_trig =
         opt_.heuristic_stage2_trigger >= 0 ? opt_.heuristic_stage2_trigger : (hard_ ? kHeurFineHardTrigger : kHeurFinePenTrigger);
     bool heur_b4_active = false;
     bool heur_fine_active = false;
     bool lazy_trigger = use_heur && active_trigger > 0;
-    bool stage2_pending = use_heur && s2_trig > 0;
+    bool stage2_pending = use_heur && !via_weighted && s2_trig > 0;
     auto h = [&](int l, int x, int y) -> float {
-        float best = octile_h(x, y);
+        float best = octile_h(l, x, y);
         if (heur_b4_active) {
             const float h1 = cx.heur.lookup(l, x, y);
             if (!std::isfinite(h1)) return detail::kHeurInf;
@@ -1154,7 +1173,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
             if (!std::isfinite(h2)) return detail::kHeurInf;
             if (h2 > best) best = h2;
         }
-        return best;
+        return via_weighted ? best * hw_f : best;
     };
     // Single-cell checks (default-class nets) skip the disk loops; neighbours are
     // already inside the search window, which is inside the grid.
@@ -1333,6 +1352,10 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         float gn = nrec.g;
         const float hn = h(l, x, y);
         if (!std::isfinite(hn) || (nrec.flags & kFlagExpanded)) continue;
+        if (cx.exp_limit > 0 && (cx.expansions - e_start) >= cx.exp_limit) {
+            cx.limit_hit = true;
+            return false;
+        }
         ++cx.expansions;
         if (prof_corr) cx.corr_expanded_raw.push_back({y, x, x});
         // A replica (plan item 13): its unit is no longer wanted, so the search stops. What it
@@ -1347,7 +1370,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
             return true;
         }
         nrec.flags |= kFlagExpanded;
-        const bool do_pathmax = heur_b4_active || heur_fine_active;
+        const bool do_pathmax = !via_weighted && (heur_b4_active || heur_fine_active);
         const uint8_t pd = nrec.dir;
         const uint8_t n_since_via = nrec.since_via;
         const uint8_t next_since_via = n_since_via < 255 ? static_cast<uint8_t>(n_since_via + 1) : 255;
@@ -1812,6 +1835,12 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         }
         join(first);
     }
+    int vias_so_far = 0;
+    if (cx.via_budget >= 0) {
+        for (const auto& c : st.conns)
+            for (std::size_t k = 0; k + 1 < c.nodes.size(); ++k)
+                if (node_l(c.nodes[k]) != node_l(c.nodes[k + 1])) ++vias_so_far;
+    }
     for (;;) {
         // Choose the next pad not yet in the tree (default: Prim's nearest-first; plan item 33
         // count 3 also measures farthest-first and DSN order).
@@ -1862,6 +1891,10 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         }
         if (ok) {
             if (!path.empty()) {
+                if (cx.via_budget >= 0) {
+                    for (std::size_t k = 0; k + 1 < path.size(); ++k)
+                        if (node_l(path[k]) != node_l(path[k + 1])) ++vias_so_far;
+                }
                 mark_own_vias(cx, net, path);
                 st.junctions.push_back(path.back());
                 st.junctions.push_back(path.front());
@@ -1872,6 +1905,9 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
                 st.conns.push_back({std::move(path), std::move(narrow)});
             }
             join(best);
+            if (cx.via_budget >= 0 && vias_so_far > cx.via_budget) break;
+        } else if (cx.must_join && best < cx.must_join->size() && (*cx.must_join)[best]) {
+            break;
         }
     }
     st.routed = routed_count(net, connected);
@@ -2351,9 +2387,9 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             sb.add(Vec2{static_cast<double>(node_x(n)), static_cast<double>(node_y(n))});
         }
     double span = std::max(sb.x1 - sb.x0, sb.y1 - sb.y0);
-    // wide_route: the elevated via-cost pass. One via is worth via_cost_ cells of track, and a
-    // return pair is worth two, so the window has to show a detour of that length.
-    const int via_room = cx.wide_route ? static_cast<int>(std::ceil(via_cost_ * 2.0)) : 0;
+    // wide_route: the elevated via-cost / single-layer via-reduction pass. Open the window
+    // enough to see a long same-layer detour; the per-search expansion cap bounds the work.
+    const int via_room = cx.wide_route ? std::max(400, static_cast<int>(std::ceil(via_cost_ * 2.0))) : 0;
     int margin = static_cast<int>(std::max(30.0, 0.5 * span)) + via_room;
     int rx0 = std::max(0, static_cast<int>(sb.x0) - margin), rx1 = std::min(nx_ - 1, static_cast<int>(sb.x1) + margin);
     int ry0 = std::max(0, static_cast<int>(sb.y0) - margin), ry1 = std::min(ny_ - 1, static_cast<int>(sb.y1) + margin);
@@ -2397,7 +2433,7 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
                 interior = !found && !cx.met_edge;
             }
             if (!found && !big && !cx.wide_route) found = corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
-            if (!found) {
+            if (!found && !cx.limit_hit) {
                 int w[4];
                 fallback_window(sb2, w);
                 const int a[4] = {ax0, ay0, ax1, ay1};
@@ -2407,7 +2443,7 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
                     found = search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], path);
                     if (interior && contains(w, a)) count_interior(cx, found, e0);
                 }
-            } else if (penalised() && want_clean_ && path_crosses(net, path)) {
+            } else if (found && penalised() && want_clean_ && path_crosses(net, path)) {
                 // A crossing path from a corridor or window: a legal detour beyond it may exist.
                 int w[4];
                 fallback_window(sb2, w);
@@ -2438,7 +2474,7 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             interior = !found && !cx.met_edge && window_ran;
         }
         if (!found && !full && !big && !cx.wide_route) found = corridor_search(cx, net, tree, pbox, pad_terms, tree, path);
-        if (!found && !full) {
+        if (!found && !full && !cx.limit_hit) {
             int w[4];
             fallback_window(sb, w);
             const int a[4] = {rx0, ry0, rx1, ry1};
@@ -2488,6 +2524,8 @@ detail::SeqHash GridRouter::key_prefix(const Ctx& cx, int net, const std::vector
           via_search_flags(cx.forbid_vias, cx.wide_route));
     h.add(detail::float_bits(pres_));
     h.add(detail::double_bits(via_cost_));
+    h.add(detail::double_bits(cx.search_weight));
+    h.add(static_cast<uint64_t>(cx.exp_limit));
     h.add(cx.no_track_layers);
     h.add(cx.goal_hash);
     h.add(cx.own_hash);

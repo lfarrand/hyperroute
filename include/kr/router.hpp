@@ -460,10 +460,23 @@ struct CleanupChoice {
     long long expansions = 0, route_ns = 0, rollback_ns = 0;
 };
 
+struct ViaReduceAttempt {
+    std::string net;
+    std::string mode;     // "return_pair", "conn_0via", "conn_elev", "whole_0via", "whole_elev"
+    std::string outcome;  // "accepted", "no_path", "cap_hit", "no_via_drop", "lost_connections", "lost_pad", "new_conflict", "bad_path"
+    int old_vias = 0;
+    int new_vias = 0;
+    long long expansions = 0;
+    long long coarse_expansions = 0;
+    long long searches = 0;
+    bool operator==(const ViaReduceAttempt&) const = default;
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
-    // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
-    // "finish escapes" or "verify"; phases that did not run are left out.
+    // "second chance", "repair", "cleanup", "cleanup second chance", "via pair removal",
+    // "layer-change reroute", "export", "smoothing", "finish escapes" or "verify"; phases that
+    // did not run are left out.
     std::string name;
     double seconds = 0;               // wall time (informative: machine and thread dependent)
     long long expansions = 0;         // as RouteResult::expansions (coarse ones included)
@@ -531,6 +544,7 @@ struct PhaseProfile {
     // In serial selection order. Engaged (even if empty) only for a profiled endgame.
     std::optional<std::vector<EndgameChoice>> endgame_attempts;
     std::optional<std::vector<CleanupChoice>> cleanup_choices;
+    std::vector<ViaReduceAttempt> via_attempts;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
