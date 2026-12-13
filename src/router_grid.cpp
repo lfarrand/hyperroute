@@ -41,7 +41,7 @@ bool segment_row_interval(int dy, int sdx, int sdy, int dx0, int dx1, double lim
 }
 
 int disk_row_halfwidth(int dy, int rx, double lim) {
-    if (len2(0.0, static_cast<double>(dy)) > lim) return -1;
+    if (!(len2(0.0, static_cast<double>(dy)) <= lim)) return -1;
     if (len2(static_cast<double>(rx), static_cast<double>(dy)) <= lim) return rx;
     int lo = 0, hi = rx;
     while (lo + 1 < hi) {
@@ -56,7 +56,7 @@ int disk_row_halfwidth(int dy, int rx, double lim) {
 
 DiskSpans make_disk_spans(double r, double g, int nx, int ny) {
     DiskSpans out;
-    if (r <= 0.0 || g <= 0.0 || nx <= 0 || ny <= 0) {
+    if (!(r > 0.0) || !(g > 0.0) || nx <= 0 || ny <= 0) {
         out.spans.push_back({0, 0, 0});
         out.reach = 0;
         out.single = true;
@@ -70,7 +70,7 @@ DiskSpans make_disk_spans(double r, double g, int nx, int ny) {
     hw.reserve(static_cast<std::size_t>(ry) + 1);
     for (int dy = 0; dy <= ry; ++dy) {
         const double yg = static_cast<double>(dy) * g;
-        if (len2(0.0, yg) > lim) break;
+        if (!(len2(0.0, yg) <= lim)) break;
         int best = 0;
         if (len2(static_cast<double>(rx) * g, yg) <= lim) {
             best = rx;
@@ -100,7 +100,7 @@ DiskSpans make_disk_spans(double r, double g, int nx, int ny) {
 DiskSpans make_via_spacing_spans(double spacing, double g, int nx, int ny) {
     DiskSpans out;
     out.single = false;
-    if (spacing <= 1e-9 || g <= 0.0 || nx <= 0 || ny <= 0) return out;
+    if (!(spacing > 1e-9) || !(g > 0.0) || nx <= 0 || ny <= 0) return out;
     const int rc = detail::ceil_to_cell(spacing / g);
     const int rx = std::min(rc, nx - 1), ry = std::min(rc, ny - 1);
     const double strict_lim = spacing - 1e-9;

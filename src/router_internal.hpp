@@ -116,9 +116,9 @@ struct RowSpan {
 
 // Bounded O(min(r, ny)) representation of a Euclidean clearance disk as horizontal row spans.
 struct DiskSpans {
-    std::vector<RowSpan> spans;  // sorted by dy, each dx0 <= dx1
     int reach = 0;               // max(|dx|, |dy|) over covered cells
     bool single = true;          // true iff the disk covers only the origin cell {(0, 0)}
+    std::vector<RowSpan> spans;  // sorted by dy, each dx0 <= dx1
     bool operator==(const DiskSpans&) const = default;
 };
 
