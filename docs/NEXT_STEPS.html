@@ -4,7 +4,7 @@ as tables, and tests/python/test_briefs.py fails if the two disagree. The page c
 layout itself: a lane per row, a column per depth. No external tool or library is used. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HyperRoute · Next steps</title><style>
-:root{color-scheme:light dark;--panel:var(--card,light-dark(#fff,#1a2029));--txt:var(--foreground,light-dark(#1c2430,#e8edf3));--muted:var(--muted-foreground,light-dark(#5b6675,#9aa7b6));--line:var(--border,light-dark(#cfd6de,#3a4656));--accent:var(--primary,light-dark(#2459c9,#8db4ff));--ready:light-dark(#18794a,#6fd39a);--busy:light-dark(#9a6200,#f0c35a);--lee:light-dark(#7440bd,#c6a6ff);--band:light-dark(rgba(20,40,70,.035),rgba(255,255,255,.03));font-family:var(--font-sans,"Segoe UI",system-ui,sans-serif)}
+:root{color-scheme:light dark;--panel:var(--card,light-dark(#fff,#1a2029));--txt:var(--foreground,light-dark(#1c2430,#e8edf3));--muted:var(--muted-foreground,light-dark(#5b6675,#9aa7b6));--line:var(--border,light-dark(#cfd6de,#3a4656));--accent:var(--primary,light-dark(#2459c9,#8db4ff));--ready:light-dark(#18794a,#6fd39a);--done-bg:light-dark(rgba(24,121,74,.11),rgba(111,211,154,.14));--busy:light-dark(#9a6200,#f0c35a);--lee:light-dark(#7440bd,#c6a6ff);--band:light-dark(rgba(20,40,70,.035),rgba(255,255,255,.03));font-family:var(--font-sans,"Segoe UI",system-ui,sans-serif)}
 *{box-sizing:border-box}
 body{margin:0;color:var(--txt);font-size:14px;line-height:1.45}
 main{max-width:1500px;margin:0 auto;padding:4px 2px 24px}
@@ -21,7 +21,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outlin
 .legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--muted);margin:6px 0 8px}
 .legend span{white-space:nowrap}
 .key{display:inline-block;width:22px;height:12px;border-radius:4px;border:2px solid var(--line);vertical-align:-2px;margin-right:5px}
-.key.ready{border-color:var(--ready)}.key.busy{border-color:var(--busy)}.key.lee{border-color:var(--lee);border-style:dashed}.key.cond{border-style:dotted}
+.key.done{border-color:var(--ready);background:var(--done-bg)}.key.ready{border-color:var(--ready)}.key.busy{border-color:var(--busy)}.key.lee{border-color:var(--lee);border-style:dashed}.key.cond{border-style:dotted}
 .key.ln{width:26px;height:0;border:0;border-top:2px solid var(--muted);border-radius:0;vertical-align:3px}.key.ln.after{border-top-style:dashed}
 .surface{border:1px solid var(--line);border-radius:var(--radius,10px);overflow:auto;max-height:720px;background:var(--panel)}
 .canvas{position:relative}
@@ -39,6 +39,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
 .node::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--hue)}
 .node b{font-size:13px}
 .node span{font-size:11.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.node.done{border-color:var(--ready);background:var(--done-bg);color:var(--muted)}
+.node.done b::after{content:" ✓";color:var(--ready)}
 .node.ready{border-color:var(--ready)}
 .node.busy{border-color:var(--busy)}
 .node.lee{border-color:var(--lee);border-style:dashed}
@@ -61,13 +63,14 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
 <button data-mode="all" aria-pressed="true">All steps</button>
 <button data-mode="ready" aria-pressed="false">Ready now</button>
 <button data-mode="lee" aria-pressed="false">Waiting for Lee</button>
+<button data-mode="done" aria-pressed="false">Done</button>
 <select id="lane" aria-label="Lane"><option value="">All lanes</option></select>
 <select id="jump" aria-label="Go to a step"><option value="">Go to a step…</option></select>
 <span class="gap"></span><span id="counts" class="lede"></span>
 <span class="zoomset"><button id="zout" aria-label="Zoom out">−</button><span id="zoom">100%</span><button id="zin" aria-label="Zoom in">+</button><button id="fit">Fit width</button></span>
 </div>
 <div class="legend">
-<span><i class="key ready"></i>Ready</span><span><i class="key busy"></i>In progress</span><span><i class="key"></i>Waits for its needs</span><span><i class="key lee"></i>Waiting for Lee</span><span><i class="key cond"></i>Conditional</span>
+<span><i class="key done"></i>Done</span><span><i class="key ready"></i>Ready</span><span><i class="key busy"></i>In progress</span><span><i class="key"></i>Waits for its needs</span><span><i class="key lee"></i>Waiting for Lee</span><span><i class="key cond"></i>Conditional</span>
 <span><i class="key ln"></i>Needs</span><span><i class="key ln after"></i>Better after</span>
 </div>
 <div class="surface" id="surface"><div class="canvas" id="canvas"></div></div>
@@ -75,7 +78,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
 </main>
 <script id="plan" type="application/json">
 {
- "reviewed": "c419703, 13 December 2026",
+ "reviewed": "25380761, 13 December 2026",
  "lanes": [
   [
    "H",
@@ -134,8 +137,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "none",
    "needs": [],
    "after": [],
-   "status": "in progress",
-   "text": "Bring STATUS.md's merged list, order of work and open list to main at c419703: #112, #113, #134, #135, #140 and #142 are merged and no pull request is open. Use pc/0015 and krt-boards/0008 for the headline figures. Word decision 28 as settled in AGENTS.md. Ask Lee whether the temporary DRC exception for esp_prog, watchy and ulx3s can go: krt-boards/0008 has zero new violations on all 21 boards. This roadmap and its STATUS line are the first part."
+   "status": "done",
+   "text": "Reconciled STATUS.md's header, merged list, open list, Lee-decision list and headline measurements to main at 25380761 (#112, #113, #134, #135, #140, #142, #143, #144, #145) with pc/0015 and krt-boards/0008, worded decision 28 as settled in AGENTS.md, asked Lee under Still needs Lee whether the temporary DRC exception for esp_prog, watchy and ulx3s can be removed now that krt-boards/0008 has zero new violations on all 21 boards, and added done status support to NEXT_STEPS.md, NEXT_STEPS.html and test_briefs.py."
   },
   {
    "id": "H2",
@@ -157,7 +160,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "needs": [],
    "after": [],
    "status": "waiting for Lee",
-   "text": "After the clean-up of 13 December, 54 remote branches hold work that is not on main as commits: 36 evidence/*, 9 experiment/*, archive/item-30-integer-costs, wip/item-24-study-data and seven superseded ones. Their findings are filed under bench/sweeps on main. Lee chooses: keep as they are, tag and delete, or delete. Exit: his choice applied and decision 8 closed."
+   "text": "#145 archived the 54 unmerged branches' 215 unique files under bench/sweeps/2026-12-13_unmerged-branches/ and preserved the 269 commits of the 51 shared-history branches in PR #145's head (354670e); those 51 remote branches have been deleted from origin. Three separate-root remote branches remain (feature/split-router, feature/track-pcb-routing, wip/items-1-2; their unique files are archived, their separate histories are not). Lee chooses: keep as they are, tag and delete, or delete. Exit: his choice applied and decision 8 closed."
   },
   {
    "id": "H4",
@@ -493,7 +496,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "needs": [],
    "after": [],
    "status": "open",
-   "text": "#113 cut the demos' vias from 1,190 to 1,049. pc/0015, with #112 on top, has 1,407: video 638 to 935 with 77 more connections, interf_u 72 to 88 with one fewer. First check that the two via passes still run on the copper the new negotiation leaves. Then pull-tight across junctions, parallel spacing and same-layer power daisy-chains. Exit: the cause recorded, interf_u at or under 48 vias, demo vias at least 10% under the pre-#113 count, nothing lost."
+   "text": "#113 cut the demos' vias from 1,190 to 1,049. pc/0015, with #112 on top, has 1,407: video 638 to 935 with 77 more connections, interf_u 72 to 88 with one fewer. First check that the two via passes still run on the copper the new negotiation leaves. Then pull-tight across junctions, parallel spacing, same-layer power daisy-chains, and the final-copper clean-up audit metrics defined in #144 (corners, stubs, vias in SMD pads, width changes, close-run length). Exit: the cause recorded, interf_u at or under 48 vias, demo vias at least 10% under the pre-#113 count, audit columns verified on synthetic boards, nothing lost."
   },
   {
    "id": "C7",
@@ -1106,7 +1109,7 @@ const nodes={};
 for(const s of S){const b=el('button','node '+kind(s));b.id='n-'+s.id;b.style.left=pos[s.id][0]+'px';b.style.top=pos[s.id][1]+'px';b.style.setProperty('--hue',hue(s.lane));b.append(el('b','',s.id),el('span','',s.title));b.setAttribute('aria-label',s.id+': '+s.title+'. '+label[kind(s)]);b.onclick=()=>choose(sel===s.id?'':s.id);canvas.append(b);nodes[s.id]=b}
 let sel='',mode='all',zoom=1;
 function paint(){const lane=$('lane').value,up=sel?reach(sel,id=>deps(by[id])):new Set,down=sel?reach(sel,id=>out[id]):new Set;
-for(const s of S){const k=kind(s),inMode=mode==='all'||(mode==='ready'&&(k==='ready'||k==='busy'))||(mode==='lee'&&k==='lee'),inLane=!lane||s.lane===lane,rel=!sel||s.id===sel||up.has(s.id)||down.has(s.id);const n=nodes[s.id];n.classList.toggle('sel',s.id===sel);n.classList.toggle('dim',!(rel&&(sel?true:inMode&&inLane)));n.setAttribute('aria-pressed',String(s.id===sel))}
+for(const s of S){const k=kind(s),inMode=mode==='all'||(mode==='ready'&&(k==='ready'||k==='busy'))||(mode==='lee'&&k==='lee')||(mode==='done'&&k==='done'),inLane=!lane||s.lane===lane,rel=!sel||s.id===sel||up.has(s.id)||down.has(s.id);const n=nodes[s.id];n.classList.toggle('sel',s.id===sel);n.classList.toggle('dim',!(rel&&(sel?true:inMode&&inLane)));n.setAttribute('aria-pressed',String(s.id===sel))}
 for(const [a,b,p] of edges){const hot=sel&&((b===sel||up.has(b))&&(a===sel||up.has(a))||(a===sel||down.has(a))&&(b===sel||down.has(b)));p.classList.toggle('hot',!!hot);p.classList.toggle('dim',sel?!hot:nodes[a].classList.contains('dim')||nodes[b].classList.contains('dim'))}
 for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode))}
 function chips(box,name,list){if(!list.length)return;const row=el('div','chips');row.append(el('b','',name));for(const id of list){const b=el('button','',id+' · '+by[id].title);b.onclick=()=>choose(id,true);row.append(b)}box.append(row)}
@@ -1123,7 +1126,7 @@ for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.da
 $('zin').onclick=()=>setZoom(zoom+.1);$('zout').onclick=()=>setZoom(zoom-.1);$('fit').onclick=()=>setZoom(($('surface').clientWidth-4)/CW);
 addEventListener('keydown',e=>{if(e.key==='Escape')choose('')});
 const n=k=>S.filter(s=>kind(s)===k).length;
-$('counts').textContent=S.length+' steps · '+(n('ready')+n('busy'))+' ready · '+n('lee')+' waiting for Lee · '+edges.length+' links';
+$('counts').textContent=S.length+' steps · '+n('done')+' done · '+(n('ready')+n('busy'))+' ready · '+n('lee')+' waiting for Lee · '+edges.length+' links';
 $('reviewed').textContent=P.reviewed;
 choose(by[location.hash.slice(1)]?location.hash.slice(1):'',true);
 </script>
