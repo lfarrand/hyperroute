@@ -801,7 +801,7 @@ item's work can be done on a cloud machine.
 | 53 | Repair an open connection inside a witnessed neighbourhood | VM, PC | repair, candidate generation, tests | 14, 52 | open |
 | 54 | Test on a held-out native KiCad corpus | CI, VM, PC | corpus manifests, benchmark tools | 50 | open |
 | 55 | Test directional escape lanes and ordered bus fan-outs | VM, PC | escape planner, stress fixtures | 15, 54 | open |
-| 56 | Carry pair and stackup intent through native KiCad I/O | CI, VM | board model, native KiCad I/O, report |  | open |
+| 56 | Carry pair and stackup intent through native KiCad I/O | CI, VM | board model, native KiCad I/O, report |  | done 2026-12-13 |
 | 57 | Route coupled differential pairs and paired vias | VM, PC | pair routing, native geometry, verifier | 56 | open |
 | 58 | Report differential delay and signed skew | CI, VM | electrical-length model, pair report | 57 | open |
 | 59 | Validate meander geometries with offline field solutions | VM | signal-integrity fixtures and reference data | 56 | open |
@@ -835,7 +835,7 @@ run than a wave has items, take them in the order the wave lists them.
    reorder what is left). Item 31 opens with a measurement that can end it.
 7. Then: **18**, **20** (item 19 done 2026-11-28, no-go).
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** adds explanations from a selected pad and a way to share the location of a finding.
+   For differential pairs, take **57**, **58**, **59** and **60** (item 56 done 2026-12-13). Item **62** adds explanations from a selected pad and a way to share the location of a finding.
 9. A later phase, placement with thermals (Lee, 2026-11-23; decision 40): **42** first; then
    **43**, **45** and **46** side by side; **44** after 43; **47** and **48**; and **49**, which
    closes it. Evaluate the placement alternatives in **61**.
@@ -903,7 +903,6 @@ flowchart LR
     i53["53 Repair an open connection inside a witnessed neighbourhood"]
     i54["54 Test on a held-out native KiCad corpus"]
     i55["55 Test directional escape lanes and ordered bus fan-outs"]
-    i56["56 Carry pair and stackup intent through native KiCad I/O"]
     i57["57 Route coupled differential pairs and paired vias"]
     i58["58 Report differential delay and signed skew"]
     i59["59 Validate meander geometries with offline field solutions"]
@@ -936,15 +935,12 @@ flowchart LR
   i52 --> i53
   i15 --> i55
   i54 --> i55
-  i56 --> i57
   i57 --> i58
-  i56 --> i59
   i58 --> i60
   i59 --> i60
   i46 --> i61
   i54 --> i61
   i52 --> i62
-  i56 --> i62
   i52 --> i63
   i63 --> i62
 ```
@@ -5496,7 +5492,9 @@ On a regular BGA or connector region, generate candidate lanes with directional 
 
 ### 56. Carry pair and stackup intent through native KiCad I/O
 
-**Status:** open
+**Status:** done 2026-12-13
+
+Implemented in `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, and `tests/test_kicad_pcb.cpp`: lossless byte-span `.kicad_pcb` reader/writer (byte-identical on unmodified save and preserving unrelated bytes verbatim across segment, via, and property edits), physical stackup extraction (copper layers, single- and multi-ply `addsublayer` dielectrics, solder mask, and explicit `missing_fields`), `.kicad_pro` and `.kicad_dru` floor-only rule resolution (reproducing the Waffle 0.15 mm preference vs 0.20 mm board minimum floor and strict/hard-limit conflict refusals), and the read-only routed-pair inspector for item 58 (deterministic source-to-load copper tracing, via barrel and transition checks, filled reference-zone gap detection, and span-level electrical-model readiness refusals while keeping geometry intact when dielectric/stackup data is absent). Cross-checked against KiCad 10.0.8 (`pcbnew` and `kicad-cli pcb drc`) on synthetic and corpus boards; ordinary DSN/SES routing is untouched.
 
 Implement the part of K1 needed by differential pairs: explicit P/N identities, endpoints, widths and gaps, stackup, reference layers, permitted transitions and available package delay or length. Preserve unrelated board content on read/write. Represent missing data and explicit user budgets.
 

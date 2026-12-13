@@ -28,6 +28,7 @@ add_library(kr_core STATIC
   src/geometry.cpp
   src/board.cpp
   src/dsn_reader.cpp
+  src/kicad_pcb.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
