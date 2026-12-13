@@ -221,10 +221,6 @@ def resolve_net_pad_aliases(pads, net_pin_lists):
     items = list(net_pin_lists.items()) if isinstance(net_pin_lists, dict) else list(net_pin_lists)
     known_refs = {p["ref"] for p in pads}
 
-    by_ref_pin = defaultdict(list)
-    for p in pads:
-        by_ref_pin[(p["ref"], p["pad_number"])].append(p)
-
     # Collect every explicit (ref, pin) -> set of claiming nets, independent of net order.
     explicit_claims = defaultdict(set)
     unknown_tokens = []
@@ -245,7 +241,6 @@ def resolve_net_pad_aliases(pads, net_pin_lists):
         pid = p["pad_id"]
         key = (p["ref"], p["pad_number"])
         direct_nets = sorted(explicit_claims.get(key, ()))
-        same_label_count = len(by_ref_pin[key])
 
         if direct_nets:
             if len(direct_nets) > 1:
@@ -258,13 +253,9 @@ def resolve_net_pad_aliases(pads, net_pin_lists):
                     "reason": f"pad {p['label']} explicitly claimed by multiple nets",
                 })
                 continue
-            if same_label_count > 1:
-                # Duplicate physical pads with the exact same Ref-PadNum referenced by name:
-                # deterministic order-invariant assignment is still unambiguous if only one net
-                # names it, but record that the label aliases multiple physical pads.
-                assignments[pid] = direct_nets[0]
-            else:
-                assignments[pid] = direct_nets[0]
+            # Deterministic order-invariant assignment: if only one net names (ref, pad_number),
+            # every physical pad with that label gets that net without collapsing physical pad IDs.
+            assignments[pid] = direct_nets[0]
             continue
 
         # Pad was not explicitly listed: check nested `@N` ancestors across ALL nets.
@@ -305,6 +296,26 @@ def resolve_net_pad_aliases(pads, net_pin_lists):
         "unknown_tokens": unknown_tokens,
         "order_invariant": True,
     }
+
+
+def apply_alias_resolution_to_snapshot(snapshot, net_pin_lists):
+    """Apply order-independent netlist alias binding to a physical-pad snapshot.
+
+    Returns `(resolved_snapshot, resolution)` where every physical pad gets its unambiguous
+    resolved net (or `""` if unassigned or ambiguous — never assigned by net iteration order).
+    """
+    raw_pads = list(snapshot.get("pads") or [])
+    if raw_pads and "pad_id" in raw_pads[0]:
+        pads = [dict(p) for p in sorted(raw_pads, key=lambda p: p["pad_id"])]
+    else:
+        pads, _, _ = assign_physical_pad_ids(raw_pads)
+    res = resolve_net_pad_aliases(pads, net_pin_lists)
+    assignments = res["assignments"]
+    for p in pads:
+        p["net"] = assignments.get(p["pad_id"], "")
+    resolved = dict(snapshot)
+    resolved["pads"] = pads
+    return resolved, res
 
 
 def canonical_pad_groups(pad_ids, edges=()):
@@ -714,6 +725,7 @@ def score_board_snapshot(
                 "duplicate_uuid_groups": base_id_stats["duplicate_uuid_groups"],
                 "duplicate_ref_pad_groups": base_id_stats["duplicate_ref_pad_groups"],
                 "nested_alias_ambiguities": alias_ambiguities,
+                "alias_resolution_clean": len(alias_ambiguities) == 0,
             },
             "nets": nets_out,
         }
@@ -877,6 +889,7 @@ def score_board_snapshot(
             "duplicate_uuid_groups": base_id_stats["duplicate_uuid_groups"],
             "duplicate_ref_pad_groups": base_id_stats["duplicate_ref_pad_groups"],
             "nested_alias_ambiguities": alias_ambiguities,
+            "alias_resolution_clean": len(alias_ambiguities) == 0,
         },
         "nets": nets_out,
     }
@@ -1155,10 +1168,14 @@ def evaluate_assertions(spec, board_score, copper_diff=None, refusal_reported=Fa
         n = _norm_net(req_net)
         if n not in nets:
             intent_failures.append(f"required net '{n}' not present on board")
-        elif not nets[n].get("clean_complete", False):
+        elif not nets[n].get("raw_complete", False):
             intent_failures.append(
-                f"required net '{n}' is not DRC-clean complete "
-                f"(components={nets[n].get('component_count')}, drc_clean={nets[n].get('drc_clean')})"
+                f"required net '{n}' is incomplete (components={nets[n].get('component_count')})"
+            )
+        elif not nets[n].get("drc_clean", False):
+            safety_failures.append(
+                f"required net '{n}' is connected but not DRC-clean "
+                f"(new_drc={nets[n].get('new_drc_violations')})"
             )
 
     for join in (intent.get("required_pad_joins") or ()):
@@ -1257,7 +1274,10 @@ def summarize_scores(board_scores, assertion_results=None):
             reconcile_discrepancies.append(f"{s['board']}: routed opens != KiCad unconnected")
         if not rec["pad_identities_preserved"]:
             reconcile_discrepancies.append(f"{s['board']}: pad identity drift: {rec['pad_identity_issues']}")
+        if rec.get("bench_matches") is False:
+            reconcile_discrepancies.append(f"{s['board']}: bench.py score != independent connection score")
 
+    all_ok_zero_drc = (exec_counts.get("ok", 0) == len(board_scores) and total_new_drc == 0)
     out = {
         "schema": SCHEMA_VERSION,
         "clean_attribution": CLEAN_ATTRIBUTION_POLICY,
@@ -1268,14 +1288,14 @@ def summarize_scores(board_scores, assertion_results=None):
             "clean_complete": clean_complete_nets,
             "raw_complete": raw_complete_nets,
             "routable": routable_nets,
-            "clean_percent": round(100.0 * clean_complete_nets / routable_nets, 2) if routable_nets else 100.0,
+            "clean_percent": round(100.0 * clean_complete_nets / routable_nets, 2) if routable_nets else (100.0 if all_ok_zero_drc else 0.0),
         },
         "independent_connections": {
             "clean_connected": clean_indep,
             "raw_connected": raw_indep,
             "total": total_indep,
             "open": total_opens,
-            "clean_percent": round(100.0 * clean_indep / total_indep, 2) if total_indep else 100.0,
+            "clean_percent": round(100.0 * clean_indep / total_indep, 2) if total_indep else (100.0 if all_ok_zero_drc else 0.0),
         },
         "native_metrics": {
             "opens": total_opens,
@@ -1306,7 +1326,12 @@ def format_markdown_table(summary):
         ic = s["independent_connections"]
         nm = s["native_metrics"]
         rec = s["reconciliation"]
-        if rec["baseline_matches_kicad"] is False or rec["routed_matches_kicad"] is False or not rec["pad_identities_preserved"]:
+        if (
+            rec["baseline_matches_kicad"] is False
+            or rec["routed_matches_kicad"] is False
+            or rec.get("bench_matches") is False
+            or not rec["pad_identities_preserved"]
+        ):
             match = "MISMATCH"
         elif rec["baseline_matches_kicad"] and (rec["routed_matches_kicad"] is not False):
             match = "exact"
@@ -1506,7 +1531,7 @@ def extract_kicad_board_snapshot(board_path, refill=False):
 
 
 def score_kicad_pair(
-    stripped_path,
+    stripped_path=None,
     routed_path=None,
     *,
     board_name=None,
@@ -1520,16 +1545,22 @@ def score_kicad_pair(
     run_drc_if_missing=True,
     include_pads=True,
 ):
-    """Replay and score a saved KiCad stripped + routed board pair."""
-    name = board_name or os.path.splitext(os.path.basename(stripped_path))[0]
-    base_snap = extract_kicad_board_snapshot(stripped_path, refill=refill_baseline)
+    """Replay and score a saved KiCad stripped + routed board pair (or a standalone routed board)."""
+    if not stripped_path and not routed_path:
+        raise ValueError("at least one of stripped_path or routed_path is required")
+    ref_path = stripped_path or routed_path
+    name = board_name or os.path.splitext(os.path.basename(ref_path))[0]
 
     base_drc = None
-    if baseline_drc_path and os.path.exists(baseline_drc_path):
-        base_drc = load_drc_report(baseline_drc_path)
-    elif run_drc_if_missing and routed_path and os.path.exists(routed_path):
-        drc_meta = rt.drc(stripped_path, refill=refill_baseline)
-        base_drc = load_drc_report(drc_meta["report"])
+    if stripped_path:
+        base_snap = extract_kicad_board_snapshot(stripped_path, refill=refill_baseline)
+        if baseline_drc_path and os.path.exists(baseline_drc_path):
+            base_drc = load_drc_report(baseline_drc_path)
+        elif run_drc_if_missing and routed_path and os.path.exists(routed_path):
+            drc_meta = rt.drc(stripped_path, refill=refill_baseline)
+            base_drc = load_drc_report(drc_meta["report"])
+    else:
+        base_snap = None
 
     routed_snap = None
     routed_drc = None
@@ -1543,6 +1574,18 @@ def score_kicad_pair(
     elif execution_status == "ok":
         execution_status = "missing_session"
         execution_error = execution_error or "routed board missing or empty"
+
+    if base_snap is None:
+        if routed_snap is None:
+            raise FileNotFoundError(f"routed board not found for standalone scoring: {routed_path}")
+        # Standalone mode: every on-board physical pad starts as its own singleton component (C0 = P).
+        base_snap = {
+            "board": name,
+            "pads": routed_snap["pads"],
+            "pad_groups_by_net": {},
+            "off_board_connections_excluded": routed_snap["off_board_connections_excluded"],
+            "kicad_unconnected": None,
+        }
 
     return score_board_snapshot(
         name,
@@ -1638,8 +1681,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_board = sub.add_parser("score-board", help="Score a stripped/routed KiCad board pair")
-    p_board.add_argument("--stripped", required=True, help="Path to stripped baseline .kicad_pcb")
+    p_board = sub.add_parser("score-board", help="Score a stripped/routed KiCad board pair (or standalone board)")
+    p_board.add_argument("--stripped", help="Path to stripped baseline .kicad_pcb (optional if --routed given)")
     p_board.add_argument("--routed", help="Path to routed .kicad_pcb (omit for missing output)")
     p_board.add_argument("--baseline-drc", help="Path to baseline DRC JSON")
     p_board.add_argument("--routed-drc", help="Path to routed DRC JSON")
