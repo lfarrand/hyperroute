@@ -29,6 +29,7 @@ add_library(kr_core STATIC
   src/board.cpp
   src/dsn_reader.cpp
   src/kicad_pcb.cpp
+  src/diff_pair_router.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
