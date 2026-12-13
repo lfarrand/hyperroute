@@ -6,76 +6,6 @@
 
 namespace kr::grid_router {
 
-template <class Exact, class Margin>
-void GridRouter::visit_stamp(int net, Exact&& exact, Margin&& margin) const {
-    const NetPlan& p = plans_[net];
-    const NetState& st = states_[net];
-    auto apply_track = [&](const std::vector<StampOff>& offs, bool ex, std::size_t loff, std::size_t base_c, int x, int y,
-                           bool interior) {
-        for (const auto& o : offs) {
-            const int xx = x + o.dx, yy = y + o.dy;
-            if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
-            const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
-            if (ex) exact(loff + cc, cc, xx, yy);
-            else margin(loff + cc, cc, xx, yy);
-        }
-    };
-    auto apply_via = [&](const std::vector<StampOff>& offs, bool ex, std::size_t base_c, int x, int y, bool interior) {
-        for (const auto& o : offs) {
-            const int xx = x + o.dx, yy = y + o.dy;
-            if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
-            const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
-            for (int ll = 0; ll < nl_; ++ll) {
-                const std::size_t i = static_cast<std::size_t>(ll) * layer_cells_ + cc;
-                if (ex) exact(i, cc, xx, yy);
-                else margin(i, cc, xx, yy);
-            }
-        }
-    };
-    const TrackStampClass& tc_wide = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)];
-    const TrackStampClass& tc_neck = track_stamp_classes_[static_cast<std::size_t>(p.neck_stamp_class)];
-    const ViaStampClass* vc = p.via_stamp_class >= 0 ? &via_stamp_classes_[static_cast<std::size_t>(p.via_stamp_class)] : nullptr;
-    for (const auto& c : st.conns) {
-        const std::size_t sz = c.nodes.size();
-        for (std::size_t k = 0; k < sz; ++k) {
-            const int n = c.nodes[k];
-            int l, x, y;
-            decode(n, l, x, y);
-            int nn = k + 1 < sz ? c.nodes[k + 1] : n;
-            int l2 = l, x2 = x, y2 = y;
-            if (nn != n) decode(nn, l2, x2, y2);
-            const std::size_t base_c = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
-            if (l2 != l) {
-                // via: stamp on every layer
-                const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
-                apply_via(vc->exact, true, base_c, x, y, interior);
-                apply_via(vc->margin, false, base_c, x, y, interior);
-                nn = n;
-                x2 = x;
-                y2 = y;
-            }
-            // a segment touching a neck-down zone is routed (and stamped) narrow
-            const bool narrow = c.narrow[k] || (k + 1 < sz && nn != n && c.narrow[k + 1]);
-            const TrackStampClass& tc = narrow ? tc_neck : tc_wide;
-            if (static_cast<unsigned>(x2 - x + 1) > 2u || static_cast<unsigned>(y2 - y + 1) > 2u) {
-                // The tables hold the nine steps of the search (a neighbour, or none). Every path
-                // is the search's today; a longer step is stamped by the rule the tables are
-                // built from instead of indexing outside them.
-                stamp_segment_by_distance(l, x, y, x2, y2, tc.rs, tc.tx, [&](std::size_t i, std::size_t cc, int xx, int yy, bool ex) {
-                    if (ex) exact(i, cc, xx, yy);
-                    else margin(i, cc, xx, yy);
-                });
-                continue;
-            }
-            const int s = (y2 - y + 1) * 3 + (x2 - x + 1);
-            const std::size_t loff = static_cast<std::size_t>(l) * layer_cells_;
-            const bool interior = x >= tc.reach && x < nx_ - tc.reach && y >= tc.reach && y < ny_ - tc.reach;
-            apply_track(tc.exact[s], true, loff, base_c, x, y, interior);
-            apply_track(tc.margin[s], false, loff, base_c, x, y, interior);
-        }
-    }
-}
-
 void GridRouter::stamp_net(int net, int delta) {
     const NetState& st = states_[net];
     if (st.conns.empty()) return;
@@ -120,7 +50,7 @@ void GridRouter::stamp_net(int net, int delta) {
 int GridRouter::bar_locked_copper(Ctx& cx, int net, const std::vector<int>& locked) const {
     if (!opt_.repair_bar_locked) return 0;
     bool any = false;
-    for (int o : locked) any = any || (o != net && !states_[o].conns.empty());
+    for (int o : locked) any = any || (o != net && !state_of(cx, o).conns.empty());
     if (!any || cx.forbid_on) return 0;  // nothing to bar, or inside another series of bars
     begin_forbid(cx);
     int barred = 0;
@@ -134,8 +64,11 @@ int GridRouter::bar_locked_copper(Ctx& cx, int net, const std::vector<int>& lock
         ++barred;
     };
     auto skip = [](std::size_t, std::size_t, int, int) {};
-    for (int o : locked)
-        if (o != net && !states_[o].conns.empty()) visit_stamp(o, bar, skip);
+    for (int o : locked) {
+        if (o == net) continue;
+        const NetState& ost = state_of(cx, o);
+        if (!ost.conns.empty()) visit_stamp_state(o, ost, bar, skip);
+    }
     if (barred > 0) {
         cx.forbid_any = true;
         ++cx.forbid_bars;
@@ -152,10 +85,10 @@ int GridRouter::conflicts(int net, std::vector<int>* cells) const {
     return bad;
 }
 
-int GridRouter::conn_conflicts(int net, const Conn& c, std::vector<int>* cells) const {
+int GridRouter::conn_conflicts(int net, const Conn& c, std::vector<int>* cells, const Ctx* cx) const {
     int bad = 0;
     for (std::size_t k = 0; k < c.nodes.size(); ++k)
-        if (vertex_conflict(net, c, k)) {
+        if (vertex_conflict(net, c, k, cx)) {
             ++bad;
             if (cells) cells->push_back(c.nodes[k]);
         }
@@ -163,12 +96,12 @@ int GridRouter::conn_conflicts(int net, const Conn& c, std::vector<int>* cells) 
 }
 
 bool GridRouter::net_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
-                                    double extra_margin, int other) const {
+                                    double extra_margin, int other, const Ctx* cx) const {
     const std::size_t oi = static_cast<std::size_t>(other);
-    if (other == net || !net_stamped_[oi] || exact_items_[oi].empty()) return false;
+    if (other == net || !stamped_of(cx, other) || exact_items_of(cx, other).empty()) return false;
     const int r = exact_reach_cells_;
     const int qbx[4] = {x - r, y - r, x + r, y + r};
-    if (!boxes_overlap(net_box_[oi].data(), qbx)) return false;
+    if (!boxes_overlap(net_box_of(cx, other).data(), qbx)) return false;
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     const NetPlan& q = plans_[oi];
     const double hw = width * 0.5;
@@ -213,15 +146,19 @@ bool GridRouter::net_exact_conflict(int net, int l, int x, int y, double width, 
             if (vdrill > 0 && too_near(d, vdrill * 0.5 + qhw, opt_.hole_clearance_um)) return true;
         }
         return false;
-    });
+    }, cx);
 }
 
 void GridRouter::build_exact_items(int net, std::vector<ExactItem>& out) const {
+    build_exact_items_state(net, states_[static_cast<std::size_t>(net)], out);
+}
+
+void GridRouter::build_exact_items_state(int, const NetState& st, std::vector<ExactItem>& out) const {
     // The same reading of a connection as net_exact_conflict made of it directly: a vertex
     // followed by a change of layer is a via; otherwise it runs to the next vertex, narrow when
     // either end is in a neck-down zone.
     out.clear();
-    for (const auto& c : states_[static_cast<std::size_t>(net)].conns) {
+    for (const auto& c : st.conns) {
         const std::size_t sz = c.nodes.size();
         for (std::size_t j = 0; j < sz; ++j) {
             int ul, ux, uy;
@@ -247,25 +184,26 @@ void GridRouter::build_exact_items(int net, std::vector<ExactItem>& out) const {
 }
 
 bool GridRouter::vertex_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
-                                       double extra_margin) const {
+                                       double extra_margin, const Ctx* cx) const {
     const int r = exact_reach_cells_;
     const int qbx[4] = {x - r, y - r, x + r, y + r};
     for (std::size_t o = 0; o < net_stamped_.size(); ++o) {
-        if (static_cast<int>(o) == net || !net_stamped_[o] || exact_items_[o].empty()) continue;
-        if (!boxes_overlap(net_box_[o].data(), qbx)) continue;
-        if (net_exact_conflict(net, l, x, y, width, is_via, check_track, extra_margin, static_cast<int>(o)))
+        const int oi = static_cast<int>(o);
+        if (oi == net || !stamped_of(cx, oi) || exact_items_of(cx, oi).empty()) continue;
+        if (!boxes_overlap(net_box_of(cx, oi).data(), qbx)) continue;
+        if (net_exact_conflict(net, l, x, y, width, is_via, check_track, extra_margin, oi, cx))
             return true;
     }
     return false;
 }
 
 bool GridRouter::segment_exact_conflict_with(int net, int l, int x0, int y0, int x1, int y1, double width,
-                                             int other) const {
+                                             int other, const Ctx* cx) const {
     const std::size_t oi = static_cast<std::size_t>(other);
-    if (other == net || !net_stamped_[oi] || exact_items_[oi].empty()) return false;
+    if (other == net || !stamped_of(cx, other) || exact_items_of(cx, other).empty()) return false;
     const int r = exact_reach_cells_;
     const int qbx[4] = {std::min(x0, x1) - r, std::min(y0, y1) - r, std::max(x0, x1) + r, std::max(y0, y1) + r};
-    if (!boxes_overlap(net_box_[oi].data(), qbx)) return false;
+    if (!boxes_overlap(net_box_of(cx, other).data(), qbx)) return false;
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     const NetPlan& q = plans_[oi];
     const double hw = width * 0.5;
@@ -295,16 +233,18 @@ bool GridRouter::segment_exact_conflict_with(int net, int l, int x0, int y0, int
             d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
         }
         return too_near(d, hw + qhw, need_c);
-    });
+    }, cx);
 }
 
-bool GridRouter::segment_exact_conflict(int net, int l, int x0, int y0, int x1, int y1, double width) const {
+bool GridRouter::segment_exact_conflict(int net, int l, int x0, int y0, int x1, int y1, double width,
+                                        const Ctx* cx) const {
     const int r = exact_reach_cells_;
     const int qbx[4] = {std::min(x0, x1) - r, std::min(y0, y1) - r, std::max(x0, x1) + r, std::max(y0, y1) + r};
     for (std::size_t o = 0; o < net_stamped_.size(); ++o) {
-        if (static_cast<int>(o) == net || !net_stamped_[o] || exact_items_[o].empty()) continue;
-        if (!boxes_overlap(net_box_[o].data(), qbx)) continue;
-        if (segment_exact_conflict_with(net, l, x0, y0, x1, y1, width, static_cast<int>(o))) return true;
+        const int oi = static_cast<int>(o);
+        if (oi == net || !stamped_of(cx, oi) || exact_items_of(cx, oi).empty()) continue;
+        if (!boxes_overlap(net_box_of(cx, oi).data(), qbx)) continue;
+        if (segment_exact_conflict_with(net, l, x0, y0, x1, y1, width, oi, cx)) return true;
     }
     return false;
 }
@@ -313,13 +253,13 @@ int GridRouter::via_exact_occ(int net, int x, int y, const Ctx* cx) const {
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     if (p.via < 0) return 0;
     const std::size_t cell = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
-    const bool own = cx && cx->own_stamp_on;
-    auto site_occ = [&](std::size_t cc) -> int { return own ? site_occ_exact_ctx(*cx, cc) : static_cast<int>(site_occ_[cc]); };
+    const bool ctx_mod = cx && (cx->own_stamp_on || cx->ov);
+    auto site_occ = [&](std::size_t cc) -> int { return ctx_mod ? site_occ_exact_ctx(*cx, cc) : static_cast<int>(site_occ_[cc]); };
     if (!p.via_padded) {
         const int occ = site_occ(cell);
         if (occ == 0) return 0;
         if (p.via_dia >= w_def_ - 1e-9) return occ;
-        return vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0) ? occ : 0;
+        return vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, cx) ? occ : 0;
     }
     const ViaClass& vc = via_classes_[static_cast<std::size_t>(p.via_class)];
     const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
@@ -334,7 +274,7 @@ int GridRouter::via_exact_occ(int net, int x, int y, const Ctx* cx) const {
     }
     if (m == 0) return 0;
     if (p.via_dia >= w_def_ - 1e-9 && site_occ(cell) > 0) return m;
-    return vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0) ? m : 0;
+    return vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, cx) ? m : 0;
 }
 
 bool GridRouter::conn_forward_clean(int net, const Conn& c) const {
@@ -355,18 +295,25 @@ bool GridRouter::conn_forward_clean(int net, const Conn& c) const {
     return true;
 }
 
-bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k) const {
+bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k, const Ctx* cx) const {
     const NetPlan& p = plans_[net];
     const int n = c.nodes[k];
     const int l = node_l(n), x = node_x(n), y = node_y(n);
     const bool is_via = k + 1 < c.nodes.size() && node_l(c.nodes[k + 1]) != l;
     const bool narrow = c.narrow[k];
     const bool track_padded = narrow ? !p.neck_exact_edges : !p.exact_edges;
-    if (count_[n] > 1) return true;
+    const bool ov = cx && cx->ov;
+    const int n_occ = ov ? cell_occ_exact_ctx(*cx, static_cast<std::size_t>(n)) : static_cast<int>(count_[n]);
+    if (n_occ > 1) return true;
     const std::size_t cell = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
-    if (is_via && p.via_dia >= w_def_ - 1e-9 && site_occ_[cell] > 1) return true;
+    const int s_occ = ov ? site_occ_exact_ctx(*cx, cell) : static_cast<int>(site_occ_[cell]);
+    if (is_via && p.via_dia >= w_def_ - 1e-9 && s_occ > 1) return true;
     bool padded_hit = false;
-    if (track_padded && occupancy_exact(l, x, y, narrow ? p.neck_disk : p.track_disk) > 1) padded_hit = true;
+    if (track_padded) {
+        const auto& disk = narrow ? p.neck_disk : p.track_disk;
+        const int occ = ov ? occupancy_exact_ctx(*cx, l, x, y, disk) : occupancy_exact(l, x, y, disk);
+        if (occ > 1) padded_hit = true;
+    }
     if (!padded_hit && is_via) {
         if (p.via_padded) {
             const ViaClass& vc = via_classes_[static_cast<std::size_t>(p.via_class)];
@@ -377,25 +324,38 @@ bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k) const {
                 if (!interior && (yy < 0 || yy >= ny_)) continue;
                 const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
                 const int x1 = interior ? x + sp.dx1 : std::min(nx_ - 1, x + sp.dx1);
-                const uint16_t* row = base + static_cast<std::size_t>(yy) * nx_;
-                for (int xx = x0; xx <= x1; ++xx)
-                    if (row[xx] > 1) {
+                const std::size_t rbase = static_cast<std::size_t>(yy) * nx_;
+                const uint16_t* row = base + rbase;
+                for (int xx = x0; xx <= x1; ++xx) {
+                    const int v = ov ? site_occ_exact_ctx(*cx, rbase + static_cast<std::size_t>(xx)) : static_cast<int>(row[xx]);
+                    if (v > 1) {
                         padded_hit = true;
                         break;
                     }
+                }
                 if (padded_hit) break;
             }
-        } else if (site_occ_[cell] > 1) {
+        } else if (s_occ > 1) {
             padded_hit = true;
         }
     }
     if (!padded_hit) return false;
     // Plan item 40: confirm padded-disk rim hits against exact routed copper geometry so legal
     // tracks in the +2m disk pad do not trigger false reverse conflicts.
-    return vertex_exact_conflict(net, l, x, y, narrow ? w_def_ : p.w, is_via, /*check_track=*/true, 0.0);
+    return vertex_exact_conflict(net, l, x, y, narrow ? w_def_ : p.w, is_via, /*check_track=*/true, 0.0, cx);
 }
 
-int GridRouter::conflicts_in(int net, const int bx[4]) const {
+int GridRouter::conflicts_in(int net, const int bx[4], const Ctx* cx) const {
+    if (cx && cx->ov) {
+        ++cx->ov->conflict_calls;
+        int bad = 0;
+        for (const auto& c : state_of(cx, net).conns)
+            for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+                const int x = node_x(c.nodes[k]), y = node_y(c.nodes[k]);
+                if (x >= bx[0] && x <= bx[2] && y >= bx[1] && y <= bx[3] && vertex_conflict(net, c, k, cx)) ++bad;
+            }
+        return bad;
+    }
     Timed timed(conflict_calls_, conflict_seconds_, conflict_depth_);
     int bad = 0;
     for (const auto& c : states_[net].conns)
