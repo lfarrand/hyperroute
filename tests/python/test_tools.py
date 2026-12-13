@@ -2529,9 +2529,9 @@ class Regression(unittest.TestCase):
             row = self.ok(board, router, expansions=baseline["expansions"], kicad=kicad)
             return ci_regression.check([row], {board: baseline})
 
-        self.assertEqual(check(533, 533), [])
-        self.assertEqual(check(532, 533), [f"{board}: routed 532, floor is 533"])
-        self.assertEqual(check(533, 532), [f"{board}: KiCad counts 532 routed, floor is 533"])
+        self.assertEqual(check(534, 534), [])
+        self.assertEqual(check(533, 534), [f"{board}: routed 533, floor is 534"])
+        self.assertEqual(check(534, 533), [f"{board}: KiCad counts 533 routed, floor is 534"])
 
     def test_main_with_the_planner_baselines(self):
         with tempfile.TemporaryDirectory() as d:
