@@ -1,6 +1,21 @@
 # HyperRoute: status
 
-**Status at 15:33 UTC on 13 December 2026.** Main at `c419703` includes the search and conflict-check agreement (#112), the via clean-up (#113), the affinity and page-backing study (#134), the gridless and whole-board speed research (#135), the coldfire planner floor (#140) and the faster coverage job (#142). The queue of work is now [the next steps](docs/NEXT_STEPS.md), drawn as [a dependency graph](docs/NEXT_STEPS.html): 77 steps in 12 lanes, 19 that can start now and 10 that wait for Lee. It replaces the 50-step roadmap and the speed queue, which stay as history. Records `pc/0015` and `krt-boards/0008` have 2,792 of 2,835 connections on the demos and 3,643 of 4,688 on the KRT boards, with no new DRC violation on any of the 29 boards. Router time on the demos went from 179.6 s to 638.1 s across #112, with the PC in use; step M5 measures it. The entries below predate these merges, and step H1 brings them up to date.
+**Status on 2026-12-13 (reconciled against `main` at `25380761`, step H1).** `main` includes the
+search and conflict-check agreement (#112), bounded via clean-up (#113), main-thread affinity and
+page-backing measurements (#134), gridless and whole-board speed research notes (#135), the
+coldfire planner floor fix (#140), the faster Clang coverage job (#142), the 77-step queue and
+dependency graph (#143), routing clean-up audit metrics in the plan (#144), and the archive of the
+54 unmerged branches under `bench/sweeps/2026-12-13_unmerged-branches/` (#145). No pre-existing
+pull requests were open before this wave. The queue of work is [the next steps](docs/NEXT_STEPS.md),
+drawn as [a dependency graph](docs/NEXT_STEPS.html): 77 steps in 12 lanes — 1 done (H1), 18 ready
+to start, 10 waiting for Lee, 47 waiting on needs and 1 conditional — replacing the 50-step roadmap
+and the raw-speed queue, which stay as history. The [numbered plan](docs/PLAN.md) still holds each
+item's acceptance criteria under the [standing rules](AGENTS.md). Latest PC records (`pc/0015` and
+`krt-boards/0008`, PC in use, `--large-pages`): **2,792 / 2,835** connections on the 8 demos (1,407
+vias, 1,320 M expansions, 638.1 s router time) and **3,643 / 4,688** on the 21 KRT boards (1,464
+vias, 509.3 s router time), with **0 new DRC violations** on all 29 boards. Demo router time rose
+from 179.6 s (`pc/0014`) to 638.1 s (`pc/0015`) across #112 while the PC was in use; step M5
+profiles it.
 
 **Status at 07:13 UTC on 13 December 2026.** Main at `48148a8` includes the DSN length and grid fixes (#138), the Vulkan clearance study (#133), the functional-block placement plan (#127) and the TraceMaker benchmark integration (#131). The 50-step roadmap still has 15 complete, seven in progress, seven below target and 21 unstarted. [Roadmap update](docs/NEXT_50.md#state-at-0713-utc-on-13-december) · [#138 follow-ups](https://github.com/lfarrand/hyperroute/issues/139)
 
@@ -71,10 +86,12 @@ are not done.
   other sessions match byte for byte. Router and KiCad open counts agree on all eight demos.
   The default and planner gates carry the new floors.
   [Evidence](bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
-- At `d9d00429` the plan has 22 done items (1, 2, 3, 4, 6, 8, 9, 10, 21–28, 30, 33–37), five in progress, 21 open and one blocked. Merging an experiment leaves its acceptance work open where the item says so.
-- The latest default demo record is [pc/0006](bench/history/pc/0006_2026-11-23_pr-79-plan-item-36-pads-off-the-board-not-counted_8873c92.json), measured on the PC at `8873c92` with large pages. KiCad counted 2703/2835, with zero new DRC violations and 40 off-board connections excluded. Video has 111 opens, coldfire 17, interf_u two and StickHub two. The other four demos are complete. The opt-in global-routing record `pc/0004` uses the older denominator and its own contemporary default comparator, `pc/0003`.
-- **Merged after 25 November, in order:** #116, #119, #99, #120, #121, #122, #124, #125, #93, #97, #94, #123, #126, #118, #128, #130, #132 and #137. Main is at `6c31837`. Steps 04 and 05 stay in progress (#97, #94), steps 06 and 07 keep their missed bars with the evidence on main (#99, #93), and step 37 is a measured no-go (#118).
-- Lee's decisions following that review (2026-11-23): keep item 12 open for a different experiment and redirect item 11 toward recovering the lost connections.
+- At `25380761` the plan has **64 items**: **25 done** (1, 2, 3, 4, 6, 8, 9, 10, 19, 21–30, 33–38), **6 in progress** (7, 11, 12, 13, 32, 64), **32 open** (14–18, 20, 31, 39–63) and **1 blocked** (5). Merging an experiment or partial pass leaves its acceptance work open where the item says so.
+- The latest default PC records are [pc/0015](bench/history/pc/0015_2026-12-13_pr-112-item-40-check-agreement-on-windows_1e6664f.json) and [krt-boards/0008](bench/history/krt-boards/0008_2026-12-13_pr-112-item-40-check-agreement-on-krt-boards_1e6664f.json), measured on Lee's PC on 2026-12-13 at `1e6664f` (merged into `main` at `95482ad` in #112) with `--large-pages`: **2,792 / 2,835** on the 8 demos (40 off-board connections excluded on `multichannel_mixer`; 43 open: `video` 34, `coldfire` 4, `interf_u` 3, `StickHub` 2; four demos complete; 1,407 vias; 1,320 M expansions; 638.1 s router time) and **3,643 / 4,688** on the 21 KRT boards (1,464 vias; 1,814.3 M expansions; 509.3 s router time; nine boards complete), with **0 new DRC violations** on all 29 boards. The opt-in global-routing record `pc/0004` uses the older denominator and its own contemporary default comparator, `pc/0003`.
+- **Merged 23–25 November (#87–#117):** #87 (first KRT PC baseline), #88 (item 37), #89 (50-step roadmap and dashboard), #90 (item 13 endgame trace), #91 (item 29 PC planner record), #92 (KRT DRC inventory), #95 (glasgow terminal trace), #96 (ulx3s DRC reproduction), #98 (explicit DSN pad deduplication), #100 (local pad clearance), #101 (item 38 open-connection classifier, done 2026-11-23), #102 (Windows benchmark timeouts), #103 (Specctra keepout window cutouts), #104 (footprint copper and solder-mask obstacles), #105 (item 40 35-case audit), #106 (item 39 budget audit), #107 (tiled video inputs), #108 (power current contract), #109 (item 16 prep), #110 (item 14 rollback screens), #111 (item 12 corridor ceiling), #114 (`tools/hidden.py`), #115 (Lee's first private board trial) and #117 (StickHub zone-refill ground check).
+- **Merged 25 November to 1 December, in order (to `6c31837`):** #116, #119, #99, #120, #121, #122, #124, #125, #93, #97, #94, #123, #126, #118 (item 19 GPU spike, done 2026-11-28 as no-go), #128 (item 64 opt-in `--wide-batch`), #130, #132 and #137.
+- **Merged 1 to 13 December, in order (bringing `main` to `25380761`):** #136 (`c6e4e80`, 1 December roadmap update), #138 (`da2ba4c`, reject out-of-range DSN lengths and saturate grid cell casts), #133 (`c95189e`, Vulkan ray-query clearance index confirming item 19 no-go), #127 (`5d88be7`, functional-block floorplanning plan), #131 (`48148a8`, TraceMaker benchmark integration), #140 (`0519f75`, align coldfire planner floor with deduplicated pad count), #141 (`1a2f272`, 50-step roadmap through TraceMaker), #142 (`86ce6b1`, faster Clang `llvm-cov` coverage job with Catch2 sharding), #113 (`d65d7b4`, item 16 bounded via reduction; `pc/0014`, `krt-boards/0007`), #112 (`95482ad`, item 40 step 20 exact rim confirmation and `+2m` bloat removal; `pc/0015`, `krt-boards/0008`), #134 (`fae8640`, main-thread affinity and Windows page-backing study on asynchronous `video`), #135 (`c419703`, gridless routing and whole-board speed research notes in `docs/GRIDLESS_ROUTING_RESEARCH.md` and `docs/PCB_ROUTING_SPEED_RESEARCH.md`), #143 (`679eccb`, 77-step queue in `docs/NEXT_STEPS.md` and graph in `docs/NEXT_STEPS.html`), #145 (`c42ad48`, archive of the 54 unmerged branches under `bench/sweeps/2026-12-13_unmerged-branches/` and 269 commits of the 51 shared-history branches in PR #145's head `354670e`) and #144 (`25380761`, routing clean-up audit metrics in `docs/PLAN.md`).
+- Lee's decisions following the 2026-11-23 review: keep item 12 open for a different experiment and redirect item 11 toward recovering the lost connections; decision 28 (2026-11-22) settled running the other routers on the PC (now worded as settled in `AGENTS.md`).
 
 ## Order of work
 
@@ -102,72 +119,34 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
-- **13 December 2026.** #112 conflicts with main and #113 stays out of the merge queue. Both last failed `kicad-roundtrip`. #134 and #135 are drafts. [Issue #139](https://github.com/lfarrand/hyperroute/issues/139) tracks stamp and per-net disk memory, exact-limit tests and the padstack name in drill errors. [#140](https://github.com/lfarrand/hyperroute/pull/140) addresses the stale coldfire planner floor. The [TraceMaker demo comparison](https://github.com/lfarrand/hyperroute/actions/runs/47512932333/job/145692846701) stopped when the runner received a shutdown signal.
-- **State at 11:05 UTC on 2026-12-01:** roadmap steps 01 to 03, 08 to 17, 19 and 21 are complete on `main`. #112 (step 20) next needs a merge with `main`, the hosted checks, PC records on that base, then the steward. #113 stays out of the merge queue, and #127 conflicts with `main`. Waiting for Lee: the `exp1b-clangcl-isa` and `exp3c-norm-krt` timing repeats and item 7's visible check. On 25 November the PC slept during a timed run and ran the same router at two speed levels about 1.28x apart; the cause is not known. The [roadmap](docs/NEXT_50.md#state-at-1105-utc-on-1-december) lists each step.
-- **State at 04:15 UTC on 2026-11-25:** thirteen pull requests have merged since the review;
-  roadmap steps 02, 03, 08 to 15, 17, 19 and 21 are complete on `main`, the first two KRT fixes of
-  steps 15 and 16 (#100 and #103) are on `main`, and the first private board of step 31 is
-  recorded. Lee accepted the trades on #100 and #112 on 2026-11-24 and on #104 on 2026-11-25. The
-  [roadmap](docs/NEXT_50.md#state-at-1315-utc-on-25-november) lists the results, the landing
-  order and what waits for Lee.
-- **Review of 2026-11-24, earlier that day: 21 pull requests were open and none had merged since #92.** The
-  [roadmap's review](docs/NEXT_50.md#review-of-24-november) lists each step's state, what the
-  work found and a landing order. Ready for review: #89, #96, #101 and #102. Waiting for Lee:
-  item 13 after its missed 3x (late phases 1.264x on coldfire and 0.867x on video at eight
-  threads, #90), item 39's reserve (video 1352/1458, five short, and over the 5% ceiling, #106)
-  and item 14 after two candidates rolled back (#110). Waiting for the PC: item 32's timing
-  (#97), item 7's visible check (#94) and a 29-board record each for #98, #100, #103 and #104.
-- **Hosted CI assigned no runner from about 08:14 UTC on 2026-11-24 until some time before
-  17:37 UTC.** The run on #89 at 08:32 ended in three seconds with eight jobs, no runner
-  assigned and no step executed; #90 and #93 report the same. The cause is not known. A red
-  check from that window says nothing about the pull request it is on: re-run it.
+- **State on 2026-12-13 (`main` at `25380761`).** #112, #113, #134, #135, #140, #142, #143, #144 and #145 are all merged, and no pre-existing pull requests were open before this wave. Active work follows the 77-step queue in [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) (1 done, 18 ready, 10 waiting for Lee); pre-13-December roadmap history stays in [docs/NEXT_50.md](docs/NEXT_50.md).
+- **[Issue #139](https://github.com/lfarrand/hyperroute/issues/139)** tracks the three follow-ups to #138: bounding `build_stamp_tables()` and per-net disk memory (step H5), exact DSN limit and `ceil_to_cell` saturation tests, and naming the padstack in out-of-range via drill errors (step H4).
+- **TraceMaker demo comparison (step E5):** in the first benchmark run on `main`, the KRT job passed and the [TraceMaker demo comparison](https://github.com/lfarrand/hyperroute/actions/runs/47512932333/job/145692846701) stopped when the runner received a shutdown signal.
+- **Item 40** (`open`; step 20 merged in #112): exact rim confirmation and dropping the `+2m` bloat closed 88 demo connections (`pc/0015`: 2,792/2,835) and 118 KRT connections (`krt-boards/0008`: 3,643/4,688) with 0 new DRC on all 29 boards; Lee accepted `interf_u` at 197/200 and video's +61.3% expansions. Open follow-ups: profiling the router after #112 (step M5), rim-check cost (S1), pricing and applying a negotiation-tail stop rule (S11, S12), and `self_check` over `video` plus running the diagnostic after pull-tight (C2).
+- **Item 16** (`open`; bounded via reduction merged in #113, audit metrics defined in #144): #113 cut demo vias from 1,190 to 1,049 (`pc/0014`) and KRT vias from 1,387 to 1,269 (`krt-boards/0007`), then #112 brought demo vias to 1,407 (`interf_u` 88 vs the 48-via bar) while adding 88 connections. Step C6 explains the post-#112 via rise and finishes pull-tight across junctions, parallel spacing, same-layer power daisy-chaining and #144's final-copper audit columns.
+- **Item 64** (`in progress`; opt-in `--wide-batch` merged in #128 before #112 and #113): needs 29-board PC records on current `main` (step S5), parallel rip-up repair (S6), recovering any default routed floor lost under `--wide-batch` (S7), and Lee's default decision (S8).
+- **Hosted CI incident (2026-11-24, historical note):** Hosted CI assigned no runner from about 08:14 UTC on 2026-11-24 until some time before 17:37 UTC; any red check from that window says nothing about the pull request and should be re-run.
 - **Lee's requirement of 2026-11-23: every feature KiCad Routing Tools has.** The list, feature
   by feature against HyperRoute, is [docs/KRT_PARITY.md](docs/KRT_PARITY.md); plan decision 34
-  holds it. [Plan items 55–60](docs/PLAN.md#phase-m-routing-research-and-validation) schedule the researched package-escape and pair work. The wider parity sequence comes
+  holds it. [Plan items 55–60](docs/PLAN.md#phase-m-routing-research-and-validation) schedule the researched package-escape and pair work. The wider parity sequence (step K3) comes
   **after** the speed and completeness items; what a DSN cannot carry comes through **a
-  `.kicad_pcb` reader and writer** beside the DSN path, the first step when the time comes;
+  `.kicad_pcb` reader and writer** beside the DSN path (step D1 / item 56 first);
   placement, agent skills and renders are for a future phase.
 - **The benchmark is 29 boards since 2026-11-23** (Lee: "add all of the new boards to the
   benchmark"): the 8 demos, and 21 boards copied from KiCad Routing Tools at `61565f3` into
   [bench/corpus/krt](bench/corpus/krt/README.md) (series `krt-boards`), each with its origin,
   licence and sha256. `AGENTS.md`, "The benchmark's boards", has the rule; the comparison on
   `main` routes both suites with every router. The gates and `FULL_BASELINES` are still of the 8
-  demos. PR #87 filed the Windows baseline in `main` at `07d9e03`. On Lee's PC, the [first KRT record](bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json)
-  at `9557422` scored **2916/4688, with 32 new violations**, and all 21 runs finished within
-  the 1200 s cap. The same executable reproduced all eight demo sessions and scores from `pc/0006`.
-  The [benchmark notes](docs/BENCHMARKS.md) give the RP2350 pad discrepancy. The comparison's
-  first run with both suites (run 45143482009, on pull request #83, shared 2-core runners, a
-  1200 s cap a board) finished in under three hours, its slowest job fastroute's. On the 21
-  boards: fastroute 3876 of 4688 with 1682 new violations, **HyperRoute 2922 with 32**,
-  AutoRoute 2596 with 2110, KRT 1464 with 5436, Freerouting 1331 with 640, pcb-routing 1090
-  with none. tscircuit has no result: its runner was shut down on `fb_t2q_human`, cause not
-  known (not reproduced as memory: 1.95 GB at most on a cloud machine). Five of the 21 have no
-  licence stated (the four `fb_t2q_*` of the Allwinner H3 to DDR3 bus bench, and
-  `rp2350_fpga_eensy_prePlane`): copied on Lee's instruction, to be taken out before the
-  repository is ever public.
-  **A first look on a cloud machine (a screen:
-  [bench/sweeps/2026-11-23_krt-boards-first-look](bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
-  found new DRC violations on three of them**, which the 8 demos have never shown: esp_prog (2
-  shorts, 4 clearance), watchy (3 shorts, 3 clearance) and ulx3s (6 solder-mask bridges, 5
-  clearance, 1 hole clearance). glasgow_revC routes 44 of 811 with 967 pads reported as having
-  no legal grid terminal. The first look left their causes open. In all, 2572 of
-  4688 connections and 10 of 21 boards complete; the bus bench routes 111 to 115 of 139. (The
-  first look stopped ulx3s at 170 s; without that limit CI's run has it at 609 of 827 with 20
-  new violations, which is the difference between 2572 and 2922.)
-
-- **Step 13 completed in #92.** Four KiCad fixtures distinguish the missing footprint copper and local clearance on esp_prog and watchy, including the case where a pad lies inside a copper graphic. The two boards each have six new entries in the saved Windows reports. [Reproductions and fault ownership](bench/sweeps/2026-11-23_krt-drc-reproduction/README.md#step-13-culprit-geometry-and-fault-ownership)
-- **Step 08 is partial.** #92 inventories the original, stripped and routed DRC for all three boards and saves all 32 new entries. On re-import, all six entries on each of esp_prog and watchy and all 11 copper or hole entries on ulx3s match by geometry. One ulx3s mask entry disappears and another appears in the saved comparison. The aperture-and-net comparison and further re-imports for ulx3s are under review in [#96](https://github.com/lfarrand/hyperroute/pull/96), along with the step 14 reductions. [Merged identity evidence](bench/sweeps/2026-11-23_krt-drc-reproduction/README.md#step-08-original-vs-stripped-vs-routed-inventory-and-re-import-stability)
-- Item 38 remains open. Its classifier and eight-demo explanation record are proposed in [#101](https://github.com/lfarrand/hyperroute/pull/101).
-
-- **Item 36 (pads off the board are not routed and not counted) merged in #79 on 2026-11-23:**
-  a pad not wholly inside the outline (outside it, across it, or in a cut-out) gets no terminal
-  and its connections are in neither count; the summary, the report, the benchmark's table and
-  totals, the history page and the plugins' summary say what was left out, and the gate fails a
-  run where the router and KiCad name different pads. multichannel_mixer reads 160/160 (40
-  off-board not counted) and the 8 demos 2703/2835; the other 7 boards' counts and expansions
-  are unchanged, and multichannel's session is byte-identical with 611,743 fewer expansions
-  (the second chance no longer runs on a complete board). PC record `pc/0006`. Done.
-- **Placement, with thermals (2026-11-23): eight plan items, nothing built.** Lee asked for an
+  demos. The initial PC baseline ([krt-boards/0001](bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json)
+  at `9557422`) scored 2,916/4,688 with 32 new violations on `esp_prog`, `watchy` and `ulx3s`,
+  and `glasgow_revC` at 44/811. After the pad, keepout, graphic-obstacle, via-reduction and
+  check-agreement fixes (#98, #100, #103, #104, #113, #112), **[krt-boards/0008](bench/history/krt-boards/0008_2026-12-13_pr-112-item-40-check-agreement-on-krt-boards_1e6664f.json)
+  scores 3,643/4,688 with 0 new DRC violations on all 21 KRT boards** (`glasgow_revC` 701/811;
+  nine boards complete; 1,045 connections remain open across 12 boards — steps K1 and K2).
+  Five of the 21 have no licence stated (the four `fb_t2q_*` of the Allwinner H3 to DDR3 bus
+  bench, and `rp2350_fpga_eensy_prePlane`): copied on Lee's instruction, to be taken out before
+  the repository is ever public.
+- **Placement, with thermals (2026-11-23): eight plan items (42–49, steps T1–T10), nothing built.** Lee asked for an
   option to place components automatically, taking heat and signal integrity into account,
   with thermal modelling of parts and traces, and asked whether the finite element method can
   be used. The plan's section 1, "2026-11-23: placement, with thermals", has his words, the
@@ -175,117 +154,36 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   correct it) and what is not known; items 42 to 49 and decisions 35 to 40 are the plan. They
   are the last step of the order of work: after the gap is closed and after the release
   (decision 40, settled by Lee: placement waits until everything else in the plan is
-  finished). Item 42 waited for item 36, done since 2026-11-23; item 49 also waits for item 17. No source was
-  changed, nothing was routed, placed or simulated, and the four sources behind it were seen
-  by abstract only ([docs/LITERATURE.md](docs/LITERATURE.md), "Placement and board
-  thermals"). The same morning, in merged pull request #83, Lee chose a `.kicad_pcb` reader
-  and writer for what a DSN cannot carry and called placement "a future phase": item 42
-  builds on that reader and does not write a second one.
-- **The plan to close the completeness gaps (2026-11-22)** is the plan's section 1,
-  "2026-11-22: the completeness gaps, cause by cause", with items 36 to 41. Items 36 and 37
-  are built. The pre-fix study assigned a cause to each of its 173 open connections: 40 were pads off the board
-  (multichannel_mixer: complete by Lee's rule, decision 30; item 36), 1 is lost by the DSN
-  reader (coldfire; item 37), 11 have a clear path that the last passes had no budget for
-  (item 39), 35 are refused only by the reverse conflict count (item 40), 81 are fine-pitch
-  pads blocked by copper (items 29 and 15) and 5 are congestion beside a dense part (item 14).
-  The evidence is in
-  [bench/sweeps/2026-11-22_completeness-gaps](bench/sweeps/2026-11-22_completeness-gaps/README.md).
-  The [step 24 hosted trials](bench/sweeps/2026-11-23_item14-region-screen/step24.md)
-  left the four interf_u and StickHub edges open under the original budget.
-  Item 14 waits for item 39; of item 15’s dependencies, items 14 and 40 remain open.
-  In that study, with `--escape-planner`, coldfire was 532/534 and video 1365/1458, 0 new DRC on both; on
-  video 59 of the 93 pads then open are refused only by the reverse conflict count.
+  finished). Item 42 builds on item 56's `.kicad_pcb` reader and writer (step D1).
+- **The plan to close the completeness gaps (items 36–41, 14, 15):** items 36, 37 and 38 are done,
+  and step 20 of item 40 merged in #112. Demo opens fell from 173 before item 36 (40 off-board
+  excluded on `multichannel_mixer`) to 132 in `pc/0007` and now **43 in `pc/0015`** (`video` 34,
+  `coldfire` 4, `interf_u` 3, `StickHub` 2; `coldfire --escape-planner` is 534/534). Steps C1–C11
+  refresh the cause ledger on `pc/0015` and close the remaining gaps (items 39, 40, 14, 15, 41, 53).
 
-- **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Lee chose connection recovery on 2026-11-23 after every tested variant missed at least one **Done when** clause (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`). Three hosted recovery screens on 2026-11-23 were rejected on routing. The ordinary-first-pass screen was judged after its profile fixture was repaired offline. The congested-pad fallback, ordinary pass one and ordinary pass two each fell short on `interf_u`, coldfire and `video`. The last was run 45264515461 at `026205a`: `interf_u` `191/200`, coldfire `507/534`, `video` `1341/1458` at 614,832,195 expansions. All three screens had 0 new DRC. Both early-pass variants returned to the guided conflict plateau after the pass-three replan ([evidence](bench/sweeps/2026-11-23_item11-recovery/README.md)). On 2026-11-24 Lee kept roadmap step 07 / item 11 open for one [bounded retry of repeatedly conflicted nets](bench/sweeps/2026-11-23_item11-recovery/selective-release.md).
-  Run 45357847830 rejected that retry on interf_u, coldfire and video. Guidance stays opt-in.
-- **Items 12, 13 and 28 were parked** (Lee, 2026-11-22, 08:40 UTC) **and asked for again at
-  18:15 UTC**, each in a session of its own (items 13 and 28 have bullets of their own). Item 12's experiment was run with item 27 and ended
-  in a no-go against its bar of 5x. **Item 12 is `in progress` (pull request #75):**
-  On 2026-11-25 Lee chose to remove the #99 conflict-colouring prototype and retain its results. All five candidates lost connections on StickHub and interf_u. The [screen archive](bench/sweeps/2026-11-23_item12-conflict-coloring-design/README.md) includes the control, the five candidates and their source revision.
-  `--first-pass-at-once` (off by default) routes the first negotiation pass's nets in one run of
-  the pool with `main`'s sessions and expansions on ten boards at 1 and 2 threads; in expansions
-  it allows at most 1.04x on video's negotiation and 1.38x on `interf_u-rules`' (synthetic
-  rules). Timed on the PC at `96f711b` (three interleaved rounds, 32 threads): nothing
-  resolved on any of the 8 demos, with the scratch budget raised or with the pass at once on
-  top; video's processor time is about its wall time, so workers are not what limits it. Its review (three points: a partly routed batch
-  after a cancel, the repeats of a net routed again alone, the batch size capping the workers)
-  is answered in `8fdec3e`, each with a test. The same pull request found that the scratch budget
-  caps video at 4 workers and coldfire at 9 whatever `--threads` says, and adds
-  `--max-scratch-mb` and the report's `workers`
-  ([bench/sweeps/2026-11-22_item12-first-pass-at-once](bench/sweeps/2026-11-22_item12-first-pass-at-once/README.md)).
-  Measured again after the review's fixes (`93b0080`): the same, no gain. Gemini's profile of
-  video (2026-11-22, `bench/profiles/2026-11-22_video-single-thread/`) gives the reason: batches
-  of nets with disjoint windows allow at most 1.08x on video's negotiation whatever the workers.
-  The 5x bar was missed. On 2026-11-23 Lee kept item 12 open for a different experiment.
-  On 2026-11-24 `--profile-corridors` (`src/corridor_profile.hpp`,
-  [bench/sweeps/2026-11-24_item12-corridors](bench/sweeps/2026-11-24_item12-corridors/README.md))
-  recorded all eight demos at `d9d00429`. The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. On video the unordered LPT simulation gives 4.74x for expanded cells. The 5.63x ceiling leaves 5x open with another schedule. The fixed-order DAG figures also describe one list schedule. Determinism alone does not require the original commit order. Item 12 stays in progress.
-- **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
-  (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off
-  unless named; default sessions byte-identical) are its tools. The screen of 24 variants on the
-  8 demos (counts, Lee's PC;
-  [bench/sweeps/2026-11-23_item28-screen](bench/sweeps/2026-11-23_item28-screen/README.md)):
-  every variant that halves pic_programmer loses StickHub connections; the best that loses
-  nothing, `tail-partial=8`, is 0.611x of its expansions. `soft-margin` routes 11 more on
-  coldfire and 34 more on video but loses 5 on StickHub and interf_u: a lead for items 39 and 14.
-- **Item 13 is in progress** (un-parked by Lee, 2026-11-22, 18:15 UTC): the second chance and
-  repair run their attempts ahead on replicas of the router (`--speculate N`, **opt-in since
-  2026-11-23 at Lee's word**: off unless asked for, `--speculate 0` for the automatic width), with the same sessions and expansions as `main` on the nine boards
-  routed on the cloud machine (the 8 demos' DSNs and interf_u-rules). Measured on the PC (2026-11-23): the 3x bar is not met; the phases after negotiation are 1.27x faster at 8 threads on coldfire and 1.20x on video, the second chance alone 1.88x and 1.46x, the whole run 39.66 s against `main`'s 44.02 s and 126.20 s against 132.56 s. The endgame
-  and clean-up are not built. The plan's item has the figures and the measurement to run.
-- **Lee's queue from 2026-11-22**, one pull request each, in this order: 34, 10, 32, 24, 14, 16.
-  **34 is done (#64, and its measurement in the pull request after it):** `--large-pages`, off by default; on the PC video 1.07x, coldfire 1.05x,
-  multichannel_mixer 1.10x, the other five demos not resolved, every session identical
-  ([bench/sweeps/2026-11-22_item34-large-pages](bench/sweeps/2026-11-22_item34-large-pages/README.md)).
-  The PC's benchmark records are taken with the option from 2026-11-22 (Lee).
-  **10 is done (#66):** the class nets' three static tests are remembered, with the same
-  routes. On the merged router (after item 9), PC, five rounds: StickHub-rules-sealed 1.76x,
-  StickHub-rules 1.74x, interf_u-rules about 1.3x (synthetic boards;
-  [bench/sweeps/2026-11-22_item10-class-tests](bench/sweeps/2026-11-22_item10-class-tests/README.md)).
-  interf_u-rules is 0.86x interf_u against a bar of 1.25x (1.07x on `main` after item 9, which
-  did part of it); the sealed layout is 5.4 s against 30 s. Two further ideas Lee asked for are
-  in (a zone per class; no exact check where the padded disks are free at both ends, which is
-  searched and tested but not proved): 3x fewer exact checks, no time gained on the PC.
-  **32 is in progress (#69):** its two experiments are measured on the PC and neither is kept
-  as a default. mimalloc: no gain (video 0.98x). Link-time optimisation alone: nothing. The
-  profile-guided build: 1.05x on coldfire (five rounds, resolved), about 1% on video. Sessions
-  are identical across Clang, MSVC and every variant
-  ([bench/sweeps/2026-11-22_item32-build-experiments](bench/sweeps/2026-11-22_item32-build-experiments/README.md)).
-  Three re-measurements remain (instruction sets, the hoisting patch, #42's `norm()`).
-- **Lee, 2026-11-22, 18:15 to 18:35 UTC:** work on items 12, 13, 28, 29 and 15 next, in parallel
-  (drafts #75, #73, #72 so far; 28 follows 12, 15 follows 29); and write a plan to close the
-  completeness gaps on interf_u, StickHub, multichannel_mixer, coldfire and video, then work
-  through it once every performance item has a pull request. His rule for it: a pad not wholly
-  inside the board outline is off the board (a straddling pad is not manufacturable); its
-  connections are not attempted, and a board with every on-board connection routed is recorded
-  as 100% routed.
-
-- **Item 29** (PR #91, 2026-11-23) completed the PC measurement. At `9557422` the planner routed 2737/2835 demo connections against 2703/2835 by default, with zero new DRC violations. Vias rose from 1192 to 1648 (+38.3%). On KRT it routed 2901/4688 against 2916/4688. OrangeCrab exceeded its DRC ceiling (4 versus 0), as did ulx3s (26 versus 20). At one and 32 threads all 29 boards reproduced their scored sessions. The planner remains opt-in. [PC measurement and gate results](bench/sweeps/2026-11-23_item29-pc/README.md).
-- **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
-  the PC; the steps are in the item's section of the plan.
-- **Item 24** (differential study): **done 2026-11-23** (PR #81; `tools/compare_routes.py`,
-  [bench/sweeps/2026-11-23_item24-differential-study](bench/sweeps/2026-11-23_item24-differential-study/README.md),
-  [docs/BENCHMARKS.md](docs/BENCHMARKS.md)). Compared HyperRoute (`e5ae357`) against
-  `pcb-routing` (`21650e7`, approved under decision 28) and `fastroute` (`368a815`) on all six
-  gap/via demos (`interf_u`, `StickHub`, `coldfire`, `pic_programmer`, `video`,
-  `multichannel_mixer-unrouted`), amended **Do** of items 14, 15, and 16 (and noted item 28), and
-  unblocked item 16. Prior branch `wip/item-24-study-data` (`0688e30`) was reviewed and superseded.
-- **Item 10**: not taken. #40 and #52 added notes to it; #42 (merged) is a small part of it
-  (`norm()` by `sqrt`).
-- **Item 17**: the [design draft](docs/POWER_CURRENT.md) covers supplied and unknown currents,
-  shared copper, and evidence after refill. Width and pour policy, implementation and board
-  qualification remain open.
-- **Item 5**: the first private board has a trial record. The remaining boards and corpus permission still wait for Lee. The tooling is ready (item 25).
-- **Item 32** now also holds four re-measurements on the PC, each on all 8 demos: the
-  instruction-set test (`/arch:AVX2`, `/arch:AVX512`), clang-cl against MSVC, the hoisting patch
-  of #44, and the gain of #42's `norm()` change.
-- **Output-changing pull requests are unblocked** now that item 35 filed `pc/0001` and moved
-  `FULL_BASELINES` tracking to `bench/history/pc/`.
+- **Item 11** (`in progress`, step S13; `--global-route`, opt-in, PR #70, `pc/0004`; `bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Three hosted recovery screens on 2026-11-23 ([evidence](bench/sweeps/2026-11-23_item11-recovery/README.md)) and the 2026-11-24 [selective-release retry](bench/sweeps/2026-11-23_item11-recovery/selective-release.md) (run 45357847830, PR #93) all fell short on `interf_u`, `coldfire` and `video`. Guidance stays opt-in; step S13 re-measures `--global-route` on current `main` for Lee's disposition.
+- **Item 12** (`in progress`, step S9; PRs #75, #99, #111): `--first-pass-at-once` and `--max-scratch-mb` merged in #75 (no resolved PC gain; first pass is 3.9% of `video`'s negotiation; [bench/sweeps/2026-11-22_item12-first-pass-at-once](bench/sweeps/2026-11-22_item12-first-pass-at-once/README.md)), the five conflict-colouring candidates all lost connections on `StickHub` and `interf_u` and were archived and removed (#99; [bench/sweeps/2026-11-23_item12-conflict-coloring-design](bench/sweeps/2026-11-23_item12-conflict-coloring-design/README.md)), and the disjoint-corridor ceiling (`--profile-corridors`, #111; [bench/sweeps/2026-11-24_item12-corridors](bench/sweeps/2026-11-24_item12-corridors/README.md)) gave 4.19x on `coldfire` and 4.89x on `video` for whole domains (4.77x and 5.63x for expanded cells). Step S9 judges item 12 at 8 threads using `--wide-batch` (item 64).
+- **Item 13** (`in progress`, step S10; PRs #73, #90): speculative second chance and repair (`--speculate N`, opt-in) gave 1.27x on `coldfire` and 1.20x on `video` at 8 threads on the PC (2026-11-23), below the 3x bar; #90 traced serial endgame attempts. Step S10 judges item 13 with batched late phases (`--wide-batch` + parallel rip-up repair in step S6).
+- **Item 28** (`done 2026-11-23`, PR #77; no candidate kept) and **Item 29** (`done 2026-11-23`, PR #91; opt-in `--escape-planner` PC measurement before #113/#112): kept as history; step C7 re-measures `--escape-planner` on current `main` (where the planner gate already holds `coldfire` at 534/534).
+- **Item 34** (`done 2026-11-22`, PRs #64/#65; `--large-pages`) and **Item 10** (`done 2026-11-22`, PR #66; class-net static tests remembered): both done. #134 later found Windows refused 3 of 4 large-page `nodes` blocks with error 1450 (66.60% backed); step M1 diagnoses why.
+- **Item 7** (IPC plugin, step P1): merged as #31 and #34, rehearsal staged in #94. Outstanding is the check in KiCad's window on the PC; the steps are in the item's section of the plan.
+- **Item 17** (steps W1–W3, W5): the [design draft](docs/POWER_CURRENT.md) (#108) covers supplied and unknown currents,
+  shared copper, and evidence after refill; #120 and #137 plan the trace-heating estimate and FieldCraft comparison. Width and pour policy, implementation and board qualification remain open.
+- **Item 5** (step W4): the first private board has a trial record (#115). The remaining boards, corpus permission and independently known currents still wait for Lee. The tooling is ready (item 25).
+- **Item 32** (`in progress`, step M4; PRs #69, #97): mimalloc, LTO and PGO were measured and not kept as defaults ([bench/sweeps/2026-11-22_item32-build-experiments](bench/sweeps/2026-11-22_item32-build-experiments/README.md)); the remaining `clang-cl` instruction-set comparison on all 29 boards and `#42`'s `norm()` comparison on the 21 KRT boards (staged in #97) wait for Lee's PC slot.
 
 ## Still needs Lee
 
-Each has a working assumption in the plan's section 3 unless it says otherwise here.
+Each has a working assumption in the plan's section 3 unless it says otherwise here. Ten steps in
+[docs/NEXT_STEPS.md](docs/NEXT_STEPS.md#waiting-for-lee) wait directly on Lee: H3, M4, S8, S12,
+C4, C9, P1, W1, W4 and V2.
 
+- **Can the temporary DRC exception for `esp_prog`, `watchy` and `ulx3s` in `AGENTS.md` now be
+  removed?** `AGENTS.md` ("The benchmark's boards") still says "Until they are fixed the bar on
+  those boards is 'no more than `main` has'; on every other board it is zero." Both
+  `krt-boards/0007` (#113) and `krt-boards/0008` (#112) have **zero new DRC violations on all 21
+  KRT boards**, including `esp_prog`, `watchy` and `ulx3s`. Please confirm whether that exception
+  can now be dropped so the zero-new-DRC bar applies across all 29 boards.
 - Placement (plan decisions 35 to 40, of 2026-11-23). Settled: which parts are placed (35),
   per region and per net (36), weighted wirelength with hard constraints (37), and that it
   waits until everything else in the plan is finished (40). 39 is his statement that there is
@@ -300,32 +198,36 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   repository.
 - Completeness (plan decisions 31 to 33; decision 30, parts off the board, is settled): whether
   coldfire and video stay measured with their pours stripped (31); what completion may cost in
-  expansions (32: 25% in total is assumed; the one measured price is 12 connections on video
-  for 38.6% more); and the bar for a board that cannot be shown completable, which today means
-  video and the last connection of StickHub (33).
-- The new suite of boards still needs a plan item for the new DRC violations
-  on esp_prog, watchy and ulx3s and for glasgow_revC's terminals. Before the repository is
-  made public, review the boards with a reciprocal or share-alike licence or none.
-- Decision 28 records Lee's approval (2026-11-22) to install and run the other routers on the PC, so a comparative run there is not blocked: it names each router's commit and does not run during a HyperRoute timing run. `AGENTS.md`, "Speed is measured on Lee's PC", still words this as an open question and should say it is settled. The first KRT baseline uses HyperRoute alone. Decisions 27 and 29 are already reflected in the order of work and PC record series.
+  expansions (32: 25% in total is assumed; step S11 prices #112's negotiation tail on video);
+  and the bar for a board that cannot be shown completable, which today means video and the last
+  connection of StickHub (33, step C10).
+- KRT corpus licences: the 32 initial KRT DRC violations are now zero (`krt-boards/0008`) and the
+  remaining 1,045 KRT opens are tracked in steps K1 and K2. Before the repository is ever made
+  public, review the KRT boards with a reciprocal or share-alike licence or none (five boards have
+  no stated licence).
 - The plan's bars on the PC: item 35 proposed PC figures in decisions 3, 18 and 19 against
   `pc/0001` (268.0 s total; video 196.7 s, coldfire 58.3 s, interf_u 8.3 s) and the 1-thread
   spread (video 202.7 s, coldfire 57.9 s); Lee to set his own figures. Each
   proposal stands beside the bar he set, which is in force until he sets another.
-- Item 17: agree the operating cases, width and via rules, pour choice and filled-copper
+- Item 17 (step W1): agree the operating cases, width and via rules, pour choice and filled-copper
   checks, and confirm the qualification criteria added in #49. Decision 38 covers the
   production source of current; item 44 needs board evidence to qualify its inference.
 - Decision 23: the content-keyed memo is not built, and stands unless he accepts a hash.
 - Item 31: where boards well above 1,458 connections come from.
-- Item 5 still needs independently known currents to qualify inference on private designs. The 21 third-party KRT boards and two generated rule fixtures retain their separate provenance.
+- Item 5 (step W4) still needs the remaining private boards, corpus permission and independently known currents to qualify inference on private designs. The 21 third-party KRT boards and two generated rule fixtures retain their separate provenance.
 - Decision 15: real widths and clearances for the stand-in. Whether the ordinary rule corpus's
   high-voltage nets move to nets with the copper gap (it moves the gate's baselines).
-- Decision 4: how many more vias the escape planner may cost to be on by default. Today's figure
-  (item 29): +38.3% on the 8 demos (1192 to 1648) for 34 more connections; the working limit is +15%.
-- The stray remote branches (decision 8): `item-7-ipc-plugin`, docs/physical-analogies-sources
-  (a branch, not a folder) and `feature/quality` are deletable once compared with their squash commits;
-  `wip/item-24-study-data` was reviewed and superseded by the merged PR #81;
-  `feature/split-router`, `feature/dense-negotiation`, `feature/track-pcb-routing` and
-  `wip/items-1-2` are kept until compared or he decides. A cloud session cannot delete a branch.
+- Decision 4 (step C9): how many more vias the escape planner may cost to be on by default
+  (working limit +15%). Coldfire now reaches 534/534 with `--escape-planner`; step C7 re-measures
+  the planner's via cost and DRC on all 29 boards on current `main` (item 29's +38.3% predates
+  #113 and #112).
+- The remaining remote branches (decision 8, step H3): on 13 December, #145 archived the 54
+  unmerged branches' 215 unique files under `bench/sweeps/2026-12-13_unmerged-branches/` and
+  preserved the 269 commits of the 51 shared-history branches in PR #145's head (`354670e`). Those
+  51 remote branches (plus six merged remote branches) have been deleted from `origin`. Three
+  separate-root branches remain on `origin` — `feature/split-router`, `feature/track-pcb-routing`
+  and `wip/items-1-2` (their unique files are archived in #145; their separate histories stay on
+  the branches until Lee chooses to keep, tag and delete, or delete them).
 - The "Claude VM" deploy key: remove it when it is no longer needed.
 - On the PC: the folder `D:\hr-sweep` (keep or delete; its `boards` folder holds the DSN files
   of all 8 demos, which a session without KiCad measures on), and the clone at
@@ -400,6 +302,13 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 
 ## Latest measurements, and where each came from
 
+- **Records `pc/0015` (8 KiCad demos) and `krt-boards/0008` (21 KRT boards), 2026-12-13** (PR #112 / item 40 step 20, `1e6664f`, merged into `main` at `95482ad`, Lee's PC, AMD Ryzen 9 9950X3D2, Windows 11 Pro, MSVC 19.52.37032.0 Release x64, KiCad 10.0.8, 32 workers, `--large-pages`, PC in use; HyperRoute only, prior cross-router comparison reused; [pc/0015](bench/history/pc/0015_2026-12-13_pr-112-item-40-check-agreement-on-windows_1e6664f.json), [krt-boards/0008](bench/history/krt-boards/0008_2026-12-13_pr-112-item-40-check-agreement-on-krt-boards_1e6664f.json), [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md)):
+  - **8 KiCad demos (`pc/0015`):** **2,792 / 2,835** connections routed by KiCad (`+88` vs `pc/0014`, 40 off-board connections excluded on `multichannel_mixer`), **1,407 vias** (vs 1,049 in `pc/0014`), **1,320 M expansions** (`1,320,493,801` vs `987,152,504`), **638.1 s** router time (`640.1 s` process time, vs `179.6 s` router time in `pc/0014`; PC in use, not an interleaved timing comparison — step M5 profiles it), **0 new DRC violations** on all 8 demos. Open (43): `video` 1,424/1,458 (34 open; 1,162.2 M exp, 561.6 s router time), `coldfire` 530/534 (4 open; 116.0 M exp, 61.6 s; 534/534 with `--escape-planner`), `interf_u` 197/200 (3 open; 28.3 M exp, 8.6 s; accepted by Lee 2026-11-24 and 2026-11-30), `StickHub` 224/226 (2 open; 3.3 M exp, 1.0 s). The other four demos are complete.
+  - **21 KRT boards (`krt-boards/0008`):** **3,643 / 4,688** connections routed by KiCad (`+118` vs `krt-boards/0007`, zero losses on any board), **1,464 vias** (vs 1,269 in `krt-boards/0007`), **1,814.3 M expansions** (`1,814,344,760` vs `1,954,258,174`, `-7.2%`), **509.3 s** router time (`516.2 s` process time, vs `342.4 s` router time in `krt-boards/0007`), **0 new DRC violations** on all 21 boards. Nine boards are complete; 1,045 connections remain open across 12 boards (`haasoscope_pro_max_test` 286, `orangecrab_ext_pll` 214, `ulx3s` 214, `glasgow_revC` 110, `rp2350_fpga_eensy_prePlane` 79, `watchy` 35, `fb_t2q_human` 24, `tigard` 23, `fb_t2q_pairs2` 21, `fb_t2q_fresh` 19, `fb_t2q_pairs` 19, `esp_prog` 1).
+- **Records `pc/0014` and `krt-boards/0007`, 2026-12-13** (PR #113 / item 16 bounded via reduction, `5cb6797`, merged at `d65d7b4`, same machine, compiler and `--large-pages` setting, PC in use; [pc/0014](bench/history/pc/0014_2026-12-13_pr-113-item-16-bounded-via-reduction-on-windows_5cb6797.json), [krt-boards/0007](bench/history/krt-boards/0007_2026-12-13_pr-113-item-16-bounded-via-reduction-on-krt-boards_5cb6797.json)): 8 demos **2,704 / 2,835**, **1,049 vias** (`-11.8%` from 1,190), 987.2 M expansions, 179.6 s router time, 0 new DRC; 21 KRT boards **3,525 / 4,688**, **1,269 vias** (`-8.5%` from 1,387), 1,954.3 M expansions, 342.4 s router time, 0 new DRC.
+- **Main-thread affinity and page backing on asynchronous `video` (#134, 2026-12-13, `fae8640`):** on the `KR_PERSISTENT_RT` build with ordinary pages in an exclusive PC slot, calibration noise was `0.73%`, pinning the main thread to CPU 20 (CCD1) won 11 of 12 counterbalanced pairs (`+5.52%` median saving), and Windows refused 3 of 4 large-page `nodes` blocks with error 1450 (only `66.60%` of bytes had large pages). Steps M1–M3 follow up.
+- **Vulkan ray-query clearance index on `video` (#133, 2026-12-13, `c95189e`):** `KR_PERSISTENT_RT` (off by default) raised median `video` time from `154.821 s` to `170.822 s` (`+10.3%`) with byte-identical sessions; asynchronous batching fell within CPU round-to-round spread. Confirms item 19's no-go.
+
 - **GCC 16.2.0 with libstdc++ against Clang 23.1.6, 2026-11-28** (Lee's PC, `main` `111d29b`, 3 interleaved rounds, all 8 demos, `--threads 32 --large-pages`, PC in use; `bench/sweeps/2026-11-28_gcc-vs-clang/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)): sum of medians 176.07 s against 176.09 s, no board resolved, every session and expansion count identical. The MinGW-w64 GCC build passes 353 of 353 tests with warnings as errors. Not kept as a change: the build stays Clang and C++20.
 
 - **Item 24, differential study against `pcb-routing` (`21650e7`) and `fastroute` (`368a815`), 2026-11-23** (Lee's PC, KiCad 10.0.8, `main` `e5ae357`, not a timing benchmark; `bench/sweeps/2026-11-23_item24-differential-study/`, [docs/BENCHMARKS.md](docs/BENCHMARKS.md)):
@@ -450,7 +359,7 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 - **Record 0013** (2026-11-19, 2-core cloud machine, every router re-run): HyperRoute 2698 of
   2875 routed, no new DRC violation on all 8 demos, 991 s; fastroute 2818 with 4 boards clean,
   2630 s; AutoRoute 2459 with 1 board clean, 622 s. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the table.
-- **Unrouted, 173 (since `pc/0002`, item 9):** video 111, multichannel 40, coldfire 18, interf_u 2, StickHub 2.
+- **Historical — Unrouted, 173 in `pc/0002` (item 9, 2026-11-22, before item 36 excluded 40 off-board pads and #112 cut demo opens to 43 in `pc/0015`):** video 111, multichannel 40, coldfire 18, interf_u 2, StickHub 2.
   Confirmed by KiCad's count on a cloud machine on 2026-11-22 (`a29d38c`), and classified by cause
   (`bench/sweeps/2026-11-22_completeness-gaps/`): multichannel's 40 all have a pad off the board
   (44 pads wholly outside the outline, none straddling; no other demo has one), so by decision 30
