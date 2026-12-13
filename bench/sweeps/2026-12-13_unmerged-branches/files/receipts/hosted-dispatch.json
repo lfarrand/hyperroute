@@ -1,0 +1,43 @@
+{
+  "experiment": "orangecrab-four-arm-isolation",
+  "board": "orangecrab_ext_pll",
+  "corpus_pcb_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+  "preflight": {
+    "checked_runs": [45263895051, 45236254472],
+    "comparable_reusable_artifacts": [],
+    "reason": "Existing benchmark-krt-boards-hyperroute artifacts omit DSN, SES, routed PCB, DRC JSONs, and native ECP5_VREF pad components; no hosted OrangeCrab artifacts exist for #103 (23b06be), #100 (3cc3823), or the cross-input control arm."
+  },
+  "evidence_branch": "evidence/orangecrab-4arm-isolation",
+  "workflow_file": ".github/workflows/benchmark.yml",
+  "workflow_commit": "41a91bcc7434401c7c03250cf80a53398949a223",
+  "run_id": 45345672034,
+  "job_id": 138279499782,
+  "run_url": "https://github.com/lfarrand/hyperroute/actions/runs/45345672034",
+  "job_url": "https://github.com/lfarrand/hyperroute/actions/runs/45345672034/job/138279499782",
+  "dispatched_utc": "2026-11-24T07:08:18Z",
+  "runner": "ubuntu-24.04",
+  "kicad_version": "10.0.8",
+  "router_flags": ["--large-pages", "--threads", "2"],
+  "arms": {
+    "arm_a_control_9557422": {
+      "exporter": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "binary": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "tree": "2c1a73157e028049c33e7ace6d876e9b82d38fcb"
+    },
+    "arm_b_pr103_23b06be": {
+      "exporter": "23b06be8545568f9b93c338a4311c935632461e6",
+      "binary": "23b06be8545568f9b93c338a4311c935632461e6",
+      "tree": "21e9d787f3980d5b28c02acb60ecd5a0d0ad1f8f"
+    },
+    "arm_c_pr100_3cc3823": {
+      "exporter": "3cc3823a179d31fce3f42c53069197dc3d93d932",
+      "binary": "3cc3823a179d31fce3f42c53069197dc3d93d932",
+      "tree": "2ab456e3b5948a9f6cbaece60f85c16f72c1cabf"
+    },
+    "arm_d_pr100_bin_on_control_dsn": {
+      "exporter": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "binary": "3cc3823a179d31fce3f42c53069197dc3d93d932",
+      "experimental_control": true
+    }
+  }
+}

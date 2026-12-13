@@ -1,0 +1,229 @@
+{
+ "classes_before": [
+  [
+   "Default",
+   0.254
+  ],
+  [
+   "Power",
+   0.254
+  ]
+ ],
+ "add_mm": 0.01,
+ "exit": 0,
+ "types": {
+  "clearance": 19,
+  "lib_footprint_issues": 25
+ },
+ "clearance": [
+  {
+   "desc": "Clearance violation (netclass 'Power' clearance 0.2640 mm; actual 0.2600 mm)",
+   "items": [
+    "PTH pad 2 [GND] of C3",
+    "Track [Net-(C3-Pad1)] on bottom_copper, length 3.8100 mm"
+   ],
+   "pos": {
+    "x": 123.805,
+    "y": 99.06
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Power' clearance 0.2640 mm; actual 0.2571 mm)",
+   "items": [
+    "Track [/DONE] on bottom_copper, length 1.5000 mm",
+    "Track [VCC] on bottom_copper, length 0.8485 mm"
+   ],
+   "pos": {
+    "x": 171.3,
+    "y": 91.5
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Power' clearance 0.2640 mm; actual 0.2571 mm)",
+   "items": [
+    "Track [/DONE] on bottom_copper, length 1.7112 mm",
+    "Track [VCC] on bottom_copper, length 0.8485 mm"
+   ],
+   "pos": {
+    "x": 169.8,
+    "y": 91.5
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2600 mm)",
+   "items": [
+    "Track [/MA15] on bottom_copper, length 12.1050 mm",
+    "PTH pad 26 [/MA9] of U5"
+   ],
+   "pos": {
+    "x": 90.795,
+    "y": 59.7
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2600 mm)",
+   "items": [
+    "Track [/MD5] on bottom_copper, length 31.7700 mm",
+    "PTH pad 17 [/MD3] of U5"
+   ],
+   "pos": {
+    "x": 121.275,
+    "y": 59.7
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2600 mm)",
+   "items": [
+    "PTH pad 5 [/PC-DB3] of U1",
+    "Track [/PC-RST] on bottom_copper, length 12.0000 mm"
+   ],
+   "pos": {
+    "x": 161.925,
+    "y": 124.46
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2600 mm)",
+   "items": [
+    "PTH pad 8 [/PC-A11] of U2",
+    "Track [/PC-A0] on top_copper, length 3.0000 mm"
+   ],
+   "pos": {
+    "x": 113.665,
+    "y": 124.46
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2600 mm)",
+   "items": [
+    "PTH pad 11 [unconnected-(U3-Y7-Pad11)] of U3",
+    "Track [/PC-A0] on top_copper, length 8.4000 mm"
+   ],
+   "pos": {
+    "x": 146.685,
+    "y": 116.84
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Power' clearance 0.2640 mm; actual 0.2571 mm)",
+   "items": [
+    "Track [/PC-A0] on top_copper, length 2.8000 mm",
+    "Track [VCC] on top_copper, length 5.9397 mm"
+   ],
+   "pos": {
+    "x": 122.7,
+    "y": 119.3
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Power' clearance 0.2640 mm; actual 0.2571 mm)",
+   "items": [
+    "Track [/PC-A0] on top_copper, length 5.5154 mm",
+    "Track [VCC] on top_copper, length 5.9397 mm"
+   ],
+   "pos": {
+    "x": 119.9,
+    "y": 119.3
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2617 mm)",
+   "items": [
+    "PTH pad 14 [/PC-WR] of U3",
+    "Track [/PC-A0] on top_copper, length 5.2326 mm"
+   ],
+   "pos": {
+    "x": 139.065,
+    "y": 116.84
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Power' clearance 0.2640 mm; actual 0.2600 mm)",
+   "items": [
+    "PTH pad 20 [VCC] of U3",
+    "Track [/MATCHL] on bottom_copper, length 1.3000 mm"
+   ],
+   "pos": {
+    "x": 123.825,
+    "y": 116.84
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2600 mm)",
+   "items": [
+    "Track [/PC-A4] on bottom_copper, length 1.9000 mm",
+    "PTH pad 14 [/REF7] of U2"
+   ],
+   "pos": {
+    "x": 109.9,
+    "y": 118.1
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2573 mm)",
+   "items": [
+    "PTH pad 14 [/REF7] of U2",
+    "Via [/PC-A4] on top_copper - bottom_copper"
+   ],
+   "pos": {
+    "x": 111.125,
+    "y": 116.84
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2573 mm)",
+   "items": [
+    "PTH pad 14 [/REF7] of U2",
+    "Via [/PC-A4] on top_copper - bottom_copper"
+   ],
+   "pos": {
+    "x": 111.125,
+    "y": 116.84
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2586 mm)",
+   "items": [
+    "Via [/PC-A4] on top_copper - bottom_copper",
+    "PTH pad 3 [/REF5] of U2"
+   ],
+   "pos": {
+    "x": 101.6,
+    "y": 126.1
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2586 mm)",
+   "items": [
+    "Via [/PC-A4] on top_copper - bottom_copper",
+    "PTH pad 3 [/REF5] of U2"
+   ],
+   "pos": {
+    "x": 101.6,
+    "y": 126.1
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Default' clearance 0.2640 mm; actual 0.2600 mm)",
+   "items": [
+    "PTH pad 8 [/PC-RST] of U3",
+    "Track [/PC-A9] on bottom_copper, length 5.1000 mm"
+   ],
+   "pos": {
+    "x": 141.605,
+    "y": 124.46
+   }
+  },
+  {
+   "desc": "Clearance violation (netclass 'Power' clearance 0.2640 mm; actual 0.2571 mm)",
+   "items": [
+    "Track [VCC] on top_copper, length 6.0000 mm",
+    "Track [/PC-A0] on top_copper, length 5.5154 mm"
+   ],
+   "pos": {
+    "x": 118.4,
+    "y": 119.8
+   }
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+StickHub             DIFFERENT: routed 226, 11084243 expansions, 5154 searches
+complex_hierarchy    DIFFERENT: routed 112, 1185746 expansions, 413 searches
+ecc83-pp             same: routed 20, 52290 expansions, 35 searches
+interf_u             DIFFERENT: routed 192, 45896205 expansions, 3598 searches
+pic_programmer       DIFFERENT: routed 125, 5187519 expansions, 1074 searches
+FAIL: StickHub: session differs between 2t-a and 2t-b
+FAIL: StickHub: connections_routed differs between 2t-a (226) and 2t-b (225)
+FAIL: StickHub: expansions differs between 2t-a (11084243) and 2t-b (9651404)
+FAIL: StickHub: searches differs between 2t-a (5154) and 2t-b (5511)
+FAIL: StickHub: session differs between 2t-a and 1t
+FAIL: StickHub: connections_routed differs between 2t-a (226) and 1t (225)
+FAIL: StickHub: expansions differs between 2t-a (11084243) and 1t (9651404)
+FAIL: StickHub: searches differs between 2t-a (5154) and 1t (5511)
+FAIL: complex_hierarchy: expansions differs between 2t-a (1185746) and 2t-b (1185507)
+FAIL: complex_hierarchy: expansions differs between 2t-a (1185746) and 1t (1184152)
+FAIL: interf_u: session differs between 2t-a and 2t-b
+FAIL: interf_u: connections_routed differs between 2t-a (192) and 2t-b (193)
+FAIL: interf_u: expansions differs between 2t-a (45896205) and 2t-b (54744122)
+FAIL: interf_u: searches differs between 2t-a (3598) and 2t-b (2906)
+FAIL: interf_u: session differs between 2t-a and 1t
+FAIL: interf_u: connections_routed differs between 2t-a (192) and 1t (194)
+FAIL: interf_u: expansions differs between 2t-a (45896205) and 1t (89355917)
+FAIL: interf_u: searches differs between 2t-a (3598) and 1t (5601)
+FAIL: pic_programmer: session differs between 2t-a and 2t-b
+FAIL: pic_programmer: expansions differs between 2t-a (5187519) and 2t-b (5690362)
+FAIL: pic_programmer: searches differs between 2t-a (1074) and 2t-b (1174)
+det exit 1

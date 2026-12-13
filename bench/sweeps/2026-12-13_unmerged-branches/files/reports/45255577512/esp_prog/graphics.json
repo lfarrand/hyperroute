@@ -1,0 +1,76 @@
+{
+  "board": "esp_prog",
+  "arm": "graphics",
+  "source": "9b482fe212774e8c311e5e09fc09dcbd3351a5ab",
+  "scorer": "c6b6b8353cc2d6bdcb98940241c6db532a6087c0",
+  "version": "10.0.8",
+  "binary_sha": "3cae529da1555f61cf0110b7bc83063526db1df95036ce461b4cd7363617275f",
+  "board_sha": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+  "dsn_sha": "ea285fcd1388457b72da41b9efcbea58dd30321308997e227abf7e51a4912370",
+  "ses_sha": "53a3af52889002b6e6e7e2e537da4b249e5129e0c12222e40a1bcc093cefc485",
+  "router": [
+    51,
+    52
+  ],
+  "expansions": 1822042,
+  "samples": {
+    "original": {
+      "score": {
+        "connections": 46,
+        "routed": 45,
+        "unconnected": 1,
+        "percent": 97.83,
+        "off_board": 0
+      },
+      "stripped_count": 1,
+      "routed_count": 1,
+      "report_sha": "72fb5b3d19353ccb3bfeeb746f6f30c76e2d7d94d499ee7a33a32171af6f3fa5",
+      "routed_board_sha": "fa9ff6599c9a84d72ecfdde4935ba5c9dd977d1ba1078e7c1d725c27fe0f72a3",
+      "copper_sha256": "d4a3c3267f83c249d8eb12eb4754fe6235bfade6a0b4dda02ae0e3727a01af14",
+      "shorts": {},
+      "identities": {
+        "only_left": {},
+        "only_right": {}
+      },
+      "views": {
+        "physical": {
+          "only_left": {},
+          "only_right": {}
+        },
+        "aperture_net": {
+          "only_left": {},
+          "only_right": {}
+        }
+      },
+      "native_graphic_contacts": {
+        "977551d5-4fec-461a-bbe5-47b5f15f9e0c": {}
+      },
+      "verdict": {
+        "matching_controls": [],
+        "differences": {
+          "windows": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 1.0160 mm; actual 0.3000 mm)\",[[\"PCB_TRACK\",\"Net-(R4-Pad2)\",\"F.Cu\",200000,[[140300000,95700000],[140300000,97900000]]],[\"fixed\",\"a66154ca-f352-4c46-85cc-f8f40e022877\",\"Pad Fid1 [<no net>] of Ref* on F.Cu\",141.2,95.9]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 1.0160 mm; actual 0.3220 mm)\",[[\"PCB_TRACK\",\"Net-(R4-Pad2)\",\"F.Cu\",200000,[[139100000,94500000],[140300000,95700000]]],[\"fixed\",\"a66154ca-f352-4c46-85cc-f8f40e022877\",\"Pad Fid1 [<no net>] of Ref* on F.Cu\",141.2,95.9]]]": 1
+              },
+              "only_right": {}
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation (pad clearance 1.0160 mm; actual 0.3000 mm)\",[[\"PCB_TRACK\",\"Net-(R4-Pad2)\",\"F.Cu\",200000,[[140300000,95700000],[140300000,97900000]]],[\"fixed\",\"a66154ca-f352-4c46-85cc-f8f40e022877\",\"Pad Fid1 [<no net>] of Ref* on F.Cu\",141.2,95.9]]]": 1,
+                "[\"clearance\",\"Clearance violation (pad clearance 1.0160 mm; actual 0.3220 mm)\",[[\"PCB_TRACK\",\"Net-(R4-Pad2)\",\"F.Cu\",200000,[[139100000,94500000],[140300000,95700000]]],[\"fixed\",\"a66154ca-f352-4c46-85cc-f8f40e022877\",\"Pad Fid1 [<no net>] of Ref* on F.Cu\",141.2,95.9]]]": 1
+              },
+              "only_right": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "review": [
+    "router floor or denominator",
+    "original: unmatched physical identities, counts, aperture/nets or native contacts",
+    "original: native connectivity floor or denominator"
+  ]
+}

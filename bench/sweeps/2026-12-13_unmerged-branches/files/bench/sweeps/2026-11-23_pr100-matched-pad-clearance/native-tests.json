@@ -1,0 +1,21 @@
+{
+  "commit": "8eb85e77bea8d00c4eeea798486ce972e0159a0c",
+  "source_tree": "1c76c70b9f81a4db6f07f7f20e7a3a1cdffab5b3",
+  "git_status": "",
+  "kicad_cli": "10.0.8",
+  "pcbnew": "10.0.8",
+  "tests": [
+    "LiveKiCadCleanRoomRepros.test_pad_clearance_07_omitted_in_dsn_and_triggers_copper_and_hole_drc",
+    "LiveKiCadCleanRoomRepros.test_same_track_at_native_pad_clearance_threshold",
+    "LiveKiCadCleanRoomRepros.test_physical_pad_identity_on_rotated_duplicate_pins_and_slot",
+    "LiveKiCadCleanRoomRepros.test_front_pad_circle_floor_uses_native_exported_net_name",
+    "LiveKiCadCleanRoomRepros.test_esp_prog_no_net_pad_identity",
+    "LiveKiCadCleanRoomRepros.test_case2_no_net_pad_native_witness"
+  ],
+  "exit": 0,
+  "summary": [
+    "Ran 6 tests in 23.504s",
+    "OK"
+  ],
+  "log_sha256": "2369b8e4386a7592c50df237f0fb05984b3c4722b5f9335b070da3bcf44b66c9"
+}

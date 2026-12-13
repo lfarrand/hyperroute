@@ -1,0 +1,2095 @@
+{
+ "gathered": "2026-12-13",
+ "main": "c41970389d39ea84cfbd134dd5c586abdf092449",
+ "branches": [
+  {
+   "name": "archive/item-30-integer-costs",
+   "kind": "archive",
+   "tip": "f4d23102f3321bb9d36cd810f44aa21033ab502b",
+   "merge_base": "54edc044677491ace2230089f1d5efcd43c35fb1",
+   "commits": 1,
+   "date": "2026-11-22",
+   "last_commit": "Archive Item 30 fixed-point integer costs experiment (widened uint64_t pres_ 1e9 cap + saturation counters)",
+   "in_history": true,
+   "note": "Plan item 30, integer costs: measured and rejected. The record is `bench/sweeps/2026-11-22_item30-integer-costs/`.",
+   "files": [
+    {
+     "path": "files/src/cost.hpp",
+     "blob": "546edba1a0f50e07828320e51228e31d86ba7c44",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "docs/item12-archive-status",
+   "kind": "superseded",
+   "tip": "1ee6b0c9b41ab3369f3488dae56878bba514edd1",
+   "merge_base": "111d29be188cd9dcfc9421d557175257c1eb21c2",
+   "commits": 13,
+   "date": "2026-11-28",
+   "last_commit": "Record the merged Waffle comparison and local repair controls",
+   "in_history": true,
+   "note": "Status text of 26 to 28 November. `STATUS.md` has since replaced it.",
+   "files": []
+  },
+  {
+   "name": "evidence/item39-large-workers-and-verdict",
+   "kind": "evidence",
+   "tip": "a10b241c7ce2b710759cc91a4c01ffce0ec13599",
+   "merge_base": "07d9e0378e72788f83e5e1485e28fdba498c6c73",
+   "commits": 12,
+   "date": "2026-11-23",
+   "last_commit": "Reuse retained arms, recover rule sessions and score actual large-board worker pairs",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/tools/item39_worker_evidence.py",
+     "blob": "b6d437ef93a330179204cccc68128c387dd52dbc",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/item39-phase-budget-eb5553b",
+   "kind": "evidence",
+   "tip": "681cfbd7641a6104ef96d5c32dda4425261d8ca6",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 3,
+   "date": "2026-11-23",
+   "last_commit": "Hosted item 39 capture at pinned router and classifier commits",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/item39-reserve-20m-16m",
+   "kind": "evidence",
+   "tip": "5e86ae68698afc1c728f1e332c0022ca59ccb0a2",
+   "merge_base": "07d9e0378e72788f83e5e1485e28fdba498c6c73",
+   "commits": 6,
+   "date": "2026-11-23",
+   "last_commit": "Trial minimum opening balances of 20M for repair and 16M after cleanup",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/item39-reserve-hosted-5e86ae6",
+   "kind": "evidence",
+   "tip": "b18a368aa37ed3b44e975382832fc8dd3dcab694",
+   "merge_base": "07d9e0378e72788f83e5e1485e28fdba498c6c73",
+   "commits": 8,
+   "date": "2026-11-23",
+   "last_commit": "Include all three rule-fidelity boards in the small gate and determinism check",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/item40-historical-replay",
+   "kind": "evidence",
+   "tip": "a88de9a277d85f70eb09094020da0846fa2677ef",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 13,
+   "date": "2026-11-23",
+   "last_commit": "Gate published verdicts on independent whole-board re-import of every saved trial",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/.github/workflows/item40-historical-evidence.yml",
+     "blob": "a4d015d18c8813a3e6a6b79991993445b175acf2",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/item40-native-recheck",
+   "kind": "evidence",
+   "tip": "c949407819644423bcfea9f5749ac2cdbcdb943e",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 21,
+   "date": "2026-11-24",
+   "last_commit": "Sync item-40 verifier branch with repaired island audit and tests",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/.github/workflows/item40-native-recheck.yml",
+     "blob": "0205a8e90190005495609e97058a30fdc724ca48",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/orangecrab-4arm-isolation",
+   "kind": "evidence",
+   "tip": "bbe518784bfd22f1a7ae94afd31fbf8cc5772825",
+   "merge_base": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+   "commits": 8,
+   "date": "2026-11-24",
+   "last_commit": "Pass-3 receipts: say which hashes are of CRLF files on disk",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/receipts/binaries.sha256",
+     "blob": "ef466dc1949a28fc6fa06ca033183a3ace2d2810",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/horizon-binaries.sha256",
+     "blob": "4b05de7ed0056fe77a392873bec45dffcdf44adc",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/horizon-provenance.txt",
+     "blob": "f871f857edfbc812b5e95e6a316ad955115a80b8",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/horizon-summary.json",
+     "blob": "a137c15500d69133c6215d54b44a7e16886651ad",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/horizon-summary.md",
+     "blob": "9ca4ceb84112721e77fa03701b4b332beaed07fe",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/horizon19-native-pad-components.json",
+     "blob": "5fae8c1e1a562ab470091b05d5d7717e3318443c",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/hosted-45345672034-receipt.json",
+     "blob": "7fa85be78642a860cbaceed9999c3418af7abb15",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/hosted-45352864385-receipt.json",
+     "blob": "bf457b3d08b91c15d3a0810ef4bad23a53ba83f0",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/hosted-dispatch.json",
+     "blob": "75101c0375289d079ec1c2677ecfb63ed3838312",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/hosted-horizon-dispatch.json",
+     "blob": "c0590560014903dae839ea917104fa90a9b8a757",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/README.md",
+     "blob": "6709e7431242102742af244007516ecde24610c5",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/build.log",
+     "blob": "83578856d2ed2f7dca772db42ab8abab11c13829",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/cand_capture_eval.command.json",
+     "blob": "f3ef22088670a98cfb8e8211582578915b0f4bf9",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/cand_capture_eval.router.stdout.txt",
+     "blob": "8a3bd7e4213929cdae154970bfb4a66d8016f328",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/cand_d1pad4_passes1to3.ndjson",
+     "blob": "e83500d64299c7c375f2100e679fdef84f3192d8",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/cand_eval_ctrl_pass3.json",
+     "blob": "4c5ad81d596320cd478eae3e2b30b491b800e36e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_capture.command.json",
+     "blob": "5cd575851b42a3984ca086b38a8fc52be680035c",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_capture.router.stdout.txt",
+     "blob": "451d266e432fb78e4379a15283636b397d91f9ef",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_d1pad4_passes1to3.ndjson",
+     "blob": "ef592503f664870d4dd2e8919d50a019b5c22cb6",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_eval.command.json",
+     "blob": "2e252901a9675e90568ee0a636b7fd819230a0c6",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_eval.router.stdout.txt",
+     "blob": "7b7b070263aab8cb34df3603a4dab9646552fe4b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_eval_ctrl_pass3.json",
+     "blob": "c0d26dd444ad1991dece645d50a20694792a3e29",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_pass3_nodes.txt",
+     "blob": "8a4618036afee096d6b35b2f5c605f7bdaae4efd",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/diag-instrumentation.patch",
+     "blob": "cfa3a84c3e44cbc1b06e122804461d3e8c726d24",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/diag.log",
+     "blob": "f9e0d64a1aa3a8ee64ff0ca07f245055b5ce602d",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/outputs.sha256",
+     "blob": "879796b2d68104716291d5756a550f2e5cb9d177",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/pass3-d1pad4-summary.json",
+     "blob": "256028d015a498b954e4997186d415bce29740d1",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/pass3-d1pad4-summary.md",
+     "blob": "4e298fe74e3f9b010c475d021ea424812599cd27",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/provenance.txt",
+     "blob": "8e37803628eb9433bca4dae257e6a844b418e494",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/verify.txt",
+     "blob": "56fc9c6a465432d22b89c1a9c26a6181b79abb11",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/provenance.txt",
+     "blob": "45bcf69f0d23cde298616ae1f7b6dbf149b5c75e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/summary.json",
+     "blob": "b907a7bf73ed78e879a4486ed7e699556b39da92",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/summary.md",
+     "blob": "65076fa51614a74cee1a1c64c4d53d86515309b3",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/orangecrab_4arm_isolation.py",
+     "blob": "ac3104db7c0d844c4676a2b97b230870f2a428e1",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/orangecrab_horizon_diag.py",
+     "blob": "73e030a9a1922ca5811ffde399171f547521e13c",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/orangecrab_pass3_d1pad4_diag.py",
+     "blob": "5c90e9a9ee37b2cda439b52d45b2b32937c8fd0e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/orangecrab_pass3_d1pad4_verify.py",
+     "blob": "0ef2a7f7944ab6bfa6e41e1607bd098633ad7b0d",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/pass3_diag_patch.py",
+     "blob": "b72c16b027dfedf60120b85b26bc657c0568a8d7",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr100-orangecrab-fid1-causality",
+   "kind": "evidence",
+   "tip": "b37a3cf3b8c0ed20641c7b1c04a1f9722223a118",
+   "merge_base": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+   "commits": 11,
+   "date": "2026-11-24",
+   "last_commit": "Screen earlier OrangeCrab handoffs with all pad floors",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/receipts/binaries.sha256",
+     "blob": "ef466dc1949a28fc6fa06ca033183a3ace2d2810",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/horizon-binaries.sha256",
+     "blob": "4b05de7ed0056fe77a392873bec45dffcdf44adc",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/horizon-provenance.txt",
+     "blob": "f871f857edfbc812b5e95e6a316ad955115a80b8",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/horizon-summary.json",
+     "blob": "a137c15500d69133c6215d54b44a7e16886651ad",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/horizon-summary.md",
+     "blob": "9ca4ceb84112721e77fa03701b4b332beaed07fe",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/horizon19-native-pad-components.json",
+     "blob": "5fae8c1e1a562ab470091b05d5d7717e3318443c",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/hosted-45345672034-receipt.json",
+     "blob": "7fa85be78642a860cbaceed9999c3418af7abb15",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/hosted-45352864385-receipt.json",
+     "blob": "bf457b3d08b91c15d3a0810ef4bad23a53ba83f0",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/hosted-dispatch.json",
+     "blob": "75101c0375289d079ec1c2677ecfb63ed3838312",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/hosted-horizon-dispatch.json",
+     "blob": "c0590560014903dae839ea917104fa90a9b8a757",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/README.md",
+     "blob": "6709e7431242102742af244007516ecde24610c5",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/build.log",
+     "blob": "83578856d2ed2f7dca772db42ab8abab11c13829",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/cand_capture_eval.command.json",
+     "blob": "f3ef22088670a98cfb8e8211582578915b0f4bf9",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/cand_capture_eval.router.stdout.txt",
+     "blob": "8a3bd7e4213929cdae154970bfb4a66d8016f328",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/cand_d1pad4_passes1to3.ndjson",
+     "blob": "e83500d64299c7c375f2100e679fdef84f3192d8",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/cand_eval_ctrl_pass3.json",
+     "blob": "4c5ad81d596320cd478eae3e2b30b491b800e36e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_capture.command.json",
+     "blob": "5cd575851b42a3984ca086b38a8fc52be680035c",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_capture.router.stdout.txt",
+     "blob": "451d266e432fb78e4379a15283636b397d91f9ef",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_d1pad4_passes1to3.ndjson",
+     "blob": "ef592503f664870d4dd2e8919d50a019b5c22cb6",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_eval.command.json",
+     "blob": "2e252901a9675e90568ee0a636b7fd819230a0c6",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_eval.router.stdout.txt",
+     "blob": "7b7b070263aab8cb34df3603a4dab9646552fe4b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_eval_ctrl_pass3.json",
+     "blob": "c0d26dd444ad1991dece645d50a20694792a3e29",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/ctrl_pass3_nodes.txt",
+     "blob": "8a4618036afee096d6b35b2f5c605f7bdaae4efd",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/diag-instrumentation.patch",
+     "blob": "cfa3a84c3e44cbc1b06e122804461d3e8c726d24",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/diag.log",
+     "blob": "f9e0d64a1aa3a8ee64ff0ca07f245055b5ce602d",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/outputs.sha256",
+     "blob": "879796b2d68104716291d5756a550f2e5cb9d177",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/pass3-d1pad4-summary.json",
+     "blob": "256028d015a498b954e4997186d415bce29740d1",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/pass3-d1pad4-summary.md",
+     "blob": "4e298fe74e3f9b010c475d021ea424812599cd27",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/provenance.txt",
+     "blob": "8e37803628eb9433bca4dae257e6a844b418e494",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/pass3-d1pad4/verify.txt",
+     "blob": "56fc9c6a465432d22b89c1a9c26a6181b79abb11",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/provenance.txt",
+     "blob": "45bcf69f0d23cde298616ae1f7b6dbf149b5c75e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/summary.json",
+     "blob": "b907a7bf73ed78e879a4486ed7e699556b39da92",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/summary.md",
+     "blob": "65076fa51614a74cee1a1c64c4d53d86515309b3",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/orangecrab_4arm_isolation.py",
+     "blob": "ac3104db7c0d844c4676a2b97b230870f2a428e1",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/orangecrab_horizon_diag.py",
+     "blob": "73e030a9a1922ca5811ffde399171f547521e13c",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/orangecrab_pass3_d1pad4_diag.py",
+     "blob": "5c90e9a9ee37b2cda439b52d45b2b32937c8fd0e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/orangecrab_pass3_d1pad4_verify.py",
+     "blob": "0ef2a7f7944ab6bfa6e41e1607bd098633ad7b0d",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/pass3_diag_patch.py",
+     "blob": "b72c16b027dfedf60120b85b26bc657c0568a8d7",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/vref-congestion/README.md",
+     "blob": "4d3248e06b84d60deee47448198c65d58eeb226f",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/vref-congestion/orangecrab-vref-overlay.cjs",
+     "blob": "56f33077ecc2e5384fd0460bc3cced89ac5ad3aa",
+     "mode": "100644"
+    },
+    {
+     "path": "files/receipts/vref-congestion/orangecrab-vref-overlay.json",
+     "blob": "43d0ab87b1c0956211356e3a55728f7347b523a4",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/orangecrab_fid1_isolation.py",
+     "blob": "fef90eb4e933bf6c29240d800b4644dfda4bbd92",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/orangecrab_handoff_screen.py",
+     "blob": "20ec3a6b01ab7f89b01ebaf94a5d4ed1dfb27d0c",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr100-pad-functional",
+   "kind": "evidence",
+   "tip": "ac89b7567e9ab62f3aca751aa9dc393179ebf483",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 19,
+   "date": "2026-11-23",
+   "last_commit": "Pin artifact-only replay to the per-arm manifest repair",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/bench/sweeps/2026-11-23_pr100-matched-pad-clearance/README.md",
+     "blob": "855f6d9ff37637f2b31acc02400e69d43670917c",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_pr100-matched-pad-clearance/native-tests.json",
+     "blob": "5d9f9d8e16e2c7f255796d5acfe5059c5efb585f",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_pr100-matched-pad-clearance/native-tests.log",
+     "blob": "d29afc0d2a1f1a403e96139996e15c51298edc87",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/pr100_functional.py",
+     "blob": "02d29dcacf220698662d7c00635d5d96198dd10a",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr103-100-fid8-23b06be-3cc3823",
+   "kind": "evidence",
+   "tip": "44f08dffa3139021d8c561c1a0e716b2d1655296",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 34,
+   "date": "2026-11-23",
+   "last_commit": "Compare the combined Glasgow route to the pinned #103-only native artifact",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/tools/pr103_fid8_compare.py",
+     "blob": "4f40aee1b5a2bacf408cd04603e04879878741fe",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr103-fid8-receipts",
+   "kind": "evidence",
+   "tip": "e9c8d2c5aa687620838b4ea82c979f77d3b0dcc4",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 13,
+   "date": "2026-11-24",
+   "last_commit": "Adjudicate esp_prog and ulx3s physical DRC on the combined Windows capture",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/README.md",
+     "blob": "eebfdc56aed6b5b0b41ac77743f86f1fef52eef3",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/audit-pc.py",
+     "blob": "8e377c587ef2bd5525316240a7b84f7c7d38f92f",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/evidence.json",
+     "blob": "2885cbf44695a95752a5742409ce88baf5f4a698",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/glasgow-fid8-pad-floor-comparison.zip",
+     "blob": "b98b4e6aa92aac0a39d1121dbd0c0c76f391220d",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/orangecrab-attribution/attribution-data.json",
+     "blob": "c25a4a82da951be3f03199b95c33803a83815941",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/orangecrab-attribution/attribution-report.md",
+     "blob": "0843e44f4e22cdbe5efdc968f96c8bec7606d439",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/orangecrab-attribution/generate_attribution_data.py",
+     "blob": "62963f180cbb2c6b480d65af0f1a10bce999b5d3",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/pc-qualification-815c83b.zip",
+     "blob": "f3bd89d0cfbcb57493ee3292f6d96f4c4c5aabd2",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/pc-qualification.json",
+     "blob": "0b80e8ddcb143114e49986055ba90ab51aa632d9",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/physical-adjudication/README.md",
+     "blob": "0d1be2a2529d77cfd65a5d273691fa6ab7afceec",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/physical-adjudication/SHA256SUMS",
+     "blob": "18f3eff38cd64be3fc98083e5f099db017c2f3a6",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/physical-adjudication/native-input-sha256.json",
+     "blob": "bde6a1a6ed304b3ab646c1cde552afd8d0b8a40c",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/physical-adjudication/physical-report.md",
+     "blob": "ab201c6509c4c7154158adef2c35e7ba90087d21",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/physical-adjudication/reconcile_esp_ulx3s.py",
+     "blob": "1bd5f3f9d325220c3a7664c0474ad5dac830e0ae",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/physical-adjudication/reconciliation_data.json",
+     "blob": "c645f09dc4f868619cbb9a4087dc33aa0ac20221",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_glasgow-fid8/qualify.ps1",
+     "blob": "78891a6752d33c4e365dcd0a11b73fe225464ba3",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr103-glasgow-23b06be",
+   "kind": "evidence",
+   "tip": "1f299c74e30b7744014cd1b7e5d2a533d224f434",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 12,
+   "date": "2026-11-23",
+   "last_commit": "Run pinned real Glasgow, native DRC and combined binding controls",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/tools/pr103_inspect.py",
+     "blob": "d577ae396c1e8804dbf16d38f176f20b215e06ea",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/pr98_window_assertions.cpp",
+     "blob": "b3634ccdc5dc697855a842a87e08812dba4ec452",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr103-glasgow-c2952df",
+   "kind": "evidence",
+   "tip": "daa26d145daa09e8c2c192b7499b211e68b061e8",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 11,
+   "date": "2026-11-23",
+   "last_commit": "Run pinned real Glasgow, native DRC and combined binding controls",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/tools/pr103_inspect.py",
+     "blob": "d577ae396c1e8804dbf16d38f176f20b215e06ea",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/pr98_window_assertions.cpp",
+     "blob": "b3634ccdc5dc697855a842a87e08812dba4ec452",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr103-historical-fid8-cf2d5be",
+   "kind": "evidence",
+   "tip": "741927e670c6469cc15c86e89a0ca79c3a8b3bc4",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 4,
+   "date": "2026-11-23",
+   "last_commit": "Identify the FID8 DRC pair against the archived Glasgow session digest",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/tools/pr103_fid8_replay.py",
+     "blob": "48869970b743343eccd019e5cf1efc2d86540596",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr104-disjoint-access-de3d2eb",
+   "kind": "evidence",
+   "tip": "aee37fa539cd27047b5b66c65bbbc6b7d001687b",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 9,
+   "date": "2026-11-24",
+   "last_commit": "Isolate three lost StickHub pad groups and file a native 222-connection witness",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/capture_controls.py",
+     "blob": "f12d6fb6bb6601224892502043158baec3b3cfb6",
+     "mode": "100644"
+    },
+    {
+     "path": "files/capture_planner_d9.py",
+     "blob": "b1fb284bfe588dcb07024240ac3d1e49c0930a9d",
+     "mode": "100644"
+    },
+    {
+     "path": "files/capture_windows_profiles.py",
+     "blob": "293e2053a9d5ab11a868545c0cbe8ff95ddc2ef3",
+     "mode": "100644"
+    },
+    {
+     "path": "files/compare_graphics.py",
+     "blob": "12fc68e8013742495f5be1e7edd1a9ba0baf35c7",
+     "mode": "100644"
+    },
+    {
+     "path": "files/graphics_verdict.py",
+     "blob": "92ea9dc5efae4ad17e4940d086700d99c18a8e66",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/README.md",
+     "blob": "86093e065082153120c2f13a948a179ad5489b0f",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/esp_prog/combined.json",
+     "blob": "f119a83937c6feae48d0879efbdc7907a404bddb",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/esp_prog/control.json",
+     "blob": "2c678036d2544310fda9a6749f3df5b1fb163f0f",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/esp_prog/graphics.json",
+     "blob": "91cbda3a2b026c064bdb5571f40b3b5b607ac9e3",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/esp_prog/pad.json",
+     "blob": "61cdf71490177328415879ae41e2826f7d2a621b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/ulx3s/combined.json",
+     "blob": "49d3cfb85e2520738026bbc8058c237a83a085aa",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/ulx3s/control.json",
+     "blob": "46749735be96ff4e0016ebdba2800c75d4d17611",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/ulx3s/graphics.json",
+     "blob": "5767a0cd705b3273f181a24bee02d302fed01568",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/ulx3s/pad.json",
+     "blob": "f6fe035c7f42b5e0f44a377d42d9e8ba13e49652",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/watchy/combined.json",
+     "blob": "83d7aae54951823e277754ac49d170657b033feb",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/watchy/control.json",
+     "blob": "9871ecfec75eecd3c157d73888afa5c19a168719",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/watchy/graphics.json",
+     "blob": "4c953cbc1904435f42529f868782d8a7caa57970",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/watchy/pad.json",
+     "blob": "e1fae9984648162aec9b618e32290c2dd1dded08",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/pr104-disjoint-access/README.md",
+     "blob": "7b212e903fce9c99040010b91d2dd51ef15d098b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/pr104-disjoint-access/hosted-results.json",
+     "blob": "6c2a7c74aa78e22924dace120dfea08065f03eb2",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/pr104-stickhub-groups/README.md",
+     "blob": "f2dcd13ede81f393ccaf023da89e60a877e6e34e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/pr104-stickhub-groups/protected-pair-shift-5V.ses",
+     "blob": "714617e425587d9345f8b055a2d4b8daaf6d70ec",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/pr104-stickhub-groups/protected-pair.ses",
+     "blob": "9f536d2b971f33ae36e3e43a773b065e84f3b2b8",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/pr104-stickhub-groups/replay.json",
+     "blob": "28d83cafa8fbc6d002b3ca417b5a38c6c4115dfd",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/pr104-stickhub-groups/replay.py",
+     "blob": "f60cef10028b461f27189d1d8029a55c6eca052e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/pr104-stickhub-groups/session_pair.py",
+     "blob": "5d79c4491057e92669fa963e3f416d1e953aa59f",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/pr104-stickhub-groups/sessions.json",
+     "blob": "e1036da13c77907ec96b27a11ab506f29961d437",
+     "mode": "100644"
+    },
+    {
+     "path": "files/test_graphics_verdict.py",
+     "blob": "ff9518c5280c0094b9fa767afa3c07a579c85177",
+     "mode": "100644"
+    },
+    {
+     "path": "files/ulx3s-planner-d9.json",
+     "blob": "4498929bb4334a7b7d90103183e03700d579477b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/verified-ulx3s.json",
+     "blob": "d3b8a4d2e1aadc3ac9e26fdbde35198cff5d5711",
+     "mode": "100644"
+    },
+    {
+     "path": "files/windows-ids.json",
+     "blob": "2801b06d1e86f03879b468e8863448119c89019b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/windows-views.json",
+     "blob": "9a75205fd192984ca64d84ca65db9ffdbabf8ec8",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr104-isolated-mask-copper-floor",
+   "kind": "evidence",
+   "tip": "448d7136792172cd448641d2ce90238d3e4e8af3",
+   "merge_base": "a9cb27ce8b3e473c643028cc33fd9d810ca4aa37",
+   "commits": 18,
+   "date": "2026-11-24",
+   "last_commit": "Validate mask floor on all demos and with the ulx3s pad fixes",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/tools/pr104_isolated_mask_screen.py",
+     "blob": "422d98441a857039047db9afc3717c870db529e7",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/pr104_mask_floor_validation.py",
+     "blob": "65d04ede6388f81f903a916ce865cd02c826fac4",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr104-live-export",
+   "kind": "evidence",
+   "tip": "9b4a90de76cddf8b780c0d72f6ce24b949b66b37",
+   "merge_base": "5b5fce30fc8a4bb236c44f838b70afe837829b48",
+   "commits": 78,
+   "date": "2026-11-24",
+   "last_commit": "Capture live #104 copper, mask and stripped-board expectations",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/diagnostics/pr104_live_export.py",
+     "blob": "816eafe4b6b50915ee23dea503847a8462d59503",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr104-mask-floor-combined",
+   "kind": "evidence",
+   "tip": "86f942bf9982632564aa4fd6830554b77dda6264",
+   "merge_base": "a9cb27ce8b3e473c643028cc33fd9d810ca4aa37",
+   "commits": 56,
+   "date": "2026-11-24",
+   "last_commit": "Merge branch 'prepare-krtfix-104' into evidence/pr104-mask-floor-combined",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/pr104-native-graphics",
+   "kind": "evidence",
+   "tip": "4b2d9d481834988210a8ca22e1746612549b3fbc",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 6,
+   "date": "2026-11-23",
+   "last_commit": "Archive all twelve signed comparisons and select only the changed arms",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/capture_controls.py",
+     "blob": "f12d6fb6bb6601224892502043158baec3b3cfb6",
+     "mode": "100644"
+    },
+    {
+     "path": "files/capture_planner_d9.py",
+     "blob": "b1fb284bfe588dcb07024240ac3d1e49c0930a9d",
+     "mode": "100644"
+    },
+    {
+     "path": "files/capture_windows_profiles.py",
+     "blob": "293e2053a9d5ab11a868545c0cbe8ff95ddc2ef3",
+     "mode": "100644"
+    },
+    {
+     "path": "files/compare_graphics.py",
+     "blob": "12fc68e8013742495f5be1e7edd1a9ba0baf35c7",
+     "mode": "100644"
+    },
+    {
+     "path": "files/graphics_verdict.py",
+     "blob": "92ea9dc5efae4ad17e4940d086700d99c18a8e66",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/README.md",
+     "blob": "86093e065082153120c2f13a948a179ad5489b0f",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/esp_prog/combined.json",
+     "blob": "f119a83937c6feae48d0879efbdc7907a404bddb",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/esp_prog/control.json",
+     "blob": "2c678036d2544310fda9a6749f3df5b1fb163f0f",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/esp_prog/graphics.json",
+     "blob": "91cbda3a2b026c064bdb5571f40b3b5b607ac9e3",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/esp_prog/pad.json",
+     "blob": "61cdf71490177328415879ae41e2826f7d2a621b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/ulx3s/combined.json",
+     "blob": "49d3cfb85e2520738026bbc8058c237a83a085aa",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/ulx3s/control.json",
+     "blob": "46749735be96ff4e0016ebdba2800c75d4d17611",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/ulx3s/graphics.json",
+     "blob": "5767a0cd705b3273f181a24bee02d302fed01568",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/ulx3s/pad.json",
+     "blob": "f6fe035c7f42b5e0f44a377d42d9e8ba13e49652",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/watchy/combined.json",
+     "blob": "83d7aae54951823e277754ac49d170657b033feb",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/watchy/control.json",
+     "blob": "9871ecfec75eecd3c157d73888afa5c19a168719",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/watchy/graphics.json",
+     "blob": "4c953cbc1904435f42529f868782d8a7caa57970",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45255577512/watchy/pad.json",
+     "blob": "e1fae9984648162aec9b618e32290c2dd1dded08",
+     "mode": "100644"
+    },
+    {
+     "path": "files/test_graphics_verdict.py",
+     "blob": "ff9518c5280c0094b9fa767afa3c07a579c85177",
+     "mode": "100644"
+    },
+    {
+     "path": "files/ulx3s-planner-d9.json",
+     "blob": "4498929bb4334a7b7d90103183e03700d579477b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/verified-ulx3s.json",
+     "blob": "d3b8a4d2e1aadc3ac9e26fdbde35198cff5d5711",
+     "mode": "100644"
+    },
+    {
+     "path": "files/windows-ids.json",
+     "blob": "2801b06d1e86f03879b468e8863448119c89019b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/windows-views.json",
+     "blob": "9a75205fd192984ca64d84ca65db9ffdbabf8ec8",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr104-pr100-graphics-1",
+   "kind": "evidence",
+   "tip": "5a124a4354541e57db405be8c272833f78a39866",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 21,
+   "date": "2026-11-23",
+   "last_commit": "Combine exact graphic obstacles and per-pad floors for hosted functional comparison",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/pr104-pr100-graphics-2",
+   "kind": "evidence",
+   "tip": "ac3513e507e7f606d6234ab092ec3d6e674c0cf9",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 23,
+   "date": "2026-11-23",
+   "last_commit": "Combine exact graphic obstacles and per-pad floors for hosted functional comparison",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/pr104-pr100-graphics-3",
+   "kind": "evidence",
+   "tip": "b75a538f42d6be4cb3b07fb7440b89757a3d4927",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 25,
+   "date": "2026-11-23",
+   "last_commit": "Combine exact graphic obstacles and per-pad floors for hosted functional comparison",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/pr104-pr100-graphics-4",
+   "kind": "evidence",
+   "tip": "2d7ab607fc190c00fbd892c94777bb76ddaa5a28",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 26,
+   "date": "2026-11-23",
+   "last_commit": "Qualify corrected glyph geometry together with pinned pad floors",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/pr104-pr100-graphics-5",
+   "kind": "evidence",
+   "tip": "b18c9d34a16e05345dcb44b94b150c5c6476dcd9",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 29,
+   "date": "2026-11-23",
+   "last_commit": "Combine current PR 104 and the pinned pad floors for hosted evidence",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/pr104-pr100-graphics-6",
+   "kind": "evidence",
+   "tip": "ce25e6b3d8bff6154b71fd025aae30bdaacb9876",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 33,
+   "date": "2026-11-24",
+   "last_commit": "Merge commit '5df8d9ef6beae6c048fd394410f9947337cdee1d' into HEAD",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/pr104-stickhub-mask",
+   "kind": "evidence",
+   "tip": "ac494308b79774e316df489c5007d9ba02c7190f",
+   "merge_base": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+   "commits": 18,
+   "date": "2026-11-24",
+   "last_commit": "Archive the StickHub isolation, native mask fixtures and the 5df8d9e seven-board results",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/experiments/pr104/mask_fixtures.py",
+     "blob": "dee34124b488deeed279fdcd2052a411a33f5933",
+     "mode": "100644"
+    },
+    {
+     "path": "files/experiments/pr104/variants.py",
+     "blob": "40dca2982e9e240f6c390782be963a9a0c0db6af",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45344645741/fixtures.json",
+     "blob": "45c167ade096334a9f023fbff85a150ac42359cd",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45344645741/routes.json",
+     "blob": "76dbb6b60efe93fda2647d40cf229fd0fd846bc0",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/45351018933/routes.json",
+     "blob": "edd08a49afe808ea587aa4b942564d88605d5f8e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/reports/README.md",
+     "blob": "b10377398e4990c241df12ea108a7747ac9adef8",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr90-fallback-fixture",
+   "kind": "evidence",
+   "tip": "80e80b5e135e901ac9770b5526b39c3048050dc7",
+   "merge_base": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+   "commits": 9,
+   "date": "2026-11-23",
+   "last_commit": "Probe thin retained copper beside the wide clearance disk",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/.github/probes/pr90-find.py",
+     "blob": "5a2cdcd0c79e758c0495731a6b34f9af575c572b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/.github/probes/pr90-fixture.cpp",
+     "blob": "a394b04fe5b258cecfb59650be637050c1b34c69",
+     "mode": "100644"
+    },
+    {
+     "path": "files/.github/workflows/pr90-fallback-fixture.yml",
+     "blob": "7b56db3464d630dd4588e78e833e05d43e760857",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr95-98-103-window-e94ba6b",
+   "kind": "evidence",
+   "tip": "193be8bd3da8b84f5c5c028c001a431b8e91ac54",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 9,
+   "date": "2026-11-23",
+   "last_commit": "Run focused three-head integration on a hosted runner",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/tools/pr98_window_assertions.cpp",
+     "blob": "b3634ccdc5dc697855a842a87e08812dba4ec452",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr95-pr98-a63eca9-c8a5a89",
+   "kind": "evidence",
+   "tip": "51624e59eee0012e84655b56629e21950e8af94e",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 7,
+   "date": "2026-11-23",
+   "last_commit": "Dispatch the eight CI checks against the pinned integration commit",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/pr98-alias-and-window-5d0fa82",
+   "kind": "evidence",
+   "tip": "57abeaf841d50b0ed899a70a237ead707d15fa6b",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 11,
+   "date": "2026-11-23",
+   "last_commit": "Retain per-phase counters and replay the archived RP2350 binary",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/tools/pr98_window_assertions.cpp",
+     "blob": "b3634ccdc5dc697855a842a87e08812dba4ec452",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/pr98_matched_ci.py",
+     "blob": "1c45e1284a7036bd04c397f64bfdc60144922dc4",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr98-copper-tie-candidate",
+   "kind": "evidence",
+   "tip": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 4,
+   "date": "2026-11-23",
+   "last_commit": "Screen installed route length as the last endgame victim tie-break",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "evidence/pr98-matched-functional",
+   "kind": "evidence",
+   "tip": "08ed2e4b0548e7c256b5515a14700897959d571b",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 3,
+   "date": "2026-11-23",
+   "last_commit": "Run the two PR 98 functional controls on pinned source revisions",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "variants/evidence-pr98-matched-functional/tools/pr98_matched_ci.py",
+     "blob": "1943094515e3693d7ea47775e7ffbac72193e842",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr98-rp2350-historical-replay",
+   "kind": "evidence",
+   "tip": "1f4255d5256c530ab0df3446768fc5fe894b7447",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 15,
+   "date": "2026-11-24",
+   "last_commit": "Fetch archived squash-merged RP2350 source explicitly",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/tools/pr98_window_assertions.cpp",
+     "blob": "b3634ccdc5dc697855a842a87e08812dba4ec452",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/pr98_matched_ci.py",
+     "blob": "1c45e1284a7036bd04c397f64bfdc60144922dc4",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/pr98_rp2350_history.py",
+     "blob": "0b0a2169d71b78fe14fe9bf4b20e0ebf302ab496",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr98-ulx3s-connectivity",
+   "kind": "evidence",
+   "tip": "423260c1fb8a4a9651c086c12e58ef9f579b7ffd",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 8,
+   "date": "2026-11-24",
+   "last_commit": "Record cross-board screen 45281565869 and reject promoting 823bb9b into PR #98",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/bench/sweeps/2026-11-23_pr98-ulx3s-connectivity/README.md",
+     "blob": "50f9fadd6208122c3263c1997e8f3c2f395b41c1",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_pr98-ulx3s-connectivity/cross-board-screen.json",
+     "blob": "10176df7199b86dc9dc123b00d89f5dbf08ad418",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_pr98-ulx3s-connectivity/ordering.json",
+     "blob": "b1590424bf188826f5d7ada972cc8c2f6bc40f59",
+     "mode": "100644"
+    },
+    {
+     "path": "files/bench/sweeps/2026-11-23_pr98-ulx3s-connectivity/per-net.json",
+     "blob": "cbcfb49500d7648616829b8738941a0f674e9547",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/pr98-order-screen.py",
+     "blob": "c829744c311f59b00d61b8600083d65eebd84f94",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/ulx-trace-overlay.py",
+     "blob": "557af111c42f7ccde8661d555fdd29ef0b007e82",
+     "mode": "100644"
+    },
+    {
+     "path": "files/tools/ulx-trace-score.py",
+     "blob": "7703579527bed6b767dde1210c8409549140ec32",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/pr98-ulx3s-routing-trace",
+   "kind": "evidence",
+   "tip": "e36d08cb05eba077a5f1a0219c7ac52ce6b63fa6",
+   "merge_base": "835dee2109128c97838acaf3ea6ce973afe7696f",
+   "commits": 12,
+   "date": "2026-11-24",
+   "last_commit": "Allow long source trees in ulx3s isolation trace reader",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/diagnostics/ulx3s-pr98/README.md",
+     "blob": "816106cdd97983cc23a9b94388c5a32c799974f6",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/ulx3s-pr98/analyze.py",
+     "blob": "e33d377f0fcd4977b054ded59a08311812ae3240",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/ulx3s-pr98/candidate.dsn.gz",
+     "blob": "b92efc93785df309eeaf32b56c416d96447d591b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/ulx3s-pr98/expected.json",
+     "blob": "38b177552c5746fd29e062226a7db446e7b29067",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/ulx3s-pr98/instrument.py",
+     "blob": "e963f3319b6ff066139753ed2b5589fd1cef65cd",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/ulx3s-pr98/isolate.py",
+     "blob": "e8bdfcfe27fab721c25476c3643fca2d07aaaa7f",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/ulx3s-pr98/main.dsn.gz",
+     "blob": "a49d431c83a9bfb3006996fb880fad0b0ec2df9d",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/ulx3s-pr98/replay.py",
+     "blob": "460345cf2c4707a4b1bcf444c73634d24cd075cb",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/ulx3s-pr98/transactions.py",
+     "blob": "0a68d4ec5cc8b0bd4062470512d9259c49138ab4",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "evidence/step16-glasgow-functional",
+   "kind": "evidence",
+   "tip": "105d1cb4e929a4d2c5e003609c32286b6a53a272",
+   "merge_base": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+   "commits": 4,
+   "date": "2026-11-23",
+   "last_commit": "CI evidence: targeted glasgow_revC functional comparison for step 16 (cf2d5be)",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "experiment/pr100-merge-speed",
+   "kind": "experiment",
+   "tip": "4462c5e3362844d3e943e5d36b703a412e473fe5",
+   "merge_base": "fbb4031b7b74a57af3d8ea6e177da7beec8c9760",
+   "commits": 1,
+   "date": "2026-11-25",
+   "last_commit": "Screen the PR 100 merge cost per expansion on one hosted runner",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/diagnostics/pr100-merge-speed/README.md",
+     "blob": "3725774201b75f12329e8b1cabe6af8b2e982cfc",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/pr100-merge-speed/interf_u.dsn.gz",
+     "blob": "1d32ee1c98456acb059d4f189643878d81c20617",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/pr100-merge-speed/pic_programmer.dsn.gz",
+     "blob": "58e3c8439150fa3acd231db3297a826514c2464c",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/pr100-merge-speed/screen.py",
+     "blob": "53a7206a101bf801d5231a8ce72f1206c6c64498",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "experiment/pr104-merge-equivalence",
+   "kind": "experiment",
+   "tip": "bc27c6be02ee0875942c7577834e44020bb93886",
+   "merge_base": "54018ae0ed81c020aedba4ad2780ce73c6a4eb54",
+   "commits": 81,
+   "date": "2026-11-25",
+   "last_commit": "Verify the merged graphic change against its published output",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/diagnostics/pr104-merge-equivalence/capture.py",
+     "blob": "212af23290e220e819d77155145fe4ec2cdb34cd",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/pr104-merge-equivalence/compare.py",
+     "blob": "06aee398112a9c72d4f663eda48263a0ff18d873",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/pr104-merge-equivalence/pins.json",
+     "blob": "902a635f87ecc16ee7f3802da313a6fd3519135e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/pr104-merge-equivalence/reference.json",
+     "blob": "a56186616623ba3d3c0f72fa2df6561633391ed1",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "experiment/pr98-landing-a1",
+   "kind": "experiment",
+   "tip": "b0256335c03d0a128fb36f07b7fde796b66f3fd4",
+   "merge_base": "fbb4031b7b74a57af3d8ea6e177da7beec8c9760",
+   "commits": 56,
+   "date": "2026-11-25",
+   "last_commit": "Merge commit 'f32aefafb67097f0357fc62e989948e33341543a' into experiment/pr98-landing-a1",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "experiment/pr98-landing-a2",
+   "kind": "experiment",
+   "tip": "bd2de7dab7b3d452c11f824e1de9f6fe0b790212",
+   "merge_base": "fbb4031b7b74a57af3d8ea6e177da7beec8c9760",
+   "commits": 65,
+   "date": "2026-11-25",
+   "last_commit": "Merge commit 'c1c245705addf4c37da4c38c86cc9604e418e1d8' into experiment/pr98-landing-a2",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "experiment/pr98-landing-b1",
+   "kind": "experiment",
+   "tip": "029a02fae889c786097e421598dc22daafcec470",
+   "merge_base": "fbb4031b7b74a57af3d8ea6e177da7beec8c9760",
+   "commits": 81,
+   "date": "2026-11-25",
+   "last_commit": "Merge commit '6ac6a6633fed683663f1845c603ac8ed8131f49b' into experiment/pr98-landing-b1",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "experiment/pr98-landing-b2",
+   "kind": "experiment",
+   "tip": "3e89f861de61c54e47297d1ef38ba3b48e8b1c27",
+   "merge_base": "fbb4031b7b74a57af3d8ea6e177da7beec8c9760",
+   "commits": 90,
+   "date": "2026-11-25",
+   "last_commit": "Merge commit 'c1c245705addf4c37da4c38c86cc9604e418e1d8' into experiment/pr98-landing-b2",
+   "in_history": true,
+   "note": null,
+   "files": []
+  },
+  {
+   "name": "experiment/pr98-landing-compare",
+   "kind": "experiment",
+   "tip": "72468a1c828f0c65d52f6df2aea956917cf992dc",
+   "merge_base": "fbb4031b7b74a57af3d8ea6e177da7beec8c9760",
+   "commits": 57,
+   "date": "2026-11-25",
+   "last_commit": "Compare PR 98 on both proposed landing bases",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/diagnostics/landing-pr98/README.md",
+     "blob": "152ce7bf67f3f33af58d8c5608b6eed4be2b3c62",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/landing-pr98/capture.py",
+     "blob": "212af23290e220e819d77155145fe4ec2cdb34cd",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/landing-pr98/compare.py",
+     "blob": "a140b1036798372bd4fd17b8cdc68b20f8f1d3d1",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/landing-pr98/pins.json",
+     "blob": "5763d8b46bea5e5ee31d074229cf4eafe003ac0d",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "experiment/pr98-merge-equivalence",
+   "kind": "experiment",
+   "tip": "eb9aebba0d83b257c081533a4ff3a69374f79a2c",
+   "merge_base": "4b6d8c1ad6cbd3d108e37190c55d39967433084e",
+   "commits": 10,
+   "date": "2026-11-25",
+   "last_commit": "Verify the explicit pad binding merge against arm B2",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/diagnostics/pr98-merge-equivalence/capture.py",
+     "blob": "212af23290e220e819d77155145fe4ec2cdb34cd",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/pr98-merge-equivalence/compare.py",
+     "blob": "68ee0318959c9a6dceb9f9fe7c4556435b785172",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/pr98-merge-equivalence/pins.json",
+     "blob": "feb35e6c7038995d469c659c98b464f8aecc35c9",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/pr98-merge-equivalence/reference.json",
+     "blob": "fd20f832df5aab538a52876f903d5ccb3c61fdf8",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "experiment/pr98-settlement-priority",
+   "kind": "experiment",
+   "tip": "a09a4026ddf13147ca71bebc9c0b0d7019d7cd06",
+   "merge_base": "835dee2109128c97838acaf3ea6ce973afe7696f",
+   "commits": 9,
+   "date": "2026-11-24",
+   "last_commit": "Experiment with conflict-settlement priority by clean branches",
+   "in_history": true,
+   "note": null,
+   "files": [
+    {
+     "path": "files/diagnostics/settlement-pr98/README.md",
+     "blob": "f3edf8e95c79967caec9a2745c3c697433bf1acd",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/settlement-pr98/capture.py",
+     "blob": "a28ad89a0e2d31e0e7435943a9b171bc724ac5b2",
+     "mode": "100644"
+    },
+    {
+     "path": "files/diagnostics/settlement-pr98/compare.py",
+     "blob": "9f5bf998e82aa642f904856d74545b5121900e9c",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "feature/split-router",
+   "kind": "separate root",
+   "tip": "52ae434e1ada4bfb9aaebf5db096a910500587ec",
+   "merge_base": null,
+   "commits": 70,
+   "date": "2026-11-18",
+   "last_commit": "Retrigger CI: the pull request did not pick up 4d4423f",
+   "in_history": false,
+   "note": "Holds the head of #16, merged on 18 November, and later commits.",
+   "files": []
+  },
+  {
+   "name": "feature/track-pcb-routing",
+   "kind": "separate root",
+   "tip": "6ee752ededb8b6bd74d28ce8555dc4b6635453cd",
+   "merge_base": null,
+   "commits": 74,
+   "date": "2026-11-19",
+   "last_commit": "Follow-ups on the pcb-routing comparison; second sweep into LITERATURE.md",
+   "in_history": false,
+   "note": "Holds the head of #20, merged on 19 November, and later commits. #23 replaced it.",
+   "files": []
+  },
+  {
+   "name": "item-34-large-pages",
+   "kind": "superseded",
+   "tip": "85c10cda6344891c93a568c864de234e6922c886",
+   "merge_base": "2e0fb79188740e9fae77371ec6dc6fdf32359af0",
+   "commits": 5,
+   "date": "2026-11-22",
+   "last_commit": "Item 34: measured on the PC, kept (--large-pages, off by default); docs",
+   "in_history": true,
+   "note": "Plan item 34. On `main` through #65, in another form.",
+   "files": []
+  },
+  {
+   "name": "item-7-ipc-plugin",
+   "kind": "superseded",
+   "tip": "6b90ccb468308f203ad8f47a74dedae6c5845be9",
+   "merge_base": "7d458b456ddc78375676e903be3afc519a5f932a",
+   "commits": 10,
+   "date": "2026-11-20",
+   "last_commit": "IPC plugin third review: apply a result whole or not at all; cancellable export; wx SystemExit; resolution outside strings",
+   "in_history": true,
+   "note": "Plan item 7. The fixes of its last review are on `main`, in another form.",
+   "files": []
+  },
+  {
+   "name": "t3/gpu-accelerated-astar-research",
+   "kind": "superseded",
+   "tip": "c87cd09cc66f0b273fd952d6d824f39e814c109b",
+   "merge_base": "159c3847f67bf91cee00ccde6dcbe82e813b2761",
+   "commits": 1,
+   "date": "2026-11-29",
+   "last_commit": "Research GPU and ray-tracing help for A* and gridless routing",
+   "in_history": true,
+   "note": "Closed #129. On `main` through #135.",
+   "files": []
+  },
+  {
+   "name": "wip/item-24-study-data",
+   "kind": "archive",
+   "tip": "0688e3057b547fcaa1d6152c7c41a8656fd9bdf1",
+   "merge_base": "1be83dc55c5d2436bb3c51379d9ad64e27bd2418",
+   "commits": 2,
+   "date": "2026-11-20",
+   "last_commit": "WIP: working data of item 24's unfinished study, kept so it is not lost",
+   "in_history": true,
+   "note": "Raw data of the plan item 24 study.",
+   "files": [
+    {
+     "path": "files/wip-runs/item-24/README.md",
+     "blob": "b1641af875cf895c75e124f534b7397ae7b7b0dd",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/cf-nets.txt",
+     "blob": "be30acfa72b20db14bf412579430cdc6328c4d87",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/cf_tests.log",
+     "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/coldfire-orig.routes.json",
+     "blob": "f139d10af3a065bb4ce502be0972f3f74508622a",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/coldfire.cmp.json",
+     "blob": "59157f7e9ebfd2fbe84781f11238dbf960848850",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/coldfire.md",
+     "blob": "87577de2cb35f1ca49bfff9374fbbd4e868f089d",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/dev-hr-interf.json",
+     "blob": "e30d170cfb5ee5a1f120528cda0e375bad3eb0b2",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/dev-hr-kit-dev-coldfire-xilinx_5213.json",
+     "blob": "691ad2a788930ffdde43b7465a2cbea05820576a",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/dev-hr-video.json",
+     "blob": "70ad9d0fb47ba3eb920906f806c1c7a0c2c5a584",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/e-cf-spec.json",
+     "blob": "715df5d0f0ba11400242a95f44f37833348ac6c8",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/e-cf.err",
+     "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/e-cf.jsonl",
+     "blob": "a9aed78ae1e45ad28f1d422e876d639b46a4360a",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/e-interf-spec.json",
+     "blob": "fdd6be847f7fcf38e6de5e65b3493247d6872922",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/e-interf.err",
+     "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/e-interf.jsonl",
+     "blob": "4637aaa536154fe8ef06e3cedabbc9faca99abc8",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/hr-coldfire.err",
+     "blob": "2c5231191c98fb9e23bd5ac73b90921ebe7f8fcb",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/hr-coldfire.json",
+     "blob": "978331bc51567bc270891276f0bcfc04217d90fd",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/hr-coldfire.routes.json",
+     "blob": "a278e4ad49e71773fe82a69a0c7aff22dcd1abb5",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/hr-interf.err",
+     "blob": "5e58d0e49c873b87739113628831d198dfe3b2d5",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/hr-interf.json",
+     "blob": "f726f7958ed6eb50ed5af595fd9c6411210c6d1d",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/hr-interf.routes.json",
+     "blob": "c2d59c4a596012390c77e66ae6a77ae4fa8b4cea",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/hr-video.err",
+     "blob": "18b5fd7d3b9846922ea1a25197ba19852c0f0a18",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/hr-video.json",
+     "blob": "91b3875c04780a8828b09a2d600a9a0b93a95764",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/interf.cmp.json",
+     "blob": "51e7b5482f04df61a76c25e1da1eabd8b69ded2b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/interf.md",
+     "blob": "aae8c94f80296d5578ba4a0b7ea35c72ddd7ef1a",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/interf_diag.log",
+     "blob": "19f86f493ab110b8dc8279a024880e44203968d8",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/interf_tests.log",
+     "blob": "19f86f493ab110b8dc8279a024880e44203968d8",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/margin-cf-10.json",
+     "blob": "fe591ae1cd962f5df997ca35d547e50c3240fd47",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/margin-interf-0.json",
+     "blob": "847c9bf8f0b9aae249f7eea4ed7bdbbca7b9d061",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/margin-interf-10.json",
+     "blob": "bf2b707f60df141ed9e68b984002f8243067de23",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/pcb-coldfire.err",
+     "blob": "0159e751eac895f155ea3169f212a3019b504765",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/pcb-coldfire.json",
+     "blob": "9bda54cdb2895fb738f99021acae9cf27007b4fe",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/pcb-coldfire.routes.json",
+     "blob": "cd21a746cd5a0e159d4c83b95574ab6af2188f55",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/pcb-interf.err",
+     "blob": "7103595a88f78defe868a206d7f93f3687f23110",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/pcb-interf.json",
+     "blob": "d18a55187385e372b20c03cc8094043c5d82710d",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/pcb-interf.routes.json",
+     "blob": "332c4e3277f632f1981312145fe75fb5f139d678",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/queue.log",
+     "blob": "6d7686c337f5ee3efaae136c6aa8f006f75d9b71",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/scripts/cf_tests.sh",
+     "blob": "8d4dbcf5a4d6572b90c0b5de799baaa38fa838d5",
+     "mode": "100755"
+    },
+    {
+     "path": "files/wip-runs/item-24/scripts/e_reroute.py",
+     "blob": "ace122ebf22440452495364a8ecff5757080800e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/scripts/interf_diag.sh",
+     "blob": "41995f5469d68dc4554792333316ca2f11f2aafc",
+     "mode": "100755"
+    },
+    {
+     "path": "files/wip-runs/item-24/scripts/interf_tests.sh",
+     "blob": "c2534d1379d080c148c94ff852acfc16228848f3",
+     "mode": "100755"
+    },
+    {
+     "path": "files/wip-runs/item-24/scripts/margin_drc.py",
+     "blob": "a8ebd5a7bb396c53f19b1e2d45f40a1251410772",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/scripts/t1_reroute.py",
+     "blob": "971cdbaa3d68284a911ec58cfd87c865c058b097",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/t1-cf-together.json",
+     "blob": "a0970b13c7adbafb310828776e65760da9aa75f9",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/t1-cf.err",
+     "blob": "4de39c92dfc7a10c3de860b8febc9b52317a9ea5",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/t1-cf.jsonl",
+     "blob": "1e0be72b667bc6513e7c734f2634d1466366ea1e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/t1-interf-diag.err",
+     "blob": "c40f6825a427969beac685eb998f8bde5fba919b",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/t1-interf-diag.jsonl",
+     "blob": "f4829b48ae628d49f0a840ac9700cc5788fd8825",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/t1-interf-together.json",
+     "blob": "749ee301401008f8467501b6eaca070fc29f9ce2",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/t1-interf.err",
+     "blob": "d466ea84af3a9bbb4771fbc5bd2896d0b4a10135",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/t1-interf.jsonl",
+     "blob": "ec07b872d0a78dc1b3d8f0ae8aae7cbb16b26c8e",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/item-24/update.log",
+     "blob": "633f1723053b5bbd409165cc9f464a5c7edf61fc",
+     "mode": "100644"
+    }
+   ]
+  },
+  {
+   "name": "wip/items-1-2",
+   "kind": "separate root",
+   "tip": "e10c8842f51127002d2507ef6721d2947b65a708",
+   "merge_base": null,
+   "commits": 60,
+   "date": "2026-11-17",
+   "last_commit": "WIP: regression gate (item 1) and rule fidelity (item 2), not yet split into PRs",
+   "in_history": false,
+   "note": "Work on plan items 1 and 2, of 17 November.",
+   "files": [
+    {
+     "path": "files/wip-runs/baseline-8demos-main.json",
+     "blob": "680f4691b6c18c7c7968d5f8eaca332b5cd935af",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/baseline-8demos-main.md",
+     "blob": "fc6d56dea241e69366ec53de2e4082d4274cd42c",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/gate-7boards.json",
+     "blob": "578331388336080840e45c6985f71b97036de8be",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/other-routers-manifest.json",
+     "blob": "0832e9f759b144af92fd1057c78aa814c015bb01",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/rules-control-no-floors.json",
+     "blob": "fd4ba6b07e222b3531badca1d05884222f2a3547",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/rules-corpus-first-run.json",
+     "blob": "45652604fe52a46a406f291c45a1d64895b3d941",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/sabotage-determinism.txt",
+     "blob": "4a3de25d52612920c5f207aa8ffc6ce1afc9af32",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/sabotage-drc.txt",
+     "blob": "a5cab09ab7eacf5fa9c3c9b514dfcbf50d9c1bef",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/sabotage-expansions.txt",
+     "blob": "f2d629609719954ee364dfb89e4037986b19fffa",
+     "mode": "100644"
+    },
+    {
+     "path": "files/wip-runs/sabotage-routed.txt",
+     "blob": "6bd616879b93dd0b8848bdab88b3db5d4f3252d6",
+     "mode": "100644"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,445 @@
+{
+  "run_id": 45352864385,
+  "job_id": 138303378971,
+  "artifact_id": 14901516601,
+  "artifact_name": "orangecrab-horizon-diag",
+  "artifact_zip_bytes": 419603,
+  "artifact_zip_sha256": "164bf600b6388e0d92de8fe4f6e6bade7479e299b0ff200f8e20ce2a095e1e42",
+  "evidence_branch": "evidence/orangecrab-4arm-isolation",
+  "workflow_commit": "3082059a9bbce0b8636462260dbed582d3bec960",
+  "reused_archived_run_id": 45345672034,
+  "reused_archived_artifact_id": 14898441483,
+  "binary_commit": "3cc3823a179d31fce3f42c53069197dc3d93d932",
+  "binary_sha256": "21c4a46f66f91225ba2c4c84ccf1f2ebb79d99ef7438d4cbd9e01ddfb2d8b405",
+  "diagnostic_only": true,
+  "profile_nets_ses_invariance_verified": true,
+  "horizon19_passes_1_to_14_identical": true,
+  "answers": {
+    "ecp5_vref_recovered_at_horizon19": false,
+    "ecp5_vref_opens_ctrl_cand_h19": [
+      4,
+      15,
+      9
+    ],
+    "ecp5_vref_sizes_ctrl_cand_h19": [
+      [
+        12,
+        1,
+        1,
+        1,
+        1
+      ],
+      [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      [
+        7,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    ],
+    "protected_494_recovered_at_horizon19": false,
+    "native_routed_ctrl_cand_h19": [
+      494,
+      484,
+      478
+    ],
+    "router_routed_ctrl_cand_h19": [
+      518,
+      508,
+      502
+    ],
+    "expansions_ctrl_cand_h19": [
+      256191093,
+      202475449,
+      253799505
+    ],
+    "new_drc_h19": 0
+  },
+  "first_geometric_divergence": {
+    "pass": 3,
+    "order": 1,
+    "batch": 1,
+    "net": "Net-(D1-Pad4)",
+    "fiducial": "FID1",
+    "fiducial_layer": "B.Cu",
+    "route_new_grid_ctrl": [
+      7,
+      155,
+      43,
+      172
+    ],
+    "route_new_grid_cand": [
+      7,
+      153,
+      43,
+      172
+    ],
+    "route_new_um_ctrl": [
+      134950.0,
+      -99150.0,
+      138550.0,
+      -97450.0
+    ],
+    "route_new_um_cand": [
+      134950.0,
+      -99350.0,
+      138550.0,
+      -97450.0
+    ],
+    "shift_description": "200 um southward expansion around FID1 on Pass 3; Pass 1 and Pass 2 had 0 route_new_grid and 0 conflict-hash differences (only failed-search expansions and Net-(D1-Pad4) search expansions changed near FID1).",
+    "immediate_pass3_conflict_effect": {
+      "conflicts": [
+        83,
+        82
+      ],
+      "resolved_in_candidate": [
+        "Net-(D1-Pad3)"
+      ],
+      "changed_hash_or_box": [
+        "/sheetIO/_USB_D_P",
+        "GND",
+        "Net-(D1-Pad4)",
+        "PUSB_VBUS",
+        "SD0_DAT3",
+        "VBATT"
+      ]
+    },
+    "first_pass_reaching_ecp5_vref": 6
+  },
+  "horizon19_ecp5_vref": {
+    "opens": 9,
+    "component_sizes": [
+      7,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "recovered_7_pad_group": [
+      "C1-1",
+      "C10-2",
+      "C19-1",
+      "C4-1",
+      "C45-2",
+      "TP28-1",
+      "U8-6"
+    ],
+    "still_missing_from_ctrl_12_pad_group": [
+      "C20-1",
+      "C25-1",
+      "C26-1",
+      "C44-2",
+      "U3-C15"
+    ],
+    "full_components": [
+      [
+        [
+          "C1-1",
+          "cecc51e9-4d25-41ff-ad23-1666372f4aa8"
+        ],
+        [
+          "C10-2",
+          "b0c85068-a3ca-4c22-97e1-c5e08b8be9dc"
+        ],
+        [
+          "C19-1",
+          "7686188a-3de3-49af-9ec6-cab70c0c3a59"
+        ],
+        [
+          "C4-1",
+          "d09959fe-cc78-4b6f-a05b-76f66ade4fd9"
+        ],
+        [
+          "C45-2",
+          "e7c3ad70-b02a-4d73-b383-44d45b0b829c"
+        ],
+        [
+          "TP28-1",
+          "5ac3c379-7936-427c-be89-dbc60443340e"
+        ],
+        [
+          "U8-6",
+          "201af3d9-7bc5-48e4-9be3-70dce1cfe41a"
+        ]
+      ],
+      [
+        [
+          "C20-1",
+          "a5fb2bfd-ff65-4906-bd97-1fbb517527c2"
+        ]
+      ],
+      [
+        [
+          "C25-1",
+          "5a148dff-5254-40f8-829f-2ae41a1a97f0"
+        ]
+      ],
+      [
+        [
+          "C26-1",
+          "fd3da767-27a1-42a9-a2b5-da5b6915ce47"
+        ]
+      ],
+      [
+        [
+          "C44-2",
+          "95ac45bf-4189-40dd-90fe-79be398ef3a6"
+        ]
+      ],
+      [
+        [
+          "U3-B4",
+          "b73cb74b-945f-4204-871b-8a0d37cb8fe2"
+        ]
+      ],
+      [
+        [
+          "U3-C15",
+          "eca13306-6f87-4e8b-adbf-ade17a5aa44a"
+        ]
+      ],
+      [
+        [
+          "U3-H15",
+          "b62d3b47-cc4c-4bfb-8b98-f68c05630645"
+        ]
+      ],
+      [
+        [
+          "U4-H1",
+          "00d32858-d9fd-43c8-8ed7-30ef1a56b05e"
+        ]
+      ],
+      [
+        [
+          "U4-M8",
+          "d8f94514-a29a-4043-8929-995e9eccdea3"
+        ]
+      ]
+    ]
+  },
+  "horizon19_drc": {
+    "before_count": 205,
+    "after_count": 205,
+    "new_count": 0,
+    "gone_count": 0,
+    "new_signatures": [],
+    "gone_signatures": []
+  },
+  "horizon19_ses": {
+    "raw_sha256": "d90e434e3df2c3754008a329d03d35973bfbd623b28e427e32be3d9315dcd38b",
+    "bytes": 53755,
+    "nets_with_copper": 58,
+    "wires": 535,
+    "vias": 99,
+    "length_mm": 1139.92,
+    "ecp5_vref_copper": {
+      "wires": 9,
+      "vias": 4,
+      "length_mm": 52.92
+    },
+    "fiducial_gaps_under_385um": 0,
+    "closest_fiducial_copper": {
+      "fid": "FID2",
+      "net": "P3.3V",
+      "kind": "wire",
+      "gap_um": 389.79
+    }
+  },
+  "horizon19_vs_control_open_deltas": {
+    "/sheetIO/A0": {
+      "ctrl": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "/sheetIO/A2": {
+      "ctrl": 1,
+      "h19": 2,
+      "delta": 1
+    },
+    "/sheetIO/A3": {
+      "ctrl": 0,
+      "h19": 2,
+      "delta": 2
+    },
+    "/sheetIO/A4": {
+      "ctrl": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "/sheetIO/_USB_D_N": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "/sheetIO/_USB_D_P": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "ADC_CTRL0": {
+      "ctrl": 2,
+      "h19": 0,
+      "delta": -2
+    },
+    "ADC_CTRL1": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "ECP5_VREF": {
+      "ctrl": 4,
+      "h19": 9,
+      "delta": 5
+    },
+    "EN": {
+      "ctrl": 1,
+      "h19": 2,
+      "delta": 1
+    },
+    "FPGA_RESET": {
+      "ctrl": 3,
+      "h19": 1,
+      "delta": -2
+    },
+    "GND": {
+      "ctrl": 13,
+      "h19": 12,
+      "delta": -1
+    },
+    "Net-(R10-Pad2)": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "Net-(R32-Pad2)": {
+      "ctrl": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "P1.1V": {
+      "ctrl": 17,
+      "h19": 22,
+      "delta": 5
+    },
+    "P1.35V": {
+      "ctrl": 13,
+      "h19": 14,
+      "delta": 1
+    },
+    "P3.3V": {
+      "ctrl": 5,
+      "h19": 12,
+      "delta": 7
+    },
+    "RAM_A1": {
+      "ctrl": 1,
+      "h19": 2,
+      "delta": 1
+    },
+    "RAM_A10": {
+      "ctrl": 2,
+      "h19": 0,
+      "delta": -2
+    },
+    "RAM_A12": {
+      "ctrl": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "RAM_A13": {
+      "ctrl": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "RAM_A14": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "RAM_A9": {
+      "ctrl": 2,
+      "h19": 0,
+      "delta": -2
+    },
+    "RAM_BA2": {
+      "ctrl": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "RAM_CAS#": {
+      "ctrl": 1,
+      "h19": 2,
+      "delta": 1
+    },
+    "RAM_CK+": {
+      "ctrl": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "RAM_CK-": {
+      "ctrl": 0,
+      "h19": 2,
+      "delta": 2
+    },
+    "RAM_UDQS-": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "SD0_CD": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "SD0_CLK": {
+      "ctrl": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "SPI_CONFIG_MISO": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "USB_D+": {
+      "ctrl": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "VTT": {
+      "ctrl": 1,
+      "h19": 7,
+      "delta": 6
+    }
+  },
+  "disposition": "stall_horizon_not_root_cause_fid1_net_d1_pad4_pass3_trajectory_variance"
+}
