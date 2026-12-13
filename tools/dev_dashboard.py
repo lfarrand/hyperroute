@@ -96,24 +96,86 @@ def plan_items(markdown):
     return items
 
 
+def _is_done_status(status):
+    return status == "complete" or status == "done" or status.startswith("done ")
+
+
 def roadmap_items(html):
-    # NEXT_50.html publishes rows, dependency types and the reviewed state together.
-    marker = html.rindex('})({"rows":') + 3
-    data, _ = json.JSONDecoder().raw_decode(html[marker:])
+    # NEXT_STEPS.html embeds the reviewed lanes and steps as a JSON script block.
+    match = re.search(
+        r'<script\b[^>]*\bid=["\']plan["\'][^>]*>(.*?)</script>',
+        html,
+        re.DOTALL,
+    )
+    if not match:
+        raise ValueError("Roadmap HTML is missing the plan JSON block")
+    data = json.loads(match.group(1))
+    if not isinstance(data, dict) or not isinstance(data.get("steps"), list) or not data["steps"]:
+        raise ValueError("Roadmap plan block contained no steps")
+    raw_lanes = data.get("lanes") or []
+    if not isinstance(raw_lanes, list) or any(
+        not isinstance(entry, list)
+        or len(entry) != 2
+        or not isinstance(entry[0], str)
+        or not isinstance(entry[1], str)
+        for entry in raw_lanes
+    ):
+        raise ValueError("Roadmap lanes must be [code, name] string pairs")
+    lanes = {code.strip(): name.strip() for code, name in raw_lanes}
+    steps = data["steps"]
+    done_ids = {
+        step["id"].strip()
+        for step in steps
+        if isinstance(step, dict)
+        and isinstance(step.get("id"), str)
+        and _is_done_status(str(step.get("status") or "").strip())
+    }
     items = []
-    for i, (title, lane, deps, after, goal) in enumerate(data["rows"], 1):
-        progress = data["progress"].get(str(i))
-        status = progress[0] if progress else data["types"][i - 1]
+    seen_ids = set()
+    for step in steps:
+        if not isinstance(step, dict):
+            raise ValueError("Each roadmap step must be a JSON object")
+        raw_id = step.get("id")
+        raw_title = step.get("title")
+        step_id = raw_id.strip() if isinstance(raw_id, str) else ""
+        title = raw_title.strip() if isinstance(raw_title, str) else ""
+        needs = step.get("needs", [])
+        after = step.get("after", [])
+        if (
+            not step_id
+            or not title
+            or not isinstance(needs, list)
+            or not isinstance(after, list)
+            or any(not isinstance(d, str) or not d.strip() for d in (*needs, *after))
+        ):
+            raise ValueError("Roadmap step has invalid id, title, or dependencies")
+        if step_id in seen_ids:
+            raise ValueError(f"Duplicate roadmap step id: {step_id}")
+        seen_ids.add(step_id)
+        lane_code = str(step.get("lane") or "").strip()
+        lane = f"{lane_code} · {lanes[lane_code]}" if lane_code in lanes else lane_code
+        deps = [d.strip() for d in needs]
+        follow = [d.strip() for d in after]
+        raw_status = str(step.get("status") or "").strip()
+        if _is_done_status(raw_status):
+            status = "complete"
+        elif raw_status in ("in progress", "waiting for Lee", "conditional"):
+            status = raw_status
+        elif raw_status == "open":
+            status = "ready" if all(d in done_ids for d in deps) else "waiting"
+        else:
+            status = raw_status
         items.append(
             {
-                "id": i,
+                "id": step_id,
                 "title": title,
                 "lane": lane,
                 "deps": deps,
-                "after": after,
+                "after": follow,
                 "status": status,
-                "evidence": progress[1] if progress else goal,
-                "ref": "docs/NEXT_50.md",
+                "item": str(step.get("item") or "").strip(),
+                "evidence": str(step.get("text") or "").strip(),
+                "ref": "docs/NEXT_STEPS.md",
             }
         )
     return items
@@ -210,20 +272,16 @@ def snapshot(previous, cache, pinned=None):
         ],
     )
     main = (data.get("activity") or [{}])[0].get("sha")
-    roadmap = next(
-        (p for p in data.get("pulls", []) if p["branch"] == "docs/next-50-status"), None
-    )
-    rev = (roadmap or {}).get("head") or main or git("rev-parse", "HEAD").strip()
-    branch = (roadmap or {}).get("branch") or (
-        "main" if main else git("branch", "--show-current").strip()
-    )
     if pinned:
         rev, branch = pinned
+    else:
+        rev = main or git("rev-parse", "HEAD").strip()
+        branch = "main" if main else git("branch", "--show-current").strip()
 
     def plans():
         if cache.get("revision") != rev:
             plan = plan_items(text_at(rev, "docs/PLAN.md"))
-            road = roadmap_items(text_at(rev, "docs/NEXT_50.html"))
+            road = roadmap_items(text_at(rev, "docs/NEXT_STEPS.html"))
             cache.update(
                 revision=rev,
                 plans={"sha": rev, "branch": branch, "plan": plan, "roadmap": road},
