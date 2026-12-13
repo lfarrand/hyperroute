@@ -49,8 +49,20 @@ FINDING_STATUSES = ("proved_blocker", "no_blocker", "not_covered", "ambiguous")
 PAD_POS_TOL_MM = 0.05
 DEFAULT_VIEWPORT_HALF_MM = 2.5
 
-_WIN_ABS_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
-_POSIX_ABS_PATH_RE = re.compile(r"^/(?:[^/\s]+/)+[^/\s]*$")
+_WIN_ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
+_POSIX_LOCAL_PATH_RE = re.compile(
+    r"^/(?:home|Users|tmp|var|opt|usr|etc|mnt|root|private|Volumes|workspace|github)/|"
+    r"^/.+\.(?:kicad_pcb|kicad_pro|kicad_dru|dsn|ses|json)$"
+)
+_NON_PATH_KEYS = frozenset({"net", "label", "dsn_pin", "ref", "pad_number", "pad_id", "pad_uuid"})
+
+
+def _portable_basename(path_str):
+    """Return the final path component across both Windows (`\\`) and POSIX (`/`) separators."""
+    cleaned = str(path_str or "").rstrip("\\/")
+    if not cleaned:
+        return ""
+    return re.split(r"[\\/]", cleaned)[-1]
 
 
 def _norm_net(name):
@@ -496,7 +508,7 @@ def _pad_from_query_dict(query):
             "ref": ref,
             "pad_number": num,
             "label": text,
-            "dsn_pin": text,
+            "dsn_pin": text if "@" in text else "",
             "net": "",
             "copper_layers": [],
             "x_nm": None,
@@ -528,7 +540,7 @@ def _pad_from_query_dict(query):
     ref = str(query.get("ref") or "")
     num = str(query.get("pad_number") or "")
     label = str(query.get("label") or ("%s-%s" % (ref, num) if (ref or num) else ""))
-    dsn_pin = str(query.get("dsn_pin") or label)
+    dsn_pin = str(query.get("dsn_pin") or "")
     pad_uuid = str(query.get("pad_uuid") or query.get("uuid") or "")
     pad_id = str(query.get("pad_id") or "")
     return {
@@ -1078,8 +1090,8 @@ def explain_selected_pad(
         str(board_name) if board_name
         else str((board_snapshot or {}).get("board") or (preview or {}).get("board") or "board")
     )
-    # Keep board name strictly path-free (basename stem only).
-    resolved_board_name = os.path.splitext(os.path.basename(resolved_board_name))[0]
+    # Keep board name strictly path-free (basename stem only across OSes).
+    resolved_board_name = os.path.splitext(_portable_basename(resolved_board_name))[0]
 
     # Resolve board revision & portable state digest.
     state_obj = None
@@ -1399,7 +1411,21 @@ def explain_selected_pad(
                 witness_extra={"source": "explain_unrouted"},
             )
 
-        # Copper blocker(s): rank and check for tied top blockers.
+        # Copper blocker(s): detect disjoint blocker sets across multiple matched entries,
+        # then rank and check for tied top blockers.
+        if len(cause_records) > 1:
+            per_entry_nets = [{b["net"] for b in bl if b.get("net")} for _, bl, _ in cause_records]
+            if per_entry_nets and not set.intersection(*per_entry_nets):
+                all_cands = [b for _, bl, _ in cause_records for b in bl]
+                return _finish(
+                    "ambiguous",
+                    "conflicting_pad_witnesses",
+                    "Multiple report entries for pad %s on net '%s' report disjoint blocking nets."
+                    % (pad["label"], net),
+                    candidate_blockers=all_cands,
+                    witness_extra={"source": "explain_unrouted"},
+                )
+
         all_b = [b for _, bl, _ in cause_records for b in bl]
         b_status, ranked, tied_cands = cd._select_primary_blocker_status(all_b)
         if b_status == "tied":
@@ -1532,13 +1558,19 @@ def explain_pad_from_preview(controller, *, selected_pad=None, drc_report=None, 
 # Portable shareable finding save, validation, and reopen on a second copy
 # ---------------------------------------------------------------------------
 
-def _contains_local_path(value):
+def _is_local_path_str(text):
+    return bool(_WIN_ABS_PATH_RE.match(text) or _POSIX_LOCAL_PATH_RE.match(text))
+
+
+def _contains_local_path(value, key=None):
     if isinstance(value, str):
-        return bool(_WIN_ABS_PATH_RE.match(value) or _POSIX_ABS_PATH_RE.match(value))
+        if key in _NON_PATH_KEYS:
+            return False
+        return _is_local_path_str(value)
     if isinstance(value, dict):
-        return any(_contains_local_path(v) for v in value.values())
+        return any(_contains_local_path(v, k) for k, v in value.items())
     if isinstance(value, (list, tuple)):
-        return any(_contains_local_path(v) for v in value)
+        return any(_contains_local_path(v, key) for v in value)
     return False
 
 
@@ -1547,20 +1579,23 @@ def is_portable_finding(payload):
     return not _contains_local_path(payload)
 
 
-def _strip_local_paths(obj):
-    """Recursively sanitize any stray local path strings (keeping basenames) so exports stay portable."""
+def _strip_local_paths(obj, key=None):
+    """Recursively sanitize any stray local path strings (keeping basenames) so exports stay portable.
+
+    Never mutates KiCad hierarchical net names (such as `"/sheet1/SPI_MOSI"`).
+    """
     if isinstance(obj, dict):
         out = {}
         for k, v in obj.items():
             if k.endswith("_path") and isinstance(v, str):
-                out[k] = os.path.basename(v)
+                out[k] = _portable_basename(v)
             else:
-                out[k] = _strip_local_paths(v)
+                out[k] = _strip_local_paths(v, k)
         return out
     if isinstance(obj, list):
-        return [_strip_local_paths(v) for v in obj]
-    if isinstance(obj, str) and (_WIN_ABS_PATH_RE.match(obj) or _POSIX_ABS_PATH_RE.match(obj)):
-        return os.path.basename(obj)
+        return [_strip_local_paths(v, key) for v in obj]
+    if isinstance(obj, str) and key not in _NON_PATH_KEYS and _is_local_path_str(obj):
+        return _portable_basename(obj)
     return obj
 
 
@@ -1573,7 +1608,7 @@ def serialize_shared_finding(finding):
     if not finding.get("board_revision"):
         raise ValueError("cannot share a finding without a recorded board_revision")
     cleaned = _strip_local_paths(copy.deepcopy(finding))
-    cleaned["board"] = os.path.splitext(os.path.basename(str(cleaned.get("board") or "board")))[0]
+    cleaned["board"] = os.path.splitext(_portable_basename(str(cleaned.get("board") or "board")))[0]
     return cleaned
 
 
@@ -1595,7 +1630,7 @@ def save_shared_bundle(findings, out_path, *, board_name=None, board_revision=No
     if not cleaned:
         raise ValueError("cannot save an empty findings bundle")
     rev = board_revision or cleaned[0]["board_revision"]
-    bname = os.path.splitext(os.path.basename(str(board_name or cleaned[0]["board"])))[0]
+    bname = os.path.splitext(_portable_basename(str(board_name or cleaned[0]["board"])))[0]
     bundle = {
         "schema_version": SCHEMA_VERSION,
         "kind": BUNDLE_KIND,
@@ -1732,8 +1767,18 @@ def reopen_shared_finding(
 
     # 2. Revision matched! Extract target board pads if not already supplied.
     snap = board_snapshot
-    if snap is None and board_path is not None and os.path.isfile(board_path):
-        snap = cs.extract_kicad_board_snapshot(board_path, refill=False)
+    disk_path = board_path
+    if disk_path is None:
+        for cand in (copy_path, original_path, live.path() if (live is not None and callable(getattr(live, "path", None))) else None):
+            if cand and os.path.isfile(cand):
+                disk_path = cand
+                break
+    if snap is None and disk_path is not None and os.path.isfile(disk_path):
+        try:
+            snap = cs.extract_kicad_board_snapshot(disk_path, refill=False)
+        except ImportError:
+            import board_fact_verify as bfv
+            snap = bfv.extract_native_board_facts(disk_path, use_kicad_live=False)
     target_pads = _canonical_board_pads(board_snapshot=snap)
     if not target_pads and live is not None and callable(getattr(live, "board_pads", None)):
         target_pads = _canonical_board_pads(board_snapshot={"pads": live.board_pads()})
@@ -1782,18 +1827,21 @@ def reopen_shared_finding(
     vp_layer = vp.get("layer")
     res_layers = resolved_pad["copper_layers"]
     layer_ok = True
-    if exp_layers and res_layers:
-        layer_ok = set(exp_layers).issubset(set(res_layers))
-    if vp_layer and res_layers:
+    if exp_layers:
+        layer_ok = (exp_layers == res_layers)
+    if vp_layer:
         layer_ok = layer_ok and (vp_layer in res_layers)
 
     exp_xy = finding.get("pad_coords_mm")
     res_xy = resolved_pad.get("pad_coords_mm")
     loc_err = None
     loc_ok = True
-    if exp_xy is not None and res_xy is not None:
-        loc_err = _clean_zero(round(_xy_dist_mm(exp_xy, res_xy), 4))
-        loc_ok = loc_err <= tol_mm
+    if exp_xy is not None:
+        if res_xy is None:
+            loc_ok = False
+        else:
+            loc_err = _clean_zero(round(_xy_dist_mm(exp_xy, res_xy), 4))
+            loc_ok = loc_err <= tol_mm
 
     if not (net_ok and layer_ok and loc_ok):
         mismatches = []
@@ -1802,7 +1850,10 @@ def reopen_shared_finding(
         if not layer_ok:
             mismatches.append("layers %r do not match expected %r (target layer %r)" % (res_layers, exp_layers, vp_layer))
         if not loc_ok:
-            mismatches.append("location drifted by %.3f mm (> %.3f mm)" % (loc_err, tol_mm))
+            if loc_err is None:
+                mismatches.append("target pad has no coordinates to verify against expected %r" % (exp_xy,))
+            else:
+                mismatches.append("location drifted by %.3f mm (> %.3f mm)" % (loc_err, tol_mm))
         return {
             "ok": False,
             "highlighted": False,

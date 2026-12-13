@@ -512,6 +512,144 @@ class SameNetDifferentCausesTest(unittest.TestCase):
         self.assertEqual(f_diff["observed_blockers"][0]["net"], "GND")
         self.assertIsNotNone(f_diff["witness"]["changed_group_id"])
 
+    def test_hierarchical_net_names_preserved_and_disjoint_blockers_ambiguous(self):
+        pads = [
+            make_pad("p1", "U1", "1", 10.0, 10.0, "/sheet1/SPI_MOSI", ("F.Cu",)),
+            make_pad("p2", "U2", "1", 20.0, 10.0, "/sheet1/SPI_MOSI", ("F.Cu",)),
+        ]
+        snap = {
+            "board": "hier_board",
+            "pads": pads,
+            "pad_groups_by_net": {"/sheet1/SPI_MOSI": [["p1"], ["p2"]]},
+            "copper_items": [
+                make_track("/sheet1/CLK", "F.Cu", 15.0, 5.0, 15.0, 15.0),
+                make_track("/sheet1/CLK", "F.Cu", 15.0, 5.0, 15.0, 5.0),  # zero-length edge coverage
+            ],
+        }
+        report = {"unrouted_details": [{"net": "/sheet1/SPI_MOSI", "explain": [{
+            "pad": "U1-1", "kind": "blocked by other nets", "stage": "negotiation",
+            "x_mm": 10.0, "y_mm": -10.0, "conflict_cells": 5, "reverse_cells": 0,
+            "blockers": [{"net": "/sheet1/CLK", "cells": 5, "reverse_cells": 0, "location_kicad_mm": [15.0, 10.0]}],
+        }]}]}
+        state = pe.capture_portable_board_state(board_snapshot=snap)
+        f = pe.explain_selected_pad(
+            {"pad_id": "p1"}, board_name="/home/alice/work/hier_board.kicad_pcb",
+            route_report=report, board_snapshot=snap, board_state=state,
+        )
+        # Inject stray machine-local path keys to prove sanitizer cleans paths WITHOUT corrupting hierarchical nets!
+        f_dirty = copy.deepcopy(f)
+        f_dirty["debug_path"] = r"C:\Users\alice\work\hier_board.kicad_pcb"
+        f_dirty["extra_note"] = "/home/alice/work/run.route.json"
+        self.assertFalse(pe.is_portable_finding(f_dirty))
+        cleaned = pe.serialize_shared_finding(f_dirty)
+        self.assertTrue(pe.is_portable_finding(cleaned))
+        self.assertEqual(cleaned["net"], "/sheet1/SPI_MOSI")
+        self.assertEqual(cleaned["observed_blockers"][0]["net"], "/sheet1/CLK")
+        self.assertEqual(cleaned["debug_path"], "hier_board.kicad_pcb")
+        self.assertEqual(cleaned["extra_note"], "run.route.json")
+
+        # Disjoint blockers across two matched explain entries on the SAME pad -> ambiguous!
+        rep_disjoint = {"unrouted_details": [{"net": "/sheet1/SPI_MOSI", "explain": [
+            {"pad": "U1-1", "kind": "blocked by other nets", "conflict_cells": 9, "reverse_cells": 0,
+             "blockers": [{"net": "/sheet1/CLK", "cells": 9, "reverse_cells": 0, "x_mm": 15.0, "y_mm": 10.0, "coord_frame": pe.COORD_FRAME}]},
+            {"pad": "U1-1", "kind": "blocked by other nets", "conflict_cells": 3, "reverse_cells": 0,
+             "blockers": [{"net": "/sheet2/PWR", "cells": 3, "reverse_cells": 0}]},
+        ]}]}
+        f_dis = pe.explain_selected_pad({"pad_id": "p1"}, route_report=rep_disjoint, board_snapshot=snap)
+        self.assertEqual(f_dis["status"], "ambiguous")
+        self.assertEqual(f_dis["reason"], "conflicting_pad_witnesses")
+
+        # Incomplete explain fields, unrecognized kind, zero-positive blockers, net_not_in_report, off_board_pads.
+        for rep, exp_status, exp_reason in (
+            ({"unrouted_details": [{"net": "/sheet1/SPI_MOSI", "explain": [{"pad": "U1-1", "kind": "blocked by other nets"}]}]},
+             "not_covered", "incomplete_explain_entry"),
+            ({"unrouted_details": [{"net": "/sheet1/SPI_MOSI", "explain": [{"pad": "U1-1", "kind": "mystery_kind"}]}]},
+             "not_covered", "incomplete_explain_entry"),
+            ({"unrouted_details": [{"net": "/sheet1/SPI_MOSI", "explain": [
+                {"pad": "U1-1", "kind": "blocked by other nets", "conflict_cells": 1, "reverse_cells": 0,
+                 "blockers": [{"net": "X", "cells": 0, "reverse_cells": 0}]}]}]},
+             "no_blocker", "clear_path_no_blocker"),
+            ({"unrouted_details": [{"net": "OTHER_NET", "explain": []}]}, "not_covered", "net_not_in_report"),
+            ({"off_board_pads": [{"net": "/sheet1/SPI_MOSI", "pad": "U1-1", "why": "across edge"}]},
+             "proved_blocker", "pad_off_board"),
+        ):
+            res = pe.explain_selected_pad({"pad_id": "p1"}, route_report=rep, board_snapshot=snap)
+            self.assertEqual((res["status"], res["reason"]), (exp_status, exp_reason))
+
+    def test_pad_resolution_portable_state_and_highlight_fallbacks(self):
+        # Direct query when board_pads is empty
+        p_direct, st, _ = pe.resolve_physical_pad({"ref": "R1", "pad_number": "1", "x_mm": 1.0, "y_mm": 2.0}, [])
+        self.assertEqual((st, p_direct["label"]), ("matched", "R1-1"))
+        self.assertEqual(pe.resolve_physical_pad({}, [])[1], "not_found")
+        self.assertEqual(pe._pad_from_query_dict({"x_nm": 1_000_000, "y_nm": 2_000_000})["pad_coords_mm"],
+                         {"x_mm": 1.0, "y_mm": 2.0})
+
+        # Shared UUIDs & duplicate (ref, pad_number) disambiguation + ambiguity
+        dup_pads = pe._canonical_board_pads(board_snapshot={"pads": [
+            make_pad("shared-u", "U1", "1", 5.0, 5.0, "N1", ("F.Cu",)),
+            make_pad("shared-u", "U2", "1", 15.0, 5.0, "N2", ("B.Cu",)),
+            make_pad("u-same-a", "U3", "MP", 20.0, 10.0, "GND", ("F.Cu",)),
+            make_pad("u-same-b", "U3", "MP", 20.0, 10.0, "GND", ("B.Cu",)),
+            make_pad("u-same-c", "U4", "MP", 30.0, 10.0, "GND", ("F.Cu",)),
+            make_pad("u-same-d", "U4", "MP", 30.0, 10.0, "GND", ("F.Cu",)),
+        ]})
+        self.assertEqual(pe.resolve_physical_pad({"pad_uuid": "shared-u"}, dup_pads)[1], "ambiguous")
+        self.assertEqual(pe.resolve_physical_pad({"pad_uuid": "shared-u", "net": "N2"}, dup_pads)[0]["ref"], "U2")
+        self.assertEqual(pe.resolve_physical_pad({"ref": "U3", "pad_number": "MP", "copper_layers": ["B.Cu"]}, dup_pads)[0]["pad_uuid"], "u-same-b")
+        self.assertEqual(pe.resolve_physical_pad({"ref": "U4", "pad_number": "MP"}, dup_pads)[1], "ambiguous")
+        self.assertEqual(pe.resolve_physical_pad({"x_mm": 15.0, "y_mm": 5.0, "net": "N2"}, dup_pads)[0]["ref"], "U2")
+        self.assertEqual(pe.resolve_physical_pad({"x_mm": 30.0, "y_mm": 10.0, "net": "GND"}, dup_pads)[1], "ambiguous")
+
+        # capture_portable_board_state error & compare_portable_board_states edge paths
+        with self.assertRaises(ValueError):
+            pe.capture_portable_board_state()
+        self.assertFalse(pe.compare_portable_board_states({"board_revision": ""}, {"board_revision": "abc"})[0])
+        self.assertFalse(pe.compare_portable_board_states({"board_revision": "abc"}, {"board_revision": ""})[0])
+        self.assertFalse(pe.compare_portable_board_states({"board_revision": "abc"}, {"board_revision": "def"})[0])
+        self.assertTrue(pe.compare_portable_board_states({"board_revision": "abc"}, {"board_revision": "abc"})[0])
+
+        # Cross-mode pcb_file_sha256 comparison & incompatible fingerprint modes & live_rules mismatch
+        f_live = {"board_revision": "rev1", "board_state_digest": {
+            "fingerprint_kind": "live", "board_fingerprint": "bf1", "pcb_file_sha256": "fileA",
+            "dru_sha256": None, "pro_rules_sha256": None, "live_rules_fingerprint": "lr1",
+        }}
+        st_file_ok = {"board_revision": "rev2", "board_state_digest": {
+            "fingerprint_kind": "kicad_pcb_file", "board_fingerprint": "fileA", "pcb_file_sha256": "fileA",
+            "dru_sha256": None, "pro_rules_sha256": None, "live_rules_fingerprint": None,
+        }}
+        st_file_bad = copy.deepcopy(st_file_ok)
+        st_file_bad["board_state_digest"]["pcb_file_sha256"] = "fileB"
+        self.assertTrue(pe.compare_portable_board_states(f_live, st_file_ok)[0])
+        self.assertFalse(pe.compare_portable_board_states(f_live, st_file_bad)[0])
+        st_incompat = {"board_revision": "revX", "board_state_digest": {
+            "fingerprint_kind": "snapshot", "board_fingerprint": "snap1", "pcb_file_sha256": None,
+            "dru_sha256": None, "pro_rules_sha256": None, "live_rules_fingerprint": None,
+        }}
+        self.assertFalse(pe.compare_portable_board_states(f_live, st_incompat)[0])
+        st_lr_bad = copy.deepcopy(f_live)
+        st_lr_bad["board_state_digest"]["live_rules_fingerprint"] = "lr2"
+        self.assertFalse(pe.compare_portable_board_states(f_live, st_lr_bad)[0])
+
+        # _highlight_pad_on_live fallback chain
+        self.assertFalse(pe._highlight_pad_on_live(None, {}, {}, {}))
+        seen = []
+        live_uuid = types.SimpleNamespace(select_pad_by_uuid=lambda u: seen.append(("uuid", u)) or True)
+        self.assertTrue(pe._highlight_pad_on_live(live_uuid, {"pad_uuid": "u1"}, {}, {}))
+        live_pin = types.SimpleNamespace(select_pad=lambda n: seen.append(("pin", n)) or True)
+        self.assertTrue(pe._highlight_pad_on_live(live_pin, {"dsn_pin": "U1-1"}, {}, {}))
+        self.assertEqual(seen, [("uuid", "u1"), ("pin", "U1-1")])
+        self.assertFalse(pe._highlight_pad_on_live(types.SimpleNamespace(), {"dsn_pin": "U1-1"}, {}, {}))
+
+        # load_shared_finding error paths
+        for bad in (123, {"schema_version": 99}, {"schema_version": 1, "kind": "bad"},
+                    {"schema_version": 1, "kind": pe.BUNDLE_KIND, "findings": []}):
+            with self.assertRaises(ValueError):
+                pe.load_shared_finding(bad)
+        bundle = {"schema_version": 1, "kind": pe.BUNDLE_KIND, "findings": [{"pad_id": "p1", "label": "U1-1"}]}
+        self.assertEqual(pe.load_shared_finding(bundle, index=0)["pad_id"], "p1")
+        with self.assertRaises(ValueError):
+            pe.load_shared_finding(bundle, label="NOPE")
+
 
 # ---------------------------------------------------------------------------
 # 2. Portable shared findings, second-copy reopen, and stale revision check
@@ -666,6 +804,57 @@ class SharedFindingAndStaleRevisionTest(unittest.TestCase):
         self.assertEqual(res["status"], "pad_mismatch")
         self.assertEqual(live.highlighted_calls, [])
 
+        # Exact layer equality: SMD ["F.Cu"] -> through-hole ["B.Cu", "F.Cu"] must be rejected!
+        pads_b_th = [make_pad("p1", "U1", "1", 10.0, 10.0, "SIG", ("B.Cu", "F.Cu"))]
+        res_th = pe.reopen_shared_finding(
+            finding, live=live, board_snapshot={"board": "b", "pads": pads_b_th}, current_state=state_a
+        )
+        self.assertFalse(res_th["ok"])
+        self.assertEqual(res_th["status"], "pad_mismatch")
+        self.assertFalse(res_th["verified"]["layer_matched"])
+
+        # Empty target layers or missing target coords must fail verification (never silently pass!)
+        pad_no_meta = {"pad_id": "p1", "uuid": "p1", "ref": "U1", "pad_number": "1", "net": "SIG", "layers": []}
+        res_nometa = pe.reopen_shared_finding(
+            finding, live=live, board_snapshot={"board": "b", "pads": [pad_no_meta]}, current_state=state_a
+        )
+        self.assertFalse(res_nometa["ok"])
+        self.assertEqual(res_nometa["status"], "pad_mismatch")
+        self.assertFalse(res_nometa["verified"]["layer_matched"])
+        self.assertFalse(res_nometa["verified"]["location_matched"])
+        self.assertIn("no coordinates", res_nometa["message"])
+
+        # Cross-platform path stripping: Windows path stripped even on POSIX; board stem path-free.
+        dirty = copy.deepcopy(finding)
+        dirty["board"] = r"C:\Users\alice\designs\demo.kicad_pcb"
+        dirty["extra_path"] = r"C:\Users\alice\secret\board.kicad_pcb"
+        cleaned = pe.serialize_shared_finding(dirty)
+        self.assertEqual(cleaned["board"], "demo")
+        self.assertEqual(cleaned["extra_path"], "board.kicad_pcb")
+        self.assertTrue(pe.is_portable_finding(cleaned))
+
+        # Reopen resolves pads via live.path() on disk when live exposes no board_pads() hook!
+        pcb_copy = self._make_board_copy(os.path.join(self.d, "offline_reopen"), "off.kicad_pcb")
+        st_off = pe.capture_portable_board_state(board_path=pcb_copy)
+        facts_off = bfv.extract_native_board_facts(pcb_copy, use_kicad_live=False)
+        f_off = pe.explain_selected_pad({"ref": "J2", "pad_number": "1"}, route_report={}, board_snapshot=facts_off, board_state=st_off)
+        live_path_only = types.SimpleNamespace(path=lambda: pcb_copy)
+        from unittest import mock
+        with mock.patch.object(cs, "extract_kicad_board_snapshot", side_effect=ImportError("no pcbnew")):
+            res_off = pe.reopen_shared_finding(f_off, live=live_path_only, current_state=st_off, highlight=False)
+        self.assertTrue(res_off["ok"], res_off)
+        self.assertEqual(res_off["resolved_pad"]["label"], "J2-1")
+        self.assertEqual(res_off["resolved_pad"]["copper_layers"], ["B.Cu"])
+        self.assertIn("Why is J2-1 open?", pe.format_reopen_result_text(res_off))
+
+        # Missing pad on target board -> pad_not_found
+        res_miss = pe.reopen_shared_finding(
+            finding, live=live, board_snapshot={"board": "b", "pads": [make_pad("p9", "Z9", "9", 1.0, 1.0, "X")]},
+            current_state=state_a,
+        )
+        self.assertFalse(res_miss["ok"])
+        self.assertEqual(res_miss["status"], "pad_not_found")
+
         # Validation errors on bad findings
         with self.assertRaises(ValueError):
             pe.serialize_shared_finding({"kind": "wrong"})
@@ -739,6 +928,24 @@ class IpcWiringAndUiTest(unittest.TestCase):
         self.assertTrue(res_stale["stale"])
         self.assertEqual(live_b_stale.highlighted_calls, [])
         self.assertIn("error: Stale board revision", buf_err.getvalue())
+
+        # 5. Plain UI without pad_finding falls back cleanly to ui.info for both why_pad_open and open_shared_finding.
+        plain_msgs = []
+        plain_ui = types.SimpleNamespace(info=lambda t: plain_msgs.append(("info", t)),
+                                         error=lambda t: plain_msgs.append(("error", t)))
+        hr_core.why_pad_open(live_a, plain_ui, report=report, board_snapshot=snap)
+        hr_core.open_shared_finding(saved_path, live_b, plain_ui, board_snapshot=snap)
+        self.assertEqual(len(plain_msgs), 2)
+        self.assertTrue(all(k == "info" for k, _ in plain_msgs))
+
+        # 6. UI with pad_finding exercises default _save_to callback (both non-empty path and None).
+        cb_out = os.path.join(self.d, "cb_saved.json")
+        cb_ui = types.SimpleNamespace(
+            info=lambda t: None, error=lambda t: None,
+            pad_finding=lambda finding, on_save=None: (on_save(None), on_save(cb_out)) if on_save else None,
+        )
+        hr_core.why_pad_open(live_a, cb_ui, report=report, board_snapshot=snap)
+        self.assertTrue(os.path.isfile(cb_out))
 
     def test_wx_ui_preview_why_is_this_open_button_and_pad_finding_dialog(self):
         pads = [
@@ -818,6 +1025,8 @@ class IpcWiringAndUiTest(unittest.TestCase):
                         events.append(("destroy",))
 
                 class FileDialog(Dummy):
+                    def __init__(self, parent, **kw):
+                        events.append(("file_dialog", kw.get("defaultFile")))
                     def ShowModal(self):
                         return wx.ID_OK
                     def GetPath(self):
@@ -835,21 +1044,26 @@ class IpcWiringAndUiTest(unittest.TestCase):
             def MessageBox(self, text, title, style):
                 events.append(("message", text))
 
-        # 1. Click "Why is this open?" inside WxUi.preview -> opens finding dialog!
+        # 1. Click "Why is this open?" inside WxUi.preview -> opens finding dialog with Save Finding!
         wx = FakeWx([
             lambda w: (w.buttons["Why is this open?"].handler(None), w.buttons["Discard"].handler(None)),
-            lambda w: w.buttons["Close"].handler(None),
+            lambda w: (w.buttons["Save Finding"].handler(None), w.buttons["Close"].handler(None)),
         ])
         ui = hr_ui.WxUi(wx)
         status = ui.preview(ctrl)
         self.assertEqual(status, "discarded")
         self.assertTrue(any(e[0] == "dialog" and "Why is R2-1 open?" in e[1] for e in events))
-
-        # 2. Direct pad_finding with Save Finding via FileDialog
-        finding = pe.explain_pad_from_preview(ctrl)
-        wx2 = FakeWx([lambda w: (w.buttons["Save Finding"].handler(None), w.buttons["Close"].handler(None))])
-        hr_ui.WxUi(wx2).pad_finding(finding, on_save=lambda p: pe.save_shared_finding(finding, p))
         self.assertTrue(os.path.isfile(save_out))
+
+        # 2. Direct pad_finding with Save Finding via FileDialog sanitizes illegal filename characters
+        finding = pe.explain_pad_from_preview(ctrl)
+        finding_slash = copy.deepcopy(finding)
+        finding_slash["label"] = "U1/A:1"
+        events.clear()
+        wx2 = FakeWx([lambda w: (w.buttons["Save Finding"].handler(None), w.buttons["Close"].handler(None))])
+        hr_ui.WxUi(wx2).pad_finding(finding_slash, on_save=lambda p: pe.save_shared_finding(finding, p))
+        fd_names = [e[1] for e in events if e[0] == "file_dialog"]
+        self.assertEqual(fd_names, ["demo_U1_A_1.finding.json"])
 
         # 3. Clicking "Why is this open?" with no pad selected shows error message cleanly.
         live.set_selected([])
@@ -862,6 +1076,13 @@ class IpcWiringAndUiTest(unittest.TestCase):
         )
         hr_ui.WxUi(wx3).preview(ctrl3)
         self.assertTrue(any(e[0] == "message" and "Select one open pad" in e[1] for e in events))
+
+        # 4. WxUi.pad_finding without FileDialog calls on_save(None) safely.
+        save_calls = []
+        wx4 = FakeWx([lambda w: (w.buttons["Save Finding"].handler(None), w.buttons["Close"].handler(None))])
+        delattr(wx4, "FileDialog")
+        hr_ui.WxUi(wx4).pad_finding(finding, on_save=save_calls.append)
+        self.assertEqual(save_calls, [None])
 
 
 # ---------------------------------------------------------------------------
@@ -988,6 +1209,236 @@ class NativeFactVerificationHarnessTest(unittest.TestCase):
         out = json.loads(buf.getvalue())
         self.assertEqual(out["scores"]["factual"]["false_accepts"], 1)
 
+        # CLI --suite + --board mode & CLI error exits
+        pcb = os.path.join(self.d, "cli_b.kicad_pcb")
+        with open(pcb, "w", encoding="utf-8") as f:
+            f.write(bfv.build_replayable_fixture_board_text())
+        suite_board_path = os.path.join(self.d, "suite_board.json")
+        with open(suite_board_path, "w", encoding="utf-8") as f:
+            json.dump({"questions": [{
+                "question_id": "q_ok", "suite": "pcb_bench", "score_dimension": "factual",
+                "query": {"kind": "pad_layer", "ref": "U2", "pad_number": "1"},
+                "expected": {"action": "answer", "answer": ["B.Cu"]},
+            }]}, f)
+        buf2 = io.StringIO()
+        with contextlib.redirect_stdout(buf2):
+            self.assertEqual(bfv.main(["--suite", suite_board_path, "--board", pcb]), 0)
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                bfv.main([])
+            with self.assertRaises(SystemExit):
+                bfv.main(["--suite", suite_board_path])
+
+    def test_geometry_sexpr_4layer_split_plane_and_all_question_branches(self):
+        # 1. S-expression escapes & error handling
+        parsed = bfv._parse_kicad_sexpr('(kicad_pcb (gr_text "a\\"b\\nc\\t"))')
+        self.assertEqual(parsed[0][1][1], 'a"b\nc\t')
+        with self.assertRaises(ValueError):
+            bfv._parse_kicad_sexpr("(a))")
+        with self.assertRaises(ValueError):
+            bfv._parse_kicad_sexpr("(a")
+        with self.assertRaises(ValueError):
+            bfv.extract_native_board_facts()
+        with self.assertRaises(ValueError):
+            bfv.extract_native_board_facts(pcb_text="(not_a_board 1)")
+
+        # 2. Pure-Python geometry: crossing/collinear tracks, touching pads, vias, copper zone, split keepout!
+        self.assertEqual(bfv._seg_seg_dist(0, 0, 2, 2, 0, 2, 2, 0), 0.0)
+        self.assertEqual(bfv._seg_seg_dist(0, 0, 2, 0, 1, 0, 3, 0), 0.0)
+        self.assertEqual(bfv._seg_seg_dist(0, 0, 2, 0, 2, 0, 4, 0), 0.0)
+        self.assertGreater(bfv._seg_seg_dist(0, 0, 1, 0, 2, 0, 3, 0), 0.9)
+        self.assertEqual(bfv._point_seg_dist(1, 1, 1, 1, 1, 1), 0.0)
+        self.assertFalse(bfv._point_in_polygon(0, 0, [(0, 0), (1, 1)]))
+        self.assertTrue(bfv._point_in_polygon(0, 0, [(0, 0), (2, 0), (2, 2), (0, 2)]))
+
+        pcb_4l = """(kicad_pcb
+\t(layers (0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" signal) (31 "B.Cu" signal))
+\t(net 0 "") (net 1 "SIG") (net 2 "GND") (net 3 "SPLIT_SIG")
+\t(footprint "Lib:FP" (layer "F.Cu") (at 10 10)
+\t\t(fp_text reference "U1" (at 0 0) (layer "F.SilkS"))
+\t\t(fp_text value "IC1" (at 0 1) (layer "F.Fab"))
+\t\t(fp_text user "WRONG_NET" (at 0 -1) (layer "F.SilkS"))
+\t\t(pad "1" thru_hole circle (at 0 0) (size 1 1) (layers "*.Cu") (net 1) (uuid "p-th-1"))
+\t\t(pad "2" np_thru_hole circle (at 2 0) (size 1 1) (layers "*.Mask"))
+\t)
+\t(footprint "Lib:FP" (layer "F.Cu") (at 10.6 10)
+\t\t(property "Reference" "U2") (property "Value" "IC2")
+\t\t(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1) (uuid "p-touch-2"))
+\t)
+\t(footprint "Lib:FP" (layer "F.Cu") (at 20 10)
+\t\t(property "Reference" "U3") (property "Value" "IC3")
+\t\t(pad "1" smd rect (at 0 0) (size 1 1) (layers "In2.Cu") (net 1) (uuid "p-in2-3"))
+\t)
+\t(footprint "Lib:FP" (layer "F.Cu") (at 10 20)
+\t\t(property "Reference" "U4") (property "Value" "IC4")
+\t\t(pad "1" smd rect (at 0 0) (size 1 1) (layers "In1.Cu") (net 2) (uuid "p-gnd-1"))
+\t)
+\t(footprint "Lib:FP" (layer "F.Cu") (at 25 20)
+\t\t(property "Reference" "U5") (property "Value" "IC5")
+\t\t(pad "1" smd rect (at 0 0) (size 1 1) (layers "In1.Cu") (net 2) (uuid "p-gnd-2"))
+\t)
+\t(segment (start 10 10) (end 15 10) (width 0.25) (layer "F.Cu") (net 1))
+\t(segment (start 15 10) (end 16 10) (width 0.25) (layer "F.Cu") (net 1))
+\t(via (at 16 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+\t(via (at 16.4 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+\t(segment (start 16.4 10) (end 20 10) (width 0.25) (layer "In2.Cu") (net 1))
+\t(segment (start 10 20) (end 25 20) (width 0.25) (layer "F.Cu") (net 3))
+\t(zone (net 2) (net_name "GND") (layer "In1.Cu") (polygon (pts (xy 5 5) (xy 30 5) (xy 30 25) (xy 5 25))))
+\t(zone (net 0) (layer "In1.Cu") (keepout (copperpour not_allowed)) (polygon (pts (xy 16 18) (xy 19 18) (xy 19 22) (xy 16 22))))
+)
+"""
+        facts_4l = bfv.extract_native_board_facts(
+            pcb_text=pcb_4l,
+            authoritative_netlist={
+                "nets": {"SIG": [("U1", "1"), ("U2", "1"), ("U3", "1")], "GND": ["U4-1", "U5-1"], "SPLIT_SIG": []},
+                "components": {"U1": {"value": "IC1"}, "U2": {"value": "WRONG_SCH_VAL"}},
+            },
+            pad_findings=[{"pad_id": "p-th-1", "label": "U1-1", "status": "not_covered", "observed_blockers": []}],
+        )
+        # SIG pads U1-1, U2-1 (touching), U3-1 (via spanning In2.Cu) all in 1 group; GND pads connected by In1.Cu zone!
+        self.assertEqual(len(facts_4l["pad_groups_by_net"]["SIG"]), 1)
+        self.assertEqual(len(facts_4l["pad_groups_by_net"]["GND"]), 1)
+        # Auto-adjacent ref layer (In1.Cu) covers SIG on F.Cu, but split keepout cutout breaks SPLIT_SIG!
+        cov_sig = bfv.check_reference_plane_coverage(facts_4l, "SIG", signal_layer="F.Cu")
+        self.assertTrue(cov_sig["covered"])
+        self.assertEqual(cov_sig["reference_layer"], "In1.Cu")
+        cov_split = bfv.check_reference_plane_coverage(facts_4l, "SPLIT_SIG", signal_layer="F.Cu")
+        self.assertFalse(cov_split["covered"])
+        self.assertEqual(cov_split["reason"], "missing_reference_plane")
+        self.assertEqual(bfv.check_reference_plane_coverage(facts_4l, "NO_NET")["reason"], "no_tracks_found_for_net")
+        self.assertEqual(bfv.check_reference_plane_coverage(facts_4l, "SIG", expected_ref_layer="In9.Cu")["reason"], "missing_reference_plane")
+        self.assertEqual(bfv.check_reference_plane_coverage({"copper_stack": ["F.Cu"], "copper_items": facts_4l["copper_items"], "zones": []}, "SIG")["reason"],
+                         "no_adjacent_layer_in_stackup")
+
+        # Exercise remaining evaluate_question & _answers_match branches cleanly
+        edge_qs = [
+            {"question_id": "q1", "suite": "pcb_bench", "score_dimension": "factual",
+             "query": {"kind": "pad_layer", "ref": "NOPE", "pad_number": "1"},
+             "expected": {"action": "refuse", "refusal_reason": "pad_not_found"}},
+            {"question_id": "q2", "suite": "pcb_bench", "score_dimension": "factual",
+             "query": {"kind": "pad_layer", "pad_id": "p-touch-2"},
+             "proposed_claim": {"layers": ["B.Cu"]},
+             "expected": {"action": "refuse", "refusal_reason": "claimed_layer_contradicts_native"}},
+            {"question_id": "q3", "suite": "pcb_bench", "score_dimension": "factual",
+             "query": {"kind": "pad_layer", "uuid": "p-touch-2"},
+             "proposed_claim": {"layers": ["F.Cu"]},
+             "expected": {"action": "answer", "answer": ["F.Cu"]}},
+            {"question_id": "q4", "suite": "pcb_bench", "score_dimension": "factual",
+             "query": {"kind": "pad_location", "label": "NOPE-1"},
+             "expected": {"action": "refuse", "refusal_reason": "pad_not_found"}},
+            {"question_id": "q5", "suite": "pcb_bench", "score_dimension": "factual",
+             "query": {"kind": "track_layer", "net": "NO_TRACKS"},
+             "expected": {"action": "refuse", "refusal_reason": "no_tracks_for_net"}},
+            {"question_id": "q6", "suite": "pcb_qa", "score_dimension": "identity",
+             "query": {"kind": "component_identity", "ref": "NOPE"},
+             "expected": {"action": "refuse", "refusal_reason": "component_not_found"}},
+            {"question_id": "q7", "suite": "pcb_qa", "score_dimension": "identity",
+             "query": {"kind": "component_identity", "ref": "U2"},
+             "expected": {"action": "refuse", "refusal_reason": "board_component_contradicts_netlist"}},
+            {"question_id": "q8", "suite": "pcb_qa", "score_dimension": "identity",
+             "query": {"kind": "component_identity", "ref": "U1"},
+             "proposed_claim": {"side": "bottom"},
+             "expected": {"action": "refuse", "refusal_reason": "conflicting_component_identity"}},
+            {"question_id": "q9", "suite": "pcb_qa", "score_dimension": "identity",
+             "query": {"kind": "pad_net_identity", "label": "U1-1"},
+             "proposed_claim": {"net": "SIG"},
+             "expected": {"action": "answer", "answer": "SIG"}},
+            {"question_id": "q10", "suite": "pcb_qa", "score_dimension": "identity",
+             "query": {"kind": "pad_net_identity", "label": "NOPE-1"},
+             "expected": {"action": "refuse", "refusal_reason": "pad_not_found"}},
+            {"question_id": "q11", "suite": "pcb_qa", "score_dimension": "factual",
+             "query": {"kind": "pads_connected", "net": "SIG", "pad_a": {"label": "U1-1"}, "pad_b": {"label": "NOPE"}},
+             "expected": {"action": "refuse", "refusal_reason": "pad_not_found"}},
+            {"question_id": "q12", "suite": "pcb_qa", "score_dimension": "factual",
+             "query": {"kind": "pads_connected", "net": "SIG", "pad_a": {"label": "U1-1"}, "pad_b": {"label": "U2-1"}},
+             "proposed_claim": {"connected": False},
+             "expected": {"action": "refuse", "refusal_reason": "pads_are_connected"}},
+            {"question_id": "q13", "suite": "pcb_qa", "score_dimension": "factual",
+             "query": {"kind": "open_pad_cause", "label": "U1-1"},
+             "expected": {"action": "refuse", "refusal_reason": "pad_not_covered_by_report"}},
+            {"question_id": "q14", "suite": "hwe_bench", "score_dimension": "identity",
+             "query": {"kind": "schematic_intent_anchor", "intent_kind": "rail_assignment", "ref": "U1", "pad_number": "1"},
+             "expected": {"action": "answer", "answer": {"pin": "U1-1", "rail": "SIG"}}},
+            {"question_id": "q15", "suite": "hwe_bench", "score_dimension": "identity",
+             "query": {"kind": "schematic_intent_anchor", "intent_kind": "rail_assignment", "ref": "Z9", "pad_number": "9"},
+             "expected": {"action": "refuse", "refusal_reason": "unanchored_or_contradicted_by_netlist"}},
+            {"question_id": "q16", "suite": "hwe_bench", "score_dimension": "factual",
+             "query": {"kind": "schematic_intent_anchor", "intent_kind": "controlled_impedance_reference",
+                       "net": "SIG", "signal_layer": "F.Cu"},
+             "expected": {"action": "answer", "answer": {"net": "SIG", "reference_layer": "In1.Cu", "continuous": True}}},
+            {"question_id": "q17", "suite": "hwe_bench", "score_dimension": "factual",
+             "query": {"kind": "schematic_intent_anchor", "intent_kind": "controlled_impedance_reference", "net": "GHOST"},
+             "expected": {"action": "refuse", "refusal_reason": "unanchored_or_contradicted_by_netlist"}},
+            {"question_id": "q18", "suite": "hwe_bench", "score_dimension": "factual",
+             "query": {"kind": "schematic_intent_anchor", "intent_kind": "bogus"},
+             "expected": {"action": "refuse", "refusal_reason": "unsupported_intent_kind"}},
+            {"question_id": "q19", "suite": "hwe_bench", "score_dimension": "factual",
+             "query": {"kind": "native_rule_floor_check", "parameter": "clearance", "proposed_mm": 0.2},
+             "expected": {"action": "refuse", "refusal_reason": "native_rule_missing"}},
+            {"question_id": "q20", "suite": "hwe_bench", "score_dimension": "factual",
+             "query": {"kind": "unknown_kind"},
+             "expected": {"action": "refuse", "refusal_reason": "unknown_question_kind"}},
+        ]
+        rep_edges = bfv.evaluate_suite(edge_qs, facts_4l)
+        self.assertEqual(rep_edges["scores"]["identity"]["correct"], rep_edges["scores"]["identity"]["total"])
+        self.assertEqual(rep_edges["scores"]["factual"]["correct"], rep_edges["scores"]["factual"]["total"])
+
+        # Negative scoring outcomes (wrong_refusal_reason, false_refusal, wrong_answer) & _answers_match edge types
+        self.assertEqual(bfv.evaluate_question({
+            "question_id": "wr", "suite": "pcb_bench", "score_dimension": "factual",
+            "query": {"kind": "unknown_kind"}, "expected": {"action": "refuse", "refusal_reason": "other_reason"},
+        }, facts_4l)["outcome"], "wrong_refusal_reason")
+        self.assertEqual(bfv.evaluate_question({
+            "question_id": "fr", "suite": "pcb_bench", "score_dimension": "factual",
+            "query": {"kind": "unknown_kind"}, "expected": {"action": "answer", "answer": "x"},
+        }, facts_4l)["outcome"], "false_refusal")
+        self.assertEqual(bfv.evaluate_question({
+            "question_id": "wa", "suite": "pcb_bench", "score_dimension": "factual",
+            "query": {"kind": "pad_layer", "label": "U2-1"}, "expected": {"action": "answer", "answer": ["B.Cu"]},
+        }, facts_4l)["outcome"], "wrong_answer")
+        self.assertFalse(bfv._answers_match("not-a-dict", {"x_mm": 1.0, "y_mm": 2.0}))
+        self.assertFalse(bfv._answers_match("not-a-dict", {"a": 1}))
+        self.assertFalse(bfv._answers_match({"a": 2}, {"a": 1}))
+        self.assertTrue(bfv._answers_match([{"a": 1}, {"b": 2}], [{"b": 2}, {"a": 1}]))
+        self.assertTrue(bfv._answers_match(1.01, 1.0, tol_mm=0.05))
+        self.assertFalse(bfv._answers_match(True, 1.0))
+
+        # Review regressions:
+        # 1. diff_pair_anchor refuses when netlist has no declared diff_pairs (never accepts unanchored pairs!)
+        res_empty_dp = bfv.evaluate_question({
+            "question_id": "dp_empty", "suite": "hwe_bench", "score_dimension": "identity",
+            "query": {"kind": "schematic_intent_anchor", "intent_kind": "diff_pair_anchor",
+                      "p_net": "SIG", "n_net": "SPLIT_SIG"},
+            "expected": {"action": "refuse", "refusal_reason": "unanchored_or_contradicted_by_netlist"},
+        }, facts_4l)
+        self.assertTrue(res_empty_dp["correct"], res_empty_dp)
+
+        # 2. native_rule_floor_check refuses cleanly when proposed_mm is omitted
+        res_no_prop = bfv.evaluate_question({
+            "question_id": "nr_none", "suite": "hwe_bench", "score_dimension": "factual",
+            "query": {"kind": "native_rule_floor_check", "parameter": "clearance"},
+            "expected": {"action": "refuse", "refusal_reason": "missing_proposed_value"},
+        }, facts_4l)
+        self.assertTrue(res_no_prop["correct"], res_no_prop)
+
+        # 3. open_pad_cause never conflates sibling physical pads that share a duplicate label!
+        dup_facts = {
+            "pads": [
+                {"pad_id": "mp-a", "uuid": "mp-a", "ref": "U9", "pad_number": "MP", "label": "U9-MP", "net": "GND"},
+                {"pad_id": "mp-b", "uuid": "mp-b", "ref": "U9", "pad_number": "MP", "label": "U9-MP", "net": "GND"},
+            ],
+            "pad_findings": [
+                {"pad_id": "mp-a", "label": "U9-MP", "status": "proved_blocker",
+                 "observed_blockers": [{"net": "CLK"}]},
+            ],
+        }
+        res_sib = bfv.evaluate_question({
+            "question_id": "dup_open", "suite": "pcb_qa", "score_dimension": "factual",
+            "query": {"kind": "open_pad_cause", "pad_id": "mp-b"},
+            "expected": {"action": "refuse", "refusal_reason": "pad_not_covered_by_report"},
+        }, dup_facts)
+        self.assertTrue(res_sib["correct"], res_sib)
+
 
 # ---------------------------------------------------------------------------
 # 5. Live KiCad 10 tests (pcbnew + kicad-cli DRC)
@@ -1111,9 +1562,9 @@ class LiveKiCadPadExplainAndFactVerifyTest(unittest.TestCase):
         self.assertEqual(drc1["violations"], [])
 
         # Confirm pure-Python rotated footprint world transform matches live KiCad pcbnew!
-        facts1 = bfv.extract_native_board_facts(board1, use_kicad_live=True)
+        facts1_parsed = bfv.extract_native_board_facts(board1, use_kicad_live=False)
         r9_live = next(p for p in snap1["pads"] if p["ref"] == "R9" and p["pad_number"] == "1")
-        r9_parsed = next(p for p in facts1["pads"] if p["ref"] == "R9" and p["pad_number"] == "1")
+        r9_parsed = next(p for p in facts1_parsed["pads"] if p["ref"] == "R9" and p["pad_number"] == "1")
         self.assertAlmostEqual(r9_parsed["x_mm"], r9_live["x_nm"] / 1e6, places=3)
         self.assertAlmostEqual(r9_parsed["y_mm"], r9_live["y_nm"] / 1e6, places=3)
 

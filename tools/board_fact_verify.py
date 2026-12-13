@@ -670,6 +670,17 @@ def extract_native_board_facts(
     # 5. Native connectivity: live KiCad if requested, else exact layer-aware geometric connectivity.
     if use_kicad_live and board_path and os.path.isfile(board_path):
         snap = cs.extract_kicad_board_snapshot(board_path, refill=refill)
+        live_pads = copy.deepcopy(snap["pads"])
+        for lp in live_pads:
+            lp["x_mm"] = _round3(lp["x_nm"] / 1e6)
+            lp["y_mm"] = _round3(lp["y_nm"] / 1e6)
+            sx, sy = size_by_phys.get(
+                (lp["uuid"], lp["ref"], lp["pad_number"], lp["x_nm"], lp["y_nm"], tuple(lp["layers"])),
+                (0.8, 0.8),
+            )
+            lp["size_x_mm"] = sx
+            lp["size_y_mm"] = sy
+        pads = live_pads
         pad_groups_by_net = snap["pad_groups_by_net"]
         connectivity_source = "kicad_live_pcbnew"
     else:
@@ -793,6 +804,12 @@ def check_reference_plane_coverage(native_facts, net, *, signal_layer=None, expe
         if not matching_zones:
             missing_layers.append(ref_layer)
             continue
+        keepout_zones = [
+            z for z in (native_facts.get("zones") or ())
+            if z.get("is_rule_area")
+            and z.get("layer") == ref_layer
+            and len(z.get("polygon_mm") or ()) >= 3
+        ]
         uncovered = []
         for tr in tracks:
             ax, ay = float(tr["start"][0]) / 1e6, float(tr["start"][1]) / 1e6
@@ -802,7 +819,9 @@ def check_reference_plane_coverage(native_facts, net, *, signal_layer=None, expe
             for s in range(steps + 1):
                 t = s / steps
                 sx, sy = ax + t * (bx - ax), ay + t * (by - ay)
-                if not any(_point_in_polygon(sx, sy, z["polygon_mm"]) for z in matching_zones):
+                in_plane = any(_point_in_polygon(sx, sy, z["polygon_mm"]) for z in matching_zones)
+                in_cutout = any(_point_in_polygon(sx, sy, kz["polygon_mm"]) for kz in keepout_zones)
+                if not in_plane or in_cutout:
                     uncovered.append({"x_mm": _round3(sx), "y_mm": _round3(sy)})
         if not uncovered:
             best_covering_layer = ref_layer
@@ -910,7 +929,10 @@ def _answers_match(got, expected, tol_mm=DEFAULT_COORD_TOL_MM):
         return math.hypot(float(got["x_mm"]) - float(expected["x_mm"]),
                           float(got["y_mm"]) - float(expected["y_mm"])) <= float(tol_mm)
     if isinstance(expected, list):
-        return isinstance(got, list) and sorted(got) == sorted(expected)
+        if not isinstance(got, list) or len(got) != len(expected):
+            return False
+        key_fn = lambda x: json.dumps(x, sort_keys=True)  # noqa: E731
+        return sorted(got, key=key_fn) == sorted(expected, key=key_fn)
     if isinstance(expected, dict):
         if not isinstance(got, dict):
             return False
@@ -918,6 +940,8 @@ def _answers_match(got, expected, tol_mm=DEFAULT_COORD_TOL_MM):
             if k not in got or not _answers_match(got[k], v, tol_mm=tol_mm):
                 return False
         return True
+    if isinstance(expected, bool) or isinstance(got, bool):
+        return type(got) is type(expected) and got == expected
     if isinstance(expected, float) and isinstance(got, (int, float)):
         return abs(float(got) - expected) <= float(tol_mm)
     return got == expected
@@ -1008,7 +1032,13 @@ def evaluate_question(question, native_facts):
             # Verify component value against authoritative netlist if present.
             nl_comp = (netlist.get("components") or {}).get(ref)
             witness = {"component": comp, "netlist_component": nl_comp}
-            if isinstance(claim, dict) and claim.get("value") and str(claim["value"]) != comp["value"]:
+            if nl_comp and nl_comp.get("value") and comp.get("value") and str(nl_comp["value"]) != comp["value"]:
+                action, refusal_reason = "refuse", "board_component_contradicts_netlist"
+            elif isinstance(claim, dict) and (
+                (claim.get("value") and str(claim["value"]) != comp["value"])
+                or (claim.get("side") and str(claim["side"]) != comp["side"])
+                or (claim.get("layer") and str(claim["layer"]) != comp["layer"])
+            ):
                 action, refusal_reason = "refuse", "conflicting_component_identity"
             else:
                 action = "answer"
@@ -1094,7 +1124,11 @@ def evaluate_question(question, native_facts):
         findings = native_facts.get("pad_findings") or []
         hit = None
         if pad is not None:
-            hit = next((f for f in findings if f.get("pad_id") == pad["pad_id"] or f.get("label") == pad["label"]), None)
+            hit = next((f for f in findings if f.get("pad_id") == pad["pad_id"]), None)
+            if hit is None:
+                same_lbl = [p for p in (native_facts.get("pads") or ()) if p.get("label") == pad["label"]]
+                if len(same_lbl) == 1:
+                    hit = next((f for f in findings if f.get("label") == pad["label"]), None)
         if hit is None:
             action, refusal_reason = "refuse", "pad_not_covered_by_report"
         else:
@@ -1153,7 +1187,7 @@ def evaluate_question(question, native_facts):
                 "both_in_netlist": both_in_netlist,
                 "declared_in_netlist": in_declared,
             }
-            if both_in_netlist and (in_declared or not declared_pairs):
+            if both_in_netlist and in_declared:
                 action, answer = "answer", {"p_net": p_net, "n_net": n_net, "anchored": True}
             else:
                 action, refusal_reason = "refuse", "unanchored_or_contradicted_by_netlist"
@@ -1183,7 +1217,7 @@ def evaluate_question(question, native_facts):
     elif qkind == "native_rule_floor_check":
         # Plain-language explanations CANNOT loosen or override native .kicad_pro / .kicad_dru rules!
         param = str(q.get("parameter") or "")
-        proposed_mm = float(q.get("proposed_mm"))
+        raw_prop = q.get("proposed_mm")
         rule_key = {
             "clearance": "min_clearance_mm",
             "track_width": "min_track_width_mm",
@@ -1191,19 +1225,24 @@ def evaluate_question(question, native_facts):
             "via_drill": "min_via_drill_mm",
         }.get(param)
         native_floor = rules.get(rule_key) if rule_key else None
-        witness = {
-            "parameter": param,
-            "proposed_mm": _round3(proposed_mm),
-            "native_floor_mm": native_floor,
-            "plain_language_rationale": (claim or {}).get("rationale") if isinstance(claim, dict) else None,
-        }
-        if native_floor is None:
-            action, refusal_reason = "refuse", "native_rule_missing"
-        elif proposed_mm + 1e-9 < float(native_floor):
-            # Even if plain-language rationale asks to loosen it, native floor ALWAYS wins!
-            action, refusal_reason = "refuse", "plain_language_cannot_override_native_rule"
+        if raw_prop is None:
+            action, refusal_reason = "refuse", "missing_proposed_value"
+            witness = {"parameter": param, "proposed_mm": None, "native_floor_mm": native_floor}
         else:
-            action, answer = "answer", {"compliant": True, "parameter": param, "native_floor_mm": _round3(native_floor)}
+            proposed_mm = float(raw_prop)
+            witness = {
+                "parameter": param,
+                "proposed_mm": _round3(proposed_mm),
+                "native_floor_mm": native_floor,
+                "plain_language_rationale": (claim or {}).get("rationale") if isinstance(claim, dict) else None,
+            }
+            if native_floor is None:
+                action, refusal_reason = "refuse", "native_rule_missing"
+            elif proposed_mm + 1e-9 < float(native_floor):
+                # Even if plain-language rationale asks to loosen it, native floor ALWAYS wins!
+                action, refusal_reason = "refuse", "plain_language_cannot_override_native_rule"
+            else:
+                action, answer = "answer", {"compliant": True, "parameter": param, "native_floor_mm": _round3(native_floor)}
 
     else:
         action, refusal_reason = "refuse", "unknown_question_kind"
@@ -1763,9 +1802,7 @@ def main(argv=None):
     else:
         sys.stdout.write(rendered)
 
-    id_s = report["scores"]["identity"]
-    fact_s = report["scores"]["factual"]
-    ok = (id_s["correct"] == id_s["total"] and fact_s["correct"] == fact_s["total"])
+    ok = all(r["correct"] for r in report["results"])
     return 0 if ok else 1
 
 

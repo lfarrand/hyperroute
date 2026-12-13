@@ -9,6 +9,7 @@ update(text) -> keep going?, pump() -> keep going? and close(); and table(title,
 rows, on_select), which returns when the user closes it.
 """
 import os
+import re
 import sys
 import tempfile
 
@@ -378,7 +379,10 @@ class WxUi:
             except ValueError as e:
                 self.error(str(e))
                 return
-            self.pad_finding(finding)
+            self.pad_finding(
+                finding,
+                on_save=lambda path: pe.save_shared_finding(finding, path) if path else None,
+            )
 
         apply_btn.Bind(wx.EVT_BUTTON, on_apply)
         discard_btn.Bind(wx.EVT_BUTTON, on_discard)
@@ -409,10 +413,12 @@ class WxUi:
         if on_save is not None:
             def on_save_click(event):
                 if hasattr(wx, "FileDialog"):
+                    raw_name = "%s_%s.finding.json" % (finding.get("board") or "board", pad_label)
+                    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name)
                     dlg = wx.FileDialog(
                         dialog,
                         message="Save shared HyperRoute finding",
-                        defaultFile="%s_%s.finding.json" % (finding.get("board") or "board", pad_label),
+                        defaultFile=safe_name,
                         wildcard="HyperRoute finding (*.json)|*.json",
                         style=getattr(wx, "FD_SAVE", 2) | getattr(wx, "FD_OVERWRITE_PROMPT", 4),
                     )
