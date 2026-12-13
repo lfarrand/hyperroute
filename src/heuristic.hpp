@@ -110,7 +110,7 @@ public:
     bool build(const std::vector<int>& goals, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1,
                uint32_t no_track_layers, bool allow_vias, float cap_mult, float cap_add, DecodeFn&& decode_fn,
                EvalSqFn&& eval_sq, EvalViaFn&& eval_via, long long& expansions_out,
-               const std::vector<std::array<float, 8>>* dir_step = nullptr) {
+               const std::vector<std::array<float, 8>>* dir_step = nullptr, long long max_exp = 0) {
         active_ = false;
         exhausted_ = false;
         met_window_edge_ = false;
@@ -235,7 +235,7 @@ public:
             const float fu = heap_f(top);
             Corner& cr = corners_[vi];
             if ((cr.tag & (kGenMask | kBitSettled)) == (g | kBitSettled)) continue;
-            if (has_cap && fu >= cap_f) {
+            if ((has_cap && fu >= cap_f) || (max_exp > 0 && expansions_out >= max_exp)) {
                 stop_f_ = fu;
                 exhausted_ = false;
                 active_ = true;

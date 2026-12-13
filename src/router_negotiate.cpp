@@ -1076,6 +1076,10 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         phase("cleanup second chance");
         second_chance(cx, order, 2, t);
         check_maps();
+        // Item 16. After the second chance, so a detour cannot put a removed via pair back.
+        // router_negotiate.cpp is the negotiation lane; this is the call site only.
+        reduce_layer_changes(res, order);
+        check_maps();
     }
     // After clean-up's second chance, so its gains are counted too.
     if (t.penalised_wins > 0)
