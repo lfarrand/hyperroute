@@ -1354,3 +1354,47 @@ geometry (`[...]` adds `--first-pass-at-once`):
 
 The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. On video the unordered LPT simulation gives 4.74x for expanded cells. The 5.63x ceiling leaves 5x open with another schedule. The fixed-order DAG figures also describe one list schedule. Determinism alone does not require the original commit order. Per-pass tables and the global-route check follow.
   [bench/sweeps/2026-11-24_item12-corridors/README.md](../bench/sweeps/2026-11-24_item12-corridors/README.md).
+
+## Item 40: the 35 reverse-only paths under KiCad DRC, and 8-demo `self_check` (2026-12-13; counts)
+
+The 35 historical default-settings `reverse-only` explanations (`29` on `video`, `6` on
+`kit-dev-coldfire-xilinx_5213`, zero on the other six demos) were replayed through KiCad 10.0.8
+native DRC on their diagnostic-matched reconstructions
+([bench/sweeps/2026-11-23_item40-reverse-paths/README.md](../bench/sweeps/2026-11-23_item40-reverse-paths/README.md),
+analysed in [bench/sweeps/2026-11-24_item40-check-agreement/README.md](../bench/sweeps/2026-11-24_item40-check-agreement/README.md)):
+
+| board | cases | KiCad-clean | KiCad-refused | refused DRC errors (all 93 against copper moved by `pull_tight`) |
+|---|---:|---:|---:|---|
+| `video` | 29 | 7 | 22 | 42 `clearance`, 38 `shorting_items`, 4 `tracks_crossing` (84) |
+| `kit-dev-coldfire-xilinx_5213` | 6 | 1 | 5 | 5 `clearance`, 4 `shorting_items` (9) |
+| **Total** | **35** | **8** | **27** | **47 `clearance`, 42 `shorting_items`, 4 `tracks_crossing` (93)** |
+
+- **8 KiCad-clean paths:** every one of their 20 reverse blockers was a via of another net clear by
+  5.6 to 89.4 µm, inside the old `+2m` rim of a padded via disk.
+- **27 KiCad-refused paths:** all 93 KiCad errors were against tracks that `pull_tight` straightened
+  *after* `export_result()` ran `--explain-unrouted` on the pre-smoothing grid.
+
+With padded-disk rim hits confirmed against exact copper geometry in both directions and `+2m`
+bloat removed from `count_m_` (PR #112, `pc/0015` and `krt-boards/0008`), `reverse-only` dropped
+from `35` to **`0`** on all 8 demos (confirmed both pre-`pull_tight` and after moving
+`--explain-unrouted` to run post-`pull_tight`), with `0` new KiCad 10.0.8 DRC violations on all 29
+benchmark boards (`2,792/2,835` demos, `+88`; `3,643/4,688` KRT, `+118`). Lee accepted both missed
+bars as trades (2026-11-24 and 2026-11-30: `interf_u` at `197/200` and `video` `+61.3%` expansions
+for `+77` connections).
+
+`RouterOptions::self_check` with post-`pull_tight` `--explain-unrouted` passed on all 8 demos
+(including `video`) with `0` failures (`forward_reverse = 0`, all other self-check counters `0`,
+and `.ses` output byte-identical to default `pc/0015`; full table in
+[bench/sweeps/2026-12-13_c2-item40-closeout/README.md](../bench/sweeps/2026-12-13_c2-item40-closeout/README.md)):
+
+| board | routed | routing expansions (= `pc/0015`) | `self_check.runs` | `class_compared` | `forward_reverse` | `failures` | post-smooth `reverse-only` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `ecc83-pp` | 20/20 | 51,955 | 6 | 0 | 0 | 0 | 0 |
+| `interf_u` | 197/200 | 28,295,293 | 230 | 5,887,988 | 0 | 0 | 0 |
+| `pic_programmer` | 125/125 | 6,497,388 | 36 | 3,020,799 | 0 | 0 | 0 |
+| `StickHub` | 224/226 | 3,252,462 | 98 | 0 | 0 | 0 | 0 |
+| `multichannel_mixer-unrouted` | 160/160 | 3,183,005 | 48 | 0 | 0 | 0 | 0 |
+| `complex_hierarchy` | 112/112 | 1,022,729 | 11 | 2,123,590 | 0 | 0 | 0 |
+| `kit-dev-coldfire-xilinx_5213` | 530/534 | 116,027,594 | 363 | 98,243,975 | 0 | 0 | 0 |
+| `video` | 1,424/1,458 | 1,162,163,375 | 1,346 | 3,581,482 | 0 | 0 | 0 |
+| **Total** | **2,792/2,835** | **1,320,493,801** | **2,138** | **112,857,834** | **0** | **0** | **0** |
