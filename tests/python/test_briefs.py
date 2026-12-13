@@ -523,7 +523,7 @@ def folder_problems(readme, folders):
     return problems
 
 
-NEXT_STATUS = ("open", "in progress", "waiting for Lee", "conditional")
+NEXT_STATUS = ("open", "in progress", "waiting for Lee", "conditional", "done")
 
 
 def step_cell(cell):
@@ -964,9 +964,15 @@ class Parsers(unittest.TestCase):
         self.assertEqual(next_step_problems(rows, moved), ["step S2 differs between the tables and the graph page"])
         loop = [("H1", "First", ["S3"], [], "open")] + rows[1:]
         self.assertEqual(next_step_problems(loop, loop), ["steps ['H1', 'S2', 'S3'] depend on each other in a loop"])
-        lost = rows[:2] + [("S3", "Third", ["H9"], ["S3"], "done")]
+        done_steps = self.STEPS.replace("| in progress |", "| done |")
+        done_page = self.PAGE.replace('"in progress"', '"done"')
+        done_rows = next_step_rows(done_steps)
+        self.assertEqual(done_rows[0][4], "done")
+        self.assertEqual(next_step_page(done_page), done_rows)
+        self.assertEqual(next_step_problems(done_rows, done_rows), [])
+        lost = rows[:2] + [("S3", "Third", ["H9"], ["S3"], "finished")]
         self.assertEqual(next_step_problems(lost, lost),
-                         ["step S3 has the status 'done'", "step S3 depends on ['H9', 'S3'], which is not another step"])
+                         ["step S3 has the status 'finished'", "step S3 depends on ['H9', 'S3'], which is not another step"])
 
 
 if __name__ == "__main__":
