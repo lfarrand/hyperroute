@@ -99,8 +99,8 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**, **64**; alongside it **50** and **51** on saved evidence (24, 29, 36, 37 and 38 are done).
-2. Wave 2: **12** and **13**; **39** and **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
+1. Wave 1, start at once: **32**, **64**; alongside it **51** on saved evidence (24, 29, 36, 37, 38 and 50 are done).
+2. Wave 2: **12** and **13**; **39**; then **14** (item 40 done 2026-12-13). Evidence tools **52** and **54** can proceed now that item 50 is done.
    Start the KiCad route preview, **63**, once item 52 identifies changed pad groups.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
@@ -108,12 +108,12 @@ In short:
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
 7. Then: **18**, **20**.
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations and lets designers open and share a finding at its pad.
+   For differential pairs, take **57**, **58**, **59** and **60** (item 56 done 2026-12-13). Item **62** verifies board explanations and lets designers open and share a finding at its pad.
 9. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
-flight have their pull requests raised: 36, 37 and 38 are done. Next are 39, 40, 14, 15 and 41.
+flight have their pull requests raised: 36, 37, 38 and 40 are done. Next are 39, 14, 15 and 41.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
@@ -122,7 +122,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **State on 2026-12-13 (`main` at `25380761`).** #112, #113, #134, #135, #140, #142, #143, #144 and #145 are all merged, and no pre-existing pull requests were open before this wave. Active work follows the 77-step queue in [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) (1 done, 18 ready, 10 waiting for Lee); pre-13-December roadmap history stays in [docs/NEXT_50.md](docs/NEXT_50.md).
 - **[Issue #139](https://github.com/lfarrand/hyperroute/issues/139)** tracks the three follow-ups to #138: bounding `build_stamp_tables()` and per-net disk memory (step H5), exact DSN limit and `ceil_to_cell` saturation tests, and naming the padstack in out-of-range via drill errors (step H4).
 - **TraceMaker demo comparison (step E5):** in the first benchmark run on `main`, the KRT job passed and the [TraceMaker demo comparison](https://github.com/lfarrand/hyperroute/actions/runs/47512932333/job/145692846701) stopped when the runner received a shutdown signal.
-- **Item 40** (`open`; step 20 merged in #112): exact rim confirmation and dropping the `+2m` bloat closed 88 demo connections (`pc/0015`: 2,792/2,835) and 118 KRT connections (`krt-boards/0008`: 3,643/4,688) with 0 new DRC on all 29 boards; Lee accepted `interf_u` at 197/200 and video's +61.3% expansions. Open follow-ups: profiling the router after #112 (step M5), rim-check cost (S1), pricing and applying a negotiation-tail stop rule (S11, S12), and `self_check` over `video` plus running the diagnostic after pull-tight (C2).
+- **Item 40** (`done 2026-12-13`; step 20 merged in #112, closeout in step C2): exact rim confirmation and dropping the `+2m` bloat closed 88 demo connections (`pc/0015`: 2,792/2,835) and 118 KRT connections (`krt-boards/0008`: 3,643/4,688) with 0 new DRC on all 29 boards; Lee accepted `interf_u` at 197/200 and video's +61.3% expansions; `--explain-unrouted` now runs after `pull_tight` (`reverse-only = 0` on all 8 demos) and `self_check` passed on all 8 demos including `video` with 0 failures. Remaining post-#112 speed and tail follow-ups are tracked separately under steps M5, S1, S11 and S12.
 - **Item 16** (`open`; bounded via reduction merged in #113, audit metrics defined in #144): #113 cut demo vias from 1,190 to 1,049 (`pc/0014`) and KRT vias from 1,387 to 1,269 (`krt-boards/0007`), then #112 brought demo vias to 1,407 (`interf_u` 88 vs the 48-via bar) while adding 88 connections. Step C6 explains the post-#112 via rise and finishes pull-tight across junctions, parallel spacing, same-layer power daisy-chaining and #144's final-copper audit columns.
 - **Item 64** (`in progress`; opt-in `--wide-batch` merged in #128 before #112 and #113): needs 29-board PC records on current `main` (step S5), parallel rip-up repair (S6), recovering any default routed floor lost under `--wide-batch` (S7), and Lee's default decision (S8).
 - **Hosted CI incident (2026-11-24, historical note):** Hosted CI assigned no runner from about 08:14 UTC on 2026-11-24 until some time before 17:37 UTC; any red check from that window says nothing about the pull request and should be re-run.

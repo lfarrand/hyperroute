@@ -2,6 +2,8 @@ add_executable(kr_tests
   test_sexpr.cpp
   test_geometry.cpp
   test_dsn_reader.cpp
+  test_kicad_pcb.cpp
+  test_diff_pair_router.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
@@ -97,4 +99,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_budget_reserve COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../bench/sweeps/2026-11-23_item39-budget-audit/test_reserve.py)
   # Windows console-window suppression across tools/ and tools/hidden.py (skips off Windows).
   add_test(NAME python_hidden_windows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hidden_windows.py)
+  # Plan item 50 (whole-net and independent pad-connection scorer, CopperBench assertions).
+  add_test(NAME python_connectivity_score COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_connectivity_score.py)
+  # Plan item 52 (changed-connectivity explanation at affected pads, trace linking, layer/via diffs).
+  add_test(NAME python_connectivity_diff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_connectivity_diff.py)
 endif()

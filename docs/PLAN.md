@@ -785,7 +785,7 @@ item's work can be done on a cloud machine.
 | 37 | The DSN reader loses a pin whose part reference is quoted | CI, VM, PC | reader, report, gate baselines | | done 2026-11-23 |
 | 38 | The cause of every open connection, in the benchmark's own output | VM | bench tools, history page | 36, 37 | done 2026-11-23 |
 | 39 | The last passes run out of budget: connections with a clear path left open | VM, PC | router endgame, repair, report, gate baselines | | open |
-| 40 | Paths the search accepts and the conflict count refuses | VM, PC | router search, grid, diagnostics, gate baselines | | open |
+| 40 | Paths the search accepts and the conflict count refuses | VM, PC | router search, grid, diagnostics, gate baselines | | done 2026-12-13 |
 | 41 | Every demo complete, or each open connection accounted for; then held by the gate | VM, PC | router, gate baselines, docs | 14, 15, 38 | open |
 | 42 | Parts in and out: what placement reads from the board and writes back | CI, VM | new board reader and writer, CLI, docs | 36 | open |
 | 43 | Part data: looked up in the run from pcbparts.dev and Zenode, and cached | VM, Lee | new lookup, part-data cache, CLI, docs | 42 | open |
@@ -795,13 +795,13 @@ item's work can be done on a cloud machine.
 | 47 | Regions and nets: power or digital inferred, and the weights and constraints of each | VM, PC | placer, new inference, corpus labels, docs | 44, 46 | open |
 | 48 | The thermal term in placement: each part's heat superposed, corrected by the solver | VM, PC | placer, solver, docs | 44, 45, 46 | open |
 | 49 | Place, route, verify: the loop over real copper, and width from current and copper weight | VM, PC | placer, router, solver, CLI, docs | 17, 47, 48 | open |
-| 50 | Score whole nets and independent pad connections | CI | KiCad scorer, regression tests |  | open |
+| 50 | Score whole nets and independent pad connections | CI | KiCad scorer, regression tests |  | done 2026-12-13 |
 | 51 | Resume interrupted paired benchmark runs | CI, PC | benchmark harness, artifact receipts |  | open |
 | 52 | Explain changed connectivity at the affected pads | CI, VM | diagnostics, native comparison, visual reports | 50 | open |
 | 53 | Repair an open connection inside a witnessed neighbourhood | VM, PC | repair, candidate generation, tests | 14, 52 | open |
 | 54 | Test on a held-out native KiCad corpus | CI, VM, PC | corpus manifests, benchmark tools | 50 | open |
 | 55 | Test directional escape lanes and ordered bus fan-outs | VM, PC | escape planner, stress fixtures | 15, 54 | open |
-| 56 | Carry pair and stackup intent through native KiCad I/O | CI, VM | board model, native KiCad I/O, report |  | open |
+| 56 | Carry pair and stackup intent through native KiCad I/O | CI, VM | board model, native KiCad I/O, report |  | done 2026-12-13 |
 | 57 | Route coupled differential pairs and paired vias | VM, PC | pair routing, native geometry, verifier | 56 | open |
 | 58 | Report differential delay and signed skew | CI, VM | electrical-length model, pair report | 57 | open |
 | 59 | Validate meander geometries with offline field solutions | VM | signal-integrity fixtures and reference data | 56 | open |
@@ -822,9 +822,9 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32**, **64**; alongside it **50** and **51** on saved evidence (items 24, 29, 36, 37 and 38 are done).
-2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
-   **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
+1. **Wave 1, start at once:** **32**, **64**; alongside it **51** on saved evidence (items 24, 29, 36, 37, 38 and 50 are done).
+2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39**; then
+   **14** (item 40 done 2026-12-13). Evidence tools **52** and **54** can proceed now that item 50 is done.
    The first HeyPCB feature is the KiCad route preview, **63**, as soon as 52 can identify changed pad groups.
 3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70).
    The selective-release trial is a recorded no-go (run 45357847830, 2026-11-24); guidance stays opt-in.
@@ -835,14 +835,14 @@ run than a wave has items, take them in the order the wave lists them.
    reorder what is left). Item 31 opens with a measurement that can end it.
 7. Then: **18**, **20** (item 19 done 2026-11-28, no-go).
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** adds explanations from a selected pad and a way to share the location of a finding.
+   For differential pairs, take **57**, **58**, **59** and **60** (item 56 done 2026-12-13). Item **62** adds explanations from a selected pad and a way to share the location of a finding.
 9. A later phase, placement with thermals (Lee, 2026-11-23; decision 40): **42** first; then
    **43**, **45** and **46** side by side; **44** after 43; **47** and **48**; and **49**, which
    closes it. Evaluate the placement alternatives in **61**.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22: start once the speed
 items in flight have their pull requests raised, with the first that makes sense, then through
-the graph): 36, 37 and 38 are done. Next are 39, 40, 14, 15 and 41. Each changes the
+the graph): 36, 37, 38 and 40 are done. Next are 39, 14, 15 and 41. Each changes the
 routes of some demo except 36 and 38, so they land one at a time (`AGENTS.md`, "Working side by
 side"), each with its PC record.
 
@@ -869,7 +869,6 @@ flowchart LR
   end
   subgraph search [Lane: search]
     i11[11 global routing]
-    i40[40 forward and reverse tests agree]
   end
   subgraph cores [Lane: cores and negotiation]
     i12[12 snapshot batches]
@@ -899,13 +898,11 @@ flowchart LR
     i47[47 regions: power or digital]
     i48[48 thermal term in placement]
     i49[49 place, route, verify]
-    i50["50 Score whole nets and independent pad connections"]
     i51["51 Resume interrupted paired benchmark runs"]
     i52["52 Explain changed connectivity at the affected pads"]
     i53["53 Repair an open connection inside a witnessed neighbourhood"]
     i54["54 Test on a held-out native KiCad corpus"]
     i55["55 Test directional escape lanes and ordered bus fan-outs"]
-    i56["56 Carry pair and stackup intent through native KiCad I/O"]
     i57["57 Route coupled differential pairs and paired vias"]
     i58["58 Report differential delay and signed skew"]
     i59["59 Validate meander geometries with offline field solutions"]
@@ -917,7 +914,6 @@ flowchart LR
   end
   i39 --> i14
   i14 --> i15
-  i40 --> i15
   i14 --> i41
   i15 --> i41
   i13 --> i16
@@ -935,23 +931,16 @@ flowchart LR
   i17 --> i49
   i47 --> i49
   i48 --> i49
-  i50 --> i52
   i14 --> i53
   i52 --> i53
-  i50 --> i54
   i15 --> i55
   i54 --> i55
-  i56 --> i57
   i57 --> i58
-  i56 --> i59
   i58 --> i60
   i59 --> i60
   i46 --> i61
-  i50 --> i61
   i54 --> i61
-  i50 --> i62
   i52 --> i62
-  i56 --> i62
   i52 --> i63
   i63 --> i62
 ```
@@ -969,10 +958,10 @@ Item 11's opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.c
 `pc/0004` landed in PR #70; Lee chose connection recovery on 2026-11-23. The original **Done when** still applies.
 
 **The completeness items (added 2026-11-22)** are 36 to 41 with 14, 15 and 29. Read from the
-left: 36, 37 and 38 are done. Item 39 opens the way for 14; 40, 14 and 29 open
-the way for 15; 41 closes it. Items 39 and 40 depend on nothing: 39 is drawn with the phases
+left: 36, 37, 38 and 40 are done. Item 39 opens the way for 14; 14 and 29 open
+the way for 15; 41 closes it. Item 39 depends on nothing and is drawn with the phases
 after negotiation, whose files it changes beside items 13 and 14 (whichever lands second
-adapts, as those two already do), and 40 with the search. Item 41 is drawn under "Later"
+adapts, as those two already do). Item 41 is drawn under "Later"
 because it owns no file of its own.
 
 Item 9 was done on 2026-11-22 (`pc/0002`, `src/heuristic.hpp`) and is no longer drawn: items 11
@@ -1017,7 +1006,7 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32** | PC build experiments |
-| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, connection recovery in progress; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
+| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, connection recovery in progress; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done; item 40 done 2026-12-13) | fewer expansions and a cheaper expansion on every board |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12** (item 28 done 2026-11-23) | use of the cores |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **39**; **13** and **14** (whichever lands second adapts), then **16** | use of the cores; 11 connections of coldfire and video; interf_u, StickHub |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
@@ -4710,9 +4699,9 @@ to Lee (decision 32).
 
 ### 40. Paths the search accepts and the conflict count refuses
 
-**Status:** open
+**Status:** done 2026-12-13
 
-The [historical case ledger](../bench/sweeps/2026-11-23_item40-reverse-paths/README.md) identifies the 35 default explanations in PR #76 and records the independent KiCad 10.0.8 native DRC audit of all 35 diagnostic-matched reconstructions (8 clean, 27 refused; original historical vertices unavailable). Item 38 owns the fresh classification on current main. Step 20 ([evidence](../bench/sweeps/2026-11-24_item40-check-agreement/README.md), PR #112, merged with `main` `d65d7b4` on 2026-12-13): the 8 clean paths are all in the 2m rim of a padded via disk, and all 93 errors of the 27 refused are against copper pull-tight moved after the diagnostic search. With rim hits confirmed against exact copper geometry in both directions and the +2m bloat dropped from `count_m_`, no demo has a reverse-only connection, and all 29 benchmark boards have 0 new KiCad 10.0.8 DRC violations: 8 demos (`pc/0015`) route 2,792/2,835 (+88 vs `pc/0014`: coldfire 518 → 530/534 at −39.0% expansions and 534/534 with `--escape-planner`, video 1,347 → 1,424/1,458 at +61.3% expansions, interf_u 198 → 197/200 at −51.3% expansions), and the 21 KRT boards (`krt-boards/0008`) route 3,643/4,688 (+118 vs `krt-boards/0007`, zero losses on any board, −7.2% total expansions). Lee accepted both missed bars as trades (2026-11-24 and 2026-11-30: video's +61.3% expansions for +77 connections, and interf_u at 197/200); see the [independent review](../bench/sweeps/2026-11-24_item40-check-agreement/review.md). Item 40 stays open for its two follow-ups (running the diagnostic after pull-tight, and the two video pads with an unused conflict-free path).
+The [historical case ledger](../bench/sweeps/2026-11-23_item40-reverse-paths/README.md) identifies the 35 default explanations in PR #76 and records the independent KiCad 10.0.8 native DRC audit of all 35 diagnostic-matched reconstructions (8 clean, 27 refused; original historical vertices unavailable; counts recorded in [PERFORMANCE.md](PERFORMANCE.md)). Item 38 owns the fresh classification on current main. Step 20 ([evidence](../bench/sweeps/2026-11-24_item40-check-agreement/README.md), PR #112, merged with `main` `d65d7b4` on 2026-12-13): the 8 clean paths are all in the 2m rim of a padded via disk, and all 93 errors of the 27 refused are against copper pull-tight moved after the diagnostic search. With rim hits confirmed against exact copper geometry in both directions and the +2m bloat dropped from `count_m_`, no demo has a reverse-only connection, and all 29 benchmark boards have 0 new KiCad 10.0.8 DRC violations: 8 demos (`pc/0015`) route 2,792/2,835 (+88 vs `pc/0014`: coldfire 518 → 530/534 at −39.0% expansions and 534/534 with `--escape-planner`, video 1,347 → 1,424/1,458 at +61.3% expansions, interf_u 198 → 197/200 at −51.3% expansions), and the 21 KRT boards (`krt-boards/0008`) route 3,643/4,688 (+118 vs `krt-boards/0007`, zero losses on any board, −7.2% total expansions). Lee accepted both missed bars as trades (2026-11-24 and 2026-11-30: video's +61.3% expansions for +77 connections, and interf_u at 197/200); see the [independent review](../bench/sweeps/2026-11-24_item40-check-agreement/review.md). Step C2 closeout ([evidence](../bench/sweeps/2026-12-13_c2-item40-closeout/README.md), 2026-12-13): moved `--explain-unrouted` to run after `pull_tight` in its own `explain` phase against re-stamped post-smoothing copper (default routing byte-identical to `pc/0015` on all 8 demos, `reverse-only = 0` confirmed on all 8 demos post-`pull_tight`), resolved both video follow-up pads (`/DQ6` `U10-99` is blocked `fine-pitch` against `/DQ7` and `/TVG5` moved by `pull_tight`; `/TVI1` `U24-107` remains `no-blocker` due to video's late-phase budget exhaustion under item 39), and ran `RouterOptions::self_check` across all 8 demos including `video` with `0` failures (`forward_reverse = 0`, all other counters `0`, byte-identical sessions).
 
 **Why.** For 35 open connections (29 on video, 6 on coldfire) the least-conflicting path the
 router finds has **no conflict on the path itself**: every cell of it is free for this net's
@@ -5435,11 +5424,13 @@ The placement experiment stays in the placement phase. Each routing experiment u
 
 ### 50. Score whole nets and independent pad connections
 
-**Status:** open
+**Status:** done 2026-12-13
 
 Replay saved boards with fixed physical pad identities and separate denominators for DRC-clean complete nets and independent clean connections. Count a missing or timed-out session against both denominators and report its execution status separately. Retain the native per-board gates, opens, shorts, via count and wire length. Add CopperBench-style assertions for the intended edit, permitted copper changes and expected refusal.
 
 **Done when.** Reconcile every score against KiCad pad groups on the 29 boards. Fixtures cover partial multi-pad nets, an ambiguous nested pad alias in both net orders, an unchanged neighbouring net and missing output. Publish false accepts and false refusals.
+
+**Completed 2026-12-13.** Added `tools/connectivity_score.py` (fixed physical pad identities with deterministic duplicate-UUID and duplicate-`Ref-PadNum` handling, order-independent nested pad-alias resolution, separate denominators for DRC-clean complete nets and independent clean pad connections, explicit execution status counting missing/timed-out sessions as zero against both full denominators, per-net pad-group membership for item 52, and CopperBench-style assertions with `false_accept`/`false_refusal` tracking) and `tests/python/test_connectivity_score.py` (pure-Python and live KiCad tests covering all required fixtures). Reconciled all 29 boards against KiCad native pad groups and records `pc/0015` and `krt-boards/0008` with 0 discrepancies (1,673/2,419 DRC-clean complete nets and 6,435/7,523 independent clean connections across all 29 boards; 858/891 nets and 2,792/2,835 connections on the 8 demos; 815/1,528 nets and 3,643/4,688 connections on the 21 KRT boards; 0 new DRC violations). [29-board reconciliation and assertion summary](../bench/sweeps/2026-12-13_e1-net-pad-scoring/README.md).
 
 [OmniRouting](https://www.omnieda.com/routing/) and [CopperBench](https://github.com/copperheadhq/copperbench)
 
@@ -5501,7 +5492,9 @@ On a regular BGA or connector region, generate candidate lanes with directional 
 
 ### 56. Carry pair and stackup intent through native KiCad I/O
 
-**Status:** open
+**Status:** done 2026-12-13
+
+Implemented in `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, and `tests/test_kicad_pcb.cpp`: lossless byte-span `.kicad_pcb` reader/writer (byte-identical on unmodified save and preserving unrelated bytes verbatim across segment, via, and property edits), physical stackup extraction (copper layers, single- and multi-ply `addsublayer` dielectrics, solder mask, and explicit `missing_fields`), `.kicad_pro` and `.kicad_dru` floor-only rule resolution (reproducing the Waffle 0.15 mm preference vs 0.20 mm board minimum floor and strict/hard-limit conflict refusals), and the read-only routed-pair inspector for item 58 (deterministic source-to-load copper tracing, via barrel and transition checks, filled reference-zone gap detection, and span-level electrical-model readiness refusals while keeping geometry intact when dielectric/stackup data is absent). Cross-checked against KiCad 10.0.8 (`pcbnew` and `kicad-cli pcb drc`) on synthetic and corpus boards; ordinary DSN/SES routing is untouched.
 
 Implement the part of K1 needed by differential pairs: explicit P/N identities, endpoints, widths and gaps, stackup, reference layers, permitted transitions and available package delay or length. Preserve unrelated board content on read/write. Represent missing data and explicit user budgets.
 
