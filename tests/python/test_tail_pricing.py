@@ -464,6 +464,33 @@ class MenuAndCli(unittest.TestCase):
         self.assertFalse(dirty_ev["all_drc_clean"])
         self.assertEqual(dirty_ev["totals"]["new_violations"], 2)
 
+        # A partial checkpoint missing vias/new_violations is treated as unverified rather than crashing.
+        partial_cp = dict(cps["video"][4], vias=None)
+        partial_ev = tp.evaluate_rule(traces, {"video": {4: partial_cp}}, r_yield)
+        self.assertFalse(partial_ev["all_verified"])
+        self.assertIsNone(partial_ev["totals"])
+
+        # Summary-dict checkpoint loading and non-dict/unrelated entries in _load_checkpoints.
+        with tempfile.TemporaryDirectory() as td:
+            sum_p = os.path.join(td, "summaries.json")
+            with open(sum_p, "w", encoding="utf-8") as f:
+                json.dump({"checkpoints": [cps["video"][4], "ignore", {"foo": "bar"}]}, f)
+            loaded = tp._load_checkpoints([sum_p])
+            self.assertEqual(loaded["video"][4]["routed_kicad"], 1420)
+
+        # Yield curve with missing conflict_nets keeps window_cleared as None.
+        bare = tp.extract_pass_trace(
+            _make_report(
+                "bare",
+                [(10, 1000, 5, 10), (5, 900, 3, 6)],
+                include_profile_nets=False,
+                omit_conflict_nets=True,
+            )
+        )
+        bare_curve = tp.build_yield_curve(bare, window=1)
+        self.assertIsNone(bare_curve["passes"][1]["window_cleared"])
+        self.assertIn("### bare", tp.format_curve_markdown(bare_curve))
+
     def test_cli_end_to_end_json_and_md(self):
         base_rows, cp_rows = self._build_fixture()
         rules = [

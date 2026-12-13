@@ -243,7 +243,7 @@ def extract_pass_trace(report_or_row: dict[str, Any]) -> dict[str, Any]:
                 "cum_neg_expansions": cum_neg,
                 "conflict_nets": conf_nets,
                 "conflict_vertices": _phase_conflict_vertices(ph),
-                "best_conflict_nets": best_conf,
+                "best_conflict_nets": best_conf if conf_nets is not None else None,
                 "delta_best_conflicts": delta_best,
                 "since_best": since_best,
                 "top_net_share": _phase_top_net_share(ph),
@@ -285,12 +285,6 @@ def extract_checkpoint_summary(row: dict[str, Any], pass_cap: int | None = None)
     """Extract a compact KiCad-scored checkpoint summary from a ``tools/bench.py`` row."""
     trace = extract_pass_trace(row)
     effective_cap = trace["total_passes"] if pass_cap is None else int(pass_cap)
-    phase_exp = {}
-    router = row.get("router") or {}
-    for ph in router.get("phases") or []:
-        name = str(ph.get("phase", ""))
-        if not name.startswith("negotiate "):
-            phase_exp[name] = int(ph.get("expansions", 0) or 0)
     end_conf = trace["passes"][-1]["conflict_nets"] if trace["passes"] else 0
     best_conf = trace["passes"][-1]["best_conflict_nets"] if trace["passes"] else 0
     return {
@@ -309,7 +303,7 @@ def extract_checkpoint_summary(row: dict[str, Any], pass_cap: int | None = None)
         "new_violations": trace["new_violations"],
         "end_conflict_nets": end_conf,
         "best_conflict_nets": best_conf,
-        "post_phases": phase_exp,
+        "post_phases": dict(trace["post_phases"]),
     }
 
 
@@ -669,7 +663,7 @@ def evaluate_rule(
             b_entry = {
                 **sim,
                 "untouched": True,
-                "verified_checkpoint": True,
+                "verified_checkpoint": b_routed is not None and b_vias is not None and b_viols is not None,
                 "connections": b_conns,
                 "routed_kicad": b_routed,
                 "baseline_routed_kicad": b_routed,
@@ -695,7 +689,12 @@ def evaluate_rule(
         else:
             boards_triggered.append(board)
             cp = (checkpoints_by_board.get(board) or {}).get(sim["stop_pass"])
-            if cp is not None and cp.get("routed_kicad") is not None:
+            if (
+                cp is not None
+                and cp.get("routed_kicad") is not None
+                and cp.get("vias") is not None
+                and cp.get("new_violations") is not None
+            ):
                 c_routed = cp["routed_kicad"]
                 c_exp = cp["total_expansions"]
                 c_vias = cp["vias"]
