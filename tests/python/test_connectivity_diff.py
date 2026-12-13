@@ -29,6 +29,14 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import connectivity_diff as cd  # noqa: E402
 import connectivity_score as cs  # noqa: E402
 
+try:
+    import pcbnew  # noqa: F401
+    HAVE_PCBNEW = True
+except ImportError:
+    HAVE_PCBNEW = False
+
+REQUIRE_LIVE = os.environ.get("KR_REQUIRE_LIVE") == "1"
+
 
 def make_pad(uuid, ref, pad_number, x_nm, y_nm, net, layers=("F.Cu",), off_board=False):
     return {
@@ -163,6 +171,10 @@ class EqualTotalCorpusDiffTest(unittest.TestCase):
         self.assertEqual(loss["location_mm"]["centroid_mm"], {"x_mm": 33.0, "y_mm": 41.0})
         self.assertEqual(loss["location_mm"]["bbox_mm"], {"x_min_mm": 30.0, "y_min_mm": 40.0, "x_max_mm": 36.0, "y_max_mm": 42.0})
         self.assertEqual(loss["witnesses"]["pad_uuids"], ["b-sda-1", "b-sda-2"])
+        md = cd.format_markdown(diff)
+        self.assertIn("Offsetting changes detected", md)
+        self.assertIn("SPI_CLK", md)
+        self.assertIn("I2C_SDA", md)
 
     def test_equal_total_within_single_multipad_net(self):
         # 4-pad net: [p1, p2] splits while [p3, p4] joins -> net delta 0, both events captured!
@@ -747,6 +759,10 @@ class LayerCongestionAndViaTransitionsTest(unittest.TestCase):
         self.assertEqual(lc["layers"]["F.Cu"]["candidate"]["length_mm"], 13.0)
         self.assertEqual(lc["layers"]["F.Cu"]["delta"]["length_mm"], 3.0)
         self.assertIsNotNone(lc["layers"]["F.Cu"]["candidate"]["density"])
+        # Regression: B.Cu was absent in baseline (0.0 density), so delta density is computed (not None)!
+        self.assertEqual(lc["layers"]["B.Cu"]["baseline"]["density"], 0.0)
+        self.assertGreater(lc["layers"]["B.Cu"]["candidate"]["density"], 0.0)
+        self.assertEqual(lc["layers"]["B.Cu"]["delta"]["density"], lc["layers"]["B.Cu"]["candidate"]["density"])
         self.assertEqual(lc["layers"]["B.Cu"]["candidate"]["length_mm"], 10.0)
         self.assertEqual(lc["layers"]["In1.Cu"]["candidate"]["length_mm"], 2.0)
         # Focus (changed) nets contains N1 only:
@@ -1045,6 +1061,215 @@ class CliEndToEndTest(unittest.TestCase):
             with contextlib.redirect_stderr(err_buf2):
                 rc_err2 = cd.main([bad_path, cand_path])
             self.assertEqual(rc_err2, 2)
+
+            # Regression: passing a single artifact file to a multi-board corpus fails loudly (exit 2).
+            suite_a = cs.summarize_scores([base, score_arm("demo2", pads, {"SIG": [["p1", "p2"]]})])
+            suite_b = cs.summarize_scores([cand, score_arm("demo2", pads, {"SIG": [["p1"], ["p2"]]})])
+            sa_path = os.path.join(tmp, "suite_a.json")
+            sb_path = os.path.join(tmp, "suite_b.json")
+            with open(sa_path, "w", encoding="utf-8") as f:
+                json.dump(suite_a, f)
+            with open(sb_path, "w", encoding="utf-8") as f:
+                json.dump(suite_b, f)
+            err_buf3 = io.StringIO()
+            with contextlib.redirect_stderr(err_buf3):
+                rc_err3 = cd.main([sa_path, sb_path, "--candidate-report", os.path.join(cand_art, "demo.route.json")])
+            self.assertEqual(rc_err3, 2)
+            self.assertIn("multi-board corpus", err_buf3.getvalue())
+
+
+class ReviewRegressionsAndEdgeBranchesTest(unittest.TestCase):
+    def test_cumulative_max_splits_cap_and_empty_corpus_markdown(self):
+        # 4-pad net with TWO separate split group events ([a1,a2] and [a3,a4] both split),
+        # while accepted_trades caps max_splits at 1: only the first split is accepted!
+        pads = [
+            make_pad("a1", "U1", "1", 0, 0, "N|1", ("F.Cu",)),
+            make_pad("a2", "U2", "1", 1_000_000, 0, "N|1", ("F.Cu",)),
+            make_pad("a3", "U3", "1", 5_000_000, 0, "N|1", ("F.Cu",)),
+            make_pad("a4", "U4", "1", 6_000_000, 0, "N|1", ("F.Cu",)),
+        ]
+        base = score_arm("b|1", pads, {"N|1": [["a1", "a2"], ["a3", "a4"]]})
+        cand = score_arm("b|1", pads, {"N|1": [["a1"], ["a2"], ["a3"], ["a4"]]})
+        diff = cd.compare_corpus(
+            base,
+            cand,
+            design_intent={
+                "protected_nets": [{"board": "b|1", "net": "N|1"}],
+                "allowed_split_nets": [{"board": "b|1", "net": "OTHER"}],
+            },
+            accepted_floors={
+                "accepted_trades": [{"board": "b|1", "net": "N|1", "max_splits": 1, "reason": "at most 1"}],
+            },
+        )
+        ev_af = diff["accepted_floors"]["evaluation"]
+        self.assertEqual(len(ev_af["accepted_trades_applied"]), 1)
+        self.assertEqual(len(ev_af["unaccepted_regressions"]), 1)
+        # Markdown escapes pipe characters in board and net cells.
+        md = cd.format_markdown(diff)
+        self.assertIn(r"b\|1", md)
+        self.assertIn(r"N\|1", md)
+
+        # Empty common-board corpus -> via totals are None, not 0!
+        empty_diff = cd.compare_corpus([base], [score_arm("other", pads, {})])
+        self.assertIsNone(empty_diff["measured"]["via_transitions_totals"]["baseline_total"])
+        self.assertIn("Via transition totals unavailable.", cd.format_markdown(empty_diff))
+
+    def test_trace_merge_fallback_and_additional_classifier_branches(self):
+        pads = [
+            make_pad("p1", "U1", "1", 0, 0, "SIG", ("F.Cu",)),
+            make_pad("p2", "U2", "1", 2_000_000, 0, "SIG", ("F.Cu",)),
+        ]
+        base = score_arm("edge", pads, {"SIG": [["p1", "p2"]]})
+        cand = score_arm("edge", pads, {"SIG": [["p1"], ["p2"]]})
+
+        # 1. Merge profile_nets + explicit_trace on the same phase (`negotiate 1`),
+        # with explain reporting no_blocker_observed while explicit_trace proves blocker CLK.
+        b_rep = {"phases": [{"phase": "negotiate 1", "nets": [[0, 0, 0, 0, 0, 10, 10, 100, 0, 0, 1, 1, [0, 0, 10, 10], [0, 0, 10, 10], [0, 0, 10, 10]]]}]}
+        c_rep = {
+            "phases": [{"phase": "negotiate 1", "nets": [[0, 0, 0, 0, 0, 10, 10, 200, 0, 0, 1, 0, [0, 0, 10, 10], [0, 0, 10, 10], [0, 0, 5, 5]]]}],
+            "unrouted_details": [{
+                "net": "SIG",
+                "missing": 1,
+                "explain": [{"pad_id": "p2", "pad": "U2-1", "kind": "blocked by other nets", "conflict_cells": 0, "reverse_cells": 0, "blockers": []}],
+            }],
+        }
+        b_tr = {"net_names": ["SIG"], "passes": [{"pass": 1, "phase": "negotiate 1", "net": 0, "complete": True}]}
+        c_tr_unique = {
+            "net_names": ["SIG"],
+            "passes": [{"pass": 1, "phase": "negotiate 1", "net": 0, "complete": False, "blockers": [{"net": "CLK", "cells": 4, "reverse_cells": 0}]}],
+        }
+        d1 = cd.compare_board_scores(base, cand, baseline_report=b_rep, candidate_report=c_rep, baseline_trace=b_tr, candidate_trace=c_tr_unique)
+        self.assertEqual(d1["changed_groups"][0]["evidence"]["status"], "proved_blocker")
+        self.assertEqual(d1["changed_groups"][0]["evidence"]["reason"], "trace_blocker_proved")
+
+        # 2. Same setup with tied trace blockers -> ambiguous
+        c_tr_tied = {
+            "net_names": ["SIG"],
+            "passes": [{"pass": 1, "phase": "negotiate 1", "net": 0, "complete": False, "blockers": ["CLK_A", "CLK_B"]}],
+        }
+        d2 = cd.compare_board_scores(base, cand, baseline_report=b_rep, candidate_report=c_rep, baseline_trace=b_tr, candidate_trace=c_tr_tied)
+        self.assertEqual(d2["changed_groups"][0]["evidence"]["status"], "ambiguous")
+        self.assertEqual(d2["changed_groups"][0]["evidence"]["reason"], "tied_top_blockers")
+
+        # 3. Static explain contradicting trace copper blocker -> ambiguous
+        c_rep_static = {
+            "phases": [],
+            "unrouted_details": [{"net": "SIG", "missing": 1, "explain": [{"pad": "U2-1", "kind": "static"}]}],
+        }
+        d3 = cd.compare_board_scores(base, cand, baseline_report={"phases": []}, candidate_report=c_rep_static, baseline_trace=b_tr, candidate_trace=c_tr_unique)
+        self.assertEqual(d3["changed_groups"][0]["evidence"]["status"], "ambiguous")
+        self.assertEqual(d3["changed_groups"][0]["evidence"]["reason"], "conflicting_witnesses")
+
+        # 4. Identical pass traces -> no_difference_observed_in_pass_trace in missing_evidence
+        d4 = cd.compare_board_scores(base, cand, baseline_trace=b_tr, candidate_trace=b_tr)
+        self.assertIn("no_difference_observed_in_pass_trace", d4["changed_groups"][0]["evidence"]["missing_evidence"])
+
+        # 5. Direct trace tied blockers without explain -> ambiguous
+        d5 = cd.compare_board_scores(base, cand, baseline_trace=b_tr, candidate_trace=c_tr_tied)
+        self.assertEqual(d5["changed_groups"][0]["evidence"]["status"], "ambiguous")
+        self.assertEqual(d5["changed_groups"][0]["evidence"]["reason"], "tied_top_blockers")
+
+        # 6. Explain with unrecognized kind + zero-cell blocker list
+        c_rep_unk = {"phases": [], "unrouted_details": [{"net": "SIG", "missing": 1, "explain": [{"pad": "U2-1", "kind": "custom_unknown"}]}]}
+        d6 = cd.compare_board_scores(base, cand, baseline_report={"phases": []}, candidate_report=c_rep_unk)
+        self.assertEqual(d6["changed_groups"][0]["evidence"]["status"], "unobserved")
+        self.assertEqual(d6["changed_groups"][0]["evidence"]["reason"], "unrecognized_explain_kind")
+
+        c_rep_zero = {
+            "phases": [],
+            "unrouted_details": [{"net": "SIG", "missing": 1, "explain": [{"pad": "U2-1", "kind": "blocked by other nets", "conflict_cells": 2, "reverse_cells": 0, "blockers": [{"net": "X", "cells": 0, "reverse_cells": 0}]}]}],
+        }
+        d7 = cd.compare_board_scores(base, cand, baseline_report={"phases": []}, candidate_report=c_rep_zero)
+        self.assertEqual(d7["changed_groups"][0]["evidence"]["status"], "unobserved")
+        self.assertEqual(d7["changed_groups"][0]["evidence"]["reason"], "no_blocker_observed")
+
+
+@unittest.skipUnless(HAVE_PCBNEW or REQUIRE_LIVE, "pcbnew not available")
+class LiveKiCadConnectivityDiffTest(unittest.TestCase):
+    def setUp(self):
+        if not HAVE_PCBNEW:
+            self.fail("KR_REQUIRE_LIVE=1 but pcbnew could not be imported")
+
+    def test_live_kicad_cap_chain_equal_total_with_duplicate_uuids_and_via_transitions(self):
+        import pcbnew as pn
+
+        src_path = os.path.join(ROOT, "bench", "corpus", "krt", "cap_chain.kicad_pcb")
+        with tempfile.TemporaryDirectory() as tmp:
+            stripped = os.path.join(tmp, "cap_chain.kicad_pcb")
+            arm_a_path = os.path.join(tmp, "arm_a.kicad_pcb")
+            arm_b_path = os.path.join(tmp, "arm_b.kicad_pcb")
+
+            b0 = pn.LoadBoard(src_path)
+            pn.SaveBoard(stripped, b0)
+
+            def _add_track(b, net_code, layer, p0, p1):
+                t = pn.PCB_TRACK(b)
+                t.SetNetCode(net_code)
+                t.SetLayer(layer)
+                t.SetWidth(250_000)
+                t.SetStart(p0)
+                t.SetEnd(p1)
+                b.Add(t)
+
+            # Arm A: connects DPA_P on F.Cu (DPA_N open) -> 1/4 connected.
+            ba = pn.LoadBoard(stripped)
+            p_pads = [p for p in ba.GetPads() if p.GetNetname() == "DPA_P"]
+            self.assertEqual(len(p_pads), 2)
+            _add_track(ba, p_pads[0].GetNetCode(), pn.F_Cu, p_pads[0].GetPosition(), p_pads[1].GetPosition())
+            pn.SaveBoard(arm_a_path, ba)
+
+            # Arm B: connects DPA_N using F.Cu + via + B.Cu + via + F.Cu (DPA_P open) -> 1/4 connected (equal total!).
+            bb = pn.LoadBoard(stripped)
+            n_pads = [p for p in bb.GetPads() if p.GetNetname() == "DPA_N"]
+            self.assertEqual(len(n_pads), 2)
+            nc = n_pads[0].GetNetCode()
+            q0, q1 = n_pads[0].GetPosition(), n_pads[1].GetPosition()
+            mid1 = pn.VECTOR2I(int((2 * q0.x + q1.x) // 3), int((2 * q0.y + q1.y) // 3))
+            mid2 = pn.VECTOR2I(int((q0.x + 2 * q1.x) // 3), int((q0.y + 2 * q1.y) // 3))
+            _add_track(bb, nc, pn.F_Cu, q0, mid1)
+            _add_track(bb, nc, pn.B_Cu, mid1, mid2)
+            _add_track(bb, nc, pn.F_Cu, mid2, q1)
+            for pos in (mid1, mid2):
+                via = pn.PCB_VIA(bb)
+                via.SetNetCode(nc)
+                via.SetPosition(pos)
+                via.SetWidth(600_000)
+                via.SetDrill(300_000)
+                via.SetLayerPair(pn.F_Cu, pn.B_Cu)
+                bb.Add(via)
+            pn.SaveBoard(arm_b_path, bb)
+
+            base_snap = cs.extract_kicad_board_snapshot(stripped)
+            snap_a = cs.extract_kicad_board_snapshot(arm_a_path)
+            snap_b = cs.extract_kicad_board_snapshot(arm_b_path)
+            score_a = cs.score_board_snapshot("cap_chain", base_snap, snap_a, baseline_drc={"violations": []}, routed_drc={"violations": []})
+            score_b = cs.score_board_snapshot("cap_chain", base_snap, snap_b, baseline_drc={"violations": []}, routed_drc={"violations": []})
+
+            diff = cd.compare_corpus(
+                score_a,
+                score_b,
+                board_artifacts={
+                    "cap_chain": {
+                        "baseline_copper_items": snap_a["copper_items"],
+                        "candidate_copper_items": snap_b["copper_items"],
+                    }
+                },
+            )
+            tot = diff["measured"]["totals"]
+            self.assertEqual(tot["delta_clean_independent_connections"], 0)
+            self.assertTrue(tot["equal_total_with_offsetting_changes"])
+            by_net = {g["net"]: g for g in diff["measured"]["boards"][0]["changed_groups"]}
+            self.assertEqual(set(by_net), {"DPA_N", "DPA_P"})
+            self.assertEqual(by_net["DPA_N"]["change_kind"], "joined")
+            self.assertEqual(by_net["DPA_N"]["layers"], ["B.Cu", "F.Cu"])
+            self.assertEqual(by_net["DPA_N"]["evidence"]["selected_path"]["candidate_copper"]["layers"], ["B.Cu", "F.Cu"])
+            self.assertEqual(by_net["DPA_P"]["change_kind"], "split")
+            self.assertEqual(by_net["DPA_P"]["pad_layers"], ["B.Cu", "F.Cu"])  # J1-1 is through-hole
+            self.assertEqual(by_net["DPA_P"]["evidence"]["selected_path"]["baseline_copper"]["layers"], ["F.Cu"])
+            vt = diff["measured"]["boards"][0]["via_transitions"]
+            self.assertEqual(vt["baseline_total"], 0)
+            self.assertEqual(vt["candidate_total"], 2)
+            self.assertEqual(vt["by_layer_pair"]["B.Cu <-> F.Cu"]["delta"], 2)
 
 
 if __name__ == "__main__":

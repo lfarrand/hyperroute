@@ -335,7 +335,13 @@ def _extract_report_congestion(route_report):
         return None
     phases = route_report.get("phases") or []
     neg_phases = [p for p in phases if str(p.get("phase") or "").startswith("negotiate ")]
-    conflicts = [int(p["conflict_nets"]) for p in neg_phases if isinstance(p.get("conflict_nets"), int) and p["conflict_nets"] >= 0]
+    conflicts = [
+        int(p["conflict_nets"])
+        for p in neg_phases
+        if isinstance(p.get("conflict_nets"), int)
+        and not isinstance(p.get("conflict_nets"), bool)
+        and p["conflict_nets"] >= 0
+    ]
 
     board_area_mm2 = None
     grid_um = route_report.get("grid_um")
@@ -362,9 +368,15 @@ def _extract_report_congestion(route_report):
     }
 
 
-def _diff_layer_maps(base_map, cand_map):
+def _diff_layer_maps(base_map, cand_map, *, has_density=False):
     out = {}
-    empty = {"tracks": 0, "length_mm": 0.0, "area_mm2": 0.0, "nets": 0, "density": None}
+    empty = {
+        "tracks": 0,
+        "length_mm": 0.0,
+        "area_mm2": 0.0,
+        "nets": 0,
+        "density": 0.0 if has_density else None,
+    }
     for layer in sorted(set(base_map) | set(cand_map)):
         b = base_map.get(layer, empty)
         c = cand_map.get(layer, empty)
@@ -416,11 +428,12 @@ def _build_layer_and_via_diff(
         b_sum = summarize_copper_layers_and_vias(base_copper_items, focus_nets=focus_nets, board_area_mm2=board_area_mm2)
         c_sum = summarize_copper_layers_and_vias(cand_copper_items, focus_nets=focus_nets, board_area_mm2=board_area_mm2)
         src = base_source if base_source == cand_source else f"{base_source}+{cand_source}"
+        has_density = board_area_mm2 is not None and float(board_area_mm2) > 0
         layer_cong = {
             "source": src,
             "board_area_mm2": board_area_mm2,
-            "layers": _diff_layer_maps(b_sum["layers"], c_sum["layers"]),
-            "changed_nets_layers": _diff_layer_maps(b_sum["focus_layers"], c_sum["focus_layers"]),
+            "layers": _diff_layer_maps(b_sum["layers"], c_sum["layers"], has_density=has_density),
+            "changed_nets_layers": _diff_layer_maps(b_sum["focus_layers"], c_sum["focus_layers"], has_density=has_density),
             "negotiation_congestion": {"baseline": base_neg, "candidate": cand_neg},
         }
         via_trans = {
@@ -561,7 +574,7 @@ def extract_pass_trace(route_report=None, extra_trace=None, net_names=None):
             if not isinstance(row, dict) or "net" not in row:
                 continue
             net_val = row["net"]
-            if isinstance(net_val, int):
+            if isinstance(net_val, int) and not isinstance(net_val, bool):
                 net_name = idx_to_net.get(net_val)
                 if not net_name:
                     unresolved_indices.add(net_val)
@@ -635,9 +648,10 @@ def extract_pass_trace(route_report=None, extra_trace=None, net_names=None):
         for eg in (p.get("endgame_attempts") or ()):
             has_trace = True
             net_val = eg.get("net")
-            net_name = idx_to_net.get(net_val) if isinstance(net_val, int) else _norm_net(net_val)
+            is_int = isinstance(net_val, int) and not isinstance(net_val, bool)
+            net_name = idx_to_net.get(net_val) if is_int else _norm_net(net_val)
             if not net_name:
-                if isinstance(net_val, int):
+                if is_int:
                     unresolved_indices.add(net_val)
                 continue
             events_by_net[net_name].append({
@@ -669,9 +683,10 @@ def extract_pass_trace(route_report=None, extra_trace=None, net_names=None):
         for cc in (p.get("cleanup_choices") or ()):
             has_trace = True
             net_val = cc.get("net")
-            net_name = idx_to_net.get(net_val) if isinstance(net_val, int) else _norm_net(net_val)
+            is_int = isinstance(net_val, int) and not isinstance(net_val, bool)
+            net_name = idx_to_net.get(net_val) if is_int else _norm_net(net_val)
             if not net_name:
-                if isinstance(net_val, int):
+                if is_int:
                     unresolved_indices.add(net_val)
                 continue
             events_by_net[net_name].append({
@@ -768,7 +783,8 @@ def extract_pass_trace(route_report=None, extra_trace=None, net_names=None):
             continue
         has_trace = True
         net_raw = entry.get("net")
-        net_name = idx_to_net.get(net_raw) if isinstance(net_raw, int) else _norm_net(net_raw or "")
+        is_int = isinstance(net_raw, int) and not isinstance(net_raw, bool)
+        net_name = idx_to_net.get(net_raw) if is_int else _norm_net(net_raw or "")
         if not net_name:
             continue
         pnum = entry.get("pass")
@@ -1084,8 +1100,8 @@ def _match_explain_entries_to_group(entries, affected_pads, all_net_pads):
 def _blocker_rank_key(b):
     cells = b.get("cells")
     rev = b.get("reverse_cells")
-    c_val = int(cells) if isinstance(cells, int) else -1
-    r_val = int(rev) if isinstance(rev, int) else -1
+    c_val = int(cells) if (isinstance(cells, int) and not isinstance(cells, bool)) else -1
+    r_val = int(rev) if (isinstance(rev, int) and not isinstance(rev, bool)) else -1
     total = (max(0, c_val) + max(0, r_val)) if (c_val >= 0 or r_val >= 0) else -1
     return (total, c_val, r_val)
 
@@ -1259,6 +1275,8 @@ def _classify_group_evidence(
                 overlap_phase = ev.get("phase")
                 break
 
+    diff_phase = earliest_diff["phase"] if earliest_diff else "observed pass"
+
     # Check pins_not_found uniquely matching affected pads.
     matched_missing_pins = sorted(set(open_explain["pins_not_found"]) & set(affected_labels))
 
@@ -1340,14 +1358,14 @@ def _classify_group_evidence(
                     return _result(
                         "proved_blocker",
                         "trace_blocker_proved",
-                        f"Pass trace at {earliest_diff['phase']} proves blocker '{t_ranked[0]['net']}' on net '{net}'.",
+                        f"Pass trace at {diff_phase} proves blocker '{t_ranked[0]['net']}' on net '{net}'.",
                         blockers=t_ranked,
                     )
                 if t_status == "tied":
                     return _result(
                         "ambiguous",
                         "tied_top_blockers",
-                        f"Pass trace at {earliest_diff['phase']} lists tied candidate blockers on net '{net}'.",
+                        f"Pass trace at {diff_phase} lists tied candidate blockers on net '{net}'.",
                         candidate_blockers=t_cands,
                     )
             reason_code, summary_text = unobserved_reasons[0]
@@ -1414,7 +1432,7 @@ def _classify_group_evidence(
             return _result(
                 "ambiguous",
                 "trace_marked_ambiguous",
-                f"Pass trace at {earliest_diff['phase']} flagged blocker attribution on net '{net}' as ambiguous.",
+                f"Pass trace at {diff_phase} flagged blocker attribution on net '{net}' as ambiguous.",
                 candidate_blockers=e_ranked + trace_blockers,
             )
         if trace_blockers:
@@ -1462,7 +1480,7 @@ def _classify_group_evidence(
         return _result(
             "ambiguous",
             "trace_marked_ambiguous",
-            f"Pass trace at {earliest_diff['phase']} marked cause on net '{net}' as ambiguous.",
+            f"Pass trace at {diff_phase} marked cause on net '{net}' as ambiguous.",
             candidate_blockers=trace_blockers,
         )
 
@@ -1472,7 +1490,7 @@ def _classify_group_evidence(
             return _result(
                 "proved_blocker",
                 "trace_blocker_proved",
-                f"Pass trace at {earliest_diff['phase']} proves blocker '{t_ranked[0]['net']}' on net '{net}'.",
+                f"Pass trace at {diff_phase} proves blocker '{t_ranked[0]['net']}' on net '{net}'.",
                 blockers=t_ranked,
             )
         if t_status == "tied":
@@ -1480,7 +1498,7 @@ def _classify_group_evidence(
                 "ambiguous",
                 "tied_top_blockers",
                 (
-                    f"Pass trace at {earliest_diff['phase']} lists tied/unranked candidate blockers "
+                    f"Pass trace at {diff_phase} lists tied/unranked candidate blockers "
                     f"({', '.join(b['net'] for b in t_cands)}) on net '{net}'."
                 ),
                 candidate_blockers=t_cands,
@@ -2020,20 +2038,24 @@ def evaluate_accepted_floors(measured, floors_spec):
     # Separate measured split regressions into explicitly accepted trades vs unaccepted regressions.
     accepted_applied = []
     unaccepted = []
+    used_trade_splits = Counter()
     for b in measured["boards"]:
         for g in b["changed_groups"]:
             if g["change_kind"] != "split":
                 continue
+            matched_idx = None
             matched_trade = None
-            for tr in accepted_trades:
+            for idx, tr in enumerate(accepted_trades):
                 tr_board = tr.get("board")
                 tr_net = _norm_net(tr.get("net") or "")
                 max_splits = tr.get("max_splits")
                 if (tr_board is None or tr_board == g["board"]) and (not tr_net or tr_net == g["net"]):
-                    if max_splits is None or g["magnitude"] <= int(max_splits):
+                    if max_splits is None or (used_trade_splits[idx] + g["magnitude"]) <= int(max_splits):
+                        matched_idx = idx
                         matched_trade = tr
                         break
             if matched_trade is not None:
+                used_trade_splits[matched_idx] += g["magnitude"]
                 accepted_applied.append({
                     "change_id": g["change_id"],
                     "board": g["board"],
@@ -2080,7 +2102,7 @@ def _aggregate_layer_and_via_totals(board_diffs):
     via_pairs_totals = {}
     base_vias = 0
     cand_vias = 0
-    vias_known = True
+    vias_known = bool(board_diffs)
 
     for b in board_diffs:
         for layer, entry in (b["layer_congestion"].get("layers") or {}).items():
@@ -2308,6 +2330,10 @@ def explain_pad(diff_report, board, *, pad_id=None, uuid=None, label=None, net=N
 # Markdown formatting
 # ---------------------------------------------------------------------------
 
+def _md_cell(val):
+    return str(val).replace("|", "\\|")
+
+
 def _fmt_loc(loc):
     c = (loc or {}).get("centroid_mm")
     if not c:
@@ -2375,11 +2401,11 @@ def format_markdown(report):
             sign = "+" if g["change_kind"] == "joined" else "-"
             change_txt = f"{g['change_kind']} ({sign}{g['magnitude']})"
             ev_status = g["evidence"]["status"]
-            detail = g["evidence"]["summary"].replace("|", "\\|")
-            lines.append(
-                f"| {g['board']} | {g['net']} | {change_txt} | {pad_labels} | {layer_txt} | "
-                f"{_fmt_loc(g['location_mm'])} | {pass_txt} | {ev_status} | {detail} |"
-            )
+            cells = [
+                g["board"], g["net"], change_txt, pad_labels, layer_txt,
+                _fmt_loc(g["location_mm"]), pass_txt, ev_status, g["evidence"]["summary"],
+            ]
+            lines.append("| " + " | ".join(_md_cell(cell) for cell in cells) + " |")
 
     # Per-layer congestion summary
     layer_totals = meas.get("layer_congestion_totals") or {}
@@ -2418,7 +2444,7 @@ def format_markdown(report):
                 "|---|---:|---:|---:|",
             ])
             for pair, row in sorted(by_pair.items()):
-                lines.append(f"| {pair} | {row['baseline']} | {row['candidate']} | {row['delta']:+d} |")
+                lines.append(f"| {_md_cell(pair)} | {row['baseline']} | {row['candidate']} | {row['delta']:+d} |")
 
     # Separate policy/intent sections
     di = report["design_intent"]
@@ -2462,10 +2488,14 @@ def _load_text(path):
         return f.read()
 
 
-def _resolve_board_file(path_or_dir, board, suffixes):
+def _resolve_board_file(path_or_dir, board, suffixes, *, multi_board=False):
     if not path_or_dir:
         return None
     if os.path.isfile(path_or_dir):
+        if multi_board:
+            raise ValueError(
+                f"single artifact file {path_or_dir!r} cannot be applied to a multi-board corpus; pass a directory"
+            )
         return path_or_dir
     if os.path.isdir(path_or_dir):
         for suf in suffixes:
@@ -2477,15 +2507,16 @@ def _resolve_board_file(path_or_dir, board, suffixes):
 
 def _collect_cli_artifacts(boards, args):
     out = {}
+    multi = len(boards) > 1
     for board in boards:
         art = {}
         wmeta = {}
 
-        b_rep_path = _resolve_board_file(args.baseline_report, board, (".route.json",)) or _resolve_board_file(
-            args.baseline_artifacts, board, (".route.json",)
+        b_rep_path = _resolve_board_file(args.baseline_report, board, (".route.json",), multi_board=multi) or _resolve_board_file(
+            args.baseline_artifacts, board, (".route.json",), multi_board=multi
         )
-        c_rep_path = _resolve_board_file(args.candidate_report, board, (".route.json",)) or _resolve_board_file(
-            args.candidate_artifacts, board, (".route.json",)
+        c_rep_path = _resolve_board_file(args.candidate_report, board, (".route.json",), multi_board=multi) or _resolve_board_file(
+            args.candidate_artifacts, board, (".route.json",), multi_board=multi
         )
         if b_rep_path:
             art["baseline_report"] = _load_json(b_rep_path)
@@ -2494,22 +2525,22 @@ def _collect_cli_artifacts(boards, args):
             art["candidate_report"] = _load_json(c_rep_path)
             wmeta["candidate_route_report_path"] = c_rep_path
 
-        b_tr_path = _resolve_board_file(args.baseline_trace, board, (".trace.json",)) or _resolve_board_file(
-            args.baseline_artifacts, board, (".trace.json",)
+        b_tr_path = _resolve_board_file(args.baseline_trace, board, (".trace.json",), multi_board=multi) or _resolve_board_file(
+            args.baseline_artifacts, board, (".trace.json",), multi_board=multi
         )
-        c_tr_path = _resolve_board_file(args.candidate_trace, board, (".trace.json",)) or _resolve_board_file(
-            args.candidate_artifacts, board, (".trace.json",)
+        c_tr_path = _resolve_board_file(args.candidate_trace, board, (".trace.json",), multi_board=multi) or _resolve_board_file(
+            args.candidate_artifacts, board, (".trace.json",), multi_board=multi
         )
         if b_tr_path:
             art["baseline_trace"] = _load_json(b_tr_path)
         if c_tr_path:
             art["candidate_trace"] = _load_json(c_tr_path)
 
-        b_ses_path = _resolve_board_file(args.baseline_ses, board, (".ses",)) or _resolve_board_file(
-            args.baseline_artifacts, board, (".ses",)
+        b_ses_path = _resolve_board_file(args.baseline_ses, board, (".ses",), multi_board=multi) or _resolve_board_file(
+            args.baseline_artifacts, board, (".ses",), multi_board=multi
         )
-        c_ses_path = _resolve_board_file(args.candidate_ses, board, (".ses",)) or _resolve_board_file(
-            args.candidate_artifacts, board, (".ses",)
+        c_ses_path = _resolve_board_file(args.candidate_ses, board, (".ses",), multi_board=multi) or _resolve_board_file(
+            args.candidate_artifacts, board, (".ses",), multi_board=multi
         )
         if b_ses_path:
             art["baseline_ses"] = _load_text(b_ses_path)
@@ -2518,11 +2549,11 @@ def _collect_cli_artifacts(boards, args):
             art["candidate_ses"] = _load_text(c_ses_path)
             wmeta["candidate_session_path"] = c_ses_path
 
-        b_drc_path = _resolve_board_file(args.baseline_drc, board, (".routed.drc.json", ".drc.json")) or _resolve_board_file(
-            args.baseline_artifacts, board, (".routed.drc.json", ".drc.json")
+        b_drc_path = _resolve_board_file(args.baseline_drc, board, (".routed.drc.json", ".drc.json"), multi_board=multi) or _resolve_board_file(
+            args.baseline_artifacts, board, (".routed.drc.json", ".drc.json"), multi_board=multi
         )
-        c_drc_path = _resolve_board_file(args.candidate_drc, board, (".routed.drc.json", ".drc.json")) or _resolve_board_file(
-            args.candidate_artifacts, board, (".routed.drc.json", ".drc.json")
+        c_drc_path = _resolve_board_file(args.candidate_drc, board, (".routed.drc.json", ".drc.json"), multi_board=multi) or _resolve_board_file(
+            args.candidate_artifacts, board, (".routed.drc.json", ".drc.json"), multi_board=multi
         )
         if b_drc_path:
             art["baseline_drc"] = _load_json(b_drc_path)
@@ -2531,14 +2562,14 @@ def _collect_cli_artifacts(boards, args):
             art["candidate_drc"] = _load_json(c_drc_path)
             wmeta["candidate_drc_path"] = c_drc_path
 
-        dsn_path = _resolve_board_file(args.dsn, board, (".dsn",)) or _resolve_board_file(
-            args.baseline_artifacts, board, (".dsn",)
-        ) or _resolve_board_file(args.candidate_artifacts, board, (".dsn",))
+        dsn_path = _resolve_board_file(args.dsn, board, (".dsn",), multi_board=multi) or _resolve_board_file(
+            args.baseline_artifacts, board, (".dsn",), multi_board=multi
+        ) or _resolve_board_file(args.candidate_artifacts, board, (".dsn",), multi_board=multi)
         if dsn_path:
             art["dsn_text"] = _load_text(dsn_path)
 
-        b_pcb = _resolve_board_file(args.baseline_artifacts, board, (".routed.kicad_pcb", ".kicad_pcb"))
-        c_pcb = _resolve_board_file(args.candidate_artifacts, board, (".routed.kicad_pcb", ".kicad_pcb"))
+        b_pcb = _resolve_board_file(args.baseline_artifacts, board, (".routed.kicad_pcb", ".kicad_pcb"), multi_board=multi)
+        c_pcb = _resolve_board_file(args.candidate_artifacts, board, (".routed.kicad_pcb", ".kicad_pcb"), multi_board=multi)
         if b_pcb:
             wmeta["baseline_board_path"] = b_pcb
         if c_pcb:
