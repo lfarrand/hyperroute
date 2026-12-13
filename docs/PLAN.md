@@ -796,7 +796,7 @@ item's work can be done on a cloud machine.
 | 48 | The thermal term in placement: each part's heat superposed, corrected by the solver | VM, PC | placer, solver, docs | 44, 45, 46 | open |
 | 49 | Place, route, verify: the loop over real copper, and width from current and copper weight | VM, PC | placer, router, solver, CLI, docs | 17, 47, 48 | open |
 | 50 | Score whole nets and independent pad connections | CI | KiCad scorer, regression tests |  | open |
-| 51 | Resume interrupted paired benchmark runs | CI, PC | benchmark harness, artifact receipts |  | open |
+| 51 | Resume interrupted paired benchmark runs | CI, PC | benchmark harness, artifact receipts |  | done 2026-12-13 |
 | 52 | Explain changed connectivity at the affected pads | CI, VM | diagnostics, native comparison, visual reports | 50 | open |
 | 53 | Repair an open connection inside a witnessed neighbourhood | VM, PC | repair, candidate generation, tests | 14, 52 | open |
 | 54 | Test on a held-out native KiCad corpus | CI, VM, PC | corpus manifests, benchmark tools | 50 | open |
@@ -822,7 +822,7 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32**, **64**; alongside it **50** and **51** on saved evidence (items 24, 29, 36, 37 and 38 are done).
+1. **Wave 1, start at once:** **32**, **64**; alongside it **50** on saved evidence (items 24, 29, 36, 37, 38 and 51 are done).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
    The first HeyPCB feature is the KiCad route preview, **63**, as soon as 52 can identify changed pad groups.
@@ -900,7 +900,6 @@ flowchart LR
     i48[48 thermal term in placement]
     i49[49 place, route, verify]
     i50["50 Score whole nets and independent pad connections"]
-    i51["51 Resume interrupted paired benchmark runs"]
     i52["52 Explain changed connectivity at the affected pads"]
     i53["53 Repair an open connection inside a witnessed neighbourhood"]
     i54["54 Test on a held-out native KiCad corpus"]
@@ -5445,11 +5444,13 @@ Replay saved boards with fixed physical pad identities and separate denominators
 
 ### 51. Resume interrupted paired benchmark runs
 
-**Status:** open
+**Status:** done 2026-12-13
 
 Checkpoint each board and arm atomically. Key reuse on board, rules, DSN, executable, options, worker count, KiCad build and verification mode. Preserve incomplete attempts and rerun the full interrupted pair.
 
 **Done when.** Interrupt between arms, restart, and compare the resulting ledger and sessions with an uninterrupted run. Changing a rule must invalidate the cached pair. Timing and determinism trials always execute fresh.
+
+**Result (2026-12-13).** Added `tools/paired_bench.py` and `tests/python/test_paired_bench.py` (21 pure-Python cases, 97% line coverage of `tools/paired_bench.py`). Each board and arm is checkpointed atomically via same-directory temp file, `fsync` and `os.replace`, with pair checkpoints committed only after all arms finish. Interruption between arms leaves staging intact; restarting preserves the incomplete attempt under `incomplete/<board>/<attempt_id>/`, reuses completed earlier pairs, reruns the full interrupted pair cleanly, and reproduces the uninterrupted run's canonical ledger and committed session hashes. Pair reuse keys on all eight inputs (`.kicad_pcb` hash, `.kicad_pro`/`.kicad_dru`/derived/explicit rules hash, header-normalized `.dsn` hash, executable hash, normalized CLI options, worker count, KiCad build string and verification mode); changing any input archives the stale checkpoint under `invalidated/<board>/` with per-field reasons and reruns the full pair. `timing` and `determinism` modes unconditionally bypass checkpoints (`cache_policy: "always_fresh"`).
 
 [Copperhead artifact workflow](https://copperhead.sh/blog/from-brief-to-gerbers/)
 

@@ -50,7 +50,6 @@ import os
 import re
 import shutil
 import signal
-import statistics
 import sys
 import tempfile
 import time
@@ -61,7 +60,6 @@ if HERE not in sys.path:
 
 import ab_bench  # noqa: E402
 import bench  # noqa: E402
-import corpus  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 
 SCHEMA_VERSION = 1
@@ -80,6 +78,8 @@ RULE_FLOOR_FLAGS = frozenset({
     "--hole-clearance-um",
     "--edge-clearance-um",
     "--hole-to-hole-um",
+    "--clearance-margin-um",
+    "--routed-margin-um",
     "--class-clearance-um",
     "--class-width-um",
     "--net-clearance-um",
@@ -100,6 +100,7 @@ WINDOWS_RESERVED_NAMES = frozenset(
 
 _SAFE_SLUG = re.compile(r"[^A-Za-z0-9._+-]+")
 _DSN_PCB_HEADER = re.compile(rb'^([ \t\r\n]*\(pcb[ \t]+)(?:"[^"\r\n]*"|[^\s()]+)')
+_ATTEMPT_SEQ = 0
 
 
 class PairedRunInterrupted(BaseException):
@@ -111,8 +112,10 @@ def _utc_now():
 
 
 def _new_attempt_id():
+    global _ATTEMPT_SEQ
+    _ATTEMPT_SEQ += 1
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
-    return f"att_{stamp}_{os.getpid()}"
+    return f"att_{stamp}_{os.getpid()}_{_ATTEMPT_SEQ:04d}"
 
 
 def _is_signal_exit(returncode):
@@ -417,7 +420,7 @@ def detect_kicad_build(run_cmd=kr.run_hidden):
         ver = pcbnew.Version()
         if ver:
             pcbnew_ver = str(ver).strip()
-    except Exception:
+    except (ImportError, OSError, AttributeError, RuntimeError):
         pass
     if cli_ver and pcbnew_ver:
         return cli_ver if cli_ver == pcbnew_ver else f"kicad-cli {cli_ver}; pcbnew {pcbnew_ver}"
@@ -577,7 +580,10 @@ def canonicalize_arm_result(arm_record):
         "stopped_early": arm_record.get("stopped_early"),
         "score": arm_record.get("score"),
         "new_violations": (
-            sorted(arm_record["new_violations"])
+            sorted(
+                arm_record["new_violations"],
+                key=lambda x: x if isinstance(x, str) else canonical_json_bytes(x).decode("utf-8"),
+            )
             if isinstance(arm_record.get("new_violations"), list)
             else arm_record.get("new_violations")
         ),
@@ -590,12 +596,8 @@ def compare_pair_arms(board_name, arm_names, canonical_arms):
     """Deterministic comparison across all arms of a completed board pair."""
     failed = [a for a in arm_names if canonical_arms[a].get("status") != "ok"]
     hashes = {canonical_arms[a].get("session_sha256") for a in arm_names if canonical_arms[a].get("session_sha256")}
-    exps = {canonical_arms[a].get("expansions") for a in arm_names if canonical_arms[a].get("expansions") is not None}
-    routed = {
-        canonical_arms[a].get("connections_routed")
-        for a in arm_names
-        if canonical_arms[a].get("connections_routed") is not None
-    }
+    exps = {canonical_arms[a].get("expansions") for a in arm_names}
+    routed = {canonical_arms[a].get("connections_routed") for a in arm_names}
     sessions_match = not failed and len(hashes) == 1 and all(
         canonical_arms[a].get("session_sha256") is not None for a in arm_names
     )
@@ -696,19 +698,20 @@ class CheckpointStore:
             att_data, _ = load_json_safe(os.path.join(staging, "attempt.json"))
             staged_attempt_id = att_data.get("attempt_id") if att_data else None
             # Handle crash right after atomic pair commit and before staging cleanup:
+            committed_already = False
             if staged_attempt_id and os.path.isfile(pair_file):
                 ckpt, err = load_json_safe(pair_file)
                 if (
                     err is None
                     and ckpt.get("status") == "complete"
                     and ckpt.get("attempt_id") == staged_attempt_id
-                    and ckpt.get("pair_key") == expected_pair_key
                 ):
                     ok, _ = self._verify_committed_artifacts(ckpt, expected_arms)
                     if ok:
                         shutil.rmtree(staging, ignore_errors=True)
-                        return {"state": "valid", "checkpoint": ckpt}
-            return {"state": "incomplete", "staging_dir": staging}
+                        committed_already = True
+            if not committed_already:
+                return {"state": "incomplete", "staging_dir": staging}
 
         if not os.path.isfile(pair_file):
             return {"state": "missing"}
@@ -959,7 +962,7 @@ def _default_arm_runner(
     if verification_mode["verify"] == "drc":
         if not source_pcb:
             raise ValueError(f"board {board_name!r}: verify='drc' requires a .kicad_pcb input")
-        drc_router_args = list(arm_cfg["explicit_rule_args"]) + list(board_info["explicit_rule_args"]) + router_args
+        drc_router_args = list(board_info["explicit_rule_args"]) + list(arm_cfg["explicit_rule_args"]) + router_args
         res = roundtrip_runner(
             source_pcb,
             work_dir,
