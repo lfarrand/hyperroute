@@ -247,6 +247,7 @@ jobs:
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_connectivity_score.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_connectivity_diff.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_route_preview.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_meander_validation.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_heldout_corpus.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tools/ipc_headless_check.py \
             --router build/hyperroute --out ipc-headless-out --json ipc-headless.json --max-seconds 10 \
