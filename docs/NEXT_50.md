@@ -1,5 +1,7 @@
 # HyperRoute raw routing speed
 
+**Replaced on 13 December 2026.** The queue of work is now [the next steps](NEXT_STEPS.md), which records [where each step of this page went](NEXT_STEPS.md#where-the-earlier-steps-went). This page stays as the record of the 50-step roadmap and the speed queue.
+
 [Open the speed dependency graph](RAW_SPEED.html). The target is elapsed router time on the same input, with the same result. Report KiCad export, import and scoring time separately. This is a speed work queue. The numbered project plan still tracks work on connectivity, rules, placement and release.
 
 ## What the evidence supports
