@@ -684,16 +684,21 @@ a blocker all the same.
 **Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
 vias priced three times higher. The result is kept only if it routes as many connections,
 introduces no conflict, and has fewer vias, or as many vias and less track. The 3× reroute still runs before clean-up's second chance, which gives an incomplete net another
-whole-board detour in the room that reroute opened. Two further passes then run, after that
-second chance, on the same thread and in the same fixed net order, so the detour cannot put a
-via back. The first removes a via pair that returns to its entry layer: it searches between the
-pair's neighbours on that layer only, with vias forbidden (`Ctx::forbid_vias`, which is part of
-the heuristic key and the search memo key). The second reroutes a through-hole-only net, any net
-that still has such a pair, and any other non-fanout net with 2 to 8 vias (the item 24 study's
-2-to-6 trunks, plus a 7-via power net such as interf_u VCC), with vias priced 80 times higher.
-That reroute skips corridors and grows the search window by twice the elevated via cost, so a
-same-layer detour of that length is actually searched. A detour then wins over a layer change; a
-via that is still required has no same-layer path, so the search takes it. The pass runs once.
+whole-board detour in the room that reroute opened. Two further passes then run as their own
+profiled phases (`"via pair removal"` and `"layer-change reroute"`, each recording per-attempt
+outcomes and expansion counts in `PhaseProfile::via_attempts`), on the same thread, in the same
+fixed net order, and under a shared deterministic expansion budget (`max(40,000, 3.5%` of
+pre-pass expansions`)`), so the detour cannot put a via back and post-cleanup search work stays
+bounded. The first pass removes a via pair that returns to its entry layer: it searches between
+the pair's neighbours on that layer only, with vias forbidden (`Ctx::forbid_vias`, part of the
+heuristic and search memo keys), weighted A* (`1.5×`), an early capped B=4 coarse backward
+heuristic (16,000 coarse cells), and a per-search cap of 4,000 expansions. The second pass
+replaces individual via-bearing connections in place (Tier 1) by splitting the net's tree into
+two components around that connection—skipping any connection that serves as a 3-way junction
+for another component—and searching first with vias forbidden and then, if the connection has
+two or more vias, with vias priced 40 times higher, under the same `1.5×` weighted B=4
+heuristic-guided search and 4,000-expansion cap. Tier 2 retries small through-hole-only
+multi-connection nets (2 to 6 connections) as a whole with early via-budget and join aborts.
 Both passes check the pads joined to the net's tree before and after the change, including pads
 joined by kept existing copper. Each pass restores the old route if any joined pad leaves the
 tree, the routed count falls, the via count fails to drop, or a new conflict appears. `--no-cleanup` turns all three passes off.

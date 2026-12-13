@@ -2657,15 +2657,19 @@ designer sees first.
 **Done when.** interf_u at or under 48 vias; total vias on the 8 demos down at least 10%; nothing
 lost; 0 new DRC; time up by no more than 5%.
 
-**Reviewed 2026-11-24, still open.** On the eight KiCad 10.0.8 demos with each project's
-rules, against the fixture base `91b202d`, vias fell from 1192 to 965 (19.0%). KiCad
-counted 2703 to 2704 routed connections and the router counted 2732 to 2733. Video gained
-one connection by both counts. Every previously joined pad pair stayed connected after session
-import, and KiCad found zero new DRC violations. interf_u fell from 77 to 66 vias against a
-target of 48. The earlier 1169-to-917 screen omitted project rules. Expansions rose from
-4,414,300 to 11,628,151 on multichannel_mixer and from 192,475,837 to 248,569,732 on coldfire.
-The PC timing gate, pull-tight across junctions, parallel segment spacing and same-layer
-daisy-chaining remain open.
+**Reviewed 2026-12-13, still open.** On Lee's PC (Windows 11 Pro, Ryzen 9 9950X3D2, KiCad 10.0.8,
+`--large-pages`, against `main` `1a2f272`, commit `5cb6797`), the split `"via pair removal"` and
+`"layer-change reroute"` passes with per-connection replacement, 3-way junction guard, capped
+B=4 weighted A* (`1.5×`, 4,000-expansion search cap) and deterministic 3.5% work budget
+(`pc/0014`, `krt-boards/0007`) cut vias across the eight KiCad demos from 1,190 to 1,049
+(`-11.8%`, meeting the ≥10% bar) with routed counts unchanged at 2,704/2,835, zero new DRC
+violations, and expansions up `+0.00%` to `+3.47%` (every demo and rule-corpus board inside the
+5% regression gate, including `complex_hierarchy` `+3.47%` and `multichannel_mixer` `+3.43%`).
+On the 21 KRT corpus boards (`krt-boards/0007`), routed counts match `main` on every board
+(`3,525/4,688`), new DRC is zero on all 21 boards, and vias drop from 1,387 to 1,269 (`-8.5%`).
+`interf_u` falls from 77 to 72 vias against the 48-via bar, so the item stays open; pull-tight
+across junctions, parallel segment spacing, same-layer power daisy-chaining and further
+`interf_u` via reduction remain for follow-up work.
 
 ### 17. Pours and power nets
 
