@@ -559,6 +559,10 @@ class MenuAndCli(unittest.TestCase):
             self.assertIn("Marginal yield between consecutive checkpoints", md_text)
 
             # Reports-only mode prints to stdout and exercises default_candidate_rules.
+            defaults = tp.default_candidate_rules()
+            names = [r.name for r in defaults]
+            self.assertEqual(len(names), len(set(names)))
+            self.assertIn("baseline_default", names)
             buf = io.StringIO()
             with redirect_stdout(buf):
                 rc2 = tp.main(["--reports", rep_p])

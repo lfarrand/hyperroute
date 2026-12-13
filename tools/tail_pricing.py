@@ -113,6 +113,8 @@ def default_candidate_rules() -> list[StopRule]:
                 max_passes=cap,
             )
         )
+    # Explicit unmodified baseline reference (default --max-iterations 40, --stall-iterations 6).
+    rules.append(StopRule(name="baseline_default", kind="max_passes", max_passes=40))
     return rules
 
 
