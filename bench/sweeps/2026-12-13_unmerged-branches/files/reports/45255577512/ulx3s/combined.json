@@ -1,0 +1,192 @@
+{
+  "board": "ulx3s",
+  "arm": "combined",
+  "source": "2d7ab607fc190c00fbd892c94777bb76ddaa5a28",
+  "scorer": "c6b6b8353cc2d6bdcb98940241c6db532a6087c0",
+  "version": "10.0.8",
+  "binary_sha": "eb8b6c3e4c25174750335cba3810d6e04dfdab13cf8d5e10b1bf46ea84624dd5",
+  "board_sha": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+  "dsn_sha": "2f3cf6b50376e0a68fe2e33b7cf7be216e3e0d68155760e9048e7af1a3f71ab0",
+  "ses_sha": "e4693fcace9b44e4187e55c804ef0c3e96d6751d488ca31feb008ea346e12fd1",
+  "router": [
+    628,
+    867
+  ],
+  "expansions": 551057696,
+  "samples": {
+    "original": {
+      "score": {
+        "connections": 827,
+        "routed": 592,
+        "unconnected": 235,
+        "percent": 71.58,
+        "off_board": 0
+      },
+      "stripped_count": 283,
+      "routed_count": 283,
+      "report_sha": "1d4dbfef4f8fb72cb2e1fcc32c3373d978f3613476642eb57643c0edb5e56a4f",
+      "routed_board_sha": "585243b5f1ce3fff2bdcdb80dd3d82ea78e24a5d0b49054c0bfb1cc0eba7c448",
+      "copper_sha256": "ce7e048d0fa9fee5a2d69c08764677308dc0847a9fb95203c7ba7ec275050c83",
+      "shorts": {
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ce4b8dbf-d59a-4233-89bb-c5e62b6edab0\",\"Pad 1 [/gpio/OUT5V] of D52 on B.Cu\",160.155,65.1]]": 1,
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ac43a923-7f0f-4ba2-8d84-890238b1f46b\",\"Pad 2 [+5V] of D52 on B.Cu\",160.155,69.1]]": 1,
+        "[[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4],[\"fixed\",\"ae89d127-4de6-4bf2-b6cb-0c53d2919c6c\",\"Pad 1 [/usb/US2VBUS] of D9 on B.Cu\",166.854,73.9]]": 1,
+        "[[\"fixed\",\"2b0cc4e1-e8bb-4185-b114-f975cdd5c1bd\",\"Polygon [<no net>] of D51 on B.Cu\",156.18,68.0],[\"fixed\",\"816e4f4b-df24-4c85-b74c-697c5d2ad142\",\"Pad 1 [+5V] of D51 on B.Cu\",155.68,69.1]]": 1
+      },
+      "identities": {
+        "only_left": {},
+        "only_right": {}
+      },
+      "views": {
+        "physical": {
+          "only_left": {},
+          "only_right": {}
+        },
+        "aperture_net": {
+          "only_left": {},
+          "only_right": {}
+        }
+      },
+      "native_graphic_contacts": {
+        "8cfecd9d-9572-4079-bdf0-46d8d38c332d": {},
+        "ca44994d-471b-443a-8acb-a8702c2172c3": {},
+        "6e004b07-eea2-4540-96a3-af1dd8c97c78": {},
+        "8e50c73c-3a09-42e0-b53a-c02f4723abaf": {},
+        "e722cc8a-e893-416c-bb54-8f33bf5a8bb4": {},
+        "b852323d-c569-441d-abdb-36389f25255e": {}
+      },
+      "verdict": {
+        "matching_controls": [
+          "windows",
+          "reimport-1",
+          "reimport-2",
+          "reimport-3"
+        ],
+        "differences": {
+          "windows": {},
+          "reimport-1": {},
+          "reimport-2": {},
+          "reimport-3": {}
+        }
+      }
+    },
+    "reimport-1": {
+      "score": {
+        "connections": 827,
+        "routed": 592,
+        "unconnected": 235,
+        "percent": 71.58,
+        "off_board": 0
+      },
+      "stripped_count": 283,
+      "routed_count": 283,
+      "report_sha": "3aa50f400a88b5f9ebe8bbb12e22282d2a8efef49db83a272146600f2be799f1",
+      "routed_board_sha": "1e3e4ba6013ae7f8c8f768b50891186c3869c78b74ee16020cc79ae9854bf924",
+      "copper_sha256": "ce7e048d0fa9fee5a2d69c08764677308dc0847a9fb95203c7ba7ec275050c83",
+      "shorts": {
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ce4b8dbf-d59a-4233-89bb-c5e62b6edab0\",\"Pad 1 [/gpio/OUT5V] of D52 on B.Cu\",160.155,65.1]]": 1,
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ac43a923-7f0f-4ba2-8d84-890238b1f46b\",\"Pad 2 [+5V] of D52 on B.Cu\",160.155,69.1]]": 1,
+        "[[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4],[\"fixed\",\"ae89d127-4de6-4bf2-b6cb-0c53d2919c6c\",\"Pad 1 [/usb/US2VBUS] of D9 on B.Cu\",166.854,73.9]]": 1,
+        "[[\"fixed\",\"2b0cc4e1-e8bb-4185-b114-f975cdd5c1bd\",\"Polygon [<no net>] of D51 on B.Cu\",156.18,68.0],[\"fixed\",\"816e4f4b-df24-4c85-b74c-697c5d2ad142\",\"Pad 1 [+5V] of D51 on B.Cu\",155.68,69.1]]": 1
+      },
+      "identities": {
+        "only_left": {},
+        "only_right": {}
+      },
+      "views": {
+        "physical": {
+          "only_left": {},
+          "only_right": {}
+        },
+        "aperture_net": {
+          "only_left": {},
+          "only_right": {}
+        }
+      },
+      "native_graphic_contacts": {
+        "8cfecd9d-9572-4079-bdf0-46d8d38c332d": {},
+        "ca44994d-471b-443a-8acb-a8702c2172c3": {},
+        "6e004b07-eea2-4540-96a3-af1dd8c97c78": {},
+        "8e50c73c-3a09-42e0-b53a-c02f4723abaf": {},
+        "e722cc8a-e893-416c-bb54-8f33bf5a8bb4": {},
+        "b852323d-c569-441d-abdb-36389f25255e": {}
+      },
+      "verdict": {
+        "matching_controls": [
+          "windows",
+          "reimport-1",
+          "reimport-2",
+          "reimport-3"
+        ],
+        "differences": {
+          "windows": {},
+          "reimport-1": {},
+          "reimport-2": {},
+          "reimport-3": {}
+        }
+      }
+    },
+    "reimport-2": {
+      "score": {
+        "connections": 827,
+        "routed": 592,
+        "unconnected": 235,
+        "percent": 71.58,
+        "off_board": 0
+      },
+      "stripped_count": 283,
+      "routed_count": 283,
+      "report_sha": "ab14cc1254430747e893dfb8e26eefc10d807de1b0266fc349c21b276395683f",
+      "routed_board_sha": "27df426d5166a3c765a1935b1d1a6ad1f2b467f6237b53dfeae22df7e5804448",
+      "copper_sha256": "ce7e048d0fa9fee5a2d69c08764677308dc0847a9fb95203c7ba7ec275050c83",
+      "shorts": {
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ce4b8dbf-d59a-4233-89bb-c5e62b6edab0\",\"Pad 1 [/gpio/OUT5V] of D52 on B.Cu\",160.155,65.1]]": 1,
+        "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ac43a923-7f0f-4ba2-8d84-890238b1f46b\",\"Pad 2 [+5V] of D52 on B.Cu\",160.155,69.1]]": 1,
+        "[[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4],[\"fixed\",\"ae89d127-4de6-4bf2-b6cb-0c53d2919c6c\",\"Pad 1 [/usb/US2VBUS] of D9 on B.Cu\",166.854,73.9]]": 1,
+        "[[\"fixed\",\"2b0cc4e1-e8bb-4185-b114-f975cdd5c1bd\",\"Polygon [<no net>] of D51 on B.Cu\",156.18,68.0],[\"fixed\",\"816e4f4b-df24-4c85-b74c-697c5d2ad142\",\"Pad 1 [+5V] of D51 on B.Cu\",155.68,69.1]]": 1
+      },
+      "identities": {
+        "only_left": {},
+        "only_right": {}
+      },
+      "views": {
+        "physical": {
+          "only_left": {},
+          "only_right": {}
+        },
+        "aperture_net": {
+          "only_left": {},
+          "only_right": {}
+        }
+      },
+      "native_graphic_contacts": {
+        "8cfecd9d-9572-4079-bdf0-46d8d38c332d": {},
+        "ca44994d-471b-443a-8acb-a8702c2172c3": {},
+        "6e004b07-eea2-4540-96a3-af1dd8c97c78": {},
+        "8e50c73c-3a09-42e0-b53a-c02f4723abaf": {},
+        "e722cc8a-e893-416c-bb54-8f33bf5a8bb4": {},
+        "b852323d-c569-441d-abdb-36389f25255e": {}
+      },
+      "verdict": {
+        "matching_controls": [
+          "windows",
+          "reimport-1",
+          "reimport-2",
+          "reimport-3"
+        ],
+        "differences": {
+          "windows": {},
+          "reimport-1": {},
+          "reimport-2": {},
+          "reimport-3": {}
+        }
+      }
+    }
+  },
+  "review": [
+    "router floor or denominator",
+    "original: native connectivity floor or denominator",
+    "reimport-1: native connectivity floor or denominator",
+    "reimport-2: native connectivity floor or denominator"
+  ]
+}

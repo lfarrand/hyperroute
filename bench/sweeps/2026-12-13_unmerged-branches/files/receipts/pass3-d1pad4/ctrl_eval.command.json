@@ -1,0 +1,20 @@
+{
+  "cmd": [
+    "D:\\hr-analysis\\orangecrab-815c83b\\pass3-win\\build-pr100-diag\\hyperroute.exe",
+    "--input",
+    "D:\\hr-analysis\\orangecrab-815c83b\\hosted-45345672034\\evidence\\arm_a_control_9557422\\orangecrab_ext_pll.dsn",
+    "--output",
+    "D:\\hr-analysis\\orangecrab-815c83b\\pass3-win\\out\\ctrl_eval\\orangecrab_ext_pll.ses",
+    "--report",
+    "D:\\hr-analysis\\orangecrab-815c83b\\pass3-win\\out\\ctrl_eval\\orangecrab_ext_pll.route.json",
+    "--large-pages",
+    "--threads",
+    "2"
+  ],
+  "env": {
+    "KR_DIAG_NET": "Net-(D1-Pad4)",
+    "KR_DIAG_EVAL_NODES": "D:\\hr-analysis\\orangecrab-815c83b\\pass3-win\\evidence\\ctrl_pass3_nodes.txt",
+    "KR_DIAG_EVAL_OUT": "D:\\hr-analysis\\orangecrab-815c83b\\pass3-win\\evidence\\ctrl_eval_ctrl_pass3.json"
+  },
+  "rc": 2
+}
