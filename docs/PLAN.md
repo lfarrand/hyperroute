@@ -2633,6 +2633,28 @@ designer sees first.
   A control with the second attempt disabled measures its contribution.
 - Pull-tight across junctions, and a pass that slides parallel segments apart where there is room.
 - A quality table in the history records: vias, track length, segments, acute angles.
+- Added 2026-12-13 (Lee): the table's audit columns, each counted on the final copper of a
+  board. They report and gate nothing: a count is what a clean-up pass is judged by. Today a
+  record holds `vias`, `tracks` and `track_mm` only (`tools/bench_history.py`),
+  `tools/compare_routes.py` adds segments per net, and nothing reports a corner count.
+  - **Right-angle corners**: two tracks of one net joined on one layer with a 90° change of
+    direction.
+  - **Acute corners**: the same with a 135° change of direction, which leaves 45° between the
+    two tracks. These are the "acute angles" of the line above.
+  - **Stubs**: track ends that touch no pad, via or other copper of their net (the loose ends
+    `--drop-dangling` walks back from).
+  - **Vias in surface-mount pads**: vias whose hole lies inside a single-layer pad of their net.
+  - **Width changes**: joints where two tracks of one net differ in width. Those inside a pad's
+    neck-down zone (`--neckdown-um`) are counted apart from the rest.
+  - **Close-run length**: millimetres of track that lie at the required clearance from another
+    net's track while there is room on the other side to move away. It measures the pass that
+    slides parallel segments apart. The implementer fixes the test for "room" and records it
+    with the first table.
+
+  The columns are the routing rules R1 and R4 to R7 of a review checklist written for people
+  ([pcb-skills](https://github.com/dennishuang85/pcb-skills), commit `30f84d5`, read
+  2026-12-13). It measures nothing, and none of its thresholds is taken. The hygiene report of
+  [KRT_PARITY.md](KRT_PARITY.md) ("Checking, clean-up and reports") asks for the stub count too.
 - Never lose a connection, never add a violation. Budget in expansions.
 - Added 2026-11-23 (item 24, `bench/sweeps/2026-11-23_item24-differential-study/`): across all
   compared demos, **over 60% of HyperRoute's excess vias are mid-route signal layer bounces and
@@ -2653,6 +2675,7 @@ designer sees first.
     (`GND`, `+3.3V`, `+5V`), which saves ~30–50 vias on `coldfire` and `video` without losing pads.
 
 **Tests.** Each pass on a synthetic board with a known best result; `copper_connected()` after each.
+Each audit column on a synthetic board with a known count of each kind.
 
 **Done when.** interf_u at or under 48 vias; total vias on the 8 demos down at least 10%; nothing
 lost; 0 new DRC; time up by no more than 5%.
