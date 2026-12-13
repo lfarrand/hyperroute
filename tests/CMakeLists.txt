@@ -3,6 +3,9 @@ add_executable(kr_tests
   test_geometry.cpp
   test_dsn_reader.cpp
   test_kicad_pcb.cpp
+  test_diff_pair_router.cpp
+  test_diff_pair_inspector.cpp
+  test_diff_pair_tuner.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
@@ -100,6 +103,10 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_hidden_windows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hidden_windows.py)
   # Plan item 50 (whole-net and independent pad-connection scorer, CopperBench assertions).
   add_test(NAME python_connectivity_score COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_connectivity_score.py)
+  # Plan item 52 (changed-connectivity explanation at affected pads, trace linking, layer/via diffs).
+  add_test(NAME python_connectivity_diff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_connectivity_diff.py)
+  # Plan item 63 (KiCad IPC route preview: copper diff, pad groups, DRC separation, Apply/Discard).
+  add_test(NAME python_route_preview COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_preview.py)
   # Plan item 54 (held-out native KiCad corpus: dedupe, synthetic generator, manifest integrity, live eval).
   add_test(NAME python_heldout_corpus COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_heldout_corpus.py)
   set_tests_properties(python_heldout_corpus PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
