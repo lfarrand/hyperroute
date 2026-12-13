@@ -122,15 +122,30 @@ RouteResult GridRouter::run(long long test_budget) {
     negotiate(res, test_budget);
     phase("export");
     export_result(res);
+    // Snapshot exported wire polylines only when --explain-unrouted needs to sync smoothed
+    // copper after pull-tight (zero cost on default runs).
+    std::vector<std::vector<std::vector<Vec2>>> pre_smooth;
+    if (opt_.explain_unrouted && opt_.cleanup) {
+        pre_smooth.resize(b_.nets.size());
+        for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+            pre_smooth[ni].reserve(res.nets[ni].wires.size());
+            for (const auto& w : res.nets[ni].wires) pre_smooth[ni].push_back(w.pts);
+        }
+    }
+    int smoothed = 0;
     // Smooth while the escapes are still fixed copper of the board: pull-tight then can't
     // straighten an escape's dog-leg away from a path that ends part-way along its stub.
     if (opt_.cleanup) {
         phase("smoothing");
-        int smoothed = detail::pull_tight(b_, res, opt_);
+        smoothed = detail::pull_tight(b_, res, opt_);
         if (smoothed > 0) note(res, "pull-tight straightened " + std::to_string(smoothed) + " wires");
     }
     if (opt_.escape_planner) phase("finish escapes");
     finish_escapes(res);
+    if (opt_.explain_unrouted) {
+        phase("explain");
+        explain_unrouted_nets(res, smoothed > 0 ? &pre_smooth : nullptr);
+    }
 
     phase("verify");
     progress("verify");
@@ -328,10 +343,7 @@ void GridRouter::export_result(RouteResult& res) {
         out.connections = p.fanout ? p.fanout_count : std::max(0, p.on_board - 1);
         out.connections_routed = st.routed;
         out.connections_existing = p.existing;
-        if (st.routed < out.connections) {
-            out.issues = unrouted_reasons(static_cast<int>(ni));
-            if (opt_.explain_unrouted) out.explain = explain_net(static_cast<int>(ni));
-        }
+        if (st.routed < out.connections) out.issues = unrouted_reasons(static_cast<int>(ni));
         res.connections += out.connections;
         std::set<int> keep(st.junctions.begin(), st.junctions.end());
         for (const auto& c : st.conns) {
@@ -443,11 +455,118 @@ std::vector<std::string> GridRouter::unrouted_reasons(int net) const {
     return out;
 }
 
-std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
+void GridRouter::sync_smoothed_copper(const RouteResult& res,
+                                      const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth) {
+    auto same_pts = [](const std::vector<Vec2>& a, const std::vector<Vec2>& b) {
+        if (a.size() != b.size()) return false;
+        for (std::size_t i = 0; i < a.size(); ++i)
+            if (a[i].x != b[i].x || a[i].y != b[i].y) return false;
+        return true;
+    };
+    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        if (!plans_[ni].routable || ni >= pre_smooth.size()) continue;
+        const std::size_t nwires = std::min(pre_smooth[ni].size(), res.nets[ni].wires.size());
+        bool changed = false;
+        for (std::size_t wi = 0; wi < nwires; ++wi)
+            if (!same_pts(res.nets[ni].wires[wi].pts, pre_smooth[ni][wi])) {
+                changed = true;
+                break;
+            }
+        if (!changed) continue;
+        const int net = static_cast<int>(ni);
+        const NetPlan& p = plans_[ni];
+        std::vector<Conn> rebuilt;
+        rebuilt.reserve(nwires + res.nets[ni].vias.size());
+        // Preserve every via transition (with its exact layer pair and narrow flags) and any
+        // single-node connection that emitted no wire.
+        for (const auto& c : states_[ni].conns) {
+            if (c.nodes.size() == 1) {
+                rebuilt.push_back(c);
+                continue;
+            }
+            for (std::size_t k = 0; k + 1 < c.nodes.size(); ++k)
+                if (node_l(c.nodes[k]) != node_l(c.nodes[k + 1])) {
+                    Conn vc;
+                    vc.nodes = {c.nodes[k], c.nodes[k + 1]};
+                    vc.narrow = {c.narrow[k], c.narrow[k + 1]};
+                    rebuilt.push_back(std::move(vc));
+                }
+        }
+        // Rasterise every exported wire (0 .. nwires, excluding escape stubs appended later)
+        // back into unit-step octilinear grid connections with its smoothed geometry.
+        for (std::size_t wi = 0; wi < nwires; ++wi) {
+            const RoutedWire& w = res.nets[ni].wires[wi];
+            if (w.pts.size() < 2) continue;
+            const int l = std::clamp(w.layer, 0, nl_ - 1);
+            const uint8_t nar = (p.has_neck && w.width < p.w - 1e-6) ? 1 : 0;
+            Conn wc;
+            int px = std::clamp(to_cx(w.pts[0].x), 0, nx_ - 1);
+            int py = std::clamp(to_cy(w.pts[0].y), 0, ny_ - 1);
+            wc.nodes.push_back(static_cast<int>(idx(l, px, py)));
+            for (std::size_t k = 1; k < w.pts.size(); ++k) {
+                const int x = std::clamp(to_cx(w.pts[k].x), 0, nx_ - 1);
+                const int y = std::clamp(to_cy(w.pts[k].y), 0, ny_ - 1);
+                if (x == px && y == py) continue;
+                const int dx = x - px, dy = y - py;
+                if (dx == 0 || dy == 0 || std::abs(dx) == std::abs(dy)) {
+                    const int sx = (dx > 0) - (dx < 0), sy = (dy > 0) - (dy < 0);
+                    while (px != x || py != y) {
+                        px += sx;
+                        py += sy;
+                        wc.nodes.push_back(static_cast<int>(idx(l, px, py)));
+                    }
+                } else {
+                    px = x;
+                    py = y;
+                    wc.nodes.push_back(static_cast<int>(idx(l, px, py)));
+                }
+            }
+            if (wc.nodes.size() >= 2) {
+                wc.narrow.assign(wc.nodes.size(), nar);
+                rebuilt.push_back(std::move(wc));
+            }
+        }
+        stamp_net(net, -1);
+        states_[ni].conns = std::move(rebuilt);
+        stamp_net(net, +1);
+    }
+}
+
+void GridRouter::explain_unrouted_nets(RouteResult& res,
+                                       const std::vector<std::vector<std::vector<Vec2>>>* pre_smooth) {
+    struct Pending {
+        int net;
+        std::vector<std::pair<std::size_t, std::string>> reasons;
+        std::vector<uint8_t> joined;
+    };
+    std::vector<Pending> todo;
+    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        const NetPlan& p = plans_[ni];
+        if (!p.routable || states_[ni].routed >= res.nets[ni].connections) continue;
+        const int net = static_cast<int>(ni);
+        auto reasons = pad_reasons(net);
+        if (reasons.empty()) continue;
+        std::vector<uint8_t> joined = joined_pads(net);
+        std::vector<Conn> seed;
+        std::vector<uint8_t> seed_pads;
+        if (!p.fanout && clean_seed(net, seed, seed_pads, /*need_conflict=*/false)) joined = std::move(seed_pads);
+        todo.push_back({net, std::move(reasons), std::move(joined)});
+    }
+    if (todo.empty()) return;
+    if (pre_smooth && !out_of_time()) {
+        sync_smoothed_copper(res, *pre_smooth);
+        check_maps();
+    }
+    for (const auto& item : todo)
+        res.nets[static_cast<std::size_t>(item.net)].explain = explain_net(item.net, item.reasons, item.joined);
+}
+
+std::vector<UnroutedExplain> GridRouter::explain_net(int net,
+                                                     const std::vector<std::pair<std::size_t, std::string>>& reasons,
+                                                     const std::vector<uint8_t>& joined) {
     std::vector<UnroutedExplain> out;
     const NetPlan& p = plans_[net];
     const Net& bn = b_.nets[net];
-    const auto reasons = pad_reasons(net);
     if (reasons.empty()) return out;
     Ctx& cx = ctx_[0];
     const bool saved_hard = hard_;
@@ -459,11 +578,6 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
     want_clean_ = true;
     cx.clipped = false;
     stamp_net(net, -1);
-    // Tree: the clean connections and the pads they join (as the endgame's seed).
-    std::vector<uint8_t> joined = joined_pads(net);
-    std::vector<Conn> seed;
-    std::vector<uint8_t> seed_pads;
-    if (!p.fanout && clean_seed(net, seed, seed_pads, /*need_conflict=*/false)) joined = seed_pads;
     clear_flag(cx, cx.marked_terms, kFlagTerm);
     clear_flag(cx, cx.marked_targets, kFlagTarget);
     clear_own_sites(cx);
@@ -481,9 +595,28 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
     for (std::size_t k = 0; k < p.terms.size(); ++k)
         if (joined[k])
             for (int n : p.terms[k]) add(n);
-    for (const auto& c : seed) {
-        mark_own_vias(cx, net, c.nodes);
-        for (int n : c.nodes) add(n);
+    // Walk the net's (post-pull-tight) copper connected to `joined` pads into the target tree.
+    if (!p.fanout) {
+        const auto& conns = states_[static_cast<std::size_t>(net)].conns;
+        std::vector<uint8_t> used(conns.size(), 0);
+        bool added = true;
+        while (added) {
+            added = false;
+            for (std::size_t ci = 0; ci < conns.size(); ++ci) {
+                if (used[ci]) continue;
+                bool touches = false;
+                for (int n : conns[ci].nodes)
+                    if (cx.nodes[n].flags & kFlagTarget) {
+                        touches = true;
+                        break;
+                    }
+                if (!touches) continue;
+                used[ci] = 1;
+                added = true;
+                mark_own_vias(cx, net, conns[ci].nodes);
+                for (int n : conns[ci].nodes) add(n);
+            }
+        }
     }
     for (const auto& [k, why] : reasons) {
         const Pad& pad = b_.pads[bn.pads[k]];
