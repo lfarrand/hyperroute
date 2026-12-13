@@ -141,9 +141,9 @@ def capture_rules_fingerprint(original_path, copy_path=None, live=None):
     return dict(fields, rules_digest=digest)
 
 
-def capture_board_state(live, original_path=None, copy_path=None):
+def capture_board_state(live, original_path=None, copy_path=None, *, board_fingerprint=None):
     """Capture an immutable revision digest of the live board (including unsaved edits) and rules."""
-    board_fp = str(live.fingerprint())
+    board_fp = str(live.fingerprint() if board_fingerprint is None else board_fingerprint)
     rules = capture_rules_fingerprint(original_path, copy_path=copy_path, live=live)
     combined = hashlib.sha256(
         (board_fp + "\0" + rules["rules_digest"]).encode("utf-8")
@@ -704,10 +704,12 @@ def build_route_preview(
         },
     )
 
+    merged_item_nets = dict(before_snapshot.get("item_nets") or {})
+    merged_item_nets.update(after_snapshot.get("item_nets") or {})
     drc = classify_drc_findings(
         before_drc,
         after_drc,
-        item_nets=after_snapshot.get("item_nets") or before_snapshot.get("item_nets"),
+        item_nets=merged_item_nets or None,
         pad_records=after_score.get("pads") or base_pads,
     )
     copper_diff = build_copper_diff_by_net(before_cu, after_cu, max_move_nm=max_move_nm)
@@ -748,8 +750,18 @@ def build_route_preview(
 
     # Verification gate checks.
     ver_errors = [str(e) for e in (verification_errors or ()) if e]
+    after_rec = after_score.get("reconciliation") or {}
+    before_rec = before_score.get("reconciliation") or {}
+    pad_id_issues = []
+    if not before_rec.get("pad_identities_preserved", True):
+        pad_id_issues.extend(before_rec.get("pad_identity_issues") or ())
+    if not after_rec.get("pad_identities_preserved", True):
+        pad_id_issues.extend(after_rec.get("pad_identity_issues") or ())
     if not conn_diff["pad_identities_match"]:
-        ver_errors.extend("pad identity mismatch: " + issue for issue in conn_diff["pad_identity_issues"])
+        pad_id_issues.extend(conn_diff["pad_identity_issues"])
+    pad_ids_ok = (len(pad_id_issues) == 0)
+    if not pad_ids_ok:
+        ver_errors.extend("pad identity mismatch: " + issue for issue in dict.fromkeys(pad_id_issues))
     if before_drc is None or after_drc is None:
         ver_errors.append("KiCad DRC results are missing for one or both comparison copies")
     if reviewed_changes is None:
@@ -812,7 +824,7 @@ def build_route_preview(
         "verification": {
             "ok": len(ver_errors) == 0,
             "errors": ver_errors,
-            "pad_identities_match": conn_diff["pad_identities_match"],
+            "pad_identities_match": pad_ids_ok,
             "skipped_session_items": list((reviewed_changes or {}).get("skipped") or ()),
         },
         "can_apply_static": (len(ver_errors) == 0 and len(drc["new"]) == 0),
@@ -1207,6 +1219,10 @@ class RoutePreviewController:
             recheck_dir = os.path.join(self.workdir, "_apply_recheck")
             os.makedirs(recheck_dir, exist_ok=True)
             recheck_copy = os.path.join(recheck_dir, "recheck.kicad_pcb")
+            for ext in (".kicad_pcb", ".kicad_pro", ".kicad_dru"):
+                old_file = os.path.join(recheck_dir, "recheck" + ext)
+                if os.path.exists(old_file):
+                    os.remove(old_file)
             try:
                 self.live.save_copy(recheck_copy)
             except Exception as e:
@@ -1384,11 +1400,79 @@ class RoutePreviewController:
                 where = " at (%.3f, %.3f) mm" % (loc["x_mm"], loc["y_mm"]) if loc else ""
                 lines.append("  [EXISTING] %s [%s]%s: %s" % (f["type"], ", ".join(f["nets"]), where, f["description"]))
         readiness = self.check_apply_readiness(recheck_live=recheck_live)
-        if readiness["can_apply"]:
+        reasons = list(readiness["reasons"])
+        if not recheck_live and self.last_block_reasons:
+            for r in self.last_block_reasons:
+                if r not in reasons:
+                    reasons.append(r)
+        if not reasons:
             lines.append("Status: Ready to apply (commits in one KiCad undo step).")
         else:
-            lines.append("Status: Apply blocked — " + "; ".join(readiness["reasons"]))
+            lines.append("Status: Apply blocked — " + "; ".join(reasons))
         return "\n".join(lines)
+
+
+PAD_GROUP_COLUMNS = ("Change", "Net", "Pads", "Layers", "Where (mm)", "Evidence")
+NET_COPPER_COLUMNS = ("Net", "Before (T/V)", "After (T/V)", "Added", "Moved", "Removed", "Unchanged", "New DRC")
+DRC_COLUMNS = ("Type", "Nets", "Where (mm)", "Description")
+
+
+def pad_group_table_rows(preview):
+    """Formatted rows for the Joined / Split Pad Groups table."""
+    rows = []
+    for g in preview["changed_pad_groups"]:
+        sign = "+" if g["change_kind"] == "joined" else "-"
+        kind_text = "%s (%s%d)" % (g["change_kind"].capitalize(), sign, g["magnitude"])
+        pads_text = ", ".join(p["label"] for p in g["affected_pads"])
+        layers_text = ", ".join(g["layers"])
+        cent = (g.get("location_mm") or {}).get("centroid_mm")
+        where_text = "%.3f, %.3f" % (cent["x_mm"], cent["y_mm"]) if cent else ""
+        ev = g.get("evidence") or {}
+        ev_text = ev.get("status", "")
+        blockers = ev.get("blockers") or []
+        if blockers and blockers[0].get("net"):
+            ev_text += ": " + blockers[0]["net"]
+        elif ev.get("reason"):
+            ev_text += ": " + ev["reason"]
+        rows.append((kind_text, g["net"], pads_text, layers_text, where_text, ev_text))
+    return rows
+
+
+def net_copper_table_rows(preview):
+    """(rows, net_names) for the Per-Net Copper Diff table (changed nets first, then rest)."""
+    per_net = preview["copper"]["per_net"]
+    new_drc_by_net = preview["drc"]["new_by_net"]
+    ordered_nets = sorted(
+        preview["all_nets"],
+        key=lambda n: (
+            0 if (per_net.get(n, {}).get("has_changes") or new_drc_by_net.get(n)) else 1,
+            n,
+        ),
+    )
+    rows = []
+    for net in ordered_nets:
+        c = per_net[net]["counts"]
+        rows.append((
+            net,
+            "%d / %d" % (c["before_tracks"], c["before_vias"]),
+            "%d / %d" % (c["after_tracks"], c["after_vias"]),
+            "%d / %d" % (c["added_tracks"], c["added_vias"]),
+            "%d / %d" % (c["moved_tracks"], c["moved_vias"]),
+            "%d / %d" % (c["removed_tracks"], c["removed_vias"]),
+            "%d / %d" % (c["unchanged_tracks"], c["unchanged_vias"]),
+            str(len(new_drc_by_net.get(net, ()))),
+        ))
+    return rows, ordered_nets
+
+
+def drc_table_rows(findings):
+    """Formatted rows for the New DRC or Existing DRC findings table."""
+    rows = []
+    for f in findings:
+        loc = f.get("location_mm")
+        where = "%.3f, %.3f" % (loc["x_mm"], loc["y_mm"]) if loc else ""
+        rows.append((f["type"], ", ".join(f["nets"]), where, f["description"]))
+    return rows
 
 
 # ---------------------------------------------------------------------------
