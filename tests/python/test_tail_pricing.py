@@ -470,6 +470,16 @@ class MenuAndCli(unittest.TestCase):
         self.assertFalse(partial_ev["all_verified"])
         self.assertIsNone(partial_ev["totals"])
 
+        # Gaining connections (conn_traded < 0) or spending more expansions (exp_saved < 0) formats cleanly.
+        gain_cp = dict(cps["video"][4], routed_kicad=1428, total_expansions=360_000_000)
+        gain_ev = tp.evaluate_rule(traces, {"video": {4: gain_cp}}, r_yield)
+        self.assertEqual(gain_ev["totals"]["connections_traded"], -4)
+        self.assertIsNone(gain_ev["totals"]["exp_per_traded_connection"])
+        gain_md = tp.format_menu_markdown([gain_ev])
+        self.assertIn("1428/1458 (+4)", gain_md)
+        self.assertIn("(+15.00M)", gain_md)
+        self.assertNotIn("(--", gain_md)
+
         # Summary-dict checkpoint loading and non-dict/unrelated entries in _load_checkpoints.
         with tempfile.TemporaryDirectory() as td:
             sum_p = os.path.join(td, "summaries.json")

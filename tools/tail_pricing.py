@@ -663,7 +663,12 @@ def evaluate_rule(
             b_entry = {
                 **sim,
                 "untouched": True,
-                "verified_checkpoint": b_routed is not None and b_vias is not None and b_viols is not None,
+                "verified_checkpoint": (
+                    b_routed is not None
+                    and b_conns is not None
+                    and b_vias is not None
+                    and b_viols is not None
+                ),
                 "connections": b_conns,
                 "routed_kicad": b_routed,
                 "baseline_routed_kicad": b_routed,
@@ -692,6 +697,7 @@ def evaluate_rule(
             if (
                 cp is not None
                 and cp.get("routed_kicad") is not None
+                and cp.get("total_expansions") is not None
                 and cp.get("vias") is not None
                 and cp.get("new_violations") is not None
             ):
@@ -831,6 +837,14 @@ def _fmt_m(n: int | float | None) -> str:
     return f"{n / 1_000_000:.2f}M"
 
 
+def _fmt_signed_m(n: int | float | None) -> str:
+    if n is None:
+        return "-"
+    if n == 0:
+        return "0.00M"
+    return f"{n / 1_000_000:+.2f}M"
+
+
 def format_curve_markdown(curve: dict[str, Any]) -> str:
     """Format one board's pass-by-pass negotiation curve and checkpoint table as Markdown."""
     w = curve["window"]
@@ -903,7 +917,7 @@ def format_curve_markdown(curve: dict[str, Any]) -> str:
 def format_menu_markdown(menu: list[dict[str, Any]]) -> str:
     """Format the decision-32 stop-rule pricing menu as Markdown."""
     lines = [
-        "| rule | triggered boards (stop pass) | video routed (Δ) | video total exp (saved) | coldfire routed (Δ) | all 8 routed | all 8 exp (vs pc/0003) | exp / traded conn | Δvias | untouched | new DRC |",
+        "| rule | triggered boards (stop pass) | video routed (Δ) | video total exp (Δ) | coldfire routed (Δ) | all 8 routed | all 8 exp (vs pc/0003) | exp / traded conn | Δvias | untouched | new DRC |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for ev in menu:
@@ -915,7 +929,8 @@ def format_menu_markdown(menu: list[dict[str, Any]]) -> str:
         if vid:
             v_tr = vid["connections_traded"] or 0
             vid_r = f"{vid['routed_kicad']}/{vid['connections']} ({-v_tr:+d})"
-            vid_e = f"{_fmt_m(vid['total_expansions'])} (-{_fmt_m(vid['expansions_saved'])})"
+            v_delta_exp = -vid["expansions_saved"] if vid["expansions_saved"] is not None else None
+            vid_e = f"{_fmt_m(vid['total_expansions'])} ({_fmt_signed_m(v_delta_exp)})"
         else:
             vid_r, vid_e = "-", "-"
         if cf:
