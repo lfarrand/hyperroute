@@ -101,6 +101,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_hidden_windows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hidden_windows.py)
   # Plan item 50 (whole-net and independent pad-connection scorer, CopperBench assertions).
   add_test(NAME python_connectivity_score COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_connectivity_score.py)
+  # Plan item 52 (changed-connectivity explanation at affected pads, trace linking, layer/via diffs).
+  add_test(NAME python_connectivity_diff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_connectivity_diff.py)
   # Plan item 59 / Step D4: offline differential-pair meander validation (no KiCad or network).
   add_test(NAME python_meander_validation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_meander_validation.py)
 endif()
