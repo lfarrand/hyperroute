@@ -103,4 +103,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_connectivity_diff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_connectivity_diff.py)
   # Plan item 63 (KiCad IPC route preview: copper diff, pad groups, DRC separation, Apply/Discard).
   add_test(NAME python_route_preview COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_preview.py)
+  # Plan item 62 (Selected-pad open explanation, shareable findings, stale revision check, native-fact verifier).
+  add_test(NAME python_pad_explain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_explain.py)
 endif()

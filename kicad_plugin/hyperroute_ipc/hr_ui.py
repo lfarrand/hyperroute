@@ -72,6 +72,12 @@ class LogUi:
         controller.discard()
         return controller.status
 
+    def pad_finding(self, finding, on_save=None):
+        """Log a structured 'Why is this open?' pad explanation."""
+        import pad_explain as pe
+        self.write(pe.format_finding_text(finding))
+        return finding.get("status")
+
 
 class WxProgress:
     def __init__(self, wx, title):
@@ -343,12 +349,14 @@ class WxUi:
         new_drc_list.Bind(wx.EVT_LIST_ITEM_SELECTED, on_drc_select("new"))
         existing_drc_list.Bind(wx.EVT_LIST_ITEM_SELECTED, on_drc_select("existing"))
 
-        # Apply / Discard buttons
+        # Apply / Discard / Why is this open? buttons
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
         apply_btn = wx.Button(dialog, wx.ID_OK, "Apply")
         discard_btn = wx.Button(dialog, wx.ID_CANCEL, "Discard")
+        why_btn = wx.Button(dialog, getattr(wx, "ID_ANY", -1), "Why is this open?")
         btn_row.Add(apply_btn, 0, wx.ALL, 6)
         btn_row.Add(discard_btn, 0, wx.ALL, 6)
+        btn_row.Add(why_btn, 0, wx.ALL, 6)
         root.Add(btn_row, 0, wx.ALL, 6)
 
         def on_apply(event):
@@ -363,8 +371,18 @@ class WxUi:
             controller.discard()
             dialog.EndModal(wx.ID_CANCEL)
 
+        def on_why_open(event):
+            import pad_explain as pe
+            try:
+                finding = pe.explain_pad_from_preview(controller)
+            except ValueError as e:
+                self.error(str(e))
+                return
+            self.pad_finding(finding)
+
         apply_btn.Bind(wx.EVT_BUTTON, on_apply)
         discard_btn.Bind(wx.EVT_BUTTON, on_discard)
+        why_btn.Bind(wx.EVT_BUTTON, on_why_open)
 
         dialog.SetSizer(root)
         dialog.ShowModal()
@@ -372,6 +390,51 @@ class WxUi:
             controller.discard()
         dialog.Destroy()
         return controller.status
+
+    def pad_finding(self, finding, on_save=None):
+        """Show a 'Why is this open?' finding dialog with optional portable JSON export."""
+        import pad_explain as pe
+        wx = self.wx
+        pad_label = finding.get("label") or finding.get("pad_id") or "pad"
+        dialog = wx.Dialog(
+            None,
+            title="HyperRoute: Why is %s open?" % pad_label,
+            size=(760, 420),
+            style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP,
+        )
+        root = wx.BoxSizer(wx.VERTICAL)
+        body = wx.StaticText(dialog, label=pe.format_finding_text(finding))
+        root.Add(body, 1, wx.EXPAND | wx.ALL, 8)
+        btn_row = wx.BoxSizer(wx.HORIZONTAL)
+        if on_save is not None:
+            def on_save_click(event):
+                if hasattr(wx, "FileDialog"):
+                    dlg = wx.FileDialog(
+                        dialog,
+                        message="Save shared HyperRoute finding",
+                        defaultFile="%s_%s.finding.json" % (finding.get("board") or "board", pad_label),
+                        wildcard="HyperRoute finding (*.json)|*.json",
+                        style=getattr(wx, "FD_SAVE", 2) | getattr(wx, "FD_OVERWRITE_PROMPT", 4),
+                    )
+                    try:
+                        if dlg.ShowModal() == wx.ID_OK:
+                            on_save(dlg.GetPath())
+                    finally:
+                        dlg.Destroy()
+                else:
+                    on_save(None)
+
+            save_btn = wx.Button(dialog, getattr(wx, "ID_ANY", -1), "Save Finding")
+            save_btn.Bind(wx.EVT_BUTTON, on_save_click)
+            btn_row.Add(save_btn, 0, wx.ALL, 6)
+        close_btn = wx.Button(dialog, wx.ID_CLOSE, "Close")
+        close_btn.Bind(wx.EVT_BUTTON, lambda event: dialog.EndModal(wx.ID_CLOSE))
+        btn_row.Add(close_btn, 0, wx.ALL, 6)
+        root.Add(btn_row, 0, wx.ALL, 6)
+        dialog.SetSizer(root)
+        dialog.ShowModal()
+        dialog.Destroy()
+        return finding.get("status")
 
 
 # Where a Linux distribution keeps the wxPython that KiCad itself depends on. The plugin's

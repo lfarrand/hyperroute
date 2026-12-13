@@ -38,6 +38,7 @@ import session_copper  # noqa: E402
 
 import hr_bridge  # noqa: E402
 import hr_ui  # noqa: E402
+import pad_explain  # noqa: E402
 import route_preview  # noqa: E402
 
 ACTIONS = {
@@ -357,6 +358,117 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
     finally:
         if progress is not None:
             progress.close()
+
+
+def why_pad_open(
+    live,
+    ui,
+    *,
+    report=None,
+    report_path=None,
+    preview=None,
+    diff_report=None,
+    gap_report=None,
+    drc_report=None,
+    board_snapshot=None,
+    board_state=None,
+    original_path=None,
+    copy_path=None,
+    selected_pad=None,
+    save_finding_path=None,
+):
+    """Answer "Why is this open?" for one selected pad using the existing unrouted report."""
+    if report is None and report_path:
+        with open(report_path, encoding="utf-8") as f:
+            report = json.load(f)
+    if report is None and isinstance(preview, dict):
+        report = preview.get("route_report")
+
+    pad_query = selected_pad
+    if pad_query is None:
+        selected = pad_explain.selected_pads_from_live(live, board_snapshot=board_snapshot, preview=preview)
+        if not selected:
+            raise Problem("Select an open pad in KiCad first to ask 'Why is this open?'.")
+        if len(selected) > 1:
+            raise Problem("Select a single open pad to explain (%d pads are currently selected)." % len(selected))
+        pad_query = selected[0]
+
+    orig = live.path() if (original_path is None and live is not None) else original_path
+    state = (
+        pad_explain.capture_portable_board_state(existing_state=board_state)
+        if board_state is not None
+        else pad_explain.capture_portable_board_state(
+            live=live,
+            original_path=orig,
+            copy_path=copy_path,
+            board_snapshot=board_snapshot,
+        )
+    )
+    board_name = (
+        (preview or {}).get("board")
+        or (board_snapshot or {}).get("board")
+        or (os.path.splitext(os.path.basename(orig))[0] if orig else "board")
+    )
+    finding = pad_explain.explain_selected_pad(
+        pad_query,
+        board_name=board_name,
+        route_report=report,
+        preview=preview,
+        diff_report=diff_report,
+        gap_report=gap_report,
+        board_snapshot=board_snapshot,
+        drc_report=drc_report,
+        board_state=state,
+    )
+    if save_finding_path:
+        pad_explain.save_shared_finding(finding, save_finding_path)
+    if callable(getattr(ui, "pad_finding", None)):
+        def _save_to(path):
+            if path:
+                return pad_explain.save_shared_finding(finding, path)
+            return None
+
+        on_save = _save_to if save_finding_path is None else None
+        ui.pad_finding(finding, on_save=on_save)
+    else:
+        ui.info(pad_explain.format_finding_text(finding))
+    return finding
+
+
+def open_shared_finding(
+    finding_or_path,
+    live,
+    ui,
+    *,
+    board_snapshot=None,
+    current_state=None,
+    original_path=None,
+    copy_path=None,
+    highlight=True,
+    index=0,
+    pad_id=None,
+    label=None,
+):
+    """Reopen a saved finding on the current board, detecting stale board revisions before highlighting."""
+    result = pad_explain.reopen_shared_finding(
+        finding_or_path,
+        live=live,
+        board_snapshot=board_snapshot,
+        current_state=current_state,
+        original_path=original_path,
+        copy_path=copy_path,
+        highlight=highlight,
+        index=index,
+        pad_id=pad_id,
+        label=label,
+    )
+    if not result["ok"]:
+        ui.error(pad_explain.format_reopen_result_text(result))
+    elif callable(getattr(ui, "pad_finding", None)):
+        ui.pad_finding(result["finding"])
+    else:
+        ui.info(pad_explain.format_reopen_result_text(result))
+    return result
 
 
 def main(action, env=None, connect=None, make_ui=hr_ui.make_ui, make_live=None):
