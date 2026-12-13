@@ -18,6 +18,7 @@
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/version.hpp"
+#include "page_alloc.hpp"
 
 namespace fs = std::filesystem;
 
@@ -278,19 +279,60 @@ std::string repeats_json(const SearchRepeats& r) {
     return o.str();
 }
 
-// What --large-pages obtained (RouteResult::large_pages; plan item 34).
-std::string large_pages_json(const LargePagesReport& lp) {
+std::string page_memory_json(const detail::SystemMemorySnapshot& m) {
+    if (!m.valid) return "null";
     std::ostringstream o;
-    o << "{\"requested\": " << (lp.requested ? "true" : "false") << ", \"status\": \"" << lp.status
-      << "\", \"page_bytes\": " << lp.page_bytes << ", \"bytes\": " << lp.bytes
+    o << "{\"total_phys_bytes\": " << m.total_phys_bytes << ", \"avail_phys_bytes\": " << m.avail_phys_bytes
+      << ", \"avail_pagefile_bytes\": " << m.avail_pagefile_bytes
+      << ", \"commit_total_bytes\": " << m.commit_total_bytes
+      << ", \"commit_limit_bytes\": " << m.commit_limit_bytes
+      << ", \"physical_available_bytes\": " << m.physical_available_bytes
+      << ", \"process_private_bytes\": " << m.process_private_bytes << "}";
+    return o.str();
+}
+
+std::string page_event_json(const detail::PageAllocEvent& e) {
+    std::ostringstream o;
+    o << "{\"seq\": " << e.seq << ", \"completion_seq\": " << e.completion_seq << ", \"in_flight\": " << e.in_flight
+      << ", \"name\": " << json_str(e.name) << ", \"bytes\": " << e.bytes << ", \"mapped_bytes\": " << e.mapped_bytes
+      << ", \"large_granted\": " << (e.large_granted ? "true" : "false")
+      << ", \"injected\": " << (e.injected ? "true" : "false") << ", \"os_error\": " << e.os_error
+      << ", \"duration_us\": " << e.duration_us
+      << ", \"cumulative_large_bytes_before\": " << e.cumulative_large_bytes_before
+      << ", \"cumulative_large_bytes\": " << e.cumulative_large_bytes
+      << ", \"memory\": " << page_memory_json(e.memory) << "}";
+    return o.str();
+}
+
+// What --large-pages obtained (RouteResult::large_pages; plan item 34), with additive
+// allocation-attempt and refusal diagnostics when --large-pages was requested.
+std::string large_pages_json(const LargePagesReport& lp, const detail::PageStats* diag) {
+    std::ostringstream o;
+    o << "{\"requested\": " << (lp.requested ? "true" : "false") << ", \"status\": " << json_str(lp.status)
+      << ", \"page_bytes\": " << lp.page_bytes << ", \"bytes\": " << lp.bytes
       << ", \"large_bytes\": " << lp.large_bytes << ", \"arrays\": [";
     for (std::size_t i = 0; i < lp.arrays.size(); ++i) {
         const PageArrayReport& a = lp.arrays[i];
-        o << (i ? ", " : "") << "{\"name\": \"" << a.name << "\", \"blocks\": " << a.blocks
+        o << (i ? ", " : "") << "{\"name\": " << json_str(a.name) << ", \"blocks\": " << a.blocks
           << ", \"bytes\": " << a.bytes << ", \"large_blocks\": " << a.large_blocks
           << ", \"large_bytes\": " << a.large_bytes << ", \"refused\": " << a.refused << "}";
     }
-    o << "]}";
+    o << "]";
+    if (lp.requested && diag) {
+        o << ", \"setup_error\": ";
+        if (diag->setup_error)
+            o << "{\"call\": " << json_str(diag->setup_error->call) << ", \"os_error\": " << diag->setup_error->os_error << "}";
+        else
+            o << "null";
+        o << ", \"first_refusal\": ";
+        if (diag->first_refusal) o << page_event_json(*diag->first_refusal);
+        else o << "null";
+        o << ", \"events\": [";
+        for (std::size_t i = 0; i < diag->events.size(); ++i)
+            o << (i ? ", " : "") << page_event_json(diag->events[i]);
+        o << "]";
+    }
+    o << "}";
     return o.str();
 }
 
@@ -1013,11 +1055,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
 
     RouteResult res;
+    detail::clear_last_page_stats();
     try {
         res = route_board(board, opt);
     } catch (const std::exception& e) {
         err << "error: routing failed: " << e.what() << "\n";
         return kExitError;
+    }
+    const detail::PageStats* page_diag = nullptr;
+    if (res.large_pages.requested) {
+        const auto& last = detail::last_page_stats();
+        if (last && last->requested == res.large_pages.requested && last->status == res.large_pages.status &&
+            static_cast<long long>(last->page_bytes) == res.large_pages.page_bytes &&
+            static_cast<long long>(last->bytes) == res.large_pages.bytes &&
+            static_cast<long long>(last->large_bytes) == res.large_pages.large_bytes &&
+            last->arrays.size() == res.large_pages.arrays.size())
+            page_diag = &(*last);
     }
 
     // Write atomically: render the session in memory, create a fresh temporary file next to
@@ -1085,6 +1138,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         const LargePagesReport& lp = res.large_pages;
         err << "note: large pages: " << lp.large_bytes / 1048576 << " of " << lp.bytes / 1048576
             << " MiB of the grid's arrays (" << lp.status << ")\n";
+        if (page_diag && page_diag->first_refusal) {
+            const auto& f = *page_diag->first_refusal;
+            err << "note: large pages: first refusal #" << f.seq << " (" << f.name << ", "
+                << f.bytes << " B -> " << f.mapped_bytes << " B, os_error " << f.os_error << ")\n";
+        }
     }
     if (unrouted > 0) {
         err << "unrouted nets:";
@@ -1123,7 +1181,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
           << ",\n  \"workers\": " << res.workers
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
-          << ",\n  \"large_pages\": " << large_pages_json(res.large_pages)
+          << ",\n  \"large_pages\": " << large_pages_json(res.large_pages, page_diag)
           << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)

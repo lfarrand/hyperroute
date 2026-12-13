@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -26,6 +28,8 @@ namespace kr::detail {
 
 namespace {
 
+thread_local std::optional<PageStats> g_last_page_stats;
+
 // Rounds up to a multiple of `to`; 0 when that does not fit.
 std::size_t round_up(std::size_t v, std::size_t to) {
     const std::size_t r = v % to;
@@ -39,16 +43,24 @@ constexpr std::size_t kAssumedPage = std::size_t{2} << 20;
 #if defined(_WIN32)
 // Enable "Lock pages in memory" in this process's token. The account must hold the right (an
 // administrator grants it in the local security policy); enabling it is the program's job.
-bool enable_lock_memory() {
+bool enable_lock_memory(std::optional<PageSetupError>& setup_error) {
     HANDLE token = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token)) return false;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token)) {
+        setup_error = PageSetupError{"OpenProcessToken", static_cast<std::uint32_t>(GetLastError())};
+        return false;
+    }
     TOKEN_PRIVILEGES tp{};
     tp.PrivilegeCount = 1;
     tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
     bool ok = LookupPrivilegeValueW(nullptr, L"SeLockMemoryPrivilege", &tp.Privileges[0].Luid) != 0;
-    if (ok) {
+    if (!ok) {
+        setup_error = PageSetupError{"LookupPrivilegeValueW", static_cast<std::uint32_t>(GetLastError())};
+    } else {
         // AdjustTokenPrivileges succeeds even when it assigned nothing: the last error says.
-        ok = AdjustTokenPrivileges(token, FALSE, &tp, 0, nullptr, nullptr) != 0 && GetLastError() == ERROR_SUCCESS;
+        const BOOL adjusted = AdjustTokenPrivileges(token, FALSE, &tp, 0, nullptr, nullptr);
+        const DWORD err = GetLastError();
+        ok = adjusted != 0 && err == ERROR_SUCCESS;
+        if (!ok) setup_error = PageSetupError{"AdjustTokenPrivileges", static_cast<std::uint32_t>(err)};
     }
     CloseHandle(token);
     return ok;
@@ -98,6 +110,72 @@ std::vector<Vma> read_smaps() {
 
 }  // namespace
 
+void clear_last_page_stats() { g_last_page_stats.reset(); }
+
+const std::optional<PageStats>& last_page_stats() { return g_last_page_stats; }
+
+SystemMemorySnapshot sample_system_memory() {
+    SystemMemorySnapshot snap;
+#if defined(_WIN32)
+    MEMORYSTATUSEX ms{};
+    ms.dwLength = sizeof(ms);
+    if (GlobalMemoryStatusEx(&ms)) {
+        snap.valid = true;
+        snap.total_phys_bytes = static_cast<std::uint64_t>(ms.ullTotalPhys);
+        snap.avail_phys_bytes = static_cast<std::uint64_t>(ms.ullAvailPhys);
+        snap.avail_pagefile_bytes = static_cast<std::uint64_t>(ms.ullAvailPageFile);
+    }
+    PERFORMANCE_INFORMATION pi{};
+    pi.cb = sizeof(pi);
+    if (K32GetPerformanceInfo(&pi, sizeof(pi))) {
+        snap.valid = true;
+        const auto page_sz = static_cast<std::uint64_t>(pi.PageSize);
+        snap.commit_total_bytes = static_cast<std::uint64_t>(pi.CommitTotal) * page_sz;
+        snap.commit_limit_bytes = static_cast<std::uint64_t>(pi.CommitLimit) * page_sz;
+        snap.physical_available_bytes = static_cast<std::uint64_t>(pi.PhysicalAvailable) * page_sz;
+    }
+    PROCESS_MEMORY_COUNTERS_EX pmc{};
+    pmc.cb = sizeof(pmc);
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof(pmc))) {
+        snap.valid = true;
+        snap.process_private_bytes = static_cast<std::uint64_t>(pmc.PrivateUsage);
+    }
+#elif defined(__linux__)
+    if (std::FILE* f = std::fopen("/proc/meminfo", "r")) {
+        char line[256];
+        unsigned long long kb = 0;
+        while (std::fgets(line, sizeof line, f)) {
+            if (std::sscanf(line, "MemTotal: %llu kB", &kb) == 1) {
+                snap.valid = true;
+                snap.total_phys_bytes = static_cast<std::uint64_t>(kb) * 1024;
+            } else if (std::sscanf(line, "MemAvailable: %llu kB", &kb) == 1) {
+                snap.avail_phys_bytes = static_cast<std::uint64_t>(kb) * 1024;
+                snap.physical_available_bytes = snap.avail_phys_bytes;
+            } else if (std::sscanf(line, "SwapFree: %llu kB", &kb) == 1) {
+                snap.avail_pagefile_bytes = static_cast<std::uint64_t>(kb) * 1024;
+            } else if (std::sscanf(line, "Committed_AS: %llu kB", &kb) == 1) {
+                snap.commit_total_bytes = static_cast<std::uint64_t>(kb) * 1024;
+            } else if (std::sscanf(line, "CommitLimit: %llu kB", &kb) == 1) {
+                snap.commit_limit_bytes = static_cast<std::uint64_t>(kb) * 1024;
+            }
+        }
+        std::fclose(f);
+    }
+    if (std::FILE* f = std::fopen("/proc/self/status", "r")) {
+        char line[256];
+        unsigned long long kb = 0;
+        std::uint64_t anon = 0, swap = 0;
+        while (std::fgets(line, sizeof line, f)) {
+            if (std::sscanf(line, "RssAnon: %llu kB", &kb) == 1) anon = static_cast<std::uint64_t>(kb) * 1024;
+            else if (std::sscanf(line, "VmSwap: %llu kB", &kb) == 1) swap = static_cast<std::uint64_t>(kb) * 1024;
+        }
+        snap.process_private_bytes = anon + swap;
+        std::fclose(f);
+    }
+#endif
+    return snap;
+}
+
 std::size_t PagePool::system_page_bytes() {
 #if defined(_WIN32)
     return static_cast<std::size_t>(GetLargePageMinimum());
@@ -125,15 +203,27 @@ void PagePool::configure(bool on) {
     usable_ = false;
     page_ = 0;
     status_ = "off";
+    setup_error_.reset();
+    next_seq_.store(0, std::memory_order_relaxed);
+    next_completion_.store(0, std::memory_order_relaxed);
+    in_flight_.store(0, std::memory_order_relaxed);
     refused_.clear();
+    live_large_bytes_ = 0;
+    first_refusal_.reset();
+    events_.clear();
     if (!on) return;
     page_ = system_page_bytes();
     if (page_ == 0) {
         status_ = "unsupported";
+#if defined(_WIN32)
+        setup_error_ = PageSetupError{"GetLargePageMinimum", 0};
+#elif defined(__linux__)
+        setup_error_ = PageSetupError{"hpage_pmd_size", 0};
+#endif
         return;
     }
 #if defined(_WIN32)
-    if (!enable_lock_memory()) {
+    if (!enable_lock_memory(setup_error_)) {
         status_ = "privilege not held";
         return;
     }
@@ -143,6 +233,7 @@ void PagePool::configure(bool on) {
     const std::string mode = read_line("/sys/kernel/mm/transparent_hugepage/enabled");
     if (mode.find("[never]") != std::string::npos) {
         status_ = "thp never";
+        setup_error_ = PageSetupError{"thp_enabled", 0};
         return;
     }
     usable_ = true;
@@ -152,18 +243,27 @@ void PagePool::configure(bool on) {
 #endif
 }
 
-void* PagePool::map_large(std::size_t mapped) {
+void* PagePool::map_large(std::size_t mapped, std::uint32_t& os_error) {
+    os_error = 0;
 #if defined(_WIN32)
-    return VirtualAlloc(nullptr, mapped, MEM_RESERVE | MEM_COMMIT | MEM_LARGE_PAGES, PAGE_READWRITE);
+    void* p = VirtualAlloc(nullptr, mapped, MEM_RESERVE | MEM_COMMIT | MEM_LARGE_PAGES, PAGE_READWRITE);
+    if (!p) os_error = static_cast<std::uint32_t>(GetLastError());
+    return p;
 #elif defined(__linux__)
     // One huge page more than needed, then both ends cut off so the block starts on a huge
     // page boundary. The cut ends are never both empty, so a hole is always left above the
     // block: two blocks of the pool never join into one mapping, and smaps gives each its own
     // figure.
     const std::size_t raw = mapped + page_;
-    if (raw < mapped) return nullptr;
+    if (raw < mapped) {
+        os_error = static_cast<std::uint32_t>(ENOMEM);
+        return nullptr;
+    }
     void* a = mmap(nullptr, raw, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (a == MAP_FAILED) return nullptr;
+    if (a == MAP_FAILED) {
+        os_error = static_cast<std::uint32_t>(errno);
+        return nullptr;
+    }
     const auto lo = reinterpret_cast<std::uintptr_t>(a);
     const std::uintptr_t start = (lo + page_ - 1) / page_ * page_;
     if (start > lo) munmap(a, start - lo);
@@ -171,6 +271,7 @@ void* PagePool::map_large(std::size_t mapped) {
     if (lo + raw > end) munmap(reinterpret_cast<void*>(end), lo + raw - end);
     void* p = reinterpret_cast<void*>(start);
     if (madvise(p, mapped, MADV_HUGEPAGE) != 0) {
+        os_error = static_cast<std::uint32_t>(errno);
         munmap(p, mapped);
         return nullptr;
     }
@@ -197,21 +298,55 @@ void* PagePool::allocate(const char* name, std::size_t bytes) {
     void* p = nullptr;
     std::size_t mapped = 0;
     bool refused = false;
+    bool attempted = false;
+    PageAllocEvent ev;
     // Smaller than one large page: nothing to gain, and on Windows it would cost a whole page.
     // A forced refusal (tests) takes the same path on every system, whatever it supports.
     const std::size_t page = page_ ? page_ : kAssumedPage;
     if ((usable_ || refuse_) && bytes >= page) {
+        attempted = true;
         const std::size_t want = round_up(bytes, page);
-        if (want >= bytes && !refuse_) p = map_large(want);
+        ev.seq = next_seq_.fetch_add(1, std::memory_order_relaxed) + 1;
+        ev.in_flight = in_flight_.fetch_add(1, std::memory_order_relaxed) + 1;
+        ev.name = name ? name : "";
+        ev.bytes = bytes;
+        ev.mapped_bytes = want;
+        const auto t0 = std::chrono::steady_clock::now();
+        std::uint32_t os_error = 0;
+        if (refuse_) {
+            ev.injected = true;
+            os_error = refuse_error_;
+        } else if (want >= bytes) {
+            p = map_large(want, os_error);
+        }
+        const auto t1 = std::chrono::steady_clock::now();
+        in_flight_.fetch_sub(1, std::memory_order_relaxed);
+        ev.completion_seq = next_completion_.fetch_add(1, std::memory_order_relaxed) + 1;
+        ev.duration_us = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count());
+        ev.large_granted = p != nullptr;
+        ev.os_error = p ? 0u : os_error;
+        ev.memory = sample_system_memory();
         if (p) mapped = want;
         else refused = true;
     }
     if (!p) p = ::operator new(bytes);
     try {
         std::lock_guard<std::mutex> lock(mu_);
-        if (refused) ++refused_[name];
+        // Reserve all auxiliary slots before mutating blocks_ so the catch path cannot leave
+        // a dangling Block entry on out-of-memory.
+        std::size_t* ref_slot = refused ? &refused_[name] : nullptr;
         auto* array = usage_ ? &usage_->arrays[name] : nullptr;
+        if (attempted) events_.reserve(events_.size() + 1);
         blocks_.emplace(p, Block{name, bytes, mapped});
+        if (ref_slot) ++(*ref_slot);
+        if (attempted) {
+            ev.cumulative_large_bytes_before = live_large_bytes_;
+            if (mapped) live_large_bytes_ += bytes;
+            ev.cumulative_large_bytes = live_large_bytes_;
+            if (!ev.large_granted && !first_refusal_) first_refusal_ = ev;
+            events_.push_back(std::move(ev));
+        }
         if (array) {
             array->live += bytes;
             array->peak = std::max(array->peak, array->live);
@@ -238,6 +373,7 @@ void PagePool::deallocate(void* p, std::size_t /*bytes*/) noexcept {
             usage_->total.live -= it->second.bytes;
         }
         mapped = it->second.mapped;
+        if (mapped) live_large_bytes_ -= it->second.bytes;
         blocks_.erase(it);
     }
     if (mapped) unmap_large(p, mapped);
@@ -254,49 +390,57 @@ std::optional<std::size_t> process_peak_private_bytes() {
 
 PageStats PagePool::stats() const {
     PageStats s;
-    std::lock_guard<std::mutex> lock(mu_);
-    s.requested = on_;
-    s.page_bytes = page_;
-    s.status = on_ && refuse_ ? "refused (test)" : status_;
-    std::map<std::string, PageArrayStat> by_name;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        s.requested = on_;
+        s.page_bytes = page_;
+        s.status = on_ && refuse_ ? "refused (test)" : status_;
+        s.setup_error = setup_error_;
+        s.first_refusal = first_refusal_;
+        s.events = events_;
+        std::sort(s.events.begin(), s.events.end(),
+                  [](const PageAllocEvent& a, const PageAllocEvent& b) { return a.seq < b.seq; });
+        std::map<std::string, PageArrayStat> by_name;
 #if defined(__linux__)
-    std::vector<Vma> vmas;
-    bool any_mapped = false;
-    for (const auto& kv : blocks_) any_mapped = any_mapped || kv.second.mapped != 0;
-    if (any_mapped) vmas = read_smaps();
+        std::vector<Vma> vmas;
+        bool any_mapped = false;
+        for (const auto& kv : blocks_) any_mapped = any_mapped || kv.second.mapped != 0;
+        if (any_mapped) vmas = read_smaps();
 #endif
-    for (const auto& kv : blocks_) {
-        const Block& b = kv.second;
-        PageArrayStat& a = by_name[b.name];
-        a.name = b.name;
-        ++a.blocks;
-        a.bytes += b.bytes;
-        if (!b.mapped) continue;
-        ++a.large_blocks;
+        for (const auto& kv : blocks_) {
+            const Block& b = kv.second;
+            PageArrayStat& a = by_name[b.name];
+            a.name = b.name;
+            ++a.blocks;
+            a.bytes += b.bytes;
+            if (!b.mapped) continue;
+            ++a.large_blocks;
 #if defined(_WIN32)
-        a.large_bytes += b.bytes;
+            a.large_bytes += b.bytes;
 #elif defined(__linux__)
-        const auto lo = reinterpret_cast<std::uintptr_t>(kv.first);
-        const std::uintptr_t hi = lo + b.mapped;
-        // The block is one mapping of its own (see map_large), or pieces of it if the kernel
-        // split it; no mapping reaches outside it.
-        std::size_t huge = 0;
-        for (const Vma& v : vmas)
-            if (v.lo >= lo && v.hi <= hi) huge += v.huge;
-        // The last huge page can reach past the array's end: count the array's bytes only.
-        a.large_bytes += std::min(huge, b.bytes);
+            const auto lo = reinterpret_cast<std::uintptr_t>(kv.first);
+            const std::uintptr_t hi = lo + b.mapped;
+            // The block is one mapping of its own (see map_large), or pieces of it if the kernel
+            // split it; no mapping reaches outside it.
+            std::size_t huge = 0;
+            for (const Vma& v : vmas)
+                if (v.lo >= lo && v.hi <= hi) huge += v.huge;
+            // The last huge page can reach past the array's end: count the array's bytes only.
+            a.large_bytes += std::min(huge, b.bytes);
 #endif
+        }
+        for (const auto& kv : refused_) {
+            PageArrayStat& a = by_name[kv.first];
+            a.name = kv.first;
+            a.refused = kv.second;
+        }
+        for (auto& kv : by_name) {
+            s.bytes += kv.second.bytes;
+            s.large_bytes += kv.second.large_bytes;
+            s.arrays.push_back(std::move(kv.second));
+        }
     }
-    for (const auto& kv : refused_) {
-        PageArrayStat& a = by_name[kv.first];
-        a.name = kv.first;
-        a.refused = kv.second;
-    }
-    for (auto& kv : by_name) {
-        s.bytes += kv.second.bytes;
-        s.large_bytes += kv.second.large_bytes;
-        s.arrays.push_back(std::move(kv.second));
-    }
+    if (s.requested) g_last_page_stats = s;
     return s;
 }
 
