@@ -859,6 +859,64 @@ class Table(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "not a list"):
                 bench.merge_main([empty], None, None)
 
+    def test_merge_joins_sharded_router_runs_into_one_column(self):
+        def row(board, label, routed, conns, sec=1.0, **extra):
+            return dict({"board": board, "label": label, "route_seconds": sec,
+                         "score": {"routed": routed, "connections": conns, "percent": round(100.0 * routed / conns, 1)},
+                         "new_violations": []}, **extra)
+
+        ver = "tip v0.12.1-124-gc9644392"
+        hr = [row("ecc83-pp", "hyperroute", 20, 20), row("interf_u", "hyperroute", 197, 200),
+              row("kit-dev-coldfire-xilinx_5213", "hyperroute", 530, 534), row("video", "hyperroute", 1424, 1458)]
+        tm_small = [row("ecc83-pp", "tracemaker", 20, 20, 0.3, router_version=ver),
+                    row("interf_u", "tracemaker", 200, 200, 131.1, router_version=ver)]
+        tm_coldfire = [{"board": "kit-dev-coldfire-xilinx_5213", "label": "tracemaker",
+                        "error": "timeout", "route_seconds": 1200.1, "router_version": ver}]
+        tm_video_oom = [{"board": "video", "label": "tracemaker",
+                         "error": "router exited with -9", "route_seconds": 710.0, "router_version": ver}]
+
+        # Shards arrive out of canonical board order (e.g. coldfire, small, video from glob sorting);
+        # hyperroute sets canonical board order and all three shards fold into one tracemaker column.
+        merged = bench.merge_rows([hr, tm_coldfire, tm_small, tm_video_oom])
+        self.assertEqual([(r["board"], r["label"]) for r in merged],
+                         [(b, l) for b in ("ecc83-pp", "interf_u", "kit-dev-coldfire-xilinx_5213", "video")
+                          for l in ("hyperroute", "tracemaker")])
+        self.assertEqual(bench.versions_table(merged), f"| router | version |\n|---|---|\n| tracemaker | {ver} |")
+
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for name, data in (("hr.json", hr), ("tm-coldfire.json", tm_coldfire),
+                               ("tm-small.json", tm_small), ("tm-video.json", tm_video_oom)):
+                p = os.path.join(d, name)
+                with open(p, "w", encoding="utf-8") as f:
+                    json.dump(data, f)
+                paths.append(p)
+            md = os.path.join(d, "demos.md")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(bench.merge_main(paths, md, None), 0)
+            with open(md, encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("| interf_u | tracemaker | 200/200 | 100.0 | 131.10 |", text)
+            self.assertIn("| kit-dev-coldfire-xilinx_5213 | tracemaker | timeout | | 1200.1 |", text)
+            self.assertIn("| video | tracemaker | router exited with -9 | | 710.0 |", text)
+            # 2 scored of 4 boards; total denominator includes coldfire (534) and video (1458).
+            self.assertIn("| tracemaker | 2/4 | 220/2212 (9.9%) | 131.4 | 0 |", text)
+
+            # If the video shard produced an empty list (or died before upload), small + coldfire
+            # still merge and video gets a placeholder row carrying TraceMaker's version.
+            empty_video = os.path.join(d, "tm-video-empty.json")
+            with open(empty_video, "w", encoding="utf-8") as f:
+                f.write("[]")
+            partial = bench.merge_rows([hr, tm_small, tm_coldfire, []])
+            vid_row = [r for r in partial if r["board"] == "video" and r["label"] == "tracemaker"][0]
+            self.assertEqual(vid_row["error"], "no result: its run did not reach this board")
+            self.assertEqual(vid_row["router_version"], ver)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(bench.merge_main(paths[:3] + [empty_video], md, None), 0)
+            with open(md, encoding="utf-8") as f:
+                partial_text = f.read()
+            self.assertIn("| video | tracemaker | no result: its run did not reach this board |", partial_text)
+
     def test_unrouted_table(self):
         rows = [{"board": "a", "label": "hr", "synthetic": True, "router": self.EXPLAINED},
                 {"board": "b", "label": "hr", "router": {"unrouted_details": [{"net": "/Y", "missing": 1, "reasons": ["r"]}]}},

@@ -145,9 +145,10 @@ class ThisRepository(unittest.TestCase):
         self.assertIn(" --boards bench/corpus/krt", body)
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "bench", "corpus", "krt", "corpus.json")))
         self.assertIn("for suite in demos krt-boards; do", body)
-        self.assertIn("name: benchmark-${{ matrix.suite }}-${{ matrix.router }}", body)
-        self.assertIn('rows-${{ matrix.suite }}-${{ matrix.router }}.json', body)
-        self.assertIn('f="parts/benchmark-$suite-$r/rows-$suite-$r.json"', body)
+        self.assertIn("name: benchmark-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}", body)
+        self.assertIn('rows_file="rows-${{ matrix.suite }}-${{ matrix.router }}${suffix}.json"', body)
+        self.assertIn('"parts/benchmark-$suite-$r/rows-$suite-$r.json"', body)
+        self.assertIn('parts/benchmark-"$suite"-"$r"-*/rows-"$suite"-"$r"-*.json', body)
         self.assertIn("--others ", body)
         self.assertIn("--route-timeout 1200", body)             # the cap of every comparison on record
         self.assertIn("bench.py --merge ", body)                # one table of all of them
@@ -167,6 +168,47 @@ class ThisRepository(unittest.TestCase):
         self.assertEqual(body.count("actions/checkout@"), body.count("persist-credentials: false"))
         self.assertNotIn("secrets.", body)
         self.assertNotIn("GITHUB_TOKEN", body)
+
+    def test_benchmark_tracemaker_demos_shards_cover_all_demos_and_guard_memory(self):
+        body = code(self.texts["benchmark.yml"])
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import bench
+        # Exclude the combined (tracemaker, demos) job and replace it with explicit shards.
+        self.assertRegex(body, r"exclude:\n\s+- router: tracemaker\n\s+suite: demos\b")
+        include_m = re.search(r"        include:\n((?:          [^\n]*\n|\s*\n)*)", body)
+        self.assertIsNotNone(include_m, "benchmark.yml must define sharded matrix.include entries")
+        entries = re.split(r"(?m)^          - ", include_m.group(1))[1:]
+        shards = []
+        seen_boards = []
+        for entry in entries:
+            router_m = re.search(r"(?m)^(?:          )?router:\s*(\S+)", entry)
+            suite_m = re.search(r"(?m)^\s+suite:\s*(\S+)", entry)
+            shard_m = re.search(r"(?m)^\s+shard:\s*(\S+)", entry)
+            boards_m = re.search(r"(?m)^\s+boards:\s*(?:>-\s*\n((?:\s+/[^\n]+\n)+)|(/[^\n]+))", entry)
+            self.assertIsNotNone(router_m)
+            self.assertIsNotNone(suite_m)
+            self.assertIsNotNone(shard_m)
+            self.assertIsNotNone(boards_m, entry)
+            if router_m.group(1) == "tracemaker" and suite_m.group(1) == "demos":
+                shards.append(shard_m.group(1))
+                raw_boards = boards_m.group(1) if boards_m.group(1) is not None else boards_m.group(2)
+                seen_boards.extend(raw_boards.split())
+        self.assertEqual(len(shards), len(set(shards)), "shard names must be distinct")
+        self.assertGreaterEqual(len(shards), 2, "tracemaker demos must be split into shards")
+        expected = [f"/usr/share/kicad/demos/{d}.kicad_pcb" for d in bench.DEMOS]
+        self.assertEqual(len(seen_boards), len(set(seen_boards)), "no demo board may appear in two shards")
+        self.assertEqual(sorted(seen_boards), sorted(expected), "shards must cover exactly bench.DEMOS")
+        # video must be isolated in its own shard so an OOM on video never loses the other demos.
+        video_entries = [e for e in entries if "/video/video.kicad_pcb" in e]
+        self.assertEqual(len(video_entries), 1)
+        self.assertEqual(re.findall(r"/usr/share/kicad/demos/\S+\.kicad_pcb", video_entries[0]),
+                         ["/usr/share/kicad/demos/video/video.kicad_pcb"])
+        # Cgroup memory cap keeps Runner.Worker alive when a router exhausts RAM on one board.
+        self.assertIn("systemd-run --quiet --scope", body)
+        self.assertIn('MemoryMax=${mem_max_mb}M', body)
+        self.assertIn("OOMPolicy=continue", body)
+        self.assertIn("setpriv --reuid=", body)
+        self.assertIn("resources.txt", body)
 
     def test_no_workflow_uses_an_action_on_the_retired_node_20(self):
         # GitHub's warning of 2026-11: these majors and later run on Node 24.

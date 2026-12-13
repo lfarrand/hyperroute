@@ -86,4 +86,4 @@ the seven completed boards and leaving `tracemaker` absent from `benchmark-demos
    the memory ceiling on a board, the kernel cgroup OOM killer terminates only that router
    process (`SIGKILL`, exit `-9`), leaving `bench.py`, `Runner.Worker`, and artifact upload
    intact, and logs `memory.peak`, `memory.events`, `free -m`, `df -h`, and any kernel `dmesg`
-   OOM lines in `update.txt` and `runner-*.txt`.
+   OOM lines in `resources.txt` and `runner-*.txt`.
