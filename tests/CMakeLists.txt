@@ -98,4 +98,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_budget_reserve COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../bench/sweeps/2026-11-23_item39-budget-audit/test_reserve.py)
   # Windows console-window suppression across tools/ and tools/hidden.py (skips off Windows).
   add_test(NAME python_hidden_windows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hidden_windows.py)
+  # Plan item 59 / Step D4: offline differential-pair meander validation (no KiCad or network).
+  add_test(NAME python_meander_validation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_meander_validation.py)
 endif()

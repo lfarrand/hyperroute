@@ -496,7 +496,7 @@ def write_s4p(
                     mag = max(abs(z), 1e-30)
                     row_strs.append(f"{20.0 * math.log10(mag):.12g} {math.degrees(cmath.phase(z)):.12g}")
             lines.append(" ".join(row_strs))
-    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def infer_port_convention_from_labels(port_labels: dict[int, str]) -> str | None:
@@ -950,9 +950,10 @@ def extract_edge_timing(
     out: dict[str, dict[str, Any]] = {}
     for tr_ps in rise_times_ps:
         tr_s = tr_ps * 1e-12
-        # Bandwidth criterion: 0.5 / t_r is the 3-sigma knee where a Gaussian step carries energy.
-        knee_hz = 0.5 / tr_s
-        in_band = knee_hz <= f_max_hz
+        # -20 dB (10% amplitude) Gaussian bandwidth: ~0.875 / t_r (25.0 GHz at 35 ps,
+        # 43.8 GHz at 20 ps). Edges whose -20 dB bandwidth exceeds f_max are flagged out-of-band.
+        bw_20db_hz = math.sqrt(math.log(10.0) / 2.0) * GAUSSIAN_10_90_FACTOR / (math.pi * tr_s)
+        in_band = bw_20db_hz <= f_max_hz
 
         dt, yp, t0_s = _step_response(mm.freqs_hz, mm.hp_diff_drive, tr_s, edge_shape=edge_shape, n_fft=n_fft)
         _, yn, _ = _step_response(mm.freqs_hz, mm.hn_diff_drive, tr_s, edge_shape=edge_shape, n_fft=n_fft, t0_s=t0_s)
@@ -975,7 +976,7 @@ def extract_edge_timing(
             "rise_time_ps": float(tr_ps),
             "edge_shape": edge_shape,
             "in_band": in_band,
-            "edge_knee_ghz": knee_hz * 1e-9,
+            "edge_20db_bw_ghz": bw_20db_hz * 1e-9,
             "t50_p_ps": t50_p * 1e12,
             "t50_n_ps": t50_n * 1e12,
             "t50_diff_ps": t50_d * 1e12,
@@ -1105,6 +1106,8 @@ def compute_gci(
     if len(mesh_values) < 3:
         raise ValueError(f"GCI requires at least 3 mesh levels, got {len(mesh_values)}")
     ordered = sorted((float(h), float(v)) for h, v in mesh_values)
+    if ordered[0][0] <= 0.0:
+        raise ValueError("Mesh cell sizes must be strictly positive")
     for i in range(1, len(ordered)):
         if ordered[i][0] <= ordered[i - 1][0]:
             raise ValueError("Mesh cell sizes must be strictly distinct")
@@ -1134,11 +1137,31 @@ def compute_gci(
             "method": "exact_match",
         }
 
-    monotonic = (eps21 * eps32 > 0.0) and (abs(eps21) < abs(eps32))
+    min_ratio_for_pos_order = math.log(r32) / math.log(r21)
+    monotonic = (
+        (eps21 * eps32 > 0.0)
+        and (abs(eps32 / eps21) > min_ratio_for_pos_order * (1.0 + 1e-12))
+    )
     if monotonic:
-        p_obs = math.log(abs(eps32 / eps21)) / math.log(r_geom)
+        # Exact non-uniform-ratio fixed-point solver (Celik et al. 2008 / Roache 1998):
+        # reduces identically to ln(|eps32/eps21|)/ln(r) when r21 == r32.
+        ratio_eps = abs(eps32 / eps21)
+        p_obs = math.log(ratio_eps) / math.log(r_geom)
+        if abs(r21 - r32) > 1e-9 * r_geom:
+            p_cur = max(0.05, p_obs)
+            for _ in range(80):
+                q_p = math.log((r21**p_cur - 1.0) / (r32**p_cur - 1.0))
+                p_next = (math.log(ratio_eps) + q_p) / math.log(r21)
+                if p_next <= 1e-6:
+                    p_cur = 1e-6
+                    break
+                if abs(p_next - p_cur) < 1e-12:
+                    p_cur = p_next
+                    break
+                p_cur = max(1e-6, 0.5 * p_cur + 0.5 * p_next)
+            p_obs = p_cur
         p_eff = min(max(p_obs, 0.5), formal_order_cap)
-        denom = (r_geom ** p_eff) - 1.0
+        denom = (r21**p_eff) - 1.0
         extrap = f1 - eps21 / denom
         gci_finest = safety_factor * abs(f1 - extrap)
         method = "roache_gci"
@@ -2136,6 +2159,8 @@ def validate_copperhead_directory(
         ]
         per_edge_gci: dict[str, dict[str, Any]] = {}
         for edge in ("35ps", "50ps", "100ps", "200ps", "300ps"):
+            if not all(edge in by_level[lv][name]["timing_gaussian"] for lv in levels_present):
+                continue
             pairs = [
                 (COPPERHEAD_MESH_UM[lv], by_level[lv][name]["timing_gaussian"][edge]["skew_ps"])
                 for lv in levels_present
@@ -2399,9 +2424,21 @@ def render_markdown_report(report: dict[str, Any]) -> str:
     lines.append(
         f"- **All adjacent core variants separated beyond mesh uncertainty:** **{rk['all_adjacent_separated_beyond_uncertainty']}**."
     )
+    if {"F", "C"}.issubset(med):
+        f_z = med["F"]["tdr"]["z_diff_max_ohm"]
+        f_rl = med["F"]["bands"]["0.1-20GHz"]["sdd11_max_db"]
+        c_z = med["C"]["tdr"]["z_diff_max_ohm"]
+        c_rl = med["C"]["bands"]["0.1-20GHz"]["sdd11_max_db"]
+        tradeoff_note = (
+            f" (F achieves lowest residual skew among equal-length bends at the cost of "
+            f"Z_diff peak {f_z:.1f} Ω and |S_dd11| {f_rl:.1f} dB, while sparse C keeps "
+            f"|S_dd11| at {c_rl:.1f} dB and Z_diff at {c_z:.1f} Ω)."
+        )
+    else:
+        tradeoff_note = "."
     lines.append(
-        f"- **Broad trombone impedance/return-loss trade-off confirmed:** **{rk['broad_impedance_tradeoff_confirmed']}** "
-        "(F achieves lowest residual skew among equal-length bends at the cost of Z_diff peak 114.4 Ω and |S_dd11| -16.8 dB, while sparse C keeps |S_dd11| at -21.6 dB and Z_diff at 106.9 Ω)."
+        f"- **Broad trombone impedance/return-loss trade-off confirmed:** **{rk['broad_impedance_tradeoff_confirmed']}**"
+        + tradeoff_note
     )
     lines.append(
         f"- **Stripline ranking reproduced:** `{' < '.join(report['ranking_stripline']['observed_order'])}` "
@@ -2427,8 +2464,9 @@ def render_markdown_report(report: dict[str, Any]) -> str:
             )
     lines.append("")
     lines.append(
-        "*20 ps edge has `0.5 / t_r = 25 GHz` inside 30 GHz, whereas sharper sub-20 ps edges exceed the 30 GHz band; "
-        "following the published study, primary ranking is evaluated at 50 ps with 35–300 ps sweeps."
+        "*The 20 ps Gaussian edge has a -20 dB bandwidth of 43.8 GHz, exceeding the 30 GHz simulation band "
+        "(`in_band = false`); 35 ps (25.0 GHz) through 300 ps lie within the 30 GHz band. Following the "
+        "published study, primary ranking is evaluated at 50 ps with 35–300 ps in-band sweeps."
     )
     lines.append("")
 
@@ -2470,6 +2508,11 @@ def render_markdown_report(report: dict[str, Any]) -> str:
                 f"| `{v}` | {cc['skew_50ps_diff']:+.4f} | {cc['sdd11_max_db_diff']:+.4f} | "
                 f"{cc['scd21_rms_db_diff']:+.4f} | {cc['z_diff_max_ohm_diff']:+.3f} | {cc['passivity_sigma_diff']:+.2e} |"
             )
+        lines.append("")
+        lines.append(
+            "Note: `Δσ_max ≈ +5×10⁻⁶` occurs because our passivity check evaluates every frequency point "
+            "including DC (`0 Hz`), whereas the published check table evaluated non-DC points starting at `10 MHz`."
+        )
         lines.append("")
 
     suite = report["offline_case_suite"]
@@ -2593,7 +2636,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         text = json.dumps(res, indent=2)
         if args.out_json:
-            Path(args.out_json).write_text(text + "\n", encoding="utf-8")
+            Path(args.out_json).write_text(text + "\n", encoding="utf-8", newline="\n")
         else:
             print(text)
         return 0 if res["quality"]["quality_pass"] else 2
@@ -2606,11 +2649,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         out_json = Path(args.out_json)
         out_json.parent.mkdir(parents=True, exist_ok=True)
-        out_json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        out_json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
         if args.out_md:
             out_md = Path(args.out_md)
             out_md.parent.mkdir(parents=True, exist_ok=True)
-            out_md.write_text(render_markdown_report(report), encoding="utf-8")
+            out_md.write_text(render_markdown_report(report), encoding="utf-8", newline="\n")
         errs = check_validation_report(report)
         if errs:
             for e in errs:
@@ -2626,7 +2669,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         suite = build_offline_case_suite(include_synthetic_sanity=not args.no_synthetic)
         out_json = Path(args.out_json)
         out_json.parent.mkdir(parents=True, exist_ok=True)
-        out_json.write_text(json.dumps(suite, indent=2) + "\n", encoding="utf-8")
+        out_json.write_text(json.dumps(suite, indent=2) + "\n", encoding="utf-8", newline="\n")
         print(f"Wrote offline case suite to {out_json}")
         return 0
 
