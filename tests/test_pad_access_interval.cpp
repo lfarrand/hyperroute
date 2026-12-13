@@ -323,3 +323,109 @@ TEST_CASE("pad access: interval solver is deterministic across thread counts", "
     CHECK(verify_routes(b, r4, o4).empty());
     for (int i = 0; i < 4; ++i) CHECK(copper_connected(b, r1, i));
 }
+
+TEST_CASE("pad access: thin unblocked sliver, rotated polygon, and multi-interval concave ray",
+          "[pad_access][router]") {
+    const RouterOptions o = base_opts(100.0);
+
+    SECTION("thin pad sliver whose entire inset interval clears obstacles connects and blocked control fails") {
+        // Pad x in [5633, 5655] (width 22 um): with inset 10, legal tip.x in [5643, 5645]
+        // (delta in [55, 57] from x = 5700, strictly between step 4 = 50 and step 5 = 62.5).
+        // Mask at x <= 5480 requires tip.x >= 5640, so both ends of [55, 57] are clear (no bisection).
+        auto make_thin = [](bool add_blocker) {
+            BoardSpec s;
+            s.width = 200;
+            s.clearance = 200;
+            s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 15000, 5000}};
+            s.nets = {{"SIG", {"U1-1", "U2-1"}}};
+            Board b = read_dsn(make_dsn(s));
+            b.pads[0].copper[0].shape = Shape::rect(5633, 4500, 5655, 5500);
+            b.keepouts.push_back({Keepout::Kind::Mask, 0, Shape::rect(4000, 3000, 5480, 7000), 50, -1, "U1 mask"});
+            if (add_blocker) {
+                b.keepouts.push_back({Keepout::Kind::Mask, 0, Shape::rect(5480, 4400, 5488, 5600), 50, -1,
+                                      "U1 thin blocker"});
+            }
+            return b;
+        };
+        {
+            const Board b = make_thin(false);
+            const RouteResult r = route_board(b, o);
+            CHECK(r.connections_routed == 1);
+            CHECK(has_note(r, "off-grid pad access stubs used: 1"));
+            CHECK(copper_connected(b, r, 0));
+            CHECK(verify_routes(b, r, o).empty());
+        }
+        {
+            const Board b = make_thin(true);
+            const RouteResult r = route_board(b, o);
+            CHECK(r.connections_routed == 0);
+            CHECK_FALSE(copper_connected(b, r, 0));
+            CHECK(verify_routes(b, r, o).empty());
+        }
+    }
+
+    SECTION("45-degree rotated diamond pad between samples connects and blocked control is refused") {
+        // Diamond centered at (5000, 5000) with vertices at +/- 660 um -> right vertex at (5660, 5000).
+        // Along y = 5000 from grid (5700, 5000), inset 10 from the 45-degree edges requires
+        // tip.x <= 5660 - 10*sqrt(2) = 5645.858 (delta >= 54.142). Mask at x <= 5480 requires
+        // tip.x >= 5640 (delta <= 60). Legal interval [54.142, 60] lies between step 4 and step 5.
+        auto make_diamond = [](bool add_blocker) {
+            BoardSpec s;
+            s.width = 200;
+            s.clearance = 200;
+            s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 15000, 5000}};
+            s.nets = {{"SIG", {"U1-1", "U2-1"}}};
+            Board b = read_dsn(make_dsn(s));
+            b.pads[0].copper[0].shape = Shape::polygon({
+                {5000, 4340}, {5660, 5000}, {5000, 5660}, {4340, 5000},
+            });
+            b.keepouts.push_back({Keepout::Kind::Mask, 0, Shape::rect(4000, 3000, 5480, 7000), 50, -1, "U1 mask"});
+            if (add_blocker) {
+                // Extends mask to 5488 => tip.x >= 5648 > 5645.858 -> no legal interval.
+                b.keepouts.push_back({Keepout::Kind::Mask, 0, Shape::rect(5480, 4400, 5488, 5600), 50, -1,
+                                      "U1 diamond blocker"});
+            }
+            return b;
+        };
+        {
+            const Board b = make_diamond(false);
+            const RouteResult r = route_board(b, o);
+            CHECK(r.connections_routed == 1);
+            CHECK(has_note(r, "off-grid pad access stubs used: 1"));
+            CHECK(copper_connected(b, r, 0));
+            CHECK(verify_routes(b, r, o).empty());
+        }
+        {
+            const Board b = make_diamond(true);
+            const RouteResult r = route_board(b, o);
+            CHECK(r.connections_routed == 0);
+            CHECK_FALSE(copper_connected(b, r, 0));
+            CHECK(verify_routes(b, r, o).empty());
+        }
+    }
+
+    SECTION("U-shaped concave pad crossed in two disjoint inset intervals along one approach ray") {
+        // Two vertical bars at x in [5603, 5629] (left bar, inset -> [5613, 5619], delta in [81, 87])
+        // and x in [5633, 5655] (right bar, inset -> [5643, 5645], delta in [55, 57]), joined at the
+        // bottom (y in [4500, 4560]). Neither interval hits a discrete sample (50, 62.5, 75, 87.5).
+        // Mask at x <= 5445 requires tip.x >= 5605 (so both bars clear the mask, while x = 5600 is
+        // outside the pad and blocked at the left of the mask). The solver evaluates both disjoint
+        // intervals along (-1, 0) from (5700, 5000) and connects cleanly.
+        BoardSpec s;
+        s.width = 200;
+        s.clearance = 200;
+        s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 15000, 5000}};
+        s.nets = {{"SIG", {"U1-1", "U2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        b.pads[0].copper[0].shape = Shape::polygon({
+            {5603, 4500}, {5655, 4500}, {5655, 5500}, {5633, 5500},
+            {5633, 4560}, {5629, 4560}, {5629, 5500}, {5603, 5500},
+        });
+        b.keepouts.push_back({Keepout::Kind::Mask, 0, Shape::rect(4000, 3000, 5445, 7000), 50, -1, "U1 mask"});
+        const RouteResult r = route_board(b, o);
+        CHECK(r.connections_routed == 1);
+        CHECK(has_note(r, "off-grid pad access stubs used: 1"));
+        CHECK(copper_connected(b, r, 0));
+        CHECK(verify_routes(b, r, o).empty());
+    }
+}

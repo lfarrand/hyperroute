@@ -317,6 +317,143 @@ void GridRouter::stamp_wire_block(const Shape& s, int layer, double r) {
         }
 }
 
+namespace {
+
+struct AccessInterval {
+    double lo = 0.0;
+    double hi = 0.0;
+};
+
+// Subtract open interval (ex_lo, ex_hi) from a sorted list of closed intervals.
+void subtract_open_interval(std::vector<AccessInterval>& ivs, double ex_lo, double ex_hi) {
+    if (!(ex_lo < ex_hi) || ivs.empty()) return;
+    std::vector<AccessInterval> out;
+    out.reserve(ivs.size() + 1);
+    for (const AccessInterval& iv : ivs) {
+        if (ex_hi <= iv.lo || ex_lo >= iv.hi) {
+            out.push_back(iv);
+            continue;
+        }
+        if (iv.lo <= ex_lo) out.push_back({iv.lo, ex_lo});
+        if (ex_hi <= iv.hi) out.push_back({ex_hi, iv.hi});
+    }
+    ivs.swap(out);
+}
+
+// Open parameter interval (out_lo, out_hi) of t in R where dist_point_segment(o + d*t, a, b) < r.
+// A capsule is convex, so its intersection with the line o + d*t is a single interval equal to
+// the union of the two endpoint disks and the open strip along [a, b].
+bool edge_capsule_interval(Vec2 o, Vec2 d, Vec2 a, Vec2 b, double r, double& out_lo, double& out_hi) {
+    const double dd = dot(d, d);
+    if (!(r > 0.0) || !(dd > 0.0)) return false;
+    bool any = false;
+    double lo = 1e300, hi = -1e300;
+    auto add = [&](double t0, double t1) {
+        if (t0 < t1) {
+            if (!any) {
+                lo = t0;
+                hi = t1;
+                any = true;
+            } else {
+                lo = std::min(lo, t0);
+                hi = std::max(hi, t1);
+            }
+        }
+    };
+    for (Vec2 c : {a, b}) {
+        const Vec2 f = o - c;
+        const double hb = dot(f, d);
+        const double cc = dot(f, f) - r * r;
+        const double disc = hb * hb - dd * cc;
+        if (disc > 0.0) {
+            const double sd = std::sqrt(disc);
+            add((-hb - sd) / dd, (-hb + sd) / dd);
+        }
+    }
+    const Vec2 ab = b - a;
+    const double len = norm(ab);
+    if (len > 0.0) {
+        const Vec2 u{ab.x / len, ab.y / len};
+        const Vec2 v{-u.y, u.x};
+        const Vec2 f = o - a;
+        const double p0 = dot(f, u), dp = dot(d, u);
+        double u0 = -1e300, u1 = 1e300;
+        bool ok = true;
+        if (std::fabs(dp) <= 1e-12) {
+            ok = p0 >= 0.0 && p0 <= len;
+        } else {
+            const double t0 = -p0 / dp, t1 = (len - p0) / dp;
+            u0 = std::min(t0, t1);
+            u1 = std::max(t0, t1);
+        }
+        if (ok) {
+            const double q0 = dot(f, v), dq = dot(d, v);
+            double v0 = -1e300, v1 = 1e300;
+            if (std::fabs(dq) <= 1e-12) {
+                ok = std::fabs(q0) < r;
+            } else {
+                const double t0 = (-r - q0) / dq, t1 = (r - q0) / dq;
+                v0 = std::min(t0, t1);
+                v1 = std::max(t0, t1);
+            }
+            if (ok) add(std::max(u0, v0), std::min(u1, v1));
+        }
+    }
+    if (!any) return false;
+    out_lo = lo;
+    out_hi = hi;
+    return true;
+}
+
+// Exact closed intervals of t in [0, t_max] where p = o + d*t lies inside polygon `pad_shape`
+// and at least `inset` away from every polygon boundary edge.
+std::vector<AccessInterval> pad_inset_intervals(Vec2 o, Vec2 d, double t_max, const Shape& pad_shape, double inset) {
+    const std::size_t n = pad_shape.pts.size();
+    const double dd = dot(d, d);
+    if (pad_shape.kind != Shape::Kind::Polygon || n < 3 || !(t_max > 0.0) || !(dd > 0.0)) return {};
+
+    std::vector<double> ts{0.0, t_max};
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec2 a = pad_shape.pts[i], b = pad_shape.pts[(i + 1) % n];
+        const Vec2 e = b - a;
+        const double denom = cross(d, e);
+        const double scale = std::max({std::fabs(d.x), std::fabs(d.y), std::fabs(e.x), std::fabs(e.y), 1.0});
+        if (std::fabs(denom) > 1e-12 * scale * scale) {
+            const double t = cross(a - o, e) / denom;
+            const double s = cross(a - o, d) / denom;
+            if (t > 1e-12 && t < t_max - 1e-12 && s >= -1e-9 && s <= 1.0 + 1e-9) ts.push_back(t);
+        } else {
+            for (Vec2 pt : {a, b}) {
+                const double t = dot(pt - o, d) / dd;
+                if (t > 1e-12 && t < t_max - 1e-12) ts.push_back(t);
+            }
+        }
+    }
+    std::sort(ts.begin(), ts.end());
+    std::vector<double> uniq;
+    uniq.reserve(ts.size());
+    for (double t : ts)
+        if (uniq.empty() || t - uniq.back() > 1e-12) uniq.push_back(t);
+
+    std::vector<AccessInterval> ivs;
+    for (std::size_t j = 0; j + 1 < uniq.size(); ++j) {
+        const double mid = 0.5 * (uniq[j] + uniq[j + 1]);
+        if (!point_in_shape(o + d * mid, pad_shape)) continue;
+        if (!ivs.empty() && uniq[j] - ivs.back().hi <= 1e-12) ivs.back().hi = uniq[j + 1];
+        else ivs.push_back({uniq[j], uniq[j + 1]});
+    }
+    if (ivs.empty() || !(inset > 0.0)) return ivs;
+
+    for (std::size_t i = 0; i < n && !ivs.empty(); ++i) {
+        double ex_lo = 0.0, ex_hi = 0.0;
+        if (edge_capsule_interval(o, d, pad_shape.pts[i], pad_shape.pts[(i + 1) % n], inset, ex_lo, ex_hi))
+            subtract_open_interval(ivs, ex_lo, ex_hi);
+    }
+    return ivs;
+}
+
+}  // namespace
+
 // A graphic can leave a legal part of an SMD pad between grid lines. Reserve one
 // straight approach on that face before stamping obstacles. Other nets see the
 // complete stub as fixed copper. Only a stub reached by a routed path is emitted.
@@ -368,6 +505,11 @@ bool GridRouter::plan_graphic_access() {
                 }
             if (has_terminal) continue;
 
+            struct GridCand {
+                int x, y;
+                Vec2 pos;
+            };
+            std::vector<GridCand> cands;
             Escape access;
             // Leave room for DSN/SES coordinate rounding at the landed end.
             const double inset = std::max(opt_.clearance_margin_um, 2.0 / b_.units_per_um());
@@ -376,6 +518,7 @@ bool GridRouter::plan_graphic_access() {
                     const Vec2 grid = center(x, y);
                     const double gap = dist_point_shape(grid, cs.shape);
                     if (gap <= 0 || gap > g_ * kSqrt2 || !exact_ok_ro(qs, net, cs.layer, grid, grid, p.w)) continue;
+                    cands.push_back({x, y, grid});
                     for (int step = 1; step <= 8 && access.pts.empty(); ++step)
                         for (int dir = 0; dir < 8; ++dir) {
                             const double delta = g_ * step / 8;
@@ -394,6 +537,74 @@ bool GridRouter::plan_graphic_access() {
                             break;
                         }
                 }
+            if (access.pts.empty()) {
+                // When the eight discrete sample distances miss a legal contact window between
+                // samples, solve the exact pad-inset intervals along each approach ray and bisect
+                // the monotone static-clearance predicate to find the maximal legal interval.
+                double best_width = -1.0;
+                double best_len = 1e300;
+                for (const GridCand& cand : cands) {
+                    for (int dir = 0; dir < 8; ++dir) {
+                        const Vec2 d{static_cast<double>(kDx[dir]), static_cast<double>(kDy[dir])};
+                        const std::vector<AccessInterval> ivs = pad_inset_intervals(cand.pos, d, g_, cs.shape, inset);
+                        if (ivs.empty()) continue;
+                        auto seg_clear = [&](double t) {
+                            if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
+                            const Vec2 tip{cand.pos.x + d.x * t, cand.pos.y + d.y * t};
+                            return checker->clear(net, cs.layer, false, Shape::capsule(cand.pos, tip, p.w / 2), 0);
+                        };
+                        auto legal_tip = [&](double t, Vec2& tip) {
+                            tip = {cand.pos.x + d.x * t, cand.pos.y + d.y * t};
+                            if (!point_in_shape(tip, cs.shape) || dist_point_polyline_closed(tip, cs.shape.pts) < inset)
+                                return false;
+                            return seg_clear(t);
+                        };
+                        for (const AccessInterval& iv : ivs) {
+                            const double a = std::max(0.0, iv.lo);
+                            const double b = std::min(g_, iv.hi);
+                            if (b <= 0.0 || a > b) continue;
+                            // Clearance of capsule(grid, tip(t), w/2) is monotonically non-increasing
+                            // in t: if a fails, no t >= a along this approach can clear static items.
+                            if (!seg_clear(a)) break;
+                            double t_hi = b;
+                            const bool b_clear = seg_clear(b);
+                            if (!b_clear) {
+                                double lo = a, hi = b;
+                                for (int it = 0; it < 32 && hi - lo > 1e-6; ++it) {
+                                    const double mid = 0.5 * (lo + hi);
+                                    if (seg_clear(mid)) lo = mid;
+                                    else hi = mid;
+                                }
+                                t_hi = lo;
+                            }
+                            double t_pick = 0.5 * (a + t_hi);
+                            Vec2 tip;
+                            bool ok = legal_tip(t_pick, tip);
+                            if (!ok && t_hi > t_pick) {
+                                t_pick = t_hi;
+                                ok = legal_tip(t_pick, tip);
+                            }
+                            if (ok) {
+                                const double width = t_hi - a;
+                                const double stub_len = t_pick * ((dir & 1) ? kSqrt2 : 1.0);
+                                if (access.pts.empty() || width > best_width + 1e-5 ||
+                                    (std::fabs(width - best_width) <= 1e-5 && stub_len < best_len - 1e-5)) {
+                                    best_width = width;
+                                    best_len = stub_len;
+                                    access.net = net;
+                                    access.k = static_cast<int>(k);
+                                    access.layer = cs.layer;
+                                    access.width = p.w;
+                                    access.to = cand.pos;
+                                    access.pts = {tip, cand.pos};
+                                    access.cells = {{cand.x, cand.y}};
+                                }
+                            }
+                            if (!b_clear) break;  // no later interval past b can be clear
+                        }
+                    }
+                }
+            }
             if (access.pts.empty()) continue;
             work_.fixed_wires.push_back({net, cs.layer, p.w, access.pts});
             escapes_.push_back(std::move(access));
