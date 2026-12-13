@@ -1973,12 +1973,18 @@ private:
     // Why a net is incomplete, pad by pad, grouped into one line per reason.
     std::vector<std::string> unrouted_reasons(int net) const;
 
+    // Failure diagnostics for incomplete nets (RouterOptions::explain_unrouted), run after
+    // pull-tight so every path is searched and checked against the copper the board ends with.
+    void explain_unrouted_nets(RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>* pre_smooth);
+    void sync_smoothed_copper(const RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth);
+
     // Failure diagnostics for one incomplete net (RouterOptions::explain_unrouted). Each
     // unjoined pad's connection is searched again with sharing allowed but heavily
     // penalised, so the path found crosses as little other copper as the board allows;
     // the nets whose copper it still crosses are its blockers. Every net (this one
     // included) stays stamped as it was, and no NetState changes.
-    std::vector<UnroutedExplain> explain_net(int net);
+    std::vector<UnroutedExplain> explain_net(int net, const std::vector<std::pair<std::size_t, std::string>>& reasons,
+                                             const std::vector<uint8_t>& joined);
 
     // Conflicts of a candidate path of `net` (unstamped) against the other nets' copper, and
     // which nets cause them: a net blocks a vertex if removing its stamp lowers the count of
