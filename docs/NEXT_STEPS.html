@@ -1,0 +1,1130 @@
+<!doctype html>
+<!-- The steps and their links are the JSON block below. docs/NEXT_STEPS.md holds the same steps
+as tables, and tests/python/test_briefs.py fails if the two disagree. The page computes the
+layout itself: a lane per row, a column per depth. No external tool or library is used. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HyperRoute · Next steps</title><style>
+:root{color-scheme:light dark;--panel:var(--card,light-dark(#fff,#1a2029));--txt:var(--foreground,light-dark(#1c2430,#e8edf3));--muted:var(--muted-foreground,light-dark(#5b6675,#9aa7b6));--line:var(--border,light-dark(#cfd6de,#3a4656));--accent:var(--primary,light-dark(#2459c9,#8db4ff));--ready:light-dark(#18794a,#6fd39a);--busy:light-dark(#9a6200,#f0c35a);--lee:light-dark(#7440bd,#c6a6ff);--band:light-dark(rgba(20,40,70,.035),rgba(255,255,255,.03));font-family:var(--font-sans,"Segoe UI",system-ui,sans-serif)}
+*{box-sizing:border-box}
+body{margin:0;color:var(--txt);font-size:14px;line-height:1.45}
+main{max-width:1500px;margin:0 auto;padding:4px 2px 24px}
+h1{font-size:clamp(20px,2.6vw,30px);margin:0 0 2px;line-height:1.15;text-wrap:balance}
+p{margin:4px 0 10px}
+.lede{color:var(--muted);max-width:76ch}
+button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 6px}
+.bar button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:650}
+.bar .gap{flex:1}
+.bar .zoomset{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.bar select{max-width:min(100%,300px)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--muted);margin:6px 0 8px}
+.legend span{white-space:nowrap}
+.key{display:inline-block;width:22px;height:12px;border-radius:4px;border:2px solid var(--line);vertical-align:-2px;margin-right:5px}
+.key.ready{border-color:var(--ready)}.key.busy{border-color:var(--busy)}.key.lee{border-color:var(--lee);border-style:dashed}.key.cond{border-style:dotted}
+.key.ln{width:26px;height:0;border:0;border-top:2px solid var(--muted);border-radius:0;vertical-align:3px}.key.ln.after{border-top-style:dashed}
+.surface{border:1px solid var(--line);border-radius:var(--radius,10px);overflow:auto;max-height:720px;background:var(--panel)}
+.canvas{position:relative}
+.band{position:absolute;left:0;right:0}
+.band:nth-of-type(odd){background:var(--band)}
+.labels{position:sticky;left:0;width:0;height:0;z-index:3}
+.label{position:absolute;left:0;width:132px;padding:6px 8px;font-size:12px;line-height:1.25;color:var(--muted);background:var(--panel);border-right:3px solid var(--hue);cursor:pointer;display:flex;flex-direction:column;justify-content:center;border-top:0;border-bottom:0;border-left:0;border-radius:0;text-align:left}
+.label b{color:var(--txt);font-size:15px}
+svg.edges{position:absolute;left:0;top:0;pointer-events:none}
+.e .ln{fill:none;stroke:var(--muted);stroke-width:1.4;stroke-opacity:.55}.e .hd{fill:var(--muted);fill-opacity:.55;stroke:none}
+.e.after .ln{stroke-dasharray:5 4}
+.e.hot .ln{stroke:var(--accent);stroke-width:2.4;stroke-opacity:1}.e.hot .hd{fill:var(--accent);fill-opacity:1}
+.e.dim .ln{stroke-opacity:.07}.e.dim .hd{fill-opacity:.07}
+.node{position:absolute;width:176px;height:50px;padding:4px 8px 4px 11px;text-align:left;border:2px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden;z-index:2;display:grid;grid-template-columns:auto 1fr;gap:0 6px;align-content:center;line-height:1.2;transition:opacity .12s}
+.node::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--hue)}
+.node b{font-size:13px}
+.node span{font-size:11.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.node.ready{border-color:var(--ready)}
+.node.busy{border-color:var(--busy)}
+.node.lee{border-color:var(--lee);border-style:dashed}
+.node.cond{border-style:dotted}
+.node.sel{outline:3px solid var(--accent);outline-offset:1px}
+.node.dim{opacity:.16}
+#details{border:1px solid var(--line);border-radius:var(--radius,10px);background:var(--panel);padding:12px 14px;margin-top:10px;min-height:92px}
+#details h2{font-size:17px;margin:2px 0 6px;text-wrap:balance}
+#details .meta{color:var(--muted);font-size:12.5px;margin:0}
+#details p{max-width:92ch}
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px;font-size:12.5px}
+.chips b{min-width:118px;color:var(--muted);font-weight:600}
+.chips button{padding:2px 8px;font-size:12.5px}
+@media (prefers-reduced-motion:reduce){.node{transition:none}}
+</style></head>
+<body><main>
+<h1>HyperRoute: the next steps</h1>
+<p class="lede">Each box is one pull request or one decision. Columns run from what can start now, on the left, to what comes last. Review of main at <span id="reviewed"></span>.</p>
+<div class="bar" role="toolbar" aria-label="Graph controls">
+<button data-mode="all" aria-pressed="true">All steps</button>
+<button data-mode="ready" aria-pressed="false">Ready now</button>
+<button data-mode="lee" aria-pressed="false">Waiting for Lee</button>
+<select id="lane" aria-label="Lane"><option value="">All lanes</option></select>
+<select id="jump" aria-label="Go to a step"><option value="">Go to a step…</option></select>
+<span class="gap"></span><span id="counts" class="lede"></span>
+<span class="zoomset"><button id="zout" aria-label="Zoom out">−</button><span id="zoom">100%</span><button id="zin" aria-label="Zoom in">+</button><button id="fit">Fit width</button></span>
+</div>
+<div class="legend">
+<span><i class="key ready"></i>Ready</span><span><i class="key busy"></i>In progress</span><span><i class="key"></i>Waits for its needs</span><span><i class="key lee"></i>Waiting for Lee</span><span><i class="key cond"></i>Conditional</span>
+<span><i class="key ln"></i>Needs</span><span><i class="key ln after"></i>Better after</span>
+</div>
+<div class="surface" id="surface"><div class="canvas" id="canvas"></div></div>
+<aside id="details" aria-live="polite"></aside>
+</main>
+<script id="plan" type="application/json">
+{
+ "reviewed": "c419703, 13 December 2026",
+ "lanes": [
+  [
+   "H",
+   "Keep the record true"
+  ],
+  [
+   "M",
+   "Measure speed reliably"
+  ],
+  [
+   "S",
+   "Raw speed"
+  ],
+  [
+   "C",
+   "Finish the demos"
+  ],
+  [
+   "K",
+   "KRT boards"
+  ],
+  [
+   "E",
+   "Evidence tools"
+  ],
+  [
+   "R",
+   "Research screens"
+  ],
+  [
+   "P",
+   "Plugin and harness"
+  ],
+  [
+   "W",
+   "Power and current"
+  ],
+  [
+   "D",
+   "Native I/O and pairs"
+  ],
+  [
+   "V",
+   "Release"
+  ],
+  [
+   "T",
+   "Placement with thermals"
+  ]
+ ],
+ "steps": [
+  {
+   "id": "H1",
+   "lane": "H",
+   "title": "Reconcile the briefs with the 13 December merges",
+   "item": "none",
+   "needs": [],
+   "after": [],
+   "status": "in progress",
+   "text": "Bring STATUS.md's merged list, order of work and open list to main at c419703: #112, #113, #134, #135, #140 and #142 are merged and no pull request is open. Use pc/0015 and krt-boards/0008 for the headline figures. Word decision 28 as settled in AGENTS.md. Ask Lee whether the temporary DRC exception for esp_prog, watchy and ulx3s can go: krt-boards/0008 has zero new violations on all 21 boards. This roadmap and its STATUS line are the first part."
+  },
+  {
+   "id": "H2",
+   "lane": "H",
+   "title": "Point the dashboard at this roadmap",
+   "item": "none",
+   "needs": [],
+   "after": [
+    "H1"
+   ],
+   "status": "open",
+   "text": "tools/dev_dashboard.py reads the steps from docs/NEXT_50.html. Teach it the data block of docs/NEXT_STEPS.html, keep tests/python/test_dev_dashboard.py green, then mark NEXT_50 and RAW_SPEED as history. Exit: the dashboard shows these steps and their two kinds of edge."
+  },
+  {
+   "id": "H3",
+   "lane": "H",
+   "title": "Decide what happens to the evidence branches",
+   "item": "decision 8",
+   "needs": [],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "After the clean-up of 13 December, 54 remote branches hold work that is not on main as commits: 36 evidence/*, 9 experiment/*, archive/item-30-integer-costs, wip/item-24-study-data and seven superseded ones. Their findings are filed under bench/sweeps on main. Lee chooses: keep as they are, tag and delete, or delete. Exit: his choice applied and decision 8 closed."
+  },
+  {
+   "id": "H4",
+   "lane": "H",
+   "title": "Finish the DSN limit tests and name the padstack in drill errors",
+   "item": "issue 139",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "Issue #139, parts 2 and 3. Accept 2,147,483,647 nm and reject one nm more after unit conversion; test both cell saturation bounds and their neighbours in the ceil_to_cell tests. Put the padstack name in the out-of-range via drill error and test a file with two padstacks. Exit: the tests pass, the fuzz regression stays, no routing change."
+  },
+  {
+   "id": "H5",
+   "lane": "H",
+   "title": "Bound clearance memory for large, valid rules",
+   "item": "issue 139",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "Issue #139, part 1. build_stamp_tables() and the per-net track, neck and via disks of choose_grid() still allocate board-sized tables per class and net: about 432 MB for the stamp tables on a 1,000 by 1,000 grid. Bound both. Exit: bounded storage on a board with several large-clearance nets beside a small default class, equal clearance and history updates including spread_history() under --converge spread, and byte-identical sessions on all 29 boards."
+  },
+  {
+   "id": "M1",
+   "lane": "M",
+   "title": "Explain the Windows large-page refusal",
+   "item": "none",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "#134 found that Windows refused three of four nodes blocks with error 1450, so 66.6% of the bytes had large pages while every record since 22 November says --large-pages. Build the diagnostic that records allocation order, sizes and GetLastError() at the first refusal, validate it, and correlate the refusal with size, order and system commit (ticket steps 2, 3, 7 and 8). Exit: the cause, and either full backing requalified or the limit written down."
+  },
+  {
+   "id": "M2",
+   "lane": "M",
+   "title": "Adopt one PC timing protocol",
+   "item": "none",
+   "needs": [],
+   "after": [
+    "M1"
+   ],
+   "status": "open",
+   "text": "Old S1. With ordinary pages in an exclusive slot, calibration noise was 0.73% (#134). On 25 November the same binary ran at two speed levels 1.28 times apart and the PC slept. Write one protocol into BENCHMARKS.md and AGENTS.md: page mode, slot, warm-up, pairs, power plan, and what a record's seconds may claim. Exit: a second block on video inside 5% (max minus min, over the median)."
+  },
+  {
+   "id": "M3",
+   "lane": "M",
+   "title": "Decide main-thread pinning",
+   "item": "none",
+   "needs": [
+    "M2"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "#134: pinning the main thread to CPU 20 won 11 of 12 pairs, median saving 5.52%, on the asynchronous KR_PERSISTENT_RT build of video. Test one more core on each CCD, synchronous video, interf_u and coldfire (ticket steps 7 to 10). Exit: an opt-in launcher setting only where the gain repeats, checked on a separate day; otherwise normal scheduling stays, with the figures."
+  },
+  {
+   "id": "M4",
+   "lane": "M",
+   "title": "Finish item 32's two build comparisons",
+   "item": "32",
+   "needs": [
+    "M2"
+   ],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "Old S2 and step 04. Repeat the clang-cl instruction-set comparison on all 29 boards and the norm() change on the 21 KRT boards, with #97's arms and hashes. Both wait for Lee's word on the PC slot. Exit: a verdict naming every board (a gain, no gain or not resolved), and item 32 closed."
+  },
+  {
+   "id": "M5",
+   "lane": "M",
+   "title": "Profile the router as it is now",
+   "item": "40",
+   "needs": [],
+   "after": [
+    "M2"
+   ],
+   "status": "open",
+   "text": "Old S3, and now urgent. Between pc/0014 and pc/0015 (across #112) the demos' router time went from 179.6 s to 638.1 s: video 129.6 s to 561.6 s for 1.61 times the expansions, coldfire 38.0 s to 61.6 s for 0.61 times. The PC was in use, so these are records and not an A/B. Interleave d65d7b4 against 95482ad on video, coldfire, multichannel_mixer and glasgow_revC. Exit: CPU stacks, expansions and nanoseconds per expansion by phase, peak memory, and a ranked list of where the time goes."
+  },
+  {
+   "id": "S1",
+   "lane": "S",
+   "title": "Cut the cost of the exact-copper rim check",
+   "item": "40",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Proposed, if M5 confirms it. #112 checks a hit in a via's padded rim against the other net's exact copper, through a 16 by 16-cell index. Find what an expansion now pays for and remove what does not change the answer. Exit: identical sessions on all 29 boards, and the candidate sent to S4 with its counts."
+  },
+  {
+   "id": "S2",
+   "lane": "S",
+   "title": "Cut repeated tree scans in route_connection",
+   "item": "none",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Old S4. Count nodes visited and scratch bytes; try reusing the pad distance from the minimum-distance scan during selection, keeping the node order and the exact cut-off. Exit: an exact candidate for S4 only if it cuts repeated work on long trees and small nets."
+  },
+  {
+   "id": "S3",
+   "lane": "S",
+   "title": "Cut radix-heap refill work",
+   "item": "none",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Old S5. Count multi-entry refills, keys moved and low-heap falls; if finding a bucket minimum still costs time, track it on insertion. Replay identical key streams, equal keys and keys below the last pop included. Exit: an exact candidate for S4 only if the full pop order is the same and refill work falls."
+  },
+  {
+   "id": "S4",
+   "lane": "S",
+   "title": "Qualify each exact candidate on all 29 boards",
+   "item": "none",
+   "needs": [
+    "M2"
+   ],
+   "after": [
+    "S1",
+    "S2",
+    "S3",
+    "M4"
+   ],
+   "status": "open",
+   "text": "Old S6. Each candidate alone on Lee's PC, at least three interleaved runs per arm, median and range per board. Keep it only with byte-identical sessions, identical expansions, zero new DRC, a gain outside the run ranges on a target board, a better sum and no resolved slowdown. Exit: a verdict per candidate naming all 29 boards."
+  },
+  {
+   "id": "S5",
+   "lane": "S",
+   "title": "Record --wide-batch on all 29 boards on current main",
+   "item": "64",
+   "needs": [
+    "M2"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Item 64's opt-in landed in #128 with StudyPC figures from before #112 and #113: video 3.77 times faster, all 29 boards 3.36 times, 81 more connections. Run the shipped option on main: both PC series, KiCad DRC on every board, sessions equal at 1, 8 and 32 threads. Exit: the two records and a per-board table against default routing."
+  },
+  {
+   "id": "S6",
+   "lane": "S",
+   "title": "Run rip-up repair's attempts in parallel",
+   "item": "64",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "Item 64's second half. Between 75% and 100% of repair's time is single-net searches that fail and change nothing (about 51 s across 29 boards; the replay bound is 7.1 times). Run the attempts ahead and commit in the fixed order. Exit: byte-identical sessions across thread counts, zero new DRC, and the gain per board."
+  },
+  {
+   "id": "S7",
+   "lane": "S",
+   "title": "Hold every routed floor under --wide-batch",
+   "item": "64",
+   "needs": [
+    "S5"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "At #128, interf_u routed 194 of 200 with --wide-batch; default routing now gives 197. Find each connection the option loses on any board and recover it, or record it for Lee. Exit: no board below its default count, or a signed list of the trades."
+  },
+  {
+   "id": "S8",
+   "lane": "S",
+   "title": "Decide the wide-batch default",
+   "item": "64",
+   "needs": [
+    "S5",
+    "S6",
+    "S7"
+   ],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "Lee decides whether --wide-batch becomes the default. The bars: video at least 3 times faster, the 29-board total faster, zero new DRC, the same session at every thread count and on every platform. Exit: baselines, golden hashes and both records updated in the pull request that changes the default, or the option stays opt-in with the reasons; item 64 closed either way."
+  },
+  {
+   "id": "S9",
+   "lane": "S",
+   "title": "Judge item 12 at eight threads",
+   "item": "12",
+   "needs": [
+    "S5"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Item 12 asks for negotiation on video at least 5 times faster at 8 threads than at 1, expansions within 10% of the sequential run, and no fewer routed. Five conflict-colouring candidates and the whole-domain corridor missed it; wide-batch waves reported 5.46 times at 24 threads. Measure at 8. Exit: item 12 met, or its bar restated by Lee, or closed with the figures."
+  },
+  {
+   "id": "S10",
+   "lane": "S",
+   "title": "Judge item 13 with batched late phases",
+   "item": "13",
+   "needs": [
+    "S5",
+    "S6"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Item 13 asks for endgame, repair and clean-up together at least 3 times faster at 8 threads on coldfire and video. The second chance batches (4.40 times at 24 threads), repair follows in S6, and the endgame stays sequential because 94.9% of it on video is accepted single-pass searches. Exit: the combined figure at 1 and 8 threads, and item 13 closed met or short."
+  },
+  {
+   "id": "S11",
+   "lane": "S",
+   "title": "Price the negotiation tail",
+   "item": "39, 40",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "After #112 negotiation on video runs 38 passes where it ran 15, and the last nine connections cost about 480 million expansions; a cap of 15 passes still gained 68 connections for less work than the old main. Draw connections against expansions, pass by pass, on video and coldfire. Exit: the curve, and a stop rule by marginal yield for Lee to price under decision 32. It is a stop rule and not a new convergence schedule, which item 28 ruled out."
+  },
+  {
+   "id": "S12",
+   "lane": "S",
+   "title": "Apply the stop rule Lee picks",
+   "item": "40",
+   "needs": [
+    "S11"
+   ],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "Output changes, so it lands alone with both records. Exit: video back inside the expansions Lee allows, every protected floor held, zero new DRC on all 29 boards, baselines updated."
+  },
+  {
+   "id": "S13",
+   "lane": "S",
+   "title": "Re-measure --global-route on current main",
+   "item": "11",
+   "needs": [],
+   "after": [
+    "S12"
+   ],
+   "status": "open",
+   "text": "Old step 07. Global guidance cut video's expansions by 40.9% for five lost connections against the old main, and the selective-release trial missed three floors. The default has since moved (#112). Run default against guided on all eight demos. Exit: the table, and Lee's disposition of item 11: opt-in as it is, another bounded trial, or closed."
+  },
+  {
+   "id": "S14",
+   "lane": "S",
+   "title": "Time two levels across the tiled inputs",
+   "item": "31",
+   "needs": [
+    "S13",
+    "M2"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Old step 34. The 2, 4, 8 and 16 times tiled video inputs are pinned (#107). Time the existing two-level router on each on Lee's PC and read the multilevel sources. Exit: work, quality and time per size, and a crossover only where the table supports one."
+  },
+  {
+   "id": "S15",
+   "lane": "S",
+   "title": "Make the multilevel go or no-go call",
+   "item": "31",
+   "needs": [
+    "S14"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Old step 35. Only if the table warrants it, prototype a third level above the threshold. Exit: identical sessions below it and at least 25% less time on the largest board with nothing lost, or a recorded no-go with the threshold left unset."
+  },
+  {
+   "id": "C1",
+   "lane": "C",
+   "title": "Refresh the cause ledger for the 43 open demo connections",
+   "item": "38, 41",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "pc/0015 leaves 34 open on video, 4 on coldfire, 3 on interf_u and 2 on StickHub. Run item 38's classifier on that record. Exit: one cause per open connection, the reverse-only class confirmed empty, and the count of connections with a clear path and no blocker."
+  },
+  {
+   "id": "C2",
+   "lane": "C",
+   "title": "Close item 40",
+   "item": "40",
+   "needs": [
+    "C1"
+   ],
+   "after": [
+    "S11"
+   ],
+   "status": "open",
+   "text": "#112 merged with two bars missed and Lee's acceptance of both: interf_u at 197 of 200 and 61% more expansions on video. Left: self_check over video, and the diagnostic run after pull-tight so that it checks the copper the board ends with. Exit: both run and recorded, and the item marked done with the accepted trades."
+  },
+  {
+   "id": "C3",
+   "lane": "C",
+   "title": "Close or re-scope item 39",
+   "item": "39",
+   "needs": [
+    "C1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Old step 18. The shared-budget reserve of #106 missed its bars. If C1 still finds connections with a clear path left open, try one bounded budget for the starved phase; if it finds none, close the item with the counts. Exit: no demo with a no-blocker connection, or the cost per recovered connection for Lee."
+  },
+  {
+   "id": "C4",
+   "lane": "C",
+   "title": "Choose the next move on regional repair",
+   "item": "14",
+   "needs": [
+    "C1"
+   ],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "Old step 25. Two bounded candidates rolled back every trial (#110), and barring locked nets in repair lost two connections on 29 boards (#132). Lee chooses: fund a third candidate that reconnects several outside trees, or close item 14 short with the remaining nets and their geometry. The bars are unchanged: interf_u 200/200 and StickHub 226/226."
+  },
+  {
+   "id": "C5",
+   "lane": "C",
+   "title": "Repair an open connection inside a witnessed neighbourhood",
+   "item": "53",
+   "needs": [
+    "C4",
+    "E3"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Try a small fixed set of legal approaches around the affected pads before a whole-net search, with frozen copper as an obstacle during the search. Check the width floor on every moved or inserted segment: Waffle's shove gained 19 connections on OrangeCrab and added 23 width errors. Exit: the native-verified StickHub repair, its blocked companion rejected, and both arms compared on all 29 boards."
+  },
+  {
+   "id": "C6",
+   "lane": "C",
+   "title": "Explain the via rise after #112 and finish item 16",
+   "item": "16",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "#113 cut the demos' vias from 1,190 to 1,049. pc/0015, with #112 on top, has 1,407: video 638 to 935 with 77 more connections, interf_u 72 to 88 with one fewer. First check that the two via passes still run on the copper the new negotiation leaves. Then pull-tight across junctions, parallel spacing and same-layer power daisy-chains. Exit: the cause recorded, interf_u at or under 48 vias, demo vias at least 10% under the pre-#113 count, nothing lost."
+  },
+  {
+   "id": "C7",
+   "lane": "C",
+   "title": "Re-measure the escape planner on both suites",
+   "item": "15, 29",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "The planner gate now holds coldfire at 534 of 534 with --escape-planner, which was the hardest bar for the default. Item 29's via cost (38.3% more) predates #113 and #112, and its record added violations on OrangeCrab and ulx3s that the pad fixes have since addressed. Exit: on and off on all 29 boards on current main, with vias, video's time and DRC."
+  },
+  {
+   "id": "C8",
+   "lane": "C",
+   "title": "Improve access to fine-pitch pads",
+   "item": "15",
+   "needs": [
+    "C1",
+    "C7"
+   ],
+   "after": [
+    "R4"
+   ],
+   "status": "open",
+   "text": "Old step 27. Use the pad map that C1 and C7 leave on coldfire and video. Compare legal escapes, unused vias and later layer changes; remove or revise a fanout only if connectivity survives. Exit: per-pad results with the planner on and off, and any change through the ordinary gates."
+  },
+  {
+   "id": "C9",
+   "lane": "C",
+   "title": "Decide the planner default",
+   "item": "15",
+   "needs": [
+    "C7",
+    "C8"
+   ],
+   "after": [
+    "C6"
+   ],
+   "status": "waiting for Lee",
+   "text": "Old step 28; decision 4 is Lee's. Promote only with coldfire 534/534, video no slower, no more than 15% extra vias across the demos and clean DRC on all 29 boards; then pursue video 1458/1458. Exit: the default changed with its records, or opt-in kept with the missed bars."
+  },
+  {
+   "id": "C10",
+   "lane": "C",
+   "title": "Account for every remaining demo gap",
+   "item": "41",
+   "needs": [
+    "C2",
+    "C3",
+    "C4",
+    "C9"
+   ],
+   "after": [
+    "C5"
+   ],
+   "status": "open",
+   "text": "Old step 29. At default settings compare KiCad's opens with the ledger. For each one left, add a reproducing fixture and a fix, or give the physical evidence and the board-specific bar Lee must set (decision 33). Exit: every open connection on the eight demos accounted for."
+  },
+  {
+   "id": "C11",
+   "lane": "C",
+   "title": "Raise the proven floors and re-run the full gate",
+   "item": "41",
+   "needs": [
+    "C10"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Old step 30. Set BASELINES and FULL_BASELINES from the new PC record: the targets are 200/200, 226/226, 160/160, 534/534 and 1458/1458, or the alternates Lee accepts. Exit: a green full gate on the result, and item 41 done."
+  },
+  {
+   "id": "K1",
+   "lane": "K",
+   "title": "Classify the 1,045 open connections on the KRT boards",
+   "item": "proposed",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "The KRT suite is at 3,643 of 4,688 with zero new DRC, and its gap is 24 times the demos': haasoscope 286 open, OrangeCrab 214, ulx3s 214, glasgow_revC 110, rp2350 79, watchy 35. No ledger says why. Extend item 38's classifier to this suite and separate nets a stripped pour or plane used to carry, pad access, congestion, and runs the cap cut short. Exit: a cause table per board in the krt-boards record."
+  },
+  {
+   "id": "K2",
+   "lane": "K",
+   "title": "Fix the leading KRT causes, one pull request per cause",
+   "item": "proposed",
+   "needs": [
+    "K1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Take the causes in the order of connections they hold. Each fix is reduced to a small board first, changes output, and lands alone with both records. Exit: per cause, connections recovered on every affected board with zero new DRC, and the demos unmoved or better."
+  },
+  {
+   "id": "K3",
+   "lane": "K",
+   "title": "Turn KRT parity into costed plan items",
+   "item": "decision K4",
+   "needs": [
+    "K1"
+   ],
+   "after": [
+    "S8",
+    "C11"
+   ],
+   "status": "open",
+   "text": "Old step 38. Scope the features of docs/KRT_PARITY.md as plan items, native board I/O first; map pairs, matching, via spans, rules, pours, bus guidance and audits to representative boards. Ask Lee whether any of TopoR's 15 gaps becomes an item. Exit: numbered items in PLAN.md with their done-when."
+  },
+  {
+   "id": "E1",
+   "lane": "E",
+   "title": "Score whole nets and independent pad connections",
+   "item": "50",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "Replay saved boards with fixed pad identities and two denominators: DRC-clean complete nets and independent clean connections. Count a missing or timed-out session against both. Exit: every score reconciled with KiCad's pad groups on the 29 boards, with false accepts and false refusals published."
+  },
+  {
+   "id": "E2",
+   "lane": "E",
+   "title": "Resume interrupted paired benchmark runs",
+   "item": "51",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "Checkpoint each board and arm atomically, keyed on board, rules, DSN, executable, options, worker count and KiCad build. Exit: an interrupted run restarted gives the same ledger and sessions as an uninterrupted one; a changed rule invalidates the pair; timing and determinism trials always run fresh."
+  },
+  {
+   "id": "E3",
+   "lane": "E",
+   "title": "Explain changed connectivity at the affected pads",
+   "item": "52",
+   "needs": [
+    "E1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Report split and joined pad groups by net, layer and place, and link each to the first differing pass and blocker when the trace supports it. Exit: gains and losses both recovered on a comparison with equal totals, with a proved blocker told apart from an unobserved cause."
+  },
+  {
+   "id": "E4",
+   "lane": "E",
+   "title": "Test on a held-out native KiCad corpus",
+   "item": "54",
+   "needs": [
+    "E1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Choose licensed boards by density, layer count and pad access, kept apart from the boards used for tuning and from both suites. Exit: sources, checksums, rules and exclusions published; whole-board and partial scores reproduced on frozen placements; the two existing gates unchanged."
+  },
+  {
+   "id": "E5",
+   "lane": "E",
+   "title": "Complete the TraceMaker comparison on the demos",
+   "item": "none",
+   "needs": [],
+   "after": [
+    "E2"
+   ],
+   "status": "open",
+   "text": "#131 added TraceMaker to both suites. In the first benchmark on main the KRT job passed and the demos runner received a shutdown signal while routing. Exit: a finished demos table for every router on a later run of main; if the shutdown repeats, the cause and a split of the job."
+  },
+  {
+   "id": "R1",
+   "lane": "R",
+   "title": "Replay: choose among earlier paths with a conflict graph",
+   "item": "proposed",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "From docs/PCB_ROUTING_SPEED_RESEARCH.md. Between 37% and 86% of a demo's expansions come after the first negotiation pass. Around one recurring conflict on video, save the distinct paths each net has already found, freeze the rest, and select one compatible set. Exit: connections restored, work to build and solve the graph, and searches avoided, against the original next passes. A screen: it decides only whether to build."
+  },
+  {
+   "id": "R2",
+   "lane": "R",
+   "title": "Replay: long legal segments and free rectangles in hard windows",
+   "item": "proposed",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Two arms on the same costly windows, one open and one congested. Line exploration: straight and 45-degree segments to the next obstacle or legal via site. Expansion rectangles: connected free rooms per layer with openings wide enough for the track. Charge construction, invalidation after a copper change, exact checks and fallback. Exit: decisions saved per window and the real batch sizes, with every path verified."
+  },
+  {
+   "id": "R3",
+   "lane": "R",
+   "title": "Run four cheap screens",
+   "item": "proposed",
+   "needs": [
+    "M5"
+   ],
+   "after": [
+    "C4"
+   ],
+   "status": "open",
+   "text": "Each is a count on saved runs: a verified route copied between repeated channels; a flow cut that proves a pin bank has too few exits; a trunk kept only after checking it frees no contested exit; and repair of the nets linked by observed conflicts against a fixed rectangle at equal budget. Exit: the share of expansions each could remove, and which earn a prototype."
+  },
+  {
+   "id": "R4",
+   "lane": "R",
+   "title": "Solve the legal pad-contact interval between samples",
+   "item": "proposed",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "From docs/GRIDLESS_ROUTING_RESEARCH.md. Off-grid pad access tries eight directions at eight distances. Place a legal contact between two samples, add an obstacle as the blocked control, and solve for the legal interval along the approach with the existing clearance check. Exit: the first case connects, the control is refused, and the fixture stays in the tests."
+  },
+  {
+   "id": "R5",
+   "lane": "R",
+   "title": "Pin the via hole-spacing boundary in the verifier",
+   "item": "proposed",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "Two same-net through vias with 600 µm copper and 300 µm drills need 700 µm between centres for a 400 µm hole gap. Exit: on an empty board the verifier rejects 699 µm and accepts 700 and 701 µm, for two routed vias and for one fixed via."
+  },
+  {
+   "id": "R6",
+   "lane": "R",
+   "title": "Test directional escape lanes and ordered bus fan-outs",
+   "item": "55",
+   "needs": [
+    "C9",
+    "E4"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "On a regular BGA or connector region, generate lanes with directional layers, explicit via sites and ordered exits, and ask also whether the exit order fits the next channel. Include an irregular control and a large backplane. Exit: escaped pads, inversions, vias, DRC, length and expansions against the planner on all 29 boards and both stress cases."
+  },
+  {
+   "id": "R7",
+   "lane": "R",
+   "title": "Go or no-go on a GPU filter for gridless candidates",
+   "item": "19 (closed)",
+   "needs": [
+    "R2",
+    "M2"
+   ],
+   "after": [],
+   "status": "conditional",
+   "text": "Item 19 closed as a no-go (#118, #133), so this starts only if R2 shows batches large enough to matter. Replay identical batches three ways: a CPU spatial index, GPU compute, and hardware ray queries. The filter must return every true blocker. Check Vulkan ray queries on the PC and Metal on Apple silicon. Exit: at least 3 times end to end on video with identical output, or the no-go stands."
+  },
+  {
+   "id": "P1",
+   "lane": "P",
+   "title": "Prove the plugin edit loop in KiCad's window",
+   "item": "7",
+   "needs": [],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "Old step 05; the rehearsal on a public board merged in #94. On one of Lee's boards in the visible KiCad 10 editor: move a part, choose Re-route selected parts, time it to a reviewable board, undo once. Exit: under 10 seconds and one undo, recorded with the board and the edit; item 7 done."
+  },
+  {
+   "id": "P2",
+   "lane": "P",
+   "title": "Preview a route in KiCad before applying it",
+   "item": "63",
+   "needs": [
+    "E3"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Show the proposed copper on a copy of the editor's board, with counts, KiCad's opens and DRC, and the joined and split pad groups from E3. Apply commits exactly the reviewed copper in one undo step after rechecking the live board. Exit: the fixture where one connection closes and another opens shows both; Discard keeps unsaved edits; an edit after the preview invalidates Apply."
+  },
+  {
+   "id": "P3",
+   "lane": "P",
+   "title": "Answer why a selected pad is open",
+   "item": "62",
+   "needs": [
+    "E1",
+    "E3",
+    "P2",
+    "D1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "From a pad selected in KiCad, show the attempted connection, the observed blocker and its place, and say when the report does not cover the pad. A second designer can open the same finding. Exit: two open pads of one net with different causes each get their own answer, and a stale board revision is detected."
+  },
+  {
+   "id": "P4",
+   "lane": "P",
+   "title": "Remove SWIG from the harness path",
+   "item": "18",
+   "needs": [
+    "P1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Old step 36. Port export, import, DRC and scoring to the supported path. Exit: the gate and the full benchmark run with no import of pcbnew on KiCad 10 and on a current nightly, with KiCad 10 results identical to today's."
+  },
+  {
+   "id": "W1",
+   "lane": "W",
+   "title": "Settle the current contract's open choices",
+   "item": "17",
+   "needs": [],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "The contract merged in #108. Lee agrees the operating cases, the width and via rules, trace against pour, and the filled-copper checks, and confirms the qualification criteria of #49. Exit: the choices written into docs/POWER_CURRENT.md."
+  },
+  {
+   "id": "W2",
+   "lane": "W",
+   "title": "Estimate track width from current before routing",
+   "item": "17",
+   "needs": [
+    "W1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "#120 plans a width estimate for a uniform track carrying a known continuous current, and #137 a comparison with FieldCraft. Exit: independent conductor measurements that say where the estimate applies and how far it can underestimate."
+  },
+  {
+   "id": "W3",
+   "lane": "W",
+   "title": "Choose copper from design current",
+   "item": "17",
+   "needs": [
+    "W1",
+    "W2"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Old step 32. Width, via and pour decisions from supplied per-connection currents, with an explicit path for an unknown current. Exit: the per-connection report, and routes unchanged when no current is given."
+  },
+  {
+   "id": "W4",
+   "lane": "W",
+   "title": "Admit Lee's board corpus",
+   "item": "5",
+   "needs": [],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "Old step 31. One private board has a trial record (#115). Lee supplies the rest, their rules, permission, and currents known from elsewhere. Exit: provenance and hashes recorded, each board round-tripped with zero new DRC, every gap mapped to an item."
+  },
+  {
+   "id": "W5",
+   "lane": "W",
+   "title": "Verify power copper after refill on Lee's boards",
+   "item": "17",
+   "needs": [
+    "W3",
+    "W4"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Old step 33. Refill in KiCad and check isolated pads, the narrowest routed copper, vias and pour bottlenecks against the given currents. Exit: zero new DRC, no connection narrower than its current needs, and item 17 done."
+  },
+  {
+   "id": "D1",
+   "lane": "D",
+   "title": "Carry pair and stackup intent through native KiCad I/O",
+   "item": "56",
+   "needs": [],
+   "after": [
+    "K3"
+   ],
+   "status": "open",
+   "text": "The first part of the .kicad_pcb reader and writer: P and N identities, endpoints, widths and gaps, stackup, reference layers and permitted transitions, with every other byte of the board preserved. Exit: native fixtures round-trip; a 0.15 mm pair preference against a 0.20 mm board minimum is resolved or refused with the reason; ordinary DSN and SES routing still works."
+  },
+  {
+   "id": "D2",
+   "lane": "D",
+   "title": "Route coupled differential pairs and paired vias",
+   "item": "57",
+   "needs": [
+    "D1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Route both legs together through escapes, bends and layer changes, and rip up both or neither. Compare the joint search with lead-and-follow on the same pair. Exit: native re-import shows the right pad groups, gap and connectivity with zero new DRC on positive and impossible fixtures; determinism and both suites hold."
+  },
+  {
+   "id": "D3",
+   "lane": "D",
+   "title": "Report differential delay and signed skew",
+   "item": "58",
+   "needs": [
+    "D2"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "A read-only inspector for one declared pair on existing copper: each leg's length, signed mismatch, the peak and its place, uncoupled runs, in versioned JSON. Exit: two opposite bends give near-zero final mismatch with the peak at the first bend; without a stackup it gives the same geometry and says why delay is missing."
+  },
+  {
+   "id": "D4",
+   "lane": "D",
+   "title": "Validate meander geometries with offline field solutions",
+   "item": "59",
+   "needs": [
+    "D1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Use the published geometry and four-port data; FieldCraft once it can run a driven PCB pair (0.9.1 cannot). Exit: the published ranking reproduced with its uncertainty before any cheap selection model is fitted. Solver work stays outside the search."
+  },
+  {
+   "id": "D5",
+   "lane": "D",
+   "title": "Tune skew locally against impedance and area budgets",
+   "item": "60",
+   "needs": [
+    "D3",
+    "D4"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Try no change, sparse local excursions and a broad trombone on the earlier leg. Exit: pairs inside budget untouched; the cases where sparse tuning meets the budget in less area shown; re-import, DRC, determinism and the 29 boards pass."
+  },
+  {
+   "id": "V1",
+   "lane": "V",
+   "title": "Qualify the v0.2 release candidate",
+   "item": "20",
+   "needs": [
+    "H1",
+    "H4",
+    "P1"
+   ],
+   "after": [
+    "S8",
+    "C11",
+    "P4"
+   ],
+   "status": "open",
+   "text": "Old step 39. Item 20's own dependencies (19, 21 and 26) are done. Build the six archives, install the packaged plugin on a clean Windows with KiCad 10, check the changelog, the bundled README and the version. Exit: a green full gate and a green release dry run at one commit, and the five KRT files with no stated licence reviewed before anything public."
+  },
+  {
+   "id": "V2",
+   "lane": "V",
+   "title": "Hand the verified tag to Lee",
+   "item": "20",
+   "needs": [
+    "V1"
+   ],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "Old step 40. Give Lee the commit, both run links and the archive evidence. Lee tags v0.2.0. Exit: the tag and its assets recorded, and item 20 done."
+  },
+  {
+   "id": "T1",
+   "lane": "T",
+   "title": "Round-trip placement without moving parts",
+   "item": "42",
+   "needs": [
+    "D1"
+   ],
+   "after": [
+    "V2",
+    "C11",
+    "W5",
+    "S15"
+   ],
+   "status": "open",
+   "text": "Decision 40 holds placement until the rest of the plan is finished. Extend D1's reader and writer to parts, groups and sheet paths. Exit: on all eight demos KiCad opens the output with unchanged DRC and unconnected counts, and --place off gives identical sessions."
+  },
+  {
+   "id": "T2",
+   "lane": "T",
+   "title": "Fetch and cache part data in the run",
+   "item": "43",
+   "needs": [
+    "T1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Read both services' terms and limits first, then query pcbparts.dev and Zenode inside the run and record provenance. Exit: every demo's second run reproduces the first with zero calls; of 50 audited values, more than two wrong holds T3."
+  },
+  {
+   "id": "T3",
+   "lane": "T",
+   "title": "Infer branch currents and part power",
+   "item": "44",
+   "needs": [
+    "T2"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Attach a derivation and an uncertainty to every inferred figure. Exit: compared with independent currents on at least three boards, every underestimate listed, and routes unchanged when the data is absent."
+  },
+  {
+   "id": "T4",
+   "lane": "T",
+   "title": "Verify the thermal and DC solver",
+   "item": "45",
+   "needs": [
+    "T1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Compare with closed-form solutions and an independent solver. Exit: at most 2% error on the finest grid and 0.1% heat imbalance, with every difference above 5% explained and all temperatures labelled simulated."
+  },
+  {
+   "id": "T5",
+   "lane": "T",
+   "title": "Place parts with hard constraints",
+   "item": "46",
+   "needs": [
+    "T1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Missing and all modes, scored by routing. Compare an analytical placer with a phased search of gaps (#122), and check block constraints before placing (#127). Exit: the mixer's 19 parts placed legally in missing mode; on eight synthetic cases at least 98% of the designer's routability and length within 15%."
+  },
+  {
+   "id": "T6",
+   "lane": "T",
+   "title": "Test power and digital region weights",
+   "item": "47",
+   "needs": [
+    "T3",
+    "T5"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Preview named blocks and regions in a deterministic SVG. Exit: inferred classes agree with independent labels on at least 90%; loop area, decoupling distance and routed count against uniform weights per board; uniform weights kept wherever the change fails."
+  },
+  {
+   "id": "T7",
+   "lane": "T",
+   "title": "Check thermal placement rankings",
+   "item": "48",
+   "needs": [
+    "T3",
+    "T4",
+    "T5"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Compare 20 candidate placements per board with the full solver. Exit: rank correlation at least 0.9, and the ordinary placer reproduced when every power is zero."
+  },
+  {
+   "id": "T8",
+   "lane": "T",
+   "title": "Score placement alternatives by routing them",
+   "item": "61",
+   "needs": [
+    "T5",
+    "E1",
+    "E4"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Start with the LED matrix that has one open data connection: try each allowed orientation of one unlocked LED. Then compare block-guided with flat placement without reading the original coordinates. Exit: per placement, the moved parts, clean scores, vias, lengths and work, and the cases where the proxy ranks them wrongly."
+  },
+  {
+   "id": "T9",
+   "lane": "T",
+   "title": "Close the place, route and solve loop",
+   "item": "49",
+   "needs": [
+    "W5",
+    "T6",
+    "T7"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Re-route placed parts, solve on the routed copper, and feed current and heat back through a bounded deterministic iteration. Exit: a change of copper thickness changes the required widths, and every accepted iteration keeps the hard constraints."
+  },
+  {
+   "id": "T10",
+   "lane": "T",
+   "title": "Qualify the integrated workflow",
+   "item": "49",
+   "needs": [
+    "T9"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Run the mixer in missing mode and one power board with independent currents, against the designer and the placer without heat. Exit: clean DRC, current capacity checked by the solver, every temperature reported as simulated, and the limits recorded."
+  }
+ ]
+}
+</script>
+<script>
+const P=JSON.parse(document.getElementById('plan').textContent),S=P.steps,by=Object.fromEntries(S.map(s=>[s.id,s]));
+const $=id=>document.getElementById(id),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const laneName=Object.fromEntries(P.lanes),laneAt=Object.fromEntries(P.lanes.map((l,i)=>[l[0],i]));
+const hue=l=>'oklch(0.66 0.14 '+Math.round(laneAt[l]*360/P.lanes.length+25)+')';
+const deps=s=>s.needs.concat(s.after);
+const rank={};const rk=id=>rank[id]!=null?rank[id]:(rank[id]=deps(by[id]).reduce((a,d)=>Math.max(a,rk(d)+1),0));S.forEach(s=>rk(s.id));
+const done=new Set(S.filter(s=>s.status==='done').map(s=>s.id));
+const kind=s=>s.status==='done'?'done':s.status==='waiting for Lee'?'lee':s.status==='conditional'?'cond':!s.needs.every(d=>done.has(d))?'wait':s.status==='in progress'?'busy':'ready';
+const label={ready:'Ready',busy:'In progress',lee:'Waiting for Lee',cond:'Conditional',wait:'Waits for its needs',done:'Done'};
+const out={};S.forEach(s=>out[s.id]=[]);S.forEach(s=>deps(s).forEach(d=>out[d].push(s.id)));
+const reach=(id,next)=>{const seen=new Set,q=[id];while(q.length)for(const n of next(q.pop()))if(!seen.has(n)){seen.add(n);q.push(n)}return seen};
+const W=176,H=50,CX=204,RY=60,X0=150,PAD=10;
+const slot={},rows={};
+for(const s of S){const k=s.lane+rank[s.id];slot[s.id]=rows[k]=(rows[k]||0)+1}
+const bandRows=P.lanes.map(l=>Math.max(1,...S.filter(s=>s.lane===l[0]).map(s=>rows[s.lane+rank[s.id]])));
+const bandTop=[];let y=0;bandRows.forEach((r,i)=>{bandTop[i]=y;y+=r*RY+PAD});
+const maxRank=Math.max(...Object.values(rank)),CW=X0+(maxRank+1)*CX+10,CH=y;
+const pos={};for(const s of S){const i=laneAt[s.lane],n=rows[s.lane+rank[s.id]];pos[s.id]=[X0+rank[s.id]*CX,bandTop[i]+PAD/2+(bandRows[i]-n)*RY/2+(slot[s.id]-1)*RY+(RY-H)/2]}
+const canvas=$('canvas');canvas.style.width=CW+'px';canvas.style.height=CH+'px';
+P.lanes.forEach((l,i)=>{const b=el('div','band');b.style.top=bandTop[i]+'px';b.style.height=bandRows[i]*RY+PAD+'px';canvas.append(b)});
+const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('class','edges');svg.setAttribute('width',CW);svg.setAttribute('height',CH);svg.setAttribute('aria-hidden','true');
+
+const edges=[];
+for(const s of S)for(const [d,type] of s.needs.map(d=>[d,'needs']).concat(s.after.map(d=>[d,'after']))){const [x1,y1]=pos[d],[x2,y2]=pos[s.id],a=x1+W,b=y1+H/2,c=x2-2,e=y2+H/2,k=Math.max(34,(c-a)*.45);const p=document.createElementNS(NS,'g'),ln=document.createElementNS(NS,'path'),hd=document.createElementNS(NS,'path');ln.setAttribute('d','M'+a+' '+b+'C'+(a+k)+' '+b+' '+(c-k)+' '+e+' '+(c-6)+' '+e);ln.setAttribute('class','ln');hd.setAttribute('d','M'+c+' '+e+'L'+(c-7)+' '+(e-3.5)+'L'+(c-7)+' '+(e+3.5)+'z');hd.setAttribute('class','hd');p.setAttribute('class','e '+type);p.append(ln,hd);svg.append(p);edges.push([d,s.id,p])}
+canvas.append(svg);
+const labels=el('div','labels');canvas.append(labels);
+P.lanes.forEach((l,i)=>{const b=el('button','label');b.style.top=bandTop[i]+'px';b.style.height=bandRows[i]*RY+PAD+'px';b.style.setProperty('--hue',hue(l[0]));b.append(el('b','',l[0]),el('span','',l[1]));b.title='Show only lane '+l[0];b.onclick=()=>{$('lane').value=$('lane').value===l[0]?'':l[0];paint()};labels.append(b)});
+const nodes={};
+for(const s of S){const b=el('button','node '+kind(s));b.id='n-'+s.id;b.style.left=pos[s.id][0]+'px';b.style.top=pos[s.id][1]+'px';b.style.setProperty('--hue',hue(s.lane));b.append(el('b','',s.id),el('span','',s.title));b.setAttribute('aria-label',s.id+': '+s.title+'. '+label[kind(s)]);b.onclick=()=>choose(sel===s.id?'':s.id);canvas.append(b);nodes[s.id]=b}
+let sel='',mode='all',zoom=1;
+function paint(){const lane=$('lane').value,up=sel?reach(sel,id=>deps(by[id])):new Set,down=sel?reach(sel,id=>out[id]):new Set;
+for(const s of S){const k=kind(s),inMode=mode==='all'||(mode==='ready'&&(k==='ready'||k==='busy'))||(mode==='lee'&&k==='lee'),inLane=!lane||s.lane===lane,rel=!sel||s.id===sel||up.has(s.id)||down.has(s.id);const n=nodes[s.id];n.classList.toggle('sel',s.id===sel);n.classList.toggle('dim',!(rel&&(sel?true:inMode&&inLane)));n.setAttribute('aria-pressed',String(s.id===sel))}
+for(const [a,b,p] of edges){const hot=sel&&((b===sel||up.has(b))&&(a===sel||up.has(a))||(a===sel||down.has(a))&&(b===sel||down.has(b)));p.classList.toggle('hot',!!hot);p.classList.toggle('dim',sel?!hot:nodes[a].classList.contains('dim')||nodes[b].classList.contains('dim'))}
+for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode))}
+function chips(box,name,list){if(!list.length)return;const row=el('div','chips');row.append(el('b','',name));for(const id of list){const b=el('button','',id+' · '+by[id].title);b.onclick=()=>choose(id,true);row.append(b)}box.append(row)}
+function choose(id,jump){sel=id;$('jump').value=id;const box=$('details');box.replaceChildren();
+if(!id){box.append(el('p','meta','Select a step to see what it delivers, what it needs and what it unlocks. Select a lane label to show one lane.'))}
+else{const s=by[id];box.append(el('p','meta',s.id+'  ·  '+laneName[s.lane]+'  ·  '+(/^\d/.test(s.item)?'plan item '+s.item:s.item==='none'?'no plan item':s.item)+'  ·  '+label[kind(s)]),el('h2','',s.title),el('p','',s.text));chips(box,'Needs',s.needs);chips(box,'Better after',s.after);chips(box,'Unlocks',S.filter(t=>t.needs.includes(id)).map(t=>t.id));chips(box,'Then, in order',S.filter(t=>t.after.includes(id)).map(t=>t.id));
+if(jump)nodes[id].scrollIntoView({block:'center',inline:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+history.replaceState(null,'',id?'#'+id:location.pathname+location.search);paint()}
+function setZoom(z){zoom=Math.min(1.4,Math.max(.3,z));canvas.style.zoom=zoom;$('zoom').textContent=Math.round(zoom*100)+'%'}
+for(const s of S){const o=el('option','',s.id+' · '+s.title);o.value=s.id;$('jump').append(o)}
+for(const l of P.lanes){const o=el('option','',l[0]+' · '+l[1]);o.value=l[0];$('lane').append(o)}
+$('jump').onchange=e=>choose(e.target.value,true);$('lane').onchange=paint;
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;sel&&choose('');paint()};
+$('zin').onclick=()=>setZoom(zoom+.1);$('zout').onclick=()=>setZoom(zoom-.1);$('fit').onclick=()=>setZoom(($('surface').clientWidth-4)/CW);
+addEventListener('keydown',e=>{if(e.key==='Escape')choose('')});
+const n=k=>S.filter(s=>kind(s)===k).length;
+$('counts').textContent=S.length+' steps · '+(n('ready')+n('busy'))+' ready · '+n('lee')+' waiting for Lee · '+edges.length+' links';
+$('reviewed').textContent=P.reviewed;
+choose(by[location.hash.slice(1)]?location.hash.slice(1):'',true);
+</script>
+</body></html>

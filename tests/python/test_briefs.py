@@ -9,10 +9,15 @@ list is not exactly the items that are not done, or when its dependency graph do
 exactly those items with exactly the table's dependencies between them. STATUS.md repeats the
 order of work in short: this fails when its steps are not the plan's.
 
+docs/NEXT_STEPS.md is the queue of work and docs/NEXT_STEPS.html draws it as a graph. This fails
+when the two disagree about a step, when a step depends on a step that is not there, or when the
+dependencies make a loop.
+
 It also checks three things written by hand in one place and true in another (plan item 21): the
 required checks AGENTS.md counts are jobs of ci.yml, every source file is named in the
 architecture page, and every folder of the research archive has a row in its README.
 """
+import json
 import os
 import re
 import unittest
@@ -518,7 +523,76 @@ def folder_problems(readme, folders):
     return problems
 
 
+NEXT_STATUS = ("open", "in progress", "waiting for Lee", "conditional")
+
+
+def step_cell(cell):
+    """The steps one 'Needs' or 'After' cell names; a dash names none."""
+    return [] if cell.strip() in ("", "—") else [s.strip() for s in cell.split(",")]
+
+
+def next_step_rows(text):
+    """The steps in the lane tables of docs/NEXT_STEPS.md: a list of (id, title, needs, after, status)."""
+    rows = []
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split(" | ")]
+        title = len(cells) == 6 and re.match(r"\*\*(.+?)\*\*<br>", cells[1])
+        if title and re.match(r"[A-Z]\d+$", cells[0]):
+            rows.append((cells[0], title.group(1), step_cell(cells[3]), step_cell(cells[4]), cells[5]))
+    return rows
+
+
+def next_step_page(page):
+    """The same list, from the data block of docs/NEXT_STEPS.html; None when the page has no block."""
+    block = re.search(r'<script id="plan" type="application/json">(.*?)</script>', page, re.S)
+    if not block:
+        return None
+    return [(s["id"], s["title"], s["needs"], s["after"], s["status"]) for s in json.loads(block.group(1))["steps"]]
+
+
+def next_step_problems(rows, drawn):
+    """What is wrong with the queue of work: its tables against its graph page, then the dependencies."""
+    if drawn is None:
+        return ["the graph page has no plan block"]
+    problems = []
+    ids = [r[0] for r in rows]
+    twice = sorted({i for i in ids if ids.count(i) > 1})
+    if twice:
+        problems.append("the tables hold steps %s more than once" % twice)
+    table, page = {r[0]: r[1:] for r in rows}, {r[0]: r[1:] for r in drawn}
+    one_side = sorted(set(table) ^ set(page))
+    if one_side:
+        problems.append("steps %s are in the tables or on the graph page, not in both" % one_side)
+    for i in sorted(set(table) & set(page)):
+        if table[i] != page[i]:
+            problems.append("step %s differs between the tables and the graph page" % i)
+    for i, (_, needs, after, status) in sorted(table.items()):
+        if status not in NEXT_STATUS:
+            problems.append("step %s has the status '%s'" % (i, status))
+        unknown = sorted(d for d in needs + after if d not in table or d == i)
+        if unknown:
+            problems.append("step %s depends on %s, which is not another step" % (i, unknown))
+    # A queue with no loop empties when the steps that wait for nothing are taken out, again and again.
+    left = {i: {d for d in r[1] + r[2] if d in table and d != i} for i, r in table.items()}
+    while True:
+        free = [i for i, deps in left.items() if not deps]
+        if not free:
+            break
+        for i in free:
+            del left[i]
+        for deps in left.values():
+            deps.difference_update(free)
+    if left:
+        problems.append("steps %s depend on each other in a loop" % sorted(left))
+    return problems
+
+
 class Briefs(unittest.TestCase):
+    def test_next_steps_tables_and_graph_agree(self):
+        rows = next_step_rows(read("docs/NEXT_STEPS.md"))
+        self.assertTrue(rows, "docs/NEXT_STEPS.md has no step tables")
+        self.assertEqual(next_step_problems(rows, next_step_page(read("docs/NEXT_STEPS.html"))), [])
+
     def test_status_roadmap_sections_exist(self):
         roadmap = read("docs/NEXT_50.md")
         headings = re.findall(r"^#+ (.+)$", roadmap, re.M)
@@ -865,6 +939,34 @@ class Parsers(unittest.TestCase):
         self.assertEqual(lane_problems(self.LANES.replace("| **2** |", "| **2** **3** |").replace("**3**, then **4**", "**4**")),
                          ["the lane 'study' holds items [2, 3], which are not one subgraph of the graph",
                           "the lane 'search' holds items [4], which are not one subgraph of the graph"])
+
+    STEPS = ("| Step | Action and exit evidence | Plan item | Needs | After | Status |\n|---|---|---|---|---|---|\n"
+             "| H1 | **First**<br>Do it. | none | — | — | in progress |\n"
+             "| S2 | **Second**<br>Then this. | 12 | H1 | — | open |\n"
+             "| S3 | **Third**<br>Last. | 64 | H1, S2 | S2 | waiting for Lee |\n\n"
+             "| Step | What is needed |\n|---|---|\n| S3 | Third |\n")
+    PAGE = ('<script id="plan" type="application/json">{"steps": ['
+            '{"id": "H1", "title": "First", "needs": [], "after": [], "status": "in progress"}, '
+            '{"id": "S2", "title": "Second", "needs": ["H1"], "after": [], "status": "open"}, '
+            '{"id": "S3", "title": "Third", "needs": ["H1", "S2"], "after": ["S2"], "status": "waiting for Lee"}]}</script>')
+
+    def test_next_steps(self):
+        rows = next_step_rows(self.STEPS)
+        self.assertEqual(rows, [("H1", "First", [], [], "in progress"), ("S2", "Second", ["H1"], [], "open"),
+                                ("S3", "Third", ["H1", "S2"], ["S2"], "waiting for Lee")])
+        self.assertEqual(next_step_page(self.PAGE), rows)
+        self.assertIsNone(next_step_page("<script>no block</script>"))
+        self.assertEqual(next_step_problems(rows, rows), [])
+        self.assertEqual(next_step_problems(rows, None), ["the graph page has no plan block"])
+        self.assertEqual(next_step_problems(rows, rows[:2]), ["steps ['S3'] are in the tables or on the graph page, not in both"])
+        self.assertEqual(next_step_problems(rows + rows[:1], rows), ["the tables hold steps ['H1'] more than once"])
+        moved = rows[:1] + [("S2", "Second", [], ["H1"], "open")] + rows[2:]
+        self.assertEqual(next_step_problems(rows, moved), ["step S2 differs between the tables and the graph page"])
+        loop = [("H1", "First", ["S3"], [], "open")] + rows[1:]
+        self.assertEqual(next_step_problems(loop, loop), ["steps ['H1', 'S2', 'S3'] depend on each other in a loop"])
+        lost = rows[:2] + [("S3", "Third", ["H9"], ["S3"], "done")]
+        self.assertEqual(next_step_problems(lost, lost),
+                         ["step S3 has the status 'done'", "step S3 depends on ['H9', 'S3'], which is not another step"])
 
 
 if __name__ == "__main__":
