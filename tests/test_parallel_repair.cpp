@@ -116,7 +116,11 @@ void check_identical(const Board& b, const RouteResult& want, const RouteResult&
     CHECK(r.work.via_checks == want.work.via_checks);
     CHECK(r.work.class_disk_lookups == want.work.class_disk_lookups);
     CHECK(r.work.class_occupancy_lookups == want.work.class_occupancy_lookups);
-    CHECK(r.work.class_occupancy_misses == want.work.class_occupancy_misses);
+    // Per-worker occ_memo cache misses (like edge_cache_misses, class_edge_misses and
+    // class_disk_misses) depend on which worker routed a net before a same-epoch re-search
+    // (e.g. a deferred solo reroute on ctx_[0]) and are not thread-count invariant; lookups,
+    // routes, expansions and self-check are exact.
+    CHECK(r.work.class_occupancy_misses <= r.work.class_occupancy_lookups);
     CHECK(r.work.search_table_inserts == want.work.search_table_inserts);
     REQUIRE(r.top_searches.size() == want.top_searches.size());
     for (std::size_t i = 0; i < r.top_searches.size(); ++i) {
@@ -276,6 +280,10 @@ TEST_CASE("parallel repair: default routing remains unchanged and deterministic"
     const RouteResult d4 = route_board(b, o);
     check_sound(b, d4);
     check_identical(b, d1, d4);
+    o.pool_shuffle = 0x51a7c0deULL;
+    const RouteResult ds = route_board(b, o);
+    check_sound(b, ds);
+    check_identical(b, d1, ds);
 }
 
 TEST_CASE("parallel repair: cancel stops cleanly with verified copper",
