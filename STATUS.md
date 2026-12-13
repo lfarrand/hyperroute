@@ -17,7 +17,7 @@ vias, 509.3 s router time), with **0 new DRC violations** on all 29 boards. Demo
 from 179.6 s (`pc/0014`) to 638.1 s (`pc/0015`) across #112 while the PC was in use; step M5
 profiles it.
 
-**Plan update, 2026-12-13, against `main` at `e888f58a` (Step K3 / decision K4).** The remaining
+**Plan update, 2026-12-13, against `main` at `30798399` (Step K3 / decision K4).** The remaining
 features of [docs/KRT_PARITY.md](docs/KRT_PARITY.md) — grounded in Step K1's 1,045-open KRT cause
 ledger (PR #154 against `krt-boards/0008`) — are now costed plan items **65 to 72** (Phase N) in
 [docs/PLAN.md](docs/PLAN.md#phase-n-added-on-2026-12-13-krt-feature-parity-decision-k4), queued
@@ -94,7 +94,7 @@ are not done.
   other sessions match byte for byte. Router and KiCad open counts agree on all eight demos.
   The default and planner gates carry the new floors.
   [Evidence](bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
-- At `e888f58a` (after Step K3) the plan has **72 items**: **25 done** (1, 2, 3, 4, 6, 8, 9, 10, 19, 21–30, 33–38), **6 in progress** (7, 11, 12, 13, 32, 64), **40 open** (14–18, 20, 31, 39–63, 65–72) and **1 blocked** (5). Merging an experiment or partial pass leaves its acceptance work open where the item says so.
+- At `30798399` (after Step K3 and #161) the plan has **72 items**: **26 done** (1, 2, 3, 4, 6, 8, 9, 10, 19, 21–30, 33–38, 40), **6 in progress** (7, 11, 12, 13, 32, 64), **39 open** (14–18, 20, 31, 39, 41–63, 65–72) and **1 blocked** (5). Merging an experiment or partial pass leaves its acceptance work open where the item says so.
 - The latest default PC records are [pc/0015](bench/history/pc/0015_2026-12-13_pr-112-item-40-check-agreement-on-windows_1e6664f.json) and [krt-boards/0008](bench/history/krt-boards/0008_2026-12-13_pr-112-item-40-check-agreement-on-krt-boards_1e6664f.json), measured on Lee's PC on 2026-12-13 at `1e6664f` (merged into `main` at `95482ad` in #112) with `--large-pages`: **2,792 / 2,835** on the 8 demos (40 off-board connections excluded on `multichannel_mixer`; 43 open: `video` 34, `coldfire` 4, `interf_u` 3, `StickHub` 2; four demos complete; 1,407 vias; 1,320 M expansions; 638.1 s router time) and **3,643 / 4,688** on the 21 KRT boards (1,464 vias; 1,814.3 M expansions; 509.3 s router time; nine boards complete), with **0 new DRC violations** on all 29 boards. The opt-in global-routing record `pc/0004` uses the older denominator and its own contemporary default comparator, `pc/0003`.
 - **Merged 23–25 November (#87–#117):** #87 (first KRT PC baseline), #88 (item 37), #89 (50-step roadmap and dashboard), #90 (item 13 endgame trace), #91 (item 29 PC planner record), #92 (KRT DRC inventory), #95 (glasgow terminal trace), #96 (ulx3s DRC reproduction), #98 (explicit DSN pad deduplication), #100 (local pad clearance), #101 (item 38 open-connection classifier, done 2026-11-23), #102 (Windows benchmark timeouts), #103 (Specctra keepout window cutouts), #104 (footprint copper and solder-mask obstacles), #105 (item 40 35-case audit), #106 (item 39 budget audit), #107 (tiled video inputs), #108 (power current contract), #109 (item 16 prep), #110 (item 14 rollback screens), #111 (item 12 corridor ceiling), #114 (`tools/hidden.py`), #115 (Lee's first private board trial) and #117 (StickHub zone-refill ground check).
 - **Merged 25 November to 1 December, in order (to `6c31837`):** #116, #119, #99, #120, #121, #122, #124, #125, #93, #97, #94, #123, #126, #118 (item 19 GPU spike, done 2026-11-28 as no-go), #128 (item 64 opt-in `--wide-batch`), #130, #132 and #137.

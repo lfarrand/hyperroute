@@ -31,7 +31,7 @@ a later phase, after the gap is closed and after the release; no item already he
 reordered, renumbered or changed (section 1, "2026-11-23: placement, with thermals").
 Later the same day Lee said how the part data is fetched: inside the run, from two named
 services, and cached. Decision 38 and item 43 were rewritten for it; nothing else moved.
-**Revised 2026-12-13 against `main` = `e888f58a`** (Step K3 / decision K4): the remaining features
+**Revised 2026-12-13 against `main` = `30798399`** (Step K3 / decision K4): the remaining features
 of [KRT_PARITY.md](KRT_PARITY.md), grounded in Step K1's 1,045-open KRT cause ledger (PR #154
 against `krt-boards/0008`), become eight costed plan items (**65 to 72**, Phase N) queued in step 9
 after speed, completeness and v0.2 and before placement with thermals (decisions 27, 34 and 40).
@@ -6349,7 +6349,7 @@ end-to-end times recorded.
 ## 6. What the plan rests on, and what was not checked
 
 **Written on 2026-12-13 (Step K3 / decision K4: items 65 to 72, Phase N, and decision 41; `main`
-= `e888f58a`):** by reading the repository, inspecting the 21 `.kicad_pcb` files and `corpus.json`
+= `30798399`):** by reading the repository, inspecting the 21 `.kicad_pcb` files and `corpus.json`
 under `bench/corpus/krt/`, reading Step K1's cause ledger on `origin/step-k1-krt-cause-ledger`
 (PR #154 against `krt-boards/0008`), and running the Python brief, option and dashboard test
 suites (`test_briefs.py`, `test_checks.py`, `test_dev_dashboard.py`). **Nothing was built,
