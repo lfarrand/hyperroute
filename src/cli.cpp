@@ -1139,9 +1139,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "note: large pages: " << lp.large_bytes / 1048576 << " of " << lp.bytes / 1048576
             << " MiB of the grid's arrays (" << lp.status << ")\n";
         if (page_diag && page_diag->first_refusal) {
-            const auto& f = *page_diag->first_refusal;
-            err << "note: large pages: first refusal #" << f.seq << " (" << f.name << ", "
-                << f.bytes << " B -> " << f.mapped_bytes << " B, os_error " << f.os_error << ")\n";
+            const auto& refusal = *page_diag->first_refusal;
+            err << "note: large pages: first refusal #" << refusal.seq << " (" << refusal.name << ", "
+                << refusal.bytes << " B -> " << refusal.mapped_bytes << " B, os_error " << refusal.os_error << ")\n";
         }
     }
     if (unrouted > 0) {
