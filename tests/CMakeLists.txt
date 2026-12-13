@@ -97,4 +97,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_budget_reserve COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../bench/sweeps/2026-11-23_item39-budget-audit/test_reserve.py)
   # Windows console-window suppression across tools/ and tools/hidden.py (skips off Windows).
   add_test(NAME python_hidden_windows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hidden_windows.py)
+  # Step S11: pass-by-pass negotiation tail pricing and marginal-yield stop-rule analysis (no KiCad required).
+  add_test(NAME python_tail_pricing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tail_pricing.py)
 endif()
