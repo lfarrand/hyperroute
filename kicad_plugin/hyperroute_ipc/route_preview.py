@@ -1,0 +1,1765 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""Route preview engine for the KiCad IPC plugin (Plan item 63 / Step P2).
+
+Builds a side-by-side comparison of the current editor board (including unsaved edits) against
+a proposed route without saving or mutating the live board:
+
+- Refills copper zones on both comparison copies under the same project rules (.kicad_pro and
+  .kicad_dru), runs KiCad DRC on both copies, and scores connectivity with tools/connectivity_score.py
+  and tools/connectivity_diff.py (Plan items 50 and 52).
+- Reports copper before/after, track and via counts, KiCad open connections before/after, and
+  every joined and split pad group by net even when total routed counts are unchanged.
+- Separates newly introduced DRC violations from pre-existing violations already on the board,
+  carrying board (x_mm, y_mm) coordinates for each finding.
+- Classifies per-net tracks and vias into added, moved, removed, and unchanged so the designer
+  can select a net and overlay its proposed copper on the original.
+- Re-checks the live editor board and project rules right at Apply time: refuses stale previews,
+  verification failures, and proposals with any new DRC violation; commits exact reviewed copper
+  in one KiCad undo step when clean; Discard closes without editing or saving the board.
+"""
+from collections import Counter, defaultdict
+import copy
+import hashlib
+import html
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+for _cand in (HERE, os.path.join(HERE, "..", "..", "tools")):
+    if os.path.exists(os.path.join(_cand, "kicad_roundtrip.py")):
+        _abs = os.path.abspath(_cand)
+        if _abs not in sys.path:
+            sys.path.insert(0, _abs)
+        break
+
+import connectivity_diff as cd  # noqa: E402
+import connectivity_score as cs  # noqa: E402
+import kicad_roundtrip as rt  # noqa: E402
+
+SCHEMA_VERSION = 1
+COORD_FRAME = "kicad_mm_y_down"
+MATCH_TOL_NM = 1000
+DEFAULT_MAX_MOVE_NM = 10_000_000  # 10 mm pairing cap for moved tracks/vias on one net
+
+
+def _norm_net(name):
+    return rt.plain_net_name(str(name)) if name else ""
+
+
+def _clean_zero(val):
+    return 0.0 if val == 0 else val
+
+
+def _nm_to_mm(nm):
+    if nm is None:
+        return None
+    return _clean_zero(round(int(nm) / 1e6, 3))
+
+
+def _tol(v):
+    """Coordinate matching tolerance (nm) matching KiCad DSN rounding (see hr_kicad._tol)."""
+    return max(MATCH_TOL_NM, 5e-6 * abs(v))
+
+
+def _close(a, b):
+    return abs(a - b) <= _tol(max(abs(a), abs(b)))
+
+
+def _near(a, b):
+    return _close(a[0], b[0]) and _close(a[1], b[1])
+
+
+def _pcbnew():
+    import pcbnew  # noqa: lazy import so offline preview/tests need no KiCad
+    return pcbnew
+
+
+# ---------------------------------------------------------------------------
+# Live board & project rules fingerprinting (stale-preview detection)
+# ---------------------------------------------------------------------------
+
+def _sha256_file(path):
+    if not path or not os.path.isfile(path):
+        return None
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _pro_rules_digest(pro_path):
+    """Canonical SHA-256 of the board design rules and net settings in a .kicad_pro file."""
+    if not pro_path or not os.path.isfile(pro_path):
+        return None
+    try:
+        with open(pro_path, encoding="utf-8") as f:
+            data = json.load(f)
+        payload = {
+            "design_settings": (data.get("board") or {}).get("design_settings"),
+            "net_settings": data.get("net_settings"),
+        }
+        raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()
+    except (OSError, ValueError, TypeError, AttributeError):
+        return _sha256_file(pro_path)
+
+
+def capture_rules_fingerprint(original_path, copy_path=None, live=None):
+    """Capture a digest of custom rules (.kicad_dru), saved .kicad_pro rules, editor .kicad_pro
+    rules (from save_copy), and an optional live.rules_fingerprint() hook."""
+    orig_stem = os.path.splitext(original_path)[0] if original_path else None
+    copy_stem = os.path.splitext(copy_path)[0] if copy_path else None
+
+    dru_sha = _sha256_file(orig_stem + ".kicad_dru") if orig_stem else None
+    if dru_sha is None and copy_stem:
+        dru_sha = _sha256_file(copy_stem + ".kicad_dru")
+    saved_pro_sha = _pro_rules_digest(orig_stem + ".kicad_pro") if orig_stem else None
+    editor_pro_sha = _pro_rules_digest(copy_stem + ".kicad_pro") if copy_stem else None
+
+    live_rules_fp = None
+    if live is not None and callable(getattr(live, "rules_fingerprint", None)):
+        live_rules_fp = str(live.rules_fingerprint())
+
+    fields = {
+        "dru_sha256": dru_sha,
+        "saved_pro_rules_sha256": saved_pro_sha,
+        "editor_pro_rules_sha256": editor_pro_sha,
+        "live_rules_fingerprint": live_rules_fp,
+    }
+    digest = hashlib.sha256(
+        json.dumps(fields, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return dict(fields, rules_digest=digest)
+
+
+def capture_board_state(live, original_path=None, copy_path=None, *, board_fingerprint=None):
+    """Capture an immutable revision digest of the live board (including unsaved edits) and rules."""
+    board_fp = str(live.fingerprint() if board_fingerprint is None else board_fingerprint)
+    rules = capture_rules_fingerprint(original_path, copy_path=copy_path, live=live)
+    combined = hashlib.sha256(
+        (board_fp + "\0" + rules["rules_digest"]).encode("utf-8")
+    ).hexdigest()
+    return {
+        "board_fingerprint": board_fp,
+        "rules": rules,
+        "combined_digest": combined,
+        "board_revision": combined[:16],
+    }
+
+
+def compare_board_states(expected_state, current_state):
+    """Compare two board state snapshots. Returns `(is_fresh, stale_reasons)`."""
+    reasons = []
+    if expected_state["board_fingerprint"] != current_state["board_fingerprint"]:
+        reasons.append("the live board was edited after the preview was created")
+    exp_r = expected_state.get("rules") or {}
+    cur_r = current_state.get("rules") or {}
+    if exp_r.get("dru_sha256") != cur_r.get("dru_sha256"):
+        reasons.append("custom design rules (.kicad_dru) changed after the preview was created")
+    if exp_r.get("saved_pro_rules_sha256") != cur_r.get("saved_pro_rules_sha256"):
+        reasons.append("project design rules (.kicad_pro) changed after the preview was created")
+    if exp_r.get("editor_pro_rules_sha256") != cur_r.get("editor_pro_rules_sha256"):
+        reasons.append("board setup rules in KiCad changed after the preview was created")
+    if exp_r.get("live_rules_fingerprint") != cur_r.get("live_rules_fingerprint"):
+        reasons.append("live board design rules changed after the preview was created")
+    return (not reasons), reasons
+
+
+# ---------------------------------------------------------------------------
+# DRC classification: existing vs newly introduced findings with locations
+# ---------------------------------------------------------------------------
+
+def _drc_item_pos_mm(item):
+    pos = item.get("pos") if isinstance(item, dict) else None
+    if isinstance(pos, dict) and "x" in pos and "y" in pos:
+        try:
+            return _clean_zero(round(float(pos["x"]), 3)), _clean_zero(round(float(pos["y"]), 3))
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _normalize_drc_finding(violation, status, index, *, nets_for_violation):
+    items_out = []
+    coords = []
+    for raw_item in (violation.get("items") or ()):
+        pos = _drc_item_pos_mm(raw_item)
+        if pos is not None:
+            coords.append(pos)
+        desc = str(raw_item.get("description") or "")
+        item_net = _norm_net(raw_item.get("net") or "") or cs._net_from_description(desc)
+        items_out.append({
+            "description": desc,
+            "uuid": str(raw_item.get("uuid") or ""),
+            "net": item_net,
+            "x_mm": pos[0] if pos is not None else None,
+            "y_mm": pos[1] if pos is not None else None,
+        })
+
+    top_pos = _drc_item_pos_mm(violation)
+    if top_pos is not None:
+        loc = {"x_mm": top_pos[0], "y_mm": top_pos[1]}
+    elif coords:
+        avg_x = sum(c[0] for c in coords) / len(coords)
+        avg_y = sum(c[1] for c in coords) / len(coords)
+        loc = {"x_mm": _clean_zero(round(avg_x, 3)), "y_mm": _clean_zero(round(avg_y, 3))}
+    else:
+        loc = None
+
+    vtype = str(violation.get("type") or "unknown")
+    return {
+        "id": "%s-%d" % (status, index),
+        "status": status,
+        "type": vtype,
+        "severity": str(violation.get("severity") or "error"),
+        "description": str(violation.get("description") or vtype),
+        "signature": rt.violation_signature(violation),
+        "nets": sorted(set(nets_for_violation)),
+        "location_mm": loc,
+        "items": items_out,
+    }
+
+
+def _violation_nets_map(violations, item_nets=None, pad_records=None):
+    """Map `id(v)` -> sorted list of attributed net names using connectivity_score's rules."""
+    attr = cs.attribute_drc_violations(violations, item_nets=item_nets, pad_records=pad_records)
+    by_obj = defaultdict(set)
+    for net, vlist in attr["by_net"].items():
+        for v in vlist:
+            by_obj[id(v)].add(net)
+    return by_obj
+
+
+def classify_drc_findings(before_drc, after_drc, *, item_nets=None, pad_records=None):
+    """Separate DRC findings into `existing` (already on board), `new` (introduced by the
+    proposal), and `resolved` (fixed by the proposal), each with board (x_mm, y_mm) coordinates."""
+    before_list = list((before_drc or {}).get("violations") or ())
+    after_list = list((after_drc or {}).get("violations") or ())
+
+    net_map = _violation_nets_map(before_list + after_list, item_nets=item_nets, pad_records=pad_records)
+
+    remaining_before = Counter(rt.violation_signature(v) for v in before_list)
+    existing_raw = []
+    new_raw = []
+    for v in after_list:
+        sig = rt.violation_signature(v)
+        if remaining_before.get(sig, 0) > 0:
+            remaining_before[sig] -= 1
+            existing_raw.append(v)
+        else:
+            new_raw.append(v)
+
+    remaining_after = Counter(rt.violation_signature(v) for v in after_list)
+    resolved_raw = []
+    for v in before_list:
+        sig = rt.violation_signature(v)
+        if remaining_after.get(sig, 0) > 0:
+            remaining_after[sig] -= 1
+        else:
+            resolved_raw.append(v)
+
+    def _sort_key(rec):
+        loc = rec["location_mm"]
+        return (
+            rec["type"],
+            rec["nets"],
+            (loc["x_mm"], loc["y_mm"]) if loc is not None else (float("inf"), float("inf")),
+            rec["signature"],
+            rec["description"],
+        )
+
+    existing = sorted(
+        (_normalize_drc_finding(v, "existing", i, nets_for_violation=net_map.get(id(v), ()))
+         for i, v in enumerate(existing_raw)),
+        key=_sort_key,
+    )
+    new = sorted(
+        (_normalize_drc_finding(v, "new", i, nets_for_violation=net_map.get(id(v), ()))
+         for i, v in enumerate(new_raw)),
+        key=_sort_key,
+    )
+    resolved = sorted(
+        (_normalize_drc_finding(v, "resolved", i, nets_for_violation=net_map.get(id(v), ()))
+         for i, v in enumerate(resolved_raw)),
+        key=_sort_key,
+    )
+    for idx, rec in enumerate(existing):
+        rec["id"] = "existing-%d" % idx
+    for idx, rec in enumerate(new):
+        rec["id"] = "new-%d" % idx
+    for idx, rec in enumerate(resolved):
+        rec["id"] = "resolved-%d" % idx
+
+    new_by_net = defaultdict(list)
+    for rec in new:
+        for net in (rec["nets"] or [""]):
+            new_by_net[net].append(rec)
+    existing_by_net = defaultdict(list)
+    for rec in existing:
+        for net in (rec["nets"] or [""]):
+            existing_by_net[net].append(rec)
+
+    return {
+        "existing": existing,
+        "new": new,
+        "resolved": resolved,
+        "new_by_net": {k: new_by_net[k] for k in sorted(new_by_net)},
+        "existing_by_net": {k: existing_by_net[k] for k in sorted(existing_by_net)},
+        "counts": {
+            "before": len(before_list),
+            "after": len(after_list),
+            "existing": len(existing),
+            "new": len(new),
+            "resolved": len(resolved),
+            "new_by_type": dict(sorted(Counter(r["type"] for r in new).items())),
+            "existing_by_type": dict(sorted(Counter(r["type"] for r in existing).items())),
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Per-net copper diff classifier: unchanged, added, moved, removed
+# ---------------------------------------------------------------------------
+
+def _norm_copper_item(item):
+    kind = item.get("kind")
+    net = _norm_net(item.get("net") or "")
+    if kind == "track":
+        sx, sy = int(item["start"][0]), int(item["start"][1])
+        ex, ey = int(item["end"][0]), int(item["end"][1])
+        if (sx, sy) > (ex, ey):
+            sx, sy, ex, ey = ex, ey, sx, sy
+        width = int(item.get("width", 0))
+        length_mm = round(math.hypot(ex - sx, ey - sy) / 1e6, 3)
+        return {
+            "kind": "track",
+            "net": net,
+            "layer": str(item.get("layer") or ""),
+            "width": width,
+            "width_mm": _nm_to_mm(width),
+            "start": [sx, sy],
+            "end": [ex, ey],
+            "start_mm": [_nm_to_mm(sx), _nm_to_mm(sy)],
+            "end_mm": [_nm_to_mm(ex), _nm_to_mm(ey)],
+            "length_mm": length_mm,
+        }
+    if kind == "via":
+        px, py = int(item["pos"][0]), int(item["pos"][1])
+        dia = None if item.get("diameter") is None else int(item["diameter"])
+        drill = None if item.get("drill") is None else int(item["drill"])
+        layers = sorted({str(l) for l in (item.get("layers") or ()) if l})
+        return {
+            "kind": "via",
+            "net": net,
+            "pos": [px, py],
+            "pos_mm": [_nm_to_mm(px), _nm_to_mm(py)],
+            "diameter": dia,
+            "diameter_mm": _nm_to_mm(dia),
+            "drill": drill,
+            "drill_mm": _nm_to_mm(drill),
+            "layers": layers,
+        }
+    return None
+
+
+def _item_sort_key(it):
+    if it["kind"] == "track":
+        return (0, it["net"], it["layer"], it["start"][0], it["start"][1], it["end"][0], it["end"][1], it["width"])
+    return (1, it["net"], it["pos"][0], it["pos"][1], it["diameter"] or 0, it["drill"] or 0, tuple(it["layers"]))
+
+
+def _track_same(a, b):
+    if a["layer"] != b["layer"] or not _close(a["width"], b["width"]):
+        return False
+    return ((_near(a["start"], b["start"]) and _near(a["end"], b["end"]))
+            or (_near(a["start"], b["end"]) and _near(a["end"], b["start"])))
+
+
+def _via_same(a, b):
+    if not _near(a["pos"], b["pos"]):
+        return False
+    if a["diameter"] is not None and b["diameter"] is not None and not _close(a["diameter"], b["diameter"]):
+        return False
+    if a["drill"] is not None and b["drill"] is not None and not _close(a["drill"], b["drill"]):
+        return False
+    if a["layers"] and b["layers"] and a["layers"] != b["layers"]:
+        return False
+    return True
+
+
+def _track_move_pair_cost(tb, ta, max_move_nm):
+    a0, a1 = tb["start"], tb["end"]
+    b0, b1 = ta["start"], ta["end"]
+    d_direct = 0.5 * (math.hypot(a0[0] - b0[0], a0[1] - b0[1]) + math.hypot(a1[0] - b1[0], a1[1] - b1[1]))
+    d_rev = 0.5 * (math.hypot(a0[0] - b1[0], a0[1] - b1[1]) + math.hypot(a1[0] - b0[0], a1[1] - b0[1]))
+    ep_dist = min(d_direct, d_rev)
+    shares_ep = _near(a0, b0) or _near(a0, b1) or _near(a1, b0) or _near(a1, b1)
+    if ep_dist > max_move_nm and not shares_ep:
+        return None
+    layer_pen = 0.0 if tb["layer"] == ta["layer"] else 500_000.0
+    width_pen = 0.0 if _close(tb["width"], ta["width"]) else 50_000.0
+    return ep_dist + layer_pen + width_pen, ep_dist
+
+
+def _via_move_pair_cost(vb, va, max_move_nm):
+    dist = math.hypot(vb["pos"][0] - va["pos"][0], vb["pos"][1] - va["pos"][1])
+    if dist > max_move_nm:
+        return None
+    same_dia = vb["diameter"] is None or va["diameter"] is None or _close(vb["diameter"], va["diameter"])
+    same_drill = vb["drill"] is None or va["drill"] is None or _close(vb["drill"], va["drill"])
+    size_pen = 0.0 if (same_dia and same_drill) else 50_000.0
+    return dist + size_pen, dist
+
+
+def classify_net_copper_diff(net, before_items, after_items, *, max_move_nm=DEFAULT_MAX_MOVE_NM):
+    """Classify one net's tracks and vias into `unchanged`, `added`, `moved`, and `removed`.
+
+    Guarantees exact conservation on both kinds:
+      before_count == unchanged + moved + removed
+      after_count  == unchanged + moved + added
+    """
+    b_tracks = sorted((it for it in before_items if it["kind"] == "track"), key=_item_sort_key)
+    a_tracks = sorted((it for it in after_items if it["kind"] == "track"), key=_item_sort_key)
+    b_vias = sorted((it for it in before_items if it["kind"] == "via"), key=_item_sort_key)
+    a_vias = sorted((it for it in after_items if it["kind"] == "via"), key=_item_sort_key)
+
+    def _partition(b_list, a_list, same_fn, pair_cost_fn):
+        unchanged = []
+        used_a = set()
+        rem_b_idx = []
+        for bi, b_it in enumerate(b_list):
+            matched_ai = None
+            for ai, a_it in enumerate(a_list):
+                if ai not in used_a and same_fn(b_it, a_it):
+                    matched_ai = ai
+                    break
+            if matched_ai is not None:
+                used_a.add(matched_ai)
+                unchanged.append({"kind": b_it["kind"], "status": "unchanged", "net": net,
+                                  "before": b_it, "after": a_list[matched_ai]})
+            else:
+                rem_b_idx.append(bi)
+        rem_a_idx = [ai for ai in range(len(a_list)) if ai not in used_a]
+
+        candidates = []
+        for bi in rem_b_idx:
+            for ai in rem_a_idx:
+                res = pair_cost_fn(b_list[bi], a_list[ai], max_move_nm)
+                if res is not None:
+                    score, disp_nm = res
+                    candidates.append((score, disp_nm, bi, ai))
+        candidates.sort(key=lambda c: (c[0], c[1], c[2], c[3]))
+
+        moved = []
+        paired_b, paired_a = set(), set()
+        for _, disp_nm, bi, ai in candidates:
+            if bi in paired_b or ai in paired_a:
+                continue
+            paired_b.add(bi)
+            paired_a.add(ai)
+            b_it, a_it = b_list[bi], a_list[ai]
+            entry = {
+                "kind": b_it["kind"],
+                "status": "moved",
+                "net": net,
+                "before": b_it,
+                "after": a_it,
+                "displacement_mm": _clean_zero(round(disp_nm / 1e6, 3)),
+            }
+            if b_it["kind"] == "track":
+                entry["layer_changed"] = b_it["layer"] != a_it["layer"]
+                entry["width_changed"] = not _close(b_it["width"], a_it["width"])
+            else:
+                entry["size_changed"] = (
+                    (b_it["diameter"] != a_it["diameter"]) or (b_it["drill"] != a_it["drill"])
+                )
+            moved.append(entry)
+
+        removed = [
+            {"kind": b_list[bi]["kind"], "status": "removed", "net": net, "before": b_list[bi], "after": None}
+            for bi in rem_b_idx if bi not in paired_b
+        ]
+        added = [
+            {"kind": a_list[ai]["kind"], "status": "added", "net": net, "before": None, "after": a_list[ai]}
+            for ai in rem_a_idx if ai not in paired_a
+        ]
+        return unchanged, moved, removed, added
+
+    t_unc, t_mov, t_rem, t_add = _partition(b_tracks, a_tracks, _track_same, _track_move_pair_cost)
+    v_unc, v_mov, v_rem, v_add = _partition(b_vias, a_vias, _via_same, _via_move_pair_cost)
+
+    counts = {
+        "before_tracks": len(b_tracks),
+        "after_tracks": len(a_tracks),
+        "before_vias": len(b_vias),
+        "after_vias": len(a_vias),
+        "before_track_mm": round(sum(t["length_mm"] for t in b_tracks), 3),
+        "after_track_mm": round(sum(t["length_mm"] for t in a_tracks), 3),
+        "unchanged_tracks": len(t_unc),
+        "moved_tracks": len(t_mov),
+        "removed_tracks": len(t_rem),
+        "added_tracks": len(t_add),
+        "unchanged_vias": len(v_unc),
+        "moved_vias": len(v_mov),
+        "removed_vias": len(v_rem),
+        "added_vias": len(v_add),
+    }
+    return {
+        "net": net,
+        "original_items": b_tracks + b_vias,
+        "proposed_items": a_tracks + a_vias,
+        "unchanged": t_unc + v_unc,
+        "moved": t_mov + v_mov,
+        "removed": t_rem + v_rem,
+        "added": t_add + v_add,
+        "has_changes": bool(t_mov or t_rem or t_add or v_mov or v_rem or v_add),
+        "counts": counts,
+    }
+
+
+def build_copper_diff_by_net(before_copper_items, after_copper_items, *, max_move_nm=DEFAULT_MAX_MOVE_NM):
+    """Build per-net copper diffs (`unchanged`, `added`, `moved`, `removed`) and board totals."""
+    before_by_net = defaultdict(list)
+    after_by_net = defaultdict(list)
+    for raw in (before_copper_items or ()):
+        it = _norm_copper_item(raw)
+        if it is not None:
+            before_by_net[it["net"]].append(it)
+    for raw in (after_copper_items or ()):
+        it = _norm_copper_item(raw)
+        if it is not None:
+            after_by_net[it["net"]].append(it)
+
+    all_nets = sorted(set(before_by_net) | set(after_by_net))
+    per_net = {}
+    totals = {
+        "before_tracks": 0, "after_tracks": 0,
+        "before_vias": 0, "after_vias": 0,
+        "before_track_mm": 0.0, "after_track_mm": 0.0,
+        "unchanged_tracks": 0, "moved_tracks": 0, "removed_tracks": 0, "added_tracks": 0,
+        "unchanged_vias": 0, "moved_vias": 0, "removed_vias": 0, "added_vias": 0,
+    }
+    changed_nets = []
+    for net in all_nets:
+        entry = classify_net_copper_diff(net, before_by_net.get(net, ()), after_by_net.get(net, ()),
+                                         max_move_nm=max_move_nm)
+        per_net[net] = entry
+        if entry["has_changes"] and net:
+            changed_nets.append(net)
+        for k in totals:
+            totals[k] += entry["counts"][k]
+
+    totals["before_track_mm"] = round(totals["before_track_mm"], 3)
+    totals["after_track_mm"] = round(totals["after_track_mm"], 3)
+    totals["tracks_delta"] = totals["after_tracks"] - totals["before_tracks"]
+    totals["vias_delta"] = totals["after_vias"] - totals["before_vias"]
+    totals["track_mm_delta"] = round(totals["after_track_mm"] - totals["before_track_mm"], 3)
+    return {
+        "totals": totals,
+        "changed_nets": changed_nets,
+        "per_net": per_net,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Pure-Python preview builder (combining E1, E3, DRC separation, copper diff)
+# ---------------------------------------------------------------------------
+
+def _index_pads_by_net(pads):
+    by_net = defaultdict(list)
+    for p in sorted(pads or (), key=lambda x: x["pad_id"]):
+        net = _norm_net(p.get("net") or "")
+        if not net or p.get("off_board"):
+            continue
+        by_net[net].append({
+            "pad_id": p["pad_id"],
+            "uuid": p.get("uuid", ""),
+            "ref": p.get("ref", ""),
+            "pad_number": p.get("pad_number", ""),
+            "label": p.get("label") or ("%s-%s" % (p.get("ref", ""), p.get("pad_number", ""))),
+            "layers": sorted(p.get("layers") or ()),
+            "x_nm": p.get("x_nm"),
+            "y_nm": p.get("y_nm"),
+            "x_mm": _nm_to_mm(p.get("x_nm")),
+            "y_mm": _nm_to_mm(p.get("y_nm")),
+            "net": net,
+        })
+    return dict(sorted(by_net.items()))
+
+
+def _items_bounds_mm(copper_items, pads, drc_findings):
+    xs, ys = [], []
+    for it in copper_items:
+        if it["kind"] == "track":
+            xs.extend((it["start_mm"][0], it["end_mm"][0]))
+            ys.extend((it["start_mm"][1], it["end_mm"][1]))
+        elif it["kind"] == "via":
+            xs.append(it["pos_mm"][0])
+            ys.append(it["pos_mm"][1])
+    for p in pads:
+        if p.get("x_mm") is not None and p.get("y_mm") is not None:
+            xs.append(p["x_mm"])
+            ys.append(p["y_mm"])
+    for f in drc_findings:
+        loc = f.get("location_mm")
+        if loc is not None:
+            xs.append(loc["x_mm"])
+            ys.append(loc["y_mm"])
+    if not xs:
+        return None
+    return {
+        "x_min_mm": min(xs),
+        "y_min_mm": min(ys),
+        "x_max_mm": max(xs),
+        "y_max_mm": max(ys),
+    }
+
+
+def build_route_preview(
+    board_name,
+    action,
+    before_snapshot,
+    after_snapshot,
+    *,
+    before_drc=None,
+    after_drc=None,
+    reviewed_changes=None,
+    board_revision="",
+    route_report=None,
+    before_report=None,
+    dsn_text=None,
+    ses_text=None,
+    verification_errors=(),
+    zones_refilled=True,
+    zone_count_before=0,
+    zone_count_after=0,
+    pour_count=0,
+    before_board_path=None,
+    after_board_path=None,
+    max_move_nm=DEFAULT_MAX_MOVE_NM,
+):
+    """Build the complete immutable preview model comparing `before_snapshot` and `after_snapshot`.
+
+    Uses `connectivity_score` (item 50) and `connectivity_diff` (item 52) so joined and split
+    pad groups are always reported by net with exact affected physical pads even when total
+    routed / open connection counts are unchanged.
+    """
+    raw_before_pads = list(before_snapshot.get("pads") or ())
+    if raw_before_pads and "pad_id" in raw_before_pads[0]:
+        base_pads = sorted(raw_before_pads, key=lambda p: p["pad_id"])
+    else:
+        base_pads, _, _ = cs.assign_physical_pad_ids(raw_before_pads)
+
+    unrouted_ref = {
+        "board": board_name,
+        "pads": base_pads,
+        "pad_groups_by_net": {},
+        "off_board_connections_excluded": before_snapshot.get("off_board_connections_excluded", 0),
+        "kicad_unconnected": None,
+    }
+
+    before_score = cs.score_board_snapshot(
+        board_name,
+        unrouted_ref,
+        before_snapshot,
+        baseline_drc={"violations": []},
+        routed_drc=before_drc,
+        include_pads=True,
+    )
+    after_score = cs.score_board_snapshot(
+        board_name,
+        unrouted_ref,
+        after_snapshot,
+        baseline_drc=before_drc,
+        routed_drc=after_drc,
+        include_pads=True,
+    )
+
+    before_cu = list(before_snapshot.get("copper_items") or ())
+    after_cu = list(after_snapshot.get("copper_items") or ())
+
+    conn_diff = cd.compare_board_scores(
+        before_score,
+        after_score,
+        baseline_report=before_report,
+        candidate_report=route_report,
+        baseline_copper_items=before_cu,
+        candidate_copper_items=after_cu,
+        baseline_drc=before_drc,
+        candidate_drc=after_drc,
+        dsn_text=dsn_text,
+        witnesses_meta={
+            "board_revision": board_revision or None,
+            "baseline_board_path": before_board_path,
+            "candidate_board_path": after_board_path,
+        },
+    )
+
+    merged_item_nets = dict(before_snapshot.get("item_nets") or {})
+    merged_item_nets.update(after_snapshot.get("item_nets") or {})
+    drc = classify_drc_findings(
+        before_drc,
+        after_drc,
+        item_nets=merged_item_nets or None,
+        pad_records=after_score.get("pads") or base_pads,
+    )
+    copper_diff = build_copper_diff_by_net(before_cu, after_cu, max_move_nm=max_move_nm)
+
+    # Supplement totals from snapshot copper stats if copper_items were omitted in a minimal test.
+    if not before_cu and before_snapshot.get("copper"):
+        c = before_snapshot["copper"]
+        copper_diff["totals"]["before_tracks"] = int(c.get("tracks", 0))
+        copper_diff["totals"]["before_vias"] = int(c.get("vias", 0))
+        copper_diff["totals"]["before_track_mm"] = round(float(c.get("track_mm", 0.0)), 3)
+    if not after_cu and after_snapshot.get("copper"):
+        c = after_snapshot["copper"]
+        copper_diff["totals"]["after_tracks"] = int(c.get("tracks", 0))
+        copper_diff["totals"]["after_vias"] = int(c.get("vias", 0))
+        copper_diff["totals"]["after_track_mm"] = round(float(c.get("track_mm", 0.0)), 3)
+    copper_diff["totals"]["tracks_delta"] = (
+        copper_diff["totals"]["after_tracks"] - copper_diff["totals"]["before_tracks"]
+    )
+    copper_diff["totals"]["vias_delta"] = (
+        copper_diff["totals"]["after_vias"] - copper_diff["totals"]["before_vias"]
+    )
+    copper_diff["totals"]["track_mm_delta"] = round(
+        copper_diff["totals"]["after_track_mm"] - copper_diff["totals"]["before_track_mm"], 3
+    )
+
+    pads_by_net = _index_pads_by_net(before_score.get("pads") or base_pads)
+    all_nets = sorted(
+        set(pads_by_net)
+        | set(copper_diff["per_net"])
+        | {g["net"] for g in conn_diff["changed_groups"]}
+        | {n for n in drc["new_by_net"] if n}
+        | {n for n in drc["existing_by_net"] if n}
+    )
+    # Ensure every known net has an entry in copper_diff["per_net"] for clean overlay lookup.
+    for net in all_nets:
+        if net not in copper_diff["per_net"]:
+            copper_diff["per_net"][net] = classify_net_copper_diff(net, (), (), max_move_nm=max_move_nm)
+
+    # Verification gate checks.
+    ver_errors = [str(e) for e in (verification_errors or ()) if e]
+    after_rec = after_score.get("reconciliation") or {}
+    before_rec = before_score.get("reconciliation") or {}
+    pad_id_issues = []
+    if not before_rec.get("pad_identities_preserved", True):
+        pad_id_issues.extend(before_rec.get("pad_identity_issues") or ())
+    if not after_rec.get("pad_identities_preserved", True):
+        pad_id_issues.extend(after_rec.get("pad_identity_issues") or ())
+    if not conn_diff["pad_identities_match"]:
+        pad_id_issues.extend(conn_diff["pad_identity_issues"])
+    pad_ids_ok = (len(pad_id_issues) == 0)
+    if not pad_ids_ok:
+        ver_errors.extend("pad identity mismatch: " + issue for issue in dict.fromkeys(pad_id_issues))
+    if before_drc is None or after_drc is None:
+        ver_errors.append("KiCad DRC results are missing for one or both comparison copies")
+    if reviewed_changes is None:
+        ver_errors.append("reviewed copper changes are missing")
+
+    before_opens = before_snapshot.get("kicad_unconnected")
+    if before_opens is None:
+        before_opens = before_score["native_metrics"]["opens"]
+    after_opens = after_snapshot.get("kicad_unconnected")
+    if after_opens is None:
+        after_opens = after_score["native_metrics"]["opens"]
+
+    all_cu_norm = [it for entry in copper_diff["per_net"].values()
+                   for it in (entry["original_items"] + entry["proposed_items"])]
+    all_pads_flat = [p for plist in pads_by_net.values() for p in plist]
+    board_bounds_mm = _items_bounds_mm(all_cu_norm, all_pads_flat, drc["existing"] + drc["new"])
+
+    totals = conn_diff["totals"]
+    connectivity_summary = {
+        "opens_before": int(before_opens),
+        "opens_after": int(after_opens),
+        "opens_delta": int(after_opens) - int(before_opens),
+        "connected_before": int(totals["baseline_raw_independent_connections"]),
+        "connected_after": int(totals["candidate_raw_independent_connections"]),
+        "connected_delta": int(totals["delta_raw_independent_connections"]),
+        "clean_connected_after": int(totals["candidate_clean_independent_connections"]),
+        "total_independent_connections": int(totals["candidate_total_independent_connections"]),
+        "complete_nets_before": int(before_score["whole_nets"]["raw_complete"]),
+        "complete_nets_after": int(after_score["whole_nets"]["raw_complete"]),
+        "clean_complete_nets_after": int(after_score["whole_nets"]["clean_complete"]),
+        "routable_nets": int(after_score["whole_nets"]["routable"]),
+        "joined_group_events": int(totals["joined_group_events"]),
+        "split_group_events": int(totals["split_group_events"]),
+        "total_joined_connections": int(totals["total_joined_connections"]),
+        "total_split_connections": int(totals["total_split_connections"]),
+        "equal_total_with_offsetting_changes": bool(totals["equal_total_with_offsetting_changes"]),
+    }
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "coord_frame": COORD_FRAME,
+        "board": board_name,
+        "action": action,
+        "board_revision": board_revision,
+        "comparison_copies": {
+            "before_board_path": before_board_path,
+            "after_board_path": after_board_path,
+            "zones_refilled": bool(zones_refilled),
+            "zone_count_before": int(zone_count_before),
+            "zone_count_after": int(zone_count_after),
+            "pour_count": int(pour_count),
+        },
+        "copper": copper_diff,
+        "connectivity": connectivity_summary,
+        "changed_pad_groups": conn_diff["changed_groups"],
+        "drc": drc,
+        "pads_by_net": pads_by_net,
+        "all_nets": all_nets,
+        "board_bounds_mm": board_bounds_mm,
+        "verification": {
+            "ok": len(ver_errors) == 0,
+            "errors": ver_errors,
+            "pad_identities_match": pad_ids_ok,
+            "skipped_session_items": list((reviewed_changes or {}).get("skipped") or ()),
+        },
+        "can_apply_static": (len(ver_errors) == 0 and len(drc["new"]) == 0),
+        "route_report": route_report,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2D overlay scene & deterministic SVG renderer
+# ---------------------------------------------------------------------------
+
+def compute_canvas_scene(
+    preview,
+    *,
+    selected_net=None,
+    highlighted_pads=(),
+    highlighted_drc=None,
+    show_existing_drc=True,
+):
+    """Build 2D drawing primitives in KiCad mm (Y-down) for the preview canvas and SVG view."""
+    norm_sel = _norm_net(selected_net) if selected_net else None
+    per_net = preview["copper"]["per_net"]
+    pads_by_net = preview["pads_by_net"]
+
+    if norm_sel is not None:
+        focus_nets = [norm_sel] if norm_sel in per_net else []
+        context_nets = [n for n in preview["all_nets"] if n != norm_sel]
+    else:
+        changed = list(preview["copper"]["changed_nets"])
+        changed_groups_nets = [g["net"] for g in preview["changed_pad_groups"]]
+        focus_set = set(changed) | set(changed_groups_nets)
+        focus_nets = sorted(focus_set) if focus_set else list(preview["all_nets"])
+        context_nets = [n for n in preview["all_nets"] if n not in focus_set]
+
+    context_tracks, context_vias = [], []
+    for net in context_nets:
+        entry = per_net.get(net)
+        if not entry:
+            continue
+        for it in entry["original_items"]:
+            if it["kind"] == "track":
+                context_tracks.append(it)
+            else:
+                context_vias.append(it)
+
+    buckets = {
+        "unchanged_tracks": [], "unchanged_vias": [],
+        "removed_tracks": [], "removed_vias": [],
+        "moved_before_tracks": [], "moved_after_tracks": [],
+        "moved_before_vias": [], "moved_after_vias": [],
+        "move_arrows": [],
+        "added_tracks": [], "added_vias": [],
+    }
+    focus_items = []
+
+    for net in focus_nets:
+        entry = per_net.get(net)
+        if not entry:
+            continue
+        for rec in entry["unchanged"]:
+            it = rec["after"]
+            focus_items.append(it)
+            buckets["unchanged_tracks" if it["kind"] == "track" else "unchanged_vias"].append(it)
+        for rec in entry["removed"]:
+            it = rec["before"]
+            focus_items.append(it)
+            buckets["removed_tracks" if it["kind"] == "track" else "removed_vias"].append(it)
+        for rec in entry["moved"]:
+            b_it, a_it = rec["before"], rec["after"]
+            focus_items.extend((b_it, a_it))
+            if b_it["kind"] == "track":
+                buckets["moved_before_tracks"].append(b_it)
+                buckets["moved_after_tracks"].append(a_it)
+                mx0 = 0.5 * (b_it["start_mm"][0] + b_it["end_mm"][0])
+                my0 = 0.5 * (b_it["start_mm"][1] + b_it["end_mm"][1])
+                mx1 = 0.5 * (a_it["start_mm"][0] + a_it["end_mm"][0])
+                my1 = 0.5 * (a_it["start_mm"][1] + a_it["end_mm"][1])
+                buckets["move_arrows"].append({"from_mm": [round(mx0, 3), round(my0, 3)],
+                                               "to_mm": [round(mx1, 3), round(my1, 3)], "net": net})
+            else:
+                buckets["moved_before_vias"].append(b_it)
+                buckets["moved_after_vias"].append(a_it)
+                buckets["move_arrows"].append({"from_mm": list(b_it["pos_mm"]),
+                                               "to_mm": list(a_it["pos_mm"]), "net": net})
+        for rec in entry["added"]:
+            it = rec["after"]
+            focus_items.append(it)
+            buckets["added_tracks" if it["kind"] == "track" else "added_vias"].append(it)
+
+    all_pads = [p for plist in pads_by_net.values() for p in plist]
+    focus_pads = [p for net in focus_nets for p in pads_by_net.get(net, ())]
+    hi_ids = {p["pad_id"] for p in (highlighted_pads or ()) if p.get("pad_id")}
+    hi_pads = [p for p in (highlighted_pads or ()) if p.get("x_mm") is not None and p.get("y_mm") is not None]
+
+    new_drc = list(preview["drc"]["new"])
+    existing_drc = list(preview["drc"]["existing"]) if show_existing_drc else []
+    hi_drc_id = highlighted_drc.get("id") if isinstance(highlighted_drc, dict) else None
+
+    drc_markers = []
+    for f in existing_drc:
+        if f.get("location_mm") is not None:
+            drc_markers.append({
+                "id": f["id"], "status": "existing", "type": f["type"], "nets": f["nets"],
+                "description": f["description"], "location_mm": f["location_mm"],
+                "focused": (f["id"] == hi_drc_id),
+            })
+    for f in new_drc:
+        if f.get("location_mm") is not None:
+            drc_markers.append({
+                "id": f["id"], "status": "new", "type": f["type"], "nets": f["nets"],
+                "description": f["description"], "location_mm": f["location_mm"],
+                "focused": (f["id"] == hi_drc_id),
+            })
+
+    bounds = preview.get("board_bounds_mm") or _items_bounds_mm(focus_items, focus_pads or all_pads, drc_markers)
+    if bounds is None:
+        bounds = {"x_min_mm": 0.0, "y_min_mm": 0.0, "x_max_mm": 10.0, "y_max_mm": 10.0}
+
+    return {
+        "coord_frame": COORD_FRAME,
+        "selected_net": norm_sel,
+        "focus_nets": focus_nets,
+        "bounds_mm": bounds,
+        "context_tracks": context_tracks,
+        "context_vias": context_vias,
+        "pads": all_pads,
+        "highlighted_pad_ids": sorted(hi_ids),
+        "highlighted_pads": hi_pads,
+        "drc_markers": drc_markers,
+        **buckets,
+    }
+
+
+def render_overlay_svg(
+    preview,
+    *,
+    selected_net=None,
+    highlighted_pads=(),
+    highlighted_drc=None,
+    width=800,
+    height=600,
+):
+    """Render a deterministic SVG showing original vs proposed copper, pads, and DRC markers."""
+    scene = compute_canvas_scene(
+        preview,
+        selected_net=selected_net,
+        highlighted_pads=highlighted_pads,
+        highlighted_drc=highlighted_drc,
+    )
+    b = scene["bounds_mm"]
+    span_x = max(b["x_max_mm"] - b["x_min_mm"], 2.0)
+    span_y = max(b["y_max_mm"] - b["y_min_mm"], 2.0)
+    margin = 0.1 * max(span_x, span_y)
+    vx0, vy0 = b["x_min_mm"] - margin, b["y_min_mm"] - margin
+    vw, vh = span_x + 2 * margin, span_y + 2 * margin
+    pad_r = max(0.25, min(span_x, span_y) * 0.018)
+    drc_r = max(0.4, min(span_x, span_y) * 0.03)
+
+    lines = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" '
+        'viewBox="%.3f %.3f %.3f %.3f" data-selected-net="%s">'
+        % (width, height, vx0, vy0, vw, vh, html.escape(scene["selected_net"] or "ALL")),
+        '<rect x="%.3f" y="%.3f" width="%.3f" height="%.3f" fill="#16181d"/>' % (vx0, vy0, vw, vh),
+    ]
+
+    def _seg(it, cls, color, dash="", opacity="1"):
+        w = max(it.get("width_mm") or 0.2, 0.15)
+        extra = (' stroke-dasharray="%s"' % dash) if dash else ""
+        lines.append(
+            '<line class="%s" x1="%.3f" y1="%.3f" x2="%.3f" y2="%.3f" '
+            'stroke="%s" stroke-width="%.3f" stroke-linecap="round" opacity="%s"%s/>'
+            % (cls, it["start_mm"][0], it["start_mm"][1], it["end_mm"][0], it["end_mm"][1],
+               color, w, opacity, extra)
+        )
+
+    def _via(it, cls, color, dash="", opacity="1"):
+        r = max((it.get("diameter_mm") or 0.6) * 0.5, 0.25)
+        extra = (' stroke-dasharray="%s"' % dash) if dash else ""
+        lines.append(
+            '<circle class="%s" cx="%.3f" cy="%.3f" r="%.3f" fill="none" '
+            'stroke="%s" stroke-width="%.3f" opacity="%s"%s/>'
+            % (cls, it["pos_mm"][0], it["pos_mm"][1], r, color, max(r * 0.45, 0.1), opacity, extra)
+        )
+
+    for it in scene["context_tracks"]:
+        _seg(it, "context-track", "#3b4252", opacity="0.45")
+    for it in scene["context_vias"]:
+        _via(it, "context-via", "#3b4252", opacity="0.45")
+    for it in scene["unchanged_tracks"]:
+        _seg(it, "unchanged-track", "#7c8ca3", opacity="0.8")
+    for it in scene["unchanged_vias"]:
+        _via(it, "unchanged-via", "#7c8ca3", opacity="0.8")
+    for it in scene["removed_tracks"]:
+        _seg(it, "removed-track", "#ef4444", dash="0.6,0.4", opacity="0.9")
+    for it in scene["removed_vias"]:
+        _via(it, "removed-via", "#ef4444", dash="0.4,0.3", opacity="0.9")
+    for it in scene["moved_before_tracks"]:
+        _seg(it, "moved-before-track", "#f59e0b", dash="0.5,0.4", opacity="0.65")
+    for it in scene["moved_before_vias"]:
+        _via(it, "moved-before-via", "#f59e0b", dash="0.4,0.3", opacity="0.65")
+    for it in scene["moved_after_tracks"]:
+        _seg(it, "moved-after-track", "#fb923c", opacity="0.95")
+    for it in scene["moved_after_vias"]:
+        _via(it, "moved-after-via", "#fb923c", opacity="0.95")
+    for it in scene["added_tracks"]:
+        _seg(it, "added-track", "#22c55e", opacity="0.95")
+    for it in scene["added_vias"]:
+        _via(it, "added-via", "#22c55e", opacity="0.95")
+
+    hi_set = set(scene["highlighted_pad_ids"])
+    for p in scene["pads"]:
+        if p.get("x_mm") is None or p.get("y_mm") is None:
+            continue
+        is_hi = p["pad_id"] in hi_set
+        cls = "highlighted-pad" if is_hi else "pad"
+        fill = "#38bdf8" if is_hi else "#cbd5e1"
+        r = pad_r * (1.7 if is_hi else 1.0)
+        lines.append(
+            '<circle class="%s" data-pad-id="%s" data-label="%s" cx="%.3f" cy="%.3f" r="%.3f" fill="%s"/>'
+            % (cls, html.escape(p["pad_id"]), html.escape(p["label"]), p["x_mm"], p["y_mm"], r, fill)
+        )
+
+    for m in scene["drc_markers"]:
+        loc = m["location_mm"]
+        is_new = m["status"] == "new"
+        color = "#ff2d55" if is_new else "#eab308"
+        cls = ("drc-new" if is_new else "drc-existing") + (" drc-focus" if m["focused"] else "")
+        r = drc_r * (1.45 if m["focused"] else 1.0)
+        lines.append(
+            '<circle class="%s" data-drc-id="%s" data-drc-type="%s" cx="%.3f" cy="%.3f" r="%.3f" '
+            'fill="none" stroke="%s" stroke-width="%.3f"/>'
+            % (cls, html.escape(m["id"]), html.escape(m["type"]), loc["x_mm"], loc["y_mm"],
+               r, color, max(r * 0.25, 0.12))
+        )
+
+    lines.append("</svg>")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Stateful headless preview controller (Apply / Discard / selection / recheck)
+# ---------------------------------------------------------------------------
+
+class RoutePreviewController:
+    """Interactive controller for one route preview session (UI-independent)."""
+
+    def __init__(
+        self,
+        preview,
+        *,
+        live,
+        action,
+        initial_state,
+        reviewed_changes,
+        action_label=None,
+        original_path=None,
+        workdir=None,
+        report=None,
+        recheck_editor_rules=True,
+    ):
+        self.preview = preview
+        self.live = live
+        self.action = action
+        self.action_label = action_label or action
+        self.initial_state = copy.deepcopy(initial_state)
+        self.reviewed_changes = copy.deepcopy(reviewed_changes)
+        self.original_path = original_path
+        self.workdir = workdir
+        self.report = report
+        self.recheck_editor_rules = bool(recheck_editor_rules)
+
+        self.status = "open"  # "open", "applied", "discarded"
+        self.selected_group_index = None
+        self.selected_net = None
+        self.highlighted_pads = []
+        self.highlighted_drc = None
+        self.apply_result = None
+        self.last_block_reasons = []
+
+    def select_pad_group(self, index):
+        """Select row `index` in changed_pad_groups; highlights its exact affected pads."""
+        groups = self.preview["changed_pad_groups"]
+        if index < 0 or index >= len(groups):
+            raise IndexError("changed_pad_groups index %d out of range (0..%d)" % (index, len(groups) - 1))
+        group = groups[index]
+        self.selected_group_index = index
+        self.selected_net = group["net"]
+        self.highlighted_pads = [dict(p) for p in group["affected_pads"]]
+        self.highlighted_drc = None
+        return {
+            "index": index,
+            "group": group,
+            "net": group["net"],
+            "highlighted_pads": list(self.highlighted_pads),
+            "net_overlay": self.net_overlay(group["net"]),
+        }
+
+    def select_net(self, net_name):
+        """Select a net (or None for all changed nets) and return its copper diff overlay."""
+        self.selected_net = _norm_net(net_name) if net_name else None
+        self.selected_group_index = None
+        self.highlighted_pads = []
+        self.highlighted_drc = None
+        return self.net_overlay(self.selected_net)
+
+    def net_overlay(self, net_name=None):
+        """Return the per-net (or board-wide when None) copper diff overlay and DRC findings."""
+        norm = _norm_net(net_name) if net_name else None
+        if norm is None:
+            per_net = self.preview["copper"]["per_net"]
+            nets = list(self.preview["copper"]["changed_nets"]) or list(self.preview["all_nets"])
+            orig = [it for n in nets for it in per_net.get(n, {}).get("original_items", ())]
+            prop = [it for n in nets for it in per_net.get(n, {}).get("proposed_items", ())]
+            unc = [it for n in nets for it in per_net.get(n, {}).get("unchanged", ())]
+            mov = [it for n in nets for it in per_net.get(n, {}).get("moved", ())]
+            rem = [it for n in nets for it in per_net.get(n, {}).get("removed", ())]
+            add = [it for n in nets for it in per_net.get(n, {}).get("added", ())]
+            pads = [p for n in nets for p in self.preview["pads_by_net"].get(n, ())]
+            return {
+                "net": None,
+                "nets": nets,
+                "original_items": orig,
+                "proposed_items": prop,
+                "unchanged": unc,
+                "moved": mov,
+                "removed": rem,
+                "added": add,
+                "counts": dict(self.preview["copper"]["totals"]),
+                "pads": pads,
+                "drc_new": list(self.preview["drc"]["new"]),
+                "drc_existing": list(self.preview["drc"]["existing"]),
+                "bounds_mm": self.preview["board_bounds_mm"],
+            }
+        entry = self.preview["copper"]["per_net"].get(norm) or classify_net_copper_diff(norm, (), ())
+        pads = list(self.preview["pads_by_net"].get(norm, ()))
+        drc_new = list(self.preview["drc"]["new_by_net"].get(norm, ()))
+        drc_existing = list(self.preview["drc"]["existing_by_net"].get(norm, ()))
+        return {
+            "net": norm,
+            "original_items": list(entry["original_items"]),
+            "proposed_items": list(entry["proposed_items"]),
+            "unchanged": list(entry["unchanged"]),
+            "moved": list(entry["moved"]),
+            "removed": list(entry["removed"]),
+            "added": list(entry["added"]),
+            "counts": dict(entry["counts"]),
+            "pads": pads,
+            "drc_new": drc_new,
+            "drc_existing": drc_existing,
+            "bounds_mm": _items_bounds_mm(entry["original_items"] + entry["proposed_items"], pads,
+                                          drc_new + drc_existing),
+        }
+
+    def select_drc_finding(self, kind, index):
+        """Select a 'new' or 'existing' DRC finding and highlight its board location."""
+        if kind not in ("new", "existing"):
+            raise ValueError("kind must be 'new' or 'existing', got %r" % (kind,))
+        findings = self.preview["drc"][kind]
+        if index < 0 or index >= len(findings):
+            raise IndexError("%s DRC index %d out of range" % (kind, index))
+        finding = findings[index]
+        self.highlighted_drc = dict(finding)
+        self.selected_group_index = None
+        self.highlighted_pads = []
+        if finding["nets"]:
+            self.selected_net = finding["nets"][0]
+        return dict(finding)
+
+    def canvas_scene(self):
+        return compute_canvas_scene(
+            self.preview,
+            selected_net=self.selected_net,
+            highlighted_pads=self.highlighted_pads,
+            highlighted_drc=self.highlighted_drc,
+        )
+
+    def render_svg(self, width=800, height=600):
+        return render_overlay_svg(
+            self.preview,
+            selected_net=self.selected_net,
+            highlighted_pads=self.highlighted_pads,
+            highlighted_drc=self.highlighted_drc,
+            width=width,
+            height=height,
+        )
+
+    def recheck_live_state(self):
+        """Re-read live board fingerprint and rules (including unsaved editor Board Setup rules)."""
+        recheck_copy = None
+        exp_editor_pro = (self.initial_state.get("rules") or {}).get("editor_pro_rules_sha256")
+        if self.recheck_editor_rules and self.workdir and exp_editor_pro is not None:
+            recheck_dir = os.path.join(self.workdir, "_apply_recheck")
+            os.makedirs(recheck_dir, exist_ok=True)
+            recheck_copy = os.path.join(recheck_dir, "recheck.kicad_pcb")
+            for ext in (".kicad_pcb", ".kicad_pro", ".kicad_dru"):
+                old_file = os.path.join(recheck_dir, "recheck" + ext)
+                if os.path.exists(old_file):
+                    os.remove(old_file)
+            try:
+                self.live.save_copy(recheck_copy)
+            except Exception as e:
+                return False, ["could not recheck live board rules: %s: %s" % (type(e).__name__, e)], None
+        try:
+            current = capture_board_state(self.live, original_path=self.original_path, copy_path=recheck_copy)
+        except Exception as e:
+            return False, ["could not recheck live board state: %s: %s" % (type(e).__name__, e)], None
+        is_fresh, stale_reasons = compare_board_states(self.initial_state, current)
+        return is_fresh, stale_reasons, current
+
+    def check_apply_readiness(self, *, recheck_live=True):
+        """Evaluate every precondition for Apply and return explicit blocking reasons."""
+        reasons = []
+        stale = False
+        stale_reasons = []
+
+        if self.status != "open":
+            reasons.append("preview is already %s" % self.status)
+
+        ver = self.preview["verification"]
+        ver_errors = list(ver["errors"])
+        for err in ver_errors:
+            reasons.append("verification failed: %s" % err)
+
+        new_drc = self.preview["drc"]["new"]
+        if new_drc:
+            details = []
+            for f in new_drc[:5]:
+                loc = f.get("location_mm")
+                where = " at (%.3f, %.3f) mm" % (loc["x_mm"], loc["y_mm"]) if loc else ""
+                nets = (" [%s]" % ", ".join(f["nets"])) if f["nets"] else ""
+                details.append("%s%s%s" % (f["type"], nets, where))
+            extra = (" (+%d more)" % (len(new_drc) - 5)) if len(new_drc) > 5 else ""
+            reasons.append("proposal introduces %d new DRC violation(s): %s%s"
+                           % (len(new_drc), "; ".join(details), extra))
+
+        if recheck_live:
+            is_fresh, stale_reasons, _ = self.recheck_live_state()
+            if not is_fresh:
+                stale = True
+                for sr in stale_reasons:
+                    reasons.append("stale preview: %s" % sr)
+
+        return {
+            "can_apply": len(reasons) == 0,
+            "reasons": reasons,
+            "stale": stale,
+            "stale_reasons": stale_reasons,
+            "verification_errors": ver_errors,
+            "new_drc_count": len(new_drc),
+        }
+
+    def apply(self):
+        """Recheck the live board and rules, then commit exact reviewed copper in one undo step."""
+        readiness = self.check_apply_readiness(recheck_live=True)
+        if not readiness["can_apply"]:
+            self.last_block_reasons = list(readiness["reasons"])
+            msg = "Cannot apply route preview:\n  - " + "\n  - ".join(readiness["reasons"])
+            return {
+                "applied": False,
+                "stale": readiness["stale"],
+                "reasons": list(readiness["reasons"]),
+                "message": msg,
+            }
+
+        commit_msg = "HyperRoute: " + self.action_label
+        try:
+            create, remove, notes = self.live.plan(copy.deepcopy(self.reviewed_changes))
+        except Exception as e:
+            reason = "verification failed while planning live commit: %s: %s" % (type(e).__name__, e)
+            self.last_block_reasons = [reason]
+            return {
+                "applied": False,
+                "stale": False,
+                "reasons": [reason],
+                "message": "Cannot apply route preview:\n  - " + reason,
+            }
+
+        try:
+            created, removed = self.live.apply(create, remove, commit_msg)
+        except Exception as e:
+            undone = getattr(e, "rollback_error", None)
+            if undone is not None:
+                msg = (
+                    "The reviewed route could not be applied, and KiCad did not confirm rollback. "
+                    "Check the board (Edit > Undo may be needed).\n%s: %s\nWhile rolling back: %s: %s"
+                    % (type(e).__name__, e, type(undone).__name__, undone)
+                )
+            else:
+                msg = "The reviewed route could not be applied; the board is unchanged.\n%s: %s" % (
+                    type(e).__name__, e
+                )
+            self.last_block_reasons = [msg]
+            return {
+                "applied": False,
+                "stale": False,
+                "reasons": [msg],
+                "message": msg,
+                "rollback_error": undone,
+            }
+
+        self.status = "applied"
+        self.last_block_reasons = []
+        self.apply_result = {
+            "applied": True,
+            "created": created,
+            "removed": removed,
+            "notes": list(notes),
+            "commit_message": commit_msg,
+        }
+        return dict(self.apply_result)
+
+    def discard(self):
+        """Close the preview without editing or saving the live board."""
+        if self.status == "open":
+            self.status = "discarded"
+        return {"discarded": True, "status": self.status}
+
+    def format_summary(self, *, recheck_live=False):
+        """Plain-text summary of copper, connectivity, pad-group diffs, DRC, and Apply status."""
+        cu = self.preview["copper"]["totals"]
+        conn = self.preview["connectivity"]
+        drc_c = self.preview["drc"]["counts"]
+        lines = [
+            "Route Preview: %s (%s)" % (self.action_label, self.preview["board"]),
+            "Copper: tracks %d -> %d (%+d; +%d added, %d moved, -%d removed, %d unchanged), "
+            "vias %d -> %d (%+d; +%d added, %d moved, -%d removed, %d unchanged), "
+            "length %.1f -> %.1f mm (%+.1f mm)"
+            % (
+                cu["before_tracks"], cu["after_tracks"], cu["tracks_delta"],
+                cu["added_tracks"], cu["moved_tracks"], cu["removed_tracks"], cu["unchanged_tracks"],
+                cu["before_vias"], cu["after_vias"], cu["vias_delta"],
+                cu["added_vias"], cu["moved_vias"], cu["removed_vias"], cu["unchanged_vias"],
+                cu["before_track_mm"], cu["after_track_mm"], cu["track_mm_delta"],
+            ),
+            "KiCad open connections: %d -> %d (%+d) | Complete nets: %d -> %d of %d"
+            % (
+                conn["opens_before"], conn["opens_after"], conn["opens_delta"],
+                conn["complete_nets_before"], conn["complete_nets_after"], conn["routable_nets"],
+            ),
+            "DRC violations: %d new, %d existing (%d resolved) | Zones refilled on both copies: %s"
+            % (
+                drc_c["new"], drc_c["existing"], drc_c["resolved"],
+                "yes" if self.preview["comparison_copies"]["zones_refilled"] else "no",
+            ),
+        ]
+        if conn["equal_total_with_offsetting_changes"]:
+            lines.append(
+                "Note: Total connections are unchanged, but %d pad group(s) joined and %d split."
+                % (conn["joined_group_events"], conn["split_group_events"])
+            )
+        groups = self.preview["changed_pad_groups"]
+        if groups:
+            lines.append("Changed pad groups (%d):" % len(groups))
+            for g in groups:
+                pads_str = ", ".join(p["label"] for p in g["affected_pads"])
+                lines.append("  [%s %+d] %s: %s (layers: %s)" % (
+                    g["change_kind"],
+                    g["magnitude"] if g["change_kind"] == "joined" else -g["magnitude"],
+                    g["net"],
+                    pads_str,
+                    ", ".join(g["layers"]) or "none",
+                ))
+        if self.preview["drc"]["new"]:
+            lines.append("New DRC violations (block Apply):")
+            for f in self.preview["drc"]["new"]:
+                loc = f["location_mm"]
+                where = " at (%.3f, %.3f) mm" % (loc["x_mm"], loc["y_mm"]) if loc else ""
+                lines.append("  [NEW] %s [%s]%s: %s" % (f["type"], ", ".join(f["nets"]), where, f["description"]))
+        if self.preview["drc"]["existing"]:
+            lines.append("Existing DRC violations (already on board):")
+            for f in self.preview["drc"]["existing"]:
+                loc = f["location_mm"]
+                where = " at (%.3f, %.3f) mm" % (loc["x_mm"], loc["y_mm"]) if loc else ""
+                lines.append("  [EXISTING] %s [%s]%s: %s" % (f["type"], ", ".join(f["nets"]), where, f["description"]))
+        readiness = self.check_apply_readiness(recheck_live=recheck_live)
+        reasons = list(readiness["reasons"])
+        if not recheck_live and self.last_block_reasons:
+            for r in self.last_block_reasons:
+                if r not in reasons:
+                    reasons.append(r)
+        if not reasons:
+            lines.append("Status: Ready to apply (commits in one KiCad undo step).")
+        else:
+            lines.append("Status: Apply blocked — " + "; ".join(reasons))
+        return "\n".join(lines)
+
+
+PAD_GROUP_COLUMNS = ("Change", "Net", "Pads", "Layers", "Where (mm)", "Evidence")
+NET_COPPER_COLUMNS = ("Net", "Before (T/V)", "After (T/V)", "Added", "Moved", "Removed", "Unchanged", "New DRC")
+DRC_COLUMNS = ("Type", "Nets", "Where (mm)", "Description")
+
+
+def pad_group_table_rows(preview):
+    """Formatted rows for the Joined / Split Pad Groups table."""
+    rows = []
+    for g in preview["changed_pad_groups"]:
+        sign = "+" if g["change_kind"] == "joined" else "-"
+        kind_text = "%s (%s%d)" % (g["change_kind"].capitalize(), sign, g["magnitude"])
+        pads_text = ", ".join(p["label"] for p in g["affected_pads"])
+        layers_text = ", ".join(g["layers"])
+        cent = (g.get("location_mm") or {}).get("centroid_mm")
+        where_text = "%.3f, %.3f" % (cent["x_mm"], cent["y_mm"]) if cent else ""
+        ev = g.get("evidence") or {}
+        ev_text = ev.get("status", "")
+        blockers = ev.get("blockers") or []
+        if blockers and blockers[0].get("net"):
+            ev_text += ": " + blockers[0]["net"]
+        elif ev.get("reason"):
+            ev_text += ": " + ev["reason"]
+        rows.append((kind_text, g["net"], pads_text, layers_text, where_text, ev_text))
+    return rows
+
+
+def net_copper_table_rows(preview):
+    """(rows, net_names) for the Per-Net Copper Diff table (changed nets first, then rest)."""
+    per_net = preview["copper"]["per_net"]
+    new_drc_by_net = preview["drc"]["new_by_net"]
+    ordered_nets = sorted(
+        preview["all_nets"],
+        key=lambda n: (
+            0 if (per_net.get(n, {}).get("has_changes") or new_drc_by_net.get(n)) else 1,
+            n,
+        ),
+    )
+    rows = []
+    for net in ordered_nets:
+        c = per_net[net]["counts"]
+        rows.append((
+            net,
+            "%d / %d" % (c["before_tracks"], c["before_vias"]),
+            "%d / %d" % (c["after_tracks"], c["after_vias"]),
+            "%d / %d" % (c["added_tracks"], c["added_vias"]),
+            "%d / %d" % (c["moved_tracks"], c["moved_vias"]),
+            "%d / %d" % (c["removed_tracks"], c["removed_vias"]),
+            "%d / %d" % (c["unchanged_tracks"], c["unchanged_vias"]),
+            str(len(new_drc_by_net.get(net, ()))),
+        ))
+    return rows, ordered_nets
+
+
+def drc_table_rows(findings):
+    """Formatted rows for the New DRC or Existing DRC findings table."""
+    rows = []
+    for f in findings:
+        loc = f.get("location_mm")
+        where = "%.3f, %.3f" % (loc["x_mm"], loc["y_mm"]) if loc else ""
+        rows.append((f["type"], ", ".join(f["nets"]), where, f["description"]))
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# KiCad pcbnew + kicad-cli comparison copy builder (lazy pcbnew)
+# ---------------------------------------------------------------------------
+
+def _run_kicad_drc(board_path, report_path, *, refill=True, kicad_cli=None):
+    """Run kicad-cli DRC on `board_path` (with --refill-zones when refill=True) and return JSON."""
+    if os.path.exists(report_path):
+        os.remove(report_path)
+    cmd = [kicad_cli or "kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
+           "--output", report_path]
+    if refill:
+        cmd.append("--refill-zones")
+    proc = rt.run_hidden(cmd + [board_path], check=False, capture_output=True, text=True)
+    if proc.returncode != 0 or not os.path.exists(report_path):
+        raise RuntimeError("kicad-cli drc failed (%d): %s" % (proc.returncode, (proc.stderr or "").strip()[-500:]))
+    return cs.load_drc_report(report_path)
+
+
+def _pcbnew_layer_map(board):
+    cu_layers = list(board.GetEnabledLayers().CuStack())
+    exact = {board.GetLayerName(l): l for l in cu_layers}
+    folded = {name.casefold(): layer for name, layer in exact.items()}
+    return exact, folded, cu_layers
+
+
+def _pcbnew_net_map(board):
+    nets = {}
+    for raw_name, netinfo in board.GetNetsByName().items():
+        name = str(raw_name)
+        if not name:
+            continue
+        code = int(netinfo.GetNetCode())
+        nets[name] = code
+        nets[_norm_net(name)] = code
+    return nets
+
+
+def apply_changes_to_pcbnew_board(pcbnew, board, changes):
+    """Apply `session_copper.changes()` directly to an in-memory `pcbnew.BOARD`.
+
+    Mirrors `hr_kicad.LiveBoard.plan` + `LiveBoard.apply`: preserves untouched items and their
+    UUIDs verbatim, validates every addition and removal before mutating, and returns
+    `(added_count, removed_count, errors)`.
+    """
+    exact_layers, folded_layers, cu_layers = _pcbnew_layer_map(board)
+    nets = _pcbnew_net_map(board)
+
+    def layer_of(name):
+        return exact_layers.get(name, folded_layers.get(str(name).casefold()))
+
+    def net_code_of(name):
+        if name in nets:
+            return nets[name]
+        return nets.get(_norm_net(name))
+
+    errors = []
+    planned_adds = []
+    for item in (changes.get("add") or ()):
+        ncode = net_code_of(item["net"])
+        if ncode is None:
+            errors.append("net %s is not on the board" % item["net"])
+            continue
+        if item["kind"] == "track":
+            layer = layer_of(item["layer"])
+            if layer is None:
+                errors.append("a track of %s on unknown layer %s" % (item["net"], item["layer"]))
+                continue
+            planned_adds.append(("track", ncode, layer, item))
+        else:
+            if item.get("diameter") is None or item.get("drill") is None:
+                errors.append("a via of %s whose size the session does not give (%s)"
+                              % (item["net"], item.get("padstack", "")))
+                continue
+            planned_adds.append(("via", ncode, None, item))
+
+    to_delete = []
+    removals = list(changes.get("remove") or ())
+    if removals:
+        tracks = [t for t in board.GetTracks() if t.GetClass() == "PCB_TRACK"]
+        vias = [t for t in board.GetTracks() if t.GetClass() == "PCB_VIA"]
+        taken = set()
+        for item in removals:
+            item_net = _norm_net(item["net"])
+            if item["kind"] == "track":
+                layer = layer_of(item["layer"])
+                a, b = tuple(item["start"]), tuple(item["end"])
+                found = []
+                for t in tracks:
+                    uid = t.m_Uuid.AsString()
+                    if uid in taken or t.GetLayer() != layer:
+                        continue
+                    if _norm_net(t.GetNetname()) != item_net:
+                        continue
+                    if item.get("width") is not None and not _close(int(t.GetWidth()), int(item["width"])):
+                        continue
+                    s, e = t.GetStart(), t.GetEnd()
+                    sp, ep = (int(s.x), int(s.y)), (int(e.x), int(e.y))
+                    if (_near(sp, a) and _near(ep, b)) or (_near(sp, b) and _near(ep, a)):
+                        found.append(t)
+                kinds = {
+                    (int(t.GetWidth()), frozenset(((int(t.GetStart().x), int(t.GetStart().y)),
+                                                   (int(t.GetEnd().x), int(t.GetEnd().y)))))
+                    for t in found
+                }
+                where = item["start"]
+            else:
+                pos = tuple(item["pos"])
+                found = []
+                for v in vias:
+                    uid = v.m_Uuid.AsString()
+                    if uid in taken or _norm_net(v.GetNetname()) != item_net:
+                        continue
+                    vp = v.GetPosition()
+                    if not _near((int(vp.x), int(vp.y)), pos):
+                        continue
+                    v_dia = int(v.GetWidth(cu_layers[0])) if cu_layers else 0
+                    v_drill = int(v.GetDrillValue())
+                    if item.get("diameter") is not None and not _close(v_dia, int(item["diameter"])):
+                        continue
+                    if item.get("drill") is not None and not _close(v_drill, int(item["drill"])):
+                        continue
+                    found.append(v)
+                kinds = {
+                    (int(v.GetWidth(cu_layers[0])) if cu_layers else 0,
+                     int(v.GetDrillValue()),
+                     (int(v.TopLayer()), int(v.BottomLayer())))
+                    for v in found
+                }
+                where = item["pos"]
+            if not found:
+                errors.append("no %s of %s found at (%.3f, %.3f) mm"
+                              % (item["kind"], item["net"], where[0] / 1e6, where[1] / 1e6))
+            elif len(kinds) > 1:
+                errors.append("%d different %ss of %s at (%.3f, %.3f) mm match"
+                              % (len(kinds), item["kind"], item["net"], where[0] / 1e6, where[1] / 1e6))
+            else:
+                taken.add(found[0].m_Uuid.AsString())
+                to_delete.append(found[0])
+
+    if errors:
+        return 0, 0, errors
+
+    for item in to_delete:
+        board.Delete(item)
+
+    top_layer = cu_layers[0] if cu_layers else pcbnew.F_Cu
+    bot_layer = cu_layers[-1] if cu_layers else pcbnew.B_Cu
+    for kind, ncode, layer, item in planned_adds:
+        if kind == "track":
+            t = pcbnew.PCB_TRACK(board)
+            t.SetStart(pcbnew.VECTOR2I(int(item["start"][0]), int(item["start"][1])))
+            t.SetEnd(pcbnew.VECTOR2I(int(item["end"][0]), int(item["end"][1])))
+            t.SetWidth(int(item["width"]))
+            t.SetLayer(layer)
+            t.SetNetCode(ncode)
+            board.Add(t)
+        else:
+            v = pcbnew.PCB_VIA(board)
+            v.SetPosition(pcbnew.VECTOR2I(int(item["pos"][0]), int(item["pos"][1])))
+            v.SetViaType(pcbnew.VIATYPE_THROUGH)
+            v.SetLayerPair(top_layer, bot_layer)
+            v.SetDrill(int(item["drill"]))
+            v.SetWidth(int(item["diameter"]))
+            v.SetNetCode(ncode)
+            board.Add(v)
+
+    return len(planned_adds), len(to_delete), []
+
+
+def prepare_kicad_preview_artifacts(
+    before_src_path,
+    outdir,
+    *,
+    changes=None,
+    ses_path=None,
+    after_src_path=None,
+    kicad_cli=None,
+    refill_zones=True,
+):
+    """Build two KiCad comparison copies, refill zones on both under identical project rules,
+    extract snapshots, and run KiCad DRC on both copies. Never modifies `before_src_path`."""
+    pcbnew = _pcbnew()
+    os.makedirs(outdir, exist_ok=True)
+    stem = os.path.splitext(os.path.basename(before_src_path))[0]
+    before_copy = os.path.join(outdir, stem + ".before.kicad_pcb")
+    after_copy = os.path.join(outdir, stem + ".after.kicad_pcb")
+    before_drc_path = os.path.join(outdir, stem + ".before.drc.json")
+    after_drc_path = os.path.join(outdir, stem + ".after.drc.json")
+
+    shutil.copyfile(before_src_path, before_copy)
+    rt.copy_project_rules(before_src_path, before_copy)
+
+    ver_errors = []
+
+    # 1. Refill zones on before_copy and save so both pcbnew and kicad-cli judge refilled copper.
+    b_board = pcbnew.LoadBoard(before_copy)
+    zones_b = list(b_board.Zones())
+    pour_count = sum(1 for z in zones_b if not z.GetIsRuleArea())
+    if refill_zones and zones_b:
+        pcbnew.ZONE_FILLER(b_board).Fill(b_board.Zones())
+    if not pcbnew.SaveBoard(before_copy, b_board):
+        raise RuntimeError("SaveBoard failed for before comparison copy")
+
+    # 2. Build after_copy under the exact same project rules and apply the proposal.
+    if after_src_path is not None:
+        shutil.copyfile(after_src_path, after_copy)
+        rt.copy_project_rules(before_src_path, after_copy)
+        a_board = pcbnew.LoadBoard(after_copy)
+    elif changes is not None:
+        shutil.copyfile(before_src_path, after_copy)
+        rt.copy_project_rules(before_src_path, after_copy)
+        a_board = pcbnew.LoadBoard(after_copy)
+        _, _, apply_errs = apply_changes_to_pcbnew_board(pcbnew, a_board, changes)
+        ver_errors.extend(apply_errs)
+    elif ses_path is not None:
+        rt.import_ses(before_src_path, ses_path, after_copy)
+        rt.copy_project_rules(before_src_path, after_copy)
+        a_board = pcbnew.LoadBoard(after_copy)
+    else:
+        raise ValueError("one of changes, ses_path, or after_src_path is required")
+
+    zones_a = list(a_board.Zones())
+    if refill_zones and zones_a:
+        pcbnew.ZONE_FILLER(a_board).Fill(a_board.Zones())
+    if not pcbnew.SaveBoard(after_copy, a_board):
+        raise RuntimeError("SaveBoard failed for after comparison copy")
+
+    # 3. Extract connectivity & copper snapshots and run KiCad DRC on BOTH copies.
+    before_snapshot = cs.extract_kicad_board_snapshot(before_copy, refill=refill_zones)
+    after_snapshot = cs.extract_kicad_board_snapshot(after_copy, refill=refill_zones)
+
+    before_drc = after_drc = None
+    try:
+        before_drc = _run_kicad_drc(before_copy, before_drc_path, refill=refill_zones, kicad_cli=kicad_cli)
+    except Exception as e:
+        ver_errors.append("before-board DRC failed: %s" % e)
+    try:
+        after_drc = _run_kicad_drc(after_copy, after_drc_path, refill=refill_zones, kicad_cli=kicad_cli)
+    except Exception as e:
+        ver_errors.append("after-board DRC failed: %s" % e)
+
+    return {
+        "before_board_path": before_copy,
+        "after_board_path": after_copy,
+        "before_snapshot": before_snapshot,
+        "after_snapshot": after_snapshot,
+        "before_drc": before_drc,
+        "after_drc": after_drc,
+        "zones_refilled": bool(refill_zones),
+        "zone_count_before": len(zones_b),
+        "zone_count_after": len(zones_a),
+        "pour_count": pour_count,
+        "verification_errors": ver_errors,
+    }
+
+
+def prepare_preview_via_bridge(
+    board_copy,
+    changes,
+    outdir,
+    kicad_python,
+    *,
+    kicad_cli=None,
+    runner=None,
+    bridge=None,
+):
+    """Run `hr_bridge.py preview` in the interpreter that has `pcbnew` and return artifacts dict."""
+    runner = rt.run_hidden if runner is None else runner
+    bridge = os.path.join(HERE, "hr_bridge.py") if bridge is None else bridge
+    os.makedirs(outdir, exist_ok=True)
+    changes_json = os.path.join(outdir, "changes.json")
+    artifacts_json = os.path.join(outdir, "artifacts.json")
+    with open(changes_json, "w", encoding="utf-8") as f:
+        json.dump(changes, f)
+    cmd = [kicad_python, bridge, "preview", board_copy, changes_json, outdir, "--out-json", artifacts_json]
+    if kicad_cli:
+        cmd += ["--kicad-cli", kicad_cli]
+    try:
+        done = runner(cmd, capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError("Preview preparation failed to launch (%s): %s" % (kicad_python, e))
+    if done.returncode != 0:
+        raise RuntimeError("Preview preparation failed (%s, exit %d):\n%s"
+                           % (kicad_python, done.returncode, (done.stderr or done.stdout or "")[-1500:]))
+    if not os.path.isfile(artifacts_json):
+        raise RuntimeError("Preview bridge did not write %s" % artifacts_json)
+    with open(artifacts_json, encoding="utf-8") as f:
+        return json.load(f)
