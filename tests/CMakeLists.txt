@@ -23,6 +23,7 @@ add_executable(kr_tests
   test_convergence.cpp
   test_via_reduce.cpp
   test_region_fixtures.cpp
+  test_pad_access_interval.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
