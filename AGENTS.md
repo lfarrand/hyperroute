@@ -236,13 +236,11 @@ carry), Windows 11 Pro and KiCad 10.0.8.
   No further word is needed. Say in the report what was installed, upgraded or deleted, where,
   and for an upgrade the version before and after: a changed compiler or KiCad changes every
   later timing and may change output, so a result names the versions it was made with. Build in
-  a folder outside the clone. **The other routers are a case of their own, open for Lee to decide:** they are not
-  pinned, so `tools/other_routers.py update` fetches each upstream's latest code (and one
-  downloaded JAR) and builds the source routers, executing upstream build scripts on the PC
-  as his user; the benchmark then runs them. A folder outside the clone isolates nothing.
-  Until he says how he wants that handled (as it is, reviewed and pinned commits for PC runs,
-  or a sandbox), ask him before running `other_routers.py update` or otherwise building or
-  running another router on the PC, and name the commit of each one run.
+  a folder outside the clone. **Other routers on the PC (settled by Lee, 2026-11-22, plan
+  decision 28):** Lee approved installing and running the other routers (and any toolchain they
+  need) on the PC without asking first. Keep them outside the clone, name the commit or release
+  of each router run, do not run another router during a HyperRoute timing run, and stop for
+  anything that needs a paid licence or an account.
 - **Results timed on a cloud machine before this rule are provisional** until measured on the
   PC. A page that quotes one says which machine it came from.
 
