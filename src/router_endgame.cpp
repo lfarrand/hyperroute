@@ -464,9 +464,16 @@ bool GridRouter::keep_clean_part(int net, const NetState& saved) {
 void GridRouter::starved_clear_pass(Ctx& cx, const std::vector<int>& nets, EndgameTally& t, long long reserve) {
     const long long start_exp = total_expansions();
     for (int n : nets) {
+        bool won = false;
         for (;;) {
-            if (out_of_time()) return;
-            if (total_expansions() - start_exp >= reserve) return;
+            if (out_of_time()) {
+                if (won) ++t.penalised_wins;
+                return;
+            }
+            if (total_expansions() - start_exp >= reserve) {
+                if (won) ++t.penalised_wins;
+                return;
+            }
             NetState& st = states_[n];
             if (st.routed >= st.connections) break;
             std::vector<Conn> seed;
@@ -521,8 +528,9 @@ void GridRouter::starved_clear_pass(Ctx& cx, const std::vector<int>& nets, Endga
                 for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
                 break;
             }
-            ++t.penalised_wins;
+            won = true;
         }
+        if (won) ++t.penalised_wins;
     }
 }
 

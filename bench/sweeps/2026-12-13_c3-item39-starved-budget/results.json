@@ -1,0 +1,3242 @@
+{
+  "step": "C3",
+  "plan_item": 39,
+  "date": "2026-12-13",
+  "base_commit": "25380761",
+  "merged_main_commit": "14dee0d3",
+  "baseline_demo_record": "bench/history/pc/0015_2026-12-13_pr-112-item-40-check-agreement-on-windows_1e6664f.json",
+  "baseline_krt_record": "bench/history/krt-boards/0008_2026-12-13_pr-112-item-40-check-agreement-on-krt-boards_1e6664f.json",
+  "kicad_version": "10.0.8",
+  "timing_disclaimer": "Non-timing functional and expansion-count verification run under concurrent PC load; wall-clock times omitted and not claimed as speed measurements. Work is compared in machine-independent A* routing expansions (excluding --explain-unrouted export searches).",
+  "demos": [
+    {
+      "board": "ecc83-pp",
+      "connections": 20,
+      "baseline_routed": 20,
+      "candidate_routed": 20,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 51955,
+      "candidate_routing_expansions": 51955,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 0,
+      "baseline_vias": 0,
+      "candidate_ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0,
+      "baseline_no_blocker_pads": [],
+      "baseline_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "baseline_ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+      "ses_byte_identical_to_main": true
+    },
+    {
+      "board": "interf_u",
+      "connections": 200,
+      "baseline_routed": 197,
+      "candidate_routed": 197,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 28295293,
+      "candidate_routing_expansions": 28295293,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 88,
+      "baseline_vias": 88,
+      "candidate_ses_sha256": "9c43844c79abccca9387d9c9f059d2dea694de14ee08bd8a7c071745799adee8",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 4065114,
+          "searches": 68,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 3469077,
+          "admitted": 9,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 5961358,
+          "searches": 169,
+          "budget_limit": 65000000,
+          "budget_used_before": 3469077,
+          "budget_used_after": 9414019,
+          "admitted": 11,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 1016521,
+          "searches": 15,
+          "budget_limit": 65000000,
+          "budget_used_before": 9414019,
+          "budget_used_after": 10428783,
+          "admitted": 4,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 160363,
+          "searches": 37,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 746883,
+          "searches": 99,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 1449925,
+          "searches": 7,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "congestion": 3
+      },
+      "baseline_no_blocker_count": 0,
+      "baseline_no_blocker_pads": [],
+      "baseline_phases": {
+        "second chance": {
+          "expansions": 4065114,
+          "searches": 68,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 3469077,
+          "admitted": 9,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 5961358,
+          "searches": 169,
+          "budget_limit": 65000000,
+          "budget_used_before": 3469077,
+          "budget_used_after": 9414019,
+          "admitted": 11,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 1016521,
+          "searches": 15,
+          "budget_limit": 65000000,
+          "budget_used_before": 9414019,
+          "budget_used_after": 10428783,
+          "admitted": 4,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 160363,
+          "searches": 37,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 746883,
+          "searches": 99,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 1449925,
+          "searches": 7,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "baseline_ses_sha256": "9c43844c79abccca9387d9c9f059d2dea694de14ee08bd8a7c071745799adee8",
+      "ses_byte_identical_to_main": true
+    },
+    {
+      "board": "pic_programmer",
+      "connections": 125,
+      "baseline_routed": 125,
+      "candidate_routed": 125,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 6497388,
+      "candidate_routing_expansions": 6497388,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 5,
+      "baseline_vias": 5,
+      "candidate_ses_sha256": "f117a09b90b0a7df29389ecffaa38629865253fe45ca13be5b237129ceb7645e",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 14442,
+          "searches": 4,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 137516,
+          "searches": 16,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0,
+      "baseline_no_blocker_pads": [],
+      "baseline_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 14442,
+          "searches": 4,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 137516,
+          "searches": 16,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "baseline_ses_sha256": "f117a09b90b0a7df29389ecffaa38629865253fe45ca13be5b237129ceb7645e",
+      "ses_byte_identical_to_main": true
+    },
+    {
+      "board": "StickHub",
+      "connections": 226,
+      "baseline_routed": 224,
+      "candidate_routed": 224,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 3252462,
+      "candidate_routing_expansions": 3252462,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 51,
+      "baseline_vias": 51,
+      "candidate_ses_sha256": "82e895f211c898a1aee634797fa21b4f50a7fada76d3fa0b2d21d4caf33b5721",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 79584,
+          "searches": 30,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 58172,
+          "admitted": 4,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 436123,
+          "searches": 160,
+          "budget_limit": 65000000,
+          "budget_used_before": 58172,
+          "budget_used_after": 494295,
+          "admitted": 2,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 10457,
+          "searches": 12,
+          "budget_limit": 65000000,
+          "budget_used_before": 494295,
+          "budget_used_after": 504752,
+          "admitted": 3,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 709,
+          "searches": 1,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 72859,
+          "searches": 22,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 5896,
+          "searches": 4,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "congestion": 1,
+        "fine-pitch": 1
+      },
+      "baseline_no_blocker_count": 0,
+      "baseline_no_blocker_pads": [],
+      "baseline_phases": {
+        "second chance": {
+          "expansions": 79584,
+          "searches": 30,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 58172,
+          "admitted": 4,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 436123,
+          "searches": 160,
+          "budget_limit": 65000000,
+          "budget_used_before": 58172,
+          "budget_used_after": 494295,
+          "admitted": 2,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 10457,
+          "searches": 12,
+          "budget_limit": 65000000,
+          "budget_used_before": 494295,
+          "budget_used_after": 504752,
+          "admitted": 3,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 709,
+          "searches": 1,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 72859,
+          "searches": 22,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 5896,
+          "searches": 4,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "baseline_ses_sha256": "82e895f211c898a1aee634797fa21b4f50a7fada76d3fa0b2d21d4caf33b5721",
+      "ses_byte_identical_to_main": true
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "connections": 160,
+      "baseline_routed": 160,
+      "candidate_routed": 160,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 3183005,
+      "candidate_routing_expansions": 3183005,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 41,
+      "baseline_vias": 41,
+      "candidate_ses_sha256": "05b07cc65689a5f14f3469dd937b60f0a5a180bd3753f25f3f6fed869c39f598",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 106634,
+          "searches": 11,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "off-board": 40
+      },
+      "baseline_no_blocker_count": 0,
+      "baseline_no_blocker_pads": [],
+      "baseline_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 106634,
+          "searches": 11,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "baseline_ses_sha256": "05b07cc65689a5f14f3469dd937b60f0a5a180bd3753f25f3f6fed869c39f598",
+      "ses_byte_identical_to_main": true
+    },
+    {
+      "board": "complex_hierarchy",
+      "connections": 112,
+      "baseline_routed": 112,
+      "candidate_routed": 112,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 1022729,
+      "candidate_routing_expansions": 1022729,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 0,
+      "baseline_vias": 0,
+      "candidate_ses_sha256": "58270f4e4f651093e6a8401852417973185f5edc528aecbad4202eee1fdd1c48",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 9787,
+          "searches": 1,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0,
+      "baseline_no_blocker_pads": [],
+      "baseline_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 9787,
+          "searches": 1,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "baseline_ses_sha256": "58270f4e4f651093e6a8401852417973185f5edc528aecbad4202eee1fdd1c48",
+      "ses_byte_identical_to_main": true
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "connections": 534,
+      "baseline_routed": 530,
+      "candidate_routed": 531,
+      "delta_routed": 1,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 116027594,
+      "candidate_routing_expansions": 116025667,
+      "delta_expansions": -1927,
+      "delta_expansions_pct": -0.0017,
+      "expansions_per_recovered_connection": -1927.0,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 287,
+      "baseline_vias": 287,
+      "candidate_ses_sha256": "f1431871917ccefe49531240e0e87f6720142f843fe3ce601458d82aed24da39",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 1674380,
+          "searches": 405,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 1111288,
+          "admitted": 4,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 3908062,
+          "searches": 1224,
+          "budget_limit": 65000000,
+          "budget_used_before": 1111288,
+          "budget_used_after": 4880592,
+          "admitted": 5,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 1432924,
+          "searches": 195,
+          "budget_limit": 65000000,
+          "budget_used_before": 4880592,
+          "budget_used_after": 6291974,
+          "admitted": 3,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 305456,
+          "searches": 35,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 1992337,
+          "searches": 158,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 1035487,
+          "searches": 8,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "fine-pitch": 2,
+        "congestion": 1
+      },
+      "baseline_no_blocker_count": 1,
+      "baseline_no_blocker_pads": [
+        {
+          "net": "+3.3V",
+          "pad": "C115-1"
+        }
+      ],
+      "baseline_phases": {
+        "second chance": {
+          "expansions": 1674380,
+          "searches": 405,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 1111288,
+          "admitted": 4,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 3910759,
+          "searches": 1241,
+          "budget_limit": 65000000,
+          "budget_used_before": 1111288,
+          "budget_used_after": 4882539,
+          "admitted": 5,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 1433597,
+          "searches": 198,
+          "budget_limit": 65000000,
+          "budget_used_before": 4882539,
+          "budget_used_after": 6294561,
+          "admitted": 3,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 305456,
+          "searches": 35,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 1992337,
+          "searches": 158,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 1030236,
+          "searches": 11,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "baseline_ses_sha256": "9a5311637b8df5ae686b87ed3032625c1f6739097b39efcf7be94d4941c998a9",
+      "ses_byte_identical_to_main": false
+    },
+    {
+      "board": "video",
+      "connections": 1458,
+      "baseline_routed": 1424,
+      "candidate_routed": 1429,
+      "delta_routed": 5,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 1162163375,
+      "candidate_routing_expansions": 1165189834,
+      "delta_expansions": 3026459,
+      "delta_expansions_pct": 0.2604,
+      "expansions_per_recovered_connection": 605291.8,
+      "candidate_no_blocker_count": 1,
+      "candidate_no_blocker_pads": [
+        {
+          "net": "/DQ10",
+          "pad": "U4-4"
+        }
+      ],
+      "candidate_vias": 951,
+      "baseline_vias": 935,
+      "candidate_ses_sha256": "6501dec17b3536fcd686d25c5b6582d4dcaf7e733ffc7cf386543abff7c41b5a",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 110362431,
+          "searches": 934,
+          "budget_limit": 88599307,
+          "budget_used_before": 0,
+          "budget_used_after": 89710762,
+          "admitted": 44,
+          "denied": 11,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 88599307,
+          "budget_used_before": 89710762,
+          "budget_used_after": 89710762,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 29
+        },
+        "cleanup second chance": {
+          "expansions": 3027329,
+          "searches": 117,
+          "budget_limit": 88599307,
+          "budget_used_before": 89710762,
+          "budget_used_after": 89710762,
+          "admitted": 0,
+          "denied": 28,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 998140,
+          "searches": 170,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 5965378,
+          "searches": 520,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 76377720,
+          "searches": 83,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "fine-pitch": 28,
+        "no-blocker": 1
+      },
+      "baseline_no_blocker_count": 7,
+      "baseline_no_blocker_pads": [
+        {
+          "net": "/DQ6",
+          "pad": "U10-99"
+        },
+        {
+          "net": "/DQ12",
+          "pad": "U4-6"
+        },
+        {
+          "net": "/DQ10",
+          "pad": "U11-83"
+        },
+        {
+          "net": "/DQ10",
+          "pad": "U24-34"
+        },
+        {
+          "net": "/graphic/IA7",
+          "pad": "U24-78"
+        },
+        {
+          "net": "/CLKCDA",
+          "pad": "U24-76"
+        },
+        {
+          "net": "/TVI1",
+          "pad": "U24-107"
+        }
+      ],
+      "baseline_phases": {
+        "second chance": {
+          "expansions": 110362431,
+          "searches": 934,
+          "budget_limit": 88599307,
+          "budget_used_before": 0,
+          "budget_used_after": 89710762,
+          "admitted": 44,
+          "denied": 11,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 88599307,
+          "budget_used_before": 89710762,
+          "budget_used_after": 89710762,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 29
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 88599307,
+          "budget_used_before": 89710762,
+          "budget_used_after": 89710762,
+          "admitted": 0,
+          "denied": 28,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 1015336,
+          "searches": 164,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 5949052,
+          "searches": 512,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 63661351,
+          "searches": 96,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "baseline_ses_sha256": "d8667a539a740314188e9409971d32e9c35c99e44512caade74387e6311b40a8",
+      "ses_byte_identical_to_main": false
+    }
+  ],
+  "krt": [
+    {
+      "board": "cap_chain",
+      "connections": 4,
+      "baseline_routed": 4,
+      "candidate_routed": 4,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 3252,
+      "candidate_routing_expansions": 3252,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 0,
+      "baseline_vias": 0,
+      "candidate_ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "esp_prog",
+      "connections": 46,
+      "baseline_routed": 45,
+      "candidate_routed": 45,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 811564,
+      "candidate_routing_expansions": 811564,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 16,
+      "baseline_vias": 16,
+      "candidate_ses_sha256": "c1d2008059f487a68e75bbe474aa207672468aafe4dcf2aaad344f7715cc70b2",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 9087,
+          "searches": 4,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 4582,
+          "admitted": 2,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 4582,
+          "budget_used_after": 4582,
+          "admitted": 1,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 5212,
+          "searches": 2,
+          "budget_limit": 65000000,
+          "budget_used_before": 4582,
+          "budget_used_after": 9794,
+          "admitted": 2,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 2728,
+          "searches": 5,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 31052,
+          "searches": 15,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "no-terminal": 1
+      },
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "connections": 139,
+      "baseline_routed": 120,
+      "candidate_routed": 121,
+      "delta_routed": 1,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 165186639,
+      "candidate_routing_expansions": 169059139,
+      "delta_expansions": 3872500,
+      "delta_expansions_pct": 2.3443,
+      "expansions_per_recovered_connection": 3872500.0,
+      "candidate_no_blocker_count": 1,
+      "candidate_no_blocker_pads": [
+        {
+          "net": "/DDR3 16x1/SA13",
+          "pad": "U1-V12"
+        }
+      ],
+      "candidate_vias": 122,
+      "baseline_vias": 116,
+      "candidate_ses_sha256": "78d5c8d4c5688bad63e192c3aaedfcb9312ca1dbb75e4514127d234387d44ba7",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 13696171,
+          "searches": 196,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 11386932,
+          "admitted": 32,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 53683821,
+          "searches": 3109,
+          "budget_limit": 65000000,
+          "budget_used_before": 11386932,
+          "budget_used_after": 65035971,
+          "admitted": 20,
+          "denied": 1,
+          "unvisited": 24
+        },
+        "cleanup second chance": {
+          "expansions": 3852201,
+          "searches": 61,
+          "budget_limit": 65000000,
+          "budget_used_before": 65035971,
+          "budget_used_after": 65035971,
+          "admitted": 0,
+          "denied": 19,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 154907,
+          "searches": 57,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 468209,
+          "searches": 84,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 9043585,
+          "searches": 51,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "congestion": 17,
+        "no-blocker": 1
+      },
+      "baseline_no_blocker_count": 1
+    },
+    {
+      "board": "fb_t2q_human",
+      "connections": 139,
+      "baseline_routed": 115,
+      "candidate_routed": 121,
+      "delta_routed": 6,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 134491893,
+      "candidate_routing_expansions": 136909304,
+      "delta_expansions": 2417411,
+      "delta_expansions_pct": 1.7974,
+      "expansions_per_recovered_connection": 402901.8,
+      "candidate_no_blocker_count": 2,
+      "candidate_no_blocker_pads": [
+        {
+          "net": "/DDR3 16x1/SRAS",
+          "pad": "U1-V13"
+        },
+        {
+          "net": "/DDR3 16x1/SA1",
+          "pad": "U1-U18"
+        }
+      ],
+      "candidate_vias": 115,
+      "baseline_vias": 78,
+      "candidate_ses_sha256": "e24f862be14e7d75bf3af34fd8946f132b8e1fea9d29825d2a176b90c062cc70",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 30808156,
+          "searches": 188,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 22197244,
+          "admitted": 28,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 42834854,
+          "searches": 1303,
+          "budget_limit": 65000000,
+          "budget_used_before": 22197244,
+          "budget_used_after": 65014995,
+          "admitted": 9,
+          "denied": 1,
+          "unvisited": 39
+        },
+        "cleanup second chance": {
+          "expansions": 2547684,
+          "searches": 67,
+          "budget_limit": 65000000,
+          "budget_used_before": 65014995,
+          "budget_used_after": 65014995,
+          "admitted": 0,
+          "denied": 24,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 157376,
+          "searches": 56,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 329901,
+          "searches": 82,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 5945762,
+          "searches": 49,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "congestion": 16,
+        "no-blocker": 2
+      },
+      "baseline_no_blocker_count": 17
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "connections": 139,
+      "baseline_routed": 120,
+      "candidate_routed": 121,
+      "delta_routed": 1,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 165186639,
+      "candidate_routing_expansions": 169059139,
+      "delta_expansions": 3872500,
+      "delta_expansions_pct": 2.3443,
+      "expansions_per_recovered_connection": 3872500.0,
+      "candidate_no_blocker_count": 1,
+      "candidate_no_blocker_pads": [
+        {
+          "net": "/DDR3 16x1/SA13",
+          "pad": "U1-V12"
+        }
+      ],
+      "candidate_vias": 122,
+      "baseline_vias": 116,
+      "candidate_ses_sha256": "ba94e657daec415fe507bbfa7e9fbf842c3629d692d5c7a406a9e5404f282413",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 13696171,
+          "searches": 196,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 11386932,
+          "admitted": 32,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 53683821,
+          "searches": 3109,
+          "budget_limit": 65000000,
+          "budget_used_before": 11386932,
+          "budget_used_after": 65035971,
+          "admitted": 20,
+          "denied": 1,
+          "unvisited": 24
+        },
+        "cleanup second chance": {
+          "expansions": 3852201,
+          "searches": 61,
+          "budget_limit": 65000000,
+          "budget_used_before": 65035971,
+          "budget_used_after": 65035971,
+          "admitted": 0,
+          "denied": 19,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 154907,
+          "searches": 57,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 468209,
+          "searches": 84,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 9043585,
+          "searches": 51,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "congestion": 17,
+        "no-blocker": 1
+      },
+      "baseline_no_blocker_count": 1
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "connections": 139,
+      "baseline_routed": 118,
+      "candidate_routed": 120,
+      "delta_routed": 2,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 131317767,
+      "candidate_routing_expansions": 133352625,
+      "delta_expansions": 2034858,
+      "delta_expansions_pct": 1.5496,
+      "expansions_per_recovered_connection": 1017429.0,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 110,
+      "baseline_vias": 103,
+      "candidate_ses_sha256": "b80a4913e8aba0260cedf85de33e4aeb75137b39a79af679179a5c61493c156e",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 14000034,
+          "searches": 160,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 12620717,
+          "admitted": 26,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 52557085,
+          "searches": 2214,
+          "budget_limit": 65000000,
+          "budget_used_before": 12620717,
+          "budget_used_after": 65151962,
+          "admitted": 13,
+          "denied": 0,
+          "unvisited": 30
+        },
+        "cleanup second chance": {
+          "expansions": 2092504,
+          "searches": 65,
+          "budget_limit": 65000000,
+          "budget_used_before": 65151962,
+          "budget_used_after": 65151962,
+          "admitted": 0,
+          "denied": 21,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 80030,
+          "searches": 48,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 566898,
+          "searches": 97,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 11807783,
+          "searches": 53,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "congestion": 19
+      },
+      "baseline_no_blocker_count": 10
+    },
+    {
+      "board": "flat_hierarchy",
+      "connections": 127,
+      "baseline_routed": 127,
+      "candidate_routed": 127,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 5616402,
+      "candidate_routing_expansions": 5616402,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 2,
+      "baseline_vias": 2,
+      "candidate_ses_sha256": "1238ba8b574aa4b5afdd410fb7f787cd30e40463a02f7fe5dc9ed8acb45438e7",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 22668,
+          "searches": 3,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 82070,
+          "searches": 9,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "glasgow_revC",
+      "connections": 811,
+      "baseline_routed": 701,
+      "candidate_routed": 701,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 345891501,
+      "candidate_routing_expansions": 346641712,
+      "delta_expansions": 750211,
+      "delta_expansions_pct": 0.2169,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 1,
+      "candidate_no_blocker_pads": [
+        {
+          "net": "/xVBUS",
+          "pad": "J1-B9"
+        }
+      ],
+      "candidate_vias": 308,
+      "baseline_vias": 308,
+      "candidate_ses_sha256": "7ef94553fc963cce70d9cda6c7ae08ae544cbed9c7a98920f8750c8660a03a5a",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 12117725,
+          "searches": 1571,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 9599194,
+          "admitted": 90,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 55835359,
+          "searches": 21435,
+          "budget_limit": 65000000,
+          "budget_used_before": 9599194,
+          "budget_used_after": 65015323,
+          "admitted": 23,
+          "denied": 1,
+          "unvisited": 108
+        },
+        "cleanup second chance": {
+          "expansions": 750211,
+          "searches": 79,
+          "budget_limit": 65000000,
+          "budget_used_before": 65015323,
+          "budget_used_after": 65015323,
+          "admitted": 0,
+          "denied": 65,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 39762,
+          "searches": 46,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 905723,
+          "searches": 199,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 22310077,
+          "searches": 341,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "boxed-in": 82,
+        "fine-pitch": 25,
+        "indeterminate": 3
+      },
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "connections": 544,
+      "baseline_routed": 258,
+      "candidate_routed": 258,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 171484923,
+      "candidate_routing_expansions": 171484923,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 74,
+      "baseline_vias": 74,
+      "candidate_ses_sha256": "80da3cba20f3df2c1cf04a552d2b6ad605e172d00a816b0432d65784803fc9eb",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 2439196,
+          "searches": 573,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 2006913,
+          "admitted": 205,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 4524635,
+          "searches": 2563,
+          "budget_limit": 65000000,
+          "budget_used_before": 2006913,
+          "budget_used_after": 6495647,
+          "admitted": 202,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 2036007,
+          "searches": 279,
+          "budget_limit": 65000000,
+          "budget_used_before": 6495647,
+          "budget_used_after": 8529990,
+          "admitted": 205,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 24334,
+          "searches": 24,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 361914,
+          "searches": 49,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 8106385,
+          "searches": 604,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "boxed-in": 234,
+        "no-terminal": 47,
+        "fine-pitch": 5
+      },
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "connections": 54,
+      "baseline_routed": 54,
+      "candidate_routed": 54,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 1491217,
+      "candidate_routing_expansions": 1491217,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 21,
+      "baseline_vias": 21,
+      "candidate_ses_sha256": "5c60da823454f6bbcdf96ee31587b31669e6f7d0ce3f1b0ef2fd2a493c2270fb",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 9177,
+          "searches": 4,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 48918,
+          "searches": 7,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "connections": 735,
+      "baseline_routed": 521,
+      "candidate_routed": 522,
+      "delta_routed": 1,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 182433253,
+      "candidate_routing_expansions": 182505222,
+      "delta_expansions": 71969,
+      "delta_expansions_pct": 0.0394,
+      "expansions_per_recovered_connection": 71969.0,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 131,
+      "baseline_vias": 131,
+      "candidate_ses_sha256": "4d11766e24b0aff242f1546d9ca2a4ad87d1df559bba8778e6bf1a10058ca1b5",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 17139772,
+          "searches": 1090,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 15910028,
+          "admitted": 144,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 49247960,
+          "searches": 10106,
+          "budget_limit": 65000000,
+          "budget_used_before": 15910028,
+          "budget_used_after": 65157988,
+          "admitted": 33,
+          "denied": 2,
+          "unvisited": 197
+        },
+        "cleanup second chance": {
+          "expansions": 70558,
+          "searches": 53,
+          "budget_limit": 65000000,
+          "budget_used_before": 65157988,
+          "budget_used_after": 65157988,
+          "admitted": 0,
+          "denied": 114,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 9193,
+          "searches": 14,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 347292,
+          "searches": 75,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 18358566,
+          "searches": 269,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "fine-pitch": 44,
+        "boxed-in": 126,
+        "no-terminal": 33,
+        "congestion": 8,
+        "indeterminate": 2
+      },
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "connections": 4,
+      "baseline_routed": 4,
+      "candidate_routed": 4,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 1471486,
+      "candidate_routing_expansions": 1471486,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 3,
+      "baseline_vias": 3,
+      "candidate_ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "connections": 1,
+      "baseline_routed": 1,
+      "candidate_routed": 1,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 4,
+      "candidate_routing_expansions": 4,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 0,
+      "baseline_vias": 0,
+      "candidate_ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "qfn_interior_pads",
+      "connections": 3,
+      "baseline_routed": 3,
+      "candidate_routed": 3,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 38,
+      "candidate_routing_expansions": 38,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 0,
+      "baseline_vias": 0,
+      "candidate_ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "connections": 0,
+      "baseline_routed": 0,
+      "candidate_routed": 0,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 0,
+      "candidate_routing_expansions": 0,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 0,
+      "baseline_vias": 0,
+      "candidate_ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "connections": 227,
+      "baseline_routed": 148,
+      "candidate_routed": 148,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 48158071,
+      "candidate_routing_expansions": 48158071,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 37,
+      "baseline_vias": 37,
+      "candidate_ses_sha256": "647e0b81030616744fd4b76aea95964b0a8a83a6064f1ad3ef2f59f400db1657",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 3165601,
+          "searches": 290,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 2807085,
+          "admitted": 65,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 16977819,
+          "searches": 3420,
+          "budget_limit": 65000000,
+          "budget_used_before": 2807085,
+          "budget_used_after": 19784904,
+          "admitted": 56,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 2820933,
+          "searches": 146,
+          "budget_limit": 65000000,
+          "budget_used_before": 19784904,
+          "budget_used_after": 22605837,
+          "admitted": 65,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 0,
+          "searches": 1,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 27759,
+          "searches": 12,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 2813955,
+          "searches": 27,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "no-terminal": 62,
+        "fine-pitch": 4,
+        "boxed-in": 4,
+        "indeterminate": 9
+      },
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "sonde_u",
+      "connections": 66,
+      "baseline_routed": 66,
+      "candidate_routed": 66,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 1088695,
+      "candidate_routing_expansions": 1088695,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 3,
+      "baseline_vias": 3,
+      "candidate_ses_sha256": "8d3f279ce3a5c17a08861f7aa524e3c52158bc8adc8f6200fdfa1122bb9d6b9c",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 10580,
+          "searches": 2,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "splitflap_driver",
+      "connections": 201,
+      "baseline_routed": 201,
+      "candidate_routed": 201,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 8826666,
+      "candidate_routing_expansions": 8826666,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 122,
+      "baseline_vias": 122,
+      "candidate_ses_sha256": "7725cf59334ed3e7e5d1ecb5ce4d0a5f94d7407d72df1f402d04c09ed108284d",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 0,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 188804,
+          "searches": 55,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 110243,
+          "searches": 23,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {},
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "tigard",
+      "connections": 290,
+      "baseline_routed": 267,
+      "candidate_routed": 267,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 14068434,
+      "candidate_routing_expansions": 14068434,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 105,
+      "baseline_vias": 105,
+      "candidate_ses_sha256": "454255e3fd525be4c06f831108123295a8faa7b4f888034195a573324c933a1e",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 437050,
+          "searches": 40,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 225137,
+          "admitted": 32,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 225137,
+          "budget_used_after": 225137,
+          "admitted": 23,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 214009,
+          "searches": 20,
+          "budget_limit": 65000000,
+          "budget_used_before": 225137,
+          "budget_used_after": 439146,
+          "admitted": 32,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 11605,
+          "searches": 19,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 337539,
+          "searches": 79,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "no-terminal": 23
+      },
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "ulx3s",
+      "connections": 827,
+      "baseline_routed": 613,
+      "candidate_routed": 613,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 431538635,
+      "candidate_routing_expansions": 431538635,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 177,
+      "baseline_vias": 177,
+      "candidate_ses_sha256": "cf53261f7b8d00e44395563d9f6bd7b92b6ea180a75216d71091633b53db04a3",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 2013525,
+          "searches": 1059,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 1440933,
+          "admitted": 144,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 989889,
+          "searches": 863,
+          "budget_limit": 65000000,
+          "budget_used_before": 1440933,
+          "budget_used_after": 2416832,
+          "admitted": 140,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 1453713,
+          "searches": 528,
+          "budget_limit": 65000000,
+          "budget_used_before": 2416832,
+          "budget_used_after": 3860627,
+          "admitted": 144,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 39018,
+          "searches": 20,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 672480,
+          "searches": 103,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 3681710,
+          "searches": 658,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "boxed-in": 205,
+        "indeterminate": 8,
+        "congestion": 1
+      },
+      "baseline_no_blocker_count": 0
+    },
+    {
+      "board": "watchy",
+      "connections": 192,
+      "baseline_routed": 157,
+      "candidate_routed": 157,
+      "delta_routed": 0,
+      "new_drc_violations": 0,
+      "baseline_routing_expansions": 5277681,
+      "candidate_routing_expansions": 5277681,
+      "delta_expansions": 0,
+      "delta_expansions_pct": 0.0,
+      "expansions_per_recovered_connection": null,
+      "candidate_no_blocker_count": 0,
+      "candidate_no_blocker_pads": [],
+      "candidate_vias": 52,
+      "baseline_vias": 52,
+      "candidate_ses_sha256": "d18b3c96535a68f826ce2bc869a14b286cea57059cd86e4983432b6c8bc99d77",
+      "candidate_phases": {
+        "second chance": {
+          "expansions": 670470,
+          "searches": 212,
+          "budget_limit": 65000000,
+          "budget_used_before": 0,
+          "budget_used_after": 338895,
+          "admitted": 44,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "repair": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": 65000000,
+          "budget_used_before": 338895,
+          "budget_used_after": 338895,
+          "admitted": 29,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "cleanup second chance": {
+          "expansions": 348668,
+          "searches": 106,
+          "budget_limit": 65000000,
+          "budget_used_before": 338895,
+          "budget_used_after": 687563,
+          "admitted": 44,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "via pair removal": {
+          "expansions": 6265,
+          "searches": 13,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "layer-change reroute": {
+          "expansions": 180314,
+          "searches": 35,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "export": {
+          "expansions": 0,
+          "searches": 0,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        },
+        "explain": {
+          "expansions": 50,
+          "searches": 1,
+          "budget_limit": null,
+          "budget_used_before": null,
+          "budget_used_after": null,
+          "admitted": 0,
+          "denied": 0,
+          "unvisited": 0
+        }
+      },
+      "gap_counts": {
+        "no-terminal": 32,
+        "boxed-in": 1,
+        "indeterminate": 2
+      },
+      "baseline_no_blocker_count": 0
+    }
+  ],
+  "determinism": []
+}
