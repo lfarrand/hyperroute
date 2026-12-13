@@ -77,9 +77,16 @@ else()
 endif()
 
 if(KR_COVERAGE AND NOT MSVC)
-  # Atomic counters: the router is multithreaded, and racy counters give gcovr negative hits.
-  target_compile_options(kr_core PUBLIC --coverage -O0 -g -fprofile-update=atomic)
-  target_link_options(kr_core PUBLIC --coverage)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # Source-based coverage at -O1: keeps the A* test suite fast with accurate line mapping and
+    # per-process .profraw output (no shared .gcda lock contention).
+    target_compile_options(kr_core PUBLIC -fprofile-instr-generate -fcoverage-mapping -O1 -g)
+    target_link_options(kr_core PUBLIC -fprofile-instr-generate)
+  else()
+    # Atomic counters: the router is multithreaded, and racy counters give gcovr negative hits.
+    target_compile_options(kr_core PUBLIC --coverage -O0 -g -fprofile-update=atomic)
+    target_link_options(kr_core PUBLIC --coverage)
+  endif()
 endif()
 
 option(KR_PERSISTENT_RT "Build experimental Vulkan ray index for static track clearance" OFF)
