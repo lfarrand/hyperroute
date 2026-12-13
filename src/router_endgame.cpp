@@ -99,6 +99,7 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
 
 void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t) {
     if (opt_.wide_batch) {
+        bool starved = false;
         for (int pass = first_pass; pass < 4; ++pass) {
             if (out_of_time()) break;
             const bool penalised = pass >= 2;
@@ -107,7 +108,10 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                 if (states_[n].routed < states_[n].connections) cand.push_back(n);
             for (int retry_round = 0; retry_round < 4 && !cand.empty(); ++retry_round) {
                 if (out_of_time()) break;
-                if (penalised && !extra_left()) break;
+                if (penalised && !extra_left()) {
+                    starved = true;
+                    break;
+                }
                 struct CandSeed {
                     int net = -1;
                     bool has_seed = false;
@@ -208,10 +212,11 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     if (had_box) refresh_conflicts_near(n, obx, &saved_c);
                     st = std::move(cand_states[k]);
                     stamp_net(n, +1);
-                    if (!introduced_conflicts(n, net_conflicts_)) {
+                    const bool rev_only = penalised && conflicts(n) == 0;
+                    if (!introduced_conflicts(n, net_conflicts_) || (penalised && keep_clean_part(n, saved))) {
                         if (penalised) ++t.penalised_wins;
                     } else {
-                        if (penalised && conflicts(n) == 0 && extra_left() && !out_of_time()) {
+                        if (rev_only && extra_left() && !out_of_time()) {
                             ForbidJob fj;
                             fj.k = k;
                             if (collect_barred(n, fj.barred) > 0) fjobs.push_back(std::move(fj));
@@ -291,14 +296,15 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                         if (had_box) refresh_conflicts_near(n, obx, &saved_c);
                         st = std::move(f_cand[j]);
                         stamp_net(n, +1);
-                        if (!introduced_conflicts(n, net_conflicts_)) {
+                        const bool rev_only = conflicts(n) == 0;
+                        if (!introduced_conflicts(n, net_conflicts_) || keep_clean_part(n, saved)) {
                             ++t.penalised_wins;
                             continue;
                         }
                         bool more = false;
-                        if (conflicts(n) == 0 && fr_round + 1 < detail::kForbidRounds) {
+                        if (rev_only && fr_round + 1 < detail::kForbidRounds) {
                             more = collect_barred(n, fjobs[j].barred) > 0;
-                        } else if (conflicts(n) == 0 && fr_round + 1 == detail::kForbidRounds) {
+                        } else if (rev_only && fr_round + 1 == detail::kForbidRounds) {
                             ++t.forbid_exhausted;
                         }
                         stamp_net(n, -1);
@@ -313,15 +319,24 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                 cand.swap(retry);
             }
         }
+        if (first_pass == 2 && starved) {
+            const long long reserve = starved_cleanup_reserve();
+            if (reserve > 0) starved_clear_pass(cx, order, t, reserve);
+        }
         return;
     }
 
-    for (std::size_t at = 0; at < order.size(); ++at) second_chance_net(cx, order, at, first_pass, t, -1);
+    std::vector<int> denied;
+    for (std::size_t at = 0; at < order.size(); ++at) second_chance_net(cx, order, at, first_pass, t, -1, &denied);
     spec_finish();  // nothing started ahead outlives the phase
+    if (first_pass == 2 && !denied.empty()) {
+        const long long reserve = starved_cleanup_reserve();
+        if (reserve > 0) starved_clear_pass(cx, denied, t, reserve);
+    }
 }
 
 void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::size_t at, int first_pass, EndgameTally& t,
-                                   int only_pass) {
+                                   int only_pass, std::vector<int>* denied) {
     const int n = order[at];
     NetState& st = states_[n];
     if (st.routed >= st.connections) return;
@@ -349,6 +364,7 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
         } else if (pass >= 2) {
             if (!extra_left()) {
                 budget_unit(n, pass, PhaseProfile::BudgetUnit::denied);
+                if (denied) denied->push_back(n);
                 break;
             }
             budget_unit(n, pass, PhaseProfile::BudgetUnit::admitted);
@@ -407,7 +423,9 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
                 extra_end();
             }
             stamp_net(n, +1);
-            if (st.routed <= saved.routed || introduced_conflicts(n, net_conflicts_)) {
+            const bool clean = st.routed > saved.routed &&
+                               (!introduced_conflicts(n, net_conflicts_) || (penalised && keep_clean_part(n, saved)));
+            if (!clean) {
                 stamp_net(n, -1);
                 st = std::move(saved);
                 stamp_net(n, +1);
@@ -429,6 +447,81 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
         if (kept_now) {
             kept = true;
             spec_drop_all();  // the board changed: nothing started ahead of this holds
+        }
+    }
+}
+
+bool GridRouter::keep_clean_part(int net, const NetState& saved) {
+    std::vector<Conn> clean_conns;
+    std::vector<uint8_t> clean_pads;
+    if (!clean_seed(net, clean_conns, clean_pads, /*need_conflict=*/true)) return false;
+    stamp_net(net, -1);
+    seed_state(net, saved, clean_conns, clean_pads);
+    stamp_net(net, +1);
+    return states_[net].routed > saved.routed && !introduced_conflicts(net, net_conflicts_);
+}
+
+void GridRouter::starved_clear_pass(Ctx& cx, const std::vector<int>& nets, EndgameTally& t, long long reserve) {
+    const long long start_exp = total_expansions();
+    for (int n : nets) {
+        for (;;) {
+            if (out_of_time()) return;
+            if (total_expansions() - start_exp >= reserve) return;
+            NetState& st = states_[n];
+            if (st.routed >= st.connections) break;
+            std::vector<Conn> seed;
+            std::vector<uint8_t> seed_pads;
+            const bool has_seed = clean_seed(n, seed, seed_pads, /*need_conflict=*/false);
+            NetState saved = st;
+            int obx[4];
+            const bool had_box = net_widen_box(n, obx);
+            stamp_net(n, -1);
+            const int saved_self_c = net_conflicts_[static_cast<std::size_t>(n)];
+            net_conflicts_[static_cast<std::size_t>(n)] = 0;
+            std::vector<std::pair<int, int>> saved_c;
+            if (had_box) refresh_conflicts_near(n, obx, &saved_c);
+            check_conflicts_before(n);
+
+            hard_ = true;
+            exact_hard_ = true;
+            pres_ = 0.0f;
+            penalised_ = false;
+            want_clean_ = false;
+            auto search = [&] {
+                const long long left = reserve - (total_expansions() - start_exp);
+                if (left <= 0 || out_of_time()) return false;
+                cx.exp_limit = left;
+                if (has_seed) route_net_from(cx, n, seed, seed_pads);
+                else route_net(cx, n);
+                return st.routed > saved.routed;
+            };
+            begin_forbid(cx);
+            const detail::ForbidRun fr = detail::run_forbid_rounds(
+                detail::kForbidRounds, search,
+                [&] {
+                    if (total_expansions() - start_exp >= reserve) return 0;
+                    stamp_net(n, +1);
+                    const int barred = bar_reverse_conflicts(cx, n, net_conflicts_);
+                    stamp_net(n, -1);
+                    return barred;
+                },
+                [&] { st = saved; });
+            cx.forbid_on = false;
+            cx.exp_limit = 0;
+            exact_hard_ = false;
+            t.forbid_retries += fr.barred_rounds;
+            t.forbid_exhausted += fr.exhausted ? 1 : 0;
+
+            stamp_net(n, +1);
+            if (st.routed <= saved.routed || introduced_conflicts(n, net_conflicts_)) {
+                stamp_net(n, -1);
+                st = std::move(saved);
+                stamp_net(n, +1);
+                net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
+                for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
+                break;
+            }
+            ++t.penalised_wins;
         }
     }
 }
