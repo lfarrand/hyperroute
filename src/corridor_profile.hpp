@@ -59,13 +59,15 @@ struct CorridorSearchRec {
 
 // Per-|dy| horizontal half-width of the Euclidean clearance disk of radius r_um on a g_um grid.
 // Uses std::sqrt (IEEE exact-rounded) to match GridRouter::disk_offsets across platforms.
-inline std::vector<int> disk_half_widths(double r_um, double g_um) {
-    if (r_um <= 0.0 || g_um <= 0.0) return {0};
-    const int r = static_cast<int>(std::floor(r_um / g_um + 1e-9));
-    std::vector<int> hw(static_cast<std::size_t>(r + 1), 0);
-    for (int dy = 0; dy <= r; ++dy) {
+inline std::vector<int> disk_half_widths(double r_um, double g_um, int nx, int ny) {
+    if (r_um <= 0.0 || g_um <= 0.0 || nx <= 0 || ny <= 0) return {0};
+    const double cells = std::floor(r_um / g_um + 1e-9);
+    const int rx = static_cast<int>(std::min(cells, static_cast<double>(nx - 1)));
+    const int ry = static_cast<int>(std::min(cells, static_cast<double>(ny - 1)));
+    std::vector<int> hw(static_cast<std::size_t>(ry) + 1, 0);
+    for (int dy = 0; dy <= ry; ++dy) {
         int best = 0;
-        for (int dx = 0; dx <= r; ++dx) {
+        for (int dx = 0; dx <= rx; ++dx) {
             const double d2 = static_cast<double>(dx) * static_cast<double>(dx) +
                               static_cast<double>(dy) * static_cast<double>(dy);
             if (std::sqrt(d2) * g_um <= r_um + 1e-9) best = dx;

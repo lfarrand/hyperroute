@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <stdexcept>
 
 namespace kr {
 
@@ -154,6 +155,9 @@ bool class_matches(const std::string& pattern, const std::string& class_name) {
 }
 
 std::vector<std::string> apply_rule_floors(Board& board, const std::vector<RuleFloor>& floors) {
+    for (const auto& f : floors)
+        if (!valid_length_um(f.width) || !valid_length_um(f.clearance))
+            throw std::invalid_argument("rule floor length is out of range");
     std::vector<std::string> warnings;
     for (const auto& f : floors) {
         const bool cls = f.target == RuleFloor::Target::Class;

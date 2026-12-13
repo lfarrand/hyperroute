@@ -35,8 +35,8 @@ struct LiveRayTiles {
             std::fprintf(stderr, "rt_async queued=%llu dropped=%llu late=%llu conflicts=%llu failed=%d\n",
                 static_cast<unsigned long long>(queued), static_cast<unsigned long long>(dropped),
                 static_cast<unsigned long long>(late), static_cast<unsigned long long>(conflicts), int(failed));
-        std::fprintf(stderr, "persistent_rt builds=1 batches=%llu probes=%llu free_edges=%llu\n",
-                     batches, probes, free_edges);
+        std::fprintf(stderr, "persistent_rt builds=%d batches=%llu probes=%llu free_edges=%llu\n",
+                     int(bool(index)), batches, probes, free_edges);
     }
 };
 
@@ -44,6 +44,8 @@ void GridRouter::init_ray_tiles() {
     const char* shader = std::getenv("HYPERROUTE_RT_SHADER");
     if (!shader || !*shader) return;
     auto tiles = std::make_shared<LiveRayTiles>();
+    const char* mode = std::getenv("HYPERROUTE_RT_ASYNC");
+    tiles->asynchronous = mode && std::string_view(mode) == "1";
     std::vector<::Box> boxes;
     // Translate to board-local coordinates before converting to FP32. Use
     // the largest possible reach of the default-width edge predicate.
@@ -64,8 +66,6 @@ void GridRouter::init_ray_tiles() {
     tiles->visited = std::make_unique<std::atomic_bool[]>(ntiles);
     for (size_t i = 0; i < ntiles; ++i) tiles->visited[i].store(false, std::memory_order_relaxed);
     ray_tiles_ = std::move(tiles);
-    const char* mode = std::getenv("HYPERROUTE_RT_ASYNC");
-    ray_tiles_->asynchronous = mode && std::string_view(mode) == "1";
     if (ray_tiles_->asynchronous)
         ray_tiles_->worker = std::thread([this] { run_ray_worker(); });
 }

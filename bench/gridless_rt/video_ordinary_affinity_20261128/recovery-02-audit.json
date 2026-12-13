@@ -1,0 +1,160 @@
+{
+  "raw": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-02",
+  "reference": "D:\\hr-async-rt-f042771b\\video\\r1_cpu\\video.ses",
+  "reference_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+  "total_sessions_checked": 37,
+  "all_runs_ok": true,
+  "mismatches": [],
+  "recomputed_cal_median_abs_pct": 0.7285930272830796,
+  "recomputed_confirmation_wins": 11,
+  "recomputed_confirmation_median_saving_pct": 5.519966868164077,
+  "recomputed_confirmation_median_main_cpu_saving_pct": 5.397568733174433,
+  "recomputed_range_pct": [
+    -0.4860151554839056,
+    7.138704756968325
+  ],
+  "recomputed_session_medians": [
+    5.855323507936936,
+    2.6255388986187578
+  ],
+  "recomputed_order_medians": {
+    "free/CPU20": 5.849076714190599,
+    "CPU20/free": 5.2699406178126935
+  },
+  "recomputed_adoption_gate_pass": true,
+  "matches_result_json": true,
+  "confirmation_pairs": [
+    {
+      "session": 1,
+      "pair": 1,
+      "order": "free/CPU20",
+      "free_wall": 131.8765321000028,
+      "cpu20_wall": 123.96828009999808,
+      "saving_pct": 5.996709099089628,
+      "free_cpu": 121.75,
+      "cpu20_cpu": 114.390625,
+      "cpu_saving_pct": 6.044661190965092
+    },
+    {
+      "session": 1,
+      "pair": 2,
+      "order": "free/CPU20",
+      "free_wall": 133.18466120000085,
+      "cpu20_wall": 125.19874530000016,
+      "saving_pct": 5.9961228478168325,
+      "free_cpu": 123.296875,
+      "cpu20_cpu": 115.0,
+      "cpu_saving_pct": 6.729185147636548
+    },
+    {
+      "session": 1,
+      "pair": 3,
+      "order": "CPU20/free",
+      "free_wall": 131.05864600000132,
+      "cpu20_wall": 123.56926800000292,
+      "saving_pct": 5.71452416805704,
+      "free_cpu": 121.265625,
+      "cpu20_cpu": 113.796875,
+      "cpu_saving_pct": 6.159000128849375
+    },
+    {
+      "session": 1,
+      "pair": 4,
+      "order": "CPU20/free",
+      "free_wall": 131.59224689999974,
+      "cpu20_wall": 124.88124529999914,
+      "saving_pct": 5.099845741748341,
+      "free_cpu": 121.421875,
+      "cpu20_cpu": 114.984375,
+      "cpu_saving_pct": 5.301762964869386
+    },
+    {
+      "session": 1,
+      "pair": 5,
+      "order": "free/CPU20",
+      "free_wall": 133.49571280000237,
+      "cpu20_wall": 123.96584799999982,
+      "saving_pct": 7.138704756968325,
+      "free_cpu": 123.03125,
+      "cpu20_cpu": 113.953125,
+      "cpu_saving_pct": 7.378714757429515
+    },
+    {
+      "session": 1,
+      "pair": 6,
+      "order": "CPU20/free",
+      "free_wall": 130.76509350000197,
+      "cpu20_wall": 123.65142600000036,
+      "saving_pct": 5.440035493877045,
+      "free_cpu": 121.296875,
+      "cpu20_cpu": 113.921875,
+      "cpu_saving_pct": 6.08012366353214
+    },
+    {
+      "session": 2,
+      "pair": 1,
+      "order": "CPU20/free",
+      "free_wall": 128.25153639999917,
+      "cpu20_wall": 124.44115839999722,
+      "saving_pct": 2.971019378760418,
+      "free_cpu": 118.671875,
+      "cpu20_cpu": 115.03125,
+      "cpu_saving_pct": 3.067807768268598
+    },
+    {
+      "session": 2,
+      "pair": 2,
+      "order": "free/CPU20",
+      "free_wall": 129.9710645999985,
+      "cpu20_wall": 127.00764840000193,
+      "saving_pct": 2.280058418477098,
+      "free_cpu": 119.6875,
+      "cpu20_cpu": 117.453125,
+      "cpu_saving_pct": 1.866840731070496
+    },
+    {
+      "session": 2,
+      "pair": 3,
+      "order": "CPU20/free",
+      "free_wall": 128.46070599999803,
+      "cpu20_wall": 129.08504449999964,
+      "saving_pct": -0.4860151554839056,
+      "free_cpu": 118.828125,
+      "cpu20_cpu": 118.828125,
+      "cpu_saving_pct": 0.0
+    },
+    {
+      "session": 2,
+      "pair": 4,
+      "order": "free/CPU20",
+      "free_wall": 125.28532529999939,
+      "cpu20_wall": 124.4809763000012,
+      "saving_pct": 0.6420137378995869,
+      "free_cpu": 115.953125,
+      "cpu20_cpu": 114.890625,
+      "cpu_saving_pct": 0.9163185554507479
+    },
+    {
+      "session": 2,
+      "pair": 5,
+      "order": "free/CPU20",
+      "free_wall": 134.80197960000078,
+      "cpu20_wall": 127.1155295000026,
+      "saving_pct": 5.702030580564366,
+      "free_cpu": 123.671875,
+      "cpu20_cpu": 117.25,
+      "cpu_saving_pct": 5.192672141503475
+    },
+    {
+      "session": 2,
+      "pair": 6,
+      "order": "CPU20/free",
+      "free_wall": 132.04799230000208,
+      "cpu20_wall": 124.65343910000229,
+      "saving_pct": 5.599898242451109,
+      "free_cpu": 121.453125,
+      "cpu20_cpu": 114.78125,
+      "cpu_saving_pct": 5.49337450147948
+    }
+  ]
+}
