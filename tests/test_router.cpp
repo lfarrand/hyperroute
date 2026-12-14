@@ -4,9 +4,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
-#include <atomic>
 #include <functional>
 #include <random>
 #include <sstream>
@@ -446,6 +447,135 @@ TEST_CASE("existing vias keep their drill: hole rules apply to new copper", "[ro
     auto v = verify_routes(b, bad, o);
     bool found = std::any_of(v.begin(), v.end(), [](const Violation& x) { return x.what.find("via holes too close") != std::string::npos; });
     CHECK(found);
+}
+
+TEST_CASE("verifier pins the same-net via hole-spacing boundary", "[router][verify]") {
+    // Empty 2-layer board: outline, one net, one 600 um copper / 300 um drill through via,
+    // no pads or wires. Same-net vias bypass copper clearance (at 700 um centre distance the
+    // copper gap is 100 um, below the 200 um net clearance), but still obey hole-to-hole
+    // spacing: (300 + 300) / 2 + 400 = 700 um centre-to-centre for a 400 um hole gap.
+    const Vec2 origin{10000, 5000};
+    auto make_empty_board = [](double clearance, const std::string& wiring) {
+        BoardSpec s;
+        s.layers = 2;
+        s.clearance = clearance;
+        s.nets = {{"A", {}}};
+        s.wiring = wiring;
+        Board b = read_dsn(make_dsn(s));
+        REQUIRE(b.pads.empty());
+        REQUIRE(b.fixed_wires.empty());
+        REQUIRE(b.nets.size() == 1);
+        const int via = b.nets[0].via;
+        REQUIRE(via >= 0);
+        REQUIRE(b.vias[via].diameter == 600);
+        REQUIRE(b.vias[via].drill == 300);
+        REQUIRE(b.vias[via].top == 0);
+        REQUIRE(b.vias[via].bot == 1);
+        return b;
+    };
+    auto make_pair_result = [&](const Board& b, Vec2 delta) {
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        const int via = b.nets[0].via;
+        if (b.fixed_vias.empty()) r.nets[0].vias.push_back({via, origin});
+        r.nets[0].vias.push_back({via, origin + delta});
+        return r;
+    };
+    auto has_only_hole_violation = [](const std::vector<Violation>& v) {
+        return v.size() == 1 && v[0].what.find("via holes too close") != std::string::npos &&
+               v[0].net_a == 0 && v[0].net_b == 0;
+    };
+    auto check_pair = [&](const Board& b, const RouterOptions& o, Vec2 delta, bool expect_reject) {
+        const auto v = verify_routes(b, make_pair_result(b, delta), o);
+        INFO("delta=(" << delta.x << ", " << delta.y << "), dist=" << norm(delta)
+                       << ", fixed=" << !b.fixed_vias.empty()
+                       << ", margin=" << o.clearance_margin_um
+                       << ", violations=" << v.size() << (v.empty() ? "" : ": " + v[0].what));
+        if (expect_reject) {
+            CHECK(has_only_hole_violation(v));
+        } else {
+            CHECK(v.empty());
+        }
+    };
+
+    const std::string fixed_via_wiring = "    (via \"Via[0-1]_600:300_um\" 10000 5000 (net A))\n";
+    const Board routed_board = make_empty_board(200, "");
+    const Board fixed_board = make_empty_board(200, fixed_via_wiring);
+    REQUIRE(routed_board.fixed_vias.empty());
+    REQUIRE(fixed_board.fixed_vias.size() == 1);
+    REQUIRE(fixed_board.fixed_vias[0].net == 0);
+
+    SECTION("exact 400 um hole gap (zero margin): 699 rejected, 700 and 701 accepted") {
+        RouterOptions o = opts();
+        o.hole_to_hole_um = 400;
+        o.clearance_margin_um = 0;
+
+        const double s2 = std::sqrt(2.0);
+        const std::vector<std::pair<Vec2, bool>> cases = {
+            // Axis-aligned +X and +Y
+            {{699, 0}, true},
+            {{700, 0}, false},
+            {{701, 0}, false},
+            {{0, 699}, true},
+            {{0, 700}, false},
+            {{0, 701}, false},
+            // Diagonal 3-4-5 triangles with exact lengths 699, 700 and 701 um
+            {{419.4, 559.2}, true},
+            {{420.0, 560.0}, false},
+            {{420.6, 560.8}, false},
+            // 45-degree diagonals (exercises sqrt rounding near kTol)
+            {{699.0 / s2, 699.0 / s2}, true},
+            {{700.0 / s2, 700.0 / s2}, false},
+            {{701.0 / s2, 701.0 / s2}, false},
+        };
+        for (const Board* b : {&routed_board, &fixed_board})
+            for (const auto& [delta, reject] : cases) check_pair(*b, o, delta, reject);
+    }
+
+    SECTION("default 10 um safety margin shifts the hole-spacing boundary to 710 um") {
+        RouterOptions o = opts();
+        o.hole_to_hole_um = 400;
+        REQUIRE(o.clearance_margin_um == 10);
+
+        for (const Board* b : {&routed_board, &fixed_board}) {
+            for (double d : {699.0, 700.0, 701.0, 709.0}) check_pair(*b, o, {d, 0}, true);
+            for (double d : {710.0, 711.0}) check_pair(*b, o, {d, 0}, false);
+        }
+    }
+
+    SECTION("small copper and edge clearances keep spatial index reach wide enough for 699 um") {
+        // Without hole_to_hole_um in max_c, two 300 um-radius vias inflated by 50 + 1 um
+        // would only search out to 651 um centre-to-centre and miss a 699 um violation.
+        const Board routed_small = make_empty_board(50, "");
+        const Board fixed_small = make_empty_board(50, fixed_via_wiring);
+        RouterOptions o = opts();
+        o.edge_clearance_um = 50;
+        o.hole_clearance_um = 0;
+        o.hole_to_hole_um = 400;
+        o.clearance_margin_um = 0;
+
+        for (const Board* b : {&routed_small, &fixed_small}) {
+            check_pair(*b, o, {699, 0}, true);
+            check_pair(*b, o, {700, 0}, false);
+            check_pair(*b, o, {701, 0}, false);
+        }
+    }
+
+    SECTION("verify_routes_raw and StaticChecker enforce the raw 400 um gap without re-adding margin") {
+        RouterOptions o = opts();
+        o.hole_to_hole_um = 400;
+        REQUIRE(o.clearance_margin_um == 10);
+
+        for (const Board* b : {&routed_board, &fixed_board}) {
+            CHECK(has_only_hole_violation(detail::verify_routes_raw(*b, make_pair_result(*b, {699, 0}), o)));
+            CHECK(detail::verify_routes_raw(*b, make_pair_result(*b, {700, 0}), o).empty());
+            CHECK(detail::verify_routes_raw(*b, make_pair_result(*b, {701, 0}), o).empty());
+        }
+        const detail::StaticChecker checker(fixed_board, o);
+        CHECK_FALSE(checker.clear(0, -1, true, Shape::circle(origin + Vec2{699, 0}, 300), 300));
+        CHECK(checker.clear(0, -1, true, Shape::circle(origin + Vec2{700, 0}, 300), 300));
+        CHECK(checker.clear(0, -1, true, Shape::circle(origin + Vec2{701, 0}, 300), 300));
+    }
 }
 
 TEST_CASE("verifier rejects touching copper even at zero clearance", "[verify]") {

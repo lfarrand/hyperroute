@@ -13,11 +13,13 @@
 #include <iomanip>
 #include <sstream>
 
+#include "kr/diff_pair_inspector.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/version.hpp"
+#include "page_alloc.hpp"
 
 namespace fs = std::filesystem;
 
@@ -30,6 +32,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 
 Usage:
   hyperroute --input board.dsn --output board.ses [options]
+  hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
 
 Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
@@ -146,6 +149,10 @@ Options:
                          --report, under work.target_failures); routes nothing differently
   --pin-order ORDER      measurement option (plan item 33): pad chaining order within each net:
                          prim (nearest first, default), farthest, or dsn (order in the DSN)
+  --inspect-diff-pair NAME  read-only inspection of one declared differential pair on a
+                         .kicad_pcb (--input): writes versioned JSON with lengths, signed
+                         skew, peak mismatch, uncoupled runs, delay, impedance, reference gaps
+                         and return vias to stdout or --report (plan item 58)
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -278,19 +285,60 @@ std::string repeats_json(const SearchRepeats& r) {
     return o.str();
 }
 
-// What --large-pages obtained (RouteResult::large_pages; plan item 34).
-std::string large_pages_json(const LargePagesReport& lp) {
+std::string page_memory_json(const detail::SystemMemorySnapshot& m) {
+    if (!m.valid) return "null";
     std::ostringstream o;
-    o << "{\"requested\": " << (lp.requested ? "true" : "false") << ", \"status\": \"" << lp.status
-      << "\", \"page_bytes\": " << lp.page_bytes << ", \"bytes\": " << lp.bytes
+    o << "{\"total_phys_bytes\": " << m.total_phys_bytes << ", \"avail_phys_bytes\": " << m.avail_phys_bytes
+      << ", \"avail_pagefile_bytes\": " << m.avail_pagefile_bytes
+      << ", \"commit_total_bytes\": " << m.commit_total_bytes
+      << ", \"commit_limit_bytes\": " << m.commit_limit_bytes
+      << ", \"physical_available_bytes\": " << m.physical_available_bytes
+      << ", \"process_private_bytes\": " << m.process_private_bytes << "}";
+    return o.str();
+}
+
+std::string page_event_json(const detail::PageAllocEvent& e) {
+    std::ostringstream o;
+    o << "{\"seq\": " << e.seq << ", \"completion_seq\": " << e.completion_seq << ", \"in_flight\": " << e.in_flight
+      << ", \"name\": " << json_str(e.name) << ", \"bytes\": " << e.bytes << ", \"mapped_bytes\": " << e.mapped_bytes
+      << ", \"large_granted\": " << (e.large_granted ? "true" : "false")
+      << ", \"injected\": " << (e.injected ? "true" : "false") << ", \"os_error\": " << e.os_error
+      << ", \"duration_us\": " << e.duration_us
+      << ", \"cumulative_large_bytes_before\": " << e.cumulative_large_bytes_before
+      << ", \"cumulative_large_bytes\": " << e.cumulative_large_bytes
+      << ", \"memory\": " << page_memory_json(e.memory) << "}";
+    return o.str();
+}
+
+// What --large-pages obtained (RouteResult::large_pages; plan item 34), with additive
+// allocation-attempt and refusal diagnostics when --large-pages was requested.
+std::string large_pages_json(const LargePagesReport& lp, const detail::PageStats* diag) {
+    std::ostringstream o;
+    o << "{\"requested\": " << (lp.requested ? "true" : "false") << ", \"status\": " << json_str(lp.status)
+      << ", \"page_bytes\": " << lp.page_bytes << ", \"bytes\": " << lp.bytes
       << ", \"large_bytes\": " << lp.large_bytes << ", \"arrays\": [";
     for (std::size_t i = 0; i < lp.arrays.size(); ++i) {
         const PageArrayReport& a = lp.arrays[i];
-        o << (i ? ", " : "") << "{\"name\": \"" << a.name << "\", \"blocks\": " << a.blocks
+        o << (i ? ", " : "") << "{\"name\": " << json_str(a.name) << ", \"blocks\": " << a.blocks
           << ", \"bytes\": " << a.bytes << ", \"large_blocks\": " << a.large_blocks
           << ", \"large_bytes\": " << a.large_bytes << ", \"refused\": " << a.refused << "}";
     }
-    o << "]}";
+    o << "]";
+    if (lp.requested && diag) {
+        o << ", \"setup_error\": ";
+        if (diag->setup_error)
+            o << "{\"call\": " << json_str(diag->setup_error->call) << ", \"os_error\": " << diag->setup_error->os_error << "}";
+        else
+            o << "null";
+        o << ", \"first_refusal\": ";
+        if (diag->first_refusal) o << page_event_json(*diag->first_refusal);
+        else o << "null";
+        o << ", \"events\": [";
+        for (std::size_t i = 0; i < diag->events.size(); ++i)
+            o << (i ? ", " : "") << page_event_json(diag->events[i]);
+        o << "]";
+    }
+    o << "}";
     return o.str();
 }
 
@@ -732,7 +780,7 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
-    std::string input, output, report, cancel_file;
+    std::string input, output, report, cancel_file, inspect_diff_pair_name;
     bool progress = false;
     RouterOptions opt;
     std::vector<RuleFloor> floors;
@@ -951,6 +999,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);
+        } else if (a == "--inspect-diff-pair") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --inspect-diff-pair needs a pair name\n";
+                return kExitUsage;
+            }
+            inspect_diff_pair_name = args[++i];
         } else if (a == "-v" || a == "--verbose") {
             opt.verbose = true;
         } else {
@@ -959,6 +1013,71 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     if (opt.wide_batch && !max_iterations_set) opt.max_iterations = 14;
+    if (!inspect_diff_pair_name.empty()) {
+        if (input.empty()) {
+            err << "error: --inspect-diff-pair requires --input <board.kicad_pcb>\n\n" << kUsage;
+            return kExitUsage;
+        }
+        if (!output.empty()) {
+            err << "error: --inspect-diff-pair is read-only and cannot be used with --output "
+                   "(use --report FILE or omit it for stdout)\n";
+            return kExitUsage;
+        }
+        fs::path in_path(input);
+        std::string in_ext = in_path.extension().string();
+        for (auto& ch : in_ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (in_ext != ".kicad_pcb") {
+            err << "error: --inspect-diff-pair requires a .kicad_pcb input file\n";
+            return kExitUsage;
+        }
+        if (!report.empty() && same_file(report, in_path)) {
+            err << "error: --report must not be the input file\n";
+            return kExitUsage;
+        }
+        DiffPairInspectReport rep;
+        try {
+            rep = inspect_diff_pair_file(input, inspect_diff_pair_name);
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitError;
+        }
+        const std::string json = format_diff_pair_report_json(rep);
+        if (!report.empty()) {
+            std::error_code ec;
+            fs::path rep_path(report);
+            fs::path tmp;
+            std::FILE* f = nullptr;
+            for (int attempt = 0; attempt < 16 && !f; ++attempt) {
+                tmp = rep_path;
+                tmp += ".kr-tmp-" + random_tag();
+                if (same_file(tmp, in_path)) continue;
+                f = open_exclusive(tmp);
+            }
+            if (!f) {
+                err << "error: cannot create a temporary file next to '" << report << "'\n";
+                return kExitError;
+            }
+            bool ok = std::fwrite(json.data(), 1, json.size(), f) == json.size();
+            ok = (std::fclose(f) == 0) && ok;
+            if (!ok) {
+                err << "error: write failed for '" << tmp.string() << "'\n";
+                fs::remove(tmp, ec);
+                return kExitError;
+            }
+            fs::rename(tmp, rep_path, ec);
+            if (ec) {
+                err << "error: cannot move '" << tmp.string() << "' to '" << report << "': " << ec.message()
+                    << " (existing report left unchanged)\n";
+                fs::remove(tmp, ec);
+                return kExitError;
+            }
+            out << "inspected pair " << rep.intent.name << ": overall=" << check_status_name(rep.overall_status)
+                << " (report written to " << report << ")\n";
+        } else {
+            out << json;
+        }
+        return kExitOk;
+    }
     if (input.empty() || output.empty()) {
         err << "error: --input and --output are required\n\n" << kUsage;
         return kExitUsage;
@@ -1013,11 +1132,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
 
     RouteResult res;
+    detail::clear_last_page_stats();
     try {
         res = route_board(board, opt);
     } catch (const std::exception& e) {
         err << "error: routing failed: " << e.what() << "\n";
         return kExitError;
+    }
+    const detail::PageStats* page_diag = nullptr;
+    if (res.large_pages.requested) {
+        const auto& last = detail::last_page_stats();
+        if (last && last->requested == res.large_pages.requested && last->status == res.large_pages.status &&
+            static_cast<long long>(last->page_bytes) == res.large_pages.page_bytes &&
+            static_cast<long long>(last->bytes) == res.large_pages.bytes &&
+            static_cast<long long>(last->large_bytes) == res.large_pages.large_bytes &&
+            last->arrays.size() == res.large_pages.arrays.size())
+            page_diag = &(*last);
     }
 
     // Write atomically: render the session in memory, create a fresh temporary file next to
@@ -1085,6 +1215,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         const LargePagesReport& lp = res.large_pages;
         err << "note: large pages: " << lp.large_bytes / 1048576 << " of " << lp.bytes / 1048576
             << " MiB of the grid's arrays (" << lp.status << ")\n";
+        if (page_diag && page_diag->first_refusal) {
+            const auto& refusal = *page_diag->first_refusal;
+            err << "note: large pages: first refusal #" << refusal.seq << " (" << refusal.name << ", "
+                << refusal.bytes << " B -> " << refusal.mapped_bytes << " B, os_error " << refusal.os_error << ")\n";
+        }
     }
     if (unrouted > 0) {
         err << "unrouted nets:";
@@ -1123,7 +1258,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
           << ",\n  \"workers\": " << res.workers
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
-          << ",\n  \"large_pages\": " << large_pages_json(res.large_pages)
+          << ",\n  \"large_pages\": " << large_pages_json(res.large_pages, page_diag)
           << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)

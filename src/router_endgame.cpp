@@ -609,7 +609,7 @@ void GridRouter::check_maps() const {
                 int nn = k + 1 < c.nodes.size() ? c.nodes[k + 1] : n;
                 if (node_l(nn) != l) {  // a via: a disk on every layer
                     const double vr = p.via_stamp_r / g_, vx = 0.0;
-                    const int r = detail::ceil_to_cell(vr + mc + vx);
+                    const int r = std::min(detail::ceil_to_cell(vr + mc + vx), std::max(nx_, ny_));
                     for (int yy = std::max(0, y - r); yy <= std::min(ny_ - 1, y + r); ++yy)
                         for (int xx = std::max(0, x - r); xx <= std::min(nx_ - 1, x + r); ++xx) {
                             const double d = len2(xx - x, yy - y);

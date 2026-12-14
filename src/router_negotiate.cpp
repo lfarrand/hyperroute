@@ -264,7 +264,7 @@ int GridRouter::via_exact_occ(int net, int x, int y, const Ctx* cx) const {
     const ViaClass& vc = via_classes_[static_cast<std::size_t>(p.via_class)];
     const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
     int m = 0;
-    for (const auto& sp : vc.spans) {
+    for (const auto& sp : via_spans(vc)) {
         const int yy = y + sp.dy;
         if (!interior && (yy < 0 || yy >= ny_)) continue;
         const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
@@ -310,7 +310,7 @@ bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k, const Ct
     if (is_via && p.via_dia >= w_def_ - 1e-9 && s_occ > 1) return true;
     bool padded_hit = false;
     if (track_padded) {
-        const auto& disk = narrow ? p.neck_disk : p.track_disk;
+        const DiskSpans& disk = disk_of(narrow ? p.neck_disk : p.track_disk);
         const int occ = ov ? occupancy_exact_ctx(*cx, l, x, y, disk) : occupancy_exact(l, x, y, disk);
         if (occ > 1) padded_hit = true;
     }
@@ -319,7 +319,7 @@ bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k, const Ct
             const ViaClass& vc = via_classes_[static_cast<std::size_t>(p.via_class)];
             const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
             const uint16_t* base = site_occ_.data();
-            for (const auto& sp : vc.spans) {
+            for (const auto& sp : via_spans(vc)) {
                 const int yy = y + sp.dy;
                 if (!interior && (yy < 0 || yy >= ny_)) continue;
                 const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
@@ -1009,28 +1009,44 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
 }
 
 void GridRouter::spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step) {
-    std::vector<std::size_t> vertices, cells;
+    // Reuse stamp_mark_ (all zero outside stamp_net) so large clearances never allocate an
+    // O(vertices * area) temporary list: bit 1 = conflicting vertex (excluded), bit 2 = spread target.
+    for (const auto& f : found) {
+        for (int n : f.second) {
+            const std::size_t i = static_cast<std::size_t>(n);
+            if (stamp_mark_[i] == 0) stamp_touched_.push_back(i);
+            stamp_mark_[i] |= 1;
+        }
+    }
     for (const auto& f : found) {
         const NetPlan& p = plans_[static_cast<std::size_t>(f.first)];
         // The cells a track standing at a vertex keeps other nets' centre lines out of.
-        const auto& offs = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)].exact[4];
+        const auto& rows = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)].rows[TrackStampClass::kZero];
         for (int n : f.second) {
             int l, x, y;
             decode(n, l, x, y);
-            vertices.push_back(static_cast<std::size_t>(n));
             const std::size_t loff = static_cast<std::size_t>(l) * layer_cells_;
-            for (const auto& o : offs) {
-                const int xx = x + o.dx, yy = y + o.dy;
-                if (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_) continue;
-                cells.push_back(loff + static_cast<std::size_t>(yy) * nx_ + static_cast<std::size_t>(xx));
+            for (const auto& r : rows) {
+                if (r.e0 > r.e1) continue;
+                const int yy = y + r.dy;
+                if (yy < 0 || yy >= ny_) continue;
+                const int x0 = std::max(0, x + r.e0), x1 = std::min(nx_ - 1, x + r.e1);
+                const std::size_t row_i = loff + static_cast<std::size_t>(yy) * nx_;
+                for (int xx = x0; xx <= x1; ++xx) {
+                    const std::size_t i = row_i + static_cast<std::size_t>(xx);
+                    if (stamp_mark_[i] == 0) {
+                        stamp_mark_[i] = 2;
+                        stamp_touched_.push_back(i);
+                    }
+                }
             }
         }
     }
-    std::sort(vertices.begin(), vertices.end());
-    std::sort(cells.begin(), cells.end());
-    cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
-    for (std::size_t i : cells)
-        if (!std::binary_search(vertices.begin(), vertices.end(), i)) add_history(i, step);
+    for (std::size_t i : stamp_touched_) {
+        if (stamp_mark_[i] == 2) add_history(i, step);
+        stamp_mark_[i] = 0;
+    }
+    stamp_touched_.clear();
 }
 
 NetConflict GridRouter::conflict_record(int net, std::vector<int> cells) const {

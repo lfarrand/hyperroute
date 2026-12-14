@@ -17,6 +17,14 @@ vias, 509.3 s router time), with **0 new DRC violations** on all 29 boards. Demo
 from 179.6 s (`pc/0014`) to 638.1 s (`pc/0015`) across #112 while the PC was in use; step M5
 profiles it.
 
+**Plan update, 2026-12-13, against `main` at `30798399` (Step K3 / decision K4).** The remaining
+features of [docs/KRT_PARITY.md](docs/KRT_PARITY.md) — grounded in Step K1's 1,045-open KRT cause
+ledger (PR #154 against `krt-boards/0008`) — are now costed plan items **65 to 72** (Phase N) in
+[docs/PLAN.md](docs/PLAN.md#phase-n-added-on-2026-12-13-krt-feature-parity-decision-k4), queued
+in step 9 after speed, completeness, v0.2 and items 55–60 and before placement with thermals
+(decisions 27, 34 and 40). TopoR's 15 numbered gaps ([docs/TOPOR_COMPARISON.md](docs/TOPOR_COMPARISON.md))
+are cross-checked against those items and put to Lee in [decision 41](docs/PLAN.md#3-decisions-for-lee).
+
 **Status at 07:13 UTC on 13 December 2026.** Main at `48148a8` includes the DSN length and grid fixes (#138), the Vulkan clearance study (#133), the functional-block placement plan (#127) and the TraceMaker benchmark integration (#131). The 50-step roadmap still has 15 complete, seven in progress, seven below target and 21 unstarted. [Roadmap update](docs/NEXT_50.md#state-at-0713-utc-on-13-december) · [#138 follow-ups](https://github.com/lfarrand/hyperroute/issues/139)
 
 **Status at 11:05 UTC on 1 December 2026.** Main had moved to `6c31837`. Eighteen pull requests merged after 25 November, the last #137 (a plan for FieldCraft comparisons, documents only). Fifteen of the 50 roadmap steps are complete, seven are in progress and seven missed their bar; step 37 is now a measured no-go (#118). Lee accepted #112 at 197 of 200 on interf_u on 30 November. Times in PC records since 25 November are not speed evidence. [Roadmap update](docs/NEXT_50.md#state-at-1105-utc-on-1-december).
@@ -86,7 +94,7 @@ are not done.
   other sessions match byte for byte. Router and KiCad open counts agree on all eight demos.
   The default and planner gates carry the new floors.
   [Evidence](bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
-- At `25380761` the plan has **64 items**: **25 done** (1, 2, 3, 4, 6, 8, 9, 10, 19, 21–30, 33–38), **6 in progress** (7, 11, 12, 13, 32, 64), **32 open** (14–18, 20, 31, 39–63) and **1 blocked** (5). Merging an experiment or partial pass leaves its acceptance work open where the item says so.
+- At `6ff701da` (after Step K3 and #150, #151, #153, #161) the plan has **72 items**: **29 done** (1, 2, 3, 4, 6, 8, 9, 10, 19, 21–30, 33–38, 40, 50, 51, 56), **6 in progress** (7, 11, 12, 13, 32, 64), **36 open** (14–18, 20, 31, 39, 41–49, 52–55, 57–63, 65–72) and **1 blocked** (5). Merging an experiment or partial pass leaves its acceptance work open where the item says so.
 - The latest default PC records are [pc/0015](bench/history/pc/0015_2026-12-13_pr-112-item-40-check-agreement-on-windows_1e6664f.json) and [krt-boards/0008](bench/history/krt-boards/0008_2026-12-13_pr-112-item-40-check-agreement-on-krt-boards_1e6664f.json), measured on Lee's PC on 2026-12-13 at `1e6664f` (merged into `main` at `95482ad` in #112) with `--large-pages`: **2,792 / 2,835** on the 8 demos (40 off-board connections excluded on `multichannel_mixer`; 43 open: `video` 34, `coldfire` 4, `interf_u` 3, `StickHub` 2; four demos complete; 1,407 vias; 1,320 M expansions; 638.1 s router time) and **3,643 / 4,688** on the 21 KRT boards (1,464 vias; 1,814.3 M expansions; 509.3 s router time; nine boards complete), with **0 new DRC violations** on all 29 boards. The opt-in global-routing record `pc/0004` uses the older denominator and its own contemporary default comparator, `pc/0003`.
 - **Merged 23–25 November (#87–#117):** #87 (first KRT PC baseline), #88 (item 37), #89 (50-step roadmap and dashboard), #90 (item 13 endgame trace), #91 (item 29 PC planner record), #92 (KRT DRC inventory), #95 (glasgow terminal trace), #96 (ulx3s DRC reproduction), #98 (explicit DSN pad deduplication), #100 (local pad clearance), #101 (item 38 open-connection classifier, done 2026-11-23), #102 (Windows benchmark timeouts), #103 (Specctra keepout window cutouts), #104 (footprint copper and solder-mask obstacles), #105 (item 40 35-case audit), #106 (item 39 budget audit), #107 (tiled video inputs), #108 (power current contract), #109 (item 16 prep), #110 (item 14 rollback screens), #111 (item 12 corridor ceiling), #114 (`tools/hidden.py`), #115 (Lee's first private board trial) and #117 (StickHub zone-refill ground check).
 - **Merged 25 November to 1 December, in order (to `6c31837`):** #116, #119, #99, #120, #121, #122, #124, #125, #93, #97, #94, #123, #126, #118 (item 19 GPU spike, done 2026-11-28 as no-go), #128 (item 64 opt-in `--wide-batch`), #130, #132 and #137.
@@ -99,8 +107,8 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**, **64**; alongside it **50** and **51** on saved evidence (24, 29, 36, 37 and 38 are done).
-2. Wave 2: **12** and **13**; **39**; then **14** (item 40 done 2026-12-13). Evidence tools **52** and **54** can proceed once item 50 lands.
+1. Wave 1, start at once: **32**, **64** (24, 29, 36, 37, 38, 50 and 51 are done).
+2. Wave 2: **12** and **13**; **39**; then **14** (item 40 done 2026-12-13). Evidence tools **52** and **54** can proceed now that item 50 is done.
    Start the KiCad route preview, **63**, once item 52 identifies changed pad groups.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
@@ -108,9 +116,10 @@ In short:
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
 7. Then: **18**, **20**.
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations and lets designers open and share a finding at its pad.
-9. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
-   **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
+   For differential pairs, take **57**, **58**, **59** and **60** (item 56 done 2026-12-13). Item **62** verifies board explanations and lets designers open and share a finding at its pad.
+9. KRT feature parity (decision 34 / K4, after speed, completeness, v0.2 and items 55–60, before placement): **65** first; then **66**, **67**, **68** and **69**; then **70** and **71**; and **72**.
+10. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
+    **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
 flight have their pull requests raised: 36, 37, 38 and 40 are done. Next are 39, 14, 15 and 41.
@@ -128,10 +137,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **Hosted CI incident (2026-11-24, historical note):** Hosted CI assigned no runner from about 08:14 UTC on 2026-11-24 until some time before 17:37 UTC; any red check from that window says nothing about the pull request and should be re-run.
 - **Lee's requirement of 2026-11-23: every feature KiCad Routing Tools has.** The list, feature
   by feature against HyperRoute, is [docs/KRT_PARITY.md](docs/KRT_PARITY.md); plan decision 34
-  holds it. [Plan items 55–60](docs/PLAN.md#phase-m-routing-research-and-validation) schedule the researched package-escape and pair work. The wider parity sequence (step K3) comes
-  **after** the speed and completeness items; what a DSN cannot carry comes through **a
-  `.kicad_pcb` reader and writer** beside the DSN path (step D1 / item 56 first);
-  placement, agent skills and renders are for a future phase.
+  holds it. [Plan items 55–60](docs/PLAN.md#phase-m-routing-research-and-validation) schedule the researched package-escape and differential-pair work, and Step K3 (2026-12-13) turned the remaining parity list into costed [plan items 65–72](docs/PLAN.md#phase-n-added-on-2026-12-13-krt-feature-parity-decision-k4) (native board I/O first in **65**, extending **56**; then partial-span vias **66**, full `.kicad_dru` rules/keepouts/recovery **67**, native pours/stitching **68**, single-ended/bus delay matching **69**, BGA/QFN escape & bus corridors **70**, SI/hygiene audits/impedance/teardrops **71**, and orchestrator/plans/plugin tabs **72**), grounded in Step K1's 1,045-open KRT cause ledger (PR #154). Per decision K4 and decision 40, items 65–72 sit in step 9: **after** the speed, completeness and v0.2 items, and **before** placement with thermals; agent skills and renders/movies stay in a future phase (decision K3).
 - **The benchmark is 29 boards since 2026-11-23** (Lee: "add all of the new boards to the
   benchmark"): the 8 demos, and 21 boards copied from KiCad Routing Tools at `61565f3` into
   [bench/corpus/krt](bench/corpus/krt/README.md) (series `krt-boards`), each with its origin,
@@ -239,11 +245,19 @@ C4, C9, P1, W1, W4 and V2.
   lock file under `.git`. Nothing there needs him.
 - FCRoute's paper (IEEE TCAD 42(3), 2023) is behind a paywall he has no access to; the
   literature page holds what its abstract and a later paper say.
-- TopoR (2026-11-23, [docs/TOPOR_COMPARISON.md](docs/TOPOR_COMPARISON.md)): whether any of its
-  15 numbered gaps becomes a plan item (none has, and the order of work is unchanged), and
-  whether TopoR is to be run on the PC for the comparison: it reads a KiCad DSN, but needs a
-  registered download of its Lite version, whose limits are not confirmed, and a person to
-  stop the run and pick a result.
+- TopoR (2026-11-23, [docs/TOPOR_COMPARISON.md](docs/TOPOR_COMPARISON.md); plan [decision 41](docs/PLAN.md#3-decisions-for-lee)):
+  Step K3 cross-checked TopoR's 15 numbered gaps against items 55–60 and 65–72: **8 are covered**
+  (gaps 2, 3 octilinear, 4, 5, 6, 10 PCB pin swap, 11, 14), **2 are partially covered** with a
+  scope question (gap 8: board-wide dual min/nominal clearances beyond item 16's parallel-spacing
+  pass; gap 15: elastic post-route part nudging beyond placement items 42–49/61 and incremental
+  re-route 6–7), and **5 remain distinct candidates for Lee to promote or decline** — gap 1
+  (any-angle and arc geometry, plus arbitrary-angle serpentines from gap 3), gap 7 (Pareto /
+  convex-hull multi-variant results by via price), gap 9 (flexible fixing), gap 12 (complete
+  illegal draft with violations marked, against the zero-new-DRC standing gate), and gap 13
+  (single-layer boards with automatic jumpers), plus gate swapping / schematic back-annotation from
+  gap 10. None becomes a plan item until Lee names it. Also still open: whether TopoR is to be run
+  on the PC for the comparison (it reads a KiCad DSN, but needs a registered download of its Lite
+  version, whose limits are not confirmed, and a person to stop the run and pick a result).
 
 ## Findings to keep
 
