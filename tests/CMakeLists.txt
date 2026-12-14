@@ -29,6 +29,7 @@ add_executable(kr_tests
   test_region_fixtures.cpp
   test_clearance_memory.cpp
   test_pad_access_interval.cpp
+  test_parallel_repair.cpp
   test_route_connection.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
@@ -122,4 +123,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_tail_pricing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tail_pricing.py)
   # Step R2: gridless window replay (line exploration vs expansion rectangles, verification, batch stats).
   add_test(NAME python_gridless_window_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_window_replay.py)
+  # Step R1: conflict-graph replay over earlier negotiation paths (no KiCad required).
+  add_test(NAME python_conflict_graph_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_conflict_graph_replay.py)
+  # Step R3: four offline cheap screens on saved runs (no KiCad required).
+  add_test(NAME python_cheap_screens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cheap_screens.py)
 endif()
