@@ -356,18 +356,42 @@ TEST_CASE("floor_to_cell: floor for every in-range value, saturated outside int"
 TEST_CASE("ceil_to_cell: ceil for every in-range value, saturated outside int", "[smooth][obstacles]") {
     using kr::detail::ceil_to_cell;
     using kr::detail::kCellLimit;
+    const double limit = static_cast<double>(kCellLimit);
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
     CHECK(ceil_to_cell(0.0) == 0);
+    CHECK(ceil_to_cell(-0.0) == 0);
     CHECK(ceil_to_cell(2.1) == 3);
     CHECK(ceil_to_cell(3.0) == 3);
     CHECK(ceil_to_cell(-0.5) == 0);
     CHECK(ceil_to_cell(-2.7) == -2);
-    CHECK(ceil_to_cell(kCellLimit - 0.5) == kCellLimit);
+    // Positive saturation bound and its immediate integer and floating-point neighbours.
+    CHECK(ceil_to_cell(limit - 1.0) == kCellLimit - 1);
+    CHECK(ceil_to_cell(std::nextafter(limit - 1.0, limit)) == kCellLimit);
+    CHECK(ceil_to_cell(limit - 0.5) == kCellLimit);
+    CHECK(ceil_to_cell(std::nextafter(limit, 0.0)) == kCellLimit);
+    CHECK(ceil_to_cell(limit) == kCellLimit);
+    CHECK(ceil_to_cell(std::nextafter(limit, inf)) == kCellLimit);
+    CHECK(ceil_to_cell(limit + 1.0) == kCellLimit);
+    // Negative saturation bound and its immediate integer and floating-point neighbours.
+    CHECK(ceil_to_cell(-limit - 1.0) == -kCellLimit);
+    CHECK(ceil_to_cell(std::nextafter(-limit, -inf)) == -kCellLimit);
+    CHECK(ceil_to_cell(-limit - 0.5) == -kCellLimit);
+    CHECK(ceil_to_cell(-limit) == -kCellLimit);
+    CHECK(ceil_to_cell(std::nextafter(-limit, 0.0)) == -kCellLimit + 1);
+    CHECK(ceil_to_cell(-limit + 0.5) == -kCellLimit + 1);
+    CHECK(ceil_to_cell(-limit + 1.0) == -kCellLimit + 1);
+    CHECK(ceil_to_cell(std::nextafter(-limit + 1.0, 0.0)) == -kCellLimit + 2);
     // The fuzz job's case (fuzz/regressions/huge-class-width.dsn): a stamp radius of 8e43 cells.
     CHECK(ceil_to_cell(8.01333e43) == kCellLimit);
     CHECK(ceil_to_cell(-1e300) == -kCellLimit);
-    CHECK(ceil_to_cell(std::numeric_limits<double>::infinity()) == kCellLimit);
-    CHECK(ceil_to_cell(std::numeric_limits<double>::quiet_NaN()) == kCellLimit);
+    CHECK(ceil_to_cell(inf) == kCellLimit);
+    CHECK(ceil_to_cell(-inf) == -kCellLimit);
+    CHECK(ceil_to_cell(nan) == kCellLimit);
+    CHECK(ceil_to_cell(-nan) == kCellLimit);
+    // Room for a caller's +-1 without signed overflow on either side.
     CHECK(ceil_to_cell(1e18) + 1 > 0);
+    CHECK(ceil_to_cell(-1e18) - 1 < 0);
 }
 
 TEST_CASE("router: an existing track ending 2e8 mm off the board routes legally", "[smooth][router]") {
