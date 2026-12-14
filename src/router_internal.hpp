@@ -824,6 +824,11 @@ private:
         // current corridor, and grow the search window so a same-layer detour is visible.
         // The search keys include this mode, the via cost, the weight override and the cap.
         bool wide_route = false;
+        // Skip B=4 / fine backward heuristic activation on bounded local searches (item 16),
+        // where a coarse flood over the whole window costs several times the fine expansion cap.
+        bool no_heur = false;
+        // Optional per-search cap on B=4 coarse heuristic expansions (>0 overrides default 16000).
+        long long heur_cap = 0;
         // Per-search override of RouterOptions::astar_weight (>0 uses this weight instead).
         double search_weight = 0.0;
         // Deterministic per-search A* expansion cap (>0 stops search_window and sets limit_hit).
@@ -835,8 +840,9 @@ private:
         detail::RadixHeap cheap;
         long long corridor_searches = 0, corridor_hits = 0;
         long long global_corridor_searches = 0, global_corridor_hits = 0;
-        long long coarse_expansions = 0;  // coarse-grid A* (corridors + heuristic passes)
-        long long heur_expansions = 0;    // heuristic backward pass expansions (counted in extra_budget_)
+        long long coarse_expansions = 0;      // coarse-grid A* (corridors + heuristic passes)
+        long long heur_expansions = 0;        // heuristic backward pass expansions (counted in extra_budget_)
+        long long known_fail_expansions = 0;  // expansions of fallbacks known to fail (run only when !skip_known_failures; excluded from work budgets)
         // Work outside the A* loop proper (RouteResult::work).
         long long exact_checks = 0, edge_lookups = 0, edge_misses = 0, via_checks = 0;
         long long class_edge_misses = 0, disk_lookups = 0, disk_misses = 0;
@@ -935,6 +941,7 @@ private:
         struct HCacheKey {
             int net = -1, rx0 = 0, ry0 = 0, rx1 = 0, ry1 = 0;
             uint64_t goal_hash = 0, own_hash = 0, corr_hash = 0, forbid_key = 0, stamp_events = 0, via_cost_bits = 0;
+            long long heur_cap = 0;
             uint32_t no_track_layers = 0, mode_flags = 0, pres_bits = 0;
             bool operator==(const HCacheKey& o) const = default;
         };
@@ -1755,11 +1762,8 @@ private:
     // a search reads has changed since: the corridor search in between writes only its own
     // marks, which a fallback does not read; the clip of a batch narrows both windows alike).
     // Counted when skipped, with the direction of the search (`backward`: tree to pad).
-    bool fallback_known_to_fail(Ctx& cx, bool same_sources, bool interior, const int a[4], const int w[4],
-                                bool backward) const {
-        if (!opt_.skip_known_failures) return false;
-        const detail::KnownFailure k = detail::known_failure(same_sources, interior, a, w);
-        if (k == detail::KnownFailure::None) return false;
+    bool fallback_known_to_fail(Ctx& cx, detail::KnownFailure k, bool backward) const {
+        if (!opt_.skip_known_failures || k == detail::KnownFailure::None) return false;
         ++(k == detail::KnownFailure::Same ? cx.rep.skipped_same : cx.rep.skipped_interior);
         if (backward) ++cx.rep.skipped_backward;
         return true;
@@ -1855,7 +1859,7 @@ private:
     }
     long long total_expansions() const {
         long long t = 0;
-        for (const auto& w : ctx_) t += w.expansions + w.heur_expansions;
+        for (const auto& w : ctx_) t += w.expansions + w.heur_expansions - w.known_fail_expansions;
         return t;
     }
 
@@ -2185,7 +2189,7 @@ private:
         &Ctx::expansions,   &Ctx::searches,          &Ctx::corridor_searches,  &Ctx::corridor_hits, &Ctx::coarse_expansions,
         &Ctx::heur_expansions, &Ctx::exact_checks,   &Ctx::edge_lookups,       &Ctx::edge_misses,   &Ctx::via_checks,
         &Ctx::class_edge_misses, &Ctx::disk_lookups, &Ctx::disk_misses,        &Ctx::occ_lookups,   &Ctx::occ_misses,
-        &Ctx::self_class_compared, &Ctx::self_class_bad, &Ctx::zone_skips,     &Ctx::free_skips};
+        &Ctx::self_class_compared, &Ctx::self_class_bad, &Ctx::zone_skips,     &Ctx::free_skips,    &Ctx::known_fail_expansions};
     static constexpr std::size_t kSpecCountN = sizeof(kSpecCounts) / sizeof(kSpecCounts[0]);
     static constexpr std::size_t kSpecSelfCompared = 15, kSpecSelfBad = 16;  // their places in kSpecCounts
     struct SpecCall {
@@ -2388,8 +2392,10 @@ private:
 
     // Failure diagnostics for incomplete nets (RouterOptions::explain_unrouted), run after
     // pull-tight so every path is searched and checked against the copper the board ends with.
-    void explain_unrouted_nets(RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>* pre_smooth);
-    void sync_smoothed_copper(const RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth);
+    void explain_unrouted_nets(RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>* pre_smooth,
+                               const std::vector<std::size_t>* smoothed_wire_counts = nullptr);
+    void sync_smoothed_copper(const RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth,
+                              const std::vector<std::size_t>* smoothed_wire_counts = nullptr);
 
     // Failure diagnostics for one incomplete net (RouterOptions::explain_unrouted). Each
     // unjoined pad's connection is searched again with sharing allowed but heavily

@@ -1062,6 +1062,7 @@ GridRouter::Ctx::HCacheKey GridRouter::make_hcache_key(const Ctx& cx, int net, i
                      (soft_margin_on_ ? 8u : 0u) | (fine_stage ? 16u : 0u) | via_search_flags(cx.forbid_vias, cx.wide_route) |
                      (cx.search_weight > 0.0 ? 128u : 0u) | (is_exact_hard(cx) ? 256u : 0u);
     key.via_cost_bits = detail::double_bits(via_cost_);
+    key.heur_cap = cx.search_weight > 0.0 ? cx.heur_cap : 0;
     key.pres_bits = static_cast<uint32_t>(detail::float_bits(cur_pres(cx)));
     return key;
 }
@@ -1321,7 +1322,7 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
     const bool via_weighted = cx.search_weight > 0.0;
     const float cmult = via_weighted ? 1.02f : kHeurCapMult;
     const float cadd = via_weighted ? 8.0f : kHeurCapAdd;
-    const long long cmax = via_weighted ? 16000LL : 0LL;
+    const long long cmax = via_weighted ? (cx.heur_cap > 0 ? cx.heur_cap : 16000LL) : 0LL;
     const bool ok = cx.heur.build(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
                                   !cx.forbid_vias && p.via >= 0,
                                   cmult, cadd, decode_fn, eval_sq, eval_via, hexp, &dir_step_, cmax);
@@ -1407,7 +1408,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     const bool neg_boxed_heur = !post_neg && pres > 0.0f && !boxed_via_cells_.empty();
     const long long active_trigger = opt_.heuristic_trigger >= 0 ? opt_.heuristic_trigger
                                      : (via_weighted ? 512LL : (neg_boxed_heur ? 131072LL : kHeurTrigger));
-    const bool use_heur = (post_neg || neg_boxed_heur) && (via_weighted || opt_.astar_weight <= 1.0 + 1e-9) &&
+    const bool use_heur = !cx.no_heur && (post_neg || neg_boxed_heur) && (via_weighted || opt_.astar_weight <= 1.0 + 1e-9) &&
                           opt_.bend_cost >= 0.0 && opt_.layer_direction_cost >= 0.0 && opt_.hist_increment >= 0.0;
     const long long s2_trig = opt_.heuristic_stage2_trigger >= 0
                                   ? opt_.heuristic_stage2_trigger
@@ -2780,10 +2781,13 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
                 int w[4];
                 fallback_window(cx, sb2, w);
                 const int a[4] = {ax0, ay0, ax1, ay1};
-                if (!fallback_known_to_fail(cx, window_ran, interior, a, w, false)) {
+                const detail::KnownFailure kf = detail::known_failure(window_ran, interior, a, w);
+                if (!fallback_known_to_fail(cx, kf, false)) {
                     cx.role = kRoleFallback;
-                    const long long e0 = cx.expansions;
+                    const long long e0 = cx.expansions, he0 = cx.heur_expansions;
                     found = search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], path);
+                    if (kf != detail::KnownFailure::None)
+                        cx.known_fail_expansions += (cx.expansions - e0) + (cx.heur_expansions - he0);
                     if (interior && contains(w, a)) count_interior(cx, found, e0);
                 }
             } else if (found && is_penalised(cx) && want_clean_ && path_crosses(cx, net, path)) {
@@ -2821,10 +2825,13 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             int w[4];
             fallback_window(cx, sb, w);
             const int a[4] = {rx0, ry0, rx1, ry1};
-            if (!fallback_known_to_fail(cx, window_ran, interior, a, w, true)) {
+            const detail::KnownFailure kf = detail::known_failure(window_ran, interior, a, w);
+            if (!fallback_known_to_fail(cx, kf, true)) {
                 cx.role = kRoleFallback;
-                const long long e0 = cx.expansions;
+                const long long e0 = cx.expansions, he0 = cx.heur_expansions;
                 found = search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], path);
+                if (kf != detail::KnownFailure::None)
+                    cx.known_fail_expansions += (cx.expansions - e0) + (cx.heur_expansions - he0);
                 if (interior && contains(w, a)) count_interior(cx, found, e0);
             }
         } else if (found && !full && is_penalised(cx) && want_clean_ && path_crosses(cx, net, path)) {
@@ -2864,11 +2871,12 @@ detail::SeqHash GridRouter::key_prefix(const Ctx& cx, int net, const std::vector
     h.add(detail::double_bits(tbox.x1));
     h.add(detail::double_bits(tbox.y1));
     h.add((is_hard(cx) ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) | (soft_margin_on_ ? 8u : 0u) |
-          via_search_flags(cx.forbid_vias, cx.wide_route) | (is_exact_hard(cx) ? 256u : 0u));
+          via_search_flags(cx.forbid_vias, cx.wide_route) | (cx.no_heur ? 128u : 0u) | (is_exact_hard(cx) ? 256u : 0u));
     h.add(detail::float_bits(cur_pres(cx)));
     h.add(detail::double_bits(via_cost_));
     h.add(detail::double_bits(cx.search_weight));
     h.add(static_cast<uint64_t>(cx.exp_limit));
+    h.add(static_cast<uint64_t>(cx.heur_cap));
     h.add(cx.no_track_layers);
     h.add(cx.goal_hash);
     h.add(cx.own_hash);

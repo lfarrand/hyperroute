@@ -747,13 +747,20 @@ an independent connection instead: a search from the pad to any legal via site w
 plus the net's clearance from their edges, so the refilled pour reaches the via. These stubs
 take part in negotiation like any other connection.
 
-**Pull-tight.** After export, wires are straightened geometrically (`smooth.cpp`). A run of
-grid steps between fixed vertices becomes one octilinear segment or a 45° dogleg when that is
-shorter, or as long with fewer segments. Fixed vertices are wire ends, junctions with other
-wires or vias of the net, and points needed to keep touching a pad, or the net's own fixed copper (existing tracks and vias, reserved escapes), the run passed over. Every
-candidate segment is checked with exact geometry against pads, keepouts, the edge, and other
-nets' wires and vias (including hole clearance), so it can't introduce a violation.
-`--no-cleanup` turns it off too.
+**Pull-tight and copper audit.** After export, wires are straightened geometrically (`smooth.cpp`)
+in four stages: (1) merging degree-2 same-layer, same-width wire-to-wire splices, (2) straightening
+runs of grid steps between fixed vertices into one octilinear segment or a 45° dogleg when shorter
+or fewer segments, (3) pulling tight across degree-3 T-junctions when sliding the branch attachment
+along a straightened trunk strictly reduces total wire length, and (4) sliding interior parallel
+segments away from close-running foreign tracks where open room exists on the opposite side. Fixed
+vertices are wire ends, junctions with other wires or vias of the net, and points needed to keep
+touching a pad, or the net's own fixed copper (existing tracks and vias, reserved escapes), the run
+passed over. Every candidate segment is checked with exact geometry against pads, keepouts, the
+edge, and other nets' wires and vias (including hole clearance), so it can't introduce a violation.
+`--no-cleanup` turns it off too. After exact verification, `detail::audit_copper()` (`smooth.cpp`)
+counts report-only quality metrics on the surviving routed copper (vias, segments, track length,
+90° and acute corners, stubs, vias inside single-layer SMD pads, neck-down vs other width changes,
+and parallel close-run length) for `--report` JSON and `tools/bench_history.py`.
 
 **Escape planner** (`--escape-planner`, off by default). Before routing, every pin of a
 fine-pitch part (eight pins or more, with gaps between neighbouring pads too narrow for a track)

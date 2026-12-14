@@ -379,6 +379,22 @@ std::string parse_converge(const std::string& list, ConvergenceOptions& cv) {
     return std::string();
 }
 
+std::string copper_audit_json(const CopperAudit& a) {
+    std::ostringstream o;
+    o << std::fixed << std::setprecision(3)
+      << "{\"vias\": " << a.vias
+      << ", \"segments\": " << a.segments
+      << ", \"track_mm\": " << a.track_mm
+      << ", \"right_angle_corners\": " << a.right_angle_corners
+      << ", \"acute_corners\": " << a.acute_corners
+      << ", \"stubs\": " << a.stubs
+      << ", \"vias_in_smd_pads\": " << a.vias_in_smd_pads
+      << ", \"width_changes_neckdown\": " << a.width_changes_neckdown
+      << ", \"width_changes_other\": " << a.width_changes_other
+      << ", \"close_run_mm\": " << a.close_run_mm << "}";
+    return o.str();
+}
+
 // Per-phase profile (RouteResult::phases), one object per phase.
 std::string corridor_domain_json(const CorridorDomainProfile& d) {
     std::ostringstream o;
@@ -1259,6 +1275,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"workers\": " << res.workers
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << large_pages_json(res.large_pages, page_diag)
+          << ",\n  \"copper_audit\": " << copper_audit_json(res.audit)
           << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)

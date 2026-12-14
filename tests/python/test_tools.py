@@ -5256,5 +5256,48 @@ class HiddenRunner(unittest.TestCase):
         kr._forward_stream(io.BytesIO(b"abc"), None, "utf-8", "replace")
 
 
+class CopperAuditHistory(unittest.TestCase):
+    def test_condense_and_quality_table(self):
+        row = {
+            "board": "interf_u",
+            "score": {"routed": 197, "connections": 200, "off_board": 0},
+            "route_seconds": 1.25,
+            "new_violations": [],
+            "copper": {"vias": 67, "tracks": 420, "track_mm": 1234.5},
+            "router": {
+                "expansions": 28000000,
+                "seconds": 1.2,
+                "copper_audit": {
+                    "vias": 67,
+                    "segments": 420,
+                    "track_mm": 1234.5678,
+                    "right_angle_corners": 3,
+                    "acute_corners": 1,
+                    "stubs": 0,
+                    "vias_in_smd_pads": 2,
+                    "width_changes_neckdown": 4,
+                    "width_changes_other": 0,
+                    "close_run_mm": 12.3456,
+                },
+            },
+        }
+        c = bh.condense(row)
+        self.assertIn("audit", c)
+        self.assertEqual(c["audit"]["vias"], 67)
+        self.assertEqual(c["audit"]["segments"], 420)
+        self.assertEqual(c["audit"]["track_mm"], 1234.568)
+        self.assertEqual(c["audit"]["right_angle_corners"], 3)
+        self.assertEqual(c["audit"]["acute_corners"], 1)
+        self.assertEqual(c["audit"]["stubs"], 0)
+        self.assertEqual(c["audit"]["vias_in_smd_pads"], 2)
+        self.assertEqual(c["audit"]["width_changes_neckdown"], 4)
+        self.assertEqual(c["audit"]["width_changes_other"], 0)
+        self.assertEqual(c["audit"]["close_run_mm"], 12.346)
+        self.assertEqual(bh.quality_table([{"board": "interf_u"}], ["interf_u"]), [])
+        tbl = bh.quality_table([c], ["interf_u"])
+        self.assertTrue(any("| board | vias | segments |" in line for line in tbl))
+        self.assertTrue(any("| interf_u | 67 | 420 | 1234.6 | 3 | 1 | 0 | 2 | 4/0 | 12.35 |" in line for line in tbl))
+
+
 if __name__ == "__main__":
     unittest.main()

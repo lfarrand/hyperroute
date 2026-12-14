@@ -133,18 +133,24 @@ RouteResult GridRouter::run(long long test_budget) {
         }
     }
     int smoothed = 0;
+    std::vector<std::size_t> smoothed_wire_counts;
     // Smooth while the escapes are still fixed copper of the board: pull-tight then can't
     // straighten an escape's dog-leg away from a path that ends part-way along its stub.
     if (opt_.cleanup) {
         phase("smoothing");
         smoothed = detail::pull_tight(b_, res, opt_);
         if (smoothed > 0) note(res, "pull-tight straightened " + std::to_string(smoothed) + " wires");
+        if (opt_.explain_unrouted) {
+            smoothed_wire_counts.resize(b_.nets.size(), 0);
+            for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) smoothed_wire_counts[ni] = res.nets[ni].wires.size();
+        }
     }
     if (opt_.escape_planner) phase("finish escapes");
     finish_escapes(res);
     if (opt_.explain_unrouted) {
         phase("explain");
-        explain_unrouted_nets(res, smoothed > 0 ? &pre_smooth : nullptr);
+        explain_unrouted_nets(res, smoothed > 0 ? &pre_smooth : nullptr,
+                              smoothed > 0 ? &smoothed_wire_counts : nullptr);
     }
 
     phase("verify");
@@ -196,6 +202,7 @@ RouteResult GridRouter::run(long long test_budget) {
         }
         res.nets_dropped_by_verifier++;
     }
+    res.audit = detail::audit_copper(b_, res, raw_opt_);
     res.nets_complete = 0;
     res.connections_routed = 0;
     res.connections_existing = 0;
@@ -456,7 +463,8 @@ std::vector<std::string> GridRouter::unrouted_reasons(int net) const {
 }
 
 void GridRouter::sync_smoothed_copper(const RouteResult& res,
-                                      const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth) {
+                                      const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth,
+                                      const std::vector<std::size_t>* smoothed_wire_counts) {
     auto same_pts = [](const std::vector<Vec2>& a, const std::vector<Vec2>& b) {
         if (a.size() != b.size()) return false;
         for (std::size_t i = 0; i < a.size(); ++i)
@@ -465,14 +473,17 @@ void GridRouter::sync_smoothed_copper(const RouteResult& res,
     };
     for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
         if (!plans_[ni].routable || ni >= pre_smooth.size()) continue;
-        const std::size_t nwires = std::min(pre_smooth[ni].size(), res.nets[ni].wires.size());
-        bool changed = false;
-        for (std::size_t wi = 0; wi < nwires; ++wi)
+        const std::size_t cur_wires = (smoothed_wire_counts && ni < smoothed_wire_counts->size())
+                                          ? std::min((*smoothed_wire_counts)[ni], res.nets[ni].wires.size())
+                                          : std::min(pre_smooth[ni].size(), res.nets[ni].wires.size());
+        bool changed = cur_wires != pre_smooth[ni].size();
+        for (std::size_t wi = 0; !changed && wi < cur_wires; ++wi)
             if (!same_pts(res.nets[ni].wires[wi].pts, pre_smooth[ni][wi])) {
                 changed = true;
                 break;
             }
         if (!changed) continue;
+        const std::size_t nwires = cur_wires;
         const int net = static_cast<int>(ni);
         const NetPlan& p = plans_[ni];
         std::vector<Conn> rebuilt;
@@ -522,7 +533,8 @@ void GridRouter::sync_smoothed_copper(const RouteResult& res,
 }
 
 void GridRouter::explain_unrouted_nets(RouteResult& res,
-                                       const std::vector<std::vector<std::vector<Vec2>>>* pre_smooth) {
+                                       const std::vector<std::vector<std::vector<Vec2>>>* pre_smooth,
+                                       const std::vector<std::size_t>* smoothed_wire_counts) {
     struct Pending {
         int net;
         std::vector<std::pair<std::size_t, std::string>> reasons;
@@ -543,7 +555,7 @@ void GridRouter::explain_unrouted_nets(RouteResult& res,
     }
     if (todo.empty()) return;
     if (pre_smooth && !out_of_time()) {
-        sync_smoothed_copper(res, *pre_smooth);
+        sync_smoothed_copper(res, *pre_smooth, smoothed_wire_counts);
         check_maps();
     }
     for (const auto& item : todo)

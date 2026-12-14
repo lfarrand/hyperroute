@@ -79,6 +79,10 @@ std::vector<MaskClaim> contested_mask_claims(const Board& b, const RouteResult& 
 // Options must already include the safety margin.
 int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt);
 
+// Compute final-copper clean-up audit metrics on surviving routed copper (`opt` without extra
+// margin; the function applies `with_margin(opt)` for the close-run room check).
+CopperAudit audit_copper(const Board& b, const RouteResult& r, const RouterOptions& opt);
+
 // verify_routes() with options that already include the safety margin.
 std::vector<Violation> verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt);
 
