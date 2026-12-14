@@ -433,15 +433,16 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
     }
 }
 
-bool GridRouter::clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads, bool need_conflict) const {
+bool GridRouter::clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads, bool need_conflict,
+                            const Ctx* cx) const {
     if (plans_[net].fanout) return false;  // independent stubs, not a tree
-    const NetState& st = states_[net];
+    const NetState& st = state_of(cx, net);
     const auto& terms = plans_[net].terms;
     const std::size_t np = terms.size(), nc = st.conns.size();
     std::vector<char> bad(nc, 0);
     std::size_t nbad = 0;
     for (std::size_t i = 0; i < nc; ++i)
-        if (conn_conflicts(net, st.conns[i]) > 0) {
+        if (conn_conflicts(net, st.conns[i], nullptr, cx) > 0) {
             bad[i] = 1;
             ++nbad;
         }
