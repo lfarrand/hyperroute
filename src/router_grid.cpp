@@ -1298,6 +1298,12 @@ void GridRouter::compute_reach() {
     double stamp = 0;
     double max_c = 0, max_w = 0, max_dv = 0, max_dr = 0;
     int disk = 0;
+    exact_max_qhw_ = 0;
+    exact_max_qhw_c_ = 0;
+    exact_max_qvd_ = 0;
+    exact_max_qvd_c_ = 0;
+    exact_max_qdr_ = 0;
+    exact_has_qdr_ = false;
     for (const auto& p : plans_) {
         if (!p.routable) continue;
         stamp = std::max({stamp, p.stamp_r, p.via_stamp_r, p.stamp_r_neck});
@@ -1306,6 +1312,17 @@ void GridRouter::compute_reach() {
         max_dv = std::max(max_dv, p.via_dia);
         max_dr = std::max(max_dr, p.via_drill);
         disk = std::max({disk, disk_reach(p.track_disk), disk_reach(p.via_disk), disk_reach(p.neck_disk)});
+        const double qhw_max = std::max(p.w, w_def_) * 0.5;
+        const double qvd = p.via_dia * 0.5;
+        const double qdr = p.via_drill * 0.5;
+        exact_max_qhw_ = std::max(exact_max_qhw_, qhw_max);
+        exact_max_qhw_c_ = std::max(exact_max_qhw_c_, qhw_max + p.c);
+        exact_max_qvd_ = std::max(exact_max_qvd_, qvd);
+        exact_max_qvd_c_ = std::max(exact_max_qvd_c_, qvd + p.c);
+        if (p.via_drill > 0.0) {
+            exact_has_qdr_ = true;
+            exact_max_qdr_ = std::max(exact_max_qdr_, qdr);
+        }
     }
     const double max_sep = std::max({
         max_w + max_c,

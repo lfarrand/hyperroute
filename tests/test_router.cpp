@@ -3950,3 +3950,149 @@ TEST_CASE("wide_batch with mixed classes agrees across thread counts and passes 
     write_ses(s4, b, r4, "wbm", "wbm.dsn");
     CHECK(s1.str() == s4.str());
 }
+
+TEST_CASE("exact copper spatial index spans 64-block bitmap word boundary and passes self_check",
+          "[router][reverse][selfcheck][exact_index]") {
+    // Grid width > 512 cells (> 64 8x8 blocks) so exact_bw_ >= 2 and queries cross the 64-bit
+    // bitmap word boundary (w0 != w1) for both tracks and vias, with multi-pass rip-up/re-stamp.
+    BoardSpec s;
+    s.w = 30000;  // at g = 50 um -> ~600 cells -> 75 8x8 blocks (exact_bw_ = 2)
+    s.h = 10000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 150;
+    const double mid = 512 * 50.0;  // x = 25600 um straddles block 63 -> 64
+    std::string wide_nets;
+    for (int i = 0; i < 8; ++i) {
+        const double y = 1500 + i * 1000;
+        const std::string lref = "A" + std::to_string(i);
+        const std::string rref = "B" + std::to_string(i);
+        s.comps.push_back({"SMD1", lref, mid - 2500, y, "front", 0});
+        s.comps.push_back({"SMD1", rref, mid + 2500, 8500.0 - i * 1000.0, (i % 2 == 0) ? "back" : "front", 0});
+        const std::string name = "X" + std::to_string(i);
+        s.nets.push_back({name, {lref + "-1", rref + "-1"}});
+        if (i % 3 == 0) wide_nets += " " + name;
+    }
+    s.classes = "    (class wide" + wide_nets + " (rule (width 400) (clearance 300)))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o1 = opts();
+    o1.grid_um = 50;
+    o1.self_check = true;
+    o1.explain_unrouted = true;
+    o1.threads = 1;
+    const RouteResult r1 = route_board(b, o1);
+
+    RouterOptions o4 = o1;
+    o4.threads = 4;
+    const RouteResult r4 = route_board(b, o4);
+
+    CHECK(r1.connections_routed >= 6);
+    CHECK(r1.connections_routed == r4.connections_routed);
+    CHECK(r1.expansions == r4.expansions);
+    CHECK(r1.work.self_check.failures() == 0);
+    CHECK(r4.work.self_check.failures() == 0);
+    CHECK(verify_routes(b, r1, o1).empty());
+    CHECK(verify_routes(b, r4, o4).empty());
+    for (std::size_t i = 0; i < b.nets.size(); ++i)
+        if (r1.nets[i].complete()) CHECK(copper_connected(b, r1, static_cast<int>(i)));
+    std::ostringstream s1, s4;
+    write_ses(s1, b, r1, "bw", "bw.dsn");
+    write_ses(s4, b, r4, "bw", "bw.dsn");
+    CHECK(s1.str() == s4.str());
+}
+
+TEST_CASE("exact copper index boundary band and hole clearance fallback stay exact",
+          "[router][reverse][selfcheck][exact_index]") {
+    // Exercise exact-threshold boundary fallbacks:
+    // (1) track-vs-track at exact d == w + c (1e-9 band -> exact dist_point_segment / too_near),
+    // (2) via-vs-via with hole_to_hole_um exceeding land+clearance,
+    // (3) wide track (> via_dia) beside a via (point-track check at via vertex on it.l == l),
+    // (4) zero-clearance kZeroGap guard.
+    SECTION("exact boundary band on track-vs-track and via-vs-via with hole_to_hole_um") {
+        BoardSpec s;
+        s.w = 12000;
+        s.h = 8000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 149;  // +1 um routed margin => 150 um; w + c = 350 um = exact 7 * 50 um cells
+        s.extra_library = "    (image PT (pin Tiny 1 0 0))\n"
+                          "    (padstack Tiny (shape (circle F.Cu 60)) (attach off))\n";
+        // Two vertical tracks forced to x = 5000 and x = 5350 (exact 350 um = 7.000 cells -> boundary band!).
+        s.comps = {{"PT", "A1", 5000, 1500, "front"}, {"PT", "A2", 5000, 6500, "front"},
+                   {"PT", "B1", 5350, 1500, "front"}, {"PT", "B2", 5350, 6500, "front"},
+                   {"PT", "V1", 2000, 2000, "front"}, {"PT", "V2", 2000, 6000, "back"},
+                   {"PT", "W1", 2800, 2000, "front"}, {"PT", "W2", 2800, 6000, "back"}};
+        s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}},
+                  {"V", {"V1-1", "V2-1"}}, {"W", {"W1-1", "W2-1"}}};
+        // Narrow vertical channel forcing A to x=5000 and B to x=5350 (exact boundary -> conflict!).
+        s.extra_structure =
+            "    (wire_keepout \"\" (rect F.Cu 4500 1000 4735 7000))\n"
+            "    (wire_keepout \"\" (rect F.Cu 5615 1000 6500 7000))\n"
+            "    (wire_keepout \"\" (rect B.Cu 4500 1000 6500 7000))\n";
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.grid_um = 50;
+        o.hole_clearance_um = 350;   // exceeds via land+clearance so hole_clearance branch is active
+        o.hole_to_hole_um = 500;     // exceeds via land+clearance so hole_to_hole branch is active
+        o.self_check = true;
+        o.explain_unrouted = true;
+        const RouteResult r = route_board(b, o);
+        CHECK(r.work.self_check.failures() == 0);
+        CHECK(verify_routes(b, r, o).empty());
+        for (std::size_t i = 0; i < b.nets.size(); ++i)
+            if (r.nets[i].complete()) CHECK(copper_connected(b, r, static_cast<int>(i)));
+    }
+    SECTION("diagonal step beside a via and post-pull-tight explain_unrouted") {
+        BoardSpec s;
+        s.w = 14000;
+        s.h = 10000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 150;
+        s.extra_library = "    (image PT (pin Tiny 1 0 0))\n"
+                          "    (padstack Tiny (shape (circle F.Cu 60)) (attach off))\n";
+        // Diagonal tracks crossing through a narrow corridor beside through-vias and wide traces.
+        s.comps = {{"PT", "V1", 4000, 3000, "front"}, {"PT", "V2", 4000, 7000, "back"},
+                   {"PT", "D1", 2000, 2000, "front"}, {"PT", "D2", 9000, 8000, "front"},
+                   {"PT", "E1", 2000, 8000, "front"}, {"PT", "E2", 9000, 2000, "front"},
+                   {"PT", "W1", 7000, 1500, "front"}, {"PT", "W2", 7000, 8500, "back"}};
+        s.nets = {{"V", {"V1-1", "V2-1"}}, {"D", {"D1-1", "D2-1"}},
+                  {"E", {"E1-1", "E2-1"}}, {"W", {"W1-1", "W2-1"}}};
+        // Wide track (700 um > 600 um via_dia) exercises it.l == l point-track check on via vertices.
+        s.classes = "    (class thick W (rule (width 700) (clearance 200)))\n";
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.grid_um = 50;
+        o.cleanup = true;
+        o.self_check = true;
+        o.explain_unrouted = true;
+        const RouteResult r = route_board(b, o);
+        CHECK(r.connections_routed >= 3);
+        CHECK(r.work.self_check.failures() == 0);
+        CHECK(verify_routes(b, r, o).empty());
+        for (std::size_t i = 0; i < b.nets.size(); ++i)
+            if (r.nets[i].complete()) CHECK(copper_connected(b, r, static_cast<int>(i)));
+    }
+    SECTION("zero-clearance kZeroGap guard") {
+        BoardSpec s;
+        s.w = 8000;
+        s.h = 6000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 0;
+        s.comps = {{"SMD1", "P1", 1500, 2000, "front"}, {"SMD1", "P2", 6500, 4000, "back"},
+                   {"SMD1", "Q1", 1500, 4000, "front"}, {"SMD1", "Q2", 6500, 2000, "front"}};
+        s.nets = {{"P", {"P1-1", "P2-1"}}, {"Q", {"Q1-1", "Q2-1"}}};
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.clearance_margin_um = 0;
+        o.grid_um = 50;
+        o.self_check = true;
+        const RouteResult r = route_board(b, o);
+        CHECK(r.connections_routed == 2);
+        CHECK(r.work.self_check.failures() == 0);
+        CHECK(verify_routes(b, r, o).empty());
+        for (std::size_t i = 0; i < b.nets.size(); ++i) CHECK(copper_connected(b, r, static_cast<int>(i)));
+    }
+}

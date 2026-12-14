@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #pragma once
-// Internal: the A* open list and division-free node decoding (plan item 8). Both keep the
-// router's output identical: the heap pops in the same total order as before (smaller f first,
-// then the smaller node index), and the division is exact for every 32-bit index.
+// Internal: the A* open list and division-free node decoding (plan item 8, step S3). Both keep
+// the router's output identical: the heap pops in the same total order as before (smaller f
+// first, then the smaller node index), and the division is exact for every 32-bit index.
 
 #include <bit>
 #include <cstdint>
 #include <cstring>
+#include <type_traits>
 #include <vector>
 
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -99,113 +100,225 @@ private:
     std::vector<uint64_t> v_;
 };
 
-// The open list proper: a radix heap (Ahuja, Mehlhorn, Orlin and Tarjan, 1990). A* with a
-// consistent heuristic pops keys in non-decreasing order, so each key is filed in a bucket by
-// the highest bit in which it differs from the last key popped: a push is an append, and a pop
-// that empties bucket 0 refills it from the next bucket up. Rounding (or --astar-weight above 1)
-// can push a key below the last one popped; those go to a small exact heap of their own, and
-// since every key there is below every key in the buckets, it is popped first. Both parts are
-// exact, so this pops the same sequence as QuadHeap.
-class RadixHeap {
+// Optional operation counters for replay tests (RadixHeapT<true>); compiled out completely in
+// production (RadixHeap = RadixHeapT<false>).
+struct RadixHeapStats {
+    uint64_t clears = 0;
+    uint64_t clear_buckets_visited = 0;
+    uint64_t pushes = 0;
+    uint64_t pops = 0;
+    uint64_t low_pushes = 0;
+    uint64_t low_pops = 0;
+    uint64_t eq_pushes = 0;
+    uint64_t b0_pops = 0;
+    uint64_t single_refills = 0;
+    uint64_t two_refills = 0;
+    uint64_t multi_refills = 0;
+    uint64_t c0_dup_refills = 0;
+    uint64_t min_scan_cmps = 0;
+    uint64_t keys_moved = 0;
+    uint64_t keys_moved_b0 = 0;
+    uint64_t keys_moved_pos = 0;
+    uint64_t extra_push_backs = 0;
+    uint64_t empty_bucket_inserts = 0;
+};
+
+struct RadixHeapEmptyStats {};
+
+// The open list proper: a base-16 (4-bit-per-chunk) monotone radix heap with inline per-bucket
+// minimum tracking (step S3). A* with a consistent heuristic pops keys in non-decreasing order.
+// Keys equal to the last popped key are counted directly in b0_count_. Keys strictly above last_
+// are filed by the highest 4-bit chunk c (0..15) in which k differs from last_ and k's digit d
+// (1..15) in that chunk: every key in (c, d) agrees with last_ on chunks > c and has chunk c == d,
+// so the global minimum always lies in the lexicographically smallest non-empty (c, d), found in
+// O(1) via two countr_zero instructions on a 16-bit chunk mask and 16-bit per-chunk digit mask.
+// Each non-empty bucket keeps its minimum key inline in Bucket::min_key and stores only the
+// remaining keys in Bucket::extra: single-entry buckets never touch heap storage, multi-entry
+// refills need zero min-scan, and chunk-0 buckets hold identical keys settled in O(1). Keys pushed
+// below last_ (float rounding or --astar-weight above 1) go to low_, which is popped first. Both
+// parts are exact, so this pops the exact same sequence as QuadHeap and std::priority_queue.
+template <bool CollectStats = false>
+class RadixHeapT : private std::conditional_t<CollectStats, RadixHeapStats, RadixHeapEmptyStats> {
 public:
+    const RadixHeapStats& stats() const
+        requires CollectStats
+    {
+        return static_cast<const RadixHeapStats&>(*this);
+    }
+    void reset_stats()
+        requires CollectStats
+    {
+        static_cast<RadixHeapStats&>(*this) = {};
+    }
+
     void clear() {
-        buckets_[0].clear();
-        while (non_empty_ != 0) {
-            const unsigned bit = static_cast<unsigned>(std::countr_zero(non_empty_));
-            buckets_[bit + 1].clear();
-            non_empty_ &= non_empty_ - 1;
+        if constexpr (CollectStats) ++this->clears;
+        uint16_t cm = chunk_mask_;
+        chunk_mask_ = 0;
+        while (cm != 0) {
+            const unsigned c = static_cast<unsigned>(std::countr_zero(static_cast<unsigned>(cm)));
+            cm = static_cast<uint16_t>(cm & (cm - 1u));
+            unsigned dm = digit_mask_[c];
+            digit_mask_[c] = 0;
+            while (dm != 0) {
+                const unsigned d = static_cast<unsigned>(std::countr_zero(dm));
+                dm &= dm - 1u;
+                buckets_[c][d].extra.clear();
+                if constexpr (CollectStats) ++this->clear_buckets_visited;
+            }
         }
+        b0_count_ = 0;
         low_.clear();
         last_ = 0;
         size_ = 0;
     }
+
     bool empty() const { return size_ == 0; }
     std::size_t size() const { return size_; }
+
     void push(uint64_t k) {
         ++size_;
+        if constexpr (CollectStats) ++this->pushes;
         if (k < last_) {
+            if constexpr (CollectStats) ++this->low_pushes;
             low_.push(k);
         } else if (k == last_) {
-            buckets_[0].push_back(k);
+            if constexpr (CollectStats) ++this->eq_pushes;
+            ++b0_count_;
         } else {
-            const unsigned b = 64u - static_cast<unsigned>(std::countl_zero(k ^ last_));
-            buckets_[b].push_back(k);
-            non_empty_ |= uint64_t{1} << (b - 1);
+            insert_gt(k);
         }
     }
+
     // The smallest key, removed. The heap must not be empty.
     uint64_t pop() {
         --size_;
-        if (!low_.empty()) return low_.pop();
-        if (!buckets_[0].empty()) {
-            const uint64_t k = buckets_[0].back();
-            buckets_[0].pop_back();
-            return k;
+        if constexpr (CollectStats) ++this->pops;
+        if (!low_.empty()) {
+            if constexpr (CollectStats) ++this->low_pops;
+            return low_.pop();
         }
-        // Jump straight to the lowest non-empty bucket in O(1) via tzcnt instead of scanning
-        // empty buckets linearly (unique (f, node) keys leave bucket 0 empty on nearly every pop).
-        const unsigned bit = static_cast<unsigned>(std::countr_zero(non_empty_));
-        non_empty_ &= non_empty_ - 1;
-        std::vector<uint64_t>& from = buckets_[bit + 1];
-        if (from.size() == 1) {
-            const uint64_t k = from[0];
-            from.clear();
-            last_ = k;
-            return k;
-        }
-#ifdef KR_NATIVE_GPU_FAST_REFILL
-        if (from.size() == 2) {
-            const uint64_t a = from[0], b = from[1];
-            from.clear();
-            last_ = a < b ? a : b;
-            const uint64_t survivor = a < b ? b : a;
-            const unsigned dest = std::bit_width(survivor ^ last_);
-            buckets_[dest].push_back(survivor);
-            if (dest) non_empty_ |= uint64_t{1} << (dest - 1);
+        if (b0_count_ != 0) {
+            if constexpr (CollectStats) ++this->b0_pops;
+            --b0_count_;
             return last_;
         }
-        // During redistribution no pop observes membership. Publish the occupied
-        // bucket bits once, after all surviving keys have been filed.
-        uint64_t filled = 0;
-#endif
-        uint64_t m = from[0];
-        for (std::size_t idx = 1; idx < from.size(); ++idx) {
-            const uint64_t k = from[idx];
-            if (k < m) m = k;
-        }
+        // Jump straight to the lowest non-empty (chunk, digit) bucket in O(1) via two tzcnts.
+        const unsigned c = static_cast<unsigned>(std::countr_zero(static_cast<unsigned>(chunk_mask_)));
+        uint16_t dm = digit_mask_[c];
+        const unsigned d = static_cast<unsigned>(std::countr_zero(static_cast<unsigned>(dm)));
+        dm = static_cast<uint16_t>(dm & (dm - 1u));
+        digit_mask_[c] = dm;
+        if (dm == 0) chunk_mask_ = static_cast<uint16_t>(chunk_mask_ & (chunk_mask_ - 1u));
+
+        Bucket& from = buckets_[c][d];
+        const uint64_t m = from.min_key;
         last_ = m;
-        bool skipped = false;
-        for (uint64_t k : from) {
+        if (from.extra.empty()) {
+            if constexpr (CollectStats) ++this->single_refills;
+            return m;
+        }
+        if (c == 0) {
+            // Every key in chunk 0 agrees on bits 4..63 and has nibble 0 == d, so all equal m.
+            if constexpr (CollectStats) ++this->c0_dup_refills;
+            b0_count_ += from.extra.size();
+            from.extra.clear();
+            return m;
+        }
+
+        const uint64_t* const data = from.extra.data();
+        const std::size_t n = from.extra.size();
+        if constexpr (CollectStats) {
+            ++this->multi_refills;
+            if (n == 1) ++this->two_refills;
+            this->keys_moved += n;
+        }
+        if (n == 1) {
+            const uint64_t k = data[0];
+            from.extra.clear();
             if (k == m) {
-                if (!skipped) {
-                    skipped = true;
-                    continue;
-                }
-                buckets_[0].push_back(k);
+                ++b0_count_;
+                if constexpr (CollectStats) ++this->keys_moved_b0;
             } else {
-                const unsigned b = 64u - static_cast<unsigned>(std::countl_zero(k ^ m));
-                buckets_[b].push_back(k);  // every one lands strictly below bit + 1
-#ifdef KR_NATIVE_GPU_FAST_REFILL
-                filled |= uint64_t{1} << (b - 1);
-#else
-                non_empty_ |= uint64_t{1} << (b - 1);
-#endif
+                if constexpr (CollectStats) ++this->keys_moved_pos;
+                insert_gt(k);
+            }
+            return m;
+        }
+
+        // Every surviving key k > m agrees with m on all chunks >= c, so it lands strictly below c
+        // and never aliases `from` or modifies digit_mask_[c].
+        uint16_t cm = chunk_mask_;
+        for (std::size_t i = 0; i < n; ++i) {
+            const uint64_t k = data[i];
+            if (k == m) {
+                ++b0_count_;
+                if constexpr (CollectStats) ++this->keys_moved_b0;
+            } else {
+                if constexpr (CollectStats) ++this->keys_moved_pos;
+                const unsigned bit = 63u - static_cast<unsigned>(std::countl_zero(k ^ m));
+                const unsigned nc = bit >> 2;
+                const unsigned nd = static_cast<unsigned>((k >> (nc << 2)) & 15u);
+                const uint16_t dbit = static_cast<uint16_t>(1u << nd);
+                Bucket& dst = buckets_[nc][nd];
+                if ((digit_mask_[nc] & dbit) == 0) {
+                    dst.min_key = k;
+                    digit_mask_[nc] |= dbit;
+                    cm |= static_cast<uint16_t>(1u << nc);
+                    if constexpr (CollectStats) ++this->empty_bucket_inserts;
+                } else {
+                    const uint64_t cur = dst.min_key;
+                    const uint64_t lo = k < cur ? k : cur;
+                    const uint64_t hi = k < cur ? cur : k;
+                    dst.min_key = lo;
+                    dst.extra.push_back(hi);
+                    if constexpr (CollectStats) ++this->extra_push_backs;
+                }
             }
         }
-#ifdef KR_NATIVE_GPU_FAST_REFILL
-        non_empty_ |= filled;
-#endif
-        from.clear();
+        chunk_mask_ = cm;
+        from.extra.clear();
         return m;
     }
 
 private:
-    std::vector<uint64_t> buckets_[65];
-    QuadHeap low_;
-    uint64_t non_empty_ = 0;  // bit (b - 1) set iff !buckets_[b].empty(), for b in 1..64
+    struct Bucket {
+        uint64_t min_key = 0;  // valid iff the bucket's bit in digit_mask_[c] is set
+        std::vector<uint64_t> extra;
+    };
+
+    void insert_gt(uint64_t k) {
+        const unsigned bit = 63u - static_cast<unsigned>(std::countl_zero(k ^ last_));
+        const unsigned c = bit >> 2;
+        const unsigned d = static_cast<unsigned>((k >> (c << 2)) & 15u);
+        const uint16_t dbit = static_cast<uint16_t>(1u << d);
+        Bucket& b = buckets_[c][d];
+        if ((digit_mask_[c] & dbit) == 0) {
+            b.min_key = k;
+            digit_mask_[c] |= dbit;
+            chunk_mask_ |= static_cast<uint16_t>(1u << c);
+            if constexpr (CollectStats) ++this->empty_bucket_inserts;
+        } else {
+            const uint64_t cur = b.min_key;
+            const uint64_t lo = k < cur ? k : cur;
+            const uint64_t hi = k < cur ? cur : k;
+            b.min_key = lo;
+            b.extra.push_back(hi);
+            if constexpr (CollectStats) ++this->extra_push_backs;
+        }
+    }
+
+    // Control fields packed first so the hot bitmasks and counters share two cache lines.
     uint64_t last_ = 0;
     std::size_t size_ = 0;
+    std::size_t b0_count_ = 0;
+    uint16_t chunk_mask_ = 0;      // bit c set iff digit_mask_[c] != 0, for c in 0..15
+    uint16_t digit_mask_[16] = {}; // bit d set iff buckets_[c][d] is non-empty, for d in 1..15
+    QuadHeap low_;
+    Bucket buckets_[16][16];       // [c][0] unused; [c][1..15] hold keys with chunk c == d
 };
+
+using RadixHeap = RadixHeapT<false>;
 
 // n / d without a division: the high 64 bits of M * n with M = 2^64 / d rounded up, exact for
 // every 32-bit n and every d > 1 (Lemire, Kaser and Kurz, "Faster remainder by direct
