@@ -78,7 +78,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
 </main>
 <script id="plan" type="application/json">
 {
- "reviewed": "25380761, 13 December 2026",
+ "reviewed": "33ab055b, 14 December 2026",
  "lanes": [
   [
    "H",
@@ -149,8 +149,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "H1"
    ],
-   "status": "open",
-   "text": "tools/dev_dashboard.py reads the steps from docs/NEXT_50.html. Teach it the data block of docs/NEXT_STEPS.html, keep tests/python/test_dev_dashboard.py green, then mark NEXT_50 and RAW_SPEED as history. Exit: the dashboard shows these steps and their two kinds of edge."
+   "status": "done",
+   "text": "Merged in #156 (e888f58a): tools/dev_dashboard.py now reads docs/NEXT_STEPS.html directly with both edge types; NEXT_50 and RAW_SPEED marked as history."
   },
   {
    "id": "H3",
@@ -169,8 +169,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "issue 139",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "Issue #139, parts 2 and 3. Accept 2,147,483,647 nm and reject one nm more after unit conversion; test both cell saturation bounds and their neighbours in the ceil_to_cell tests. Put the padstack name in the out-of-range via drill error and test a file with two padstacks. Exit: the tests pass, the fuzz regression stays, no routing change."
+   "status": "done",
+   "text": "Merged in #149 (0eb2fa10): exact 2,147,483,647 nm limit and ceil_to_cell saturation tests, plus offending padstack name and line in via drill errors (issue #139 parts 2–3)."
   },
   {
    "id": "H5",
@@ -179,8 +179,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "issue 139",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "Issue #139, part 1. build_stamp_tables() and the per-net track, neck and via disks of choose_grid() still allocate board-sized tables per class and net: about 432 MB for the stamp tables on a 1,000 by 1,000 grid. Bound both. Exit: bounded storage on a board with several large-clearance nets beside a small default class, equal clearance and history updates including spread_history() under --converge spread, and byte-identical sessions on all 29 boards."
+   "status": "done",
+   "text": "Merged in #152 (182ad80f): bounded O(min(r, ny)) DiskSpans and stamp tables (432 MB to 159 KB on 1,000x1,000), byte-identical on all 29 boards (issue #139 part 1)."
   },
   {
    "id": "M1",
@@ -189,8 +189,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "none",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "#134 found that Windows refused three of four nodes blocks with error 1450, so 66.6% of the bytes had large pages while every record since 22 November says --large-pages. Build the diagnostic that records allocation order, sizes and GetLastError() at the first refusal, validate it, and correlate the refusal with size, order and system commit (ticket steps 2, 3, 7 and 8). Exit: the cause, and either full backing requalified or the limit written down."
+   "status": "done",
+   "text": "Merged in #165 (14dee0d3): structured large-page allocation diagnostic with first_refusal and OS memory snapshots; traced Windows error 1450 to 2 MiB physical-frame fragmentation under high commit bursts."
   },
   {
    "id": "M2",
@@ -201,8 +201,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "M1"
    ],
-   "status": "open",
-   "text": "Old S1. With ordinary pages in an exclusive slot, calibration noise was 0.73% (#134). On 25 November the same binary ran at two speed levels 1.28 times apart and the PC slept. Write one protocol into BENCHMARKS.md and AGENTS.md: page mode, slot, warm-up, pairs, power plan, and what a record's seconds may claim. Exit: a second block on video inside 5% (max minus min, over the median)."
+   "status": "done",
+   "text": "Merged in #174 (a8a4548a): unified PC timing protocol adopted in AGENTS.md and docs/BENCHMARKS.md; validated on exclusive-slot video at 0.366% spread across 5 ordinary-page runs (<= 5% exit bar)."
   },
   {
    "id": "M3",
@@ -237,8 +237,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "M2"
    ],
-   "status": "open",
-   "text": "Old S3, and now urgent. Between pc/0014 and pc/0015 (across #112) the demos' router time went from 179.6 s to 638.1 s: video 129.6 s to 561.6 s for 1.61 times the expansions, coldfire 38.0 s to 61.6 s for 0.61 times. The PC was in use, so these are records and not an A/B. Interleave d65d7b4 against 95482ad on video, coldfire, multichannel_mixer and glasgow_revC. Exit: CPU stacks, expansions and nanoseconds per expansion by phase, peak memory, and a ranked list of where the time goes."
+   "status": "done",
+   "text": "Merged in #175 (26086991): interleaved quiet-PC profile of d65d7b4 vs 95482ad and main on 4 boards; proved #112 exact-copper rim and diagonal checks were 41.17% of active CPU (~93% of ns/exp slowdown), RadixHeap 9.69%, route_connection tree scans 1.63%, and translated Step S11 tail cuts into PC seconds."
   },
   {
    "id": "S1",
@@ -249,8 +249,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "M5"
    ],
    "after": [],
-   "status": "open",
-   "text": "Proposed, if M5 confirms it. #112 checks a hit in a via's padded rim against the other net's exact copper, through a 16 by 16-cell index. Find what an expansion now pays for and remove what does not change the answer. Exit: identical sessions on all 29 boards, and the candidate sent to S4 with its counts."
+   "status": "done",
+   "text": "Merged in #181 (47c3bcb8): board-wide 8x8 exact-copper spatial index, L1 bitmaps, exact-integer squared-distance bounds and scalar min/max in geometry.cpp; qualified KEEP in S4 (#182) at 1.525x (-34.42%) across all 29 boards with 29/29 SHA-256 identity and 0 slowdowns."
   },
   {
    "id": "S2",
@@ -261,8 +261,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "M5"
    ],
    "after": [],
-   "status": "open",
-   "text": "Old S4. Count nodes visited and scratch bytes; try reusing the pad distance from the minimum-distance scan during selection, keeping the node order and the exact cut-off. Exit: an exact candidate for S4 only if it cuts repeated work on long trees and small nets."
+   "status": "done",
+   "text": "Completed and evaluated in S4 (#182, candidate PR #179 closed): cut dist_to_pad by 92.4% with 29/29 SHA-256 identity, but rejected under S4 Criterion 6 due to a resolved +3.89% slowdown on video (branch step-s2-tree-scans retained for reference)."
   },
   {
    "id": "S3",
@@ -273,8 +273,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "M5"
    ],
    "after": [],
-   "status": "open",
-   "text": "Old S5. Count multi-entry refills, keys moved and low-heap falls; if finding a bucket minimum still costs time, track it on insertion. Replay identical key streams, equal keys and keys below the last pop included. Exit: an exact candidate for S4 only if the full pop order is the same and refill work falls."
+   "status": "done",
+   "text": "Merged in #180 (e9972f19): base-16 monotone RadixHeap with inline per-bucket minimum tracking (-100% min-scan, -42.3% multi refills, -44.4% keys moved); qualified KEEP in S4 (#182) at 1.038x (-3.62%) across all 29 boards with 29/29 SHA-256 identity and 0 slowdowns."
   },
   {
    "id": "S4",
@@ -290,8 +290,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S3",
     "M4"
    ],
-   "status": "open",
-   "text": "Old S6. Each candidate alone on Lee's PC, at least three interleaved runs per arm, median and range per board. Keep it only with byte-identical sessions, identical expansions, zero new DRC, a gain outside the run ranges on a target board, a better sum and no resolved slowdown. Exit: a verdict per candidate naming all 29 boards."
+   "status": "done",
+   "text": "Merged in #182 (de30bff3): 424 exclusive-slot timed runs across all 29 boards under the M2 protocol with 29/29 SHA-256 + expansion identity and 0 new KiCad 10.0.8 DRC — KEEP S1 (#181, 1.525x), KEEP S3 (#180, 1.038x), REJECT S2 (#179, +3.89% video slowdown)."
   },
   {
    "id": "S5",
@@ -312,8 +312,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "64",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "Item 64's second half. Between 75% and 100% of repair's time is single-net searches that fail and change nothing (about 51 s across 29 boards; the replay bound is 7.1 times). Run the attempts ahead and commit in the fixed order. Exit: byte-identical sessions across thread counts, zero new DRC, and the gain per board."
+   "status": "done",
+   "text": "Merged in #146 (b63bff81): parallel rip-up repair under --wide-batch with per-worker sparse RepairOverlay, deterministic fixed-order commit across 1t/4t/8t, and byte-identical default routing; 29-board --wide-batch timing follows in S5/S10."
   },
   {
    "id": "S7",
@@ -375,8 +375,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "M5"
    ],
    "after": [],
-   "status": "open",
-   "text": "After #112 negotiation on video runs 38 passes where it ran 15, and the last nine connections cost about 480 million expansions; a cap of 15 passes still gained 68 connections for less work than the old main. Draw connections against expansions, pass by pass, on video and coldfire. Exit: the curve, and a stop rule by marginal yield for Lee to price under decision 32. It is a stop rule and not a new convergence schedule, which item 28 ruled out."
+   "status": "done",
+   "text": "Merged in #171 (5785ea15): tools/tail_pricing.py marginal-yield curves and Decision 32 stop-rule menu on video and coldfire; M5 (#175) translated M=40M (0 lost) to 384.1 s (-28.0%) and M=20M (-2 lost) to 324.0 s (-39.3%) for Lee to pick in S12."
   },
   {
    "id": "S12",
@@ -434,8 +434,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "38, 41",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "pc/0015 leaves 34 open on video, 4 on coldfire, 3 on interf_u and 2 on StickHub. Run item 38's classifier on that record. Exit: one cause per open connection, the reverse-only class confirmed empty, and the count of connections with a clear path and no blocker."
+   "status": "done",
+   "text": "Merged in #147 (ce3f3a72): refreshed cause ledger for all 43 open demo connections on pc/0015; reverse-only class confirmed empty."
   },
   {
    "id": "C2",
@@ -448,8 +448,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "S11"
    ],
-   "status": "open",
-   "text": "#112 merged with two bars missed and Lee's acceptance of both: interf_u at 197 of 200 and 61% more expansions on video. Left: self_check over video, and the diagnostic run after pull-tight so that it checks the copper the board ends with. Exit: both run and recorded, and the item marked done with the accepted trades."
+   "status": "done",
+   "text": "Merged in #161 (30798399): closed plan item 40 with post-pull-tight --explain-unrouted and 8-demo self_check (including video) with 0 failures."
   },
   {
    "id": "C3",
@@ -460,8 +460,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "C1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Old step 18. The shared-budget reserve of #106 missed its bars. If C1 still finds connections with a clear path left open, try one bounded budget for the starved phase; if it finds none, close the item with the counts. Exit: no demo with a no-blocker connection, or the cost per recovered connection for Lee."
+   "status": "in progress",
+   "text": "In progress (PR #164 ready, 8/8 CI green, running exclusive-slot pc/0017 + krt-boards/0010): clean-component retention and bounded starved clear-path recovery (+17 connections: +6 demos, +11 KRT, 0 new DRC)."
   },
   {
    "id": "C4",
@@ -495,8 +495,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "16",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "#113 cut the demos' vias from 1,190 to 1,049. pc/0015, with #112 on top, has 1,407: video 638 to 935 with 77 more connections, interf_u 72 to 88 with one fewer. First check that the two via passes still run on the copper the new negotiation leaves. Then pull-tight across junctions, parallel spacing, same-layer power daisy-chains, and the final-copper clean-up audit metrics defined in #144 (corners, stubs, vias in SMD pads, width changes, close-run length). Exit: the cause recorded, interf_u at or under 48 vias, demo vias at least 10% under the pre-#113 count, audit columns verified on synthetic boards, nothing lost."
+   "status": "in progress",
+   "text": "In progress (PR #157 ready, 8/8 CI green, queued after #164 for exclusive PC records): explained #112 +358 via rise, cut 265 vias across all 29 boards (-9.52% demos, -8.95% KRT, interf_u 88->66) with 0 lost connections, 0 new DRC, 4-stage pull-tight and #144 copper audit."
   },
   {
    "id": "C7",
@@ -574,8 +574,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "proposed",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "The KRT suite is at 3,643 of 4,688 with zero new DRC, and its gap is 24 times the demos': haasoscope 286 open, OrangeCrab 214, ulx3s 214, glasgow_revC 110, rp2350 79, watchy 35. No ledger says why. Extend item 38's classifier to this suite and separate nets a stripped pour or plane used to carry, pad access, congestion, and runs the cap cut short. Exit: a cause table per board in the krt-boards record."
+   "status": "done",
+   "text": "Merged in #154 (e03d5fbd): extended tools/gap_report.py to classify all 1,045 open KRT connections on krt-boards/0008 (666 boxed-in, 202 no-terminal, 80 fine-pitch, 68 congestion, 29 no-blocker, 0 indeterminate)."
   },
   {
    "id": "K2",
@@ -586,8 +586,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "K1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Take the causes in the order of connections they hold. Each fix is reduced to a small board first, changes output, and lands alone with both records. Exit: per cause, connections recovered on every affected board with zero new DRC, and the demos unmoved or better."
+   "status": "in progress",
+   "text": "In progress: Cause #1 (boxed-in SMD/BGA pad access) merged in #168 (33ab055b) with pc/0016 (397.1 s demos) and krt-boards/0009 (3,833/4,688, +190 KRT routed, boxed-in 666->247, 0 new DRC). Remaining KRT causes (no-terminal 202, fine-pitch, congestion) follow one PR per cause."
   },
   {
    "id": "K3",
@@ -601,8 +601,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S8",
     "C11"
    ],
-   "status": "open",
-   "text": "Old step 38. Scope the features of docs/KRT_PARITY.md as plan items, native board I/O first; map pairs, matching, via spans, rules, pours, bus guidance and audits to representative boards. Ask Lee whether any of TopoR's 15 gaps becomes an item. Exit: numbered items in PLAN.md with their done-when."
+   "status": "done",
+   "text": "Merged in #169 (60767182): turned docs/KRT_PARITY.md into costed plan items 65–72 (Phase N) grounded in K1 and cross-checked TopoR 15 gaps in decision 41."
   },
   {
    "id": "E1",
@@ -611,8 +611,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "50",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "Replay saved boards with fixed pad identities and two denominators: DRC-clean complete nets and independent clean connections. Count a missing or timed-out session against both. Exit: every score reconciled with KiCad's pad groups on the 29 boards, with false accepts and false refusals published."
+   "status": "done",
+   "text": "Merged in #151 (a1451a8a, plan item 50): tools/connectivity_score.py with fixed physical pad identities, separate net/pad denominators, and 29/29 exact KiCad reconciliation."
   },
   {
    "id": "E2",
@@ -621,8 +621,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "51",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "Checkpoint each board and arm atomically, keyed on board, rules, DSN, executable, options, worker count and KiCad build. Exit: an interrupted run restarted gives the same ledger and sessions as an uninterrupted one; a changed rule invalidates the pair; timing and determinism trials always run fresh."
+   "status": "done",
+   "text": "Merged in #153 (a2eb4604, plan item 51): tools/paired_bench.py atomic checkpoint/resume keyed on board, rules, DSN, binary, options, workers and KiCad build."
   },
   {
    "id": "E3",
@@ -633,8 +633,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "E1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Report split and joined pad groups by net, layer and place, and link each to the first differing pass and blocker when the trace supports it. Exit: gains and losses both recovered on a comparison with equal totals, with a proved blocker told apart from an unobserved cause."
+   "status": "done",
+   "text": "Merged in #159 (fa83d77b, plan item 52): tools/connectivity_diff.py reporting split and joined native pad groups by net, layer and location with 3-way trace evidence."
   },
   {
    "id": "E4",
@@ -645,8 +645,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "E1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Choose licensed boards by density, layer count and pad access, kept apart from the boards used for tuning and from both suites. Exit: sources, checksums, rules and exclusions published; whole-board and partial scores reproduced on frozen placements; the two existing gates unchanged."
+   "status": "done",
+   "text": "Merged in #160 (93732259, plan item 54): tools/heldout_corpus.py and 17-board stratified held-out native KiCad corpus under bench/corpus/heldout/ with 0 new DRC."
   },
   {
    "id": "E5",
@@ -657,8 +657,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "E2"
    ],
-   "status": "open",
-   "text": "#131 added TraceMaker to both suites. In the first benchmark on main the KRT job passed and the demos runner received a shutdown signal while routing. Exit: a finished demos table for every router on a later run of main; if the shutdown repeats, the cause and a split of the job."
+   "status": "done",
+   "text": "Merged in #167 (9891e0b8): diagnosed hosted OOM on video across 6 runs and split TraceMaker demos job in .github/workflows/benchmark.yml into 3 parallel shards with cgroup memory guard."
   },
   {
    "id": "R1",
@@ -669,8 +669,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "M5"
    ],
    "after": [],
-   "status": "open",
-   "text": "From docs/PCB_ROUTING_SPEED_RESEARCH.md. Between 37% and 86% of a demo's expansions come after the first negotiation pass. Around one recurring conflict on video, save the distinct paths each net has already found, freeze the rest, and select one compatible set. Exit: connections restored, work to build and solve the graph, and searches avoided, against the original next passes. A screen: it decides only whether to build."
+   "status": "done",
+   "text": "Merged in #177 (4b613ad7): tools/conflict_graph_replay.py verified 100% clearance parity across 13 checkpoints on video and StickHub; NO-GO (0/21 video and 0/13 StickHub clusters resolved due to single coupled conflict web and frozen-board drift)."
   },
   {
    "id": "R2",
@@ -681,8 +681,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "M5"
    ],
    "after": [],
-   "status": "open",
-   "text": "Two arms on the same costly windows, one open and one congested. Line exploration: straight and 45-degree segments to the next obstacle or legal via site. Expansion rectangles: connected free rooms per layer with openings wide enough for the track. Charge construction, invalidation after a copper change, exact checks and fallback. Exit: decisions saved per window and the real batch sizes, with every path verified."
+   "status": "done",
+   "text": "Merged in #176 (1e349e14): tools/gridless_window_replay.py across 9 real video and coldfire windows (27/27 verified paths); Line Exploration and Expansion Rectangles do not beat Grid A* when full work is charged, and per-decision batches (7–11, wave median 20–104) confirm R7 GPU filter remains NO-GO."
   },
   {
    "id": "R3",
@@ -695,8 +695,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "C4"
    ],
-   "status": "open",
-   "text": "Each is a count on saved runs: a verified route copied between repeated channels; a flow cut that proves a pin bank has too few exits; a trunk kept only after checking it frees no contested exit; and repair of the nets linked by observed conflicts against a fixed rectangle at equal budget. Exit: the share of expansions each could remove, and which earn a prototype."
+   "status": "done",
+   "text": "Merged in #178 (14817dfb): tools/cheap_screens.py across 16 saved boards (2.65B exp) — Screen 3 contested-exit trunk check (13.30% demos) earns a prototype; Screen 4 conflict-linked repair holds (conditional C4); Screen 2 pin-bank flow cut holds (0 FP); Screen 1 channel copy is no-go."
   },
   {
    "id": "R4",
@@ -705,8 +705,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "proposed",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "From docs/GRIDLESS_ROUTING_RESEARCH.md. Off-grid pad access tries eight directions at eight distances. Place a legal contact between two samples, add an obstacle as the blocked control, and solve for the legal interval along the approach with the existing clearance check. Exit: the first case connects, the control is refused, and the fixture stays in the tests."
+   "status": "done",
+   "text": "Merged in #166 (7914bbbd): exact geometric pad-contact interval solver fallback in plan_graphic_access() with permanent Catch2 regression fixtures and 0 new DRC."
   },
   {
    "id": "R5",
@@ -715,8 +715,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "proposed",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "Two same-net through vias with 600 µm copper and 300 µm drills need 700 µm between centres for a 400 µm hole gap. Exit: on an empty board the verifier rejects 699 µm and accepts 700 and 701 µm, for two routed vias and for one fixed via."
+   "status": "done",
+   "text": "Merged in #155 (6ff701da): pinned the 699/700/701 um same-net via hole-spacing boundary in tests/test_router.cpp for routed-routed and routed-fixed vias."
   },
   {
    "id": "R6",
@@ -742,7 +742,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "conditional",
-   "text": "Item 19 closed as a no-go (#118, #133), so this starts only if R2 shows batches large enough to matter. Replay identical batches three ways: a CPU spatial index, GPU compute, and hardware ray queries. The filter must return every true blocker. Check Vulkan ray queries on the PC and Metal on Apple silicon. Exit: at least 3 times end to end on video with identical output, or the no-go stands."
+   "text": "Item 19 closed as a no-go (#118, #133), and R2 (#176) confirmed per-decision batches of 7–11 (wave median 20–104) — no-go stands unless lockstep multi-net batches >= 2,048 arise on large multi-thousand-net boards."
   },
   {
    "id": "P1",
@@ -763,8 +763,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "E3"
    ],
    "after": [],
-   "status": "open",
-   "text": "Show the proposed copper on a copy of the editor's board, with counts, KiCad's opens and DRC, and the joined and split pad groups from E3. Apply commits exactly the reviewed copper in one undo step after rechecking the live board. Exit: the fixture where one connection closes and another opens shows both; Discard keeps unsaved edits; an edit after the preview invalidates Apply."
+   "status": "done",
+   "text": "Merged in #162 (e12416c5, plan item 63): kicad_plugin/hyperroute_ipc/route_preview.py copy-based KiCad preview with zone refill, DRC and pad-group diff, Apply stale-board guard and single undo."
   },
   {
    "id": "P3",
@@ -778,8 +778,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "D1"
    ],
    "after": [],
-   "status": "open",
-   "text": "From a pad selected in KiCad, show the attempted connection, the observed blocker and its place, and say when the report does not cover the pad. A second designer can open the same finding. Exit: two open pads of one net with different causes each get their own answer, and a stale board revision is detected."
+   "status": "done",
+   "text": "Merged in #172 (508446d4, plan item 62): kicad_plugin/hyperroute_ipc/pad_explain.py selected-pad explanations, path-free shareable findings, stale-revision detection and tools/board_fact_verify.py."
   },
   {
    "id": "P4",
@@ -860,8 +860,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "K3"
    ],
-   "status": "open",
-   "text": "The first part of the .kicad_pcb reader and writer: P and N identities, endpoints, widths and gaps, stackup, reference layers and permitted transitions, with every other byte of the board preserved. Exit: native fixtures round-trip; a 0.15 mm pair preference against a 0.20 mm board minimum is resolved or refused with the reason; ordinary DSN and SES routing still works."
+   "status": "done",
+   "text": "Merged in #150 (cca51065, plan item 56): lossless native .kicad_pcb/.kicad_pro/.kicad_dru reader/writer carrying pair intent, stackup, reference layers and rule-floor checks."
   },
   {
    "id": "D2",
@@ -872,8 +872,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "D1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Route both legs together through escapes, bends and layer changes, and rip up both or neither. Compare the joint search with lead-and-follow on the same pair. Exit: native re-import shows the right pad groups, gap and connectivity with zero new DRC on positive and impossible fixtures; determinism and both suites hold."
+   "status": "done",
+   "text": "Merged in #158 (3431770a, plan item 57): native coupled differential-pair and paired-via router (Joint and LeadAndFollow) with atomic pair rip-up and 0 new KiCad DRC."
   },
   {
    "id": "D3",
@@ -884,8 +884,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "D2"
    ],
    "after": [],
-   "status": "open",
-   "text": "A read-only inspector for one declared pair on existing copper: each leg's length, signed mismatch, the peak and its place, uncoupled runs, in versioned JSON. Exit: two opposite bends give near-zero final mismatch with the peak at the first bend; without a stackup it gives the same geometry and says why delay is missing."
+   "status": "done",
+   "text": "Merged in #170 (96271a92, plan item 58): read-only differential delay, signed skew, impedance and return-via inspector (--inspect-diff-pair) with estimated vs calibrated separation."
   },
   {
    "id": "D4",
@@ -896,8 +896,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "D1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Use the published geometry and four-port data; FieldCraft once it can run a driven PCB pair (0.9.1 cannot). Exit: the published ranking reproduced with its uncertainty before any cheap selection model is fitted. Solver work stays outside the search."
+   "status": "done",
+   "text": "Merged in #163 (033a9a8c, plan item 59): tools/meander_validation.py offline 4-port S-parameter validator across 30 Copperhead .s4p files + independent stackup with Roache GCI uncertainty."
   },
   {
    "id": "D5",
@@ -909,8 +909,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "D4"
    ],
    "after": [],
-   "status": "open",
-   "text": "Try no change, sparse local excursions and a broad trombone on the earlier leg. Exit: pairs inside budget untouched; the cases where sparse tuning meets the budget in less area shown; re-import, DRC, determinism and the 29 boards pass."
+   "status": "done",
+   "text": "Merged in #173 (1342d1ca, plan item 60): deterministic local differential-pair skew tuner grounded in D3/D4 with in-budget guard, locked-span cleanup preservation and 0 new KiCad DRC."
   },
   {
    "id": "V1",
