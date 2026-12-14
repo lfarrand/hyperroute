@@ -342,26 +342,50 @@ section 5). KRT list holds pairs and length matching.
 
 ## The gaps, numbered
 
-In the order a board's designer would feel them. None is a plan item because of this page.
+In the order a board's designer would feel them. None became a plan item because of this page;
+Step K3 (2026-12-13) mapped each gap against [KRT_PARITY.md](KRT_PARITY.md) and
+[PLAN.md](PLAN.md) (items 55–60 and 65–72) and put the remaining distinct gaps to Lee as
+[decision 41](PLAN.md#3-decisions-for-lee).
 
 1. **Any-angle and arc geometry.** Left out on purpose (plan section 5). A session can carry
    any-angle segments; whether KiCad's session import takes arcs was not checked, and TopoR's
-   own manual advises turning arcs off for Specctra.
-2. **Differential pairs.** KRT list.
-3. **Delay and length matching, serpentines.** KRT list.
-4. **Blind, buried and in-pad vias.** ROADMAP "later"; KRT list.
-5. **A ball-array escape.** Plan item 15; KRT list.
-6. **Pours created by the router.** Plan item 17.
-7. **A choice of results by via price.** Plan section 5, kept for later.
-8. **Nominal clearance: spreading wires where there is room.** Plan item 16, in part.
-9. **Flexible fixing: keep a net's topology, let its copper move.** Plan item 14, in part.
-10. **Pin swapping.** Needs the way back that a session lacks.
-11. **Layers allowed per net.** None.
-12. **A complete draft that shows its violations.** None, and against the rule that every
-    route emitted is legal; listed because it is TopoR's first selling point.
-13. **Single-layer boards with jumpers.** None.
-14. **Teardrops; a neck-down in a channel; widths per layer; rules per region.** KRT list.
-15. **Placement, and moving parts on a routed board.** KRT list, decision K2.
+   own manual advises turning arcs off for Specctra. **Distinct candidate for Lee (decision 41).**
+2. **Differential pairs.** Covered by [KRT_PARITY.md](KRT_PARITY.md) and plan items **56–60**
+   (plus pair-to-group matching in item **69**).
+3. **Delay and length matching, serpentines.** Octilinear delay/length matching and 45° meanders
+   are covered by plan items **58–60** (pairs) and **69** (single-ended and groups). Arbitrary-angle
+   trapezium serpentines stay tied to gap 1 (**decision 41**).
+4. **Blind, buried and in-pad vias.** Covered by plan item **66** ([KRT_PARITY.md](KRT_PARITY.md)).
+5. **A ball-array escape.** Covered by plan items **15**, **55** and **70**
+   ([KRT_PARITY.md](KRT_PARITY.md)).
+6. **Pours created by the router.** Covered by plan items **17** and **68**
+   ([KRT_PARITY.md](KRT_PARITY.md)).
+7. **A choice of results by via price.** Plan section 5, kept for later (Pareto / convex-hull
+   multi-variant output). **Distinct candidate for Lee (decision 41).**
+8. **Nominal clearance: spreading wires where there is room.** Plan item **16** slides parallel
+   segments apart and measures close-run length; a board-wide dual minimum/nominal clearance and
+   width model is broader. **Partial candidate for Lee (decision 41).**
+9. **Flexible fixing: keep a net's topology, let its copper move.** Plan items **14** and **53**
+   try local rip-up and shove; true topology-preserving elastic geometry is tied to a topological
+   representation. **Distinct candidate for Lee (decision 41).**
+10. **Pin swapping.** PCB interchangeable pin/target swapping with a native ECO report is covered
+    by plan item **70** (using item **65**'s native writer). Gate swapping and automatic KiCad
+    schematic back-annotation remain outside KRT parity (**decision 41**).
+11. **Layers allowed per net.** Covered by plan item **67** (per-net layer restrictions beside
+    per-layer cost multipliers and `.kicad_dru` layer rules).
+12. **A complete draft that shows its violations.** Against the standing rule that every route
+    emitted is legal (`--explain-unrouted` and item **62** are the legal equivalent); listed
+    because it is TopoR's first selling point. **Distinct candidate for Lee (decision 41: confirm
+    permanent decline, or ask for an opt-in diagnostic mode).**
+13. **Single-layer boards with jumpers.** Not in KRT parity. **Distinct candidate for Lee
+    (decision 41).**
+14. **Teardrops; a neck-down in a channel; widths per layer; rules per region.** Covered by plan
+    items **67** (per-layer widths, rule-area rules, tapered channel neck-down) and **71**
+    (teardrops).
+15. **Placement, and moving parts on a routed board.** Placement is covered by plan items **42–49**
+    and **61** (decision K2 and decision 40), and incremental re-routing of moved parts is items
+    **6–7**. Automatic elastic part-nudging on a routed board with wires following remains outside
+    KRT parity (**partial candidate for Lee, decision 41**).
 
 ## What HyperRoute has that TopoR's pages do not claim
 
