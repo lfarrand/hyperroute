@@ -78,7 +78,7 @@ Options:
                          net's search can see another's route
   --wide-batch           plan item 64: true Jacobi wide-batch CPU routing across negotiation,
                          second chance and clean-up (default off; changes routes, deterministic
-                         independent of thread count; defaults --max-iterations to 14 unless set)
+                         independent of thread count; defaults --max-iterations to 20 unless set)
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -1028,7 +1028,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
     }
-    if (opt.wide_batch && !max_iterations_set) opt.max_iterations = 14;
+    if (opt.wide_batch && !max_iterations_set) opt.max_iterations = 20;
     if (!inspect_diff_pair_name.empty()) {
         if (input.empty()) {
             err << "error: --inspect-diff-pair requires --input <board.kicad_pcb>\n\n" << kUsage;

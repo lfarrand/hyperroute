@@ -99,19 +99,12 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
 
 void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t) {
     if (opt_.wide_batch) {
-        bool starved = false;
-        for (int pass = first_pass; pass < 4; ++pass) {
-            if (out_of_time()) break;
+        constexpr std::size_t kPenalisedWave = 16;
+        auto run_pass = [&](int pass, std::vector<int> cand) {
             const bool penalised = pass >= 2;
-            std::vector<int> cand;
-            for (int n : order)
-                if (states_[n].routed < states_[n].connections) cand.push_back(n);
             for (int retry_round = 0; retry_round < 4 && !cand.empty(); ++retry_round) {
                 if (out_of_time()) break;
-                if (penalised && !extra_left()) {
-                    starved = true;
-                    break;
-                }
+                if (penalised && !extra_left()) break;
                 struct CandSeed {
                     int net = -1;
                     bool has_seed = false;
@@ -186,6 +179,7 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                 };
                 std::vector<ForbidJob> fjobs;
                 std::vector<int> retry;
+                std::vector<std::array<int, 4>> accepted_boxes;
                 auto collect_barred = [&](int net, std::vector<int>& dst) -> int {
                     begin_forbid(cx);
                     const int b = bar_reverse_conflicts(cx, net, net_conflicts_);
@@ -215,7 +209,12 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     const bool rev_only = penalised && conflicts(n) == 0;
                     if (!introduced_conflicts(n, net_conflicts_) || (penalised && keep_clean_part(n, saved))) {
                         if (penalised) ++t.penalised_wins;
+                        if (had_box) accepted_boxes.push_back({obx[0], obx[1], obx[2], obx[3]});
+                        int nbx[4];
+                        if (net_widen_box(n, nbx)) accepted_boxes.push_back({nbx[0], nbx[1], nbx[2], nbx[3]});
                     } else {
+                        int cbx[4];
+                        const bool has_cbx = net_widen_box(n, cbx);
                         if (rev_only && extra_left() && !out_of_time()) {
                             ForbidJob fj;
                             fj.k = k;
@@ -226,7 +225,17 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                         stamp_net(n, +1);
                         net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
                         for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
-                        if (fjobs.empty() || fjobs.back().k != k) retry.push_back(n);
+                        if (fjobs.empty() || fjobs.back().k != k) {
+                            bool interfered = false;
+                            if (has_cbx) {
+                                for (const auto& abx : accepted_boxes)
+                                    if (boxes_overlap(cbx, abx.data())) {
+                                        interfered = true;
+                                        break;
+                                    }
+                            }
+                            if (interfered) retry.push_back(n);
+                        }
                     }
                 }
                 for (int fr_round = 1; fr_round < detail::kForbidRounds && !fjobs.empty() && extra_left() && !out_of_time(); ++fr_round) {
@@ -318,10 +327,38 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                 }
                 cand.swap(retry);
             }
+        };
+
+        // Passes 0-1 (hard, unbudgeted): run all incomplete nets as a full wave per pass.
+        // Passes 2-3 (penalised, budgeted): run in shortest-HPWL chunks of kPenalisedWave per pass
+        // so pass 2 (cheap seeded detours) completes across all chunks before pass 3 (whole-net
+        // detours), while checking extra_left() between chunks so blocked nets don't starve repair.
+        std::vector<int> denied;
+        bool starved = false;
+        for (int pass = first_pass; pass < 4 && !starved; ++pass) {
+            if (out_of_time()) break;
+            const bool penalised = pass >= 2;
+            std::vector<int> all_cand;
+            for (int n : order)
+                if (states_[n].routed < states_[n].connections) all_cand.push_back(n);
+            const std::size_t chunk_sz = penalised ? kPenalisedWave : all_cand.size();
+            for (std::size_t off = 0; off < all_cand.size(); off += std::max<std::size_t>(1, chunk_sz)) {
+                if (out_of_time()) break;
+                if (penalised && !extra_left()) {
+                    for (std::size_t k = off; k < all_cand.size(); ++k)
+                        if (states_[all_cand[k]].routed < states_[all_cand[k]].connections) denied.push_back(all_cand[k]);
+                    starved = true;
+                    break;
+                }
+                const std::size_t end = std::min(all_cand.size(), off + chunk_sz);
+                std::vector<int> chunk(all_cand.begin() + static_cast<std::ptrdiff_t>(off),
+                                       all_cand.begin() + static_cast<std::ptrdiff_t>(end));
+                run_pass(pass, std::move(chunk));
+            }
         }
-        if (first_pass == 2 && starved) {
+        if (first_pass == 2 && !denied.empty()) {
             const long long reserve = starved_cleanup_reserve();
-            if (reserve > 0) starved_clear_pass(cx, order, t, reserve);
+            if (reserve > 0) starved_clear_pass(cx, denied, t, reserve);
         }
         return;
     }

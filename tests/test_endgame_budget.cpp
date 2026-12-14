@@ -303,3 +303,92 @@ TEST_CASE("starved clear-path pass completes multi-pad starved net cleanly", "[r
     CHECK(rec.connections_routed == rec.connections);
     CHECK(count_no_blocker(rec) == 0);
 }
+
+TEST_CASE("wide_batch second_chance chunks penalised waves, skips non-interfering retries, and stays deterministic",
+          "[router][endgame_budget][wide_batch]") {
+    // 20 nets (> kPenalisedWave = 16) on a 1-layer board with a long keepout barrier:
+    // - 18 nets cross the barrier (blocked in negotiation & hard window, recoverable via penalised
+    //   detour around the far end so chunk 0 and chunk 1 both run in pass 2/3, with sibling box
+    //   interference retries inside a wave).
+    // - 2 nets have one pad walled off inside a closed keepout box so they stay blocked without
+    //   interfering with accepted siblings (no redundant 4x retry explosion).
+    BoardSpec s;
+    s.w = 42000;
+    s.h = 18000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.clearance = 150;
+    s.extra_library =
+        "    (image TPs (pin Small 1 0 0))\n"
+        "    (padstack Small (shape (circle F.Cu 200)) (attach off))\n";
+    s.extra_structure =
+        // Long horizontal barrier across y = 9000..9600 stopping at x = 35000 (far detour round right).
+        "    (keepout \"\" (polygon F.Cu 0  -10 9000  35000 9000  35000 9600  -10 9600))\n"
+        // Closed keepout box around (3000, 15500) trapping two unroutable pads.
+        "    (keepout \"\" (polygon F.Cu 0  2000 14500  5000 14500  5000 14800  2000 14800))\n"
+        "    (keepout \"\" (polygon F.Cu 0  2000 16200  5000 16200  5000 16500  2000 16500))\n"
+        "    (keepout \"\" (polygon F.Cu 0  2000 14500  2300 14500  2300 16500  2000 16500))\n"
+        "    (keepout \"\" (polygon F.Cu 0  4700 14500  5000 14500  5000 16500  4700 16500))\n";
+    for (int i = 0; i < 18; ++i) {
+        const double x = 4000.0 + i * 1300.0;
+        const std::string a = "A" + std::to_string(i);
+        const std::string b = "B" + std::to_string(i);
+        s.comps.push_back({"TPs", a, x, 6500});
+        s.comps.push_back({"TPs", b, x, 11500});
+        s.nets.push_back({"N" + std::to_string(i), {a + "-1", b + "-1"}});
+    }
+    for (int i = 0; i < 2; ++i) {
+        const std::string a = "T" + std::to_string(i);
+        const std::string b = "U" + std::to_string(i);
+        s.comps.push_back({"TPs", a, 3000.0 + i * 900.0, 15500});
+        s.comps.push_back({"TPs", b, 3000.0 + i * 900.0, 4000});
+        s.nets.push_back({"X" + std::to_string(i), {a + "-1", b + "-1"}});
+    }
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o = base_opts();
+    o.wide_batch = true;
+    o.max_iterations = 2;
+    o.repair_rounds = 1;
+    o.explain_unrouted = false;
+
+    o.threads = 1;
+    const RouteResult r1 = run_with_budgets(b, o, /*shared_limit=*/5'000'000, /*starved_reserve=*/500'000);
+    check_sound(b, r1);
+    const auto& sc = find_phase(r1, "second chance");
+    CHECK(sc.batches >= 2);
+    CHECK(r1.connections_routed >= 8);
+
+    o.threads = 4;
+    const RouteResult r4 = run_with_budgets(b, o, /*shared_limit=*/5'000'000, /*starved_reserve=*/500'000);
+    check_sound(b, r4);
+    CHECK(session_of(b, r1) == session_of(b, r4));
+    CHECK(r1.expansions == r4.expansions);
+    CHECK(r1.searches == r4.searches);
+
+    // Mid-budget starvation: cutting budget tightly exercises denied collection + starved_clear_pass
+    // across chunks while staying byte-identical across 1t and 4t.
+    o.threads = 1;
+    const RouteResult s1 = run_with_budgets(b, o, /*shared_limit=*/50'000, /*starved_reserve=*/200'000);
+    check_sound(b, s1);
+    o.threads = 4;
+    const RouteResult s4 = run_with_budgets(b, o, /*shared_limit=*/50'000, /*starved_reserve=*/200'000);
+    check_sound(b, s4);
+    CHECK(session_of(b, s1) == session_of(b, s4));
+    CHECK(s1.expansions == s4.expansions);
+
+    // Full negotiation with --wide-batch (20 iterations, stall=6) exercises best-pass restoration
+    // when Jacobi negotiation oscillates during its stall tail while keeping self_check == 0.
+    RouterOptions on = o;
+    on.max_iterations = 20;
+    on.stall_iterations = 6;
+    on.threads = 1;
+    const RouteResult n1 = route_board(b, on);
+    check_sound(b, n1);
+    on.threads = 4;
+    const RouteResult n4 = route_board(b, on);
+    check_sound(b, n4);
+    CHECK(session_of(b, n1) == session_of(b, n4));
+    CHECK(n1.expansions == n4.expansions);
+}

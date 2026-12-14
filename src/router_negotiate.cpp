@@ -1913,6 +1913,9 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     float pres = 0.5f;
     int iter = 0;
     std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
+    std::size_t last_conflicts = std::numeric_limits<std::size_t>::max();
+    long long best_vertices = std::numeric_limits<long long>::max();
+    std::vector<NetState> best_states;
     int since_best = 0;
     // Plan item 28's experiments (ConvergenceOptions; all off by default).
     const ConvergenceOptions& cv = opt_.convergence;
@@ -1968,9 +1971,20 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
            << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count() << " s)";
         log(ss.str());
         progress("negotiate", iter + 1, static_cast<int>(next.size()));
+        last_conflicts = next.size();
         if (next.size() < best_conflicts) {
             best_conflicts = next.size();
+            best_vertices = conflict_vertices;
             since_best = 0;
+            if (opt_.wide_batch) best_states = states_;
+        } else if (opt_.wide_batch && next.size() == best_conflicts && conflict_vertices < best_vertices) {
+            best_vertices = conflict_vertices;
+            best_states = states_;
+            if (++since_best >= opt_.stall_iterations && opt_.stall_iterations > 0) {
+                note(res, "negotiation stopped after " + std::to_string(iter + 1) + " passes without progress");
+                ++iter;
+                break;
+            }
         } else if (++since_best >= opt_.stall_iterations && opt_.stall_iterations > 0) {
             note(res, "negotiation stopped after " + std::to_string(iter + 1) + " passes without progress");
             ++iter;
@@ -2014,6 +2028,17 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             if (!cancelled()) note(res, "time limit reached during negotiation");
             ++iter;
             break;
+        }
+    }
+    // Under --wide-batch, Jacobi passes can drift into more conflicting nets during the
+    // stall tail; restore the lowest-conflict pass before settle_conflicts so late Jacobi
+    // oscillation cannot lose connections already separated earlier.
+    if (opt_.wide_batch && !best_states.empty() && last_conflicts > best_conflicts) {
+        for (std::size_t i = 0; i < states_.size(); ++i) {
+            const bool copper = !(states_[i].conns == best_states[i].conns);
+            if (copper) stamp_net(static_cast<int>(i), -1);
+            states_[i] = std::move(best_states[i]);
+            if (copper) stamp_net(static_cast<int>(i), +1);
         }
     }
     soft_margin_on_ = false;

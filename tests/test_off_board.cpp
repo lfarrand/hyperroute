@@ -519,3 +519,74 @@ TEST_CASE("off board: the escape planner plans nothing for a part off the board"
         CHECK(n.vias.empty());
     }
 }
+
+TEST_CASE("board cutout enforces copper-to-edge clearance in verifier, router, and pull-tight",
+          "[off_board][router][cutout][wide_batch]") {
+    // Reproduces watchy's Edge.Cuts strap-slot cutout: KiCad exports interior Edge.Cuts holes as
+    // solid signal keepouts, which must enforce edge_clearance_um (500 um), not only ordinary
+    // keepout clearance (200 um).
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 14000;
+    s.layers = 2;
+    s.width = 250;
+    s.clearance = 200;
+    // Rectangular slot cutout x in [9000, 15000], y in [5500, 8500].
+    s.extra_structure =
+        "    (keepout \"\" (polygon signal 0  9000 5500  15000 5500  15000 8500  9000 8500  9000 5500))\n";
+    s.comps = {{"SMD1", "P1", 5000, 7000, "front"}, {"SMD1", "P2", 19000, 7000, "front"}};
+    s.nets = {{"GND", {"P1-1", "P2-1"}}};
+    const Board b = read_dsn(make_dsn(s));
+    REQUIRE(b.cutouts.size() == 1);
+
+    RouterOptions o;
+    o.edge_clearance_um = 500;
+    o.clearance_margin_um = 10;
+    o.cleanup = true;
+    o.self_check = true;
+
+    // 1. Exact verifier rejects a track and a via placed 300 um from the cutout edge
+    //    (above 200 um net clearance, below 500 um edge_clearance_um).
+    {
+        RouteResult bad;
+        bad.nets.resize(1);
+        // Cutout top edge is y = 8500; a 250 um wide wire at y = 8500 + 125 + 300 = 8925 sits 300 um clear.
+        bad.nets[0].wires.push_back({0, 250.0, {{9500, 8925}, {14500, 8925}}});
+        CHECK_FALSE(verify_routes(b, bad, o).empty());
+
+        RouteResult bad_via;
+        bad_via.nets.resize(1);
+        // A 600 um via (radius 300) at y = 8500 + 300 + 300 = 9100 sits 300 um from the cutout edge.
+        bad_via.nets[0].vias.push_back({0, {12000, 9100}});
+        CHECK_FALSE(verify_routes(b, bad_via, o).empty());
+    }
+
+    // 2. Both default and --wide-batch route cleanly around the cutout, keeping >= 500 um
+    //    clearance from the cutout edge even after pull-tight smoothing.
+    for (bool wb : {false, true}) {
+        RouterOptions ro = o;
+        ro.wide_batch = wb;
+        ro.threads = 1;
+        const RouteResult r1 = route_board(b, ro);
+        CHECK(r1.connections_routed == 1);
+        CHECK(r1.nets_dropped_by_verifier == 0);
+        CHECK(r1.work.self_check.failures() == 0);
+        CHECK(verify_routes(b, r1, ro).empty());
+        CHECK(copper_connected(b, r1, 0));
+        REQUIRE_FALSE(r1.nets[0].wires.empty());
+        for (const auto& w : r1.nets[0].wires) {
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                const double d = dist_shape_shape(Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5), b.cutouts[0]);
+                CHECK(d >= o.edge_clearance_um - 1e-3);
+            }
+        }
+        if (wb) {
+            ro.threads = 4;
+            const RouteResult r4 = route_board(b, ro);
+            std::ostringstream s1, s4;
+            write_ses(s1, b, r1, "cut", "cut.dsn");
+            write_ses(s4, b, r4, "cut", "cut.dsn");
+            CHECK(s1.str() == s4.str());
+        }
+    }
+}
