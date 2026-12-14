@@ -94,6 +94,21 @@ runs including a full `--large-pages` diagnostic check (`first_refusal == null`,
 backing). Full data:
 [bench/sweeps/2026-12-14_m2-pc-timing-protocol](../bench/sweeps/2026-12-14_m2-pc-timing-protocol/README.md).
 
+**Step S5 `--wide-batch` 29-board record (2026-12-14, Plan item 64):** on `origin/main`
+(`73110c89`, AMD clang 24.0.0git Release `-O3 -ffp-contract=off`, ordinary pages, exclusive slot),
+opt-in `--wide-batch` (32 threads requested; default `--max-scratch-mb 2048` caps `video` to 4
+workers and `coldfire` to 9) was recorded in
+[pc/0019](../bench/history/pc/0019_2026-12-14_step-s5-item-64-wide-batch-on-windows_73110c8.json)
+(`2,780/2,835` demos, `-18` vs `pc/0018`, `1,285` vias, `0` new DRC) and
+[krt-boards/0012](../bench/history/krt-boards/0012_2026-12-14_step-s5-item-64-wide-batch-on-krt-boards_73110c8.json)
+(`3,786/4,688` KRT, `-63` vs `krt-boards/0011`, `1,525` vias, `6` new `copper_edge_clearance` DRC
+violations on `watchy`, `0` on the other 20 KRT boards), with `29/29` exact `1t == 8t == 32t`
+`.ses` SHA-256 and expansion determinism and interleaved A/B speed verification (`video`
+`379.85 s -> 139.05 s`, `2.73×`, `coldfire` `1.31×`, `interf_u` `1.19×`; short of Step S8's
+`>= 3.00×` bar on `video` due to the 4-worker scratch cap and Step C6's serial
+`layer-change reroute`). `FULL_BASELINES` stays on default-settings `pc/0018`. Full evidence:
+[bench/sweeps/2026-12-14_s5-wide-batch-29boards](../bench/sweeps/2026-12-14_s5-wide-batch-29boards/README.md).
+
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test
 fails if the page and the records disagree. Nothing pins the other routers: `update`
