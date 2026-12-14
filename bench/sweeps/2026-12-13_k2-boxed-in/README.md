@@ -139,7 +139,7 @@ byte-identical `.ses` output:
 
 ## Provenance
 
-- **Base commit:** `e03d5fbd` (`origin/main`, 2026-12-13; routing output matches `pc/0015` and `krt-boards/0008`).
+- **Base commit:** `182ad80f` (`origin/main`, 2026-12-13; routing output matches `pc/0015` and `krt-boards/0008`).
 - **Compiler & build:** `AMD clang version 24.0.0git (https://github.com/ROCm/llvm-project.git 522f87a2aede45bb5060a6a1972ac45945c07138)`,
   target `x86_64-pc-windows-msvc`, Ninja, `Release` (`-O3 -DNDEBUG -std=c++20 -ffp-contract=off`),
   built outside the clone.

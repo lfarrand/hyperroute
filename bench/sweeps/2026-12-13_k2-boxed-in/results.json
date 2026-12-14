@@ -2,7 +2,7 @@
   "step": "K2",
   "cause": "boxed-in",
   "date": "2026-12-13",
-  "base_commit": "e03d5fbd",
+  "base_commit": "182ad80f",
   "baseline_demos_record": "bench/history/pc/0015_2026-12-13_pr-112-item-40-check-agreement-on-windows_1e6664f.json",
   "baseline_krt_record": "bench/history/krt-boards/0008_2026-12-13_pr-112-item-40-check-agreement-on-krt-boards_1e6664f.json",
   "baseline_k1_ledger": "bench/sweeps/2026-12-13_k1-krt-cause-ledger/summary.json",
@@ -17,7 +17,7 @@
     "stickhub_refill": "pass (0 previously connected GND pad pairs lost)",
     "incremental_pic_programmer": "pass (Q1 moved +3 mm: 0 unrouted, 0 new DRC)",
     "incremental_coldfire": "pass (C105 moved -1.5 mm: 4 unrouted matching full route, 0 new DRC)",
-    "unit_tests_cpp": "pass (403/403 Catch2 test cases, 3,799,518 assertions, all 3 golden hashes unchanged)",
+    "unit_tests_cpp": "pass (409/409 Catch2 test cases, 3,860,753 assertions, all 3 golden hashes unchanged)",
     "changed_line_coverage": "258/258 (100.0%) changed executable lines in src/ covered (llvm-cov: router_grid.cpp 191/191, router_internal.hpp 2/2, router_search.cpp 65/65)"
   },
   "totals": {
