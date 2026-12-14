@@ -141,6 +141,14 @@ How routers are given:
   board when it finishes, so a run that the 1200 s cap stops scores nothing, as for
   Freerouting and pcb-routing. The workflow's runner is Ubuntu 24.04 with GCC 14; TraceMaker's
   own CI builds on Ubuntu 26.04 with GCC 15, so a build failure on the runner may be ours to fix.
+  With its default 8-variant portfolio on 8 threads (`--search-mem 4096` MB per search in each
+  concurrent variant), routing `video` (312 × 107 mm, 4 copper layers) exhausted the 16 GiB
+  hosted runner and terminated the runner VM on all six runs after `#131`, losing the seven
+  demos that had already finished ([diagnosis](../bench/sweeps/2026-12-13_e5-tracemaker-demos/README.md)).
+  `.github/workflows/benchmark.yml` therefore splits TraceMaker's demos job into three shards
+  (`small`, `coldfire`, `video`) and runs routing inside a memory-bounded systemd cgroup scope
+  (`OOMPolicy=continue`, reserving 2.5 GiB for the OS and runner) so a memory spike on one
+  board kills only the router process and `results table` still merges every router's rows.
   Its licence is GPL-3.0: benchmarking it is fine, and any idea taken from it is written here
   from scratch, as everything here is.
 - **What KRT does beyond routing**, feature by feature against HyperRoute, is in
