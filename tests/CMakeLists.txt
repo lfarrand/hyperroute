@@ -29,6 +29,7 @@ add_executable(kr_tests
   test_region_fixtures.cpp
   test_clearance_memory.cpp
   test_pad_access_interval.cpp
+  test_route_connection.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)

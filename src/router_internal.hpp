@@ -255,6 +255,89 @@ struct NetPlan {
     bool off(std::size_t k) const { return k < off_board.size() && off_board[k] != 0; }
 };
 
+// Result of scanning a connection's tree against its pad terminal box (step S2).
+// When `forward` is true, `near_tree` and `sb` are not populated because the forward branch
+// searches pad -> tree using `tb` directly. When `forward` is false, `near_tree` holds every
+// node in `tree` with octile distance <= dmin * 1.5 + 40 in exact `tree` order, and `sb` is
+// the bounding box of `pbox` union `near_tree`.
+struct TreePlan {
+    Box tb;
+    Box sb;
+    bool forward = true;
+};
+
+template <class DecodeXY>
+inline TreePlan plan_connection_tree(const Box& pbox, const std::vector<int>& tree, DecodeXY&& decode_xy,
+                                     const Box* known_tb, std::vector<double>& dist_scratch,
+                                     std::vector<int>& near_tree) {
+    auto dist_to_pad_xy = [&](int x, int y) {
+        const double xd = static_cast<double>(x), yd = static_cast<double>(y);
+        // Binary std::max stays inline; the initializer_list overload dispatches to MSVC's
+        // vector_algorithms library on Windows.
+        const double dx = std::max(0.0, std::max(pbox.x0 - xd, xd - pbox.x1));
+        const double dy = std::max(0.0, std::max(pbox.y0 - yd, yd - pbox.y1));
+        return std::max(dx, dy) + (kSqrt2 - 1) * std::min(dx, dy);
+    };
+
+    TreePlan plan;
+    double box_d = 0.0;
+    const bool have_tb = known_tb != nullptr;
+    if (have_tb) {
+        plan.tb = *known_tb;
+        box_d = std::max(0.0, std::max(std::max(plan.tb.x0 - pbox.x1, pbox.x0 - plan.tb.x1),
+                                       std::max(plan.tb.y0 - pbox.y1, pbox.y0 - plan.tb.y1)));
+    }
+
+    // Reverse scan (newest tree nodes first, which Prim's order tends to place nearest to the
+    // next pad). Store distances in dist_scratch in reverse order so the backward branch reuses
+    // them without a second dist_to_pad pass. Any single node with d < 80 or (when tb is known)
+    // box_d >= 0.5 * d proves forward == true immediately since dmin <= d and 0.5 * d is exact
+    // and monotone in IEEE-754 arithmetic.
+    dist_scratch.clear();
+    double dmin = 1e300;
+    bool early_fwd = false;
+    const std::size_t ntree = tree.size();
+    for (std::size_t ri = ntree; ri-- > 0;) {
+        int x, y;
+        decode_xy(tree[ri], x, y);
+        if (!have_tb) plan.tb.add(Vec2{static_cast<double>(x), static_cast<double>(y)});
+        const double d = dist_to_pad_xy(x, y);
+        if (d < 80.0 || (have_tb && box_d >= 0.5 * d)) {
+            early_fwd = true;
+            if (!have_tb) {
+                while (ri-- > 0) {
+                    decode_xy(tree[ri], x, y);
+                    plan.tb.add(Vec2{static_cast<double>(x), static_cast<double>(y)});
+                }
+            }
+            break;
+        }
+        if (d < dmin) dmin = d;
+        dist_scratch.push_back(d);
+    }
+    if (!have_tb) {
+        box_d = std::max(0.0, std::max(std::max(plan.tb.x0 - pbox.x1, pbox.x0 - plan.tb.x1),
+                                       std::max(plan.tb.y0 - pbox.y1, pbox.y0 - plan.tb.y1)));
+    }
+    plan.forward = early_fwd || box_d >= 0.5 * dmin || dmin < 80;
+    if (plan.forward) return plan;
+
+    // Backward branch: reuse the exact distances from dist_scratch in exact `tree` order.
+    const double cutoff = dmin * 1.5 + 40;
+    near_tree.clear();
+    plan.sb = pbox;
+    for (std::size_t i = 0; i < ntree; ++i) {
+        if (dist_scratch[ntree - 1 - i] <= cutoff) {
+            const int n = tree[i];
+            near_tree.push_back(n);
+            int x, y;
+            decode_xy(n, x, y);
+            plan.sb.add(Vec2{static_cast<double>(x), static_cast<double>(y)});
+        }
+    }
+    return plan;
+}
+
 // A routed connection: grid node path from a new pad to the existing tree.
 struct Conn {
     std::vector<int> nodes;
@@ -721,6 +804,10 @@ private:
         long long corr_pending_coarse = 0;
         std::vector<detail::RowSpan> corr_expanded_raw;
         std::vector<detail::CorridorSearchRec> corr_recs;
+        // Reusable scratch for route_connection (step S2): avoids per-call near_tree heap
+        // allocations and caches pad distances from the minimum-distance scan for selection.
+        std::vector<double> rc_dist;
+        std::vector<int> rc_near;
     };
     static constexpr int kRoleOther = 0, kRoleCorridor = 1, kRoleWindow = 2, kRoleFallback = 3, kRoleDetour = 4;
     std::vector<Ctx> ctx_;
@@ -1512,10 +1599,18 @@ private:
     bool corridor_search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, const std::vector<int>& pad_terms,
                          const std::vector<int>& tree, std::vector<int>& path);
 
+    // Incremental tree bounding box and kFlagGoal prefix state for route_net_work's
+    // append-only tree_nodes vector, avoiding repeated full-tree scans in route_connection.
+    struct TreeScanState {
+        Box box;
+        std::size_t goal_synced = 0;  // prefix tree[0..goal_synced) already marked as kFlagGoal
+    };
+
     // Connect a pad to the net's existing tree. The search runs from the tree towards the
     // pad: the pad's small terminal box gives A* a tight heuristic even for nets whose tree
     // spans the whole board. Only tree nodes near the pad seed the first, windowed attempt.
-    bool route_connection(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, std::vector<int>& path);
+    bool route_connection(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree,
+                          std::vector<int>& path, TreeScanState* tree_state = nullptr);
 
     // Start a search series with nothing barred.
     void begin_forbid(Ctx& cx) const;

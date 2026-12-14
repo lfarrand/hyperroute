@@ -1957,11 +1957,15 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
     std::vector<bool> in_tree(np, false);    // visited: in the tree, or tried and failed
     std::vector<uint8_t> connected(np, 0);  // in the tree
     std::vector<int> tree_nodes;
+    TreeScanState tree_state;
     auto add_target = [&](int n) {
         if (cx.nodes[n].flags & kFlagTarget) return;
         cx.nodes[n].flags |= kFlagTarget;
         cx.marked_targets.push_back(n);
         tree_nodes.push_back(n);
+        int tl, tx, ty;
+        decode(n, tl, tx, ty);
+        tree_state.box.add(Vec2{static_cast<double>(tx), static_cast<double>(ty)});
         cx.hcache_valid = false;
     };
     // Prim's distances, cached: each pad's distance to the nearest tree point so far, updated
@@ -2069,7 +2073,7 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         bool ok = touching;
         if (!ok && !st.unreachable[best]) {
             cx.route_pad = static_cast<int>(best);
-            ok = route_connection(cx, net, src, tree_nodes, path);
+            ok = route_connection(cx, net, src, tree_nodes, path, &tree_state);
             cx.route_pad = -1;
             if (!ok && cx.clipped) cx.clip_failed = true;
             else if (!ok && detail::may_mark_unreachable(hard_, cx.forbid_on, cx.forbid_any)) st.unreachable[best] = 1;
@@ -2540,64 +2544,46 @@ void GridRouter::record_corridor_search(Ctx& cx, int net, const std::vector<int>
     cx.corr_recs.push_back(std::move(rec));
 }
 
-bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, std::vector<int>& path) {
-    clear_flag(cx, cx.marked_goals, kFlagGoal);
+bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree,
+                                  std::vector<int>& path, TreeScanState* tree_state) {
     Box pbox;
-    cx.goal_hash = 0;
     for (int t : pad_terms) {
-        if (!(cx.nodes[t].flags & kFlagGoal)) {
-            cx.nodes[t].flags |= kFlagGoal;
-            cx.marked_goals.push_back(t);
-            cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(t));
-        }
-        pbox.add(Vec2{static_cast<double>(node_x(t)), static_cast<double>(node_y(t))});
-    }
-    auto dist_to_pad = [&](int n) {
         int l, x, y;
+        decode(t, l, x, y);
+        pbox.add(Vec2{static_cast<double>(x), static_cast<double>(y)});
+    }
+    auto decode_xy = [&](int n, int& x, int& y) {
+        int l;
         decode(n, l, x, y);
-        const double xd = static_cast<double>(x), yd = static_cast<double>(y);
-        // Binary std::max stays inline; the initializer_list overload dispatches to MSVC's
-        // vector_algorithms library on Windows.
-        const double dx = std::max(0.0, std::max(pbox.x0 - xd, xd - pbox.x1));
-        const double dy = std::max(0.0, std::max(pbox.y0 - yd, yd - pbox.y1));
-        return std::max(dx, dy) + (kSqrt2 - 1) * std::min(dx, dy);
     };
-    double dmin = 1e300;
-    for (int n : tree) dmin = std::min(dmin, dist_to_pad(n));
-    std::vector<int> near_tree;
-    Box sb = pbox;
-    for (int n : tree)
-        if (dist_to_pad(n) <= dmin * 1.5 + 40) {
-            near_tree.push_back(n);
-            sb.add(Vec2{static_cast<double>(node_x(n)), static_cast<double>(node_y(n))});
-        }
-    double span = std::max(sb.x1 - sb.x0, sb.y1 - sb.y0);
+    const TreePlan plan = plan_connection_tree(pbox, tree, decode_xy, tree_state ? &tree_state->box : nullptr,
+                                               cx.rc_dist, cx.rc_near);
     // wide_route: the elevated via-cost / single-layer via-reduction pass. Open the window
     // enough to see a long same-layer detour; the per-search expansion cap bounds the work.
     const int via_room = cx.wide_route ? std::max(400, static_cast<int>(std::ceil(via_cost_ * 2.0))) : 0;
-    int margin = static_cast<int>(std::max(30.0, 0.5 * span)) + via_room;
-    int rx0 = std::max(0, static_cast<int>(sb.x0) - margin), rx1 = std::min(nx_ - 1, static_cast<int>(sb.x1) + margin);
-    int ry0 = std::max(0, static_cast<int>(sb.y0) - margin), ry1 = std::min(ny_ - 1, static_cast<int>(sb.y1) + margin);
-    bool full = rx0 == 0 && ry0 == 0 && rx1 == nx_ - 1 && ry1 == ny_ - 1 && near_tree.size() == tree.size();
     // A* may re-open nodes, so the in-search via spacing test is advisory: re-check the
     // final path and forbid the offending via site until the path is clean.
     // Forward search (pad -> tree) explores less when the tree's bounding box is a good
     // heuristic; for sprawling trees (GND...) the box says "distance 0" and A* degrades to
     // Dijkstra, so search backwards from the nearby tree to the pad instead.
-    Box tb;
-    for (int n : tree) tb.add(Vec2{static_cast<double>(node_x(n)), static_cast<double>(node_y(n))});
-    double box_d = std::max({0.0, tb.x0 - pbox.x1, pbox.x0 - tb.x1, tb.y0 - pbox.y1, pbox.y0 - tb.y1});
-    bool forward = box_d >= 0.5 * dmin || dmin < 80;
-    if (forward) {
-        clear_flag(cx, cx.marked_goals, kFlagGoal);
-        cx.goal_hash = 0;
-        for (int n : tree) {
+    if (plan.forward) {
+        std::size_t start = 0;
+        if (tree_state && tree_state->goal_synced > 0) {
+            start = tree_state->goal_synced;
+        } else {
+            clear_flag(cx, cx.marked_goals, kFlagGoal);
+            cx.goal_hash = 0;
+        }
+        for (std::size_t i = start; i < tree.size(); ++i) {
+            const int n = tree[i];
             if (!(cx.nodes[n].flags & kFlagGoal)) {
                 cx.nodes[n].flags |= kFlagGoal;
                 cx.marked_goals.push_back(n);
                 cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(n));
             }
         }
+        if (tree_state) tree_state->goal_synced = tree.size();
+        const Box& tb = plan.tb;
         Box sb2 = tb;
         sb2.add(pbox);
         double sp2 = std::max(sb2.x1 - sb2.x0, sb2.y1 - sb2.y0);
@@ -2644,6 +2630,23 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
         }
         return false;
     }
+    if (tree_state) tree_state->goal_synced = 0;
+    clear_flag(cx, cx.marked_goals, kFlagGoal);
+    cx.goal_hash = 0;
+    for (int t : pad_terms) {
+        if (!(cx.nodes[t].flags & kFlagGoal)) {
+            cx.nodes[t].flags |= kFlagGoal;
+            cx.marked_goals.push_back(t);
+            cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(t));
+        }
+    }
+    const std::vector<int>& near_tree = cx.rc_near;
+    const Box& sb = plan.sb;
+    double span = std::max(sb.x1 - sb.x0, sb.y1 - sb.y0);
+    int margin = static_cast<int>(std::max(30.0, 0.5 * span)) + via_room;
+    int rx0 = std::max(0, static_cast<int>(sb.x0) - margin), rx1 = std::min(nx_ - 1, static_cast<int>(sb.x1) + margin);
+    int ry0 = std::max(0, static_cast<int>(sb.y0) - margin), ry1 = std::min(ny_ - 1, static_cast<int>(sb.y1) + margin);
+    bool full = rx0 == 0 && ry0 == 0 && rx1 == nx_ - 1 && ry1 == ny_ - 1 && near_tree.size() == tree.size();
     for (int attempt = 0; attempt < 32; ++attempt) {
         const double wcells = static_cast<double>(rx1 - rx0 + 1) * (ry1 - ry0 + 1);
         const bool big = wcells > kCorridorFirstCells;
