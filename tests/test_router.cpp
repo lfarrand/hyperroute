@@ -3756,12 +3756,13 @@ long long locked_undone(const RouteResult& r) {
 }  // namespace
 
 TEST_CASE("router: repair counts the moves it undoes for crossing a locked net", "[router][repair]") {
-    // Seed 7: five moves undone on main before plan item 40, two with item 40's exact rim check.
+    // Seed 7: five moves undone on main before plan item 40, two with item 40's exact rim check,
+    // three once boxed-in random SMD pads unlock exact via-in-pad sites (Step K2).
     Board b = locked_repair_board(7);
     RouterOptions o = opts();
     o.max_iterations = 2;
     const RouteResult r = route_board(b, o);
-    CHECK(locked_undone(r) == 2);
+    CHECK(locked_undone(r) == 3);
     CHECK(has_note(r, "that met more than 4 blockers"));
     CHECK_FALSE(has_note(r, "searches went round locked nets"));  // off by default
 }
