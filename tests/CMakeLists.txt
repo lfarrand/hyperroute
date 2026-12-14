@@ -27,6 +27,7 @@ add_executable(kr_tests
   test_convergence.cpp
   test_via_reduce.cpp
   test_region_fixtures.cpp
+  test_clearance_memory.cpp
   test_krt_boxed_in.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
