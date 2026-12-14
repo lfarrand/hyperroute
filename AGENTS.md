@@ -121,8 +121,11 @@ is in [STATUS.md](STATUS.md), not here.
   `tools/bench_history.py record ... --series pc` writes a file in `bench/history/pc/` and
   regenerates `docs/BENCHMARK_HISTORY.md`. The 21 boards of `bench/corpus/krt`:
   `tools/bench.py --boards bench/corpus/krt`, then `record ... --series krt-boards`, on the PC too. **Since 2026-11-21 the benchmark is run on Lee's PC**
-  ("Speed is measured on Lee's PC", below), **with `--large-pages` since 2026-11-22** (Lee; it
-  changes no route: `docs/BENCHMARKS.md`, "Tracking progress"). Plan item 35 filed the first PC record (`pc/0001`),
+  ("Speed is measured on Lee's PC", below). Under the M1/M2 [PC timing protocol](docs/BENCHMARKS.md#pc-timing-protocol),
+  **ordinary pages are the default** for A/B timing and calibration blocks, and `--large-pages` is
+  allowed for timing or records only when every run verifies `large_pages.first_refusal == null`
+  and 100% backing of eligible bytes (it changes no route, so counts, expansions and DRC compare
+  across every record). Plan item 35 filed the first PC record (`pc/0001`),
   and `tests/python/test_tools.py` now ties `FULL_BASELINES` to the newest default-settings record
   in `bench/history/pc/` (`ci_regression.baseline_record`). Use `tools/ab_bench.py` for interleaved
   A/B timing runs on Windows and Linux. Run one router at a time: two benchmark rows run together
@@ -217,19 +220,48 @@ carry), Windows 11 Pro and KiCad 10.0.8.
 - **A time from a cloud machine never stands in for a time from the PC.** Until the PC is
   reached, report expansions and identical output, and mark the timing "to be measured on the
   PC".
-- **Sessions may measure while Lee is using the PC.** No idle machine and no further word is
-  needed. The cost is noise (a phase with no threads in it moved by 30% between two runs while
-  he worked), so: at least three runs of each variant, interleaved and not in a fixed order; the
-  same DSN and options for every variant; the median and the range reported; the sessions
-  compared too. Say that the machine was in use. A difference inside the range of the runs is
-  "not resolved", not "no gain".
-- **Benchmark records are made on the PC.** The machine changes every time in a record, so the
-  PC's records live in their own series (`bench/history/pc/`, recorded with
+- **One PC timing protocol (Steps M1 and M2; [PC timing protocol](docs/BENCHMARKS.md#pc-timing-protocol)).**
+  Every speed measurement on Lee's PC follows these rules:
+  - **Page mode:** ordinary pages (no `--large-pages`) are the default for A/B timing and
+    calibration blocks, avoiding Windows `ERROR_NO_SYSTEM_RESOURCES` (1450) partial-backing
+    variance (`bench/sweeps/2026-12-13_m1-large-page-refusal/README.md`). `--large-pages` is
+    allowed for timing or records only when every run in the block verifies
+    `large_pages.first_refusal == null` and 100% backing of eligible `>= page_bytes` bytes in
+    `.route.json`, with host uptime and `CommitTotal / TotalPhys` recorded. Never compare a
+    partially-backed `--large-pages` run against a fully-backed one, or mix page modes across arms.
+  - **Exclusive slot vs. in-use PC:** A/B speed claims, calibration blocks, thread sweeps, and
+    profiling runs require an **exclusive PC slot** (zero other builds, routers, benchmarks, or
+    heavy background workloads running; check before and after each run). Running while the PC is
+    `in use` is allowed only for deterministic functional/count records (routed counts, expansions,
+    vias, `.ses` SHA-256, KiCad DRC) and must be explicitly labelled `in use`, with its seconds
+    carrying no speed claim.
+  - **Warm-up:** run at least one untimed warm-up pass and discard it before timed runs to settle
+    filesystem caches, boost clocks, and thermal state.
+  - **Pairs, ordering, and reporting:** run at least three interleaved rounds with rotating/alternating
+    arm order (AB / BA) via `tools/ab_bench.py` (with `--require-identical` when arms must route
+    identically), on the same DSN and project rule flags. Report `min`, `median`, `max`, range
+    `[min..max]`, spread `(max - min) / median`, and exact session SHA-256 and expansion equality.
+    A calibration block on `video` should sit within 5% spread (`bench/sweeps/2026-12-14_m2-pc-timing-protocol/README.md`
+    measured 0.366% across 5 consecutive ordinary-page runs). A difference whose arm ranges overlap
+    is **"not resolved"**, not "no gain".
+  - **Power plan and sleep guard:** check and record `powercfg /getactivescheme` and sleep/hibernate
+    timeouts (`powercfg /query SCHEME_CURRENT SUB_SLEEP`) before and after the block; require AC
+    power and a non-sleeping high-performance or balanced-without-sleep plan (`STANDBYIDLE == 0`,
+    `HIBERNATEIDLE == 0`); prevent idle sleep during multi-run blocks (e.g.
+    `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)`). If the PC sleeps, changes power
+    plan mid-block, or shows an unexplained wall-clock jump or speed-level shift, mark the whole
+    block invalid and discard its timing claims.
+- **Benchmark records are made on the PC, and what their seconds may claim.** The machine changes
+  every time in a record, so the PC's records live in their own series (`bench/history/pc/` and
+  `bench/history/krt-boards/`, recorded with
   `tools/bench_history.py record ... --series pc --compiler "..."`), and their seconds are never
   compared with those of the cloud records (`0001`–`0015`). `tests/python/test_tools.py` ties
   `FULL_BASELINES` to the newest default-settings record in `bench/history/pc/` (plan item 35,
-  decision 29). Use `tools/ab_bench.py` for interleaved A/B timing on Windows and Linux; give it
-  `--require-identical` when the builds compared must route the same.
+  decision 29). Each record carries full provenance (commit, compiler, flags, KiCad version, thread
+  and worker count, page mode plus `large_pages.first_refusal` when `--large-pages` is passed,
+  power plan, and `exclusive` vs. `in use`), but **a record's seconds never stand in for an
+  interleaved A/B speed claim**: speed claims require interleaved pairs under the protocol above,
+  and a single-board or subset comparison is only a screen.
 - **Sessions may install, upgrade and delete on the PC whatever the work needs** (Lee,
   2026-11-21): a compiler, the other routers and what they need, a profiler; a newer version of
   a tool already there; build folders, old sweep output and installs the work no longer needs.
@@ -360,9 +392,11 @@ When reading the second suite:
   Freerouting, pcb-routing, and KiCad Routing Tools on video (record 0013). Do not read such a zero
   as a routing failure.
 - One run per thread count shows nothing under about 20% on Lee's PC while he is using it: a
-  phase with no threads in it moved by 30% between two runs (2026-11-20). Repeat each count three
-  times, interleave the counts, give the median and the range, and compare the phases that have
-  no threads as the control.
+  phase with no threads in it moved by 30% between two runs (2026-11-20), and on 25 November the
+  same binary ran at two speed levels 1.28× apart while the PC slept. Follow the M2
+  [PC timing protocol](docs/BENCHMARKS.md#pc-timing-protocol) (exclusive slot, ordinary pages by
+  default, warm-up, three or more interleaved rounds, power-plan and sleep guard) for every speed
+  claim, and compare phases that have no threads as a control.
 - `sudo apt-get install` of the KiCad packages fails on a fresh cloud machine until
   `sudo apt-get update` has run.
 - The weekly gates (planner, incremental and full) run on a schedule and by hand, not on `main`'s pushes. "Run it by hand before

@@ -26,6 +26,7 @@ struct PadstackShape {
 };
 struct Padstack {
     std::string name;
+    int line = 0;
     std::vector<PadstackShape> shapes;
 };
 struct ImagePin {
@@ -362,6 +363,7 @@ private:
         for (const SNode* ps : lib.find_all("padstack")) {
             Padstack p;
             p.name = ps->atom_at(1);
+            p.line = ps->line;
             for (const SNode* sh : ps->find_all("shape")) {
                 for (const auto& item : sh->items) {
                     if (!item.is_list) continue;
@@ -597,22 +599,21 @@ private:
                 if (!v->items[i].is_list) structure_vias_.push_back(v->items[i].atom);
     }
 
-    // Look up (or create) a ViaPadstack entry for a padstack name.
-    int via_index(const std::string& name) {
-        for (std::size_t i = 0; i < board_.vias.size(); ++i)
-            if (board_.vias[i].name == name) return static_cast<int>(i);
+    // Build a ViaPadstack from a library padstack. Returns false (warning when `warn` is true)
+    // if missing or not a set of circles; throws ParseError if the encoded drill is invalid.
+    bool parse_via_padstack(const std::string& name, ViaPadstack& out, bool warn) {
         auto it = padstacks_.find(name);
         if (it == padstacks_.end()) {
-            board_.warnings.push_back("via padstack '" + name + "' not found in library");
-            return -1;
+            if (warn) board_.warnings.push_back("via padstack '" + name + "' not found in library");
+            return false;
         }
-        ViaPadstack v;
-        v.name = name;
+        out = {};
+        out.name = name;
         int top = static_cast<int>(board_.layers.size()), bot = -1;
         bool ok = true;
         for (const auto& sh : it->second.shapes) {
             if (sh.shape.kind != Shape::Kind::Circle) ok = false;
-            v.diameter = std::max(v.diameter, sh.shape.r * 2);
+            out.diameter = std::max(out.diameter, sh.shape.r * 2);
             for (int l : resolve_layers(sh.layer)) {
                 if (l == -1) {
                     top = 0;
@@ -624,13 +625,23 @@ private:
             }
         }
         if (!ok || bot < 0) {
-            board_.warnings.push_back("via padstack '" + name + "' is not a set of circles; ignored");
-            return -1;
+            if (warn) board_.warnings.push_back("via padstack '" + name + "' is not a set of circles; ignored");
+            return false;
         }
-        v.top = top;
-        v.bot = bot;
-        v.drill = via_drill_from_name(name);
-        if (!valid_length_um(v.drill)) throw ParseError("via drill length is out of range", root_.line);
+        out.top = top;
+        out.bot = bot;
+        out.drill = via_drill_from_name(name);
+        if (!valid_length_um(out.drill))
+            throw ParseError("via drill length is out of range for padstack '" + name + "'", it->second.line);
+        return true;
+    }
+
+    // Look up (or create) a ViaPadstack entry for a padstack name.
+    int via_index(const std::string& name) {
+        for (std::size_t i = 0; i < board_.vias.size(); ++i)
+            if (board_.vias[i].name == name) return static_cast<int>(i);
+        ViaPadstack v;
+        if (!parse_via_padstack(name, v, /*warn=*/true)) return -1;
         board_.vias.push_back(v);
         return static_cast<int>(board_.vias.size()) - 1;
     }
@@ -791,10 +802,12 @@ private:
         }
         int default_via = -1;
         for (const auto& name : structure_vias_) {
-            int v = via_index(name);
-            if (is_through(v)) {
-                default_via = v;
-                break;
+            if (default_via < 0) {
+                int v = via_index(name);
+                if (is_through(v)) default_via = v;
+            } else {
+                ViaPadstack unused;
+                (void)parse_via_padstack(name, unused, /*warn=*/false);
             }
         }
         for (auto& net : board_.nets) net.via = default_via;
