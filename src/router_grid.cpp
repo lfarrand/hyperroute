@@ -6,25 +6,207 @@
 
 namespace kr::grid_router {
 
-std::vector<Offset> disk_offsets(double r, double g, int nx, int ny) {
-    std::vector<Offset> out;
-    if (r <= 0) {
-        out.push_back({0, 0});
+namespace {
+
+bool segment_row_interval(int dy, int sdx, int sdy, int dx0, int dx1, double lim, int32_t& out0, int32_t& out1) {
+    auto ok = [&](int dx) {
+        return dist_point_segment({static_cast<double>(dx), static_cast<double>(dy)}, {0.0, 0.0},
+                                  {static_cast<double>(sdx), static_cast<double>(sdy)}) <= lim;
+    };
+    const int peak = std::clamp((sdx != 0 && sdy != 0 && dy > 0) ? sdx : 0, dx0, dx1);
+    if (!ok(peak)) return false;
+    if (ok(dx0)) {
+        out0 = dx0;
+    } else {
+        int lo = dx0, hi = peak;
+        while (lo + 1 < hi) {
+            const int mid = lo + static_cast<int>((static_cast<int64_t>(hi) - lo) / 2);
+            if (ok(mid)) hi = mid;
+            else lo = mid;
+        }
+        out0 = hi;
+    }
+    if (ok(dx1)) {
+        out1 = dx1;
+    } else {
+        int lo = peak, hi = dx1;
+        while (lo + 1 < hi) {
+            const int mid = lo + static_cast<int>((static_cast<int64_t>(hi) - lo) / 2);
+            if (ok(mid)) lo = mid;
+            else hi = mid;
+        }
+        out1 = lo;
+    }
+    return true;
+}
+
+int disk_row_halfwidth(int dy, int rx, double lim) {
+    if (!(len2(0.0, static_cast<double>(dy)) <= lim)) return -1;
+    if (len2(static_cast<double>(rx), static_cast<double>(dy)) <= lim) return rx;
+    int lo = 0, hi = rx;
+    while (lo + 1 < hi) {
+        const int mid = lo + (hi - lo) / 2;
+        if (len2(static_cast<double>(mid), static_cast<double>(dy)) <= lim) lo = mid;
+        else hi = mid;
+    }
+    return lo;
+}
+
+}  // namespace
+
+DiskSpans make_disk_spans(double r, double g, int nx, int ny) {
+    DiskSpans out;
+    if (!(r > 0.0) || !(g > 0.0) || nx <= 0 || ny <= 0) {
+        out.spans.push_back({0, 0, 0});
+        out.reach = 0;
+        out.single = true;
         return out;
     }
     const int rc = detail::ceil_to_cell(r / g);
     // Two grid cells can differ by at most the axis length minus one.
     const int rx = std::min(rc, nx - 1), ry = std::min(rc, ny - 1);
-    for (int dy = -ry; dy <= ry; ++dy)
-        for (int dx = -rx; dx <= rx; ++dx)
-            if (len2(dx * g, dy * g) <= r + 1e-9) out.push_back({dx, dy});
+    const double lim = r + 1e-9;
+    std::vector<int32_t> hw;
+    hw.reserve(static_cast<std::size_t>(ry) + 1);
+    for (int dy = 0; dy <= ry; ++dy) {
+        const double yg = static_cast<double>(dy) * g;
+        if (!(len2(0.0, yg) <= lim)) break;
+        int best = 0;
+        if (len2(static_cast<double>(rx) * g, yg) <= lim) {
+            best = rx;
+        } else {
+            int lo = 0, hi = rx;
+            while (lo + 1 < hi) {
+                const int mid = lo + (hi - lo) / 2;
+                if (len2(static_cast<double>(mid) * g, yg) <= lim) lo = mid;
+                else hi = mid;
+            }
+            best = lo;
+        }
+        hw.push_back(static_cast<int32_t>(best));
+    }
+    const int ry_eff = static_cast<int>(hw.size()) - 1;
+    out.spans.reserve(static_cast<std::size_t>(2 * ry_eff + 1));
+    for (int dy = ry_eff; dy >= 1; --dy)
+        out.spans.push_back({-dy, -hw[static_cast<std::size_t>(dy)], hw[static_cast<std::size_t>(dy)]});
+    out.spans.push_back({0, -hw[0], hw[0]});
+    for (int dy = 1; dy <= ry_eff; ++dy)
+        out.spans.push_back({dy, -hw[static_cast<std::size_t>(dy)], hw[static_cast<std::size_t>(dy)]});
+    out.reach = std::max(ry_eff, static_cast<int>(hw[0]));
+    out.single = (ry_eff == 0 && hw[0] == 0);
     return out;
 }
 
-int disk_reach(const std::vector<Offset>& disk) {
-    int r = 0;
-    for (const auto& o : disk) r = std::max({r, std::abs(o.dx), std::abs(o.dy)});
-    return r;
+DiskSpans make_via_spacing_spans(double spacing, double g, int nx, int ny) {
+    DiskSpans out;
+    out.single = false;
+    if (!(spacing > 1e-9) || !(g > 0.0) || nx <= 0 || ny <= 0) return out;
+    const int rc = detail::ceil_to_cell(spacing / g);
+    const int rx = std::min(rc, nx - 1), ry = std::min(rc, ny - 1);
+    const double strict_lim = spacing - 1e-9;
+    const double outer_lim = spacing + 1e-9;
+    auto inside = [&](int dx, int dy) {
+        return len2(dx, dy) * g < strict_lim &&
+               len2(static_cast<double>(dx) * g, static_cast<double>(dy) * g) <= outer_lim;
+    };
+    std::vector<int32_t> hw;
+    hw.reserve(static_cast<std::size_t>(ry) + 1);
+    for (int dy = 0; dy <= ry; ++dy) {
+        if (!inside(0, dy)) break;
+        int best = 0;
+        if (inside(rx, dy)) {
+            best = rx;
+        } else {
+            int lo = 0, hi = rx;
+            while (lo + 1 < hi) {
+                const int mid = lo + (hi - lo) / 2;
+                if (inside(mid, dy)) lo = mid;
+                else hi = mid;
+            }
+            best = lo;
+        }
+        hw.push_back(static_cast<int32_t>(best));
+    }
+    if (hw.empty()) return out;
+    const int ry_eff = static_cast<int>(hw.size()) - 1;
+    out.spans.reserve(static_cast<std::size_t>(2 * ry_eff + 1));
+    for (int dy = ry_eff; dy >= 1; --dy)
+        out.spans.push_back({-dy, -hw[static_cast<std::size_t>(dy)], hw[static_cast<std::size_t>(dy)]});
+    out.spans.push_back({0, -hw[0], hw[0]});
+    for (int dy = 1; dy <= ry_eff; ++dy)
+        out.spans.push_back({dy, -hw[static_cast<std::size_t>(dy)], hw[static_cast<std::size_t>(dy)]});
+    out.reach = std::max(ry_eff, static_cast<int>(hw[0]));
+    out.single = (ry_eff == 0 && hw[0] == 0);
+    return out;
+}
+
+TrackStampClass make_track_stamp_class(double rs, double mc, double tx, int nx, int ny) {
+    TrackStampClass tc;
+    if (nx <= 0 || ny <= 0) return tc;
+    const int64_t r64 = std::max<int64_t>(0, detail::ceil_to_cell(std::max(rs, rs + mc + tx)));
+    const int64_t max_dx = nx - 1;
+    const int64_t max_dy = ny - 1;
+    const double lim_m = std::max(rs, rs + mc + tx) + 1e-9;
+    const double lim_e = rs + 1e-9;
+    static constexpr int kCanonDx[4] = {0, 1, 0, 1};
+    static constexpr int kCanonDy[4] = {0, 0, 1, 1};
+    for (int c = 0; c < 4; ++c) {
+        const int sdx = kCanonDx[c], sdy = kCanonDy[c];
+        const int dy0 = static_cast<int>(std::max(-max_dy, -r64));
+        const int dy1 = static_cast<int>(std::min(max_dy, static_cast<int64_t>(sdy) + r64));
+        const int dx0 = static_cast<int>(std::max(-max_dx, -r64));
+        const int dx1 = static_cast<int>(std::min(max_dx, static_cast<int64_t>(sdx) + r64));
+        auto& rows = tc.rows[static_cast<std::size_t>(c)];
+        rows.reserve(static_cast<std::size_t>(dy1 - dy0 + 1));
+        for (int dy = dy0; dy <= dy1; ++dy) {
+            int32_t m0 = 0, m1 = -1;
+            if (!segment_row_interval(dy, sdx, sdy, dx0, dx1, lim_m, m0, m1)) continue;
+            int32_t e0 = 1, e1 = 0;
+            if (!segment_row_interval(dy, sdx, sdy, m0, m1, lim_e, e0, e1)) {
+                e0 = 1;
+                e1 = 0;
+            }
+            rows.push_back({dy, m0, m1, e0, e1});
+            tc.reach = std::max({tc.reach, std::abs(dy), std::abs(m0), std::abs(m1)});
+        }
+    }
+    return tc;
+}
+
+ViaStampClass make_via_stamp_class(double vr, double mc, double vx, int nx, int ny) {
+    ViaStampClass vc;
+    if (nx <= 0 || ny <= 0) return vc;
+    const int r = std::max(0, detail::ceil_to_cell(std::max(vr, vr + mc + vx)));
+    const int rx = std::min(r, nx - 1);
+    const int ry = std::min(r, ny - 1);
+    const double lim_m = std::max(vr, vr + mc + vx) + 1e-9;
+    const double lim_e = vr + 1e-9;
+    std::vector<StampRow> half;
+    half.reserve(static_cast<std::size_t>(ry) + 1);
+    for (int dy = 0; dy <= ry; ++dy) {
+        const int mhw = disk_row_halfwidth(dy, rx, lim_m);
+        if (mhw < 0) break;
+        const int ehw = disk_row_halfwidth(dy, mhw, lim_e);
+        half.push_back({dy, -mhw, mhw, ehw >= 0 ? -ehw : 1, ehw >= 0 ? ehw : 0});
+        vc.reach = std::max({vc.reach, dy, mhw});
+    }
+    if (half.empty()) return vc;
+    vc.rows.reserve(half.size() * 2 - 1);
+    for (std::size_t i = half.size(); i-- > 1;) {
+        StampRow rneg = half[i];
+        rneg.dy = -rneg.dy;
+        vc.rows.push_back(rneg);
+    }
+    for (const auto& rpos : half) vc.rows.push_back(rpos);
+    return vc;
+}
+
+std::vector<Offset> disk_offsets(double r, double g, int nx, int ny) {
+    const DiskSpans ds = make_disk_spans(r, g, nx, ny);
+    std::vector<Offset> out;
+    for (const auto& sp : ds.spans)
+        for (int dx = sp.dx0; dx <= sp.dx1; ++dx) out.push_back({dx, sp.dy});
+    return out;
 }
 
 void GridRouter::plan_nets() {
@@ -189,6 +371,44 @@ void GridRouter::choose_grid(RouteResult& res) {
     double max_dv = 0;
     for (const auto& v : b_.vias) max_dv = std::max(max_dv, v.diameter);
     via_cost_ = opt_.via_cost > 0 ? opt_.via_cost : std::max(4.0, 2.0 * (max_dv + c_def_ + sx_) / g_);
+    clearance_disks_.clear();
+    clearance_disks_.push_back(make_disk_spans(0.0, g_, nx_, ny_));  // index 0: single-cell {(0, 0)}
+    std::unordered_map<uint64_t, int> disk_by_r;
+    auto intern_disk = [&](double r) -> int {
+        if (r <= 0.0) return 0;
+        const uint64_t key = detail::double_bits(r);
+        if (auto it = disk_by_r.find(key); it != disk_by_r.end()) return it->second;
+        DiskSpans ds = make_disk_spans(r, g_, nx_, ny_);
+        for (std::size_t k = 0; k < clearance_disks_.size(); ++k)
+            if (clearance_disks_[k] == ds) {
+                disk_by_r.emplace(key, static_cast<int>(k));
+                return static_cast<int>(k);
+            }
+        const int id = static_cast<int>(clearance_disks_.size());
+        clearance_disks_.push_back(std::move(ds));
+        disk_by_r.emplace(key, id);
+        return id;
+    };
+    std::unordered_map<uint64_t, int> spacing_by_r;
+    auto intern_spacing = [&](double spacing) -> int {
+        if (spacing <= 1e-9) return -1;
+        const uint64_t key = detail::double_bits(spacing);
+        if (auto it = spacing_by_r.find(key); it != spacing_by_r.end()) return it->second;
+        DiskSpans ds = make_via_spacing_spans(spacing, g_, nx_, ny_);
+        if (ds.spans.empty()) {
+            spacing_by_r.emplace(key, -1);
+            return -1;
+        }
+        for (std::size_t k = 0; k < clearance_disks_.size(); ++k)
+            if (clearance_disks_[k] == ds) {
+                spacing_by_r.emplace(key, static_cast<int>(k));
+                return static_cast<int>(k);
+            }
+        const int id = static_cast<int>(clearance_disks_.size());
+        clearance_disks_.push_back(std::move(ds));
+        spacing_by_r.emplace(key, id);
+        return id;
+    };
     for (auto& p : plans_) {
         if (!p.routable) continue;
         // Track stamps use the exact radius: the closest approach of two segments is
@@ -196,11 +416,11 @@ void GridRouter::choose_grid(RouteResult& res) {
         p.stamp_r = p.w / 2 + p.c + w_def_ / 2;
         double e = (p.w - w_def_) / 2 + (p.c - c_def_);
         p.exact_edges = e <= 1e-9;
-        p.track_disk = e > 1e-9 ? disk_offsets(e + 2 * m_, g_, nx_, ny_) : disk_offsets(0, g_, nx_, ny_);
+        p.track_disk = e > 1e-9 ? intern_disk(e + 2 * m_) : 0;
         double e_neck = p.c - c_def_;
         p.stamp_r_neck = w_def_ / 2 + p.c + w_def_ / 2;
         p.neck_exact_edges = e_neck <= 1e-9;
-        p.neck_disk = e_neck > 1e-9 ? disk_offsets(e_neck + 2 * m_, g_, nx_, ny_) : disk_offsets(0, g_, nx_, ny_);
+        p.neck_disk = e_neck > 1e-9 ? intern_disk(e_neck + 2 * m_) : 0;
         if (p.via >= 0) {
             double dv = b_.vias[p.via].diameter, dr = b_.vias[p.via].drill;
             p.via_dia = dv;
@@ -209,9 +429,10 @@ void GridRouter::choose_grid(RouteResult& res) {
             double reach = std::max(dv / 2 + p.c, dr > 0 ? dr / 2 + opt_.hole_clearance_um : 0.0);
             p.via_stamp_r = reach + w_def_ / 2;
             double rho = reach - c_def_ - w_def_ / 2;
-            p.via_disk = rho > 1e-9 ? disk_offsets(rho + 2 * m_, g_, nx_, ny_) : disk_offsets(0, g_, nx_, ny_);
+            p.via_disk = rho > 1e-9 ? intern_disk(rho + 2 * m_) : 0;
             p.via_padded = rho > 1e-9;
             p.via_spacing = std::max(dv, dr > 0 ? dr + opt_.hole_to_hole_um : 0.0);
+            p.via_spacing_disk = intern_spacing(p.via_spacing);
         }
     }
 }
@@ -317,6 +538,143 @@ void GridRouter::stamp_wire_block(const Shape& s, int layer, double r) {
         }
 }
 
+namespace {
+
+struct AccessInterval {
+    double lo = 0.0;
+    double hi = 0.0;
+};
+
+// Subtract open interval (ex_lo, ex_hi) from a sorted list of closed intervals.
+void subtract_open_interval(std::vector<AccessInterval>& ivs, double ex_lo, double ex_hi) {
+    if (!(ex_lo < ex_hi) || ivs.empty()) return;
+    std::vector<AccessInterval> out;
+    out.reserve(ivs.size() + 1);
+    for (const AccessInterval& iv : ivs) {
+        if (ex_hi <= iv.lo || ex_lo >= iv.hi) {
+            out.push_back(iv);
+            continue;
+        }
+        if (iv.lo <= ex_lo) out.push_back({iv.lo, ex_lo});
+        if (ex_hi <= iv.hi) out.push_back({ex_hi, iv.hi});
+    }
+    ivs.swap(out);
+}
+
+// Open parameter interval (out_lo, out_hi) of t in R where dist_point_segment(o + d*t, a, b) < r.
+// A capsule is convex, so its intersection with the line o + d*t is a single interval equal to
+// the union of the two endpoint disks and the open strip along [a, b].
+bool edge_capsule_interval(Vec2 o, Vec2 d, Vec2 a, Vec2 b, double r, double& out_lo, double& out_hi) {
+    const double dd = dot(d, d);
+    if (!(r > 0.0) || !(dd > 0.0)) return false;
+    bool any = false;
+    double lo = 1e300, hi = -1e300;
+    auto add = [&](double t0, double t1) {
+        if (t0 < t1) {
+            if (!any) {
+                lo = t0;
+                hi = t1;
+                any = true;
+            } else {
+                lo = std::min(lo, t0);
+                hi = std::max(hi, t1);
+            }
+        }
+    };
+    for (Vec2 c : {a, b}) {
+        const Vec2 f = o - c;
+        const double hb = dot(f, d);
+        const double cc = dot(f, f) - r * r;
+        const double disc = hb * hb - dd * cc;
+        if (disc > 0.0) {
+            const double sd = std::sqrt(disc);
+            add((-hb - sd) / dd, (-hb + sd) / dd);
+        }
+    }
+    const Vec2 ab = b - a;
+    const double len = norm(ab);
+    if (len > 0.0) {
+        const Vec2 u{ab.x / len, ab.y / len};
+        const Vec2 v{-u.y, u.x};
+        const Vec2 f = o - a;
+        const double p0 = dot(f, u), dp = dot(d, u);
+        double u0 = -1e300, u1 = 1e300;
+        bool ok = true;
+        if (std::fabs(dp) <= 1e-12) {
+            ok = p0 >= 0.0 && p0 <= len;
+        } else {
+            const double t0 = -p0 / dp, t1 = (len - p0) / dp;
+            u0 = std::min(t0, t1);
+            u1 = std::max(t0, t1);
+        }
+        if (ok) {
+            const double q0 = dot(f, v), dq = dot(d, v);
+            double v0 = -1e300, v1 = 1e300;
+            if (std::fabs(dq) <= 1e-12) {
+                ok = std::fabs(q0) < r;
+            } else {
+                const double t0 = (-r - q0) / dq, t1 = (r - q0) / dq;
+                v0 = std::min(t0, t1);
+                v1 = std::max(t0, t1);
+            }
+            if (ok) add(std::max(u0, v0), std::min(u1, v1));
+        }
+    }
+    if (!any) return false;
+    out_lo = lo;
+    out_hi = hi;
+    return true;
+}
+
+// Exact closed intervals of t in [0, t_max] where p = o + d*t lies inside polygon `pad_shape`
+// and at least `inset` away from every polygon boundary edge.
+std::vector<AccessInterval> pad_inset_intervals(Vec2 o, Vec2 d, double t_max, const Shape& pad_shape, double inset) {
+    const std::size_t n = pad_shape.pts.size();
+    const double dd = dot(d, d);
+    if (pad_shape.kind != Shape::Kind::Polygon || n < 3 || !(t_max > 0.0) || !(dd > 0.0)) return {};
+
+    std::vector<double> ts{0.0, t_max};
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec2 a = pad_shape.pts[i], b = pad_shape.pts[(i + 1) % n];
+        const Vec2 e = b - a;
+        const double denom = cross(d, e);
+        const double scale = std::max({std::fabs(d.x), std::fabs(d.y), std::fabs(e.x), std::fabs(e.y), 1.0});
+        if (std::fabs(denom) > 1e-12 * scale * scale) {
+            const double t = cross(a - o, e) / denom;
+            const double s = cross(a - o, d) / denom;
+            if (t > 1e-12 && t < t_max - 1e-12 && s >= -1e-9 && s <= 1.0 + 1e-9) ts.push_back(t);
+        } else {
+            for (Vec2 pt : {a, b}) {
+                const double t = dot(pt - o, d) / dd;
+                if (t > 1e-12 && t < t_max - 1e-12) ts.push_back(t);
+            }
+        }
+    }
+    std::sort(ts.begin(), ts.end());
+    std::vector<double> uniq;
+    uniq.reserve(ts.size());
+    for (double t : ts)
+        if (uniq.empty() || t - uniq.back() > 1e-12) uniq.push_back(t);
+
+    std::vector<AccessInterval> ivs;
+    for (std::size_t j = 0; j + 1 < uniq.size(); ++j) {
+        const double mid = 0.5 * (uniq[j] + uniq[j + 1]);
+        if (!point_in_shape(o + d * mid, pad_shape)) continue;
+        if (!ivs.empty() && uniq[j] - ivs.back().hi <= 1e-12) ivs.back().hi = uniq[j + 1];
+        else ivs.push_back({uniq[j], uniq[j + 1]});
+    }
+    if (ivs.empty() || !(inset > 0.0)) return ivs;
+
+    for (std::size_t i = 0; i < n && !ivs.empty(); ++i) {
+        double ex_lo = 0.0, ex_hi = 0.0;
+        if (edge_capsule_interval(o, d, pad_shape.pts[i], pad_shape.pts[(i + 1) % n], inset, ex_lo, ex_hi))
+            subtract_open_interval(ivs, ex_lo, ex_hi);
+    }
+    return ivs;
+}
+
+}  // namespace
+
 // A graphic can leave a legal part of an SMD pad between grid lines. Reserve one
 // straight approach on that face before stamping obstacles. Other nets see the
 // complete stub as fixed copper. Only a stub reached by a routed path is emitted.
@@ -368,6 +726,11 @@ bool GridRouter::plan_graphic_access() {
                 }
             if (has_terminal) continue;
 
+            struct GridCand {
+                int x, y;
+                Vec2 pos;
+            };
+            std::vector<GridCand> cands;
             Escape access;
             // Leave room for DSN/SES coordinate rounding at the landed end.
             const double inset = std::max(opt_.clearance_margin_um, 2.0 / b_.units_per_um());
@@ -376,6 +739,7 @@ bool GridRouter::plan_graphic_access() {
                     const Vec2 grid = center(x, y);
                     const double gap = dist_point_shape(grid, cs.shape);
                     if (gap <= 0 || gap > g_ * kSqrt2 || !exact_ok_ro(qs, net, cs.layer, grid, grid, p.w)) continue;
+                    cands.push_back({x, y, grid});
                     for (int step = 1; step <= 8 && access.pts.empty(); ++step)
                         for (int dir = 0; dir < 8; ++dir) {
                             const double delta = g_ * step / 8;
@@ -394,6 +758,74 @@ bool GridRouter::plan_graphic_access() {
                             break;
                         }
                 }
+            if (access.pts.empty()) {
+                // When the eight discrete sample distances miss a legal contact window between
+                // samples, solve the exact pad-inset intervals along each approach ray and bisect
+                // the monotone static-clearance predicate to find the maximal legal interval.
+                double best_width = -1.0;
+                double best_len = 1e300;
+                for (const GridCand& cand : cands) {
+                    for (int dir = 0; dir < 8; ++dir) {
+                        const Vec2 d{static_cast<double>(kDx[dir]), static_cast<double>(kDy[dir])};
+                        const std::vector<AccessInterval> ivs = pad_inset_intervals(cand.pos, d, g_, cs.shape, inset);
+                        if (ivs.empty()) continue;
+                        auto seg_clear = [&](double t) {
+                            if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
+                            const Vec2 tip{cand.pos.x + d.x * t, cand.pos.y + d.y * t};
+                            return checker->clear(net, cs.layer, false, Shape::capsule(cand.pos, tip, p.w / 2), 0);
+                        };
+                        auto legal_tip = [&](double t, Vec2& tip) {
+                            tip = {cand.pos.x + d.x * t, cand.pos.y + d.y * t};
+                            if (!point_in_shape(tip, cs.shape) || dist_point_polyline_closed(tip, cs.shape.pts) < inset)
+                                return false;
+                            return seg_clear(t);
+                        };
+                        for (const AccessInterval& iv : ivs) {
+                            const double a = std::max(0.0, iv.lo);
+                            const double b = std::min(g_, iv.hi);
+                            if (b <= 0.0 || a > b) continue;
+                            // Clearance of capsule(grid, tip(t), w/2) is monotonically non-increasing
+                            // in t: if a fails, no t >= a along this approach can clear static items.
+                            if (!seg_clear(a)) break;
+                            double t_hi = b;
+                            const bool b_clear = seg_clear(b);
+                            if (!b_clear) {
+                                double lo = a, hi = b;
+                                for (int it = 0; it < 32 && hi - lo > 1e-6; ++it) {
+                                    const double mid = 0.5 * (lo + hi);
+                                    if (seg_clear(mid)) lo = mid;
+                                    else hi = mid;
+                                }
+                                t_hi = lo;
+                            }
+                            double t_pick = 0.5 * (a + t_hi);
+                            Vec2 tip;
+                            bool ok = legal_tip(t_pick, tip);
+                            if (!ok && t_hi > t_pick) {
+                                t_pick = t_hi;
+                                ok = legal_tip(t_pick, tip);
+                            }
+                            if (ok) {
+                                const double width = t_hi - a;
+                                const double stub_len = t_pick * ((dir & 1) ? kSqrt2 : 1.0);
+                                if (access.pts.empty() || width > best_width + 1e-5 ||
+                                    (std::fabs(width - best_width) <= 1e-5 && stub_len < best_len - 1e-5)) {
+                                    best_width = width;
+                                    best_len = stub_len;
+                                    access.net = net;
+                                    access.k = static_cast<int>(k);
+                                    access.layer = cs.layer;
+                                    access.width = p.w;
+                                    access.to = cand.pos;
+                                    access.pts = {tip, cand.pos};
+                                    access.cells = {{cand.x, cand.y}};
+                                }
+                            }
+                            if (!b_clear) break;  // no later interval past b can be clear
+                        }
+                    }
+                }
+            }
             if (access.pts.empty()) continue;
             work_.fixed_wires.push_back({net, cs.layer, p.w, access.pts});
             escapes_.push_back(std::move(access));
@@ -536,8 +968,7 @@ void GridRouter::compute_reach() {
         max_w = std::max(max_w, p.w);
         max_dv = std::max(max_dv, p.via_dia);
         max_dr = std::max(max_dr, p.via_drill);
-        for (const auto* d : {&p.track_disk, &p.via_disk, &p.neck_disk})
-            for (const auto& o : *d) disk = std::max({disk, std::abs(o.dx), std::abs(o.dy)});
+        disk = std::max({disk, disk_reach(p.track_disk), disk_reach(p.via_disk), disk_reach(p.neck_disk)});
     }
     const double max_sep = std::max({
         max_w + max_c,
@@ -577,30 +1008,24 @@ void GridRouter::build_class_tests() {
         exact_classes_.back().c = c;
         return static_cast<int>(exact_classes_.size() - 1);
     };
-    auto disk_class = [&](const std::vector<Offset>& disk) {
-        const auto same = [&](const std::vector<Offset>& o) {
-            if (o.size() != disk.size()) return false;
-            for (std::size_t i = 0; i < o.size(); ++i)
-                if (o[i].dx != disk[i].dx || o[i].dy != disk[i].dy) return false;
-            return true;
-        };
+    auto disk_class = [&](int disk_id) {
         for (std::size_t k = 0; k < disk_classes_.size(); ++k)
-            if (same(disk_classes_[k].disk)) return static_cast<int>(k);
+            if (disk_classes_[k].disk_id == disk_id) return static_cast<int>(k);
         disk_classes_.emplace_back();
-        disk_classes_.back().disk = disk;
+        disk_classes_.back().disk_id = disk_id;
         return static_cast<int>(disk_classes_.size() - 1);
     };
     for (auto& p : plans_) {
         p.exact_class = p.neck_exact_class = p.disk_class = p.neck_disk_class = -1;
         p.near_thr = std::numeric_limits<double>::infinity();
         if (!p.routable) continue;
-        const bool padded = p.track_disk.size() > 1;
+        const bool padded = !disk_single(p.track_disk);
         if (!padded && !p.has_neck) continue;
         p.exact_class = exact_class(p.w, p.c);
         if (padded) p.disk_class = disk_class(p.track_disk);
         if (p.has_neck) {
             p.neck_exact_class = exact_class(w_def_, p.c);
-            if (p.neck_disk.size() > 1) p.neck_disk_class = disk_class(p.neck_disk);
+            if (!disk_single(p.neck_disk)) p.neck_disk_class = disk_class(p.neck_disk);
         }
         const double e = std::max({(p.w - w_def_) / 2 + (p.c - c_def_), p.has_neck ? p.c - c_def_ : 0.0, 0.0});
         p.near_thr = e + 2 * m_ + 1e-6;
@@ -657,38 +1082,33 @@ void GridRouter::build_via_classes() {
         if (!p.routable || p.via < 0) continue;
         const double diameter = b_.vias[p.via].diameter;
         for (std::size_t k = 0; k < via_classes_.size(); ++k)
-            if (via_classes_[k].disk == p.via_disk && (masks.empty() || via_classes_[k].diameter == diameter))
+            if (via_classes_[k].disk_id == p.via_disk && (masks.empty() || via_classes_[k].diameter == diameter))
                 p.via_class = static_cast<int>(k);
         if (p.via_class >= 0) continue;
         ViaClass vc;
-        vc.disk = p.via_disk;
+        vc.disk_id = p.via_disk;
+        const DiskSpans& disk = disk_of(vc.disk_id);
+        vc.r = disk.reach;
         vc.diameter = diameter;
         vc.sites.assign(layer_cells, ViaClass::Site::CheckStatic);
         // The emitted via is centred on this grid point. Measure its own radius
         // against each aperture, including the web required for an untented via.
         for (const StaticItem* mask : masks)
             stamp_no_via(mask->shape, diameter / 2 + std::max(mask->clearance, mask->mask_via_clearance), &vc, mask->net);
-        for (const auto& o : vc.disk) {
-            vc.lin.push_back(o.dy * nx_ + o.dx);
-            vc.r = std::max({vc.r, std::abs(o.dx), std::abs(o.dy)});
-        }
-        // Group sorted disk offsets into contiguous horizontal spans for 2D site scans.
-        for (const auto& o : vc.disk) {
-            if (!vc.spans.empty() && vc.spans.back().dy == o.dy && vc.spans.back().dx1 + 1 == o.dx)
-                vc.spans.back().dx1 = o.dx;
-            else
-                vc.spans.push_back({o.dy, o.dx, o.dx});
-        }
         for (int y = vc.r; y < ny_ - vc.r; ++y)
             for (int x = vc.r; x < nx_ - vc.r; ++x) {
-                std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
+                const std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
                 if (no_via_[c] || vc.sites[c] == ViaClass::Site::MaskBlocked || vc.mask_owners.count(c)) continue;
                 bool ok = true;
-                for (int o : vc.lin)
-                    if (!free2d[c + o]) {
-                        ok = false;
-                        break;
-                    }
+                for (const auto& sp : disk.spans) {
+                    const uint8_t* row = free2d.data() + static_cast<std::size_t>(y + sp.dy) * nx_;
+                    for (int dx = sp.dx0; dx <= sp.dx1; ++dx)
+                        if (!row[x + dx]) {
+                            ok = false;
+                            break;
+                        }
+                    if (!ok) break;
+                }
                 if (ok) vc.sites[c] = ViaClass::Site::Free;
             }
         p.via_class = static_cast<int>(via_classes_.size());
@@ -700,65 +1120,43 @@ void GridRouter::build_stamp_tables() {
     track_stamp_classes_.clear();
     via_stamp_classes_.clear();
     const double mc = m_ / g_;
-    auto get_track = [&](double rs, double tx) {
+    std::unordered_map<uint64_t, int> track_by_r;
+    auto get_track = [&](double rs) {
+        const uint64_t key = detail::double_bits(rs);
+        if (auto it = track_by_r.find(key); it != track_by_r.end()) return it->second;
+        TrackStampClass tc = make_track_stamp_class(rs, mc, 0.0, nx_, ny_);
         for (std::size_t k = 0; k < track_stamp_classes_.size(); ++k)
-            if (track_stamp_classes_[k].rs == rs && track_stamp_classes_[k].tx == tx) return static_cast<int>(k);
-        TrackStampClass tc;
-        tc.rs = rs;
-        tc.tx = tx;
-        const int r = detail::ceil_to_cell(rs + mc + tx);
-        for (int sdy = -1; sdy <= 1; ++sdy)
-            for (int sdx = -1; sdx <= 1; ++sdx) {
-                const int s = (sdy + 1) * 3 + (sdx + 1);
-                const int dy0 = std::max(-(ny_ - 1), std::min(0, sdy) - r);
-                const int dy1 = std::min(ny_ - 1, std::max(0, sdy) + r);
-                const int dx0 = std::max(-(nx_ - 1), std::min(0, sdx) - r);
-                const int dx1 = std::min(nx_ - 1, std::max(0, sdx) + r);
-                for (int dy = dy0; dy <= dy1; ++dy)
-                    for (int dx = dx0; dx <= dx1; ++dx) {
-                        const double d =
-                            dist_point_segment({static_cast<double>(dx), static_cast<double>(dy)}, {0.0, 0.0},
-                                               {static_cast<double>(sdx), static_cast<double>(sdy)});
-                        if (d > rs + mc + tx + 1e-9) continue;
-                        const StampOff off{dx, dy, dy * nx_ + dx};
-                        tc.reach = std::max({tc.reach, std::abs(dx), std::abs(dy)});
-                        if (d <= rs + 1e-9) tc.exact[s].push_back(off);
-                        else tc.margin[s].push_back(off);
-                    }
+            if (track_stamp_classes_[k] == tc) {
+                track_by_r.emplace(key, static_cast<int>(k));
+                return static_cast<int>(k);
             }
         const int id = static_cast<int>(track_stamp_classes_.size());
         track_stamp_classes_.push_back(std::move(tc));
+        track_by_r.emplace(key, id);
         return id;
     };
-    auto get_via = [&](double vr, double vx) {
+    std::unordered_map<uint64_t, int> via_by_r;
+    auto get_via = [&](double vr) {
+        const uint64_t key = detail::double_bits(vr);
+        if (auto it = via_by_r.find(key); it != via_by_r.end()) return it->second;
+        ViaStampClass vc = make_via_stamp_class(vr, mc, 0.0, nx_, ny_);
         for (std::size_t k = 0; k < via_stamp_classes_.size(); ++k)
-            if (via_stamp_classes_[k].vr == vr && via_stamp_classes_[k].vx == vx) return static_cast<int>(k);
-        ViaStampClass vc;
-        vc.vr = vr;
-        vc.vx = vx;
-        const int r = detail::ceil_to_cell(vr + mc + vx);
-        const int dy0 = std::max(-(ny_ - 1), -r), dy1 = std::min(ny_ - 1, r);
-        const int dx0 = std::max(-(nx_ - 1), -r), dx1 = std::min(nx_ - 1, r);
-        for (int dy = dy0; dy <= dy1; ++dy)
-            for (int dx = dx0; dx <= dx1; ++dx) {
-                const double d = len2(dx, dy);
-                if (d > vr + mc + vx + 1e-9) continue;
-                const StampOff off{dx, dy, dy * nx_ + dx};
-                vc.reach = std::max({vc.reach, std::abs(dx), std::abs(dy)});
-                if (d <= vr + 1e-9) vc.exact.push_back(off);
-                else vc.margin.push_back(off);
+            if (via_stamp_classes_[k] == vc) {
+                via_by_r.emplace(key, static_cast<int>(k));
+                return static_cast<int>(k);
             }
         const int id = static_cast<int>(via_stamp_classes_.size());
         via_stamp_classes_.push_back(std::move(vc));
+        via_by_r.emplace(key, id);
         return id;
     };
     for (auto& p : plans_) {
         if (!p.routable) continue;
         // Plan item 40: forward and reverse conflict checks confirm padded-disk rim hits against
         // exact routed copper geometry, so count_m_ only needs the +m segment margin (no +2m bloat).
-        p.track_stamp_class = get_track(p.stamp_r / g_, 0.0);
-        p.neck_stamp_class = get_track(p.stamp_r_neck / g_, 0.0);
-        if (p.via >= 0) p.via_stamp_class = get_via(p.via_stamp_r / g_, 0.0);
+        p.track_stamp_class = get_track(p.stamp_r / g_);
+        p.neck_stamp_class = get_track(p.stamp_r_neck / g_);
+        if (p.via >= 0) p.via_stamp_class = get_via(p.via_stamp_r / g_);
     }
 }
 
@@ -1134,6 +1532,31 @@ void GridRouter::build_heuristic() {
         for (int x = 0; x < nx_; ++x)
             if (!no_via_[row + x]) h_stat_via_[srow + (x >> kHeurShift)] = 1;
     }
+}
+
+ClearanceStorageStats GridRouter::clearance_storage_stats() const {
+    ClearanceStorageStats s;
+    s.disk_classes = clearance_disks_.size();
+    for (const auto& d : clearance_disks_) s.disk_spans += d.spans.size();
+    s.disk_bytes = s.disk_spans * sizeof(RowSpan);
+    s.track_stamp_classes = track_stamp_classes_.size();
+    for (const auto& tc : track_stamp_classes_)
+        for (const auto& r : tc.rows) s.track_stamp_rows += r.size();
+    s.track_stamp_bytes = s.track_stamp_rows * sizeof(StampRow);
+    s.via_stamp_classes = via_stamp_classes_.size();
+    for (const auto& vc : via_stamp_classes_) s.via_stamp_rows += vc.rows.size();
+    s.via_stamp_bytes = s.via_stamp_rows * sizeof(StampRow);
+    return s;
+}
+
+bool GridRouter::prepare_for_test(RouteResult& res) { return prepare(res); }
+
+bool GridRouter::probe_spread_history(RouteResult& res, const std::vector<std::pair<int, std::vector<int>>>& found,
+                                      float step, std::vector<float>& hist_out) {
+    if (!prepare(res)) return false;
+    spread_history(found, step);
+    hist_out.assign(hist_.begin(), hist_.end());
+    return true;
 }
 
 }  // namespace kr::grid_router

@@ -863,3 +863,218 @@ TEST_CASE("profile: --profile-corridors leaves routes identical, partitions nego
     CHECK(sp1->corridors.full_board_searches >= 1);
     CHECK(find_phase(rs_p1, "negotiate 1")->corridors == sp1->corridors);
 }
+
+TEST_CASE("profile: --explain-unrouted runs after pull-tight on post-smoothing copper", "[profile][explain]") {
+    // 1. Single-layer crossing: during negotiation both nets bend around each other, endgame drops
+    // one, and pull-tight straightens the kept net back across the cleared middle. Running
+    // --explain-unrouted after pull-tight must check the post-smoothing copper, leave default
+    // output byte-identical, and pass self_check with zero disagreements.
+    {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 1;
+        // Enclosed single-layer room with four corner pads touching the keepout walls: by the
+        // Jordan curve theorem A and U must cross and no track can sneak behind any of the four
+        // pads. During negotiation both bend away from the centre, endgame drops one, and
+        // pull-tight straightens the survivor back across the centre.
+        s.comps = {
+            {"TP1", "A1", 2600, 2600},   {"TP1", "A2", 17400, 13400},
+            {"TP1", "U1", 2600, 13400},  {"TP1", "U2", 17400, 2600},
+            {"TP1", "S1", 21000, 2500},  {"TP1", "S2", 21000, 5500},  // untouched straight net
+        };
+        s.nets = {{"A", {"A1-1", "A2-1"}}, {"U", {"U1-1", "U2-1"}}, {"S", {"S1-1", "S2-1"}}};
+        s.extra_structure =
+            "    (keepout \"\" (polygon F.Cu 0  0 0 1700 0 1700 16000 0 16000))\n"
+            "    (keepout \"\" (polygon F.Cu 0  18300 0 19300 0 19300 16000 18300 16000))\n"
+            "    (keepout \"\" (polygon F.Cu 0  0 0 19300 0 19300 1700 0 1700))\n"
+            "    (keepout \"\" (polygon F.Cu 0  0 14300 19300 14300 19300 16000 0 16000))\n";
+        Board b = read_dsn(make_dsn(s));
+
+        RouterOptions base = opts();
+        base.threads = 1;
+        RouteResult plain = route_board(b, base);
+        CHECK_FALSE(has_phase(plain, "explain"));
+        CHECK(verify_routes(b, plain, base).empty());
+
+        RouterOptions o_exp = base;
+        o_exp.explain_unrouted = true;
+        o_exp.self_check = true;
+        RouteResult explained = route_board(b, o_exp);
+        check_sums(explained);
+        CHECK(verify_routes(b, explained, o_exp).empty());
+        CHECK(explained.work.self_check.runs > 0);
+        CHECK(explained.work.self_check.failures() == 0);
+        CHECK(explained.work.self_check.forward_reverse == 0);
+
+        // Default routing output and non-explain expansions are byte-identical.
+        CHECK(session_of(b, explained) == session_of(b, plain));
+        const PhaseProfile* ph_exp = find_phase(explained, "explain");
+        REQUIRE(ph_exp != nullptr);
+        CHECK(ph_exp->expansions > 0);
+        CHECK(explained.expansions - ph_exp->expansions == plain.expansions);
+
+        // Phase order: export -> smoothing -> explain -> verify.
+        const auto ph_names = names(explained);
+        auto pos = [&](const char* name) {
+            return std::find(ph_names.begin(), ph_names.end(), name) - ph_names.begin();
+        };
+        CHECK(pos("export") < pos("smoothing"));
+        CHECK(pos("smoothing") < pos("explain"));
+        CHECK(pos("explain") < pos("verify"));
+        CHECK(ph_names.back() == "verify");
+
+        // Compare against cleanup=false (no pull-tight) to confirm pull-tight really moved the
+        // blocking wire and that explain_unrouted hit the post-pull-tight geometry.
+        RouterOptions o_nosmooth = o_exp;
+        o_nosmooth.cleanup = false;
+        RouteResult pre = route_board(b, o_nosmooth);
+        CHECK(pre.work.self_check.failures() == 0);
+
+        int kept = -1, dropped = -1;
+        for (int ni = 0; ni < 2; ++ni) {
+            if (explained.nets[ni].complete()) kept = ni;
+            else dropped = ni;
+        }
+        REQUIRE(kept >= 0);
+        REQUIRE(dropped >= 0);
+        CHECK(krtest::copper_connected(b, explained, kept));
+        CHECK(krtest::copper_connected(b, explained, 2));
+
+        auto min_dist_to_net = [](const NetRoute& nr, Vec2 pt) {
+            double best = 1e18;
+            for (const auto& w : nr.wires)
+                for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
+                    best = std::min(best, dist_shape_shape(Shape::circle(pt, 0.0),
+                                                           Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2)));
+            return best;
+        };
+        auto same_wires = [](const NetRoute& x, const NetRoute& y) {
+            if (x.wires.size() != y.wires.size()) return false;
+            for (std::size_t i = 0; i < x.wires.size(); ++i) {
+                if (x.wires[i].pts.size() != y.wires[i].pts.size()) return false;
+                for (std::size_t j = 0; j < x.wires[i].pts.size(); ++j)
+                    if (x.wires[i].pts[j].x != y.wires[i].pts[j].x || x.wires[i].pts[j].y != y.wires[i].pts[j].y)
+                        return false;
+            }
+            return true;
+        };
+        REQUIRE_FALSE(same_wires(explained.nets[kept], pre.nets[kept]));
+        REQUIRE(explained.nets[dropped].explain.size() == 1);
+        const UnroutedExplain& ex = explained.nets[dropped].explain[0];
+        CHECK(ex.kind == "blocked by other nets");
+        CHECK(ex.conflict_cells > 0);
+        CHECK_FALSE((ex.conflict_cells == 0 && ex.reverse_cells > 0));
+        REQUIRE_FALSE(ex.blockers.empty());
+        CHECK(ex.blockers[0].net == b.nets[kept].name);
+        // The reported conflict location sits within clearance + track radius of the post-pull-tight
+        // wire (not stranded on pre-pull-tight copper that no longer exists).
+        CHECK(min_dist_to_net(explained.nets[kept], ex.where) <= 500.0);
+    }
+
+    // 2. Complete board with --explain-unrouted takes the empty-todo fast path (0 explain expansions)
+    // and keeps default output identical.
+    {
+        Board b = grid_board();
+        RouterOptions base = opts();
+        base.threads = 1;
+        RouteResult plain = route_board(b, base);
+        RouterOptions o_exp = base;
+        o_exp.explain_unrouted = true;
+        o_exp.self_check = true;
+        RouteResult explained = route_board(b, o_exp);
+        check_sums(explained);
+        CHECK(verify_routes(b, explained, o_exp).empty());
+        for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni)
+            if (explained.nets[ni].connections > 0 && explained.nets[ni].complete())
+                CHECK(krtest::copper_connected(b, explained, ni));
+        CHECK(session_of(b, explained) == session_of(b, plain));
+        CHECK(explained.expansions == plain.expansions);
+        const PhaseProfile* ph_exp = find_phase(explained, "explain");
+        REQUIRE(ph_exp != nullptr);
+        CHECK(ph_exp->expansions == 0);
+        CHECK(explained.work.self_check.runs > 0);
+        CHECK(explained.work.self_check.failures() == 0);
+    }
+
+    // 3. Multi-layer board with vias, smoothed wires and a 3-pad partially routed net: covers via
+    // preservation in post-smoothing sync, post-smoothing tree walk (including mark_own_vias), and
+    // self_check map agreement after sync_smoothed_copper().
+    {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 2;
+        // Full-height F.Cu keepout bar at x=6500..7500 forces SMD1 net PARTIAL (P1-P2) to drop
+        // vias onto B.Cu to cross it. On the right (x>=13500, y>=7000), B.Cu is sealed and F.Cu
+        // forms a walled room with a single bottom doorway (x=15200..17000). VNET connects V3
+        // (flush against the solid left wall) to V2 (flush against the solid right wall), dividing
+        // the room horizontally so PARTIAL cannot reach P3 without crossing VNET.
+        s.comps = {
+            {"SMD1", "P1", 2600, 2600},   {"SMD1", "P2", 11000, 5200},  {"SMD1", "P3", 16000, 13600},
+            {"SMD1", "V3", 14500, 8800},  {"SMD1", "V4", 17000, 11400}, {"SMD1", "V5", 19300, 11200},
+            {"SMD1", "V2", 21600, 11500},
+        };
+        s.nets = {
+            {"PARTIAL", {"P1-1", "P2-1", "P3-1"}},
+            {"VNET", {"V3-1", "V4-1", "V5-1", "V2-1"}},
+        };
+        s.extra_structure =
+            // Full-height F.Cu bar forcing vias on PARTIAL (P1-P2).
+            "    (keepout \"\" (polygon F.Cu 0  6500 0 7500 0 7500 16000 6500 16000))\n"
+            // Seal B.Cu over the right room except an isolated island (x=16000..20200, y=9800..12200)
+            // bridging an F.Cu bar inside VNET's path so VNET uses vias too while B.Cu still
+            // cannot bypass VNET vertically.
+            "    (keepout \"\" (polygon B.Cu 0  13500 7000 24000 7000 24000 9800 13500 9800))\n"
+            "    (keepout \"\" (polygon B.Cu 0  13500 12200 24000 12200 24000 16000 13500 16000))\n"
+            "    (keepout \"\" (polygon B.Cu 0  13500 9800 16000 9800 16000 12200 13500 12200))\n"
+            "    (keepout \"\" (polygon B.Cu 0  20200 9800 24000 9800 24000 12200 20200 12200))\n"
+            // F.Cu bar across the right room between V4 and V5 forcing VNET to hop across the
+            // isolated B.Cu island via 2 vias (exercising via preservation in sync_smoothed_copper).
+            "    (keepout \"\" (polygon F.Cu 0  17800 7900 18200 7900 18200 14400 17800 14400))\n"
+            // Right-room F.Cu walls: top, right, solid left, bottom (doorway x=15200..17000).
+            "    (keepout \"\" (polygon F.Cu 0  13500 14400 24000 14400 24000 16000 13500 16000))\n"
+            "    (keepout \"\" (polygon F.Cu 0  22200 7000 24000 7000 24000 16000 22200 16000))\n"
+            "    (keepout \"\" (polygon F.Cu 0  13500 7000 14000 7000 14000 16000 13500 16000))\n"
+            "    (keepout \"\" (polygon F.Cu 0  13500 7000 15200 7000 15200 7900 13500 7900))\n"
+            "    (keepout \"\" (polygon F.Cu 0  17000 7000 24000 7000 24000 7900 17000 7900))\n";
+        Board b = read_dsn(make_dsn(s));
+
+        RouterOptions base = opts();
+        base.threads = 1;
+        RouteResult plain = route_board(b, base);
+
+        RouterOptions o_exp = base;
+        o_exp.explain_unrouted = true;
+        o_exp.self_check = true;
+        RouteResult explained = route_board(b, o_exp);
+        check_sums(explained);
+        CHECK(verify_routes(b, explained, o_exp).empty());
+        CHECK(session_of(b, explained) == session_of(b, plain));
+        CHECK(explained.work.self_check.runs > 0);
+        CHECK(explained.work.self_check.failures() == 0);
+        CHECK(explained.work.self_check.forward_reverse == 0);
+        for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni)
+            if (explained.nets[ni].connections > 0 && explained.nets[ni].complete())
+                CHECK(krtest::copper_connected(b, explained, ni));
+        // PARTIAL routed P1-P2 with vias and left P3 blocked by VNET (exercising the post-smoothing
+        // connected-component tree walk and mark_own_vias inside explain_net).
+        REQUIRE(explained.nets[0].connections == 2);
+        REQUIRE(explained.nets[0].connections_routed == 1);
+        CHECK_FALSE(explained.nets[0].vias.empty());
+        REQUIRE(explained.nets[0].explain.size() == 1);
+        CHECK(explained.nets[1].complete());
+        CHECK_FALSE(explained.nets[1].vias.empty());
+        const PhaseProfile* ph_exp = find_phase(explained, "explain");
+        REQUIRE(ph_exp != nullptr);
+        CHECK(ph_exp->expansions > 0);
+        CHECK(explained.expansions - ph_exp->expansions == plain.expansions);
+        bool saw_blocked = false;
+        for (const auto& nr : explained.nets)
+            for (const auto& ex : nr.explain) {
+                CHECK_FALSE((ex.conflict_cells == 0 && ex.reverse_cells > 0));
+                if (ex.kind == "blocked by other nets" && ex.conflict_cells > 0) saw_blocked = true;
+            }
+        CHECK(saw_blocked);
+    }
+}
