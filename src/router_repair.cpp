@@ -50,7 +50,7 @@ void GridRouter::ov_stamp_net(Ctx& cx, int net, int delta) const {
 
 bool GridRouter::repair_extra_left(Ctx& cx) {
     if (!cx.ov) return extra_left();
-    const long long spent = cx.expansions + cx.heur_expansions;
+    const long long spent = cx.expansions + cx.heur_expansions - cx.known_fail_expansions;
     const bool left = spent < cx.ov->budget_rem;
     if (!left) {
         cx.ov->starved = true;
@@ -330,7 +330,7 @@ GridRouter::RepairAttemptResult GridRouter::run_repair_attempt(Ctx& cx, int net,
     res.stopped = stopped_early_.load(std::memory_order_relaxed);
     res.starved = ov.starved;
     res.won = won && !ov.aborted;
-    res.used = cx.expansions + cx.heur_expansions;
+    res.used = cx.expansions + cx.heur_expansions - cx.known_fail_expansions;
     res.inner_denials = ov.inner_denials;
     res.attempts = ov.attempts;
     res.reroutes = ov.reroutes;

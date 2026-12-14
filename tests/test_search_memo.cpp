@@ -508,3 +508,59 @@ TEST_CASE("search memo: a backward search's fallback known to fail is skipped", 
     check_repeats(on);
     check_repeats(off);
 }
+
+TEST_CASE("search memo: via-reduction budget ignores known-to-fail fallbacks", "[memo][via]") {
+    // Regression test for PR #157 (macOS libc++ seed 11): without excluding known-to-fail fallback
+    // expansions from budget accounting, --no-skip-known-failures spends budget on redundant
+    // fallbacks inside via reduction (whole_0via), hits fast_a_limit / limit_exp earlier than the
+    // default run, and runs fewer searches than with skip_known_failures enabled.
+    BoardSpec s;
+    s.layers = 2;
+    s.comps = {
+        {"TP1", "P0_0", 18750, 8750}, {"TP1", "P0_1", 3750, 6250},
+        {"TP1", "P1_0", 13750, 8750}, {"TP1", "P1_1", 11250, 6250},
+        {"TP1", "P2_0", 8750, 8750},  {"TP1", "P2_1", 6250, 6250},  {"TP1", "P2_2", 13750, 1250},
+        {"TP1", "P3_0", 1250, 3750},  {"TP1", "P3_1", 18750, 3750}, {"TP1", "P3_2", 11250, 1250},
+        {"TP1", "P4_0", 18750, 6250}, {"TP1", "P4_1", 3750, 3750},
+        {"TP1", "P5_0", 11250, 3750}, {"TP1", "P5_1", 6250, 8750},  {"TP1", "P5_2", 13750, 3750},
+        {"TP1", "P6_0", 8750, 6250},  {"TP1", "P6_1", 16250, 1250}, {"TP1", "P6_2", 6250, 1250},
+        {"TP1", "P7_0", 18750, 1250}, {"TP1", "P7_1", 3750, 1250},
+        {"TP1", "P8_0", 3750, 8750},  {"TP1", "P8_1", 16250, 3750}, {"TP1", "P8_2", 1250, 6250},
+    };
+    s.nets = {
+        {"N0", {"P0_0-1", "P0_1-1"}},
+        {"N1", {"P1_0-1", "P1_1-1"}},
+        {"N2", {"P2_0-1", "P2_1-1", "P2_2-1"}},
+        {"N3", {"P3_0-1", "P3_1-1", "P3_2-1"}},
+        {"N4", {"P4_0-1", "P4_1-1"}},
+        {"N5", {"P5_0-1", "P5_1-1", "P5_2-1"}},
+        {"N6", {"P6_0-1", "P6_1-1", "P6_2-1"}},
+        {"N7", {"P7_0-1", "P7_1-1"}},
+        {"N8", {"P8_0-1", "P8_1-1", "P8_2-1"}},
+    };
+    s.extra_structure =
+        "    (keepout \"\" (polygon signal 0  9900 -100 10100 -100 10100 4445 9900 4445))\n"
+        "    (keepout \"\" (polygon signal 0  4900 7019 5100 7019 5100 10100 4900 10100))\n"
+        "    (keepout \"\" (polygon signal 0  17400 -100 17600 -100 17600 7995 17400 7995))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.skip_known_failures = false;
+    RouteResult off = route_board(b, o);
+    o.skip_known_failures = true;
+    RouteResult on = route_board(b, o);
+    REQUIRE_FALSE(off.stopped_early);
+    REQUIRE_FALSE(on.stopped_early);
+    CHECK(session(b, on) == session(b, off));
+    CHECK(on.connections_routed == off.connections_routed);
+    CHECK(on.expansions < off.expansions);
+    check_routes(b, on);
+    check_routes(b, off);
+    const SearchRepeats t = total(on), u = total(off);
+    CHECK(u.skipped_same == 0);
+    CHECK(u.skipped_interior == 0);
+    CHECK(t.skipped_same + t.skipped_interior > 0);
+    CHECK(t.skipped_same + t.skipped_interior <= u.fallback_failed);
+    CHECK(t.failed + t.skipped_same + t.skipped_interior == u.failed);
+    check_repeats(on);
+    check_repeats(off);
+}
