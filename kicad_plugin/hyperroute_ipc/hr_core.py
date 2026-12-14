@@ -17,6 +17,7 @@ step. Cancel stops the router and keeps what it had routed.
 
 Environment: HYPERROUTE (the router binary), HYPERROUTE_ARGS (extra router options),
 HYPERROUTE_KICAD_PYTHON (the interpreter that has pcbnew), HYPERROUTE_UI=none (no windows),
+HYPERROUTE_PREVIEW=1|0 (open route preview before applying; default on for interactive UIs),
 HYPERROUTE_KEEP=1 (keep the working folder), HYPERROUTE_WORKDIR (use this folder and keep it).
 """
 import json
@@ -37,6 +38,8 @@ import session_copper  # noqa: E402
 
 import hr_bridge  # noqa: E402
 import hr_ui  # noqa: E402
+import pad_explain  # noqa: E402
+import route_preview  # noqa: E402
 
 ACTIONS = {
     "route_unrouted": "Route unrouted",
@@ -181,9 +184,23 @@ def bring_rules(original, copy):
             shutil.copyfile(src + ext, dst + ext)
 
 
+def should_preview(ui, env):
+    """Whether routing actions inspect a preview before applying copper to the live board.
+
+    Interactive UIs (supports_preview=True, e.g. WxUi) preview by default; non-interactive UIs
+    (LogUi / HYPERROUTE_UI=none) apply directly unless HYPERROUTE_PREVIEW=1 is set explicitly.
+    """
+    flag = (env.get("HYPERROUTE_PREVIEW") or "").strip().lower()
+    if flag in ("0", "false", "no", "off"):
+        return False
+    if flag in ("1", "true", "yes", "on"):
+        return True
+    return bool(getattr(ui, "supports_preview", False))
+
+
 # --- the flow ----------------------------------------------------------------------------
 
-def run(action, live, ui, env, workdir, runner=None, poll_s=0.1):
+def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder=None):
     """One action on the open board. Returns the router's exit code (0 or 2). Raises Problem
     for anything the user has to be told; the board is then unchanged."""
     router = rt.find_router(HERE, env)
@@ -220,10 +237,16 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1):
         step("Saving a copy of the board")
         before = live.fingerprint()
         live.save_copy(copy)
+        use_preview = action != "explain_unrouted" and should_preview(ui, env)
+        initial_state = (
+            route_preview.capture_board_state(live, original_path=original, copy_path=copy, board_fingerprint=before)
+            if use_preview else None
+        )
         bring_rules(original, copy)
         step("Exporting the board")
-        candidates = python_candidates(env, live.kicad_binary("kicad-cli"))
-        pour_nets, _ = export_dsn(copy, dsn, candidates, runner)
+        kicad_cli = live.kicad_binary("kicad-cli")
+        candidates = python_candidates(env, kicad_cli)
+        pour_nets, kicad_python = export_dsn(copy, dsn, candidates, runner)
         rule_notes = []
         rules = rt.project_rules(copy, rule_notes) + [a for net in pour_nets for a in ("--skip-net", net)]
         extra = rt.split_command(env.get("HYPERROUTE_ARGS", ""))
@@ -253,17 +276,71 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1):
                 ui.table("HyperRoute: what would stay unrouted (%d rows; nothing was changed)" % len(rows),
                          EXPLAIN_COLUMNS, rows, lambda i: live.select_pad(pads[i]))
             return code
-        progress.update("Adding the result to the board")
         with open(dsn, encoding="utf-8") as f:
             dsn_text = f.read()
         with open(ses, encoding="utf-8") as f:
             ses_text = f.read()
+        changes = session_copper.changes(dsn_text, ses_text)
+        if use_preview:
+            progress.update("Preparing route preview (refilling zones and running DRC)")
+            preview_dir = os.path.join(workdir, "preview")
+            try:
+                if preview_builder is not None:
+                    artifacts = preview_builder(copy, changes, preview_dir, kicad_python, kicad_cli)
+                else:
+                    artifacts = route_preview.prepare_preview_via_bridge(
+                        copy, changes, preview_dir, kicad_python, kicad_cli=kicad_cli, runner=runner
+                    )
+            except Exception as e:
+                raise Problem("Could not prepare route preview; the board is unchanged.\n%s: %s"
+                              % (type(e).__name__, e))
+            preview = route_preview.build_route_preview(
+                name,
+                action,
+                artifacts["before_snapshot"],
+                artifacts["after_snapshot"],
+                before_drc=artifacts.get("before_drc"),
+                after_drc=artifacts.get("after_drc"),
+                reviewed_changes=changes,
+                board_revision=initial_state["board_revision"],
+                route_report=report,
+                dsn_text=dsn_text,
+                ses_text=ses_text,
+                verification_errors=artifacts.get("verification_errors") or (),
+                zones_refilled=artifacts.get("zones_refilled", True),
+                zone_count_before=artifacts.get("zone_count_before", 0),
+                zone_count_after=artifacts.get("zone_count_after", 0),
+                pour_count=artifacts.get("pour_count", 0),
+                before_board_path=artifacts.get("before_board_path"),
+                after_board_path=artifacts.get("after_board_path"),
+            )
+            controller = route_preview.RoutePreviewController(
+                preview,
+                live=live,
+                action=action,
+                action_label=ACTIONS[action],
+                initial_state=initial_state,
+                reviewed_changes=changes,
+                original_path=original,
+                workdir=workdir,
+                report=report,
+            )
+            progress.close()
+            progress = None
+            ui.preview(controller)
+            if controller.status == "applied" and controller.apply_result:
+                res = controller.apply_result
+                ui.info(result_text(report, res["created"], res["removed"], res["notes"], live.has_pours()))
+                return code
+            controller.discard()
+            return 2
+        progress.update("Adding the result to the board")
         if live.fingerprint() != before:
             raise Problem("The board was changed in KiCad while HyperRoute was routing, so the result "
                           "no longer fits it and was not added; the board is as you left it. Run the "
                           "action again on the board as it is now.")
         try:
-            create, remove, notes = live.plan(session_copper.changes(dsn_text, ses_text))
+            create, remove, notes = live.plan(changes)
             created, removed = live.apply(create, remove, "HyperRoute: " + ACTIONS[action])
         except Exception as e:
             undone = getattr(e, "rollback_error", None)
@@ -281,6 +358,117 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1):
     finally:
         if progress is not None:
             progress.close()
+
+
+def why_pad_open(
+    live,
+    ui,
+    *,
+    report=None,
+    report_path=None,
+    preview=None,
+    diff_report=None,
+    gap_report=None,
+    drc_report=None,
+    board_snapshot=None,
+    board_state=None,
+    original_path=None,
+    copy_path=None,
+    selected_pad=None,
+    save_finding_path=None,
+):
+    """Answer "Why is this open?" for one selected pad using the existing unrouted report."""
+    if report is None and report_path:
+        with open(report_path, encoding="utf-8") as f:
+            report = json.load(f)
+    if report is None and isinstance(preview, dict):
+        report = preview.get("route_report")
+
+    pad_query = selected_pad
+    if pad_query is None:
+        selected = pad_explain.selected_pads_from_live(live, board_snapshot=board_snapshot, preview=preview)
+        if not selected:
+            raise Problem("Select an open pad in KiCad first to ask 'Why is this open?'.")
+        if len(selected) > 1:
+            raise Problem("Select a single open pad to explain (%d pads are currently selected)." % len(selected))
+        pad_query = selected[0]
+
+    orig = live.path() if (original_path is None and live is not None) else original_path
+    state = (
+        pad_explain.capture_portable_board_state(existing_state=board_state)
+        if board_state is not None
+        else pad_explain.capture_portable_board_state(
+            live=live,
+            original_path=orig,
+            copy_path=copy_path,
+            board_snapshot=board_snapshot,
+        )
+    )
+    board_name = (
+        (preview or {}).get("board")
+        or (board_snapshot or {}).get("board")
+        or (os.path.splitext(os.path.basename(orig))[0] if orig else "board")
+    )
+    finding = pad_explain.explain_selected_pad(
+        pad_query,
+        board_name=board_name,
+        route_report=report,
+        preview=preview,
+        diff_report=diff_report,
+        gap_report=gap_report,
+        board_snapshot=board_snapshot,
+        drc_report=drc_report,
+        board_state=state,
+    )
+    if save_finding_path:
+        pad_explain.save_shared_finding(finding, save_finding_path)
+    if callable(getattr(ui, "pad_finding", None)):
+        def _save_to(path):
+            if path:
+                return pad_explain.save_shared_finding(finding, path)
+            return None
+
+        on_save = _save_to if save_finding_path is None else None
+        ui.pad_finding(finding, on_save=on_save)
+    else:
+        ui.info(pad_explain.format_finding_text(finding))
+    return finding
+
+
+def open_shared_finding(
+    finding_or_path,
+    live,
+    ui,
+    *,
+    board_snapshot=None,
+    current_state=None,
+    original_path=None,
+    copy_path=None,
+    highlight=True,
+    index=0,
+    pad_id=None,
+    label=None,
+):
+    """Reopen a saved finding on the current board, detecting stale board revisions before highlighting."""
+    result = pad_explain.reopen_shared_finding(
+        finding_or_path,
+        live=live,
+        board_snapshot=board_snapshot,
+        current_state=current_state,
+        original_path=original_path,
+        copy_path=copy_path,
+        highlight=highlight,
+        index=index,
+        pad_id=pad_id,
+        label=label,
+    )
+    if not result["ok"]:
+        ui.error(pad_explain.format_reopen_result_text(result))
+    elif callable(getattr(ui, "pad_finding", None)):
+        ui.pad_finding(result["finding"])
+    else:
+        ui.info(pad_explain.format_reopen_result_text(result))
+    return result
 
 
 def main(action, env=None, connect=None, make_ui=hr_ui.make_ui, make_live=None):

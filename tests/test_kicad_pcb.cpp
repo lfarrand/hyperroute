@@ -1,0 +1,1246 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+#include "kr/dsn_reader.hpp"
+#include "kr/kicad_pcb.hpp"
+
+using namespace kr;
+using Catch::Approx;
+using Catch::Matchers::ContainsSubstring;
+
+namespace {
+
+std::string repo_path(const std::string& rel) { return std::string(KR_SOURCE_DIR) + "/" + rel; }
+
+// Build a synthetic 4-layer KiCad 10 hand-routed differential pair board.
+//  * Layers: F.Cu, In1.Cu, In2.Cu, B.Cu
+//  * U1 (F.Cu): pad 1 = DIFF_P at (10, 10) mm, pad 2 = DIFF_N at (10, 10.6) mm
+//  * J1 (B.Cu): pad 1 = DIFF_P at (35, 10) mm, pad 2 = DIFF_N at (35, 10.6) mm
+//  * Both legs route on F.Cu from x=10 to x=28 mm, take a through via at x=28 mm
+//    to B.Cu, and finish on B.Cu from x=28 to x=35 mm.
+//  * In1.Cu has filled GND reference copper covering x=[5..20] and x=[24..40] when
+//    `include_ref_gap == true` (creating a deliberate 4 mm gap at x=[20..24] mm),
+//    or continuous x=[5..40] when `include_ref_gap == false`.
+//  * In2.Cu has continuous filled GND reference copper covering x=[5..40].
+std::string make_hand_routed_pair_pcb(bool include_stackup, bool include_er,
+                                      bool include_die_thickness, bool include_ref_gap,
+                                      bool split_ref_nets = false, double track_width_mm = 0.20,
+                                      bool crlf = false, bool add_stub_branch = false) {
+    const std::string nl = crlf ? "\r\n" : "\n";
+    std::ostringstream os;
+    os << "(kicad_pcb" << nl;
+    os << "\t(version 20260206)" << nl;
+    os << "\t(generator \"pcbnew\")" << nl;
+    os << "\t(generator_version \"10.0\")" << nl;
+    os << "\t(general" << nl;
+    os << "\t\t(thickness 1.6)" << nl;
+    os << "\t)" << nl;
+    os << "\t(layers" << nl;
+    os << "\t\t(0 \"F.Cu\" signal)" << nl;
+    os << "\t\t(4 \"In1.Cu\" power \"GND\")" << nl;
+    os << "\t\t(6 \"In2.Cu\" power \"GND2\")" << nl;
+    os << "\t\t(2 \"B.Cu\" signal)" << nl;
+    os << "\t\t(25 \"Edge.Cuts\" user)" << nl;
+    os << "\t)" << nl;
+    os << "\t(setup" << nl;
+    if (include_stackup) {
+        os << "\t\t(stackup" << nl;
+        os << "\t\t\t(layer \"F.Mask\" (type \"Top Solder Mask\") (thickness 0.015) (material \"LPI\") (epsilon_r 3.8) (loss_tangent 0.02))" << nl;
+        os << "\t\t\t(layer \"F.Cu\" (type \"copper\") (thickness 0.035))" << nl;
+        os << "\t\t\t(layer \"dielectric 1\" (type \"prepreg\") (material \"FR4\")";
+        if (include_die_thickness) os << " (thickness 0.12)";
+        if (include_er) os << " (epsilon_r 4.2)";
+        os << " (loss_tangent 0.018))" << nl;
+        os << "\t\t\t(layer \"In1.Cu\" (type \"copper\") (thickness 0.0175))" << nl;
+        os << "\t\t\t(layer \"dielectric 2\" (type \"core\") (material \"FR4\")";
+        if (include_die_thickness) os << " (thickness 1.25)";
+        if (include_er) os << " (epsilon_r 4.4)";
+        os << " (loss_tangent 0.02))" << nl;
+        os << "\t\t\t(layer \"In2.Cu\" (type \"copper\") (thickness 0.0175))" << nl;
+        os << "\t\t\t(layer \"dielectric 3\" (type \"prepreg\") (material \"FR4\")";
+        if (include_die_thickness) os << " (thickness 0.12)";
+        if (include_er) os << " (epsilon_r 4.2)";
+        os << " (loss_tangent 0.018))" << nl;
+        os << "\t\t\t(layer \"B.Cu\" (type \"copper\") (thickness 0.035))" << nl;
+        os << "\t\t\t(layer \"B.Mask\" (type \"Bottom Solder Mask\") (thickness 0.015))" << nl;
+        os << "\t\t\t(copper_finish \"ENIG\")" << nl;
+        os << "\t\t\t(dielectric_constraints yes)" << nl;
+        os << "\t\t)" << nl;
+    }
+    os << "\t\t(pad_to_mask_clearance 0)" << nl;
+    os << "\t)" << nl;
+
+    // Source IC U1 on F.Cu with package length and delay metadata
+    os << "\t(footprint \"Test:IC_2Pin\"" << nl;
+    os << "\t\t(layer \"F.Cu\")" << nl;
+    os << "\t\t(uuid \"10000000-0000-4000-8000-000000000001\")" << nl;
+    os << "\t\t(at 10 10)" << nl;
+    os << "\t\t(property \"Reference\" \"U1\" (at 0 -2 0) (layer \"F.SilkS\"))" << nl;
+    os << "\t\t(property \"Value\" \"TX\" (at 0 2 0) (layer \"F.Fab\"))" << nl;
+    os << "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.35) (layers \"F.Cu\" \"F.Mask\") (net \"DIFF_P\") (pinfunction \"TX_P\") (pintype \"output\") (die_length 0.45) (die_delay 3.2) (uuid \"20000000-0000-4000-8000-000000000001\"))" << nl;
+    os << "\t\t(pad \"2\" smd rect (at 0 0.6) (size 0.5 0.35) (layers \"F.Cu\" \"F.Mask\") (net \"DIFF_N\") (pinfunction \"TX_N\") (pintype \"output\") (die_length 0.48) (die_delay 3.4) (uuid \"20000000-0000-4000-8000-000000000002\"))" << nl;
+    os << "\t)" << nl;
+
+    // Load connector J1 on B.Cu
+    os << "\t(footprint \"Test:CONN_2Pin\"" << nl;
+    os << "\t\t(layer \"B.Cu\")" << nl;
+    os << "\t\t(uuid \"10000000-0000-4000-8000-000000000002\")" << nl;
+    os << "\t\t(at 35 10)" << nl;
+    os << "\t\t(property \"Reference\" \"J1\" (at 0 -2 0) (layer \"B.SilkS\"))" << nl;
+    os << "\t\t(property \"Value\" \"RX\" (at 0 2 0) (layer \"B.Fab\"))" << nl;
+    os << "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.35) (layers \"B.Cu\" \"B.Mask\") (net \"DIFF_P\") (uuid \"20000000-0000-4000-8000-000000000003\"))" << nl;
+    os << "\t\t(pad \"2\" smd rect (at 0 0.6) (size 0.5 0.35) (layers \"B.Cu\" \"B.Mask\") (net \"DIFF_N\") (uuid \"20000000-0000-4000-8000-000000000004\"))" << nl;
+    os << "\t)" << nl;
+
+    // Board outline
+    os << "\t(gr_rect (start 2 2) (end 43 20) (stroke (width 0.1) (type default)) (layer \"Edge.Cuts\") (uuid \"30000000-0000-4000-8000-000000000001\"))" << nl;
+
+    // Hand-routed DIFF_P: F.Cu (10,10)->(28,10), Via (28,10) F.Cu..B.Cu, B.Cu (28,10)->(35,10)
+    os << "\t(segment (start 10 10) (end 28 10) (width " << track_width_mm << ") (layer \"F.Cu\") (net \"DIFF_P\") (uuid \"40000000-0000-4000-8000-000000000001\"))" << nl;
+    os << "\t(via (at 28 10) (size 0.5) (drill 0.25) (layers \"F.Cu\" \"B.Cu\") (net \"DIFF_P\") (uuid \"40000000-0000-4000-8000-000000000002\"))" << nl;
+    os << "\t(segment (start 28 10) (end 35 10) (width " << track_width_mm << ") (layer \"B.Cu\") (net \"DIFF_P\") (uuid \"40000000-0000-4000-8000-000000000003\"))" << nl;
+
+    if (add_stub_branch) {
+        // Extra dead-end stub branching off (15, 10) on DIFF_P
+        os << "\t(segment (start 15 10) (end 15 8) (width " << track_width_mm << ") (layer \"F.Cu\") (net \"DIFF_P\") (uuid \"40000000-0000-4000-8000-000000000099\"))" << nl;
+    }
+
+    // Hand-routed DIFF_N: F.Cu (10,10.6)->(28,10.6), Via (28,10.6) F.Cu..B.Cu, B.Cu (28,10.6)->(35,10.6)
+    os << "\t(segment (start 10 10.6) (end 28 10.6) (width " << track_width_mm << ") (layer \"F.Cu\") (net \"DIFF_N\") (uuid \"40000000-0000-4000-8000-000000000004\"))" << nl;
+    os << "\t(via (at 28 10.6) (size 0.5) (drill 0.25) (layers \"F.Cu\" \"B.Cu\") (net \"DIFF_N\") (uuid \"40000000-0000-4000-8000-000000000005\"))" << nl;
+    os << "\t(segment (start 28 10.6) (end 35 10.6) (width " << track_width_mm << ") (layer \"B.Cu\") (net \"DIFF_N\") (uuid \"40000000-0000-4000-8000-000000000006\"))" << nl;
+
+    // Filled reference copper on In1.Cu
+    if (split_ref_nets) {
+        os << "\t(zone (net \"GND\") (layer \"In1.Cu\") (uuid \"50000000-0000-4000-8000-000000000001\")" << nl;
+        os << "\t\t(polygon (pts (xy 5 5) (xy 20 5) (xy 20 17) (xy 5 17)))" << nl;
+        os << "\t\t(filled_polygon (layer \"In1.Cu\") (pts (xy 5 5) (xy 20 5) (xy 20 17) (xy 5 17)))" << nl;
+        os << "\t)" << nl;
+        os << "\t(zone (net \"VCC_3V3\") (layer \"In1.Cu\") (uuid \"50000000-0000-4000-8000-000000000009\")" << nl;
+        os << "\t\t(polygon (pts (xy 20 5) (xy 40 5) (xy 40 17) (xy 20 17)))" << nl;
+        os << "\t\t(filled_polygon (layer \"In1.Cu\") (pts (xy 20 5) (xy 40 5) (xy 40 17) (xy 20 17)))" << nl;
+        os << "\t)" << nl;
+    } else if (include_ref_gap) {
+        os << "\t(zone (net \"GND\") (layer \"In1.Cu\") (uuid \"50000000-0000-4000-8000-000000000001\")" << nl;
+        os << "\t\t(polygon (pts (xy 5 5) (xy 40 5) (xy 40 17) (xy 5 17)))" << nl;
+        os << "\t\t(filled_polygon (layer \"In1.Cu\") (pts (xy 5 5) (xy 20 5) (xy 20 17) (xy 5 17)))" << nl;
+        os << "\t\t(filled_polygon (layer \"In1.Cu\") (pts (xy 24 5) (xy 40 5) (xy 40 17) (xy 24 17)))" << nl;
+        os << "\t)" << nl;
+    } else {
+        os << "\t(zone (net \"GND\") (layer \"In1.Cu\") (uuid \"50000000-0000-4000-8000-000000000001\")" << nl;
+        os << "\t\t(polygon (pts (xy 5 5) (xy 40 5) (xy 40 17) (xy 5 17)))" << nl;
+        os << "\t\t(filled_polygon (layer \"In1.Cu\") (pts (xy 5 5) (xy 40 5) (xy 40 17) (xy 5 17)))" << nl;
+        os << "\t)" << nl;
+    }
+
+    // Continuous filled reference copper on In2.Cu
+    os << "\t(zone (net \"GND\") (layer \"In2.Cu\") (uuid \"50000000-0000-4000-8000-000000000002\")" << nl;
+    os << "\t\t(polygon (pts (xy 5 5) (xy 40 5) (xy 40 17) (xy 5 17)))" << nl;
+    os << "\t\t(filled_polygon (layer \"In2.Cu\") (pts (xy 5 5) (xy 40 5) (xy 40 17) (xy 5 17)))" << nl;
+    os << "\t)" << nl;
+
+    os << "\t(embedded_fonts no)" << nl;
+    os << ")" << nl;
+    return os.str();
+}
+
+}  // namespace
+
+TEST_CASE("KiCad S-expression parser preserves exact byte spans, escapes, and comments", "[kicad_pcb]") {
+    const std::string text = "# comment\n(rule \"a \\\"b\\\" \\\\ \\n\\t\\r\\x\" (val 1.5))\n";
+    auto root = parse_kicad_sexpr(text);
+    REQUIRE(root.is_list);
+    CHECK(root.head() == "rule");
+    CHECK(text.substr(root.byte_start, root.byte_end - root.byte_start) ==
+          "(rule \"a \\\"b\\\" \\\\ \\n\\t\\r\\x\" (val 1.5))");
+    CHECK(root.atom_at(1) == "a \"b\" \\ \n\t\rx");
+    REQUIRE(root.find("val") != nullptr);
+    CHECK(root.find("val")->number_at(1) == Approx(1.5));
+    CHECK(root.find("missing") == nullptr);
+    CHECK(root.find_all("val").size() == 1);
+
+    // Quote round-trip
+    const std::string tricky = "line1\nline2\t\"quoted\"\\slash\r";
+    const std::string q = quote_kicad_string(tricky);
+    auto reparsed = parse_kicad_sexpr("(k " + q + ")");
+    CHECK(reparsed.atom_at(1) == tricky);
+
+    // Multiple top-level lists (.kicad_dru style)
+    auto list = parse_kicad_sexpr_list("# hdr\n(version 1)\n(rule \"r1\")\n");
+    REQUIRE(list.size() == 2);
+    CHECK(list[0].head() == "version");
+    CHECK(list[1].head() == "rule");
+
+    // Malformed inputs & accessors
+    CHECK_THROWS_WITH(parse_kicad_sexpr(""), ContainsSubstring("empty"));
+    CHECK_THROWS_WITH(parse_kicad_sexpr("bare"), ContainsSubstring("expected '('"));
+    CHECK_THROWS_WITH(parse_kicad_sexpr("(a (b)"), ContainsSubstring("unterminated list"));
+    CHECK_THROWS_WITH(parse_kicad_sexpr("(a \"unterminated)"), ContainsSubstring("unterminated quoted string"));
+    CHECK_THROWS_WITH(parse_kicad_sexpr("(a \"bad\\"), ContainsSubstring("unterminated escape"));
+    CHECK_THROWS_WITH(parse_kicad_sexpr("(a) (b)"), ContainsSubstring("trailing"));
+    CHECK_THROWS_WITH(parse_kicad_sexpr_list("notalist"), ContainsSubstring("expected '('"));
+
+    std::string deep(513, '(');
+    deep += std::string(513, ')');
+    CHECK_THROWS_WITH(parse_kicad_sexpr(deep), ContainsSubstring("nesting too deep"));
+
+    CHECK_THROWS_WITH(root.atom_at(99), ContainsSubstring("missing item"));
+    CHECK_THROWS_WITH(root.atom_at(2), ContainsSubstring("should be an atom"));
+    CHECK_THROWS_WITH(root.number_at(1), ContainsSubstring("expected a number"));
+    KiCadSExpr empty_node;
+    CHECK(empty_node.head().empty());
+}
+
+TEST_CASE("Lossless round-trip of real corpus .kicad_pcb boards and stackup extraction", "[kicad_pcb]") {
+    // 1. qfn_csi_underpad_diff.kicad_pcb (KiCad 10 named nets, 4 copper layers, no stackup)
+    {
+        const std::string raw = read_file(repo_path("bench/corpus/krt/qfn_csi_underpad_diff.kicad_pcb"));
+        KiCadPcb pcb = read_kicad_pcb(raw);
+        CHECK(pcb.serialize() == raw);
+        CHECK(pcb.write_with_edits({}) == raw);
+        CHECK(pcb.format_version == 20260206);
+        CHECK(pcb.uses_named_nets);
+        CHECK(pcb.copper_layer_names() == std::vector<std::string>{"F.Cu", "In1.Cu", "In2.Cu", "B.Cu"});
+        CHECK(pcb.is_outer_copper_layer("F.Cu"));
+        CHECK(pcb.is_outer_copper_layer("B.Cu"));
+        CHECK(pcb.is_inner_copper_layer("In1.Cu"));
+        CHECK_FALSE(pcb.is_inner_copper_layer("F.Cu"));
+        CHECK_FALSE(pcb.stackup.has_stackup);
+        REQUIRE_FALSE(pcb.stackup.missing_fields.empty());
+
+        auto pairs = discover_diff_pairs_by_name(pcb);
+        REQUIRE(pairs.size() == 2);
+        CHECK(pairs[0].name == "CSI_CLK");
+        CHECK(pairs[0].net_p == "CSI_CLK_P");
+        CHECK(pairs[0].net_n == "CSI_CLK_N");
+        CHECK(pairs[0].identity_source == PairIdentitySource::NamingConvention);
+        CHECK(pairs[0].naming_convention == "_P/_N");
+        REQUIRE(pairs[0].source_p.has_value());
+        REQUIRE(pairs[0].load_p.has_value());
+        REQUIRE(pairs[0].source_n.has_value());
+        REQUIRE(pairs[0].load_n.has_value());
+        CHECK(pairs[1].name == "CSI_D0");
+
+        // Exact KiCad 10.0.8 pad coordinate cross-check on qfn_csi_underpad_diff.kicad_pcb
+        const std::pair<std::pair<const char*, const char*>, Vec2> kicad_pads[] = {
+            {{"U1", "29"}, {18450.0, 15750.0}},
+            {{"U1", "30"}, {18450.0, 15250.0}},
+            {{"U1", "31"}, {18450.0, 14750.0}},
+            {{"U1", "32"}, {18450.0, 14250.0}},
+            {{"J1", "1"}, {13000.0, 28000.0}},
+            {{"J1", "2"}, {13000.0, 30540.0}},
+            {{"J1", "3"}, {13000.0, 33080.0}},
+            {{"J1", "4"}, {13000.0, 35620.0}},
+        };
+        for (const auto& [id, want] : kicad_pads) {
+            const auto* p = pcb.find_pad(id.first, id.second);
+            REQUIRE(p != nullptr);
+            CHECK(p->position_um.x == Approx(want.x).margin(0.5));
+            CHECK(p->position_um.y == Approx(want.y).margin(0.5));
+        }
+        CHECK(pcb.find_layer_by_id(0) != nullptr);
+        CHECK(pcb.find_layer_by_id(0)->canonical_name == "F.Cu");
+        CHECK(pcb.find_layer_by_id(999) == nullptr);
+        CHECK(pcb.find_net("CSI_CLK_P") != nullptr);
+        CHECK(pcb.find_net_by_id(pcb.find_net("CSI_CLK_P")->id) != nullptr);
+        CHECK(pcb.find_net_by_id(99999) == nullptr);
+        CHECK(pcb.find_footprint("MISSING") == nullptr);
+        CHECK(pcb.find_pad("U1", "999") == nullptr);
+        CHECK(pcb.find_pad_by_uuid("") == nullptr);
+        CHECK(pcb.find_pad_by_uuid("nonexistent") == nullptr);
+    }
+
+    // 2. lvds_converter_dualclk.kicad_pcb (KiCad 10 with 2-layer stackup)
+    {
+        const std::string raw = read_file(repo_path("bench/corpus/krt/lvds_converter_dualclk.kicad_pcb"));
+        KiCadPcb pcb = read_kicad_pcb(raw);
+        CHECK(pcb.serialize() == raw);
+        CHECK(pcb.stackup.has_stackup);
+        CHECK(pcb.stackup.copper_layers.size() == 2);
+        REQUIRE(pcb.stackup.dielectrics.size() == 1);
+        CHECK(pcb.stackup.dielectrics[0].thickness_um.value() == Approx(1510.0));
+        CHECK(pcb.stackup.dielectrics[0].epsilon_r.value() == Approx(4.5));
+        CHECK(pcb.stackup.dielectrics[0].upper_copper_layer == "F.Cu");
+        CHECK(pcb.stackup.dielectrics[0].lower_copper_layer == "B.Cu");
+        CHECK(pcb.stackup.missing_fields.empty());
+    }
+
+    // 3. fb_t2q_human.kicad_pcb (KiCad 6 numeric-net board with segments, vias, and .kicad_pro)
+    {
+        const std::string pcb_path = repo_path("bench/corpus/krt/fb_t2q_human.kicad_pcb");
+        const std::string raw = read_file(pcb_path);
+        KiCadPcb pcb = read_kicad_pcb(raw);
+        CHECK(pcb.serialize() == raw);
+        CHECK_FALSE(pcb.uses_named_nets);
+        CHECK(pcb.segments.size() > 100);
+        CHECK(pcb.vias.size() > 10);
+
+        auto rules = load_kicad_design_rules(pcb_path);
+        REQUIRE(rules.board_rules.min_track_width_um.has_value());
+        CHECK(*rules.board_rules.min_track_width_um == Approx(88.9));
+        CHECK(rules.net_classes.size() >= 3);
+        auto cls = rules.net_classes_for_net("/DDR3 16x1/SCKP");
+        REQUIRE_FALSE(cls.empty());
+        CHECK(cls[0] == "DDR3_Signal");
+    }
+}
+
+TEST_CASE("Lossless write_with_edits preserves CRLF and unrelated bytes verbatim", "[kicad_pcb]") {
+    const std::string original = make_hand_routed_pair_pcb(
+        true, true, true, false, false, 0.20, /*crlf=*/true);
+    KiCadPcb pcb = read_kicad_pcb(original);
+    CHECK(pcb.newline == "\r\n");
+    CHECK(pcb.serialize() == original);
+
+    // Add a new segment, a new via, and explicit pair-intent metadata with budgets
+    DiffPairIntent intent;
+    intent.name = "DIFF";
+    intent.net_p = "DIFF_P";
+    intent.net_n = "DIFF_N";
+    intent.identity_source = PairIdentitySource::Explicit;
+    intent.preferred_width_um = 200.0;
+    intent.preferred_gap_um = 180.0;
+    intent.preferred_via_gap_um = 500.0;
+    intent.allowed_layers = {"F.Cu", "B.Cu"};
+    intent.permitted_transitions.push_back({"F.Cu", "B.Cu", "through", 500.0, 250.0});
+    intent.reference_layers = {"In1.Cu", "In2.Cu"};
+    intent.reference_source = ReferenceLayerSource::Explicit;
+    intent.reference_nets = {"GND"};
+    intent.budgets.diff_impedance_ohm = 90.0;
+    intent.budgets.diff_impedance_tolerance_ohm = 9.0;
+    intent.budgets.skew_limit_ps = 5.0;
+    intent.budgets.skew_limit_um = 500.0;
+    intent.budgets.uncoupled_length_limit_um = 2000.0;
+    intent.budgets.edge_rate_ps = 50.0;
+    REQUIRE(resolve_pair_endpoints(pcb, intent));
+
+    KiCadEditSet edits;
+    KiCadSegment extra_seg;
+    extra_seg.start_um = {10000.0, 12000.0};
+    extra_seg.end_um = {15000.0, 12000.0};
+    extra_seg.width_um = 200.0;
+    extra_seg.layer = "F.Cu";
+    extra_seg.net_name = "DIFF_P";
+    edits.add_segments.push_back(extra_seg);
+
+    KiCadVia extra_via;
+    extra_via.position_um = {15000.0, 12000.0};
+    extra_via.size_um = 500.0;
+    extra_via.drill_um = 250.0;
+    extra_via.start_layer = "F.Cu";
+    extra_via.end_layer = "B.Cu";
+    extra_via.net_name = "DIFF_P";
+    edits.add_vias.push_back(extra_via);
+
+    edits.upsert_properties.push_back(encode_pair_intent_property(intent));
+
+    const std::string edited = pcb.write_with_edits(edits);
+    // Unrelated prefix (everything before (embedded_fonts no)) is preserved byte-for-byte!
+    const std::size_t ef_pos = original.find("\t(embedded_fonts no)");
+    REQUIRE(ef_pos != std::string::npos);
+    CHECK(edited.substr(0, ef_pos) == original.substr(0, ef_pos));
+    CHECK(edited.substr(edited.size() - (original.size() - ef_pos)) == original.substr(ef_pos));
+    // Deterministic second emission
+    CHECK(pcb.write_with_edits(edits) == edited);
+
+    // Re-parse edited board and verify round-tripped copper + pair metadata
+    KiCadPcb pcb2 = read_kicad_pcb(edited);
+    CHECK(pcb2.segments.size() == pcb.segments.size() + 1);
+    CHECK(pcb2.vias.size() == pcb.vias.size() + 1);
+    auto decoded = read_pair_intents_from_pcb(pcb2);
+    REQUIRE(decoded.size() == 1);
+    CHECK(decoded[0].name == "DIFF");
+    CHECK(decoded[0].net_p == "DIFF_P");
+    CHECK(decoded[0].net_n == "DIFF_N");
+    CHECK(decoded[0].preferred_width_um == Approx(200.0));
+    CHECK(decoded[0].preferred_gap_um == Approx(180.0));
+    CHECK(decoded[0].preferred_via_gap_um == Approx(500.0));
+    REQUIRE(decoded[0].budgets.diff_impedance_ohm.has_value());
+    CHECK(*decoded[0].budgets.diff_impedance_ohm == Approx(90.0));
+    CHECK(*decoded[0].budgets.diff_impedance_tolerance_ohm == Approx(9.0));
+    CHECK(*decoded[0].budgets.skew_limit_ps == Approx(5.0));
+    CHECK(*decoded[0].budgets.skew_limit_um == Approx(500.0));
+    CHECK(*decoded[0].budgets.uncoupled_length_limit_um == Approx(2000.0));
+    CHECK(*decoded[0].budgets.edge_rate_ps == Approx(50.0));
+    REQUIRE(decoded[0].permitted_transitions.size() == 1);
+    CHECK(decoded[0].permitted_transitions[0].from_layer == "F.Cu");
+    CHECK(decoded[0].permitted_transitions[0].to_layer == "B.Cu");
+
+    // In-place update of existing property + removal of added segment
+    KiCadEditSet edits2;
+    intent.budgets.skew_limit_ps = 3.5;
+    edits2.upsert_properties.push_back(encode_pair_intent_property(intent));
+    edits2.remove_top_level_indices.push_back(pcb2.segments.back().top_level_index);
+    const std::string edited2 = pcb2.write_with_edits(edits2);
+    KiCadPcb pcb3 = read_kicad_pcb(edited2);
+    CHECK(pcb3.segments.size() == pcb.segments.size());
+    auto decoded2 = read_pair_intents_from_pcb(pcb3);
+    REQUIRE(decoded2.size() == 1);
+    CHECK(*decoded2[0].budgets.skew_limit_ps == Approx(3.5));
+
+    // Invalid edits rejected
+    KiCadEditSet bad;
+    bad.remove_top_level_indices.push_back(0);
+    CHECK_THROWS_AS(pcb.write_with_edits(bad), std::invalid_argument);
+    KiCadEditSet bad2;
+    bad2.remove_top_level_indices.push_back(1);
+    bad2.replace_top_level_raw.push_back({1, "(version 20260206)"});
+    CHECK_THROWS_AS(pcb.write_with_edits(bad2), std::invalid_argument);
+}
+
+TEST_CASE("Numeric-net KiCad 6-9 writer synthesizes new net declarations and preserves existing bytes", "[kicad_pcb]") {
+    const std::string raw =
+        "(kicad_pcb (version 20211014) (generator pcbnew)\n"
+        "  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "  (net 0 \"\")\n"
+        "  (net 1 \"SIG_P\")\n"
+        "  (footprint \"T\" (layer \"F.Cu\") (at 10 20 90)\n"
+        "    (fp_text reference \"U1\" (at 0 0) (layer \"F.SilkS\"))\n"
+        "    (fp_text value \"IC\" (at 0 0) (layer \"F.Fab\"))\n"
+        "    (pad \"1\" thru_hole oval (at 1 2 90) (size 2 1) (drill 0.6) (layers \"*.Cu\") (net 1 \"SIG_P\") (tstamp 00000001))\n"
+        "    (pad \"2\" smd circle (at 3 0) (size 1 1) (layers \"F&B.Cu\") (net 1 \"SIG_P\") (tstamp 00000002))\n"
+        "  )\n"
+        ")\n";
+    KiCadPcb pcb = read_kicad_pcb(raw);
+    CHECK_FALSE(pcb.uses_named_nets);
+    CHECK(pcb.indent == "  ");
+    const auto* pad1 = pcb.find_pad("U1", "1");
+    REQUIRE(pad1 != nullptr);
+    // Verified against KiCad 10: (10,20) + rot90(1,2) = (10+2, 20-1) = (12, 19) mm
+    CHECK(pad1->position_um.x == Approx(12000.0));
+    CHECK(pad1->position_um.y == Approx(19000.0));
+    CHECK(pad1->copper_layers == std::vector<std::string>{"F.Cu", "B.Cu"});
+    CHECK(pad1->copper_shape_world().kind == Shape::Kind::Capsule);
+    const auto* pad2 = pcb.find_pad("U1", "2");
+    REQUIRE(pad2 != nullptr);
+    CHECK(pad2->copper_shape_world().kind == Shape::Kind::Circle);
+
+    KiCadEditSet edits;
+    KiCadSegment seg;
+    seg.start_um = {12000.0, 19000.0};
+    seg.end_um = {15000.0, 19000.0};
+    seg.width_um = 200.0;
+    seg.layer = "F.Cu";
+    seg.net_name = "SIG_N";
+    seg.locked = true;
+    edits.add_segments.push_back(seg);
+    const std::string out = pcb.write_with_edits(edits);
+    KiCadPcb reparsed = read_kicad_pcb(out);
+    REQUIRE(reparsed.find_net("SIG_N") != nullptr);
+    CHECK(reparsed.find_net("SIG_N")->id == 2);
+    REQUIRE(reparsed.segments.size() == 1);
+    CHECK(reparsed.segments[0].net_name == "SIG_N");
+    CHECK(reparsed.segments[0].locked);
+}
+
+TEST_CASE("Multi-ply addsublayer stackup and missing dielectric tracking", "[kicad_pcb]") {
+    const std::string raw =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        "\t(layers (0 \"F.Cu\" signal) (4 \"In1.Cu\" power) (2 \"B.Cu\" signal))\n"
+        "\t(setup\n"
+        "\t\t(stackup\n"
+        "\t\t\t(layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t\t\t(layer \"dielectric 1\" (type \"prepreg\")\n"
+        "\t\t\t\t(thickness 0.07) (material \"PR1080\") (epsilon_r 3.96) (loss_tangent 0.02) addsublayer\n"
+        "\t\t\t\t(thickness 0.07) (material \"PR1080\") (epsilon_r 3.96) (loss_tangent 0.02)\n"
+        "\t\t\t)\n"
+        "\t\t\t(layer \"In1.Cu\" (type \"copper\"))\n"
+        "\t\t\t(layer \"dielectric 2\" (type \"core\") (thickness 1.0))\n"
+        "\t\t\t(layer \"B.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t\t)\n"
+        "\t)\n"
+        ")\n";
+    KiCadPcb pcb = read_kicad_pcb(raw);
+    REQUIRE(pcb.stackup.has_stackup);
+    auto d1 = pcb.stackup.dielectrics_between("F.Cu", "In1.Cu");
+    REQUIRE(d1.size() == 2);
+    CHECK(d1[0]->sublayer_index == 0);
+    CHECK(d1[1]->sublayer_index == 1);
+    CHECK(*d1[0]->thickness_um == Approx(70.0));
+    CHECK(*d1[1]->thickness_um == Approx(70.0));
+    // Missing copper thickness on In1.Cu and missing epsilon_r on dielectric 2 are recorded explicitly
+    bool saw_in1_th = false;
+    bool saw_d2_er = false;
+    for (const auto& mf : pcb.stackup.missing_fields) {
+        if (mf.find("In1.Cu") != std::string::npos) saw_in1_th = true;
+        if (mf.find("dielectric 2") != std::string::npos && mf.find("epsilon_r") != std::string::npos) saw_d2_er = true;
+    }
+    CHECK(saw_in1_th);
+    CHECK(saw_d2_er);
+}
+
+TEST_CASE("Rule and floor resolution reproduces Waffle 0.15 mm preference vs 0.20 mm board minimum", "[kicad_pcb]") {
+    KiCadPcb pcb = read_kicad_pcb(make_hand_routed_pair_pcb(true, true, true, false));
+
+    const std::string pro_json = R"({
+      "board": {
+        "design_settings": {
+          "rules": {
+            "min_track_width": 0.20,
+            "min_clearance": 0.15,
+            "allow_blind_buried_vias": false,
+            "allow_microvias": false
+          },
+          "diff_pair_dimensions": [
+            {"width": 0.18, "gap": 0.18, "via_gap": 0.25}
+          ]
+        }
+      },
+      "net_settings": {
+        "classes": [
+          {"name": "Default", "priority": 2147483647, "clearance": 0.15, "track_width": 0.20, "diff_pair_width": 0.15, "diff_pair_gap": 0.15},
+          {"name": "DIFF90", "priority": 0, "clearance": 0.16, "track_width": 0.15, "diff_pair_width": 0.15, "diff_pair_gap": 0.18}
+        ],
+        "netclass_patterns": [
+          {"pattern": "DIFF_*", "netclass": "DIFF90"}
+        ],
+        "netclass_assignments": {
+          "DIFF_P": ["DIFF90"],
+          "DIFF_N": "DIFF90"
+        }
+      }
+    })";
+    KiCadDesignRules rules = parse_kicad_project_rules(pro_json);
+
+    // Case 1: Waffle import — 0.15 mm (150 um) preference vs 0.20 mm (200 um) board minimum
+    DiffPairIntent intent;
+    intent.name = "DIFF";
+    intent.net_p = "DIFF_P";
+    intent.net_n = "DIFF_N";
+    intent.preferred_width_um = 150.0;
+    intent.preferred_gap_um = 180.0;
+
+    ResolvedPairRules resolved = resolve_diff_pair_rules(pcb, intent, rules);
+    REQUIRE(resolved.ok);
+    CHECK(resolved.hard_limit_conflicts.empty());
+    CHECK(resolved.effective_width_um == Approx(200.0));
+    CHECK(resolved.width_raised_by_floor);
+    CHECK_THAT(resolved.width_source, ContainsSubstring("board minimum"));
+    CHECK(resolved.leg_p.width.requested_um == Approx(150.0));
+    CHECK(resolved.leg_p.width.floor_um == Approx(200.0));
+    CHECK(resolved.leg_p.width.effective_um == Approx(200.0));
+    CHECK(resolved.leg_n.width.effective_um == Approx(200.0));
+    CHECK(resolved.effective_gap_um == Approx(180.0));
+    CHECK_FALSE(resolved.gap_raised_by_floor);
+    CHECK(resolved.effective_clearance_um == Approx(160.0));
+
+    // Case 2: Strict preference refuses silently raising 150 um to 200 um
+    DiffPairIntent strict_intent = intent;
+    strict_intent.strict_preference = true;
+    ResolvedPairRules strict_res = resolve_diff_pair_rules(pcb, strict_intent, rules);
+    CHECK_FALSE(strict_res.ok);
+    REQUIRE(strict_res.hard_limit_conflicts.size() >= 2);
+    CHECK_THAT(strict_res.hard_limit_conflicts[0], ContainsSubstring("150"));
+    CHECK_THAT(strict_res.hard_limit_conflicts[0], ContainsSubstring("200"));
+
+    // Case 3: Incompatible hard maximum (max_width = 150 um < 200 um board minimum)
+    DiffPairIntent hard_max_intent = intent;
+    hard_max_intent.max_width_um = 150.0;
+    ResolvedPairRules hard_res = resolve_diff_pair_rules(pcb, hard_max_intent, rules);
+    CHECK_FALSE(hard_res.ok);
+    REQUIRE_FALSE(hard_res.hard_limit_conflicts.empty());
+    CHECK_THAT(hard_res.hard_limit_conflicts[0], ContainsSubstring("incompatible width hard limits"));
+    CHECK_THAT(hard_res.hard_limit_conflicts[0], ContainsSubstring("200"));
+    CHECK_THAT(hard_res.hard_limit_conflicts[0], ContainsSubstring("150"));
+
+    // Case 4: .kicad_dru custom per-layer rules (outer vs inner + zone clearance non-interference)
+    const std::string dru = R"DRU(
+      (version 1)
+      # Outer layer exact width/gap
+      (rule "outer_diff"
+        (layer outer)
+        (condition "A.inDiffPair('*') && A.NetClass == 'DIFF90'")
+        (constraint track_width (min 0.22mm) (max 0.25mm))
+        (constraint diff_pair_gap (min 0.20mm) (max 0.30mm))
+      )
+      (rule "inner_diff"
+        (layer inner)
+        (condition "A.inDiffPair('*')")
+        (constraint track_width (min 0.14mm) (max 0.18mm))
+      )
+      (rule "zone_only"
+        (condition "(A.NetClass == 'DIFF90') && (B.Type == 'Zone')")
+        (constraint clearance (min 1.0mm))
+      )
+      (rule "ignored_rule"
+        (severity ignore)
+        (condition "A.NetName == 'DIFF_P'")
+        (constraint track_width (min 5.0mm))
+      )
+      (rule "area_rule"
+        (condition "A.intersectsArea('BGA')")
+        (constraint track_width (min 0.5mm))
+      )
+    )DRU";
+    rules.custom_rules = parse_kicad_dru_rules(dru);
+
+    // Outer layer F.Cu: raised to 220 um width and 200 um gap; zone_only (B.Type == 'Zone') does NOT raise track gap to 1000 um!
+    ResolvedPairRules outer_res = resolve_diff_pair_rules(pcb, intent, rules, "F.Cu");
+    REQUIRE(outer_res.ok);
+    CHECK(outer_res.effective_width_um == Approx(220.0));
+    CHECK_THAT(outer_res.width_source, ContainsSubstring("outer_diff"));
+    CHECK(outer_res.effective_gap_um == Approx(200.0));
+    CHECK_THAT(outer_res.gap_source, ContainsSubstring("outer_diff"));
+
+    // Inner layer In1.Cu: board minimum 200 um conflicts with inner_diff max 180 um -> refused cleanly!
+    ResolvedPairRules inner_res = resolve_diff_pair_rules(pcb, intent, rules, "In1.Cu");
+    CHECK_FALSE(inner_res.ok);
+    REQUIRE_FALSE(inner_res.hard_limit_conflicts.empty());
+    CHECK_THAT(inner_res.hard_limit_conflicts[0], ContainsSubstring("inner_diff"));
+
+    // Board-wide resolution without layer does NOT falsely collide disjoint outer/inner layer rules
+    ResolvedPairRules wide_res = resolve_diff_pair_rules(pcb, intent, rules);
+    CHECK(wide_res.ok);
+    CHECK(wide_res.effective_width_um == Approx(200.0));
+
+    // Cross-leg hard limit conflict (DIFF_P floor 250 um vs DIFF_N hard max 210 um)
+    KiCadDesignRules cross_rules = rules;
+    cross_rules.custom_rules.clear();
+    KiCadLayerConstraint lp;
+    lp.name = "p_wide";
+    lp.layer_pattern = "F.Cu";
+    lp.net_pattern = "DIFF_P";
+    lp.min_width_um = 250.0;
+    KiCadLayerConstraint ln;
+    ln.name = "n_narrow";
+    ln.layer_pattern = "F.Cu";
+    ln.net_pattern = "DIFF_N";
+    ln.max_width_um = 210.0;
+    cross_rules.layer_constraints = {lp, ln};
+    ResolvedPairRules cross_res = resolve_diff_pair_rules(pcb, intent, cross_rules, "F.Cu");
+    CHECK_FALSE(cross_res.ok);
+    bool saw_cross = false;
+    for (const auto& c : cross_res.hard_limit_conflicts) {
+        if (c.find("cross-leg") != std::string::npos) saw_cross = true;
+    }
+    CHECK(saw_cross);
+}
+
+TEST_CASE("Hand-routed pair inspection: pads, tracks, vias, reference gap, byte-identical read, and missing dielectric", "[kicad_pcb]") {
+    const std::string raw_with_gap = make_hand_routed_pair_pcb(
+        /*include_stackup=*/true, /*include_er=*/true, /*include_die_thickness=*/true,
+        /*include_ref_gap=*/true, /*split_ref_nets=*/false, /*track_width_mm=*/0.20,
+        /*crlf=*/false, /*add_stub_branch=*/true);
+
+    // Write fixture to a temp file and verify read-only inspection leaves it byte-identical on disk.
+    const auto tmp_dir = std::filesystem::temp_directory_path() / "hr_test_kicad_pcb";
+    std::filesystem::create_directories(tmp_dir);
+    const std::string pcb_path = (tmp_dir / "hand_routed_gap.kicad_pcb").string();
+    {
+        std::ofstream os(pcb_path, std::ios::binary | std::ios::trunc);
+        os.write(raw_with_gap.data(), static_cast<std::streamsize>(raw_with_gap.size()));
+    }
+
+    DiffPairIntent intent;
+    intent.name = "DIFF";
+    intent.net_p = "DIFF_P";
+    intent.net_n = "DIFF_N";
+    intent.source_p = DiffPairEndpoint{"U1", "1", "", {}, {}, std::nullopt, std::nullopt};
+    intent.load_p = DiffPairEndpoint{"J1", "1", "", {}, {}, std::nullopt, std::nullopt};
+    intent.source_n = DiffPairEndpoint{"U1", "2", "", {}, {}, std::nullopt, std::nullopt};
+    intent.load_n = DiffPairEndpoint{"J1", "2", "", {}, {}, std::nullopt, std::nullopt};
+    intent.preferred_width_um = 200.0;
+    intent.preferred_gap_um = 400.0;
+    intent.permitted_transitions.push_back({"F.Cu", "B.Cu", "through", 500.0, 250.0});
+    intent.budgets.diff_impedance_ohm = 100.0;
+    intent.budgets.diff_impedance_tolerance_ohm = 10.0;
+    intent.budgets.skew_limit_ps = 5.0;
+    intent.budgets.uncoupled_length_limit_um = 1500.0;
+    intent.budgets.edge_rate_ps = 35.0;
+
+    RoutedPairView view = inspect_routed_diff_pair_file(pcb_path, intent, false);
+    // File on disk is strictly byte-identical after read-only inspection!
+    CHECK(read_file(pcb_path) == raw_with_gap);
+    std::filesystem::remove_all(tmp_dir);
+
+    REQUIRE(view.geometry_complete);
+    CHECK(view.leg_p.complete);
+    CHECK(view.leg_n.complete);
+    CHECK(view.leg_p.has_branches);
+    CHECK(view.leg_p.unused_segment_count == 1);
+    CHECK_FALSE(view.leg_n.has_branches);
+
+    // Endpoints + package length/delay carried from KiCad pad metadata
+    REQUIRE(view.leg_p.source_pad.has_value());
+    CHECK(view.leg_p.source_pad->pad_uuid == "20000000-0000-4000-8000-000000000001");
+    CHECK(view.leg_p.source_pad->package_length_um.value() == Approx(450.0));
+    CHECK(view.leg_p.source_pad->package_delay_ps.value() == Approx(3.2));
+    REQUIRE(view.leg_n.source_pad.has_value());
+    CHECK(view.leg_n.source_pad->package_length_um.value() == Approx(480.0));
+    CHECK(view.leg_n.source_pad->package_delay_ps.value() == Approx(3.4));
+
+    // Copper length: (10->28 mm) + (28->35 mm) = 25 mm = 25000 um on both legs
+    CHECK(view.leg_p.copper_length_um == Approx(25000.0));
+    CHECK(view.leg_n.copper_length_um == Approx(25000.0));
+
+    // Via transition F.Cu -> B.Cu at (28, 10) mm and (28, 10.6) mm with barrel length from stackup
+    // Barrel mid-to-mid = 0.5*(35+35) + 120 + 17.5 + 1250 + 17.5 + 120 = 1560 um
+    REQUIRE(view.leg_p.vias.size() == 1);
+    CHECK(view.leg_p.vias[0].from_layer == "F.Cu");
+    CHECK(view.leg_p.vias[0].to_layer == "B.Cu");
+    CHECK(view.leg_p.vias[0].position_um.x == Approx(28000.0));
+    CHECK(view.leg_p.vias[0].position_um.y == Approx(10000.0));
+    CHECK(view.leg_p.vias[0].dist_along_leg_um == Approx(18000.0));
+    REQUIRE(view.leg_p.vias[0].barrel_length_um.has_value());
+    CHECK(*view.leg_p.vias[0].barrel_length_um == Approx(1560.0));
+    CHECK(view.leg_p.vias[0].transition_permitted);
+
+    REQUIRE(view.leg_n.vias.size() == 1);
+    CHECK(view.leg_n.vias[0].position_um.y == Approx(10600.0));
+    CHECK(view.leg_n.vias[0].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu", "In2.Cu", "B.Cu"});
+
+    // Reference-plane gap on In1.Cu at x = 20..24 mm (dist 10000..14000 um, length 4000 um) on BOTH legs!
+    REQUIRE(view.leg_p.reference_gaps.size() == 1);
+    CHECK(view.leg_p.reference_gaps[0].reference_layer == "In1.Cu");
+    CHECK(view.leg_p.reference_gaps[0].start_um.x == Approx(20000.0));
+    CHECK(view.leg_p.reference_gaps[0].end_um.x == Approx(24000.0));
+    CHECK(view.leg_p.reference_gaps[0].start_dist_um == Approx(10000.0));
+    CHECK(view.leg_p.reference_gaps[0].end_dist_um == Approx(14000.0));
+    CHECK(view.leg_p.reference_gaps[0].gap_length_um == Approx(4000.0));
+
+    REQUIRE(view.leg_n.reference_gaps.size() == 1);
+    CHECK(view.leg_n.reference_gaps[0].start_um.x == Approx(20000.0));
+    CHECK(view.leg_n.reference_gaps[0].end_um.x == Approx(24000.0));
+    CHECK(view.leg_n.reference_gaps[0].gap_length_um == Approx(4000.0));
+
+    // B.Cu span is over continuous In2.Cu GND plane and IS electrical-model ready;
+    // F.Cu gap-crossing span is refused with ReferencePlaneGap!
+    CHECK(view.leg_n.spans.size() == 2);
+    CHECK_FALSE(view.leg_n.spans[0].electrical_model_ready);
+    CHECK(view.leg_n.spans[1].electrical_model_ready);
+    CHECK(view.leg_n.spans[1].topology == "microstrip");
+    CHECK_FALSE(view.electrical_model_ready);
+
+    // Now test the continuous-plane version: electrical_model_ready must be TRUE!
+    {
+        KiCadPcb clean_pcb = read_kicad_pcb(make_hand_routed_pair_pcb(true, true, true, false));
+        RoutedPairView clean_view = inspect_routed_diff_pair(clean_pcb, intent);
+        CHECK(clean_view.geometry_complete);
+        CHECK(clean_view.electrical_model_ready);
+        CHECK(clean_view.electrical_issues.empty());
+        CHECK(clean_view.refusal_reasons.empty());
+        CHECK(clean_view.leg_p.reference_gaps.empty());
+        CHECK(clean_view.leg_n.reference_gaps.empty());
+    }
+
+    // Remove dielectric epsilon_r and thickness: copper geometry & gap detection preserved identically,
+    // and exact missing model inputs are reported per span!
+    {
+        KiCadPcb no_die_pcb = read_kicad_pcb(make_hand_routed_pair_pcb(
+            /*include_stackup=*/true, /*include_er=*/false, /*include_die_thickness=*/false,
+            /*include_ref_gap=*/true));
+        RoutedPairView no_die_view = inspect_routed_diff_pair(no_die_pcb, intent);
+        REQUIRE(no_die_view.geometry_complete);
+        CHECK(no_die_view.leg_p.copper_length_um == Approx(25000.0));
+        CHECK(no_die_view.leg_n.copper_length_um == Approx(25000.0));
+        REQUIRE(no_die_view.leg_p.reference_gaps.size() == 1);
+        CHECK(no_die_view.leg_p.reference_gaps[0].start_um.x == Approx(20000.0));
+        CHECK(no_die_view.leg_p.reference_gaps[0].end_um.x == Approx(24000.0));
+        CHECK_FALSE(no_die_view.leg_p.vias[0].barrel_length_um.has_value());
+        CHECK_FALSE(no_die_view.electrical_model_ready);
+
+        bool saw_missing_er = false;
+        bool saw_missing_th = false;
+        for (const auto& iss : no_die_view.electrical_issues) {
+            if (iss.kind == ElectricalIssueKind::MissingDielectricEpsilonR &&
+                iss.missing_or_ambiguous_input == "dielectric.epsilon_r") {
+                saw_missing_er = true;
+            }
+            if (iss.kind == ElectricalIssueKind::MissingDielectricThickness &&
+                iss.missing_or_ambiguous_input == "dielectric.thickness_um") {
+                saw_missing_th = true;
+            }
+        }
+        CHECK(saw_missing_er);
+        CHECK(saw_missing_th);
+    }
+
+    // Remove entire stackup: geometry & reference gaps STILL preserved identically, MissingStackup reported!
+    {
+        KiCadPcb no_st_pcb = read_kicad_pcb(make_hand_routed_pair_pcb(
+            /*include_stackup=*/false, false, false, /*include_ref_gap=*/true));
+        RoutedPairView no_st_view = inspect_routed_diff_pair(no_st_pcb, intent);
+        REQUIRE(no_st_view.geometry_complete);
+        CHECK(no_st_view.leg_p.copper_length_um == Approx(25000.0));
+        REQUIRE(no_st_view.leg_p.reference_gaps.size() == 1);
+        CHECK(no_st_view.leg_p.reference_gaps[0].gap_length_um == Approx(4000.0));
+        CHECK_FALSE(no_st_view.electrical_model_ready);
+        bool saw_missing_stackup = false;
+        for (const auto& iss : no_st_view.electrical_issues) {
+            if (iss.kind == ElectricalIssueKind::MissingStackup) saw_missing_stackup = true;
+        }
+        CHECK(saw_missing_stackup);
+    }
+}
+
+TEST_CASE("Refusal of ambiguous or unsupported electrical models and floor violations on routed legs", "[kicad_pcb]") {
+    DiffPairIntent intent;
+    intent.name = "DIFF";
+    intent.net_p = "DIFF_P";
+    intent.net_n = "DIFF_N";
+
+    // 1. Split reference plane (GND + VCC_3V3 on In1.Cu) -> SplitOrAmbiguousReference
+    {
+        KiCadPcb pcb = read_kicad_pcb(make_hand_routed_pair_pcb(
+            true, true, true, false, /*split_ref_nets=*/true));
+        RoutedPairView view = inspect_routed_diff_pair(pcb, intent);
+        REQUIRE(view.geometry_complete);
+        CHECK_FALSE(view.electrical_model_ready);
+        bool saw_split = false;
+        for (const auto& iss : view.electrical_issues) {
+            if (iss.kind == ElectricalIssueKind::SplitOrAmbiguousReference) saw_split = true;
+        }
+        CHECK(saw_split);
+    }
+
+    // 2. Routed track width 0.15 mm below 0.20 mm board minimum -> rule_violations catches both legs
+    {
+        KiCadPcb pcb = read_kicad_pcb(make_hand_routed_pair_pcb(
+            true, true, true, false, false, /*track_width_mm=*/0.15));
+        KiCadDesignRules rules;
+        rules.board_rules.min_track_width_um = 200.0;
+        rules.board_rules.min_clearance_um = 150.0;
+        RoutedPairView view = inspect_routed_diff_pair(pcb, intent, &rules);
+        REQUIRE(view.geometry_complete);
+        CHECK(view.rule_violations.size() == 4);  // 2 spans per leg * 2 legs
+        CHECK_THAT(view.rule_violations[0], ContainsSubstring("150"));
+        CHECK_THAT(view.rule_violations[0], ContainsSubstring("200"));
+    }
+
+    // 3. Disallowed via transition (permitted_transitions only allows F.Cu <-> In1.Cu blind)
+    {
+        KiCadPcb pcb = read_kicad_pcb(make_hand_routed_pair_pcb(true, true, true, false));
+        DiffPairIntent restricted = intent;
+        restricted.permitted_transitions.push_back({"F.Cu", "In1.Cu", "blind", 300.0, 150.0});
+        RoutedPairView view = inspect_routed_diff_pair(pcb, restricted);
+        REQUIRE(view.leg_p.vias.size() == 1);
+        CHECK_FALSE(view.leg_p.vias[0].transition_permitted);
+        CHECK_THAT(view.leg_p.vias[0].transition_note, ContainsSubstring("not in permitted_transitions"));
+    }
+
+    // 4. Heterogeneous multi-ply dielectric (Er 3.0 vs 4.8) -> UnsupportedStackupGeometry
+    {
+        const std::string raw =
+            "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+            "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+            "\t(setup (stackup\n"
+            "\t\t(layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n"
+            "\t\t(layer \"dielectric 1\" (type \"prepreg\")\n"
+            "\t\t\t(thickness 0.10) (epsilon_r 3.0) addsublayer\n"
+            "\t\t\t(thickness 0.10) (epsilon_r 4.8)\n"
+            "\t\t)\n"
+            "\t\t(layer \"B.Cu\" (type \"copper\") (thickness 0.035))\n"
+            "\t))\n"
+            "\t(footprint \"T\" (layer \"F.Cu\") (at 0 0)\n"
+            "\t\t(property \"Reference\" \"U1\")\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"DIFF_P\"))\n"
+            "\t\t(pad \"2\" smd rect (at 0 1) (size 0.4 0.4) (layers \"F.Cu\") (net \"DIFF_N\"))\n"
+            "\t)\n"
+            "\t(footprint \"T\" (layer \"F.Cu\") (at 10 0)\n"
+            "\t\t(property \"Reference\" \"J1\")\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"DIFF_P\"))\n"
+            "\t\t(pad \"2\" smd rect (at 0 1) (size 0.4 0.4) (layers \"F.Cu\") (net \"DIFF_N\"))\n"
+            "\t)\n"
+            "\t(segment (start 0 0) (end 10 0) (width 0.2) (layer \"F.Cu\") (net \"DIFF_P\"))\n"
+            "\t(segment (start 0 1) (end 10 1) (width 0.2) (layer \"F.Cu\") (net \"DIFF_N\"))\n"
+            "\t(zone (net \"GND\") (layer \"B.Cu\")\n"
+            "\t\t(filled_polygon (layer \"B.Cu\") (pts (xy -2 -2) (xy 12 -2) (xy 12 4) (xy -2 4)))\n"
+            "\t)\n"
+            ")\n";
+        KiCadPcb pcb = read_kicad_pcb(raw);
+        RoutedPairView view = inspect_routed_diff_pair(pcb, intent);
+        REQUIRE(view.geometry_complete);
+        CHECK_FALSE(view.electrical_model_ready);
+        bool saw_unsup = false;
+        for (const auto& iss : view.electrical_issues) {
+            if (iss.kind == ElectricalIssueKind::UnsupportedStackupGeometry) saw_unsup = true;
+        }
+        CHECK(saw_unsup);
+    }
+
+    // 5. Malformed JSON rules & invalid DRU throw ParseError
+    CHECK_THROWS_AS(parse_kicad_project_rules("{invalid"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_dru_rules("(rule \"unclosed\""), ParseError);
+    CHECK_THROWS_AS(read_kicad_pcb("(not_a_pcb)"), ParseError);
+}
+
+TEST_CASE("JSON escapes, DRU units/expressions, and rule resolution edge cases", "[kicad_pcb]") {
+    // JSON parser coverage: unicode escapes (1/2/3-byte UTF-8), control escapes, null, arrays, empty containers
+    const std::string pro = R"JSON({
+      "meta": {
+        "note": "a\"b\\c\/d\be\ff\ng\rh\ti\u0041\u00e9\u20ac",
+        "empty_arr": [],
+        "empty_obj": {},
+        "flag_t": true,
+        "flag_f": false,
+        "nothing": null,
+        "exp_num": -1.5e-2
+      },
+      "board": {
+        "design_settings": {
+          "rules": {
+            "min_track_width": 0.10,
+            "min_clearance": 0.10,
+            "min_via_diameter": 0.45,
+            "min_via_drill": 0.20,
+            "min_via_annular_width": 0.125,
+            "min_microvia_diameter": 0.20,
+            "min_microvia_drill": 0.10,
+            "min_hole_clearance": 0.25,
+            "min_hole_to_hole": 0.25,
+            "min_copper_edge_clearance": 0.30,
+            "allow_blind_buried_vias": false,
+            "allow_microvias": false,
+            "use_height_for_length_calcs": true
+          },
+          "diff_pair_dimensions": [
+            {"width": 0.16, "gap": 0.17, "via_gap": 0.25}
+          ]
+        }
+      },
+      "net_settings": {
+        "classes": [
+          {"name": "Default", "priority": 2147483647, "clearance": 0.12, "track_width": 0.14},
+          {"name": "HS", "priority": 1, "clearance": 0.13, "diff_pair_width": 0.15, "diff_pair_gap": 0.18, "tuning_profile": "lvds"}
+        ],
+        "netclass_patterns": [
+          {"pattern": "LVDS_*", "netclass": "HS"}
+        ]
+      }
+    })JSON";
+    KiCadDesignRules rules = parse_kicad_project_rules(pro);
+    CHECK(rules.board_rules.min_via_diameter_um.value() == Approx(450.0));
+    CHECK(rules.board_rules.use_height_for_length_calcs.value() == true);
+    CHECK(rules.net_classes_for_net("UNMATCHED") == std::vector<std::string>{"Default"});
+    CHECK(rules.net_classes_for_net("LVDS_P") == std::vector<std::string>{"HS"});
+    CHECK(rules.find_net_class("MISSING") == nullptr);
+
+    // JSON malformed error branches
+    CHECK_THROWS_AS(parse_kicad_project_rules(""), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("{} trailing"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("{\"a\": \"\\x\"}"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("{\"a\": \"\\u12\"}"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("{\"a\": \"\\u123g\"}"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("{\"a\": \"unterm"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("{\"a\": \"unterm\\"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("[1, 2"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("[1 2]"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("{1: 2}"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("{\"a\" 2}"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("{\"a\": 1 \"b\": 2}"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("{\"a\": 1"), ParseError);
+    CHECK_THROWS_AS(parse_kicad_project_rules("{\"a\": -}"), ParseError);
+
+    // DRU length/time units, warnings, and condition evaluator (||, !, !=, A.Layer == B.Layer, opt, skew)
+    const std::string dru = R"DRU(
+      (version 1)
+      (rule "units_and_ops"
+        (condition "!(A.NetName == 'OTHER') && (A.Layer == 'F.Cu' || A.Layer == 'B.Cu') && A.Layer == B.Layer && A.Type == 'Track' && B.Type != 'Zone' && B.NetClass != 'PWR' && B.NetName != 'GND' && A.inDiffPair('LVDS*')")
+        (constraint track_width (min 5mil) (opt 0.18mm) (max 1cm))
+        (constraint diff_pair_gap (min 150um) (opt 8th) (max 0.02in))
+        (constraint clearance (min 0.14) (max 10mm))
+        (constraint skew (min 500fs) (opt 2ps) (max 0.01ns))
+      )
+      (rule "bad_val"
+        (condition "A.NetName == 'LVDS_P'")
+        (constraint track_width (min bogus_unit))
+      )
+      (rule "more_time"
+        (constraint skew (min 1us) (opt 1ms) (max 1s))
+      )
+    )DRU";
+    std::vector<std::string> dru_warnings;
+    rules.custom_rules = parse_kicad_dru_rules(dru, &dru_warnings);
+    REQUIRE(rules.custom_rules.size() == 3);
+    CHECK(dru_warnings.size() == 1);
+    CHECK_THAT(dru_warnings[0], ContainsSubstring("bogus_unit"));
+    CHECK(rules.custom_rules[0].constraints[0].min_um.value() == Approx(127.0));   // 5 mil
+    CHECK(rules.custom_rules[0].constraints[1].opt_um.value() == Approx(203.2));   // 8 th
+    CHECK(rules.custom_rules[0].constraints[1].max_um.value() == Approx(508.0));   // 0.02 in
+    CHECK(rules.custom_rules[0].constraints[2].min_um.value() == Approx(140.0));   // 0.14 bare mm
+    CHECK(rules.custom_rules[0].constraints[3].min_ps.value() == Approx(0.5));     // 500 fs
+    CHECK(rules.custom_rules[0].constraints[3].max_ps.value() == Approx(10.0));    // 0.01 ns
+
+    KiCadPcb pcb = read_kicad_pcb(make_hand_routed_pair_pcb(true, true, true, false));
+    DiffPairIntent intent;
+    intent.name = "LVDS";
+    intent.net_p = "LVDS_P";
+    intent.net_n = "LVDS_N";
+    // No preferred width/gap -> resolves from net class HS (150/180 um)
+    ResolvedPairRules r1 = resolve_diff_pair_rules(pcb, intent, rules, "F.Cu");
+    CHECK(r1.ok);
+    CHECK(r1.effective_width_um == Approx(150.0));
+    CHECK(r1.effective_gap_um == Approx(180.0));
+    CHECK(r1.effective_clearance_um == Approx(140.0));
+
+    // Requested > max: non-strict clamps; strict refuses
+    DiffPairIntent clamped_intent = intent;
+    clamped_intent.preferred_width_um = 300.0;
+    clamped_intent.max_width_um = 220.0;
+    ResolvedPairRules r_clamp = resolve_diff_pair_rules(pcb, clamped_intent, rules, "F.Cu");
+    CHECK(r_clamp.ok);
+    CHECK(r_clamp.effective_width_um == Approx(220.0));
+    clamped_intent.strict_preference = true;
+    ResolvedPairRules r_strict = resolve_diff_pair_rules(pcb, clamped_intent, rules, "F.Cu");
+    CHECK_FALSE(r_strict.ok);
+
+    // Zero / unspecified width rule -> conflict
+    KiCadDesignRules empty_rules;
+    ResolvedPairRules r_zero = resolve_diff_pair_rules(pcb, intent, empty_rules);
+    CHECK_FALSE(r_zero.ok);
+
+    // Net class fallback -> diff_pair_dimensions fallback when no net class matches
+    KiCadDesignRules dim_only;
+    dim_only.diff_pair_dimensions.push_back({165.0, 175.0, 250.0});
+    ResolvedPairRules r_dim = resolve_diff_pair_rules(pcb, intent, dim_only);
+    CHECK(r_dim.ok);
+    CHECK(r_dim.effective_width_um == Approx(165.0));
+    CHECK(r_dim.effective_gap_um == Approx(175.0));
+
+    // Layer constraints opt_width / opt_gap / partial layer scope
+    KiCadDesignRules lc_rules;
+    KiCadLayerConstraint lc;
+    lc.name = "outer_opt";
+    lc.layer_pattern = "outer";
+    lc.net_class_pattern = "Default";
+    lc.opt_width_um = 190.0;
+    lc.opt_gap_um = 210.0;
+    lc.min_clearance_um = 120.0;
+    lc.min_gap_um = 150.0;
+    lc.max_gap_um = 300.0;
+    lc_rules.net_classes.push_back({"Default", 2147483647});
+    lc_rules.layer_constraints.push_back(lc);
+    ResolvedPairRules r_lc_f = resolve_diff_pair_rules(pcb, intent, lc_rules, "F.Cu");
+    CHECK(r_lc_f.ok);
+    CHECK(r_lc_f.effective_width_um == Approx(190.0));
+    CHECK(r_lc_f.effective_gap_um == Approx(210.0));
+    // Board-wide hits Partial scope note
+    ResolvedPairRules r_lc_all = resolve_diff_pair_rules(pcb, intent, lc_rules);
+    CHECK_FALSE(r_lc_all.notes.empty());
+}
+
+TEST_CASE("Discovery, endpoint errors, property decode errors, file I/O, stripline and electrical refusals", "[kicad_pcb]") {
+    // 1. Pair naming conventions (+ / -, _p / _n, DP / DM, P / N) and rotated pads (0/90/180/270/45 deg)
+    const std::string raw =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        "\t(layers (0 \"F.Cu\" signal) (4 \"In1.Cu\" signal) (6 \"In2.Cu\" power) (2 \"B.Cu\" signal))\n"
+        "\t(setup (stackup\n"
+        "\t\t(layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t\t(layer \"dielectric 1\" (type \"prepreg\") (thickness 0.12) (epsilon_r 4.2))\n"
+        "\t\t(layer \"In1.Cu\" (type \"copper\") (thickness 0.0175))\n"
+        "\t\t(layer \"dielectric 2\" (type \"core\") (thickness 0.20) (epsilon_r 4.2))\n"
+        "\t\t(layer \"In2.Cu\" (type \"copper\") (thickness 0.0175))\n"
+        "\t\t(layer \"dielectric 3\" (type \"prepreg\") (thickness 0.12) (epsilon_r 4.2))\n"
+        "\t\t(layer \"B.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t))\n"
+        "\t(footprint \"T\" (layer \"F.Cu\") (at 0 0 180)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0 45) (size 0.5 0.5) (layers \"F.Cu\") (net \"USB+\"))\n"
+        "\t\t(pad \"2\" smd oval (at 0 1 270) (size 0.5 0.5) (layers \"F.Cu\") (net \"USB-\"))\n"
+        "\t\t(pad \"3\" smd rect (at 0 2) (size 0.5 0.5) (layers \"In1.Cu\") (net \"SL_P\"))\n"
+        "\t\t(pad \"4\" smd rect (at 0 3) (size 0.5 0.5) (layers \"In1.Cu\") (net \"SL_N\"))\n"
+        "\t\t(pad \"5\" smd rect (at 0 4) (size 0.5 0.5) (layers \"F.Cu\") (net \"THREE_P\"))\n"
+        "\t\t(pad \"6\" smd rect (at 0 5) (size 0.5 0.5) (layers \"F.Cu\") (net \"THREE_P\"))\n"
+        "\t\t(pad \"7\" smd rect (at 0 6) (size 0.5 0.5) (layers \"F.Cu\") (net \"THREE_P\"))\n"
+        "\t)\n"
+        "\t(footprint \"T\" (layer \"F.Cu\") (at 20 0 270)\n"
+        "\t\t(property \"Reference\" \"J1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"USB-\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 1) (size 0.5 0.5) (layers \"F.Cu\") (net \"USB+\"))\n"
+        "\t\t(pad \"3\" smd rect (at 0 2) (size 0.5 0.5) (layers \"In1.Cu\") (net \"SL_P\"))\n"
+        "\t\t(pad \"4\" smd rect (at 0 3) (size 0.5 0.5) (layers \"In1.Cu\") (net \"SL_N\"))\n"
+        "\t)\n"
+        "\t(segment (start 0 -2) (end 18 0) (width 0.15) (layer \"In1.Cu\") (net \"SL_P\"))\n"
+        "\t(segment (start 0 -3) (end 17 0) (width 0.15) (layer \"In1.Cu\") (net \"SL_N\"))\n"
+        "\t(zone (net \"GND\") (layer \"F.Cu\") (filled_polygon (layer \"F.Cu\") (pts (xy -5 -8) (xy 25 -8) (xy 25 8) (xy -5 8))))\n"
+        "\t(zone (net \"GND\") (layer \"In2.Cu\") (filled_polygon (layer \"In2.Cu\") (pts (xy -5 -8) (xy 25 -8) (xy 25 8) (xy -5 8))))\n"
+        "\t(property \"hyperroute.diff_pair.BAD\" \"(not_hr_diff_pair)\")\n"
+        "\t(property \"hyperroute.diff_pair.BROKEN\" \"(unclosed\")\n"
+        "\t(property \"other.key\" \"hello\")\n"
+        ")\n";
+    KiCadPcb pcb = read_kicad_pcb(raw);
+    auto pairs = discover_diff_pairs_by_name(pcb);
+    REQUIRE(pairs.size() == 2);
+    CHECK(pairs[0].name == "SL");
+    CHECK(pairs[1].name == "USB");
+    CHECK(pairs[1].naming_convention == "+/-");
+    CHECK(pairs[1].source_p->footprint_ref == "U1");
+    CHECK(pairs[1].source_n->footprint_ref == "U1");
+
+    // Pad shape coverage (square oval -> Circle, 45 deg rect -> Polygon)
+    CHECK(pcb.find_pad("U1", "1")->copper_shape_world().kind == Shape::Kind::Polygon);
+    CHECK(pcb.find_pad("U1", "2")->copper_shape_world().kind == Shape::Kind::Circle);
+
+    // Stripline topology on inner layer In1.Cu between F.Cu and In2.Cu planes!
+    DiffPairIntent sl_intent;
+    sl_intent.name = "SL";
+    sl_intent.net_p = "SL_P";
+    sl_intent.net_n = "SL_N";
+    RoutedPairView sl_view = inspect_routed_diff_pair(pcb, sl_intent);
+    REQUIRE(sl_view.geometry_complete);
+    REQUIRE(sl_view.leg_p.spans.size() == 1);
+    CHECK(sl_view.leg_p.spans[0].topology == "stripline");
+    CHECK(sl_view.electrical_model_ready);
+
+    // Non-adjacent declared reference layer & single-ref stripline refusals
+    DiffPairIntent bad_ref = sl_intent;
+    bad_ref.reference_layers = {"B.Cu"};
+    RoutedPairView bad_ref_view = inspect_routed_diff_pair(pcb, bad_ref);
+    CHECK_FALSE(bad_ref_view.electrical_model_ready);
+    bool saw_unsup = false;
+    for (const auto& iss : bad_ref_view.electrical_issues) {
+        if (iss.kind == ElectricalIssueKind::UnsupportedStackupGeometry) saw_unsup = true;
+    }
+    CHECK(saw_unsup);
+
+    // Missing copper on unrouted USB pair
+    DiffPairIntent usb_intent;
+    usb_intent.name = "USB";
+    usb_intent.net_p = "USB+";
+    usb_intent.net_n = "USB-";
+    RoutedPairView usb_view = inspect_routed_diff_pair(pcb, usb_intent);
+    CHECK_FALSE(usb_view.geometry_complete);
+    CHECK_FALSE(usb_view.electrical_model_ready);
+    CHECK_FALSE(usb_view.refusal_reasons.empty());
+
+    // Endpoint resolution edge cases (missing net, 3-pad net, one-sided 2-pad net, bad pad ref)
+    {
+        DiffPairIntent ep_test;
+        ep_test.net_p = "NO_SUCH_NET";
+        ep_test.net_n = "THREE_P";
+        std::vector<std::string> errs;
+        CHECK_FALSE(resolve_pair_endpoints(pcb, ep_test, &errs));
+        CHECK(errs.size() == 2);
+    }
+    {
+        DiffPairIntent one_side;
+        one_side.net_p = "USB+";
+        one_side.net_n = "USB-";
+        one_side.source_p = DiffPairEndpoint{"U1", "1", "", {}, {}, std::nullopt, std::nullopt};
+        one_side.load_n = DiffPairEndpoint{"J1", "1", "", {}, {}, std::nullopt, std::nullopt};
+        CHECK(resolve_pair_endpoints(pcb, one_side));
+        REQUIRE(one_side.load_p.has_value());
+        CHECK(one_side.load_p->footprint_ref == "J1");
+        REQUIRE(one_side.source_n.has_value());
+        CHECK(one_side.source_n->footprint_ref == "U1");
+    }
+    {
+        DiffPairIntent bad_ep;
+        bad_ep.net_p = "USB+";
+        bad_ep.net_n = "THREE_P";
+        bad_ep.source_p = DiffPairEndpoint{"U1", "99", "", {}, {}, std::nullopt, std::nullopt};
+        bad_ep.source_n = DiffPairEndpoint{"U1", "5", "", {}, {}, std::nullopt, std::nullopt};
+        std::vector<std::string> errs;
+        CHECK_FALSE(resolve_pair_endpoints(pcb, bad_ep, &errs));
+        CHECK(errs.size() >= 2);
+    }
+
+    // Corrupt property decoding warnings
+    std::vector<std::string> prop_warns;
+    auto intents = read_pair_intents_from_pcb(pcb, &prop_warns);
+    CHECK(intents.empty());
+    CHECK(prop_warns.size() == 2);
+    KiCadBoardProperty non_hr{"other.key", "x", 0, 0, 0};
+    CHECK_FALSE(decode_pair_intent_property(non_hr).has_value());
+
+    // write_kicad_pcb_file + inspect_routed_diff_pair_file with companion .kicad_pro and .kicad_dru +
+    // blind/micro via serialization + duplicate upsert_properties deduplication + replace_top_level_raw
+    const auto tmp_dir = std::filesystem::temp_directory_path() / "hr_test_kicad_pcb_io";
+    std::filesystem::create_directories(tmp_dir);
+    const std::string p_path = (tmp_dir / "board.kicad_pcb").string();
+    const std::string pro_path = (tmp_dir / "board.kicad_pro").string();
+    const std::string dru_path = (tmp_dir / "board.kicad_dru").string();
+    {
+        KiCadEditSet ed;
+        KiCadVia bv;
+        bv.position_um = {5000.0, 5000.0};
+        bv.size_um = 400.0;
+        bv.drill_um = 200.0;
+        bv.via_type = "blind";
+        bv.start_layer = "F.Cu";
+        bv.end_layer = "In1.Cu";
+        bv.net_name = "SL_P";
+        ed.add_vias.push_back(bv);
+        ed.upsert_properties.push_back({"other.key", "first", 0, 0, 0});
+        ed.upsert_properties.push_back({"other.key", "second", 0, 0, 0});
+        ed.append_raw_elements.push_back("\t(property \"extra\" \"v\")");
+        write_kicad_pcb_file(p_path, pcb, ed);
+    }
+    {
+        std::ofstream os(pro_path, std::ios::binary);
+        os << R"({"board":{"design_settings":{"rules":{"min_track_width":0.20,"allow_blind_buried_vias":false,"allow_microvias":false}}}})";
+    }
+    {
+        std::ofstream os(dru_path, std::ios::binary);
+        os << "(version 1)\n(rule \"min_w\" (constraint track_width (min 0.20mm)))\n";
+    }
+    KiCadPcb reread = read_kicad_pcb_file(p_path);
+    CHECK(reread.vias.size() == 1);
+    CHECK(reread.vias[0].via_type == "blind");
+    int other_key_count = 0;
+    std::string other_key_val;
+    for (const auto& pr : reread.properties) {
+        if (pr.key == "other.key") {
+            ++other_key_count;
+            other_key_val = pr.value;
+        }
+    }
+    CHECK(other_key_count == 1);
+    CHECK(other_key_val == "second");
+
+    // Companion rule loading catches 0.15 mm SL tracks against 0.20 mm floor
+    RoutedPairView comp_view = inspect_routed_diff_pair_file(p_path, sl_intent, true);
+    CHECK(comp_view.geometry_complete);
+    CHECK(comp_view.rule_violations.size() == 2);
+
+    std::filesystem::remove_all(tmp_dir);
+
+    // Invalid dielectric values (thickness <= 0, epsilon_r < 1), missing reference copper, zero track width, 1-layer board
+    const std::string bad_elec_raw =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "\t(setup (stackup\n"
+        "\t\t(layer \"F.Cu\" (type \"copper\"))\n"
+        "\t\t(layer \"dielectric 1\" (type \"core\") (thickness 0) (epsilon_r 0.5))\n"
+        "\t\t(layer \"B.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t))\n"
+        "\t(footprint \"T\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"A_P\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 1) (size 0.4 0.4) (layers \"F.Cu\") (net \"A_N\"))\n"
+        "\t)\n"
+        "\t(footprint \"T\" (layer \"F.Cu\") (at 10 0) (property \"Reference\" \"J1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"A_P\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 1) (size 0.4 0.4) (layers \"F.Cu\") (net \"A_N\"))\n"
+        "\t)\n"
+        "\t(segment (start 0 0) (end 10 0) (width 0) (layer \"F.Cu\") (net \"A_P\"))\n"
+        "\t(segment (start 0 1) (end 10 1) (width 0.2) (layer \"F.Cu\") (net \"A_N\"))\n"
+        ")\n";
+    KiCadPcb bad_elec = read_kicad_pcb(bad_elec_raw);
+    DiffPairIntent a_intent;
+    a_intent.name = "A";
+    a_intent.net_p = "A_P";
+    a_intent.net_n = "A_N";
+    RoutedPairView bad_v = inspect_routed_diff_pair(bad_elec, a_intent);
+    REQUIRE(bad_v.geometry_complete);
+    CHECK_FALSE(bad_v.electrical_model_ready);
+    bool saw_zero_w = false, saw_no_cu_th = false, saw_no_ref_cu = false, saw_inv_die = false;
+    for (const auto& iss : bad_v.electrical_issues) {
+        if (iss.kind == ElectricalIssueKind::MissingTrackWidth) saw_zero_w = true;
+        if (iss.kind == ElectricalIssueKind::MissingCopperThickness) saw_no_cu_th = true;
+        if (iss.kind == ElectricalIssueKind::MissingReferenceCopper) saw_no_ref_cu = true;
+        if (iss.kind == ElectricalIssueKind::InvalidDielectricValue) saw_inv_die = true;
+    }
+    CHECK(saw_zero_w);
+    CHECK(saw_no_cu_th);
+    CHECK(saw_no_ref_cu);
+    CHECK(saw_inv_die);
+}

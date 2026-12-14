@@ -187,6 +187,413 @@ class GapReport(unittest.TestCase):
             self.assertIn("| B | 1/1 | unknown | unknown |", section)
 
 
+class KrtClassification(unittest.TestCase):
+    def test_group_of_precedence_and_all_causes(self):
+        self.assertIsNone(gaps.group_of("off-board", stripped_pour_net=False))
+        self.assertIsNone(gaps.group_of("off-board", stripped_pour_net=True))
+        # Cap/timeout takes precedence over stripped pour status.
+        self.assertEqual(gaps.group_of("limit", stripped_pour_net=False), "cap_timeout")
+        self.assertEqual(gaps.group_of("limit", stripped_pour_net=True), "cap_timeout")
+        # Stripped pour separates pour nets from signal nets while preserving underlying cause.
+        for cause in ("no-terminal", "boxed-in", "fine-pitch", "congestion", "no-blocker",
+                      "reverse-only", "reader", "indeterminate"):
+            self.assertEqual(gaps.group_of(cause, stripped_pour_net=True), "stripped_pour", cause)
+        for cause in ("no-terminal", "boxed-in", "fine-pitch"):
+            self.assertEqual(gaps.group_of(cause, stripped_pour_net=False), "pad_access", cause)
+        for cause in ("congestion", "no-blocker", "reverse-only"):
+            self.assertEqual(gaps.group_of(cause, stripped_pour_net=False), "congestion", cause)
+        for cause in ("reader", "indeterminate"):
+            self.assertEqual(gaps.group_of(cause, stripped_pour_net=False), "other", cause)
+
+    def test_dsn_pin_positions_front_back_rotation_quotes_and_errors(self):
+        dsn = """(pcb "demo.dsn"
+          (parser (string_quote "))
+          (resolution um 10)
+          (library
+            (image "PKG_A"
+              (pin PS1 (rotate 90) 2 1000 2000)
+              (pin PS1 "2@1" -1000 0)
+              (pin PS1 bad x y)
+            )
+          )
+          (placement
+            (component "PKG_A"
+              (place U1 10000 -20000 front 90)
+              (place U2 5000 -5000 back 180)
+              (place "U3" bad y front 0)
+            )
+          )
+        )"""
+        pos = gaps.dsn_pin_positions(dsn)
+        # U1 front rot=90: (1000, 2000) -> (-2000, 1000) + (10000, -20000) = (8000, -19000) um -> (8.0, 19.0) mm
+        self.assertAlmostEqual(pos[("U1", "2")][0], 8.0, places=5)
+        self.assertAlmostEqual(pos[("U1", "2")][1], 19.0, places=5)
+        # U1 pin 2@1: (-1000, 0) rot 90 -> (0, -1000) + (10000, -20000) = (10000, -21000) um -> (10.0, 21.0) mm
+        self.assertAlmostEqual(pos[("U1", "2@1")][0], 10.0, places=5)
+        self.assertAlmostEqual(pos[("U1", "2@1")][1], 21.0, places=5)
+        # U2 back rot=180: mirror_x first (1000, 2000) -> (-1000, 2000), rot 180 -> (1000, -2000) + (5000, -5000)
+        self.assertAlmostEqual(pos[("U2", "2")][0], 6.0, places=5)
+        self.assertAlmostEqual(pos[("U2", "2")][1], 7.0, places=5)
+        # (unit mm) overrides (resolution um 10)
+        dsn_mm = dsn.replace("(resolution um 10)", "(resolution um 10)(unit mm)")
+        pos_mm = gaps.dsn_pin_positions(dsn_mm)
+        self.assertAlmostEqual(pos_mm[("U1", "2")][0], 8000.0, places=3)
+        # Pin suffix quoting edge cases in _dsn_sexpr_parse
+        parsed = gaps._dsn_sexpr_parse('(pins "TA-1"-"2@1" "TA-1"-3 U1-"4@1" "TA-1"-"unclosed\nnext)')
+        self.assertEqual(parsed[0][1], "TA-1-2@1")
+        self.assertEqual(parsed[0][2], "TA-1-3")
+        self.assertEqual(parsed[0][3], "U1-4@1")
+        self.assertEqual(parsed[0][4], 'TA-1-"unclosed')
+        # Malformed or incomplete DSN returns {}
+        self.assertEqual(gaps.dsn_pin_positions(""), {})
+        self.assertEqual(gaps.dsn_pin_positions("(pcb (library) (placement"), {})
+        self.assertEqual(gaps.dsn_pin_positions("(pcb ) ) (library) (placement)"), {})
+        self.assertEqual(gaps.dsn_pin_positions('(pcb "unterminated (library) (placement)'), {})
+
+    def test_pad_evidence_disambiguates_duplicate_pad_numbers_using_dsn(self):
+        class FakePt:
+            def __init__(self, x_mm, y_mm):
+                self.x = int(round(x_mm * 1e6))
+                self.y = int(round(y_mm * 1e6))
+
+        class FakeUuid:
+            def __init__(self, s):
+                self._s = s
+            def AsString(self):
+                return self._s
+
+        class FakeLayerSet:
+            def CuStack(self):
+                return [0]
+
+        class FakePad:
+            def __init__(self, uid, num, net, x_mm, y_mm):
+                self.m_Uuid = FakeUuid(uid)
+                self._num = num
+                self._net = net
+                self._pos = FakePt(x_mm, y_mm)
+            def GetLayerSet(self):
+                return FakeLayerSet()
+            def GetNetname(self):
+                return self._net
+            def GetNumber(self):
+                return self._num
+            def GetPosition(self):
+                return self._pos
+            def GetAttribute(self):
+                return 0  # not SMD -> fine_pitch returns False
+
+        class FakePart:
+            def __init__(self, ref, pads):
+                self._ref = ref
+                self._pads = pads
+            def GetReference(self):
+                return self._ref
+            def Pads(self):
+                return self._pads
+
+        class FakeBoard:
+            def __init__(self, parts):
+                self._parts = parts
+            def GetFootprints(self):
+                return self._parts
+
+        class FakePcbnew:
+            PAD_ATTRIB_SMD = 1
+
+        # SW1 has two pads numbered "2" on USER_BUTTON; SW2 has duplicate pads not in DSN.
+        board = FakeBoard([
+            FakePart("SW1", [FakePad("u1", "2", "BTN", 10.0, 20.0), FakePad("u2", "2", "BTN", 14.0, 20.0)]),
+            FakePart("SW2", [FakePad("u3", "1", "N2", 30.0, 40.0), FakePad("u4", "1", "N2", 32.0, 40.0)]),
+        ])
+        dsn = """(pcb "x" (unit um)
+          (library (image "SW" (pin P 2 0 0) (pin P "2@1" 4000 0)))
+          (placement (component "SW" (place SW1 10000 -20000 front 0))))"""
+        report = {"unrouted_details": [
+            {"net": "BTN", "explain": [{"pad": "SW1-2", "kind": "static"}, {"pad": "SW1-2@1", "kind": "static"}]},
+            {"net": "N2", "explain": [{"pad": "SW2-1", "kind": "static"}]},
+        ]}
+        with patch.object(gaps.rt, "off_board_pads", return_value=[]):
+            pads, tight, off = gaps.pad_evidence(FakePcbnew, board, report, 600000, dsn=dsn)
+        self.assertEqual(off, [])
+        self.assertEqual(pads["u1"], (("BTN", "SW1-2"), False))
+        self.assertEqual(pads["u2"], (("BTN", "SW1-2@1"), False))
+        self.assertEqual(tight[("BTN", "SW1-2")], False)
+        self.assertEqual(tight[("BTN", "SW1-2@1")], False)
+        # Unresolved duplicate pads stay collided (tight -> None) so geometry is never guessed.
+        self.assertIsNone(tight[("N2", "SW2-1")])
+
+    def test_source_pour_nets_and_find_source_boards(self):
+        pcb_v9 = '(kicad_pcb (layers (0 "F.Cu" signal)) (zone (net 1) (net_name "GND")) (zone (net 0) (keepout (tracks not_allowed))))'
+        pcb_v10 = '(kicad_pcb (layers (0 "F.Cu" signal)) (zone (net "A{slash}PWR")))'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "board_a.kicad_pcb").write_text(pcb_v9, encoding="utf-8")
+            sub = root / "sub"
+            sub.mkdir()
+            (sub / "board_b.kicad_pcb").write_text(pcb_v10, encoding="utf-8")
+            self.assertEqual(gaps.source_pour_nets(root / "board_a.kicad_pcb"), {"GND"})
+            self.assertEqual(gaps.source_pour_nets(sub / "board_b.kicad_pcb"), {"A/PWR"})
+            found = gaps.find_source_boards(root)
+            self.assertEqual(set(found), {"board_a", "board_b"})
+            self.assertEqual(found["board_b"], sub / "board_b.kicad_pcb")
+
+    def test_stripped_pour_flag_and_group_preserve_physical_cause(self):
+        report = dict(
+            unrouted_nets=["GND", "SIG"],
+            unrouted_details=[
+                dict(net="GND", missing=2, explain=[dict(pad="U1-1", kind="static"), explain("U1-2", 3)]),
+                dict(net="SIG", missing=2, explain=[dict(pad="U2-1", kind="no terminal"), explain("U2-2", 2)]),
+            ],
+        )
+        pads = {
+            "p1": (("GND", "U1-1"), False), "p2": (("GND", "U1-2"), False),
+            "p3": (("SIG", "U2-1"), False), "p4": (("SIG", "U2-2"), False),
+        }
+        items = [edge("GND", "p1"), edge("GND", "p2"), edge("SIG", "p3"), edge("SIG", "p4")]
+        tight = {("GND", "U1-2"): False, ("SIG", "U2-2"): False}
+        res = gaps.reconcile(report, items, pads, tight, 4, 4, stripped_pour_nets={"GND"})
+        self.assertEqual(res["stripped_pour_nets"], ["GND"])
+        # Underlying physical causes are preserved in `counts`.
+        self.assertEqual(res["counts"], {"boxed-in": 1, "congestion": 2, "no-terminal": 1})
+        self.assertEqual(res["counts_by_stripped_pour"], {
+            "stripped_pour": {"boxed-in": 1, "congestion": 1},
+            "other": {"no-terminal": 1, "congestion": 1},
+        })
+        self.assertEqual(res["groups"], {
+            "stripped_pour": 2, "pad_access": 1, "congestion": 1, "cap_timeout": 0, "other": 0,
+        })
+        self.assertTrue(res["connections"][0]["stripped_pour_net"])
+        self.assertEqual(res["connections"][0]["group"], "stripped_pour")
+        self.assertFalse(res["connections"][2]["stripped_pour_net"])
+        self.assertEqual(res["connections"][2]["group"], "pad_access")
+        s = gaps.summary(res)
+        self.assertEqual(s["gap_groups"], res["groups"])
+        self.assertEqual(s["gap_stripped_pours"], ["GND"])
+
+    def test_both_endpoints_resolution_only_when_exclusive_and_agreeing(self):
+        # Net A: both endpoints have no-terminal, exclusive to one edge -> resolved ("both endpoints")
+        # Net B: both endpoints have congestion with same blocker count (1) -> resolved and counted
+        # Net C: endpoints disagree (static vs no-terminal) -> stays ambiguous
+        # Net D: shared endpoint across two edges -> stays ambiguous
+        # Net E: both endpoints indeterminate -> stays ambiguous
+        report = dict(unrouted_details=[
+            dict(net="A", missing=1, explain=[dict(pad="U1-1", kind="no terminal"), dict(pad="U2-1", kind="no terminal")]),
+            dict(net="B", missing=1, explain=[explain("U1-2", 2), explain("U2-2", 4)]),
+            dict(net="C", missing=1, explain=[dict(pad="U1-3", kind="static"), dict(pad="U2-3", kind="no terminal")]),
+            dict(net="D", missing=2, explain=[dict(pad="U1-4", kind="static"), dict(pad="U2-4", kind="static")]),
+            dict(net="E", missing=1, explain=[dict(pad="U1-5", kind="plane fan-out"), dict(pad="U2-5", kind="plane fan-out")]),
+        ])
+        pads = {
+            "a1": (("A", "U1-1"), False), "a2": (("A", "U2-1"), False),
+            "b1": (("B", "U1-2"), False), "b2": (("B", "U2-2"), False),
+            "c1": (("C", "U1-3"), False), "c2": (("C", "U2-3"), False),
+            "d1": (("D", "U1-4"), False), "d2": (("D", "U2-4"), False),
+            "e1": (("E", "U1-5"), False), "e2": (("E", "U2-5"), False),
+        }
+        items = [
+            edge("A", "a1", "a2"),
+            edge("B", "b1", "b2"),
+            edge("C", "c1", "c2"),
+            edge("D", "d1", "d2"),
+            edge("D", "d1", "d2"),
+            edge("E", "e1", "e2"),
+        ]
+        tight = {("B", "U1-2"): False, ("B", "U2-2"): False}
+        res = gaps.reconcile(report, items, pads, tight, 6, 6)
+        self.assertEqual((res["connections"][0]["cause"], res["connections"][0]["match"]), ("no-terminal", "both endpoints"))
+        self.assertEqual((res["connections"][1]["cause"], res["connections"][1]["match"]), ("congestion", "both endpoints"))
+        self.assertEqual(res["congestion_by_blockers"], {"1": 1})
+        self.assertEqual((res["connections"][2]["cause"], res["connections"][2]["match"]), ("indeterminate", "ambiguous"))
+        self.assertEqual((res["connections"][3]["cause"], res["connections"][3]["match"]), ("indeterminate", "ambiguous"))
+        self.assertEqual((res["connections"][5]["cause"], res["connections"][5]["match"]), ("indeterminate", "ambiguous"))
+
+    def test_stopped_early_and_timeout_handling_in_reconcile_and_from_timeout(self):
+        # stopped_early promotes unmatched / KiCad-only / unlisted-by-DRC rows to limit, but leaves pour/matched alone.
+        report = dict(stopped_early=True, unrouted_nets=["N"], unrouted_details=[
+            dict(net="N", missing=1, explain=[dict(pad="U1-1", kind="static")]),
+        ])
+        pads = {"p1": (("N", "U1-1"), False)}
+        items = [edge("N", "p1"), edge("N", "other"), edge("K", "x"), edge("GND", "y")]
+        res = gaps.reconcile(report, items, pads, {}, 5, 5, pour_nets={"GND"})
+        self.assertTrue(res["stopped_early"])
+        self.assertEqual([r["cause"] for r in res["connections"]],
+                         ["boxed-in", "limit", "limit", "indeterminate", "limit"])
+        self.assertEqual([r["match"] for r in res["connections"]],
+                         ["endpoint", "stopped early", "stopped early", "left to the pour", "stopped early"])
+        self.assertEqual(gaps.summary(res)["gap_stopped_early"], True)
+
+        # Hard timeout with no session: uses bench_row score, then unrouted_baseline, then unknown.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            t_score = gaps.from_timeout(folder, "B1",
+                                        bench_row={"timed_out": True, "score": {"unconnected": 7, "off_board": 2}},
+                                        stripped_pour_nets={"GND"})
+            self.assertEqual(t_score["counts"], {"limit": 7})
+            self.assertEqual(t_score["groups"]["cap_timeout"], 7)
+            self.assertEqual(t_score["excluded_connections"], 2)
+            self.assertTrue(t_score["timed_out"])
+            self.assertTrue(t_score["missing_session"])
+            self.assertEqual(gaps.summary(t_score)["gap_timed_out"], True)
+
+            t_base = gaps.from_timeout(folder, "B2",
+                                       bench_row={"error": "timeout", "unrouted_baseline": {"unconnected": 4}})
+            self.assertEqual(t_base["counts"], {"limit": 4})
+            self.assertEqual(t_base["kicad_on_board_open"], 4)
+
+            # Fallback to stripped .kicad_pcb via rt.connection_counts when bench_row has no counts.
+            (folder / "B3.kicad_pcb").write_text("(kicad_pcb)", encoding="utf-8")
+            with patch.object(gaps.rt, "connection_counts", return_value={"unconnected": 3, "unconnected_all": 5}):
+                t_strip = gaps.from_timeout(folder, "B3", bench_row={"timed_out": True})
+            self.assertEqual((t_strip["kicad_on_board_open"], t_strip["excluded_connections"]), (3, 2))
+            self.assertEqual(t_strip["counts"], {"limit": 3})
+
+            # Unknown open count when nothing is available.
+            t_unk = gaps.from_timeout(folder, "B4", bench_row={"timed_out": True})
+            self.assertTrue(t_unk["open_count_unknown"])
+            self.assertIsNone(t_unk["kicad_on_board_open"])
+            self.assertEqual(t_unk["groups"]["cap_timeout"], 0)
+
+            # Corrupt .route.json on a timed-out board falls back cleanly to from_timeout.
+            (folder / "B5.route.json").write_text("{truncated", encoding="utf-8")
+            (folder / "B5.routed.drc.json").write_text("{}", encoding="utf-8")
+            (folder / "B5.routed.kicad_pcb").write_text("(kicad_pcb)", encoding="utf-8")
+            with patch.object(gaps, "from_timeout", return_value=t_base) as ft:
+                got = gaps.from_artifacts(folder, "B5", bench_row={"timed_out": True,
+                                                                   "manifest": {"pours": {"nets": ["GND"]}}})
+            self.assertEqual(got, t_base)
+            ft.assert_called_once()
+            self.assertEqual(ft.call_args.kwargs["stripped_pour_nets"], {"GND"})
+
+            # Partial session on timeout: .routed.kicad_pcb and .routed.drc.json present without .route.json.
+            (folder / "B6.routed.kicad_pcb").write_text("(kicad_pcb)", encoding="utf-8")
+            (folder / "B6.routed.drc.json").write_text(json.dumps({"unconnected_items": [edge("GND", "p1")]}),
+                                                       encoding="utf-8")
+            class FakePcb:
+                @staticmethod
+                def LoadBoard(_p):
+                    return object()
+            with patch.object(gaps.rt, "_pcbnew", return_value=FakePcb), \
+                 patch.object(gaps, "pad_evidence", return_value=({"p1": (("GND", "U1-1"), False)}, {}, [])), \
+                 patch.object(gaps.rt, "count_without_off_board",
+                              return_value={"unconnected_all": 1, "unconnected": 1, "excluded_by_net": {}}):
+                t_part = gaps.from_timeout(folder, "B6", bench_row={"timed_out": True}, stripped_pour_nets={"GND"})
+            self.assertEqual(t_part["counts"], {"limit": 1})
+            self.assertEqual(t_part["groups"]["cap_timeout"], 1)
+            self.assertTrue(t_part["connections"][0]["stripped_pour_net"])
+            self.assertEqual(t_part["connections"][0]["match"], "harness timeout")
+
+            # Corrupt stripped .kicad_pcb falls back cleanly to unrouted_baseline.
+            (folder / "B7.kicad_pcb").write_text("(kicad_pcb", encoding="utf-8")
+            with patch.object(gaps.rt, "connection_counts", side_effect=AttributeError("NoneType")):
+                t_bad_strip = gaps.from_timeout(folder, "B7", bench_row={"timed_out": True,
+                                                                         "unrouted_baseline": {"unconnected": 2}})
+            self.assertEqual(t_bad_strip["counts"], {"limit": 2})
+
+            # from_artifacts resolves stripped_pour_nets from source_board and subtracts kept pours on refill.
+            src_pcb = folder / "B8_src.kicad_pcb"
+            src_pcb.write_text('(kicad_pcb (layers (0 "F.Cu" signal)) (zone (net "GND")) (zone (net "+3V3")))',
+                               encoding="utf-8")
+            (folder / "B8.route.json").write_text(json.dumps({
+                "unrouted_nets": ["+3V3"],
+                "unrouted_details": [{"net": "+3V3", "missing": 1, "explain": [{"pad": "U1-1", "kind": "static"}]}],
+            }), encoding="utf-8")
+            (folder / "B8.routed.drc.json").write_text(json.dumps({"unconnected_items": [edge("+3V3", "p1")]}),
+                                                       encoding="utf-8")
+            (folder / "B8.routed.kicad_pcb").write_text("(kicad_pcb)", encoding="utf-8")
+            (folder / "B8.dsn").write_text("(unit um)(structure (rule (width 200) (clearance 200)))", encoding="utf-8")
+            class FakeZone:
+                def GetIsRuleArea(self):
+                    return False
+                def GetNetname(self):
+                    return "GND"
+            class FakeBoardWithZone:
+                def Zones(self):
+                    return [FakeZone()]
+            class FakeFiller:
+                def __init__(self, _b):
+                    pass
+                def Fill(self, _z):
+                    pass
+            class FakePcbRefill:
+                ZONE_FILLER = FakeFiller
+                @staticmethod
+                def LoadBoard(_p):
+                    return FakeBoardWithZone()
+            with patch.object(gaps.rt, "_pcbnew", return_value=FakePcbRefill), \
+                 patch.object(gaps, "pad_evidence", return_value=({"p1": (("+3V3", "U1-1"), False)}, {}, [])), \
+                 patch.object(gaps.rt, "count_without_off_board",
+                              return_value={"unconnected_all": 1, "unconnected": 1, "excluded_by_net": {}}):
+                art = gaps.from_artifacts(folder, "B8", refill=True, source_board=src_pcb)
+            # GND was kept on refill; +3V3 remains stripped.
+            self.assertEqual(art["stripped_pour_nets"], ["+3V3"])
+            self.assertEqual(art["groups"]["stripped_pour"], 1)
+            self.assertEqual(art["counts"], {"boxed-in": 1})
+
+    def test_suite_summary_grouped_table_and_extended_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            src_dir = folder / "corpus"
+            src_dir.mkdir()
+            (src_dir / "A.kicad_pcb").write_text('(kicad_pcb (layers (0 "F.Cu" signal)) (zone (net "GND")))', encoding="utf-8")
+            extra_dir = folder / "extra"
+            extra_dir.mkdir()
+            extra_src = extra_dir / "B.kicad_pcb"
+            extra_src.write_text('(kicad_pcb (layers (0 "F.Cu" signal)))', encoding="utf-8")
+            (folder / "A.route.json").write_text("{}", encoding="utf-8")
+            bench_rows = [
+                {"board": "A", "score": {"routed": 8, "connections": 10, "unconnected": 2}, "new_violations": []},
+                {"board": "B", "timed_out": True, "error": "timeout", "unrouted_baseline": {"unconnected": 3}},
+                {"board": "C", "score": {"routed": 5, "connections": 5, "unconnected": 0}, "new_violations": []},
+            ]
+            bench_json = folder / "bench.json"
+            bench_json.write_text(json.dumps(bench_rows), encoding="utf-8")
+            detail_a = dict(
+                counts={"boxed-in": 1, "congestion": 1},
+                counts_by_stripped_pour={"stripped_pour": {"boxed-in": 1}, "other": {"congestion": 1}},
+                groups={"stripped_pour": 1, "pad_access": 0, "congestion": 1, "cap_timeout": 0, "other": 0},
+                stripped_pour_nets=["GND"], timed_out=False, stopped_early=False,
+                congestion_by_blockers={"2": 1}, kicad_on_board_open=2, excluded_connections=0,
+            )
+            detail_b = gaps.from_timeout(folder, "B", bench_row=bench_rows[1])
+            detail_c = dict(
+                counts={}, counts_by_stripped_pour={"stripped_pour": {}, "other": {}},
+                groups={"stripped_pour": 0, "pad_access": 0, "congestion": 0, "cap_timeout": 0, "other": 0},
+                stripped_pour_nets=[], timed_out=False, stopped_early=False,
+                congestion_by_blockers={}, kicad_on_board_open=0, excluded_connections=0,
+            )
+            summary_path = folder / "summary.json"
+            json_path = folder / "gaps.json"
+            with patch.object(gaps, "from_artifacts", side_effect=[detail_a, detail_b, detail_c]) as inspect, \
+                 contextlib.redirect_stdout(io.StringIO()) as out:
+                code = gaps.main([
+                    str(folder), "--boards", str(src_dir), "--source-board", str(extra_src),
+                    "--bench-json", str(bench_json), "--grouped",
+                    "--json", str(json_path), "--summary-json", str(summary_path),
+                ])
+            self.assertEqual(code, 0)
+            self.assertEqual(inspect.call_count, 3)
+            self.assertEqual(inspect.call_args_list[0].kwargs["source_board"], src_dir / "A.kicad_pcb")
+            self.assertEqual(inspect.call_args_list[1].kwargs["source_board"], extra_src)
+            summ = json.loads(summary_path.read_text(encoding="utf-8"))
+            self.assertEqual(summ["totals"]["boards"], 3)
+            self.assertEqual(summ["totals"]["complete_boards"], 1)
+            self.assertEqual(summ["totals"]["timed_out_boards"], 1)
+            self.assertEqual(summ["totals"]["open"], 5)
+            self.assertEqual(summ["totals"]["groups"], {
+                "stripped_pour": 1, "pad_access": 0, "congestion": 1, "cap_timeout": 3, "other": 0,
+            })
+            rendered = out.getvalue()
+            self.assertIn("| A | 8/10 | 2 | 1 | 0 (0/0/0) | 1 (1/0/0) | 0 | 0 (0/0) | 0/0 |", rendered)
+            self.assertIn("| B |  | 3 | 0 | 0 (0/0/0) | 0 (0/0/0) | 3 | 0 (0/0) | 0/0 |", rendered)
+            self.assertIn("| **total** | **13/15** | 5 | 1 | 0 (0/0/0) | 1 (1/0/0) | 3 | 0 (0/0) | 0/0 |", rendered)
+            # Also verify error row and unknown-open formatting in grouped_table.
+            err_summ = gaps.suite_summary({"E": {"error": "boom"}, "U": gaps.from_timeout(folder, "U", {"timed_out": True})})
+            err_md = gaps.grouped_table(err_summ)
+            self.assertIn("| E | error |", err_md)
+            self.assertIn("| U | ? |", err_md)
+
+
 class HistoricalSweep(unittest.TestCase):
     def test_original_default_explanations_against_saved_geometry_and_kicad_counts(self):
         # The archived causes files retain per-pad geometry, including for reverse-only paths.
