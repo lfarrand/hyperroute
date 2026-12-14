@@ -78,7 +78,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
 </main>
 <script id="plan" type="application/json">
 {
- "reviewed": "33ab055b, 14 December 2026",
+ "reviewed": "c818e5cb, 14 December 2026",
  "lanes": [
   [
    "H",
@@ -91,6 +91,10 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
   [
    "S",
    "Raw speed"
+  ],
+  [
+   "MC",
+   "Multicore compute"
   ],
   [
    "C",
@@ -213,8 +217,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "M2"
    ],
    "after": [],
-   "status": "open",
-   "text": "#134: pinning the main thread to CPU 20 won 11 of 12 pairs, median saving 5.52%, on the asynchronous KR_PERSISTENT_RT build of video. Test one more core on each CCD, synchronous video, interf_u and coldfire (ticket steps 7 to 10). Exit: an opt-in launcher setting only where the gain repeats, checked on a separate day; otherwise normal scheduling stays, with the figures."
+   "status": "in progress",
+   "text": "In progress (steps 7–9 merged in #185 db388ae7): 78-run balanced CCD1 pinning sweep won 14/15 rounds per core across interf_u, coldfire and video (+5.3% to +15.3%), cut coldfire spread 5.4x, and deployed opt-in tools/ab_bench.py --pin-main-cpu <N> (normal OS scheduling remains default). Remaining for exit (ticket step 10): one separate-day verification run with determinism and KiCad checks."
   },
   {
    "id": "M4",
@@ -302,8 +306,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "M2"
    ],
    "after": [],
-   "status": "open",
-   "text": "Item 64's opt-in landed in #128 with StudyPC figures from before #112 and #113: video 3.77 times faster, all 29 boards 3.36 times, 81 more connections. Run the shipped option on main: both PC series, KiCad DRC on every board, sessions equal at 1, 8 and 32 threads. Exit: the two records and a per-board table against default routing."
+   "status": "done",
+   "text": "Merged in #184 (3ee6f87c): pc/0019 (2,780/2,835, 1,285 vias, 0 new DRC) and krt-boards/0012 (3,786/4,688, 1,525 vias, 6 new copper_edge_clearance DRC on watchy); 29/29 1t==8t==32t SHA-256 PASS; interleaved M2 A/B video 2.73x (139.05 s vs 379.85 s, capped at 4 workers by 2 GiB scratch), coldfire 1.31x, interf_u 1.19x; flagged watchy 6-DRC blocker and 10 boards below default routed floor for S7."
   },
   {
    "id": "S6",
@@ -325,7 +329,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "open",
-   "text": "At #128, interf_u routed 194 of 200 with --wide-batch; default routing now gives 197. Find each connection the option loses on any board and recover it, or record it for Lee. Exit: no board below its default count, or a signed list of the trades."
+   "text": "Step S5 (#184) found 6 new copper_edge_clearance DRC violations on watchy and 10 boards below default routed floor (-18 demos, -63 KRT; video -19, glasgow_revC -16, orangecrab -12, ulx3s -12, fb_t2q_pairs2 -11; interf_u +2, coldfire +1). Diagnose and fix watchy's DRC blocker and recover each lost connection, or record the signed trade list for Lee. Exit: 0 new DRC on all 29 boards and no board below its default count, or a signed list of the trades."
   },
   {
    "id": "S8",
@@ -337,7 +341,9 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S6",
     "S7"
    ],
-   "after": [],
+   "after": [
+    "MC2"
+   ],
    "status": "waiting for Lee",
    "text": "Lee decides whether --wide-batch becomes the default. The bars: video at least 3 times faster, the 29-board total faster, zero new DRC, the same session at every thread count and on every platform. Exit: baselines, golden hashes and both records updated in the pull request that changes the default, or the option stays opt-in with the reasons; item 64 closed either way."
   },
@@ -350,8 +356,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S5"
    ],
    "after": [],
-   "status": "open",
-   "text": "Item 12 asks for negotiation on video at least 5 times faster at 8 threads than at 1, expansions within 10% of the sequential run, and no fewer routed. Five conflict-colouring candidates and the whole-domain corridor missed it; wide-batch waves reported 5.46 times at 24 threads. Measure at 8. Exit: item 12 met, or its bar restated by Lee, or closed with the figures."
+   "status": "in progress",
+   "text": "In progress (PR #187 open on dafcb29c): exclusive-PC pinned scaling on video shows default 2 GiB cap (4w) hits 3.43x negotiation (short), while uncapped 8w (--max-scratch-mb 24576) hits 5.01x (83.66->16.69 s, MET; 16w 5.86x) at -36.57% expansions (MET) and 1410/1458 routed (-19 vs pc/0018, owned by S7)."
   },
   {
    "id": "S10",
@@ -363,8 +369,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S6"
    ],
    "after": [],
-   "status": "open",
-   "text": "Item 13 asks for endgame, repair and clean-up together at least 3 times faster at 8 threads on coldfire and video. The second chance batches (4.40 times at 24 threads), repair follows in S6, and the endgame stays sequential because 94.9% of it on video is accepted single-pass searches. Exit: the combined figure at 1 and 8 threads, and item 13 closed met or short."
+   "status": "in progress",
+   "text": "In progress (PR #187 open on dafcb29c): 8t vs 1t late phases fall short of the 3.0x bar on both boards under both definitions — pre-C6 late 1.66x coldfire / 2.43x video, full late 1.29x coldfire / 1.69x video — because serial Step C6 layer-change reroute takes 39%–41% of 8t router time (8.76 s coldfire, 28.42 s video; handed to MC2)."
   },
   {
    "id": "S11",
@@ -428,6 +434,87 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "text": "Old step 35. Only if the table warrants it, prototype a third level above the threshold. Exit: identical sessions below it and at least 25% less time on the largest board with nothing lost, or a recorded no-go with the threshold left unset."
   },
   {
+   "id": "MC1",
+   "lane": "MC",
+   "title": "Unblock --wide-batch worker cap and thread/memory scaling",
+   "item": "73",
+   "needs": [
+    "S5"
+   ],
+   "after": [],
+   "status": "in progress",
+   "text": "In progress (PR #187 open on dafcb29c): measure 1t/4t/8t/16t/32t lifting default --max-scratch-mb 2048 on video and coldfire, effective CPU %, and peak RAM; kill criterion >= 25% negotiation gain at 8–16w vs 4w (PR #187 measured video 8w -31.6% / 5.01x neg / 3.31x total and 16w -41.5% / 5.86x neg / 3.50x total PASS, coldfire -12.6% MISS, 32w regresses at 18.0 GiB commit)."
+  },
+  {
+   "id": "MC2",
+   "lane": "MC",
+   "title": "Parallelize layer-change reroute via RepairOverlay and DROP-LNS / checkerboard",
+   "item": "74",
+   "needs": [
+    "C6",
+    "S6",
+    "MC1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Parallelize Step C6's 39%–41% serial layer-change reroute under --wide-batch using per-worker sparse RepairOverlay and DROP-LNS / checkerboard independent batches with canonical net-order commit. Exit: 1t == Nt deterministic SHA-256, 0 new DRC on all 29 boards, kill criterion >= 2.5x phase speedup on video and coldfire."
+  },
+  {
+   "id": "MC3",
+   "lane": "MC",
+   "title": "Replace flat worker scratch with 2-level 32x32 tile-paged A* scratch",
+   "item": "75",
+   "needs": [
+    "MC1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Replace flat ~486–637 MiB/worker NodeRec/SiteRec/OccMemo arrays with lazy 2-level 32x32 spatial tile pages so 8–16 workers fit inside default 2 GiB scratch and 192 MiB dual-X3D L3. Exit: 29/29 bit-identical SHA-256, kill criterion 1t overhead <= 3% and >= 15% net wall gain at 8t–16t."
+  },
+  {
+   "id": "MC4",
+   "lane": "MC",
+   "title": "Speculatively parallelize default sequential routing with read-set TLS",
+   "item": "76",
+   "needs": [
+    "S6"
+   ],
+   "after": [
+    "MC3"
+   ],
+   "status": "open",
+   "text": "First run an offline 8x8 exact-copper bucket read/write overlap replay screen (kill gate >= 60% lookahead survival across video, coldfire and ulx3s); if passed, speculatively route W-1 lookahead nets on sparse RepairOverlay and commit untouched nets bit-identically. Exit: 0 route/baseline change, kill criterion >= 1.8x default speedup."
+  },
+  {
+   "id": "MC5",
+   "lane": "MC",
+   "title": "Break single-net A* Amdahl wall with single-CCD deterministic MultiQueue / epoch-KBFS",
+   "item": "77",
+   "needs": [
+    "M3"
+   ],
+   "after": [
+    "MC3"
+   ],
+   "status": "open",
+   "text": "Pop top K (16–32) frontier nodes or low RadixHeap bucket across 8 cores within one 96 MiB CCD (or FPT 2024 MultiQueue with admissible stopping bound for astar_weight <= 1) to speed up solo endgame/power nets. Exit: exact optimality and determinism, kill criterion >= 2.0x inside 1 CCD on solo searches > 100K expansions."
+  },
+  {
+   "id": "MC6",
+   "lane": "MC",
+   "title": "Vectorize exact-clearance with Zen 5 AVX-512 SoA and add deterministic --portfolio N",
+   "item": "78",
+   "needs": [
+    "S1"
+   ],
+   "after": [
+    "MC2",
+    "MC3"
+   ],
+   "status": "open",
+   "text": "(a) Pack ExactTrack/ExactVia buckets in int32 SoA for branchless __mmask16 AVX-512 exact integer clearance (29/29 SHA-256 identical, kill criterion >= 10% resolved M2 A/B speedup); (b) opt-in --portfolio N racing 4–8 deterministic net-order/schedule attempts across both CCDs picking best legal board (0 DRC, most routed, fewest vias, shortest length; kill criterion >= 10 additional clean connections)."
+  },
+  {
    "id": "C1",
    "lane": "C",
    "title": "Refresh the cause ledger for the 43 open demo connections",
@@ -460,8 +547,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "C1"
    ],
    "after": [],
-   "status": "in progress",
-   "text": "In progress (PR #164 ready, 8/8 CI green, running exclusive-slot pc/0017 + krt-boards/0010): clean-component retention and bounded starved clear-path recovery (+17 connections: +6 demos, +11 KRT, 0 new DRC)."
+   "status": "done",
+   "text": "Merged in #164 (652045bc, plan item 39): clean-component retention and bounded exact-hard starved clear-path recovery with pc/0017 (2,798/2,835, +6 demos, +0.229% exp) and krt-boards/0010 (3,850/4,688, +17 KRT vs krt-boards/0009, +23 total across 29 boards), 0 new DRC on all 29 boards."
   },
   {
    "id": "C4",
@@ -495,8 +582,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "16",
    "needs": [],
    "after": [],
-   "status": "in progress",
-   "text": "In progress (PR #157 ready, 8/8 CI green, queued after #164 for exclusive PC records): explained #112 +358 via rise, cut 265 vias across all 29 boards (-9.52% demos, -8.95% KRT, interf_u 88->66) with 0 lost connections, 0 new DRC, 4-stage pull-tight and #144 copper audit."
+   "status": "done",
+   "text": "Merged in #157 (73110c89, plan item 16): explained #112 +358 via rise, shipped 4-tier via reduction, 4-stage pull-tight and #144 final-copper audit with pc/0018 (2,798/2,835, 1,309 vias -114/-8.01% vs pc/0017, 324.1 s) and krt-boards/0011 (3,849/4,688, 1,575 vias -159/-9.17% vs krt-boards/0010, 506.5 s; -273 vias combined), 0 new DRC on all 29 boards."
   },
   {
    "id": "C7",
@@ -505,8 +592,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "15, 29",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "The planner gate now holds coldfire at 534 of 534 with --escape-planner, which was the hardest bar for the default. Item 29's via cost (38.3% more) predates #113 and #112, and its record added violations on OrangeCrab and ulx3s that the pad fixes have since addressed. Exit: on and off on all 29 boards on current main, with vias, video's time and DRC."
+   "status": "done",
+   "text": "Merged in #186 (c818e5cb, items 15 and 29): pc/0020 (2,799/2,835, coldfire 534/534 PASS, video -2, 1,791 vias +36.82% FAIL, 0 demo DRC) and krt-boards/0013 (orangecrab/ulx3s fixed at 0 DRC, watchy 7 copper_edge_clearance DRC FAIL, haasoscope 1,200 s timeout FAIL); interleaved A/B video 2.60x slower FAIL; Step C8 pad_map.json saved."
   },
   {
    "id": "C8",
