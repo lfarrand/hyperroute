@@ -238,13 +238,18 @@ same net in O(|sources|)). Backward expansions are counted in `coarse_expansions
 total `expansions`, and `extra_budget_`. Only `ctx_[0]` allocates heuristic scratch (`forbid` 4 B +
 coarse ~2 B + lazy fine 8 B = 14 B/node reserved once in `allocate()`).
 
-**Search data** (plan item 8 and item 33, `src/astar_heap.hpp`). The open list pops the smallest f, ties
+**Search data** (plan item 8, item 33, and step S3, `src/astar_heap.hpp`). The open list pops the smallest f, ties
 to the smaller node index: a total order, so any exact priority queue pops the same sequence
 and the routes don't depend on it. Each entry is one 64-bit key: f's bits mapped to an
-unsigned order above the node index. The queue is a radix heap: A* with a consistent
-heuristic pops keys in non-decreasing order, so a push is an append to a bucket chosen by the
-highest bit in which the key differs from the last pop; a 64-bit non-empty mask finds the next
-bucket with `std::countr_zero` in O(1) without scanning empty buckets. A key pushed below the
+unsigned order above the node index. The queue is a base-16 (4-bit-per-chunk) monotone radix heap
+with inline per-bucket minimum tracking: A* with a consistent heuristic pops keys in non-decreasing
+order, so keys equal to the last pop are counted in `b0_count_` and keys above it are filed by the
+highest 4-bit chunk `c` (`0..15`) in which they differ from `last_` and their digit `d` (`1..15`) in
+that chunk. A 16-bit chunk mask and 16-bit per-chunk digit masks find the lowest non-empty bucket in
+O(1) via two `std::countr_zero` calls without scanning empty buckets. Each non-empty bucket holds
+its minimum key inline in `Bucket::min_key` and stores only additional keys in `Bucket::extra`, so
+single-entry buckets never touch heap storage, multi-entry refills require zero minimum scan, and
+chunk-0 duplicate buckets settle in O(1). A key pushed below the
 last pop (float rounding, or `--astar-weight` above 1) goes to a small exact 4-ary heap that is
 popped first. Stale entries stay, as before (a decrease-key heap would change which nodes are
 expanded twice under the 1e-4 stale tolerance). A node's search state (cost, parent, `seen`
