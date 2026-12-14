@@ -80,6 +80,7 @@
 #include "reverse_bar.hpp"
 #include "search_memo.hpp"
 #include "page_alloc.hpp"
+#include "paged_grid.hpp"
 #include "scheduler.hpp"
 #include "corridor_profile.hpp"
 
@@ -775,23 +776,24 @@ private:
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
     struct Ctx {
-        // nodes, sites and forbid are over the router's page pool: init_ctx and begin_forbid
-        // give them its allocator.
-        detail::PageVec<NodeRec> nodes;
+        // Two-level 32x32 tile-paged per-worker search scratch (plan item 75, Step MC3).
+        // nodes, sites, occ_memo, and forbid allocate slabs lazily through the router's page pool
+        // when --large-pages is active; fheur is likewise tile-paged on first Stage-2 escalation.
+        detail::PagedGrid3D<NodeRec> nodes;
         uint32_t search_gen = 0;
         std::vector<int> marked_terms;
         std::vector<int> marked_goals;
         std::vector<int> marked_necks;
         std::vector<int> marked_targets;
-        detail::PageVec<SiteRec> sites;     // per (x,y)
+        detail::PagedGrid2D<SiteRec> sites;     // per (x,y)
         std::vector<std::size_t> marked_own_sites;
         std::vector<std::size_t> marked_own_nodes;
         std::vector<std::size_t> marked_own_stamp_sites;
         bool own_stamp_on = false;
-        // Cells the current search may not enter (sized on first use): a clean-wanted search
+        // Cells the current search may not enter (tile-paged on first use): a clean-wanted search
         // that ran too close to a wider net bars the cells that net's clearance needs, and
         // searches again (see bar_reverse_conflicts).
-        detail::PageVec<uint32_t> forbid;
+        detail::PagedGrid3D<uint32_t> forbid;
         uint32_t forbid_gen = 0;
         bool forbid_on = false;
         bool forbid_any = false;  // something is barred in this series (see may_mark_unreachable)
@@ -858,7 +860,7 @@ private:
             uint32_t gen = 0;
             uint16_t val = 0;
         };
-        detail::PageVec<OccMemo> occ_memo[2];
+        detail::PagedGrid3D<OccMemo> occ_memo[2];
         uint32_t occ_gen = 0;
         long long occ_epoch = -1;
         bool occ_hard = false;
@@ -989,11 +991,58 @@ private:
     int exact_reach_cells_ = 0;  // max cell reach for exact routed-vs-routed clearance queries
     int threads_ = 1;
     std::unique_ptr<WorkerPool> pool_;  // threads_ workers; made with the contexts
-    // Worker t's context, its arrays sized on first use. Called by worker t only, so the
-    // first use and every later one are on one thread.
+    // Per-worker tile recycling watermarks (plan item 75, Step MC3): between independent nets
+    // when no overlay or own-stamp is live, active tile directories above the steady-state
+    // working-set cap are unmapped in O(active_tiles) and warm slabs are reused in place.
+    static constexpr std::size_t kNodeRetainBytes = 32u * 1024u * 1024u;
+    static constexpr std::size_t kSiteRetainBytes = 8u * 1024u * 1024u;
+    static constexpr std::size_t kOccRetainBytes = 12u * 1024u * 1024u;
+    static constexpr std::size_t kForbidRetainBytes = 4u * 1024u * 1024u;
+    static constexpr std::size_t kNodeRecycleTiles = kNodeRetainBytes / (detail::kTileCells * sizeof(NodeRec));
+    static constexpr std::size_t kSiteRecycleTiles = kSiteRetainBytes / (detail::kTileCells * sizeof(SiteRec));
+    static constexpr std::size_t kOccRecycleTiles = kOccRetainBytes / (detail::kTileCells * sizeof(Ctx::OccMemo));
+    static constexpr std::size_t kForbidRecycleTiles = kForbidRetainBytes / (detail::kTileCells * sizeof(uint32_t));
+    static constexpr std::size_t kNodeBudgetBytes = 48u * 1024u * 1024u;
+    static constexpr std::size_t kSiteBudgetBytes = 8u * 1024u * 1024u;
+    static constexpr std::size_t kOccBudgetBytes = 12u * 1024u * 1024u;
+    static constexpr std::size_t kForbidBudgetBytes = 4u * 1024u * 1024u;
+    static constexpr std::size_t kFheurBudgetBytes = 8u * 1024u * 1024u;
+
+    static void maybe_recycle_scratch(Ctx& cx) {
+        if (cx.ov || cx.own_stamp_on) return;
+        if (cx.nodes.allocated_tiles() >= kNodeRecycleTiles) {
+            cx.marked_terms.clear();
+            cx.marked_goals.clear();
+            cx.marked_necks.clear();
+            cx.marked_targets.clear();
+            cx.marks_net = -1;
+            cx.goal_hash = 0;
+            cx.hcache_valid = false;
+            cx.nodes.recycle(kNodeRetainBytes);
+        }
+        if (cx.sites.allocated_tiles() >= kSiteRecycleTiles) {
+            cx.marked_own_sites.clear();
+            cx.own_hash = 0;
+            cx.hcache_valid = false;
+            cx.sites.recycle(kSiteRetainBytes);
+        }
+        for (auto& memo : cx.occ_memo) {
+            if (memo.allocated_tiles() >= kOccRecycleTiles) {
+                memo.recycle(kOccRetainBytes);
+                cx.occ_epoch = -1;
+            }
+        }
+        if (!cx.forbid_on && cx.forbid.allocated_tiles() >= kForbidRecycleTiles)
+            cx.forbid.recycle(kForbidRetainBytes);
+        if (cx.fheur.recycle()) cx.hcache_valid = false;
+    }
+
+    // Worker t's context, its tile directories sized on first use. Called by worker t only, so
+    // the first use and every later one are on one thread.
     Ctx& worker_ctx(std::size_t t) {
         Ctx& cx = ctx_[t];
         if (!cx.ready) init_ctx(cx);
+        else maybe_recycle_scratch(cx);
         return cx;
     }
     // What the pool had done when the open phase began (worker_busy by worker).
@@ -1391,19 +1440,19 @@ private:
             cx.own_stamp_on = false;
             return;
         }
-        auto mark_exact = [&](std::size_t i, std::size_t c, int, int) {
-            uint8_t& fl = cx.nodes[i].flags;
+        auto mark_exact = [&](std::size_t i, std::size_t c, int xx, int yy) {
+            uint8_t& fl = cx.nodes.mut_idx(i).flags;
             if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
             fl |= static_cast<uint8_t>(kFlagOwnExact | kFlagOwnMargin);
-            uint8_t& os = cx.sites[c].own_stamp;
+            uint8_t& os = cx.sites.mut(xx, yy).own_stamp;
             if (!(os & 3u)) cx.marked_own_stamp_sites.push_back(c);
             os |= 3u;
         };
-        auto mark_margin = [&](std::size_t i, std::size_t c, int, int) {
-            uint8_t& fl = cx.nodes[i].flags;
+        auto mark_margin = [&](std::size_t i, std::size_t c, int xx, int yy) {
+            uint8_t& fl = cx.nodes.mut_idx(i).flags;
             if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
             fl |= kFlagOwnMargin;
-            uint8_t& os = cx.sites[c].own_stamp;
+            uint8_t& os = cx.sites.mut(xx, yy).own_stamp;
             if (!(os & 3u)) cx.marked_own_stamp_sites.push_back(c);
             os |= 2u;
         };
@@ -1413,10 +1462,12 @@ private:
     static void clear_own_stamp(Ctx& cx) {
         if (!cx.own_stamp_on) return;
         const uint8_t clr = static_cast<uint8_t>(~(kFlagOwnExact | kFlagOwnMargin));
-        for (std::size_t i : cx.marked_own_nodes) cx.nodes[i].flags &= clr;
+        for (std::size_t i : cx.marked_own_nodes)
+            if (NodeRec* nr = cx.nodes.try_get_mut_idx(i)) nr->flags &= clr;
         cx.marked_own_nodes.clear();
         const uint8_t clr_s = static_cast<uint8_t>(~3u);
-        for (std::size_t c : cx.marked_own_stamp_sites) cx.sites[c].own_stamp &= clr_s;
+        for (std::size_t c : cx.marked_own_stamp_sites)
+            if (SiteRec* sr = cx.sites.try_get_mut_idx(c)) sr->own_stamp &= clr_s;
         cx.marked_own_stamp_sites.clear();
         cx.own_stamp_on = false;
     }
@@ -1426,18 +1477,18 @@ private:
     bool is_penalised(const Ctx& cx) const { return cx.ov ? cx.ov->penalised : penalised_; }
     double cur_via_cost(const Ctx& cx) const { return (cx.ov && cx.ov->via_cost >= 0.0) ? cx.ov->via_cost : via_cost_; }
     bool use_margin(const Ctx& cx) const { return (is_hard(cx) && !is_exact_hard(cx)) || soft_margin_on_; }
-    int ov_delta_exact(const Ctx& cx, std::size_t i) const {
-        const NodeRec& nr = cx.nodes[i];
+    int ov_delta_exact(const Ctx& cx, std::size_t i, const NodeRec& nr) const {
         if (!(nr.flags & kFlagOvDirty)) return 0;
         if (nr.pad_ != 0xFF) return static_cast<int>(nr.pad_ & 0x0Fu) - 7;
         return cx.ov->spill.at(i).first;
     }
-    int ov_delta_margin(const Ctx& cx, std::size_t i) const {
-        const NodeRec& nr = cx.nodes[i];
+    int ov_delta_margin(const Ctx& cx, std::size_t i, const NodeRec& nr) const {
         if (!(nr.flags & kFlagOvDirty)) return 0;
         if (nr.pad_ != 0xFF) return static_cast<int>(nr.pad_ >> 4) - 7;
         return cx.ov->spill.at(i).second;
     }
+    int ov_delta_exact(const Ctx& cx, std::size_t i) const { return ov_delta_exact(cx, i, cx.nodes.get_idx(i)); }
+    int ov_delta_margin(const Ctx& cx, std::size_t i) const { return ov_delta_margin(cx, i, cx.nodes.get_idx(i)); }
     const NetState& state_of(const Ctx* cx, int net) const {
         const std::size_t u = static_cast<std::size_t>(net);
         if (cx && cx->ov) {
@@ -1473,7 +1524,7 @@ private:
         return net_box_[u];
     }
     static void ov_add_node_delta(Ctx& cx, RepairOverlay& ov, std::size_t i, int de, int dm) {
-        NodeRec& nr = cx.nodes[i];
+        NodeRec& nr = cx.nodes.mut_idx(i);
         if (!(nr.flags & kFlagOvDirty)) {
             nr.flags |= kFlagOvDirty;
             ov.touched_nodes.push_back(i);
@@ -1494,8 +1545,9 @@ private:
         }
     }
     static void ov_touch_site_blk(Ctx& cx, RepairOverlay& ov, std::size_t c, std::size_t b) {
-        if (!(cx.sites[c].own_stamp & kSiteOvDirty)) {
-            cx.sites[c].own_stamp |= kSiteOvDirty;
+        SiteRec& sr = cx.sites.mut_idx(c);
+        if (!(sr.own_stamp & kSiteOvDirty)) {
+            sr.own_stamp |= kSiteOvDirty;
             ov.touched_sites.push_back(c);
         }
         if (!ov.blk_dirty[b]) {
@@ -1506,13 +1558,16 @@ private:
     static void ov_clear(Ctx& cx, RepairOverlay& ov) {
         const uint8_t clr_n = static_cast<uint8_t>(~kFlagOvDirty);
         for (std::size_t i : ov.touched_nodes) {
-            cx.nodes[i].flags &= clr_n;
-            cx.nodes[i].pad_ = 0;
+            if (NodeRec* nr = cx.nodes.try_get_mut_idx(i)) {
+                nr->flags &= clr_n;
+                nr->pad_ = 0;
+            }
         }
         ov.touched_nodes.clear();
         ov.spill.clear();
         const uint8_t clr_s = static_cast<uint8_t>(~kSiteOvDirty);
-        for (std::size_t c : ov.touched_sites) cx.sites[c].own_stamp &= clr_s;
+        for (std::size_t c : ov.touched_sites)
+            if (SiteRec* sr = cx.sites.try_get_mut_idx(c)) sr->own_stamp &= clr_s;
         ov.touched_sites.clear();
         for (std::size_t b : ov.touched_blks) ov.blk_dirty[b] = 0;
         ov.touched_blks.clear();
@@ -1526,46 +1581,87 @@ private:
     int cell_occ_ctx(const Ctx& cx, std::size_t i) const {
         return use_margin(cx) ? cell_occ_margin_ctx(cx, i) : cell_occ_exact_ctx(cx, i);
     }
+    int cell_occ_ctx(const Ctx& cx, std::size_t i, int l, int x, int y) const {
+        return use_margin(cx) ? cell_occ_margin_ctx(cx, i, l, x, y) : cell_occ_exact_ctx(cx, i, l, x, y);
+    }
     int cell_occ_exact_ctx(const Ctx& cx, std::size_t i) const {
         int v = static_cast<int>(count_[i]);
-        if (cx.own_stamp_on) v -= (cx.nodes[i].flags & kFlagOwnExact) ? 1 : 0;
-        if (cx.ov && (cx.nodes[i].flags & kFlagOvDirty)) v += ov_delta_exact(cx, i);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const NodeRec& nr = cx.nodes.get_idx(i);
+        if (cx.own_stamp_on) v -= (nr.flags & kFlagOwnExact) ? 1 : 0;
+        if (cx.ov && (nr.flags & kFlagOvDirty)) v += ov_delta_exact(cx, i, nr);
+        return v;
+    }
+    int cell_occ_exact_ctx(const Ctx& cx, std::size_t i, int l, int x, int y) const {
+        int v = static_cast<int>(count_[i]);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const NodeRec& nr = cx.nodes.get(l, x, y);
+        if (cx.own_stamp_on) v -= (nr.flags & kFlagOwnExact) ? 1 : 0;
+        if (cx.ov && (nr.flags & kFlagOvDirty)) v += ov_delta_exact(cx, i, nr);
         return v;
     }
     int cell_occ_margin_ctx(const Ctx& cx, std::size_t i) const {
         int v = static_cast<int>(count_m_[i]);
-        if (cx.own_stamp_on) v -= (cx.nodes[i].flags & kFlagOwnMargin) ? 1 : 0;
-        if (cx.ov && (cx.nodes[i].flags & kFlagOvDirty)) v += ov_delta_margin(cx, i);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const NodeRec& nr = cx.nodes.get_idx(i);
+        if (cx.own_stamp_on) v -= (nr.flags & kFlagOwnMargin) ? 1 : 0;
+        if (cx.ov && (nr.flags & kFlagOvDirty)) v += ov_delta_margin(cx, i, nr);
         return v;
     }
-    int site_occ_exact_ctx(const Ctx& cx, std::size_t c) const {
-        const uint8_t os = cx.sites[c].own_stamp;
+    int cell_occ_margin_ctx(const Ctx& cx, std::size_t i, int l, int x, int y) const {
+        int v = static_cast<int>(count_m_[i]);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const NodeRec& nr = cx.nodes.get(l, x, y);
+        if (cx.own_stamp_on) v -= (nr.flags & kFlagOwnMargin) ? 1 : 0;
+        if (cx.ov && (nr.flags & kFlagOvDirty)) v += ov_delta_margin(cx, i, nr);
+        return v;
+    }
+    int site_occ_exact_ctx(const Ctx& cx, std::size_t c, int x, int y) const {
+        int v = static_cast<int>(site_occ_[c]);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const uint8_t os = cx.sites.get(x, y).own_stamp;
         if (cx.ov && (os & kSiteOvDirty)) {
-            int v = 0;
+            v = 0;
             for (int ll = 0; ll < nl_; ++ll) {
                 const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
-                const int lv = cell_occ_exact_ctx(cx, ii);
+                const int lv = cell_occ_exact_ctx(cx, ii, ll, x, y);
                 if (lv > v) v = lv;
             }
             return v;
         }
-        int v = static_cast<int>(site_occ_[c]);
         if (v > 0 && cx.own_stamp_on && (os & 1u)) {
             v = 0;
             for (int ll = 0; ll < nl_; ++ll) {
                 const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
-                const int lv = static_cast<int>(count_[ii]) - ((cx.nodes[ii].flags & kFlagOwnExact) ? 1 : 0);
+                const int lv = static_cast<int>(count_[ii]) - ((cx.nodes.get(ll, x, y).flags & kFlagOwnExact) ? 1 : 0);
                 if (lv > v) v = lv;
             }
         }
         return v;
     }
-    bool site_occ_margin_ctx(const Ctx& cx, std::size_t c) const {
-        const uint8_t os = cx.sites[c].own_stamp;
-        if (cx.ov && (os & kSiteOvDirty)) {
+    int site_occ_exact_ctx(const Ctx& cx, std::size_t c) const {
+        if (!cx.own_stamp_on && !cx.ov) return static_cast<int>(site_occ_[c]);
+        int x, y;
+        cx.sites.decode_2d(c, x, y);
+        return site_occ_exact_ctx(cx, c, x, y);
+    }
+    bool site_occ_margin_ctx(const Ctx& cx, std::size_t c, int x, int y) const {
+        if (!cx.ov) {
+            if (site_m_nz_[c] == 0) return false;
+            if (!cx.own_stamp_on) return true;
+            if (!(cx.sites.get(x, y).own_stamp & 2u)) return true;
             for (int ll = 0; ll < nl_; ++ll) {
                 const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
-                if (cell_occ_margin_ctx(cx, ii) > 0) return true;
+                if (static_cast<int>(count_m_[ii]) - ((cx.nodes.get(ll, x, y).flags & kFlagOwnMargin) ? 1 : 0) > 0)
+                    return true;
+            }
+            return false;
+        }
+        const uint8_t os = cx.sites.get(x, y).own_stamp;
+        if (os & kSiteOvDirty) {
+            for (int ll = 0; ll < nl_; ++ll) {
+                const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
+                if (cell_occ_margin_ctx(cx, ii, ll, x, y) > 0) return true;
             }
             return false;
         }
@@ -1573,9 +1669,15 @@ private:
         if (!cx.own_stamp_on || !(os & 2u)) return true;
         for (int ll = 0; ll < nl_; ++ll) {
             const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
-            if (static_cast<int>(count_m_[ii]) - ((cx.nodes[ii].flags & kFlagOwnMargin) ? 1 : 0) > 0) return true;
+            if (static_cast<int>(count_m_[ii]) - ((cx.nodes.get(ll, x, y).flags & kFlagOwnMargin) ? 1 : 0) > 0) return true;
         }
         return false;
+    }
+    bool site_occ_margin_ctx(const Ctx& cx, std::size_t c) const {
+        if (!cx.own_stamp_on && !cx.ov) return site_m_nz_[c] != 0;
+        int x, y;
+        cx.sites.decode_2d(c, x, y);
+        return site_occ_margin_ctx(cx, c, x, y);
     }
     int occupancy_ctx(const Ctx& cx, int l, int x, int y, const DiskSpans& disk) const {
         if (!cx.own_stamp_on && !cx.ov) return occupancy(l, x, y, disk);
@@ -1583,6 +1685,30 @@ private:
         const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
         const bool interior = x >= disk.reach && y >= disk.reach && x < nx_ - disk.reach && y < ny_ - disk.reach;
         int best = 0;
+        if (!cx.ov) {
+            const uint16_t* const arr = m ? count_m_.data() : count_.data();
+            const uint8_t own_bit = m ? kFlagOwnMargin : kFlagOwnExact;
+            const NodeRec* const* const ndir = cx.nodes.dir_data();
+            const std::size_t ntx = static_cast<std::size_t>(cx.nodes.tx());
+            const std::size_t ltile = static_cast<std::size_t>(l) * cx.nodes.tiles_per_layer();
+            for (const auto& sp : disk.spans) {
+                const int yy = y + sp.dy;
+                if (!interior && (yy < 0 || yy >= ny_)) continue;
+                const int x0 = interior ? (x + sp.dx0) : std::max(0, x + sp.dx0);
+                const int x1 = interior ? (x + sp.dx1) : std::min(nx_ - 1, x + sp.dx1);
+                const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
+                const std::size_t rtile = ltile + static_cast<std::size_t>(yy >> detail::kTileShift) * ntx;
+                const std::size_t yoff = static_cast<std::size_t>(yy & detail::kTileMask) << detail::kTileShift;
+                for (int xx = x0; xx <= x1; ++xx) {
+                    int v = static_cast<int>(arr[row + static_cast<std::size_t>(xx)]);
+                    if (v <= best) continue;
+                    const NodeRec* t = ndir[rtile + static_cast<std::size_t>(xx >> detail::kTileShift)];
+                    if (t && (t[yoff | static_cast<std::size_t>(xx & detail::kTileMask)].flags & own_bit)) --v;
+                    if (v > best) best = v;
+                }
+            }
+            return best;
+        }
         for (const auto& sp : disk.spans) {
             const int yy = y + sp.dy;
             if (!interior && (yy < 0 || yy >= ny_)) continue;
@@ -1591,7 +1717,7 @@ private:
             const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
             for (int xx = x0; xx <= x1; ++xx) {
                 const std::size_t ii = row + static_cast<std::size_t>(xx);
-                const int v = m ? cell_occ_margin_ctx(cx, ii) : cell_occ_exact_ctx(cx, ii);
+                const int v = m ? cell_occ_margin_ctx(cx, ii, l, xx, yy) : cell_occ_exact_ctx(cx, ii, l, xx, yy);
                 if (v > best) best = v;
             }
         }
@@ -1602,6 +1728,29 @@ private:
         const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
         const bool interior = x >= disk.reach && y >= disk.reach && x < nx_ - disk.reach && y < ny_ - disk.reach;
         int best = 0;
+        if (!cx.ov) {
+            const uint16_t* const arr = count_.data();
+            const NodeRec* const* const ndir = cx.nodes.dir_data();
+            const std::size_t ntx = static_cast<std::size_t>(cx.nodes.tx());
+            const std::size_t ltile = static_cast<std::size_t>(l) * cx.nodes.tiles_per_layer();
+            for (const auto& sp : disk.spans) {
+                const int yy = y + sp.dy;
+                if (!interior && (yy < 0 || yy >= ny_)) continue;
+                const int x0 = interior ? (x + sp.dx0) : std::max(0, x + sp.dx0);
+                const int x1 = interior ? (x + sp.dx1) : std::min(nx_ - 1, x + sp.dx1);
+                const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
+                const std::size_t rtile = ltile + static_cast<std::size_t>(yy >> detail::kTileShift) * ntx;
+                const std::size_t yoff = static_cast<std::size_t>(yy & detail::kTileMask) << detail::kTileShift;
+                for (int xx = x0; xx <= x1; ++xx) {
+                    int v = static_cast<int>(arr[row + static_cast<std::size_t>(xx)]);
+                    if (v <= best) continue;
+                    const NodeRec* t = ndir[rtile + static_cast<std::size_t>(xx >> detail::kTileShift)];
+                    if (t && (t[yoff | static_cast<std::size_t>(xx & detail::kTileMask)].flags & kFlagOwnExact)) --v;
+                    if (v > best) best = v;
+                }
+            }
+            return best;
+        }
         for (const auto& sp : disk.spans) {
             const int yy = y + sp.dy;
             if (!interior && (yy < 0 || yy >= ny_)) continue;
@@ -1610,7 +1759,7 @@ private:
             const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
             for (int xx = x0; xx <= x1; ++xx) {
                 const std::size_t ii = row + static_cast<std::size_t>(xx);
-                const int v = cell_occ_exact_ctx(cx, ii);
+                const int v = cell_occ_exact_ctx(cx, ii, l, xx, yy);
                 if (v > best) best = v;
             }
         }
@@ -1643,26 +1792,39 @@ private:
     // against all other stamped nets (used by RouterOptions::self_check).
     bool conn_forward_clean(int net, const Conn& c) const;
 
-    bool is_term(const Ctx& cx, int n) const { return (cx.nodes[n].flags & kFlagTerm) != 0; }
-    // Empty one generation mark of every node (when search_gen wraps to 0).
+    bool is_term(const Ctx& cx, int n) const { return (cx.nodes.get_idx(static_cast<std::size_t>(n)).flags & kFlagTerm) != 0; }
+    // Empty one generation mark of every allocated tile (when search_gen wraps to 0).
     static void clear_marks(Ctx& cx, uint32_t NodeRec::*mark) {
-        for (auto& r : cx.nodes) r.*mark = 0;
+        cx.nodes.for_each_tile([mark](NodeRec* tile, std::size_t count) {
+            for (std::size_t i = 0; i < count; ++i) tile[i].*mark = 0;
+        });
     }
     static void clear_sites(Ctx& cx, uint32_t SiteRec::*mark) {
-        for (auto& r : cx.sites) r.*mark = 0;
+        cx.sites.for_each_tile([mark](SiteRec* tile, std::size_t count) {
+            for (std::size_t i = 0; i < count; ++i) tile[i].*mark = 0;
+        });
     }
     static void clear_flag(Ctx& cx, std::vector<int>& marked, uint8_t bit) {
         const uint8_t keep = static_cast<uint8_t>(~bit);
-        for (int n : marked) cx.nodes[n].flags &= keep;
+        for (int n : marked)
+            if (NodeRec* nr = cx.nodes.try_get_mut_idx(static_cast<std::size_t>(n))) nr->flags &= keep;
         marked.clear();
     }
     static void set_flag(Ctx& cx, std::vector<int>& marked, int n, uint8_t bit) {
-        if (cx.nodes[n].flags & bit) return;
-        cx.nodes[n].flags |= bit;
+        NodeRec& nr = cx.nodes.mut_idx(static_cast<std::size_t>(n));
+        if (nr.flags & bit) return;
+        nr.flags |= bit;
+        marked.push_back(n);
+    }
+    static void set_flag(Ctx& cx, std::vector<int>& marked, int l, int x, int y, int n, uint8_t bit) {
+        NodeRec& nr = cx.nodes.mut(l, x, y);
+        if (nr.flags & bit) return;
+        nr.flags |= bit;
         marked.push_back(n);
     }
     static void clear_own_sites(Ctx& cx) {
-        for (std::size_t s : cx.marked_own_sites) cx.sites[s].own = 0;
+        for (std::size_t s : cx.marked_own_sites)
+            if (SiteRec* sr = cx.sites.try_get_mut_idx(s)) sr->own = 0;
         cx.marked_own_sites.clear();
         cx.own_hash = 0;
     }
@@ -1690,7 +1852,7 @@ private:
     // Cells within opt_.neckdown_um of a neck-down pad, on that pad's layers.
     void mark_neck_zone(Ctx& cx, int net);
 
-    bool in_neck(const Ctx& cx, int n) const { return (cx.nodes[n].flags & kFlagNeck) != 0; }
+    bool in_neck(const Ctx& cx, int n) const { return (cx.nodes.get_idx(static_cast<std::size_t>(n)).flags & kFlagNeck) != 0; }
 
     // True if the partial path ending at `n` already has a via closer than `spacing` to (x,y).
     bool recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const;
@@ -1698,7 +1860,14 @@ private:
     void mark_own_vias(Ctx& cx, int net, const std::vector<int>& path);
     // Mark site (x, y) too close to one of the current net's vias, keeping cx.own_hash.
     void mark_own_site(Ctx& cx, std::size_t site) const {
-        SiteRec& r = cx.sites[site];
+        SiteRec& r = cx.sites.mut_idx(site);
+        if (r.own) return;
+        r.own = 1;
+        cx.marked_own_sites.push_back(site);
+        cx.own_hash += detail::set_term(0x6f776e, site);
+    }
+    void mark_own_site(Ctx& cx, int x, int y, std::size_t site) const {
+        SiteRec& r = cx.sites.mut(x, y);
         if (r.own) return;
         r.own = 1;
         cx.marked_own_sites.push_back(site);

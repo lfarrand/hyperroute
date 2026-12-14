@@ -770,6 +770,20 @@ struct CopperAudit {
     double close_run_mm = 0.0;        // mm of parallel track hugging another net's track while room exists opposite
 };
 
+// Per-worker 32x32 tile-paged A* scratch summary (plan item 75, Step MC3). Report-only.
+struct ScratchTilesReport {
+    int contexts_ready = 0;          // worker contexts initialized during the run
+    long long tiles_3d_total = 0;    // total 32x32 tiles across all layers (per worker)
+    long long tiles_2d_total = 0;    // total 32x32 tiles on one layer (per worker)
+    long long node_tiles_peak_sum = 0;   // sum of per-worker peak active NodeRec tiles
+    long long node_tiles_peak_max = 0;   // max single-worker peak active NodeRec tiles
+    long long site_tiles_peak_sum = 0;   // sum of per-worker peak active SiteRec tiles
+    long long occ_tiles_peak_sum = 0;    // sum of per-worker peak active OccMemo tiles
+    long long slab_bytes_total = 0;      // retained slab bytes across all contexts at end of run
+    long long dir_bytes_total = 0;       // pointer directory bytes across all contexts
+    long long recycles = 0;              // total between-net tile directory recycles
+};
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -822,6 +836,7 @@ struct RouteResult {
     std::vector<SearchProfile> top_searches; // most expansions first (RouterOptions::profile_searches)
     WorkProfile work;
     LargePagesReport large_pages;
+    ScratchTilesReport scratch_tiles;
     CopperAudit audit;
     std::vector<std::string> notes;
 };

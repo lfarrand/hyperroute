@@ -154,6 +154,7 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                         if (pass == 0 || pass == 2) route_net_from(wcx, n, wave[k].conns, wave[k].pads);
                         else route_net(wcx, n);
                         clear_own_stamp(wcx);
+                        maybe_recycle_scratch(wcx);
                         wcx.concurrent = false;
                     },
                     [&] { return out_of_time(); },
@@ -186,7 +187,7 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     if (b > 0) {
                         for (const auto& c : states_[net].conns)
                             for (int node : c.nodes)
-                                if (cx.forbid[static_cast<std::size_t>(node)] == cx.forbid_gen)
+                                if (cx.forbid.get_idx(static_cast<std::size_t>(node)) == cx.forbid_gen)
                                     dst.push_back(node);
                     }
                     cx.forbid_on = false;
@@ -264,13 +265,14 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                             wcx.clipped = false;
                             wcx.clip_failed = false;
                             begin_forbid(wcx);
-                            for (int node : fjobs[j].barred) wcx.forbid[static_cast<std::size_t>(node)] = wcx.forbid_gen;
+                            for (int node : fjobs[j].barred) wcx.forbid.mut_idx(static_cast<std::size_t>(node)) = wcx.forbid_gen;
                             wcx.forbid_any = true;
                             mark_own_stamp(wcx, n, f_old[j]);
                             if (pass == 2) route_net_from(wcx, n, wave[k].conns, wave[k].pads);
                             else route_net(wcx, n);
                             clear_own_stamp(wcx);
                             wcx.forbid_on = false;
+                            maybe_recycle_scratch(wcx);
                             wcx.concurrent = false;
                         },
                         [&] { return out_of_time(); },

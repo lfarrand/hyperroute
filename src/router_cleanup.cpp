@@ -682,8 +682,9 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
         clear_flag(cx, cx.marked_goals, kFlagGoal);
         cx.goal_hash = 0;
         for (int g : goals) {
-            if (!(cx.nodes[g].flags & kFlagGoal)) {
-                cx.nodes[g].flags |= kFlagGoal;
+            NodeRec& gr = cx.nodes.mut_idx(static_cast<std::size_t>(g));
+            if (!(gr.flags & kFlagGoal)) {
+                gr.flags |= kFlagGoal;
                 cx.marked_goals.push_back(g);
                 cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(g));
             }
@@ -1745,8 +1746,9 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                             } else {
                                 srcs = {ts.anchor};
                                 for (int g : pad_terms) {
-                                    if (!(cx.nodes[g].flags & kFlagGoal)) {
-                                        cx.nodes[g].flags |= kFlagGoal;
+                                    NodeRec& gr = cx.nodes.mut_idx(static_cast<std::size_t>(g));
+                                    if (!(gr.flags & kFlagGoal)) {
+                                        gr.flags |= kFlagGoal;
                                         cx.marked_goals.push_back(g);
                                         cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(g));
                                     }
@@ -2546,8 +2548,9 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
         clear_flag(cx, cx.marked_goals, kFlagGoal);
         cx.goal_hash = 0;
         for (int g : goals) {
-            if (!(cx.nodes[g].flags & kFlagGoal)) {
-                cx.nodes[g].flags |= kFlagGoal;
+            NodeRec& gr = cx.nodes.mut_idx(static_cast<std::size_t>(g));
+            if (!(gr.flags & kFlagGoal)) {
+                gr.flags |= kFlagGoal;
                 cx.marked_goals.push_back(g);
                 cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(g));
             }
@@ -2752,6 +2755,7 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
                 cx.clip_failed = prev_clip_failed;
                 ov_clear(cx, ov);
                 cx.ov = nullptr;
+                maybe_recycle_scratch(cx);
             }
         } guard{wcx, ov, before, rep0, leg0, tf0, prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed};
 
@@ -4010,8 +4014,9 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
                                           } else {
                                               srcs = {ts.anchor};
                                               for (int g : pad_terms) {
-                                                  if (!(cx.nodes[g].flags & kFlagGoal)) {
-                                                      cx.nodes[g].flags |= kFlagGoal;
+                                                  NodeRec& gr = cx.nodes.mut_idx(static_cast<std::size_t>(g));
+                                                  if (!(gr.flags & kFlagGoal)) {
+                                                      gr.flags |= kFlagGoal;
                                                       cx.marked_goals.push_back(g);
                                                       cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(g));
                                                   }
@@ -4513,6 +4518,7 @@ void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
                     mark_own_stamp(wcx, n, old_states[k]);
                     route_net(wcx, n);
                     clear_own_stamp(wcx);
+                    maybe_recycle_scratch(wcx);
                     wcx.concurrent = false;
                 },
                 [&] { return out_of_time(); },
