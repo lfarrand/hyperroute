@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <limits>
 
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
@@ -214,23 +215,101 @@ TEST_CASE("DSN: a width, clearance or diameter beyond KiCad's 32-bit range is re
     s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
     s.nets = {{"N", {"A-1", "B-1"}}};
     REQUIRE_NOTHROW(read_dsn(krtest::make_dsn(s)));
-    // KiCad's largest length, 2147483.647 um, still reads.
-    s.classes = "    (class wide N (rule (width 2147483) (clearance 2147483)))\n";
-    CHECK_NOTHROW(read_dsn(krtest::make_dsn(s)));
-    for (const char* rule : {"(width 4e46)", "(width 2147484)", "(width -1)", "(clearance -1)", "(clearance 4e46)"}) {
+
+    // Exact KiCad 32-bit nanometre limit: 2,147,483,647 nm (2147483.647 um) and 0 pass;
+    // one nanometre above (2,147,483,648 nm) and negative lengths (including -1 nm) fail.
+    s.classes = "    (class wide N (rule (width 2147483.647) (clearance 2147483.647)))\n";
+    {
+        const Board at_max = read_dsn(krtest::make_dsn(s));
+        REQUIRE(at_max.nets.size() == 1);
+        CHECK(at_max.nets[0].width == kMaxLengthUm);
+        CHECK(at_max.nets[0].clearance == kMaxLengthUm);
+    }
+    s.classes = "    (class zero N (rule (width 0) (clearance 0)))\n";
+    {
+        const Board at_zero = read_dsn(krtest::make_dsn(s));
+        REQUIRE(at_zero.nets.size() == 1);
+        CHECK(at_zero.nets[0].width == 0.0);
+        CHECK(at_zero.nets[0].clearance == 0.0);
+    }
+    for (const char* rule : {"(width 4e46)", "(width 2147483.648)", "(width 2147484)", "(width -0.001)", "(width -1)",
+                             "(width -2147483.647)", "(width -2147483.648)", "(clearance 2147483.648)", "(clearance -0.001)",
+                             "(clearance -1)", "(clearance 4e46)"}) {
         CAPTURE(rule);
         s.classes = std::string("    (class wide N (rule ") + rule + "))\n";
         CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
     }
     s.classes.clear();
-    for (const char* drill : {":3000_mm", ":-1_um", ": -1_um", ":1e309_um", ":12x_um", ":1e_um", ":._um", ":NaN_um", ":INF_um", ":inf_um", ":nan_um", ":0x10_um"}) {
+
+    // Unit conversion: exact 2,147,483,647 nm passes and 2,147,483,648 nm (one nm more) fails
+    // after converting from each Specctra unit into micrometres.
+    struct UnitBounds {
+        const char* unit;
+        const char* max_ok;
+        const char* over_1nm;
+        const char* neg_small;
+    };
+    const UnitBounds unit_cases[] = {
+        {"um", "2147483.647", "2147483.648", "-0.001"},
+        {"mm", "2147.483647", "2147.483648", "-0.000001"},
+        {"cm", "214.7483647", "214.7483648", "-0.0000001"},
+        {"mil", "84546.60027559055", "84546.60031496064", "-0.00004"},
+        {"inch", "84.54660027559055", "84.54660031496063", "-0.00000004"},
+    };
+    auto unit_dsn = [](const char* unit, const std::string& width, const std::string& clearance,
+                       const std::string& circle_d, const std::string& poly_ap, const std::string& path_w,
+                       const std::string& wire_w) {
+        return std::string("(pcb lim (resolution ") + unit + " 10) (unit " + unit +
+               ")\n  (structure (layer F.Cu (type signal)) (boundary (rect pcb 0 0 20 10))"
+               " (rule (width " + width + ") (clearance " + clearance + ")))\n"
+               "  (library"
+               " (padstack P (shape (circle F.Cu " + circle_d + "))"
+               " (shape (polygon F.Cu " + poly_ap + " 0 0 1 0 1 1))"
+               " (shape (path F.Cu " + path_w + " 0 0 1 0)))"
+               " (image I (pin P 1 0 0)))\n"
+               "  (placement (component I (place R1 2 2 front 0)))\n"
+               "  (network (net N (pins R1-1)))\n"
+               "  (wiring (wire (path F.Cu " + wire_w + " 1 1 2 1) (net N) (type protect)))\n)\n";
+    };
+    for (const auto& u : unit_cases) {
+        CAPTURE(u.unit);
+        const Board ok = read_dsn(unit_dsn(u.unit, u.max_ok, u.max_ok, u.max_ok, u.max_ok, u.max_ok, u.max_ok));
+        CHECK(ok.default_width == kMaxLengthUm);
+        CHECK(ok.default_clearance == kMaxLengthUm);
+        REQUIRE(ok.fixed_wires.size() == 1);
+        CHECK(ok.fixed_wires[0].width == kMaxLengthUm);
+        for (const char* bad : {u.over_1nm, u.neg_small}) {
+            CAPTURE(bad);
+            CHECK_THROWS_WITH(read_dsn(unit_dsn(u.unit, bad, "0", "0", "0", "0", "0")), ContainsSubstring("out of range"));
+            CHECK_THROWS_WITH(read_dsn(unit_dsn(u.unit, "0", bad, "0", "0", "0", "0")), ContainsSubstring("out of range"));
+            CHECK_THROWS_WITH(read_dsn(unit_dsn(u.unit, "0", "0", bad, "0", "0", "0")), ContainsSubstring("out of range"));
+            CHECK_THROWS_WITH(read_dsn(unit_dsn(u.unit, "0", "0", "0", bad, "0", "0")), ContainsSubstring("out of range"));
+            CHECK_THROWS_WITH(read_dsn(unit_dsn(u.unit, "0", "0", "0", "0", bad, "0")), ContainsSubstring("out of range"));
+            CHECK_THROWS_WITH(read_dsn(unit_dsn(u.unit, "0", "0", "0", "0", "0", bad)), ContainsSubstring("out of range"));
+        }
+    }
+
+    // Encoded via drills: exact 2,147,483,647 nm passes across units; one nm more, negative,
+    // malformed or non-finite values fail and name the offending padstack.
+    for (const char* drill : {":2147483.648_um", ": 2147483.648_um", ":2147.483648_mm", ":214.7483648_cm",
+                              ":84546.60031496064_mil", ":84.54660031496063_inch", ":3000_mm", ":-0.001_um",
+                              ": -0.001_um", ":-0.000001_mm", ":-1_um", ": -1_um", ":1e309_um", ":1e308_mm",
+                              ":12x_um", ":1e_um", ":._um", ":NaN_um", ":INF_um", ":inf_um", ":infinity_um",
+                              ":-Infinity_um", ":nan_um", ":0x10_um"}) {
         CAPTURE(drill);
         auto dsn = krtest::make_dsn(s);
         for (std::size_t pos; (pos = dsn.find(":300_um")) != std::string::npos;)
             dsn.replace(pos, 7, drill);
-        CHECK_THROWS_WITH(read_dsn(dsn), ContainsSubstring("via drill length is out of range"));
+        const std::string expected_ps = std::string("Via[0-1]_600") + drill;
+        CHECK_THROWS_WITH(read_dsn(dsn),
+                          ContainsSubstring("via drill length is out of range") &&
+                              ContainsSubstring("padstack '" + expected_ps + "'"));
     }
-    for (const auto& [drill, expected] : {std::pair{":info_um", 0}, {":nanometer_um", 0}, {": 300_um", 300}}) {
+    for (const auto& [drill, expected] :
+         {std::pair{":info_um", 0.0}, {":nanometer_um", 0.0}, {": 300_um", 300.0}, {":0_um", 0.0},
+          {":2147483.647_um", kMaxLengthUm}, {": 2147483.647_um", kMaxLengthUm},
+          {":2147.483647_mm", kMaxLengthUm}, {":214.7483647_cm", kMaxLengthUm},
+          {":84546.60027559055_mil", kMaxLengthUm}, {":84.54660027559055_inch", kMaxLengthUm}}) {
         CAPTURE(drill);
         auto dsn = krtest::make_dsn(s);
         for (std::size_t pos; (pos = dsn.find(":300_um")) != std::string::npos;)
@@ -239,11 +318,22 @@ TEST_CASE("DSN: a width, clearance or diameter beyond KiCad's 32-bit range is re
         REQUIRE_FALSE(named.vias.empty());
         CHECK(named.vias.front().drill == expected);
     }
+
+    // Rule floors obey the same [0, 2147483.647 um] bounds.
     auto board = read_dsn(krtest::make_dsn(s));
-    CHECK_THROWS_WITH(apply_rule_floors(board, {{RuleFloor::Target::Net, "N", 3000000, 0}}),
-                      ContainsSubstring("rule floor length is out of range"));
-    CHECK_THROWS_WITH(apply_rule_floors(board, {{RuleFloor::Target::Net, "N", 0, -1}}),
-                      ContainsSubstring("rule floor length is out of range"));
+    CHECK_NOTHROW(apply_rule_floors(board, {{RuleFloor::Target::Net, "N", kMaxLengthUm, kMaxLengthUm}}));
+    CHECK(board.nets[0].width == kMaxLengthUm);
+    CHECK(board.nets[0].clearance == kMaxLengthUm);
+    CHECK_NOTHROW(apply_rule_floors(board, {{RuleFloor::Target::Net, "N", 0, 0}}));
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (double bad : {2147483.648, 3000000.0, -0.001, -1.0, inf, -inf, nan}) {
+        CAPTURE(bad);
+        CHECK_THROWS_WITH(apply_rule_floors(board, {{RuleFloor::Target::Net, "N", bad, 0}}),
+                          ContainsSubstring("rule floor length is out of range"));
+        CHECK_THROWS_WITH(apply_rule_floors(board, {{RuleFloor::Target::Net, "N", 0, bad}}),
+                          ContainsSubstring("rule floor length is out of range"));
+    }
     s.width = 1e300;
     CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
     s.width = 250;
@@ -252,6 +342,142 @@ TEST_CASE("DSN: a width, clearance or diameter beyond KiCad's 32-bit range is re
     s.extra_library.clear();
     s.wiring = "    (wire (path F.Cu 1e30 2000 2000 3000 2000) (net N) (type protect))\n";
     CHECK_THROWS_WITH(read_dsn(krtest::make_dsn(s)), ContainsSubstring("out of range"));
+}
+
+TEST_CASE("DSN: out-of-range via drill error names the offending padstack", "[dsn]") {
+    auto line_of = [](const std::string& text, const std::string& needle) -> int {
+        const std::size_t pos = text.find(needle);
+        REQUIRE(pos != std::string::npos);
+        return 1 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(pos), '\n'));
+    };
+
+    const std::string good_via = "Via[0-1]_600:300_um";
+    const std::string bad_over = "Via[0-1]_800:2147483.648_um";
+    const std::string bad_neg = "Via[0-1]_800:-0.001_um";
+    const std::string bad_ws = "Via[0-1]_800: -1_um";
+
+    SECTION("valid default via plus out-of-range class use_via names only the class padstack") {
+        krtest::BoardSpec s;
+        s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+        s.nets = {{"N", {"A-1", "B-1"}}};
+        s.extra_library = "    (padstack \"" + bad_over + "\" (shape (circle F.Cu 800)) (shape (circle B.Cu 800)) (attach off))\n";
+        s.classes = "    (class hv N (circuit (use_via \"" + bad_over + "\")))\n";
+        const std::string dsn = krtest::make_dsn(s);
+        const int expected_line = line_of(dsn, "(padstack \"" + bad_over + "\"");
+        try {
+            (void)read_dsn(dsn);
+            FAIL("expected ParseError for out-of-range class via drill");
+        } catch (const ParseError& e) {
+            const std::string msg = e.what();
+            CHECK(e.line() == expected_line);
+            CHECK(msg.find("via drill length is out of range") != std::string::npos);
+            CHECK(msg.find("padstack '" + bad_over + "'") != std::string::npos);
+            CHECK(msg.find(good_via) == std::string::npos);
+        }
+    }
+
+    SECTION("out-of-range default via plus valid class use_via names only the default padstack") {
+        krtest::BoardSpec s;
+        s.with_via = false;
+        s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+        s.nets = {{"N", {"A-1", "B-1"}}};
+        s.extra_structure = "    (via \"" + bad_neg + "\")\n";
+        s.extra_library = "    (padstack \"" + bad_neg + "\" (shape (circle F.Cu 800)) (shape (circle B.Cu 800)) (attach off))\n";
+        s.classes = "    (class ok N (circuit (use_via \"" + good_via + "\")))\n";
+        const std::string dsn = krtest::make_dsn(s);
+        const int expected_line = line_of(dsn, "(padstack \"" + bad_neg + "\"");
+        try {
+            (void)read_dsn(dsn);
+            FAIL("expected ParseError for out-of-range default via drill");
+        } catch (const ParseError& e) {
+            const std::string msg = e.what();
+            CHECK(e.line() == expected_line);
+            CHECK(msg.find("via drill length is out of range") != std::string::npos);
+            CHECK(msg.find("padstack '" + bad_neg + "'") != std::string::npos);
+            CHECK(msg.find(good_via) == std::string::npos);
+        }
+    }
+
+    SECTION("two via padstacks in structure (via ...) report the offending one in either order") {
+        for (bool bad_first : {false, true}) {
+            CAPTURE(bad_first);
+            krtest::BoardSpec s;
+            s.with_via = false;
+            s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+            s.nets = {{"N", {"A-1", "B-1"}}};
+            s.extra_structure = bad_first ? ("    (via \"" + bad_over + "\" \"" + good_via + "\")\n")
+                                          : ("    (via \"" + good_via + "\" \"" + bad_over + "\")\n");
+            s.extra_library = "    (padstack \"" + bad_over + "\" (shape (circle F.Cu 800)) (shape (circle B.Cu 800)) (attach off))\n";
+            const std::string dsn = krtest::make_dsn(s);
+            const int expected_line = line_of(dsn, "(padstack \"" + bad_over + "\"");
+            try {
+                (void)read_dsn(dsn);
+                FAIL("expected ParseError for out-of-range structure via drill");
+            } catch (const ParseError& e) {
+                const std::string msg = e.what();
+                CHECK(e.line() == expected_line);
+                CHECK(msg.find("via drill length is out of range") != std::string::npos);
+                CHECK(msg.find("padstack '" + bad_over + "'") != std::string::npos);
+                CHECK(msg.find(good_via) == std::string::npos);
+            }
+        }
+    }
+
+    SECTION("valid default via plus out-of-range wiring via with leading space names only the wiring padstack") {
+        krtest::BoardSpec s;
+        s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+        s.nets = {{"N", {"A-1", "B-1"}}};
+        s.extra_library = "    (padstack \"" + bad_ws + "\" (shape (circle F.Cu 800)) (shape (circle B.Cu 800)) (attach off))\n";
+        s.wiring = "    (via \"" + bad_ws + "\" 8000 5000 (net N))\n";
+        const std::string dsn = krtest::make_dsn(s);
+        const int expected_line = line_of(dsn, "(padstack \"" + bad_ws + "\"");
+        try {
+            (void)read_dsn(dsn);
+            FAIL("expected ParseError for out-of-range wiring via drill");
+        } catch (const ParseError& e) {
+            const std::string msg = e.what();
+            CHECK(e.line() == expected_line);
+            CHECK(msg.find("via drill length is out of range") != std::string::npos);
+            CHECK(msg.find("padstack '" + bad_ws + "'") != std::string::npos);
+            CHECK(msg.find(good_via) == std::string::npos);
+        }
+    }
+
+    SECTION("valid whitespace-prefixed and symbolic via padstacks coexist cleanly") {
+        krtest::BoardSpec s;
+        s.with_via = false;
+        s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+        s.nets = {{"N0", {"A-1", "B-1"}}, {"N1", {}}, {"N2", {}}, {"N3", {}},
+                  {"N4", {}}, {"N5", {}}, {"N6", {}}, {"N7", {}}};
+        const std::pair<std::string, double> vias[] = {
+            {"Via[0-1]_600:300_um", 300.0},
+            {"Via[0-1]_700: 350_um", 350.0},
+            {"Via[0-1]_720:\t400_um", 400.0},
+            {"Via[0-1]_740: +250_um", 250.0},
+            {"Via[0-1]_800:info_um", 0.0},
+            {"Via[0-1]_820:nanometer_um", 0.0},
+            {"Via[0-1]_840: std_um", 0.0},
+            {"Via[0-1]_860:custom_um", 0.0},
+        };
+        s.extra_structure = "    (via \"" + vias[0].first + "\" \"" + vias[1].first + "\" MissingUnused SquareUnused)\n";
+        s.extra_library = "    (padstack SquareUnused (shape (rect F.Cu 0 0 100 100)) (attach off))\n";
+        for (std::size_t i = 1; i < std::size(vias); ++i) {
+            s.extra_library += "    (padstack \"" + vias[i].first +
+                               "\" (shape (circle F.Cu 600)) (shape (circle B.Cu 600)) (attach off))\n";
+            s.classes += "    (class c" + std::to_string(i) + " N" + std::to_string(i) +
+                         " (circuit (use_via \"" + vias[i].first + "\")))\n";
+        }
+        const Board b = read_dsn(krtest::make_dsn(s));
+        CHECK(b.warnings.empty());
+        for (std::size_t i = 0; i < std::size(vias); ++i) {
+            const int ni = b.net_index("N" + std::to_string(i));
+            REQUIRE(ni >= 0);
+            const int vi = b.nets[static_cast<std::size_t>(ni)].via;
+            REQUIRE(vi >= 0);
+            CHECK(b.vias[static_cast<std::size_t>(vi)].name == vias[i].first);
+            CHECK(b.vias[static_cast<std::size_t>(vi)].drill == vias[i].second);
+        }
+    }
 }
 
 namespace {
@@ -905,7 +1131,23 @@ TEST_CASE("KiCad local pad floors follow placed shapes and physical layers", "[d
     via.nets[1].vias[0].pos.y = 5800;
     CHECK(verify_routes(b, via, opt).empty());
 
-    for (const char* invalid : {"(0 - (circle 0 1 0 0))", "(2147484 - (circle 0 1 0 0))", "(1 a (circle 0 1 0 0))",
+    CHECK(read_with(R"DSN((constant HR_PAD_V1_exact "(2147483.647 - (circle 0 100 0 0))"))DSN")
+              .pad_clearances.at(0).floor == kMaxLengthUm);
+    {
+        std::string mm_dsn = dsn;
+        const auto unit_pos = mm_dsn.find("(unit um)");
+        REQUIRE(unit_pos != std::string::npos);
+        mm_dsn.replace(unit_pos, 9, "(unit mm)");
+        const auto mm_ins = mm_dsn.find("(host_cad");
+        auto mm_ok = mm_dsn;
+        mm_ok.insert(mm_ins, R"DSN((constant HR_PAD_V1_exactmm "(2147.483647 - (circle 0 0.1 0 0))"))DSN");
+        CHECK(read_dsn(mm_ok).pad_clearances.at(0).floor == kMaxLengthUm);
+        auto mm_bad = mm_dsn;
+        mm_bad.insert(mm_ins, R"DSN((constant HR_PAD_V1_overmm "(2147.483648 - (circle 0 0.1 0 0))"))DSN");
+        CHECK_THROWS_AS(read_dsn(mm_bad), ParseError);
+    }
+    for (const char* invalid : {"(0 - (circle 0 1 0 0))", "(-0.001 - (circle 0 1 0 0))", "(2147483.648 - (circle 0 1 0 0))",
+                                "(2147484 - (circle 0 1 0 0))", "(1 a (circle 0 1 0 0))",
                                 "(1 gg (circle 0 1 0 0))", "(1 43 (circle 0 1 0 0))",
                                 "(1 - (circle 2 1 0 0))", "(1 - (circle 0.5 1 0 0))",
                                 "(1 - (circle 0 0 0 0))", "(1 - (polygon 0 0 0 0 0 1))",
