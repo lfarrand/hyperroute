@@ -795,13 +795,13 @@ item's work can be done on a cloud machine.
 | 47 | Regions and nets: power or digital inferred, and the weights and constraints of each | VM, PC | placer, new inference, corpus labels, docs | 44, 46 | open |
 | 48 | The thermal term in placement: each part's heat superposed, corrected by the solver | VM, PC | placer, solver, docs | 44, 45, 46 | open |
 | 49 | Place, route, verify: the loop over real copper, and width from current and copper weight | VM, PC | placer, router, solver, CLI, docs | 17, 47, 48 | open |
-| 50 | Score whole nets and independent pad connections | CI | KiCad scorer, regression tests |  | open |
-| 51 | Resume interrupted paired benchmark runs | CI, PC | benchmark harness, artifact receipts |  | open |
+| 50 | Score whole nets and independent pad connections | CI | KiCad scorer, regression tests |  | done 2026-12-13 |
+| 51 | Resume interrupted paired benchmark runs | CI, PC | benchmark harness, artifact receipts |  | done 2026-12-13 |
 | 52 | Explain changed connectivity at the affected pads | CI, VM | diagnostics, native comparison, visual reports | 50 | open |
 | 53 | Repair an open connection inside a witnessed neighbourhood | VM, PC | repair, candidate generation, tests | 14, 52 | open |
 | 54 | Test on a held-out native KiCad corpus | CI, VM, PC | corpus manifests, benchmark tools | 50 | open |
 | 55 | Test directional escape lanes and ordered bus fan-outs | VM, PC | escape planner, stress fixtures | 15, 54 | open |
-| 56 | Carry pair and stackup intent through native KiCad I/O | CI, VM | board model, native KiCad I/O, report |  | open |
+| 56 | Carry pair and stackup intent through native KiCad I/O | CI, VM | board model, native KiCad I/O, report |  | done 2026-12-13 |
 | 57 | Route coupled differential pairs and paired vias | VM, PC | pair routing, native geometry, verifier | 56 | open |
 | 58 | Report differential delay and signed skew | CI, VM | electrical-length model, pair report | 57 | open |
 | 59 | Validate meander geometries with offline field solutions | VM | signal-integrity fixtures and reference data | 56 | open |
@@ -822,9 +822,9 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32**, **64**; alongside it **50** and **51** on saved evidence (items 24, 29, 36, 37 and 38 are done).
+1. **Wave 1, start at once:** **32**, **64** (items 24, 29, 36, 37, 38, 50 and 51 are done).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39**; then
-   **14** (item 40 done 2026-12-13). Evidence tools **52** and **54** can proceed once item 50 lands.
+   **14** (item 40 done 2026-12-13). Evidence tools **52** and **54** can proceed now that item 50 is done.
    The first HeyPCB feature is the KiCad route preview, **63**, as soon as 52 can identify changed pad groups.
 3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70).
    The selective-release trial is a recorded no-go (run 45357847830, 2026-11-24); guidance stays opt-in.
@@ -835,7 +835,7 @@ run than a wave has items, take them in the order the wave lists them.
    reorder what is left). Item 31 opens with a measurement that can end it.
 7. Then: **18**, **20** (item 19 done 2026-11-28, no-go).
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** adds explanations from a selected pad and a way to share the location of a finding.
+   For differential pairs, take **57**, **58**, **59** and **60** (item 56 done 2026-12-13). Item **62** adds explanations from a selected pad and a way to share the location of a finding.
 9. A later phase, placement with thermals (Lee, 2026-11-23; decision 40): **42** first; then
    **43**, **45** and **46** side by side; **44** after 43; **47** and **48**; and **49**, which
    closes it. Evaluate the placement alternatives in **61**.
@@ -898,13 +898,10 @@ flowchart LR
     i47[47 regions: power or digital]
     i48[48 thermal term in placement]
     i49[49 place, route, verify]
-    i50["50 Score whole nets and independent pad connections"]
-    i51["51 Resume interrupted paired benchmark runs"]
     i52["52 Explain changed connectivity at the affected pads"]
     i53["53 Repair an open connection inside a witnessed neighbourhood"]
     i54["54 Test on a held-out native KiCad corpus"]
     i55["55 Test directional escape lanes and ordered bus fan-outs"]
-    i56["56 Carry pair and stackup intent through native KiCad I/O"]
     i57["57 Route coupled differential pairs and paired vias"]
     i58["58 Report differential delay and signed skew"]
     i59["59 Validate meander geometries with offline field solutions"]
@@ -933,23 +930,16 @@ flowchart LR
   i17 --> i49
   i47 --> i49
   i48 --> i49
-  i50 --> i52
   i14 --> i53
   i52 --> i53
-  i50 --> i54
   i15 --> i55
   i54 --> i55
-  i56 --> i57
   i57 --> i58
-  i56 --> i59
   i58 --> i60
   i59 --> i60
   i46 --> i61
-  i50 --> i61
   i54 --> i61
-  i50 --> i62
   i52 --> i62
-  i56 --> i62
   i52 --> i63
   i63 --> i62
 ```
@@ -5433,21 +5423,25 @@ The placement experiment stays in the placement phase. Each routing experiment u
 
 ### 50. Score whole nets and independent pad connections
 
-**Status:** open
+**Status:** done 2026-12-13
 
 Replay saved boards with fixed physical pad identities and separate denominators for DRC-clean complete nets and independent clean connections. Count a missing or timed-out session against both denominators and report its execution status separately. Retain the native per-board gates, opens, shorts, via count and wire length. Add CopperBench-style assertions for the intended edit, permitted copper changes and expected refusal.
 
 **Done when.** Reconcile every score against KiCad pad groups on the 29 boards. Fixtures cover partial multi-pad nets, an ambiguous nested pad alias in both net orders, an unchanged neighbouring net and missing output. Publish false accepts and false refusals.
 
+**Completed 2026-12-13.** Added `tools/connectivity_score.py` (fixed physical pad identities with deterministic duplicate-UUID and duplicate-`Ref-PadNum` handling, order-independent nested pad-alias resolution, separate denominators for DRC-clean complete nets and independent clean pad connections, explicit execution status counting missing/timed-out sessions as zero against both full denominators, per-net pad-group membership for item 52, and CopperBench-style assertions with `false_accept`/`false_refusal` tracking) and `tests/python/test_connectivity_score.py` (pure-Python and live KiCad tests covering all required fixtures). Reconciled all 29 boards against KiCad native pad groups and records `pc/0015` and `krt-boards/0008` with 0 discrepancies (1,673/2,419 DRC-clean complete nets and 6,435/7,523 independent clean connections across all 29 boards; 858/891 nets and 2,792/2,835 connections on the 8 demos; 815/1,528 nets and 3,643/4,688 connections on the 21 KRT boards; 0 new DRC violations). [29-board reconciliation and assertion summary](../bench/sweeps/2026-12-13_e1-net-pad-scoring/README.md).
+
 [OmniRouting](https://www.omnieda.com/routing/) and [CopperBench](https://github.com/copperheadhq/copperbench)
 
 ### 51. Resume interrupted paired benchmark runs
 
-**Status:** open
+**Status:** done 2026-12-13
 
 Checkpoint each board and arm atomically. Key reuse on board, rules, DSN, executable, options, worker count, KiCad build and verification mode. Preserve incomplete attempts and rerun the full interrupted pair.
 
 **Done when.** Interrupt between arms, restart, and compare the resulting ledger and sessions with an uninterrupted run. Changing a rule must invalidate the cached pair. Timing and determinism trials always execute fresh.
+
+**Result (2026-12-13).** Added `tools/paired_bench.py` and `tests/python/test_paired_bench.py` (21 pure-Python cases, 97% line coverage of `tools/paired_bench.py`). Each board and arm is checkpointed atomically via same-directory temp file, `fsync` and `os.replace`, with pair checkpoints committed only after all arms finish. Interruption between arms leaves staging intact; restarting preserves the incomplete attempt under `incomplete/<board>/<attempt_id>/`, reuses completed earlier pairs, reruns the full interrupted pair cleanly, and reproduces the uninterrupted run's canonical ledger and committed session hashes. Pair reuse keys on all eight inputs (`.kicad_pcb` hash, `.kicad_pro`/`.kicad_dru`/derived/explicit rules hash, header-normalized `.dsn` hash, executable hash, normalized CLI options, worker count, KiCad build string and verification mode); changing any input archives the stale checkpoint under `invalidated/<board>/` with per-field reasons and reruns the full pair. `timing` and `determinism` modes unconditionally bypass checkpoints (`cache_policy: "always_fresh"`).
 
 [Copperhead artifact workflow](https://copperhead.sh/blog/from-brief-to-gerbers/)
 
@@ -5499,7 +5493,9 @@ On a regular BGA or connector region, generate candidate lanes with directional 
 
 ### 56. Carry pair and stackup intent through native KiCad I/O
 
-**Status:** open
+**Status:** done 2026-12-13
+
+Implemented in `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, and `tests/test_kicad_pcb.cpp`: lossless byte-span `.kicad_pcb` reader/writer (byte-identical on unmodified save and preserving unrelated bytes verbatim across segment, via, and property edits), physical stackup extraction (copper layers, single- and multi-ply `addsublayer` dielectrics, solder mask, and explicit `missing_fields`), `.kicad_pro` and `.kicad_dru` floor-only rule resolution (reproducing the Waffle 0.15 mm preference vs 0.20 mm board minimum floor and strict/hard-limit conflict refusals), and the read-only routed-pair inspector for item 58 (deterministic source-to-load copper tracing, via barrel and transition checks, filled reference-zone gap detection, and span-level electrical-model readiness refusals while keeping geometry intact when dielectric/stackup data is absent). Cross-checked against KiCad 10.0.8 (`pcbnew` and `kicad-cli pcb drc`) on synthetic and corpus boards; ordinary DSN/SES routing is untouched.
 
 Implement the part of K1 needed by differential pairs: explicit P/N identities, endpoints, widths and gaps, stackup, reference layers, permitted transitions and available package delay or length. Preserve unrelated board content on read/write. Represent missing data and explicit user budgets.
 
