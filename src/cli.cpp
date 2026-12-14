@@ -13,6 +13,7 @@
 #include <iomanip>
 #include <sstream>
 
+#include "kr/diff_pair_inspector.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -31,6 +32,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 
 Usage:
   hyperroute --input board.dsn --output board.ses [options]
+  hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
 
 Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
@@ -147,6 +149,10 @@ Options:
                          --report, under work.target_failures); routes nothing differently
   --pin-order ORDER      measurement option (plan item 33): pad chaining order within each net:
                          prim (nearest first, default), farthest, or dsn (order in the DSN)
+  --inspect-diff-pair NAME  read-only inspection of one declared differential pair on a
+                         .kicad_pcb (--input): writes versioned JSON with lengths, signed
+                         skew, peak mismatch, uncoupled runs, delay, impedance, reference gaps
+                         and return vias to stdout or --report (plan item 58)
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -774,7 +780,7 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
-    std::string input, output, report, cancel_file;
+    std::string input, output, report, cancel_file, inspect_diff_pair_name;
     bool progress = false;
     RouterOptions opt;
     std::vector<RuleFloor> floors;
@@ -993,6 +999,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);
+        } else if (a == "--inspect-diff-pair") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --inspect-diff-pair needs a pair name\n";
+                return kExitUsage;
+            }
+            inspect_diff_pair_name = args[++i];
         } else if (a == "-v" || a == "--verbose") {
             opt.verbose = true;
         } else {
@@ -1001,6 +1013,71 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     if (opt.wide_batch && !max_iterations_set) opt.max_iterations = 14;
+    if (!inspect_diff_pair_name.empty()) {
+        if (input.empty()) {
+            err << "error: --inspect-diff-pair requires --input <board.kicad_pcb>\n\n" << kUsage;
+            return kExitUsage;
+        }
+        if (!output.empty()) {
+            err << "error: --inspect-diff-pair is read-only and cannot be used with --output "
+                   "(use --report FILE or omit it for stdout)\n";
+            return kExitUsage;
+        }
+        fs::path in_path(input);
+        std::string in_ext = in_path.extension().string();
+        for (auto& ch : in_ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (in_ext != ".kicad_pcb") {
+            err << "error: --inspect-diff-pair requires a .kicad_pcb input file\n";
+            return kExitUsage;
+        }
+        if (!report.empty() && same_file(report, in_path)) {
+            err << "error: --report must not be the input file\n";
+            return kExitUsage;
+        }
+        DiffPairInspectReport rep;
+        try {
+            rep = inspect_diff_pair_file(input, inspect_diff_pair_name);
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitError;
+        }
+        const std::string json = format_diff_pair_report_json(rep);
+        if (!report.empty()) {
+            std::error_code ec;
+            fs::path rep_path(report);
+            fs::path tmp;
+            std::FILE* f = nullptr;
+            for (int attempt = 0; attempt < 16 && !f; ++attempt) {
+                tmp = rep_path;
+                tmp += ".kr-tmp-" + random_tag();
+                if (same_file(tmp, in_path)) continue;
+                f = open_exclusive(tmp);
+            }
+            if (!f) {
+                err << "error: cannot create a temporary file next to '" << report << "'\n";
+                return kExitError;
+            }
+            bool ok = std::fwrite(json.data(), 1, json.size(), f) == json.size();
+            ok = (std::fclose(f) == 0) && ok;
+            if (!ok) {
+                err << "error: write failed for '" << tmp.string() << "'\n";
+                fs::remove(tmp, ec);
+                return kExitError;
+            }
+            fs::rename(tmp, rep_path, ec);
+            if (ec) {
+                err << "error: cannot move '" << tmp.string() << "' to '" << report << "': " << ec.message()
+                    << " (existing report left unchanged)\n";
+                fs::remove(tmp, ec);
+                return kExitError;
+            }
+            out << "inspected pair " << rep.intent.name << ": overall=" << check_status_name(rep.overall_status)
+                << " (report written to " << report << ")\n";
+        } else {
+            out << json;
+        }
+        return kExitOk;
+    }
     if (input.empty() || output.empty()) {
         err << "error: --input and --output are required\n\n" << kUsage;
         return kExitUsage;

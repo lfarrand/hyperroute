@@ -1,0 +1,1272 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "kr/cli.hpp"
+#include "kr/diff_pair_inspector.hpp"
+#include "kr/dsn_reader.hpp"
+
+using namespace kr;
+using Catch::Approx;
+using Catch::Matchers::ContainsSubstring;
+namespace fs = std::filesystem;
+
+namespace {
+
+struct TempDir {
+    fs::path path;
+    explicit TempDir(const std::string& tag) {
+        path = fs::temp_directory_path() /
+               ("kr_d3_" + tag + "_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        fs::create_directories(path);
+    }
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+    std::string write(const std::string& name, const std::string& content) const {
+        const fs::path p = path / name;
+        std::ofstream os(p, std::ios::binary | std::ios::trunc);
+        os.write(content.data(), static_cast<std::streamsize>(content.size()));
+        return p.string();
+    }
+    std::string at(const std::string& name) const { return (path / name).string(); }
+};
+
+struct SegSpec {
+    double x0, y0, x1, y1, w;
+    std::string layer;
+    std::string net;
+};
+
+struct ViaSpec {
+    double x, y, size, drill;
+    std::string l0, l1;
+    std::string net;
+};
+
+struct PadSpec {
+    std::string ref;
+    std::string num;
+    double x, y;
+    std::string layer;
+    std::string net;
+    std::optional<double> die_length_mm;
+    std::optional<double> die_delay_ps;
+    double drill_mm = 0.0;
+};
+
+struct BoardBuilder {
+    int num_layers = 4;  // 4 = F.Cu/In1/In2/B.Cu, 6 = F.Cu/In1(GND)/In2(sig)/In3(GND)/In4(GND)/B.Cu
+    bool include_stackup = true;
+    bool include_er = true;
+    bool include_die_thickness = true;
+    bool include_cu_thickness = true;
+    bool include_solder_mask = true;
+    bool include_in1_plane = true;
+    bool include_in2_plane = true;
+    bool in1_gap = false;
+    double in1_gap_x0 = 20.0;
+    double in1_gap_x1 = 24.0;
+    bool split_in1_nets = false;
+    bool asymmetric_stripline = false;
+    std::vector<PadSpec> pads;
+    std::vector<SegSpec> segs;
+    std::vector<ViaSpec> vias;
+    std::vector<KiCadBoardProperty> props;
+
+    std::string build() const {
+        std::ostringstream os;
+        os << "(kicad_pcb\n";
+        os << "\t(version 20260206)\n";
+        os << "\t(generator \"pcbnew\")\n";
+        os << "\t(generator_version \"10.0\")\n";
+        os << "\t(general (thickness 1.6))\n";
+        os << "\t(layers\n";
+        os << "\t\t(0 \"F.Cu\" signal)\n";
+        if (num_layers == 6) {
+            os << "\t\t(4 \"In1.Cu\" power \"GND1\")\n";
+            os << "\t\t(6 \"In2.Cu\" signal)\n";
+            os << "\t\t(8 \"In3.Cu\" power \"GND2\")\n";
+            os << "\t\t(10 \"In4.Cu\" signal)\n";
+        } else if (num_layers == 4) {
+            os << "\t\t(4 \"In1.Cu\" power \"GND\")\n";
+            os << "\t\t(6 \"In2.Cu\" power \"GND2\")\n";
+        }
+        os << "\t\t(2 \"B.Cu\" signal)\n";
+        os << "\t\t(25 \"Edge.Cuts\" user)\n";
+        os << "\t)\n";
+
+        os << "\t(setup\n";
+        if (include_stackup) {
+            os << "\t\t(stackup\n";
+            if (include_solder_mask) {
+                os << "\t\t\t(layer \"F.Mask\" (type \"Top Solder Mask\") (thickness 0.015) (epsilon_r 3.8))\n";
+            }
+            auto cu_line = [&](const char* name, double th) {
+                os << "\t\t\t(layer \"" << name << "\" (type \"copper\")";
+                if (include_cu_thickness) os << " (thickness " << th << ")";
+                os << ")\n";
+            };
+            auto die_line = [&](const char* name, const char* type, double th, double er) {
+                os << "\t\t\t(layer \"" << name << "\" (type \"" << type << "\") (material \"FR4\")";
+                if (include_die_thickness) os << " (thickness " << th << ")";
+                if (include_er) os << " (epsilon_r " << er << ")";
+                os << ")\n";
+            };
+            cu_line("F.Cu", 0.035);
+            if (num_layers == 6) {
+                die_line("dielectric 1", "prepreg", 0.12, 4.2);
+                cu_line("In1.Cu", 0.0175);
+                die_line("dielectric 2", "core", asymmetric_stripline ? 0.12 : 0.18, 4.2);
+                cu_line("In2.Cu", 0.0175);
+                die_line("dielectric 3", "prepreg", asymmetric_stripline ? 0.24 : 0.18, 4.2);
+                cu_line("In3.Cu", 0.0175);
+                die_line("dielectric 4", "core", 0.50, 4.4);
+                cu_line("In4.Cu", 0.0175);
+                die_line("dielectric 5", "prepreg", 0.12, 4.2);
+            } else if (num_layers == 4) {
+                die_line("dielectric 1", "prepreg", 0.12, 4.2);
+                cu_line("In1.Cu", 0.0175);
+                die_line("dielectric 2", "core", 1.25, 4.4);
+                cu_line("In2.Cu", 0.0175);
+                die_line("dielectric 3", "prepreg", 0.12, 4.2);
+            } else {
+                die_line("dielectric 1", "core", 1.53, 4.4);
+            }
+            cu_line("B.Cu", 0.035);
+            if (include_solder_mask) {
+                os << "\t\t\t(layer \"B.Mask\" (type \"Bottom Solder Mask\") (thickness 0.015))\n";
+            }
+            os << "\t\t)\n";
+        }
+        os << "\t\t(pad_to_mask_clearance 0)\n";
+        os << "\t)\n";
+
+        for (const auto& prop : props) {
+            os << "\t(property " << quote_kicad_string(prop.key) << " " << quote_kicad_string(prop.value) << ")\n";
+        }
+
+        // Group pads by footprint ref.
+        std::vector<std::string> refs;
+        for (const auto& p : pads) {
+            if (std::find(refs.begin(), refs.end(), p.ref) == refs.end()) refs.push_back(p.ref);
+        }
+        int uid = 1;
+        for (const auto& ref : refs) {
+            std::string fp_layer = "F.Cu";
+            for (const auto& p : pads) {
+                if (p.ref == ref) {
+                    fp_layer = p.layer;
+                    break;
+                }
+            }
+            os << "\t(footprint \"Test:FP\"\n";
+            os << "\t\t(layer \"" << fp_layer << "\")\n";
+            os << "\t\t(at 0 0)\n";
+            os << "\t\t(property \"Reference\" \"" << ref << "\" (at 0 0 0) (layer \"F.SilkS\"))\n";
+            for (const auto& p : pads) {
+                if (p.ref != ref) continue;
+                os << "\t\t(pad \"" << p.num << "\" " << (p.drill_mm > 0.0 ? "thru_hole circle" : "smd rect")
+                   << " (at " << p.x << " " << p.y << ") (size 0.5 0.25)";
+                if (p.drill_mm > 0.0) {
+                    os << " (drill " << p.drill_mm << ") (layers \"*.Cu\")";
+                } else {
+                    os << " (layers \"" << p.layer << "\")";
+                }
+                os << " (net \"" << p.net << "\")";
+                if (p.die_length_mm) os << " (die_length " << *p.die_length_mm << ")";
+                if (p.die_delay_ps) os << " (die_delay " << *p.die_delay_ps << ")";
+                os << " (uuid \"10000000-0000-4000-8000-000000000" << std::setw(3) << std::setfill('0') << uid++
+                   << "\"))\n";
+            }
+            os << "\t)\n";
+        }
+
+        os << "\t(gr_rect (start 0 0) (end 50 30) (stroke (width 0.1)) (layer \"Edge.Cuts\"))\n";
+
+        for (const auto& s : segs) {
+            os << "\t(segment (start " << s.x0 << " " << s.y0 << ") (end " << s.x1 << " " << s.y1 << ") (width "
+               << s.w << ") (layer \"" << s.layer << "\") (net \"" << s.net
+               << "\") (uuid \"20000000-0000-4000-8000-000000000" << std::setw(3) << std::setfill('0') << uid++
+               << "\"))\n";
+        }
+        for (const auto& v : vias) {
+            os << "\t(via (at " << v.x << " " << v.y << ") (size " << v.size << ") (drill " << v.drill
+               << ") (layers \"" << v.l0 << "\" \"" << v.l1 << "\") (net \"" << v.net
+               << "\") (uuid \"30000000-0000-4000-8000-000000000" << std::setw(3) << std::setfill('0') << uid++
+               << "\"))\n";
+        }
+
+        auto emit_zone = [&](const char* layer, const char* net, double x0, double x1) {
+            os << "\t(zone (net \"" << net << "\") (layer \"" << layer
+               << "\") (uuid \"40000000-0000-4000-8000-000000000" << std::setw(3) << std::setfill('0') << uid++
+               << "\")\n";
+            os << "\t\t(polygon (pts (xy " << x0 << " 1) (xy " << x1 << " 1) (xy " << x1 << " 29) (xy " << x0
+               << " 29)))\n";
+            os << "\t\t(filled_polygon (layer \"" << layer << "\") (pts (xy " << x0 << " 1) (xy " << x1
+               << " 1) (xy " << x1 << " 29) (xy " << x0 << " 29)))\n";
+            os << "\t)\n";
+        };
+
+        if (num_layers >= 4 && include_in1_plane) {
+            if (split_in1_nets) {
+                emit_zone("In1.Cu", "GND", 1, 20);
+                emit_zone("In1.Cu", "VCC_3V3", 20, 49);
+            } else if (in1_gap) {
+                os << "\t(zone (net \"GND\") (layer \"In1.Cu\") (uuid \"40000000-0000-4000-8000-000000000901\")\n";
+                os << "\t\t(polygon (pts (xy 1 1) (xy 49 1) (xy 49 29) (xy 1 29)))\n";
+                os << "\t\t(filled_polygon (layer \"In1.Cu\") (pts (xy 1 1) (xy " << in1_gap_x0 << " 1) (xy "
+                   << in1_gap_x0 << " 29) (xy 1 29)))\n";
+                os << "\t\t(filled_polygon (layer \"In1.Cu\") (pts (xy " << in1_gap_x1
+                   << " 1) (xy 49 1) (xy 49 29) (xy " << in1_gap_x1 << " 29)))\n";
+                os << "\t)\n";
+            } else {
+                emit_zone("In1.Cu", "GND", 1, 49);
+            }
+        }
+        if (num_layers == 4 && include_in2_plane) {
+            emit_zone("In2.Cu", "GND", 1, 49);
+        }
+        if (num_layers == 6) {
+            emit_zone("In3.Cu", "GND", 1, 49);
+        }
+
+        os << "\t(embedded_fonts no)\n";
+        os << ")\n";
+        return os.str();
+    }
+};
+
+// Build the opposing-bend (S-bend) fixture:
+//   * Pitch = 0.40 mm (w = 0.20 mm, edge gap = 0.20 mm)
+//   * Bend 1 at x ~ 12 mm turns +X -> +Y (downward, P on outside -> P picks up +0.80 mm)
+//   * Vertical trunk y ~ 8.4 .. 16.0 mm carries signed mismatch +0.80 mm
+//   * Bend 2 at y ~ 16 mm turns +Y -> +X (rightward, N on outside -> N picks up +0.80 mm, cancelling skew!)
+//   * Final end-to-end mismatch = 0.000 mm!
+BoardBuilder make_opposing_bend_board(bool include_stackup, bool invert_bends = false) {
+    BoardBuilder b;
+    b.include_stackup = include_stackup;
+
+    DiffPairIntent intent;
+    intent.name = "S_BEND";
+    intent.net_p = "S_BEND_P";
+    intent.net_n = "S_BEND_N";
+    intent.preferred_width_um = 200.0;
+    intent.preferred_gap_um = 200.0;
+    intent.budgets.diff_impedance_ohm = 100.0;
+    intent.budgets.diff_impedance_tolerance_ohm = 10.0;
+    intent.budgets.skew_limit_ps = 5.0;
+    intent.budgets.skew_limit_um = 200.0;
+    intent.budgets.uncoupled_length_limit_um = 1500.0;
+    intent.budgets.edge_rate_ps = 35.0;
+    b.props.push_back(encode_pair_intent_property(intent));
+
+    if (!invert_bends) {
+        b.pads = {
+            {"U1", "1", 5.0, 8.0, "F.Cu", "S_BEND_P", std::nullopt, std::nullopt},
+            {"U1", "2", 5.0, 8.4, "F.Cu", "S_BEND_N", std::nullopt, std::nullopt},
+            {"J1", "1", 25.0, 16.0, "F.Cu", "S_BEND_P", std::nullopt, std::nullopt},
+            {"J1", "2", 25.0, 16.4, "F.Cu", "S_BEND_N", std::nullopt, std::nullopt},
+        };
+        // Leg P: (5,8)->(12.4,8)->(12.4,16)->(25,16)  len = 7.4 + 8.0 + 12.6 = 28.0 mm
+        // Leg N: (5,8.4)->(12,8.4)->(12,16.4)->(25,16.4) len = 7.0 + 8.0 + 13.0 = 28.0 mm
+        b.segs = {
+            {5.0, 8.0, 12.4, 8.0, 0.20, "F.Cu", "S_BEND_P"},
+            {12.4, 8.0, 12.4, 16.0, 0.20, "F.Cu", "S_BEND_P"},
+            {12.4, 16.0, 25.0, 16.0, 0.20, "F.Cu", "S_BEND_P"},
+            {5.0, 8.4, 12.0, 8.4, 0.20, "F.Cu", "S_BEND_N"},
+            {12.0, 8.4, 12.0, 16.4, 0.20, "F.Cu", "S_BEND_N"},
+            {12.0, 16.4, 25.0, 16.4, 0.20, "F.Cu", "S_BEND_N"},
+        };
+    } else {
+        // Inverted S-bend: Bend 1 turns UP (-Y) so N is on the outside (negative P - N peak = -0.80 mm!)
+        b.pads = {
+            {"U1", "1", 5.0, 16.0, "F.Cu", "S_BEND_P", std::nullopt, std::nullopt},
+            {"U1", "2", 5.0, 16.4, "F.Cu", "S_BEND_N", std::nullopt, std::nullopt},
+            {"J1", "1", 25.0, 8.0, "F.Cu", "S_BEND_P", std::nullopt, std::nullopt},
+            {"J1", "2", 25.0, 8.4, "F.Cu", "S_BEND_N", std::nullopt, std::nullopt},
+        };
+        // Leg P: (5,16)->(12,16)->(12,8)->(25,8)  len = 7.0 + 8.0 + 13.0 = 28.0 mm
+        // Leg N: (5,16.4)->(12.4,16.4)->(12.4,8.4)->(25,8.4) len = 7.4 + 8.0 + 12.6 = 28.0 mm
+        b.segs = {
+            {5.0, 16.0, 12.0, 16.0, 0.20, "F.Cu", "S_BEND_P"},
+            {12.0, 16.0, 12.0, 8.0, 0.20, "F.Cu", "S_BEND_P"},
+            {12.0, 8.0, 25.0, 8.0, 0.20, "F.Cu", "S_BEND_P"},
+            {5.0, 16.4, 12.4, 16.4, 0.20, "F.Cu", "S_BEND_N"},
+            {12.4, 16.4, 12.4, 8.4, 0.20, "F.Cu", "S_BEND_N"},
+            {12.4, 8.4, 25.0, 8.4, 0.20, "F.Cu", "S_BEND_N"},
+        };
+    }
+    return b;
+}
+
+}  // namespace
+
+TEST_CASE("Two opposite bends cancel end-to-end while locating signed peak at first bend", "[diff_pair_inspector]") {
+    // 1. Positive peak (P on outside of Bend 1)
+    {
+        const KiCadPcb pcb = read_kicad_pcb(make_opposing_bend_board(/*include_stackup=*/true).build());
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(pcb, "S_BEND");
+
+        REQUIRE(rep.geometry_complete);
+        CHECK(rep.polarity_preserved);
+        CHECK(rep.overall_status == CheckStatus::Pass);
+        CHECK(rep.check_connectivity.status == CheckStatus::Pass);
+        CHECK(rep.check_length_skew.status == CheckStatus::Pass);
+        CHECK(rep.check_delay_skew.status == CheckStatus::Pass);
+        CHECK(rep.check_uncoupled_length.status == CheckStatus::Pass);
+        CHECK(rep.check_impedance_band.status == CheckStatus::Pass);
+        CHECK(rep.check_reference_copper.status == CheckStatus::Pass);
+        CHECK(rep.check_return_vias.status == CheckStatus::Pass);
+        CHECK(rep.check_crosstalk_screening.status == CheckStatus::Deferred);
+
+        // Near-zero final mismatch due to opposing-bend cancellation.
+        CHECK(rep.leg_p.copper_length_um == Approx(28000.0).margin(1.0));
+        CHECK(rep.leg_n.copper_length_um == Approx(28000.0).margin(1.0));
+        CHECK(std::abs(rep.end_to_end_copper_mismatch_um) < 1.0);
+        CHECK(std::abs(rep.end_to_end_length_mismatch_um) < 1.0);
+        REQUIRE(rep.end_to_end_delay_skew_ps.has_value());
+        CHECK(std::abs(*rep.end_to_end_delay_skew_ps) < 0.01);
+
+        // Signed peak local mismatch located RIGHT AT Bend 1 (+0.80 mm = +800 um on P at (12.4, 8.4) mm)!
+        REQUIRE(rep.peak_local_length_mismatch.valid);
+        CHECK(rep.peak_local_length_mismatch.sign == "+");
+        CHECK(rep.peak_local_length_mismatch.leg == "P");
+        CHECK(rep.peak_local_length_mismatch.layer == "F.Cu");
+        CHECK(rep.peak_local_length_mismatch.signed_value == Approx(800.0).margin(5.0));
+        CHECK(rep.peak_local_length_mismatch.pos_um.x == Approx(12400.0).margin(50.0));
+        CHECK(rep.peak_local_length_mismatch.pos_um.y == Approx(8400.0).margin(50.0));
+        CHECK(rep.peak_local_length_mismatch.distance_from_source_um == Approx(7800.0).margin(50.0));
+
+        // Signed peak local delay skew also locates at Bend 1 (~4.58 ps for 0.8 mm on FR4 microstrip)!
+        REQUIRE(rep.peak_local_delay_skew.valid);
+        CHECK(rep.peak_local_delay_skew.sign == "+");
+        CHECK(rep.peak_local_delay_skew.leg == "P");
+        CHECK(rep.peak_local_delay_skew.signed_value > 4.0);
+        CHECK(rep.peak_local_delay_skew.signed_value < 5.5);
+        CHECK(rep.peak_local_delay_skew.pos_um.x == Approx(12400.0).margin(50.0));
+        CHECK(rep.peak_local_delay_skew.pos_um.y == Approx(8400.0).margin(50.0));
+    }
+
+    // 2. Negative peak (N on outside of Bend 1 -> signed P - N = -0.80 mm)
+    {
+        const KiCadPcb pcb = read_kicad_pcb(make_opposing_bend_board(/*include_stackup=*/true, /*invert=*/true).build());
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(pcb, "S_BEND");
+        REQUIRE(rep.geometry_complete);
+        CHECK(std::abs(rep.end_to_end_length_mismatch_um) < 1.0);
+        REQUIRE(rep.peak_local_length_mismatch.valid);
+        CHECK(rep.peak_local_length_mismatch.sign == "-");
+        CHECK(rep.peak_local_length_mismatch.leg == "N");
+        CHECK(rep.peak_local_length_mismatch.signed_value == Approx(-800.0).margin(5.0));
+        CHECK(rep.peak_local_length_mismatch.pos_um.x == Approx(12400.0).margin(50.0));
+        CHECK(rep.peak_local_length_mismatch.pos_um.y == Approx(16000.0).margin(50.0));
+        CHECK(rep.peak_local_delay_skew.sign == "-");
+        CHECK(rep.peak_local_delay_skew.leg == "N");
+    }
+
+    // 3. 45-degree mitered opposing bends: analytical single-45 bend mismatch = 2 * pitch * (sqrt(2) - 1)
+    {
+        const double p = 0.40;
+        const double miter = 0.5 * p * (std::sqrt(2.0) - 1.0);  // ~0.0828427 mm
+        BoardBuilder b;
+        b.include_stackup = true;
+        DiffPairIntent intent;
+        intent.name = "MITER45";
+        intent.net_p = "MITER45_P";
+        intent.net_n = "MITER45_N";
+        intent.preferred_width_um = 200.0;
+        intent.preferred_gap_um = 200.0;
+        b.props.push_back(encode_pair_intent_property(intent));
+
+        // Centerline: (5, 10) -> (12, 10) -> (18, 16) -> (26, 16) (45 deg down-right, then back to +X!)
+        b.pads = {
+            {"U1", "1", 5.0, 10.0 - 0.5 * p, "F.Cu", "MITER45_P", std::nullopt, std::nullopt},
+            {"U1", "2", 5.0, 10.0 + 0.5 * p, "F.Cu", "MITER45_N", std::nullopt, std::nullopt},
+            {"J1", "1", 26.0, 16.0 - 0.5 * p, "F.Cu", "MITER45_P", std::nullopt, std::nullopt},
+            {"J1", "2", 26.0, 16.0 + 0.5 * p, "F.Cu", "MITER45_N", std::nullopt, std::nullopt},
+        };
+        const double c1x = 12.0, c1y = 10.0;
+        const double c2x = 18.0, c2y = 16.0;
+        b.segs = {
+            // P (outer at c1, inner at c2)
+            {5.0, c1y - 0.5 * p, c1x + miter, c1y - 0.5 * p, 0.20, "F.Cu", "MITER45_P"},
+            {c1x + miter, c1y - 0.5 * p, c2x + miter, c2y - 0.5 * p, 0.20, "F.Cu", "MITER45_P"},
+            {c2x + miter, c2y - 0.5 * p, 26.0, c2y - 0.5 * p, 0.20, "F.Cu", "MITER45_P"},
+            // N (inner at c1, outer at c2)
+            {5.0, c1y + 0.5 * p, c1x - miter, c1y + 0.5 * p, 0.20, "F.Cu", "MITER45_N"},
+            {c1x - miter, c1y + 0.5 * p, c2x - miter, c2y + 0.5 * p, 0.20, "F.Cu", "MITER45_N"},
+            {c2x - miter, c2y + 0.5 * p, 26.0, c2y + 0.5 * p, 0.20, "F.Cu", "MITER45_N"},
+        };
+
+        const KiCadPcb pcb = read_kicad_pcb(b.build());
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(pcb, "MITER45");
+        REQUIRE(rep.geometry_complete);
+        CHECK(std::abs(rep.end_to_end_length_mismatch_um) < 1.0);
+        const double expected_peak_um = 2.0 * (p * 1000.0) * (std::sqrt(2.0) - 1.0);  // ~331.37 um
+        REQUIRE(rep.peak_local_length_mismatch.valid);
+        CHECK(rep.peak_local_length_mismatch.sign == "+");
+        CHECK(rep.peak_local_length_mismatch.signed_value == Approx(expected_peak_um).margin(5.0));
+        // Peak sits right at the first 45-degree bend (around x ~ 12.1 mm), not at bend 2 (x ~ 18 mm)!
+        CHECK(rep.peak_local_length_mismatch.pos_um.x < 13000.0);
+    }
+}
+
+TEST_CASE("Removing stackup preserves identical geometric findings and explains unavailable delay/impedance",
+          "[diff_pair_inspector]") {
+    const KiCadPcb with_stackup = read_kicad_pcb(make_opposing_bend_board(/*include_stackup=*/true).build());
+    const KiCadPcb without_stackup = read_kicad_pcb(make_opposing_bend_board(/*include_stackup=*/false).build());
+
+    const DiffPairInspectReport r_with = inspect_diff_pair_by_name(with_stackup, "S_BEND");
+    const DiffPairInspectReport r_no = inspect_diff_pair_by_name(without_stackup, "S_BEND");
+
+    // Exact identity of every geometric finding when stackup is removed!
+    REQUIRE(r_no.geometry_complete);
+    CHECK(r_no.polarity_preserved == r_with.polarity_preserved);
+    CHECK(r_no.leg_p.copper_length_um == Approx(r_with.leg_p.copper_length_um).margin(1e-6));
+    CHECK(r_no.leg_n.copper_length_um == Approx(r_with.leg_n.copper_length_um).margin(1e-6));
+    CHECK(r_no.end_to_end_copper_mismatch_um == Approx(r_with.end_to_end_copper_mismatch_um).margin(1e-6));
+    CHECK(r_no.end_to_end_length_mismatch_um == Approx(r_with.end_to_end_length_mismatch_um).margin(1e-6));
+    CHECK(r_no.combined_coupled_fraction == Approx(r_with.combined_coupled_fraction).margin(1e-6));
+    CHECK(r_no.max_uncoupled_length_um == Approx(r_with.max_uncoupled_length_um).margin(1e-6));
+    REQUIRE(r_no.uncoupled_runs.size() == r_with.uncoupled_runs.size());
+    for (std::size_t i = 0; i < r_no.uncoupled_runs.size(); ++i) {
+        CHECK(r_no.uncoupled_runs[i].leg == r_with.uncoupled_runs[i].leg);
+        CHECK(r_no.uncoupled_runs[i].length_um == Approx(r_with.uncoupled_runs[i].length_um).margin(1e-6));
+        CHECK(r_no.uncoupled_runs[i].start_um.x == Approx(r_with.uncoupled_runs[i].start_um.x).margin(1e-6));
+        CHECK(r_no.uncoupled_runs[i].start_um.y == Approx(r_with.uncoupled_runs[i].start_um.y).margin(1e-6));
+    }
+    CHECK(r_no.peak_local_length_mismatch.sign == r_with.peak_local_length_mismatch.sign);
+    CHECK(r_no.peak_local_length_mismatch.leg == r_with.peak_local_length_mismatch.leg);
+    CHECK(r_no.peak_local_length_mismatch.signed_value ==
+          Approx(r_with.peak_local_length_mismatch.signed_value).margin(1e-6));
+    CHECK(r_no.peak_local_length_mismatch.pos_um.x == Approx(r_with.peak_local_length_mismatch.pos_um.x).margin(1e-6));
+    CHECK(r_no.peak_local_length_mismatch.pos_um.y == Approx(r_with.peak_local_length_mismatch.pos_um.y).margin(1e-6));
+    CHECK(r_no.peak_local_length_mismatch.distance_from_source_um ==
+          Approx(r_with.peak_local_length_mismatch.distance_from_source_um).margin(1e-6));
+
+    // Geometric checks still pass, while delay and impedance explain why they are unavailable.
+    CHECK(r_no.check_connectivity.status == CheckStatus::Pass);
+    CHECK(r_no.check_length_skew.status == CheckStatus::Pass);
+    CHECK(r_no.check_uncoupled_length.status == CheckStatus::Pass);
+    CHECK(r_no.check_reference_copper.status == CheckStatus::Pass);
+    CHECK_FALSE(r_no.delay_available);
+    CHECK_FALSE(r_no.impedance_available);
+    CHECK(r_no.delay_calibration_status == DelayCalibrationStatus::Unavailable);
+    CHECK(r_no.check_delay_skew.status == CheckStatus::Unavailable);
+    CHECK_THAT(r_no.check_delay_skew.unavailable_reason, ContainsSubstring("stackup"));
+    CHECK(r_no.check_impedance_band.status == CheckStatus::Unavailable);
+    CHECK_THAT(r_no.check_impedance_band.unavailable_reason, ContainsSubstring("stackup"));
+    CHECK(r_no.overall_status == CheckStatus::Unavailable);
+
+    // Also verify missing epsilon_r and missing copper thickness produce specific reasons.
+    {
+        BoardBuilder b_no_er = make_opposing_bend_board(true);
+        b_no_er.include_er = false;
+        const DiffPairInspectReport r = inspect_diff_pair_by_name(read_kicad_pcb(b_no_er.build()), "S_BEND");
+        CHECK_FALSE(r.delay_available);
+        CHECK_FALSE(r.impedance_available);
+        CHECK_THAT(r.check_delay_skew.unavailable_reason, ContainsSubstring("epsilon_r"));
+    }
+    {
+        BoardBuilder b_no_cu = make_opposing_bend_board(true);
+        b_no_cu.include_cu_thickness = false;
+        const DiffPairInspectReport r = inspect_diff_pair_by_name(read_kicad_pcb(b_no_cu.build()), "S_BEND");
+        CHECK_FALSE(r.delay_available);
+        CHECK_THAT(r.check_delay_skew.unavailable_reason, ContainsSubstring("copper thickness"));
+    }
+}
+
+TEST_CASE("Unequal launches, package die_length/die_delay, and in-budget stripline/microstrip pairs",
+          "[diff_pair_inspector]") {
+    // 1. Unequal PCB launch + asymmetric pad die_length and die_delay
+    {
+        BoardBuilder b;
+        DiffPairIntent intent;
+        intent.name = "LAUNCH";
+        intent.net_p = "LAUNCH_P";
+        intent.net_n = "LAUNCH_N";
+        intent.preferred_width_um = 200.0;
+        intent.preferred_gap_um = 200.0;
+        intent.budgets.diff_impedance_ohm = 100.0;
+        intent.budgets.diff_impedance_tolerance_ohm = 12.0;
+        intent.budgets.skew_limit_ps = 5.0;
+        intent.budgets.skew_limit_um = 500.0;
+        intent.budgets.uncoupled_length_limit_um = 1500.0;
+        intent.budgets.edge_rate_ps = 40.0;
+        b.props.push_back(encode_pair_intent_property(intent));
+
+        // Source P starts 2.0 mm further left than N, plus longer package die_length/die_delay.
+        // Load P has die_length only (no die_delay) to exercise estimated_from_die_length fallback.
+        b.pads = {
+            {"U1", "1", 5.0, 8.0, "F.Cu", "LAUNCH_P", 0.60, 4.0},
+            {"U1", "2", 7.0, 8.4, "F.Cu", "LAUNCH_N", 0.20, 1.5},
+            {"J1", "1", 25.0, 8.0, "F.Cu", "LAUNCH_P", 0.30, std::nullopt},
+            {"J1", "2", 25.0, 8.4, "F.Cu", "LAUNCH_N", 0.10, std::nullopt},
+        };
+        b.segs = {
+            {5.0, 8.0, 25.0, 8.0, 0.20, "F.Cu", "LAUNCH_P"},  // 20.0 mm copper (first 2.0 mm uncoupled!)
+            {7.0, 8.4, 25.0, 8.4, 0.20, "F.Cu", "LAUNCH_N"},  // 18.0 mm copper
+        };
+
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "LAUNCH");
+        REQUIRE(rep.geometry_complete);
+        CHECK(rep.leg_p.copper_length_um == Approx(20000.0));
+        CHECK(rep.leg_n.copper_length_um == Approx(18000.0));
+        CHECK(rep.leg_p.package_length_um == Approx(900.0));
+        CHECK(rep.leg_n.package_length_um == Approx(300.0));
+        CHECK(rep.end_to_end_copper_mismatch_um == Approx(2000.0));
+        CHECK(rep.end_to_end_package_mismatch_um == Approx(600.0));
+        CHECK(rep.end_to_end_length_mismatch_um == Approx(2600.0));
+
+        // Uncoupled 2.0 mm launch on P fails the 1.5 mm limit with exact start coordinates.
+        CHECK(rep.check_uncoupled_length.status == CheckStatus::Fail);
+        REQUIRE(rep.uncoupled_runs.size() == 1);
+        CHECK(rep.uncoupled_runs[0].leg == "P");
+        CHECK(rep.uncoupled_runs[0].layer == "F.Cu");
+        CHECK(rep.uncoupled_runs[0].start_um.x == Approx(5000.0));
+        CHECK(rep.uncoupled_runs[0].end_um.x == Approx(7000.0));
+        CHECK(rep.uncoupled_runs[0].start_dist_um == Approx(0.0));
+        CHECK(rep.uncoupled_runs[0].length_um == Approx(2000.0));
+        CHECK(rep.uncoupled_runs[0].exceeds_limit);
+
+        // Both length_skew and delay_skew exceed budgets, and mixed package delay source is recorded.
+        CHECK(rep.check_length_skew.status == CheckStatus::Fail);
+        CHECK(rep.check_delay_skew.status == CheckStatus::Fail);
+        CHECK(rep.delay_p.package_delay_source == "mixed");
+        REQUIRE(rep.end_to_end_delay_skew_ps.has_value());
+        CHECK(*rep.end_to_end_delay_skew_ps > 12.0);
+        REQUIRE(rep.skew_fraction_of_edge_rate.has_value());
+        CHECK(*rep.skew_fraction_of_edge_rate == Approx(std::abs(*rep.end_to_end_delay_skew_ps) / 40.0));
+        CHECK(rep.overall_status == CheckStatus::Fail);
+    }
+
+    // 2. In-budget 6-layer symmetric AND asymmetric stripline pair (In2.Cu between In1.Cu and In3.Cu)
+    for (bool asym : {false, true}) {
+        BoardBuilder b;
+        b.num_layers = 6;
+        b.asymmetric_stripline = asym;
+        b.include_solder_mask = false;
+
+        DiffPairIntent intent;
+        intent.name = "STRIPLINE";
+        intent.net_p = "STRIPLINE_P";
+        intent.net_n = "STRIPLINE_N";
+        intent.preferred_width_um = 150.0;
+        intent.preferred_gap_um = 150.0;
+        intent.budgets.diff_impedance_ohm = 85.0;
+        intent.budgets.diff_impedance_tolerance_ohm = 8.0;
+        intent.budgets.skew_limit_ps = 3.0;
+        intent.budgets.uncoupled_length_limit_um = 1000.0;
+        intent.budgets.edge_rate_ps = 25.0;
+        b.props.push_back(encode_pair_intent_property(intent));
+
+        b.pads = {
+            {"U1", "1", 5.0, 10.0, "In2.Cu", "STRIPLINE_P", 0.25, 1.8},
+            {"U1", "2", 5.0, 10.3, "In2.Cu", "STRIPLINE_N", 0.25, 1.8},
+            {"J1", "1", 25.0, 10.0, "In2.Cu", "STRIPLINE_P", std::nullopt, std::nullopt},
+            {"J1", "2", 25.0, 10.3, "In2.Cu", "STRIPLINE_N", std::nullopt, std::nullopt},
+        };
+        b.segs = {
+            {5.0, 10.0, 25.0, 10.0, 0.15, "In2.Cu", "STRIPLINE_P"},
+            {5.0, 10.3, 25.0, 10.3, 0.15, "In2.Cu", "STRIPLINE_N"},
+        };
+
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "STRIPLINE");
+        REQUIRE(rep.geometry_complete);
+        CHECK(rep.overall_status == CheckStatus::Pass);
+        CHECK(rep.check_delay_skew.status == CheckStatus::Pass);
+        CHECK(rep.check_uncoupled_length.status == CheckStatus::Pass);
+        CHECK(rep.check_impedance_band.status == CheckStatus::Pass);
+        CHECK(rep.check_reference_copper.status == CheckStatus::Pass);
+        CHECK(rep.check_return_vias.status == CheckStatus::Pass);
+        REQUIRE(rep.min_z_diff_ohm.has_value());
+        CHECK(*rep.min_z_diff_ohm > 79.0);
+        CHECK(*rep.min_z_diff_ohm < 90.0);
+        CHECK(rep.delay_uncertainty_percent.value() == Approx(4.0));
+        CHECK(rep.impedance_uncertainty_percent.value() == Approx(6.0));
+    }
+}
+
+TEST_CASE("Distinguish estimated analytical delay from partially and fully calibrated delay",
+          "[diff_pair_inspector]") {
+    BoardBuilder b;
+    DiffPairIntent intent;
+    intent.name = "CAL_PAIR";
+    intent.net_p = "CAL_PAIR_P";
+    intent.net_n = "CAL_PAIR_N";
+    intent.preferred_width_um = 200.0;
+    intent.preferred_gap_um = 200.0;
+    intent.budgets.diff_impedance_ohm = 100.0;
+    intent.budgets.diff_impedance_tolerance_ohm = 10.0;
+    intent.budgets.skew_limit_ps = 5.0;
+    intent.budgets.uncoupled_length_limit_um = 1500.0;
+    intent.budgets.edge_rate_ps = 35.0;
+    b.props.push_back(encode_pair_intent_property(intent));
+
+    b.pads = {
+        {"U1", "1", 5.0, 10.0, "F.Cu", "CAL_PAIR_P", std::nullopt, std::nullopt},
+        {"U1", "2", 5.0, 10.4, "F.Cu", "CAL_PAIR_N", std::nullopt, std::nullopt},
+        {"J1", "1", 30.0, 10.0, "B.Cu", "CAL_PAIR_P", std::nullopt, std::nullopt},
+        {"J1", "2", 30.0, 10.4, "B.Cu", "CAL_PAIR_N", std::nullopt, std::nullopt},
+    };
+    b.segs = {
+        {5.0, 10.0, 20.0, 10.0, 0.20, "F.Cu", "CAL_PAIR_P"},
+        {20.0, 10.0, 30.0, 10.0, 0.20, "B.Cu", "CAL_PAIR_P"},
+        {5.0, 10.4, 20.0, 10.4, 0.20, "F.Cu", "CAL_PAIR_N"},
+        {20.0, 10.4, 30.0, 10.4, 0.20, "B.Cu", "CAL_PAIR_N"},
+    };
+    b.vias = {
+        {20.0, 10.0, 0.5, 0.25, "F.Cu", "B.Cu", "CAL_PAIR_P"},
+        {20.0, 10.4, 0.5, 0.25, "F.Cu", "B.Cu", "CAL_PAIR_N"},
+        {20.0, 9.0, 0.5, 0.25, "F.Cu", "B.Cu", "GND"},  // nearby return via
+    };
+
+    // 1. Default uncalibrated board -> Estimated
+    const KiCadPcb pcb_est = read_kicad_pcb(b.build());
+    const DiffPairInspectReport r_est = inspect_diff_pair_by_name(pcb_est, "CAL_PAIR");
+    REQUIRE(r_est.delay_available);
+    CHECK(r_est.delay_calibration_status == DelayCalibrationStatus::Estimated);
+    CHECK(r_est.delay_calibration_source == "analytical_stackup_model");
+    CHECK(r_est.delay_uncertainty_percent.value() == Approx(5.0));
+    const std::string json_est = format_diff_pair_report_json(r_est);
+    CHECK_THAT(json_est, ContainsSubstring("\"calibration_status\": \"estimated\""));
+    CHECK_THAT(json_est, ContainsSubstring("\"is_calibrated\": false"));
+
+    // 2. Partial calibration (only F.Cu calibrated; B.Cu and via remain estimated)
+    {
+        DiffPairInspectOptions opts;
+        PairDelayCalibration pcal;
+        pcal.source = "TDR_coupon_F_only";
+        pcal.layers.push_back({"F.Cu", 6.10, 1.5, "TDR_coupon_F_only"});
+        opts.calibration = pcal;
+        const DiffPairInspectReport r_part = inspect_diff_pair_by_name(pcb_est, "CAL_PAIR", nullptr, opts);
+        REQUIRE(r_part.delay_available);
+        CHECK(r_part.delay_calibration_status == DelayCalibrationStatus::PartiallyCalibrated);
+        CHECK_THAT(r_part.delay_calibration_source, ContainsSubstring("mixed:"));
+        CHECK_THAT(format_diff_pair_report_json(r_part),
+                   ContainsSubstring("\"calibration_status\": \"partially_calibrated\""));
+    }
+
+    // 3. Full calibration stored losslessly in a board property (F.Cu, B.Cu, and via) -> Calibrated
+    PairDelayCalibration full_cal;
+    full_cal.source = "TDR_coupon_rev2";
+    full_cal.default_uncertainty_percent = 1.5;
+    full_cal.layers.push_back({"F.Cu", 6.20, 1.5, "TDR_F"});
+    full_cal.layers.push_back({"B.Cu", 6.25, 1.5, "TDR_B"});
+    full_cal.vias.push_back({"F.Cu", "B.Cu", 9.5, 2.5, "VNA_via"});
+
+    const KiCadBoardProperty cal_prop = encode_layer_delay_calibration_property(full_cal);
+    auto decoded = decode_layer_delay_calibration_property(cal_prop);
+    REQUIRE(decoded.has_value());
+    CHECK(decoded->source == "TDR_coupon_rev2");
+    REQUIRE(decoded->layers.size() == 2);
+    REQUIRE(decoded->vias.size() == 1);
+
+    b.props.push_back(cal_prop);
+    const KiCadPcb pcb_cal = read_kicad_pcb(b.build());
+    const DiffPairInspectReport r_cal = inspect_diff_pair_by_name(pcb_cal, "CAL_PAIR");
+    REQUIRE(r_cal.delay_available);
+    CHECK(r_cal.delay_calibration_status == DelayCalibrationStatus::Calibrated);
+    CHECK(r_cal.delay_calibration_source == "TDR_coupon_rev2");
+    CHECK(r_cal.delay_uncertainty_percent.value() == Approx(2.5));
+    // Expected calibrated total delay on P: 15 mm * 6.20 + 10 mm * 6.25 + 9.5 = 93.0 + 62.5 + 9.5 = 165.0 ps
+    CHECK(r_cal.delay_p.total_delay_ps == Approx(165.0).margin(0.05));
+    CHECK(r_cal.delay_p.total_delay_ps != Approx(r_est.delay_p.total_delay_ps).margin(2.0));
+    const std::string json_cal = format_diff_pair_report_json(r_cal);
+    CHECK_THAT(json_cal, ContainsSubstring("\"calibration_status\": \"calibrated\""));
+    CHECK_THAT(json_cal, ContainsSubstring("\"is_calibrated\": true"));
+    CHECK_THAT(json_cal, ContainsSubstring("\"calibration_source\": \"TDR_coupon_rev2\""));
+
+    // 4. Calibrated delay works even when stackup is removed (while impedance stays unavailable)
+    b.include_stackup = false;
+    const DiffPairInspectReport r_cal_nostack = inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "CAL_PAIR");
+    CHECK(r_cal_nostack.delay_available);
+    CHECK(r_cal_nostack.delay_calibration_status == DelayCalibrationStatus::Calibrated);
+    CHECK_FALSE(r_cal_nostack.impedance_available);
+    CHECK(r_cal_nostack.check_impedance_band.status == CheckStatus::Unavailable);
+}
+
+TEST_CASE("Pair passing uncoupled-length limit while leaving impedance band reports both independently",
+          "[diff_pair_inspector]") {
+    BoardBuilder b;
+    DiffPairIntent intent;
+    intent.name = "Z_FAIL";
+    intent.net_p = "Z_FAIL_P";
+    intent.net_n = "Z_FAIL_N";
+    intent.preferred_width_um = 200.0;
+    intent.preferred_gap_um = 200.0;
+    intent.budgets.diff_impedance_ohm = 100.0;
+    intent.budgets.diff_impedance_tolerance_ohm = 10.0;  // target band: 90..110 ohm
+    intent.budgets.skew_limit_ps = 5.0;
+    intent.budgets.uncoupled_length_limit_um = 1500.0;   // 1.5 mm limit
+    intent.budgets.edge_rate_ps = 35.0;
+    b.props.push_back(encode_pair_intent_property(intent));
+
+    // x=5..15:  w=0.20 mm, edge gap=0.20 mm (y=8.0, 8.4) -> Z_diff ~ 96.0 ohm (in band!)
+    // x=15..15.125: tiny symmetric 45-deg flare out to y=7.875, 8.525 (len = 0.177 mm << 1.5 mm!)
+    // x=15.125..24.875: w=0.45 mm, edge gap=0.20 mm (0.65 - 0.45 = 0.20 mm -> COUPLED!)
+    //                   Z_diff ~ 57.8 ohm -> LEAVES 90..110 ohm band!
+    // x=24.875..25.0: tiny symmetric 45-deg flare back to y=8.0, 8.4
+    // x=25..35: w=0.20 mm, edge gap=0.20 mm -> Z_diff ~ 96.0 ohm (in band!)
+    b.pads = {
+        {"U1", "1", 5.0, 8.0, "F.Cu", "Z_FAIL_P", std::nullopt, std::nullopt},
+        {"U1", "2", 5.0, 8.4, "F.Cu", "Z_FAIL_N", std::nullopt, std::nullopt},
+        {"J1", "1", 35.0, 8.0, "F.Cu", "Z_FAIL_P", std::nullopt, std::nullopt},
+        {"J1", "2", 35.0, 8.4, "F.Cu", "Z_FAIL_N", std::nullopt, std::nullopt},
+    };
+    b.segs = {
+        // Leg P
+        {5.0, 8.0, 15.0, 8.0, 0.20, "F.Cu", "Z_FAIL_P"},
+        {15.0, 8.0, 15.125, 7.875, 0.20, "F.Cu", "Z_FAIL_P"},
+        {15.125, 7.875, 24.875, 7.875, 0.45, "F.Cu", "Z_FAIL_P"},  // offending wide span!
+        {24.875, 7.875, 25.0, 8.0, 0.20, "F.Cu", "Z_FAIL_P"},
+        {25.0, 8.0, 35.0, 8.0, 0.20, "F.Cu", "Z_FAIL_P"},
+        // Leg N
+        {5.0, 8.4, 15.0, 8.4, 0.20, "F.Cu", "Z_FAIL_N"},
+        {15.0, 8.4, 15.125, 8.525, 0.20, "F.Cu", "Z_FAIL_N"},
+        {15.125, 8.525, 24.875, 8.525, 0.45, "F.Cu", "Z_FAIL_N"},  // offending wide span!
+        {24.875, 8.525, 25.0, 8.4, 0.20, "F.Cu", "Z_FAIL_N"},
+        {25.0, 8.4, 35.0, 8.4, 0.20, "F.Cu", "Z_FAIL_N"},
+    };
+
+    const KiCadPcb pcb = read_kicad_pcb(b.build());
+    const DiffPairInspectReport rep = inspect_diff_pair_by_name(pcb, "Z_FAIL");
+
+    // Verify both checks independently!
+    CHECK(rep.check_uncoupled_length.status == CheckStatus::Pass);
+    CHECK(rep.max_uncoupled_length_um < 300.0);
+    CHECK(rep.check_impedance_band.status == CheckStatus::Fail);
+    CHECK(rep.check_delay_skew.status == CheckStatus::Pass);
+    CHECK(rep.check_reference_copper.status == CheckStatus::Pass);
+    CHECK(rep.overall_status == CheckStatus::Fail);
+
+    // Use the reported coordinates to identify the exact offending 0.45 mm span on the board!
+    REQUIRE(rep.impedance_out_of_band_spans.size() == 2);
+    for (const auto& oob : rep.impedance_out_of_band_spans) {
+        CHECK(oob.coupled);
+        CHECK(oob.layer == "F.Cu");
+        CHECK(oob.start_um.x == Approx(15125.0).margin(5.0));
+        CHECK(oob.end_um.x == Approx(24875.0).margin(5.0));
+        CHECK(oob.length_um == Approx(9750.0).margin(5.0));
+        CHECK(oob.min_z_diff_ohm < 65.0);
+        CHECK(oob.max_z_diff_ohm < 65.0);
+        // Locate the board segment containing the reported midpoint (x_mm, y_mm): must be a 0.45 mm wide segment!
+        bool matched_wide_segment = false;
+        for (const auto& seg : pcb.segments) {
+            if (seg.layer == oob.layer && dist_point_segment(oob.mid_um, seg.start_um, seg.end_um) < 1.0) {
+                CHECK(seg.width_um == Approx(450.0));
+                matched_wide_segment = true;
+            }
+        }
+        CHECK(matched_wide_segment);
+    }
+
+    // Unified findings list carries the exact impedance_out_of_band findings with coordinates & distances.
+    int z_findings = 0;
+    for (const auto& f : rep.findings) {
+        if (f.kind == "impedance_out_of_band") {
+            ++z_findings;
+            CHECK(f.check == "impedance_band");
+            CHECK(f.layer == "F.Cu");
+            CHECK(f.pos_um.x == Approx(20000.0).margin(5.0));
+            CHECK(f.distance_from_source_um > 10000.0);
+            CHECK(f.distance_from_source_um < 10300.0);
+        }
+    }
+    CHECK(z_findings == 2);
+
+    const std::string json = format_diff_pair_report_json(rep);
+    CHECK_THAT(json, ContainsSubstring("\"out_of_band_spans\": ["));
+    CHECK_THAT(json, ContainsSubstring("\"start_x_mm\": 15.125"));
+    CHECK_THAT(json, ContainsSubstring("\"end_x_mm\": 24.875"));
+    CHECK_THAT(json, ContainsSubstring("\"target_min_ohm\": 90"));
+    CHECK_THAT(json, ContainsSubstring("\"target_max_ohm\": 110"));
+}
+
+TEST_CASE("Reference-copper gap, split plane, and layer changes with and without nearby return via",
+          "[diff_pair_inspector]") {
+    BoardBuilder b;
+    b.in1_gap = true;
+    b.in1_gap_x0 = 20.0;
+    b.in1_gap_x1 = 24.0;
+
+    DiffPairIntent intent;
+    intent.name = "VIA_PAIR";
+    intent.net_p = "VIA_PAIR_P";
+    intent.net_n = "VIA_PAIR_N";
+    intent.preferred_width_um = 200.0;
+    intent.preferred_gap_um = 200.0;
+    intent.budgets.diff_impedance_ohm = 100.0;
+    intent.budgets.diff_impedance_tolerance_ohm = 10.0;
+    intent.budgets.skew_limit_ps = 5.0;
+    intent.budgets.uncoupled_length_limit_um = 1500.0;
+    b.props.push_back(encode_pair_intent_property(intent));
+
+    b.pads = {
+        {"U1", "1", 10.0, 10.0, "F.Cu", "VIA_PAIR_P", std::nullopt, std::nullopt},
+        {"U1", "2", 10.0, 10.4, "F.Cu", "VIA_PAIR_N", std::nullopt, std::nullopt},
+        {"J1", "1", 35.0, 10.0, "B.Cu", "VIA_PAIR_P", std::nullopt, std::nullopt},
+        {"J1", "2", 35.0, 10.4, "B.Cu", "VIA_PAIR_N", std::nullopt, std::nullopt},
+    };
+    b.segs = {
+        {10.0, 10.0, 28.0, 10.0, 0.20, "F.Cu", "VIA_PAIR_P"},
+        {28.0, 10.0, 35.0, 10.0, 0.20, "B.Cu", "VIA_PAIR_P"},
+        {10.0, 10.4, 28.0, 10.4, 0.20, "F.Cu", "VIA_PAIR_N"},
+        {28.0, 10.4, 35.0, 10.4, 0.20, "B.Cu", "VIA_PAIR_N"},
+    };
+    b.vias = {
+        {28.0, 10.0, 0.5, 0.25, "F.Cu", "B.Cu", "VIA_PAIR_P"},
+        {28.0, 10.4, 0.5, 0.25, "F.Cu", "B.Cu", "VIA_PAIR_N"},
+    };
+
+    // 1. Gap at x=20..24 mm AND no return via near x=28 mm -> both checks fail independently!
+    {
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "VIA_PAIR");
+        CHECK(rep.check_reference_copper.status == CheckStatus::Fail);
+        REQUIRE(rep.reference_gaps.size() == 2);
+        CHECK(rep.reference_gaps[0].start_um.x == Approx(20000.0));
+        CHECK(rep.reference_gaps[0].end_um.x == Approx(24000.0));
+        CHECK(rep.reference_gaps[0].gap_length_um == Approx(4000.0));
+        CHECK(rep.reference_gaps[0].start_dist_um == Approx(10000.0));
+
+        CHECK(rep.check_return_vias.status == CheckStatus::Fail);
+        REQUIRE(rep.layer_transitions.size() == 2);
+        for (const auto& tr : rep.layer_transitions) {
+            CHECK(tr.return_via_required);
+            CHECK_FALSE(tr.return_via_found);
+            CHECK(tr.status == CheckStatus::Fail);
+            CHECK(tr.position_um.x == Approx(28000.0));
+            CHECK(tr.distance_from_source_um == Approx(18000.0));
+            CHECK(tr.via_delay_ps.has_value());
+        }
+
+        // Samples inside the 20..24 mm reference gap have available == false while intact spans remain available.
+        int gap_unavail = 0;
+        int intact_avail = 0;
+        for (const auto& s : rep.impedance_samples) {
+            if (s.layer == "F.Cu" && s.pos_um.x > 20100.0 && s.pos_um.x < 23900.0) {
+                CHECK_FALSE(s.available);
+                ++gap_unavail;
+            } else if (s.available) {
+                ++intact_avail;
+            }
+        }
+        CHECK(gap_unavail > 0);
+        CHECK(intact_avail > 0);
+
+        const std::string json = format_diff_pair_report_json(rep);
+        CHECK_THAT(json, ContainsSubstring("\"reference_layer\": \"In1.Cu\""));
+        CHECK_THAT(json, ContainsSubstring("\"gap_length_mm\": 4"));
+        CHECK_THAT(json, ContainsSubstring("\"return_via_found\": false"));
+    }
+
+    // 2. Far GND return via (6 mm away > 2.5 mm limit) still fails and reports exact distance!
+    {
+        BoardBuilder b_far = b;
+        b_far.in1_gap = false;
+        b_far.vias.push_back({28.0, 4.0, 0.5, 0.25, "F.Cu", "B.Cu", "GND"});
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b_far.build()), "VIA_PAIR");
+        CHECK(rep.check_reference_copper.status == CheckStatus::Pass);
+        CHECK(rep.check_return_vias.status == CheckStatus::Fail);
+        REQUIRE(rep.layer_transitions[0].nearest_return_via_um.has_value());
+        CHECK(*rep.layer_transitions[0].nearest_return_via_um == Approx(6000.0));
+        CHECK_THAT(rep.layer_transitions[0].reason, ContainsSubstring("6 mm away"));
+    }
+
+    // 3. Positive control: continuous In1.Cu plane + nearby GND return via at (28, 9) (1.0 mm away) -> ALL PASS!
+    {
+        BoardBuilder b_ok = b;
+        b_ok.in1_gap = false;
+        b_ok.vias.push_back({28.0, 9.0, 0.5, 0.25, "F.Cu", "B.Cu", "GND"});
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b_ok.build()), "VIA_PAIR");
+        CHECK(rep.check_reference_copper.status == CheckStatus::Pass);
+        CHECK(rep.check_return_vias.status == CheckStatus::Pass);
+        CHECK(rep.overall_status == CheckStatus::Pass);
+        REQUIRE(rep.layer_transitions.size() == 2);
+        CHECK(rep.layer_transitions[0].return_via_found);
+        CHECK(rep.layer_transitions[0].nearest_return_via_net == "GND");
+        CHECK(rep.layer_transitions[0].nearest_return_via_um.value() == Approx(1000.0));
+    }
+
+    // 4. Split reference plane (GND + VCC_3V3 on In1.Cu) populates split_reference_findings.
+    {
+        BoardBuilder b_split = b;
+        b_split.in1_gap = false;
+        b_split.split_in1_nets = true;
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b_split.build()), "VIA_PAIR");
+        CHECK(rep.check_reference_copper.status == CheckStatus::Fail);
+        CHECK(rep.split_reference_findings.size() == 2);
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"split_reference_plane\""));
+    }
+
+    // 5. Shared reference plane transition (6-layer F.Cu -> In2.Cu both adjacent to In1.Cu) needs no return via!
+    {
+        BoardBuilder b6;
+        b6.num_layers = 6;
+        b6.pads = {
+            {"U1", "1", 10.0, 10.0, "F.Cu", "SH_P", std::nullopt, std::nullopt},
+            {"U1", "2", 10.0, 10.4, "F.Cu", "SH_N", std::nullopt, std::nullopt},
+            {"J1", "1", 30.0, 10.0, "In2.Cu", "SH_P", std::nullopt, std::nullopt},
+            {"J1", "2", 30.0, 10.4, "In2.Cu", "SH_N", std::nullopt, std::nullopt},
+        };
+        b6.segs = {
+            {10.0, 10.0, 20.0, 10.0, 0.20, "F.Cu", "SH_P"},
+            {20.0, 10.0, 30.0, 10.0, 0.15, "In2.Cu", "SH_P"},
+            {10.0, 10.4, 20.0, 10.4, 0.20, "F.Cu", "SH_N"},
+            {20.0, 10.4, 30.0, 10.4, 0.15, "In2.Cu", "SH_N"},
+        };
+        b6.vias = {
+            {20.0, 10.0, 0.5, 0.25, "F.Cu", "B.Cu", "SH_P"},
+            {20.0, 10.4, 0.5, 0.25, "F.Cu", "B.Cu", "SH_N"},
+        };
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b6.build()), "SH");
+        CHECK(rep.check_return_vias.status == CheckStatus::Pass);
+        REQUIRE(rep.layer_transitions.size() == 2);
+        CHECK_FALSE(rep.layer_transitions[0].return_via_required);
+        CHECK_THAT(rep.layer_transitions[0].reason, ContainsSubstring("shared reference layer In1.Cu"));
+    }
+}
+
+TEST_CASE("Edge cases: incomplete pair, polarity crossing, rule budgets, lookup and calibration errors",
+          "[diff_pair_inspector]") {
+    CHECK(std::string(check_status_name(CheckStatus::Pass)) == "pass");
+    CHECK(std::string(check_status_name(CheckStatus::Fail)) == "fail");
+    CHECK(std::string(check_status_name(CheckStatus::Unavailable)) == "unavailable");
+    CHECK(std::string(check_status_name(CheckStatus::Deferred)) == "deferred");
+    CHECK(std::string(check_status_name(static_cast<CheckStatus>(99))) == "unavailable");
+
+    CHECK(std::string(delay_calibration_status_name(DelayCalibrationStatus::Unavailable)) == "unavailable");
+    CHECK(std::string(delay_calibration_status_name(DelayCalibrationStatus::Estimated)) == "estimated");
+    CHECK(std::string(delay_calibration_status_name(DelayCalibrationStatus::PartiallyCalibrated)) ==
+          "partially_calibrated");
+    CHECK(std::string(delay_calibration_status_name(DelayCalibrationStatus::Calibrated)) == "calibrated");
+    CHECK(std::string(delay_calibration_status_name(static_cast<DelayCalibrationStatus>(99))) == "unavailable");
+
+    // Malformed calibration properties
+    {
+        KiCadBoardProperty wrong_key{"other.key", "(hr_layer_delay_calibration)"};
+        CHECK_FALSE(decode_layer_delay_calibration_property(wrong_key).has_value());
+        std::string err;
+        KiCadBoardProperty wrong_head{"hyperroute.layer_delay_calibration", "(wrong_tag 1)"};
+        CHECK_FALSE(decode_layer_delay_calibration_property(wrong_head, &err).has_value());
+        CHECK_THAT(err, ContainsSubstring("hr_layer_delay_calibration"));
+        KiCadBoardProperty bad_sexpr{"hyperroute.layer_delay_calibration", "(unterminated"};
+        CHECK_FALSE(decode_layer_delay_calibration_property(bad_sexpr, &err).has_value());
+        CHECK_FALSE(err.empty());
+    }
+
+    // Incomplete pair (leg N unrouted) + pair lookup by net_p/net_n and missing pair error
+    {
+        BoardBuilder b;
+        b.pads = {
+            {"U1", "1", 5.0, 8.0, "F.Cu", "OPEN_P", std::nullopt, std::nullopt},
+            {"U1", "2", 5.0, 8.4, "F.Cu", "OPEN_N", std::nullopt, std::nullopt},
+            {"J1", "1", 25.0, 8.0, "F.Cu", "OPEN_P", std::nullopt, std::nullopt},
+            {"J1", "2", 25.0, 8.4, "F.Cu", "OPEN_N", std::nullopt, std::nullopt},
+        };
+        b.segs = {{5.0, 8.0, 25.0, 8.0, 0.20, "F.Cu", "OPEN_P"}};
+        const KiCadPcb pcb = read_kicad_pcb(b.build());
+
+        DiffPairIntent found;
+        CHECK(resolve_declared_diff_pair(pcb, "OPEN_P", found));
+        CHECK(found.name == "OPEN");
+        std::string err;
+        CHECK_FALSE(resolve_declared_diff_pair(pcb, "NO_SUCH_PAIR", found, &err));
+        CHECK_THAT(err, ContainsSubstring("available pairs: OPEN"));
+        CHECK_THROWS_WITH(inspect_diff_pair_by_name(pcb, "NO_SUCH_PAIR"), ContainsSubstring("not found"));
+
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(pcb, "OPEN");
+        CHECK_FALSE(rep.geometry_complete);
+        CHECK(rep.check_connectivity.status == CheckStatus::Fail);
+        CHECK(rep.check_delay_skew.status == CheckStatus::Unavailable);
+        CHECK(rep.overall_status == CheckStatus::Fail);
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"open_leg\""));
+    }
+
+    // Crossing P and N legs on the same layer -> polarity_crossing finding
+    {
+        BoardBuilder b;
+        b.pads = {
+            {"U1", "1", 5.0, 8.0, "F.Cu", "X_P", std::nullopt, std::nullopt},
+            {"U1", "2", 5.0, 12.0, "F.Cu", "X_N", std::nullopt, std::nullopt},
+            {"J1", "1", 25.0, 12.0, "F.Cu", "X_P", std::nullopt, std::nullopt},
+            {"J1", "2", 25.0, 8.0, "F.Cu", "X_N", std::nullopt, std::nullopt},
+        };
+        b.segs = {
+            {5.0, 8.0, 25.0, 12.0, 0.20, "F.Cu", "X_P"},
+            {5.0, 12.0, 25.0, 8.0, 0.20, "F.Cu", "X_N"},
+        };
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "X");
+        CHECK(rep.geometry_complete);
+        CHECK_FALSE(rep.polarity_preserved);
+        CHECK(rep.check_connectivity.status == CheckStatus::Fail);
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"polarity_crossing\""));
+    }
+
+    // Companion .kicad_dru budgets (skew + uncoupled_length) and inferred target gap when no property exists
+    {
+        TempDir td("dru");
+        BoardBuilder b;
+        b.pads = {
+            {"U1", "1", 5.0, 8.0, "F.Cu", "DRU_P", std::nullopt, std::nullopt},
+            {"U1", "2", 5.0, 8.4, "F.Cu", "DRU_N", std::nullopt, std::nullopt},
+            {"J1", "1", 25.0, 8.0, "F.Cu", "DRU_P", std::nullopt, std::nullopt},
+            {"J1", "2", 25.0, 8.4, "F.Cu", "DRU_N", std::nullopt, std::nullopt},
+        };
+        b.segs = {
+            {5.0, 8.0, 25.0, 8.0, 0.20, "F.Cu", "DRU_P"},
+            {5.0, 8.4, 25.0, 8.4, 0.20, "F.Cu", "DRU_N"},
+        };
+        const std::string pcb_path = td.write("board.kicad_pcb", b.build());
+        td.write("board.kicad_dru",
+                 "(version 1)\n"
+                 "(rule \"pair_si\"\n"
+                 "  (condition \"A.inDiffPair('*')\")\n"
+                 "  (constraint skew (max 4ps))\n"
+                 "  (constraint uncoupled_length (max 1.2mm))\n"
+                 ")\n");
+        const DiffPairInspectReport rep = inspect_diff_pair_file(pcb_path, "DRU");
+        REQUIRE(rep.skew_budget_ps.has_value());
+        CHECK(*rep.skew_budget_ps == Approx(4.0));
+        REQUIRE(rep.uncoupled_length_limit_um.has_value());
+        CHECK(*rep.uncoupled_length_limit_um == Approx(1200.0));
+        CHECK(rep.check_delay_skew.status == CheckStatus::Pass);
+        CHECK(rep.check_uncoupled_length.status == CheckStatus::Pass);
+        CHECK(rep.check_impedance_band.status == CheckStatus::Unavailable);
+        CHECK_THAT(rep.check_impedance_band.unavailable_reason, ContainsSubstring("target_impedance_ohm"));
+
+        // Non-matching DRU rule must not leak onto DRU, and stricter matching rule must tighten (not loosen).
+        td.write("board.kicad_dru",
+                 "(version 1)\n"
+                 "(rule \"other_pair\"\n"
+                 "  (condition \"A.inDiffPair('OTHER*')\")\n"
+                 "  (constraint skew (max 0.5ps))\n"
+                 "  (constraint uncoupled_length (max 0.1mm))\n"
+                 ")\n"
+                 "(rule \"dru_loose\"\n"
+                 "  (condition \"A.inDiffPair('DRU*')\")\n"
+                 "  (constraint skew (max 10ps))\n"
+                 ")\n"
+                 "(rule \"dru_tight\"\n"
+                 "  (condition \"A.NetName == 'DRU_P'\")\n"
+                 "  (constraint skew (max 3ps))\n"
+                 ")\n");
+        const DiffPairInspectReport rep_scoped = inspect_diff_pair_file(pcb_path, "DRU");
+        REQUIRE(rep_scoped.skew_budget_ps.has_value());
+        CHECK(*rep_scoped.skew_budget_ps == Approx(3.0));
+        CHECK_FALSE(rep_scoped.uncoupled_length_limit_um.has_value());
+
+        // Companion rule loading can be disabled cleanly.
+        DiffPairInspectOptions no_rules;
+        no_rules.load_companion_rules = false;
+        const DiffPairInspectReport rep_norules = inspect_diff_pair_file(pcb_path, "DRU", no_rules);
+        CHECK_FALSE(rep_norules.skew_budget_ps.has_value());
+    }
+
+    // Regression: layer_constraints budgets, explicit reference_layers, uncoupled stripline, reverse-order
+    // calibrated via, open leg P, malformed calibration property warning, and JSON control-char escaping.
+    {
+        BoardBuilder b;
+        b.num_layers = 6;
+        b.include_in1_plane = true;
+        b.include_in2_plane = true;
+        DiffPairIntent intent;
+        intent.name = "REG";
+        intent.net_p = "REG_P";
+        intent.net_n = "REG_N";
+        intent.reference_layers = {"In1.Cu", "In3.Cu"};
+        intent.budgets.diff_impedance_ohm = 100.0;
+        intent.budgets.diff_impedance_tolerance_ohm = 10.0;
+        b.props.push_back(encode_pair_intent_property(intent));
+        b.props.push_back(KiCadBoardProperty{"hyperroute.layer_delay_calibration", "(broken"});
+        b.pads = {
+            {"U1", "1", 5.0, 10.0, "In2.Cu", "REG_P", std::nullopt, std::nullopt},
+            {"U1", "2", 5.0, 12.0, "In2.Cu", "REG_N", std::nullopt, std::nullopt},
+            {"J1", "1", 30.0, 10.0, "B.Cu", "REG_P", std::nullopt, std::nullopt},
+            {"J1", "2", 30.0, 12.0, "B.Cu", "REG_N", std::nullopt, std::nullopt},
+        };
+        // Wide spacing (2 mm) -> uncoupled stripline + two consecutive widened segments on In2.Cu for OOB merge.
+        b.segs = {
+            {5.0, 10.0, 12.0, 10.0, 0.50, "In2.Cu", "REG_P"},
+            {12.0, 10.0, 20.0, 10.0, 0.55, "In2.Cu", "REG_P"},
+            {20.0, 10.0, 30.0, 10.0, 0.20, "B.Cu", "REG_P"},
+            {5.0, 12.0, 12.0, 12.0, 0.50, "In2.Cu", "REG_N"},
+            {12.0, 12.0, 20.0, 12.0, 0.55, "In2.Cu", "REG_N"},
+            {20.0, 12.0, 30.0, 12.0, 0.20, "B.Cu", "REG_N"},
+        };
+        b.vias = {
+            {20.0, 10.0, 0.5, 0.25, "F.Cu", "B.Cu", "REG_P"},
+            {20.0, 12.0, 0.5, 0.25, "F.Cu", "B.Cu", "REG_N"},
+        };
+        const KiCadPcb pcb = read_kicad_pcb(b.build());
+
+        // Lookup explicit pair by net_p.
+        DiffPairIntent by_net;
+        CHECK(resolve_declared_diff_pair(pcb, "REG_P", by_net));
+        CHECK(by_net.name == "REG");
+
+        // Rules with layer_constraints supplying budgets & effective width/gap.
+        KiCadDesignRules rules;
+        KiCadLayerConstraint lc_other;
+        lc_other.net_pattern = "OTHER_*";
+        lc_other.max_skew_ps = 0.2;
+        rules.layer_constraints.push_back(lc_other);
+        KiCadLayerConstraint lc_match;
+        lc_match.net_pattern = "REG_*";
+        lc_match.max_skew_ps = 6.0;
+        lc_match.max_uncoupled_length_um = 50000.0;
+        rules.layer_constraints.push_back(lc_match);
+
+        // Reverse-order via calibration (B.Cu -> In2.Cu matches In2.Cu -> B.Cu) + special chars in source.
+        DiffPairInspectOptions opt;
+        PairDelayCalibration cal;
+        cal.source = "lab \"A\"\\1\n\r\t\x01";
+        cal.layers = {{"In2.Cu", 6.8, 2.0, ""}, {"B.Cu", 5.9, 2.0, ""}};
+        cal.vias = {{"B.Cu", "In2.Cu", 6.5, 4.0, ""}};
+        opt.calibration = cal;
+
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(pcb, "REG", &rules, opt);
+        CHECK(rep.delay_calibration_status == DelayCalibrationStatus::Calibrated);
+        REQUIRE(rep.skew_budget_ps.has_value());
+        CHECK(*rep.skew_budget_ps == Approx(6.0));
+        REQUIRE(rep.uncoupled_length_limit_um.has_value());
+        CHECK(*rep.uncoupled_length_limit_um == Approx(50000.0));
+        CHECK(rep.check_impedance_band.status == CheckStatus::Fail);
+        // Contiguous widened segments (5..12 and 12..20) merge into one 15 mm out-of-band span per leg.
+        bool saw_merged_15mm = false;
+        for (const auto& oob : rep.impedance_out_of_band_spans) {
+            if (oob.layer == "In2.Cu" && oob.length_um > 14900.0) saw_merged_15mm = true;
+        }
+        CHECK(saw_merged_15mm);
+        const std::string j = format_diff_pair_report_json(rep);
+        CHECK_THAT(j, ContainsSubstring("\\\"A\\\"\\\\1\\n\\r\\t\\u0001"));
+
+        // Without calibration option, malformed board calibration property triggers a warning.
+        const DiffPairInspectReport rep_warn = inspect_diff_pair_by_name(pcb, "REG", &rules);
+        CHECK_FALSE(rep_warn.warnings.empty());
+    }
+
+    // Regression: layer transition with no stackup and no zones -> return_vias unavailable + via barrel delay unavailable.
+    {
+        BoardBuilder b;
+        b.include_stackup = false;
+        b.include_in1_plane = false;
+        b.include_in2_plane = false;
+        b.pads = {
+            {"U1", "1", 5.0, 8.0, "F.Cu", "NV_P", std::nullopt, std::nullopt},
+            {"U1", "2", 5.0, 8.4, "F.Cu", "NV_N", std::nullopt, std::nullopt},
+            {"J1", "1", 25.0, 8.0, "B.Cu", "NV_P", std::nullopt, std::nullopt},
+            {"J1", "2", 25.0, 8.4, "B.Cu", "NV_N", std::nullopt, std::nullopt},
+        };
+        b.segs = {
+            {5.0, 8.0, 15.0, 8.0, 0.20, "F.Cu", "NV_P"},
+            {15.0, 8.0, 25.0, 8.0, 0.20, "B.Cu", "NV_P"},
+            {5.0, 8.4, 15.0, 8.4, 0.20, "F.Cu", "NV_N"},
+            {15.0, 8.4, 25.0, 8.4, 0.20, "B.Cu", "NV_N"},
+        };
+        b.vias = {
+            {15.0, 8.0, 0.5, 0.25, "F.Cu", "B.Cu", "NV_P"},
+            {15.0, 8.4, 0.5, 0.25, "F.Cu", "B.Cu", "NV_N"},
+        };
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "NV");
+        CHECK(rep.check_return_vias.status == CheckStatus::Unavailable);
+        CHECK_FALSE(rep.check_return_vias.unavailable_reason.empty());
+        CHECK_FALSE(rep.delay_available);
+        CHECK_FALSE(rep.leg_p.via_barrel_length_um.has_value());
+
+        // With stackup restored but still no filled reference zones: impedance is uncontrolled (unavailable).
+        b.include_stackup = true;
+        const DiffPairInspectReport rep_no_ref = inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "NV");
+        CHECK_FALSE(rep_no_ref.impedance_available);
+        CHECK_THAT(rep_no_ref.impedance_unavailable_reason, ContainsSubstring("no filled reference copper"));
+        CHECK(rep_no_ref.check_reference_copper.status == CheckStatus::Fail);
+    }
+
+    // Regression: open leg P produces open_leg finding on P and null load endpoint in JSON.
+    {
+        BoardBuilder b;
+        b.pads = {
+            {"U1", "1", 5.0, 8.0, "F.Cu", "OP_P", std::nullopt, std::nullopt},
+            {"U1", "2", 5.0, 8.4, "F.Cu", "OP_N", std::nullopt, std::nullopt},
+            {"J1", "1", 25.0, 8.0, "F.Cu", "OP_P", std::nullopt, std::nullopt},
+            {"J1", "2", 25.0, 8.4, "F.Cu", "OP_N", std::nullopt, std::nullopt},
+        };
+        b.segs = {{5.0, 8.4, 25.0, 8.4, 0.20, "F.Cu", "OP_N"}};
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "OP");
+        CHECK_FALSE(rep.geometry_complete);
+        bool saw_p_open = false;
+        for (const auto& f : rep.findings) {
+            if (f.kind == "open_leg" && f.leg == "P") saw_p_open = true;
+        }
+        CHECK(saw_p_open);
+    }
+}
+
+TEST_CASE("CLI --inspect-diff-pair is strictly read-only and emits versioned JSON", "[diff_pair_inspector][cli]") {
+    TempDir td("cli");
+    const std::string pcb_bytes = make_opposing_bend_board(/*include_stackup=*/true).build();
+    const std::string pcb_path = td.write("s_bend.kicad_pcb", pcb_bytes);
+    const std::string rep_path = td.at("report.json");
+
+    auto run_args = [](const std::vector<std::string>& args) {
+        std::ostringstream o, e;
+        int code = run_cli(args, o, e);
+        return std::tuple<int, std::string, std::string>{code, o.str(), e.str()};
+    };
+
+    // 1. Emit versioned JSON directly to stdout
+    {
+        auto [code, out, err] = run_args({"--input", pcb_path, "--inspect-diff-pair", "S_BEND"});
+        INFO(err);
+        CHECK(code == kExitOk);
+        CHECK(read_file(pcb_path) == pcb_bytes);  // strictly read-only, byte-identical!
+        CHECK_THAT(out, ContainsSubstring("\"schema_version\": 1"));
+        CHECK_THAT(out, ContainsSubstring("\"read_only\": true"));
+        CHECK_THAT(out, ContainsSubstring("\"sign_convention\": \"P_minus_N\""));
+        CHECK_THAT(out, ContainsSubstring("\"overall_status\": \"pass\""));
+        CHECK_THAT(out, ContainsSubstring("\"calibration_status\": \"estimated\""));
+        CHECK_THAT(out, ContainsSubstring("\"edge_rate_ps\": 35"));
+        CHECK_THAT(out, ContainsSubstring("\"skew_budget_ps\": 5"));
+        CHECK_THAT(out, ContainsSubstring("\"peak_local_length_mismatch\": {\"signed_mm\": 0.8"));
+        CHECK_THAT(out, ContainsSubstring("\"crosstalk_screening\": {\"status\": \"deferred\""));
+    }
+
+    // 2. Write versioned JSON atomically to --report FILE
+    {
+        auto [code, out, err] = run_args({"--input", pcb_path, "--inspect-diff-pair", "S_BEND", "--report", rep_path});
+        INFO(err);
+        CHECK(code == kExitOk);
+        CHECK_THAT(out, ContainsSubstring("inspected pair S_BEND: overall=pass"));
+        CHECK(read_file(pcb_path) == pcb_bytes);  // still byte-identical!
+        const std::string written = read_file(rep_path);
+        CHECK_THAT(written, ContainsSubstring("\"schema_version\": 1"));
+        CHECK_THAT(written, ContainsSubstring("\"end_to_end_length_mismatch_mm\": 0"));
+    }
+
+    // 3. Usage & error handling
+    {
+        CHECK(std::get<0>(run_args({"--inspect-diff-pair"})) == kExitUsage);
+        CHECK(std::get<0>(run_args({"--inspect-diff-pair", "S_BEND"})) == kExitUsage);
+        CHECK(std::get<0>(run_args({"--input", pcb_path, "--output", td.at("x.ses"), "--inspect-diff-pair",
+                                    "S_BEND"})) == kExitUsage);
+        CHECK(std::get<0>(run_args({"--input", td.write("a.dsn", "(pcb x)"), "--inspect-diff-pair", "S_BEND"})) ==
+              kExitUsage);
+        CHECK(std::get<0>(run_args({"--input", pcb_path, "--inspect-diff-pair", "S_BEND", "--report", pcb_path})) ==
+              kExitUsage);
+        CHECK(std::get<0>(run_args({"--input", pcb_path, "--inspect-diff-pair", "MISSING"})) == kExitError);
+        CHECK(std::get<0>(run_args({"--input", pcb_path, "--inspect-diff-pair", "S_BEND", "--report",
+                                    td.at("no_such_dir/out.json")})) == kExitError);
+        CHECK(read_file(pcb_path) == pcb_bytes);
+    }
+}
