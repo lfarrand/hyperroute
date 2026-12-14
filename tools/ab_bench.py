@@ -40,6 +40,7 @@ import re
 import shutil
 import signal
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bench  # noqa: E402
 import bench_history as bh  # noqa: E402
+import kicad_roundtrip  # noqa: E402
 from kicad_roundtrip import _signal_group, project_rules, run_hidden, split_command, windows_job_process  # noqa: E402
 
 # Fewer good runs of a variant than this and no difference is called faster or slower: one or two
@@ -120,6 +122,270 @@ def _win_process_cpu_seconds(proc):
     return (kernel + user) * 1e-7
 
 
+def _win_kernel32():
+    """Return kernel32 WinDLL with last-error tracking (mockable in cross-platform tests)."""
+    return ctypes.WinDLL("kernel32", use_last_error=True)
+
+
+def _win_error(msg="Windows API error"):
+    """Raise WinError on Windows or OSError in cross-platform mocked tests."""
+    win_err = getattr(ctypes, "WinError", None)
+    if win_err is not None:
+        return win_err(ctypes.get_last_error())
+    return OSError(msg)
+
+
+def _mask_to_cpus(mask):
+    """Return sorted logical CPU indices set in bitmask `mask`."""
+    return [i for i in range(int(mask).bit_length()) if (mask >> i) & 1]
+
+
+def _parse_win_topology_buffers(core_raw, cache_raw):
+    """Parse raw GetLogicalProcessorInformationEx buffers (RelationProcessorCore, RelationCache)."""
+    cores = []
+    off = 0
+    while off + 42 <= len(core_raw):
+        _, sz = struct.unpack_from("<II", core_raw, off)
+        if sz < 42 or off + sz > len(core_raw):
+            break
+        flags, = struct.unpack_from("<B", core_raw, off + 8)
+        mask, grp = struct.unpack_from("<QH", core_raw, off + 32)
+        if grp == 0:
+            cores.append({"core": len(cores), "smt": bool(flags & 1), "mask": mask, "cpus": _mask_to_cpus(mask)})
+        off += sz
+
+    l3_caches = []
+    off = 0
+    while off + 50 <= len(cache_raw):
+        _, sz = struct.unpack_from("<II", cache_raw, off)
+        if sz < 50 or off + sz > len(cache_raw):
+            break
+        level, _, _, cachesz, _ = struct.unpack_from("<BBHII", cache_raw, off + 8)
+        mask, grp = struct.unpack_from("<QH", cache_raw, off + 40)
+        if level == 3 and grp == 0:
+            l3_caches.append({"ccd": len(l3_caches), "size_bytes": cachesz, "mask": mask, "cpus": _mask_to_cpus(mask)})
+        off += sz
+    return {"cores": cores, "l3_caches": l3_caches}
+
+
+def query_windows_cpu_topology():
+    """Query live Windows physical-core, L3-cache (CCD), and process affinity topology."""
+    if os.name != "nt":
+        raise RuntimeError("Windows CPU topology query is only available on Windows")
+    k32 = _win_kernel32()
+    get_ex = k32.GetLogicalProcessorInformationEx
+    get_ex.argtypes = [ctypes.c_uint32, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+    get_ex.restype = ctypes.c_int
+
+    def _read_rel(rel):
+        size = ctypes.c_uint32(0)
+        get_ex(rel, None, ctypes.byref(size))
+        buf = ctypes.create_string_buffer(size.value)
+        if not get_ex(rel, buf, ctypes.byref(size)):
+            raise _win_error("GetLogicalProcessorInformationEx failed")
+        return buf.raw[:size.value]
+
+    topo = _parse_win_topology_buffers(_read_rel(0), _read_rel(2))
+    proc_mask = ctypes.c_size_t(0)
+    sys_mask = ctypes.c_size_t(0)
+    k32.GetCurrentProcess.restype = ctypes.c_void_p
+    if not k32.GetProcessAffinityMask(ctypes.c_void_p(k32.GetCurrentProcess()),
+                                      ctypes.byref(proc_mask), ctypes.byref(sys_mask)):
+        raise _win_error("GetProcessAffinityMask failed")
+    topo["process_mask"] = int(proc_mask.value)
+    return topo
+
+
+def validate_pin_main_cpu(cpu, topology=None):
+    """Validate an opt-in `--pin-main-cpu` index against live Windows topology and affinity mask."""
+    if isinstance(cpu, bool) or not isinstance(cpu, int) or cpu < 0 or cpu >= 64:
+        raise ValueError("--pin-main-cpu must be an integer in 0..63, not %r" % (cpu,))
+    if topology is None:
+        if os.name != "nt":
+            raise ValueError("--pin-main-cpu is supported only on Windows; omit it to use normal OS scheduling")
+        topology = query_windows_cpu_topology()
+    bit = 1 << cpu
+    proc_mask = topology.get("process_mask")
+    if proc_mask is not None and not (proc_mask & bit):
+        raise ValueError(
+            "--pin-main-cpu %d is outside the current process affinity mask (%s)" % (cpu, hex(proc_mask))
+        )
+    core_rec = next((c for c in topology.get("cores", ()) if cpu in c.get("cpus", ())), None)
+    if core_rec is None:
+        raise ValueError("--pin-main-cpu %d does not match any logical CPU in group 0" % cpu)
+    l3_rec = next((c for c in topology.get("l3_caches", ()) if cpu in c.get("cpus", ())), None)
+    return {
+        "cpu": cpu,
+        "mask": hex(bit),
+        "core": core_rec["core"],
+        "smt_siblings": list(core_rec["cpus"]),
+        "ccd": l3_rec["ccd"] if l3_rec is not None else None,
+        "l3_size_bytes": l3_rec["size_bytes"] if l3_rec is not None else None,
+        "process_mask": hex(proc_mask) if proc_mask is not None else None,
+    }
+
+
+def _win_list_thread_ids(kernel, pid):
+    """Enumerate thread IDs currently belonging to `pid` on Windows."""
+    class ThreadEntry(ctypes.Structure):
+        _fields_ = [("dwSize", ctypes.c_uint32), ("cntUsage", ctypes.c_uint32),
+                    ("th32ThreadID", ctypes.c_uint32), ("th32OwnerProcessID", ctypes.c_uint32),
+                    ("tpBasePri", ctypes.c_int32), ("tpDeltaPri", ctypes.c_int32),
+                    ("dwFlags", ctypes.c_uint32)]
+
+    kernel.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+    snap = kernel.CreateToolhelp32Snapshot(0x4, 0)  # TH32CS_SNAPTHREAD
+    if snap == ctypes.c_void_p(-1).value or not snap:
+        raise _win_error("CreateToolhelp32Snapshot failed")
+    try:
+        entry = ThreadEntry()
+        entry.dwSize = ctypes.sizeof(entry)
+        ok = kernel.Thread32First(ctypes.c_void_p(snap), ctypes.byref(entry))
+        tids = []
+        while ok:
+            if entry.th32OwnerProcessID == pid:
+                tids.append(int(entry.th32ThreadID))
+            entry.dwSize = ctypes.sizeof(entry)
+            ok = kernel.Thread32Next(ctypes.c_void_p(snap), ctypes.byref(entry))
+        return tids
+    finally:
+        kernel.CloseHandle(ctypes.c_void_p(snap))
+
+
+def _win_thread_mask(kernel, handle):
+    """Read a thread's group-0 affinity mask via GetThreadGroupAffinity."""
+    class GroupAffinity(ctypes.Structure):
+        _fields_ = [("Mask", ctypes.c_size_t), ("Group", ctypes.c_uint16), ("Reserved", ctypes.c_uint16 * 3)]
+
+    ga = GroupAffinity()
+    if not kernel.GetThreadGroupAffinity(ctypes.c_void_p(handle), ctypes.byref(ga)):
+        raise _win_error("GetThreadGroupAffinity failed")
+    if ga.Group != 0:
+        raise OSError("unexpected processor group %d" % ga.Group)
+    return int(ga.Mask)
+
+
+def _win_thread_cpu_seconds(kernel, handle):
+    """Thread user + kernel CPU seconds on Windows via GetThreadTimes, or None."""
+    vs = [ctypes.c_ulonglong() for _ in range(4)]
+    ok = kernel.GetThreadTimes(ctypes.c_void_p(handle), *(ctypes.byref(x) for x in vs))
+    if not ok:
+        return None
+    return (vs[2].value + vs[3].value) * 1e-7
+
+
+def _run_windows_pinned(cmd, timeout, pin_main_cpu, audit_out=None, audit_interval=0.25):
+    """Run one Windows child with only its primary thread pinned to `pin_main_cpu` before resume.
+    Worker threads retain the full process affinity mask and are audited while the child runs."""
+    t0 = time.perf_counter()
+    kernel = _win_kernel32()
+    kernel.OpenThread.restype = ctypes.c_void_p
+    kernel.GetProcessIdOfThread.restype = ctypes.c_uint32
+    kernel.SetThreadAffinityMask.restype = ctypes.c_size_t
+    target_mask = 1 << pin_main_cpu
+    state = {
+        "primary": None,
+        "tid": None,
+        "full_mask": None,
+        "main_mask_ok": True,
+        "main_checks": 0,
+        "worker_masks": set(),
+        "worker_checks": 0,
+    }
+    orig_resume = kicad_roundtrip._resume_windows_child
+
+    def _pin_and_resume(k, pid):
+        tids = _win_list_thread_ids(kernel, pid)
+        if len(tids) != 1:
+            raise OSError("expected 1 thread in suspended child, got %d" % len(tids))
+        tid = tids[0]
+        h = kernel.OpenThread(0x0860, False, tid)  # QUERY_LIMITED | QUERY | SET_INFORMATION
+        if not h:
+            raise _win_error("OpenThread failed")
+        try:
+            if kernel.GetProcessIdOfThread(ctypes.c_void_p(h)) != pid:
+                raise OSError("primary thread no longer belongs to suspended child")
+            full_mask = _win_thread_mask(kernel, h)
+            if not (full_mask & target_mask):
+                raise OSError("CPU %d is not in child affinity mask %s" % (pin_main_cpu, hex(full_mask)))
+            if not kernel.SetThreadAffinityMask(ctypes.c_void_p(h), ctypes.c_size_t(target_mask)):
+                raise _win_error("SetThreadAffinityMask failed")
+            if _win_thread_mask(kernel, h) != target_mask:
+                raise OSError("failed to verify main-thread affinity mask %s" % hex(target_mask))
+        except BaseException:
+            kernel.CloseHandle(ctypes.c_void_p(h))
+            raise
+        state["primary"] = h
+        state["tid"] = tid
+        state["full_mask"] = full_mask
+        orig_resume(k, pid)
+
+    proc = None
+    kicad_roundtrip._resume_windows_child = _pin_and_resume
+    try:
+        with tempfile.TemporaryFile() as errf:
+            with windows_job_process(cmd, stdout=subprocess.DEVNULL, stderr=errf) as (proc, terminate):
+                deadline = None if timeout is None else (t0 + timeout)
+                while proc.poll() is None:
+                    now = time.perf_counter()
+                    if deadline is not None and now >= deadline:
+                        terminate()
+                        proc.wait()
+                        return None, time.perf_counter() - t0, None, "timeout"
+                    if _win_thread_mask(kernel, state["primary"]) != target_mask:
+                        state["main_mask_ok"] = False
+                    state["main_checks"] += 1
+                    for other_tid in _win_list_thread_ids(kernel, proc.pid):
+                        if other_tid == state["tid"]:
+                            continue
+                        wh = kernel.OpenThread(0x0800, False, other_tid)  # QUERY_LIMITED_INFORMATION
+                        if wh:
+                            try:
+                                if kernel.GetProcessIdOfThread(ctypes.c_void_p(wh)) == proc.pid:
+                                    state["worker_masks"].add(_win_thread_mask(kernel, wh))
+                                    state["worker_checks"] += 1
+                            finally:
+                                kernel.CloseHandle(ctypes.c_void_p(wh))
+                    wait_s = audit_interval if deadline is None else max(0.001, min(audit_interval, deadline - now))
+                    try:
+                        proc.wait(timeout=wait_s)
+                    except subprocess.TimeoutExpired:
+                        pass
+                wall_s = time.perf_counter() - t0
+                cpu_s = _win_process_cpu_seconds(proc)
+                main_cpu_s = _win_thread_cpu_seconds(kernel, state["primary"])
+            errf.seek(0)
+            err_tail = errf.read().decode("utf-8", errors="replace")[-400:]
+    except OSError as e:
+        if proc is not None:
+            raise
+        return NOT_STARTED, time.perf_counter() - t0, None, "could not start: %s" % e
+    finally:
+        kicad_roundtrip._resume_windows_child = orig_resume
+        if state["primary"] is not None:
+            kernel.CloseHandle(ctypes.c_void_p(state["primary"]))
+
+    worker_all_full = (not state["worker_masks"]) or (state["worker_masks"] == {state["full_mask"]})
+    audit = {
+        "pinned_cpu": pin_main_cpu,
+        "main_mask": hex(target_mask),
+        "full_mask": hex(state["full_mask"]) if state["full_mask"] is not None else None,
+        "main_mask_ok": state["main_mask_ok"],
+        "main_checks": state["main_checks"],
+        "worker_masks": sorted(hex(m) for m in state["worker_masks"]),
+        "worker_checks": state["worker_checks"],
+        "worker_all_full": worker_all_full,
+        "main_cpu_s": round(main_cpu_s, 4) if main_cpu_s is not None else None,
+    }
+    if audit_out is not None:
+        audit_out.update(audit)
+    if not state["main_mask_ok"] or not worker_all_full:
+        return 1, wall_s, cpu_s, "affinity audit failed: main_ok=%s worker_masks=%s" % (
+            state["main_mask_ok"], audit["worker_masks"]
+        )
+    return proc.returncode, wall_s, cpu_s, err_tail
+
+
 def _terminate_child(proc):
     """Kill `proc` and its isolated process group/tree, then reap it."""
     if not _signal_group(proc.pid, signal.SIGKILL):
@@ -135,9 +401,13 @@ def _terminate_child(proc):
         proc.wait()
 
 
-def run_process(cmd, timeout=None):
+def run_process(cmd, timeout=None, pin_main_cpu=None, audit_out=None):
     """Run one child process, returning (returncode, wall_s, cpu_s, stderr_tail).
     returncode is None on timeout. Runs one process at a time, so child CPU accounting is exact."""
+    if pin_main_cpu is not None:
+        if os.name != "nt":
+            raise ValueError("--pin-main-cpu is supported only on Windows")
+        return _run_windows_pinned(cmd, timeout, pin_main_cpu, audit_out=audit_out)
     t0 = time.perf_counter()
     if os.name == "nt":
         proc = None
@@ -177,7 +447,7 @@ def run_process(cmd, timeout=None):
 
 
 def run_once(variant_name, exe, extra_args, board_name, dsn_path, board_rules, out_dir, round_idx,
-             timeout=None, runner=run_process):
+             timeout=None, runner=run_process, pin_main_cpu=None):
     """Run one (board, variant, round) measurement; returns a dict with timing, work and hash."""
     run_dir = os.path.join(out_dir, f"r{round_idx + 1}_{variant_name}")
     os.makedirs(run_dir, exist_ok=True)
@@ -191,7 +461,11 @@ def run_once(variant_name, exe, extra_args, board_name, dsn_path, board_rules, o
         except FileNotFoundError:
             pass
     cmd = [exe, "--input", dsn_path, "--output", ses_path, "--report", rep_path] + list(board_rules) + list(extra_args)
-    rc, wall_s, cpu_s, err = runner(cmd, timeout)
+    audit = {}
+    if pin_main_cpu is not None and runner is run_process:
+        rc, wall_s, cpu_s, err = run_process(cmd, timeout, pin_main_cpu=pin_main_cpu, audit_out=audit)
+    else:
+        rc, wall_s, cpu_s, err = runner(cmd, timeout)
     row = {
         "round": round_idx + 1,
         "board": board_name,
@@ -200,6 +474,8 @@ def run_once(variant_name, exe, extra_args, board_name, dsn_path, board_rules, o
         "wall_s": round(wall_s, 4) if wall_s is not None else None,
         "cpu_s": round(cpu_s, 4) if cpu_s is not None else None,
     }
+    if audit:
+        row["affinity_audit"] = audit
     if rc not in (0, 2):  # 2 = routed with some connections left (a result, not a failure)
         row["error"] = "timeout" if rc is None else f"exit {rc}: {err.strip()}"
         return row
@@ -413,7 +689,8 @@ def collect_boards(dsn_dir=None, board_paths=(), demos=False, rules_json=None, e
     return out
 
 
-def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=None, runner=run_process, log=None):
+def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=None, runner=run_process, log=None,
+                  pin_main_cpu=None):
     """Execute `rounds` interleaved rounds across `boards` and `variants`."""
     runs = []
     jsonl_path = os.path.join(out_dir, "runs.jsonl")
@@ -427,7 +704,7 @@ def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=Non
             for b_name, dsn_path, b_rules in b_order:
                 for v_name, exe, v_args in order:
                     row = run_once(v_name, exe, list(common_args) + list(v_args), b_name, dsn_path, b_rules,
-                                   out_dir, r, timeout=timeout, runner=runner)
+                                   out_dir, r, timeout=timeout, runner=runner, pin_main_cpu=pin_main_cpu)
                     runs.append(row)
                     jf.write(json.dumps(row) + "\n")
                     jf.flush()
@@ -460,6 +737,9 @@ def main(argv=None, runner=run_process, exporter=None):
     ap.add_argument("--timeout", type=float, default=None, help="per-run timeout in seconds")
     ap.add_argument("--machine", help="machine description to store in JSON")
     ap.add_argument("--idle", action="store_true", help="record that the machine was idle (default: in use)")
+    ap.add_argument("--pin-main-cpu", type=int, default=None, metavar="CPU",
+                    help="Windows opt-in: pin only the router's main thread to logical CPU N before resume "
+                         "while leaving worker threads on all CPUs (default: normal OS scheduling)")
     ap.add_argument("--require-identical", action="store_true",
                     help="exit 1 when any board's sessions, expansions or routed counts differ between "
                          "variants or between one variant's own runs (for builds that must route the same)")
@@ -485,6 +765,12 @@ def main(argv=None, runner=run_process, exporter=None):
         ap.error("need at least two variants (--variant ... or --router + --threads)")
     if len({v[0].lower() for v in variants}) != len(variants):  # folder names: Windows folds case
         ap.error("variant names must be distinct")
+    pin_info = None
+    if args.pin_main_cpu is not None:
+        try:
+            pin_info = validate_pin_main_cpu(args.pin_main_cpu)
+        except (ValueError, RuntimeError, OSError) as e:
+            ap.error(str(e))
     if runner is run_process:  # an injected runner starts nothing, so there is nothing to find
         for v_name, exe, _ in variants:
             if shutil.which(exe) is None:
@@ -500,12 +786,16 @@ def main(argv=None, runner=run_process, exporter=None):
         except (ValueError, RuntimeError, OSError) as e:
             ap.error(str(e))
         runs = run_benchmark(variants, boards, args.rounds, work_dir, common_args=common_args,
-                             timeout=args.timeout, runner=runner, log=lambda m: print(m, file=sys.stderr, flush=True))
+                             timeout=args.timeout, runner=runner,
+                             log=lambda m: print(m, file=sys.stderr, flush=True),
+                             pin_main_cpu=args.pin_main_cpu)
         summary = summarize(runs, [v[0] for v in variants], [b[0] for b in boards])
         summary["date"] = datetime.date.today().isoformat()
         summary["machine"] = args.machine or bh.machine_description()
         summary["machine_state"] = "idle" if args.idle else "in use"
         summary["rounds"] = args.rounds
+        if pin_info is not None:
+            summary["pin_main_cpu"] = pin_info
         summary["runs"] = [{k: v for k, v in r.items() if k not in ("phases", "work")} for r in runs]
         summary["require_identical"] = bool(args.require_identical)
         # The files first: a run can take an hour, and nothing printed after it may lose it.

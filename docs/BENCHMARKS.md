@@ -94,6 +94,18 @@ runs including a full `--large-pages` diagnostic check (`first_refusal == null`,
 backing). Full data:
 [bench/sweeps/2026-12-14_m2-pc-timing-protocol](../bench/sweeps/2026-12-14_m2-pc-timing-protocol/README.md).
 
+**Main-thread CCD pinning (2026-12-14, Step M3 steps 7–9):** on `origin/main` (`73110c89`, 78
+exclusive-slot ordinary-page runs across `interf_u`, `kit-dev-coldfire-xilinx_5213`, and `video`,
+100% `.ses` SHA-256 and `pc/0018` expansion match), pinning only the main thread to either physical
+core on **CCD1** (`CPU 20` or `CPU 26`, workers unrestricted on all 32 logical CPUs) beat Windows
+normal scheduling in **14 of 15** balanced rounds per core (`+5.26%` to `+15.32%` median paired
+saving) and cut `coldfire` spread from **`17.99%`** (`free`) / **`24.44%`** (CCD0 `CPU 4`) to
+**`3.32%–4.66%`**, directly explaining the `~1.3×` CCD0 bimodal shifts seen in Steps S4/S5. Normal
+scheduling remains the default; `tools/ab_bench.py --pin-main-cpu <N>` exposes opt-in main-thread
+pinning on Windows with topology validation and live worker-mask auditing (pending a separate-day
+Step 10 verification run before closing Step M3). Full data:
+[bench/sweeps/2026-12-14_m3-main-thread-pinning](../bench/sweeps/2026-12-14_m3-main-thread-pinning/README.md).
+
 **Step S5 `--wide-batch` 29-board record (2026-12-14, Plan item 64):** on `origin/main`
 (`73110c89`, AMD clang 24.0.0git Release `-O3 -ffp-contract=off`, ordinary pages, exclusive slot),
 opt-in `--wide-batch` (32 threads requested; default `--max-scratch-mb 2048` caps `video` to 4
