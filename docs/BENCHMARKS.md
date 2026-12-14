@@ -121,6 +121,24 @@ violations on `watchy`, `0` on the other 20 KRT boards), with `29/29` exact `1t 
 `layer-change reroute`). `FULL_BASELINES` stays on default-settings `pc/0018`. Full evidence:
 [bench/sweeps/2026-12-14_s5-wide-batch-29boards](../bench/sweeps/2026-12-14_s5-wide-batch-29boards/README.md).
 
+**Step C7 `--escape-planner` 29-board record (2026-12-14, Plan items 15 and 29):** on `origin/main`
+(`3ee6f87c`, AMD clang 24.0.0git Release `-O3 -ffp-contract=off`, ordinary pages, 32 threads),
+opt-in `--escape-planner` was recorded in
+[pc/0020](../bench/history/pc/0020_2026-12-14_step-c7-items-15-and-29-escape-planner-on-windows_3ee6f87.json)
+(`2,799/2,835` demos, `+1` vs `pc/0018`: `coldfire` `531 -> 534` `+3` passing `PLANNER_BASELINES`,
+`video` `1,429 -> 1,427` `-2`; `1,791` vias, **`+482` / `+36.82%`** vs `1,309`; `0` new DRC) and
+[krt-boards/0013](../bench/history/krt-boards/0013_2026-12-14_step-c7-items-15-and-29-escape-planner-on-krt-boards_3ee6f87.json)
+(`3,492/4,144` across 20 completed KRT boards, `-39` vs default on those 20 boards; `haasoscope_pro_max_test`
+timed out at the `1,200 s` harness cap; `orangecrab_ext_pll` and `ulx3s` are now `0` new DRC, but
+`watchy` added `7` new `copper_edge_clearance` DRC violations on `Track [GND] on F.Cu`). Interleaved
+Step M2 A/B verification (3 alternating rounds, ordinary pages, disjoint ranges) measured **`video`
+`2.60×` slower** (`245.51 s` -> `638.20 s`, `3,307.0M` vs `1,170.2M` expansions = `2.83×`) and
+`coldfire` `1.48×` slower (`32.02 s` -> `47.29 s`). `--escape-planner` passes 1 of 4 Step C9
+promotion bars (`coldfire` `534/534`) and fails 3 (`video` time, demo vias `<= +15%`, and 29-board
+clean DRC/completion). `FULL_BASELINES` stays on default-settings `pc/0018`. Full evidence and Step C8
+per-pad maps:
+[bench/sweeps/2026-12-14_c7-escape-planner-29boards](../bench/sweeps/2026-12-14_c7-escape-planner-29boards/README.md).
+
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test
 fails if the page and the records disagree. Nothing pins the other routers: `update`
