@@ -318,6 +318,8 @@ public:
 
     // The internal override exercises real admission boundaries on small test boards.
     RouteResult run(long long test_budget = -1);
+    // Tests only: override the bounded starved-cleanup clear-path reserve (-1 = default).
+    void set_test_starved_reserve(long long limit) { test_starved_reserve_ = limit; }
 
 private:
     const Board* input_;  // the board as given: a replica is built from it (plan item 13)
@@ -961,10 +963,13 @@ private:
     static constexpr int kSearchTableBits = 16;
     detail::SearchTable seen_exact_, seen_content_;
     bool hard_ = false;
+    // Plan item 39: strict 0-conflict search on the exact occupancy map over the full board,
+    // used for bounded clear-path recovery when cleanup's second chance is starved of shared budget.
+    bool exact_hard_ = false;
     // Plan item 28 (ConvergenceOptions::soft_margin): true during negotiation's passes when the
     // option is on. Sharing is then priced on the margin map, as the no-sharing phases read it.
     bool soft_margin_on_ = false;
-    bool margin_map() const { return hard_ || soft_margin_on_; }
+    bool margin_map() const { return (hard_ && !exact_hard_) || soft_margin_on_; }
     // A penalised search is running (sharing allowed, priced above any detour). Set
     // explicitly: negotiation's own present-congestion factor can grow past kPenalisedPres.
     bool penalised_ = false;
@@ -1405,9 +1410,10 @@ private:
         cx.own_stamp_on = false;
     }
     bool is_hard(const Ctx& cx) const { return cx.ov ? cx.ov->hard : hard_; }
+    bool is_exact_hard(const Ctx& cx) const { return !cx.ov && exact_hard_; }
     float cur_pres(const Ctx& cx) const { return cx.ov ? cx.ov->pres : pres_; }
     bool is_penalised(const Ctx& cx) const { return cx.ov ? cx.ov->penalised : penalised_; }
-    bool use_margin(const Ctx& cx) const { return is_hard(cx) || soft_margin_on_; }
+    bool use_margin(const Ctx& cx) const { return (is_hard(cx) && !is_exact_hard(cx)) || soft_margin_on_; }
     int ov_delta_exact(const Ctx& cx, std::size_t i) const {
         const NodeRec& nr = cx.nodes[i];
         if (!(nr.flags & kFlagOvDirty)) return 0;
@@ -1813,6 +1819,16 @@ private:
     // 18-30% on coldfire and video, while keeping kExtraWorkShare for larger future boards).
     static constexpr double kExtraWorkShare = 0.1;
     static constexpr long long kExtraWorkFloor = 65'000'000;
+    // Plan item 39: bounded expansion reserve for strict 0-conflict clear-path recovery when
+    // cleanup's second chance enters with the shared pool exhausted (25% of extra_budget_,
+    // i.e. 16.25M at the 65M floor and at most 2.5% of negotiation on larger boards).
+    static constexpr double kStarvedCleanupShare = 0.25;
+    long long test_starved_reserve_ = -1;
+    long long starved_cleanup_reserve() const {
+        if (test_starved_reserve_ >= 0) return test_starved_reserve_;
+        if (extra_budget_ < kExtraWorkFloor) return 0;
+        return static_cast<long long>(kStarvedCleanupShare * static_cast<double>(extra_budget_));
+    }
     long long extra_budget_ = 0, extra_used_ = 0;
     long long extra_open_ = -1;  // expansion count when the current budgeted step began, -1 = none
     long long extra_spent() const { return extra_used_ + (extra_open_ >= 0 ? total_expansions() - extra_open_ : 0); }
@@ -2066,7 +2082,13 @@ private:
     // The second chance of order[at]. only_pass >= 0 (a replica): that pass alone, as the loop
     // runs it when no earlier pass of the net kept anything.
     void second_chance_net(Ctx& cx, const std::vector<int>& order, std::size_t at, int first_pass, EndgameTally& t,
-                           int only_pass);
+                           int only_pass, std::vector<int>* denied = nullptr);
+    // Plan item 39: if a penalised second-chance search routed both clean and conflicting pads,
+    // keep its clean component when it still adds connections without introducing conflicts.
+    bool keep_clean_part(int net, const NetState& saved);
+    // Plan item 39: bounded strict 0-conflict clear-path recovery on the exact occupancy map
+    // for nets denied cleanup's second chance when the shared post-negotiation budget ran out.
+    void starved_clear_pass(Ctx& cx, const std::vector<int>& nets, EndgameTally& t, long long reserve);
 
     // ------------------------------------------------------------- rip-up repair
     // Undo log: every state change made by a repair is recorded so that a failed attempt,

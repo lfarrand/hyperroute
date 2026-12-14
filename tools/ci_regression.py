@@ -88,11 +88,10 @@ PLANNER_BASELINES = {
 # newest one at default settings in the PC's series, bench/history/pc/ (baseline_record below):
 # KiCad's counts and the expansions are the same on every machine. The seconds here stay the
 # 2-core cloud runner's, because the gate that reads them (full-gate.yml) runs there; a PC
-# record's seconds are never copied into these lines. Updated from `pc/0015` (PR #112, item 40,
-# 2026-12-13: confirm padded conflict-disk rim hits against exact copper; 2,704 -> 2,792/2,835 (+88)
-# routed with 0 new DRC: coldfire 518 -> 530/534 (-39.0% expansions), video 1,347 -> 1,424/1,458
-# (+61.3% expansions, accepted by Lee 2026-11-24), interf_u 198 -> 197/200 (accepted by Lee
-# 2026-11-24 and 2026-11-30, -51.3% expansions)).
+# record's seconds are never copied into these lines. Updated from `pc/0017` (PR #164, Step C3 /
+# item 39, 2026-12-14: clean-component retention and bounded exact-hard starved clear-path recovery;
+# 2,792 -> 2,798/2,835 (+6) routed with 0 new DRC: coldfire 530 -> 531/534 (-0.002% expansions),
+# video 1,424 -> 1,429/1,458 (+0.260% expansions), all 6 other demos untouched with +0 expansions).
 FULL_BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                         # (20)
     "interf_u": {"routed": 197, "kicad": 197, "expansions": 28295293, "seconds": 25.7},                   # (200)
@@ -102,11 +101,12 @@ FULL_BASELINES = {
     # the two second-chance phases no longer run on a board that is complete.
     "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 3183005, "seconds": 2.6},  # (160; 40 off the board are not counted: plan item 36. pc/0005 and earlier counted 200)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1022729, "seconds": 1.1},            # (112)
-    # Plan item 37 (e5ae357, 2026-11-22) recovered quoted pin "TA-101"-1 (+1 connection: 525 -> 526
-    # router, 516 -> 517 KiCad, 192,474,031 -> 192,475,837 expansions); synced here with pc/0005
-    # (PR #82, which changes zero routes). Cloud seconds stay 240.2.
-    "kit-dev-coldfire-xilinx_5213": {"routed": 530, "kicad": 530, "expansions": 116027594, "seconds": 240.2},  # (534)
-    "video": {"routed": 1424, "kicad": 1424, "expansions": 1162163375, "seconds": 631.2},                 # (1458)
+    # Plan item 39 (Step C3, pc/0017, 2026-12-14): clean-part retention recovers +3.3V C115-1
+    # (+1 connection: 530 -> 531/534, 116,027,594 -> 116,025,667 expansions). Cloud seconds stay 240.2.
+    "kit-dev-coldfire-xilinx_5213": {"routed": 531, "kicad": 531, "expansions": 116025667, "seconds": 240.2},  # (534)
+    # Plan item 39 (Step C3, pc/0017, 2026-12-14): bounded starved clear-path pass recovers +5
+    # connections (1,424 -> 1,429/1,458, +0.260% expansions). Cloud seconds stay 631.2.
+    "video": {"routed": 1429, "kicad": 1429, "expansions": 1165189834, "seconds": 631.2},                 # (1458)
 }
 BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
