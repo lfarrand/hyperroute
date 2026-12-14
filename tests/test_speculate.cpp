@@ -93,8 +93,8 @@ BoardSpec escaped_part_spec() {
     s.width = 150;
     s.clearance = 150;
     s.extra_library =
-        "    (padstack Rect[T]Pad_300x1200_um (shape (rect F.Cu -150 -600 150 600)) (attach off))\n"
-        "    (padstack Rect[T]Pad_1200x300_um (shape (rect F.Cu -600 -150 600 150)) (attach off))\n";
+        "    (padstack Rect[T]Pad_350x1200_um (shape (rect F.Cu -175 -600 175 600)) (attach off))\n"
+        "    (padstack Rect[T]Pad_1200x350_um (shape (rect F.Cu -600 -175 600 175)) (attach off))\n";
     std::ostringstream img;
     img << "    (image QUAD16";
     const double off[4] = {-750, -250, 250, 750};
@@ -104,7 +104,7 @@ BoardSpec escaped_part_spec() {
         for (double o : off) {
             const bool vert = side < 2;
             const double x = vert ? o : (side == 2 ? -2500 : 2500), y = vert ? (side == 0 ? 2500 : -2500) : o;
-            img << " (pin " << (vert ? "Rect[T]Pad_300x1200_um " : "Rect[T]Pad_1200x300_um ") << pin++ << " " << x << " " << y << ")";
+            img << " (pin " << (vert ? "Rect[T]Pad_350x1200_um " : "Rect[T]Pad_1200x350_um ") << pin++ << " " << x << " " << y << ")";
         }
     img << ")\n";
     s.extra_library += img.str();

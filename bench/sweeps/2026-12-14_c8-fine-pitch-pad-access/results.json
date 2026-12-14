@@ -1,0 +1,1047 @@
+{
+  "step": "C8",
+  "plan_item": 15,
+  "date": "2026-12-14",
+  "kicad": "10.0.8",
+  "slot_state": "in use (machine-independent metrics only: routed counts, vias, expansions, unused/omitted escape vias, per-pad results, KiCad 10.0.8 DRC; no exclusive-slot wall-time claims)",
+  "demo_totals": {
+    "connections": 2835,
+    "default_routed": 2798,
+    "c7_routed": 2799,
+    "c8_routed": 2807,
+    "default_vias": 1309,
+    "c7_vias": 1791,
+    "c8_vias": 1452,
+    "c8_via_overhead_pct_vs_default": 10.92,
+    "default_expansions": 1332859563,
+    "c7_expansions": 3580335939,
+    "c8_expansions": 1681747317,
+    "c8_new_drc": 0
+  },
+  "demos": [
+    {
+      "board": "ecc83-pp",
+      "suite": "demos",
+      "connections": 20,
+      "default": {
+        "routed": 20,
+        "vias": 0,
+        "expansions": 51955,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 20,
+        "vias": 0,
+        "expansions": 51955,
+        "new_drc": 0,
+        "escapes_placed": 0,
+        "escapes_used": 0
+      },
+      "c8_escape_planner": {
+        "routed": 20,
+        "vias": 0,
+        "track_mm": 206.0,
+        "expansions": 51955,
+        "new_drc": 0,
+        "stubs": 0,
+        "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+        "escape_summary": {
+          "fine_pitch_pins": 0,
+          "escapes_placed": 0,
+          "escapes_used_total": 0,
+          "escapes_used_vias": 0,
+          "escapes_used_same_layer_stubs": 0,
+          "escapes_unused_dropped": 0,
+          "off_grid_pad_stubs_used": 0,
+          "cleanup_rerouted_nets": 0,
+          "cleanup_vias_removed": 0,
+          "via_pair_stretches": 0,
+          "via_pair_vias_removed": 0,
+          "layer_change_considered": 0,
+          "layer_change_vias_removed": 0,
+          "layer_change_nets_improved": 0,
+          "corridor_hits": 0,
+          "corridor_total": 0
+        }
+      }
+    },
+    {
+      "board": "interf_u",
+      "suite": "demos",
+      "connections": 200,
+      "default": {
+        "routed": 197,
+        "vias": 66,
+        "expansions": 28873633,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 197,
+        "vias": 66,
+        "expansions": 28873633,
+        "new_drc": 0,
+        "escapes_placed": 0,
+        "escapes_used": 0
+      },
+      "c8_escape_planner": {
+        "routed": 197,
+        "vias": 66,
+        "track_mm": 4590.2,
+        "expansions": 28873633,
+        "new_drc": 0,
+        "stubs": 0,
+        "ses_sha256": "41ac44db61abe0472843e14df9f9bf8c3bfc2904d483f0087c2d154e76481601",
+        "escape_summary": {
+          "fine_pitch_pins": 0,
+          "escapes_placed": 0,
+          "escapes_used_total": 0,
+          "escapes_used_vias": 0,
+          "escapes_used_same_layer_stubs": 0,
+          "escapes_unused_dropped": 0,
+          "off_grid_pad_stubs_used": 0,
+          "cleanup_rerouted_nets": 28,
+          "cleanup_vias_removed": 15,
+          "via_pair_stretches": 0,
+          "via_pair_vias_removed": 0,
+          "layer_change_considered": 42,
+          "layer_change_vias_removed": 24,
+          "layer_change_nets_improved": 16,
+          "corridor_hits": 865,
+          "corridor_total": 957
+        }
+      }
+    },
+    {
+      "board": "pic_programmer",
+      "suite": "demos",
+      "connections": 125,
+      "default": {
+        "routed": 125,
+        "vias": 1,
+        "expansions": 6681417,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 125,
+        "vias": 1,
+        "expansions": 6681417,
+        "new_drc": 0,
+        "escapes_placed": 0,
+        "escapes_used": 0
+      },
+      "c8_escape_planner": {
+        "routed": 125,
+        "vias": 1,
+        "track_mm": 1795.8,
+        "expansions": 6681417,
+        "new_drc": 0,
+        "stubs": 0,
+        "ses_sha256": "61f3e55a92802ea01d9f45e4237984a0ba8d75a3d37009ec9538a2998bc209dd",
+        "escape_summary": {
+          "fine_pitch_pins": 0,
+          "escapes_placed": 0,
+          "escapes_used_total": 0,
+          "escapes_used_vias": 0,
+          "escapes_used_same_layer_stubs": 0,
+          "escapes_unused_dropped": 0,
+          "off_grid_pad_stubs_used": 0,
+          "cleanup_rerouted_nets": 5,
+          "cleanup_vias_removed": 3,
+          "via_pair_stretches": 1,
+          "via_pair_vias_removed": 2,
+          "layer_change_considered": 5,
+          "layer_change_vias_removed": 8,
+          "layer_change_nets_improved": 4,
+          "corridor_hits": 515,
+          "corridor_total": 517
+        }
+      }
+    },
+    {
+      "board": "StickHub",
+      "suite": "demos",
+      "connections": 226,
+      "default": {
+        "routed": 224,
+        "vias": 49,
+        "expansions": 3355339,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 224,
+        "vias": 49,
+        "expansions": 3355339,
+        "new_drc": 0,
+        "escapes_placed": 0,
+        "escapes_used": 0
+      },
+      "c8_escape_planner": {
+        "routed": 224,
+        "vias": 49,
+        "track_mm": 486.1,
+        "expansions": 3355339,
+        "new_drc": 0,
+        "stubs": 0,
+        "ses_sha256": "e8bab4a7024caf44eb647415fda1a60c28b352db68aea5e69204a011e7b9487b",
+        "escape_summary": {
+          "fine_pitch_pins": 0,
+          "escapes_placed": 0,
+          "escapes_used_total": 0,
+          "escapes_used_vias": 0,
+          "escapes_used_same_layer_stubs": 0,
+          "escapes_unused_dropped": 0,
+          "off_grid_pad_stubs_used": 0,
+          "cleanup_rerouted_nets": 12,
+          "cleanup_vias_removed": 4,
+          "via_pair_stretches": 0,
+          "via_pair_vias_removed": 0,
+          "layer_change_considered": 29,
+          "layer_change_vias_removed": 9,
+          "layer_change_nets_improved": 2,
+          "corridor_hits": 0,
+          "corridor_total": 0
+        }
+      }
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "suite": "demos",
+      "connections": 160,
+      "default": {
+        "routed": 160,
+        "vias": 40,
+        "expansions": 3242262,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 160,
+        "vias": 40,
+        "expansions": 3242262,
+        "new_drc": 0,
+        "escapes_placed": 0,
+        "escapes_used": 0
+      },
+      "c8_escape_planner": {
+        "routed": 160,
+        "vias": 40,
+        "track_mm": 1646.8,
+        "expansions": 3242262,
+        "new_drc": 0,
+        "stubs": 0,
+        "ses_sha256": "988ff1c1ad4240214710de4b38bf5d96c501b70c17e75b8c2c4bbf2d87f3215c",
+        "escape_summary": {
+          "fine_pitch_pins": 0,
+          "escapes_placed": 0,
+          "escapes_used_total": 0,
+          "escapes_used_vias": 0,
+          "escapes_used_same_layer_stubs": 0,
+          "escapes_unused_dropped": 0,
+          "off_grid_pad_stubs_used": 0,
+          "cleanup_rerouted_nets": 11,
+          "cleanup_vias_removed": 8,
+          "via_pair_stretches": 0,
+          "via_pair_vias_removed": 0,
+          "layer_change_considered": 16,
+          "layer_change_vias_removed": 3,
+          "layer_change_nets_improved": 2,
+          "corridor_hits": 280,
+          "corridor_total": 280
+        }
+      }
+    },
+    {
+      "board": "complex_hierarchy",
+      "suite": "demos",
+      "connections": 112,
+      "default": {
+        "routed": 112,
+        "vias": 0,
+        "expansions": 1026405,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 112,
+        "vias": 0,
+        "expansions": 1026405,
+        "new_drc": 0,
+        "escapes_placed": 0,
+        "escapes_used": 0
+      },
+      "c8_escape_planner": {
+        "routed": 112,
+        "vias": 0,
+        "track_mm": 1191.3,
+        "expansions": 1026405,
+        "new_drc": 0,
+        "stubs": 0,
+        "ses_sha256": "85bbb37fa91c198f64b5d33123a13d55850a51e2db4e9cfd639b2295986b40dd",
+        "escape_summary": {
+          "fine_pitch_pins": 0,
+          "escapes_placed": 0,
+          "escapes_used_total": 0,
+          "escapes_used_vias": 0,
+          "escapes_used_same_layer_stubs": 0,
+          "escapes_unused_dropped": 0,
+          "off_grid_pad_stubs_used": 0,
+          "cleanup_rerouted_nets": 1,
+          "cleanup_vias_removed": 2,
+          "via_pair_stretches": 0,
+          "via_pair_vias_removed": 0,
+          "layer_change_considered": 1,
+          "layer_change_vias_removed": 1,
+          "layer_change_nets_improved": 1,
+          "corridor_hits": 151,
+          "corridor_total": 152
+        }
+      }
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "suite": "demos",
+      "connections": 534,
+      "default": {
+        "routed": 531,
+        "vias": 251,
+        "expansions": 119400347,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 534,
+        "vias": 373,
+        "expansions": 230066614,
+        "new_drc": 0,
+        "escapes_placed": 175,
+        "escapes_used": 157
+      },
+      "c8_escape_planner": {
+        "routed": 534,
+        "vias": 354,
+        "track_mm": 8590.0,
+        "expansions": 230066614,
+        "new_drc": 0,
+        "stubs": 1,
+        "ses_sha256": "76d1c2f6450720cb80ede64be2cec8f8517e7446804ce1f84cd14c00100927b1",
+        "escape_summary": {
+          "fine_pitch_pins": 183,
+          "escapes_placed": 175,
+          "escapes_used_total": 157,
+          "escapes_used_vias": 138,
+          "escapes_used_same_layer_stubs": 19,
+          "escapes_unused_dropped": 18,
+          "off_grid_pad_stubs_used": 0,
+          "cleanup_rerouted_nets": 36,
+          "cleanup_vias_removed": 34,
+          "via_pair_stretches": 3,
+          "via_pair_vias_removed": 6,
+          "layer_change_considered": 95,
+          "layer_change_vias_removed": 49,
+          "layer_change_nets_improved": 23,
+          "corridor_hits": 6427,
+          "corridor_total": 6733
+        }
+      }
+    },
+    {
+      "board": "video",
+      "suite": "demos",
+      "connections": 1458,
+      "default": {
+        "routed": 1429,
+        "vias": 902,
+        "expansions": 1170228205,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 1427,
+        "vias": 1262,
+        "expansions": 3307038314,
+        "new_drc": 0,
+        "escapes_placed": 572,
+        "escapes_used": 506
+      },
+      "c8_escape_planner": {
+        "routed": 1435,
+        "vias": 942,
+        "track_mm": 33601.7,
+        "expansions": 1408449692,
+        "new_drc": 0,
+        "stubs": 2,
+        "ses_sha256": "6dea8a9381995ca01d55bba603d77334f1fbd133ece5c62d65edb51c54a7d6ef",
+        "escape_summary": {
+          "fine_pitch_pins": 86,
+          "escapes_placed": 84,
+          "escapes_used_total": 79,
+          "escapes_used_vias": 68,
+          "escapes_used_same_layer_stubs": 11,
+          "escapes_unused_dropped": 5,
+          "off_grid_pad_stubs_used": 0,
+          "cleanup_rerouted_nets": 110,
+          "cleanup_vias_removed": 102,
+          "via_pair_stretches": 13,
+          "via_pair_vias_removed": 26,
+          "layer_change_considered": 262,
+          "layer_change_vias_removed": 107,
+          "layer_change_nets_improved": 38,
+          "corridor_hits": 26164,
+          "corridor_total": 26979
+        }
+      }
+    }
+  ],
+  "key_krt": [
+    {
+      "board": "watchy",
+      "suite": "krt",
+      "connections": 192,
+      "default": {
+        "routed": 158,
+        "vias": 51,
+        "expansions": 5154459,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 159,
+        "vias": 49,
+        "expansions": 4942176,
+        "new_drc": 7,
+        "status": "ok",
+        "escapes_placed": 9
+      },
+      "c8_escape_planner": {
+        "routed": 158,
+        "vias": 51,
+        "track_mm": 569.7,
+        "expansions": 5154459,
+        "new_drc": 0,
+        "ses_sha256": "23076f8088919ad0e55e398416eaabb3a627f76b0fcca2de34bb460b5ec52ac9",
+        "escape_summary": {
+          "fine_pitch_pins": 0,
+          "escapes_placed": 0,
+          "escapes_used_total": 0,
+          "escapes_used_vias": 0,
+          "escapes_used_same_layer_stubs": 0,
+          "escapes_unused_dropped": 0,
+          "off_grid_pad_stubs_used": 0,
+          "cleanup_rerouted_nets": 7,
+          "cleanup_vias_removed": 16,
+          "via_pair_stretches": 1,
+          "via_pair_vias_removed": 2,
+          "layer_change_considered": 18,
+          "layer_change_vias_removed": 6,
+          "layer_change_nets_improved": 4,
+          "corridor_hits": 0,
+          "corridor_total": 0
+        }
+      }
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "suite": "krt",
+      "connections": 735,
+      "default": {
+        "routed": 533,
+        "vias": 136,
+        "expansions": 188678835,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 521,
+        "vias": 130,
+        "expansions": 197123004,
+        "new_drc": 0,
+        "status": "ok",
+        "escapes_placed": 23
+      },
+      "c8_escape_planner": {
+        "routed": 533,
+        "vias": 136,
+        "track_mm": 1488.2,
+        "expansions": 188678835,
+        "new_drc": 0,
+        "ses_sha256": "d3bdbc808c9dc74df3635138a6cac7dc106a40e187924961739d4faaf59c99cd",
+        "escape_summary": {
+          "fine_pitch_pins": 0,
+          "escapes_placed": 0,
+          "escapes_used_total": 0,
+          "escapes_used_vias": 0,
+          "escapes_used_same_layer_stubs": 0,
+          "escapes_unused_dropped": 0,
+          "off_grid_pad_stubs_used": 0,
+          "cleanup_rerouted_nets": 16,
+          "cleanup_vias_removed": 5,
+          "via_pair_stretches": 0,
+          "via_pair_vias_removed": 0,
+          "layer_change_considered": 42,
+          "layer_change_vias_removed": 26,
+          "layer_change_nets_improved": 4,
+          "corridor_hits": 0,
+          "corridor_total": 0
+        }
+      }
+    },
+    {
+      "board": "glasgow_revC",
+      "suite": "krt",
+      "connections": 811,
+      "default": {
+        "routed": 744,
+        "vias": 275,
+        "expansions": 313134509,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 724,
+        "vias": 361,
+        "expansions": 258232179,
+        "new_drc": 0,
+        "status": "ok",
+        "escapes_placed": 151
+      },
+      "c8_escape_planner": {
+        "routed": 744,
+        "vias": 275,
+        "track_mm": 3649.2,
+        "expansions": 313134509,
+        "new_drc": 0,
+        "ses_sha256": "b65ba20ec4c2dcb82a4dc320e4d5865d028edfa8180478a8ffa24ffa6d8633dc",
+        "escape_summary": {
+          "fine_pitch_pins": 0,
+          "escapes_placed": 0,
+          "escapes_used_total": 0,
+          "escapes_used_vias": 0,
+          "escapes_used_same_layer_stubs": 0,
+          "escapes_unused_dropped": 0,
+          "off_grid_pad_stubs_used": 23,
+          "cleanup_rerouted_nets": 42,
+          "cleanup_vias_removed": 18,
+          "via_pair_stretches": 1,
+          "via_pair_vias_removed": 2,
+          "layer_change_considered": 101,
+          "layer_change_vias_removed": 72,
+          "layer_change_nets_improved": 27,
+          "corridor_hits": 10162,
+          "corridor_total": 10531
+        }
+      }
+    },
+    {
+      "board": "ulx3s",
+      "suite": "krt",
+      "connections": 827,
+      "default": {
+        "routed": 690,
+        "vias": 247,
+        "expansions": 444669175,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 685,
+        "vias": 269,
+        "expansions": 572300299,
+        "new_drc": 0,
+        "status": "ok",
+        "escapes_placed": 87
+      },
+      "c8_escape_planner": {
+        "routed": 690,
+        "vias": 247,
+        "track_mm": 4252.0,
+        "expansions": 444669175,
+        "new_drc": 0,
+        "ses_sha256": "3897dfb1783a4ae029d4c8319765f79f04852571100fbffe11cd5c79ef4f1b01",
+        "escape_summary": {
+          "fine_pitch_pins": 0,
+          "escapes_placed": 0,
+          "escapes_used_total": 0,
+          "escapes_used_vias": 0,
+          "escapes_used_same_layer_stubs": 0,
+          "escapes_unused_dropped": 0,
+          "off_grid_pad_stubs_used": 2,
+          "cleanup_rerouted_nets": 61,
+          "cleanup_vias_removed": 42,
+          "via_pair_stretches": 3,
+          "via_pair_vias_removed": 6,
+          "layer_change_considered": 107,
+          "layer_change_vias_removed": 44,
+          "layer_change_nets_improved": 12,
+          "corridor_hits": 5099,
+          "corridor_total": 5782
+        }
+      }
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "suite": "krt",
+      "connections": 544,
+      "default": {
+        "routed": 318,
+        "vias": 146,
+        "expansions": 793277408,
+        "new_drc": 0
+      },
+      "c7_escape_planner": {
+        "routed": 0,
+        "vias": null,
+        "expansions": null,
+        "new_drc": null,
+        "status": "ok",
+        "escapes_placed": 0
+      },
+      "c8_escape_planner": {
+        "routed": 318,
+        "vias": 146,
+        "track_mm": 2627.8,
+        "expansions": 793277408,
+        "new_drc": 0,
+        "ses_sha256": "8450b80d814a82cf5cc37a4ef7c461e4fd488314df0ee49630ae17ee54e99975",
+        "escape_summary": {
+          "fine_pitch_pins": 0,
+          "escapes_placed": 0,
+          "escapes_used_total": 0,
+          "escapes_used_vias": 0,
+          "escapes_used_same_layer_stubs": 0,
+          "escapes_unused_dropped": 0,
+          "off_grid_pad_stubs_used": 0,
+          "cleanup_rerouted_nets": 31,
+          "cleanup_vias_removed": 18,
+          "via_pair_stretches": 0,
+          "via_pair_vias_removed": 0,
+          "layer_change_considered": 46,
+          "layer_change_vias_removed": 20,
+          "layer_change_nets_improved": 2,
+          "corridor_hits": 2571,
+          "corridor_total": 4275
+        }
+      }
+    }
+  ],
+  "per_pad_comparison": {
+    "kit-dev-coldfire-xilinx_5213": {
+      "default_open_count": 3,
+      "c7_open_count": 0,
+      "c8_open_count": 0,
+      "c8_closed_vs_default": 3,
+      "c8_opened_vs_default": 0,
+      "c8_open_in_both_vs_default": 0,
+      "c8_open_endpoints_by_part": {},
+      "c8_open_connections": [],
+      "c8_multilayer_nets": 117,
+      "c8_singlelayer_nets": 92,
+      "c8_nets_with_vias": 122,
+      "c8_escape_summary": {
+        "fine_pitch_pins": 183,
+        "escapes_placed": 175,
+        "escapes_used_total": 157,
+        "escapes_used_vias": 138,
+        "escapes_used_same_layer_stubs": 19,
+        "escapes_unused_dropped": 18,
+        "off_grid_pad_stubs_used": 0,
+        "cleanup_rerouted_nets": 36,
+        "cleanup_vias_removed": 34,
+        "via_pair_stretches": 3,
+        "via_pair_vias_removed": 6,
+        "layer_change_considered": 95,
+        "layer_change_vias_removed": 49,
+        "layer_change_nets_improved": 23,
+        "corridor_hits": 6427,
+        "corridor_total": 6733
+      },
+      "c7_escape_summary": {
+        "fine_pitch_pins": 183,
+        "escapes_placed": 175,
+        "escapes_used": 157,
+        "escapes_unused_dropped": 18,
+        "off_grid_pad_stubs_used": 0,
+        "no_escape_pin_count": 8,
+        "no_escape_by_part": {
+          "U102": 6,
+          "U301": 2
+        },
+        "no_escape_pins": [
+          "U301-44 (/IRQ-3)",
+          "U102-43 (/AN0)",
+          "U301-96 (/xilinx/XIL_D19)",
+          "U102-82 (GND)",
+          "U102-34 (+3.3V)",
+          "U102-93 (+3.3V)",
+          "U102-14 (+3.3V)",
+          "U102-39 (/CLKMOD1)"
+        ]
+      },
+      "c7_via_cleanup_summary": {
+        "cleanup_rerouted_nets": 36,
+        "cleanup_vias_removed": 34,
+        "via_pair_stretches": 3,
+        "via_pair_vias_removed": 6,
+        "layer_change_considered": 95,
+        "layer_change_vias_removed": 49,
+        "layer_change_nets_improved": 23
+      },
+      "default_via_cleanup_summary": {
+        "cleanup_rerouted_nets": 40,
+        "cleanup_vias_removed": 26,
+        "via_pair_stretches": 1,
+        "via_pair_vias_removed": 2,
+        "layer_change_considered": 117,
+        "layer_change_vias_removed": 57,
+        "layer_change_nets_improved": 19
+      }
+    },
+    "video": {
+      "default_open_count": 29,
+      "c7_open_count": 31,
+      "c8_open_count": 23,
+      "c8_closed_vs_default": 26,
+      "c8_opened_vs_default": 20,
+      "c8_open_in_both_vs_default": 3,
+      "c8_open_endpoints_by_part": {
+        "U24": 12,
+        "U11": 7,
+        "U10": 5,
+        "U22": 5,
+        "U23": 3,
+        "U4": 1
+      },
+      "c8_open_connections": [
+        {
+          "net": "/PTADR-",
+          "endpoints": [
+            "PTH pad 5 [/PTADR-] of RR5",
+            "U23-24"
+          ]
+        },
+        {
+          "net": "/PTADR-",
+          "endpoints": [
+            "U23-24",
+            "U24-14"
+          ]
+        },
+        {
+          "net": "/RDFIFO-",
+          "endpoints": [
+            "PTH pad 7 [/RDFIFO-] of RR5",
+            "U11-104"
+          ]
+        },
+        {
+          "net": "/WRFIFDO-",
+          "endpoints": [
+            "PTH pad 8 [/WRFIFDO-] of RR5",
+            "U11-102"
+          ]
+        },
+        {
+          "net": "/WRFIFDO-",
+          "endpoints": [
+            "U11-102",
+            "U24-18"
+          ]
+        },
+        {
+          "net": "/DQ1",
+          "endpoints": [
+            "Track [/DQ1] on B.Cu, length 4.1729 mm",
+            "U11-99"
+          ]
+        },
+        {
+          "net": "/DQ1",
+          "endpoints": [
+            "PTH pad 15 [/DQ1] of U9",
+            "U10-93"
+          ]
+        },
+        {
+          "net": "/DQ11",
+          "endpoints": [
+            "Track [/DQ11] on In2.Cu, length 6.0296 mm",
+            "U4-5"
+          ]
+        },
+        {
+          "net": "/TVR5",
+          "endpoints": [
+            "Track [/TVR5] on In2.Cu, length 0.5443 mm",
+            "U10-60"
+          ]
+        },
+        {
+          "net": "/TVR3",
+          "endpoints": [
+            "PTH pad 53 [/TVR3] of U8",
+            "U22-85"
+          ]
+        },
+        {
+          "net": "/TVR3",
+          "endpoints": [
+            "U10-62",
+            "U22-85"
+          ]
+        },
+        {
+          "net": "/TVR0",
+          "endpoints": [
+            "Track [/TVR0] on top_copper, length 1.3495 mm",
+            "U10-65"
+          ]
+        },
+        {
+          "net": "/CSYNC-OUT",
+          "endpoints": [
+            "Track [/CSYNC-OUT] on In2.Cu, length 13.0856 mm",
+            "U24-13"
+          ]
+        },
+        {
+          "net": "/CLKCDA",
+          "endpoints": [
+            "U22-79",
+            "U24-76"
+          ]
+        },
+        {
+          "net": "/CLKCDA",
+          "endpoints": [
+            "PTH pad 9 [/CLKCDA] of U9",
+            "U22-79"
+          ]
+        },
+        {
+          "net": "/F_PALIN",
+          "endpoints": [
+            "U10-104",
+            "U24-43"
+          ]
+        },
+        {
+          "net": "/BE-1",
+          "endpoints": [
+            "U11-63",
+            "U24-145"
+          ]
+        },
+        {
+          "net": "/ADR5",
+          "endpoints": [
+            "U11-64",
+            "U24-140"
+          ]
+        },
+        {
+          "net": "/PTBE-0",
+          "endpoints": [
+            "U23-20",
+            "U24-158"
+          ]
+        },
+        {
+          "net": "/PTBE-0",
+          "endpoints": [
+            "U11-116",
+            "U24-158"
+          ]
+        },
+        {
+          "net": "/PTBE-1",
+          "endpoints": [
+            "Track [/PTBE-1] on In2.Cu, length 14.1119 mm",
+            "U24-157"
+          ]
+        },
+        {
+          "net": "/PTBE-3",
+          "endpoints": [
+            "Track [/PTBE-3] on top_copper, length 10.9764 mm",
+            "U24-155"
+          ]
+        },
+        {
+          "net": "/ACQ_ON",
+          "endpoints": [
+            "U22-13",
+            "U24-48"
+          ]
+        }
+      ],
+      "c8_multilayer_nets": 262,
+      "c8_singlelayer_nets": 104,
+      "c8_nets_with_vias": 259,
+      "c8_escape_summary": {
+        "fine_pitch_pins": 86,
+        "escapes_placed": 84,
+        "escapes_used_total": 79,
+        "escapes_used_vias": 68,
+        "escapes_used_same_layer_stubs": 11,
+        "escapes_unused_dropped": 5,
+        "off_grid_pad_stubs_used": 0,
+        "cleanup_rerouted_nets": 110,
+        "cleanup_vias_removed": 102,
+        "via_pair_stretches": 13,
+        "via_pair_vias_removed": 26,
+        "layer_change_considered": 262,
+        "layer_change_vias_removed": 107,
+        "layer_change_nets_improved": 38,
+        "corridor_hits": 26164,
+        "corridor_total": 26979
+      },
+      "c7_escape_summary": {
+        "fine_pitch_pins": 695,
+        "escapes_placed": 572,
+        "escapes_used": 506,
+        "escapes_unused_dropped": 66,
+        "off_grid_pad_stubs_used": 0,
+        "no_escape_pin_count": 120,
+        "no_escape_by_part": {
+          "BUS1": 95,
+          "U24": 8,
+          "U23": 7,
+          "U11": 5,
+          "U10": 3,
+          "U22": 2
+        },
+        "no_escape_pins": [
+          "BUS1-A4 (Net-(BUS1-TDI))",
+          "BUS1-A5 (+5V)",
+          "BUS1-A6 (/buspci.sch/P_INTA#)",
+          "BUS1-A8 (+5V)",
+          "BUS1-A10 (+5V)",
+          "BUS1-A15 (/buspci.sch/P_RST#)",
+          "BUS1-A16 (+5V)",
+          "BUS1-A17 (/buspci.sch/P_GNT#)",
+          "BUS1-A18 (GND)",
+          "BUS1-A20 (/buspci.sch/P_AD30)",
+          "BUS1-A21 (+3.3V)",
+          "BUS1-A22 (/buspci.sch/P_AD28)",
+          "BUS1-A23 (/buspci.sch/P_AD26)",
+          "BUS1-A24 (GND)",
+          "BUS1-A25 (/buspci.sch/P_AD24)",
+          "BUS1-A26 (/buspci.sch/P_IDSEL)",
+          "BUS1-A27 (+3.3V)",
+          "BUS1-A28 (/buspci.sch/P_AD22)",
+          "BUS1-A29 (/buspci.sch/P_AD20)",
+          "BUS1-A30 (GND)",
+          "BUS1-B3 (GND)",
+          "BUS1-B4 (Net-(BUS1-TDI))",
+          "BUS1-B5 (+5V)",
+          "BUS1-B9 (Net-(BUS1-PRSNT1#))",
+          "BUS1-B11 (Net-(BUS1-PRSNT2#))",
+          "BUS1-B15 (GND)",
+          "BUS1-B16 (/buspci.sch/P_CLK)",
+          "BUS1-B17 (GND)",
+          "BUS1-B18 (/buspci.sch/P_REQ#)",
+          "BUS1-B19 (+5V)",
+          "BUS1-B20 (/buspci.sch/P_AD31)",
+          "BUS1-B21 (/buspci.sch/P_AD29)",
+          "BUS1-B22 (GND)",
+          "BUS1-B23 (/buspci.sch/P_AD27)",
+          "BUS1-B24 (/buspci.sch/P_AD25)",
+          "BUS1-B25 (+3.3V)",
+          "BUS1-B26 (/buspci.sch/P_C{slash}BE3#)",
+          "BUS1-B27 (/buspci.sch/P_AD23)",
+          "BUS1-B28 (GND)",
+          "BUS1-B29 (/buspci.sch/P_AD21)",
+          "BUS1-B30 (/buspci.sch/P_AD19)",
+          "BUS1-A31 (/buspci.sch/P_AD18)",
+          "BUS1-A32 (/buspci.sch/P_AD16)",
+          "BUS1-A33 (+3.3V)",
+          "BUS1-A34 (/buspci.sch/P_FRAME#)",
+          "BUS1-A35 (GND)",
+          "BUS1-A36 (/buspci.sch/P_TRDY#)",
+          "BUS1-A37 (GND)",
+          "BUS1-A38 (/buspci.sch/P_STOP#)",
+          "BUS1-A39 (+3.3V)",
+          "BUS1-A42 (GND)",
+          "BUS1-A43 (/buspci.sch/P_PAR)",
+          "BUS1-A44 (/buspci.sch/P_AD15)",
+          "BUS1-A45 (+3.3V)",
+          "BUS1-A46 (/buspci.sch/P_AD13)",
+          "BUS1-A47 (/buspci.sch/P_AD11)",
+          "BUS1-A48 (GND)",
+          "BUS1-A49 (/buspci.sch/P_AD9)",
+          "BUS1-A52 (/buspci.sch/P_C{slash}BE0#)",
+          "BUS1-A53 (+3.3V)",
+          "BUS1-A54 (/buspci.sch/P_AD6)",
+          "BUS1-A55 (/buspci.sch/P_AD4)",
+          "BUS1-A56 (GND)",
+          "BUS1-A57 (/buspci.sch/P_AD2)",
+          "BUS1-A58 (/buspci.sch/P_AD0)",
+          "BUS1-A59 (+5V)",
+          "BUS1-B31 (+3.3V)",
+          "BUS1-B32 (/buspci.sch/P_AD17)",
+          "BUS1-B33 (/buspci.sch/P_C{slash}BE2#)",
+          "BUS1-B34 (GND)",
+          "BUS1-B35 (/buspci.sch/P_IRDY#)",
+          "BUS1-B36 (+3.3V)",
+          "BUS1-B37 (/buspci.sch/P_DEVSEL#)",
+          "BUS1-B38 (GND)",
+          "BUS1-B39 (/buspci.sch/P_LOCK#)",
+          "BUS1-B40 (/buspci.sch/P_PERR#)",
+          "BUS1-B41 (+3.3V)",
+          "BUS1-B42 (/buspci.sch/P_SERR#)",
+          "BUS1-B43 (+3.3V)",
+          "BUS1-B44 (/buspci.sch/P_C{slash}BE1#)",
+          "BUS1-B45 (/buspci.sch/P_AD14)",
+          "BUS1-B46 (GND)",
+          "BUS1-B47 (/buspci.sch/P_AD12)",
+          "BUS1-B48 (/buspci.sch/P_AD10)",
+          "BUS1-B49 (GND)",
+          "BUS1-B52 (/buspci.sch/P_AD8)",
+          "BUS1-B53 (/buspci.sch/P_AD7)",
+          "BUS1-B54 (+3.3V)",
+          "BUS1-B55 (/buspci.sch/P_AD5)",
+          "BUS1-B56 (/buspci.sch/P_AD3)",
+          "BUS1-B57 (GND)",
+          "BUS1-B58 (/buspci.sch/P_AD1)",
+          "BUS1-B59 (+5V)",
+          "U23-1 (/SYSRST-)",
+          "U23-3 (+5V)",
+          "U23-78 (+5V)",
+          "U23-28 (+5V)",
+          "U23-29 (Net-(P4-P1))",
+          "U23-52 (GND)",
+          "U23-53 (/graphic/DONE)",
+          "U24-137 (/ADR2)",
+          "U24-135 (/SELECT-)",
+          "U24-134 (/IRQ_SRL)",
+          "BUS1-B62 (+5V)",
+          "BUS1-B61 (+5V)",
+          "U10-53 (/TVB2)",
+          "U10-48 (/TVB7)",
+          "U11-108 (/PTWR)",
+          "U11-104 (/RDFIFO-)",
+          "U11-95 (/DQ4)",
+          "U24-62 (/CAS3-)",
+          "U24-64 (/RAS7-)",
+          "U24-67 (/RAS4-)",
+          "U10-51 (/TVB4)",
+          "U11-111 (+5V)",
+          "U11-98 (/DQ2)",
+          "U22-2 (/CLKCAD)",
+          "U22-98 (/TVB6)",
+          "U24-140 (/ADR5)",
+          "U24-100 (+5V)"
+        ]
+      },
+      "c7_via_cleanup_summary": {
+        "cleanup_rerouted_nets": 99,
+        "cleanup_vias_removed": 101,
+        "via_pair_stretches": 7,
+        "via_pair_vias_removed": 14,
+        "layer_change_considered": 245,
+        "layer_change_vias_removed": 76,
+        "layer_change_nets_improved": 44
+      },
+      "default_via_cleanup_summary": {
+        "cleanup_rerouted_nets": 129,
+        "cleanup_vias_removed": 114,
+        "via_pair_stretches": 7,
+        "via_pair_vias_removed": 14,
+        "layer_change_considered": 263,
+        "layer_change_vias_removed": 130,
+        "layer_change_nets_improved": 51
+      }
+    }
+  }
+}

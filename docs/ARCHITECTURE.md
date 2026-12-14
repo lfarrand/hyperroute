@@ -762,26 +762,30 @@ counts report-only quality metrics on the surviving routed copper (vias, segment
 90° and acute corners, stubs, vias inside single-layer SMD pads, neck-down vs other width changes,
 and parallel close-run length) for `--report` JSON and `tools/bench_history.py`.
 
-**Escape planner** (`--escape-planner`, off by default). Before routing, every pin of a
-fine-pitch part (eight pins or more, with gaps between neighbouring pads too narrow for a track)
-gets a candidate list of escapes: a stub from the pad centre to a via, straight out from the
-row or as a 45° dog-leg of up to three cells, outward or inward (under the body), at the
-nearest legal distance first. A stub is the net's width; a wide net may fall back to the
-default width only when the whole stub stays inside its pad's neck-down zone (`--neckdown-um`,
-the same zone the router allows a neck-down in). Candidates are checked with the verifier's own static rules
-(`detail::StaticChecker`). Then the most constrained pins choose first, each taking its first
-candidate clear of the escapes already placed (copper clearance, hole-to-hole, hole to
-copper). Along each row the preferred side alternates, so neighbouring vias don't sit side by
-side. A part where fewer than half the fine-pitch pins found an escape keeps none, because a
-few escapes only fence its other pins in.
+**Escape planner** (`--escape-planner`, off by default). Before routing, every severely
+fine-pitch SMD pin of a 4-sided hollow perimeter package (eight pins or more, no pad copper inside
+the central 50% core, at least three pins in the middle 70% of each of the four sides — targeting
+QFPs while skipping BGAs, QFNs with a central exposed thermal pad, 2-row SOP/TSSOPs and 1-row
+connectors — whose gap to its nearest neighbour pad cannot fit a track with clearance and cannot
+fit even a bare default track width, `gap <= w_def_`) gets a candidate list of escapes: a stub from the pad centre to a via,
+straight out from the row or as a 45° dog-leg of up to three cells, outward or inward (under the
+body), at the nearest legal distance first. A stub is the net's width; a wide net may fall back to
+the default width only when the whole stub stays inside its pad's neck-down zone (`--neckdown-um`,
+the same zone the router allows a neck-down in). Candidates are checked with the verifier's own
+static rules (`detail::StaticChecker`, including `edge_clearance_um`). Then the most constrained
+pins choose first, each taking its first candidate clear of the escapes already placed (copper
+clearance, hole-to-hole, hole to copper). Along each row the preferred side alternates, so
+neighbouring vias don't sit side by side. A part where fewer than half the fine-pitch pins found an
+escape keeps none, because a few escapes only fence its other pins in.
 
 The router works on its own copy of the board, and the escapes sit in it as existing copper of
 their nets: other nets keep clear of them, and their own net may cross them. The via (on every
 layer) and the grid cells whose centres lie on the stub join the pad's terminals. Two escapes of
 one net may touch but their vias may not overlap. Pull-tight smoothing runs while the escapes are
 still fixed copper, and keeps a wire touching any same-net fixed copper it touched, as it does for
-pads. Then an escape that any routed path of its net touches (at an end or part-way) becomes
-routed copper of the net, and the rest are dropped, so an unused escape costs nothing.
+pads. Then `finish_escapes()` emits an escape's stub and via when another layer of its net touched
+it, emits only a safely trimmed same-layer copper stub (omitting the dead-end via) when only the
+pad's own layer touched it, and drops unused escapes, so an unused escape costs nothing.
 
 **Incremental routing** (`--incremental`, on when the DSN has wiring; `src/existing.cpp` and
 `src/router_incremental.cpp`). Existing copper (the DSN's `wiring`) used to be only an obstacle,

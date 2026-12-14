@@ -1776,13 +1776,16 @@ TEST_CASE("router: a width floor stops neck-down", "[router][floors]") {
 namespace {
 // A 16-pin quad part at 0.5 mm pitch (pads 0.3 x 1.2 mm: 0.2 mm gaps, too narrow for a track),
 // centred at (cx, cy), each pin wired to its own test point `out` mm beyond its side.
-BoardSpec quad_part(double cx, double cy, double out = 6000) {
+BoardSpec quad_part(double cx, double cy, double out = 6000, bool bottom_targets = false) {
     BoardSpec s;
     s.w = 30000;
     s.h = 30000;
     s.extra_library =
         "    (padstack Rect[T]Pad_300x1200_um (shape (rect F.Cu -150 -600 150 600)) (attach off))\n"
         "    (padstack Rect[T]Pad_1200x300_um (shape (rect F.Cu -600 -150 600 150)) (attach off))\n";
+    if (bottom_targets)
+        s.extra_library += "    (image BOT1 (pin Rect[B]Pad_400_um 1 0 0))\n"
+                           "    (padstack Rect[B]Pad_400_um (shape (rect B.Cu -200 -200 200 200)) (attach off))\n";
     std::ostringstream img;
     img << "    (image QUAD16";
     const double off[4] = {-750, -250, 250, 750};
@@ -1803,7 +1806,7 @@ BoardSpec quad_part(double cx, double cy, double out = 6000) {
             const double x = cx + (vert ? o * 3 : (side == 2 ? -2500 - out : 2500 + out));
             const double y = cy + (vert ? (side == 0 ? 2500 + out : -2500 - out) : o * 3);
             const std::string tp = "T" + std::to_string(pin);
-            s.comps.push_back({"SMD1", tp, x, y});
+            s.comps.push_back({bottom_targets ? "BOT1" : "SMD1", tp, x, y});
             s.nets.push_back({"N" + std::to_string(pin), {"U1-" + std::to_string(pin), tp + "-1"}});
             ++pin;
         }
@@ -1844,11 +1847,11 @@ TEST_CASE("router: no escape is kept for pins existing copper already connects (
     for (const auto& n : plain.nets) {
         const Pad& a = plain.pads[n.pads[0]];
         const Pad& t = plain.pads[n.pads[1]];
-        wiring << "    (wire (path F.Cu 150 " << a.pos.x << " " << a.pos.y << " " << t.pos.x << " " << t.pos.y << ") (net "
+        wiring << "    (wire (path F.Cu 200 " << a.pos.x << " " << a.pos.y << " " << t.pos.x << " " << t.pos.y << ") (net "
                << n.name << "))\n";
     }
     s.wiring = wiring.str();
-    s.width = 150;
+    s.width = 200;
     s.clearance = 150;
     Board b = read_dsn(make_dsn(s));
     RouterOptions on = opts();
@@ -1866,7 +1869,7 @@ TEST_CASE("router: no escape is kept for pins existing copper already connects (
 }
 
 TEST_CASE("router: the escape planner gives fine-pitch pins a stub and via, kept where used", "[router][escape]") {
-    Board b = read_dsn(make_dsn(quad_part(15000, 15000)));
+    Board b = read_dsn(make_dsn(quad_part(15000, 15000, 6000, /*bottom_targets=*/true)));
     RouterOptions off = opts();
     RouteResult r0 = route_board(b, off);
     CHECK_FALSE(has_note(r0, "escape planner"));
@@ -1968,7 +1971,7 @@ TEST_CASE("router: an escape that is the only link to an overlapping pad is kept
     // so the connection needs no path, and the escape must be kept as its copper.
     RouterOptions on = opts();
     on.escape_planner = true;
-    BoardSpec probe = quad_part(15000, 15000);
+    BoardSpec probe = quad_part(15000, 15000, 6000, /*bottom_targets=*/true);
     Board pb = read_dsn(make_dsn(probe));
     RouteResult pr = route_board(pb, on);
     BoardSpec s = quad_part(15000, 15000);
@@ -2021,6 +2024,11 @@ TEST_CASE("router: escape copper joins what the router reports complete", "[rout
     on.escape_planner = true;
     SECTION("off-grid pins on a coarse grid: only cells on the stub are its terminals") {
         BoardSpec s = quad_part(15000, 15000);
+        // 400 um wide pads at 500 um pitch leave a 100 um gap (<= 100 um default track width).
+        const std::string f1 = "(rect F.Cu -150 -600 150 600)", t1 = "(rect F.Cu -200 -600 200 600)";
+        const std::string f2 = "(rect F.Cu -600 -150 600 150)", t2 = "(rect F.Cu -600 -200 600 200)";
+        s.extra_library.replace(s.extra_library.find(f1), f1.size(), t1);
+        s.extra_library.replace(s.extra_library.find(f2), f2.size(), t2);
         s.width = 100;
         s.clearance = 50;
         Board b = read_dsn(make_dsn(s));
@@ -2043,7 +2051,7 @@ TEST_CASE("router: escape copper joins what the router reports complete", "[rout
         // and is rooted at them: the path between them crosses the via, which is all U1-1
         // needs, so no path ends on the escape.
         on.grid_um = 250;
-        Board pb = read_dsn(make_dsn(quad_part(15000, 15000)));
+        Board pb = read_dsn(make_dsn(quad_part(15000, 15000, 6000, /*bottom_targets=*/true)));
         RouteResult pr = route_board(pb, on);
         const int pn1 = pb.net_index("N1");
         REQUIRE(pr.nets[pn1].vias.size() == 1);
@@ -2090,7 +2098,7 @@ TEST_CASE("router: escape copper joins what the router reports complete", "[rout
 TEST_CASE("router: a narrow escape stub stays inside the neck-down zone", "[router][escape]") {
     // N1 at 600 um can't leave its 0.3 mm pad between 0.2 mm gaps at full width, so any escape
     // it gets is a neck-down. A neck-down is only allowed within neckdown_um of the pad.
-    BoardSpec s = quad_part(15000, 15000);
+    BoardSpec s = quad_part(15000, 15000, 6000, /*bottom_targets=*/true);
     s.classes = "    (class wide N1 (rule (width 600) (clearance 200)))\n";
     Board b = read_dsn(make_dsn(s));
     const int n1 = b.net_index("N1");
@@ -2139,7 +2147,7 @@ TEST_CASE("router: a narrow escape stub stays inside the neck-down zone", "[rout
 TEST_CASE("router: an escape on a concave pad starts on its copper", "[router][escape]") {
     // U1-1 becomes a U opening away from the body: its origin and its box centre both fall in
     // the gap between the arms, so the stub has to start on an arm.
-    BoardSpec s = quad_part(15000, 15000);
+    BoardSpec s = quad_part(15000, 15000, 6000, /*bottom_targets=*/true);
     s.extra_library += "    (padstack UPad (shape (polygon F.Cu 0  -150 -600 150 -600 150 -300 -150 -300)) "
                        "(shape (polygon F.Cu 0  -150 -600 -60 -600 -60 600 -150 600)) "
                        "(shape (polygon F.Cu 0  60 -600 150 -600 150 600 60 600)) (attach off))\n";
@@ -2168,6 +2176,254 @@ TEST_CASE("router: an escape on a concave pad starts on its copper", "[router][e
             CHECK(on);
         }
     CHECK(stubs == 1);
+}
+
+TEST_CASE("router: same-layer escape omits dead-end via and trims dangling stub", "[router][escape]") {
+    // Step C8: when a net stays on the SMD pad's own copper layer, finish_escapes() must omit
+    // the dead-end escape via and trim any unused tail past the farthest same-layer hit.
+    Board b = read_dsn(make_dsn(quad_part(15000, 15000, 6000, /*bottom_targets=*/false)));
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    on.threads = 1;
+    const RouteResult r1 = route_board(b, on);
+    for (const auto& n : r1.notes) UNSCOPED_INFO(n);
+    CHECK(has_note(r1, "fine-pitch pins given an escape via"));
+    CHECK(has_note(r1, "same-layer stubs"));
+    CHECK(verify_routes(b, r1, on).empty());
+    int vias = 0;
+    for (std::size_t ni = 0; ni < r1.nets.size(); ++ni) {
+        REQUIRE(r1.nets[ni].complete());
+        CHECK(copper_connected(b, r1, static_cast<int>(ni)));
+        vias += static_cast<int>(r1.nets[ni].vias.size());
+    }
+    CHECK(vias == 0);
+    // Deterministic across thread counts.
+    on.threads = 4;
+    const RouteResult r4 = route_board(b, on);
+    CHECK(r4.connections_routed == r1.connections_routed);
+    CHECK(r4.expansions == r1.expansions);
+    for (std::size_t ni = 0; ni < r1.nets.size(); ++ni) {
+        CHECK(r4.nets[ni].wires.size() == r1.nets[ni].wires.size());
+        CHECK(r4.nets[ni].vias.size() == r1.nets[ni].vias.size());
+    }
+}
+
+TEST_CASE("router: escape planner skips non-hollow and non-4-sided packages", "[router][escape]") {
+    // Step C8: BGAs, QFNs with a central exposed thermal pad, 2-row SOP/TSSOPs and 1-row
+    // connectors do not benefit from blanket perimeter escape vias.
+    RouterOptions on = opts();
+    on.escape_planner = true;
+
+    SECTION("BGA grid with interior pads is skipped") {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 30000;
+        s.extra_library = "    (padstack Round[T]Pad_300_um (shape (circle F.Cu 300)) (attach off))\n";
+        std::ostringstream img;
+        img << "    (image BGA16";
+        int pin = 1;
+        for (int iy = 0; iy < 4; ++iy)
+            for (int ix = 0; ix < 4; ++ix)
+                img << " (pin Round[T]Pad_300_um " << pin++ << " " << (-750 + ix * 500) << " " << (-750 + iy * 500) << ")";
+        img << ")\n";
+        s.extra_library += img.str();
+        s.comps.push_back({"BGA16", "U1", 15000, 15000});
+        for (int i = 1; i <= 16; ++i) {
+            const std::string tp = "T" + std::to_string(i);
+            s.comps.push_back({"SMD1", tp, 4000.0 + static_cast<double>(i) * 1200.0, 26000.0});
+            s.nets.push_back({"N" + std::to_string(i), {"U1-" + std::to_string(i), tp + "-1"}});
+        }
+        const Board b = read_dsn(make_dsn(s));
+        const RouteResult r = route_board(b, on);
+        CHECK_FALSE(has_note(r, "fine-pitch pins given an escape via"));
+        CHECK(verify_routes(b, r, on).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+            if (r.nets[ni].complete()) CHECK(copper_connected(b, r, static_cast<int>(ni)));
+    }
+
+    SECTION("QFN with central thermal pad is skipped") {
+        BoardSpec s = quad_part(15000, 15000, 6000, /*bottom_targets=*/true);
+        s.extra_library += "    (padstack Rect[T]Pad_2600x2600_um (shape (rect F.Cu -1300 -1300 1300 1300)) (attach off))\n";
+        const std::string needle = "(image QUAD16";
+        const std::size_t at = s.extra_library.find(needle);
+        REQUIRE(at != std::string::npos);
+        s.extra_library.insert(at + needle.size(), " (pin Rect[T]Pad_2600x2600_um 17 0 0)");
+        const Board b = read_dsn(make_dsn(s));
+        const RouteResult r = route_board(b, on);
+        CHECK_FALSE(has_note(r, "fine-pitch pins given an escape via"));
+        CHECK(verify_routes(b, r, on).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+            if (r.nets[ni].complete()) CHECK(copper_connected(b, r, static_cast<int>(ni)));
+    }
+
+    SECTION("2-row fine-pitch SOP is skipped") {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 30000;
+        s.extra_library = "    (padstack Rect[T]Pad_1200x300_um (shape (rect F.Cu -600 -150 600 150)) (attach off))\n";
+        std::ostringstream img;
+        img << "    (image SOP16";
+        int pin = 1;
+        for (int side : {-1, 1})
+            for (int k = 0; k < 8; ++k)
+                img << " (pin Rect[T]Pad_1200x300_um " << pin++ << " " << (side * 2500) << " " << (-1750 + k * 500) << ")";
+        img << ")\n";
+        s.extra_library += img.str();
+        s.comps.push_back({"SOP16", "U1", 15000, 15000});
+        for (int i = 1; i <= 16; ++i) {
+            const std::string tp = "T" + std::to_string(i);
+            const double x = i <= 8 ? 5000 : 25000;
+            const double y = 6000 + ((i - 1) % 8) * 2400;
+            s.comps.push_back({"SMD1", tp, x, y});
+            s.nets.push_back({"N" + std::to_string(i), {"U1-" + std::to_string(i), tp + "-1"}});
+        }
+        const Board b = read_dsn(make_dsn(s));
+        const RouteResult r = route_board(b, on);
+        CHECK_FALSE(has_note(r, "fine-pitch pins given an escape via"));
+        CHECK(verify_routes(b, r, on).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+            if (r.nets[ni].complete()) CHECK(copper_connected(b, r, static_cast<int>(ni)));
+    }
+
+    SECTION("1-row fine-pitch connector is skipped") {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 30000;
+        s.extra_library = "    (padstack Rect[T]Pad_300x1200_um (shape (rect F.Cu -150 -600 150 600)) (attach off))\n";
+        std::ostringstream img;
+        img << "    (image CONN12";
+        for (int k = 0; k < 12; ++k) img << " (pin Rect[T]Pad_300x1200_um " << (k + 1) << " " << (-2750 + k * 500) << " 0)";
+        img << ")\n";
+        s.extra_library += img.str();
+        s.comps.push_back({"CONN12", "J1", 15000, 10000});
+        for (int i = 1; i <= 12; ++i) {
+            const std::string tp = "T" + std::to_string(i);
+            s.comps.push_back({"SMD1", tp, 6000.0 + static_cast<double>(i) * 1400.0, 22000.0});
+            s.nets.push_back({"N" + std::to_string(i), {"J1-" + std::to_string(i), tp + "-1"}});
+        }
+        const Board b = read_dsn(make_dsn(s));
+        const RouteResult r = route_board(b, on);
+        CHECK_FALSE(has_note(r, "fine-pitch pins given an escape via"));
+        CHECK(verify_routes(b, r, on).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+            if (r.nets[ni].complete()) CHECK(copper_connected(b, r, static_cast<int>(ni)));
+    }
+
+    SECTION("tiny 12-pin hollow LGA with only 2-pin top/bottom sides is skipped") {
+        // Models watchy's LGA-12 (4 pins on left/right, 2 corner pins on top/bottom):
+        // fewer than 3 pins in the middle of each side -> no blanket perimeter escapes.
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 30000;
+        s.width = 200;
+        s.clearance = 150;
+        s.extra_library =
+            "    (padstack Rect[T]Pad_300x500_um (shape (rect F.Cu -150 -250 150 250)) (attach off))\n"
+            "    (padstack Rect[T]Pad_500x300_um (shape (rect F.Cu -250 -150 250 150)) (attach off))\n";
+        std::ostringstream img;
+        img << "    (image LGA12";
+        int pin = 1;
+        for (int side : {-1, 1})
+            for (double y : {-750.0, -250.0, 250.0, 750.0})
+                img << " (pin Rect[T]Pad_500x300_um " << pin++ << " " << (side * 850) << " " << y << ")";
+        for (int side : {-1, 1})
+            for (double x : {-250.0, 250.0})
+                img << " (pin Rect[T]Pad_300x500_um " << pin++ << " " << x << " " << (side * 850) << ")";
+        img << ")\n";
+        s.extra_library += img.str();
+        s.comps.push_back({"LGA12", "U6", 15000, 15000});
+        for (int i = 1; i <= 12; ++i) {
+            const std::string tp = "T" + std::to_string(i);
+            s.comps.push_back({"SMD1", tp, 6000.0 + static_cast<double>(i) * 1400.0, 24000.0});
+            s.nets.push_back({"N" + std::to_string(i), {"U6-" + std::to_string(i), tp + "-1"}});
+        }
+        const Board b = read_dsn(make_dsn(s));
+        const RouteResult r = route_board(b, on);
+        CHECK_FALSE(has_note(r, "fine-pitch pins given an escape via"));
+        CHECK(verify_routes(b, r, on).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+            if (r.nets[ni].complete()) CHECK(copper_connected(b, r, static_cast<int>(ni)));
+    }
+}
+
+TEST_CASE("router: escape planner skips 0.65 mm QFP whose pad gap exceeds default track width", "[router][escape]") {
+    // Step C8: a 0.65 mm pitch hollow QFP (400 um pads, 250 um gap) with 200 um tracks has
+    // gap > w_def_, so the router accesses it cleanly without blanket frozen escape vias.
+    BoardSpec s;
+    s.w = 30000;
+    s.h = 30000;
+    s.width = 200;
+    s.clearance = 200;
+    s.extra_library =
+        "    (padstack Rect[T]Pad_400x1600_um (shape (rect F.Cu -200 -800 200 800)) (attach off))\n"
+        "    (padstack Rect[T]Pad_1600x400_um (shape (rect F.Cu -800 -200 800 200)) (attach off))\n"
+        "    (image BOT1 (pin Rect[B]Pad_400_um 1 0 0))\n"
+        "    (padstack Rect[B]Pad_400_um (shape (rect B.Cu -200 -200 200 200)) (attach off))\n";
+    std::ostringstream img;
+    img << "    (image PQFP16";
+    const double off[4] = {-975, -325, 325, 975};
+    int pin = 1;
+    for (int side = 0; side < 4; ++side)
+        for (double o : off) {
+            const bool vert = side < 2;
+            const double x = vert ? o : (side == 2 ? -3500 : 3500), y = vert ? (side == 0 ? 3500 : -3500) : o;
+            img << " (pin " << (vert ? "Rect[T]Pad_400x1600_um " : "Rect[T]Pad_1600x400_um ") << pin++ << " " << x << " " << y << ")";
+        }
+    img << ")\n";
+    s.extra_library += img.str();
+    s.comps.push_back({"PQFP16", "U1", 15000, 15000});
+    pin = 1;
+    for (int side = 0; side < 4; ++side)
+        for (double o : off) {
+            const bool vert = side < 2;
+            const double x = 15000 + (vert ? o * 2 : (side == 2 ? -9000 : 9000));
+            const double y = 15000 + (vert ? (side == 0 ? 9000 : -9000) : o * 2);
+            const std::string tp = "T" + std::to_string(pin);
+            s.comps.push_back({"BOT1", tp, x, y});
+            s.nets.push_back({"N" + std::to_string(pin), {"U1-" + std::to_string(pin), tp + "-1"}});
+            ++pin;
+        }
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    SECTION("200 um tracks (gap 250 um > w_def_): no frozen escape vias") {
+        on.grid_um = 90;
+        const RouteResult r = route_board(b, on);
+        CHECK_FALSE(has_note(r, "fine-pitch pins given an escape via"));
+        CHECK(verify_routes(b, r, on).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni) {
+            REQUIRE(r.nets[ni].complete());
+            CHECK(copper_connected(b, r, static_cast<int>(ni)));
+        }
+    }
+    SECTION("250 um tracks (gap 250 um <= w_def_): escape planning activates") {
+        BoardSpec tight = s;
+        tight.width = 250;
+        const Board bt = read_dsn(make_dsn(tight));
+        on.grid_um = 125;
+        const RouteResult r = route_board(bt, on);
+        CHECK(has_note(r, "fine-pitch pins given an escape via"));
+        CHECK(verify_routes(bt, r, on).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+            if (r.nets[ni].complete()) CHECK(copper_connected(bt, r, static_cast<int>(ni)));
+    }
+}
+
+TEST_CASE("router: escape planner respects board edge clearance", "[router][escape]") {
+    // Step C8: an escape stub or via near the board outline must never violate edge_clearance_um.
+    BoardSpec s = quad_part(15000, 25000, 6000, /*bottom_targets=*/true);
+    // Keep top targets inside the board outline so every net stays on-board.
+    for (auto& c : s.comps)
+        if (c.y > 27500) c.y = 14000;
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    on.edge_clearance_um = 1800;
+    const RouteResult r = route_board(b, on);
+    CHECK(has_note(r, "fine-pitch pins given an escape via"));
+    CHECK(verify_routes(b, r, on).empty());
+    for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+        if (r.nets[ni].complete()) CHECK(copper_connected(b, r, static_cast<int>(ni)));
 }
 
 TEST_CASE("router: a whole-board detour accepts a legal track beside a wider net without false reverse conflicts", "[router][reverse]") {
