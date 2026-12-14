@@ -6,82 +6,12 @@
 
 namespace kr::grid_router {
 
-template <class Exact, class Margin>
-void GridRouter::visit_stamp(int net, Exact&& exact, Margin&& margin) const {
-    const NetPlan& p = plans_[net];
-    const NetState& st = states_[net];
-    auto apply_track = [&](const std::vector<StampOff>& offs, bool ex, std::size_t loff, std::size_t base_c, int x, int y,
-                           bool interior) {
-        for (const auto& o : offs) {
-            const int xx = x + o.dx, yy = y + o.dy;
-            if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
-            const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
-            if (ex) exact(loff + cc, cc, xx, yy);
-            else margin(loff + cc, cc, xx, yy);
-        }
-    };
-    auto apply_via = [&](const std::vector<StampOff>& offs, bool ex, std::size_t base_c, int x, int y, bool interior) {
-        for (const auto& o : offs) {
-            const int xx = x + o.dx, yy = y + o.dy;
-            if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
-            const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
-            for (int ll = 0; ll < nl_; ++ll) {
-                const std::size_t i = static_cast<std::size_t>(ll) * layer_cells_ + cc;
-                if (ex) exact(i, cc, xx, yy);
-                else margin(i, cc, xx, yy);
-            }
-        }
-    };
-    const TrackStampClass& tc_wide = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)];
-    const TrackStampClass& tc_neck = track_stamp_classes_[static_cast<std::size_t>(p.neck_stamp_class)];
-    const ViaStampClass* vc = p.via_stamp_class >= 0 ? &via_stamp_classes_[static_cast<std::size_t>(p.via_stamp_class)] : nullptr;
-    for (const auto& c : st.conns) {
-        const std::size_t sz = c.nodes.size();
-        for (std::size_t k = 0; k < sz; ++k) {
-            const int n = c.nodes[k];
-            int l, x, y;
-            decode(n, l, x, y);
-            int nn = k + 1 < sz ? c.nodes[k + 1] : n;
-            int l2 = l, x2 = x, y2 = y;
-            if (nn != n) decode(nn, l2, x2, y2);
-            const std::size_t base_c = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
-            if (l2 != l) {
-                // via: stamp on every layer
-                const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
-                apply_via(vc->exact, true, base_c, x, y, interior);
-                apply_via(vc->margin, false, base_c, x, y, interior);
-                nn = n;
-                x2 = x;
-                y2 = y;
-            }
-            // a segment touching a neck-down zone is routed (and stamped) narrow
-            const bool narrow = c.narrow[k] || (k + 1 < sz && nn != n && c.narrow[k + 1]);
-            const TrackStampClass& tc = narrow ? tc_neck : tc_wide;
-            if (static_cast<unsigned>(x2 - x + 1) > 2u || static_cast<unsigned>(y2 - y + 1) > 2u) {
-                // The tables hold the nine steps of the search (a neighbour, or none). Every path
-                // is the search's today; a longer step is stamped by the rule the tables are
-                // built from instead of indexing outside them.
-                stamp_segment_by_distance(l, x, y, x2, y2, tc.rs, tc.tx, [&](std::size_t i, std::size_t cc, int xx, int yy, bool ex) {
-                    if (ex) exact(i, cc, xx, yy);
-                    else margin(i, cc, xx, yy);
-                });
-                continue;
-            }
-            const int s = (y2 - y + 1) * 3 + (x2 - x + 1);
-            const std::size_t loff = static_cast<std::size_t>(l) * layer_cells_;
-            const bool interior = x >= tc.reach && x < nx_ - tc.reach && y >= tc.reach && y < ny_ - tc.reach;
-            apply_track(tc.exact[s], true, loff, base_c, x, y, interior);
-            apply_track(tc.margin[s], false, loff, base_c, x, y, interior);
-        }
-    }
-}
-
 void GridRouter::stamp_net(int net, int delta) {
     const NetState& st = states_[net];
     if (st.conns.empty()) return;
     net_stamped_[static_cast<std::size_t>(net)] = delta > 0 ? 1 : 0;
-    if (delta > 0) build_exact_items(net, exact_items_[static_cast<std::size_t>(net)]);
-    else exact_items_[static_cast<std::size_t>(net)].clear();
+    if (delta > 0) exact_index_add(net);
+    else exact_index_remove(net);
     ++map_epoch_;
     Timed timed(stamps_, stamp_seconds_, stamp_depth_);
     auto stamp_exact = [&](std::size_t i, std::size_t c, int x, int y) {
@@ -120,7 +50,7 @@ void GridRouter::stamp_net(int net, int delta) {
 int GridRouter::bar_locked_copper(Ctx& cx, int net, const std::vector<int>& locked) const {
     if (!opt_.repair_bar_locked) return 0;
     bool any = false;
-    for (int o : locked) any = any || (o != net && !states_[o].conns.empty());
+    for (int o : locked) any = any || (o != net && !state_of(cx, o).conns.empty());
     if (!any || cx.forbid_on) return 0;  // nothing to bar, or inside another series of bars
     begin_forbid(cx);
     int barred = 0;
@@ -134,8 +64,11 @@ int GridRouter::bar_locked_copper(Ctx& cx, int net, const std::vector<int>& lock
         ++barred;
     };
     auto skip = [](std::size_t, std::size_t, int, int) {};
-    for (int o : locked)
-        if (o != net && !states_[o].conns.empty()) visit_stamp(o, bar, skip);
+    for (int o : locked) {
+        if (o == net) continue;
+        const NetState& ost = state_of(cx, o);
+        if (!ost.conns.empty()) visit_stamp_state(o, ost, bar, skip);
+    }
     if (barred > 0) {
         cx.forbid_any = true;
         ++cx.forbid_bars;
@@ -152,25 +85,214 @@ int GridRouter::conflicts(int net, std::vector<int>* cells) const {
     return bad;
 }
 
-int GridRouter::conn_conflicts(int net, const Conn& c, std::vector<int>* cells) const {
+int GridRouter::conn_conflicts(int net, const Conn& c, std::vector<int>* cells, const Ctx* cx) const {
     int bad = 0;
     for (std::size_t k = 0; k < c.nodes.size(); ++k)
-        if (vertex_conflict(net, c, k)) {
+        if (vertex_conflict(net, c, k, cx)) {
             ++bad;
             if (cells) cells->push_back(c.nodes[k]);
         }
     return bad;
 }
 
-bool GridRouter::net_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
-                                    double extra_margin, int other) const {
-    const std::size_t oi = static_cast<std::size_t>(other);
-    if (other == net || !net_stamped_[oi] || exact_items_[oi].empty()) return false;
+namespace {
+
+constexpr double kExactBandHi = 1.0 + 1e-9;
+constexpr double kExactBandLo = 1.0 - 1e-9;
+constexpr double kExactBandEps = 1e-9;
+
+inline double exact_thr(double radii, double need, double extra_margin, double eps) {
+    return std::max(radii + need + extra_margin + eps, radii + kZeroGap);
+}
+
+// Exact integer 2 * dist_point_segment((0, 0), (rx, ry), (rx + dx, ry + dy))^2 for dx, dy in {-1, 0, 1}.
+inline int64_t unit_pt_seg_d2_twice(int64_t rx, int64_t ry, int64_t dx, int64_t dy) {
+    const int64_t len2 = dx * dx + dy * dy;  // 0, 1, or 2
+    const int64_t r2 = rx * rx + ry * ry;
+    if (len2 == 0) return 2 * r2;
+    const int64_t num = -(rx * dx + ry * dy);
+    if (num <= 0) return 2 * r2;
+    if (num >= len2) return 2 * (r2 - 2 * num + len2);
+    // Only reachable when len2 == 2 and num == 1 (t = 0.5).
+    return 2 * r2 - 1;
+}
+
+// Exact integer 2 * dist_segment_segment((0, 0)->(sdx, sdy), (ax, ay)->(ax + dx, ay + dy))^2
+// when the two unit-step segments have disjoint AABBs (so segments_intersect is guaranteed false).
+inline int64_t unit_seg_seg_d2_twice(int64_t sdx, int64_t sdy, int64_t ax, int64_t ay, int64_t dx, int64_t dy) {
+    if (dx == 0 && dy == 0) return unit_pt_seg_d2_twice(-ax, -ay, sdx, sdy);
+    int64_t d2 = unit_pt_seg_d2_twice(ax, ay, dx, dy);
+    d2 = std::min(d2, unit_pt_seg_d2_twice(ax - sdx, ay - sdy, dx, dy));
+    d2 = std::min(d2, unit_pt_seg_d2_twice(-ax, -ay, sdx, sdy));
+    d2 = std::min(d2, unit_pt_seg_d2_twice(-(ax + dx), -(ay + dy), sdx, sdy));
+    return d2;
+}
+
+// Fast conservative classification of exact integer d2 against thr_um / g_:
+// returns -1 (definitely > thr), +1 (definitely < thr), or 0 (inside 1e-9 band -> run exact).
+inline int classify_d2(int64_t d2, double thr_um, double inv_g) {
+    const double t = thr_um * inv_g;
+    if (t >= 1e7) return 0;
+    const double t_hi = t * kExactBandHi + kExactBandEps;
+    const double d2d = static_cast<double>(d2);
+    if (d2d > t_hi * t_hi) return -1;
+    const double t_lo = t * kExactBandLo - kExactBandEps;
+    if (t_lo > 0.0 && d2d < t_lo * t_lo) return 1;
+    return 0;
+}
+
+inline int classify_d2_twice(int64_t d2_twice, double thr_um, double inv_g) {
+    const double t = thr_um * inv_g;
+    if (t >= 1e7) return 0;
+    const double t_hi = t * kExactBandHi + kExactBandEps;
+    const double d2d = static_cast<double>(d2_twice);
+    if (d2d > 2.0 * t_hi * t_hi) return -1;
+    const double t_lo = t * kExactBandLo - kExactBandEps;
+    if (t_lo > 0.0 && d2d < 2.0 * t_lo * t_lo) return 1;
+    return 0;
+}
+
+// Precomputed pure-integer distance bounds for a constant threshold thr_um (default-class tracks).
+struct IntBounds {
+    bool fast = false;
+    int64_t hi_box_d2 = 0;
+    int64_t lo_pt_d2 = 0;
+    int64_t hi_d2_twice = 0;
+    int64_t lo_d2_twice = 0;
+};
+
+inline IntBounds make_int_bounds(double thr_um, double inv_g, bool allow_fast) {
+    IntBounds b;
+    if (!allow_fast) return b;
+    const double t = thr_um * inv_g;
+    if (!(t < 1e7)) return b;
+    const double t_hi = t * kExactBandHi + kExactBandEps;
+    const double t_lo = t * kExactBandLo - kExactBandEps;
+    b.fast = true;
+    b.hi_box_d2 = static_cast<int64_t>(std::floor(t_hi * t_hi));
+    b.lo_pt_d2 = t_lo > 0.0 ? static_cast<int64_t>(std::ceil(t_lo * t_lo)) : 0;
+    b.hi_d2_twice = static_cast<int64_t>(std::floor(2.0 * t_hi * t_hi));
+    b.lo_d2_twice = t_lo > 0.0 ? static_cast<int64_t>(std::ceil(2.0 * t_lo * t_lo)) : 0;
+    return b;
+}
+
+template <class F>
+inline bool for_each_2d_bucket(const uint64_t* bits_base, int bx0, int bx1, int by0, int by1, int exact_bw,
+                               int exact_bx, F&& fn) {
+    if (bx0 > bx1 || by0 > by1) return false;
+    const int w0 = bx0 >> 6, w1 = bx1 >> 6;
+    const uint64_t m0 = ~uint64_t{0} << (bx0 & 63);
+    const uint64_t m1 = ~uint64_t{0} >> (63 - (bx1 & 63));
+    for (int by = by0; by <= by1; ++by) {
+        const uint64_t* wrow = bits_base + static_cast<std::size_t>(by) * exact_bw;
+        const std::size_t brow = static_cast<std::size_t>(by) * exact_bx;
+        for (int w = w0; w <= w1; ++w) {
+            uint64_t bits = wrow[w];
+            if (w == w0) bits &= m0;
+            if (w == w1) bits &= m1;
+            while (bits) {
+                const int bit = std::countr_zero(bits);
+                bits &= bits - 1;
+                const int bx = (w << 6) + bit;
+                if (fn(brow + static_cast<std::size_t>(bx))) return true;
+            }
+        }
+    }
+    return false;
+}
+
+template <class Vec>
+inline void swap_pop_net(Vec& vec, int net) {
+    std::size_t i = 0;
+    while (i < vec.size()) {
+        if (vec[i].net == net) {
+            vec[i] = vec.back();
+            vec.pop_back();
+        } else {
+            ++i;
+        }
+    }
+}
+
+}  // namespace
+
+void GridRouter::allocate_exact_index() {
+    exact_shift_ = 3;  // 8x8 cells per block
+    while (exact_shift_ < 10) {
+        const std::size_t bx = static_cast<std::size_t>((nx_ + (1 << exact_shift_) - 1) >> exact_shift_);
+        const std::size_t by = static_cast<std::size_t>((ny_ + (1 << exact_shift_) - 1) >> exact_shift_);
+        if (static_cast<std::size_t>(nl_) * bx * by <= 1'000'000) break;
+        ++exact_shift_;
+    }
+    exact_bx_ = std::max(1, (nx_ + (1 << exact_shift_) - 1) >> exact_shift_);
+    exact_by_ = std::max(1, (ny_ + (1 << exact_shift_) - 1) >> exact_shift_);
+    exact_bw_ = (exact_bx_ + 63) >> 6;
+    exact_layer_buckets_ = static_cast<std::size_t>(exact_bx_) * static_cast<std::size_t>(exact_by_);
+    exact_layer_words_ = static_cast<std::size_t>(exact_by_) * static_cast<std::size_t>(exact_bw_);
+    exact_def_buckets_.assign(static_cast<std::size_t>(nl_) * exact_layer_buckets_, {});
+    exact_def_bits_.assign(static_cast<std::size_t>(nl_) * exact_layer_words_, 0);
+    exact_has_wide_class_ = false;
+    for (const auto& p : plans_)
+        if (p.routable && (p.w != w_def_ || p.c != c_def_)) {
+            exact_has_wide_class_ = true;
+            break;
+        }
+    if (exact_has_wide_class_) {
+        exact_wide_buckets_.assign(static_cast<std::size_t>(nl_) * exact_layer_buckets_, {});
+        exact_wide_bits_.assign(static_cast<std::size_t>(nl_) * exact_layer_words_, 0);
+    } else {
+        exact_wide_buckets_.clear();
+        exact_wide_bits_.clear();
+    }
+    exact_wide_count_ = 0;
+    exact_long_tracks_.assign(static_cast<std::size_t>(nl_), {});
+    exact_via_buckets_.assign(exact_layer_buckets_, {});
+    exact_via_bits_.assign(exact_layer_words_, 0);
+    net_def_buckets_.assign(states_.size(), {});
+    net_wide_buckets_.assign(states_.size(), {});
+    net_via_buckets_.assign(states_.size(), {});
+    net_long_layers_.assign(states_.size(), {});
+}
+
+void GridRouter::build_exact_items_state(int, const NetState& st, std::vector<ExactItem>& out) const {
+    // Per-net exact copper list for RepairOverlay::OvNet: a vertex followed by a change of layer
+    // is a via; otherwise it runs to the next vertex, narrow when either end is in a neck-down zone.
+    out.clear();
+    const int sh = exact_shift_;
+    for (const auto& c : st.conns) {
+        const std::size_t sz = c.nodes.size();
+        for (std::size_t j = 0; j < sz; ++j) {
+            int ul, ux, uy;
+            decode(c.nodes[j], ul, ux, uy);
+            ExactItem it{(uy >> sh) * exact_bx_ + (ux >> sh), ux, uy, ux, uy, static_cast<uint8_t>(ul), 0};
+            const bool o_via = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
+            const bool has_seg = !o_via && j + 1 < sz;
+            if (o_via) it.flags |= kExactVia;
+            if (has_seg) {
+                int vl;
+                decode(c.nodes[j + 1], vl, it.x2, it.y2);
+                it.flags |= kExactSeg;
+                if (std::abs(it.x2 - ux) > 1 || std::abs(it.y2 - uy) > 1) it.key = -1;
+            }
+            if (c.narrow[j] || (has_seg && c.narrow[j + 1])) it.flags |= kExactNarrow;
+            out.push_back(it);
+        }
+    }
+    // Sorted by block, then by every field, so the order is a function of the copper alone.
+    std::sort(out.begin(), out.end(), [](const ExactItem& a, const ExactItem& b) {
+        return std::tie(a.key, a.y, a.x, a.l, a.y2, a.x2, a.flags) < std::tie(b.key, b.y, b.x, b.l, b.y2, b.x2, b.flags);
+    });
+}
+
+bool GridRouter::ov_net_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                       double extra_margin, const RepairOverlay::OvNet& entry) const {
+    const int other = entry.net;
+    if (other == net || !entry.stamped || entry.exact_items.empty()) return false;
     const int r = exact_reach_cells_;
     const int qbx[4] = {x - r, y - r, x + r, y + r};
-    if (!boxes_overlap(net_box_[oi].data(), qbx)) return false;
+    if (!boxes_overlap(entry.box.data(), qbx)) return false;
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
-    const NetPlan& q = plans_[oi];
+    const NetPlan& q = plans_[static_cast<std::size_t>(other)];
     const double hw = width * 0.5;
     const double vd_half = is_via ? p.via_dia * 0.5 : 0.0;
     const double vdrill = is_via ? p.via_drill : 0.0;
@@ -181,7 +303,7 @@ bool GridRouter::net_exact_conflict(int net, int l, int x, int y, double width, 
     auto too_near = [&](double d, double radii, double need) {
         return d <= radii + need + extra_margin + eps || d - radii <= kZeroGap;
     };
-    return any_exact_item(other, x - r - 1, y - r - 1, x + r + 1, y + r + 1, [&](const ExactItem& it) {
+    return any_ov_exact_item(entry.exact_items, x - r - 1, y - r - 1, x + r + 1, y + r + 1, [&](const ExactItem& it) {
         const int ul = it.l, ux = it.x, uy = it.y;
         const bool o_via = (it.flags & kExactVia) != 0;
         const Vec2 du{static_cast<double>(ux - x) * g_, static_cast<double>(uy - y) * g_};
@@ -216,58 +338,15 @@ bool GridRouter::net_exact_conflict(int net, int l, int x, int y, double width, 
     });
 }
 
-void GridRouter::build_exact_items(int net, std::vector<ExactItem>& out) const {
-    // The same reading of a connection as net_exact_conflict made of it directly: a vertex
-    // followed by a change of layer is a via; otherwise it runs to the next vertex, narrow when
-    // either end is in a neck-down zone.
-    out.clear();
-    for (const auto& c : states_[static_cast<std::size_t>(net)].conns) {
-        const std::size_t sz = c.nodes.size();
-        for (std::size_t j = 0; j < sz; ++j) {
-            int ul, ux, uy;
-            decode(c.nodes[j], ul, ux, uy);
-            ExactItem it{(uy / kExactBlock) * exact_bx_ + ux / kExactBlock, ux, uy, ux, uy, static_cast<uint8_t>(ul), 0};
-            const bool o_via = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
-            const bool has_seg = !o_via && j + 1 < sz;
-            if (o_via) it.flags |= kExactVia;
-            if (has_seg) {
-                int vl;
-                decode(c.nodes[j + 1], vl, it.x2, it.y2);
-                it.flags |= kExactSeg;
-                if (std::abs(it.x2 - ux) > 1 || std::abs(it.y2 - uy) > 1) it.key = -1;
-            }
-            if (c.narrow[j] || (has_seg && c.narrow[j + 1])) it.flags |= kExactNarrow;
-            out.push_back(it);
-        }
-    }
-    // Sorted by block, then by every field, so the order is a function of the copper alone.
-    std::sort(out.begin(), out.end(), [](const ExactItem& a, const ExactItem& b) {
-        return std::tie(a.key, a.y, a.x, a.l, a.y2, a.x2, a.flags) < std::tie(b.key, b.y, b.x, b.l, b.y2, b.x2, b.flags);
-    });
-}
-
-bool GridRouter::vertex_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
-                                       double extra_margin) const {
-    const int r = exact_reach_cells_;
-    const int qbx[4] = {x - r, y - r, x + r, y + r};
-    for (std::size_t o = 0; o < net_stamped_.size(); ++o) {
-        if (static_cast<int>(o) == net || !net_stamped_[o] || exact_items_[o].empty()) continue;
-        if (!boxes_overlap(net_box_[o].data(), qbx)) continue;
-        if (net_exact_conflict(net, l, x, y, width, is_via, check_track, extra_margin, static_cast<int>(o)))
-            return true;
-    }
-    return false;
-}
-
-bool GridRouter::segment_exact_conflict_with(int net, int l, int x0, int y0, int x1, int y1, double width,
-                                             int other) const {
-    const std::size_t oi = static_cast<std::size_t>(other);
-    if (other == net || !net_stamped_[oi] || exact_items_[oi].empty()) return false;
+bool GridRouter::ov_segment_exact_conflict_with(int net, int l, int x0, int y0, int x1, int y1, double width,
+                                                const RepairOverlay::OvNet& entry) const {
+    const int other = entry.net;
+    if (other == net || !entry.stamped || entry.exact_items.empty()) return false;
     const int r = exact_reach_cells_;
     const int qbx[4] = {std::min(x0, x1) - r, std::min(y0, y1) - r, std::max(x0, x1) + r, std::max(y0, y1) + r};
-    if (!boxes_overlap(net_box_[oi].data(), qbx)) return false;
+    if (!boxes_overlap(entry.box.data(), qbx)) return false;
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
-    const NetPlan& q = plans_[oi];
+    const NetPlan& q = plans_[static_cast<std::size_t>(other)];
     const double hw = width * 0.5;
     const double need_c = std::max(p.c, q.c);
     const double qvd_half = q.via_dia * 0.5;
@@ -277,7 +356,7 @@ bool GridRouter::segment_exact_conflict_with(int net, int l, int x0, int y0, int
     auto too_near = [&](double d, double radii, double need) {
         return d <= radii + need + eps || d - radii <= kZeroGap;
     };
-    return any_exact_item(other, qbx[0] - 1, qbx[1] - 1, qbx[2] + 1, qbx[3] + 1, [&](const ExactItem& it) {
+    return any_ov_exact_item(entry.exact_items, qbx[0] - 1, qbx[1] - 1, qbx[2] + 1, qbx[3] + 1, [&](const ExactItem& it) {
         const int ul = it.l, ux = it.x, uy = it.y;
         const Vec2 du{static_cast<double>(ux - x0) * g_, static_cast<double>(uy - y0) * g_};
         if (it.flags & kExactVia) {
@@ -298,33 +377,698 @@ bool GridRouter::segment_exact_conflict_with(int net, int l, int x0, int y0, int
     });
 }
 
-bool GridRouter::segment_exact_conflict(int net, int l, int x0, int y0, int x1, int y1, double width) const {
-    const int r = exact_reach_cells_;
-    const int qbx[4] = {std::min(x0, x1) - r, std::min(y0, y1) - r, std::max(x0, x1) + r, std::max(y0, y1) + r};
-    for (std::size_t o = 0; o < net_stamped_.size(); ++o) {
-        if (static_cast<int>(o) == net || !net_stamped_[o] || exact_items_[o].empty()) continue;
-        if (!boxes_overlap(net_box_[o].data(), qbx)) continue;
-        if (segment_exact_conflict_with(net, l, x0, y0, x1, y1, width, static_cast<int>(o))) return true;
+void GridRouter::exact_index_add(int net) {
+    const std::size_t ni = static_cast<std::size_t>(net);
+    if (net_has_exact_items(ni)) exact_index_remove(net);
+    const NetPlan& q = plans_[ni];
+    const double qvd_half = q.via_dia * 0.5;
+    const double qdrill = q.via_drill;
+    const double qc = q.c;
+    const double def_hw = w_def_ * 0.5;
+    auto& db = net_def_buckets_[ni];
+    auto& wb = net_wide_buckets_[ni];
+    auto& vb = net_via_buckets_[ni];
+    auto& ll_list = net_long_layers_[ni];
+    const int sh = exact_shift_;
+    auto push_track = [&](int ul, int ux, int uy, int8_t dx, int8_t dy, uint8_t fl, double qhw) {
+        const int bx = ux >> sh, by = uy >> sh;
+        const uint32_t bidx = static_cast<uint32_t>(static_cast<std::size_t>(ul) * exact_layer_buckets_ +
+                                                    static_cast<std::size_t>(by) * exact_bx_ +
+                                                    static_cast<std::size_t>(bx));
+        const std::size_t widx = static_cast<std::size_t>(ul) * exact_layer_words_ +
+                                 static_cast<std::size_t>(by) * exact_bw_ + static_cast<std::size_t>(bx >> 6);
+        const uint64_t mask = uint64_t{1} << (bx & 63);
+        if (qhw == def_hw && qc == c_def_) {
+            auto& vec = exact_def_buckets_[bidx];
+            if (vec.empty()) exact_def_bits_[widx] |= mask;
+            vec.push_back(ExactDefTrack{net, ux, uy, dx, dy, fl, 0});
+            if (db.empty() || db.back() != bidx) db.push_back(bidx);
+        } else {
+            auto& vec = exact_wide_buckets_[bidx];
+            if (vec.empty()) exact_wide_bits_[widx] |= mask;
+            vec.push_back(ExactTrack{net, ux, uy, dx, dy, fl, 0, qhw, qc});
+            ++exact_wide_count_;
+            if (wb.empty() || wb.back() != bidx) wb.push_back(bidx);
+        }
+    };
+    for (const auto& c : states_[ni].conns) {
+        const std::size_t sz = c.nodes.size();
+        for (std::size_t j = 0; j < sz; ++j) {
+            int ul, ux, uy;
+            decode(c.nodes[j], ul, ux, uy);
+            const bool o_via = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
+            const bool has_seg = !o_via && j + 1 < sz;
+            const bool nar = c.narrow[j] != 0 || (has_seg && c.narrow[j + 1] != 0);
+            const double qhw = (nar ? w_def_ : q.w) * 0.5;
+            if (o_via) {
+                const int bx = ux >> sh, by = uy >> sh;
+                const uint32_t bidx =
+                    static_cast<uint32_t>(static_cast<std::size_t>(by) * exact_bx_ + static_cast<std::size_t>(bx));
+                auto& vec = exact_via_buckets_[bidx];
+                if (vec.empty())
+                    exact_via_bits_[static_cast<std::size_t>(by) * exact_bw_ + static_cast<std::size_t>(bx >> 6)] |=
+                        (uint64_t{1} << (bx & 63));
+                vec.push_back(ExactVia{net, ux, uy, ul, qvd_half, qdrill, qc, qhw});
+                if (vb.empty() || vb.back() != bidx) vb.push_back(bidx);
+            } else if (has_seg) {
+                int vl, x2, y2;
+                decode(c.nodes[j + 1], vl, x2, y2);
+                const uint8_t fl = static_cast<uint8_t>(kExactSeg | (nar ? kExactNarrow : 0));
+                if (std::abs(x2 - ux) > 1 || std::abs(y2 - uy) > 1) {
+                    exact_long_tracks_[static_cast<std::size_t>(ul)].push_back(
+                        ExactLongTrack{net, ux, uy, x2, y2, fl, qhw, qc});
+                    if (std::find(ll_list.begin(), ll_list.end(), ul) == ll_list.end()) ll_list.push_back(ul);
+                } else {
+                    push_track(ul, ux, uy, static_cast<int8_t>(x2 - ux), static_cast<int8_t>(y2 - uy), fl, qhw);
+                }
+            } else {
+                push_track(ul, ux, uy, 0, 0, nar ? kExactNarrow : 0, qhw);
+            }
+        }
+    }
+    auto dedup = [](std::vector<uint32_t>& v) {
+        if (v.size() > 1) {
+            std::sort(v.begin(), v.end());
+            v.erase(std::unique(v.begin(), v.end()), v.end());
+        }
+    };
+    dedup(db);
+    dedup(wb);
+    dedup(vb);
+}
+
+void GridRouter::exact_index_remove(int net) {
+    const std::size_t ni = static_cast<std::size_t>(net);
+    auto clear_layer_bit = [&](std::vector<uint64_t>& bits, uint32_t bidx) {
+        const std::size_t ul = static_cast<std::size_t>(bidx) / exact_layer_buckets_;
+        const std::size_t rem = static_cast<std::size_t>(bidx) - ul * exact_layer_buckets_;
+        const std::size_t by = rem / static_cast<std::size_t>(exact_bx_);
+        const std::size_t bx = rem - by * static_cast<std::size_t>(exact_bx_);
+        bits[ul * exact_layer_words_ + by * exact_bw_ + (bx >> 6)] &= ~(uint64_t{1} << (bx & 63));
+    };
+    for (uint32_t bidx : net_def_buckets_[ni]) {
+        auto& vec = exact_def_buckets_[bidx];
+        swap_pop_net(vec, net);
+        if (vec.empty()) clear_layer_bit(exact_def_bits_, bidx);
+    }
+    net_def_buckets_[ni].clear();
+
+    for (uint32_t bidx : net_wide_buckets_[ni]) {
+        auto& vec = exact_wide_buckets_[bidx];
+        const std::size_t before = vec.size();
+        swap_pop_net(vec, net);
+        exact_wide_count_ -= (before - vec.size());
+        if (vec.empty()) clear_layer_bit(exact_wide_bits_, bidx);
+    }
+    net_wide_buckets_[ni].clear();
+
+    for (uint32_t bidx : net_via_buckets_[ni]) {
+        auto& vec = exact_via_buckets_[bidx];
+        swap_pop_net(vec, net);
+        if (vec.empty()) {
+            const std::size_t by = static_cast<std::size_t>(bidx) / static_cast<std::size_t>(exact_bx_);
+            const std::size_t bx = static_cast<std::size_t>(bidx) - by * static_cast<std::size_t>(exact_bx_);
+            exact_via_bits_[by * exact_bw_ + (bx >> 6)] &= ~(uint64_t{1} << (bx & 63));
+        }
+    }
+    net_via_buckets_[ni].clear();
+
+    for (int ul : net_long_layers_[ni]) swap_pop_net(exact_long_tracks_[static_cast<std::size_t>(ul)], net);
+    net_long_layers_[ni].clear();
+}
+
+double GridRouter::exact_def_max_um(const NetPlan& p, double hw, bool is_via, bool check_track,
+                                    double extra_margin) const {
+    const double eps = 1e-9 * g_;
+    const double qhw = w_def_ * 0.5;
+    const double need_c = std::max(p.c, c_def_);
+    double d = 0.0;
+    if (check_track) d = std::max(d, exact_thr(hw + qhw, need_c, extra_margin, eps));
+    if (is_via) {
+        d = std::max(d, exact_thr(p.via_dia * 0.5 + qhw, need_c, extra_margin, eps));
+        if (p.via_drill > 0.0) d = std::max(d, exact_thr(p.via_drill * 0.5 + qhw, opt_.hole_clearance_um, extra_margin, eps));
+    }
+    return d;
+}
+
+double GridRouter::exact_wide_max_um(const NetPlan& p, double hw, bool is_via, bool check_track,
+                                     double extra_margin) const {
+    const double eps = 1e-9 * g_;
+    const double q_rc = std::max(exact_max_qhw_ + p.c, exact_max_qhw_c_);
+    double d = 0.0;
+    if (check_track) {
+        d = std::max(d, hw + q_rc + extra_margin + eps);
+        d = std::max(d, hw + exact_max_qhw_ + kZeroGap);
+    }
+    if (is_via) {
+        const double vd_half = p.via_dia * 0.5;
+        d = std::max(d, vd_half + q_rc + extra_margin + eps);
+        d = std::max(d, vd_half + exact_max_qhw_ + kZeroGap);
+        if (p.via_drill > 0.0) {
+            d = std::max(d, p.via_drill * 0.5 + exact_max_qhw_ + opt_.hole_clearance_um + extra_margin + eps);
+            d = std::max(d, p.via_drill * 0.5 + exact_max_qhw_ + kZeroGap);
+        }
+    }
+    return d;
+}
+
+double GridRouter::exact_via_max_um(const NetPlan& p, double hw, bool is_via, bool check_track,
+                                    double extra_margin) const {
+    const double eps = 1e-9 * g_;
+    const double max_r = std::max(exact_max_qvd_, exact_max_qhw_);
+    const double max_rc = std::max(max_r + p.c, std::max(exact_max_qvd_c_, exact_max_qhw_c_));
+    double d = 0.0;
+    if (check_track) {
+        d = std::max(d, hw + max_rc + extra_margin + eps);
+        d = std::max(d, hw + max_r + kZeroGap);
+        if (exact_has_qdr_) {
+            d = std::max(d, hw + exact_max_qdr_ + opt_.hole_clearance_um + extra_margin + eps);
+            d = std::max(d, hw + exact_max_qdr_ + kZeroGap);
+        }
+    }
+    if (is_via) {
+        const double vd_half = p.via_dia * 0.5;
+        d = std::max(d, vd_half + max_rc + extra_margin + eps);
+        d = std::max(d, vd_half + max_r + kZeroGap);
+        if (p.via_drill > 0.0) {
+            d = std::max(d, p.via_drill * 0.5 + max_r + opt_.hole_clearance_um + extra_margin + eps);
+            d = std::max(d, p.via_drill * 0.5 + max_r + kZeroGap);
+        }
+        if (exact_has_qdr_) {
+            d = std::max(d, exact_max_qdr_ + vd_half + opt_.hole_clearance_um + extra_margin + eps);
+            d = std::max(d, exact_max_qdr_ + vd_half + kZeroGap);
+            if (p.via_drill > 0.0) {
+                d = std::max(d, p.via_drill * 0.5 + exact_max_qdr_ + opt_.hole_to_hole_um + extra_margin + eps);
+                d = std::max(d, p.via_drill * 0.5 + exact_max_qdr_ + kZeroGap);
+            }
+        }
+    }
+    return d;
+}
+
+template <bool SingleOther, bool IsVia, bool CheckTrack, bool HasOv>
+bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double width, double extra_margin,
+                                            int only_other, const RepairOverlay* ov) const {
+    if constexpr (!HasOv) (void)ov;
+    if constexpr (!IsVia && !CheckTrack) return false;
+    if constexpr (SingleOther) {
+        const std::size_t oi = static_cast<std::size_t>(only_other);
+        if (only_other == net || !net_stamped_[oi] || !net_has_exact_items(oi)) return false;
+        const int r = exact_reach_cells_;
+        const int qbx[4] = {x - r, y - r, x + r, y + r};
+        if (!boxes_overlap(net_box_[oi].data(), qbx)) return false;
+    }
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const double hw = CheckTrack ? width * 0.5 : 0.0;
+    const double vd_half = IsVia ? p.via_dia * 0.5 : 0.0;
+    const double vdrill = IsVia ? p.via_drill : 0.0;
+    const double eps = 1e-9 * g_;
+    const double inv_g = 1.0 / g_;
+    const int sh = exact_shift_;
+    const bool allow_fast = g_ > 1e-6;
+    auto too_near = [&](double d, double radii, double need) {
+        return d <= radii + need + extra_margin + eps || d - radii <= kZeroGap;
+    };
+    auto match_net = [&](int32_t item_net) -> bool {
+        if constexpr (SingleOther) return item_net == only_other;
+        else if constexpr (HasOv) return item_net != net && !ov->has_net(item_net);
+        else return item_net != net;
+    };
+
+    // 1. Stamped through vias (2D grid with L1-resident bitmap).
+    {
+        const double max_um = exact_via_max_um(p, hw, IsVia, CheckTrack, extra_margin);
+        const int r_via = std::min(detail::ceil_to_cell(max_um * inv_g) + 1, exact_reach_cells_ + 1);
+        const int bx0 = std::max(0, x - r_via) >> sh, bx1 = std::min(nx_ - 1, x + r_via) >> sh;
+        const int by0 = std::max(0, y - r_via) >> sh, by1 = std::min(ny_ - 1, y + r_via) >> sh;
+        const IntBounds max_b = make_int_bounds(max_um, inv_g, allow_fast);
+        if (for_each_2d_bucket(exact_via_bits_.data(), bx0, bx1, by0, by1, exact_bw_, exact_bx_, [&](std::size_t bi) {
+                for (const ExactVia& it : exact_via_buckets_[bi]) {
+                    if (!match_net(it.net)) continue;
+                    const int64_t ax = static_cast<int64_t>(it.x - x);
+                    const int64_t ay = static_cast<int64_t>(it.y - y);
+                    const int64_t d2 = ax * ax + ay * ay;
+                    if (max_b.fast && d2 > max_b.hi_box_d2) continue;
+                    const double need_c = std::max(p.c, it.qc);
+                    if (max_b.fast) {
+                        double thr = 0.0;
+                        if constexpr (CheckTrack) {
+                            thr = std::max(thr, exact_thr(hw + it.qvd_half, need_c, extra_margin, eps));
+                            if (it.qdrill > 0.0)
+                                thr = std::max(thr, exact_thr(hw + it.qdrill * 0.5, opt_.hole_clearance_um,
+                                                              extra_margin, eps));
+                            if (it.l == l) thr = std::max(thr, exact_thr(hw + it.qhw, need_c, extra_margin, eps));
+                        }
+                        if constexpr (IsVia) {
+                            thr = std::max(thr, exact_thr(vd_half + it.qvd_half, need_c, extra_margin, eps));
+                            if (vdrill > 0.0)
+                                thr = std::max(thr, exact_thr(vdrill * 0.5 + it.qvd_half, opt_.hole_clearance_um,
+                                                              extra_margin, eps));
+                            if (it.qdrill > 0.0)
+                                thr = std::max(thr, exact_thr(it.qdrill * 0.5 + vd_half, opt_.hole_clearance_um,
+                                                              extra_margin, eps));
+                            if (vdrill > 0.0 && it.qdrill > 0.0)
+                                thr = std::max(thr, exact_thr((vdrill + it.qdrill) * 0.5, opt_.hole_to_hole_um,
+                                                              extra_margin, eps));
+                            thr = std::max(thr, exact_thr(vd_half + it.qhw, need_c, extra_margin, eps));
+                            if (vdrill > 0.0)
+                                thr = std::max(thr, exact_thr(vdrill * 0.5 + it.qhw, opt_.hole_clearance_um,
+                                                              extra_margin, eps));
+                        }
+                        const int cls = classify_d2(d2, thr, inv_g);
+                        if (cls < 0) continue;
+                        if (cls > 0) return true;
+                    }
+                    const double d = len2(it.x - x, it.y - y) * g_;
+                    if constexpr (CheckTrack) {
+                        if (too_near(d, hw + it.qvd_half, need_c)) return true;
+                        if (it.qdrill > 0.0 && too_near(d, hw + it.qdrill * 0.5, opt_.hole_clearance_um)) return true;
+                        if (it.l == l && too_near(d, hw + it.qhw, need_c)) return true;
+                    }
+                    if constexpr (IsVia) {
+                        if (too_near(d, vd_half + it.qvd_half, need_c)) return true;
+                        if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + it.qvd_half, opt_.hole_clearance_um)) return true;
+                        if (it.qdrill > 0.0 && too_near(d, it.qdrill * 0.5 + vd_half, opt_.hole_clearance_um))
+                            return true;
+                        if (vdrill > 0.0 && it.qdrill > 0.0 &&
+                            too_near(d, (vdrill + it.qdrill) * 0.5, opt_.hole_to_hole_um))
+                            return true;
+                        if (too_near(d, vd_half + it.qhw, need_c)) return true;
+                        if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + it.qhw, opt_.hole_clearance_um)) return true;
+                    }
+                }
+                return false;
+            }))
+            return true;
+    }
+
+    const int l0 = IsVia ? 0 : l;
+    const int l1 = IsVia ? (nl_ - 1) : l;
+
+    // 2. Default-class tracks (16-byte ExactDefTrack, tight default radius, pure-integer hot loop).
+    {
+        const double def_hw = w_def_ * 0.5;
+        const double def_need = std::max(p.c, c_def_);
+        const double thr_other = exact_def_max_um(p, 0.0, IsVia, false, extra_margin);
+        const double thr_same = exact_def_max_um(p, hw, IsVia, CheckTrack, extra_margin);
+        const double max_um = std::max(thr_other, thr_same);
+        const int r_def = std::min(detail::ceil_to_cell(max_um * inv_g) + 2, exact_reach_cells_ + 1);
+        const int bx0 = std::max(0, x - r_def) >> sh, bx1 = std::min(nx_ - 1, x + r_def) >> sh;
+        const int by0 = std::max(0, y - r_def) >> sh, by1 = std::min(ny_ - 1, y + r_def) >> sh;
+        const IntBounds b_other = make_int_bounds(thr_other, inv_g, allow_fast);
+        const IntBounds b_same = (thr_same == thr_other) ? b_other : make_int_bounds(thr_same, inv_g, allow_fast);
+        for (int ll = l0; ll <= l1; ++ll) {
+            const auto& longs = exact_long_tracks_[static_cast<std::size_t>(ll)];
+            if (!longs.empty()) {
+                for (const ExactLongTrack& it : longs) {
+                    if (!match_net(it.net)) continue;
+                    const Vec2 du{static_cast<double>(it.x - x) * g_, static_cast<double>(it.y - y) * g_};
+                    const Vec2 dv{static_cast<double>(it.x2 - x) * g_, static_cast<double>(it.y2 - y) * g_};
+                    const double d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
+                    const double need_c = std::max(p.c, it.qc);
+                    if constexpr (CheckTrack) {
+                        if (ll == l && too_near(d, hw + it.qhw, need_c)) return true;
+                    }
+                    if constexpr (IsVia) {
+                        if (too_near(d, vd_half + it.qhw, need_c)) return true;
+                        if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + it.qhw, opt_.hole_clearance_um)) return true;
+                    }
+                }
+            }
+            const IntBounds& b = (CheckTrack && ll == l) ? b_same : b_other;
+            const std::size_t lbuck = static_cast<std::size_t>(ll) * exact_layer_buckets_;
+            const uint64_t* lbits = exact_def_bits_.data() + static_cast<std::size_t>(ll) * exact_layer_words_;
+            if (for_each_2d_bucket(lbits, bx0, bx1, by0, by1, exact_bw_, exact_bx_, [&](std::size_t bi) {
+                    for (const ExactDefTrack& it : exact_def_buckets_[lbuck + bi]) {
+                        if (!match_net(it.net)) continue;
+                        const int64_t ax = static_cast<int64_t>(it.x - x);
+                        const int64_t ay = static_cast<int64_t>(it.y - y);
+                        if (b.fast) {
+                            const int64_t ix0 = it.dx < 0 ? ax + it.dx : ax;
+                            const int64_t ix1 = it.dx > 0 ? ax + it.dx : ax;
+                            const int64_t iy0 = it.dy < 0 ? ay + it.dy : ay;
+                            const int64_t iy1 = it.dy > 0 ? ay + it.dy : ay;
+                            const int64_t gx = ix0 > 0 ? ix0 : (ix1 < 0 ? -ix1 : 0);
+                            const int64_t gy = iy0 > 0 ? iy0 : (iy1 < 0 ? -iy1 : 0);
+                            if (gx * gx + gy * gy > b.hi_box_d2) continue;
+                            if (ax * ax + ay * ay < b.lo_pt_d2) return true;
+                            const int64_t d2_twice = unit_pt_seg_d2_twice(ax, ay, it.dx, it.dy);
+                            if (d2_twice > b.hi_d2_twice) continue;
+                            if (d2_twice < b.lo_d2_twice) return true;
+                        }
+                        double d;
+                        if (it.flags & kExactSeg) {
+                            const Vec2 du{static_cast<double>(it.x - x) * g_, static_cast<double>(it.y - y) * g_};
+                            const Vec2 dv{static_cast<double>(it.x + it.dx - x) * g_,
+                                          static_cast<double>(it.y + it.dy - y) * g_};
+                            d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
+                        } else {
+                            d = len2(it.x - x, it.y - y) * g_;
+                        }
+                        if constexpr (CheckTrack) {
+                            if (ll == l && too_near(d, hw + def_hw, def_need)) return true;
+                        }
+                        if constexpr (IsVia) {
+                            if (too_near(d, vd_half + def_hw, def_need)) return true;
+                            if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + def_hw, opt_.hole_clearance_um)) return true;
+                        }
+                    }
+                    return false;
+                }))
+                return true;
+        }
+    }
+
+    // 3. Non-default (wide / high-clearance) tracks: completely skipped on single-class boards.
+    if (exact_wide_count_ > 0) {
+        const double max_um = exact_wide_max_um(p, hw, IsVia, CheckTrack, extra_margin);
+        const int r_wide = std::min(detail::ceil_to_cell(max_um * inv_g) + 2, exact_reach_cells_ + 1);
+        const int bx0 = std::max(0, x - r_wide) >> sh, bx1 = std::min(nx_ - 1, x + r_wide) >> sh;
+        const int by0 = std::max(0, y - r_wide) >> sh, by1 = std::min(ny_ - 1, y + r_wide) >> sh;
+        const IntBounds max_b = make_int_bounds(max_um, inv_g, allow_fast);
+        for (int ll = l0; ll <= l1; ++ll) {
+            const std::size_t lbuck = static_cast<std::size_t>(ll) * exact_layer_buckets_;
+            const uint64_t* lbits = exact_wide_bits_.data() + static_cast<std::size_t>(ll) * exact_layer_words_;
+            if (for_each_2d_bucket(lbits, bx0, bx1, by0, by1, exact_bw_, exact_bx_, [&](std::size_t bi) {
+                    for (const ExactTrack& it : exact_wide_buckets_[lbuck + bi]) {
+                        if (!match_net(it.net)) continue;
+                        const int64_t ax = static_cast<int64_t>(it.x - x);
+                        const int64_t ay = static_cast<int64_t>(it.y - y);
+                        const int64_t ix0 = it.dx < 0 ? ax + it.dx : ax;
+                        const int64_t ix1 = it.dx > 0 ? ax + it.dx : ax;
+                        const int64_t iy0 = it.dy < 0 ? ay + it.dy : ay;
+                        const int64_t iy1 = it.dy > 0 ? ay + it.dy : ay;
+                        const int64_t gx = ix0 > 0 ? ix0 : (ix1 < 0 ? -ix1 : 0);
+                        const int64_t gy = iy0 > 0 ? iy0 : (iy1 < 0 ? -iy1 : 0);
+                        const int64_t box_d2 = gx * gx + gy * gy;
+                        if (max_b.fast && box_d2 > max_b.hi_box_d2) continue;
+                        const double need_c = std::max(p.c, it.qc);
+                        if (max_b.fast) {
+                            double thr = 0.0;
+                            if constexpr (CheckTrack) {
+                                if (ll == l) thr = std::max(thr, exact_thr(hw + it.qhw, need_c, extra_margin, eps));
+                            }
+                            if constexpr (IsVia) {
+                                thr = std::max(thr, exact_thr(vd_half + it.qhw, need_c, extra_margin, eps));
+                                if (vdrill > 0.0)
+                                    thr = std::max(thr, exact_thr(vdrill * 0.5 + it.qhw, opt_.hole_clearance_um,
+                                                                  extra_margin, eps));
+                            }
+                            const IntBounds ib = make_int_bounds(thr, inv_g, true);
+                            if (ib.fast) {
+                                if (box_d2 > ib.hi_box_d2) continue;
+                                if (ax * ax + ay * ay < ib.lo_pt_d2) return true;
+                                const int64_t d2_twice = unit_pt_seg_d2_twice(ax, ay, it.dx, it.dy);
+                                if (d2_twice > ib.hi_d2_twice) continue;
+                                if (d2_twice < ib.lo_d2_twice) return true;
+                            }
+                        }
+                        double d;
+                        if (it.flags & kExactSeg) {
+                            const Vec2 du{static_cast<double>(it.x - x) * g_, static_cast<double>(it.y - y) * g_};
+                            const Vec2 dv{static_cast<double>(it.x + it.dx - x) * g_,
+                                          static_cast<double>(it.y + it.dy - y) * g_};
+                            d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
+                        } else {
+                            d = len2(it.x - x, it.y - y) * g_;
+                        }
+                        if constexpr (CheckTrack) {
+                            if (ll == l && too_near(d, hw + it.qhw, need_c)) return true;
+                        }
+                        if constexpr (IsVia) {
+                            if (too_near(d, vd_half + it.qhw, need_c)) return true;
+                            if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + it.qhw, opt_.hole_clearance_um)) return true;
+                        }
+                    }
+                    return false;
+                }))
+                return true;
+        }
     }
     return false;
+}
+
+bool GridRouter::net_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                    double extra_margin, int other, const Ctx* cx) const {
+    if (cx && cx->ov && cx->ov->has_net(other)) {
+        const int32_t s = cx->ov->slot[static_cast<std::size_t>(other)];
+        return ov_net_exact_conflict(net, l, x, y, width, is_via, check_track, extra_margin,
+                                     cx->ov->nets[static_cast<std::size_t>(s)]);
+    }
+    if (is_via) {
+        if (check_track)
+            return vertex_exact_conflict_core<true, true, true, false>(net, l, x, y, width, extra_margin, other, nullptr);
+        return vertex_exact_conflict_core<true, true, false, false>(net, l, x, y, width, extra_margin, other, nullptr);
+    }
+    if (check_track)
+        return vertex_exact_conflict_core<true, false, true, false>(net, l, x, y, width, extra_margin, other, nullptr);
+    return false;
+}
+
+bool GridRouter::vertex_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                       double extra_margin, const Ctx* cx) const {
+    if (!cx || !cx->ov || cx->ov->nets.empty()) {
+        if (is_via) {
+            if (check_track)
+                return vertex_exact_conflict_core<false, true, true, false>(net, l, x, y, width, extra_margin, -1, nullptr);
+            return vertex_exact_conflict_core<false, true, false, false>(net, l, x, y, width, extra_margin, -1, nullptr);
+        }
+        if (check_track)
+            return vertex_exact_conflict_core<false, false, true, false>(net, l, x, y, width, extra_margin, -1, nullptr);
+        return false;
+    }
+    const RepairOverlay* ov = cx->ov;
+    for (const auto& entry : ov->nets)
+        if (ov_net_exact_conflict(net, l, x, y, width, is_via, check_track, extra_margin, entry)) return true;
+    if (is_via) {
+        if (check_track)
+            return vertex_exact_conflict_core<false, true, true, true>(net, l, x, y, width, extra_margin, -1, ov);
+        return vertex_exact_conflict_core<false, true, false, true>(net, l, x, y, width, extra_margin, -1, ov);
+    }
+    if (check_track)
+        return vertex_exact_conflict_core<false, false, true, true>(net, l, x, y, width, extra_margin, -1, ov);
+    return false;
+}
+
+template <bool SingleOther, bool HasOv>
+bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int x1, int y1, double width,
+                                             int only_other, const RepairOverlay* ov) const {
+    if constexpr (!HasOv) (void)ov;
+    const int min_x = std::min(x0, x1), max_x = std::max(x0, x1);
+    const int min_y = std::min(y0, y1), max_y = std::max(y0, y1);
+    if constexpr (SingleOther) {
+        const std::size_t oi = static_cast<std::size_t>(only_other);
+        if (only_other == net || !net_stamped_[oi] || !net_has_exact_items(oi)) return false;
+        const int r = exact_reach_cells_;
+        const int qbx[4] = {min_x - r, min_y - r, max_x + r, max_y + r};
+        if (!boxes_overlap(net_box_[oi].data(), qbx)) return false;
+    }
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const double hw = width * 0.5;
+    const double eps = 1e-9 * g_;
+    const double inv_g = 1.0 / g_;
+    const int sh = exact_shift_;
+    const Vec2 seg_b{static_cast<double>(x1 - x0) * g_, static_cast<double>(y1 - y0) * g_};
+    const int64_t sdx = static_cast<int64_t>(x1 - x0), sdy = static_cast<int64_t>(y1 - y0);
+    const bool unit_query = (std::abs(x1 - x0) <= 1 && std::abs(y1 - y0) <= 1) && g_ > 1e-6;
+    const int64_t qx0 = sdx < 0 ? sdx : 0, qx1 = sdx > 0 ? sdx : 0;
+    const int64_t qy0 = sdy < 0 ? sdy : 0, qy1 = sdy > 0 ? sdy : 0;
+    auto too_near = [&](double d, double radii, double need) {
+        return d <= radii + need + eps || d - radii <= kZeroGap;
+    };
+    auto match_net = [&](int32_t item_net) -> bool {
+        if constexpr (SingleOther) return item_net == only_other;
+        else if constexpr (HasOv) return item_net != net && !ov->has_net(item_net);
+        else return item_net != net;
+    };
+
+    const std::size_t lbuck = static_cast<std::size_t>(l) * exact_layer_buckets_;
+    const std::size_t lword = static_cast<std::size_t>(l) * exact_layer_words_;
+
+    // 1. Rare long tracks on layer `l`.
+    const auto& longs = exact_long_tracks_[static_cast<std::size_t>(l)];
+    if (!longs.empty()) {
+        for (const ExactLongTrack& it : longs) {
+            if (!match_net(it.net)) continue;
+            const Vec2 du{static_cast<double>(it.x - x0) * g_, static_cast<double>(it.y - y0) * g_};
+            const Vec2 dv{static_cast<double>(it.x2 - x0) * g_, static_cast<double>(it.y2 - y0) * g_};
+            const double d = dist_segment_segment(Vec2{0.0, 0.0}, seg_b, du, dv);
+            if (too_near(d, hw + it.qhw, std::max(p.c, it.qc))) return true;
+        }
+    }
+
+    // 2. Default-class tracks on layer `l` (16-byte ExactDefTrack, pure-integer hot loop).
+    {
+        const double def_hw = w_def_ * 0.5;
+        const double def_need = std::max(p.c, c_def_);
+        const double thr = exact_thr(hw + def_hw, def_need, 0.0, eps);
+        const int r_def = std::min(detail::ceil_to_cell(thr * inv_g) + 2, exact_reach_cells_ + 1);
+        const int bx0 = std::max(0, min_x - r_def) >> sh, bx1 = std::min(nx_ - 1, max_x + r_def) >> sh;
+        const int by0 = std::max(0, min_y - r_def) >> sh, by1 = std::min(ny_ - 1, max_y + r_def) >> sh;
+        const IntBounds b = make_int_bounds(thr, inv_g, unit_query);
+        if (for_each_2d_bucket(exact_def_bits_.data() + lword, bx0, bx1, by0, by1, exact_bw_, exact_bx_,
+                               [&](std::size_t bi) {
+                                   for (const ExactDefTrack& it : exact_def_buckets_[lbuck + bi]) {
+                                       if (!match_net(it.net)) continue;
+                                       const int64_t ax = static_cast<int64_t>(it.x - x0);
+                                       const int64_t ay = static_cast<int64_t>(it.y - y0);
+                                       if (b.fast) {
+                                           const int64_t ix0 = it.dx < 0 ? ax + it.dx : ax;
+                                           const int64_t ix1 = it.dx > 0 ? ax + it.dx : ax;
+                                           const int64_t iy0 = it.dy < 0 ? ay + it.dy : ay;
+                                           const int64_t iy1 = it.dy > 0 ? ay + it.dy : ay;
+                                           const int64_t gx = ix0 > qx1 ? (ix0 - qx1) : (qx0 > ix1 ? (qx0 - ix1) : 0);
+                                           const int64_t gy = iy0 > qy1 ? (iy0 - qy1) : (qy0 > iy1 ? (qy0 - iy1) : 0);
+                                           if (gx * gx + gy * gy > b.hi_box_d2) continue;
+                                           if (ax * ax + ay * ay < b.lo_pt_d2) return true;
+                                           if (gx > 0 || gy > 0) {
+                                               const int64_t d2_twice = unit_seg_seg_d2_twice(sdx, sdy, ax, ay, it.dx, it.dy);
+                                               if (d2_twice > b.hi_d2_twice) continue;
+                                               if (d2_twice < b.lo_d2_twice) return true;
+                                           }
+                                       }
+                                       const Vec2 du{static_cast<double>(it.x - x0) * g_, static_cast<double>(it.y - y0) * g_};
+                                       double d;
+                                       if (it.flags & kExactSeg) {
+                                           const Vec2 dv{static_cast<double>(it.x + it.dx - x0) * g_,
+                                                         static_cast<double>(it.y + it.dy - y0) * g_};
+                                           d = dist_segment_segment(Vec2{0.0, 0.0}, seg_b, du, dv);
+                                       } else {
+                                           d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
+                                       }
+                                       if (too_near(d, hw + def_hw, def_need)) return true;
+                                   }
+                                   return false;
+                               }))
+            return true;
+    }
+
+    // 3. Non-default (wide / high-clearance) tracks on layer `l`.
+    if (exact_wide_count_ > 0) {
+        const double max_um = exact_wide_max_um(p, hw, /*is_via=*/false, /*check_track=*/true, 0.0);
+        const int r_wide = std::min(detail::ceil_to_cell(max_um * inv_g) + 2, exact_reach_cells_ + 1);
+        const int bx0 = std::max(0, min_x - r_wide) >> sh, bx1 = std::min(nx_ - 1, max_x + r_wide) >> sh;
+        const int by0 = std::max(0, min_y - r_wide) >> sh, by1 = std::min(ny_ - 1, max_y + r_wide) >> sh;
+        const IntBounds max_b = make_int_bounds(max_um, inv_g, unit_query);
+        if (for_each_2d_bucket(exact_wide_bits_.data() + lword, bx0, bx1, by0, by1, exact_bw_, exact_bx_,
+                               [&](std::size_t bi) {
+                                   for (const ExactTrack& it : exact_wide_buckets_[lbuck + bi]) {
+                                       if (!match_net(it.net)) continue;
+                                       const int64_t ax = static_cast<int64_t>(it.x - x0);
+                                       const int64_t ay = static_cast<int64_t>(it.y - y0);
+                                       const double need_c = std::max(p.c, it.qc);
+                                       if (max_b.fast) {
+                                           const int64_t ix0 = it.dx < 0 ? ax + it.dx : ax;
+                                           const int64_t ix1 = it.dx > 0 ? ax + it.dx : ax;
+                                           const int64_t iy0 = it.dy < 0 ? ay + it.dy : ay;
+                                           const int64_t iy1 = it.dy > 0 ? ay + it.dy : ay;
+                                           const int64_t gx = ix0 > qx1 ? (ix0 - qx1) : (qx0 > ix1 ? (qx0 - ix1) : 0);
+                                           const int64_t gy = iy0 > qy1 ? (iy0 - qy1) : (qy0 > iy1 ? (qy0 - iy1) : 0);
+                                           const int64_t box_d2 = gx * gx + gy * gy;
+                                           if (box_d2 > max_b.hi_box_d2) continue;
+                                           const double thr = exact_thr(hw + it.qhw, need_c, 0.0, eps);
+                                           const IntBounds ib = make_int_bounds(thr, inv_g, true);
+                                           if (ib.fast) {
+                                               if (box_d2 > ib.hi_box_d2) continue;
+                                               if (ax * ax + ay * ay < ib.lo_pt_d2) return true;
+                                               if (gx > 0 || gy > 0) {
+                                                   const int64_t d2_twice =
+                                                       unit_seg_seg_d2_twice(sdx, sdy, ax, ay, it.dx, it.dy);
+                                                   if (d2_twice > ib.hi_d2_twice) continue;
+                                                   if (d2_twice < ib.lo_d2_twice) return true;
+                                               }
+                                           }
+                                       }
+                                       const Vec2 du{static_cast<double>(it.x - x0) * g_, static_cast<double>(it.y - y0) * g_};
+                                       double d;
+                                       if (it.flags & kExactSeg) {
+                                           const Vec2 dv{static_cast<double>(it.x + it.dx - x0) * g_,
+                                                         static_cast<double>(it.y + it.dy - y0) * g_};
+                                           d = dist_segment_segment(Vec2{0.0, 0.0}, seg_b, du, dv);
+                                       } else {
+                                           d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
+                                       }
+                                       if (too_near(d, hw + it.qhw, need_c)) return true;
+                                   }
+                                   return false;
+                               }))
+            return true;
+    }
+
+    // 4. Stamped through vias (2D grid with L1-resident bitmap).
+    {
+        const double max_um = exact_via_max_um(p, hw, /*is_via=*/false, /*check_track=*/true, 0.0);
+        const int r_via = std::min(detail::ceil_to_cell(max_um * inv_g) + 1, exact_reach_cells_ + 1);
+        const int bx0 = std::max(0, min_x - r_via) >> sh, bx1 = std::min(nx_ - 1, max_x + r_via) >> sh;
+        const int by0 = std::max(0, min_y - r_via) >> sh, by1 = std::min(ny_ - 1, max_y + r_via) >> sh;
+        const IntBounds max_b = make_int_bounds(max_um, inv_g, unit_query);
+        if (for_each_2d_bucket(exact_via_bits_.data(), bx0, bx1, by0, by1, exact_bw_, exact_bx_, [&](std::size_t bi) {
+                for (const ExactVia& it : exact_via_buckets_[bi]) {
+                    if (!match_net(it.net)) continue;
+                    const int64_t ax = static_cast<int64_t>(it.x - x0);
+                    const int64_t ay = static_cast<int64_t>(it.y - y0);
+                    const double need_c = std::max(p.c, it.qc);
+                    if (max_b.fast) {
+                        const int64_t gx = ax > qx1 ? (ax - qx1) : (qx0 > ax ? (qx0 - ax) : 0);
+                        const int64_t gy = ay > qy1 ? (ay - qy1) : (qy0 > ay ? (qy0 - ay) : 0);
+                        if (gx * gx + gy * gy > max_b.hi_box_d2) continue;
+                        double thr = exact_thr(hw + it.qvd_half, need_c, 0.0, eps);
+                        if (it.qdrill > 0.0)
+                            thr = std::max(thr, exact_thr(hw + it.qdrill * 0.5, opt_.hole_clearance_um, 0.0, eps));
+                        if (it.l == l) thr = std::max(thr, exact_thr(hw + it.qhw, need_c, 0.0, eps));
+                        const int64_t d2_twice = unit_pt_seg_d2_twice(-ax, -ay, sdx, sdy);
+                        const int cls = classify_d2_twice(d2_twice, thr, inv_g);
+                        if (cls < 0) continue;
+                        if (cls > 0) return true;
+                    }
+                    const Vec2 du{static_cast<double>(it.x - x0) * g_, static_cast<double>(it.y - y0) * g_};
+                    const double d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
+                    if (too_near(d, hw + it.qvd_half, need_c)) return true;
+                    if (it.qdrill > 0.0 && too_near(d, hw + it.qdrill * 0.5, opt_.hole_clearance_um)) return true;
+                    if (it.l == l && too_near(d, hw + it.qhw, need_c)) return true;
+                }
+                return false;
+            }))
+            return true;
+    }
+    return false;
+}
+
+bool GridRouter::segment_exact_conflict_with(int net, int l, int x0, int y0, int x1, int y1, double width,
+                                             int other, const Ctx* cx) const {
+    if (cx && cx->ov && cx->ov->has_net(other)) {
+        const int32_t s = cx->ov->slot[static_cast<std::size_t>(other)];
+        return ov_segment_exact_conflict_with(net, l, x0, y0, x1, y1, width, cx->ov->nets[static_cast<std::size_t>(s)]);
+    }
+    return segment_exact_conflict_core<true, false>(net, l, x0, y0, x1, y1, width, other, nullptr);
+}
+
+bool GridRouter::segment_exact_conflict(int net, int l, int x0, int y0, int x1, int y1, double width,
+                                        const Ctx* cx) const {
+    if (!cx || !cx->ov || cx->ov->nets.empty())
+        return segment_exact_conflict_core<false, false>(net, l, x0, y0, x1, y1, width, -1, nullptr);
+    const RepairOverlay* ov = cx->ov;
+    for (const auto& entry : ov->nets)
+        if (ov_segment_exact_conflict_with(net, l, x0, y0, x1, y1, width, entry)) return true;
+    return segment_exact_conflict_core<false, true>(net, l, x0, y0, x1, y1, width, -1, ov);
 }
 
 int GridRouter::via_exact_occ(int net, int x, int y, const Ctx* cx) const {
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     if (p.via < 0) return 0;
     const std::size_t cell = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
-    const bool own = cx && cx->own_stamp_on;
-    auto site_occ = [&](std::size_t cc) -> int { return own ? site_occ_exact_ctx(*cx, cc) : static_cast<int>(site_occ_[cc]); };
+    const bool ctx_mod = cx && (cx->own_stamp_on || cx->ov);
+    auto site_occ = [&](std::size_t cc) -> int { return ctx_mod ? site_occ_exact_ctx(*cx, cc) : static_cast<int>(site_occ_[cc]); };
     if (!p.via_padded) {
         const int occ = site_occ(cell);
         if (occ == 0) return 0;
         if (p.via_dia >= w_def_ - 1e-9) return occ;
-        return vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0) ? occ : 0;
+        return vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, cx) ? occ : 0;
     }
     const ViaClass& vc = via_classes_[static_cast<std::size_t>(p.via_class)];
     const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
     int m = 0;
-    for (const auto& sp : vc.spans) {
+    for (const auto& sp : via_spans(vc)) {
         const int yy = y + sp.dy;
         if (!interior && (yy < 0 || yy >= ny_)) continue;
         const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
@@ -334,7 +1078,7 @@ int GridRouter::via_exact_occ(int net, int x, int y, const Ctx* cx) const {
     }
     if (m == 0) return 0;
     if (p.via_dia >= w_def_ - 1e-9 && site_occ(cell) > 0) return m;
-    return vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0) ? m : 0;
+    return vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, cx) ? m : 0;
 }
 
 bool GridRouter::conn_forward_clean(int net, const Conn& c) const {
@@ -355,47 +1099,67 @@ bool GridRouter::conn_forward_clean(int net, const Conn& c) const {
     return true;
 }
 
-bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k) const {
+bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k, const Ctx* cx) const {
     const NetPlan& p = plans_[net];
     const int n = c.nodes[k];
     const int l = node_l(n), x = node_x(n), y = node_y(n);
     const bool is_via = k + 1 < c.nodes.size() && node_l(c.nodes[k + 1]) != l;
     const bool narrow = c.narrow[k];
     const bool track_padded = narrow ? !p.neck_exact_edges : !p.exact_edges;
-    if (count_[n] > 1) return true;
+    const bool ov = cx && cx->ov;
+    const int n_occ = ov ? cell_occ_exact_ctx(*cx, static_cast<std::size_t>(n)) : static_cast<int>(count_[n]);
+    if (n_occ > 1) return true;
     const std::size_t cell = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
-    if (is_via && p.via_dia >= w_def_ - 1e-9 && site_occ_[cell] > 1) return true;
+    const int s_occ = ov ? site_occ_exact_ctx(*cx, cell) : static_cast<int>(site_occ_[cell]);
+    if (is_via && p.via_dia >= w_def_ - 1e-9 && s_occ > 1) return true;
     bool padded_hit = false;
-    if (track_padded && occupancy_exact(l, x, y, narrow ? p.neck_disk : p.track_disk) > 1) padded_hit = true;
+    if (track_padded) {
+        const DiskSpans& disk = disk_of(narrow ? p.neck_disk : p.track_disk);
+        const int occ = ov ? occupancy_exact_ctx(*cx, l, x, y, disk) : occupancy_exact(l, x, y, disk);
+        if (occ > 1) padded_hit = true;
+    }
     if (!padded_hit && is_via) {
         if (p.via_padded) {
             const ViaClass& vc = via_classes_[static_cast<std::size_t>(p.via_class)];
             const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
             const uint16_t* base = site_occ_.data();
-            for (const auto& sp : vc.spans) {
+            for (const auto& sp : via_spans(vc)) {
                 const int yy = y + sp.dy;
                 if (!interior && (yy < 0 || yy >= ny_)) continue;
                 const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
                 const int x1 = interior ? x + sp.dx1 : std::min(nx_ - 1, x + sp.dx1);
-                const uint16_t* row = base + static_cast<std::size_t>(yy) * nx_;
-                for (int xx = x0; xx <= x1; ++xx)
-                    if (row[xx] > 1) {
+                const std::size_t rbase = static_cast<std::size_t>(yy) * nx_;
+                const uint16_t* row = base + rbase;
+                for (int xx = x0; xx <= x1; ++xx) {
+                    const int v = ov ? site_occ_exact_ctx(*cx, rbase + static_cast<std::size_t>(xx)) : static_cast<int>(row[xx]);
+                    if (v > 1) {
                         padded_hit = true;
                         break;
                     }
+                }
                 if (padded_hit) break;
             }
-        } else if (site_occ_[cell] > 1) {
+        } else if (s_occ > 1) {
             padded_hit = true;
         }
     }
     if (!padded_hit) return false;
     // Plan item 40: confirm padded-disk rim hits against exact routed copper geometry so legal
     // tracks in the +2m disk pad do not trigger false reverse conflicts.
-    return vertex_exact_conflict(net, l, x, y, narrow ? w_def_ : p.w, is_via, /*check_track=*/true, 0.0);
+    return vertex_exact_conflict(net, l, x, y, narrow ? w_def_ : p.w, is_via, /*check_track=*/true, 0.0, cx);
 }
 
-int GridRouter::conflicts_in(int net, const int bx[4]) const {
+int GridRouter::conflicts_in(int net, const int bx[4], const Ctx* cx) const {
+    if (cx && cx->ov) {
+        ++cx->ov->conflict_calls;
+        int bad = 0;
+        for (const auto& c : state_of(cx, net).conns)
+            for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+                const int x = node_x(c.nodes[k]), y = node_y(c.nodes[k]);
+                if (x >= bx[0] && x <= bx[2] && y >= bx[1] && y <= bx[3] && vertex_conflict(net, c, k, cx)) ++bad;
+            }
+        return bad;
+    }
     Timed timed(conflict_calls_, conflict_seconds_, conflict_depth_);
     int bad = 0;
     for (const auto& c : states_[net].conns)
@@ -1049,28 +1813,44 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
 }
 
 void GridRouter::spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step) {
-    std::vector<std::size_t> vertices, cells;
+    // Reuse stamp_mark_ (all zero outside stamp_net) so large clearances never allocate an
+    // O(vertices * area) temporary list: bit 1 = conflicting vertex (excluded), bit 2 = spread target.
+    for (const auto& f : found) {
+        for (int n : f.second) {
+            const std::size_t i = static_cast<std::size_t>(n);
+            if (stamp_mark_[i] == 0) stamp_touched_.push_back(i);
+            stamp_mark_[i] |= 1;
+        }
+    }
     for (const auto& f : found) {
         const NetPlan& p = plans_[static_cast<std::size_t>(f.first)];
         // The cells a track standing at a vertex keeps other nets' centre lines out of.
-        const auto& offs = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)].exact[4];
+        const auto& rows = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)].rows[TrackStampClass::kZero];
         for (int n : f.second) {
             int l, x, y;
             decode(n, l, x, y);
-            vertices.push_back(static_cast<std::size_t>(n));
             const std::size_t loff = static_cast<std::size_t>(l) * layer_cells_;
-            for (const auto& o : offs) {
-                const int xx = x + o.dx, yy = y + o.dy;
-                if (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_) continue;
-                cells.push_back(loff + static_cast<std::size_t>(yy) * nx_ + static_cast<std::size_t>(xx));
+            for (const auto& r : rows) {
+                if (r.e0 > r.e1) continue;
+                const int yy = y + r.dy;
+                if (yy < 0 || yy >= ny_) continue;
+                const int x0 = std::max(0, x + r.e0), x1 = std::min(nx_ - 1, x + r.e1);
+                const std::size_t row_i = loff + static_cast<std::size_t>(yy) * nx_;
+                for (int xx = x0; xx <= x1; ++xx) {
+                    const std::size_t i = row_i + static_cast<std::size_t>(xx);
+                    if (stamp_mark_[i] == 0) {
+                        stamp_mark_[i] = 2;
+                        stamp_touched_.push_back(i);
+                    }
+                }
             }
         }
     }
-    std::sort(vertices.begin(), vertices.end());
-    std::sort(cells.begin(), cells.end());
-    cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
-    for (std::size_t i : cells)
-        if (!std::binary_search(vertices.begin(), vertices.end(), i)) add_history(i, step);
+    for (std::size_t i : stamp_touched_) {
+        if (stamp_mark_[i] == 2) add_history(i, step);
+        stamp_mark_[i] = 0;
+    }
+    stamp_touched_.clear();
 }
 
 NetConflict GridRouter::conflict_record(int net, std::vector<int> cells) const {

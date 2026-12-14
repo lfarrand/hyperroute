@@ -23,6 +23,10 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `existing` | Incremental routing's view of existing copper: which pads it joins, and what `--reroute-nets` and `--drop-dangling` remove. Pure functions of the board. |
 | `verify` | Independent exact clearance checker. |
 | `ses_writer` | Session output: via padstacks in `library_out`, wires and vias in `network_out`, existing wiring re-emitted. |
+| `kicad_pcb` | Clean-room native KiCad `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` I/O (`include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`; plan item 56): lossless byte-span reader/writer, physical stackup extraction, differential-pair intent and rule-floor resolution, and read-only routed-pair inspection with reference-copper gap detection and electrical-model readiness checks. |
+| `diff_pair_router` | Native KiCad coupled differential-pair and paired-via router (`include/kr/diff_pair_router.hpp`, `src/diff_pair_router.cpp`; plan item 57): deterministic `Joint` coupled-ribbon state-space A* (45° mitred bends and symmetric paired vias) and `LeadAndFollow` pitch-band routing, hard rule-floor and impossible-gap refusal, atomic pair rip-up and rollback, and final-copper coupling/skew metrics. |
+| `diff_pair_inspector` | Read-only differential-pair delay, signed-skew, impedance, reference-copper, and return-via inspector (`include/kr/diff_pair_inspector.hpp`, `src/diff_pair_inspector.cpp`; plan item 58): monotone wavefront skew tracking with opposing-bend cancellation, analytical Hammerstad-Jensen microstrip and Cohn stripline models, estimated vs calibrated delay distinction, independent per-check verdicts, and versioned JSON output (`--inspect-diff-pair`). |
+| `diff_pair_tuner` | Deterministic local differential-pair skew tuner (`include/kr/diff_pair_tuner.hpp`, `src/diff_pair_tuner.cpp`; plan item 60): leaves in-budget pairs untouched, evaluates local sparse excursions, broad trombones, and dense/remote controls against exact copper clearance, area, impedance, uncertainty, and Step D4-calibrated EM-effective skew and mode-conversion heuristics outside A*, and preserves tuned spans through native cleanup via `(locked yes)` and board metadata. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 
 ## DSN interpretation (observed from KiCad 10 exports)
@@ -234,13 +238,18 @@ same net in O(|sources|)). Backward expansions are counted in `coarse_expansions
 total `expansions`, and `extra_budget_`. Only `ctx_[0]` allocates heuristic scratch (`forbid` 4 B +
 coarse ~2 B + lazy fine 8 B = 14 B/node reserved once in `allocate()`).
 
-**Search data** (plan item 8 and item 33, `src/astar_heap.hpp`). The open list pops the smallest f, ties
+**Search data** (plan item 8, item 33, and step S3, `src/astar_heap.hpp`). The open list pops the smallest f, ties
 to the smaller node index: a total order, so any exact priority queue pops the same sequence
 and the routes don't depend on it. Each entry is one 64-bit key: f's bits mapped to an
-unsigned order above the node index. The queue is a radix heap: A* with a consistent
-heuristic pops keys in non-decreasing order, so a push is an append to a bucket chosen by the
-highest bit in which the key differs from the last pop; a 64-bit non-empty mask finds the next
-bucket with `std::countr_zero` in O(1) without scanning empty buckets. A key pushed below the
+unsigned order above the node index. The queue is a base-16 (4-bit-per-chunk) monotone radix heap
+with inline per-bucket minimum tracking: A* with a consistent heuristic pops keys in non-decreasing
+order, so keys equal to the last pop are counted in `b0_count_` and keys above it are filed by the
+highest 4-bit chunk `c` (`0..15`) in which they differ from `last_` and their digit `d` (`1..15`) in
+that chunk. A 16-bit chunk mask and 16-bit per-chunk digit masks find the lowest non-empty bucket in
+O(1) via two `std::countr_zero` calls without scanning empty buckets. Each non-empty bucket holds
+its minimum key inline in `Bucket::min_key` and stores only additional keys in `Bucket::extra`, so
+single-entry buckets never touch heap storage, multi-entry refills require zero minimum scan, and
+chunk-0 duplicate buckets settle in O(1). A key pushed below the
 last pop (float rounding, or `--astar-weight` above 1) goes to a small exact 4-ary heap that is
 popped first. Stale entries stay, as before (a decrease-key heap would change which nodes are
 expanded twice under the 1e-4 stale tolerance). A node's search state (cost, parent, `seen`
@@ -601,11 +610,16 @@ clearance, hole clearance and hole-to-hole rules), and the margin map holds only
 A diagonal step near another net is also checked exactly as a segment, because a lattice
 vertex can be nearer its middle than either end. The two tests now ask the same exact question
 from both ends, and `RouterOptions::self_check` counts any path or net accepted by the forward test that puts
-another net into conflict (`forward_reverse`). To keep the exact check local, each stamped net
-keeps its vertices sorted by 16 × 16-cell block (`exact_items_`, built by `stamp_net`), and the
-check reads the blocks round the full query. It also checks any step longer than one cell,
-because its middle can cross the query with both ends outside. The self-check compares the index
-with the net's copper. Pull-tight works on the exported result after the last indexed query.
+another net into conflict (`forward_reverse`). To keep the exact check local without scanning every net, `stamp_net` maintains a board-wide
+spatial index of 8 × 8-cell buckets (doubled on huge grids) fronted by 64-bit nonempty bitmaps:
+per-layer default-class tracks (`exact_def_buckets_`), per-layer non-default tracks when a board
+has wider or higher-clearance classes (`exact_wide_buckets_`), a 2D grid of through vias
+(`exact_via_buckets_`), and per-layer lists of rare steps longer than one cell
+(`exact_long_tracks_`). Each query scans only occupied buckets within its exact clearance radius,
+uses exact integer squared-distance bounds for unit steps, and falls back to exact floating-point
+geometry inside a `1e-9` boundary band or when unit-segment bounding boxes overlap. The self-check
+compares the index and its bitmaps with the nets' copper. Pull-tight works on the exported result
+after the last indexed query.
 
 Before step 3 existed, a big net that clashed was deleted outright; on StickHub that cost
 about 100 connections when GND and +3.3V went. Incomplete nets then get a second chance: first

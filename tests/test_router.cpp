@@ -4,9 +4,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
-#include <atomic>
 #include <functional>
 #include <random>
 #include <sstream>
@@ -446,6 +447,135 @@ TEST_CASE("existing vias keep their drill: hole rules apply to new copper", "[ro
     auto v = verify_routes(b, bad, o);
     bool found = std::any_of(v.begin(), v.end(), [](const Violation& x) { return x.what.find("via holes too close") != std::string::npos; });
     CHECK(found);
+}
+
+TEST_CASE("verifier pins the same-net via hole-spacing boundary", "[router][verify]") {
+    // Empty 2-layer board: outline, one net, one 600 um copper / 300 um drill through via,
+    // no pads or wires. Same-net vias bypass copper clearance (at 700 um centre distance the
+    // copper gap is 100 um, below the 200 um net clearance), but still obey hole-to-hole
+    // spacing: (300 + 300) / 2 + 400 = 700 um centre-to-centre for a 400 um hole gap.
+    const Vec2 origin{10000, 5000};
+    auto make_empty_board = [](double clearance, const std::string& wiring) {
+        BoardSpec s;
+        s.layers = 2;
+        s.clearance = clearance;
+        s.nets = {{"A", {}}};
+        s.wiring = wiring;
+        Board b = read_dsn(make_dsn(s));
+        REQUIRE(b.pads.empty());
+        REQUIRE(b.fixed_wires.empty());
+        REQUIRE(b.nets.size() == 1);
+        const int via = b.nets[0].via;
+        REQUIRE(via >= 0);
+        REQUIRE(b.vias[via].diameter == 600);
+        REQUIRE(b.vias[via].drill == 300);
+        REQUIRE(b.vias[via].top == 0);
+        REQUIRE(b.vias[via].bot == 1);
+        return b;
+    };
+    auto make_pair_result = [&](const Board& b, Vec2 delta) {
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        const int via = b.nets[0].via;
+        if (b.fixed_vias.empty()) r.nets[0].vias.push_back({via, origin});
+        r.nets[0].vias.push_back({via, origin + delta});
+        return r;
+    };
+    auto has_only_hole_violation = [](const std::vector<Violation>& v) {
+        return v.size() == 1 && v[0].what.find("via holes too close") != std::string::npos &&
+               v[0].net_a == 0 && v[0].net_b == 0;
+    };
+    auto check_pair = [&](const Board& b, const RouterOptions& o, Vec2 delta, bool expect_reject) {
+        const auto v = verify_routes(b, make_pair_result(b, delta), o);
+        INFO("delta=(" << delta.x << ", " << delta.y << "), dist=" << norm(delta)
+                       << ", fixed=" << !b.fixed_vias.empty()
+                       << ", margin=" << o.clearance_margin_um
+                       << ", violations=" << v.size() << (v.empty() ? "" : ": " + v[0].what));
+        if (expect_reject) {
+            CHECK(has_only_hole_violation(v));
+        } else {
+            CHECK(v.empty());
+        }
+    };
+
+    const std::string fixed_via_wiring = "    (via \"Via[0-1]_600:300_um\" 10000 5000 (net A))\n";
+    const Board routed_board = make_empty_board(200, "");
+    const Board fixed_board = make_empty_board(200, fixed_via_wiring);
+    REQUIRE(routed_board.fixed_vias.empty());
+    REQUIRE(fixed_board.fixed_vias.size() == 1);
+    REQUIRE(fixed_board.fixed_vias[0].net == 0);
+
+    SECTION("exact 400 um hole gap (zero margin): 699 rejected, 700 and 701 accepted") {
+        RouterOptions o = opts();
+        o.hole_to_hole_um = 400;
+        o.clearance_margin_um = 0;
+
+        const double s2 = std::sqrt(2.0);
+        const std::vector<std::pair<Vec2, bool>> cases = {
+            // Axis-aligned +X and +Y
+            {{699, 0}, true},
+            {{700, 0}, false},
+            {{701, 0}, false},
+            {{0, 699}, true},
+            {{0, 700}, false},
+            {{0, 701}, false},
+            // Diagonal 3-4-5 triangles with exact lengths 699, 700 and 701 um
+            {{419.4, 559.2}, true},
+            {{420.0, 560.0}, false},
+            {{420.6, 560.8}, false},
+            // 45-degree diagonals (exercises sqrt rounding near kTol)
+            {{699.0 / s2, 699.0 / s2}, true},
+            {{700.0 / s2, 700.0 / s2}, false},
+            {{701.0 / s2, 701.0 / s2}, false},
+        };
+        for (const Board* b : {&routed_board, &fixed_board})
+            for (const auto& [delta, reject] : cases) check_pair(*b, o, delta, reject);
+    }
+
+    SECTION("default 10 um safety margin shifts the hole-spacing boundary to 710 um") {
+        RouterOptions o = opts();
+        o.hole_to_hole_um = 400;
+        REQUIRE(o.clearance_margin_um == 10);
+
+        for (const Board* b : {&routed_board, &fixed_board}) {
+            for (double d : {699.0, 700.0, 701.0, 709.0}) check_pair(*b, o, {d, 0}, true);
+            for (double d : {710.0, 711.0}) check_pair(*b, o, {d, 0}, false);
+        }
+    }
+
+    SECTION("small copper and edge clearances keep spatial index reach wide enough for 699 um") {
+        // Without hole_to_hole_um in max_c, two 300 um-radius vias inflated by 50 + 1 um
+        // would only search out to 651 um centre-to-centre and miss a 699 um violation.
+        const Board routed_small = make_empty_board(50, "");
+        const Board fixed_small = make_empty_board(50, fixed_via_wiring);
+        RouterOptions o = opts();
+        o.edge_clearance_um = 50;
+        o.hole_clearance_um = 0;
+        o.hole_to_hole_um = 400;
+        o.clearance_margin_um = 0;
+
+        for (const Board* b : {&routed_small, &fixed_small}) {
+            check_pair(*b, o, {699, 0}, true);
+            check_pair(*b, o, {700, 0}, false);
+            check_pair(*b, o, {701, 0}, false);
+        }
+    }
+
+    SECTION("verify_routes_raw and StaticChecker enforce the raw 400 um gap without re-adding margin") {
+        RouterOptions o = opts();
+        o.hole_to_hole_um = 400;
+        REQUIRE(o.clearance_margin_um == 10);
+
+        for (const Board* b : {&routed_board, &fixed_board}) {
+            CHECK(has_only_hole_violation(detail::verify_routes_raw(*b, make_pair_result(*b, {699, 0}), o)));
+            CHECK(detail::verify_routes_raw(*b, make_pair_result(*b, {700, 0}), o).empty());
+            CHECK(detail::verify_routes_raw(*b, make_pair_result(*b, {701, 0}), o).empty());
+        }
+        const detail::StaticChecker checker(fixed_board, o);
+        CHECK_FALSE(checker.clear(0, -1, true, Shape::circle(origin + Vec2{699, 0}, 300), 300));
+        CHECK(checker.clear(0, -1, true, Shape::circle(origin + Vec2{700, 0}, 300), 300));
+        CHECK(checker.clear(0, -1, true, Shape::circle(origin + Vec2{701, 0}, 300), 300));
+    }
 }
 
 TEST_CASE("verifier rejects touching copper even at zero clearance", "[verify]") {
@@ -3626,12 +3756,13 @@ long long locked_undone(const RouteResult& r) {
 }  // namespace
 
 TEST_CASE("router: repair counts the moves it undoes for crossing a locked net", "[router][repair]") {
-    // Seed 7: five moves undone on main before plan item 40, two with item 40's exact rim check.
+    // Seed 7: five moves undone on main before plan item 40, two with item 40's exact rim check,
+    // three once boxed-in random SMD pads unlock exact via-in-pad sites (Step K2).
     Board b = locked_repair_board(7);
     RouterOptions o = opts();
     o.max_iterations = 2;
     const RouteResult r = route_board(b, o);
-    CHECK(locked_undone(r) == 2);
+    CHECK(locked_undone(r) == 3);
     CHECK(has_note(r, "that met more than 4 blockers"));
     CHECK_FALSE(has_note(r, "searches went round locked nets"));  // off by default
 }
@@ -3818,4 +3949,150 @@ TEST_CASE("wide_batch with mixed classes agrees across thread counts and passes 
     write_ses(s1, b, r1, "wbm", "wbm.dsn");
     write_ses(s4, b, r4, "wbm", "wbm.dsn");
     CHECK(s1.str() == s4.str());
+}
+
+TEST_CASE("exact copper spatial index spans 64-block bitmap word boundary and passes self_check",
+          "[router][reverse][selfcheck][exact_index]") {
+    // Grid width > 512 cells (> 64 8x8 blocks) so exact_bw_ >= 2 and queries cross the 64-bit
+    // bitmap word boundary (w0 != w1) for both tracks and vias, with multi-pass rip-up/re-stamp.
+    BoardSpec s;
+    s.w = 30000;  // at g = 50 um -> ~600 cells -> 75 8x8 blocks (exact_bw_ = 2)
+    s.h = 10000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 150;
+    const double mid = 512 * 50.0;  // x = 25600 um straddles block 63 -> 64
+    std::string wide_nets;
+    for (int i = 0; i < 8; ++i) {
+        const double y = 1500 + i * 1000;
+        const std::string lref = "A" + std::to_string(i);
+        const std::string rref = "B" + std::to_string(i);
+        s.comps.push_back({"SMD1", lref, mid - 2500, y, "front", 0});
+        s.comps.push_back({"SMD1", rref, mid + 2500, 8500.0 - i * 1000.0, (i % 2 == 0) ? "back" : "front", 0});
+        const std::string name = "X" + std::to_string(i);
+        s.nets.push_back({name, {lref + "-1", rref + "-1"}});
+        if (i % 3 == 0) wide_nets += " " + name;
+    }
+    s.classes = "    (class wide" + wide_nets + " (rule (width 400) (clearance 300)))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o1 = opts();
+    o1.grid_um = 50;
+    o1.self_check = true;
+    o1.explain_unrouted = true;
+    o1.threads = 1;
+    const RouteResult r1 = route_board(b, o1);
+
+    RouterOptions o4 = o1;
+    o4.threads = 4;
+    const RouteResult r4 = route_board(b, o4);
+
+    CHECK(r1.connections_routed >= 6);
+    CHECK(r1.connections_routed == r4.connections_routed);
+    CHECK(r1.expansions == r4.expansions);
+    CHECK(r1.work.self_check.failures() == 0);
+    CHECK(r4.work.self_check.failures() == 0);
+    CHECK(verify_routes(b, r1, o1).empty());
+    CHECK(verify_routes(b, r4, o4).empty());
+    for (std::size_t i = 0; i < b.nets.size(); ++i)
+        if (r1.nets[i].complete()) CHECK(copper_connected(b, r1, static_cast<int>(i)));
+    std::ostringstream s1, s4;
+    write_ses(s1, b, r1, "bw", "bw.dsn");
+    write_ses(s4, b, r4, "bw", "bw.dsn");
+    CHECK(s1.str() == s4.str());
+}
+
+TEST_CASE("exact copper index boundary band and hole clearance fallback stay exact",
+          "[router][reverse][selfcheck][exact_index]") {
+    // Exercise exact-threshold boundary fallbacks:
+    // (1) track-vs-track at exact d == w + c (1e-9 band -> exact dist_point_segment / too_near),
+    // (2) via-vs-via with hole_to_hole_um exceeding land+clearance,
+    // (3) wide track (> via_dia) beside a via (point-track check at via vertex on it.l == l),
+    // (4) zero-clearance kZeroGap guard.
+    SECTION("exact boundary band on track-vs-track and via-vs-via with hole_to_hole_um") {
+        BoardSpec s;
+        s.w = 12000;
+        s.h = 8000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 149;  // +1 um routed margin => 150 um; w + c = 350 um = exact 7 * 50 um cells
+        s.extra_library = "    (image PT (pin Tiny 1 0 0))\n"
+                          "    (padstack Tiny (shape (circle F.Cu 60)) (attach off))\n";
+        // Two vertical tracks forced to x = 5000 and x = 5350 (exact 350 um = 7.000 cells -> boundary band!).
+        s.comps = {{"PT", "A1", 5000, 1500, "front"}, {"PT", "A2", 5000, 6500, "front"},
+                   {"PT", "B1", 5350, 1500, "front"}, {"PT", "B2", 5350, 6500, "front"},
+                   {"PT", "V1", 2000, 2000, "front"}, {"PT", "V2", 2000, 6000, "back"},
+                   {"PT", "W1", 2800, 2000, "front"}, {"PT", "W2", 2800, 6000, "back"}};
+        s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}},
+                  {"V", {"V1-1", "V2-1"}}, {"W", {"W1-1", "W2-1"}}};
+        // Narrow vertical channel forcing A to x=5000 and B to x=5350 (exact boundary -> conflict!).
+        s.extra_structure =
+            "    (wire_keepout \"\" (rect F.Cu 4500 1000 4735 7000))\n"
+            "    (wire_keepout \"\" (rect F.Cu 5615 1000 6500 7000))\n"
+            "    (wire_keepout \"\" (rect B.Cu 4500 1000 6500 7000))\n";
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.grid_um = 50;
+        o.hole_clearance_um = 350;   // exceeds via land+clearance so hole_clearance branch is active
+        o.hole_to_hole_um = 500;     // exceeds via land+clearance so hole_to_hole branch is active
+        o.self_check = true;
+        o.explain_unrouted = true;
+        const RouteResult r = route_board(b, o);
+        CHECK(r.work.self_check.failures() == 0);
+        CHECK(verify_routes(b, r, o).empty());
+        for (std::size_t i = 0; i < b.nets.size(); ++i)
+            if (r.nets[i].complete()) CHECK(copper_connected(b, r, static_cast<int>(i)));
+    }
+    SECTION("diagonal step beside a via and post-pull-tight explain_unrouted") {
+        BoardSpec s;
+        s.w = 14000;
+        s.h = 10000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 150;
+        s.extra_library = "    (image PT (pin Tiny 1 0 0))\n"
+                          "    (padstack Tiny (shape (circle F.Cu 60)) (attach off))\n";
+        // Diagonal tracks crossing through a narrow corridor beside through-vias and wide traces.
+        s.comps = {{"PT", "V1", 4000, 3000, "front"}, {"PT", "V2", 4000, 7000, "back"},
+                   {"PT", "D1", 2000, 2000, "front"}, {"PT", "D2", 9000, 8000, "front"},
+                   {"PT", "E1", 2000, 8000, "front"}, {"PT", "E2", 9000, 2000, "front"},
+                   {"PT", "W1", 7000, 1500, "front"}, {"PT", "W2", 7000, 8500, "back"}};
+        s.nets = {{"V", {"V1-1", "V2-1"}}, {"D", {"D1-1", "D2-1"}},
+                  {"E", {"E1-1", "E2-1"}}, {"W", {"W1-1", "W2-1"}}};
+        // Wide track (700 um > 600 um via_dia) exercises it.l == l point-track check on via vertices.
+        s.classes = "    (class thick W (rule (width 700) (clearance 200)))\n";
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.grid_um = 50;
+        o.cleanup = true;
+        o.self_check = true;
+        o.explain_unrouted = true;
+        const RouteResult r = route_board(b, o);
+        CHECK(r.connections_routed >= 3);
+        CHECK(r.work.self_check.failures() == 0);
+        CHECK(verify_routes(b, r, o).empty());
+        for (std::size_t i = 0; i < b.nets.size(); ++i)
+            if (r.nets[i].complete()) CHECK(copper_connected(b, r, static_cast<int>(i)));
+    }
+    SECTION("zero-clearance kZeroGap guard") {
+        BoardSpec s;
+        s.w = 8000;
+        s.h = 6000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 0;
+        s.comps = {{"SMD1", "P1", 1500, 2000, "front"}, {"SMD1", "P2", 6500, 4000, "back"},
+                   {"SMD1", "Q1", 1500, 4000, "front"}, {"SMD1", "Q2", 6500, 2000, "front"}};
+        s.nets = {{"P", {"P1-1", "P2-1"}}, {"Q", {"Q1-1", "Q2-1"}}};
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.clearance_margin_um = 0;
+        o.grid_um = 50;
+        o.self_check = true;
+        const RouteResult r = route_board(b, o);
+        CHECK(r.connections_routed == 2);
+        CHECK(r.work.self_check.failures() == 0);
+        CHECK(verify_routes(b, r, o).empty());
+        for (std::size_t i = 0; i < b.nets.size(); ++i) CHECK(copper_connected(b, r, static_cast<int>(i)));
+    }
 }
