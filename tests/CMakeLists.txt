@@ -32,6 +32,7 @@ add_executable(kr_tests
   test_pad_access_interval.cpp
   test_krt_boxed_in.cpp
   test_parallel_repair.cpp
+  test_parallel_via_reduce.cpp
   test_endgame_budget.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)

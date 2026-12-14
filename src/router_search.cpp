@@ -1061,7 +1061,7 @@ GridRouter::Ctx::HCacheKey GridRouter::make_hcache_key(const Ctx& cx, int net, i
     key.mode_flags = (is_hard(cx) ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) |
                      (soft_margin_on_ ? 8u : 0u) | (fine_stage ? 16u : 0u) | via_search_flags(cx.forbid_vias, cx.wide_route) |
                      (cx.search_weight > 0.0 ? 128u : 0u) | (is_exact_hard(cx) ? 256u : 0u);
-    key.via_cost_bits = detail::double_bits(via_cost_);
+    key.via_cost_bits = detail::double_bits(cur_via_cost(cx));
     key.heur_cap = cx.search_weight > 0.0 ? cx.heur_cap : 0;
     key.pres_bits = static_cast<uint32_t>(detail::float_bits(cur_pres(cx)));
     return key;
@@ -1091,7 +1091,7 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
     const NetPlan& p = plans_[net];
     const uint32_t u_net = static_cast<uint32_t>(net);
     const bool single = disk_single(p.track_disk);
-    const float vc_f = static_cast<float>(via_cost_);
+    const float vc_f = static_cast<float>(cur_via_cost(cx));
     const std::size_t hs_plane = static_cast<std::size_t>(hsx_) * hsy_;
 
     // Exact point clearance check for a non-default-class cell near obstacles: if the cell center
@@ -1384,7 +1384,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     (void)tbox;
     const bool via_weighted = cx.search_weight > 0.0;
     const bool layer_via_lb = cx.wide_route && !cx.forbid_vias && opt_.hist_increment >= 0.0 && goal_layers != 0;
-    const float via_lb_f = static_cast<float>(via_cost_);
+    const float via_lb_f = static_cast<float>(cur_via_cost(cx));
     const float hw_f = static_cast<float>(hw);
     auto octile_h = [tx0, ty0, tx1, ty1, hw, via_weighted, layer_via_lb, goal_layers, via_lb_f](int l, int x, int y) {
         const int dx = x < tx0 ? tx0 - x : (x > tx1 ? x - tx1 : 0);
@@ -1445,7 +1445,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     const float* gpu_prices = nullptr;
     unsigned gpu_poll = 0;
 #endif
-    const float vc_f = static_cast<float>(via_cost_);
+    const float vc_f = static_cast<float>(cur_via_cost(cx));
     const int via_steps = p.via >= 0 ? detail::ceil_to_cell(p.via_spacing / g_) + 2 : 0;
     bool via_cache_valid = true;
     const int step_n[8] = {1, nx_ + 1, nx_, nx_ - 1, -1, -nx_ - 1, -nx_, -nx_ + 1};
@@ -2383,7 +2383,7 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
         cx.cparent[c] = -1;
         open.push(detail::heap_key(h(node_x(t) / cf_, node_y(t) / cf_), c));
     }
-    const float via_c = static_cast<float>(via_cost_ / cf_);
+    const float via_c = static_cast<float>(cur_via_cost(cx) / cf_);
     int found = -1;
     while (!open.empty()) {
         const uint64_t top = open.pop();
@@ -2733,7 +2733,7 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
     double span = std::max(sb.x1 - sb.x0, sb.y1 - sb.y0);
     // wide_route: the elevated via-cost / single-layer via-reduction pass. Open the window
     // enough to see a long same-layer detour; the per-search expansion cap bounds the work.
-    const int via_room = cx.wide_route ? std::max(400, static_cast<int>(std::ceil(via_cost_ * 2.0))) : 0;
+    const int via_room = cx.wide_route ? std::max(400, static_cast<int>(std::ceil(cur_via_cost(cx) * 2.0))) : 0;
     int margin = static_cast<int>(std::max(30.0, 0.5 * span)) + via_room;
     int rx0 = std::max(0, static_cast<int>(sb.x0) - margin), rx1 = std::min(nx_ - 1, static_cast<int>(sb.x1) + margin);
     int ry0 = std::max(0, static_cast<int>(sb.y0) - margin), ry1 = std::min(ny_ - 1, static_cast<int>(sb.y1) + margin);
@@ -2873,7 +2873,7 @@ detail::SeqHash GridRouter::key_prefix(const Ctx& cx, int net, const std::vector
     h.add((is_hard(cx) ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) | (soft_margin_on_ ? 8u : 0u) |
           via_search_flags(cx.forbid_vias, cx.wide_route) | (cx.no_heur ? 128u : 0u) | (is_exact_hard(cx) ? 256u : 0u));
     h.add(detail::float_bits(cur_pres(cx)));
-    h.add(detail::double_bits(via_cost_));
+    h.add(detail::double_bits(cur_via_cost(cx)));
     h.add(detail::double_bits(cx.search_weight));
     h.add(static_cast<uint64_t>(cx.exp_limit));
     h.add(static_cast<uint64_t>(cx.heur_cap));
