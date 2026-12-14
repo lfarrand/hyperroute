@@ -137,6 +137,17 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.shape = Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0);
             items.push_back(std::move(it));
         }
+    // Board cut-outs (holes in Edge.Cuts, exported by KiCad as solid signal keepouts) are real
+    // board edges and must enforce copper-to-edge clearance, not only ordinary keepout clearance.
+    for (const auto& cutout : b.cutouts) {
+        StaticItem it;
+        it.kind = StaticItem::Kind::Edge;
+        it.layer = -1;
+        it.net = -1;
+        it.clearance = opt.edge_clearance_um;
+        it.shape = cutout;
+        items.push_back(std::move(it));
+    }
     return items;
 }
 

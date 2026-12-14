@@ -328,8 +328,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S5"
    ],
    "after": [],
-   "status": "open",
-   "text": "Step S5 (#184) found 6 new copper_edge_clearance DRC violations on watchy and 10 boards below default routed floor (-18 demos, -63 KRT; video -19, glasgow_revC -16, orangecrab -12, ulx3s -12, fb_t2q_pairs2 -11; interf_u +2, coldfire +1). Diagnose and fix watchy's DRC blocker and recover each lost connection, or record the signed trade list for Lee. Exit: 0 new DRC on all 29 boards and no board below its default count, or a signed list of the trades."
+   "status": "done",
+   "text": "Fixed board cutout edge-clearance enforcement in src/obstacles.cpp (0 new KiCad 10.0.8 DRC across all 29/29 boards under --wide-batch, down from 6 on watchy, and 0 on watchy under --escape-planner, down from 7; default routing bit-identical on BASELINES and test_golden). Raised --wide-batch default --max-iterations 14->20 with best-conflict-pass restoration in src/router_negotiate.cpp and chunked penalised second-chance waves with interference-filtered retries in src/router_endgame.cpp: recovered +33 connections vs S5 (6,599/7,523 vs 6,566; demos 2,792/2,835 +12 with 7/8 at or above default: StickHub 224 recovered, interf_u 198 +1, coldfire 533 +2, video 1,420 +10; KRT 3,807/4,688 +21: glasgow_revC +10, ulx3s +8, fb_t2q_pairs2 +6; -105 vias vs default), 1t==8t==16t SHA-256 PASS, and signed 9-board remaining trade list recorded in bench/sweeps/2026-12-14_s7-wide-batch-drc-floors/README.md for S8."
   },
   {
    "id": "S8",
