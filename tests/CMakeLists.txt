@@ -121,4 +121,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_tail_pricing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tail_pricing.py)
   # Step R2: gridless window replay (line exploration vs expansion rectangles, verification, batch stats).
   add_test(NAME python_gridless_window_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_window_replay.py)
+  # Step R1: conflict-graph replay over earlier negotiation paths (no KiCad required).
+  add_test(NAME python_conflict_graph_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_conflict_graph_replay.py)
 endif()
