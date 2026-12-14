@@ -124,4 +124,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_gridless_window_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_window_replay.py)
   # Step R1: conflict-graph replay over earlier negotiation paths (no KiCad required).
   add_test(NAME python_conflict_graph_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_conflict_graph_replay.py)
+  # Step R3: four offline cheap screens on saved runs (no KiCad required).
+  add_test(NAME python_cheap_screens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cheap_screens.py)
 endif()
