@@ -1398,3 +1398,71 @@ and `.ses` output byte-identical to default `pc/0015`; full table in
 | `kit-dev-coldfire-xilinx_5213` | 530/534 | 116,027,594 | 363 | 98,243,975 | 0 | 0 | 0 |
 | `video` | 1,424/1,458 | 1,162,163,375 | 1,346 | 3,581,482 | 0 | 0 | 0 |
 | **Total** | **2,792/2,835** | **1,320,493,801** | **2,138** | **112,857,834** | **0** | **0** | **0** |
+
+## Step M5: post-`#112` profile on Lee's PC (2026-12-14, exclusive quiet slot)
+
+Measured on Lee's PC (`AMD Ryzen 9 9950X3D2`, 16 cores / 32 threads, 125.6 GiB Windows-reported RAM,
+Windows 11 Pro) with AMD clang `24.0.0git` (`522f87a2`, Ninja Release, `-O3 -DNDEBUG -ffp-contract=off`)
+and KiCad `10.0.8` under the Step M2 PC timing protocol (exclusive quiet slot, `0` competing processes,
+ordinary pages, untimed warm-up, `High performance` power plan with idle sleep disabled, `>= 3`
+interleaved rounds per board). Interleaves `d65d7b4` (after `#113`, `pc/0014`) against `95482ad`
+(after `#112`, `pc/0015`) and checks `origin/main` (`5785ea15`, adding Step H5 bounded clearance
+memory). Full tables, per-phase `ns/exp`, Step S11 PC-seconds translation, and symbolized CPU stacks:
+[bench/profiles/2026-12-14_m5-post-112-profile](../bench/profiles/2026-12-14_m5-post-112-profile/README.md).
+
+### Interleaved A/B timing, `ns/expansion` and peak memory
+
+Every run within an arm produced identical expansions and byte-identical `.ses` output; `main`
+(`5785ea15`) matched `95482ad` byte for byte on all 4 boards and sped up multi-class `coldfire` by
+`3.6%` (`58.64 s -> 56.56 s`, non-overlapping ranges).
+
+| board | `d65d7b4` wall (s) | `95482ad` wall (s) | `95482ad / d65d7b4` (exp × `ns/exp`) | `main` `5785ea15` wall (s) | `d65d7b4 -> 95482ad` `ns/exp` | peak WS / commit on `main` (MiB) |
+|---|---:|---:|---|---:|---:|---:|
+| `multichannel_mixer-unrouted` | 1.003 `[0.991..1.042]` | 0.990 `[0.890..0.991]` | 0.99x (`0.70x` × `1.40x`, not resolved) | 0.937 `[0.922..0.975]` | 187.6 -> 262.9 | 840 / 837 |
+| `kit-dev-coldfire-xilinx_5213` | 51.01 `[49.84..52.59]` | 58.64 `[57.75..58.76]` | **1.15x** (`0.61x` × `1.89x`) | **56.56** `[56.37..56.80]` | 266.9 -> 503.6 | 2,079 / 2,087 |
+| `glasgow_revC` | 50.43 `[50.31..50.45]` | 107.52 `[106.98..108.42]` | **2.13x** (`1.37x` × `1.56x`) | 107.72 `[107.22..108.18]` | 199.3 -> 310.4 | 480 / 480 |
+| `video` | 172.35 `[171.96..174.20]` | 534.02 `[528.24..539.22]` | **3.10x** (`1.61x` × `1.92x`) | 526.60 *(1-run ref)* | 238.8 -> 459.3 | 2,795 / 2,842 |
+
+Per-phase `ns/exp` on `video` (`d65d7b4 -> 95482ad`, router seconds): `negotiate` `202.8 -> 405.1`
+(`1.998x`, `103.6 -> 370.2 s`, `15 -> 38` passes), `endgame` `245.8 -> 512.3` (`2.084x`), `second chance`
+`345.4 -> 686.0` (`1.986x`), `cleanup` `274.4 -> 594.0` (`2.165x`), `layer-change reroute`
+`1,250.8 -> 2,292.4` (`1.833x`). On `coldfire`: `negotiate` `218.1 -> 457.4` (`2.097x`), `second chance`
+`308.6 -> 957.8` (`3.104x`), `repair` `317.9 -> 883.5` (`2.779x`), `cleanup` `250.2 -> 447.3` (`1.788x`).
+Translating Step S11's `W=4` stop-rule menu into exclusive-slot `95482ad` PC seconds puts `video` at
+`384.1 s` (`-149.7 s`, `-28.0%`) for zero lost connections (`M = 40M`, `K = 25`), `324.0 s` (`-209.8 s`,
+`-39.3%`) for `-2` connections (`M = 20M`, `K = 16`), and `448.9 s` (`-84.9 s`, `-15.9%`) for `+1`
+connection (`M = 50M`, `K = 30`).
+
+### Ranked active-CPU hotspots on `main` (`5785ea15`)
+
+Sampled on `-O3 -DNDEBUG -g -gcodeview` builds (`win_video_prof` + `llvm-symbolizer --inlining=true`),
+comparing `d65d7b4` against `main` across all 4 boards (`video` `118,743` samples, `glasgow_revC`
+`30,893`, `coldfire` `16,064`, `mixer` `220`; `>= 98.2%` of samples attributed):
+
+| rank | component | 4-board est. s (% of 691 s) | `video` | `glasgow_revC` | `coldfire` | `mixer` |
+|---:|---|---:|---:|---:|---:|---:|
+| 1 | **S1: `#112` exact-copper rim & diagonal checks** | **284.5 s (41.2%)** | **44.20%** | **26.10%** | **41.98%** | **11.82%** |
+| 2 | `search_window` core A* loop (`NodeRec` DRAM/LLC) | 188.6 s (27.3%) | 26.02% | 35.08% | 24.38% | 26.82% |
+| 3 | **S3: `RadixHeap` open list** (refill `6.0%` `video`) | 67.0 s (9.7%) | 8.93% | 13.71% | 9.11% | 14.09% |
+| 4 | `via_check` disk occupancy scan | 40.5 s (5.9%) | 6.36% | 4.45% | 3.85% | 7.73% |
+| 5 | Obstacle-aware heuristics (`Coarse` + `FineBackward`) | 33.5 s (4.9%) | 5.45% | 2.29% | 4.12% | 4.09% |
+| 6 | OS / CRT / `WorkerPool` sync & external | 12.5 s (1.8%) | 1.65% | 2.39% | 1.88% | 20.91% |
+| 7 | **S2: `route_connection` tree scans & `dist_to_pad`** | 11.2 s (1.6%) | 1.03% | 4.11% | 2.46% | 1.36% |
+| 8–14 | `stamp_net`, obstacle legality, `FastDiv`, `via_walk`, `make_corridor`, `track_occ_disk`, misc | 53.3 s (7.7%) | 6.36% | 11.87% | 12.22% | 13.18% |
+
+Key takeaways for the speed queue:
+- **Step S1 owns ~93% of the `#112` `ns/exp` regression** (`44.20%` of `video`, `41.98%` of `coldfire`,
+  `26.10%` of `glasgow_revC`). It splits across exact geometry checks (`kr::norm` / `dist_point_segment`
+  / `dist_segment_segment`: `20.98%` `video`, `24.03%` `coldfire`), per-net `std::lower_bound` in
+  `any_exact_item` (`13.45%` / `10.73%`), the `O(N_nets)` loop + `boxes_overlap` (`7.40%` / `5.39%`),
+  and MSVC `vector_algorithms.cpp` from `std::min/max({...})` in `src/geometry.cpp:94,120` (`2.33%` /
+  `1.79%` / `2.74%` `glasgow_revC`), while `build_exact_items` is negligible (`0.03%–0.04%`). Crucially,
+  **`segment_exact_conflict` on diagonal track moves in `search_window` (`src/router_search.cpp:1577`)
+  is `18.44%` of `video`, `16.18%` of `glasgow_revC` (larger than `via_check`'s `9.12%`), and `10.82%`
+  of `coldfire`** — Step S1 must speed up both `vertex_exact_conflict` and `segment_exact_conflict`
+  (and on multi-class boards, `track_occupancy`: `8.53%` of `coldfire`).
+- **Step S2 is low priority** (`1.03%` `video`, `2.46%` `coldfire`, `4.11%` `glasgow_revC` now that PR
+  #78 removed `std::max({...})` from `dist_to_pad`).
+- **Step S3 (`RadixHeap`)** is `8.9%–14.1%` today (~`16%–20%` once S1 lands); `pop()` min-scan is
+  `1.54%–2.72%` while `pop()` bucket redistribution is `4.41%–7.14%`.
+
