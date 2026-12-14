@@ -1007,12 +1007,12 @@ CopperAudit audit_copper(const Board& b, const RouteResult& r, const RouterOptio
                     }
                     if (!anchored) ++out.stubs;
                 } else if (deg >= 2) {
-                    double min_w = nd.inc[0].width, max_w = nd.inc[0].width;
+                    double nd_min_w = nd.inc[0].width, nd_max_w = nd.inc[0].width;
                     for (const auto& ic : nd.inc) {
-                        min_w = std::min(min_w, ic.width);
-                        max_w = std::max(max_w, ic.width);
+                        nd_min_w = std::min(nd_min_w, ic.width);
+                        nd_max_w = std::max(nd_max_w, ic.width);
                     }
-                    if (max_w - min_w > 1e-6) {
+                    if (nd_max_w - nd_min_w > 1e-6) {
                         bool in_neck = false;
                         if (opt.neckdown_um > 0.0 && ni < n_nets) {
                             for (int pi : b.nets[ni].pads) {

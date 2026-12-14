@@ -2798,6 +2798,40 @@ On the 21 KRT corpus boards (`krt-boards/0007`), routed counts match `main` on e
 across junctions, parallel segment spacing, same-layer power daisy-chaining and further
 `interf_u` via reduction remain for follow-up work.
 
+**Reviewed 2026-12-14 (Step C6, PR #157), still open.** Against `main` at `b63bff81` (`pc/0015`,
+`krt-boards/0008`; KiCad 10.0.8 DRC, non-timing sweep under concurrent worker load — exclusive-slot
+`pc/` and `krt-boards/` records to be filed at merge; evidence in
+`bench/sweeps/2026-12-14_c6-via-rise-item16/README.md`):
+- **Root cause of the `#112` via rise (`1,049 -> 1,407`, `+358` vias):** pre-cleanup (`--no-cleanup`)
+  vias already rose `+408` (`1,299 -> 1,707`). Net-by-net, `+219` vias (`61.2%`) came from `+106`
+  newly routed connections on gaining nets (`video` `+194`, `coldfire` `+25`), `+158` (`44.1%`) from
+  unchanged nets weaving across layers under tighter exact-copper checks and longer negotiation, and
+  `−19` (`−5.3%`) from `−18` lost connections. `#113`'s two passes still ran on 7/8 demos, except
+  `multichannel_mixer-unrouted` where `via pair removal` burned `106,634` expansions (`82.5%` B=4
+  coarse builds) and starved `layer-change reroute` (`0` exp).
+- **Shipped improvements:** temporary `hist_` clear/restore (`HistGuard`), 45% `via pair removal`
+  cap with span-scaled local window, O(N) vertex-use lookups, tiered `reroute_layer_changes` (fast
+  zero-coarse sweep, same-layer power daisy-chaining on `>= 8`-pad nets most-vias-first,
+  dirty-tracked multi-net push-aside swaps, deep/disjoint fallback), `foreign_pour_mask` guard
+  preserving `StickHub --keep-pours` (`0` lost GND pad pairs after refill), 4-stage `pull_tight`
+  (degree-2 splice merge, straighten, degree-3 T-junction pull-tight, parallel segment spacing), and
+  the `#144` report-only `CopperAudit` columns in `--report` JSON and `tools/bench_history.py`
+  (`quality_table()`).
+- **29-board counts:** across the 8 demos, vias drop `1,407 -> 1,273` (`−134`, `−9.52%`; `interf_u`
+  `88 -> 66`, `−25.0%`; `coldfire` `287 -> 251`, `−12.5%`; `video` `935 -> 866`, `−7.4%`;
+  `pic_programmer` `5 -> 1`, `−80.0%`; 7 non-`video` demos `472 -> 407`, `−13.8%`), routed counts
+  hold at `2,792/2,835`, new DRC is `0` on all 8, and expansions are `+0.00%` to `+3.16%` (`+0.71%`
+  total, passing both `ci_regression.py` default and `--baselines full`). Across the 21 KRT boards,
+  vias drop `1,464 -> 1,333` (`−131`, `−8.95%`), routed counts hold at `3,643/4,688`, and new DRC is
+  `0` on all 21. Combined: `−265` vias (`2,871 -> 2,606`, `−9.23%`), `0` lost connections, `0` new
+  DRC on 29/29 boards.
+- **What remains open and why:** `interf_u` (`66` vs `<= 48`) and 8-demo total (`1,273` vs the
+  pre-`#113` `<= 1,071` bar). Even `--via-cost 15/25/40` during negotiation only reaches `73–84`
+  vias on `interf_u`, where remaining vias sit in 3+-net crossing cliques needing global topological
+  or planar layer assignment before detailed routing; and `#112`'s `+88` extra routed connections
+  (including `+77` on `video`) added `+219` vias on newly closed nets alone, making the pre-`#113`
+  raw total (`2,704` routed) an unequal denominator against `2,792` routed.
+
 ### 17. Pours and power nets
 
 **Status:** open

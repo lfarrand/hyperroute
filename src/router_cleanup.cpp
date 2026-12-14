@@ -204,6 +204,16 @@ bool GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& o
             const int entry = src.nodes[i];
             const int exit_n = src.nodes[j + 1];
             const int layer_a = node_l(entry);
+            bool on_foreign_pour = false;
+            for (const auto& pl : b_.planes)
+                if (pl.net != n && pl.layer == layer_a) {
+                    on_foreign_pour = true;
+                    break;
+                }
+            if (on_foreign_pour) {
+                failed.push_back({ci, entry, exit_n});
+                continue;
+            }
             const int before = via_len(n).first;
             const long long e0 = cx.expansions + cx.coarse_expansions;
             const long long c0 = cx.coarse_expansions;
@@ -406,6 +416,12 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
     const double saved_via_cost = via_cost_;
     const int layer_stride = nx_ * ny_;
     int considered = 0, vias_removed = 0;
+    auto foreign_pour_mask = [&](int net) -> uint32_t {
+        uint32_t m = 0;
+        for (const auto& pl : b_.planes)
+            if (pl.net != net && pl.layer >= 0 && pl.layer < 32) m |= 1u << pl.layer;
+        return m;
+    };
     std::vector<uint8_t> net_seen(states_.size(), 0);
     std::vector<uint8_t> net_improved_flag(states_.size(), 0);
 
@@ -823,7 +839,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                             for (int u : comp_a) mask_a |= 1u << node_l(u);
                             for (int u : comp_b) mask_b |= 1u << node_l(u);
                         }
-                        const uint32_t common = mask_a & mask_b;
+                        const uint32_t common = (mask_a & mask_b) & ~foreign_pour_mask(n);
                         const std::vector<int>& small_c = comp_a.size() <= comp_b.size() ? comp_a : comp_b;
                         const std::vector<int>& large_c = comp_a.size() <= comp_b.size() ? comp_b : comp_a;
                         const uint32_t mask_s = comp_a.size() <= comp_b.size() ? mask_a : mask_b;
@@ -984,6 +1000,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                         via_cost_ = saved_via_cost;
                         cx.forbid_vias = true;
                         cx.wide_route = true;
+                        cx.no_track_layers = foreign_pour_mask(n);
                         cx.search_weight = kViaReduceWeight;
                         cx.exp_limit = kViaConnExpLimit;
                         cx.heur_cap = 0;
@@ -1041,13 +1058,13 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
     std::vector<uint8_t> swap_dirty(states_.size(), 1);
     auto mark_dirty_near = [&](std::size_t mark) {
         int dbx[4];
-        if (!change_box(mark, dbx)) return;
+        if (!change_box(cx, mark, dbx)) return;
         dbx[0] = std::max(0, dbx[0] - 48);
         dbx[1] = std::max(0, dbx[1] - 48);
         dbx[2] = std::min(nx_ - 1, dbx[2] + 48);
         dbx[3] = std::min(ny_ - 1, dbx[3] + 48);
         for (std::size_t o = 0; o < states_.size(); ++o)
-            if (!states_[o].conns.empty() && touches(static_cast<int>(o), dbx)) swap_dirty[o] = 1;
+            if (!states_[o].conns.empty() && touches(cx, static_cast<int>(o), dbx)) swap_dirty[o] = 1;
     };
 
     // Resolve blockers hit by a penalised via-reducing candidate already stamped on net `n`
@@ -1058,15 +1075,15 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                                 int& swap_saved) -> bool {
         const int v_drop = vn0 - vn1;
         int bx[4];
-        change_box(mark, bx);
+        change_box(cx, mark, bx);
         std::vector<int> blockers;
         for (std::size_t o = 0; o < states_.size(); ++o) {
             if (static_cast<int>(o) == n || states_[o].conns.empty()) continue;
-            if (touches(static_cast<int>(o), bx) && conflicts_in(static_cast<int>(o), bx) > 0)
+            if (touches(cx, static_cast<int>(o), bx) && conflicts_in(static_cast<int>(o), bx) > 0)
                 blockers.push_back(static_cast<int>(o));
         }
         if (blockers.empty()) {
-            if (clean_since(mark) && keeps_joined_pads(joined_n, joined_pads(n))) {
+            if (clean_since(cx, mark) && keeps_joined_pads(joined_n, joined_pads(n))) {
                 mark_dirty_near(mark);
                 undo_.resize(mark);
                 net_conflicts_[static_cast<std::size_t>(n)] = 0;
@@ -1076,13 +1093,13 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                 record(n, mode, "accepted", vn0, vn1, e0, c0, s0);
                 return true;
             }
-            undo_to(mark);
+            undo_to(cx, mark);
             record(n, mode, "new_conflict", vn0, vn0, e0, c0, s0);
             return false;
         }
         const std::size_t max_blk = v_drop >= 3 ? 4 : (v_drop >= 2 ? 3 : 2);
         if (blockers.size() > max_blk) {
-            undo_to(mark);
+            undo_to(cx, mark);
             record(n, mode, "too_many_blockers", vn0, vn0, e0, c0, s0);
             return false;
         }
@@ -1104,7 +1121,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
         for (int b : blockers) {
             const NetPlan& bp = plans_[b];
             if (!bp.routable || bp.fanout || net_conflicts_[static_cast<std::size_t>(b)] > 0) {
-                undo_to(mark);
+                undo_to(cx, mark);
                 record(n, mode, "blocker_ineligible", vn0, vn0, e0, c0, s0);
                 return false;
             }
@@ -1135,7 +1152,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
             }
             if (!pl.single_conn) {
                 if (states_[b].conns.size() > kViaSwapMaxBlockerConns) {
-                    undo_to(mark);
+                    undo_to(cx, mark);
                     record(n, mode, "blocker_ineligible", vn0, vn0, e0, c0, s0);
                     return false;
                 }
@@ -1148,7 +1165,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
 
         int rem_rep_budget = (v_drop - 1) + total_rep_v0;
         if (rem_rep_budget < 0) {
-            undo_to(mark);
+            undo_to(cx, mark);
             record(n, mode, "no_via_drop", vn0, vn0, e0, c0, s0);
             return false;
         }
@@ -1165,7 +1182,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
         for (auto& pl : bplans) {
             const int b = pl.net;
             pl.joined = joined_pads(b);
-            change_begin(b);
+            change_begin(cx, b);
             if (pl.single_conn) {
                 states_[b].conns.erase(states_[b].conns.begin() + pl.bad_ci);
                 rebuild_junctions(states_[b]);
@@ -1195,7 +1212,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                 uint32_t ma = 0, mb = 0;
                 for (int u : pl.comp_a) ma |= 1u << node_l(u);
                 for (int u : pl.comp_b) mb |= 1u << node_l(u);
-                const uint32_t cm = ma & mb;
+                const uint32_t cm = (ma & mb) & ~foreign_pour_mask(b);
                 std::vector<int> bpath;
                 bool bcap = false;
                 bool bfound = false;
@@ -1266,7 +1283,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                     uint32_t ma = 0, mb = 0;
                     for (int u : ta) ma |= 1u << node_l(u);
                     for (int u : tb) mb |= 1u << node_l(u);
-                    const uint32_t cm = ma & mb;
+                    const uint32_t cm = (ma & mb) & ~foreign_pour_mask(b);
                     mark_net_terms(cx, b);
                     std::vector<int> bpath;
                     bool bcap = false;
@@ -1330,6 +1347,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                     if (pl.vb0 == 0 || rem_rep_budget == 0 || through_hole_only(b)) {
                         cx.forbid_vias = true;
                         cx.wide_route = true;
+                        cx.no_track_layers = foreign_pour_mask(b);
                         cx.heur_cap = 2000;
                         cx.search_weight = kViaReduceWeight;
                         cx.exp_limit = blk_exp_lim;
@@ -1385,7 +1403,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
             }
         }
 
-        if (all_ok && vias_after < vias_before && clean_since(mark) && keeps_joined_pads(joined_n, joined_pads(n))) {
+        if (all_ok && vias_after < vias_before && clean_since(cx, mark) && keeps_joined_pads(joined_n, joined_pads(n))) {
             mark_dirty_near(mark);
             undo_.resize(mark);
             net_conflicts_[static_cast<std::size_t>(n)] = 0;
@@ -1396,7 +1414,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
             record(n, mode, "accepted", vias_before, vias_after, e0, c0, s0);
             return true;
         }
-        undo_to(mark);
+        undo_to(cx, mark);
         record(n, mode, "blocker_failed", vias_before, vias_before, e0, c0, s0);
         return false;
     };
@@ -1404,7 +1422,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
     // Multi-net via-swap runner: tries local return-pair push-aside (`swap_pair`), local pad-tail
     // single-via push-aside (`swap_tail`), and optionally full-stretch 0-via / disjoint 1-via swaps.
     auto run_swap_stage = [&](long long swap_lim, long long blk_lim, bool do_full_0via, bool allow_1via, int max_passes) {
-        std::fill(swap_dirty.begin(), swap_dirty.end(), 1);
+        std::fill(swap_dirty.begin(), swap_dirty.end(), uint8_t{1});
         for (int spass = 0; spass < max_passes && !hit_budget && !out_of_time() && nl_ <= 32; ++spass) {
             std::vector<int> cands;
             for (int n : order) {
@@ -1453,6 +1471,10 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                     const int entry = src.nodes[i];
                     const int exit_n = src.nodes[j + 1];
                     const int layer_a = node_l(entry);
+                    if (foreign_pour_mask(n) & (1u << layer_a)) {
+                        failed_pairs.push_back({ci, entry, exit_n});
+                        continue;
+                    }
                     if (!net_seen[static_cast<std::size_t>(n)]) {
                         net_seen[static_cast<std::size_t>(n)] = 1;
                         ++considered;
@@ -1465,7 +1487,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                     const int vn0 = via_len(n).first;
 
                     const std::size_t mark = undo_.size();
-                    change_begin(n);
+                    change_begin(cx, n);
                     const NetState orig_n = undo_[mark].st;
                     states_[n].conns.clear();
 
@@ -1514,7 +1536,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                         clear_flag(cx, cx.marked_terms, kFlagTerm);
                         clear_flag(cx, cx.marked_necks, kFlagNeck);
                         clear_own_sites(cx);
-                        undo_to(mark);
+                        undo_to(cx, mark);
                         record(n, "swap_pair", capped ? "cap_hit" : "no_path", vn0, vn0, e0, c0, s0);
                         failed_pairs.push_back({ci, entry, exit_n});
                         continue;
@@ -1539,7 +1561,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                     stamp_net(n, +1);
                     const int vn1 = via_len(n).first;
                     if (vn1 >= vn0 || states_[n].routed < saved_routed_n) {
-                        undo_to(mark);
+                        undo_to(cx, mark);
                         record(n, "swap_pair", "no_via_drop", vn0, vn1, e0, c0, s0);
                         failed_pairs.push_back({ci, entry, exit_n});
                         continue;
@@ -1612,7 +1634,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                         // Start tail: nodes[0 .. first_v + 1], moving onto layer(nodes[first_v + 1]).
                         {
                             const int la = node_l(cur.nodes[first_v + 1]);
-                            auto pit = pad_at.find(cur.nodes[0]);
+                            auto pit = (foreign_pour_mask(n) & (1u << la)) ? pad_at.end() : pad_at.find(cur.nodes[0]);
                             if (pit != pad_at.end()) {
                                 const int pk = pit->second;
                                 bool has_la = false;
@@ -1634,7 +1656,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                         // End tail: nodes[last_v .. sz - 1], moving onto layer(nodes[last_v]).
                         {
                             const int la = node_l(cur.nodes[last_v]);
-                            auto pit = pad_at.find(cur.nodes[sz - 1]);
+                            auto pit = (foreign_pour_mask(n) & (1u << la)) ? pad_at.end() : pad_at.find(cur.nodes[sz - 1]);
                             if (pit != pad_at.end()) {
                                 const int pk = pit->second;
                                 bool has_la = false;
@@ -1680,7 +1702,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                             const int vn0 = via_len(n).first;
 
                             const std::size_t mark = undo_.size();
-                            change_begin(n);
+                            change_begin(cx, n);
                             const NetState orig_n = undo_[mark].st;
                             states_[n].conns.clear();
                             mark_net_terms(cx, n);
@@ -1755,7 +1777,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                                 clear_flag(cx, cx.marked_terms, kFlagTerm);
                                 clear_flag(cx, cx.marked_necks, kFlagNeck);
                                 clear_own_sites(cx);
-                                undo_to(mark);
+                                undo_to(cx, mark);
                                 record(n, "swap_tail", capped ? "cap_hit" : "no_path", vn0, vn0, e0, c0, s0);
                                 continue;
                             }
@@ -1788,7 +1810,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                             stamp_net(n, +1);
                             const int vn1 = via_len(n).first;
                             if (vn1 >= vn0 || states_[n].routed < saved_routed_n) {
-                                undo_to(mark);
+                                undo_to(cx, mark);
                                 record(n, "swap_tail", "no_via_drop", vn0, vn1, e0, c0, s0);
                                 continue;
                             }
@@ -1844,7 +1866,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                         uint32_t mask_a = 0, mask_b = 0;
                         for (int u : comp_a) mask_a |= 1u << node_l(u);
                         for (int u : comp_b) mask_b |= 1u << node_l(u);
-                        const uint32_t common = mask_a & mask_b;
+                        const uint32_t common = (mask_a & mask_b) & ~foreign_pour_mask(n);
                         const std::vector<int>& small_c = comp_a.size() <= comp_b.size() ? comp_a : comp_b;
                         const std::vector<int>& large_c = comp_a.size() <= comp_b.size() ? comp_b : comp_a;
                         const uint32_t mask_s = comp_a.size() <= comp_b.size() ? mask_a : mask_b;
@@ -1868,7 +1890,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                             const int vn0 = via_len(n).first;
 
                             const std::size_t mark = undo_.size();
-                            change_begin(n);
+                            change_begin(cx, n);
                             const NetState orig_n = undo_[mark].st;
                             states_[n].conns.clear();
 
@@ -1944,7 +1966,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                                 clear_flag(cx, cx.marked_terms, kFlagTerm);
                                 clear_flag(cx, cx.marked_necks, kFlagNeck);
                                 clear_own_sites(cx);
-                                undo_to(mark);
+                                undo_to(cx, mark);
                                 record(n, mode, capped ? "cap_hit" : "no_path", vn0, vn0, e0, c0, s0);
                                 return false;
                             }
@@ -1958,7 +1980,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                             stamp_net(n, +1);
                             const int vn1 = via_len(n).first;
                             if (vn1 >= vn0 || states_[n].routed < saved_routed_n) {
-                                undo_to(mark);
+                                undo_to(cx, mark);
                                 record(n, mode, "no_via_drop", vn0, vn1, e0, c0, s0);
                                 return false;
                             }
@@ -2009,6 +2031,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                 const int saved_routed_n = states_[n].routed;
                 bool won_whole = false;
                 for (int l = 0; l < nl_ && !won_whole && !hit_budget && !out_of_time(); ++l) {
+                    if (foreign_pour_mask(n) & (1u << l)) continue;
                     if (total_expansions() >= limit_exp) {
                         hit_budget = true;
                         break;
@@ -2017,7 +2040,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                     const long long c0 = cx.coarse_expansions;
                     const long long s0 = cx.searches;
                     const std::size_t mark = undo_.size();
-                    change_begin(n);
+                    change_begin(cx, n);
                     hard_ = false;
                     pres_ = kViaSwapPres;
                     penalised_ = true;
@@ -2038,7 +2061,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                     stamp_net(n, +1);
                     const int vn1 = via_len(n).first;
                     if (states_[n].routed < saved_routed_n || vn1 >= vn0) {
-                        undo_to(mark);
+                        undo_to(cx, mark);
                         record(n, "swap_whole", states_[n].routed < saved_routed_n ? "cap_hit" : "no_via_drop", vn0, vn1, e0,
                                c0, s0);
                         continue;

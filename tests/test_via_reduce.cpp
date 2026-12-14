@@ -417,3 +417,41 @@ TEST_CASE("via reduce: multi-net push-aside cuts crossing vias and respects keep
         CHECK(r.audit.stubs == 0);
     }
 }
+
+TEST_CASE("via reduce: foreign pour guard keeps signal tracks off a retained copper plane", "[via][item16]") {
+    // Regression test for StickHub --keep-pours: a through-hole signal crossing an F.Cu blocker
+    // over a retained B.Cu GND plane must not be moved onto B.Cu by post-route via reduction.
+    BoardSpec s;
+    s.w = 50000;
+    s.h = 30000;
+    s.comps = {{"TP1", "G1", 10000, 5000},  {"TP1", "G2", 40000, 25000}, {"TP1", "S1", 8000, 15000},
+               {"TP1", "S2", 42000, 15000}, {"SMD1", "W1", 25000, 5000}, {"SMD1", "W2", 25000, 25000}};
+    s.nets = {{"GND", {"G1-1", "G2-1"}}, {"SIG", {"S1-1", "S2-1"}}, {"WALL", {"W1-1", "W2-1"}}};
+    s.extra_structure = "    (plane GND (polygon B.Cu 0  500 500  49500 500  49500 29500  500 29500))\n";
+    Board b = read_dsn(make_dsn(s));
+    const RouterOptions o = opts();
+    RouterOptions o_no = o;
+    o_no.cleanup = false;
+    RouteResult r_no = route_board(b, o_no);
+    RouteResult r = route_board(b, o);
+    expect_clean(b, r_no, o_no);
+    expect_clean(b, r, o);
+    const int b_cu = b.layer_index("B.Cu");
+    REQUIRE(b_cu >= 0);
+    auto layer_len = [&](const RouteResult& rr, const char* net_name) {
+        const int ni = b.net_index(net_name);
+        REQUIRE(ni >= 0);
+        double len = 0;
+        for (const auto& w : rr.nets[static_cast<std::size_t>(ni)].wires) {
+            if (w.layer != b_cu) continue;
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                const double dx = w.pts[k + 1].x - w.pts[k].x;
+                const double dy = w.pts[k + 1].y - w.pts[k].y;
+                len += std::sqrt(dx * dx + dy * dy);
+            }
+        }
+        return len;
+    };
+    CHECK(layer_len(r, "SIG") <= layer_len(r_no, "SIG") + 1.0);
+    CHECK(layer_len(r, "WALL") <= layer_len(r_no, "WALL") + 1.0);
+}
