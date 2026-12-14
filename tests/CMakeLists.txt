@@ -119,4 +119,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_pad_explain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_explain.py)
   # Step S11: pass-by-pass negotiation tail pricing and marginal-yield stop-rule analysis (no KiCad required).
   add_test(NAME python_tail_pricing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tail_pricing.py)
+  # Step R3: four offline cheap screens on saved runs (no KiCad required).
+  add_test(NAME python_cheap_screens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cheap_screens.py)
 endif()
