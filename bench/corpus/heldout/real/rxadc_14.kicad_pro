@@ -1,0 +1,96 @@
+{
+  "board": {
+    "design_settings": {
+      "drc_exclusions": [],
+      "meta": {
+        "version": 2
+      },
+      "rule_severities": {
+        "annular_width": "error",
+        "clearance": "error",
+        "copper_edge_clearance": "error",
+        "drill_out_of_range": "error",
+        "hole_clearance": "error",
+        "hole_to_hole": "warning",
+        "invalid_outline": "error",
+        "shorting_items": "error",
+        "solder_mask_bridge": "ignore",
+        "track_width": "error",
+        "tracks_crossing": "error",
+        "unconnected_items": "error"
+      },
+      "rules": {
+        "max_error": 0.005,
+        "min_clearance": 0.1524,
+        "min_connection": 0.0,
+        "min_copper_edge_clearance": 0.25,
+        "min_hole_clearance": 0.1524,
+        "min_hole_to_hole": 0.25,
+        "min_through_hole_diameter": 0.2,
+        "min_track_width": 0.1524,
+        "min_via_annular_width": 0.1,
+        "min_via_diameter": 0.6858,
+        "solder_mask_to_copper_clearance": 0.0
+      }
+    }
+  },
+  "meta": {
+    "filename": "rxadc_14.kicad_pro",
+    "version": 3
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "clearance": 0.1524,
+        "diff_pair_gap": 0.1524,
+        "diff_pair_via_gap": 0.1524,
+        "diff_pair_width": 0.1524,
+        "name": "Default",
+        "priority": 2147483647,
+        "track_width": 0.1524,
+        "via_diameter": 0.6858,
+        "via_drill": 0.3302
+      },
+      {
+        "clearance": 0.1524,
+        "diff_pair_gap": 0.1524,
+        "diff_pair_via_gap": 0.1524,
+        "diff_pair_width": 0.3048,
+        "name": "50ohm",
+        "priority": 0,
+        "track_width": 0.3048,
+        "via_diameter": 0.6858,
+        "via_drill": 0.3302
+      }
+    ],
+    "meta": {
+      "version": 5
+    },
+    "netclass_patterns": [
+      {
+        "netclass": "50ohm",
+        "pattern": "+3.3VADC"
+      },
+      {
+        "netclass": "50ohm",
+        "pattern": "+3V3"
+      },
+      {
+        "netclass": "50ohm",
+        "pattern": "+5V"
+      },
+      {
+        "netclass": "50ohm",
+        "pattern": "GND"
+      },
+      {
+        "netclass": "50ohm",
+        "pattern": "Net-(J101-Pad1)"
+      },
+      {
+        "netclass": "50ohm",
+        "pattern": "Net-(P101-Pad11)"
+      }
+    ]
+  }
+}

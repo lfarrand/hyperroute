@@ -94,7 +94,7 @@ are not done.
   other sessions match byte for byte. Router and KiCad open counts agree on all eight demos.
   The default and planner gates carry the new floors.
   [Evidence](bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
-- At `30798399` (after Step K3 and #161) the plan has **72 items**: **26 done** (1, 2, 3, 4, 6, 8, 9, 10, 19, 21–30, 33–38, 40), **6 in progress** (7, 11, 12, 13, 32, 64), **39 open** (14–18, 20, 31, 39, 41–63, 65–72) and **1 blocked** (5). Merging an experiment or partial pass leaves its acceptance work open where the item says so.
+- At `6ff701da` (after Step K3 and #150, #151, #153, #161) the plan has **72 items**: **29 done** (1, 2, 3, 4, 6, 8, 9, 10, 19, 21–30, 33–38, 40, 50, 51, 56), **6 in progress** (7, 11, 12, 13, 32, 64), **36 open** (14–18, 20, 31, 39, 41–49, 52–55, 57–63, 65–72) and **1 blocked** (5). Merging an experiment or partial pass leaves its acceptance work open where the item says so.
 - The latest default PC records are [pc/0015](bench/history/pc/0015_2026-12-13_pr-112-item-40-check-agreement-on-windows_1e6664f.json) and [krt-boards/0008](bench/history/krt-boards/0008_2026-12-13_pr-112-item-40-check-agreement-on-krt-boards_1e6664f.json), measured on Lee's PC on 2026-12-13 at `1e6664f` (merged into `main` at `95482ad` in #112) with `--large-pages`: **2,792 / 2,835** on the 8 demos (40 off-board connections excluded on `multichannel_mixer`; 43 open: `video` 34, `coldfire` 4, `interf_u` 3, `StickHub` 2; four demos complete; 1,407 vias; 1,320 M expansions; 638.1 s router time) and **3,643 / 4,688** on the 21 KRT boards (1,464 vias; 1,814.3 M expansions; 509.3 s router time; nine boards complete), with **0 new DRC violations** on all 29 boards. The opt-in global-routing record `pc/0004` uses the older denominator and its own contemporary default comparator, `pc/0003`.
 - **Merged 23–25 November (#87–#117):** #87 (first KRT PC baseline), #88 (item 37), #89 (50-step roadmap and dashboard), #90 (item 13 endgame trace), #91 (item 29 PC planner record), #92 (KRT DRC inventory), #95 (glasgow terminal trace), #96 (ulx3s DRC reproduction), #98 (explicit DSN pad deduplication), #100 (local pad clearance), #101 (item 38 open-connection classifier, done 2026-11-23), #102 (Windows benchmark timeouts), #103 (Specctra keepout window cutouts), #104 (footprint copper and solder-mask obstacles), #105 (item 40 35-case audit), #106 (item 39 budget audit), #107 (tiled video inputs), #108 (power current contract), #109 (item 16 prep), #110 (item 14 rollback screens), #111 (item 12 corridor ceiling), #114 (`tools/hidden.py`), #115 (Lee's first private board trial) and #117 (StickHub zone-refill ground check).
 - **Merged 25 November to 1 December, in order (to `6c31837`):** #116, #119, #99, #120, #121, #122, #124, #125, #93, #97, #94, #123, #126, #118 (item 19 GPU spike, done 2026-11-28 as no-go), #128 (item 64 opt-in `--wide-batch`), #130, #132 and #137.
@@ -107,8 +107,8 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**, **64**; alongside it **50** and **51** on saved evidence (24, 29, 36, 37 and 38 are done).
-2. Wave 2: **12** and **13**; **39**; then **14** (item 40 done 2026-12-13). Evidence tools **52** and **54** can proceed once item 50 lands.
+1. Wave 1, start at once: **32**, **64** (24, 29, 36, 37, 38, 50 and 51 are done).
+2. Wave 2: **12** and **13**; **39**; then **14** (item 40 done 2026-12-13). Evidence tools **52** and **54** can proceed now that item 50 is done.
    Start the KiCad route preview, **63**, once item 52 identifies changed pad groups.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
@@ -116,7 +116,7 @@ In short:
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
 7. Then: **18**, **20**.
 8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations and lets designers open and share a finding at its pad.
+   For differential pairs, take **57**, **58**, **59** and **60** (item 56 done 2026-12-13). Item **62** verifies board explanations and lets designers open and share a finding at its pad.
 9. KRT feature parity (decision 34 / K4, after speed, completeness, v0.2 and items 55–60, before placement): **65** first; then **66**, **67**, **68** and **69**; then **70** and **71**; and **72**.
 10. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
     **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
