@@ -4,6 +4,8 @@ add_executable(kr_tests
   test_dsn_reader.cpp
   test_kicad_pcb.cpp
   test_diff_pair_router.cpp
+  test_diff_pair_inspector.cpp
+  test_diff_pair_tuner.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
@@ -38,6 +40,7 @@ catch_discover_tests(kr_tests)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
+  add_test(NAME python_paired_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_paired_bench.py)
   add_test(NAME python_gap_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gap_report.py)
   add_test(NAME python_tiled_video COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tiled_video.py)
   # Every option documented (usage text, README.md), and the version written only in CMakeLists.txt.
@@ -103,4 +106,11 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_connectivity_score COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_connectivity_score.py)
   # Plan item 52 (changed-connectivity explanation at affected pads, trace linking, layer/via diffs).
   add_test(NAME python_connectivity_diff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_connectivity_diff.py)
+  # Plan item 63 (KiCad IPC route preview: copper diff, pad groups, DRC separation, Apply/Discard).
+  add_test(NAME python_route_preview COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_preview.py)
+  # Plan item 59 / Step D4: offline differential-pair meander validation (no KiCad or network).
+  add_test(NAME python_meander_validation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_meander_validation.py)
+  # Plan item 54 (held-out native KiCad corpus: dedupe, synthetic generator, manifest integrity, live eval).
+  add_test(NAME python_heldout_corpus COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_heldout_corpus.py)
+  set_tests_properties(python_heldout_corpus PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()
