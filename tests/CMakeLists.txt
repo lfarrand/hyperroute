@@ -114,4 +114,6 @@ if(Python3_Interpreter_FOUND)
   # Plan item 54 (held-out native KiCad corpus: dedupe, synthetic generator, manifest integrity, live eval).
   add_test(NAME python_heldout_corpus COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_heldout_corpus.py)
   set_tests_properties(python_heldout_corpus PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 62 (Selected-pad open explanation, shareable findings, stale revision check, native-fact verifier).
+  add_test(NAME python_pad_explain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_explain.py)
 endif()
