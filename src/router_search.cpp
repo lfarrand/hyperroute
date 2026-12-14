@@ -123,17 +123,120 @@ bool GridRouter::edge_ok_ro(detail::QueryScratch& qs, int net, int n, int d) con
     return exact_ok_ro(qs, net, node_l(lo), center(node_x(lo), node_y(lo)), center(node_x(hi), node_y(hi)), w_def_);
 }
 
+int32_t GridRouter::exact_via_blocker_at(detail::QueryScratch& qs, Vec2 pos, double diameter, double drill,
+                                         double clearance, double exact_reach) const {
+    if (!b_.boundaries.empty() && !b_.inside_outline(pos)) return kBlocked;
+    const double r_via = diameter / 2.0;
+    const double c = clearance + sx_;
+    const Box qq{pos.x - exact_reach, pos.y - exact_reach, pos.x + exact_reach, pos.y + exact_reach};
+    int32_t res = kFree;
+    index_.query(qq, qs, [&](int i) -> bool {
+        const StaticItem& it = items_[i];
+        const Box& ib = index_.box(i);
+        switch (it.kind) {
+            case StaticItem::Kind::WireKeepout:
+                return true;  // vias may pass through wire keepouts
+            case StaticItem::Kind::Edge: {
+                const double need = r_via + std::max(opt_.edge_clearance_um, kZeroGap) + 1e-6;
+                if (ib.x1 < pos.x - need || ib.x0 > pos.x + need || ib.y1 < pos.y - need || ib.y0 > pos.y + need)
+                    return true;
+                if (dist_point_shape(pos, it.shape) <= need) {
+                    res = kBlocked;
+                    return false;
+                }
+                return true;
+            }
+            case StaticItem::Kind::ViaKeepout: {
+                const double need = r_via + std::max(c, kZeroGap) + 1e-6;
+                if (ib.x1 < pos.x - need || ib.x0 > pos.x + need || ib.y1 < pos.y - need || ib.y0 > pos.y + need)
+                    return true;
+                if (dist_point_shape(pos, it.shape) <= need) {
+                    res = kBlocked;
+                    return false;
+                }
+                return true;
+            }
+            case StaticItem::Kind::Keepout: {
+                const double need =
+                    std::max(r_via + std::max(c, kZeroGap), drill > 0 ? drill / 2.0 + opt_.hole_clearance_um : 0.0) + 1e-6;
+                if (ib.x1 < pos.x - need || ib.x0 > pos.x + need || ib.y1 < pos.y - need || ib.y0 > pos.y + need)
+                    return true;
+                if (dist_point_shape(pos, it.shape) <= need) {
+                    res = kBlocked;
+                    return false;
+                }
+                return true;
+            }
+            case StaticItem::Kind::MaskKeepout: {
+                const double need = r_via + std::max({it.clearance, it.mask_via_clearance, kZeroGap}) + 1e-6;
+                if (ib.x1 < pos.x - need || ib.x0 > pos.x + need || ib.y1 < pos.y - need || ib.y0 > pos.y + need)
+                    return true;
+                if (dist_point_shape(pos, it.shape) > need) return true;
+                const int owner = it.net >= 0 ? it.net : -1;
+                if (owner < 0 || (res != kFree && res != owner)) {
+                    res = kBlocked;
+                    return false;
+                }
+                res = owner;
+                return true;
+            }
+            case StaticItem::Kind::Pad:
+            case StaticItem::Kind::FixedCopper: {
+                const double need_cu = r_via + std::max({c, it.clearance, kZeroGap}) + 1e-6;
+                const double need_h = drill > 0 ? drill / 2.0 + std::max(opt_.hole_clearance_um, it.pad_floor) + 1e-6 : 0.0;
+                const double need_h2h = (drill > 0 && (it.drill > 0 || it.pad_hole)) ? drill / 2.0 + opt_.hole_to_hole_um + 1e-6 : 0.0;
+                const double need_ml = it.multilayer ? r_via + 1e-3 + 1e-6 : 0.0;
+                const double max_need = std::max({need_cu, need_h, need_h2h, need_ml});
+                if (ib.x1 < pos.x - max_need || ib.x0 > pos.x + max_need || ib.y1 < pos.y - max_need || ib.y0 > pos.y + max_need)
+                    return true;
+                if (drill > 0 && it.drill > 0 &&
+                    norm(pos - it.shape.a) <= (drill + it.drill) / 2.0 + opt_.hole_to_hole_um + 1e-6) {
+                    res = kBlocked;
+                    return false;
+                }
+                const double d = dist_point_shape(pos, it.shape);
+                if (it.pad_hole && drill > 0 && d <= drill / 2.0 + opt_.hole_to_hole_um + 1e-6) {
+                    res = kBlocked;
+                    return false;
+                }
+                if (it.multilayer && d <= r_via + 1e-3 + 1e-6) {
+                    res = kBlocked;
+                    return false;
+                }
+                if (d > std::max(need_cu, need_h)) return true;
+                const int owner = it.net >= 0 ? it.net : -1;
+                if (owner < 0 || (res != kFree && res != owner)) {
+                    res = kBlocked;
+                    return false;
+                }
+                res = owner;
+                return true;
+            }
+        }
+        return true;
+    });
+    return res;
+}
+
+bool GridRouter::via_static_ok(int net, int x, int y) const {
+    const std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
+    const NetPlan& p = plans_[net];
+    const ViaClass& vc = via_classes_[p.via_class];
+    const ViaClass::Site st = vc.sites[c];
+    if (st == ViaClass::Site::Free) return true;
+    if (st == ViaClass::Site::ExactStatic) return vc.exact_permits(c, net);
+    if (no_via_[c] || !vc.mask_permits(c, net)) return false;
+    for (int l = 0; l < nl_; ++l)
+        if (!static_ok(net, l, x, y, p.via_disk)) return false;
+    return true;
+}
+
 bool GridRouter::via_ok_ro(const Ctx& cx, int net, int x, int y) const {
     const std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
     if (no_via_[c] || cx.sites[c].own) return false;
     const NetPlan& p = plans_[net];
     const ViaClass& vc = via_classes_[p.via_class];
-    bool ok = vc.sites[c] == ViaClass::Site::Free;
-    if (!ok) {
-        if (!vc.mask_permits(c, net)) return false;
-        ok = true;
-        for (int l = 0; ok && l < nl_; ++l) ok = static_ok(net, l, x, y, p.via_disk);
-    }
+    const bool ok = via_static_ok(net, x, y);
     if (!ok || !hard_) return ok;
     const int bx0 = std::max(0, x - vc.r) >> 3;
     const int bx1 = std::min(nx_ - 1, x + vc.r) >> 3;
@@ -675,12 +778,10 @@ int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
     ++cx.via_checks;
     const NetPlan& p = plans_[net];
     const ViaClass& vc = via_classes_[p.via_class];
-    // Free sites clear the whole disk on every layer and have no mask restriction.
-    bool ok = vc.sites[c] == ViaClass::Site::Free;
-    if (!ok && !no_via_[c] && vc.mask_permits(c, net)) {
-        ok = true;
-        for (int l = 0; ok && l < nl_; ++l) ok = static_ok(net, l, x, y, p.via_disk);
-    }
+    // Free sites clear the whole disk on every layer and have no mask restriction; ExactStatic
+    // sites (boxed-in SMD pad pockets) use precomputed exact static clearance; other sites check
+    // the padded via disk and mask ownership.
+    const bool ok = via_static_ok(net, x, y);
     int occ = 0;
     // Occupancy only matters when it can change the outcome: never while sharing is free
     // (pres_ == 0), and in no-sharing mode the first hit decides.
@@ -1248,12 +1349,18 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     // Obstacle- and congestion-aware backward A* activates in post-negotiation when a search
     // reaches its expansion trigger (and stays off when astar_weight > 1.0, except in via
     // reduction where the B=4 coarse heuristic guides the weighted search around walls).
+    // On boards with unlocked boxed-in SMD/BGA via pockets, dense multi-ring via congestion
+    // builds steep negotiation walls; enabling the same admissible heuristic lazily on
+    // runaway penalized negotiation searches avoids multi-million-expansion floods while
+    // leaving non-boxed boards and ordinary negotiation searches untouched.
+    const bool neg_boxed_heur = !post_neg && pres_ > 0.0f && !boxed_via_cells_.empty();
     const long long active_trigger = opt_.heuristic_trigger >= 0 ? opt_.heuristic_trigger
-                                     : (via_weighted ? 512LL : kHeurTrigger);
-    const bool use_heur = post_neg && (via_weighted || opt_.astar_weight <= 1.0 + 1e-9) && opt_.bend_cost >= 0.0 &&
-                          opt_.layer_direction_cost >= 0.0 && opt_.hist_increment >= 0.0;
-    const long long s2_trig =
-        opt_.heuristic_stage2_trigger >= 0 ? opt_.heuristic_stage2_trigger : (hard_ ? kHeurFineHardTrigger : kHeurFinePenTrigger);
+                                     : (via_weighted ? 512LL : (neg_boxed_heur ? 131072LL : kHeurTrigger));
+    const bool use_heur = (post_neg || neg_boxed_heur) && (via_weighted || opt_.astar_weight <= 1.0 + 1e-9) &&
+                          opt_.bend_cost >= 0.0 && opt_.layer_direction_cost >= 0.0 && opt_.hist_increment >= 0.0;
+    const long long s2_trig = opt_.heuristic_stage2_trigger >= 0
+                                  ? opt_.heuristic_stage2_trigger
+                                  : (hard_ ? kHeurFineHardTrigger : (neg_boxed_heur ? 262144LL : kHeurFinePenTrigger));
     bool heur_b4_active = false;
     bool heur_fine_active = false;
     bool lazy_trigger = use_heur && active_trigger > 0;
@@ -1275,6 +1382,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     // Single-cell checks (default-class nets) skip the disk loops; neighbours are
     // already inside the search window, which is inside the grid.
     const bool single = p.track_disk.size() == 1 && p.track_disk[0].dx == 0 && p.track_disk[0].dy == 0;
+    const float vc_f = static_cast<float>(via_cost_);
     const auto& cnt = margin_map() ? count_m_ : count_;
     const bool count_dom = opt_.count_cost_first;
     const bool hist_nonneg = opt_.hist_increment >= 0.0;
@@ -1286,7 +1394,6 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     const float* gpu_prices = nullptr;
     unsigned gpu_poll = 0;
 #endif
-    const float vc_f = static_cast<float>(via_cost_);
     const int via_steps = p.via >= 0 ? detail::ceil_to_cell(p.via_spacing / g_) + 2 : 0;
     bool via_cache_valid = true;
     const int step_n[8] = {1, nx_ + 1, nx_, nx_ - 1, -1, -nx_ - 1, -nx_, -nx_ + 1};

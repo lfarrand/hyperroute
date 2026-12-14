@@ -119,16 +119,26 @@ struct ViaClass {
     std::vector<int> lin;          // disk as linear offsets within one layer
     std::vector<RowSpan> spans;    // contiguous horizontal spans of disk for 2D site scans
     int r = 0;                     // max |dx|, |dy|
-    enum class Site : uint8_t { CheckStatic, Free, MaskBlocked };
+    enum class Site : uint8_t { CheckStatic, Free, MaskBlocked, ExactStatic };
     std::vector<Site> sites;       // per (x,y), shared by nets with the same via class
     double diameter = 0;
+    double drill = 0;
+    double clearance = 0;          // net routed clearance p.c (static clearance is clearance + sx_)
+    double exact_reach = 0;        // spatial query radius for exact static via check
     // Only sites with a single possible owner need a net number.
     std::unordered_map<std::size_t, int> mask_owners;
+    // Exact static via blocker (kFree, owning net, or kBlocked) precomputed for ExactStatic sites
+    // (cells inside pockets of statically boxed-in SMD pads).
+    std::unordered_map<std::size_t, int32_t> exact_owners;
     bool mask_permits(std::size_t cell, int net) const {
         if (sites[cell] == Site::MaskBlocked) return false;
         if (mask_owners.empty()) return true;
         auto it = mask_owners.find(cell);
         return it == mask_owners.end() || it->second == net;
+    }
+    bool exact_permits(std::size_t cell, int net) const {
+        auto it = exact_owners.find(cell);
+        return it != exact_owners.end() && (it->second == kFree || it->second == net);
     }
 };
 
@@ -300,6 +310,9 @@ private:
 
     std::vector<StaticItem> items_;
     double max_item_clearance_ = 0;
+    double max_pad_floor_ = 0;
+    double max_fixed_drill_ = 0;
+    double max_mask_via_clearance_ = 0;
     SpatialIndex index_;
     std::vector<NetPlan> plans_;
     std::vector<NetState> states_;
@@ -382,6 +395,7 @@ private:
     mutable std::vector<ExactClass> exact_classes_;
     mutable std::vector<DiskClass> disk_classes_;
     detail::PageVec<uint8_t> no_via_{paged<uint8_t>("no_via")};    // per (x,y)
+    std::vector<std::size_t> boxed_via_cells_;                     // 2D cells unlocked for exact via-in-pad
     detail::PageVec<uint16_t> count_{paged<uint16_t>("count")};    // per node: number of nets whose stamp covers it (exact radius)
     detail::PageVec<uint16_t> count_m_{paged<uint16_t>("count_m")};  // same with a grid margin: safe one-sided test for hard mode
     // 2D collapsed occupancy maps for via_check(): per (x,y), max_l count_ and number of layers
@@ -895,6 +909,22 @@ private:
 
     void stamp_no_via(const Shape& s, double r, ViaClass* mask_class = nullptr, int owner = -1);
 
+    // Exact static clearance of a via centred at `pos` (kFree, owning net, or kBlocked).
+    double via_exact_reach(double diameter, double drill, double clearance) const;
+    int32_t exact_via_blocker_at(detail::QueryScratch& qs, Vec2 pos, double diameter, double drill, double clearance,
+                                 double exact_reach) const;
+    bool via_static_ok(int net, int x, int y) const;
+    bool local_layer_escapes(detail::QueryScratch& qs, int net, int layer, double w, bool allow_exact_via,
+                             int main_via_limit, double vreach, double margin_um,
+                             const std::vector<std::pair<int, int>>& seeds, int tx0, int ty0, int tx1, int ty1,
+                             std::size_t cap, std::vector<uint32_t>& seen, uint32_t& gen,
+                             std::vector<std::pair<int, int>>* pocket_out) const;
+    bool find_boxed_pad_pocket(detail::QueryScratch& qs, int net, std::size_t k, bool allow_exact_via,
+                               int main_via_limit, double vreach, double margin_um, double area_um2,
+                               std::vector<uint32_t>& seen, uint32_t& gen, std::vector<std::pair<int, int>>& pocket,
+                               double& width) const;
+    void mark_boxed_via_sites();
+
     void build_via_classes();
     void build_stamp_tables();
 
@@ -944,6 +974,7 @@ private:
 
     void plan_escapes(RouteResult& res);
     bool plan_graphic_access();
+    bool plan_boxed_pad_access();
 
     // The escape's via (every layer) and stub (its pad's layer) as extra terminals of its pad.
     void add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<int>& out);
