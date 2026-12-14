@@ -99,6 +99,7 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
 
 void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t) {
     if (opt_.wide_batch) {
+        bool starved = false;
         for (int pass = first_pass; pass < 4; ++pass) {
             if (out_of_time()) break;
             const bool penalised = pass >= 2;
@@ -107,7 +108,10 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                 if (states_[n].routed < states_[n].connections) cand.push_back(n);
             for (int retry_round = 0; retry_round < 4 && !cand.empty(); ++retry_round) {
                 if (out_of_time()) break;
-                if (penalised && !extra_left()) break;
+                if (penalised && !extra_left()) {
+                    starved = true;
+                    break;
+                }
                 struct CandSeed {
                     int net = -1;
                     bool has_seed = false;
@@ -208,10 +212,11 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     if (had_box) refresh_conflicts_near(n, obx, &saved_c);
                     st = std::move(cand_states[k]);
                     stamp_net(n, +1);
-                    if (!introduced_conflicts(n, net_conflicts_)) {
+                    const bool rev_only = penalised && conflicts(n) == 0;
+                    if (!introduced_conflicts(n, net_conflicts_) || (penalised && keep_clean_part(n, saved))) {
                         if (penalised) ++t.penalised_wins;
                     } else {
-                        if (penalised && conflicts(n) == 0 && extra_left() && !out_of_time()) {
+                        if (rev_only && extra_left() && !out_of_time()) {
                             ForbidJob fj;
                             fj.k = k;
                             if (collect_barred(n, fj.barred) > 0) fjobs.push_back(std::move(fj));
@@ -291,14 +296,15 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                         if (had_box) refresh_conflicts_near(n, obx, &saved_c);
                         st = std::move(f_cand[j]);
                         stamp_net(n, +1);
-                        if (!introduced_conflicts(n, net_conflicts_)) {
+                        const bool rev_only = conflicts(n) == 0;
+                        if (!introduced_conflicts(n, net_conflicts_) || keep_clean_part(n, saved)) {
                             ++t.penalised_wins;
                             continue;
                         }
                         bool more = false;
-                        if (conflicts(n) == 0 && fr_round + 1 < detail::kForbidRounds) {
+                        if (rev_only && fr_round + 1 < detail::kForbidRounds) {
                             more = collect_barred(n, fjobs[j].barred) > 0;
-                        } else if (conflicts(n) == 0 && fr_round + 1 == detail::kForbidRounds) {
+                        } else if (rev_only && fr_round + 1 == detail::kForbidRounds) {
                             ++t.forbid_exhausted;
                         }
                         stamp_net(n, -1);
@@ -313,15 +319,24 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                 cand.swap(retry);
             }
         }
+        if (first_pass == 2 && starved) {
+            const long long reserve = starved_cleanup_reserve();
+            if (reserve > 0) starved_clear_pass(cx, order, t, reserve);
+        }
         return;
     }
 
-    for (std::size_t at = 0; at < order.size(); ++at) second_chance_net(cx, order, at, first_pass, t, -1);
+    std::vector<int> denied;
+    for (std::size_t at = 0; at < order.size(); ++at) second_chance_net(cx, order, at, first_pass, t, -1, &denied);
     spec_finish();  // nothing started ahead outlives the phase
+    if (first_pass == 2 && !denied.empty()) {
+        const long long reserve = starved_cleanup_reserve();
+        if (reserve > 0) starved_clear_pass(cx, denied, t, reserve);
+    }
 }
 
 void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::size_t at, int first_pass, EndgameTally& t,
-                                   int only_pass) {
+                                   int only_pass, std::vector<int>* denied) {
     const int n = order[at];
     NetState& st = states_[n];
     if (st.routed >= st.connections) return;
@@ -349,6 +364,7 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
         } else if (pass >= 2) {
             if (!extra_left()) {
                 budget_unit(n, pass, PhaseProfile::BudgetUnit::denied);
+                if (denied) denied->push_back(n);
                 break;
             }
             budget_unit(n, pass, PhaseProfile::BudgetUnit::admitted);
@@ -407,7 +423,9 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
                 extra_end();
             }
             stamp_net(n, +1);
-            if (st.routed <= saved.routed || introduced_conflicts(n, net_conflicts_)) {
+            const bool clean = st.routed > saved.routed &&
+                               (!introduced_conflicts(n, net_conflicts_) || (penalised && keep_clean_part(n, saved)));
+            if (!clean) {
                 stamp_net(n, -1);
                 st = std::move(saved);
                 stamp_net(n, +1);
@@ -430,6 +448,89 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
             kept = true;
             spec_drop_all();  // the board changed: nothing started ahead of this holds
         }
+    }
+}
+
+bool GridRouter::keep_clean_part(int net, const NetState& saved) {
+    std::vector<Conn> clean_conns;
+    std::vector<uint8_t> clean_pads;
+    if (!clean_seed(net, clean_conns, clean_pads, /*need_conflict=*/true)) return false;
+    stamp_net(net, -1);
+    seed_state(net, saved, clean_conns, clean_pads);
+    stamp_net(net, +1);
+    return states_[net].routed > saved.routed && !introduced_conflicts(net, net_conflicts_);
+}
+
+void GridRouter::starved_clear_pass(Ctx& cx, const std::vector<int>& nets, EndgameTally& t, long long reserve) {
+    const long long start_exp = total_expansions();
+    for (int n : nets) {
+        bool won = false;
+        for (;;) {
+            if (out_of_time()) {
+                if (won) ++t.penalised_wins;
+                return;
+            }
+            if (total_expansions() - start_exp >= reserve) {
+                if (won) ++t.penalised_wins;
+                return;
+            }
+            NetState& st = states_[n];
+            if (st.routed >= st.connections) break;
+            std::vector<Conn> seed;
+            std::vector<uint8_t> seed_pads;
+            const bool has_seed = clean_seed(n, seed, seed_pads, /*need_conflict=*/false);
+            NetState saved = st;
+            int obx[4];
+            const bool had_box = net_widen_box(n, obx);
+            stamp_net(n, -1);
+            const int saved_self_c = net_conflicts_[static_cast<std::size_t>(n)];
+            net_conflicts_[static_cast<std::size_t>(n)] = 0;
+            std::vector<std::pair<int, int>> saved_c;
+            if (had_box) refresh_conflicts_near(n, obx, &saved_c);
+            check_conflicts_before(n);
+
+            hard_ = true;
+            exact_hard_ = true;
+            pres_ = 0.0f;
+            penalised_ = false;
+            want_clean_ = false;
+            auto search = [&] {
+                const long long left = reserve - (total_expansions() - start_exp);
+                if (left <= 0 || out_of_time()) return false;
+                cx.exp_limit = left;
+                if (has_seed) route_net_from(cx, n, seed, seed_pads);
+                else route_net(cx, n);
+                return st.routed > saved.routed;
+            };
+            begin_forbid(cx);
+            const detail::ForbidRun fr = detail::run_forbid_rounds(
+                detail::kForbidRounds, search,
+                [&] {
+                    if (total_expansions() - start_exp >= reserve) return 0;
+                    stamp_net(n, +1);
+                    const int barred = bar_reverse_conflicts(cx, n, net_conflicts_);
+                    stamp_net(n, -1);
+                    return barred;
+                },
+                [&] { st = saved; });
+            cx.forbid_on = false;
+            cx.exp_limit = 0;
+            exact_hard_ = false;
+            t.forbid_retries += fr.barred_rounds;
+            t.forbid_exhausted += fr.exhausted ? 1 : 0;
+
+            stamp_net(n, +1);
+            if (st.routed <= saved.routed || introduced_conflicts(n, net_conflicts_)) {
+                stamp_net(n, -1);
+                st = std::move(saved);
+                stamp_net(n, +1);
+                net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
+                for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
+                break;
+            }
+            won = true;
+        }
+        if (won) ++t.penalised_wins;
     }
 }
 
@@ -644,25 +745,101 @@ void GridRouter::check_maps() const {
         }
     for (std::size_t b = 0; b < blk.size(); ++b) self_.site_maps += (blk[b] != blk_nz_[b]) + (blk_m[b] != blk_nz_m_[b]);
     // 3. Every routed net's box holds its nodes (the scoped tests reject by box) and net_stamped_ matches.
+    std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, int8_t, int8_t, uint8_t, double, double>> exp_tracks;
+    std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, uint8_t, double, double>> exp_longs;
+    std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, double, double, double, double>> exp_vias;
     for (std::size_t net = 0; net < states_.size(); ++net) {
         const bool has = !states_[net].conns.empty();
         if ((net_stamped_[net] != 0) != has) ++self_.net_boxes;
-        if (!has) continue;
-        // ...and its exact-check index is its copper (plan item 40).
-        {
-            std::vector<ExactItem> fresh;
-            build_exact_items(static_cast<int>(net), fresh);
-            const std::vector<ExactItem>& kept_items = exact_items_[net];
-            bool same = fresh.size() == kept_items.size();
-            for (std::size_t i = 0; same && i < fresh.size(); ++i)
-                same = std::tie(fresh[i].key, fresh[i].x, fresh[i].y, fresh[i].x2, fresh[i].y2, fresh[i].l, fresh[i].flags) ==
-                       std::tie(kept_items[i].key, kept_items[i].x, kept_items[i].y, kept_items[i].x2, kept_items[i].y2,
-                                kept_items[i].l, kept_items[i].flags);
-            if (!same) ++self_.net_boxes;
+        if (!has) {
+            if (net_has_exact_items(net)) ++self_.net_boxes;
+            continue;
+        }
+        const NetPlan& q = plans_[net];
+        for (const auto& c : states_[net].conns) {
+            const std::size_t sz = c.nodes.size();
+            for (std::size_t j = 0; j < sz; ++j) {
+                int ul, ux, uy;
+                decode(c.nodes[j], ul, ux, uy);
+                const bool o_via = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
+                const bool has_seg = !o_via && j + 1 < sz;
+                const bool nar = c.narrow[j] != 0 || (has_seg && c.narrow[j + 1] != 0);
+                const double qhw = (nar ? w_def_ : q.w) * 0.5;
+                if (o_via) {
+                    exp_vias.emplace_back(static_cast<int32_t>(net), ul, ux, uy, q.via_dia * 0.5, q.via_drill, q.c, qhw);
+                } else if (has_seg) {
+                    int vl, x2, y2;
+                    decode(c.nodes[j + 1], vl, x2, y2);
+                    const uint8_t fl = static_cast<uint8_t>(kExactSeg | (nar ? kExactNarrow : 0));
+                    if (std::abs(x2 - ux) > 1 || std::abs(y2 - uy) > 1)
+                        exp_longs.emplace_back(static_cast<int32_t>(net), ul, ux, uy, x2, y2, fl, qhw, q.c);
+                    else
+                        exp_tracks.emplace_back(static_cast<int32_t>(net), ul, ux, uy, static_cast<int8_t>(x2 - ux),
+                                                static_cast<int8_t>(y2 - uy), fl, qhw, q.c);
+                } else {
+                    const uint8_t fl = nar ? kExactNarrow : 0;
+                    exp_tracks.emplace_back(static_cast<int32_t>(net), ul, ux, uy, static_cast<int8_t>(0),
+                                            static_cast<int8_t>(0), fl, qhw, q.c);
+                }
+            }
         }
         const std::array<int, 4> bx = box_of(static_cast<int>(net)), &kept = net_box_[net];
         if (bx[0] < kept[0] || bx[1] < kept[1] || bx[2] > kept[2] || bx[3] > kept[3]) ++self_.net_boxes;
     }
+    // Verify the board-wide exact copper spatial index (plan item 40 / Step S1): bitmaps, bucket
+    // placement, and exact multiset match against states_.
+    std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, int8_t, int8_t, uint8_t, double, double>> got_tracks;
+    std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, uint8_t, double, double>> got_longs;
+    std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, double, double, double, double>> got_vias;
+    std::size_t wide_counted = 0;
+    const double def_hw = w_def_ * 0.5;
+    for (int l = 0; l < nl_; ++l) {
+        const std::size_t bbase = static_cast<std::size_t>(l) * exact_layer_buckets_;
+        const std::size_t wbase = static_cast<std::size_t>(l) * exact_layer_words_;
+        for (int by = 0; by < exact_by_; ++by)
+            for (int bx = 0; bx < exact_bx_; ++bx) {
+                const std::size_t bidx = bbase + static_cast<std::size_t>(by) * exact_bx_ + static_cast<std::size_t>(bx);
+                const std::size_t widx = wbase + static_cast<std::size_t>(by) * exact_bw_ + static_cast<std::size_t>(bx >> 6);
+                const uint64_t mask = uint64_t{1} << (bx & 63);
+                const bool def_nonempty = !exact_def_buckets_[bidx].empty();
+                if (def_nonempty != ((exact_def_bits_[widx] & mask) != 0)) ++self_.net_boxes;
+                for (const auto& it : exact_def_buckets_[bidx]) {
+                    if ((it.x >> exact_shift_) != bx || (it.y >> exact_shift_) != by) ++self_.net_boxes;
+                    got_tracks.emplace_back(it.net, l, it.x, it.y, it.dx, it.dy, it.flags, def_hw, c_def_);
+                }
+                if (!exact_wide_buckets_.empty()) {
+                    const bool wide_nonempty = !exact_wide_buckets_[bidx].empty();
+                    if (wide_nonempty != ((exact_wide_bits_[widx] & mask) != 0)) ++self_.net_boxes;
+                    wide_counted += exact_wide_buckets_[bidx].size();
+                    for (const auto& it : exact_wide_buckets_[bidx]) {
+                        if ((it.x >> exact_shift_) != bx || (it.y >> exact_shift_) != by) ++self_.net_boxes;
+                        got_tracks.emplace_back(it.net, l, it.x, it.y, it.dx, it.dy, it.flags, it.qhw, it.qc);
+                    }
+                }
+            }
+        for (const auto& it : exact_long_tracks_[static_cast<std::size_t>(l)])
+            got_longs.emplace_back(it.net, l, it.x, it.y, it.x2, it.y2, it.flags, it.qhw, it.qc);
+    }
+    if (wide_counted != exact_wide_count_) ++self_.net_boxes;
+    for (int by = 0; by < exact_by_; ++by)
+        for (int bx = 0; bx < exact_bx_; ++bx) {
+            const std::size_t bidx = static_cast<std::size_t>(by) * exact_bx_ + static_cast<std::size_t>(bx);
+            const bool nonempty = !exact_via_buckets_[bidx].empty();
+            const bool bit = (exact_via_bits_[static_cast<std::size_t>(by) * exact_bw_ + static_cast<std::size_t>(bx >> 6)] &
+                              (uint64_t{1} << (bx & 63))) != 0;
+            if (nonempty != bit) ++self_.net_boxes;
+            for (const auto& it : exact_via_buckets_[bidx]) {
+                if ((it.x >> exact_shift_) != bx || (it.y >> exact_shift_) != by) ++self_.net_boxes;
+                got_vias.emplace_back(it.net, it.l, it.x, it.y, it.qvd_half, it.qdrill, it.qc, it.qhw);
+            }
+        }
+    std::sort(exp_tracks.begin(), exp_tracks.end());
+    std::sort(got_tracks.begin(), got_tracks.end());
+    std::sort(exp_longs.begin(), exp_longs.end());
+    std::sort(got_longs.begin(), got_longs.end());
+    std::sort(exp_vias.begin(), exp_vias.end());
+    std::sort(got_vias.begin(), got_vias.end());
+    if (exp_tracks != got_tracks || exp_longs != got_longs || exp_vias != got_vias) ++self_.net_boxes;
 }
 
 }  // namespace kr::grid_router

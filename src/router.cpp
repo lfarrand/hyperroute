@@ -706,7 +706,7 @@ void GridRouter::explain_path(int net, const std::vector<int>& path, const std::
                         bx1 + exact_reach_cells_ + kExplainReach, by1 + exact_reach_cells_ + kExplainReach};
     std::map<int, int> cells;  // net -> conflicting vertices it physically blocks
     for (std::size_t other = 0; other < plans_.size(); ++other) {
-        if (static_cast<int>(other) == net || !net_stamped_[other] || exact_items_[other].empty()) continue;
+        if (static_cast<int>(other) == net || !net_stamped_[other] || !net_has_exact_items(other)) continue;
         if (!boxes_overlap(net_box_[other].data(), qbx)) continue;
         int covered = 0;
         for (int k : bad) {

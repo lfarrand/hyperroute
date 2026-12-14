@@ -835,6 +835,273 @@ bool GridRouter::plan_graphic_access() {
     return escapes_.size() != first;
 }
 
+double GridRouter::via_exact_reach(double diameter, double drill, double clearance) const {
+    const double c_stat = clearance + sx_;
+    const double copper_reach =
+        diameter / 2 + std::max({c_stat, opt_.edge_clearance_um, max_item_clearance_, max_mask_via_clearance_});
+    const double hole_reach =
+        drill > 0 ? std::max({drill / 2 + std::max(opt_.hole_clearance_um, max_pad_floor_),
+                              (drill + max_fixed_drill_) / 2 + opt_.hole_to_hole_um,
+                              drill / 2 + opt_.hole_to_hole_um})
+                  : 0.0;
+    return std::max(copper_reach, hole_reach) + 1.0;
+}
+
+bool GridRouter::local_layer_escapes(detail::QueryScratch& qs, int net, int layer, double w, bool allow_exact_via,
+                                     int main_via_limit, double vreach, double margin_um,
+                                     const std::vector<std::pair<int, int>>& seeds, int tx0, int ty0, int tx1, int ty1,
+                                     std::size_t cap, std::vector<uint32_t>& seen, uint32_t& gen,
+                                     std::vector<std::pair<int, int>>* pocket_out) const {
+    const int margin = std::max(8, detail::ceil_to_cell(margin_um / g_));
+    const int wx0 = std::max(0, tx0 - margin), wx1 = std::min(nx_ - 1, tx1 + margin);
+    const int wy0 = std::max(0, ty0 - margin), wy1 = std::min(ny_ - 1, ty1 + margin);
+    if (++gen == 0) {
+        std::fill(seen.begin(), seen.end(), 0);
+        gen = 1;
+    }
+    std::vector<std::pair<int, int>> q;
+    q.reserve(std::min<std::size_t>(cap + 16, static_cast<std::size_t>(wx1 - wx0 + 1) * (wy1 - wy0 + 1)));
+    for (const auto& [sx, sy] : seeds) {
+        if (sx < wx0 || sx > wx1 || sy < wy0 || sy > wy1) continue;
+        uint32_t& vis = seen[static_cast<std::size_t>(sy) * nx_ + sx];
+        if (vis != gen) {
+            vis = gen;
+            q.push_back({sx, sy});
+        }
+    }
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    int main_vias = 0;
+    for (std::size_t head = 0; head < q.size(); ++head) {
+        const auto [x, y] = q[head];
+        if ((tx0 >= margin && x == tx0 - margin) || (tx1 + margin < nx_ && x == tx1 + margin) ||
+            (ty0 >= margin && y == ty0 - margin) || (ty1 + margin < ny_ && y == ty1 + margin))
+            return true;
+        if (allow_exact_via) {
+            const int32_t bl = exact_via_blocker_at(qs, center(x, y), p.via_dia, p.via_drill, p.c, vreach);
+            if (bl == kFree || bl == net) return true;
+        } else if (main_via_limit > 0) {
+            const std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
+            bool disk_ok = !no_via_[c];
+            for (int l = 0; disk_ok && l < nl_; ++l) disk_ok = static_ok(net, l, x, y, disk_of(p.via_disk));
+            if (disk_ok) {
+                const int32_t bl = exact_via_blocker_at(qs, center(x, y), p.via_dia, p.via_drill, p.c, vreach);
+                if ((bl == kFree || bl == net) && ++main_vias >= main_via_limit) return true;
+            }
+        }
+        const Vec2 c0 = center(x, y);
+        for (int d = 0; d < 8; ++d) {
+            const int nx = x + kDx[d], ny = y + kDy[d];
+            if (nx < wx0 || nx > wx1 || ny < wy0 || ny > wy1) continue;
+            uint32_t& vis = seen[static_cast<std::size_t>(ny) * nx_ + nx];
+            if (vis == gen) continue;
+            if (!exact_ok_ro(qs, net, layer, c0, center(nx, ny), w)) continue;
+            vis = gen;
+            q.push_back({nx, ny});
+            if (q.size() > cap) return true;
+        }
+    }
+    if (pocket_out) *pocket_out = std::move(q);
+    return false;
+}
+
+bool GridRouter::find_boxed_pad_pocket(detail::QueryScratch& qs, int net, std::size_t k, bool allow_exact_via,
+                                       int main_via_limit, double vreach, double margin_um, double area_um2,
+                                       std::vector<uint32_t>& seen, uint32_t& gen,
+                                       std::vector<std::pair<int, int>>& pocket, double& width) const {
+    const std::size_t ni = static_cast<std::size_t>(net);
+    const NetPlan& p = plans_[ni];
+    if (p.off(k)) return false;
+    const Pad& pad = b_.pads[b_.nets[ni].pads[k]];
+    if (pad.copper.size() != 1) return false;
+    const auto& cs = pad.copper.front();
+    if (cs.layer < 0) return false;
+    if (std::any_of(escapes_.begin(), escapes_.end(),
+                    [&](const Escape& e) { return e.net == net && e.k == static_cast<int>(k); }))
+        return false;
+
+    const Box bb = cs.shape.bbox();
+    const double near_r = p.w / 2 + std::max({p.c + sx_, opt_.edge_clearance_um, max_item_clearance_}) + 2 * g_;
+    bool near_foreign = false;
+    index_.query(bb.inflated(near_r), qs, [&](int i) -> bool {
+        const StaticItem& it = items_[i];
+        if (it.layer >= 0 && it.layer != cs.layer) return true;
+        if (it.kind == StaticItem::Kind::ViaKeepout) return true;
+        if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper ||
+             it.kind == StaticItem::Kind::MaskKeepout) &&
+            it.net == net)
+            return true;
+        near_foreign = true;
+        return false;
+    });
+    if (!near_foreign) return false;
+
+    const int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
+    const int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
+    std::vector<std::pair<int, int>> terms;
+    auto collect_terms = [&](double tw) {
+        terms.clear();
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                const Vec2 c = center(x, y);
+                if (point_in_shape(c, cs.shape) && exact_ok_ro(qs, net, cs.layer, c, c, tw)) terms.push_back({x, y});
+            }
+    };
+    double w = p.w;
+    collect_terms(w);
+    if (terms.empty() && opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 && b_.nets[ni].min_width <= w_def_ + 1e-9) {
+        w = w_def_;
+        collect_terms(w);
+    }
+    if (terms.empty()) return false;
+
+    int tx0 = terms.front().first, tx1 = tx0;
+    int ty0 = terms.front().second, ty1 = ty0;
+    for (const auto& [x, y] : terms) {
+        tx0 = std::min(tx0, x);
+        tx1 = std::max(tx1, x);
+        ty0 = std::min(ty0, y);
+        ty1 = std::max(ty1, y);
+    }
+    const std::size_t extra = std::max<std::size_t>(64, static_cast<std::size_t>(std::ceil(area_um2 / (g_ * g_))));
+    if (local_layer_escapes(qs, net, cs.layer, w, allow_exact_via, main_via_limit, vreach, margin_um, terms, tx0, ty0,
+                            tx1, ty1, terms.size() + extra, seen, gen, &pocket))
+        return false;
+
+    // If every on-board pad of this non-fanout net already sits in this pocket, no escape is needed.
+    if (!p.fanout) {
+        bool all_inside = true;
+        for (std::size_t j = 0; j < b_.nets[ni].pads.size() && all_inside; ++j) {
+            if (j == k || p.off(j)) continue;
+            const Pad& op = b_.pads[b_.nets[ni].pads[j]];
+            bool reached = false;
+            for (const auto& [px, py] : pocket) {
+                const Vec2 pc = center(px, py);
+                for (const auto& ocs : op.copper)
+                    if ((ocs.layer == -1 || ocs.layer == cs.layer) && point_in_shape(pc, ocs.shape)) {
+                        reached = true;
+                        break;
+                    }
+                if (reached) break;
+            }
+            if (!reached) all_inside = false;
+        }
+        if (all_inside) return false;
+    }
+    width = w;
+    return true;
+}
+
+bool GridRouter::plan_boxed_pad_access() {
+    static constexpr double kStubMarginUm = 1000.0;
+    static constexpr double kStubAreaUm2 = 1.0e6;
+    static constexpr int kMaxExtSteps = 10;
+    static constexpr double kInvSqrt2 = 1.0 / kSqrt2;
+    static constexpr std::array<Vec2, 8> kDirs = {{{1, 0}, {-1, 0}, {0, 1}, {0, -1},
+                                                   {kInvSqrt2, kInvSqrt2}, {-kInvSqrt2, kInvSqrt2},
+                                                   {kInvSqrt2, -kInvSqrt2}, {-kInvSqrt2, -kInvSqrt2}}};
+
+    const std::size_t first = escapes_.size();
+    const std::size_t extra = std::max<std::size_t>(64, static_cast<std::size_t>(std::ceil(kStubAreaUm2 / (g_ * g_))));
+    std::vector<uint32_t> seen(layer_cells_, 0);
+    uint32_t gen = 0;
+    detail::QueryScratch qs;
+    std::unique_ptr<detail::StaticChecker> checker;
+
+    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        const int net = static_cast<int>(ni);
+        const NetPlan& p = plans_[ni];
+        if (!p.routable) continue;
+        const bool can_via = nl_ > 1 && p.via >= 0;
+        const double vreach = can_via ? via_exact_reach(p.via_dia, p.via_drill, p.c) : 0.0;
+
+        for (std::size_t k = 0; k < b_.nets[ni].pads.size(); ++k) {
+            std::vector<std::pair<int, int>> pocket;
+            double w = p.w;
+            if (!find_boxed_pad_pocket(qs, net, k, can_via, /*main_via_limit=*/0, vreach, kStubMarginUm, kStubAreaUm2,
+                                       seen, gen, pocket, w))
+                continue;
+            const Pad& pad = b_.pads[b_.nets[ni].pads[k]];
+            const auto& cs = pad.copper.front();
+            const Box bb = cs.shape.bbox();
+
+            std::sort(pocket.begin(), pocket.end());
+            auto in_pocket = [&](int x, int y) {
+                return std::binary_search(pocket.begin(), pocket.end(), std::pair<int, int>{x, y});
+            };
+
+            const Vec2 tip = point_in_shape(pad.pos, cs.shape) ? pad.pos
+                                                               : Vec2{(bb.x0 + bb.x1) * 0.5, (bb.y0 + bb.y1) * 0.5};
+            if (!point_in_shape(tip, cs.shape)) continue;
+
+            double best_len = 1e300;
+            Escape best;
+            for (const Vec2& u : kDirs) {
+                const double ex = u.x > 0 ? (bb.x1 - tip.x) / u.x : (u.x < 0 ? (bb.x0 - tip.x) / u.x : 1e300);
+                const double ey = u.y > 0 ? (bb.y1 - tip.y) / u.y : (u.y < 0 ? (bb.y0 - tip.y) / u.y : 1e300);
+                const double edge_dist = std::max(0.0, std::min(ex, ey));
+                bool found_dir = false;
+                for (int step = 1; step <= kMaxExtSteps && !found_dir; ++step) {
+                    const double straight = edge_dist + step * g_;
+                    if (straight >= best_len) break;
+                    const Vec2 elbow{tip.x + u.x * straight, tip.y + u.y * straight};
+                    if (!b_.boundaries.empty() && !b_.inside_outline(elbow)) break;
+                    if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
+                    if (!checker->clear(net, cs.layer, false, Shape::capsule(tip, elbow, w / 2), 0)) break;
+
+                    const int cx = to_cx(elbow.x), cy = to_cy(elbow.y);
+                    struct Cand {
+                        double d;
+                        int x, y;
+                    };
+                    std::vector<Cand> cands;
+                    cands.reserve(9);
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            const int vx = cx + dx, vy = cy + dy;
+                            if (vx < 0 || vx >= nx_ || vy < 0 || vy >= ny_ || in_pocket(vx, vy)) continue;
+                            const Vec2 grid = center(vx, vy);
+                            if (!exact_ok_ro(qs, net, cs.layer, grid, grid, w)) continue;
+                            cands.push_back({norm(grid - elbow), vx, vy});
+                        }
+                    std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) {
+                        if (std::abs(a.d - b.d) > 1e-9) return a.d < b.d;
+                        return std::tie(a.x, a.y) < std::tie(b.x, b.y);
+                    });
+                    for (const auto& cd : cands) {
+                        const double total_len = straight + cd.d;
+                        if (total_len >= best_len - 1e-6) continue;
+                        const Vec2 grid = center(cd.x, cd.y);
+                        if (cd.d > 1e-3 && !checker->clear(net, cs.layer, false, Shape::capsule(elbow, grid, w / 2), 0))
+                            continue;
+                        if (!local_layer_escapes(qs, net, cs.layer, w, can_via, /*main_via_limit=*/0, vreach,
+                                                 kStubMarginUm, {{cd.x, cd.y}}, cd.x, cd.y, cd.x, cd.y, extra, seen,
+                                                 gen, nullptr))
+                            continue;
+                        best_len = total_len;
+                        best = {};
+                        best.net = net;
+                        best.k = static_cast<int>(k);
+                        best.layer = cs.layer;
+                        best.width = w;
+                        best.from = tip;
+                        best.to = grid;
+                        if (cd.d > 1e-3) best.pts = {tip, elbow, grid};
+                        else best.pts = {tip, grid};
+                        best.cells = {{cd.x, cd.y}};
+                        found_dir = true;
+                        break;
+                    }
+                }
+            }
+            if (best.pts.empty()) continue;
+            work_.fixed_wires.push_back({net, cs.layer, best.width, best.pts});
+            escapes_.push_back(std::move(best));
+            checker.reset();  // the next candidate must clear this new wire too
+        }
+    }
+    return escapes_.size() != first;
+}
+
 void GridRouter::build_static() {
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
     layer_cells_ = layer_cells;
@@ -877,16 +1144,23 @@ void GridRouter::build_static() {
     auto index_static = [&]() {
         items_ = detail::build_static_items(b_, opt_);
         max_item_clearance_ = c_def_ + sx_;
+        max_pad_floor_ = 0;
+        max_fixed_drill_ = 0;
+        max_mask_via_clearance_ = 0;
         std::vector<Box> boxes;
         boxes.reserve(items_.size());
         for (const auto& it : items_) {
             max_item_clearance_ = std::max(max_item_clearance_, it.clearance);
+            max_pad_floor_ = std::max(max_pad_floor_, it.pad_floor);
+            max_fixed_drill_ = std::max(max_fixed_drill_, it.drill);
+            max_mask_via_clearance_ = std::max(max_mask_via_clearance_, it.mask_via_clearance);
             boxes.push_back(it.shape.bbox());
         }
         index_.build(boxes, 2000);
     };
     index_static();
     if (plan_graphic_access()) index_static();
+    if (plan_boxed_pad_access()) index_static();
 
     // Board outline: cells outside are blocked (scanline, even-odd).
     if (!b_.boundaries.empty()) {
@@ -955,12 +1229,81 @@ void GridRouter::build_static() {
                 break;
         }
     }
+    mark_boxed_via_sites();
+}
+
+void GridRouter::mark_boxed_via_sites() {
+    boxed_via_cells_.clear();
+    if (nl_ < 2) return;
+    // Allow pockets up to 10 mm / 40 mm^2 so multi-ball same-net BGA power/GND clusters and
+    // balls bordering a 1-ball empty depleted ring inside a BGA stay detected, while any pad
+    // whose component already reaches >= 5 main-legal via sites exits immediately.
+    static constexpr double kViaPocketMarginUm = 10000.0;
+    static constexpr double kViaPocketAreaUm2 = 40.0e6;
+    static constexpr int kMainViaEscapeLimit = 5;
+    std::vector<uint32_t> seen(layer_cells_, 0);
+    uint32_t gen = 0;
+    detail::QueryScratch qs;
+
+    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        const int net = static_cast<int>(ni);
+        const NetPlan& p = plans_[ni];
+        if (!p.routable || p.via < 0) continue;
+        const double vreach = via_exact_reach(p.via_dia, p.via_drill, p.c);
+        std::vector<uint8_t> pad_done(b_.nets[ni].pads.size(), 0);
+
+        for (std::size_t k = 0; k < b_.nets[ni].pads.size(); ++k) {
+            if (pad_done[k]) continue;
+            std::vector<std::pair<int, int>> pocket;
+            double w = p.w;
+            if (!find_boxed_pad_pocket(qs, net, k, /*allow_exact_via=*/false, kMainViaEscapeLimit, vreach,
+                                       kViaPocketMarginUm, kViaPocketAreaUm2, seen, gen, pocket, w))
+                continue;
+
+            const int layer = b_.pads[b_.nets[ni].pads[k]].copper.front().layer;
+            for (const auto& [px, py] : pocket) {
+                const int32_t bl = exact_via_blocker_at(qs, center(px, py), p.via_dia, p.via_drill, p.c, vreach);
+                if (bl != kFree && bl != net) continue;
+                const std::size_t c = static_cast<std::size_t>(py) * nx_ + px;
+                bool main_ok = !no_via_[c];
+                for (int l = 0; main_ok && l < nl_; ++l) main_ok = static_ok(net, l, px, py, disk_of(p.via_disk));
+                if (main_ok) continue;  // main's padded disk already permits this via site
+                boxed_via_cells_.push_back(c);
+            }
+            // Mark any other same-net pad on this layer inside the same pocket so multi-ball
+            // BGA clusters are only flooded once.
+            for (std::size_t j = k + 1; j < b_.nets[ni].pads.size(); ++j) {
+                if (pad_done[j] || p.off(j)) continue;
+                const Pad& op = b_.pads[b_.nets[ni].pads[j]];
+                if (op.copper.size() != 1 || op.copper.front().layer != layer) continue;
+                const Box obb = op.copper.front().shape.bbox();
+                const int ox0 = std::max(0, to_cx(obb.x0)), ox1 = std::min(nx_ - 1, to_cx(obb.x1));
+                const int oy0 = std::max(0, to_cy(obb.y0)), oy1 = std::min(ny_ - 1, to_cy(obb.y1));
+                for (int y = oy0; y <= oy1 && !pad_done[j]; ++y)
+                    for (int x = ox0; x <= ox1; ++x)
+                        if (seen[static_cast<std::size_t>(y) * nx_ + x] == gen &&
+                            point_in_shape(center(x, y), op.copper.front().shape)) {
+                            pad_done[j] = 1;
+                            break;
+                        }
+            }
+        }
+    }
+    std::sort(boxed_via_cells_.begin(), boxed_via_cells_.end());
+    boxed_via_cells_.erase(std::unique(boxed_via_cells_.begin(), boxed_via_cells_.end()), boxed_via_cells_.end());
+    for (std::size_t c : boxed_via_cells_) no_via_[c] = 0;
 }
 
 void GridRouter::compute_reach() {
     double stamp = 0;
     double max_c = 0, max_w = 0, max_dv = 0, max_dr = 0;
     int disk = 0;
+    exact_max_qhw_ = 0;
+    exact_max_qhw_c_ = 0;
+    exact_max_qvd_ = 0;
+    exact_max_qvd_c_ = 0;
+    exact_max_qdr_ = 0;
+    exact_has_qdr_ = false;
     for (const auto& p : plans_) {
         if (!p.routable) continue;
         stamp = std::max({stamp, p.stamp_r, p.via_stamp_r, p.stamp_r_neck});
@@ -969,6 +1312,17 @@ void GridRouter::compute_reach() {
         max_dv = std::max(max_dv, p.via_dia);
         max_dr = std::max(max_dr, p.via_drill);
         disk = std::max({disk, disk_reach(p.track_disk), disk_reach(p.via_disk), disk_reach(p.neck_disk)});
+        const double qhw_max = std::max(p.w, w_def_) * 0.5;
+        const double qvd = p.via_dia * 0.5;
+        const double qdr = p.via_drill * 0.5;
+        exact_max_qhw_ = std::max(exact_max_qhw_, qhw_max);
+        exact_max_qhw_c_ = std::max(exact_max_qhw_c_, qhw_max + p.c);
+        exact_max_qvd_ = std::max(exact_max_qvd_, qvd);
+        exact_max_qvd_c_ = std::max(exact_max_qvd_c_, qvd + p.c);
+        if (p.via_drill > 0.0) {
+            exact_has_qdr_ = true;
+            exact_max_qdr_ = std::max(exact_max_qdr_, qdr);
+        }
     }
     const double max_sep = std::max({
         max_w + max_c,
@@ -1078,11 +1432,16 @@ void GridRouter::build_via_classes() {
     std::vector<const StaticItem*> masks;
     for (const auto& it : items_)
         if (it.kind == StaticItem::Kind::MaskKeepout) masks.push_back(&it);
+    const bool has_boxed = !boxed_via_cells_.empty();
+    detail::QueryScratch qs;
     for (auto& p : plans_) {
         if (!p.routable || p.via < 0) continue;
         const double diameter = b_.vias[p.via].diameter;
+        const double drill = b_.vias[p.via].drill;
         for (std::size_t k = 0; k < via_classes_.size(); ++k)
-            if (via_classes_[k].disk_id == p.via_disk && (masks.empty() || via_classes_[k].diameter == diameter))
+            if (via_classes_[k].disk_id == p.via_disk &&
+                ((masks.empty() && !has_boxed) || via_classes_[k].diameter == diameter) &&
+                (!has_boxed || (via_classes_[k].drill == drill && via_classes_[k].clearance == p.c)))
                 p.via_class = static_cast<int>(k);
         if (p.via_class >= 0) continue;
         ViaClass vc;
@@ -1090,6 +1449,9 @@ void GridRouter::build_via_classes() {
         const DiskSpans& disk = disk_of(vc.disk_id);
         vc.r = disk.reach;
         vc.diameter = diameter;
+        vc.drill = drill;
+        vc.clearance = p.c;
+        vc.exact_reach = via_exact_reach(diameter, drill, p.c);
         vc.sites.assign(layer_cells, ViaClass::Site::CheckStatic);
         // The emitted via is centred on this grid point. Measure its own radius
         // against each aperture, including the web required for an untented via.
@@ -1111,6 +1473,14 @@ void GridRouter::build_via_classes() {
                 }
                 if (ok) vc.sites[c] = ViaClass::Site::Free;
             }
+        // Precompute exact static via legality only at cells unlocked inside pockets of
+        // statically boxed-in SMD pads (leaves non-boxed boards and open pads untouched).
+        for (std::size_t c : boxed_via_cells_) {
+            const int x = static_cast<int>(c % static_cast<std::size_t>(nx_));
+            const int y = static_cast<int>(c / static_cast<std::size_t>(nx_));
+            vc.sites[c] = ViaClass::Site::ExactStatic;
+            vc.exact_owners[c] = exact_via_blocker_at(qs, center(x, y), vc.diameter, vc.drill, vc.clearance, vc.exact_reach);
+        }
         p.via_class = static_cast<int>(via_classes_.size());
         via_classes_.push_back(std::move(vc));
     }

@@ -10,7 +10,7 @@ void GridRouter::ov_stamp_net(Ctx& cx, int net, int delta) const {
     RepairOverlay& ov = *cx.ov;
     const NetState& st_ref = state_of(cx, net);
     if (st_ref.conns.empty()) return;
-    RepairOverlay::OvNet& entry = ov.ensure(net, states_, net_box_, net_stamped_, exact_items_, /*copy_exact=*/false);
+    RepairOverlay::OvNet& entry = ov.ensure(net, states_, net_box_, net_stamped_);
     entry.stamped = delta > 0 ? 1 : 0;
     if (delta > 0) build_exact_items_state(net, entry.st, entry.exact_items);
     else entry.exact_items.clear();

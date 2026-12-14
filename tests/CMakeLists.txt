@@ -16,6 +16,7 @@ add_executable(kr_tests
   test_profile.cpp
   test_incremental.cpp
   test_astar_heap.cpp
+  test_radix_heap.cpp
   test_search_memo.cpp
   test_heuristic.cpp
   test_global_router.cpp
@@ -29,7 +30,9 @@ add_executable(kr_tests
   test_region_fixtures.cpp
   test_clearance_memory.cpp
   test_pad_access_interval.cpp
+  test_krt_boxed_in.cpp
   test_parallel_repair.cpp
+  test_endgame_budget.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)

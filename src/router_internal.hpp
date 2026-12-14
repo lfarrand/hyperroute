@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <memory>
 #include <thread>
@@ -128,16 +129,26 @@ struct DiskSpans {
 struct ViaClass {
     int disk_id = -1;              // index into GridRouter::clearance_disks_
     int r = 0;                     // max |dx|, |dy|
-    enum class Site : uint8_t { CheckStatic, Free, MaskBlocked };
+    enum class Site : uint8_t { CheckStatic, Free, MaskBlocked, ExactStatic };
     std::vector<Site> sites;       // per (x,y), shared by nets with the same via class
     double diameter = 0;
+    double drill = 0;
+    double clearance = 0;          // net routed clearance p.c (static clearance is clearance + sx_)
+    double exact_reach = 0;        // spatial query radius for exact static via check
     // Only sites with a single possible owner need a net number.
     std::unordered_map<std::size_t, int> mask_owners;
+    // Exact static via blocker (kFree, owning net, or kBlocked) precomputed for ExactStatic sites
+    // (cells inside pockets of statically boxed-in SMD pads).
+    std::unordered_map<std::size_t, int32_t> exact_owners;
     bool mask_permits(std::size_t cell, int net) const {
         if (sites[cell] == Site::MaskBlocked) return false;
         if (mask_owners.empty()) return true;
         auto it = mask_owners.find(cell);
         return it == mask_owners.end() || it->second == net;
+    }
+    bool exact_permits(std::size_t cell, int net) const {
+        auto it = exact_owners.find(cell);
+        return it != exact_owners.end() && (it->second == kFree || it->second == net);
     }
 };
 
@@ -307,6 +318,8 @@ public:
 
     // The internal override exercises real admission boundaries on small test boards.
     RouteResult run(long long test_budget = -1);
+    // Tests only: override the bounded starved-cleanup clear-path reserve (-1 = default).
+    void set_test_starved_reserve(long long limit) { test_starved_reserve_ = limit; }
 
 private:
     const Board* input_;  // the board as given: a replica is built from it (plan item 13)
@@ -334,6 +347,9 @@ private:
 
     std::vector<StaticItem> items_;
     double max_item_clearance_ = 0;
+    double max_pad_floor_ = 0;
+    double max_fixed_drill_ = 0;
+    double max_mask_via_clearance_ = 0;
     SpatialIndex index_;
     std::vector<NetPlan> plans_;
     std::vector<NetState> states_;
@@ -416,6 +432,7 @@ private:
     mutable std::vector<ExactClass> exact_classes_;
     mutable std::vector<DiskClass> disk_classes_;
     detail::PageVec<uint8_t> no_via_{paged<uint8_t>("no_via")};    // per (x,y)
+    std::vector<std::size_t> boxed_via_cells_;                     // 2D cells unlocked for exact via-in-pad
     detail::PageVec<uint16_t> count_{paged<uint16_t>("count")};    // per node: number of nets whose stamp covers it (exact radius)
     detail::PageVec<uint16_t> count_m_{paged<uint16_t>("count_m")};  // same with a grid margin: safe one-sided test for hard mode
     // 2D collapsed occupancy maps for via_check(): per (x,y), max_l count_ and number of layers
@@ -459,36 +476,98 @@ private:
     // conflict counts used in the endgame, second chance and clean-up.
     std::vector<std::array<int, 4>> net_box_;
     std::vector<uint8_t> net_stamped_;  // 1 while net's copper is stamped into count_/count_m_
-    // Plan item 40: each stamped net's vertices as the exact checks read them, sorted by a
-    // block of kExactBlock x kExactBlock cells, so an exact check visits only the vertices
-    // near it instead of the whole net. Built by stamp_net(+1), emptied by stamp_net(-1).
+    // Plan item 40 (Step S1): board-wide spatial index of stamped exact copper items.
+    // Default-class track items (qhw == w_def_/2 && qc == c_def_) are stored as compact 16-byte
+    // ExactDefTrack records (four per cache line) with pure-integer distance bounds; non-default
+    // (wide/high-clearance) track items live in a separate wide grid so multi-class boards keep a
+    // tight query radius for the common default tracks and single-class boards skip wide checks
+    // completely; through vias live in a 2D grid; rare long steps (>1 cell) live in per-layer
+    // vectors. Updated only on the routing thread in stamp_net(); read-only during parallel batches.
+    struct ExactDefTrack {
+        int32_t net;      // owning net index
+        int32_t x, y;     // anchor grid cell
+        int8_t dx, dy;    // step to next vertex in {-1, 0, 1}; (0, 0) when !kExactSeg
+        uint8_t flags;    // kExactSeg, kExactNarrow
+        uint8_t pad_;
+    };
+    static_assert(sizeof(ExactDefTrack) == 16, "four ExactDefTrack records per cache line");
+    struct ExactTrack {
+        int32_t net;      // owning net index
+        int32_t x, y;     // anchor grid cell
+        int8_t dx, dy;    // step to next vertex in {-1, 0, 1}; (0, 0) when !kExactSeg
+        uint8_t flags;    // kExactSeg, kExactNarrow
+        uint8_t pad_;
+        double qhw;       // half-width of this track/endpoint (um)
+        double qc;        // clearance of owning net (um)
+    };
+    static_assert(sizeof(ExactTrack) == 32, "two ExactTrack records per cache line");
+    struct ExactLongTrack {
+        int32_t net;
+        int32_t x, y, x2, y2;
+        uint8_t flags;
+        double qhw;
+        double qc;
+    };
+    struct ExactVia {
+        int32_t net;
+        int32_t x, y;
+        int32_t l;        // vertex layer (for point-track check at the via vertex)
+        double qvd_half;  // via land radius (um)
+        double qdrill;    // via drill diameter (um)
+        double qc;        // clearance of owning net (um)
+        double qhw;       // half-width of vertex track (um)
+    };
+    // Per-net exact copper record used only inside RepairOverlay::OvNet for the handful of nets
+    // modified by a parallel repair worker under --wide-batch.
     struct ExactItem {
-        int key;          // block row * exact_bx_ + block column of (x, y), or -1 for a long step
+        int key;          // (y >> exact_shift_) * exact_bx_ + (x >> exact_shift_), or -1 for a long step
         int x, y;         // the vertex
         int x2, y2;       // the next vertex, when kExactSeg
         uint8_t l;        // its layer
         uint8_t flags;    // kExactVia, kExactSeg, kExactNarrow
     };
-    static constexpr int kExactBlock = 16;
     static constexpr uint8_t kExactVia = 1, kExactSeg = 2, kExactNarrow = 4;
-    std::vector<std::vector<ExactItem>> exact_items_;
-    int exact_bx_ = 0;  // blocks per row
-    void build_exact_items(int net, std::vector<ExactItem>& out) const;
+    int exact_shift_ = 3;  // 8x8 cells per bucket by default (doubled if grid is huge)
+    int exact_bx_ = 0, exact_by_ = 0, exact_bw_ = 0;
+    std::size_t exact_layer_buckets_ = 0, exact_layer_words_ = 0;
+    std::vector<std::vector<ExactDefTrack>> exact_def_buckets_;
+    std::vector<uint64_t> exact_def_bits_;
+    std::vector<std::vector<ExactTrack>> exact_wide_buckets_;
+    std::vector<uint64_t> exact_wide_bits_;
+    std::size_t exact_wide_count_ = 0;
+    std::vector<std::vector<ExactLongTrack>> exact_long_tracks_;
+    std::vector<std::vector<ExactVia>> exact_via_buckets_;
+    std::vector<uint64_t> exact_via_bits_;
+    // Per-net lists of touched bucket indices for O(touched) removal in stamp_net(-1).
+    std::vector<std::vector<uint32_t>> net_def_buckets_;
+    std::vector<std::vector<uint32_t>> net_wide_buckets_;
+    std::vector<std::vector<uint32_t>> net_via_buckets_;
+    std::vector<std::vector<int>> net_long_layers_;
+    // Board-wide maxima over routable nets for tight per-query spatial reach.
+    bool exact_has_wide_class_ = false;
+    double exact_max_qhw_ = 0, exact_max_qhw_c_ = 0;
+    double exact_max_qvd_ = 0, exact_max_qvd_c_ = 0;
+    double exact_max_qdr_ = 0;
+    bool exact_has_qdr_ = false;
+    void allocate_exact_index();
+    void exact_index_add(int net);
+    void exact_index_remove(int net);
     void build_exact_items_state(int net, const NetState& st, std::vector<ExactItem>& out) const;
-    struct Ctx;
-    // Calls f on every item of `other` whose vertex lies in the cell box [x0, x1] x [y0, y1]
-    // (and on some just outside it); stops and returns true at the first f that does.
+    bool net_has_exact_items(std::size_t net) const {
+        return !net_def_buckets_[net].empty() || !net_wide_buckets_[net].empty() ||
+               !net_via_buckets_[net].empty() || !net_long_layers_[net].empty();
+    }
     template <class F>
-    bool any_exact_item(int other, int x0, int y0, int x1, int y1, F&& f, const Ctx* cx = nullptr) const {
-        const std::vector<ExactItem>& v = exact_items_of(cx, other);
+    bool any_ov_exact_item(const std::vector<ExactItem>& v, int x0, int y0, int x1, int y1, F&& f) const {
         if (v.empty()) return false;
         // Long steps can cross the query box with both ends outside. Their key sorts first.
         for (const auto& item : v) {
             if (item.key >= 0) break;
             if (f(item)) return true;
         }
-        const int bx0 = std::max(0, x0) / kExactBlock, bx1 = std::min(nx_ - 1, x1) / kExactBlock;
-        const int by0 = std::max(0, y0) / kExactBlock, by1 = std::min(ny_ - 1, y1) / kExactBlock;
+        if (x1 < 0 || x0 >= nx_ || y1 < 0 || y0 >= ny_) return false;
+        const int bx0 = std::max(0, x0) >> exact_shift_, bx1 = std::min(nx_ - 1, x1) >> exact_shift_;
+        const int by0 = std::max(0, y0) >> exact_shift_, by1 = std::min(ny_ - 1, y1) >> exact_shift_;
         if (bx0 > bx1 || by0 > by1) return false;
         for (int by = by0; by <= by1; ++by) {
             const int lo = by * exact_bx_ + bx0, hi = by * exact_bx_ + bx1;
@@ -498,6 +577,17 @@ private:
         }
         return false;
     }
+    struct RepairOverlay;
+    struct Ctx;
+    double exact_def_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
+    double exact_wide_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
+    double exact_via_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
+    template <bool SingleOther, bool IsVia, bool CheckTrack, bool HasOv>
+    bool vertex_exact_conflict_core(int net, int l, int x, int y, double width, double extra_margin, int only_other,
+                                    const RepairOverlay* ov) const;
+    template <bool SingleOther, bool HasOv>
+    bool segment_exact_conflict_core(int net, int l, int x0, int y0, int x1, int y1, double width, int only_other,
+                                     const RepairOverlay* ov) const;
     std::vector<int> net_conflicts_;
     double via_cost_ = 10;
     float pres_ = 0;
@@ -655,11 +745,13 @@ private:
                 if (s.key == node) return s.mk;
             }
         }
+        bool has_net(int net) const {
+            return slot[static_cast<std::size_t>(net)] >= 0;
+        }
         OvNet& ensure(int net, const std::vector<NetState>& base_states,
                       const std::vector<std::array<int, 4>>& base_box,
                       const std::vector<uint8_t>& base_stamped,
-                      const std::vector<std::vector<ExactItem>>& base_exact,
-                      bool copy_exact) {
+                      bool* created = nullptr) {
             const std::size_t u = static_cast<std::size_t>(net);
             int32_t& s = slot[u];
             if (s < 0) {
@@ -669,8 +761,10 @@ private:
                 entry.st = base_states[u];
                 entry.box = base_box[u];
                 entry.stamped = base_stamped[u];
-                if (copy_exact) entry.exact_items = base_exact[u];
                 nets.push_back(std::move(entry));
+                if (created) *created = true;
+            } else if (created) {
+                *created = false;
             }
             return nets[static_cast<std::size_t>(s)];
         }
@@ -876,10 +970,13 @@ private:
     static constexpr int kSearchTableBits = 16;
     detail::SearchTable seen_exact_, seen_content_;
     bool hard_ = false;
+    // Plan item 39: strict 0-conflict search on the exact occupancy map over the full board,
+    // used for bounded clear-path recovery when cleanup's second chance is starved of shared budget.
+    bool exact_hard_ = false;
     // Plan item 28 (ConvergenceOptions::soft_margin): true during negotiation's passes when the
     // option is on. Sharing is then priced on the margin map, as the no-sharing phases read it.
     bool soft_margin_on_ = false;
-    bool margin_map() const { return hard_ || soft_margin_on_; }
+    bool margin_map() const { return (hard_ && !exact_hard_) || soft_margin_on_; }
     // A penalised search is running (sharing allowed, priced above any detour). Set
     // explicitly: negotiation's own present-congestion factor can grow past kPenalisedPres.
     bool penalised_ = false;
@@ -1077,6 +1174,22 @@ private:
 
     void stamp_no_via(const Shape& s, double r, ViaClass* mask_class = nullptr, int owner = -1);
 
+    // Exact static clearance of a via centred at `pos` (kFree, owning net, or kBlocked).
+    double via_exact_reach(double diameter, double drill, double clearance) const;
+    int32_t exact_via_blocker_at(detail::QueryScratch& qs, Vec2 pos, double diameter, double drill, double clearance,
+                                 double exact_reach) const;
+    bool via_static_ok(int net, int x, int y) const;
+    bool local_layer_escapes(detail::QueryScratch& qs, int net, int layer, double w, bool allow_exact_via,
+                             int main_via_limit, double vreach, double margin_um,
+                             const std::vector<std::pair<int, int>>& seeds, int tx0, int ty0, int tx1, int ty1,
+                             std::size_t cap, std::vector<uint32_t>& seen, uint32_t& gen,
+                             std::vector<std::pair<int, int>>* pocket_out) const;
+    bool find_boxed_pad_pocket(detail::QueryScratch& qs, int net, std::size_t k, bool allow_exact_via,
+                               int main_via_limit, double vreach, double margin_um, double area_um2,
+                               std::vector<uint32_t>& seen, uint32_t& gen, std::vector<std::pair<int, int>>& pocket,
+                               double& width) const;
+    void mark_boxed_via_sites();
+
     void build_via_classes();
     void build_stamp_tables();
 
@@ -1126,6 +1239,7 @@ private:
 
     void plan_escapes(RouteResult& res);
     bool plan_graphic_access();
+    bool plan_boxed_pad_access();
 
     // The escape's via (every layer) and stub (its pad's layer) as extra terminals of its pad.
     void add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<int>& out);
@@ -1303,9 +1417,10 @@ private:
         cx.own_stamp_on = false;
     }
     bool is_hard(const Ctx& cx) const { return cx.ov ? cx.ov->hard : hard_; }
+    bool is_exact_hard(const Ctx& cx) const { return !cx.ov && exact_hard_; }
     float cur_pres(const Ctx& cx) const { return cx.ov ? cx.ov->pres : pres_; }
     bool is_penalised(const Ctx& cx) const { return cx.ov ? cx.ov->penalised : penalised_; }
-    bool use_margin(const Ctx& cx) const { return is_hard(cx) || soft_margin_on_; }
+    bool use_margin(const Ctx& cx) const { return (is_hard(cx) && !is_exact_hard(cx)) || soft_margin_on_; }
     int ov_delta_exact(const Ctx& cx, std::size_t i) const {
         const NodeRec& nr = cx.nodes[i];
         if (!(nr.flags & kFlagOvDirty)) return 0;
@@ -1328,7 +1443,12 @@ private:
     }
     const NetState& state_of(const Ctx& cx, int net) const { return state_of(&cx, net); }
     NetState& state_mut(Ctx& cx, int net) {
-        if (cx.ov) return cx.ov->ensure(net, states_, net_box_, net_stamped_, exact_items_, true).st;
+        if (cx.ov) {
+            bool created = false;
+            RepairOverlay::OvNet& entry = cx.ov->ensure(net, states_, net_box_, net_stamped_, &created);
+            if (created && entry.stamped != 0) build_exact_items_state(net, entry.st, entry.exact_items);
+            return entry.st;
+        }
         return states_[static_cast<std::size_t>(net)];
     }
     uint8_t stamped_of(const Ctx* cx, int net) const {
@@ -1346,14 +1466,6 @@ private:
             if (s >= 0) return cx->ov->nets[static_cast<std::size_t>(s)].box;
         }
         return net_box_[u];
-    }
-    const std::vector<ExactItem>& exact_items_of(const Ctx* cx, int net) const {
-        const std::size_t u = static_cast<std::size_t>(net);
-        if (cx && cx->ov) {
-            const int32_t s = cx->ov->slot[u];
-            if (s >= 0) return cx->ov->nets[static_cast<std::size_t>(s)].exact_items;
-        }
-        return exact_items_[u];
     }
     static void ov_add_node_delta(Ctx& cx, RepairOverlay& ov, std::size_t i, int de, int dm) {
         NodeRec& nr = cx.nodes[i];
@@ -1507,6 +1619,10 @@ private:
     // Occupancy of a net's track vertex (exact on padded-disk rim hits).
     int track_occupancy(int net, int l, int x, int y, bool narrow, bool exact_only = false, const Ctx* cx = nullptr) const;
     // Exact routed-vs-routed clearance check of one vertex (track and/or via) against one stamped net or all stamped nets.
+    bool ov_net_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                               double extra_margin, const RepairOverlay::OvNet& entry) const;
+    bool ov_segment_exact_conflict_with(int net, int l, int x0, int y0, int x1, int y1, double width,
+                                        const RepairOverlay::OvNet& entry) const;
     bool net_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track, double extra_margin,
                             int other, const Ctx* cx = nullptr) const;
     bool vertex_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track = true,
@@ -1707,6 +1823,16 @@ private:
     // 18-30% on coldfire and video, while keeping kExtraWorkShare for larger future boards).
     static constexpr double kExtraWorkShare = 0.1;
     static constexpr long long kExtraWorkFloor = 65'000'000;
+    // Plan item 39: bounded expansion reserve for strict 0-conflict clear-path recovery when
+    // cleanup's second chance enters with the shared pool exhausted (25% of extra_budget_,
+    // i.e. 16.25M at the 65M floor and at most 2.5% of negotiation on larger boards).
+    static constexpr double kStarvedCleanupShare = 0.25;
+    long long test_starved_reserve_ = -1;
+    long long starved_cleanup_reserve() const {
+        if (test_starved_reserve_ >= 0) return test_starved_reserve_;
+        if (extra_budget_ < kExtraWorkFloor) return 0;
+        return static_cast<long long>(kStarvedCleanupShare * static_cast<double>(extra_budget_));
+    }
     long long extra_budget_ = 0, extra_used_ = 0;
     long long extra_open_ = -1;  // expansion count when the current budgeted step began, -1 = none
     long long extra_spent() const { return extra_used_ + (extra_open_ >= 0 ? total_expansions() - extra_open_ : 0); }
@@ -1960,7 +2086,13 @@ private:
     // The second chance of order[at]. only_pass >= 0 (a replica): that pass alone, as the loop
     // runs it when no earlier pass of the net kept anything.
     void second_chance_net(Ctx& cx, const std::vector<int>& order, std::size_t at, int first_pass, EndgameTally& t,
-                           int only_pass);
+                           int only_pass, std::vector<int>* denied = nullptr);
+    // Plan item 39: if a penalised second-chance search routed both clean and conflicting pads,
+    // keep its clean component when it still adds connections without introducing conflicts.
+    bool keep_clean_part(int net, const NetState& saved);
+    // Plan item 39: bounded strict 0-conflict clear-path recovery on the exact occupancy map
+    // for nets denied cleanup's second chance when the shared post-negotiation budget ran out.
+    void starved_clear_pass(Ctx& cx, const std::vector<int>& nets, EndgameTally& t, long long reserve);
 
     // ------------------------------------------------------------- rip-up repair
     // Undo log: every state change made by a repair is recorded so that a failed attempt,
