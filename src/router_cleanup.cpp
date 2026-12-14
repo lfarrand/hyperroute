@@ -21,15 +21,31 @@ namespace {
 // detour, and the fixed expansion cap prevents blocked searches from blowing past the
 // post-route work budget.
 constexpr double kViaReduceWeight = 1.5;
+constexpr double kViaSwapWeight = 2.5;
+constexpr long long kViaFastExpLimit = 500;  // strictly < 512 active_trigger: 0 B=4 coarse exp
 constexpr long long kViaPairExpLimit = 4000;
 constexpr long long kViaConnExpLimit = 4000;
-constexpr double kViaRerouteMult = 40.0;
-constexpr std::size_t kWholeNetMaxConns = 6;
+constexpr long long kViaSwapExpLimit = 2500;
+constexpr long long kViaSwap1ExpLimit = 1500;
+constexpr long long kViaSwapBlockerExpLimit = 2500;
+// Present-congestion cost during via_swap's penalised search (with negotiation history cleared):
+// prefers ~15-cell free detours over crossing a track while crossing 1-3 blockers cleanly.
+constexpr float kViaSwapPres = 6.0f;
+// Disjoint-layer elevated multiplier: when source and goal layers are disjoint, layer_via_lb
+// cancels the first via's cost while heavily penalising any second via.
+constexpr double kViaDisjointMult = 20.0;
+// Moderate multiplier when at least 2 vias may be needed (e.g. same-layer >= 4-via connections),
+// so A* can cross layers within its expansion cap.
+constexpr double kViaMultiMult = 6.0;
+constexpr std::size_t kWholeNetMaxConns = 4;
+constexpr std::size_t kViaSwapMaxBlockerConns = 8;
 // Deterministic expansion budget for post-route via reduction (item 16: "Budget in expansions").
 // Bounded as a share of the run's expansions prior to via reduction so no board exceeds the
-// 5% work ceiling, with a floor for small synthetic boards.
-constexpr long long kViaReduceWorkFloor = 40'000;
-constexpr double kViaReduceWorkShare = 0.035;
+// 5% regression work ceiling over pc/0015, with a floor for small synthetic boards.
+constexpr long long kViaReduceWorkFloor = 100'000;
+constexpr long long kViaPairWorkFloor = 15'000;
+constexpr long long kViaReduceWorkCap = 12'000'000;
+constexpr double kViaReduceWorkShare = 0.055;
 
 int path_vias(const std::vector<int>& nodes, int layer_stride) {
     int v = 0;
@@ -67,31 +83,28 @@ bool GridRouter::through_hole_only(int net) const {
     return any;
 }
 
-namespace {
-
-int uses_of(const std::vector<Conn>& conns, int node, int skip_ci) {
-    int uses = 0;
-    for (int c = 0; c < static_cast<int>(conns.size()); ++c) {
-        if (c == skip_ci) continue;
-        for (int n : conns[static_cast<std::size_t>(c)].nodes)
-            if (n == node) ++uses;
-    }
-    return uses;
-}
-
-int uses_all(const std::vector<Conn>& conns, int node) {
-    int uses = 0;
-    for (const auto& c : conns)
-        for (int n : c.nodes)
-            if (n == node) ++uses;
-    return uses;
-}
-
-}  // namespace
-
 bool GridRouter::next_return_pair(int net, const std::vector<std::array<int, 3>>& skip, int& ci, std::size_t& i,
                                   std::size_t& j) const {
     const auto& conns = states_[net].conns;
+    // Build O(N) occurrence counts lazily only if a candidate pair is actually encountered.
+    bool built_counts = false;
+    std::unordered_map<int, int> total_uses;
+    std::unordered_map<int, int> conn_owner;  // cix if unique to cix, -1 if seen in >=2 conns
+    auto ensure_counts = [&]() {
+        if (built_counts) return;
+        built_counts = true;
+        for (int c = 0; c < static_cast<int>(conns.size()); ++c) {
+            for (int nd : conns[static_cast<std::size_t>(c)].nodes) {
+                ++total_uses[nd];
+                auto [it, fresh] = conn_owner.emplace(nd, c);
+                if (!fresh && it->second != c) it->second = -1;
+            }
+        }
+    };
+    auto used_other = [&](int nd, int cix) {
+        auto it = conn_owner.find(nd);
+        return it != conn_owner.end() && it->second != cix;
+    };
     for (int cix = 0; cix < static_cast<int>(conns.size()); ++cix) {
         const auto& nodes = conns[static_cast<std::size_t>(cix)].nodes;
         for (std::size_t ii = 0; ii + 1 < nodes.size(); ++ii) {
@@ -108,11 +121,14 @@ bool GridRouter::next_return_pair(int net, const std::vector<std::array<int, 3>>
             for (const auto& s : skip)
                 if (s[0] == cix && s[1] == entry && s[2] == exit_n) skipped = true;
             if (skipped) continue;
+            ensure_counts();
             // The B-run has to belong to this connection alone. A shared entry or exit is a
             // junction the sibling stamp would block, so the whole-net pass takes that pair.
-            bool shared = uses_of(conns, entry, cix) > 0 || uses_of(conns, exit_n, cix) > 0;
-            for (std::size_t k = ii + 1; k <= jj && !shared; ++k)
-                if (uses_all(conns, nodes[k]) > 1) shared = true;
+            bool shared = used_other(entry, cix) || used_other(exit_n, cix);
+            for (std::size_t k = ii + 1; k <= jj && !shared; ++k) {
+                auto it = total_uses.find(nodes[k]);
+                if (it != total_uses.end() && it->second > 1) shared = true;
+            }
             if (shared) continue;
             ci = cix;
             i = ii;
@@ -215,6 +231,7 @@ bool GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& o
                 if (l != layer_a) cx.no_track_layers |= 1u << l;
             cx.search_weight = kViaReduceWeight;
             cx.exp_limit = kViaPairExpLimit;
+            cx.heur_cap = 0;
             cx.hcache_valid = false;
             int x0 = nx_, y0 = ny_, x1 = -1, y1 = -1;
             for (std::size_t k = i; k <= j + 1; ++k) {
@@ -224,8 +241,10 @@ bool GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& o
                 x1 = std::max(x1, x);
                 y1 = std::max(y1, y);
             }
-            // A bow of this many cells is cheaper than the pair at the elevated via cost below.
-            const int margin = std::max(8, static_cast<int>(std::ceil(via_cost_ * 25.0)));
+            // Cap the search margin to the return pair's own span so short bridges stay local
+            // without flooding the entire board in coarse-heuristic searches.
+            const int span = std::max(x1 - x0, y1 - y0);
+            const int margin = std::clamp(span / 2 + 48, 48, 180);
             const int rx0 = std::max(0, x0 - margin), ry0 = std::max(0, y0 - margin);
             const int rx1 = std::min(nx_ - 1, x1 + margin), ry1 = std::min(ny_ - 1, y1 + margin);
             Box tbox;
@@ -235,9 +254,11 @@ bool GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& o
             const bool found = search(cx, n, std::vector<int>{entry}, tbox, rx0, ry0, rx1, ry1, path);
             const bool capped = !found && cx.limit_hit;
             cx.forbid_vias = false;
+            cx.no_heur = false;
             cx.no_track_layers = 0;
             cx.search_weight = 0.0;
             cx.exp_limit = 0;
+            cx.heur_cap = 0;
             cx.hcache_valid = false;
             clear_flag(cx, cx.marked_goals, kFlagGoal);
             cx.goal_hash = 0;
@@ -298,6 +319,7 @@ bool GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& o
         clear_flag(cx, cx.marked_necks, kFlagNeck);
         clear_own_sites(cx);
         cx.forbid_vias = false;
+        cx.no_heur = false;
         cx.no_track_layers = 0;
         cx.search_weight = 0.0;
         cx.exp_limit = 0;
@@ -383,258 +405,1697 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
     Ctx& cx = ctx_[0];
     const double saved_via_cost = via_cost_;
     const int layer_stride = nx_ * ny_;
-    int considered = 0, improved = 0, vias_removed = 0;
+    int considered = 0, vias_removed = 0;
+    std::vector<uint8_t> net_seen(states_.size(), 0);
+    std::vector<uint8_t> net_improved_flag(states_.size(), 0);
+
     auto record = [&](int net, const char* mode, const char* outcome, int old_v, int new_v, long long e0, long long c0,
                       long long s0) {
+        const long long srch = cx.searches - s0;
+        if (srch <= 0) return;
         const long long exp = cx.expansions + cx.coarse_expansions - e0;
         const long long coarse = cx.coarse_expansions - c0;
-        const long long srch = cx.searches - s0;
         phase_open_.via_attempts.push_back({b_.nets[net].name, mode, outcome, old_v, new_v, exp, coarse, srch});
         log(std::string("layer-reroute ") + b_.nets[net].name + " mode=" + mode + " outcome=" + outcome +
             " vias=" + std::to_string(old_v) + "->" + std::to_string(new_v) + " exp=" + std::to_string(exp) +
             " coarse=" + std::to_string(coarse) + " searches=" + std::to_string(srch));
     };
 
-    // Tier 1: per-connection via removal. Each via-bearing connection is replaced between the
-    // two tree components it joins, keeping every other connection of the net intact.
-    for (int n : order) {
-        if (out_of_time()) break;
-        if (total_expansions() >= limit_exp) {
-            hit_budget = true;
-            break;
+    auto rebuild_junctions = [](NetState& st) {
+        st.junctions.clear();
+        for (const auto& c : st.conns) {
+            if (c.nodes.empty()) continue;
+            st.junctions.push_back(c.nodes.front());
+            st.junctions.push_back(c.nodes.back());
         }
-        const NetPlan& plan = plans_[n];
-        if (!plan.routable || plan.fanout || plan.via < 0) continue;
-        NetState& st = states_[n];
-        const int v0 = via_len(n).first;
-        if (v0 == 0 || st.conns.empty() || conflicts(n) > 0) continue;
-        const bool is_th = through_hole_only(n);
-        const bool is_pair = has_return_pair(n);
-        const bool few_vias = v0 >= 2 && v0 <= 8;
-        if (!is_th && !is_pair && !few_vias) continue;
+    };
 
-        bool net_counted = false;
-        bool net_improved = false;
-        const int nc = static_cast<int>(st.conns.size());
-        for (int ci = 0; ci < nc; ++ci) {
-            if (out_of_time()) break;
-            if (total_expansions() >= limit_exp) {
-                hit_budget = true;
+    auto make_narrow = [&](const NetPlan& plan, const std::vector<int>& path) {
+        std::vector<uint8_t> narrow(path.size(), 0);
+        if (plan.has_neck)
+            for (std::size_t k = 0; k < path.size(); ++k) narrow[k] = in_neck(cx, path[k]) ? 1 : 0;
+        return narrow;
+    };
+
+    auto reset_search = [&]() {
+        via_cost_ = saved_via_cost;
+        hard_ = true;
+        pres_ = 0;
+        penalised_ = false;
+        cx.forbid_vias = false;
+        cx.wide_route = false;
+        cx.no_heur = false;
+        cx.heur_cap = 0;
+        cx.no_track_layers = 0;
+        cx.search_weight = 0.0;
+        cx.exp_limit = 0;
+        cx.via_budget = -1;
+        cx.must_join = nullptr;
+        cx.hcache_valid = false;
+        clear_flag(cx, cx.marked_goals, kFlagGoal);
+        cx.goal_hash = 0;
+    };
+
+    // Split net `net` around sub-stretch [cut_a .. cut_b] of connection `ci`. When the full
+    // connection is requested, delegates directly to split_without_conn. When a connection has an
+    // interior 3-way T-junction, sub-stretches between junction vertices can still be replaced
+    // safely while keeping the prefix/suffix intact in their respective components.
+    auto split_stretch = [&](int net, int ci, std::size_t cut_a, std::size_t cut_b, std::vector<int>& comp_a,
+                             std::vector<int>& comp_b) -> bool {
+        const NetState& st = states_[net];
+        if (ci < 0 || static_cast<std::size_t>(ci) >= st.conns.size()) return false;
+        const auto& nodes = st.conns[static_cast<std::size_t>(ci)].nodes;
+        const std::size_t sz = nodes.size();
+        if (cut_a >= cut_b || cut_b >= sz) return false;
+        if (cut_a == 0 && cut_b + 1 == sz) return split_without_conn(net, ci, comp_a, comp_b);
+
+        const NetPlan& p = plans_[net];
+        const std::size_t np = p.terms.size();
+        const std::size_t nc = st.conns.size();
+        const std::size_t pref_id = np + nc;
+        const std::size_t suff_id = np + nc + 1;
+        std::vector<int> parent(np + nc + 2);
+        for (std::size_t i = 0; i < parent.size(); ++i) parent[i] = static_cast<int>(i);
+        auto find = [&](int a) {
+            while (parent[a] != a) a = parent[a] = parent[parent[a]];
+            return a;
+        };
+        auto unite = [&](int a, int b) {
+            a = find(a);
+            b = find(b);
+            if (a != b) parent[std::max(a, b)] = std::min(a, b);
+        };
+        if (p.group.size() == np) {
+            for (std::size_t k = 0; k < np; ++k)
+                if (p.group[k] >= 0) unite(static_cast<int>(k), p.rep[k]);
+        }
+        std::unordered_map<int, int> owner;
+        auto touch = [&](int node, int elem) {
+            auto [it, fresh] = owner.emplace(node, elem);
+            if (!fresh) unite(it->second, elem);
+        };
+        for (std::size_t k = 0; k < np; ++k)
+            for (int nd : p.terms[k]) touch(nd, static_cast<int>(k));
+        for (std::size_t i = 0; i < nc; ++i) {
+            if (static_cast<int>(i) == ci) continue;
+            for (int nd : st.conns[i].nodes) touch(nd, static_cast<int>(np + i));
+        }
+        if (cut_a > 0)
+            for (std::size_t k = 0; k <= cut_a; ++k) touch(nodes[k], static_cast<int>(pref_id));
+        if (cut_b + 1 < sz)
+            for (std::size_t k = cut_b; k < sz; ++k) touch(nodes[k], static_cast<int>(suff_id));
+
+        auto it_a = owner.find(nodes[cut_a]);
+        auto it_b = owner.find(nodes[cut_b]);
+        if (it_a == owner.end() || it_b == owner.end()) return false;
+        const int ra = find(it_a->second);
+        const int rb = find(it_b->second);
+        if (ra == rb) return false;
+        for (std::size_t k = cut_a + 1; k < cut_b; ++k) {
+            auto it = owner.find(nodes[k]);
+            if (it == owner.end()) continue;
+            const int r = find(it->second);
+            if (r != ra && r != rb) return false;
+        }
+        comp_a.clear();
+        comp_b.clear();
+        for (std::size_t k = 0; k < np; ++k) {
+            const int rk = find(static_cast<int>(k));
+            if (rk == ra) comp_a.insert(comp_a.end(), p.terms[k].begin(), p.terms[k].end());
+            else if (rk == rb) comp_b.insert(comp_b.end(), p.terms[k].begin(), p.terms[k].end());
+        }
+        for (std::size_t i = 0; i < nc; ++i) {
+            if (static_cast<int>(i) == ci) continue;
+            const int ri = find(static_cast<int>(np + i));
+            if (ri == ra) comp_a.insert(comp_a.end(), st.conns[i].nodes.begin(), st.conns[i].nodes.end());
+            else if (ri == rb) comp_b.insert(comp_b.end(), st.conns[i].nodes.begin(), st.conns[i].nodes.end());
+        }
+        if (cut_a > 0) {
+            const int rp = find(static_cast<int>(pref_id));
+            if (rp == ra) comp_a.insert(comp_a.end(), nodes.begin(), nodes.begin() + static_cast<std::ptrdiff_t>(cut_a + 1));
+            else if (rp == rb)
+                comp_b.insert(comp_b.end(), nodes.begin(), nodes.begin() + static_cast<std::ptrdiff_t>(cut_a + 1));
+        }
+        if (cut_b + 1 < sz) {
+            const int rs = find(static_cast<int>(suff_id));
+            if (rs == ra) comp_a.insert(comp_a.end(), nodes.begin() + static_cast<std::ptrdiff_t>(cut_b), nodes.end());
+            else if (rs == rb) comp_b.insert(comp_b.end(), nodes.begin() + static_cast<std::ptrdiff_t>(cut_b), nodes.end());
+        }
+        std::sort(comp_a.begin(), comp_a.end());
+        comp_a.erase(std::unique(comp_a.begin(), comp_a.end()), comp_a.end());
+        std::sort(comp_b.begin(), comp_b.end());
+        comp_b.erase(std::unique(comp_b.begin(), comp_b.end()), comp_b.end());
+        return !comp_a.empty() && !comp_b.empty();
+    };
+
+    // Collect via-bearing stretches of connection `ci`: whole connection if it has no interior
+    // 3-way junction, otherwise junction-delimited sub-stretches that contain at least one via.
+    auto via_stretches = [&](int net, int ci) -> std::vector<std::pair<std::size_t, std::size_t>> {
+        std::vector<std::pair<std::size_t, std::size_t>> out;
+        const NetState& st = states_[net];
+        if (ci < 0 || static_cast<std::size_t>(ci) >= st.conns.size()) return out;
+        const auto& nodes = st.conns[static_cast<std::size_t>(ci)].nodes;
+        const std::size_t sz = nodes.size();
+        if (sz < 2 || path_vias(nodes, layer_stride) == 0) return out;
+        if (st.conns.size() == 1 && plans_[net].terms.size() <= 2) {
+            out.push_back({0, sz - 1});
+            return out;
+        }
+        // Build O(N) sibling-node & pad tables to locate interior junction cuts without O(N^2) scans.
+        std::unordered_map<int, uint8_t> sibling;
+        for (int c = 0; c < static_cast<int>(st.conns.size()); ++c) {
+            if (c == ci) continue;
+            for (int nd : st.conns[static_cast<std::size_t>(c)].nodes) sibling[nd] = 1;
+        }
+        const NetPlan& p = plans_[net];
+        std::unordered_map<int, int> pad_at;
+        for (std::size_t k = 0; k < p.terms.size(); ++k)
+            for (int nd : p.terms[k]) pad_at.emplace(nd, static_cast<int>(k));
+        std::vector<std::size_t> cuts{0};
+        int prev_pad = -1;
+        if (auto it = pad_at.find(nodes[0]); it != pad_at.end()) prev_pad = it->second;
+        for (std::size_t k = 1; k + 1 < sz; ++k) {
+            bool is_cut = sibling.count(nodes[k]) > 0;
+            if (!is_cut) {
+                if (auto it = pad_at.find(nodes[k]); it != pad_at.end() && it->second != prev_pad) {
+                    is_cut = true;
+                    prev_pad = it->second;
+                }
+            }
+            if (is_cut) cuts.push_back(k);
+        }
+        cuts.push_back(sz - 1);
+        for (std::size_t s = 0; s + 1 < cuts.size(); ++s) {
+            int v = 0;
+            for (std::size_t k = cuts[s]; k < cuts[s + 1]; ++k)
+                if (nodes[k] / layer_stride != nodes[k + 1] / layer_stride) ++v;
+            if (v > 0) out.push_back({cuts[s], cuts[s + 1]});
+        }
+        return out;
+    };
+
+    // Single-window search between two node sets `set_a` and `set_b`, orienting the smaller
+    // bounding box as goals so the octile heuristic stays tight even on sprawling power trees
+    // (same-layer power daisy-chaining) and avoiding duplicate window+fallback coarse builds.
+    auto search_between = [&](int net, const std::vector<int>& set_a, const std::vector<int>& set_b, bool forbid_vias,
+                              uint32_t allow_mask, double via_mult, double search_wt, long long exp_limit,
+                              std::vector<int>& path, bool& capped) -> bool {
+        capped = false;
+        if (set_a.empty() || set_b.empty()) return false;
+        auto bbox_of = [&](const std::vector<int>& v) {
+            Box b;
+            for (int u : v) b.add(Vec2{static_cast<double>(node_x(u)), static_cast<double>(node_y(u))});
+            return b;
+        };
+        const Box ba = bbox_of(set_a), bb = bbox_of(set_b);
+        const double area_a = (ba.x1 - ba.x0 + 1.0) * (ba.y1 - ba.y0 + 1.0);
+        const double area_b = (bb.x1 - bb.x0 + 1.0) * (bb.y1 - bb.y0 + 1.0);
+        const bool a_is_goal = area_a < area_b || (area_a == area_b && set_a.size() <= set_b.size());
+        const std::vector<int>& goals = a_is_goal ? set_a : set_b;
+        const std::vector<int>& all_src = a_is_goal ? set_b : set_a;
+        const Box& gbox = a_is_goal ? ba : bb;
+        const Box& sbox_all = a_is_goal ? bb : ba;
+
+        auto dist_to_gbox = [&](int u) {
+            const double x = static_cast<double>(node_x(u)), y = static_cast<double>(node_y(u));
+            const double dx = std::max(0.0, std::max(gbox.x0 - x, x - gbox.x1));
+            const double dy = std::max(0.0, std::max(gbox.y0 - y, y - gbox.y1));
+            return std::max(dx, dy) + (kSqrt2 - 1.0) * std::min(dx, dy);
+        };
+
+        std::vector<int> near_src;
+        const std::vector<int>* srcs = &all_src;
+        Box win = gbox;
+        bool local_sprawl = false;
+        if (all_src.size() > 64) {
+            double dmin = 1e300;
+            for (int u : all_src) dmin = std::min(dmin, dist_to_gbox(u));
+            const double cut = std::max(dmin * 2.0 + 48.0, 120.0);
+            for (int u : all_src)
+                if (dist_to_gbox(u) <= cut) {
+                    near_src.push_back(u);
+                    win.add(Vec2{static_cast<double>(node_x(u)), static_cast<double>(node_y(u))});
+                }
+            if (!near_src.empty() && near_src.size() < all_src.size()) {
+                srcs = &near_src;
+                local_sprawl = true;
+            }
+        }
+        int rx0, ry0, rx1, ry1;
+        if (local_sprawl) {
+            double dmin = 1e300;
+            for (int u : *srcs) dmin = std::min(dmin, dist_to_gbox(u));
+            const int mg = std::clamp(static_cast<int>(std::ceil(dmin + 48.0)), 48, 180);
+            rx0 = std::max(0, static_cast<int>(win.x0) - mg);
+            ry0 = std::max(0, static_cast<int>(win.y0) - mg);
+            rx1 = std::min(nx_ - 1, static_cast<int>(win.x1) + mg);
+            ry1 = std::min(ny_ - 1, static_cast<int>(win.y1) + mg);
+        } else {
+            win.add(sbox_all);
+            const double span = std::max(win.x1 - win.x0, win.y1 - win.y0);
+            const int mg = std::clamp(static_cast<int>(std::ceil(span + 128.0)), 128, 512);
+            rx0 = std::max(0, static_cast<int>(win.x0) - mg);
+            ry0 = std::max(0, static_cast<int>(win.y0) - mg);
+            rx1 = std::min(nx_ - 1, static_cast<int>(win.x1) + mg);
+            ry1 = std::min(ny_ - 1, static_cast<int>(win.y1) + mg);
+        }
+
+        clear_flag(cx, cx.marked_goals, kFlagGoal);
+        cx.goal_hash = 0;
+        for (int g : goals) {
+            if (!(cx.nodes[g].flags & kFlagGoal)) {
+                cx.nodes[g].flags |= kFlagGoal;
+                cx.marked_goals.push_back(g);
+                cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(g));
+            }
+        }
+        via_cost_ = saved_via_cost * via_mult;
+        cx.forbid_vias = forbid_vias;
+        cx.wide_route = true;
+        cx.no_heur = penalised_;
+        cx.no_track_layers = 0;
+        if (allow_mask != 0 && nl_ <= 32) {
+            for (int l = 0; l < nl_; ++l)
+                if (!(allow_mask & (1u << l))) cx.no_track_layers |= 1u << l;
+        }
+        cx.search_weight = search_wt;
+        cx.exp_limit = exp_limit;
+        cx.hcache_valid = false;
+
+        bool found = false;
+        const int max_tries = forbid_vias ? 1 : 8;
+        for (int attempt = 0; attempt < max_tries; ++attempt) {
+            path.clear();
+            found = search(cx, net, *srcs, gbox, rx0, ry0, rx1, ry1, path);
+            if (!found) {
+                capped = cx.limit_hit;
                 break;
             }
-            if (static_cast<std::size_t>(ci) >= st.conns.size()) break;
-            const int v_ci = path_vias(st.conns[static_cast<std::size_t>(ci)].nodes, layer_stride);
-            if (v_ci == 0) continue;
+            if (forbid_vias) break;
+            const int bad = bad_via_in_path(net, path);
+            if (bad < 0) break;
+            mark_own_site(cx, static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad));
+            found = false;
+        }
+
+        via_cost_ = saved_via_cost;
+        cx.forbid_vias = false;
+        cx.wide_route = false;
+        cx.no_heur = false;
+        cx.heur_cap = 0;
+        cx.no_track_layers = 0;
+        cx.search_weight = 0.0;
+        cx.exp_limit = 0;
+        cx.hcache_valid = false;
+        clear_flag(cx, cx.marked_goals, kFlagGoal);
+        cx.goal_hash = 0;
+        return found && path.size() >= 2;
+    };
+
+    auto apply_stretch = [&](NetState& st, const NetPlan& plan, int ci, std::size_t cut_a, std::size_t cut_b,
+                             std::vector<int> path) {
+        std::vector<uint8_t> nar = make_narrow(plan, path);
+        const Conn orig = st.conns[static_cast<std::size_t>(ci)];
+        if (cut_a == 0 && cut_b + 1 == orig.nodes.size()) {
+            st.conns[static_cast<std::size_t>(ci)] = {std::move(path), std::move(nar)};
+        } else {
+            std::vector<Conn> repl;
+            if (cut_a > 0) {
+                Conn pre;
+                pre.nodes.assign(orig.nodes.begin(), orig.nodes.begin() + static_cast<std::ptrdiff_t>(cut_a + 1));
+                pre.narrow.assign(orig.narrow.begin(), orig.narrow.begin() + static_cast<std::ptrdiff_t>(cut_a + 1));
+                repl.push_back(std::move(pre));
+            }
+            repl.push_back({std::move(path), std::move(nar)});
+            if (cut_b + 1 < orig.nodes.size()) {
+                Conn suf;
+                suf.nodes.assign(orig.nodes.begin() + static_cast<std::ptrdiff_t>(cut_b), orig.nodes.end());
+                suf.narrow.assign(orig.narrow.begin() + static_cast<std::ptrdiff_t>(cut_b), orig.narrow.end());
+                repl.push_back(std::move(suf));
+            }
+            st.conns[static_cast<std::size_t>(ci)] = std::move(repl[0]);
+            for (std::size_t r = 1; r < repl.size(); ++r) st.conns.push_back(std::move(repl[r]));
+        }
+        rebuild_junctions(st);
+    };
+
+    // Single-net stage runner: runs per-connection / sub-stretch 0-via and disjoint 1-via reroutes
+    // (plus optional whole-net 0-via for small TH nets) up to `stage_limit`.
+    auto run_single_net_stage = [&](const std::vector<int>& net_order, long long conn_lim, long long elev_lim,
+                                    bool try_whole_th, long long stage_limit, int max_passes) {
+        bool capped_budget = false;
+        for (int pass = 0; pass < max_passes && !capped_budget && !out_of_time(); ++pass) {
+            int pass_saved = 0;
+            for (int n : net_order) {
+                if (out_of_time()) break;
+                if (total_expansions() >= stage_limit) {
+                    capped_budget = true;
+                    break;
+                }
+                const NetPlan& plan = plans_[n];
+                if (!plan.routable || plan.fanout || plan.via < 0) continue;
+                NetState& st = states_[n];
+                const int v0 = via_len(n).first;
+                if (v0 == 0 || st.conns.empty() || conflicts(n) > 0) continue;
+                const bool is_th = through_hole_only(n);
+
+                const int nc0 = static_cast<int>(st.conns.size());
+                for (int ci = 0; ci < nc0; ++ci) {
+                    if (out_of_time()) break;
+                    if (total_expansions() >= stage_limit) {
+                        capped_budget = true;
+                        break;
+                    }
+                    if (static_cast<std::size_t>(ci) >= st.conns.size()) break;
+                    const auto stretches = via_stretches(n, ci);
+                    for (const auto& [cut_a, cut_b] : stretches) {
+                        if (out_of_time()) break;
+                        if (total_expansions() >= stage_limit) {
+                            capped_budget = true;
+                            break;
+                        }
+                        if (static_cast<std::size_t>(ci) >= st.conns.size() ||
+                            cut_b >= st.conns[static_cast<std::size_t>(ci)].nodes.size())
+                            break;
+                        int v_st = 0;
+                        {
+                            const auto& nds = st.conns[static_cast<std::size_t>(ci)].nodes;
+                            for (std::size_t k = cut_a; k < cut_b; ++k)
+                                if (nds[k] / layer_stride != nds[k + 1] / layer_stride) ++v_st;
+                        }
+                        if (v_st == 0) continue;
+                        std::vector<int> comp_a, comp_b;
+                        if (!split_stretch(n, ci, cut_a, cut_b, comp_a, comp_b)) continue;
+                        if (!net_seen[static_cast<std::size_t>(n)]) {
+                            net_seen[static_cast<std::size_t>(n)] = 1;
+                            ++considered;
+                        }
+
+                        const auto joined = joined_pads(n);
+                        const int before = via_len(n).first;
+                        NetState saved = st;
+                        int obx[4];
+                        const bool had_box = net_widen_box(n, obx);
+                        stamp_net(n, -1);
+                        std::vector<std::pair<int, int>> saved_c;
+                        if (had_box) refresh_conflicts_near(n, obx, &saved_c);
+                        check_conflicts_before(n);
+
+                        mark_net_terms(cx, n);
+                        for (int k = 0; k < static_cast<int>(st.conns.size()); ++k) {
+                            if (k != ci) {
+                                mark_own_vias(cx, n, st.conns[static_cast<std::size_t>(k)].nodes);
+                            } else {
+                                const auto& nds = st.conns[static_cast<std::size_t>(ci)].nodes;
+                                if (cut_a > 0) {
+                                    std::vector<int> pre(nds.begin(), nds.begin() + static_cast<std::ptrdiff_t>(cut_a + 1));
+                                    mark_own_vias(cx, n, pre);
+                                }
+                                if (cut_b + 1 < nds.size()) {
+                                    std::vector<int> suf(nds.begin() + static_cast<std::ptrdiff_t>(cut_b), nds.end());
+                                    mark_own_vias(cx, n, suf);
+                                }
+                            }
+                        }
+
+                        uint32_t mask_a = 0, mask_b = 0;
+                        if (nl_ <= 32) {
+                            for (int u : comp_a) mask_a |= 1u << node_l(u);
+                            for (int u : comp_b) mask_b |= 1u << node_l(u);
+                        }
+                        const uint32_t common = mask_a & mask_b;
+                        const std::vector<int>& small_c = comp_a.size() <= comp_b.size() ? comp_a : comp_b;
+                        const std::vector<int>& large_c = comp_a.size() <= comp_b.size() ? comp_b : comp_a;
+                        const uint32_t mask_s = comp_a.size() <= comp_b.size() ? mask_a : mask_b;
+                        const uint32_t mask_l = comp_a.size() <= comp_b.size() ? mask_b : mask_a;
+
+                        std::vector<int> path;
+                        bool found = false;
+                        const char* mode_used = "conn_0via";
+                        long long e0 = cx.expansions + cx.coarse_expansions;
+                        long long c0 = cx.coarse_expansions;
+                        long long s0 = cx.searches;
+                        if (common != 0 && nl_ <= 32) {
+                            std::vector<int> src_l, dst_l;
+                            for (int u : small_c)
+                                if (common & (1u << node_l(u))) src_l.push_back(u);
+                            for (int u : large_c)
+                                if (common & (1u << node_l(u))) dst_l.push_back(u);
+                            if (!src_l.empty() && !dst_l.empty()) {
+                                bool capped = false;
+                                found = search_between(n, src_l, dst_l, true, common, 1.0, kViaReduceWeight, conn_lim,
+                                                       path, capped);
+                                if (!found || path_vias(path, layer_stride) >= v_st) {
+                                    const int nv = found ? before - v_st + path_vias(path, layer_stride) : before;
+                                    record(n, "conn_0via", !found ? (capped ? "cap_hit" : "no_path") : "no_via_drop", before, nv,
+                                           e0, c0, s0);
+                                    found = false;
+                                }
+                            }
+                        }
+
+                        if (!found && elev_lim > 0 && v_st >= 2 && nl_ <= 32 && !out_of_time()) {
+                            if (total_expansions() >= stage_limit) {
+                                capped_budget = true;
+                            } else {
+                                mode_used = "conn_elev";
+                                e0 = cx.expansions + cx.coarse_expansions;
+                                c0 = cx.coarse_expansions;
+                                s0 = cx.searches;
+                                std::vector<int> try_layers;
+                                for (int l1 = 0; l1 < nl_; ++l1) {
+                                    if ((mask_s & (1u << l1)) && (mask_l & ~(1u << l1))) try_layers.push_back(l1);
+                                }
+                                if (try_layers.size() > 2) {
+                                    try_layers = {try_layers.front(), try_layers.back()};
+                                }
+                                std::vector<int> best_path;
+                                int best_v = v_st;
+                                bool any_cap = false;
+                                for (int l1 : try_layers) {
+                                    if (total_expansions() >= stage_limit) {
+                                        capped_budget = true;
+                                        break;
+                                    }
+                                    std::vector<int> src_1, dst_1;
+                                    for (int u : small_c)
+                                        if (node_l(u) == l1) src_1.push_back(u);
+                                    for (int u : large_c)
+                                        if (node_l(u) != l1) dst_1.push_back(u);
+                                    std::vector<int> cand;
+                                    bool capped = false;
+                                    if (search_between(n, src_1, dst_1, false, 0u, kViaDisjointMult, kViaReduceWeight, elev_lim,
+                                                       cand, capped)) {
+                                        const int vc = path_vias(cand, layer_stride);
+                                        if (vc < best_v) {
+                                            best_v = vc;
+                                            best_path = std::move(cand);
+                                            if (best_v == 1) break;
+                                        }
+                                    } else if (capped) {
+                                        any_cap = true;
+                                    }
+                                }
+                                if (best_v >= v_st && v_st >= 4 && !capped_budget && !out_of_time() &&
+                                    total_expansions() < stage_limit) {
+                                    std::vector<int> cand;
+                                    bool capped = false;
+                                    if (search_between(n, small_c, large_c, false, 0u, kViaMultiMult, kViaReduceWeight, elev_lim,
+                                                       cand, capped)) {
+                                        const int vc = path_vias(cand, layer_stride);
+                                        if (vc < best_v) {
+                                            best_v = vc;
+                                            best_path = std::move(cand);
+                                        }
+                                    } else if (capped) {
+                                        any_cap = true;
+                                    }
+                                }
+                                if (best_v < v_st && !best_path.empty()) {
+                                    path = std::move(best_path);
+                                    found = true;
+                                } else {
+                                    record(n, "conn_elev", any_cap ? "cap_hit" : "no_via_drop", before, before, e0, c0, s0);
+                                }
+                            }
+                        }
+
+                        if (!found) {
+                            clear_flag(cx, cx.marked_terms, kFlagTerm);
+                            clear_flag(cx, cx.marked_necks, kFlagNeck);
+                            clear_own_sites(cx);
+                            stamp_net(n, +1);
+                            for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
+                            if (capped_budget) break;
+                            continue;
+                        }
+
+                        // Compute narrow flags via apply_stretch BEFORE clearing kFlagNeck!
+                        apply_stretch(st, plan, ci, cut_a, cut_b, std::move(path));
+                        clear_flag(cx, cx.marked_terms, kFlagTerm);
+                        clear_flag(cx, cx.marked_necks, kFlagNeck);
+                        clear_own_sites(cx);
+                        stamp_net(n, +1);
+                        const int after = via_len(n).first;
+                        if (st.routed < saved.routed || after >= before || introduced_conflicts(n, net_conflicts_) ||
+                            !keeps_joined_pads(joined, joined_pads(n))) {
+                            const char* why = st.routed < saved.routed                     ? "lost_connections"
+                                              : after >= before                            ? "no_via_drop"
+                                              : !keeps_joined_pads(joined, joined_pads(n)) ? "lost_pad"
+                                                                                           : "new_conflict";
+                            record(n, mode_used, why, before, after, e0, c0, s0);
+                            restore_stamped(n, std::move(saved), saved_c);
+                            continue;
+                        }
+                        net_conflicts_[static_cast<std::size_t>(n)] = 0;
+                        net_improved_flag[static_cast<std::size_t>(n)] = 1;
+                        vias_removed += before - after;
+                        pass_saved += before - after;
+                        record(n, mode_used, "accepted", before, after, e0, c0, s0);
+                        if (cut_a > 0 || cut_b + 1 < saved.conns[static_cast<std::size_t>(ci)].nodes.size()) break;
+                    }
+                    if (capped_budget) break;
+                }
+
+                const int v_after_conn = via_len(n).first;
+                if (try_whole_th && pass == 0 && !capped_budget && !out_of_time() && is_th && v_after_conn > 0 &&
+                    st.conns.size() >= 2 && st.conns.size() <= kWholeNetMaxConns) {
+                    if (!net_seen[static_cast<std::size_t>(n)]) {
+                        net_seen[static_cast<std::size_t>(n)] = 1;
+                        ++considered;
+                    }
+                    auto try_whole = [&](int root_pad) -> bool {
+                        if (total_expansions() >= stage_limit) {
+                            capped_budget = true;
+                            return false;
+                        }
+                        const long long e0 = cx.expansions + cx.coarse_expansions;
+                        const long long c0 = cx.coarse_expansions;
+                        const long long s0 = cx.searches;
+                        const auto joined = joined_pads(n);
+                        const int cur_v = via_len(n).first;
+                        NetState saved = st;
+                        int obx[4];
+                        const bool had_box = net_widen_box(n, obx);
+                        stamp_net(n, -1);
+                        std::vector<std::pair<int, int>> saved_c;
+                        if (had_box) refresh_conflicts_near(n, obx, &saved_c);
+                        check_conflicts_before(n);
+                        via_cost_ = saved_via_cost;
+                        cx.forbid_vias = true;
+                        cx.wide_route = true;
+                        cx.search_weight = kViaReduceWeight;
+                        cx.exp_limit = kViaConnExpLimit;
+                        cx.heur_cap = 0;
+                        cx.via_budget = 0;
+                        cx.must_join = &joined;
+                        cx.hcache_valid = false;
+                        if (root_pad >= 0 && static_cast<std::size_t>(root_pad) < plan.terms.size()) {
+                            std::vector<uint8_t> seed_pads(plan.terms.size(), 0);
+                            seed_pads[static_cast<std::size_t>(root_pad)] = 1;
+                            route_net_from(cx, n, {}, seed_pads);
+                        } else {
+                            route_net(cx, n);
+                        }
+                        reset_search();
+                        stamp_net(n, +1);
+                        const int v1 = via_len(n).first;
+                        if (st.routed < saved.routed || v1 >= cur_v || introduced_conflicts(n, net_conflicts_) ||
+                            !keeps_joined_pads(joined, joined_pads(n))) {
+                            const char* why = st.routed < saved.routed                     ? "lost_connections"
+                                              : v1 >= cur_v                                ? "no_via_drop"
+                                              : !keeps_joined_pads(joined, joined_pads(n)) ? "lost_pad"
+                                                                                           : "new_conflict";
+                            record(n, "whole_0via", why, cur_v, v1, e0, c0, s0);
+                            restore_stamped(n, std::move(saved), saved_c);
+                            return false;
+                        }
+                        net_conflicts_[static_cast<std::size_t>(n)] = 0;
+                        net_improved_flag[static_cast<std::size_t>(n)] = 1;
+                        vias_removed += cur_v - v1;
+                        pass_saved += cur_v - v1;
+                        record(n, "whole_0via", "accepted", cur_v, v1, e0, c0, s0);
+                        return true;
+                    };
+                    bool ok = try_whole(-1);
+                    if (!ok && !capped_budget) {
+                        int tried = 0;
+                        bool skipped_first = false;
+                        for (std::size_t pk = 0; pk < plan.terms.size() && !ok && !capped_budget && tried < 2; ++pk) {
+                            if (plan.terms[pk].empty()) continue;
+                            if (!skipped_first) {
+                                skipped_first = true;
+                                continue;
+                            }
+                            ++tried;
+                            ok = try_whole(static_cast<int>(pk));
+                        }
+                    }
+                }
+                if (capped_budget) break;
+            }
+            if (pass_saved == 0) break;
+        }
+    };
+
+    std::vector<uint8_t> swap_dirty(states_.size(), 1);
+    auto mark_dirty_near = [&](std::size_t mark) {
+        int dbx[4];
+        if (!change_box(mark, dbx)) return;
+        dbx[0] = std::max(0, dbx[0] - 48);
+        dbx[1] = std::max(0, dbx[1] - 48);
+        dbx[2] = std::min(nx_ - 1, dbx[2] + 48);
+        dbx[3] = std::min(ny_ - 1, dbx[3] + 48);
+        for (std::size_t o = 0; o < states_.size(); ++o)
+            if (!states_[o].conns.empty() && touches(static_cast<int>(o), dbx)) swap_dirty[o] = 1;
+    };
+
+    // Resolve blockers hit by a penalised via-reducing candidate already stamped on net `n`
+    // (with `undo_` marked at `mark`). Supports single-connection blocker rerouting so power
+    // nets with many connections can be shifted cleanly without whole-net rip-up.
+    auto resolve_blockers = [&](int n, const char* mode, const std::vector<uint8_t>& joined_n, int vn0, int vn1,
+                                std::size_t mark, long long blk_exp_lim, long long e0, long long c0, long long s0,
+                                int& swap_saved) -> bool {
+        const int v_drop = vn0 - vn1;
+        int bx[4];
+        change_box(mark, bx);
+        std::vector<int> blockers;
+        for (std::size_t o = 0; o < states_.size(); ++o) {
+            if (static_cast<int>(o) == n || states_[o].conns.empty()) continue;
+            if (touches(static_cast<int>(o), bx) && conflicts_in(static_cast<int>(o), bx) > 0)
+                blockers.push_back(static_cast<int>(o));
+        }
+        if (blockers.empty()) {
+            if (clean_since(mark) && keeps_joined_pads(joined_n, joined_pads(n))) {
+                mark_dirty_near(mark);
+                undo_.resize(mark);
+                net_conflicts_[static_cast<std::size_t>(n)] = 0;
+                net_improved_flag[static_cast<std::size_t>(n)] = 1;
+                vias_removed += v_drop;
+                swap_saved += v_drop;
+                record(n, mode, "accepted", vn0, vn1, e0, c0, s0);
+                return true;
+            }
+            undo_to(mark);
+            record(n, mode, "new_conflict", vn0, vn0, e0, c0, s0);
+            return false;
+        }
+        const std::size_t max_blk = v_drop >= 3 ? 4 : (v_drop >= 2 ? 3 : 2);
+        if (blockers.size() > max_blk) {
+            undo_to(mark);
+            record(n, mode, "too_many_blockers", vn0, vn0, e0, c0, s0);
+            return false;
+        }
+
+        struct BlkPlan {
+            int net = -1;
+            bool single_conn = false;
+            int bad_ci = -1;
             std::vector<int> comp_a, comp_b;
-            if (!split_without_conn(n, ci, comp_a, comp_b)) continue;
-            if (!net_counted) {
-                ++considered;
-                net_counted = true;
+            std::vector<uint8_t> joined;
+            int routed0 = 0;
+            int vb0 = 0;
+            int rep_v0 = 0;
+        };
+        std::vector<BlkPlan> bplans;
+        bplans.reserve(blockers.size());
+        int vias_before = vn0;
+        int total_rep_v0 = 0;
+        for (int b : blockers) {
+            const NetPlan& bp = plans_[b];
+            if (!bp.routable || bp.fanout || net_conflicts_[static_cast<std::size_t>(b)] > 0) {
+                undo_to(mark);
+                record(n, mode, "blocker_ineligible", vn0, vn0, e0, c0, s0);
+                return false;
             }
-            const auto joined = joined_pads(n);
-            const int before = via_len(n).first;
-            NetState saved = st;
-            int obx[4];
-            const bool had_box = net_widen_box(n, obx);
-            stamp_net(n, -1);
-            std::vector<std::pair<int, int>> saved_c;
-            if (had_box) refresh_conflicts_near(n, obx, &saved_c);
-            check_conflicts_before(n);
-
-            mark_net_terms(cx, n);
-            for (int k = 0; k < static_cast<int>(st.conns.size()); ++k)
-                if (k != ci) mark_own_vias(cx, n, st.conns[static_cast<std::size_t>(k)].nodes);
-
-            uint32_t mask_a = 0, mask_b = 0;
-            if (nl_ <= 32) {
-                for (int u : comp_a) mask_a |= 1u << node_l(u);
-                for (int u : comp_b) mask_b |= 1u << node_l(u);
+            BlkPlan pl;
+            pl.net = b;
+            pl.routed0 = states_[b].routed;
+            pl.vb0 = via_len(b).first;
+            // Find which connections of `b` actually conflict in `bx`.
+            std::vector<int> bad_conns;
+            for (int bci = 0; bci < static_cast<int>(states_[b].conns.size()); ++bci) {
+                const auto& c = states_[b].conns[static_cast<std::size_t>(bci)];
+                bool hit = false;
+                for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+                    const int x = node_x(c.nodes[k]), y = node_y(c.nodes[k]);
+                    if (x >= bx[0] && x <= bx[2] && y >= bx[1] && y <= bx[3] && vertex_conflict(b, c, k)) {
+                        hit = true;
+                        break;
+                    }
+                }
+                if (hit) bad_conns.push_back(bci);
             }
-            const uint32_t common = mask_a & mask_b;
-            const std::vector<int>& small_c = comp_a.size() <= comp_b.size() ? comp_a : comp_b;
-            const std::vector<int>& large_c = comp_a.size() <= comp_b.size() ? comp_b : comp_a;
+            if (bad_conns.size() == 1 && states_[b].conns.size() > 1) {
+                if (split_without_conn(b, bad_conns[0], pl.comp_a, pl.comp_b)) {
+                    pl.single_conn = true;
+                    pl.bad_ci = bad_conns[0];
+                    pl.rep_v0 = path_vias(states_[b].conns[static_cast<std::size_t>(pl.bad_ci)].nodes, layer_stride);
+                }
+            }
+            if (!pl.single_conn) {
+                if (states_[b].conns.size() > kViaSwapMaxBlockerConns) {
+                    undo_to(mark);
+                    record(n, mode, "blocker_ineligible", vn0, vn0, e0, c0, s0);
+                    return false;
+                }
+                pl.rep_v0 = pl.vb0;
+            }
+            vias_before += pl.vb0;
+            total_rep_v0 += pl.rep_v0;
+            bplans.push_back(std::move(pl));
+        }
 
-            std::vector<int> path;
-            bool found = false;
-            const char* mode_used = "conn_0via";
-            long long e0 = cx.expansions + cx.coarse_expansions;
-            long long c0 = cx.coarse_expansions;
-            long long s0 = cx.searches;
-            if (common != 0 && nl_ <= 32) {
-                std::vector<int> src_l, dst_l;
-                for (int u : small_c)
-                    if (common & (1u << node_l(u))) src_l.push_back(u);
-                for (int u : large_c)
-                    if (common & (1u << node_l(u))) dst_l.push_back(u);
-                if (!src_l.empty() && !dst_l.empty()) {
+        int rem_rep_budget = (v_drop - 1) + total_rep_v0;
+        if (rem_rep_budget < 0) {
+            undo_to(mark);
+            record(n, mode, "no_via_drop", vn0, vn0, e0, c0, s0);
+            return false;
+        }
+        // Order simpler/single-connection blockers first so multi-connection blockers see them placed.
+        std::stable_sort(bplans.begin(), bplans.end(), [&](const BlkPlan& a, const BlkPlan& b) {
+            if (a.single_conn != b.single_conn) return a.single_conn > b.single_conn;
+            if (a.rep_v0 != b.rep_v0) return a.rep_v0 < b.rep_v0;
+            return a.net < b.net;
+        });
+
+        // Temporarily unstamp `n` so `joined_pads(b)` (which uses clean_seed) sees every pad of `b`
+        // before `n` conflicted with it.
+        stamp_net(n, -1);
+        for (auto& pl : bplans) {
+            const int b = pl.net;
+            pl.joined = joined_pads(b);
+            change_begin(b);
+            if (pl.single_conn) {
+                states_[b].conns.erase(states_[b].conns.begin() + pl.bad_ci);
+                rebuild_junctions(states_[b]);
+                stamp_net(b, +1);  // keep `b`'s non-conflicting connections stamped
+            } else {
+                states_[b].conns.clear();  // unstamped & empty: safe for undo_to
+            }
+        }
+        stamp_net(n, +1);
+
+        bool all_ok = true;
+        int vias_after = vn1;
+        for (auto& pl : bplans) {
+            if (out_of_time() || total_expansions() >= limit_exp) {
+                if (total_expansions() >= limit_exp) hit_budget = true;
+                all_ok = false;
+                break;
+            }
+            const int b = pl.net;
+            const NetPlan& bp = plans_[b];
+            bool placed = false;
+            if (pl.single_conn) {
+                const int kept_vias = pl.vb0 - pl.rep_v0;
+                stamp_net(b, -1);
+                mark_net_terms(cx, b);
+                for (const auto& c : states_[b].conns) mark_own_vias(cx, b, c.nodes);
+                uint32_t ma = 0, mb = 0;
+                for (int u : pl.comp_a) ma |= 1u << node_l(u);
+                for (int u : pl.comp_b) mb |= 1u << node_l(u);
+                const uint32_t cm = ma & mb;
+                std::vector<int> bpath;
+                bool bcap = false;
+                bool bfound = false;
+                if (cm != 0) {
+                    std::vector<int> sl, dl;
+                    for (int u : pl.comp_a)
+                        if (cm & (1u << node_l(u))) sl.push_back(u);
+                    for (int u : pl.comp_b)
+                        if (cm & (1u << node_l(u))) dl.push_back(u);
+                    cx.heur_cap = 3500;
+                    bfound = search_between(b, sl, dl, true, cm, 1.0, kViaReduceWeight, blk_exp_lim, bpath, bcap);
+                    if (bfound && path_vias(bpath, layer_stride) > 0) bfound = false;
+                    if (!bfound && bcap && nl_ == 2 && cm == 3u && !out_of_time() && total_expansions() < limit_exp) {
+                        for (uint32_t lm : {1u, 2u}) {
+                            if (bfound || total_expansions() >= limit_exp) break;
+                            std::vector<int> s1, d1;
+                            for (int u : pl.comp_a)
+                                if (lm & (1u << node_l(u))) s1.push_back(u);
+                            for (int u : pl.comp_b)
+                                if (lm & (1u << node_l(u))) d1.push_back(u);
+                            bool c2 = false;
+                            cx.heur_cap = 3500;
+                            if (!s1.empty() && !d1.empty() &&
+                                search_between(b, s1, d1, true, lm, 1.0, kViaReduceWeight, blk_exp_lim, bpath, c2) &&
+                                path_vias(bpath, layer_stride) == 0)
+                                bfound = true;
+                        }
+                    }
+                }
+                if (!bfound && rem_rep_budget > 0 && !out_of_time() && total_expansions() < limit_exp) {
+                    cx.heur_cap = 3500;
+                    bfound = search_between(b, pl.comp_a, pl.comp_b, false, 0u, 3.0, kViaReduceWeight, blk_exp_lim, bpath,
+                                            bcap);
+                    if (bfound && path_vias(bpath, layer_stride) > rem_rep_budget) bfound = false;
+                }
+                if (bfound) {
+                    const int v_used = path_vias(bpath, layer_stride);
+                    std::vector<uint8_t> bnar = make_narrow(bp, bpath);
+                    clear_flag(cx, cx.marked_terms, kFlagTerm);
+                    clear_flag(cx, cx.marked_necks, kFlagNeck);
+                    clear_own_sites(cx);
+                    states_[b].conns.push_back({std::move(bpath), std::move(bnar)});
+                    rebuild_junctions(states_[b]);
+                    stamp_net(b, +1);
+                    if (conflicts(b) == 0 && keeps_joined_pads(pl.joined, joined_pads(b))) {
+                        placed = true;
+                        rem_rep_budget -= v_used;
+                        vias_after += kept_vias + v_used;
+                    } else {
+                        stamp_net(b, -1);
+                        states_[b].conns.clear();
+                    }
+                } else {
+                    clear_flag(cx, cx.marked_terms, kFlagTerm);
+                    clear_flag(cx, cx.marked_necks, kFlagNeck);
+                    clear_own_sites(cx);
+                    states_[b].conns.clear();
+                }
+            } else {
+                // Fast direct 2-pad blocker search avoids route_net's window+fallback duplicate.
+                std::vector<int> jpads;
+                for (std::size_t pk = 0; pk < pl.joined.size(); ++pk)
+                    if (pl.joined[pk] && !bp.terms[pk].empty()) jpads.push_back(static_cast<int>(pk));
+                const bool direct_two = (pl.routed0 == 1 && jpads.size() == 2 && bp.group.empty());
+                if (direct_two) {
+                    const auto& ta = bp.terms[static_cast<std::size_t>(jpads[0])];
+                    const auto& tb = bp.terms[static_cast<std::size_t>(jpads[1])];
+                    uint32_t ma = 0, mb = 0;
+                    for (int u : ta) ma |= 1u << node_l(u);
+                    for (int u : tb) mb |= 1u << node_l(u);
+                    const uint32_t cm = ma & mb;
+                    mark_net_terms(cx, b);
+                    std::vector<int> bpath;
+                    bool bcap = false;
+                    bool bfound = false;
+                    if (cm != 0) {
+                        std::vector<int> sl, dl;
+                        for (int u : ta)
+                            if (cm & (1u << node_l(u))) sl.push_back(u);
+                        for (int u : tb)
+                            if (cm & (1u << node_l(u))) dl.push_back(u);
+                        cx.heur_cap = 3500;
+                        bfound = search_between(b, sl, dl, true, cm, 1.0, kViaReduceWeight, blk_exp_lim, bpath, bcap);
+                        if (bfound && path_vias(bpath, layer_stride) > 0) bfound = false;
+                        if (!bfound && bcap && nl_ == 2 && cm == 3u && !out_of_time() && total_expansions() < limit_exp) {
+                            for (uint32_t lm : {1u, 2u}) {
+                                if (bfound || total_expansions() >= limit_exp) break;
+                                std::vector<int> s1, d1;
+                                for (int u : ta)
+                                    if (lm & (1u << node_l(u))) s1.push_back(u);
+                                for (int u : tb)
+                                    if (lm & (1u << node_l(u))) d1.push_back(u);
+                                bool c2 = false;
+                                cx.heur_cap = 3500;
+                                if (!s1.empty() && !d1.empty() &&
+                                    search_between(b, s1, d1, true, lm, 1.0, kViaReduceWeight, blk_exp_lim, bpath, c2) &&
+                                    path_vias(bpath, layer_stride) == 0)
+                                    bfound = true;
+                            }
+                        }
+                    }
+                    if (!bfound && rem_rep_budget > 0 && !out_of_time() && total_expansions() < limit_exp) {
+                        cx.heur_cap = 3500;
+                        bfound = search_between(b, ta, tb, false, 0u, 3.0, kViaReduceWeight, blk_exp_lim, bpath, bcap);
+                        if (bfound && path_vias(bpath, layer_stride) > rem_rep_budget) bfound = false;
+                    }
+                    if (bfound) {
+                        const int v_used = path_vias(bpath, layer_stride);
+                        std::vector<uint8_t> bnar = make_narrow(bp, bpath);
+                        clear_flag(cx, cx.marked_terms, kFlagTerm);
+                        clear_flag(cx, cx.marked_necks, kFlagNeck);
+                        clear_own_sites(cx);
+                        states_[b].conns = {{std::move(bpath), std::move(bnar)}};
+                        states_[b].routed = 1;
+                        rebuild_junctions(states_[b]);
+                        stamp_net(b, +1);
+                        if (conflicts(b) == 0 && keeps_joined_pads(pl.joined, joined_pads(b))) {
+                            placed = true;
+                            rem_rep_budget -= v_used;
+                            vias_after += v_used;
+                        } else {
+                            stamp_net(b, -1);
+                            states_[b].conns.clear();
+                        }
+                    } else {
+                        clear_flag(cx, cx.marked_terms, kFlagTerm);
+                        clear_flag(cx, cx.marked_necks, kFlagNeck);
+                        clear_own_sites(cx);
+                        states_[b].conns.clear();
+                    }
+                } else {
+                    if (pl.vb0 == 0 || rem_rep_budget == 0 || through_hole_only(b)) {
+                        cx.forbid_vias = true;
+                        cx.wide_route = true;
+                        cx.heur_cap = 2000;
+                        cx.search_weight = kViaReduceWeight;
+                        cx.exp_limit = blk_exp_lim;
+                        cx.via_budget = 0;
+                        cx.must_join = &pl.joined;
+                        cx.hcache_valid = false;
+                        route_net(cx, b);
+                        reset_search();
+                        if (states_[b].routed >= pl.routed0 && via_len(b).first == 0) {
+                            stamp_net(b, +1);
+                            if (conflicts(b) == 0 && keeps_joined_pads(pl.joined, joined_pads(b))) {
+                                placed = true;
+                            } else {
+                                stamp_net(b, -1);
+                                states_[b].conns.clear();
+                            }
+                        } else {
+                            states_[b].conns.clear();
+                        }
+                    }
+                    if (!placed && rem_rep_budget > 0 && !out_of_time() && total_expansions() < limit_exp) {
+                        via_cost_ = saved_via_cost * 3.0;
+                        cx.forbid_vias = false;
+                        cx.wide_route = true;
+                        cx.heur_cap = 2000;
+                        cx.search_weight = kViaReduceWeight;
+                        cx.exp_limit = blk_exp_lim;
+                        cx.via_budget = rem_rep_budget;
+                        cx.must_join = &pl.joined;
+                        cx.hcache_valid = false;
+                        route_net(cx, b);
+                        reset_search();
+                        const int vb1 = via_len(b).first;
+                        if (states_[b].routed >= pl.routed0 && vb1 <= rem_rep_budget) {
+                            stamp_net(b, +1);
+                            if (conflicts(b) == 0 && keeps_joined_pads(pl.joined, joined_pads(b))) {
+                                placed = true;
+                                rem_rep_budget -= vb1;
+                                vias_after += vb1;
+                            } else {
+                                stamp_net(b, -1);
+                                states_[b].conns.clear();
+                            }
+                        } else {
+                            states_[b].conns.clear();
+                        }
+                    }
+                }
+            }
+            if (!placed) {
+                all_ok = false;
+                break;
+            }
+        }
+
+        if (all_ok && vias_after < vias_before && clean_since(mark) && keeps_joined_pads(joined_n, joined_pads(n))) {
+            mark_dirty_near(mark);
+            undo_.resize(mark);
+            net_conflicts_[static_cast<std::size_t>(n)] = 0;
+            net_improved_flag[static_cast<std::size_t>(n)] = 1;
+            for (const auto& pl : bplans) net_conflicts_[static_cast<std::size_t>(pl.net)] = 0;
+            vias_removed += vias_before - vias_after;
+            swap_saved += vias_before - vias_after;
+            record(n, mode, "accepted", vias_before, vias_after, e0, c0, s0);
+            return true;
+        }
+        undo_to(mark);
+        record(n, mode, "blocker_failed", vias_before, vias_before, e0, c0, s0);
+        return false;
+    };
+
+    // Multi-net via-swap runner: tries local return-pair push-aside (`swap_pair`), local pad-tail
+    // single-via push-aside (`swap_tail`), and optionally full-stretch 0-via / disjoint 1-via swaps.
+    auto run_swap_stage = [&](long long swap_lim, long long blk_lim, bool do_full_0via, bool allow_1via, int max_passes) {
+        std::fill(swap_dirty.begin(), swap_dirty.end(), 1);
+        for (int spass = 0; spass < max_passes && !hit_budget && !out_of_time() && nl_ <= 32; ++spass) {
+            std::vector<int> cands;
+            for (int n : order) {
+                if (!swap_dirty[static_cast<std::size_t>(n)]) continue;
+                const NetPlan& plan = plans_[n];
+                if (!plan.routable || plan.fanout || plan.via < 0) continue;
+                if (states_[n].conns.empty() || conflicts(n) > 0) continue;
+                if (via_len(n).first > 0) cands.push_back(n);
+            }
+            if (cands.empty()) break;
+            for (int n : cands) swap_dirty[static_cast<std::size_t>(n)] = 0;
+            // Easiest nets first (through-hole-only, fewest vias, shortest wire) so freeing small
+            // bridges and single-layer TH nets clears bus lanes for harder multi-via nets.
+            std::stable_sort(cands.begin(), cands.end(), [&](int a, int b) {
+                const int ta = through_hole_only(a) ? 0 : 1, tb = through_hole_only(b) ? 0 : 1;
+                if (ta != tb) return ta < tb;
+                const auto [va, la] = via_len(a);
+                const auto [vb, lb] = via_len(b);
+                if (va != vb) return va < vb;
+                if (std::abs(la - lb) > 1e-6) return la < lb;
+                return a < b;
+            });
+            int swap_saved = 0;
+
+            // Sub-pass 1: local return-pair push-aside (short bridges over 1-3 blockers, drops 2+ vias).
+            for (int n : cands) {
+                if (out_of_time()) break;
+                if (total_expansions() >= limit_exp) {
+                    hit_budget = true;
+                    break;
+                }
+                if (states_[n].conns.empty() || conflicts(n) > 0 || via_len(n).first < 2) continue;
+                const NetPlan& plan = plans_[n];
+                std::vector<std::array<int, 3>> failed_pairs;
+                const int max_p = via_len(n).first;
+                for (int it = 0; it < max_p && !hit_budget && !out_of_time(); ++it) {
+                    if (total_expansions() >= limit_exp) {
+                        hit_budget = true;
+                        break;
+                    }
+                    int ci = 0;
+                    std::size_t i = 0, j = 0;
+                    if (!next_return_pair(n, failed_pairs, ci, i, j)) break;
+                    const Conn& src = states_[n].conns[static_cast<std::size_t>(ci)];
+                    if (src.narrow.size() != src.nodes.size() || j + 1 >= src.nodes.size()) break;
+                    const int entry = src.nodes[i];
+                    const int exit_n = src.nodes[j + 1];
+                    const int layer_a = node_l(entry);
+                    if (!net_seen[static_cast<std::size_t>(n)]) {
+                        net_seen[static_cast<std::size_t>(n)] = 1;
+                        ++considered;
+                    }
+                    const long long e0 = cx.expansions + cx.coarse_expansions;
+                    const long long c0 = cx.coarse_expansions;
+                    const long long s0 = cx.searches;
+                    const auto joined_n = joined_pads(n);
+                    const int saved_routed_n = states_[n].routed;
+                    const int vn0 = via_len(n).first;
+
+                    const std::size_t mark = undo_.size();
+                    change_begin(n);
+                    const NetState orig_n = undo_[mark].st;
+                    states_[n].conns.clear();
+
+                    mark_net_terms(cx, n);
+                    const Conn& held = orig_n.conns[static_cast<std::size_t>(ci)];
+                    int x0 = nx_, y0 = ny_, x1 = -1, y1 = -1;
+                    for (std::size_t k = i; k <= j + 1; ++k) {
+                        const int x = node_x(held.nodes[k]), y = node_y(held.nodes[k]);
+                        x0 = std::min(x0, x);
+                        y0 = std::min(y0, y);
+                        x1 = std::max(x1, x);
+                        y1 = std::max(y1, y);
+                    }
+                    const int span = std::max(x1 - x0, y1 - y0);
+                    const int mg = std::clamp(span / 2 + 48, 48, 160);
+                    const int rx0 = std::max(0, x0 - mg), ry0 = std::max(0, y0 - mg);
+                    const int rx1 = std::min(nx_ - 1, x1 + mg), ry1 = std::min(ny_ - 1, y1 + mg);
+                    clear_flag(cx, cx.marked_goals, kFlagGoal);
+                    set_flag(cx, cx.marked_goals, exit_n, kFlagGoal);
+                    cx.goal_hash = detail::set_term(0x676f616c, static_cast<uint64_t>(exit_n));
+                    hard_ = false;
+                    pres_ = kViaSwapPres;
+                    penalised_ = true;
                     cx.forbid_vias = true;
-                    cx.wide_route = true;
+                    cx.no_heur = true;
                     cx.no_track_layers = 0;
                     for (int l = 0; l < nl_; ++l)
-                        if (!(common & (1u << l))) cx.no_track_layers |= 1u << l;
-                    cx.search_weight = kViaReduceWeight;
-                    cx.exp_limit = kViaConnExpLimit;
+                        if (l != layer_a) cx.no_track_layers |= 1u << l;
+                    cx.search_weight = kViaSwapWeight;
+                    cx.exp_limit = swap_lim;
                     cx.hcache_valid = false;
-                    found = route_connection(cx, n, src_l, dst_l, path);
+                    Box tbox;
+                    tbox.add(Vec2{static_cast<double>(node_x(entry)), static_cast<double>(node_y(entry))});
+                    tbox.add(Vec2{static_cast<double>(node_x(exit_n)), static_cast<double>(node_y(exit_n))});
+                    std::vector<int> cand_path;
+                    const bool found = search(cx, n, std::vector<int>{entry}, tbox, rx0, ry0, rx1, ry1, cand_path);
                     const bool capped = !found && cx.limit_hit;
-                    cx.forbid_vias = false;
-                    cx.wide_route = false;
-                    cx.no_track_layers = 0;
-                    cx.search_weight = 0.0;
-                    cx.exp_limit = 0;
-                    cx.hcache_valid = false;
-                    if (!found || path.size() < 2 || path_vias(path, layer_stride) >= v_ci) {
-                        const int nv = found ? before - v_ci + path_vias(path, layer_stride) : before;
-                        record(n, "conn_0via", !found ? (capped ? "cap_hit" : "no_path") : "no_via_drop", before, nv, e0, c0, s0);
-                        found = false;
-                    }
-                }
-            }
-            if (!found && v_ci >= 2 && !out_of_time()) {
-                if (total_expansions() >= limit_exp) {
-                    hit_budget = true;
-                } else {
-                    mode_used = "conn_elev";
-                    e0 = cx.expansions + cx.coarse_expansions;
-                    c0 = cx.coarse_expansions;
-                    s0 = cx.searches;
-                    via_cost_ = saved_via_cost * kViaRerouteMult;
-                    cx.forbid_vias = false;
-                    cx.wide_route = true;
-                    cx.no_track_layers = 0;
-                    cx.search_weight = kViaReduceWeight;
-                    cx.exp_limit = kViaConnExpLimit;
-                    cx.hcache_valid = false;
-                    found = route_connection(cx, n, small_c, large_c, path);
-                    const bool capped = !found && cx.limit_hit;
-                    via_cost_ = saved_via_cost;
-                    cx.wide_route = false;
-                    cx.search_weight = 0.0;
-                    cx.exp_limit = 0;
-                    cx.hcache_valid = false;
-                    if (!found || path.size() < 2 || path_vias(path, layer_stride) >= v_ci) {
-                        const int nv = found ? before - v_ci + path_vias(path, layer_stride) : before;
-                        record(n, "conn_elev", !found ? (capped ? "cap_hit" : "no_path") : "no_via_drop", before, nv, e0, c0, s0);
-                        found = false;
-                    }
-                }
-            }
-            if (!found) {
-                clear_flag(cx, cx.marked_terms, kFlagTerm);
-                clear_flag(cx, cx.marked_necks, kFlagNeck);
-                clear_own_sites(cx);
-                stamp_net(n, +1);
-                for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
-                if (hit_budget) break;
-                continue;
-            }
-            std::vector<uint8_t> narrow(path.size(), 0);
-            if (plan.has_neck)
-                for (std::size_t k = 0; k < path.size(); ++k) narrow[k] = in_neck(cx, path[k]) ? 1 : 0;
-            clear_flag(cx, cx.marked_terms, kFlagTerm);
-            clear_flag(cx, cx.marked_necks, kFlagNeck);
-            clear_own_sites(cx);
-            st.conns[static_cast<std::size_t>(ci)] = {std::move(path), std::move(narrow)};
-            st.junctions.clear();
-            for (const auto& c : st.conns) {
-                if (c.nodes.empty()) continue;
-                st.junctions.push_back(c.nodes.front());
-                st.junctions.push_back(c.nodes.back());
-            }
-            stamp_net(n, +1);
-            const int after = via_len(n).first;
-            if (st.routed < saved.routed || after >= before || introduced_conflicts(n, net_conflicts_) ||
-                !keeps_joined_pads(joined, joined_pads(n))) {
-                const char* why = st.routed < saved.routed                     ? "lost_connections"
-                                  : after >= before                            ? "no_via_drop"
-                                  : !keeps_joined_pads(joined, joined_pads(n)) ? "lost_pad"
-                                                                               : "new_conflict";
-                record(n, mode_used, why, before, after, e0, c0, s0);
-                restore_stamped(n, std::move(saved), saved_c);
-                continue;
-            }
-            net_conflicts_[static_cast<std::size_t>(n)] = 0;
-            net_improved = true;
-            vias_removed += before - after;
-            record(n, mode_used, "accepted", before, after, e0, c0, s0);
-        }
+                    reset_search();
 
-        // Tier 2: small multi-connection through-hole nets that still have vias may drop them by
-        // switching the whole tree's layer together (e.g. a 3-pad through-hole net moving to B.Cu).
-        const int v_after_conn = via_len(n).first;
-        if (!hit_budget && !out_of_time() && is_th && v_after_conn > 0 && st.conns.size() >= 2 &&
-            st.conns.size() <= kWholeNetMaxConns) {
-            if (!net_counted) {
-                ++considered;
-                net_counted = true;
+                    bool one_layer = cand_path.size() >= 2 && cand_path.front() == entry && cand_path.back() == exit_n;
+                    if (one_layer) {
+                        for (int nd : cand_path)
+                            if (node_l(nd) != layer_a) one_layer = false;
+                    }
+                    if (!found || !one_layer) {
+                        clear_flag(cx, cx.marked_terms, kFlagTerm);
+                        clear_flag(cx, cx.marked_necks, kFlagNeck);
+                        clear_own_sites(cx);
+                        undo_to(mark);
+                        record(n, "swap_pair", capped ? "cap_hit" : "no_path", vn0, vn0, e0, c0, s0);
+                        failed_pairs.push_back({ci, entry, exit_n});
+                        continue;
+                    }
+                    std::vector<uint8_t> narrow = make_narrow(plan, cand_path);
+                    clear_flag(cx, cx.marked_terms, kFlagTerm);
+                    clear_flag(cx, cx.marked_necks, kFlagNeck);
+                    clear_own_sites(cx);
+                    Conn merged;
+                    merged.nodes.insert(merged.nodes.end(), held.nodes.begin(), held.nodes.begin() + static_cast<std::ptrdiff_t>(i));
+                    merged.narrow.insert(merged.narrow.end(), held.narrow.begin(),
+                                         held.narrow.begin() + static_cast<std::ptrdiff_t>(i));
+                    merged.nodes.insert(merged.nodes.end(), cand_path.begin(), cand_path.end());
+                    merged.narrow.insert(merged.narrow.end(), narrow.begin(), narrow.end());
+                    merged.nodes.insert(merged.nodes.end(), held.nodes.begin() + static_cast<std::ptrdiff_t>(j + 2),
+                                        held.nodes.end());
+                    merged.narrow.insert(merged.narrow.end(), held.narrow.begin() + static_cast<std::ptrdiff_t>(j + 2),
+                                         held.narrow.end());
+                    states_[n] = orig_n;
+                    states_[n].conns[static_cast<std::size_t>(ci)] = std::move(merged);
+                    rebuild_junctions(states_[n]);
+                    stamp_net(n, +1);
+                    const int vn1 = via_len(n).first;
+                    if (vn1 >= vn0 || states_[n].routed < saved_routed_n) {
+                        undo_to(mark);
+                        record(n, "swap_pair", "no_via_drop", vn0, vn1, e0, c0, s0);
+                        failed_pairs.push_back({ci, entry, exit_n});
+                        continue;
+                    }
+                    if (!resolve_blockers(n, "swap_pair", joined_n, vn0, vn1, mark, blk_lim, e0, c0, s0, swap_saved))
+                        failed_pairs.push_back({ci, entry, exit_n});
+                }
             }
-            auto try_whole = [&](bool forbid_vias, double mult) -> bool {
+
+            // Sub-pass 1b: local pad-tail single-via push-aside (`swap_tail`): keeps the long
+            // clean run of a connection intact and moves ONLY the short run between a through-hole
+            // pad and the first/last via onto the main run's layer (shorter tail tried first).
+            for (int n : cands) {
+                if (out_of_time()) break;
                 if (total_expansions() >= limit_exp) {
                     hit_budget = true;
-                    return false;
+                    break;
                 }
-                const char* mode = forbid_vias ? "whole_0via" : "whole_elev";
-                const long long e0 = cx.expansions + cx.coarse_expansions;
-                const long long c0 = cx.coarse_expansions;
-                const long long s0 = cx.searches;
-                const auto joined = joined_pads(n);
-                const int cur_v = via_len(n).first;
-                NetState saved = st;
-                int obx[4];
-                const bool had_box = net_widen_box(n, obx);
-                stamp_net(n, -1);
-                std::vector<std::pair<int, int>> saved_c;
-                if (had_box) refresh_conflicts_near(n, obx, &saved_c);
-                check_conflicts_before(n);
-                via_cost_ = saved_via_cost * mult;
-                cx.forbid_vias = forbid_vias;
-                cx.wide_route = true;
-                cx.search_weight = kViaReduceWeight;
-                cx.exp_limit = kViaConnExpLimit;
-                cx.via_budget = cur_v - 1;
-                cx.must_join = &joined;
-                cx.hcache_valid = false;
-                route_net(cx, n);
-                via_cost_ = saved_via_cost;
-                cx.forbid_vias = false;
-                cx.wide_route = false;
-                cx.search_weight = 0.0;
-                cx.exp_limit = 0;
-                cx.via_budget = -1;
-                cx.must_join = nullptr;
-                cx.hcache_valid = false;
-                stamp_net(n, +1);
-                const int v1 = via_len(n).first;
-                if (st.routed < saved.routed || v1 >= cur_v || introduced_conflicts(n, net_conflicts_) ||
-                    !keeps_joined_pads(joined, joined_pads(n))) {
-                    const char* why = st.routed < saved.routed                     ? "lost_connections"
-                                      : v1 >= cur_v                                ? "no_via_drop"
-                                      : !keeps_joined_pads(joined, joined_pads(n)) ? "lost_pad"
-                                                                                   : "new_conflict";
-                    record(n, mode, why, cur_v, v1, e0, c0, s0);
-                    restore_stamped(n, std::move(saved), saved_c);
-                    return false;
+                if (states_[n].conns.empty() || conflicts(n) > 0 || via_len(n).first == 0) continue;
+                const NetPlan& plan = plans_[n];
+                std::unordered_map<int, int> pad_at;
+                for (std::size_t pk = 0; pk < plan.terms.size(); ++pk)
+                    for (int nd : plan.terms[pk]) pad_at.emplace(nd, static_cast<int>(pk));
+                std::unordered_map<int, int> tail_owner;
+                auto rebuild_tail_owner = [&]() {
+                    tail_owner.clear();
+                    const auto& cs = states_[n].conns;
+                    for (int c = 0; c < static_cast<int>(cs.size()); ++c)
+                        for (int nd : cs[static_cast<std::size_t>(c)].nodes) {
+                            auto [it, fresh] = tail_owner.emplace(nd, c);
+                            if (!fresh && it->second != c) it->second = -1;
+                        }
+                };
+                rebuild_tail_owner();
+                auto tail_used_other = [&](int nd, int cix) {
+                    auto it = tail_owner.find(nd);
+                    return it != tail_owner.end() && it->second != cix;
+                };
+
+                const int nc0 = static_cast<int>(states_[n].conns.size());
+                for (int ci = 0; ci < nc0 && !hit_budget && !out_of_time(); ++ci) {
+                    if (total_expansions() >= limit_exp) {
+                        hit_budget = true;
+                        break;
+                    }
+                    if (static_cast<std::size_t>(ci) >= states_[n].conns.size()) break;
+                    // Repeat while we keep knocking vias off this connection's ends.
+                    for (int rep = 0; rep < 4 && !hit_budget && !out_of_time(); ++rep) {
+                        const Conn& cur = states_[n].conns[static_cast<std::size_t>(ci)];
+                        const std::size_t sz = cur.nodes.size();
+                        if (sz < 2 || cur.narrow.size() != sz) break;
+                        std::size_t first_v = sz, last_v = sz;
+                        for (std::size_t k = 0; k + 1 < sz; ++k) {
+                            if (node_l(cur.nodes[k]) != node_l(cur.nodes[k + 1])) {
+                                if (first_v == sz) first_v = k;
+                                last_v = k;
+                            }
+                        }
+                        if (first_v == sz) break;
+
+                        struct TailSpec {
+                            bool is_start = true;
+                            std::size_t v_idx = 0;
+                            int layer_a = 0;
+                            int anchor = -1;
+                            int pad_k = -1;
+                            std::size_t seg_len = 0;
+                        };
+                        std::vector<TailSpec> tails;
+                        // Start tail: nodes[0 .. first_v + 1], moving onto layer(nodes[first_v + 1]).
+                        {
+                            const int la = node_l(cur.nodes[first_v + 1]);
+                            auto pit = pad_at.find(cur.nodes[0]);
+                            if (pit != pad_at.end()) {
+                                const int pk = pit->second;
+                                bool has_la = false;
+                                for (int nd : plan.terms[static_cast<std::size_t>(pk)])
+                                    if (node_l(nd) == la) {
+                                        has_la = true;
+                                        break;
+                                    }
+                                bool interior_ok = has_la;
+                                for (std::size_t k = 1; k <= first_v && interior_ok; ++k) {
+                                    if (tail_used_other(cur.nodes[k], ci)) interior_ok = false;
+                                    auto it2 = pad_at.find(cur.nodes[k]);
+                                    if (it2 != pad_at.end() && it2->second != pk) interior_ok = false;
+                                }
+                                if (interior_ok)
+                                    tails.push_back({true, first_v, la, cur.nodes[first_v + 1], pk, first_v + 1});
+                            }
+                        }
+                        // End tail: nodes[last_v .. sz - 1], moving onto layer(nodes[last_v]).
+                        {
+                            const int la = node_l(cur.nodes[last_v]);
+                            auto pit = pad_at.find(cur.nodes[sz - 1]);
+                            if (pit != pad_at.end()) {
+                                const int pk = pit->second;
+                                bool has_la = false;
+                                for (int nd : plan.terms[static_cast<std::size_t>(pk)])
+                                    if (node_l(nd) == la) {
+                                        has_la = true;
+                                        break;
+                                    }
+                                bool interior_ok = has_la;
+                                for (std::size_t k = last_v + 1; k + 1 < sz && interior_ok; ++k) {
+                                    if (tail_used_other(cur.nodes[k], ci)) interior_ok = false;
+                                    auto it2 = pad_at.find(cur.nodes[k]);
+                                    if (it2 != pad_at.end() && it2->second != pk) interior_ok = false;
+                                }
+                                if (interior_ok)
+                                    tails.push_back({false, last_v, la, cur.nodes[last_v], pk, sz - 1 - last_v});
+                            }
+                        }
+                        if (tails.empty()) break;
+                        std::stable_sort(tails.begin(), tails.end(),
+                                         [](const TailSpec& a, const TailSpec& b) { return a.seg_len < b.seg_len; });
+
+                        bool improved_tail = false;
+                        for (const auto& ts : tails) {
+                            if (out_of_time() || total_expansions() >= limit_exp) {
+                                if (total_expansions() >= limit_exp) hit_budget = true;
+                                break;
+                            }
+                            if (!net_seen[static_cast<std::size_t>(n)]) {
+                                net_seen[static_cast<std::size_t>(n)] = 1;
+                                ++considered;
+                            }
+                            std::vector<int> pad_terms;
+                            for (int nd : plan.terms[static_cast<std::size_t>(ts.pad_k)])
+                                if (node_l(nd) == ts.layer_a) pad_terms.push_back(nd);
+                            if (pad_terms.empty()) continue;
+
+                            const long long e0 = cx.expansions + cx.coarse_expansions;
+                            const long long c0 = cx.coarse_expansions;
+                            const long long s0 = cx.searches;
+                            const auto joined_n = joined_pads(n);
+                            const int saved_routed_n = states_[n].routed;
+                            const int vn0 = via_len(n).first;
+
+                            const std::size_t mark = undo_.size();
+                            change_begin(n);
+                            const NetState orig_n = undo_[mark].st;
+                            states_[n].conns.clear();
+                            mark_net_terms(cx, n);
+
+                            const Conn& held = orig_n.conns[static_cast<std::size_t>(ci)];
+                            const std::size_t lo = ts.is_start ? 0 : ts.v_idx;
+                            const std::size_t hi = ts.is_start ? (ts.v_idx + 1) : (held.nodes.size() - 1);
+                            int x0 = nx_, y0 = ny_, x1 = -1, y1 = -1;
+                            for (std::size_t k = lo; k <= hi; ++k) {
+                                const int x = node_x(held.nodes[k]), y = node_y(held.nodes[k]);
+                                x0 = std::min(x0, x);
+                                y0 = std::min(y0, y);
+                                x1 = std::max(x1, x);
+                                y1 = std::max(y1, y);
+                            }
+                            for (int nd : pad_terms) {
+                                const int x = node_x(nd), y = node_y(nd);
+                                x0 = std::min(x0, x);
+                                y0 = std::min(y0, y);
+                                x1 = std::max(x1, x);
+                                y1 = std::max(y1, y);
+                            }
+                            const int span = std::max(x1 - x0, y1 - y0);
+                            const int mg = std::clamp(span / 2 + 48, 48, 160);
+                            const int rx0 = std::max(0, x0 - mg), ry0 = std::max(0, y0 - mg);
+                            const int rx1 = std::min(nx_ - 1, x1 + mg), ry1 = std::min(ny_ - 1, y1 + mg);
+
+                            clear_flag(cx, cx.marked_goals, kFlagGoal);
+                            cx.goal_hash = 0;
+                            Box tbox;
+                            std::vector<int> srcs;
+                            if (ts.is_start) {
+                                srcs = pad_terms;
+                                set_flag(cx, cx.marked_goals, ts.anchor, kFlagGoal);
+                                cx.goal_hash = detail::set_term(0x676f616c, static_cast<uint64_t>(ts.anchor));
+                                tbox.add(Vec2{static_cast<double>(node_x(ts.anchor)), static_cast<double>(node_y(ts.anchor))});
+                            } else {
+                                srcs = {ts.anchor};
+                                for (int g : pad_terms) {
+                                    if (!(cx.nodes[g].flags & kFlagGoal)) {
+                                        cx.nodes[g].flags |= kFlagGoal;
+                                        cx.marked_goals.push_back(g);
+                                        cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(g));
+                                    }
+                                    tbox.add(Vec2{static_cast<double>(node_x(g)), static_cast<double>(node_y(g))});
+                                }
+                            }
+                            hard_ = false;
+                            pres_ = kViaSwapPres;
+                            penalised_ = true;
+                            cx.forbid_vias = true;
+                            cx.no_heur = true;
+                            cx.no_track_layers = 0;
+                            for (int l = 0; l < nl_; ++l)
+                                if (l != ts.layer_a) cx.no_track_layers |= 1u << l;
+                            cx.search_weight = kViaSwapWeight;
+                            cx.exp_limit = swap_lim;
+                            cx.hcache_valid = false;
+                            std::vector<int> cand_path;
+                            const bool found = search(cx, n, srcs, tbox, rx0, ry0, rx1, ry1, cand_path);
+                            const bool capped = !found && cx.limit_hit;
+                            reset_search();
+
+                            bool path_ok = found && cand_path.size() >= 2;
+                            if (path_ok) {
+                                for (int nd : cand_path)
+                                    if (node_l(nd) != ts.layer_a) path_ok = false;
+                                if (ts.is_start && cand_path.back() != ts.anchor) path_ok = false;
+                                if (!ts.is_start && cand_path.front() != ts.anchor) path_ok = false;
+                            }
+                            if (!path_ok) {
+                                clear_flag(cx, cx.marked_terms, kFlagTerm);
+                                clear_flag(cx, cx.marked_necks, kFlagNeck);
+                                clear_own_sites(cx);
+                                undo_to(mark);
+                                record(n, "swap_tail", capped ? "cap_hit" : "no_path", vn0, vn0, e0, c0, s0);
+                                continue;
+                            }
+
+                            std::vector<uint8_t> narrow = make_narrow(plan, cand_path);
+                            clear_flag(cx, cx.marked_terms, kFlagTerm);
+                            clear_flag(cx, cx.marked_necks, kFlagNeck);
+                            clear_own_sites(cx);
+                            Conn merged;
+                            if (ts.is_start) {
+                                merged.nodes.insert(merged.nodes.end(), cand_path.begin(), cand_path.end());
+                                merged.narrow.insert(merged.narrow.end(), narrow.begin(), narrow.end());
+                                merged.nodes.insert(merged.nodes.end(),
+                                                    held.nodes.begin() + static_cast<std::ptrdiff_t>(ts.v_idx + 2),
+                                                    held.nodes.end());
+                                merged.narrow.insert(merged.narrow.end(),
+                                                     held.narrow.begin() + static_cast<std::ptrdiff_t>(ts.v_idx + 2),
+                                                     held.narrow.end());
+                            } else {
+                                merged.nodes.insert(merged.nodes.end(), held.nodes.begin(),
+                                                    held.nodes.begin() + static_cast<std::ptrdiff_t>(ts.v_idx));
+                                merged.narrow.insert(merged.narrow.end(), held.narrow.begin(),
+                                                     held.narrow.begin() + static_cast<std::ptrdiff_t>(ts.v_idx));
+                                merged.nodes.insert(merged.nodes.end(), cand_path.begin(), cand_path.end());
+                                merged.narrow.insert(merged.narrow.end(), narrow.begin(), narrow.end());
+                            }
+                            states_[n] = orig_n;
+                            states_[n].conns[static_cast<std::size_t>(ci)] = std::move(merged);
+                            rebuild_junctions(states_[n]);
+                            stamp_net(n, +1);
+                            const int vn1 = via_len(n).first;
+                            if (vn1 >= vn0 || states_[n].routed < saved_routed_n) {
+                                undo_to(mark);
+                                record(n, "swap_tail", "no_via_drop", vn0, vn1, e0, c0, s0);
+                                continue;
+                            }
+                            if (resolve_blockers(n, "swap_tail", joined_n, vn0, vn1, mark, blk_lim, e0, c0, s0, swap_saved)) {
+                                improved_tail = true;
+                                rebuild_tail_owner();
+                                break;
+                            }
+                        }
+                        if (!improved_tail) break;
+                    }
                 }
-                net_conflicts_[static_cast<std::size_t>(n)] = 0;
-                net_improved = true;
-                vias_removed += cur_v - v1;
-                record(n, mode, "accepted", cur_v, v1, e0, c0, s0);
-                return true;
-            };
-            bool ok = false;
-            if (is_th) ok = try_whole(true, 1.0);
-            if (!ok && !hit_budget && via_len(n).first >= 2) try_whole(false, kViaRerouteMult);
+            }
+
+            // Sub-pass 2: full-stretch 0-via (and optional disjoint 1-via) swaps.
+            for (int n : cands) {
+                if (!do_full_0via && !allow_1via) break;
+                if (out_of_time()) break;
+                if (total_expansions() >= limit_exp) {
+                    hit_budget = true;
+                    break;
+                }
+                if (states_[n].conns.empty() || conflicts(n) > 0 || via_len(n).first == 0) continue;
+                const NetPlan& plan = plans_[n];
+                const int nc0 = static_cast<int>(states_[n].conns.size());
+                for (int ci = 0; ci < nc0; ++ci) {
+                    if (out_of_time()) break;
+                    if (total_expansions() >= limit_exp) {
+                        hit_budget = true;
+                        break;
+                    }
+                    if (static_cast<std::size_t>(ci) >= states_[n].conns.size()) break;
+                    const auto stretches = via_stretches(n, ci);
+                    for (const auto& [cut_a, cut_b] : stretches) {
+                        if (out_of_time()) break;
+                        if (total_expansions() >= limit_exp) {
+                            hit_budget = true;
+                            break;
+                        }
+                        if (static_cast<std::size_t>(ci) >= states_[n].conns.size() ||
+                            cut_b >= states_[n].conns[static_cast<std::size_t>(ci)].nodes.size())
+                            break;
+                        int v_st = 0;
+                        {
+                            const auto& nds = states_[n].conns[static_cast<std::size_t>(ci)].nodes;
+                            for (std::size_t k = cut_a; k < cut_b; ++k)
+                                if (nds[k] / layer_stride != nds[k + 1] / layer_stride) ++v_st;
+                        }
+                        if (v_st == 0) continue;
+                        std::vector<int> comp_a, comp_b;
+                        if (!split_stretch(n, ci, cut_a, cut_b, comp_a, comp_b)) continue;
+
+                        uint32_t mask_a = 0, mask_b = 0;
+                        for (int u : comp_a) mask_a |= 1u << node_l(u);
+                        for (int u : comp_b) mask_b |= 1u << node_l(u);
+                        const uint32_t common = mask_a & mask_b;
+                        const std::vector<int>& small_c = comp_a.size() <= comp_b.size() ? comp_a : comp_b;
+                        const std::vector<int>& large_c = comp_a.size() <= comp_b.size() ? comp_b : comp_a;
+                        const uint32_t mask_s = comp_a.size() <= comp_b.size() ? mask_a : mask_b;
+                        const uint32_t mask_l = comp_a.size() <= comp_b.size() ? mask_b : mask_a;
+
+                        auto run_swap = [&](bool mode_zero, uint32_t layer_override) -> bool {
+                            if (total_expansions() >= limit_exp) {
+                                hit_budget = true;
+                                return false;
+                            }
+                            if (!net_seen[static_cast<std::size_t>(n)]) {
+                                net_seen[static_cast<std::size_t>(n)] = 1;
+                                ++considered;
+                            }
+                            const char* mode = mode_zero ? "swap_0via" : "swap_1via";
+                            const long long e0 = cx.expansions + cx.coarse_expansions;
+                            const long long c0 = cx.coarse_expansions;
+                            const long long s0 = cx.searches;
+                            const auto joined_n = joined_pads(n);
+                            const int saved_routed_n = states_[n].routed;
+                            const int vn0 = via_len(n).first;
+
+                            const std::size_t mark = undo_.size();
+                            change_begin(n);
+                            const NetState orig_n = undo_[mark].st;
+                            states_[n].conns.clear();
+
+                            mark_net_terms(cx, n);
+                            for (int k = 0; k < static_cast<int>(orig_n.conns.size()); ++k) {
+                                if (k != ci) {
+                                    mark_own_vias(cx, n, orig_n.conns[static_cast<std::size_t>(k)].nodes);
+                                } else {
+                                    const auto& nds = orig_n.conns[static_cast<std::size_t>(ci)].nodes;
+                                    if (cut_a > 0) {
+                                        std::vector<int> pre(nds.begin(), nds.begin() + static_cast<std::ptrdiff_t>(cut_a + 1));
+                                        mark_own_vias(cx, n, pre);
+                                    }
+                                    if (cut_b + 1 < nds.size()) {
+                                        std::vector<int> suf(nds.begin() + static_cast<std::ptrdiff_t>(cut_b), nds.end());
+                                        mark_own_vias(cx, n, suf);
+                                    }
+                                }
+                            }
+
+                            std::vector<int> cand_path;
+                            bool found = false;
+                            bool capped = false;
+                            hard_ = false;
+                            pres_ = kViaSwapPres;
+                            penalised_ = true;
+                            if (mode_zero) {
+                                const uint32_t am = layer_override ? layer_override : common;
+                                std::vector<int> src_l, dst_l;
+                                for (int u : small_c)
+                                    if (am & (1u << node_l(u))) src_l.push_back(u);
+                                for (int u : large_c)
+                                    if (am & (1u << node_l(u))) dst_l.push_back(u);
+                                found = search_between(n, src_l, dst_l, true, am, 1.0, kViaSwapWeight, swap_lim, cand_path,
+                                                       capped);
+                                if (found && path_vias(cand_path, layer_stride) >= v_st) found = false;
+                            } else {
+                                std::vector<int> try_layers;
+                                for (int l1 = 0; l1 < nl_; ++l1)
+                                    if ((mask_s & (1u << l1)) && (mask_l & ~(1u << l1))) try_layers.push_back(l1);
+                                if (try_layers.size() > 2) try_layers = {try_layers.front(), try_layers.back()};
+                                int best_v = v_st;
+                                const long long lim1 = std::min(swap_lim, kViaSwap1ExpLimit);
+                                for (int l1 : try_layers) {
+                                    if (total_expansions() >= limit_exp) {
+                                        hit_budget = true;
+                                        break;
+                                    }
+                                    std::vector<int> src_1, dst_1;
+                                    for (int u : small_c)
+                                        if (node_l(u) == l1) src_1.push_back(u);
+                                    for (int u : large_c)
+                                        if (node_l(u) != l1) dst_1.push_back(u);
+                                    std::vector<int> p;
+                                    bool c2 = false;
+                                    if (search_between(n, src_1, dst_1, false, 0u, kViaDisjointMult, kViaSwapWeight, lim1, p,
+                                                       c2)) {
+                                        const int vc = path_vias(p, layer_stride);
+                                        if (vc < best_v) {
+                                            best_v = vc;
+                                            cand_path = std::move(p);
+                                            found = true;
+                                            if (best_v == 1) break;
+                                        }
+                                    } else if (c2) {
+                                        capped = true;
+                                    }
+                                }
+                            }
+                            reset_search();
+
+                            if (!found) {
+                                clear_flag(cx, cx.marked_terms, kFlagTerm);
+                                clear_flag(cx, cx.marked_necks, kFlagNeck);
+                                clear_own_sites(cx);
+                                undo_to(mark);
+                                record(n, mode, capped ? "cap_hit" : "no_path", vn0, vn0, e0, c0, s0);
+                                return false;
+                            }
+
+                            // Build narrow flags BEFORE clearing kFlagNeck!
+                            states_[n] = orig_n;
+                            apply_stretch(states_[n], plan, ci, cut_a, cut_b, std::move(cand_path));
+                            clear_flag(cx, cx.marked_terms, kFlagTerm);
+                            clear_flag(cx, cx.marked_necks, kFlagNeck);
+                            clear_own_sites(cx);
+                            stamp_net(n, +1);
+                            const int vn1 = via_len(n).first;
+                            if (vn1 >= vn0 || states_[n].routed < saved_routed_n) {
+                                undo_to(mark);
+                                record(n, mode, "no_via_drop", vn0, vn1, e0, c0, s0);
+                                return false;
+                            }
+                            return resolve_blockers(n, mode, joined_n, vn0, vn1, mark, blk_lim, e0, c0, s0, swap_saved);
+                        };
+
+                        bool won = false;
+                        if (do_full_0via) {
+                            if (nl_ == 2 && common == 3u) {
+                                won = run_swap(true, 1u);
+                                if (!won && !hit_budget && !out_of_time()) won = run_swap(true, 2u);
+                            } else if (common != 0) {
+                                won = run_swap(true, 0u);
+                            }
+                        }
+                        if (!won && allow_1via && v_st >= 2 && !hit_budget && !out_of_time()) {
+                            bool has_disjoint = false;
+                            for (int l1 = 0; l1 < nl_; ++l1)
+                                if ((mask_s & (1u << l1)) && (mask_l & ~(1u << l1))) has_disjoint = true;
+                            if (has_disjoint) won = run_swap(false, 0u);
+                        }
+                        if (won) break;
+                        if (hit_budget) break;
+                    }
+                    if (hit_budget) break;
+                }
+                if (hit_budget) break;
+            }
+
+            // Sub-pass 2b: whole-net single-layer swap for multi-connection through-hole nets
+            // (`swap_whole_th`). Moving all connections of a 2..6-connection TH net to one layer
+            // at once yields v_drop >= 2..6, giving `resolve_blockers` room to flip/detour blockers.
+            for (int n : cands) {
+                if (!do_full_0via || hit_budget || out_of_time()) break;
+                if (total_expansions() >= limit_exp) {
+                    hit_budget = true;
+                    break;
+                }
+                if (!through_hole_only(n) || states_[n].conns.size() < 2 || states_[n].conns.size() > 6) continue;
+                if (conflicts(n) > 0) continue;
+                const int vn0 = via_len(n).first;
+                if (vn0 < 2) continue;
+                if (!net_seen[static_cast<std::size_t>(n)]) {
+                    net_seen[static_cast<std::size_t>(n)] = 1;
+                    ++considered;
+                }
+                const auto joined_n = joined_pads(n);
+                const int saved_routed_n = states_[n].routed;
+                bool won_whole = false;
+                for (int l = 0; l < nl_ && !won_whole && !hit_budget && !out_of_time(); ++l) {
+                    if (total_expansions() >= limit_exp) {
+                        hit_budget = true;
+                        break;
+                    }
+                    const long long e0 = cx.expansions + cx.coarse_expansions;
+                    const long long c0 = cx.coarse_expansions;
+                    const long long s0 = cx.searches;
+                    const std::size_t mark = undo_.size();
+                    change_begin(n);
+                    hard_ = false;
+                    pres_ = kViaSwapPres;
+                    penalised_ = true;
+                    via_cost_ = saved_via_cost;
+                    cx.forbid_vias = true;
+                    cx.wide_route = true;
+                    cx.no_heur = true;
+                    cx.no_track_layers = 0;
+                    for (int ol = 0; ol < nl_; ++ol)
+                        if (ol != l) cx.no_track_layers |= 1u << ol;
+                    cx.search_weight = kViaSwapWeight;
+                    cx.exp_limit = swap_lim;
+                    cx.via_budget = 0;
+                    cx.must_join = &joined_n;
+                    cx.hcache_valid = false;
+                    route_net(cx, n);
+                    reset_search();
+                    stamp_net(n, +1);
+                    const int vn1 = via_len(n).first;
+                    if (states_[n].routed < saved_routed_n || vn1 >= vn0) {
+                        undo_to(mark);
+                        record(n, "swap_whole", states_[n].routed < saved_routed_n ? "cap_hit" : "no_via_drop", vn0, vn1, e0,
+                               c0, s0);
+                        continue;
+                    }
+                    won_whole = resolve_blockers(n, "swap_whole", joined_n, vn0, vn1, mark, blk_lim, e0, c0, s0, swap_saved);
+                }
+            }
+            if (swap_saved == 0) break;
         }
-        if (net_improved) ++improved;
-        if (hit_budget) break;
+    };
+
+    // Tier 1 (fast zero-coarse sweep, exp_limit = 500 < 512 active_trigger): visits every
+    // via-bearing net at negligible cost before any B=4 coarse heuristic search can spend budget.
+    const long long lcr_start = total_expansions();
+    const long long lcr_budget = std::max(0LL, limit_exp - lcr_start);
+    const long long fast_a_limit = lcr_start + std::max(kViaPairWorkFloor, (lcr_budget * 10) / 100);
+    run_single_net_stage(order, kViaFastExpLimit, 0, /*try_whole_th=*/true, std::min(limit_exp, fast_a_limit), 1);
+
+    // Tier 1b (same-layer power daisy-chaining): multi-pad power/bus nets (>= 8 pads), sorted
+    // most-vias-first (GND, +5V, +3.3V first), get full single-layer reroute before swaps.
+    if (!out_of_time() && total_expansions() < limit_exp) {
+        std::vector<int> power_order;
+        for (int n : order) {
+            const NetPlan& plan = plans_[n];
+            if (!plan.routable || plan.fanout || plan.via < 0 || plan.terms.size() < 8) continue;
+            if (!states_[n].conns.empty() && conflicts(n) == 0 && via_len(n).first > 0) power_order.push_back(n);
+        }
+        std::stable_sort(power_order.begin(), power_order.end(), [&](int a, int b) {
+            const int va = via_len(a).first, vb = via_len(b).first;
+            if (va != vb) return va > vb;
+            return a < b;
+        });
+        if (!power_order.empty()) {
+            const long long p_start = total_expansions();
+            const long long p_rem = std::max(0LL, limit_exp - p_start);
+            const long long p_limit = p_start + std::max(kViaPairWorkFloor, (p_rem * 30) / 100);
+            run_single_net_stage(power_order, kViaConnExpLimit, 0, /*try_whole_th=*/false, std::min(limit_exp, p_limit), 1);
+        }
     }
-    via_cost_ = saved_via_cost;
-    cx.forbid_vias = false;
-    cx.wide_route = false;
-    cx.search_weight = 0.0;
-    cx.exp_limit = 0;
-    cx.via_budget = -1;
-    cx.must_join = nullptr;
+
+    // Tier 2: unified dirty-tracked multi-net swaps (`swap_pair`, `swap_tail`, `swap_0via`,
+    // `swap_whole_th`), repeating only on nets whose neighborhood changed.
+    if (!out_of_time() && total_expansions() < limit_exp) {
+        run_swap_stage(kViaSwapExpLimit, kViaSwapBlockerExpLimit, /*do_full_0via=*/true, /*allow_1via=*/false, 4);
+    }
+    // Tier 3: deep single-net 0-via + elevated sweep and disjoint 1-via swaps on remaining budget.
+    if (!out_of_time() && total_expansions() < limit_exp) {
+        run_single_net_stage(order, kViaConnExpLimit, kViaConnExpLimit, /*try_whole_th=*/false, limit_exp, 1);
+    }
+    if (!out_of_time() && total_expansions() < limit_exp) {
+        run_swap_stage(kViaSwap1ExpLimit, kViaSwapBlockerExpLimit, /*do_full_0via=*/false, /*allow_1via=*/true, 1);
+    }
+    if (total_expansions() >= limit_exp) hit_budget = true;
+
+    reset_search();
+    int improved = 0;
+    for (uint8_t f : net_improved_flag) improved += f;
     if (considered > 0)
         note(res, "layer-change reroute considered " + std::to_string(considered) + " nets, removed " +
                       std::to_string(vias_removed) + " vias on " + std::to_string(improved) + " nets");
@@ -644,13 +2105,59 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
 void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
     // After clean-up's second chance, so a detour that completes a net cannot put a via pair back.
     if (out_of_time()) return;
+    // Negotiation history is stale once all tracks are legally placed: high history on
+    // formerly-congested free cells breaks A* guidance and inflates via costs in via reduction.
+    // Temporarily clear non-zero entries (via the 8x8 block summary) and restore them on exit.
+    std::vector<std::pair<std::size_t, float>> saved_hist;
+    for (int by = 0; by < blk_ny_; ++by) {
+        for (int bx = 0; bx < blk_nx_; ++bx) {
+            if (blk_nz_h_[static_cast<std::size_t>(by) * blk_nx_ + bx] == 0) continue;
+            const int x0 = bx << 3, x1 = std::min(nx_, x0 + 8);
+            const int y0 = by << 3, y1 = std::min(ny_, y0 + 8);
+            for (int l = 0; l < nl_; ++l) {
+                const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
+                for (int y = y0; y < y1; ++y) {
+                    const std::size_t rbase = lbase + static_cast<std::size_t>(y) * nx_;
+                    for (int x = x0; x < x1; ++x) {
+                        const std::size_t idx = rbase + x;
+                        const float v = hist_[idx];
+                        if (v != 0.0f) {
+                            saved_hist.emplace_back(idx, v);
+                            add_history(idx, -v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (!saved_hist.empty()) {
+        grid_stamp_.flush();
+        ctx_[0].hcache_valid = false;
+    }
+    struct HistGuard {
+        GridRouter* self;
+        const std::vector<std::pair<std::size_t, float>>& saved;
+        ~HistGuard() {
+            if (saved.empty()) return;
+            for (const auto& [idx, v] : saved) self->add_history(idx, v);
+            self->grid_stamp_.flush();
+            self->ctx_[0].hcache_valid = false;
+        }
+    } hist_guard{this, saved_hist};
+
     const long long start_exp = total_expansions();
-    const long long budget =
-        std::max(kViaReduceWorkFloor, static_cast<long long>(kViaReduceWorkShare * static_cast<double>(start_exp)));
+    const long long budget = std::min(
+        kViaReduceWorkCap,
+        std::max(kViaReduceWorkFloor, static_cast<long long>(kViaReduceWorkShare * static_cast<double>(start_exp))));
     const long long limit_exp = start_exp + budget;
+    // Cap via-pair removal at 45% of the work budget (with a small-board floor) so it removes
+    // all easy return pairs without ever starving layer-change reroute (as happened on
+    // multichannel_mixer after #112).
+    const long long pair_limit = start_exp + std::min(budget, std::max(kViaPairWorkFloor, (budget * 45) / 100));
     phase("via pair removal");
-    bool hit_budget = remove_return_pairs(res, order, limit_exp);
+    remove_return_pairs(res, order, pair_limit);
     if (out_of_time()) return;
+    bool hit_budget = total_expansions() >= limit_exp;
     phase("layer-change reroute");
     if (!hit_budget) reroute_layer_changes(res, order, limit_exp, hit_budget);
     if (hit_budget) note(res, "via reduction stopped at its work budget");

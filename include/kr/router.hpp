@@ -755,6 +755,21 @@ struct OffBoardPad {
     PadPlace place = PadPlace::Outside;
 };
 
+// Final-copper clean-up audit metrics (plan item 16 / #144): counted on the surviving
+// routed copper after smoothing and verification. Report-only; gates nothing.
+struct CopperAudit {
+    int vias = 0;
+    int segments = 0;
+    double track_mm = 0.0;
+    int right_angle_corners = 0;      // degree-2 same-net same-layer joints with a 90 deg turn
+    int acute_corners = 0;            // same-net same-layer joints leaving an acute (<85 deg) angle (e.g. 135 deg turn)
+    int stubs = 0;                    // degree-1 track ends touching no pad, via or other copper of their net
+    int vias_in_smd_pads = 0;         // routed vias whose hole centre lies inside a single-layer pad of their net
+    int width_changes_neckdown = 0;   // same-net width-change joints within neckdown_um of a same-net pad
+    int width_changes_other = 0;      // same-net width-change joints outside any pad's neck-down zone
+    double close_run_mm = 0.0;        // mm of parallel track hugging another net's track while room exists opposite
+};
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -807,6 +822,7 @@ struct RouteResult {
     std::vector<SearchProfile> top_searches; // most expansions first (RouterOptions::profile_searches)
     WorkProfile work;
     LargePagesReport large_pages;
+    CopperAudit audit;
     std::vector<std::string> notes;
 };
 

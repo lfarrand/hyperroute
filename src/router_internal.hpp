@@ -601,6 +601,11 @@ private:
         // current corridor, and grow the search window so a same-layer detour is visible.
         // The search keys include this mode, the via cost, the weight override and the cap.
         bool wide_route = false;
+        // Skip B=4 / fine backward heuristic activation on bounded local searches (item 16),
+        // where a coarse flood over the whole window costs several times the fine expansion cap.
+        bool no_heur = false;
+        // Optional per-search cap on B=4 coarse heuristic expansions (>0 overrides default 16000).
+        long long heur_cap = 0;
         // Per-search override of RouterOptions::astar_weight (>0 uses this weight instead).
         double search_weight = 0.0;
         // Deterministic per-search A* expansion cap (>0 stops search_window and sets limit_hit).
@@ -1975,8 +1980,10 @@ private:
 
     // Failure diagnostics for incomplete nets (RouterOptions::explain_unrouted), run after
     // pull-tight so every path is searched and checked against the copper the board ends with.
-    void explain_unrouted_nets(RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>* pre_smooth);
-    void sync_smoothed_copper(const RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth);
+    void explain_unrouted_nets(RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>* pre_smooth,
+                               const std::vector<std::size_t>* smoothed_wire_counts = nullptr);
+    void sync_smoothed_copper(const RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth,
+                              const std::vector<std::size_t>* smoothed_wire_counts = nullptr);
 
     // Failure diagnostics for one incomplete net (RouterOptions::explain_unrouted). Each
     // unjoined pad's connection is searched again with sharing allowed but heavily

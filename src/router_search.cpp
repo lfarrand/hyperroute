@@ -1199,7 +1199,7 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
     const bool via_weighted = cx.search_weight > 0.0;
     const float cmult = via_weighted ? 1.02f : kHeurCapMult;
     const float cadd = via_weighted ? 8.0f : kHeurCapAdd;
-    const long long cmax = via_weighted ? 16000LL : 0LL;
+    const long long cmax = via_weighted ? (cx.heur_cap > 0 ? cx.heur_cap : 16000LL) : 0LL;
     const bool ok = cx.heur.build(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
                                   !cx.forbid_vias && p.via >= 0,
                                   cmult, cadd, decode_fn, eval_sq, eval_via, hexp, &dir_step_, cmax);
@@ -1277,7 +1277,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     // reduction where the B=4 coarse heuristic guides the weighted search around walls).
     const long long active_trigger = opt_.heuristic_trigger >= 0 ? opt_.heuristic_trigger
                                      : (via_weighted ? 512LL : kHeurTrigger);
-    const bool use_heur = post_neg && (via_weighted || opt_.astar_weight <= 1.0 + 1e-9) && opt_.bend_cost >= 0.0 &&
+    const bool use_heur = !cx.no_heur && post_neg && (via_weighted || opt_.astar_weight <= 1.0 + 1e-9) && opt_.bend_cost >= 0.0 &&
                           opt_.layer_direction_cost >= 0.0 && opt_.hist_increment >= 0.0;
     const long long s2_trig =
         opt_.heuristic_stage2_trigger >= 0 ? opt_.heuristic_stage2_trigger : (hard_ ? kHeurFineHardTrigger : kHeurFinePenTrigger);
