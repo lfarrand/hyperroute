@@ -530,8 +530,7 @@ void GridRouter::allocate() {
     stamp_touched_.clear();
     net_box_.assign(states_.size(), {nx_, ny_, -1, -1});
     net_stamped_.assign(states_.size(), 0);
-    exact_bx_ = (nx_ + kExactBlock - 1) / kExactBlock;
-    exact_items_.assign(states_.size(), {});
+    allocate_exact_index();
     net_conflicts_.assign(states_.size(), 0);
     hist_.assign(n, 0.0f);
     // Plan item 23: a fresh change stamp and tables of identities for this run.

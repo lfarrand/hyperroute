@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <memory>
 #include <thread>
@@ -459,43 +460,84 @@ private:
     // conflict counts used in the endgame, second chance and clean-up.
     std::vector<std::array<int, 4>> net_box_;
     std::vector<uint8_t> net_stamped_;  // 1 while net's copper is stamped into count_/count_m_
-    // Plan item 40: each stamped net's vertices as the exact checks read them, sorted by a
-    // block of kExactBlock x kExactBlock cells, so an exact check visits only the vertices
-    // near it instead of the whole net. Built by stamp_net(+1), emptied by stamp_net(-1).
-    struct ExactItem {
-        int key;          // block row * exact_bx_ + block column of (x, y), or -1 for a long step
-        int x, y;         // the vertex
-        int x2, y2;       // the next vertex, when kExactSeg
-        uint8_t l;        // its layer
-        uint8_t flags;    // kExactVia, kExactSeg, kExactNarrow
+    // Plan item 40 (Step S1): board-wide spatial index of stamped exact copper items.
+    // Default-class track items (qhw == w_def_/2 && qc == c_def_) are stored as compact 16-byte
+    // ExactDefTrack records (four per cache line) with pure-integer distance bounds; non-default
+    // (wide/high-clearance) track items live in a separate wide grid so multi-class boards keep a
+    // tight query radius for the common default tracks and single-class boards skip wide checks
+    // completely; through vias live in a 2D grid; rare long steps (>1 cell) live in per-layer
+    // vectors. Updated only on the routing thread in stamp_net(); read-only during parallel batches.
+    struct ExactDefTrack {
+        int32_t net;      // owning net index
+        int32_t x, y;     // anchor grid cell
+        int8_t dx, dy;    // step to next vertex in {-1, 0, 1}; (0, 0) when !kExactSeg
+        uint8_t flags;    // kExactSeg, kExactNarrow
+        uint8_t pad_;
     };
-    static constexpr int kExactBlock = 16;
-    static constexpr uint8_t kExactVia = 1, kExactSeg = 2, kExactNarrow = 4;
-    std::vector<std::vector<ExactItem>> exact_items_;
-    int exact_bx_ = 0;  // blocks per row
-    void build_exact_items(int net, std::vector<ExactItem>& out) const;
-    // Calls f on every item of `other` whose vertex lies in the cell box [x0, x1] x [y0, y1]
-    // (and on some just outside it); stops and returns true at the first f that does.
-    template <class F>
-    bool any_exact_item(int other, int x0, int y0, int x1, int y1, F&& f) const {
-        const std::vector<ExactItem>& v = exact_items_[static_cast<std::size_t>(other)];
-        if (v.empty()) return false;
-        // Long steps can cross the query box with both ends outside. Their key sorts first.
-        for (const auto& item : v) {
-            if (item.key >= 0) break;
-            if (f(item)) return true;
-        }
-        const int bx0 = std::max(0, x0) / kExactBlock, bx1 = std::min(nx_ - 1, x1) / kExactBlock;
-        const int by0 = std::max(0, y0) / kExactBlock, by1 = std::min(ny_ - 1, y1) / kExactBlock;
-        if (bx0 > bx1 || by0 > by1) return false;
-        for (int by = by0; by <= by1; ++by) {
-            const int lo = by * exact_bx_ + bx0, hi = by * exact_bx_ + bx1;
-            auto it = std::lower_bound(v.begin(), v.end(), lo, [](const ExactItem& a, int k) { return a.key < k; });
-            for (; it != v.end() && it->key <= hi; ++it)
-                if (f(*it)) return true;
-        }
-        return false;
+    static_assert(sizeof(ExactDefTrack) == 16, "four ExactDefTrack records per cache line");
+    struct ExactTrack {
+        int32_t net;      // owning net index
+        int32_t x, y;     // anchor grid cell
+        int8_t dx, dy;    // step to next vertex in {-1, 0, 1}; (0, 0) when !kExactSeg
+        uint8_t flags;    // kExactSeg, kExactNarrow
+        uint8_t pad_;
+        double qhw;       // half-width of this track/endpoint (um)
+        double qc;        // clearance of owning net (um)
+    };
+    static_assert(sizeof(ExactTrack) == 32, "two ExactTrack records per cache line");
+    struct ExactLongTrack {
+        int32_t net;
+        int32_t x, y, x2, y2;
+        uint8_t flags;
+        double qhw;
+        double qc;
+    };
+    struct ExactVia {
+        int32_t net;
+        int32_t x, y;
+        int32_t l;        // vertex layer (for point-track check at the via vertex)
+        double qvd_half;  // via land radius (um)
+        double qdrill;    // via drill diameter (um)
+        double qc;        // clearance of owning net (um)
+        double qhw;       // half-width of vertex track (um)
+    };
+    static constexpr uint8_t kExactSeg = 2, kExactNarrow = 4;
+    int exact_shift_ = 3;  // 8x8 cells per bucket by default (doubled if grid is huge)
+    int exact_bx_ = 0, exact_by_ = 0, exact_bw_ = 0;
+    std::size_t exact_layer_buckets_ = 0, exact_layer_words_ = 0;
+    std::vector<std::vector<ExactDefTrack>> exact_def_buckets_;
+    std::vector<uint64_t> exact_def_bits_;
+    std::vector<std::vector<ExactTrack>> exact_wide_buckets_;
+    std::vector<uint64_t> exact_wide_bits_;
+    std::size_t exact_wide_count_ = 0;
+    std::vector<std::vector<ExactLongTrack>> exact_long_tracks_;
+    std::vector<std::vector<ExactVia>> exact_via_buckets_;
+    std::vector<uint64_t> exact_via_bits_;
+    // Per-net lists of touched bucket indices for O(touched) removal in stamp_net(-1).
+    std::vector<std::vector<uint32_t>> net_def_buckets_;
+    std::vector<std::vector<uint32_t>> net_wide_buckets_;
+    std::vector<std::vector<uint32_t>> net_via_buckets_;
+    std::vector<std::vector<int>> net_long_layers_;
+    // Board-wide maxima over routable nets for tight per-query spatial reach.
+    bool exact_has_wide_class_ = false;
+    double exact_max_qhw_ = 0, exact_max_qhw_c_ = 0;
+    double exact_max_qvd_ = 0, exact_max_qvd_c_ = 0;
+    double exact_max_qdr_ = 0;
+    bool exact_has_qdr_ = false;
+    void allocate_exact_index();
+    void exact_index_add(int net);
+    void exact_index_remove(int net);
+    bool net_has_exact_items(std::size_t net) const {
+        return !net_def_buckets_[net].empty() || !net_wide_buckets_[net].empty() ||
+               !net_via_buckets_[net].empty() || !net_long_layers_[net].empty();
     }
+    double exact_def_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
+    double exact_wide_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
+    double exact_via_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
+    template <bool SingleOther, bool IsVia, bool CheckTrack>
+    bool vertex_exact_conflict_core(int net, int l, int x, int y, double width, double extra_margin, int only_other) const;
+    template <bool SingleOther>
+    bool segment_exact_conflict_core(int net, int l, int x0, int y0, int x1, int y1, double width, int only_other) const;
     std::vector<int> net_conflicts_;
     double via_cost_ = 10;
     float pres_ = 0;
