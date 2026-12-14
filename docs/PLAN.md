@@ -2803,8 +2803,8 @@ across junctions, parallel segment spacing, same-layer power daisy-chaining and 
   vias drop `1,464 -> 1,333` (`−131`, `−8.95%`), routed counts hold at `3,643/4,688`, and new DRC is
   `0` on all 21. Combined: `−265` vias (`2,871 -> 2,606`, `−9.23%`), `0` lost connections, `0` new
   DRC on 29/29 boards.
-- **What remains open and why:** `interf_u` (`66` vs `<= 48`) and 8-demo total (`1,273` vs the
-  pre-`#113` `<= 1,071` bar). Even `--via-cost 15/25/40` during negotiation only reaches `73–84`
+  - **Merged exclusive-slot PC records (`pc/0018`, `krt-boards/0011`, on top of `main` `652045bc` post-K2 #168 / post-C3 #164, ordinary pages, Step M2 protocol):** 8 demos hold `2,798/2,835` routed (0 lost), drop vias `1,423 -> 1,309` (`−114`, `−8.01%`; `interf_u 88 -> 66`, `coldfire 287 -> 251`, `video 951 -> 902`, `pic_programmer 5 -> 1`), `+0.706%` expansions (`+0.00%` to `+3.16%`), `324.09 s` router time, `0` new DRC; 21 KRT boards route `3,849/4,688` (20/21 exact match to `krt-boards/0010`; `haasoscope_pro_max_test` router-routed unchanged at `316/544`, KiCad `319 -> 318` from 1 fewer incidental through-via graze of an unrouted `GND` pad when `GND` drops `65 -> 46` vias), drop vias `1,734 -> 1,575` (`−159`, `−9.17%`), `+0.375%` expansions, `506.54 s` router time, `0` new DRC. Combined 29-board reduction: **`−273` vias (`3,157 -> 2,884`, `−8.65%`)**, `0` new DRC on 29/29 boards.
+- **What remains open and why:** `interf_u` (`66` vs `<= 48`) and 8-demo total (`1,309` on `2,798` routed vs the pre-`#113` `<= 1,071` bar on `2,704` routed). Even `--via-cost 15/25/40` during negotiation only reaches `73–84`
   vias on `interf_u`, where remaining vias sit in 3+-net crossing cliques needing global topological
   or planar layer assignment before detailed routing; and `#112`'s `+88` extra routed connections
   (including `+77` on `video`) added `+219` vias on newly closed nets alone, making the pre-`#113`
