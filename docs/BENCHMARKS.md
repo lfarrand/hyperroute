@@ -16,24 +16,83 @@ the benchmark is run on Lee's PC** (`AGENTS.md`, "Speed is measured on Lee's PC"
 `pc` series (`bench/history/pc/`; cloud VM records stop at 0015):
 
 ```bash
-python3 tools/bench.py --demos --route-timeout 1200 --json run.json --router build/hyperroute -- --large-pages
+python3 tools/bench.py --demos --route-timeout 1200 --json run.json --router build/hyperroute
 python3 tools/bench_history.py record run.json --series pc --label "PR #N" \
-  --commit $(git rev-parse --short HEAD) --compiler "Clang 23.1.6 (-O3 -ffp-contract=off)" \
-  --settings "all threads, 1200 s cap, pours stripped, --large-pages"
+  --commit $(git rev-parse --short HEAD) --compiler "Clang 24.0.0 (-O3 -ffp-contract=off)" \
+  --settings "all threads, 1200 s cap, pours stripped, ordinary pages"
 git add bench/history/pc docs/BENCHMARK_HISTORY.md
 ```
 
-**The PC's records are taken with `--large-pages` since 2026-11-22** (Lee; plan item 34). The
-option changes no route, so counts, expansions and DRC compare with every earlier record; the
-seconds of `pc/0001`, taken without it, are about 6% higher on the sum for that reason alone
-(item 34's A/B). A record says in its settings which way it was taken, and its notes say
-whether the pages were obtained.
+**Page mode in PC records (updated by Steps M1 and M2, 2026-12-14).** From 2026-11-22 (`pc/0002`
+onward) PC records were run with `--large-pages` (plan item 34), which changes no route so counts,
+expansions and DRC compare across every record. Step M1
+([bench/sweeps/2026-12-13_m1-large-page-refusal](../bench/sweeps/2026-12-13_m1-large-page-refusal/README.md))
+and `#134` showed that on a long-uptime or high-commit Windows 11 host (`CommitTotal > TotalPhys`),
+Windows refuses large-page allocations with `ERROR_NO_SYSTEM_RESOURCES` (1450) while
+`large_pages.status` still reports `"ok"`, moving `video` wall time by +17% to +34% depending on how
+many blocks fall back. Under the PC timing protocol below, **ordinary pages are the default for A/B
+timing and calibration blocks**, and `--large-pages` is allowed for timing or records only when
+every run verifies `large_pages.first_refusal == null` and 100% backing of eligible bytes.
 
-For interleaved A/B speed comparisons on Windows or Linux, use `tools/ab_bench.py`: it calls a
-difference faster or slower only from three or more good runs of each variant whose ranges do not
-overlap, and with `--require-identical` it fails when sessions or expansion counts differ (the
-check for two builds that must route the same). Other routers may be installed and run on the PC
-since 2026-11-22 (Lee; plan decision 28 has his words and how it is done).
+Other routers may be installed and run on the PC since 2026-11-22 (Lee; plan decision 28 has his
+words and how it is done).
+
+## PC timing protocol
+
+Adopted in Step M2 (2026-12-14) after `#134` reached 0.73% ordinary-page calibration noise on
+`video`, Step M1 explained Windows error 1450 partial large-page fallback, and the 25 November runs
+showed the same binary running at two speed levels 1.28× apart and the PC sleeping mid-run. Every PC
+speed measurement follows these six rules:
+
+1. **Page mode.** Use **ordinary pages** (omit `--large-pages`) by default for A/B timing
+   comparisons and calibration blocks so physical-memory fragmentation cannot confound wall time.
+   `--large-pages` may be used for timing or benchmark records **only** when every run in the block
+   verifies `large_pages.first_refusal == null` (zero refused events and 100% of eligible
+   `>= page_bytes` bytes backed in `.route.json`), and records host uptime and
+   `CommitTotal / TotalPhys`. Never compare a partially-backed `--large-pages` run against a
+   fully-backed one, and never mix page modes across arms of an A/B run.
+2. **Exclusive slot vs. in-use PC.** Every A/B speed claim, calibration block, thread sweep, and
+   profiling run requires an **exclusive PC slot**: zero other builds, routers, benchmarks, or heavy
+   background workloads running on the PC (verify no competing router or compiler processes before
+   and after each run). Runs taken while the PC is shared (`in use`) are permitted **only** for
+   deterministic, machine-independent records (routed counts, expansions, vias, `.ses` SHA-256,
+   KiCad DRC); they must be labelled `in use` and their seconds carry no speed claim.
+3. **Warm-up.** Run at least one untimed warm-up pass on the target board (or a representative board
+   in a multi-board sweep) and discard it before starting timed runs, to settle filesystem caches,
+   boost clocks, and thermal state.
+4. **Pairs, ordering, and reporting.** Run at least **three interleaved rounds** (rotating or
+   alternating arm order — AB / BA — across rounds so no arm holds a fixed position) via
+   `tools/ab_bench.py`, passing `--require-identical` whenever arms must route identically, on the
+   exact same pre-exported DSN and project rule flags. Report per board: `min`, `median`, `max`,
+   range `[min..max]`, spread `(max - min) / median`, and exact session SHA-256 and expansion
+   equality. A calibration block on `video` should sit within **5%** spread
+   (`(max - min) / median <= 0.05`). Overlapping arm ranges are **"not resolved"**, never "no gain".
+5. **Power plan and sleep guard.** Before and after each timed block, query and record the active
+   Windows power plan (`powercfg /getactivescheme`) and sleep/hibernate timeouts
+   (`powercfg /query SCHEME_CURRENT SUB_SLEEP`). Require AC power and a non-sleeping
+   high-performance or balanced-without-sleep plan (`STANDBYIDLE == 0`, `HIBERNATEIDLE == 0`), and
+   prevent idle sleep during multi-run blocks (for example with
+   `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)`). Track wall-clock against
+   monotonic elapsed time per run: if the PC sleeps, changes power plan mid-block, or shows an
+   unexplained wall-clock jump or multi-level speed shift, mark the whole block **invalid**, discard
+   its timing claims, and re-run after diagnosing the cause.
+6. **What a record's seconds may claim.** Benchmark records (`bench/history/pc/`,
+   `bench/history/krt-boards/`) record single-run router seconds with full provenance: commit SHA,
+   compiler and flags (including `-ffp-contract=off`), KiCad version, thread and worker count, page
+   mode (plus `large_pages.first_refusal` and eligible backing ratio when `--large-pages` is used),
+   active power plan, and slot state (`exclusive` vs. `in use`). **A record's seconds never stand in
+   for an interleaved A/B speed claim**, even when taken in an exclusive slot. Speed claims require
+   interleaved pairs under this protocol, and any single-board or subset measurement is a **screen**
+   only; a project-wide verdict names all 29 boards.
+
+**Validation block (2026-12-14, Step M2):** on `origin/main` (`5785ea15`, AMD clang 24.0.0git
+Release `-O3 -ffp-contract=off`, High performance plan, `STANDBYIDLE = 0`, exclusive slot, 1
+discarded warm-up at `530.01 s`), five consecutive ordinary-page runs on `video` finished in
+**`523.46 s` .. `525.38 s`** (median **`523.95 s`**, spread **`0.366%`**, well inside the 5% bar),
+with byte-identical `.ses` output (`38f6f42d43e8...`) and `1,162,163,375` expansions across all 7
+runs including a full `--large-pages` diagnostic check (`first_refusal == null`, 100% eligible
+backing). Full data:
+[bench/sweeps/2026-12-14_m2-pc-timing-protocol](../bench/sweeps/2026-12-14_m2-pc-timing-protocol/README.md).
 
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test
