@@ -1466,3 +1466,48 @@ Key takeaways for the speed queue:
 - **Step S3 (`RadixHeap`)** is `8.9%–14.1%` today (~`16%–20%` once S1 lands); `pop()` min-scan is
   `1.54%–2.72%` while `pop()` bucket redistribution is `4.41%–7.14%`.
 
+## Steps S9, S10, and MC1: `--wide-batch` thread & memory scaling on Lee's PC (2026-12-14, exclusive quiet slot)
+
+Measured on Lee's PC (`AMD Ryzen 9 9950X3D2`, 16 cores / 32 threads, 128 GB RAM, Windows 11 Pro,
+KiCad `10.0.8`) at `origin/main` `db388ae7` (AMD clang `24.0.0git`, Ninja Release `-O3 -DNDEBUG
+-ffp-contract=off`) under the Step M2 PC timing protocol with Step M3 CCD1 main-thread pinning
+(`--pin-main-cpu 20`, workers unrestricted on `0xffffffff`, ordinary pages, `0` competing processes,
+High performance power plan with idle sleep disabled, `3` balanced rotated rounds per board after
+warm-up). All `--wide-batch` arms produced byte-identical normalized `.ses` SHA-256 and exact
+`pc/0019` expansion counts across `1t/4t/8t/16t/32t` (`coldfire`: `129,837,210`, `d58f7e527085`;
+`video`: `742,281,059`, `1621f77e11af`), and `video` `def-32t` matched `pc/0018` (`1,170,228,205`,
+`b3e7b0a092ac`). Full tables, per-pass breakdowns, and raw telemetry:
+[bench/sweeps/2026-12-14_s9-s10-mc1-wide-batch-scaling](../bench/sweeps/2026-12-14_s9-s10-mc1-wide-batch-scaling/README.md).
+
+| board | arm | workers | wall med `[min..max]` (s) | neg. (s, vs `1t`) | pre-C6 late (s, vs `1t`) | full late (s, vs `1t`) | `layer-change` (s) | eff. cores (`÷32`) | peak PF (MiB) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `coldfire` | `wb-1t` | 1 | 37.55 `[36.68..44.49]` | 16.90 (`1.00×`) | 10.90 (`1.00×`) | 20.06 (`1.00×`) | 8.94 | 0.99 (`3.1%`) | 748 |
+| `coldfire` | `wb-4t` | 4 | 22.77 `[22.61..24.08]` | 6.18 (`2.73×`) | 6.84 (`1.59×`) | 15.96 (`1.26×`) | 8.92 | 1.67 (`5.2%`) | 1,709 |
+| `coldfire` | `wb-8t` | 8 | 21.61 `[21.41..30.36]` | 5.41 (`3.13×`) | 6.58 (`1.66×`) | 15.54 (`1.29×`) | 8.76 | 1.78 (`5.6%`) | 2,689 |
+| `coldfire` | `wb-16t` | 16 | 21.34 `[21.34..22.63]` | 5.56 (`3.04×`) | 6.44 (`1.69×`) | 15.25 (`1.32×`) | 8.60 | 2.04 (`6.4%`) | 4,288 |
+| `coldfire` | `wb-32t` | 32 | 22.01 `[21.82..22.20]` | 5.57 (`3.03×`) | 6.59 (`1.65×`) | 15.57 (`1.29×`) | 8.78 | 2.30 (`7.2%`) | 6,985 |
+| `video` | `wb-1t` | 1 | 176.73 `[176.01..178.23]` | 83.66 (`1.00×`) | 62.89 (`1.00×`) | 92.03 (`1.00×`) | 28.63 | 1.00 (`3.1%`) | 1,616 |
+| `video` | `wb-4t-2g` *(default cap)* | 4 | 83.73 `[83.42..85.25]` | 24.40 (`3.43×`) | 29.68 (`2.12×`) | 58.23 (`1.58×`) | 28.22 | 2.17 (`6.8%`) | 3,799 |
+| `video` | **`wb-8t`** | **8** | **72.55** `[71.70..72.75]` | **16.69 (`5.01×`)** | 25.87 (`2.43×`) | 54.61 (`1.69×`) | 28.42 | 2.70 (`8.4%`) | 6,346 |
+| `video` | **`wb-16t`** | **16** | **68.57** `[67.59..69.78]` | **14.28 (`5.86×`)** | 24.60 (`2.56×`) | 52.98 (`1.74×`) | 28.04 | 3.36 (`10.5%`) | 10,635 |
+| `video` | `wb-32t` | 32 | 68.69 `[68.24..68.77]` | 14.73 (`5.68×`) | 23.61 (`2.66×`) | 52.15 (`1.76×`) | 27.96 | 4.05 (`12.7%`) | 18,410 |
+| `video` | `def-32t` *(baseline)* | 4 | 239.81 `[239.63..240.72]` | 146.74 (`0.57×`) | 61.71 (`1.02×`) | 91.81 (`1.00×`) | 29.63 | 1.04 (`3.2%`) | 3,007 |
+
+- **Step S9 (Plan item 12):** Uncapped `8` workers on `video` clears the `>= 5.0×` negotiation bar
+  (**`5.01×`**, `83.66 -> 16.69 s`; `16t` **`5.86×`**) and the expansion bar (`-36.57%` vs `def-32t`),
+  whereas shipped `--max-scratch-mb 2048` caps `video` at `4` workers (**`3.43×`**, short) and
+  `--wide-batch` remains `-19` routed connections below `def-32t` (`1410` vs `1429`, Step S7).
+  Uncapped `8t` / `16t` already clear Step S8's `>= 3.00×` whole-board bar on `video` vs `def-32t`
+  (**`3.31×`** / **`3.50×`**), while `wb-4t-2g` stays short (**`2.86×`**).
+- **Step S10 (Plan item 13):** Short of `3.0×` on both boards under both definitions (`coldfire`
+  `1.66×` pre-C6 / `1.29×` full; `video` `2.43×` pre-C6 / `1.69×` full at `8t`). Batched `cleanup`
+  (`5.49×` / `5.78×`) and `video` `second chance` (`4.24×`) clear `3.0×`, but serial Step C6
+  `layer-change reroute` consumes **41.1%** (`coldfire`, `8.76 s`) and **39.4%** (`video`, `28.42 s`)
+  of `8t` router time alongside serial `endgame` (`11.95 s` on `video`).
+- **MC1 verdict -> MC2 + MC3:** On negotiation, `8–16` workers beat `4` workers by **`-31.6%` /
+  `-41.5%`** on `video` (passes `>= 25%`) and only **`-12.6%` / `-10.1%`** on `coldfire` (misses),
+  then regress at `32` workers (`14.73 s`, **`18.0 GiB`** Peak PF, `+58%` CPU inflation, `negotiate 1`
+  page-fault storm). Next priorities: **MC2** (parallelize serial `layer-change reroute` — ~`21–25 s`
+  upside on `video` -> `4.7×–5.5×` vs `def-32t`) and **MC3** (tile-paged worker scratch to unlock
+  `8–16` workers inside the default `2 GiB` budget without `6–18 GiB` flat-scratch bloat).
+
