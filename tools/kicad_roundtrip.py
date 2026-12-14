@@ -1896,7 +1896,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
                                                         pour_nets)
         if "--explain-unrouted" in router_args:
             import gap_report
-            detail = gap_report.from_artifacts(outdir, name, refill)
+            source = board_path if os.path.isfile(board_path) else None
+            detail = gap_report.from_artifacts(outdir, name, refill, source_board=source, bench_row=result)
             with open(gaps, "w", encoding="utf-8") as f:
                 json.dump(detail, f, indent=2)
             result.update(gap_report.summary(detail))
