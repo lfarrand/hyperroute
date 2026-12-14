@@ -1,6 +1,22 @@
 # HyperRoute: status
 
-**Status on 2026-12-13 (reconciled against `main` at `25380761`, step H1).** `main` includes the
+**Status on 2026-12-14 (reconciled against `main` at `33ab055b`).** Thirty-four pull requests merged
+across 13–14 December (#146–#182, excluding closed #179 and open #157/#164). The queue of work is
+[the next steps](docs/NEXT_STEPS.md), drawn as [a dependency graph](docs/NEXT_STEPS.html): **77 steps
+in 12 lanes — 34 done, 3 in progress (`C3` #164, `C6` #157, `K2` Cause #1 #168 merged / Causes #2+
+ahead), 4 ready now (`M3`, `S5`, `C7`, `S13`), 10 waiting for Lee (`H3`, `M4`, `S8`, `S12`, `C4`,
+`C9`, `P1`, `W1`, `W4`, `V2`), 25 waiting on needs (including `T1`–`T10`), and 1 conditional (`R7`,
+no-go stands per `R2` #176)**. The [numbered plan](docs/PLAN.md) has **72 items — 37 done, 6 in
+progress, 28 open, and 1 blocked**. Latest PC records ([pc/0016](bench/history/pc/0016_2026-12-14_pr-168-step-k2-boxed-in-pad-access-on-windows_8d4ec0d.json)
+and [krt-boards/0009](bench/history/krt-boards/0009_2026-12-14_pr-168-step-k2-boxed-in-pad-access-on-krt-boards_8d4ec0d.json),
+exclusive PC slot under the Step M2 timing protocol, ordinary pages): **2,792 / 2,835** connections
+on the 8 demos (1,407 vias, 1,320 M expansions, **397.1 s** router time vs 638.1 s in `pc/0015`
+after Step S1 #181 `1.525×` and Step S3 #180 `1.038×` landed) and **3,833 / 4,688** on the 21 KRT
+boards (`+190` vs `krt-boards/0008` from Step K2 Cause #1 #168; 1,669 vias; 670.0 s router time),
+with **0 new DRC violations** on all 29 boards. Two output-changing pull requests remain open and
+ready (`#164` Step C3 and `#157` Step C6).
+
+**Prior reconciliation, 2026-12-13 (`main` at `25380761`, step H1).** `main` includes the
 search and conflict-check agreement (#112), bounded via clean-up (#113), main-thread affinity and
 page-backing measurements (#134), gridless and whole-board speed research notes (#135), the
 coldfire planner floor fix (#140), the faster Clang coverage job (#142), the 77-step queue and
@@ -94,7 +110,8 @@ are not done.
   other sessions match byte for byte. Router and KiCad open counts agree on all eight demos.
   The default and planner gates carry the new floors.
   [Evidence](bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
-- At `6ff701da` (after Step K3 and #150, #151, #153, #161) the plan has **72 items**: **29 done** (1, 2, 3, 4, 6, 8, 9, 10, 19, 21–30, 33–38, 40, 50, 51, 56), **6 in progress** (7, 11, 12, 13, 32, 64), **36 open** (14–18, 20, 31, 39, 41–49, 52–55, 57–63, 65–72) and **1 blocked** (5). Merging an experiment or partial pass leaves its acceptance work open where the item says so.
+- At `33ab055b` (2026-12-14, after #146–#182) the plan has **72 items**: **37 done** (1, 2, 3, 4, 6, 8, 9, 10, 19, 21–30, 33–38, 40, 50–52, 54, 56–60, 62–63), **6 in progress** (7, 11, 12, 13, 32, 64), **28 open** (14–18, 20, 31, 39, 41–49, 53, 55, 61, 65–72) and **1 blocked** (5). Merging an experiment or partial pass leaves its acceptance work open where the item says so.
+- **Merged 13–14 December (#146–#182, bringing `main` to `33ab055b`):** #148 (H1 briefs), #156 (H2 dashboard), #161 (C2 / item 40 closeout), #165 (M1 large-page refusal 1450), #150 (D1 / item 56 native KiCad I/O), #151 (E1 / item 50 net/pad scorer), #158 (D2 / item 57 coupled diff pairs), #159 (E3 / item 52 pad-group diff), #170 (D3 / item 58 diff delay & signed skew), #162 (P2 / item 63 KiCad route preview), #173 (D5 / item 60 local skew tuning), #163 (D4 / item 59 offline meander validation), #160 (E4 / item 54 held-out native corpus), #153 (E2 / item 51 paired bench resume), #154 (K1 1,045-open KRT cause ledger), #152 (H5 bounded clearance memory), #172 (P3 / item 62 why-pad-open & native fact verification), #149 (H4 issue #139 DSN limits & padstack drill errors), #167 (E5 TraceMaker demos split), #147 (C1 43-open demo cause ledger), #155 (R5 via hole-spacing verifier), #166 (R4 exact pad-contact interval), #169 (K3 / decision K4 Phase N items 65–72 & TopoR decision 41), #171 (S11 negotiation tail pricing), #174 (M2 unified PC timing protocol, `0.366%` spread on `video`), #175 (M5 post-#112 CPU profile), #176 (R2 gridless window replay & R7 GPU no-go), #177 (R1 conflict-graph replay no-go), #178 (R3 four cheap screens — Screen 3 contested-exit trunk check earns prototype), #146 (S6 parallel rip-up repair under `--wide-batch`), #181 (S1 exact-copper spatial index, `1.525×` across 29 boards), #180 (S3 base-16 inline-min `RadixHeap`, `1.038×` across 29 boards), #182 (S4 29-board qualification — KEEP S1 & S3, REJECT S2 #179 closed), and #168 (K2 Cause #1 boxed-in SMD/BGA pad access, `+190` KRT routed, `pc/0016` and `krt-boards/0009`).
 - The latest default PC records are [pc/0016](bench/history/pc/0016_2026-12-14_pr-168-step-k2-boxed-in-pad-access-on-windows_8d4ec0d.json) and [krt-boards/0009](bench/history/krt-boards/0009_2026-12-14_pr-168-step-k2-boxed-in-pad-access-on-krt-boards_8d4ec0d.json), measured on Lee's PC on 2026-12-14 at `8d4ec0d` (PR #168, Step K2 Cause #1 boxed-in pad access on top of `main` `de30bff3` post-S1 #181, post-S3 #180, post-S6 #146, post-S4 #182) in an exclusive PC slot under the Step M2 timing protocol with ordinary pages: **2,792 / 2,835** on the 8 demos (40 off-board connections excluded on `multichannel_mixer`; 43 open: `video` 34, `coldfire` 4, `interf_u` 3, `StickHub` 2; four demos complete; 1,407 vias; 1,320 M expansions, byte-identical to `pc/0015`; 397.1 s router time) and **3,833 / 4,688** on the 21 KRT boards (`+190` vs `krt-boards/0008`, zero losses on any board; 1,669 vias; 2,401.4 M expansions; 670.0 s router time; nine boards complete), with **0 new DRC violations** on all 29 boards. The opt-in global-routing record `pc/0004` uses the older denominator and its own contemporary default comparator, `pc/0003`.
 - **Merged 23–25 November (#87–#117):** #87 (first KRT PC baseline), #88 (item 37), #89 (50-step roadmap and dashboard), #90 (item 13 endgame trace), #91 (item 29 PC planner record), #92 (KRT DRC inventory), #95 (glasgow terminal trace), #96 (ulx3s DRC reproduction), #98 (explicit DSN pad deduplication), #100 (local pad clearance), #101 (item 38 open-connection classifier, done 2026-11-23), #102 (Windows benchmark timeouts), #103 (Specctra keepout window cutouts), #104 (footprint copper and solder-mask obstacles), #105 (item 40 35-case audit), #106 (item 39 budget audit), #107 (tiled video inputs), #108 (power current contract), #109 (item 16 prep), #110 (item 14 rollback screens), #111 (item 12 corridor ceiling), #114 (`tools/hidden.py`), #115 (Lee's first private board trial) and #117 (StickHub zone-refill ground check).
 - **Merged 25 November to 1 December, in order (to `6c31837`):** #116, #119, #99, #120, #121, #122, #124, #125, #93, #97, #94, #123, #126, #118 (item 19 GPU spike, done 2026-11-28 as no-go), #128 (item 64 opt-in `--wide-batch`), #130, #132 and #137.
@@ -108,15 +125,14 @@ the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; p
 In short:
 
 1. Wave 1, start at once: **32**, **64** (24, 29, 36, 37, 38, 50 and 51 are done).
-2. Wave 2: **12** and **13**; **39**; then **14** (item 40 done 2026-12-13). Evidence tools **52** and **54** can proceed now that item 50 is done.
-   Start the KiCad route preview, **63**, once item 52 identifies changed pad groups.
+2. Wave 2: **12** and **13**; **39**; then **14** (items 40, 52, 54 and 63 done 2026-12-13).
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
 5. Wave 5: **41** and the bounded local repair experiment **53**.
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
 7. Then: **18**, **20**.
-8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **57**, **58**, **59** and **60** (item 56 done 2026-12-13). Item **62** verifies board explanations and lets designers open and share a finding at its pad.
+8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**
+   (differential-pair items 56–60 done 2026-12-13; item 62 done 2026-12-14).
 9. KRT feature parity (decision 34 / K4, after speed, completeness, v0.2 and items 55–60, before placement): **65** first; then **66**, **67**, **68** and **69**; then **70** and **71**; and **72**.
 10. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
     **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.

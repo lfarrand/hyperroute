@@ -860,18 +860,18 @@ item's work can be done on a cloud machine.
 | 49 | Place, route, verify: the loop over real copper, and width from current and copper weight | VM, PC | placer, router, solver, CLI, docs | 17, 47, 48 | open |
 | 50 | Score whole nets and independent pad connections | CI | KiCad scorer, regression tests |  | done 2026-12-13 |
 | 51 | Resume interrupted paired benchmark runs | CI, PC | benchmark harness, artifact receipts |  | done 2026-12-13 |
-| 52 | Explain changed connectivity at the affected pads | CI, VM | diagnostics, native comparison, visual reports | 50 | open |
+| 52 | Explain changed connectivity at the affected pads | CI, VM | diagnostics, native comparison, visual reports | 50 | done 2026-12-13 |
 | 53 | Repair an open connection inside a witnessed neighbourhood | VM, PC | repair, candidate generation, tests | 14, 52 | open |
-| 54 | Test on a held-out native KiCad corpus | CI, VM, PC | corpus manifests, benchmark tools | 50 | open |
+| 54 | Test on a held-out native KiCad corpus | CI, VM, PC | corpus manifests, benchmark tools | 50 | done 2026-12-13 |
 | 55 | Test directional escape lanes and ordered bus fan-outs | VM, PC | escape planner, stress fixtures | 15, 54 | open |
 | 56 | Carry pair and stackup intent through native KiCad I/O | CI, VM | board model, native KiCad I/O, report |  | done 2026-12-13 |
-| 57 | Route coupled differential pairs and paired vias | VM, PC | pair routing, native geometry, verifier | 56 | open |
-| 58 | Report differential delay and signed skew | CI, VM | electrical-length model, pair report | 57 | open |
-| 59 | Validate meander geometries with offline field solutions | VM | signal-integrity fixtures and reference data | 56 | open |
-| 60 | Tune skew locally against impedance and area budgets | VM, PC | pair tuning, cleanup, verifier | 58, 59 | open |
+| 57 | Route coupled differential pairs and paired vias | VM, PC | pair routing, native geometry, verifier | 56 | done 2026-12-13 |
+| 58 | Report differential delay and signed skew | CI, VM | electrical-length model, pair report | 57 | done 2026-12-13 |
+| 59 | Validate meander geometries with offline field solutions | VM | signal-integrity fixtures and reference data | 56 | done 2026-12-13 |
+| 60 | Tune skew locally against impedance and area budgets | VM, PC | pair tuning, cleanup, verifier | 58, 59 | done 2026-12-13 |
 | 61 | Score placement alternatives by actually routing them | VM, PC | placement evaluation, corpus tooling | 46, 50, 54 | open |
-| 62 | Verify board explanations and schematic intent against native facts | CI, VM | importer, diagnostics, IPC plugin | 50, 52, 56, 63 | open |
-| 63 | Preview a route in KiCad before applying it | CI, VM, PC | IPC plugin, native comparison | 52 | open |
+| 62 | Verify board explanations and schematic intent against native facts | CI, VM | importer, diagnostics, IPC plugin | 50, 52, 56, 63 | done 2026-12-14 |
+| 63 | Preview a route in KiCad before applying it | CI, VM, PC | IPC plugin, native comparison | 52 | done 2026-12-13 |
 | 64 | Wide-batch CPU routing and parallel rip-up repair | PC, VM | router negotiation, endgame, repair, cleanup, CLI | | in progress |
 | 65 | Full native `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` board I/O | CI, VM | native board I/O, board model, CLI, docs | 56 | open |
 | 66 | Blind, buried and micro-via spans, via-in-pad and drill-pair rules | VM, PC | board model, router grid, router search, verifier, native I/O, CLI | 65 | open |
@@ -895,8 +895,7 @@ run than a wave has items, take them in the order the wave lists them.
 
 1. **Wave 1, start at once:** **32**, **64** (items 24, 29, 36, 37, 38, 50 and 51 are done).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39**; then
-   **14** (item 40 done 2026-12-13). Evidence tools **52** and **54** can proceed now that item 50 is done.
-   The first HeyPCB feature is the KiCad route preview, **63**, as soon as 52 can identify changed pad groups.
+   **14** (items 40, 52, 54 and 63 done 2026-12-13).
 3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70).
    The selective-release trial is a recorded no-go (run 45357847830, 2026-11-24); guidance stays opt-in.
    Item 30 was measured on Lee's PC on 2026-11-22 and recorded as not kept.
@@ -905,8 +904,8 @@ run than a wave has items, take them in the order the wave lists them.
 6. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
    reorder what is left). Item 31 opens with a measurement that can end it.
 7. Then: **18**, **20** (item 19 done 2026-11-28, no-go).
-8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
-   For differential pairs, take **57**, **58**, **59** and **60** (item 56 done 2026-12-13). Item **62** adds explanations from a selected pad and a way to share the location of a finding.
+8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**
+   (differential-pair items 56–60 done 2026-12-13; item 62 done 2026-12-14).
 9. KRT feature parity (decision 34 / K4, after speed, completeness, v0.2 and items 55–60, before placement):
    **65** first (extending 56's native KiCad board I/O); then **66**, **67**, **68** and **69** side
    by side as their dependencies merge; then **70** and **71**; and **72**, which brings them into
@@ -983,17 +982,9 @@ flowchart LR
     i47[47 regions: power or digital]
     i48[48 thermal term in placement]
     i49[49 place, route, verify]
-    i52["52 Explain changed connectivity at the affected pads"]
     i53["53 Repair an open connection inside a witnessed neighbourhood"]
-    i54["54 Test on a held-out native KiCad corpus"]
     i55["55 Test directional escape lanes and ordered bus fan-outs"]
-    i57["57 Route coupled differential pairs and paired vias"]
-    i58["58 Report differential delay and signed skew"]
-    i59["59 Validate meander geometries with offline field solutions"]
-    i60["60 Tune skew locally against impedance and area budgets"]
     i61["61 Score placement alternatives by actually routing them"]
-    i62["62 Verify board explanations and schematic intent against native facts"]
-    i63["63 Preview a route in KiCad before applying it"]
     i64["64 Wide-batch CPU routing and parallel repair"]
   end
   i39 --> i14
@@ -1016,32 +1007,19 @@ flowchart LR
   i47 --> i49
   i48 --> i49
   i14 --> i53
-  i52 --> i53
   i15 --> i55
-  i54 --> i55
-  i57 --> i58
-  i58 --> i60
-  i59 --> i60
   i46 --> i61
-  i54 --> i61
-  i52 --> i62
-  i52 --> i63
-  i63 --> i62
   i65 --> i66
   i65 --> i67
   i17 --> i68
   i65 --> i68
-  i60 --> i69
   i65 --> i69
   i55 --> i70
-  i57 --> i70
   i66 --> i70
   i16 --> i71
-  i58 --> i71
   i67 --> i71
   i68 --> i71
   i7 --> i72
-  i63 --> i72
   i67 --> i72
   i68 --> i72
   i69 --> i72
@@ -5563,7 +5541,9 @@ Checkpoint each board and arm atomically. Key reuse on board, rules, DSN, execut
 
 ### 52. Explain changed connectivity at the affected pads
 
-**Status:** open
+**Status:** done 2026-12-13
+
+Merged in PR #159 (`fa83d77b`, Step E3): `tools/connectivity_diff.py` and `tests/python/test_connectivity_diff.py` (95% coverage).
 
 Report newly split and joined native pad groups by net, layer and location. Link a changed group to the earliest observed differing pass, selected path and blocker when the trace supports it. Display per-layer congestion and via transitions. Keep design intent and accepted floor changes distinct from measured output.
 
@@ -5589,7 +5569,9 @@ Check the effective width floor on every moved or inserted segment. Enabling sho
 
 ### 54. Test on a held-out native KiCad corpus
 
-**Status:** open
+**Status:** done 2026-12-13
+
+Merged in PR #160 (`93732259`, Step E4): `tools/heldout_corpus.py`, `tests/python/test_heldout_corpus.py`, `bench/corpus/heldout/`, and `bench/sweeps/2026-12-13_e4-heldout-corpus/` (99% coverage, 17-board stratified corpus, 0 new DRC).
 
 Select licensed PCBWorld samples stratified by density, layer count and pad access. Use the synthetic generators for controlled difficulty and reserve disjoint real boards for evaluation. Deduplicate geometries against both training/tuning boards and the existing suites. Consider OmniRouting data only after verifying availability and permissions.
 
@@ -5627,7 +5609,9 @@ On a hand-routed fixture, check the two paths against their KiCad pads, tracks a
 
 ### 57. Route coupled differential pairs and paired vias
 
-**Status:** open
+**Status:** done 2026-12-13
+
+Merged in PR #158 (`3431770a`, Step D2): `include/kr/diff_pair_router.hpp`, `src/diff_pair_router.cpp`, and `tests/test_diff_pair_router.cpp` (joint + lead-and-follow coupled search, atomic pair rip-up, 0 new KiCad DRC).
 
 **Added 2026-11-29** ([LITERATURE.md, "TraceMaker, read as a source"](LITERATURE.md#tracemaker-read-as-a-source-2026-11-29)). When repair rips up one leg of a pair, it rips up both or neither.
 
@@ -5641,7 +5625,9 @@ Compare the joint search with Waffle's lead-and-follow approach on the same decl
 
 ### 58. Report differential delay and signed skew
 
-**Status:** open
+**Status:** done 2026-12-13
+
+Merged in PR #170 (`96271a92`, Step D3): `include/kr/diff_pair_inspector.hpp`, `src/diff_pair_inspector.cpp`, `--inspect-diff-pair`, and `tests/test_diff_pair_inspector.cpp` (read-only signed skew, impedance, return-via and calibration inspector).
 
 Use routed segment lengths, per-layer propagation and available via and package delay. Track signed mismatch along the pair, including cancellation at opposing bends. Show the user’s edge rate, skew budget, model assumptions and uncertainty.
 
@@ -5655,7 +5641,9 @@ Write versioned JSON with explicit units. Identify each finding and impedance sa
 
 ### 59. Validate meander geometries with offline field solutions
 
-**Status:** open
+**Status:** done 2026-12-13
+
+Merged in PR #163 (`033a9a8c`, Step D4): `tools/meander_validation.py`, `tests/python/test_meander_validation.py`, and `bench/sweeps/2026-12-13_d4-meander-validation/` (30 Copperhead `.s4p` files + independent stackup, Roache GCI uncertainty, hardware-claim withholding).
 
 Use the published geometry, four-port data and solver inputs for broad, sparse, dense, remote and untuned cases. Check mesh convergence, reciprocity, passivity, mode conversion, differential return loss, impedance and edge-rate-dependent delay. Add an independent stackup and via/launch cases.
 
@@ -5674,7 +5662,9 @@ using its results to guide item 60.
 
 ### 60. Tune skew locally against impedance and area budgets
 
-**Status:** open
+**Status:** done 2026-12-13
+
+Merged in PR #173 (`1342d1ca`, Step D5): `include/kr/diff_pair_tuner.hpp`, `src/diff_pair_tuner.cpp`, and `tests/test_diff_pair_tuner.cpp` (in-budget guard, local sparse vs broad trombone selection grounded in D3/D4, locked-span cleanup preservation, 0 new KiCad DRC).
 
 Try no change, local sparse excursions and a broad trombone on the earlier-arriving member. Use dense and remote corrections as controls. Choose a legal shape meeting the specified skew and impedance limits within available area; preserve it through cleanup.
 
@@ -5709,7 +5699,9 @@ separation.
 
 ### 62. Verify board explanations and schematic intent against native facts
 
-**Status:** open
+**Status:** done 2026-12-14
+
+Merged in PR #172 (`508446d4`, Step P3): `kicad_plugin/hyperroute_ipc/pad_explain.py`, `tools/board_fact_verify.py`, and `tests/python/test_pad_explain.py` (selected-pad "Why is this open?", portable path-free findings, stale-board detection, native-fact verification).
 
 Use PCB-Bench-style image questions for layer and location, PCB-QA-style questions for connectivity and component identity, and HWE-Bench-style upstream schematic cases for electrical intent. Give each question an independent expected answer or refusal. Anchor any inferred intent to an authoritative netlist; plain-language explanations cannot override native rules.
 
@@ -5729,7 +5721,9 @@ selected pad, layer and location. Detect a stale board revision before highlight
 
 ### 63. Preview a route in KiCad before applying it
 
-**Status:** open
+**Status:** done 2026-12-13
+
+Merged in PR #162 (`e12416c5`, Step P2): `kicad_plugin/hyperroute_ipc/route_preview.py`, `hr_bridge.py` `preview`, `hr_core.py`/`hr_ui.py` preview flow, and `tests/python/test_route_preview.py` (copy-based preview with zone refill, DRC/pad-group diff, stale-board Apply guard, single undo).
 
 For each routing action in the IPC plugin, let the designer inspect the proposed tracks and
 vias on a copy of the current editor board, including unsaved edits. Show the copper before
