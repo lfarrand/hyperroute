@@ -320,6 +320,8 @@ public:
     RouteResult run(long long test_budget = -1);
     // Tests only: override the bounded starved-cleanup clear-path reserve (-1 = default).
     void set_test_starved_reserve(long long limit) { test_starved_reserve_ = limit; }
+    // Tests only: override the post-route via-reduction expansion budget (-1 = default).
+    void set_test_via_budget(long long limit) { test_via_budget_ = limit; }
 
 private:
     const Board* input_;  // the board as given: a replica is built from it (plan item 13)
@@ -670,6 +672,7 @@ private:
         bool hard = true;
         float pres = 0.0f;
         bool penalised = false;
+        double via_cost = -1.0;
         long long epoch = 0;
         long long base_total_routed = 0;
         long long budget_rem = 0;
@@ -1393,7 +1396,7 @@ private:
             if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
             fl |= static_cast<uint8_t>(kFlagOwnExact | kFlagOwnMargin);
             uint8_t& os = cx.sites[c].own_stamp;
-            if (!os) cx.marked_own_stamp_sites.push_back(c);
+            if (!(os & 3u)) cx.marked_own_stamp_sites.push_back(c);
             os |= 3u;
         };
         auto mark_margin = [&](std::size_t i, std::size_t c, int, int) {
@@ -1401,7 +1404,7 @@ private:
             if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
             fl |= kFlagOwnMargin;
             uint8_t& os = cx.sites[c].own_stamp;
-            if (!os) cx.marked_own_stamp_sites.push_back(c);
+            if (!(os & 3u)) cx.marked_own_stamp_sites.push_back(c);
             os |= 2u;
         };
         visit_stamp_state(net, st, mark_exact, mark_margin);
@@ -1412,7 +1415,8 @@ private:
         const uint8_t clr = static_cast<uint8_t>(~(kFlagOwnExact | kFlagOwnMargin));
         for (std::size_t i : cx.marked_own_nodes) cx.nodes[i].flags &= clr;
         cx.marked_own_nodes.clear();
-        for (std::size_t c : cx.marked_own_stamp_sites) cx.sites[c].own_stamp = 0;
+        const uint8_t clr_s = static_cast<uint8_t>(~3u);
+        for (std::size_t c : cx.marked_own_stamp_sites) cx.sites[c].own_stamp &= clr_s;
         cx.marked_own_stamp_sites.clear();
         cx.own_stamp_on = false;
     }
@@ -1420,6 +1424,7 @@ private:
     bool is_exact_hard(const Ctx& cx) const { return !cx.ov && exact_hard_; }
     float cur_pres(const Ctx& cx) const { return cx.ov ? cx.ov->pres : pres_; }
     bool is_penalised(const Ctx& cx) const { return cx.ov ? cx.ov->penalised : penalised_; }
+    double cur_via_cost(const Ctx& cx) const { return (cx.ov && cx.ov->via_cost >= 0.0) ? cx.ov->via_cost : via_cost_; }
     bool use_margin(const Ctx& cx) const { return (is_hard(cx) && !is_exact_hard(cx)) || soft_margin_on_; }
     int ov_delta_exact(const Ctx& cx, std::size_t i) const {
         const NodeRec& nr = cx.nodes[i];
@@ -1828,6 +1833,7 @@ private:
     // i.e. 16.25M at the 65M floor and at most 2.5% of negotiation on larger boards).
     static constexpr double kStarvedCleanupShare = 0.25;
     long long test_starved_reserve_ = -1;
+    long long test_via_budget_ = -1;
     long long starved_cleanup_reserve() const {
         if (test_starved_reserve_ >= 0) return test_starved_reserve_;
         if (extra_budget_ < kExtraWorkFloor) return 0;
@@ -2301,7 +2307,7 @@ private:
                     bool need_conflict = true, const Ctx* cx = nullptr) const;
 
     // Vias and track length of a net's current routing (length in cells).
-    std::pair<int, double> via_len(int net) const;
+    std::pair<int, double> via_len(int net, const Ctx* cx = nullptr) const;
 
     // Clean-up pass: each net with vias is rerouted on the settled board, without sharing and
     // with vias priced higher. The new routing is kept only if it routes as much, introduces
@@ -2315,14 +2321,19 @@ private:
     bool through_hole_only(int net) const;
     // The next A-B-A via pair on `net` whose B-run is not shared with another connection.
     // `skip` holds (connection, entry node, exit node) pairs already rejected.
-    bool next_return_pair(int net, const std::vector<std::array<int, 3>>& skip, int& ci, std::size_t& i, std::size_t& j) const;
+    bool next_return_pair(int net, const std::vector<std::array<int, 3>>& skip, int& ci, std::size_t& i, std::size_t& j,
+                          const Ctx* cx = nullptr) const;
     bool has_return_pair(int net) const;
     void restore_stamped(int net, NetState saved, const std::vector<std::pair<int, int>>& saved_c);
     bool remove_return_pairs(RouteResult& res, const std::vector<int>& order, long long limit_exp);
     // Partition net's pads and connections (excluding skip_ci) into the two components joined by skip_ci.
-    bool split_without_conn(int net, int skip_ci, std::vector<int>& comp_a, std::vector<int>& comp_b) const;
+    bool split_without_conn(int net, int skip_ci, std::vector<int>& comp_a, std::vector<int>& comp_b,
+                            const Ctx* cx = nullptr) const;
+    // Overlay-aware helper for parallel layer-change reroute (router_cleanup.cpp).
+    int conflicts_of(const Ctx& cx, int net) const;
     // Returns how many vias the elevated reroute removed; sets hit_budget when limit_exp stops it.
     int reroute_layer_changes(RouteResult& res, const std::vector<int>& order, long long limit_exp, bool& hit_budget);
+    int reroute_layer_changes_parallel(RouteResult& res, const std::vector<int>& order, long long limit_exp, bool& hit_budget);
 
     // Set a net's state to just the given clean connections (from clean_seed): the pads they
     // join count as routed, the rest are left unrouted.
