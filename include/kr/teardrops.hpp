@@ -47,6 +47,7 @@ enum class TeardropSkipReason {
     ClearanceKeepout,
     ClearanceBoardEdge,
     ClearanceGraphicCopper,
+    UnsupportedCustomRule,
     ExistingTeardrop,
     InvalidGeometry,
 };

@@ -631,3 +631,344 @@ TEST_CASE("Real corpus read-only audits and teardrop lossless round-trip", "[tea
     }
 #endif
 }
+
+// ---------------------------------------------------------------------------
+// Regression tests for PR #227 Copilot Code Review findings (1..11)
+// ---------------------------------------------------------------------------
+
+TEST_CASE("Teardrops review regression: convex arc/circle sagitta inflation (Finding 1)",
+          "[teardrops][review]") {
+    // J1 at (6, 15) has teardrop tip at (7.6, 15) and upper edge near y=14.43 at x=6.6..7.0.
+    // Place a 10 mm-radius Edge.Cuts semicircle centered at (6.8, 4.18) so its bottom apex
+    // reaches y = 14.18 (~0.25 mm from teardrop < 0.31 mm edge clearance), right between chord endpoints.
+    SECTION("Large-radius Edge.Cuts gr_arc triggers ClearanceBoardEdge with sagitta inflation") {
+        // Semicircle center (6.8, 4.18), radius 10 mm: start (-3.2, 4.18), mid (6.8, 14.18), end (16.8, 4.18).
+        const std::string extra =
+            "\t(gr_arc (start -3.2 4.18) (mid 6.8 14.18) (end 16.8 4.18) "
+            "(stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\") "
+            "(uuid \"81000000-0000-4000-8000-000000000001\"))\n";
+        const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
+        REQUIRE(plan.skipped_for_clearance >= 1);
+        bool caught = false;
+        for (const auto& sk : plan.skipped) {
+            if (sk.footprint_ref == "J1" && sk.reason == kr::TeardropSkipReason::ClearanceBoardEdge) {
+                caught = true;
+            }
+        }
+        REQUIRE(caught);
+    }
+
+    SECTION("Large-radius Edge.Cuts gr_circle triggers ClearanceBoardEdge with sagitta inflation") {
+        // Circle center (6.8, 4.18), radius 10 mm -> bottom edge y = 14.18 (at chord midpoint for 32 steps).
+        const std::string extra =
+            "\t(gr_circle (center 6.8 4.18) (end 16.8 4.18) "
+            "(stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\") "
+            "(uuid \"81000000-0000-4000-8000-000000000002\"))\n";
+        const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
+        REQUIRE(plan.skipped_for_clearance >= 1);
+        bool caught = false;
+        for (const auto& sk : plan.skipped) {
+            if (sk.footprint_ref == "J1" && sk.reason == kr::TeardropSkipReason::ClearanceBoardEdge) {
+                caught = true;
+            }
+        }
+        REQUIRE(caught);
+    }
+}
+
+TEST_CASE("Teardrops review regression: filled graphic rect and poly stroke copper clearance (Finding 2)",
+          "[teardrops][review]") {
+    // J1 teardrop shoulder at x=6.309 is at y=14.297; at x=6.6..7.0 top edge slopes down from 14.43 to 14.61.
+    // Place filled gr_rect / gr_poly with bottom interior edge at y=14.07 (227 um from y=14.297,
+    // which would pass 210 um guard without stroke) and 0.1 mm stroke (50 um half-stroke -> true gap 177 um < 210 um).
+    SECTION("Filled gr_rect with 0.1 mm stroke is caught") {
+        const std::string extra =
+            "\t(gr_rect (start 6.2 13.0) (end 6.5 14.07) (stroke (width 0.1) (type solid)) "
+            "(fill yes) (layer \"F.Cu\") (uuid \"82000000-0000-4000-8000-000000000001\"))\n";
+        const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
+        REQUIRE(plan.skipped_for_clearance == 1);
+        REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceGraphicCopper);
+    }
+
+    SECTION("Filled gr_poly with 0.1 mm stroke is caught") {
+        const std::string extra =
+            "\t(gr_poly (pts (xy 6.2 13.0) (xy 6.5 13.0) (xy 6.5 14.07) (xy 6.2 14.07)) "
+            "(stroke (width 0.1) (type solid)) (fill yes) (layer \"F.Cu\") "
+            "(uuid \"82000000-0000-4000-8000-000000000002\"))\n";
+        const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
+        REQUIRE(plan.skipped_for_clearance == 1);
+        REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceGraphicCopper);
+    }
+}
+
+TEST_CASE("Teardrops review regression: scoped layer_constraints and .kicad_dru custom rules (Findings 3 & 4)",
+          "[teardrops][review]") {
+    // Foreign GND track at y=13.95 is ~370 um from J1's teardrop (passes 210 um default, fails 600 um rule).
+    const std::string extra =
+        "\t(segment (start 6.3 13.95) (end 9.0 13.95) (width 0.25) (layer \"F.Cu\") (net \"GND\") "
+        "(uuid \"83000000-0000-4000-8000-000000000001\"))\n";
+    const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra));
+    REQUIRE(kr::plan_teardrops(pcb).skipped_for_clearance == 0);
+
+    SECTION("Finding 3: outer layer_constraint raises floor on F.Cu; unrelated net_pattern does not reject SIG") {
+        kr::KiCadDesignRules outer_rules;
+        kr::KiCadLayerConstraint lc;
+        lc.name = "OuterClr";
+        lc.layer_pattern = "outer";
+        lc.min_clearance_um = 600.0;
+        outer_rules.layer_constraints.push_back(lc);
+        const auto p_outer = kr::plan_teardrops(pcb, {}, &outer_rules);
+        REQUIRE(p_outer.skipped_for_clearance >= 1);
+
+        // inner constraint must NOT reject F.Cu (outer layer).
+        kr::KiCadDesignRules inner_rules;
+        lc.layer_pattern = "inner";
+        inner_rules.layer_constraints.push_back(lc);
+        REQUIRE(kr::plan_teardrops(pcb, {}, &inner_rules).skipped_for_clearance == 0);
+
+        // Literal F.Cu constraint scoped to net_pattern "HV*" must NOT reject SIG/GND.
+        kr::KiCadDesignRules scoped_rules;
+        lc.layer_pattern = "F.Cu";
+        lc.net_pattern = "HV*";
+        scoped_rules.layer_constraints.push_back(lc);
+        REQUIRE(kr::plan_teardrops(pcb, {}, &scoped_rules).skipped_for_clearance == 0);
+
+        // Scoped to "S*" matches SIG and skips!
+        scoped_rules.layer_constraints[0].net_pattern = "S*";
+        REQUIRE(kr::plan_teardrops(pcb, {}, &scoped_rules).skipped_for_clearance >= 1);
+    }
+
+    SECTION("Finding 4: .kicad_dru custom_rules enforced and unsupported conditions conservatively refused") {
+        // Matching custom rule on A.NetName == 'SIG' skips the 370 um track.
+        kr::KiCadDesignRules dru_match;
+        kr::KiCadDruRule r;
+        r.name = "SIG_Clr";
+        r.condition = "A.NetName == 'SIG' && B.Type == 'Track'";
+        kr::KiCadDruConstraint c;
+        c.kind = "clearance";
+        c.min_um = 600.0;
+        r.constraints.push_back(c);
+        dru_match.custom_rules.push_back(r);
+        const auto p_match = kr::plan_teardrops(pcb, {}, &dru_match);
+        REQUIRE(p_match.skipped_for_clearance >= 1);
+        CHECK(p_match.skipped[0].reason == kr::TeardropSkipReason::ClearanceForeignTrack);
+
+        // Non-matching custom rule on A.NetName == 'UNRELATED' leaves junction clean.
+        kr::KiCadDesignRules dru_nomatch = dru_match;
+        dru_nomatch.custom_rules[0].condition = "A.NetName == 'UNRELATED'";
+        REQUIRE(kr::plan_teardrops(pcb, {}, &dru_nomatch).skipped_for_clearance == 0);
+
+        // Unsupported condition A.insideArea('KeepClean') explicitly refuses with UnsupportedCustomRule.
+        kr::KiCadDesignRules dru_unsup = dru_match;
+        dru_unsup.custom_rules[0].name = "Area_Clr";
+        dru_unsup.custom_rules[0].condition = "A.insideArea('KeepClean')";
+        const auto p_unsup = kr::plan_teardrops(pcb, {}, &dru_unsup);
+        REQUIRE(p_unsup.teardrops_generated == 0);
+        REQUIRE(p_unsup.skipped_for_clearance == 4);
+        CHECK(p_unsup.skipped[0].reason == kr::TeardropSkipReason::UnsupportedCustomRule);
+        CHECK(std::string(kr::teardrop_skip_reason_name(p_unsup.skipped[0].reason)) ==
+              "unsupported_custom_rule");
+    }
+}
+
+TEST_CASE("Teardrops review regression: rotated offset oval NPTH drill slot capsule (Finding 5)",
+          "[teardrops][review]") {
+    // NPTH slot at (6.5, 12.2) with (at 0 0 90) and (drill oval 3.0 0.6 (offset -0.5 0)).
+    // In KiCad Y-down board frame, 90 deg CCW rotation turns local (-0.5, 0) into (0, +0.5)
+    // and turns the 3.0 mm X slot into a vertical 3.0 mm slot centered at (6.5, 12.7).
+    // Its bottom end reaches y = 14.20 (~0.18 mm from J1's teardrop < 0.26 mm hole clearance),
+    // whereas an unrotated/unoffset 0.6 mm circle at (6.5, 12.2) would sit > 1.8 mm away.
+    const std::string extra =
+        "\t(footprint \"Test:SlotMH\" (layer \"F.Cu\") (uuid \"85000000-0000-4000-8000-000000000001\") (at 6.5 12.2)\n"
+        "\t\t(property \"Reference\" \"H9\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"85000000-0000-4000-8000-000000000002\"))\n"
+        "\t\t(pad \"\" np_thru_hole oval (at 0 0 90) (size 3.0 0.6) (drill oval 3.0 0.6 (offset -0.5 0)) "
+        "(layers \"*.Cu\" \"*.Mask\") (uuid \"85000000-0000-4000-8000-000000000003\"))\n"
+        "\t)\n";
+    const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
+    REQUIRE(plan.skipped_for_clearance == 1);
+    REQUIRE(plan.skipped[0].footprint_ref == "J1");
+    REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceHole);
+}
+
+TEST_CASE("Teardrops review regression: native routed (arc ...) copper tracks (Finding 6)",
+          "[teardrops][review]") {
+    // Foreign GND routed (arc ...) dipping down to y=14.32 right above J1's teardrop shoulder.
+    const std::string extra =
+        "\t(arc (start 5.5 13.5) (mid 6.8 14.32) (end 8.1 13.5) (width 0.25) (layer \"F.Cu\") "
+        "(net \"GND\") (uuid \"86000000-0000-4000-8000-000000000001\"))\n";
+    const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
+    REQUIRE(plan.skipped_for_clearance == 1);
+    REQUIRE(plan.skipped[0].footprint_ref == "J1");
+    REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceForeignTrack);
+}
+
+TEST_CASE("Teardrops review regression: multiline pad with shared-line UUID is idempotent (Finding 7)",
+          "[teardrops][review]") {
+    const std::string raw =
+        "(kicad_pcb\n"
+        "\t(version 20260206)\n"
+        "\t(generator \"pcbnew\")\n"
+        "\t(generator_version \"10.0\")\n"
+        "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "\t(net 0 \"\")\n"
+        "\t(net 1 \"SIG\")\n"
+        "\t(footprint \"Test:PTH\" (layer \"F.Cu\") (uuid \"87000000-0000-4000-8000-000000000001\") (at 6 15)\n"
+        "\t\t(property \"Reference\" \"J1\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"87000000-0000-4000-8000-000000000002\"))\n"
+        "\t\t(pad \"1\" thru_hole circle\n"
+        "\t\t\t(at 0 0) (size 1.6 1.6) (drill 0.8)\n"
+        "\t\t\t(layers \"*.Cu\" \"*.Mask\")\n"
+        "\t\t\t(net \"SIG\") (uuid \"87000000-0000-4000-8000-000000000003\")\n"
+        "\t\t)\n"
+        "\t)\n"
+        "\t(segment (start 6 15) (end 14 15) (width 0.25) (layer \"F.Cu\") (net \"SIG\") "
+        "(uuid \"87000000-0000-4000-8000-000000000004\"))\n"
+        ")\n";
+    const kr::KiCadPcb pcb1 = kr::read_kicad_pcb(raw);
+    const std::string out1 = kr::apply_teardrops_to_pcb_text(pcb1);
+    const kr::KiCadPcb pcb2 = kr::read_kicad_pcb(out1);
+    const std::string out2 = kr::apply_teardrops_to_pcb_text(pcb2);
+    REQUIRE(out2 == out1);
+}
+
+TEST_CASE("Decoupling review regression: T-junction splits, layer/shape attachment, and per-cap metric consistency (Findings 8, 9, 10, 11)",
+          "[teardrops][decoupling][review]") {
+    SECTION("Finding 8: interior T-junction splits segment and computes exact 15 mm routed path") {
+        // U1 pin 1 at (10, 10) -> segment (10,10)->(10,22) on F.Cu, tapped at interior (10,16)
+        // by branch (10,16)->(13,16)->(13,10) to C1 at (13,10). Euclidean = 3 mm, routed = 6+3+6 = 15 mm!
+        const std::string raw =
+            "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\")\n"
+            "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"GND\") (net 2 \"+3V3\")\n"
+            "\t(footprint \"Pkg:QFN4\" (layer \"F.Cu\") (uuid \"88000000-0000-4000-8000-000000000001\") (at 10 10)\n"
+            "\t\t(property \"Reference\" \"U1\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"88000000-0000-4000-8000-000000000002\"))\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"+3V3\") (uuid \"88000000-0000-4000-8000-000000000003\"))\n"
+            "\t\t(pad \"2\" smd rect (at 0 2) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"88000000-0000-4000-8000-000000000004\"))\n"
+            "\t\t(pad \"3\" smd rect (at 2 2) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"88000000-0000-4000-8000-000000000005\"))\n"
+            "\t\t(pad \"4\" smd rect (at 2 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"88000000-0000-4000-8000-000000000006\"))\n"
+            "\t)\n"
+            "\t(footprint \"Cap:0402\" (layer \"F.Cu\") (uuid \"88000000-0000-4000-8000-000000000010\") (at 13 10)\n"
+            "\t\t(property \"Reference\" \"C1\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"88000000-0000-4000-8000-000000000011\"))\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"+3V3\") (uuid \"88000000-0000-4000-8000-000000000012\"))\n"
+            "\t\t(pad \"2\" smd rect (at 1 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"88000000-0000-4000-8000-000000000013\"))\n"
+            "\t)\n"
+            "\t(segment (start 10 10) (end 10 22) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"88000000-0000-4000-8000-000000000020\"))\n"
+            "\t(segment (start 10 16) (end 13 16) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"88000000-0000-4000-8000-000000000021\"))\n"
+            "\t(segment (start 13 16) (end 13 10) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"88000000-0000-4000-8000-000000000022\"))\n"
+            ")\n";
+        const auto rep = kr::audit_decoupling_proximity(kr::read_kicad_pcb(raw));
+        REQUIRE_FALSE(rep.passed());
+        REQUIRE(rep.findings.size() == 1);
+        CHECK(rep.findings[0].distance_basis == "routed_copper");
+        REQUIRE(rep.findings[0].routed_distance_um.has_value());
+        CHECK(*rep.findings[0].routed_distance_um == Approx(15000.0));
+    }
+
+    SECTION("Finding 9: F.Cu SMD pad does not jump to B.Cu without a via or across an air gap") {
+        // B.Cu shortcut (10,10)->(13,10) has NO via to F.Cu; real F.Cu detour is 17 mm!
+        // Also an unconnected F.Cu stub starts at (10.45, 10) (outside 0.4 mm pad half-width 0.2 + 0.125 = 0.325 mm).
+        const std::string raw =
+            "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\")\n"
+            "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"GND\") (net 2 \"+3V3\")\n"
+            "\t(footprint \"Pkg:QFN4\" (layer \"F.Cu\") (uuid \"89000000-0000-4000-8000-000000000001\") (at 10 10)\n"
+            "\t\t(property \"Reference\" \"U1\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"89000000-0000-4000-8000-000000000002\"))\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"+3V3\") (uuid \"89000000-0000-4000-8000-000000000003\"))\n"
+            "\t\t(pad \"2\" smd rect (at 0 2) (size 0.4 0.4) (layers \"F.Cu\") (net \"GND\") (uuid \"89000000-0000-4000-8000-000000000004\"))\n"
+            "\t\t(pad \"3\" smd rect (at 2 2) (size 0.4 0.4) (layers \"F.Cu\") (net \"GND\") (uuid \"89000000-0000-4000-8000-000000000005\"))\n"
+            "\t\t(pad \"4\" smd rect (at 2 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"GND\") (uuid \"89000000-0000-4000-8000-000000000006\"))\n"
+            "\t)\n"
+            "\t(footprint \"Cap:0402\" (layer \"F.Cu\") (uuid \"89000000-0000-4000-8000-000000000010\") (at 13 10)\n"
+            "\t\t(property \"Reference\" \"C1\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"89000000-0000-4000-8000-000000000011\"))\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"+3V3\") (uuid \"89000000-0000-4000-8000-000000000012\"))\n"
+            "\t\t(pad \"2\" smd rect (at 1 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"GND\") (uuid \"89000000-0000-4000-8000-000000000013\"))\n"
+            "\t)\n"
+            "\t(segment (start 10 10) (end 13 10) (width 0.25) (layer \"B.Cu\") (net \"+3V3\") (uuid \"89000000-0000-4000-8000-000000000020\"))\n"
+            "\t(segment (start 10.45 10) (end 13 10) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"89000000-0000-4000-8000-000000000021\"))\n"
+            "\t(segment (start 10 10) (end 10 17) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"89000000-0000-4000-8000-000000000022\"))\n"
+            "\t(segment (start 10 17) (end 13 17) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"89000000-0000-4000-8000-000000000023\"))\n"
+            "\t(segment (start 13 17) (end 13 10) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"89000000-0000-4000-8000-000000000024\"))\n"
+            ")\n";
+        const auto rep = kr::audit_decoupling_proximity(kr::read_kicad_pcb(raw));
+        REQUIRE_FALSE(rep.passed());
+        REQUIRE(rep.findings.size() == 1);
+        CHECK(rep.findings[0].distance_basis == "routed_copper");
+        REQUIRE(rep.findings[0].routed_distance_um.has_value());
+        CHECK(*rep.findings[0].routed_distance_um == Approx(17000.0));
+    }
+
+    SECTION("Findings 10 & 11: Euclidean and routed distances always belong to the named capacitor") {
+        // Rail +5V (Finding 10): C1 at 12 mm Euclidean (unrouted!), C2 at 15 mm Euclidean (routed 16 mm).
+        // Euclidean finding must name C1 (12 mm) and report routed_distance_um == nullopt (NOT C2's 16 mm).
+        // Rail +3V3 (Finding 11): C3 at 3 mm Euclidean (routed 21 mm), C4 at 8 mm Euclidean (routed 14 mm).
+        // Routed finding must name C4 (14 mm) and report euclidean_distance_um == 8 mm (NOT C3's 3 mm).
+        const std::string raw =
+            "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\")\n"
+            "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"GND\") (net 2 \"+5V\") (net 3 \"+3V3\")\n"
+            "\t(footprint \"Pkg:QFN4\" (layer \"F.Cu\") (uuid \"90000000-0000-4000-8000-000000000001\") (at 10 10)\n"
+            "\t\t(property \"Reference\" \"U1\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"90000000-0000-4000-8000-000000000002\"))\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"+5V\") (uuid \"90000000-0000-4000-8000-000000000003\"))\n"
+            "\t\t(pad \"2\" smd rect (at 0 10) (size 0.6 0.6) (layers \"F.Cu\") (net \"+3V3\") (uuid \"90000000-0000-4000-8000-000000000004\"))\n"
+            "\t\t(pad \"3\" smd rect (at 2 10) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"90000000-0000-4000-8000-000000000005\"))\n"
+            "\t\t(pad \"4\" smd rect (at 2 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"90000000-0000-4000-8000-000000000006\"))\n"
+            "\t)\n"
+            // C1 (+5V, 12 mm from U1:1, unrouted)
+            "\t(footprint \"Cap:0402\" (layer \"F.Cu\") (uuid \"90000000-0000-4000-8000-000000000010\") (at 22 10)\n"
+            "\t\t(property \"Reference\" \"C1\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"90000000-0000-4000-8000-000000000011\"))\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"+5V\") (uuid \"90000000-0000-4000-8000-000000000012\"))\n"
+            "\t\t(pad \"2\" smd rect (at 1 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"90000000-0000-4000-8000-000000000013\"))\n"
+            "\t)\n"
+            // C2 (+5V, 15 mm from U1:1, routed 16 mm)
+            "\t(footprint \"Cap:0402\" (layer \"F.Cu\") (uuid \"90000000-0000-4000-8000-000000000020\") (at 25 10)\n"
+            "\t\t(property \"Reference\" \"C2\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"90000000-0000-4000-8000-000000000021\"))\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"+5V\") (uuid \"90000000-0000-4000-8000-000000000022\"))\n"
+            "\t\t(pad \"2\" smd rect (at 1 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"90000000-0000-4000-8000-000000000023\"))\n"
+            "\t)\n"
+            "\t(segment (start 10 10) (end 10 9.5) (width 0.25) (layer \"F.Cu\") (net \"+5V\") (uuid \"90000000-0000-4000-8000-000000000024\"))\n"
+            "\t(segment (start 10 9.5) (end 25 9.5) (width 0.25) (layer \"F.Cu\") (net \"+5V\") (uuid \"90000000-0000-4000-8000-000000000025\"))\n"
+            "\t(segment (start 25 9.5) (end 25 10) (width 0.25) (layer \"F.Cu\") (net \"+5V\") (uuid \"90000000-0000-4000-8000-000000000026\"))\n"
+            // C3 (+3V3, 3 mm from U1:2 (10,20), routed 21 mm)
+            "\t(footprint \"Cap:0402\" (layer \"F.Cu\") (uuid \"90000000-0000-4000-8000-000000000030\") (at 13 20)\n"
+            "\t\t(property \"Reference\" \"C3\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"90000000-0000-4000-8000-000000000031\"))\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"+3V3\") (uuid \"90000000-0000-4000-8000-000000000032\"))\n"
+            "\t\t(pad \"2\" smd rect (at 1 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"90000000-0000-4000-8000-000000000033\"))\n"
+            "\t)\n"
+            "\t(segment (start 10 20) (end 10 29) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"90000000-0000-4000-8000-000000000034\"))\n"
+            "\t(segment (start 10 29) (end 13 29) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"90000000-0000-4000-8000-000000000035\"))\n"
+            "\t(segment (start 13 29) (end 13 20) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"90000000-0000-4000-8000-000000000036\"))\n"
+            // C4 (+3V3, 8 mm from U1:2 (10,20), routed 14 mm)
+            "\t(footprint \"Cap:0402\" (layer \"F.Cu\") (uuid \"90000000-0000-4000-8000-000000000040\") (at 18 20)\n"
+            "\t\t(property \"Reference\" \"C4\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"90000000-0000-4000-8000-000000000041\"))\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"+3V3\") (uuid \"90000000-0000-4000-8000-000000000042\"))\n"
+            "\t\t(pad \"2\" smd rect (at 1 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"90000000-0000-4000-8000-000000000043\"))\n"
+            "\t)\n"
+            "\t(segment (start 10 20) (end 10 17) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"90000000-0000-4000-8000-000000000044\"))\n"
+            "\t(segment (start 10 17) (end 18 17) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"90000000-0000-4000-8000-000000000045\"))\n"
+            "\t(segment (start 18 17) (end 18 20) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"90000000-0000-4000-8000-000000000046\"))\n"
+            ")\n";
+        const auto rep = kr::audit_decoupling_proximity(kr::read_kicad_pcb(raw));
+        REQUIRE(rep.findings.size() == 2);
+        bool checked_5v = false;
+        bool checked_3v3 = false;
+        for (const auto& f : rep.findings) {
+            if (f.net_name == "+5V") {
+                checked_5v = true;
+                CHECK(f.distance_basis == "euclidean");
+                CHECK(f.nearest_cap_ref == "C1");
+                REQUIRE(f.euclidean_distance_um.has_value());
+                CHECK(*f.euclidean_distance_um == Approx(12000.0));
+                CHECK_FALSE(f.routed_distance_um.has_value());  // C1 is unrouted; must NOT report C2's 16 mm!
+            } else if (f.net_name == "+3V3") {
+                checked_3v3 = true;
+                CHECK(f.distance_basis == "routed_copper");
+                CHECK(f.nearest_cap_ref == "C4");
+                REQUIRE(f.routed_distance_um.has_value());
+                CHECK(*f.routed_distance_um == Approx(14000.0));
+                REQUIRE(f.euclidean_distance_um.has_value());
+                CHECK(*f.euclidean_distance_um == Approx(8000.0));  // Euclidean to C4, NOT C3's 3 mm!
+            }
+        }
+        REQUIRE(checked_5v);
+        REQUIRE(checked_3v3);
+    }
+}
