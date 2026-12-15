@@ -13,6 +13,7 @@
 #include <iomanip>
 #include <sstream>
 
+#include "kr/current_sizing.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -71,6 +72,16 @@ Options:
                          micrometres (default 0 = dedicated via per pad)
   --plane-solid-nets NAMES  comma-separated (or @FILE, repeatable) net names emitted with solid
                          pad connections (connect_pads yes) instead of thermal relief spokes
+  --net-current SPEC     declare continuous current for a net (repeatable, e.g. +5V:3.0A or
+                         +12V:5.0A@20C; uses IPC-2152 per-layer copper thickness sizing)
+  --currents-file FILE   JSON file mapping nets/connections to currents and optional temperature
+                         rise or ambient overrides
+  --temp-rise-c N        default allowed IPC-2152 copper temperature rise in C (default 10)
+  --stitch-spacing-mm N  deterministic plane stitching via grid spacing in mm bridging same-net
+                         plane layers plus ground return vias beside signal vias (default 0 = off,
+                         or 0.5..1000)
+  --obstacle-zones       treat pre-existing foreign copper pour zones as explicit hard copper
+                         obstacles so signal tracks never slice through kept zones (default off)
   --pcb-in FILE          optional native .kicad_pcb input for stackup copper-thickness reporting
                          and lossless zone/track/via write-back with --pcb-out
   --pcb-out FILE         write a lossless native .kicad_pcb (requires --pcb-in) containing all
@@ -460,6 +471,8 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
     std::ostringstream o;
     o << std::fixed << std::setprecision(3)
       << "{\"enabled\": " << (pp.enabled ? "true" : "false")
+      << ", \"stitching_vias_placed\": " << pp.stitching_vias_placed
+      << ", \"return_vias_placed\": " << pp.return_vias_placed
       << ", \"zones\": [";
     for (std::size_t i = 0; i < pp.zones.size(); ++i) {
         const auto& z = pp.zones[i];
@@ -481,11 +494,57 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
           << ", \"served_pads\": " << z.served_pads
           << ", \"via_tap_count\": " << z.via_tap_count
           << ", \"shared_via_count\": " << z.shared_via_count
-          << ", \"outside_pads\": " << z.outside_pads << "}";
+          << ", \"outside_pads\": " << z.outside_pads
+          << ", \"declared_current_a\": " << z.declared_current_a
+          << ", \"required_vias\": " << z.required_vias
+          << ", \"parallel_vias_added\": " << z.parallel_vias_added << "}";
     }
     o << (pp.zones.empty() ? "]" : "\n  ]") << ", \"notes\": [";
     for (std::size_t i = 0; i < pp.notes.size(); ++i) {
         o << (i ? ", " : "") << json_str(pp.notes[i]);
+    }
+    o << "]}";
+    return o.str();
+}
+
+std::string current_sizing_json(const CurrentSizingReport& cs) {
+    std::ostringstream o;
+    o << std::fixed << std::setprecision(3)
+      << "{\"enabled\": " << (cs.enabled ? "true" : "false")
+      << ", \"default_temp_rise_c\": " << cs.default_temp_rise_c
+      << ", \"stitching_vias_placed\": " << cs.stitching_vias_placed
+      << ", \"return_vias_placed\": " << cs.return_vias_placed
+      << ", \"entries\": [";
+    for (std::size_t i = 0; i < cs.entries.size(); ++i) {
+        const auto& e = cs.entries[i];
+        o << (i ? ",\n    " : "\n    ")
+          << "{\"net\": " << json_str(e.net);
+        if (!e.from_pin.empty()) o << ", \"from\": " << json_str(e.from_pin);
+        if (!e.to_pin.empty()) o << ", \"to\": " << json_str(e.to_pin);
+        o << ", \"status\": " << json_str(e.status)
+          << ", \"has_declared_current\": " << (e.has_declared_current ? "true" : "false")
+          << ", \"declared_current_a\": " << e.declared_current_a
+          << ", \"temp_rise_c\": " << e.temp_rise_c
+          << ", \"ambient_temp_c\": " << e.ambient_temp_c
+          << ", \"governing_layer\": " << json_str(e.governing_layer)
+          << ", \"copper_thickness_um\": " << e.copper_thickness_um
+          << ", \"thickness_source\": " << json_str(e.thickness_source)
+          << ", \"required_width_um\": " << e.required_width_um
+          << ", \"effective_width_um\": " << e.effective_width_um
+          << ", \"required_vias\": " << e.required_vias
+          << ", \"placed_vias\": " << e.placed_vias
+          << ", \"parallel_vias_added\": " << e.parallel_vias_added
+          << ", \"effective_ampacity_a\": " << e.effective_ampacity_a
+          << ", \"ampacity_margin\": " << e.ampacity_margin
+          << ", \"routing_choice\": " << json_str(e.routing_choice)
+          << ", \"prefer_plane\": " << (e.prefer_plane ? "true" : "false")
+          << ", \"plane_recommendation\": " << json_str(e.plane_recommendation);
+        if (!e.unresolved_reason.empty()) o << ", \"unresolved_reason\": " << json_str(e.unresolved_reason);
+        o << "}";
+    }
+    o << (cs.entries.empty() ? "]" : "\n  ]") << ", \"notes\": [";
+    for (std::size_t i = 0; i < cs.notes.size(); ++i) {
+        o << (i ? ", " : "") << json_str(cs.notes[i]);
     }
     o << "]}";
     return o.str();
@@ -957,7 +1016,7 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
-    std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out;
+    std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out, currents_file;
     std::string match_lengths_file, length_report;
     bool time_matching = false;
     std::vector<std::string> length_group_args;
@@ -965,6 +1024,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     RouterOptions opt;
     std::vector<RuleFloor> floors;
     bool max_iterations_set = false;
+    bool temp_rise_set = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
@@ -1083,6 +1143,37 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             ++i;
             opt.plane_solid_nets.insert(opt.plane_solid_nets.end(), names.begin(), names.end());
+        } else if (a == "--net-current") {
+            if (i + 1 >= args.size()) {
+                err << "error: --net-current needs NET:CURRENT[A][@DELTAT[C]] (e.g. +5V:3.0A)\n";
+                return kExitUsage;
+            }
+            NetCurrentSpec spec;
+            std::string why;
+            if (!parse_net_current_spec(args[++i], spec, why)) {
+                err << "error: --net-current: " << why << "\n";
+                return kExitUsage;
+            }
+            opt.net_currents.push_back(std::move(spec));
+        } else if (a == "--currents-file") {
+            if (i + 1 >= args.size()) {
+                err << "error: --currents-file needs a JSON path\n";
+                return kExitUsage;
+            }
+            currents_file = args[++i];
+        } else if (a == "--temp-rise-c") {
+            if (!need(v, 1.0, 100.0)) return kExitUsage;
+            opt.temp_rise_c = v;
+            temp_rise_set = true;
+        } else if (a == "--stitch-spacing-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            if (v > 0.0 && v < 0.5) {
+                err << "error: --stitch-spacing-mm must be 0 (off) or in [0.5, 1000]\n";
+                return kExitUsage;
+            }
+            opt.stitch_spacing_mm = v;
+        } else if (a == "--obstacle-zones") {
+            opt.obstacle_zones = true;
         } else if (a == "--pcb-in") {
             if (i + 1 >= args.size()) {
                 err << "error: --pcb-in needs a .kicad_pcb path\n";
@@ -1493,10 +1584,33 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
 
+    if (!currents_file.empty()) {
+        std::string raw;
+        try {
+            raw = read_file(currents_file);
+        } catch (const std::exception& e) {
+            err << "error: --currents-file '" << currents_file << "': " << e.what() << "\n";
+            return kExitError;
+        }
+        const CurrentsFileResult parsed = parse_currents_json(raw);
+        if (!parsed.ok) {
+            err << "error: --currents-file '" << currents_file << "': " << parsed.error << "\n";
+            return kExitUsage;
+        }
+        if (parsed.default_temp_rise_c && !temp_rise_set) {
+            opt.temp_rise_c = *parsed.default_temp_rise_c;
+        }
+        // Prepend file specs so explicit CLI --net-current specs appear after them.
+        std::vector<NetCurrentSpec> merged = parsed.specs;
+        merged.insert(merged.end(), opt.net_currents.begin(), opt.net_currents.end());
+        opt.net_currents = std::move(merged);
+    }
+
     std::optional<KiCadPcb> pcb_in_doc;
     if (!pcb_in.empty()) {
         try {
             pcb_in_doc = read_kicad_pcb_file(pcb_in);
+            opt.stackup = pcb_in_doc->stackup;
             opt.layer_copper_thickness_um = extract_stackup_copper_thickness_um(pcb_in_doc->stackup);
             // Also register user layer aliases (e.g. "Top_layer" -> F.Cu thickness) so DSNs
             // exported with user-renamed layers still resolve stackup copper thickness.
@@ -1522,6 +1636,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     } catch (const std::exception& e) {
         err << "error: " << e.what() << "\n";
         return kExitError;
+    }
+    if (opt.obstacle_zones && pcb_in_doc && board.planes.empty()) {
+        for (const KiCadZone& kz : pcb_in_doc->zones) {
+            if (kz.is_keepout || kz.outline_um.size() < 3) continue;
+            const int ni = board.net_index(kz.net_name);
+            for (const std::string& lname : kz.layers) {
+                const int li = board.layer_index(lname);
+                if (li < 0) continue;
+                Plane pl;
+                pl.net = ni;
+                pl.layer = li;
+                pl.outline.reserve(kz.outline_um.size());
+                for (const Vec2& p : kz.outline_um) pl.outline.push_back({p.x, -p.y});
+                board.planes.push_back(std::move(pl));
+            }
+        }
     }
     for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
     if (progress)
@@ -1771,6 +1901,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
         if (res.power_planes.enabled)
             r << ",\n  \"power_planes\": " << power_planes_json(res.power_planes);
+        if (res.current_sizing.enabled)
+            r << ",\n  \"current_sizing\": " << current_sizing_json(res.current_sizing);
         if (res.escape_lanes.enabled)
             r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
         r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
