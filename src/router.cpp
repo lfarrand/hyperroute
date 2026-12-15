@@ -3,6 +3,7 @@
 // The router's driver: run() and its phases, the profile, export and --explain-unrouted.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "kr/live_view.hpp"
 #ifdef KR_NATIVE_GPU
 #include <iostream>
 #endif
@@ -119,6 +120,7 @@ RouteResult GridRouter::run(long long test_budget) {
         res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         return res;
     }
+    live_publish("setup");
     negotiate(res, test_budget);
     phase("export");
     export_result(res);
@@ -219,8 +221,193 @@ RouteResult GridRouter::run(long long test_budget) {
     res.searches = total.searches;
     res.stopped_early = stopped_early_.load();
     res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    live_publish("done", res.iterations, 0, &res, true);
     progress("done");
     return res;
+}
+
+void GridRouter::live_log(const std::string& s) const {
+    if (opt_.live_view && !spec_master_) opt_.live_view->append_log(s);
+}
+
+bool GridRouter::live_stop_requested() const {
+    return opt_.live_view && !spec_master_ && opt_.live_view->stop_requested();
+}
+
+void GridRouter::live_publish(const std::string& phase_name, int pass, int conflicts_n,
+                              const RouteResult* exported, bool done) const {
+    if (!opt_.live_view || spec_master_) return;
+    LiveSnapshot snap;
+    snap.phase = phase_name;
+    snap.pass = pass;
+    snap.nets_in_conflict = conflicts_n;
+    const WorkSnap w = work_now();
+    snap.expansions = w.expansions;
+    snap.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count();
+    snap.done = done;
+
+    auto emit_airlines_for_net = [&](std::size_t ni, bool has_new_copper) {
+        const NetPlan& p = plans_[ni];
+        const Net& bn = b_.nets[ni];
+        if (!p.routable || p.fanout) return;
+        std::vector<std::size_t> on_pads;
+        on_pads.reserve(bn.pads.size());
+        for (std::size_t k = 0; k < bn.pads.size(); ++k)
+            if (!p.off(k)) on_pads.push_back(k);
+        if (on_pads.size() < 2) return;
+
+        std::vector<int> parent(on_pads.size());
+        for (std::size_t i = 0; i < parent.size(); ++i) parent[i] = static_cast<int>(i);
+        auto uf_find = [&](int x) {
+            while (parent[static_cast<std::size_t>(x)] != x) {
+                parent[static_cast<std::size_t>(x)] = parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(x)])];
+                x = parent[static_cast<std::size_t>(x)];
+            }
+            return x;
+        };
+        auto uf_unite = [&](int a, int b) {
+            a = uf_find(a);
+            b = uf_find(b);
+            if (a != b) parent[static_cast<std::size_t>(b)] = a;
+        };
+
+        // Incremental existing copper groups join their pads.
+        if (p.group.size() == bn.pads.size()) {
+            std::unordered_map<int, int> grp_first;
+            for (std::size_t i = 0; i < on_pads.size(); ++i) {
+                const int g = p.group[on_pads[i]];
+                if (g < 0) continue;
+                auto [it, ins] = grp_first.emplace(g, static_cast<int>(i));
+                if (!ins) uf_unite(it->second, static_cast<int>(i));
+            }
+        }
+
+        if (has_new_copper && !states_[ni].conns.empty()) {
+            std::unordered_map<int, int> node_owner;
+            for (std::size_t i = 0; i < on_pads.size(); ++i) {
+                const std::size_t k = on_pads[i];
+                if (k < p.terms.size()) {
+                    for (int nd : p.terms[k]) {
+                        auto [it, ins] = node_owner.emplace(nd, static_cast<int>(i));
+                        if (!ins) uf_unite(it->second, static_cast<int>(i));
+                    }
+                }
+            }
+            for (const auto& c : states_[ni].conns) {
+                int comp = -1;
+                for (int nd : c.nodes) {
+                    auto it = node_owner.find(nd);
+                    if (it != node_owner.end()) {
+                        if (comp < 0) comp = it->second;
+                        else uf_unite(comp, it->second);
+                    }
+                }
+                if (comp >= 0) {
+                    for (int nd : c.nodes) node_owner.emplace(nd, comp);
+                }
+            }
+        }
+
+        // Emit one airline per disconnected component back to component 0's nearest pad.
+        const int root = uf_find(0);
+        std::unordered_map<int, std::size_t> comp_rep;
+        for (std::size_t i = 1; i < on_pads.size(); ++i) {
+            const int r = uf_find(static_cast<int>(i));
+            if (r != root) comp_rep.emplace(r, on_pads[i]);
+        }
+        for (const auto& [comp_id, k_un] : comp_rep) {
+            (void)comp_id;
+            const Vec2 a = b_.pads[bn.pads[k_un]].pos;
+            Vec2 best = b_.pads[bn.pads[on_pads[0]]].pos;
+            double best_d2 = std::numeric_limits<double>::infinity();
+            for (std::size_t i = 0; i < on_pads.size(); ++i) {
+                if (uf_find(static_cast<int>(i)) != root) continue;
+                const Vec2 q = b_.pads[bn.pads[on_pads[i]]].pos;
+                const double dx = a.x - q.x, dy = a.y - q.y;
+                const double d2 = dx * dx + dy * dy;
+                if (d2 < best_d2) {
+                    best_d2 = d2;
+                    best = q;
+                }
+            }
+            snap.airlines.push_back({static_cast<int>(ni), a.x, a.y, best.x, best.y});
+        }
+    };
+
+    if (exported) {
+        snap.connections_total = exported->connections;
+        snap.connections_routed = exported->connections_routed;
+        for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+            const NetRoute& nr = exported->nets[ni];
+            for (const auto& wire : nr.wires) {
+                for (std::size_t k = 0; k + 1 < wire.pts.size(); ++k) {
+                    snap.segments.push_back({static_cast<int>(ni), wire.layer, wire.width,
+                                             wire.pts[k].x, wire.pts[k].y, wire.pts[k + 1].x, wire.pts[k + 1].y});
+                }
+            }
+            for (const auto& v : nr.vias) {
+                const double dia = (v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < b_.vias.size())
+                                       ? b_.vias[static_cast<std::size_t>(v.padstack)].diameter
+                                       : 600.0;
+                snap.vias_list.push_back({static_cast<int>(ni), v.pos.x, v.pos.y, dia});
+            }
+            if (nr.connections > nr.connections_routed) {
+                const bool kept_copper = !nr.wires.empty() || !nr.vias.empty();
+                emit_airlines_for_net(ni, kept_copper);
+            }
+        }
+        snap.vias = static_cast<int>(snap.vias_list.size());
+    } else {
+        for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+            const NetPlan& p = plans_[ni];
+            if (!p.routable) continue;
+            const int net_conns = p.fanout ? p.fanout_count : std::max(0, p.on_board - 1);
+            const NetState& st = states_[ni];
+            snap.connections_total += net_conns;
+            snap.connections_routed += st.routed;
+            const double via_dia = p.via_dia > 0.0 ? p.via_dia : 600.0;
+            for (const auto& c : st.conns) {
+                const std::size_t sz = c.nodes.size();
+                if (sz < 2) continue;
+                std::size_t seg_start = 0;
+                int prev_dx = 0, prev_dy = 0;
+                bool has_dir = false;
+                auto flush_seg = [&](std::size_t end_idx) {
+                    if (end_idx <= seg_start) return;
+                    const int n0 = c.nodes[seg_start], n1 = c.nodes[end_idx];
+                    const Vec2 p0 = center(node_x(n0), node_y(n0));
+                    const Vec2 p1 = center(node_x(n1), node_y(n1));
+                    const double width = c.narrow[seg_start] ? w_def_ : p.w;
+                    snap.segments.push_back({static_cast<int>(ni), node_l(n0), width, p0.x, p0.y, p1.x, p1.y});
+                };
+                for (std::size_t k = 1; k < sz; ++k) {
+                    const int a = c.nodes[k - 1], b = c.nodes[k];
+                    const int la = node_l(a), lb = node_l(b);
+                    if (la != lb) {
+                        flush_seg(k - 1);
+                        const Vec2 vp = center(node_x(b), node_y(b));
+                        snap.vias_list.push_back({static_cast<int>(ni), vp.x, vp.y, via_dia});
+                        seg_start = k;
+                        has_dir = false;
+                        continue;
+                    }
+                    const int dx = node_x(b) - node_x(a);
+                    const int dy = node_y(b) - node_y(a);
+                    if (has_dir && (dx != prev_dx || dy != prev_dy)) {
+                        flush_seg(k - 1);
+                        seg_start = k - 1;
+                    }
+                    prev_dx = dx;
+                    prev_dy = dy;
+                    has_dir = true;
+                }
+                flush_seg(sz - 1);
+            }
+            if (st.routed < net_conns) emit_airlines_for_net(ni, true);
+        }
+        snap.vias = static_cast<int>(snap.vias_list.size());
+    }
+    opt_.live_view->publish(snap);
 }
 
 void GridRouter::phase(const std::string& next) {
@@ -901,6 +1088,16 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
 }
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
+    if (opt.live && !opt.live_view) {
+        LiveViewServer server;
+        std::string err;
+        if (!server.start(board, opt.live_port, &err))
+            throw std::runtime_error("live viewer failed to start on 127.0.0.1:" + std::to_string(opt.live_port) + ": " + err);
+        RouterOptions live_opt = opt;
+        live_opt.live = false;
+        live_opt.live_view = &server;
+        return route_board(board, live_opt);
+    }
     if (opt.portfolio > 1) return detail::route_board_portfolio(board, opt);
     return detail::route_board_single(board, opt);
 }

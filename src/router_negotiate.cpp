@@ -1893,8 +1893,15 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     std::vector<int> streak(cv.conflict_order ? plans_.size() : 0, 0);  // passes in a row in conflict
     std::size_t prev_conflicts = std::numeric_limits<std::size_t>::max();
     bool slow_phase = false;  // two_phase: conflicts have stopped falling
+    bool live_stopped = false;
     std::vector<std::pair<int, std::vector<int>>> found;  // each net in conflict, with its conflicting vertices
-    for (; iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
+    if (live_stop_requested()) {
+        live_stopped = true;
+        cancelled_.store(true, std::memory_order_relaxed);
+        stopped_early_.store(true, std::memory_order_relaxed);
+        note(res, "live viewer: stop requested; keeping best routing so far");
+    }
+    for (; !live_stopped && iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
         pres_ = iter == 0 ? 0.0f : pres;
         hard_ = false;
         soft_margin_on_ = cv.soft_margin;
@@ -1942,12 +1949,13 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
            << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count() << " s)";
         log(ss.str());
         progress("negotiate", iter + 1, static_cast<int>(next.size()));
+        live_publish("negotiate", iter + 1, static_cast<int>(next.size()));
         last_conflicts = next.size();
         if (next.size() < best_conflicts) {
             best_conflicts = next.size();
             best_vertices = conflict_vertices;
             since_best = 0;
-            if (opt_.wide_batch) best_states = states_;
+            if (opt_.wide_batch || (opt_.live_view && !spec_master_)) best_states = states_;
         } else if (opt_.wide_batch && next.size() == best_conflicts && conflict_vertices < best_vertices) {
             best_vertices = conflict_vertices;
             best_states = states_;
@@ -1995,6 +2003,14 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         // Cap stops unbounded growth over long runs (lower caps measurably hurt completion).
         const double growth = cv.two_phase && slow_phase ? std::sqrt(opt_.pres_growth) : opt_.pres_growth;
         pres = std::min(pres * static_cast<float>(growth), 1e9f);
+        if (live_stop_requested()) {
+            live_stopped = true;
+            cancelled_.store(true, std::memory_order_relaxed);
+            stopped_early_.store(true, std::memory_order_relaxed);
+            note(res, "live viewer: stop requested; keeping best routing so far");
+            ++iter;
+            break;
+        }
         if (out_of_time()) {
             if (!cancelled()) note(res, "time limit reached during negotiation");
             ++iter;
@@ -2003,8 +2019,9 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     }
     // Under --wide-batch, Jacobi passes can drift into more conflicting nets during the
     // stall tail; restore the lowest-conflict pass before settle_conflicts so late Jacobi
-    // oscillation cannot lose connections already separated earlier.
-    if (opt_.wide_batch && !best_states.empty() && last_conflicts > best_conflicts) {
+    // oscillation cannot lose connections already separated earlier. The same applies if
+    // the live viewer Stop button interrupted negotiation on a higher-conflict pass.
+    if ((opt_.wide_batch || live_stopped) && !best_states.empty() && last_conflicts > best_conflicts) {
         for (std::size_t i = 0; i < states_.size(); ++i) {
             const bool copper = !(states_[i].conns == best_states[i].conns);
             if (copper) stamp_net(static_cast<int>(i), -1);
@@ -2033,6 +2050,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     phase("second chance");
     second_chance(cx, order, 0, t);
     check_maps();
+    live_publish("endgame");
 
     // Rip-up repair: an incomplete net takes its least-conflicting path through the nets in
     // its way, which are then rerouted around it. Kept only if the board routes more
@@ -2043,12 +2061,22 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         progress("repair");
     }
     for (int round = 0; round < opt_.repair_rounds; ++round) {
+        if (live_stop_requested()) {
+            cancelled_.store(true, std::memory_order_relaxed);
+            stopped_early_.store(true, std::memory_order_relaxed);
+            if (!live_stopped) {
+                live_stopped = true;
+                note(res, "live viewer: stop requested; keeping best routing so far");
+            }
+            break;
+        }
         const int gained = repair_round(cx, order, round);
         repairs += gained;
         log("repair round " + std::to_string(round + 1) + ": " + std::to_string(gained) + " nets improved, " +
             std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +
             std::to_string(repair_locked_rejects_) + " crossed a locked net, " + std::to_string(repair_many_rejects_) +
             " too many blockers, " + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count()) + " s");
+        live_publish("repair", round + 1);
         if (gained == 0) break;
     }
     if (!extra_left() && opt_.repair_rounds > 0) note(res, "rip-up repair stopped at its work budget");
@@ -2068,19 +2096,29 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     }
     check_maps();
     if (opt_.cleanup) {
-        phase("cleanup");
-        progress("cleanup");
-        cleanup(res, order);
-        check_maps();
-        // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
-        // free, so incomplete nets get the whole-board detour once more.
-        phase("cleanup second chance");
-        second_chance(cx, order, 2, t);
-        check_maps();
-        // Item 16. After the second chance, so a detour cannot put a removed via pair back.
-        // router_negotiate.cpp is the negotiation lane; this is the call site only.
-        reduce_layer_changes(res, order);
-        check_maps();
+        if (live_stop_requested()) {
+            cancelled_.store(true, std::memory_order_relaxed);
+            stopped_early_.store(true, std::memory_order_relaxed);
+            if (!live_stopped) {
+                live_stopped = true;
+                note(res, "live viewer: stop requested; keeping best routing so far");
+            }
+        } else {
+            phase("cleanup");
+            progress("cleanup");
+            cleanup(res, order);
+            check_maps();
+            // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
+            // free, so incomplete nets get the whole-board detour once more.
+            phase("cleanup second chance");
+            second_chance(cx, order, 2, t);
+            check_maps();
+            // Item 16. After the second chance, so a detour cannot put a removed via pair back.
+            // router_negotiate.cpp is the negotiation lane; this is the call site only.
+            reduce_layer_changes(res, order);
+            check_maps();
+            live_publish("cleanup");
+        }
     }
     // After clean-up's second chance, so its gains are counted too.
     if (t.penalised_wins > 0)

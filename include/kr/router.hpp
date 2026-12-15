@@ -21,6 +21,8 @@
 
 namespace kr {
 
+class LiveViewServer;
+
 // Progress report, delivered through RouterOptions::progress.
 struct Progress {
     std::string phase;     // "negotiate", "endgame", "repair", "cleanup", "verify" or "done"
@@ -288,6 +290,11 @@ struct RouterOptions {
     int cancel_poll_ms = 100;
     bool profile_endgame = false;  // time the serial route calls for each selected conflicting net
     bool profile_residual = false;  // endgame, clean-up and the existing speculation crew
+    // Plan item 85 (Step P5): optional local browser live viewer (--live, --live-port).
+    // Binds strictly to 127.0.0.1. Changes no route unless Stop is triggered.
+    bool live = false;
+    int live_port = 7878;
+    LiveViewServer* live_view = nullptr;  // optional externally-owned live viewer bridge
 };
 
 struct RoutedWire {
