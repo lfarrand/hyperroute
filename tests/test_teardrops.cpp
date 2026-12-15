@@ -972,3 +972,211 @@ TEST_CASE("Decoupling review regression: T-junction splits, layer/shape attachme
         REQUIRE(checked_3v3);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Regression tests for PR #227 Round-2 Copilot Code Review findings (1..6)
+// ---------------------------------------------------------------------------
+
+TEST_CASE("Teardrops round-2 regression: signed literals and +/- in .kicad_dru terminate cleanly (Finding 1)",
+          "[teardrops][review]") {
+    const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_synthetic_teardrop_board_v10());
+    for (const char* cond : {
+             "A.NetName == 'SIG' && -1 < 0",
+             "A.NetName == 'SIG' + 'X'",
+             "-0.5 == +0.5",
+         }) {
+        kr::KiCadDesignRules rules;
+        kr::KiCadDruRule r;
+        r.name = "SignedExprRule";
+        r.condition = cond;
+        kr::KiCadDruConstraint c;
+        c.kind = "clearance";
+        c.min_um = 600.0;
+        r.constraints.push_back(c);
+        rules.custom_rules.push_back(r);
+
+        const auto plan = kr::plan_teardrops(pcb, {}, &rules);
+        REQUIRE(plan.teardrops_generated == 0);
+        REQUIRE(plan.skipped_for_clearance == 4);
+        CHECK(plan.skipped[0].reason == kr::TeardropSkipReason::UnsupportedCustomRule);
+    }
+}
+
+TEST_CASE("Teardrops round-2 regression: custom pad copper (primitives ...) and conservative fallback (Finding 2)",
+          "[teardrops][review]") {
+    // Tiny 0.15 mm anchor at (6.6, 13.7) sits ~0.65 mm above J1's teardrop (would pass if only anchor checked),
+    // while its rotated custom polygon primitive extends downward to y = 14.35 (< 0.21 mm clearance).
+    SECTION("Rotated custom pad gr_poly primitive triggers ClearanceForeignPad") {
+        const std::string extra =
+            "\t(footprint \"Test:CustomPad\" (layer \"F.Cu\") (uuid \"91000000-0000-4000-8000-000000000001\") (at 6.6 13.7)\n"
+            "\t\t(property \"Reference\" \"R10\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"91000000-0000-4000-8000-000000000002\"))\n"
+            "\t\t(pad \"1\" smd custom (at 0 0 270) (size 0.15 0.15) (layers \"F.Cu\") (net \"GND\")\n"
+            "\t\t\t(options (clearance outline) (anchor circle))\n"
+            "\t\t\t(primitives\n"
+            "\t\t\t\t(gr_poly (pts (xy 0.0 -0.2) (xy 0.65 -0.2) (xy 0.65 0.2) (xy 0.0 0.2)) (width 0) (fill yes))\n"
+            "\t\t\t)\n"
+            "\t\t\t(uuid \"91000000-0000-4000-8000-000000000003\")\n"
+            "\t\t)\n"
+            "\t)\n";
+        const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
+        REQUIRE(plan.skipped_for_clearance == 1);
+        REQUIRE(plan.skipped[0].footprint_ref == "J1");
+        REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceForeignPad);
+    }
+
+    SECTION("Custom pad with rect, line, arc, and circle primitives exercises all primitive extractors") {
+        const std::string extra =
+            "\t(footprint \"Test:CustomAll\" (layer \"F.Cu\") (uuid \"91100000-0000-4000-8000-000000000001\") (at 6.6 13.6)\n"
+            "\t\t(property \"Reference\" \"R11\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"91100000-0000-4000-8000-000000000002\"))\n"
+            "\t\t(pad \"1\" smd custom (at 0 0) (size 0.15 0.15) (layers \"F.Cu\") (net \"GND\")\n"
+            "\t\t\t(primitives\n"
+            "\t\t\t\t(gr_rect (start -0.2 0.0) (end 0.2 0.75) (stroke (width 0.05) (type solid)) (fill yes))\n"
+            "\t\t\t\t(gr_line (start -0.3 -0.5) (end 0.3 -0.5) (stroke (width 0.1) (type solid)))\n"
+            "\t\t\t\t(gr_arc (start -0.3 -0.8) (mid 0.0 -1.0) (end 0.3 -0.8) (stroke (width 0.1) (type solid)))\n"
+            "\t\t\t\t(gr_circle (center 0.0 -1.4) (end 0.2 -1.4) (stroke (width 0.05) (type solid)) (fill no))\n"
+            "\t\t\t\t(gr_circle (center 0.5 -1.4) (end 0.65 -1.4) (width 0) (fill yes))\n"
+            "\t\t\t)\n"
+            "\t\t\t(uuid \"91100000-0000-4000-8000-000000000003\")\n"
+            "\t\t)\n"
+            "\t)\n";
+        const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
+        REQUIRE(plan.skipped_for_clearance == 1);
+        REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceForeignPad);
+    }
+
+    SECTION("Unsupported custom pad primitive (gr_curve) is conservatively refused") {
+        const std::string extra =
+            "\t(footprint \"Test:CustomBezier\" (layer \"F.Cu\") (uuid \"91200000-0000-4000-8000-000000000001\") (at 20 5)\n"
+            "\t\t(property \"Reference\" \"R12\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"91200000-0000-4000-8000-000000000002\"))\n"
+            "\t\t(pad \"1\" smd custom (at 0 0) (size 0.2 0.2) (layers \"F.Cu\") (net \"GND\")\n"
+            "\t\t\t(primitives (gr_curve (pts (xy 0 0) (xy 1 0) (xy 1 1) (xy 2 1)) (width 0.1)))\n"
+            "\t\t\t(uuid \"91200000-0000-4000-8000-000000000003\")\n"
+            "\t\t)\n"
+            "\t)\n";
+        const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
+        REQUIRE(plan.skipped_for_clearance >= 2);  // both F.Cu junctions refused safely
+        CHECK(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceForeignPad);
+    }
+}
+
+TEST_CASE("Teardrops round-2 regression: pad-level and inherited footprint (clearance ...) overrides (Finding 3)",
+          "[teardrops][review]") {
+    // Foreign pad at (6.5, 13.7) with size 0.6x0.6 has bottom edge at y=14.0 (~0.35 mm from J1 teardrop:
+    // clean under default 0.21 mm clearance, violated under 0.60 mm local clearance override).
+    const std::string base_pad =
+        "\t(footprint \"Test:LocalClr\" (layer \"F.Cu\") (uuid \"92000000-0000-4000-8000-000000000001\") (at 6.5 13.7)\n"
+        "\t\t(property \"Reference\" \"R20\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"92000000-0000-4000-8000-000000000002\"))\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"92000000-0000-4000-8000-000000000003\"))\n"
+        "\t)\n";
+    REQUIRE(kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(base_pad))).skipped_for_clearance == 0);
+
+    SECTION("Pad-level (clearance 0.6) override skips unsafe teardrop") {
+        const std::string with_pad_clr =
+            "\t(footprint \"Test:LocalClr\" (layer \"F.Cu\") (uuid \"92000000-0000-4000-8000-000000000001\") (at 6.5 13.7)\n"
+            "\t\t(property \"Reference\" \"R20\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"92000000-0000-4000-8000-000000000002\"))\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (clearance 0.6) (uuid \"92000000-0000-4000-8000-000000000003\"))\n"
+            "\t)\n";
+        const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(with_pad_clr)));
+        REQUIRE(plan.skipped_for_clearance == 1);
+        REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceForeignPad);
+    }
+
+    SECTION("Footprint-level (clearance 0.6) inherited by pad skips unsafe teardrop") {
+        const std::string with_fp_clr =
+            "\t(footprint \"Test:LocalClr\" (layer \"F.Cu\") (uuid \"92000000-0000-4000-8000-000000000001\") (at 6.5 13.7)\n"
+            "\t\t(clearance 0.6)\n"
+            "\t\t(property \"Reference\" \"R20\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"92000000-0000-4000-8000-000000000002\"))\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"92000000-0000-4000-8000-000000000003\"))\n"
+            "\t)\n";
+        const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(with_fp_clr)));
+        REQUIRE(plan.skipped_for_clearance == 1);
+        REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceForeignPad);
+    }
+}
+
+TEST_CASE("Teardrops round-2 regression: scoped custom hole_clearance evaluated on foreign vias (Finding 4)",
+          "[teardrops][review]") {
+    // Foreign OTHER via at (6.5, 13.85) with copper diameter 0.4 mm (r=0.2) and drill 0.2 mm (r=0.1).
+    // J1 teardrop upper edge at x=6.5 is at y=14.382 -> copper gap ~0.33 mm (> 0.21 mm clean),
+    // drill gap ~0.43 mm (> 0.26 mm default hole clearance, but < 0.61 mm under scoped 0.6 mm rule!).
+    const std::string extra =
+        "\t(via (at 6.5 13.85) (size 0.4) (drill 0.2) (layers \"F.Cu\" \"B.Cu\") (net \"OTHER\") "
+        "(uuid \"93000000-0000-4000-8000-000000000001\"))\n";
+    const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra));
+    REQUIRE(kr::plan_teardrops(pcb).skipped_for_clearance == 0);
+
+    kr::KiCadDesignRules rules;
+    kr::KiCadDruRule r;
+    r.name = "OtherViaHoleClr";
+    r.condition = "A.NetName == 'OTHER'";
+    kr::KiCadDruConstraint c;
+    c.kind = "hole_clearance";
+    c.min_um = 600.0;
+    r.constraints.push_back(c);
+    rules.custom_rules.push_back(r);
+
+    const auto plan = kr::plan_teardrops(pcb, {}, &rules);
+    REQUIRE(plan.skipped_for_clearance == 1);
+    REQUIRE(plan.skipped[0].footprint_ref == "J1");
+    REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceHole);
+
+    // Same rule scoped to an unrelated net must NOT reject the junction.
+    rules.custom_rules[0].condition = "A.NetName == 'UNRELATED'";
+    REQUIRE(kr::plan_teardrops(pcb, {}, &rules).skipped_for_clearance == 0);
+}
+
+TEST_CASE("Teardrops round-2 regression: footprint-nested keepout zones enforced (Finding 5)",
+          "[teardrops][review]") {
+    // Footprint-nested rule area (board-absolute coordinates, matching KiCad .kicad_pcb format)
+    // forbidding copper pours right beside J1's teardrop on F.Cu.
+    const std::string extra =
+        "\t(footprint \"Test:KeepoutFP\" (layer \"F.Cu\") (uuid \"94000000-0000-4000-8000-000000000001\") (at 7.5 13.9)\n"
+        "\t\t(property \"Reference\" \"J9\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"94000000-0000-4000-8000-000000000002\"))\n"
+        "\t\t(zone (layers \"F&B.Cu\") (uuid \"94000000-0000-4000-8000-000000000003\")\n"
+        "\t\t\t(keepout (tracks allowed) (vias not_allowed) (pads allowed) (copperpour not_allowed) (footprints not_allowed))\n"
+        "\t\t\t(polygon (pts (xy 6.6 13.5) (xy 8.5 13.5) (xy 8.5 14.45) (xy 6.6 14.45)))\n"
+        "\t\t)\n"
+        "\t)\n";
+    const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
+    REQUIRE(plan.skipped_for_clearance == 1);
+    REQUIRE(plan.skipped[0].footprint_ref == "J1");
+    REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceKeepout);
+}
+
+TEST_CASE("Decoupling round-2 regression: intermediate same-net PTH pad layer transition (Finding 6)",
+          "[teardrops][decoupling][review]") {
+    // +3V3 routes on F.Cu from U1:1 (10, 10) down 6 mm to intermediate connector PTH pad J1:1 (10, 16),
+    // switches to B.Cu through J1:1 (NO via!), and continues 3 mm right + 6 mm up to B.Cu C1:1 (13, 10).
+    // Euclidean distance = 3 mm, routed copper path through J1:1 barrel = 15 mm (> 10 mm limit)!
+    const std::string raw =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\")\n"
+        "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "\t(net 0 \"\") (net 1 \"GND\") (net 2 \"+3V3\")\n"
+        "\t(footprint \"Pkg:QFN4\" (layer \"F.Cu\") (uuid \"95000000-0000-4000-8000-000000000001\") (at 10 10)\n"
+        "\t\t(property \"Reference\" \"U1\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"95000000-0000-4000-8000-000000000002\"))\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"+3V3\") (uuid \"95000000-0000-4000-8000-000000000003\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"95000000-0000-4000-8000-000000000004\"))\n"
+        "\t\t(pad \"3\" smd rect (at 2 2) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"95000000-0000-4000-8000-000000000005\"))\n"
+        "\t\t(pad \"4\" smd rect (at 2 0) (size 0.6 0.6) (layers \"F.Cu\") (net \"GND\") (uuid \"95000000-0000-4000-8000-000000000006\"))\n"
+        "\t)\n"
+        "\t(footprint \"Conn:PTH1\" (layer \"F.Cu\") (uuid \"95000000-0000-4000-8000-000000000010\") (at 10 16)\n"
+        "\t\t(property \"Reference\" \"J1\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"95000000-0000-4000-8000-000000000011\"))\n"
+        "\t\t(pad \"1\" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers \"*.Cu\" \"*.Mask\") (net \"+3V3\") (uuid \"95000000-0000-4000-8000-000000000012\"))\n"
+        "\t)\n"
+        "\t(footprint \"Cap:0402\" (layer \"B.Cu\") (uuid \"95000000-0000-4000-8000-000000000020\") (at 13 10)\n"
+        "\t\t(property \"Reference\" \"C1\" (at 0 0 0) (layer \"B.SilkS\") (uuid \"95000000-0000-4000-8000-000000000021\"))\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"B.Cu\") (net \"+3V3\") (uuid \"95000000-0000-4000-8000-000000000022\"))\n"
+        "\t\t(pad \"2\" smd rect (at 1 0) (size 0.6 0.6) (layers \"B.Cu\") (net \"GND\") (uuid \"95000000-0000-4000-8000-000000000023\"))\n"
+        "\t)\n"
+        "\t(segment (start 10 10) (end 10 16) (width 0.25) (layer \"F.Cu\") (net \"+3V3\") (uuid \"95000000-0000-4000-8000-000000000030\"))\n"
+        "\t(segment (start 10 16) (end 13 16) (width 0.25) (layer \"B.Cu\") (net \"+3V3\") (uuid \"95000000-0000-4000-8000-000000000031\"))\n"
+        "\t(segment (start 13 16) (end 13 10) (width 0.25) (layer \"B.Cu\") (net \"+3V3\") (uuid \"95000000-0000-4000-8000-000000000032\"))\n"
+        ")\n";
+    const auto rep = kr::audit_decoupling_proximity(kr::read_kicad_pcb(raw));
+    REQUIRE_FALSE(rep.passed());
+    REQUIRE(rep.findings.size() == 1);
+    CHECK(rep.findings[0].distance_basis == "routed_copper");
+    CHECK(rep.findings[0].nearest_cap_ref == "C1");
+    REQUIRE(rep.findings[0].routed_distance_um.has_value());
+    CHECK(*rep.findings[0].routed_distance_um == Approx(15000.0));
+}

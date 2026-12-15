@@ -486,7 +486,15 @@ std::vector<DruTok> tokenize_dru_expr(std::string_view s) {
         } else if (c == '!') {
             out.push_back({DruTok::Kind::Op, "!"});
             ++i;
-        } else if (std::isalnum(c) || c == '_' || c == '.' || c == '-' || c == '+') {
+        } else if ((c == '+' || c == '-') && i + 1 < s.size() &&
+                   (std::isdigit(static_cast<unsigned char>(s[i + 1])) || s[i + 1] == '.')) {
+            const std::size_t start = i++;
+            while (i < s.size() &&
+                   (std::isalnum(static_cast<unsigned char>(s[i])) || s[i] == '_' || s[i] == '.')) {
+                ++i;
+            }
+            out.push_back({DruTok::Kind::Op, std::string(s.substr(start, i - start))});
+        } else if (std::isalnum(c) || c == '_' || c == '.') {
             const std::size_t start = i;
             while (i < s.size() &&
                    (std::isalnum(static_cast<unsigned char>(s[i])) || s[i] == '_' || s[i] == '.')) {
@@ -876,6 +884,161 @@ std::vector<Vec2> build_teardrop_polygon(Vec2 anchor_pt, Vec2 u, double base_wid
 // Clearance guard against every same-layer foreign copper / hole / keepout / edge
 // ---------------------------------------------------------------------------
 
+// Extract local (clearance <mm>) override from a pad or footprint AST node (0 if absent/inherit).
+double read_local_clearance_um(const KiCadSExpr* node) {
+    if (!node) return 0.0;
+    if (const auto* cl = node->find("clearance"); cl && cl->size() >= 2 && !cl->items[1].is_list) {
+        double val = 0.0;
+        if (parse_number_strict(cl->items[1].atom, val) && val > 0.0) {
+            return val * 1000.0;
+        }
+    }
+    return 0.0;
+}
+
+// Expand a zone's (layer ...) / (layers ...) against the board's copper layers.
+std::vector<std::string> expand_zone_copper_layers(const KiCadPcb& pcb, const KiCadSExpr& znode) {
+    const auto board_cu = pcb.copper_layer_names();
+    std::vector<std::string> out;
+    auto add_unique = [&](const std::string& l) {
+        if (std::find(out.begin(), out.end(), l) == out.end()) out.push_back(l);
+    };
+    auto add_token = [&](std::string_view tok) {
+        if (tok == "*.Cu") {
+            for (const auto& l : board_cu) add_unique(l);
+        } else if (tok == "F&B.Cu") {
+            for (const auto& l : board_cu) {
+                if (pcb.is_outer_copper_layer(l)) add_unique(l);
+            }
+        } else if (tok == "*.Inner.Cu") {
+            for (const auto& l : board_cu) {
+                if (pcb.is_inner_copper_layer(l)) add_unique(l);
+            }
+        } else if (std::find(board_cu.begin(), board_cu.end(), tok) != board_cu.end()) {
+            add_unique(std::string(tok));
+        }
+    };
+    if (const auto* ln = znode.find("layer"); ln && ln->size() >= 2 && !ln->items[1].is_list) {
+        add_token(ln->items[1].atom);
+    }
+    if (const auto* lns = znode.find("layers")) {
+        for (std::size_t k = 1; k < lns->size(); ++k) {
+            if (!lns->items[k].is_list) add_token(lns->items[k].atom);
+        }
+    }
+    return out;
+}
+
+// Extract custom pad copper (primitives ...) in KiCad board coordinates.
+void extract_custom_pad_primitives(const KiCadPad& pad, const KiCadSExpr* pad_node,
+                                   std::vector<Shape>& out_shapes, bool& out_unsupported) {
+    if (!pad_node) return;
+    const auto* prims = pad_node->find("primitives");
+    if (!prims) return;
+
+    auto xform = [&](Vec2 p_local) -> Vec2 {
+        return pad.position_um + kicad_rotate(p_local, pad.rotation_deg);
+    };
+    auto prim_filled = [](const KiCadSExpr& node) -> bool {
+        if (const auto* fl = node.find("fill"); fl && fl->size() >= 2 && !fl->items[1].is_list) {
+            const std::string& v = fl->items[1].atom;
+            return v != "no" && v != "none";
+        }
+        return true;  // KiCad custom pad primitives default to filled when (fill ...) is omitted
+    };
+    auto append_edges = [&](const std::vector<Vec2>& pts, bool closed, double r) {
+        if (pts.size() < 2) return;
+        const std::size_t n = closed ? pts.size() : pts.size() - 1;
+        for (std::size_t i = 0; i < n; ++i) {
+            out_shapes.push_back(Shape::capsule(pts[i], pts[(i + 1) % pts.size()], r));
+        }
+    };
+
+    for (std::size_t i = 1; i < prims->size(); ++i) {
+        const auto& item = prims->items[i];
+        if (!item.is_list) continue;
+        const std::string& h = item.head();
+        const double stroke_r = 0.5 * read_stroke_width_um(item);
+
+        if (h == "gr_poly") {
+            const auto* pts_node = item.find("pts");
+            if (!pts_node) continue;
+            std::vector<Vec2> pts;
+            for (std::size_t k = 1; k < pts_node->size(); ++k) {
+                const auto& pt = pts_node->items[k];
+                if (pt.is_list && pt.head() == "xy" && pt.size() >= 3) {
+                    pts.push_back(xform({pt.number_at(1) * 1000.0, pt.number_at(2) * 1000.0}));
+                }
+            }
+            if (pts.size() >= 3) {
+                if (prim_filled(item)) out_shapes.push_back(Shape::polygon(pts));
+                if (stroke_r > 0.0 || !prim_filled(item)) append_edges(pts, true, stroke_r);
+            }
+        } else if (h == "gr_rect") {
+            const auto* st = item.find("start");
+            const auto* en = item.find("end");
+            if (st && en && st->size() >= 3 && en->size() >= 3) {
+                const double x0 = st->number_at(1) * 1000.0;
+                const double y0 = st->number_at(2) * 1000.0;
+                const double x1 = en->number_at(1) * 1000.0;
+                const double y1 = en->number_at(2) * 1000.0;
+                std::vector<Vec2> corners = {
+                    xform({x0, y0}), xform({x1, y0}), xform({x1, y1}), xform({x0, y1}),
+                };
+                if (prim_filled(item)) out_shapes.push_back(Shape::polygon(corners));
+                if (stroke_r > 0.0 || !prim_filled(item)) append_edges(corners, true, stroke_r);
+            }
+        } else if (h == "gr_line") {
+            const auto* st = item.find("start");
+            const auto* en = item.find("end");
+            if (st && en && st->size() >= 3 && en->size() >= 3) {
+                out_shapes.push_back(Shape::capsule(
+                    xform({st->number_at(1) * 1000.0, st->number_at(2) * 1000.0}),
+                    xform({en->number_at(1) * 1000.0, en->number_at(2) * 1000.0}),
+                    stroke_r));
+            }
+        } else if (h == "gr_arc") {
+            const auto* st = item.find("start");
+            const auto* md = item.find("mid");
+            const auto* en = item.find("end");
+            if (st && md && en && st->size() >= 3 && md->size() >= 3 && en->size() >= 3) {
+                std::vector<GraphicObstacle> arc_obs;
+                sample_arc_edges(
+                    xform({st->number_at(1) * 1000.0, st->number_at(2) * 1000.0}),
+                    xform({md->number_at(1) * 1000.0, md->number_at(2) * 1000.0}),
+                    xform({en->number_at(1) * 1000.0, en->number_at(2) * 1000.0}),
+                    stroke_r, "", arc_obs);
+                for (auto& o : arc_obs) out_shapes.push_back(std::move(o.shape));
+            }
+        } else if (h == "gr_circle") {
+            const auto* ct = item.find("center");
+            const auto* en = item.find("end");
+            if (ct && en && ct->size() >= 3 && en->size() >= 3) {
+                const Vec2 c = xform({ct->number_at(1) * 1000.0, ct->number_at(2) * 1000.0});
+                const Vec2 e = xform({en->number_at(1) * 1000.0, en->number_at(2) * 1000.0});
+                const double r = norm(e - c);
+                if (r > 1e-6) {
+                    if (prim_filled(item)) {
+                        out_shapes.push_back(Shape::circle(c, r + stroke_r));
+                    } else {
+                        constexpr int kSteps = 32;
+                        const double sagitta = r * (1.0 - std::cos(kPi / static_cast<double>(kSteps)));
+                        std::vector<Vec2> pts;
+                        pts.reserve(kSteps);
+                        for (int k = 0; k < kSteps; ++k) {
+                            const double ang = (2.0 * kPi * static_cast<double>(k)) / static_cast<double>(kSteps);
+                            pts.push_back({c.x + r * std::cos(ang), c.y + r * std::sin(ang)});
+                        }
+                        append_edges(pts, true, stroke_r + sagitta);
+                    }
+                }
+            }
+        } else {
+            out_unsupported = true;
+        }
+    }
+}
+
 struct ClearanceContext {
     const KiCadPcb& pcb;
     const TeardropOptions& opt;
@@ -886,8 +1049,10 @@ struct ClearanceContext {
 
     struct PadCacheEntry {
         const KiCadPad* pad = nullptr;
-        Shape copper_shape;
+        std::vector<Shape> copper_shapes;
         Box copper_bbox;
+        bool unsupported_custom_primitive = false;
+        double local_clearance_um = 0.0;
         bool has_drill = false;
         Shape drill_shape;
         Box drill_bbox;
@@ -910,6 +1075,14 @@ struct ClearanceContext {
     };
     std::vector<ViaCacheEntry> vias;
 
+    struct KeepoutObstacle {
+        std::string name;
+        std::vector<std::string> layers;
+        Shape shape;
+        Box bbox;
+    };
+    std::vector<KeepoutObstacle> footprint_keepouts;
+
     struct ExistingTdZone {
         std::string layer;
         std::string net_name;
@@ -923,17 +1096,61 @@ struct ClearanceContext {
         collect_graphics(pcb, edge_cuts, copper_graphics);
         collect_routed_arcs(pcb, routed_arcs);
         for (const auto& fp : pcb.footprints) {
+            const KiCadSExpr* fp_node = nullptr;
             std::vector<const KiCadSExpr*> pad_nodes;
+            double fp_clearance_um = 0.0;
             if (fp.top_level_index > 0 && fp.top_level_index < pcb.root.size()) {
-                pad_nodes = pcb.root.items[fp.top_level_index].find_all("pad");
+                fp_node = &pcb.root.items[fp.top_level_index];
+                pad_nodes = fp_node->find_all("pad");
+                fp_clearance_um = read_local_clearance_um(fp_node);
+
+                // Collect footprint-nested copper keepout zones (stored in board-absolute coordinates in .kicad_pcb).
+                for (const auto* znode : fp_node->find_all("zone")) {
+                    const auto* ko = znode->find("keepout");
+                    if (!ko) continue;
+                    auto forbids = [&](std::string_view key) -> bool {
+                        if (const auto* kn = ko->find(key); kn && kn->size() >= 2 && !kn->items[1].is_list) {
+                            return kn->items[1].atom == "not_allowed";
+                        }
+                        return false;
+                    };
+                    if (!forbids("copperpour") && !forbids("tracks") && !forbids("pads")) continue;
+                    auto zlayers = expand_zone_copper_layers(pcb, *znode);
+                    if (zlayers.empty()) continue;
+                    const auto* poly = znode->find("polygon");
+                    const auto* pts_node = poly ? poly->find("pts") : nullptr;
+                    if (!pts_node) continue;
+                    std::vector<Vec2> pts;
+                    for (std::size_t k = 1; k < pts_node->size(); ++k) {
+                        const auto& pt = pts_node->items[k];
+                        if (pt.is_list && pt.head() == "xy" && pt.size() >= 3) {
+                            pts.push_back({pt.number_at(1) * 1000.0, pt.number_at(2) * 1000.0});
+                        }
+                    }
+                    if (pts.size() >= 3) {
+                        std::string zname = fp.reference;
+                        if (const auto* nm = znode->find("name"); nm && nm->size() >= 2 && !nm->items[1].is_list &&
+                            !nm->items[1].atom.empty()) {
+                            zname = nm->items[1].atom;
+                        }
+                        Shape ksh = Shape::polygon(std::move(pts));
+                        Box kbb = ksh.bbox();
+                        footprint_keepouts.push_back({std::move(zname), std::move(zlayers), std::move(ksh), kbb});
+                    }
+                }
             }
             for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
                 const auto& pad = fp.pads[pi];
                 const KiCadSExpr* pn = (pi < pad_nodes.size()) ? pad_nodes[pi] : nullptr;
                 PadCacheEntry e;
                 e.pad = &pad;
-                e.copper_shape = pad.copper_shape_world();
-                e.copper_bbox = e.copper_shape.bbox();
+                e.copper_shapes.push_back(pad.copper_shape_world());
+                if (pad.pad_shape == "custom") {
+                    extract_custom_pad_primitives(pad, pn, e.copper_shapes, e.unsupported_custom_primitive);
+                }
+                for (const auto& sh : e.copper_shapes) e.copper_bbox.add(sh.bbox());
+                const double pad_clr = read_local_clearance_um(pn);
+                e.local_clearance_um = (pad_clr > 0.0) ? pad_clr : fp_clearance_um;
                 if (extract_pad_drill_shape_from_ast(pad, pn, e.drill_shape)) {
                     e.has_drill = true;
                     e.drill_bbox = e.drill_shape.bbox();
@@ -1032,21 +1249,29 @@ struct ClearanceContext {
             return true;
         };
 
-        // 1. Foreign-net pads (same layer) and foreign / NPTH drill holes (all layers).
+        // 1. Foreign-net pads (same layer, including custom pad primitives and local clearance overrides)
+        //    and foreign / NPTH drill holes (all layers).
         for (const auto& pe : pads) {
             const KiCadPad& pad = *pe.pad;
             const bool same_net = (!net_name.empty() && pad.net_name == net_name);
             if (!same_net && pad.pad_type != "np_thru_hole" && pad.on_layer(layer)) {
                 double req = 0.0;
-                if (!resolve_pair_clr(pad.net_name, "Pad", 0.0, req)) {
+                if (!resolve_pair_clr(pad.net_name, "Pad", pe.local_clearance_um, req)) {
                     return {false, TeardropSkipReason::UnsupportedCustomRule, 0.0, 0.0, dru_refusal};
                 }
+                if (pe.unsupported_custom_primitive) {
+                    return {false, TeardropSkipReason::ClearanceForeignPad, req, 0.0,
+                            "unsupported custom pad primitive on " + pad.footprint_ref + ":" + pad.pad_number};
+                }
                 if (boxes_within(pbox, pe.copper_bbox, req)) {
-                    const double d = dist_shape_shape(poly, pe.copper_shape);
-                    if (d < req - kEpsUm) {
-                        return {false, TeardropSkipReason::ClearanceForeignPad, req, d,
-                                "foreign pad " + pad.footprint_ref + ":" + pad.pad_number +
-                                    " (" + pad.net_name + ")"};
+                    for (const auto& sh : pe.copper_shapes) {
+                        if (!boxes_within(pbox, sh.bbox(), req)) continue;
+                        const double d = dist_shape_shape(poly, sh);
+                        if (d < req - kEpsUm) {
+                            return {false, TeardropSkipReason::ClearanceForeignPad, req, d,
+                                    "foreign pad " + pad.footprint_ref + ":" + pad.pad_number +
+                                        " (" + pad.net_name + ")"};
+                        }
                     }
                 }
             }
@@ -1060,7 +1285,7 @@ struct ClearanceContext {
                                                  hfloor, dru_refusal)) {
                     return {false, TeardropSkipReason::UnsupportedCustomRule, 0.0, 0.0, dru_refusal};
                 }
-                const double req = std::max(base_clr, hfloor) + opt.clearance_margin_um;
+                const double req = std::max({base_clr, hfloor, pe.local_clearance_um}) + opt.clearance_margin_um;
                 if (boxes_within(pbox, pe.drill_bbox, req)) {
                     const double d = dist_shape_shape(poly, pe.drill_shape);
                     if (d < req - kEpsUm) {
@@ -1105,7 +1330,7 @@ struct ClearanceContext {
             }
         }
 
-        // 3. Foreign-net vias (copper on same layer, drill on all layers).
+        // 3. Foreign-net vias (copper on same layer, drill on all layers with scoped hole_clearance).
         for (const auto& ve : vias) {
             const KiCadVia& via = *ve.via;
             if (!net_name.empty() && via.net_name == net_name) continue;
@@ -1121,7 +1346,16 @@ struct ClearanceContext {
                 }
             }
             if (via.drill_um > 0.0) {
-                const double hreq = std::max(req, hole_clr + opt.clearance_margin_um);
+                double via_hole_clr = hole_clr;
+                const std::vector<std::string> obs_classes =
+                    (rules && !via.net_name.empty()) ? rules->net_classes_for_net(via.net_name)
+                                                     : std::vector<std::string>{};
+                if (!eval_custom_clearance_rules(pcb, rules, layer, net_name, td_classes,
+                                                 via.net_name, obs_classes, "Hole", "hole_clearance",
+                                                 via_hole_clr, dru_refusal)) {
+                    return {false, TeardropSkipReason::UnsupportedCustomRule, 0.0, 0.0, dru_refusal};
+                }
+                const double hreq = std::max(req, via_hole_clr + opt.clearance_margin_um);
                 if (boxes_within(pbox, ve.drill_bbox, hreq)) {
                     const double d = dist_shape_shape(poly, ve.drill_shape);
                     if (d < hreq - kEpsUm) {
@@ -1132,7 +1366,7 @@ struct ClearanceContext {
             }
         }
 
-        // 4. Foreign-net filled zones and keepout zones on same layer.
+        // 4. Foreign-net filled zones, top-level keepouts, and footprint-nested keepout zones.
         for (const auto& z : pcb.zones) {
             const bool on_layer = std::find(z.layers.begin(), z.layers.end(), layer) != z.layers.end();
             if (z.is_keepout) {
@@ -1160,6 +1394,18 @@ struct ClearanceContext {
                 if (d < req - kEpsUm) {
                     return {false, TeardropSkipReason::ClearanceForeignZone, req, d,
                             "foreign filled zone on net " + z.net_name};
+                }
+            }
+        }
+        for (const auto& fko : footprint_keepouts) {
+            const bool on_layer = std::find(fko.layers.begin(), fko.layers.end(), layer) != fko.layers.end();
+            if (!on_layer) continue;
+            const double req = base_clr + opt.clearance_margin_um;
+            if (boxes_within(pbox, fko.bbox, req)) {
+                const double d = dist_shape_shape(poly, fko.shape);
+                if (d < req - kEpsUm) {
+                    return {false, TeardropSkipReason::ClearanceKeepout, req, d,
+                            "footprint keepout zone " + fko.name};
                 }
             }
         }
@@ -1511,7 +1757,17 @@ std::vector<std::optional<double>> routed_copper_distances_to_pads(
         }
     }
 
-    // 1c. Start and target pad projections onto physically touching segments on matching layers.
+    // Collect all same-net plated through-hole pads so multi-layer PTH barrels act as layer transitions.
+    std::vector<std::pair<const KiCadPad*, Shape>> same_net_pth_pads;
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& p : fp.pads) {
+            if (p.pad_type == "thru_hole" && p.net_name == net_name && p.copper_layers.size() >= 2) {
+                same_net_pth_pads.emplace_back(&p, p.copper_shape_world());
+            }
+        }
+    }
+
+    // 1c. Start, target, and same-net PTH pad projections onto physically touching segments on matching layers.
     auto add_pad_splits = [&](const KiCadPad& pad, const Shape& psh) {
         for (std::size_t i = 0; i < segs.size(); ++i) {
             const auto* si = segs[i];
@@ -1528,6 +1784,9 @@ std::vector<std::optional<double>> routed_copper_distances_to_pads(
     add_pad_splits(start_pad, start_shape);
     for (std::size_t ti = 0; ti < target_pads.size(); ++ti) {
         add_pad_splits(*target_pads[ti], target_shapes[ti]);
+    }
+    for (const auto& [pth_pad, pth_shape] : same_net_pth_pads) {
+        add_pad_splits(*pth_pad, pth_shape);
     }
 
     // 2. Build deterministic graph from split sub-segments.
@@ -1597,7 +1856,7 @@ std::vector<std::optional<double>> routed_copper_distances_to_pads(
         }
     }
 
-    // 3. Connect layer transitions ONLY through vias on this net (0 planar jump at via center).
+    // 3. Connect layer transitions through vias and same-net plated through-hole pads.
     for (const auto* via : vias) {
         const double via_r = 0.5 * via->size_um;
         std::vector<std::size_t> via_nodes;
@@ -1617,6 +1876,30 @@ std::vector<std::optional<double>> routed_copper_distances_to_pads(
             const double d = norm(node_pos[via_nodes[i]] - node_pos[via_nodes[0]]);
             adj[via_nodes[0]].push_back({via_nodes[i], d});
             adj[via_nodes[i]].push_back({via_nodes[0], d});
+        }
+    }
+
+    for (const auto& [pth_pad, pth_shape] : same_net_pth_pads) {
+        const double pth_r = 0.5 * std::max(pth_pad->size_um.x, pth_pad->size_um.y);
+        std::vector<std::size_t> pth_nodes;
+        const std::size_t hub = get_or_add(pth_pad->copper_layers[0], pth_pad->position_um, pth_r);
+        for (const auto& l : pth_pad->copper_layers) {
+            pth_nodes.push_back(get_or_add(l, pth_pad->position_um, pth_r));
+        }
+        for (std::size_t id = 0; id < node_pos.size(); ++id) {
+            if (!pth_pad->on_layer(node_layer[id])) continue;
+            const double touch = node_half_w[id] + kConnectTolUm;
+            if (dist_point_shape(node_pos[id], pth_shape) <= touch) {
+                pth_nodes.push_back(id);
+            }
+        }
+        std::sort(pth_nodes.begin(), pth_nodes.end());
+        pth_nodes.erase(std::unique(pth_nodes.begin(), pth_nodes.end()), pth_nodes.end());
+        for (const std::size_t nid : pth_nodes) {
+            if (nid == hub) continue;
+            const double d = norm(node_pos[nid] - pth_pad->position_um);
+            adj[hub].push_back({nid, d});
+            adj[nid].push_back({hub, d});
         }
     }
 
