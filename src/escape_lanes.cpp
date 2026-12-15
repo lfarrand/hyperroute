@@ -81,6 +81,22 @@ std::vector<int> preferred_signal_layers(const Board& board, int dx, int dy) {
 
 namespace {
 
+inline int64_t quantize_nm(double um) {
+    if (!std::isfinite(um)) return 0;
+    const double clamped = std::clamp(um * 1000.0, -4.0e15, 4.0e15);
+    return static_cast<int64_t>(std::llround(clamped));
+}
+
+inline int safe_clamp_interior(int64_t v, int dim) {
+    if (dim < 3) return 0;
+    const int64_t hi = static_cast<int64_t>(dim) - 2;
+    return static_cast<int>(std::clamp<int64_t>(v, 1, hi));
+}
+
+inline bool too_close_dist(double d, double need) {
+    return d < need || d <= kZeroGap;
+}
+
 inline double dist2(Vec2 a, Vec2 b) {
     const double dx = a.x - b.x;
     const double dy = a.y - b.y;
@@ -138,22 +154,23 @@ inline Vec2 grid_center(const EscapeGridSpec& gr, int gx, int gy) {
 }
 
 inline int to_gx(const EscapeGridSpec& gr, double x) {
-    return std::clamp(static_cast<int>(std::llround((x - gr.origin.x) / gr.g)), 0, gr.nx - 1);
+    return std::clamp(detail::floor_to_cell((x - gr.origin.x) / gr.g + 0.5), 0, gr.nx - 1);
 }
 
 inline int to_gy(const EscapeGridSpec& gr, double y) {
-    return std::clamp(static_cast<int>(std::llround((y - gr.origin.y) / gr.g)), 0, gr.ny - 1);
+    return std::clamp(detail::floor_to_cell((y - gr.origin.y) / gr.g + 0.5), 0, gr.ny - 1);
 }
 
 inline bool in_grid(const EscapeGridSpec& gr, int gx, int gy) {
     return gx >= 0 && gy >= 0 && gx < gr.nx && gy < gr.ny;
 }
 
-// Find a point guaranteed to lie on the pad's copper (matches src/router_escape.cpp).
-bool find_pad_anchor(const Pad& pad, Vec2& out) {
+// Find a point guaranteed to lie on the pad's copper on `layer` (or any layer when layer < 0).
+bool find_pad_anchor_on_layer(const Pad& pad, int layer, Vec2& out) {
+    auto layer_matches = [&](const LayerShape& c) { return layer < 0 || c.layer < 0 || c.layer == layer; };
     auto on_copper = [&](Vec2 q) {
         for (const auto& c : pad.copper)
-            if (point_in_shape(q, c.shape)) return true;
+            if (layer_matches(c) && point_in_shape(q, c.shape)) return true;
         return false;
     };
     if (on_copper(pad.pos)) {
@@ -161,7 +178,8 @@ bool find_pad_anchor(const Pad& pad, Vec2& out) {
         return true;
     }
     Box bb;
-    for (const auto& c : pad.copper) bb.add(c.shape.bbox());
+    for (const auto& c : pad.copper)
+        if (layer_matches(c)) bb.add(c.shape.bbox());
     if (bb.empty()) return false;
     const Vec2 mid{(bb.x0 + bb.x1) * 0.5, (bb.y0 + bb.y1) * 0.5};
     if (on_copper(mid)) {
@@ -386,7 +404,10 @@ public:
     std::vector<PlannedEscapeLane> take_lanes() { return std::move(lanes_); }
 
     bool check_candidate(const PlannedEscapeLane& c) const {
+        const int nl = static_cast<int>(b_.layers.size());
         if (c.net < 0 || static_cast<std::size_t>(c.net) >= b_.nets.size()) return false;
+        if (c.pad_layer < 0 || c.pad_layer >= nl) return false;
+        if (c.escape_layer < 0 || c.escape_layer >= nl) return false;
         if (c.pad_stub.size() < 2) return false;
         if (c.has_via) {
             if (c.via_padstack < 0 || static_cast<std::size_t>(c.via_padstack) >= b_.vias.size()) return false;
@@ -395,6 +416,19 @@ public:
             if (c.escape_layer < vp.top || c.escape_layer > vp.bot) return false;
         } else {
             if (c.escape_layer != c.pad_layer) return false;
+        }
+
+        // Verify the stub's starting point lies on the pad's copper on `c.pad_layer`.
+        if (c.pad_index >= 0 && static_cast<std::size_t>(c.pad_index) < b_.pads.size()) {
+            const Pad& pad = b_.pads[static_cast<std::size_t>(c.pad_index)];
+            bool start_on_pad = false;
+            for (const auto& cs : pad.copper) {
+                if ((cs.layer < 0 || cs.layer == c.pad_layer) && point_in_shape(c.pad_stub.front(), cs.shape)) {
+                    start_on_pad = true;
+                    break;
+                }
+            }
+            if (!start_on_pad) return false;
         }
 
         // 1. Exact static checks against board pads, keepouts, edge, cutouts, existing copper.
@@ -428,29 +462,30 @@ public:
             // Hole-to-hole and same-net via overlap checks (apply even when e.net == c.net).
             if (c.has_via && e.has_via) {
                 const double dv = dist2(c.via_pos, e.via_pos);
-                if (dv < 0.5 * (c.via_drill + e.via_drill) + h2h) return false;
-                if (e.net == c.net && dv < 0.5 * (c.via_dia + e.via_dia)) return false;
+                if (too_close_dist(dv, 0.5 * (c.via_drill + e.via_drill) + h2h)) return false;
+                if (e.net == c.net && too_close_dist(dv, 0.5 * (c.via_dia + e.via_dia))) return false;
             }
             if (e.net == c.net) continue;
 
             const double need = std::max(c_clr, ec.clr);
             if (c.has_via && e.has_via) {
-                if (dist_shape_shape(cand.via, ec.via) < need ||
-                    dist_point_shape(c.via_pos, ec.via) < 0.5 * c.via_drill + hc ||
-                    dist_point_shape(e.via_pos, cand.via) < 0.5 * e.via_drill + hc)
+                if (too_close_dist(dist_shape_shape(cand.via, ec.via), need) ||
+                    too_close_dist(dist_point_shape(c.via_pos, ec.via), 0.5 * c.via_drill + hc) ||
+                    too_close_dist(dist_point_shape(e.via_pos, cand.via), 0.5 * e.via_drill + hc))
                     return false;
             }
 
             auto segs_vs_via = [&](const std::vector<Shape>& segs, const Shape& via_s, Vec2 vpos, double vdrill) {
                 for (const auto& s : segs)
-                    if (dist_shape_shape(s, via_s) < need || dist_point_shape(vpos, s) < 0.5 * vdrill + hc)
+                    if (too_close_dist(dist_shape_shape(s, via_s), need) ||
+                        too_close_dist(dist_point_shape(vpos, s), 0.5 * vdrill + hc))
                         return false;
                 return true;
             };
             auto segs_vs_segs = [&](const std::vector<Shape>& a, const std::vector<Shape>& b) {
                 for (const auto& sa : a)
                     for (const auto& sb : b)
-                        if (dist_shape_shape(sa, sb) < need) return false;
+                        if (too_close_dist(dist_shape_shape(sa, sb), need)) return false;
                 return true;
             };
 
@@ -725,7 +760,7 @@ DetectedRegion analyze_component(const Board& board, const RouterOptions& opt, c
         if (li.is_tht) ++tht_count;
         else if (li.single_layer >= 0) ++layer_hist[li.single_layer];
 
-        const bool has_anchor = find_pad_anchor(pad, gp.anchor);
+        const bool has_anchor = find_pad_anchor_on_layer(pad, gp.is_tht ? -1 : gp.pad_layer, gp.anchor);
         if (has_anchor && pad.net >= 0 && static_cast<std::size_t>(pad.net) < board.nets.size() &&
             net_routable[static_cast<std::size_t>(pad.net)] != 0 &&
             places[static_cast<std::size_t>(pi)] == PadPlace::OnBoard &&
@@ -813,17 +848,24 @@ DetectedRegion analyze_component(const Board& board, const RouterOptions& opt, c
 }
 
 // Compute channel pitch in grid cells and micrometres for a region's routable pads.
-std::pair<int, double> compute_channel_pitch(const DetectedRegion& reg, const EscapeGridSpec& gr) {
+// Returns false if the required channel pitch exceeds the grid's interior span or overflows.
+bool compute_channel_pitch(const DetectedRegion& reg, const EscapeGridSpec& gr, int& steps_out, double& um_out) {
     double max_pitch = 0.0;
     for (const auto& gp : reg.pads)
         if (gp.routable) max_pitch = std::max(max_pitch, gp.width + gp.clearance);
-    if (max_pitch <= 0.0) max_pitch = gr.g;
-    const int steps = std::max(1, detail::ceil_to_cell(max_pitch / gr.g));
-    return {steps, static_cast<double>(steps) * gr.g};
+    if (!(max_pitch > 0.0)) max_pitch = gr.g;
+    if (!std::isfinite(max_pitch) || !(gr.g > 0.0)) return false;
+    const double raw_steps = std::ceil(max_pitch / gr.g);
+    const int64_t max_dim = static_cast<int64_t>(std::max(gr.nx, gr.ny));
+    if (!std::isfinite(raw_steps) || raw_steps >= static_cast<double>(max_dim)) return false;
+    steps_out = std::max(1, static_cast<int>(raw_steps));
+    um_out = static_cast<double>(steps_out) * gr.g;
+    return true;
 }
 
 // Check whether a via padstack permits transitioning between `l_a` and `l_b`.
 bool via_allows(const Board& board, int via_idx, int l_a, int l_b) {
+    if (l_a < 0 || l_b < 0) return false;
     if (via_idx < 0 || static_cast<std::size_t>(via_idx) >= board.vias.size()) return false;
     const ViaPadstack& vp = board.vias[static_cast<std::size_t>(via_idx)];
     return vp.top <= l_a && l_a <= vp.bot && vp.top <= l_b && l_b <= vp.bot;
@@ -850,27 +892,47 @@ double total_lane_length(const std::vector<PlannedEscapeLane>& lanes, std::size_
     return len;
 }
 
-// Count total bus exit inversions over committed lanes in [from, end) grouped by side.
-int count_committed_inversions(const std::vector<PlannedEscapeLane>& lanes, std::size_t from) {
+// One routable pad's pre-escape geometric exit record, used to compute `bus_inversions_before`
+// and `bus_inversions_after` over the EXACT SAME pad population (unescaped pads remain at their
+// original raw coordinate so failed escapes can never artificially reduce inversion counts).
+struct PopPad {
+    int pad_index = -1;
+    int side = 0;
+    int tie_rank = 0;  // ring or depth
+    double raw_t = 0.0;
+    double target_t = 0.0;
+};
+
+int count_population_inversions(const std::vector<PopPad>& pop, const std::vector<PlannedEscapeLane>& lanes,
+                                std::size_t from) {
+    std::map<int, const PlannedEscapeLane*> committed;
+    for (std::size_t i = from; i < lanes.size(); ++i) committed[lanes[i].pad_index] = &lanes[i];
+
     int total = 0;
     for (int side = 0; side < 4; ++side) {
         struct ExitItem {
-            double exit_t = 0.0;
-            double target_t = 0.0;
+            int64_t exit_nm = 0;
+            int tie_rank = 0;
             int layer = 0;
             int pad_index = 0;
+            double target_t = 0.0;
         };
         std::vector<ExitItem> items;
         const bool horiz = (side == 0 || side == 1);
-        for (std::size_t i = from; i < lanes.size(); ++i) {
-            if (lanes[i].side != side) continue;
-            const double et = horiz ? lanes[i].exit_pos.y : lanes[i].exit_pos.x;
-            items.push_back({et, lanes[i].target_coord, lanes[i].escape_layer, lanes[i].pad_index});
+        for (const auto& pp : pop) {
+            if (pp.side != side) continue;
+            auto it = committed.find(pp.pad_index);
+            if (it != committed.end()) {
+                const PlannedEscapeLane& l = *it->second;
+                const double et = horiz ? l.exit_pos.y : l.exit_pos.x;
+                items.push_back({quantize_nm(et), pp.tie_rank, l.escape_layer, pp.pad_index, pp.target_t});
+            } else {
+                items.push_back({quantize_nm(pp.raw_t), pp.tie_rank, -1, pp.pad_index, pp.target_t});
+            }
         }
         std::stable_sort(items.begin(), items.end(), [](const ExitItem& a, const ExitItem& b) {
-            if (std::abs(a.exit_t - b.exit_t) > 1e-3) return a.exit_t < b.exit_t;
-            if (a.layer != b.layer) return a.layer < b.layer;
-            return a.pad_index < b.pad_index;
+            return std::tie(a.exit_nm, a.tie_rank, a.layer, a.pad_index) <
+                   std::tie(b.exit_nm, b.tie_rank, b.layer, b.pad_index);
         });
         std::vector<double> keys;
         keys.reserve(items.size());
@@ -880,19 +942,23 @@ int count_committed_inversions(const std::vector<PlannedEscapeLane>& lanes, std:
     return total;
 }
 
-// Build a same-layer escape lane (0 vias) from a pad anchor to an ordered boundary exit.
-bool build_same_layer_candidate(const GridPad& gp, const std::string& ref, const EscapeGridSpec& gr, int escape_layer,
-                                int side, int ring, int lane_order, double target_coord, int corr_t, int jog_l,
-                                int exit_l, int exit_t, PlannedEscapeLane& out) {
-    const int px = to_gx(gr, gp.anchor.x);
-    const int py = to_gy(gr, gp.anchor.y);
+// Build a same-layer escape lane (0 vias) from a pad anchor on `escape_layer` to an ordered boundary exit.
+bool build_same_layer_candidate(const Board& board, const GridPad& gp, const std::string& ref, const EscapeGridSpec& gr,
+                                int escape_layer, int side, int ring, int lane_order, double target_coord, int corr_t,
+                                int jog_l, int exit_l, int exit_t, PlannedEscapeLane& out) {
+    if (escape_layer < 0 || escape_layer >= static_cast<int>(board.layers.size())) return false;
+    Vec2 anchor;
+    if (!find_pad_anchor_on_layer(board.pads[static_cast<std::size_t>(gp.pad_index)], escape_layer, anchor))
+        return false;
+    const int px = to_gx(gr, anchor.x);
+    const int py = to_gy(gr, anchor.y);
     std::vector<Vec2> lane_pts;
     std::vector<std::pair<int, int>> lane_cells;
     if (!build_octilinear_lane(gr, side, px, py, corr_t, jog_l, exit_l, exit_t, lane_pts, lane_cells)) return false;
 
     std::vector<Vec2> stub;
     stub.reserve(lane_pts.size() + 1);
-    stub.push_back(gp.anchor);
+    stub.push_back(anchor);
     for (const Vec2& p : lane_pts) stub.push_back(p);
     stub = compress_polyline(stub);
     if (stub.size() < 2) return false;
@@ -906,7 +972,7 @@ bool build_same_layer_candidate(const GridPad& gp, const std::string& ref, const
     out.escape_layer = escape_layer;
     out.via_padstack = -1;
     out.has_via = false;
-    out.pad_anchor = gp.anchor;
+    out.pad_anchor = anchor;
     out.via_pos = stub.back();
     out.exit_pos = stub.back();
     out.pad_stub = std::move(stub);
@@ -929,10 +995,14 @@ bool build_via_lane_candidate(const Board& board, const GridPad& gp, const std::
                               int escape_layer, int side, int ring, int lane_order, double target_coord, int vx, int vy,
                               int corr_t, int jog_l, int exit_l, int exit_t, PlannedEscapeLane& out) {
     if (!in_grid(gr, vx, vy)) return false;
+    if (gp.pad_layer < 0 || escape_layer < 0) return false;
     if (!via_allows(board, gp.via_padstack, gp.pad_layer, escape_layer)) return false;
+    Vec2 anchor;
+    if (!find_pad_anchor_on_layer(board.pads[static_cast<std::size_t>(gp.pad_index)], gp.pad_layer, anchor))
+        return false;
     const ViaPadstack& vp = board.vias[static_cast<std::size_t>(gp.via_padstack)];
     const Vec2 vpos = grid_center(gr, vx, vy);
-    if (dist2(gp.anchor, vpos) <= 1e-6) return false;
+    if (dist2(anchor, vpos) <= 1e-6) return false;
 
     std::vector<Vec2> lane_pts;
     std::vector<std::pair<int, int>> lane_cells;
@@ -947,10 +1017,10 @@ bool build_via_lane_candidate(const Board& board, const GridPad& gp, const std::
     out.escape_layer = escape_layer;
     out.via_padstack = gp.via_padstack;
     out.has_via = true;
-    out.pad_anchor = gp.anchor;
+    out.pad_anchor = anchor;
     out.via_pos = vpos;
     out.exit_pos = lane_pts.back();
-    out.pad_stub = {gp.anchor, vpos};
+    out.pad_stub = {anchor, vpos};
     out.stub_cells = {{vx, vy}};
     out.lane_pts = std::move(lane_pts);
     out.lane_cells = std::move(lane_cells);
@@ -969,7 +1039,12 @@ bool build_via_lane_candidate(const Board& board, const GridPad& gp, const std::
 void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::vector<PadPlace>& places,
                      const DetectedRegion& reg, const EscapeLaneConfig& cfg, LaneLedger& ledger,
                      EscapeLaneRegionReport& rrep) {
-    const auto [ch_steps, ch_um] = compute_channel_pitch(reg, gr);
+    int ch_steps = 1;
+    double ch_um = 0.0;
+    if (!compute_channel_pitch(reg, gr, ch_steps, ch_um)) {
+        rrep.skip_reason = "channel_pitch_exceeds_grid";
+        return;
+    }
     rrep.channel_pitch_um = ch_um;
 
     const double cx = 0.5 * (reg.xs.front() + reg.xs.back());
@@ -1000,6 +1075,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
     };
 
     std::array<std::vector<BgaTask>, 4> by_side;
+    std::vector<PopPad> pop;
     for (const auto& gp : reg.pads) {
         if (!gp.routable) continue;
         const int ring = std::min({gp.col, reg.cols - 1 - gp.col, gp.row, reg.rows - 1 - gp.row});
@@ -1017,41 +1093,31 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
         const int sx = (gp.pos.x >= cx - 1e-6) ? 1 : -1;
         const int sy = (gp.pos.y >= cy - 1e-6) ? 1 : -1;
         by_side[static_cast<std::size_t>(side)].push_back({&gp, side, ring, raw_t, target_t, sx, sy});
+        pop.push_back({gp.pad_index, side, ring, raw_t, target_t});
     }
 
-    // Measure raw bus inversions on each quadrant face before ordering.
-    int inv_before = 0;
-    for (int side = 0; side < 4; ++side) {
-        auto sorted = by_side[static_cast<std::size_t>(side)];
-        std::stable_sort(sorted.begin(), sorted.end(), [](const BgaTask& a, const BgaTask& b) {
-            if (std::abs(a.raw_t - b.raw_t) > 1e-3) return a.raw_t < b.raw_t;
-            if (a.ring != b.ring) return a.ring < b.ring;
-            return a.gp->pad_index < b.gp->pad_index;
-        });
-        std::vector<double> keys;
-        keys.reserve(sorted.size());
-        for (const auto& t : sorted) keys.push_back(t.target_t);
-        inv_before += count_bus_inversions(keys);
-    }
-    rrep.bus_inversions_before = inv_before;
-
+    // Measure raw bus inversions over the full routable pad population before ordering.
     const std::size_t region_mark = ledger.size();
+    rrep.bus_inversions_before = count_population_inversions(pop, ledger.lanes(), region_mark);
 
     // Helper: embed all 4 quadrants under either direct exits or ordered boundary fan-outs.
     auto run_bga_arm = [&](bool ordered_exits) {
+        const int64_t ch64 = static_cast<int64_t>(ch_steps);
         for (int side = 0; side < 4; ++side) {
             auto tasks = by_side[static_cast<std::size_t>(side)];
             if (tasks.empty()) continue;
             const auto [dx, dy] = side_dir(side);
             const bool horiz = (side == 0 || side == 1);
             const int dir = horiz ? dx : dy;
+            const int dim_l = horiz ? gr.nx : gr.ny;
+            const int dim_t = horiz ? gr.ny : gr.nx;
             const std::vector<int> pref_layers = preferred_signal_layers(board, dx, dy);
+            if (pref_layers.empty()) continue;
 
             // Process outer ring first (ring 0), then inner rings (ring 1, 2, ...).
             std::stable_sort(tasks.begin(), tasks.end(), [](const BgaTask& a, const BgaTask& b) {
-                if (a.ring != b.ring) return a.ring < b.ring;
-                if (std::abs(a.raw_t - b.raw_t) > 1e-3) return a.raw_t < b.raw_t;
-                return a.gp->pad_index < b.gp->pad_index;
+                return std::make_tuple(a.ring, quantize_nm(a.raw_t), a.gp->pad_index) <
+                       std::make_tuple(b.ring, quantize_nm(b.raw_t), b.gp->pad_index);
             });
 
             // Precompute global ordered exit slots along this side when topology-first ordering is enabled.
@@ -1060,61 +1126,85 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
             if (ordered_exits) {
                 auto by_target = tasks;
                 std::stable_sort(by_target.begin(), by_target.end(), [](const BgaTask& a, const BgaTask& b) {
-                    if (std::abs(a.target_t - b.target_t) > 1e-3) return a.target_t < b.target_t;
-                    if (std::abs(a.raw_t - b.raw_t) > 1e-3) return a.raw_t < b.raw_t;
-                    return a.gp->pad_index < b.gp->pad_index;
+                    return std::make_tuple(quantize_nm(a.target_t), quantize_nm(a.raw_t), a.gp->pad_index) <
+                           std::make_tuple(quantize_nm(b.target_t), quantize_nm(b.raw_t), b.gp->pad_index);
                 });
-                const int n = static_cast<int>(by_target.size());
+                const int64_t n = static_cast<int64_t>(by_target.size());
                 const double center_t = horiz ? cy : cx;
-                const int center_g = horiz ? to_gy(gr, center_t) : to_gx(gr, center_t);
-                const int start_g = center_g - ((n - 1) * ch_steps) / 2;
-                const int max_g = (horiz ? gr.ny : gr.nx) - 2;
-                for (int i = 0; i < n; ++i) {
-                    const int slot = std::clamp(start_g + i * ch_steps, 1, max_g);
+                const int64_t center_g = horiz ? to_gy(gr, center_t) : to_gx(gr, center_t);
+                const int64_t start_g = center_g - ((n - 1) * ch64) / 2;
+                for (int64_t i = 0; i < n; ++i) {
+                    const int slot = safe_clamp_interior(start_g + i * ch64, dim_t);
                     ordered_slot_t[by_target[static_cast<std::size_t>(i)].gp->pad_index] = slot;
-                    ordered_rank[by_target[static_cast<std::size_t>(i)].gp->pad_index] = i;
+                    ordered_rank[by_target[static_cast<std::size_t>(i)].gp->pad_index] = static_cast<int>(i);
                 }
             }
 
             // Compute extra longitudinal reach for ordered fan-out jogs outside the BGA perimeter.
-            const int extra_jog = ordered_exits ? std::min(static_cast<int>(tasks.size()) * ch_steps, 24 * ch_steps) : 0;
-            const int max_l = (horiz ? gr.nx : gr.ny) - 2;
-            const int outer_l = std::clamp(bnd_l[side] + dir * extra_jog, 1, max_l);
+            const int64_t extra_jog =
+                ordered_exits ? std::min<int64_t>(static_cast<int64_t>(tasks.size()) * ch64, 24 * ch64) : 0;
+            const int outer_l = safe_clamp_interior(static_cast<int64_t>(bnd_l[side]) + dir * extra_jog, dim_l);
 
             for (std::size_t ti = 0; ti < tasks.size(); ++ti) {
                 const BgaTask& task = tasks[ti];
                 const GridPad& gp = *task.gp;
                 const int corr_base = horiz ? to_gy(gr, gp.pos.y) : to_gx(gr, gp.pos.x);
-                const int want_exit_t =
-                    ordered_exits ? ordered_slot_t[gp.pad_index] : corr_base;
+                const int want_exit_t = ordered_exits ? ordered_slot_t[gp.pad_index] : corr_base;
                 const int rank = ordered_exits ? ordered_rank[gp.pad_index] : static_cast<int>(ti);
 
-                // Step 1: For ring 0 (outer perimeter), prefer a 0-via straight escape on pad_layer.
+                // Step 1: For ring 0 (outer perimeter), prefer a 0-via straight escape on a valid
+                // pad copper layer (gp.pad_layer for SMD, dominant/preferred layer for THT).
                 // Every lane on a side reaches the same exit plane `outer_l` so no fallback lane
                 // stops short behind a sibling lane's jog.
                 bool placed = false;
                 if (task.ring == 0) {
+                    std::vector<int> zero_via_layers;
+                    if (gp.is_tht) {
+                        zero_via_layers = pref_layers;
+                    } else if (gp.pad_layer >= 0) {
+                        zero_via_layers.push_back(gp.pad_layer);
+                    }
                     const int try_exits[2][2] = {
                         {outer_l, want_exit_t},
                         {outer_l, corr_base},
                     };
                     const int n_try = ordered_exits ? 2 : 1;
-                    for (int k = 0; k < n_try && !placed; ++k) {
-                        const int ex_l = try_exits[k][0];
-                        const int ex_t = try_exits[k][1];
-                        const int jog_l = bnd_l[side] + dir * std::max(0, ch_steps);
-                        PlannedEscapeLane cand;
-                        if (build_same_layer_candidate(gp, reg.ref, gr, gp.pad_layer, side, task.ring, rank,
-                                                       task.target_t, corr_base, jog_l, ex_l, ex_t, cand) &&
-                            ledger.try_commit(std::move(cand))) {
-                            placed = true;
+                    const int jog_l = safe_clamp_interior(static_cast<int64_t>(bnd_l[side]) + dir * ch64, dim_l);
+                    for (int zl : zero_via_layers) {
+                        for (int k = 0; k < n_try && !placed; ++k) {
+                            const int ex_l = try_exits[k][0];
+                            const int ex_t = try_exits[k][1];
+                            PlannedEscapeLane cand;
+                            if (build_same_layer_candidate(board, gp, reg.ref, gr, zl, side, task.ring, rank,
+                                                           task.target_t, corr_base, jog_l, ex_l, ex_t, cand) &&
+                                ledger.try_commit(std::move(cand))) {
+                                placed = true;
+                            }
                         }
+                        if (placed) break;
                     }
                 }
                 if (placed) continue;
 
-                // Step 2: Dogbone via + directional escape lane on a preferred signal layer != pad_layer.
-                if (gp.via_padstack < 0) continue;
+                // Step 2: For a THT interior pad (rare mixed SMD/THT array), try 0-via launch on
+                // preferred signal layers directly before skipping dogbone vias.
+                if (gp.is_tht) {
+                    const int jog_l = safe_clamp_interior(
+                        static_cast<int64_t>(bnd_l[side]) + dir * (static_cast<int64_t>(task.ring) * ch64), dim_l);
+                    for (int el : pref_layers) {
+                        PlannedEscapeLane cand;
+                        if (build_same_layer_candidate(board, gp, reg.ref, gr, el, side, task.ring, rank,
+                                                       task.target_t, corr_base, jog_l, outer_l, want_exit_t, cand) &&
+                            ledger.try_commit(std::move(cand))) {
+                            placed = true;
+                            break;
+                        }
+                    }
+                    continue;
+                }
+
+                // Step 3: Dogbone via + directional escape lane on a preferred signal layer != pad_layer.
+                if (gp.pad_layer < 0 || gp.via_padstack < 0) continue;
 
                 // Candidate escape layers: inner/other signal layers first, rotated by ring depth.
                 std::vector<int> esc_layers;
@@ -1141,7 +1231,9 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                 };
 
                 // Corridor lateral offsets (0 = exact centerline under balls, then +-channel pitch).
-                const int lat_offs[3] = {0, ch_steps, -ch_steps};
+                const int64_t lat_offs[3] = {0, ch64, -ch64};
+                const int jog_l = safe_clamp_interior(
+                    static_cast<int64_t>(bnd_l[side]) + dir * (static_cast<int64_t>(task.ring) * ch64), dim_l);
 
                 for (std::size_t qi = 0; qi < quad_signs.size() && !placed; ++qi) {
                     const double ideal_x = gp.pos.x + 0.5 * quad_signs[qi].first * reg.pitch_x;
@@ -1157,9 +1249,11 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
 
                         for (int el : esc_layers) {
                             if (placed) break;
-                            for (int lat : lat_offs) {
+                            for (int64_t lat : lat_offs) {
                                 if (placed) break;
-                                const int corr_t = corr_base + lat;
+                                const int64_t corr64 = static_cast<int64_t>(corr_base) + lat;
+                                if (corr64 < 0 || corr64 >= dim_t) continue;
+                                const int corr_t = static_cast<int>(corr64);
                                 // Try ordered exit first (when enabled), then straight exit on the same plane `outer_l`.
                                 const int try_exits[2][2] = {
                                     {outer_l, want_exit_t},
@@ -1169,7 +1263,6 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                                 for (int k = 0; k < n_try && !placed; ++k) {
                                     const int ex_l = try_exits[k][0];
                                     const int ex_t = try_exits[k][1];
-                                    const int jog_l = bnd_l[side] + dir * std::max(0, task.ring * ch_steps);
                                     PlannedEscapeLane cand;
                                     if (build_via_lane_candidate(board, gp, reg.ref, gr, el, side, task.ring, rank,
                                                                  task.target_t, vx, vy, corr_t, jog_l, ex_l, ex_t,
@@ -1191,10 +1284,10 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
     } else {
         // Evaluate topology-first ordered arm vs direct arm and keep strictly better legal result.
         run_bga_arm(true);
-        const std::vector<PlannedEscapeLane> ordered_lanes(ledger.lanes().begin() + static_cast<std::ptrdiff_t>(region_mark),
-                                                           ledger.lanes().end());
+        const std::vector<PlannedEscapeLane> ordered_lanes(
+            ledger.lanes().begin() + static_cast<std::ptrdiff_t>(region_mark), ledger.lanes().end());
         const int ord_escaped = static_cast<int>(ordered_lanes.size());
-        const int ord_inv = count_committed_inversions(ledger.lanes(), region_mark);
+        const int ord_inv = count_population_inversions(pop, ledger.lanes(), region_mark);
         int ord_vias = 0;
         for (const auto& l : ordered_lanes)
             if (l.has_via) ++ord_vias;
@@ -1203,7 +1296,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
         ledger.rollback(region_mark);
         run_bga_arm(false);
         const int dir_escaped = static_cast<int>(ledger.lanes().size() - region_mark);
-        const int dir_inv = count_committed_inversions(ledger.lanes(), region_mark);
+        const int dir_inv = count_population_inversions(pop, ledger.lanes(), region_mark);
         int dir_vias = 0;
         for (std::size_t i = region_mark; i < ledger.lanes().size(); ++i)
             if (ledger.lanes()[i].has_via) ++dir_vias;
@@ -1217,7 +1310,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
         }
     }
 
-    rrep.bus_inversions_after = count_committed_inversions(ledger.lanes(), region_mark);
+    rrep.bus_inversions_after = count_population_inversions(pop, ledger.lanes(), region_mark);
 }
 
 // Plan a regular 1D/2D connector or backplane bus header with directional layers and
@@ -1225,7 +1318,12 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
 void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const std::vector<PadPlace>& places,
                            const DetectedRegion& reg, const EscapeLaneConfig& cfg, LaneLedger& ledger,
                            EscapeLaneRegionReport& rrep) {
-    const auto [ch_steps, ch_um] = compute_channel_pitch(reg, gr);
+    int ch_steps = 1;
+    double ch_um = 0.0;
+    if (!compute_channel_pitch(reg, gr, ch_steps, ch_um)) {
+        rrep.skip_reason = "channel_pitch_exceeds_grid";
+        return;
+    }
     rrep.channel_pitch_um = ch_um;
 
     const bool vertical = (reg.rows >= reg.cols);  // vertical connector exits East (0) / West (1)
@@ -1263,6 +1361,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
     const bool single_sided = (std::max(count_pos, count_neg) * 4 >= total_r * 3);
 
     std::array<std::vector<ConnTask>, 4> by_side;
+    std::vector<PopPad> pop;
     for (const auto& [gp, pref] : raw_sides) {
         const int side = single_sided ? dominant_side : pref;
         int depth = 0;
@@ -1277,23 +1376,12 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
         double target_t = raw_t;
         if (remote_net_centroid(board, places, gp->net, reg.ref, rem)) target_t = horiz ? rem.y : rem.x;
         by_side[static_cast<std::size_t>(side)].push_back({gp, side, depth, raw_t, target_t});
+        pop.push_back({gp->pad_index, side, depth, raw_t, target_t});
     }
 
-    // Measure raw bus inversions on each exit face before topology-first ordering.
-    int inv_before = 0;
-    for (int side = 0; side < 4; ++side) {
-        auto sorted = by_side[static_cast<std::size_t>(side)];
-        std::stable_sort(sorted.begin(), sorted.end(), [](const ConnTask& a, const ConnTask& b) {
-            if (std::abs(a.raw_t - b.raw_t) > 1e-3) return a.raw_t < b.raw_t;
-            if (a.depth != b.depth) return a.depth < b.depth;
-            return a.gp->pad_index < b.gp->pad_index;
-        });
-        std::vector<double> keys;
-        keys.reserve(sorted.size());
-        for (const auto& t : sorted) keys.push_back(t.target_t);
-        inv_before += count_bus_inversions(keys);
-    }
-    rrep.bus_inversions_before = inv_before;
+    // Measure raw bus inversions over the full routable pad population before ordering.
+    const std::size_t region_mark = ledger.size();
+    rrep.bus_inversions_before = count_population_inversions(pop, ledger.lanes(), region_mark);
 
     double max_pad_margin = 0.0;
     for (const auto& gp : reg.pads)
@@ -1309,9 +1397,8 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
         to_gy(gr, reg.copper_bb.y0 - out_pad),
     };
 
-    const std::size_t region_mark = ledger.size();
-
     auto run_connector_arm = [&](bool topology_first) {
+        const int64_t ch64 = static_cast<int64_t>(ch_steps);
         for (int side = 0; side < 4; ++side) {
             auto tasks = by_side[static_cast<std::size_t>(side)];
             if (tasks.empty()) continue;
@@ -1319,14 +1406,15 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
             const auto [dx, dy] = side_dir(side);
             const bool horiz = (side == 0 || side == 1);
             const int dir = horiz ? dx : dy;
+            const int dim_l = horiz ? gr.nx : gr.ny;
+            const int dim_t = horiz ? gr.ny : gr.nx;
             const std::vector<int> sig_layers = preferred_signal_layers(board, dx, dy);
             if (sig_layers.empty()) continue;
 
-            // Sort tasks geometrically along the connector major axis.
+            // Sort tasks geometrically along the connector major axis (strictly transitive key).
             std::stable_sort(tasks.begin(), tasks.end(), [](const ConnTask& a, const ConnTask& b) {
-                if (std::abs(a.raw_t - b.raw_t) > 1e-3) return a.raw_t < b.raw_t;
-                if (a.depth != b.depth) return a.depth < b.depth;
-                return a.gp->pad_index < b.gp->pad_index;
+                return std::make_tuple(quantize_nm(a.raw_t), a.depth, a.gp->pad_index) <
+                       std::make_tuple(quantize_nm(b.raw_t), b.depth, b.gp->pad_index);
             });
 
             // Assign preferred target escape layer per task.
@@ -1352,19 +1440,20 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                 const int row_cap = std::max(1, static_cast<int>(std::floor(clear_gap / ch_um)));
                 struct Chain {
                     int layer = 0;
-                    double last_target = -1e300;
+                    int64_t last_target_nm = std::numeric_limits<int64_t>::min();
                     int same_target_cnt = 0;
                     int count = 0;
                 };
                 std::vector<Chain> chains;
                 chains.reserve(sig_layers.size());
-                for (int l : sig_layers) chains.push_back({l, -1e300, 0, 0});
+                for (int l : sig_layers) chains.push_back({l, std::numeric_limits<int64_t>::min(), 0, 0});
 
                 for (std::size_t i = 0; i < tasks.size(); ++i) {
                     const GridPad& gp = *tasks[i].gp;
+                    const int64_t target_nm = quantize_nm(tasks[i].target_t);
                     int best_ci = -1;
                     int best_tier = -1;
-                    double best_tail = -1e300;
+                    int64_t best_tail_nm = std::numeric_limits<int64_t>::min();
                     int best_cnt = std::numeric_limits<int>::max();
                     for (std::size_t ci = 0; ci < chains.size(); ++ci) {
                         const int l = chains[ci].layer;
@@ -1372,17 +1461,11 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                             continue;
                         const bool smd_inner_on_pad = (!gp.is_tht && tasks[i].depth >= 1 && l == gp.pad_layer);
                         const bool empty = (chains[ci].count == 0);
-                        const bool same_t = (!empty && std::abs(chains[ci].last_target - tasks[i].target_t) <= 1e-3);
-                        const bool strict_up = (!empty && chains[ci].last_target < tasks[i].target_t - 1e-3);
+                        const bool same_t = (!empty && chains[ci].last_target_nm == target_nm);
+                        const bool strict_up = (!empty && chains[ci].last_target_nm < target_nm);
                         if (!empty && !strict_up && !(same_t && chains[ci].same_target_cnt < row_cap)) continue;
 
                         const bool zero_via_outer = (!gp.is_tht && tasks[i].depth == 0 && l == gp.pad_layer);
-                        // Tier ranking (genuine patience sorting):
-                        // 5 = active chain (strictly below or same target within row_cap) + zero_via_outer
-                        // 4 = active chain (strictly below or same target within row_cap), non-smd-inner-pad
-                        // 3 = new empty chain + zero_via_outer
-                        // 2 = new empty chain, non-smd-inner-pad
-                        // 1 = smd_inner_on_pad fallback
                         int tier = 1;
                         if (!smd_inner_on_pad) {
                             if (!empty) tier = zero_via_outer ? 5 : 4;
@@ -1393,16 +1476,14 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                         if (best_ci < 0 || tier > best_tier) {
                             better = true;
                         } else if (tier == best_tier) {
-                            // Patience sorting: pick the active pile with the LARGEST compatible tail,
-                            // tie-breaking by lowest total load.
-                            if (chains[ci].last_target > best_tail + 1e-3 ||
-                                (std::abs(chains[ci].last_target - best_tail) <= 1e-3 && chains[ci].count < best_cnt))
+                            if (chains[ci].last_target_nm > best_tail_nm ||
+                                (chains[ci].last_target_nm == best_tail_nm && chains[ci].count < best_cnt))
                                 better = true;
                         }
                         if (better) {
                             best_ci = static_cast<int>(ci);
                             best_tier = tier;
-                            best_tail = chains[ci].last_target;
+                            best_tail_nm = chains[ci].last_target_nm;
                             best_cnt = chains[ci].count;
                         }
                     }
@@ -1424,10 +1505,10 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                     if (best_ci < 0) best_ci = 0;
                     Chain& chosen = chains[static_cast<std::size_t>(best_ci)];
                     assigned_layer[i] = chosen.layer;
-                    if (chosen.count > 0 && std::abs(chosen.last_target - tasks[i].target_t) <= 1e-3) {
+                    if (chosen.count > 0 && chosen.last_target_nm == target_nm) {
                         ++chosen.same_target_cnt;
                     } else {
-                        chosen.last_target = tasks[i].target_t;
+                        chosen.last_target_nm = target_nm;
                         chosen.same_target_cnt = 1;
                     }
                     ++chosen.count;
@@ -1437,64 +1518,57 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                 //    On any single signal layer, exit slots MUST preserve `raw_t` order so sibling
                 //    lanes on that layer never cross. Within that planar constraint, pull each lane
                 //    as close as possible to its `target_t` (using alternating UP/DOWN bias across
-                //    layers when a layer still contains an inverted pair, so lanes on different
-                //    layers interleave cleanly past each other at the exit boundary).
-                const int max_t = (horiz ? gr.ny : gr.nx) - 2;
+                //    layers when a layer still contains an inverted pair).
+                const int64_t max_t64 = static_cast<int64_t>(dim_t) - 2;
                 std::map<int, std::vector<std::size_t>> by_layer;
                 for (std::size_t i = 0; i < tasks.size(); ++i) by_layer[assigned_layer[i]].push_back(i);
                 int layer_ord = 0;
                 for (auto& [l, idxs] : by_layer) {
                     const bool bias_up = (layer_ord++ % 2 == 0);
-                    // Preserve geometric `raw_t` order on this layer (planar non-crossing invariant).
                     std::stable_sort(idxs.begin(), idxs.end(), [&](std::size_t a, std::size_t b) {
-                        if (std::abs(tasks[a].raw_t - tasks[b].raw_t) > 1e-3) return tasks[a].raw_t < tasks[b].raw_t;
-                        if (std::abs(tasks[a].target_t - tasks[b].target_t) > 1e-3)
-                            return tasks[a].target_t < tasks[b].target_t;
-                        return tasks[a].gp->pad_index < tasks[b].gp->pad_index;
+                        return std::make_tuple(quantize_nm(tasks[a].raw_t), quantize_nm(tasks[a].target_t),
+                                               tasks[a].gp->pad_index) <
+                               std::make_tuple(quantize_nm(tasks[b].raw_t), quantize_nm(tasks[b].target_t),
+                                               tasks[b].gp->pad_index);
                     });
                     const std::size_t m = idxs.size();
-                    std::vector<int> want(m, 0), base(m, 0), slots(m, 0);
+                    std::vector<int64_t> want(m, 0), base(m, 0), slots(m, 0);
                     for (std::size_t r = 0; r < m; ++r) {
-                        want[r] = std::clamp(horiz ? to_gy(gr, tasks[idxs[r]].target_t)
-                                                   : to_gx(gr, tasks[idxs[r]].target_t),
-                                             1, max_t);
-                        base[r] = std::clamp(horiz ? to_gy(gr, tasks[idxs[r]].raw_t)
-                                                   : to_gx(gr, tasks[idxs[r]].raw_t),
-                                             1, max_t);
+                        want[r] = safe_clamp_interior(horiz ? to_gy(gr, tasks[idxs[r]].target_t)
+                                                            : to_gx(gr, tasks[idxs[r]].target_t),
+                                                      dim_t);
+                        base[r] = safe_clamp_interior(horiz ? to_gy(gr, tasks[idxs[r]].raw_t)
+                                                            : to_gx(gr, tasks[idxs[r]].raw_t),
+                                                      dim_t);
                         slots[r] = want[r];
                     }
-                    // Project `want` onto the planar constraint `slots[r] >= slots[r-1] + ch_steps`:
-                    // alternating UP/DOWN bias ensures inverted pairs on even vs odd layers separate
-                    // across the gap instead of colliding at the same midpoint.
                     if (bias_up) {
                         for (std::size_t r = 0; r < m; ++r) {
                             if (r + 1 < m && want[r] > want[r + 1]) {
-                                // Inverted pair (r wants up, r+1 wants down): pull r up near base[r+1] - ch_steps.
-                                slots[r] = std::max(base[r], std::min(want[r], base[r + 1] - ch_steps));
-                                slots[r + 1] = std::max(base[r + 1], slots[r] + ch_steps);
+                                slots[r] = std::max(base[r], std::min(want[r], base[r + 1] - ch64));
+                                slots[r + 1] = std::max(base[r + 1], slots[r] + ch64);
                                 ++r;
                             }
                         }
                     } else {
                         for (std::size_t r = 0; r < m; ++r) {
                             if (r + 1 < m && want[r] > want[r + 1]) {
-                                // Inverted pair: keep r at base[r], pull r+1 down near base[r] + ch_steps.
                                 slots[r] = base[r];
-                                slots[r + 1] = std::min(base[r + 1], std::max(want[r + 1], base[r] + ch_steps));
+                                slots[r + 1] = std::min(base[r + 1], std::max(want[r + 1], base[r] + ch64));
                                 ++r;
                             }
                         }
                     }
-                    // Enforce global monotonicity across all slots on this layer.
                     for (std::size_t r = 1; r < m; ++r)
-                        if (slots[r] < slots[r - 1] + ch_steps) slots[r] = slots[r - 1] + ch_steps;
-                    if (!slots.empty() && slots.back() > max_t) {
-                        slots.back() = max_t;
+                        if (slots[r] < slots[r - 1] + ch64) slots[r] = slots[r - 1] + ch64;
+                    if (!slots.empty() && slots.back() > max_t64) {
+                        slots.back() = max_t64;
                         for (std::size_t r = m - 1; r > 0; --r)
-                            if (slots[r - 1] > slots[r] - ch_steps) slots[r - 1] = std::max(1, slots[r] - ch_steps);
+                            if (slots[r - 1] > slots[r] - ch64)
+                                slots[r - 1] = std::max<int64_t>(1, slots[r] - ch64);
                     }
                     for (std::size_t r = 0; r < m; ++r) {
-                        exit_slot_t[idxs[r]] = slots[r];
+                        exit_slot_t[idxs[r]] = safe_clamp_interior(slots[r], dim_t);
                         exit_rank[idxs[r]] = static_cast<int>(r);
                     }
                 }
@@ -1514,14 +1588,14 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
             }
 
             // Compute exit boundary longitudinal coord with room for ordered bus fan-out jogs.
-            int max_delta_t = 0;
+            int64_t max_delta_t = 0;
             for (std::size_t i = 0; i < tasks.size(); ++i) {
-                const int base_t = horiz ? to_gy(gr, tasks[i].gp->pos.y) : to_gx(gr, tasks[i].gp->pos.x);
-                max_delta_t = std::max(max_delta_t, std::abs(exit_slot_t[i] - base_t));
+                const int64_t base_t = horiz ? to_gy(gr, tasks[i].gp->pos.y) : to_gx(gr, tasks[i].gp->pos.x);
+                max_delta_t = std::max(max_delta_t, std::abs(static_cast<int64_t>(exit_slot_t[i]) - base_t));
             }
-            const int fan_reach = topology_first ? std::min(max_delta_t + 3 * ch_steps, 32 * ch_steps) : ch_steps;
-            const int max_l = (horiz ? gr.nx : gr.ny) - 2;
-            const int exit_l = std::clamp(bnd_l[side] + dir * fan_reach, 1, max_l);
+            const int64_t fan_reach =
+                topology_first ? std::min<int64_t>(max_delta_t + 3 * ch64, 32 * ch64) : ch64;
+            const int exit_l = safe_clamp_interior(static_cast<int64_t>(bnd_l[side]) + dir * fan_reach, dim_l);
 
             // Embed tasks ordered by depth (outermost first) then geometric order.
             std::vector<std::size_t> embed_order(tasks.size());
@@ -1533,9 +1607,11 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
 
             // Mid-pitch transverse offset lets inner-column THT/SMD pads weave cleanly between outer pads.
             const double major_pitch_um = vertical ? reg.pitch_y : reg.pitch_x;
-            const int half_maj_steps =
-                major_pitch_um > 0.0 ? std::max(ch_steps, static_cast<int>(std::llround(0.5 * major_pitch_um / gr.g)))
-                                     : ch_steps;
+            const int64_t half_maj_steps =
+                major_pitch_um > 0.0
+                    ? std::clamp<int64_t>(detail::floor_to_cell(0.5 * major_pitch_um / gr.g + 0.5), ch64,
+                                          static_cast<int64_t>(dim_t))
+                    : ch64;
 
             // Track per-layer jog stagger so adjacent 45-degree jogs never pinch.
             std::map<int, int> layer_jog_count;
@@ -1565,26 +1641,27 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
 
                     // Case A: 0-via launch (THT pad on ANY layer, or SMD pad on its own pad_layer).
                     if (gp.is_tht || el == gp.pad_layer) {
-                        std::vector<int> lat_offs;
+                        std::vector<int64_t> lat_offs;
                         if (task.depth >= 1) {
-                            // Inner columns weave between outer-column pads via mid-pitch corridors first.
-                            lat_offs = {half_maj_steps, -half_maj_steps, half_maj_steps + ch_steps,
-                                        -(half_maj_steps + ch_steps), 0, ch_steps, -ch_steps};
+                            lat_offs = {half_maj_steps, -half_maj_steps, half_maj_steps + ch64,
+                                        -(half_maj_steps + ch64), 0, ch64, -ch64};
                         } else {
-                            lat_offs = {0, ch_steps, -ch_steps, half_maj_steps, -half_maj_steps};
+                            lat_offs = {0, ch64, -ch64, half_maj_steps, -half_maj_steps};
                         }
-                        for (int lat : lat_offs) {
+                        const int jog_tries[3] = {
+                            safe_clamp_interior(static_cast<int64_t>(bnd_l[side]) + dir * ((j_idx % 4) * ch64), dim_l),
+                            safe_clamp_interior(static_cast<int64_t>(bnd_l[side]) + dir * ch64, dim_l),
+                            bnd_l[side],
+                        };
+                        for (int64_t lat : lat_offs) {
                             if (placed) break;
-                            const int corr_t = base_t + lat;
-                            const int jog_tries[3] = {
-                                bnd_l[side] + dir * ((j_idx % 4) * ch_steps),
-                                bnd_l[side] + dir * ch_steps,
-                                bnd_l[side],
-                            };
+                            const int64_t corr64 = static_cast<int64_t>(base_t) + lat;
+                            if (corr64 < 0 || corr64 >= dim_t) continue;
+                            const int corr_t = static_cast<int>(corr64);
                             for (int jog_l : jog_tries) {
                                 if (placed) break;
                                 PlannedEscapeLane cand;
-                                if (build_same_layer_candidate(gp, reg.ref, gr, el, side, task.depth, rank,
+                                if (build_same_layer_candidate(board, gp, reg.ref, gr, el, side, task.depth, rank,
                                                                task.target_t, corr_t, jog_l, exit_l, want_t, cand) &&
                                     ledger.try_commit(std::move(cand))) {
                                     ++layer_jog_count[el];
@@ -1594,11 +1671,13 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                         }
                         if (!placed && topology_first && want_t != base_t) {
                             // Clean straight fallback out to the same exit plane `exit_l`.
-                            for (int lat : lat_offs) {
+                            for (int64_t lat : lat_offs) {
                                 if (placed) break;
-                                const int corr_t = base_t + lat;
+                                const int64_t corr64 = static_cast<int64_t>(base_t) + lat;
+                                if (corr64 < 0 || corr64 >= dim_t) continue;
+                                const int corr_t = static_cast<int>(corr64);
                                 PlannedEscapeLane cand;
-                                if (build_same_layer_candidate(gp, reg.ref, gr, el, side, task.depth, rank,
+                                if (build_same_layer_candidate(board, gp, reg.ref, gr, el, side, task.depth, rank,
                                                                task.target_t, corr_t, bnd_l[side], exit_l, corr_t,
                                                                cand) &&
                                     ledger.try_commit(std::move(cand))) {
@@ -1617,7 +1696,6 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                     const double half_maj = major_pitch_um > 0.0 ? 0.5 * major_pitch_um : step_um;
                     const int stag = 1;  // uniform pitch-aligned via grid leaves full corridor at base_t
 
-                    // Candidate dogbone via offsets: staggered diagonal outward/inward, then straight outward/inward.
                     const std::array<Vec2, 6> via_offs = {{
                         {horiz ? dir * step_um : stag * half_maj, horiz ? stag * half_maj : dir * step_um},
                         {horiz ? -dir * step_um : stag * half_maj, horiz ? stag * half_maj : -dir * step_um},
@@ -1627,7 +1705,9 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                         {horiz ? -dir * step_um : 0.0, horiz ? 0.0 : -dir * step_um},
                     }};
                     constexpr int kSnap[][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-                    const int corr_offs[3] = {0, ch_steps, -ch_steps};
+                    const int64_t corr_offs[3] = {0, ch64, -ch64};
+                    const int jog_l =
+                        safe_clamp_interior(static_cast<int64_t>(bnd_l[side]) + dir * ((j_idx % 4) * ch64), dim_l);
 
                     for (const Vec2& vo : via_offs) {
                         if (placed) break;
@@ -1638,10 +1718,11 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                             const int vx = bvx + sn[0];
                             const int vy = bvy + sn[1];
                             if (!in_grid(gr, vx, vy)) continue;
-                            const int jog_l = bnd_l[side] + dir * ((j_idx % 4) * ch_steps);
-                            for (int clat : corr_offs) {
+                            for (int64_t clat : corr_offs) {
                                 if (placed) break;
-                                const int corr_t = base_t + clat;
+                                const int64_t corr64 = static_cast<int64_t>(base_t) + clat;
+                                if (corr64 < 0 || corr64 >= dim_t) continue;
+                                const int corr_t = static_cast<int>(corr64);
                                 PlannedEscapeLane cand;
                                 if (build_via_lane_candidate(board, gp, reg.ref, gr, el, side, task.depth, rank,
                                                              task.target_t, vx, vy, corr_t, jog_l, exit_l, want_t,
@@ -1673,7 +1754,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
         const std::vector<PlannedEscapeLane> topo_lanes(
             ledger.lanes().begin() + static_cast<std::ptrdiff_t>(region_mark), ledger.lanes().end());
         const int topo_escaped = static_cast<int>(topo_lanes.size());
-        const int topo_inv = count_committed_inversions(ledger.lanes(), region_mark);
+        const int topo_inv = count_population_inversions(pop, ledger.lanes(), region_mark);
         int topo_vias = 0;
         for (const auto& l : topo_lanes)
             if (l.has_via) ++topo_vias;
@@ -1682,7 +1763,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
         ledger.rollback(region_mark);
         run_connector_arm(false);
         const int dir_escaped = static_cast<int>(ledger.lanes().size() - region_mark);
-        const int dir_inv = count_committed_inversions(ledger.lanes(), region_mark);
+        const int dir_inv = count_population_inversions(pop, ledger.lanes(), region_mark);
         int dir_vias = 0;
         for (std::size_t i = region_mark; i < ledger.lanes().size(); ++i)
             if (ledger.lanes()[i].has_via) ++dir_vias;
@@ -1696,7 +1777,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
         }
     }
 
-    rrep.bus_inversions_after = count_committed_inversions(ledger.lanes(), region_mark);
+    rrep.bus_inversions_after = count_population_inversions(pop, ledger.lanes(), region_mark);
 }
 
 }  // namespace
@@ -1711,7 +1792,8 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
     plan.report.topology_first = cfg.topology_first;
     plan.grid = resolve_grid(board, opt_with_margin, grid_in);
 
-    if (board.layers.empty() || board.pads.empty()) return plan;
+    // Require at least one interior grid cell on both axes (nx >= 3 && ny >= 3).
+    if (board.layers.empty() || board.pads.empty() || plan.grid.nx < 3 || plan.grid.ny < 3) return plan;
 
     std::vector<PadPlace> places(board.pads.size(), PadPlace::OnBoard);
     for (std::size_t i = 0; i < board.pads.size(); ++i) places[i] = board.pad_place(board.pads[i]);

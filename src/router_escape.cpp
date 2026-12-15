@@ -31,19 +31,21 @@ bool GridRouter::escape_clear(const Escape& c) const {
         const Shape ev = e.dia > 0 ? Shape::circle(e.to, e.dia / 2) : Shape{};
         const double need = std::max(detail::net_clearance(b_, c.net, opt_), detail::net_clearance(b_, e.net, opt_));
         const double hc = opt_.hole_clearance_um;
+        auto too_close = [](double d, double req) { return d < req || d <= kZeroGap; };
         if (c.dia > 0 && e.dia > 0 &&
-            (dist_shape_shape(via, ev) < need || dist_point_shape(c.to, ev) < c.drill / 2 + hc ||
-             dist_point_shape(e.to, via) < e.drill / 2 + hc))
+            (too_close(dist_shape_shape(via, ev), need) || too_close(dist_point_shape(c.to, ev), c.drill / 2 + hc) ||
+             too_close(dist_point_shape(e.to, via), e.drill / 2 + hc)))
             return false;
         auto segs_vs_via = [&](const std::vector<Shape>& ss, const Shape& vs, Vec2 vp, double vd) {
             for (const auto& a : ss)
-                if (dist_shape_shape(a, vs) < need || dist_point_shape(vp, a) < vd / 2 + hc) return false;
+                if (too_close(dist_shape_shape(a, vs), need) || too_close(dist_point_shape(vp, a), vd / 2 + hc))
+                    return false;
             return true;
         };
         auto segs_vs_segs = [&](const std::vector<Shape>& sa, const std::vector<Shape>& sb) {
             for (const auto& a : sa)
                 for (const auto& b : sb)
-                    if (dist_shape_shape(a, b) < need) return false;
+                    if (too_close(dist_shape_shape(a, b), need)) return false;
             return true;
         };
         if (e.dia > 0) {
@@ -64,8 +66,33 @@ bool GridRouter::escape_clear(const Escape& c) const {
 
 void GridRouter::plan_directional_escapes(RouteResult& res) {
     std::vector<uint8_t> routable_nets(b_.nets.size(), 0);
-    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni)
-        if (plans_[ni].routable && !plans_[ni].fanout) routable_nets[ni] = 1;
+    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        const NetPlan& np = plans_[ni];
+        if (!np.routable || np.fanout) continue;
+        // In incremental mode, skip nets whose on-board pads already share a single kept
+        // existing-copper group: no new connection is needed and pre-frozen lanes would
+        // only become unnecessary fixed obstacles for incomplete nets.
+        if (inc_ && existing_.pad_group.size() == b_.pads.size()) {
+            const Net& bn = b_.nets[ni];
+            int shared_group = -2;
+            bool already_joined = true;
+            for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+                if (np.off(k)) continue;
+                const int g = existing_.pad_group[static_cast<std::size_t>(bn.pads[k])];
+                if (g < 0) {
+                    already_joined = false;
+                    break;
+                }
+                if (shared_group == -2) shared_group = g;
+                else if (shared_group != g) {
+                    already_joined = false;
+                    break;
+                }
+            }
+            if (already_joined && shared_group >= 0) continue;
+        }
+        routable_nets[ni] = 1;
+    }
 
     EscapeGridSpec grid_spec;
     grid_spec.g = g_;
@@ -367,6 +394,7 @@ void GridRouter::plan_escapes(RouteResult& res) {
 }
 
 void GridRouter::add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<int>& out) {
+    if (e.layer < 0 || e.layer >= nl_) return;
     const double w = p.neck_pad[static_cast<std::size_t>(e.k)] ? w_def_ : p.w;
     std::vector<int> add;
     if (!e.cells.empty()) {
@@ -399,7 +427,7 @@ void GridRouter::add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<in
             add.push_back(static_cast<int>(idx(e.layer, x, y)));
     }
     std::vector<int> lane_add;
-    if (e.is_lane && e.lane_layer >= 0 && e.lane_pts.size() >= 2 && e.lane_cells.size() >= 2) {
+    if (e.is_lane && e.lane_layer >= 0 && e.lane_layer < nl_ && e.lane_pts.size() >= 2 && e.lane_cells.size() >= 2) {
         // Expose cells strictly past the via (index 1..end, ending at the ordered exit) on lane_layer.
         for (std::size_t t = 1; t < e.lane_cells.size(); ++t) {
             const auto [x, y] = e.lane_cells[t];
