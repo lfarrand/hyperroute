@@ -1994,7 +1994,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             best_conflicts = next.size();
             best_vertices = conflict_vertices;
             since_best = 0;
-            if (opt_.wide_batch || (opt_.live_view && !spec_master_)) best_states = states_;
+            if (opt_.wide_batch || ((opt_.live_view || opt_.live_stop_source) && !spec_master_)) best_states = states_;
         } else if (opt_.wide_batch && next.size() == best_conflicts && conflict_vertices < best_vertices) {
             best_vertices = conflict_vertices;
             best_states = states_;
@@ -2052,6 +2052,8 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             break;
         }
     }
+    // Latch any Stop that arrived on a stall or endgame-handoff exit pass before restoring best_states.
+    (void)check_live_stop();
     // Under --wide-batch, Jacobi passes can drift into more conflicting nets during the
     // stall tail; restore the lowest-conflict pass before settle_conflicts so late Jacobi
     // oscillation cannot lose connections already separated earlier. The same applies if

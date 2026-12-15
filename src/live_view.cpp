@@ -42,6 +42,7 @@ namespace {
 
 constexpr std::size_t kMaxRequestBytes = 16384;
 constexpr std::size_t kMaxLogLines = 200;
+constexpr std::size_t kMaxClients = 16;
 constexpr int kPollTimeoutMs = 20;
 
 std::int64_t steady_now_ms() {
@@ -86,23 +87,21 @@ std::string socket_error_text(const std::string& op) {
     return op + " failed (WSA error " + std::to_string(WSAGetLastError()) + ")";
 }
 
-void configure_client_socket(NativeSocket s) {
+void configure_nonblocking(NativeSocket s) {
     u_long nonblock = 1;
     ioctlsocket(s, FIONBIO, &nonblock);
 }
 
-int poll_socket(NativeSocket s, bool write_mode, int timeout_ms) {
-    WSAPOLLFD pfd{};
-    pfd.fd = s;
-    pfd.events = write_mode ? POLLWRNORM : POLLRDNORM;
-    const int rc = WSAPoll(&pfd, 1, timeout_ms);
-    if (rc <= 0) return rc;
-    if (pfd.revents & (POLLERR | POLLNVAL)) return -1;
-    const short want = write_mode ? POLLWRNORM : POLLRDNORM;
-    if (pfd.revents & want) return 1;
-    if (pfd.revents & POLLHUP) return write_mode ? -1 : 1;
-    return 0;
+using PollFd = WSAPOLLFD;
+constexpr short kPollRead = POLLRDNORM;
+constexpr short kPollWrite = POLLWRNORM;
+
+int poll_many(std::vector<PollFd>& pfds, int timeout_ms) {
+    if (pfds.empty()) return 0;
+    return WSAPoll(pfds.data(), static_cast<ULONG>(pfds.size()), timeout_ms);
 }
+
+void shutdown_send(NativeSocket s) { ::shutdown(s, SD_SEND); }
 
 bool last_error_would_block() {
     const int e = WSAGetLastError();
@@ -138,7 +137,7 @@ std::string socket_error_text(const std::string& op) {
     return op + " failed: " + std::strerror(errno);
 }
 
-void configure_client_socket(NativeSocket s) {
+void configure_nonblocking(NativeSocket s) {
     const int flags = ::fcntl(s, F_GETFL, 0);
     if (flags >= 0) ::fcntl(s, F_SETFL, flags | O_NONBLOCK);
 #ifdef SO_NOSIGPIPE
@@ -147,19 +146,18 @@ void configure_client_socket(NativeSocket s) {
 #endif
 }
 
-int poll_socket(NativeSocket s, bool write_mode, int timeout_ms) {
-    pollfd pfd{};
-    pfd.fd = s;
-    pfd.events = write_mode ? POLLOUT : POLLIN;
-    const int rc = ::poll(&pfd, 1, timeout_ms);
-    if (rc < 0) return errno == EINTR ? 0 : -1;
-    if (rc == 0) return 0;
-    if (pfd.revents & (POLLERR | POLLNVAL)) return -1;
-    const short want = write_mode ? POLLOUT : POLLIN;
-    if (pfd.revents & want) return 1;
-    if (pfd.revents & POLLHUP) return write_mode ? -1 : 1;
-    return 0;
+using PollFd = pollfd;
+constexpr short kPollRead = POLLIN;
+constexpr short kPollWrite = POLLOUT;
+
+int poll_many(std::vector<PollFd>& pfds, int timeout_ms) {
+    if (pfds.empty()) return 0;
+    const int rc = ::poll(pfds.data(), static_cast<nfds_t>(pfds.size()), timeout_ms);
+    if (rc < 0 && errno == EINTR) return 0;
+    return rc;
 }
+
+void shutdown_send(NativeSocket s) { ::shutdown(s, SHUT_WR); }
 
 bool last_error_would_block() {
     return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
@@ -181,29 +179,6 @@ ssize_t raw_recv_chunk(NativeSocket s, char* buf, std::size_t len) {
 }
 
 #endif
-
-bool send_all_bounded(NativeSocket s, const std::string& data, std::chrono::steady_clock::time_point deadline,
-                      const std::atomic<bool>& stop_flag) {
-    std::size_t sent = 0;
-    while (sent < data.size()) {
-        if (stop_flag.load(std::memory_order_acquire)) return false;
-        const auto now = std::chrono::steady_clock::now();
-        if (now >= deadline) return false;
-        const auto rem = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-        const int wait_ms = static_cast<int>(std::clamp<long long>(rem, 1, kPollTimeoutMs));
-        const int prc = poll_socket(s, /*write_mode=*/true, wait_ms);
-        if (prc < 0) return false;
-        if (prc == 0) continue;
-        const auto n = raw_send_chunk(s, data.data() + sent, data.size() - sent);
-        if (n > 0) {
-            sent += static_cast<std::size_t>(n);
-            continue;
-        }
-        if (n < 0 && last_error_would_block()) continue;
-        return false;
-    }
-    return true;
-}
 
 std::string ascii_lower(std::string s) {
     for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -267,6 +242,8 @@ std::string http_response(int status, const char* reason, const char* content_ty
       << "Content-Type: " << content_type << "\r\n"
       << "Content-Length: " << body.size() << "\r\n"
       << "Cache-Control: no-store\r\n"
+      << "X-Frame-Options: DENY\r\n"
+      << "Content-Security-Policy: frame-ancestors 'none'\r\n"
       << "Connection: close\r\n";
     if (extra_headers && extra_headers[0] != '\0') o << extra_headers;
     o << "\r\n" << body;
@@ -335,6 +312,8 @@ bool LiveViewServer::start(const Board& board, int port, std::string* error_out)
         close_socket(fd);
         return false;
     }
+    // Non-blocking listener so an aborted connection between poll() and accept() never stalls stop().
+    configure_nonblocking(fd);
 
     sockaddr_in bound{};
 #ifdef _WIN32
@@ -771,106 +750,173 @@ std::string LiveViewServer::dispatch_http_request(const std::string& raw_request
     return http_response(404, "Not Found", "application/json; charset=utf-8", "{\"error\":\"not found\"}");
 }
 
-void LiveViewServer::handle_client(std::intptr_t client_fd) {
-    NativeSocket s = to_native(client_fd);
-    configure_client_socket(s);
-    const int budget_ms = client_timeout_ms_.load(std::memory_order_acquire);
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
-
-    std::string req;
-    req.reserve(1024);
-    std::array<char, 2048> buf{};
-    bool complete_headers = false;
-    bool timed_out = false;
-    bool eof = false;
-
-    while (req.size() < kMaxRequestBytes) {
-        if (stop_thread_.load(std::memory_order_acquire)) {
-            close_socket(s);
-            return;
-        }
-        const auto now = std::chrono::steady_clock::now();
-        if (now >= deadline) {
-            timed_out = true;
-            break;
-        }
-        const auto rem = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-        const int wait_ms = static_cast<int>(std::clamp<long long>(rem, 1, kPollTimeoutMs));
-        const int prc = poll_socket(s, /*write_mode=*/false, wait_ms);
-        if (prc < 0) break;
-        if (prc == 0) continue;
-
-        const std::size_t want = std::min<std::size_t>(buf.size(), kMaxRequestBytes - req.size());
-        const auto n = raw_recv_chunk(s, buf.data(), want);
-        if (n > 0) {
-            req.append(buf.data(), static_cast<std::size_t>(n));
-            if (req.find("\r\n\r\n") != std::string::npos) {
-                complete_headers = true;
-                break;
-            }
-        } else if (n == 0) {
-            eof = true;
-            break;
-        } else if (!last_error_would_block()) {
-            break;
-        }
-    }
-
-    if (stop_thread_.load(std::memory_order_acquire)) {
-        close_socket(s);
-        return;
-    }
-
-    std::string resp;
-    bool served_done_state = false;
-    if (complete_headers) {
-        resp = dispatch_http_request(req, &served_done_state);
-    } else if (timed_out) {
-        resp = http_response(408, "Request Timeout", "application/json; charset=utf-8",
-                             "{\"error\":\"request timeout\"}");
-    } else if (!complete_headers && req.size() >= kMaxRequestBytes) {
-        resp = http_response(431, "Request Header Fields Too Large", "application/json; charset=utf-8",
-                             "{\"error\":\"headers too large\"}");
-    } else if (eof && !req.empty()) {
-        resp = dispatch_http_request(req, &served_done_state);
-    }
-
-    bool sent_ok = false;
-    if (!resp.empty()) {
-        const auto write_deadline = std::max(
-            deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(std::min(budget_ms, 500)));
-        sent_ok = send_all_bounded(s, resp, write_deadline, stop_thread_);
-#ifdef _WIN32
-        ::shutdown(s, SD_SEND);
-#else
-        ::shutdown(s, SHUT_WR);
-#endif
-    }
-    close_socket(s);
-    if (served_done_state && sent_ok) {
-        {
-            std::lock_guard<std::mutex> lock(mu_);
-            done_delivered_.store(true, std::memory_order_release);
-        }
-        done_cv_.notify_all();
-    }
-}
-
 void LiveViewServer::serve_loop() {
+    struct ClientConn {
+        NativeSocket fd = kBadSocket;
+        std::chrono::steady_clock::time_point deadline{};
+        std::string req;
+        std::string resp;
+        std::size_t resp_sent = 0;
+        bool writing = false;
+        bool served_done_state = false;
+    };
+
     const NativeSocket lfd = to_native(listen_fd_);
+    std::vector<ClientConn> clients;
+    clients.reserve(kMaxClients);
+    std::vector<PollFd> pfds;
+    pfds.reserve(kMaxClients + 1);
+    std::array<char, 2048> buf{};
+
+    auto begin_write = [&](ClientConn& c, std::string response, bool done_state, int budget_ms) {
+        c.resp = std::move(response);
+        c.resp_sent = 0;
+        c.writing = true;
+        c.served_done_state = done_state;
+        const auto now = std::chrono::steady_clock::now();
+        c.deadline = std::max(c.deadline, now + std::chrono::milliseconds(std::min(budget_ms, 500)));
+    };
+
+    auto try_write = [&](ClientConn& c) -> int {
+        // Returns: 0 = still writing, 1 = complete, -1 = error
+        while (c.resp_sent < c.resp.size()) {
+            const auto n = raw_send_chunk(c.fd, c.resp.data() + c.resp_sent, c.resp.size() - c.resp_sent);
+            if (n > 0) {
+                c.resp_sent += static_cast<std::size_t>(n);
+                continue;
+            }
+            if (n < 0 && last_error_would_block()) return 0;
+            return -1;
+        }
+        return 1;
+    };
+
     while (!stop_thread_.load(std::memory_order_acquire)) {
-        const int rc = poll_socket(lfd, /*write_mode=*/false, kPollTimeoutMs);
-        if (rc <= 0) continue;
-        sockaddr_in peer{};
+        const int budget_ms = client_timeout_ms_.load(std::memory_order_acquire);
+        pfds.clear();
+        const bool watch_listener = clients.size() < kMaxClients;
+        if (watch_listener) {
+            PollFd lp{};
+            lp.fd = lfd;
+            lp.events = kPollRead;
+            pfds.push_back(lp);
+        }
+        const std::size_t client_offset = pfds.size();
+        for (const auto& c : clients) {
+            PollFd cp{};
+            cp.fd = c.fd;
+            cp.events = c.writing ? kPollWrite : kPollRead;
+            pfds.push_back(cp);
+        }
+
+        const int rc = poll_many(pfds, kPollTimeoutMs);
+        const auto now = std::chrono::steady_clock::now();
+
+        // 1. Accept any ready incoming connections (non-blocking) up to kMaxClients.
+        if (rc > 0 && watch_listener && (pfds[0].revents & kPollRead)) {
+            while (clients.size() < kMaxClients) {
+                sockaddr_in peer{};
 #ifdef _WIN32
-        int peer_len = static_cast<int>(sizeof(peer));
+                int peer_len = static_cast<int>(sizeof(peer));
 #else
-        socklen_t peer_len = static_cast<socklen_t>(sizeof(peer));
+                socklen_t peer_len = static_cast<socklen_t>(sizeof(peer));
 #endif
-        NativeSocket cfd = ::accept(lfd, reinterpret_cast<sockaddr*>(&peer), &peer_len);
-        if (cfd == kBadSocket) continue;
-        handle_client(from_native(cfd));
+                NativeSocket cfd = ::accept(lfd, reinterpret_cast<sockaddr*>(&peer), &peer_len);
+                if (cfd == kBadSocket) break;
+                configure_nonblocking(cfd);
+                ClientConn cc;
+                cc.fd = cfd;
+                cc.deadline = now + std::chrono::milliseconds(budget_ms);
+                cc.req.reserve(1024);
+                clients.push_back(std::move(cc));
+            }
+        }
+
+        // 2. Service all existing clients (only those present in pfds before newly accepted ones).
+        const std::size_t polled_count = pfds.size() - client_offset;
+        for (std::size_t i = polled_count; i-- > 0;) {
+            ClientConn& c = clients[i];
+            const short rev = rc > 0 ? pfds[client_offset + i].revents : 0;
+            bool remove = false;
+            bool sent_ok = false;
+
+            if (rev & (POLLERR | POLLNVAL)) {
+                remove = true;
+            } else if (!c.writing) {
+                if (rev & (kPollRead | POLLHUP)) {
+                    bool eof = false;
+                    bool complete = false;
+                    while (c.req.size() < kMaxRequestBytes) {
+                        const std::size_t want = std::min<std::size_t>(buf.size(), kMaxRequestBytes - c.req.size());
+                        const auto n = raw_recv_chunk(c.fd, buf.data(), want);
+                        if (n > 0) {
+                            c.req.append(buf.data(), static_cast<std::size_t>(n));
+                            if (c.req.find("\r\n\r\n") != std::string::npos) {
+                                complete = true;
+                                break;
+                            }
+                        } else if (n == 0) {
+                            eof = true;
+                            break;
+                        } else {
+                            if (!last_error_would_block()) remove = true;
+                            break;
+                        }
+                    }
+                    if (!remove) {
+                        if (complete || (eof && !c.req.empty())) {
+                            bool done_state = false;
+                            std::string resp = dispatch_http_request(c.req, &done_state);
+                            begin_write(c, std::move(resp), done_state, budget_ms);
+                        } else if (c.req.size() >= kMaxRequestBytes) {
+                            begin_write(c,
+                                        http_response(431, "Request Header Fields Too Large",
+                                                      "application/json; charset=utf-8", "{\"error\":\"headers too large\"}"),
+                                        false, budget_ms);
+                        } else if (eof) {
+                            remove = true;
+                        }
+                    }
+                }
+                if (!remove && !c.writing && now >= c.deadline) {
+                    begin_write(c,
+                                http_response(408, "Request Timeout", "application/json; charset=utf-8",
+                                              "{\"error\":\"request timeout\"}"),
+                                false, budget_ms);
+                }
+            }
+
+            if (!remove && c.writing) {
+                if (now >= c.deadline) {
+                    remove = true;
+                } else {
+                    const int w = try_write(c);
+                    if (w == 1) {
+                        sent_ok = true;
+                        remove = true;
+                    } else if (w < 0) {
+                        remove = true;
+                    }
+                }
+            }
+
+            if (remove) {
+                const bool ack_done = c.served_done_state && sent_ok;
+                if (sent_ok) shutdown_send(c.fd);
+                close_socket(c.fd);
+                clients.erase(clients.begin() + static_cast<std::ptrdiff_t>(i));
+                if (ack_done) {
+                    {
+                        std::lock_guard<std::mutex> lock(mu_);
+                        done_delivered_.store(true, std::memory_order_release);
+                    }
+                    done_cv_.notify_all();
+                }
+            }
+        }
     }
+
+    for (auto& c : clients) close_socket(c.fd);
 }
 
 std::string LiveViewServer::index_html(const std::string& stop_token) {
@@ -994,6 +1040,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   let cam = { cx: 0, cy: 0, scale: 0.05 };
   let dragging = false, dragX = 0, dragY = 0;
   let pollTimer = null;
+  let pollSeq = 0, appliedSeq = 0;
 
   function layerColor(i) { return PALETTE[i % PALETTE.length]; }
 
@@ -1232,13 +1279,18 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   }
 
   async function poll() {
+    const seq = ++pollSeq;
     try {
       const r = await fetch('/api/state', { cache: 'no-store' });
       if (!r.ok) return;
-      state = await r.json();
+      const next = await r.json();
+      if (seq < appliedSeq || (state && state.done)) return;
+      appliedSeq = seq;
+      state = next;
       updateUI();
       if (state.done && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     } catch (_) {
+      if (seq < appliedSeq || (state && state.done)) return;
       if (!state || !state.done) {
         stageEl.textContent = state ? 'disconnected (unconfirmed final state)' : 'disconnected';
         stageEl.className = 'badge disconnected';

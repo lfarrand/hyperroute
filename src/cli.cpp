@@ -144,9 +144,9 @@ Options:
                          wider margin map). Default: none; each changes the routes
   --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
                          "nets_in_conflict": N, "seconds": S}
-  --live                 start an embedded local browser viewer on 127.0.0.1 (--live=PORT or
-                         --live-port N; default off; routes identically unless Stop is pressed)
-  --live-port N          port for --live on 127.0.0.1 (0..65535, default 7878; 0 = ephemeral)
+  --live                 start an embedded local browser viewer on 127.0.0.1 (ephemeral port by
+                         default, or --live=PORT / --live-port N; routes identically unless Stop is pressed)
+  --live-port N          port for --live on 127.0.0.1 (0..65535, default 0 = ephemeral port)
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --repair-rounds N      after the endgame, passes in which incomplete nets push the nets in
                          their way aside (default 3, 0 = off)

@@ -213,6 +213,8 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
         loopback_http(port, "GET / HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\n\r\n");
     CHECK_THAT(r_root, ContainsSubstring("HTTP/1.1 200 OK"));
     CHECK_THAT(r_root, ContainsSubstring("Content-Type: text/html; charset=utf-8"));
+    CHECK_THAT(r_root, ContainsSubstring("X-Frame-Options: DENY"));
+    CHECK_THAT(r_root, ContainsSubstring("Content-Security-Policy: frame-ancestors 'none'"));
     CHECK_THAT(r_root, ContainsSubstring("<canvas id=\"board\">"));
     CHECK_THAT(r_root, ContainsSubstring("/api/state"));
     CHECK_THAT(r_root, ContainsSubstring("/api/stop"));
@@ -220,6 +222,8 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     CHECK_THAT(r_root, ContainsSubstring("const STOP_TOKEN = \"" + token + "\""));
     CHECK_THAT(r_root, ContainsSubstring("X-HyperRoute-Token"));
     CHECK_THAT(r_root, ContainsSubstring("disconnected (unconfirmed final state)"));
+    CHECK_THAT(r_root, ContainsSubstring("pollSeq"));
+    CHECK_THAT(r_root, ContainsSubstring("appliedSeq"));
 
     // GET /index.html also works with localhost and [::1] loopback hosts.
     const std::string r_idx =
@@ -233,6 +237,8 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     const std::string r_state = loopback_http(port, "GET /api/state?t=99 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
     CHECK_THAT(r_state, ContainsSubstring("HTTP/1.1 200 OK"));
     CHECK_THAT(r_state, ContainsSubstring("Content-Type: application/json; charset=utf-8"));
+    CHECK_THAT(r_state, ContainsSubstring("X-Frame-Options: DENY"));
+    CHECK_THAT(r_state, ContainsSubstring("Content-Security-Policy: frame-ancestors 'none'"));
     CHECK_THAT(r_state, ContainsSubstring("\"phase\":\"negotiate\""));
     CHECK_THAT(r_state, ContainsSubstring("\"pass\":2"));
     CHECK_THAT(r_state, ContainsSubstring("\"connections_routed\":3"));
@@ -426,6 +432,59 @@ TEST_CASE("live_view: enforces hard Slowloris request deadline, header cap, and 
         close_client_sock(idle);
         CHECK(stop_ms < 500);
     }
+
+    // 4. Multiplexing: an idle/slow client holding a connection open must never block
+    //    concurrent state polls or POST /api/stop from completing promptly.
+    {
+        server.set_client_timeout_ms(2000);
+        REQUIRE(server.start(board, 0));
+        const int mport = server.port();
+        const std::string mtok = server.stop_token();
+
+        ClientSock idle = connect_loopback(mport);
+        const char partial_byte = 'G';
+#ifdef _WIN32
+        REQUIRE(::send(idle, &partial_byte, 1, 0) == 1);
+#else
+        REQUIRE(::send(idle, &partial_byte, 1, 0) == 1);
+#endif
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+
+        const auto t0 = std::chrono::steady_clock::now();
+        const std::string r_state = loopback_http(mport, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        const std::string r_stop = loopback_http(mport, post_stop_req(mport, mtok));
+        const auto elapsed_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+
+        CHECK_THAT(r_state, ContainsSubstring("HTTP/1.1 200 OK"));
+        CHECK_THAT(r_stop, ContainsSubstring("HTTP/1.1 200 OK"));
+        CHECK(server.stop_requested());
+        CHECK(elapsed_ms < 500);
+
+        close_client_sock(idle);
+        server.stop();
+    }
+
+    // 5. Non-blocking listener socket: rapid aborted connections (RST) never block accept() or stop().
+    {
+        REQUIRE(server.start(board, 0));
+        const int aport = server.port();
+        for (int i = 0; i < 8; ++i) {
+            ClientSock s = connect_loopback(aport);
+            linger lg{};
+            lg.l_onoff = 1;
+            lg.l_linger = 0;
+            (void)::setsockopt(s, SOL_SOCKET, SO_LINGER, reinterpret_cast<const char*>(&lg), sizeof(lg));
+            close_client_sock(s);
+        }
+        CHECK_THAT(loopback_http(aport, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"),
+                   ContainsSubstring("HTTP/1.1 200 OK"));
+        const auto t0 = std::chrono::steady_clock::now();
+        server.stop();
+        const auto stop_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+        CHECK(stop_ms < 500);
+    }
 }
 
 TEST_CASE("live_view: wait_for_final_delivery delivers done snapshot to active browser without slowing headless runs",
@@ -593,6 +652,80 @@ TEST_CASE("live_view: --portfolio publishes done=true only once after outer winn
     // Appears once at top-level ("phase":"done") and once in history ([...,{"phase":"done",...}]).
     CHECK(done_count == 2);
     server.stop();
+}
+
+TEST_CASE("live_view: portfolio stop skips unstarted attempts and shares pass-boundary stop across workers",
+          "[live_view][portfolio]") {
+    krtest::BoardSpec s;
+    s.w = 22000;
+    s.h = 14000;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {
+        {"SMD1", "A1", 3000, 3000}, {"SMD1", "A2", 19000, 11000},
+        {"SMD1", "B1", 3000, 11000}, {"SMD1", "B2", 19000, 3000},
+        {"SMD1", "C1", 3000, 7000}, {"SMD1", "C2", 19000, 7000},
+    };
+    s.nets = {
+        {"NET_A", {"A1-1", "A2-1"}},
+        {"NET_B", {"B1-1", "B2-1"}},
+        {"NET_C", {"C1-1", "C2-1"}},
+    };
+    Board board = read_dsn(krtest::make_dsn(s));
+
+    // A. Sequential portfolio (--threads 1 --portfolio 4): Stop requested before/during attempt 0
+    //    always runs attempt 0 cleanly, skips unstarted attempts 1..3, and selects winner only among
+    //    completed attempts (never an unstarted default-initialized slot).
+    {
+        LiveViewServer server;
+        REQUIRE(server.start(board, 0));
+        server.request_stop();
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.max_iterations = 20;
+        opt.threads = 1;
+        opt.portfolio = 4;
+        opt.live_view = &server;
+
+        RouteResult res = route_board(board, opt);
+        CHECK(res.stopped_early);
+        CHECK(res.portfolio.size == 4);
+        CHECK(res.portfolio.attempts.size() == 1);
+        CHECK(res.portfolio.winner_index == 0);
+        CHECK(verify_routes(board, res, opt).empty());
+        const std::string st = server.state_json();
+        CHECK_THAT(st, ContainsSubstring("\"done\":true"));
+        CHECK_THAT(st, ContainsSubstring("\"stopped\":true"));
+        server.stop();
+    }
+
+    // B. Nonzero portfolio attempt semantics: live_stop_source set while live_view is null
+    //    still latches Stop cleanly at the pass boundary without publishing snapshots to server.
+    {
+        LiveViewServer server;
+        REQUIRE(server.start(board, 0));
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.max_iterations = 20;
+        opt.live_view = nullptr;
+        opt.live_stop_source = &server;
+        opt.progress = [&](const Progress& p) {
+            if (p.phase == "negotiate" && p.pass == 1) server.request_stop();
+        };
+
+        RouteResult res = route_board(board, opt);
+        CHECK(res.stopped_early);
+        CHECK(res.iterations == 1);
+        CHECK(verify_routes(board, res, opt).empty());
+        // No snapshots published because live_view was null (only stop flag was read).
+        const std::string st = server.state_json();
+        CHECK_THAT(st, ContainsSubstring("\"phase\":\"setup\""));
+        CHECK_THAT(st, ContainsSubstring("\"history\":[]"));
+        CHECK_THAT(st, ContainsSubstring("\"stopped\":true"));
+        server.stop();
+    }
 }
 
 TEST_CASE("live_view: straight neck-down run splits live segments at width transitions", "[live_view]") {
@@ -792,7 +925,36 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass, repair, and 
         server.stop();
     }
 
-    // F. Partially routed 3-pad net (one pad boxed in by keepout) emits remaining airlines cleanly.
+    // F. Stop requested on the final negotiation pass (loop exits via max_iterations):
+    //    post-loop check_live_stop() latches stopped_early and skips endgame/second_chance/repair/cleanup.
+    {
+        LiveViewServer server;
+        REQUIRE(server.start(board, 0));
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.max_iterations = 2;
+        opt.live_view = &server;
+        bool triggered = false;
+        opt.progress = [&](const Progress& p) {
+            if (!triggered && p.phase == "negotiate" && p.pass == 2) {
+                triggered = true;
+                server.request_stop();
+            }
+        };
+        RouteResult res = route_board(board, opt);
+        CHECK(triggered);
+        CHECK(res.stopped_early);
+        CHECK(res.iterations == 2);
+        CHECK(verify_routes(board, res, opt).empty());
+        for (const auto& ph : res.phases) {
+            CHECK(ph.name != "second chance");
+            CHECK(ph.name != "cleanup second chance");
+        }
+        server.stop();
+    }
+
+    // G. Partially routed 3-pad net (one pad boxed in by keepout) emits remaining airlines cleanly.
     {
         krtest::BoardSpec ps;
         ps.w = 20000;
@@ -820,10 +982,12 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass, repair, and 
     }
 }
 
-TEST_CASE("live_view: final airlines respect retained existing incremental copper and vias", "[live_view][incremental]") {
+TEST_CASE("live_view: final and intermediate snapshots draw retained incremental copper and respect kTouchTol",
+          "[live_view][incremental]") {
     // 3-pad incremental fixture matching tests/test_incremental.cpp:331:
     // T1-T2 are already joined by existing copper (via-bridged F.Cu -> B.Cu); T3 is under a keepout.
-    // Final live snapshot must emit exactly ONE airline (for T3), not two.
+    // Final live snapshot must draw the retained segments & via (with vias_count >= 1) in BOTH
+    // intermediate and final snapshots, and emit exactly ONE airline (for T3), not two.
     krtest::BoardSpec s;
     s.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 9000, 5000}, {"TP1", "T3", 16000, 5000}};
     s.nets = {{"N", {"T1-1", "T2-1", "T3-1"}}};
@@ -838,19 +1002,34 @@ TEST_CASE("live_view: final airlines respect retained existing incremental coppe
 
     LiveViewServer server;
     REQUIRE(server.start(b, 0));
+    std::string setup_state;
     RouterOptions opt;
     opt.edge_clearance_um = 300;
     opt.live_view = &server;
+    opt.progress = [&](const Progress& p) {
+        if (setup_state.empty() && p.phase == "negotiate") setup_state = server.state_json();
+    };
     RouteResult res = route_board(b, opt);
     REQUIRE(res.nets[0].connections == 2);
     REQUIRE(res.nets[0].connections_existing == 1);
     REQUIRE(res.nets[0].connections_routed == 1);
     REQUIRE(verify_routes(b, res, opt).empty());
 
+    // Intermediate snapshot already draws retained fixed tracks and via.
+    REQUIRE_FALSE(setup_state.empty());
+    CHECK_THAT(setup_state, ContainsSubstring("[0,0,250,3000,5000,6000,5000]"));
+    CHECK_THAT(setup_state, ContainsSubstring("[0,1,250,6000,5000,9000,5000]"));
+    CHECK_THAT(setup_state, ContainsSubstring("[0,6000,5000,600]"));
+    CHECK_THAT(setup_state, ContainsSubstring("\"vias_count\":1"));
+
+    // Final snapshot draws retained fixed tracks & via and emits exactly ONE airline (T3 -> T2).
     const std::string st = server.state_json();
     CHECK_THAT(st, ContainsSubstring("\"done\":true"));
     CHECK_THAT(st, ContainsSubstring("\"unrouted\":1"));
-    // Extract the "airlines":[...] slice and verify it contains exactly ONE airline (from T3 at 16000,5000 to T2 at 9000,5000).
+    CHECK_THAT(st, ContainsSubstring("[0,0,250,3000,5000,6000,5000]"));
+    CHECK_THAT(st, ContainsSubstring("[0,1,250,6000,5000,9000,5000]"));
+    CHECK_THAT(st, ContainsSubstring("[0,6000,5000,600]"));
+    CHECK_THAT(st, ContainsSubstring("\"vias_count\":1"));
     const std::size_t a_start = st.find("\"airlines\":[");
     REQUIRE(a_start != std::string::npos);
     const std::size_t a_end = st.find("],\"history\":", a_start);
@@ -858,6 +1037,271 @@ TEST_CASE("live_view: final airlines respect retained existing incremental coppe
     const std::string airlines = st.substr(a_start, a_end - a_start + 1);
     CHECK(airlines == "\"airlines\":[[0,16000,5000,9000,5000]]");
     server.stop();
+
+    // Sub-micron rounding gap (0.4 um <= kTouchTol = 0.5 um, > 1e-6) between two retained segments
+    // counts as connected in final airlines (matching analyse_existing()).
+    {
+        krtest::BoardSpec gs;
+        gs.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 9000, 5000}, {"TP1", "T3", 16000, 5000}};
+        gs.nets = {{"N", {"T1-1", "T2-1", "T3-1"}}};
+        gs.extra_structure =
+            "    (keepout \"\" (circle F.Cu 2400 16000 5000))\n"
+            "    (keepout \"\" (circle B.Cu 2400 16000 5000))\n";
+        Board gb = read_dsn(krtest::make_dsn(gs));
+        // Width 250 (r=125): right edge 5874.8 + 125 = 5999.8, left edge 6125.2 - 125 = 6000.2 -> 0.4 um gap.
+        gb.fixed_wires.push_back({0, 0, 250.0, {{3000.0, 5000.0}, {5874.8, 5000.0}}});
+        gb.fixed_wires.push_back({0, 0, 250.0, {{6125.2, 5000.0}, {9000.0, 5000.0}}});
+
+        LiveViewServer gsrv;
+        REQUIRE(gsrv.start(gb, 0));
+        RouterOptions gopt;
+        gopt.edge_clearance_um = 300;
+        gopt.live_view = &gsrv;
+        RouteResult gres = route_board(gb, gopt);
+        REQUIRE(gres.nets[0].connections_existing == 1);
+        REQUIRE(gres.nets[0].connections_routed == 1);
+        const std::string gst = gsrv.state_json();
+        const std::size_t ga0 = gst.find("\"airlines\":[");
+        REQUIRE(ga0 != std::string::npos);
+        const std::size_t ga1 = gst.find("],\"history\":", ga0);
+        REQUIRE(ga1 != std::string::npos);
+        CHECK(gst.substr(ga0, ga1 - ga0 + 1) == "\"airlines\":[[0,16000,5000,9000,5000]]");
+        gsrv.stop();
+    }
+
+    // Partly removed fixed wire (--drop-dangling produces fixed_wire_kept_parts): kept part is
+    // drawn and counted as connected, while the pruned dangling tail is omitted.
+    {
+        krtest::BoardSpec ds;
+        ds.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 9000, 5000}, {"TP1", "T3", 16000, 5000}};
+        ds.nets = {{"N", {"T1-1", "T2-1", "T3-1"}}};
+        ds.extra_structure =
+            "    (keepout \"\" (circle F.Cu 2400 16000 5000))\n"
+            "    (keepout \"\" (circle B.Cu 2400 16000 5000))\n";
+        // Single polyline from T1 -> T2 -> dangling stub (9000, 8000): --drop-dangling trims the tail
+        // into fixed_wire_kept_parts while keeping T1-T2 connected.
+        ds.wiring = "    (wire (path F.Cu 250 3000 5000 9000 5000 9000 8000) (net N))\n";
+        Board db = read_dsn(krtest::make_dsn(ds));
+
+        LiveViewServer dsrv;
+        REQUIRE(dsrv.start(db, 0));
+        RouterOptions dopt;
+        dopt.edge_clearance_um = 300;
+        dopt.drop_dangling = true;
+        dopt.live_view = &dsrv;
+        RouteResult dres = route_board(db, dopt);
+        REQUIRE_FALSE(dres.fixed_wire_kept_parts.empty());
+        REQUIRE(dres.nets[0].connections_existing == 1);
+        const std::string dst = dsrv.state_json();
+        CHECK_THAT(dst, ContainsSubstring("[0,0,250,3000,5000,9000,5000]"));
+        CHECK_THAT(dst, !ContainsSubstring("9000,8000"));
+        CHECK_THAT(dst, ContainsSubstring("\"airlines\":[[0,16000,5000,9000,5000]]"));
+        dsrv.stop();
+    }
+
+    // 1-point fixed wire is discarded (neither rendered nor counted as connecting pads).
+    {
+        krtest::BoardSpec os;
+        os.comps = {{"SMD1", "P1", 3000, 5000}, {"SMD1", "P2", 5000, 5000}};
+        os.nets = {{"N", {"P1-1", "P2-1"}}};
+        os.extra_structure =
+            "    (keepout \"\" (circle F.Cu 2400 5000 5000))\n"
+            "    (keepout \"\" (circle B.Cu 2400 5000 5000))\n";
+        Board ob = read_dsn(krtest::make_dsn(os));
+        // A single-point wire with huge width would falsely bridge P1 and P2 if not discarded.
+        ob.fixed_wires.push_back({0, 0, 4000.0, {{4000.0, 5000.0}}});
+
+        LiveViewServer osrv;
+        REQUIRE(osrv.start(ob, 0));
+        RouterOptions oopt;
+        oopt.edge_clearance_um = 300;
+        oopt.live_view = &osrv;
+        RouteResult ores = route_board(ob, oopt);
+        CHECK(ores.connections_routed == 0);
+        const std::string ost = osrv.state_json();
+        CHECK_THAT(ost, ContainsSubstring("\"segments\":[]"));
+        CHECK_THAT(ost, ContainsSubstring("\"airlines\":[[0,5000,5000,3000,5000]]"));
+        osrv.stop();
+    }
+}
+
+TEST_CASE("live_view: final airlines respect effective blind/backdrilled via spans and sweep-line scaling",
+          "[live_view][incremental]") {
+    // 4-layer board: F.Cu (0), In1.Cu (1), In2.Cu (2), B.Cu (3).
+    // P1 is SMD on F.Cu, P2 is SMD on B.Cu (under keepout so router cannot route it), P3 is SMD on F.Cu (under keepout).
+    // A blind fixed via spanning ONLY [0, 1] at (6000, 5000) must NOT bridge the F.Cu wire from P1 to the B.Cu wire to P2!
+    krtest::BoardSpec s;
+    s.layers = 4;
+    s.comps = {
+        {"SMD1", "P1", 3000, 5000, "front"},
+        {"SMD1", "P2", 9000, 5000, "back"},
+        {"SMD1", "P3", 16000, 5000, "front"},
+    };
+    s.nets = {{"N", {"P1-1", "P2-1", "P3-1"}}};
+    s.extra_structure =
+        "    (keepout \"\" (circle F.Cu 2000 9000 5000))\n"
+        "    (keepout \"\" (circle B.Cu 2000 9000 5000))\n"
+        "    (keepout \"\" (circle F.Cu 2000 16000 5000))\n"
+        "    (keepout \"\" (circle B.Cu 2000 16000 5000))\n";
+    Board b = read_dsn(krtest::make_dsn(s));
+    b.fixed_wires.push_back({0, 0, 250.0, {{3000.0, 5000.0}, {6000.0, 5000.0}}});
+    b.fixed_wires.push_back({0, 3, 250.0, {{6000.0, 5000.0}, {9000.0, 5000.0}}});
+    FixedVia blind;
+    blind.net = 0;
+    blind.padstack = 0;
+    blind.pos = {6000.0, 5000.0};
+    blind.kind = ViaKind::Blind;
+    blind.layer_from = 0;
+    blind.layer_to = 1;
+    b.fixed_vias.push_back(blind);
+
+    LiveViewServer srv;
+    REQUIRE(srv.start(b, 0));
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.max_iterations = 0;
+    opt.live_view = &srv;
+    RouteResult res = route_board(b, opt);
+    REQUIRE(res.nets[0].connections == 2);
+    const std::string st = srv.state_json();
+    // Both P2 (9000,5000) and P3 (16000,5000) remain disconnected from P1 (3000,5000).
+    CHECK_THAT(st, ContainsSubstring("[0,9000,5000,3000,5000]"));
+    CHECK_THAT(st, ContainsSubstring("[0,16000,5000,3000,5000]"));
+    srv.stop();
+
+    // Backdrilled through-via padstack (backdrill removes barrel on layers 2..3 -> effective span [0, 1])
+    // must likewise NOT bridge F.Cu (0) to B.Cu (3).
+    Board bd = b;
+    bd.fixed_vias[0].kind = ViaKind::Through;
+    bd.fixed_vias[0].layer_from = -1;
+    bd.fixed_vias[0].layer_to = -1;
+    bd.vias[0].backdrill_from = 2;
+    bd.vias[0].backdrill_to = 3;
+
+    LiveViewServer bdsrv;
+    REQUIRE(bdsrv.start(bd, 0));
+    opt.live_view = &bdsrv;
+    (void)route_board(bd, opt);
+    const std::string bdst = bdsrv.state_json();
+    CHECK_THAT(bdst, ContainsSubstring("[0,9000,5000,3000,5000]"));
+    CHECK_THAT(bdst, ContainsSubstring("[0,16000,5000,3000,5000]"));
+    bdsrv.stop();
+
+    // Sweep-line scalability: long chain of 400 existing segments joining T1..T2 plus boxed-in T3
+    // resolves cleanly in O(N log N) and emits exactly one airline.
+    krtest::BoardSpec ls;
+    ls.comps = {{"TP1", "T1", 2000, 5000}, {"TP1", "T2", 12000, 5000}, {"TP1", "T3", 17000, 5000}};
+    ls.nets = {{"CHAIN", {"T1-1", "T2-1", "T3-1"}}};
+    ls.extra_structure =
+        "    (keepout \"\" (circle F.Cu 2000 17000 5000))\n"
+        "    (keepout \"\" (circle B.Cu 2000 17000 5000))\n";
+    Board lb = read_dsn(krtest::make_dsn(ls));
+    FixedWire chain;
+    chain.net = 0;
+    chain.layer = 0;
+    chain.width = 250.0;
+    for (int i = 0; i <= 400; ++i) chain.pts.push_back({2000.0 + i * 25.0, 5000.0});
+    lb.fixed_wires.push_back(std::move(chain));
+
+    LiveViewServer lsrv;
+    REQUIRE(lsrv.start(lb, 0));
+    RouterOptions lopt;
+    lopt.edge_clearance_um = 300;
+    lopt.live_view = &lsrv;
+    RouteResult lres = route_board(lb, lopt);
+    REQUIRE(lres.nets[0].connections_existing == 1);
+    const std::string lst = lsrv.state_json();
+    const std::size_t la0 = lst.find("\"airlines\":[");
+    REQUIRE(la0 != std::string::npos);
+    const std::size_t la1 = lst.find("],\"history\":", la0);
+    REQUIRE(la1 != std::string::npos);
+    CHECK(lst.substr(la0, la1 - la0 + 1) == "\"airlines\":[[0,17000,5000,12000,5000]]");
+    lsrv.stop();
+}
+
+TEST_CASE("live_view: conductive planes and fanout airlines appear in intermediate and final snapshots",
+          "[live_view]") {
+    // A. Skipped fanout net with a B.Cu pour: F1 can fan out to the pour, F2 is boxed in by a
+    //    keepout so its fanout fails. Both intermediate and final snapshots must emit 1 airline for F2.
+    {
+        krtest::BoardSpec s;
+        s.w = 20000;
+        s.h = 12000;
+        s.layers = 2;
+        s.comps = {{"SMD1", "F1", 5000, 6000, "front"}, {"SMD1", "F2", 15000, 6000, "front"}};
+        s.nets = {{"GND", {"F1-1", "F2-1"}}};
+        s.extra_structure =
+            "    (plane GND (polygon B.Cu 0 1000 1000 19000 1000 19000 11000 1000 11000)\n"
+            "      (window (polygon B.Cu 0 13000 4000 17000 4000 17000 8000 13000 8000)))\n"
+            "    (keepout \"\" (circle F.Cu 2400 15000 6000))\n"
+            "    (keepout \"\" (circle B.Cu 2400 15000 6000))\n";
+        Board b = read_dsn(krtest::make_dsn(s));
+
+        LiveViewServer srv;
+        REQUIRE(srv.start(b, 0));
+        std::string mid_state;
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.skip_nets = {"GND"};
+        opt.plane_fanout_um = 2000;
+        opt.live_view = &srv;
+        opt.progress = [&](const Progress& p) {
+            if (p.phase == "verify") mid_state = srv.state_json();
+        };
+        RouteResult res = route_board(b, opt);
+        REQUIRE(res.nets[0].fanout);
+        REQUIRE(res.nets[0].connections == 2);
+        REQUIRE(res.nets[0].connections_routed == 1);
+        REQUIRE(verify_routes(b, res, opt).empty());
+
+        // Intermediate snapshot (captured before verify) and final done snapshot both emit the unfinished fanout airline.
+        REQUIRE_FALSE(mid_state.empty());
+        CHECK_THAT(mid_state, ContainsSubstring("[0,15000,6000,"));
+        const std::string st = srv.state_json();
+        CHECK_THAT(st, ContainsSubstring("\"done\":true"));
+        CHECK_THAT(st, ContainsSubstring("\"unrouted\":1"));
+        CHECK_THAT(st, ContainsSubstring("[0,15000,6000,"));
+        // Verify F2's airline points to the nearest cutout rim (distance 2000 um: e.g. 13000,6000 or 17000,6000 or 15000,4000 or 15000,8000),
+        // NOT to (15000,6000) itself since F2 sits inside the cutout window!
+        CHECK_THAT(st, !ContainsSubstring("[0,15000,6000,15000,6000]"));
+        srv.stop();
+    }
+
+    // B. Non-fanout 3-pad net where P1 and P2 touch a conductive F.Cu plane and P3 is boxed in outside:
+    //    final airlines must count P1 and P2 as united by the plane and emit exactly ONE airline (for P3).
+    {
+        krtest::BoardSpec s;
+        s.w = 20000;
+        s.h = 12000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "P1", 3000, 6000, "front"},
+            {"SMD1", "P2", 8000, 6000, "front"},
+            {"SMD1", "P3", 16000, 6000, "front"},
+        };
+        s.nets = {{"PWR", {"P1-1", "P2-1", "P3-1"}}};
+        s.extra_structure =
+            "    (plane PWR (polygon F.Cu 0 1500 4000 9500 4000 9500 8000 1500 8000))\n"
+            "    (keepout \"\" (circle F.Cu 2400 16000 6000))\n"
+            "    (keepout \"\" (circle B.Cu 2400 16000 6000))\n";
+        Board b = read_dsn(krtest::make_dsn(s));
+
+        LiveViewServer srv;
+        REQUIRE(srv.start(b, 0));
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.max_iterations = 0;
+        opt.live_view = &srv;
+        RouteResult res = route_board(b, opt);
+        REQUIRE_FALSE(res.nets[0].fanout);
+        const std::string st = srv.state_json();
+        const std::size_t a0 = st.find("\"airlines\":[");
+        REQUIRE(a0 != std::string::npos);
+        const std::size_t a1 = st.find("],\"history\":", a0);
+        REQUIRE(a1 != std::string::npos);
+        CHECK(st.substr(a0, a1 - a0 + 1) == "\"airlines\":[[0,16000,6000,8000,6000]]");
+        srv.stop();
+    }
 }
 
 TEST_CASE("live_view: CLI --live and --live-port options and byte-identical output", "[live_view][cli]") {
@@ -876,10 +1320,26 @@ TEST_CASE("live_view: CLI --live and --live-port options and byte-identical outp
         return std::tuple<int, std::string, std::string>{c, o.str(), e.str()};
     };
 
+    // Bare --live defaults to ephemeral port 0 (matching docs/PLAN.md), allowing concurrent sessions.
+    CHECK(LiveViewServer::kDefaultPort == 0);
+    CHECK(RouterOptions{}.live_port == 0);
+    {
+        Board board = read_dsn(crossing_board_dsn());
+        LiveViewServer s1, s2;
+        REQUIRE(s1.start(board));
+        REQUIRE(s2.start(board));
+        CHECK(s1.port() > 0);
+        CHECK(s2.port() > 0);
+        CHECK(s1.port() != s2.port());
+        s1.stop();
+        s2.stop();
+    }
+
     auto [c0, o0, e0] = run({"--input", dsn, "--output", ses_base, "--edge-clearance-um", "300"});
     REQUIRE(c0 == kExitOk);
 
-    auto [c1, o1, e1] = run({"--input", dsn, "--output", ses_live, "--edge-clearance-um", "300", "--live", "--live-port", "0"});
+    // Bare --live (no --live-port) uses ephemeral port 0 and produces byte-identical .ses.
+    auto [c1, o1, e1] = run({"--input", dsn, "--output", ses_live, "--edge-clearance-um", "300", "--live"});
     REQUIRE(c1 == kExitOk);
     CHECK_THAT(e1, ContainsSubstring("Live viewer: http://127.0.0.1:"));
     CHECK(read_file(ses_live) == read_file(ses_base));
