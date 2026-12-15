@@ -680,6 +680,11 @@ std::string LiveViewServer::build_dynamic_json(const LiveSnapshot& snap, const s
 }
 
 std::string LiveViewServer::handle_http_request(const std::string& raw_request) {
+    return dispatch_http_request(raw_request, nullptr);
+}
+
+std::string LiveViewServer::dispatch_http_request(const std::string& raw_request, bool* served_done_state) {
+    if (served_done_state) *served_done_state = false;
     const std::size_t line_end = raw_request.find("\r\n");
     const std::string req_line = line_end == std::string::npos ? raw_request : raw_request.substr(0, line_end);
     const std::size_t sp1 = req_line.find(' ');
@@ -747,13 +752,7 @@ std::string LiveViewServer::handle_http_request(const std::string& raw_request) 
         last_client_poll_ms_.store(steady_now_ms(), std::memory_order_release);
         const bool is_done = done_published_.load(std::memory_order_acquire);
         const std::string body = state_json();
-        if (is_done) {
-            {
-                std::lock_guard<std::mutex> lock(mu_);
-                done_delivered_.store(true, std::memory_order_release);
-            }
-            done_cv_.notify_all();
-        }
+        if (is_done && served_done_state) *served_done_state = true;
         return http_response(200, "OK", "application/json; charset=utf-8", body);
     }
     if (target == "/api/stop") {
@@ -823,8 +822,9 @@ void LiveViewServer::handle_client(std::intptr_t client_fd) {
     }
 
     std::string resp;
+    bool served_done_state = false;
     if (complete_headers) {
-        resp = handle_http_request(req);
+        resp = dispatch_http_request(req, &served_done_state);
     } else if (timed_out) {
         resp = http_response(408, "Request Timeout", "application/json; charset=utf-8",
                              "{\"error\":\"request timeout\"}");
@@ -832,13 +832,14 @@ void LiveViewServer::handle_client(std::intptr_t client_fd) {
         resp = http_response(431, "Request Header Fields Too Large", "application/json; charset=utf-8",
                              "{\"error\":\"headers too large\"}");
     } else if (eof && !req.empty()) {
-        resp = handle_http_request(req);
+        resp = dispatch_http_request(req, &served_done_state);
     }
 
+    bool sent_ok = false;
     if (!resp.empty()) {
         const auto write_deadline = std::max(
             deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(std::min(budget_ms, 500)));
-        (void)send_all_bounded(s, resp, write_deadline, stop_thread_);
+        sent_ok = send_all_bounded(s, resp, write_deadline, stop_thread_);
 #ifdef _WIN32
         ::shutdown(s, SD_SEND);
 #else
@@ -846,6 +847,13 @@ void LiveViewServer::handle_client(std::intptr_t client_fd) {
 #endif
     }
     close_socket(s);
+    if (served_done_state && sent_ok) {
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            done_delivered_.store(true, std::memory_order_release);
+        }
+        done_cv_.notify_all();
+    }
 }
 
 void LiveViewServer::serve_loop() {

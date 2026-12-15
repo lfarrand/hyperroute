@@ -1099,7 +1099,8 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
 }
 
 namespace {
-void publish_final_live_snapshot(const Board& board, const RouteResult& res, LiveViewServer& server) {
+void publish_final_live_snapshot(const Board& board, const RouteResult& res, LiveViewServer& server,
+                                 bool include_existing) {
     LiveSnapshot snap;
     snap.phase = "done";
     snap.pass = res.iterations;
@@ -1152,6 +1153,30 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
                                            ? board.vias[static_cast<std::size_t>(v.padstack)].diameter * 0.5
                                            : 300.0;
                     items.push_back({-1, Shape::circle(v.pos, rad), -1});
+                }
+                if (include_existing) {
+                    auto add_fixed_wire = [&](const FixedWire& fw) {
+                        if (fw.net != static_cast<int>(ni) || fw.pts.empty()) return;
+                        for (std::size_t k = 0; k == 0 || k + 1 < fw.pts.size(); ++k) {
+                            const Vec2 c = fw.pts.size() > 1 ? fw.pts[k + 1] : fw.pts[k];
+                            items.push_back({fw.layer, Shape::capsule(fw.pts[k], c, fw.width * 0.5), -1});
+                        }
+                    };
+                    for (std::size_t fi = 0; fi < board.fixed_wires.size(); ++fi) {
+                        if (fi >= res.fixed_wire_removed.size() || !res.fixed_wire_removed[fi])
+                            add_fixed_wire(board.fixed_wires[fi]);
+                    }
+                    for (const auto& part : res.fixed_wire_kept_parts) add_fixed_wire(part.second);
+                    for (std::size_t fi = 0; fi < board.fixed_vias.size(); ++fi) {
+                        const FixedVia& fv = board.fixed_vias[fi];
+                        if (fv.net == static_cast<int>(ni) &&
+                            (fi >= res.fixed_via_removed.size() || !res.fixed_via_removed[fi])) {
+                            const double rad = (fv.padstack >= 0 && static_cast<std::size_t>(fv.padstack) < board.vias.size())
+                                                   ? board.vias[static_cast<std::size_t>(fv.padstack)].diameter * 0.5
+                                                   : 300.0;
+                            items.push_back({-1, Shape::circle(fv.pos, rad), -1});
+                        }
+                    }
                 }
                 std::vector<int> up(items.size());
                 for (std::size_t i = 0; i < up.size(); ++i) up[i] = static_cast<int>(i);
@@ -1227,7 +1252,7 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
         return res;
     }
     RouteResult res = opt.portfolio > 1 ? detail::route_board_portfolio(board, opt) : detail::route_board_single(board, opt);
-    if (opt.live_view) publish_final_live_snapshot(board, res, *opt.live_view);
+    if (opt.live_view) publish_final_live_snapshot(board, res, *opt.live_view, opt.incremental != 0);
     return res;
 }
 

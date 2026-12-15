@@ -119,6 +119,7 @@ public:
 private:
     void serve_loop();
     void handle_client(std::intptr_t client_fd);
+    std::string dispatch_http_request(const std::string& raw_request, bool* served_done_state);
     bool valid_loopback_host(const std::string& host) const;
     bool valid_loopback_origin(const std::string& origin) const;
     static std::string generate_token();

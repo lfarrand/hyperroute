@@ -449,27 +449,47 @@ TEST_CASE("live_view: wait_for_final_delivery delivers done snapshot to active b
     }
     server.stop();
 
-    // 2. Active browser polled before done=true: wait_for_final_delivery holds until browser fetches done=true.
+    // 2. Active browser polled before done=true: wait_for_final_delivery holds until the COMPLETE
+    //    terminal response has been sent, so calling server.stop() immediately after wait_for_final_delivery()
+    //    never truncates even a large terminal JSON payload.
     REQUIRE(server.start(board, 0));
     const int port2 = server.port();
     const std::string mid = loopback_http(port2, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
     CHECK_THAT(mid, ContainsSubstring("\"done\":false"));
 
-    server.publish(done_snap);
+    LiveSnapshot large_done = done_snap;
+    large_done.segments.reserve(1200);
+    for (int i = 0; i < 1200; ++i) {
+        large_done.segments.push_back({0, i & 1, 250.0, 1000.0 + i * 10.0, 2000.0, 1050.0 + i * 10.0, 2500.0});
+    }
+    server.publish(large_done);
     std::string final_resp;
     std::thread browser([&]() {
-        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
         final_resp = loopback_http(port2, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
     });
     const auto t0 = std::chrono::steady_clock::now();
     const bool delivered = server.wait_for_final_delivery(600);
+    // Destroy/stop the server immediately on wakeup (without waiting for browser.join() first).
+    server.stop();
     const auto wait_ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
     browser.join();
     CHECK(delivered);
     CHECK(wait_ms < 500);
+    CHECK_THAT(final_resp, ContainsSubstring("HTTP/1.1 200 OK"));
     CHECK_THAT(final_resp, ContainsSubstring("\"done\":true"));
-    server.stop();
+    const std::size_t hdr_end = final_resp.find("\r\n\r\n");
+    REQUIRE(hdr_end != std::string::npos);
+    const std::string hdrs = final_resp.substr(0, hdr_end);
+    const std::string body = final_resp.substr(hdr_end + 4);
+    const std::size_t cl_pos = hdrs.find("Content-Length: ");
+    REQUIRE(cl_pos != std::string::npos);
+    const std::size_t cl_end = hdrs.find("\r\n", cl_pos);
+    const std::size_t expected_len = std::stoull(hdrs.substr(cl_pos + 16, cl_end - (cl_pos + 16)));
+    CHECK(body.size() == expected_len);
+    CHECK(body.size() > 30000);
+    CHECK(body.back() == '}');
 
     // 3. Active browser disappears before fetching done: wait_for_final_delivery caps cleanly at max_wait_ms.
     REQUIRE(server.start(board, 0));
@@ -743,7 +763,36 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass, repair, and 
         server.stop();
     }
 
-    // E. Partially routed 3-pad net (one pad boxed in by keepout) emits remaining airlines cleanly.
+    // E. Stop requested at progress("endgame") with repair and cleanup disabled:
+    //    settle_conflicts still produces valid copper, second_chance is skipped, and stopped_early is true.
+    {
+        LiveViewServer server;
+        REQUIRE(server.start(board, 0));
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.max_iterations = 2;
+        opt.repair_rounds = 0;
+        opt.cleanup = false;
+        opt.live_view = &server;
+        bool triggered = false;
+        opt.progress = [&](const Progress& p) {
+            if (p.phase == "endgame") {
+                triggered = true;
+                server.request_stop();
+            }
+        };
+        RouteResult res = route_board(board, opt);
+        CHECK(triggered);
+        CHECK(res.stopped_early);
+        CHECK(verify_routes(board, res, opt).empty());
+        for (const auto& ph : res.phases) CHECK(ph.name != "second chance");
+        for (int ni = 0; ni < static_cast<int>(board.nets.size()); ++ni)
+            if (res.nets[ni].complete()) CHECK(krtest::copper_connected(board, res, ni));
+        server.stop();
+    }
+
+    // F. Partially routed 3-pad net (one pad boxed in by keepout) emits remaining airlines cleanly.
     {
         krtest::BoardSpec ps;
         ps.w = 20000;
@@ -769,6 +818,46 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass, repair, and 
         CHECK_THAT(st, !ContainsSubstring("\"airlines\":[]"));
         server.stop();
     }
+}
+
+TEST_CASE("live_view: final airlines respect retained existing incremental copper and vias", "[live_view][incremental]") {
+    // 3-pad incremental fixture matching tests/test_incremental.cpp:331:
+    // T1-T2 are already joined by existing copper (via-bridged F.Cu -> B.Cu); T3 is under a keepout.
+    // Final live snapshot must emit exactly ONE airline (for T3), not two.
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 9000, 5000}, {"TP1", "T3", 16000, 5000}};
+    s.nets = {{"N", {"T1-1", "T2-1", "T3-1"}}};
+    s.extra_structure =
+        "    (keepout \"\" (circle F.Cu 2400 16000 5000))\n"
+        "    (keepout \"\" (circle B.Cu 2400 16000 5000))\n";
+    s.wiring =
+        "    (wire (path F.Cu 250 3000 5000 6000 5000) (net N))\n"
+        "    (via \"Via[0-1]_600:300_um\" 6000 5000 (net N))\n"
+        "    (wire (path B.Cu 250 6000 5000 9000 5000) (net N))\n";
+    Board b = read_dsn(krtest::make_dsn(s));
+
+    LiveViewServer server;
+    REQUIRE(server.start(b, 0));
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.live_view = &server;
+    RouteResult res = route_board(b, opt);
+    REQUIRE(res.nets[0].connections == 2);
+    REQUIRE(res.nets[0].connections_existing == 1);
+    REQUIRE(res.nets[0].connections_routed == 1);
+    REQUIRE(verify_routes(b, res, opt).empty());
+
+    const std::string st = server.state_json();
+    CHECK_THAT(st, ContainsSubstring("\"done\":true"));
+    CHECK_THAT(st, ContainsSubstring("\"unrouted\":1"));
+    // Extract the "airlines":[...] slice and verify it contains exactly ONE airline (from T3 at 16000,5000 to T2 at 9000,5000).
+    const std::size_t a_start = st.find("\"airlines\":[");
+    REQUIRE(a_start != std::string::npos);
+    const std::size_t a_end = st.find("],\"history\":", a_start);
+    REQUIRE(a_end != std::string::npos);
+    const std::string airlines = st.substr(a_start, a_end - a_start + 1);
+    CHECK(airlines == "\"airlines\":[[0,16000,5000,9000,5000]]");
+    server.stop();
 }
 
 TEST_CASE("live_view: CLI --live and --live-port options and byte-identical output", "[live_view][cli]") {

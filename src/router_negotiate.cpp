@@ -2071,6 +2071,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     if (has_deadline_) deadline_ = final_deadline;
     phase("endgame");
     progress("endgame");
+    (void)check_live_stop();
     check_maps();
     // The penalised second chance and rip-up repair may spend at most this much search
     // work (A* expansions, a deterministic measure) in total, relative to negotiation.
@@ -2082,8 +2083,11 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     pres_ = 0;
     EndgameTally t;
     settle_conflicts(cx, order, t);
-    phase("second chance");
-    second_chance(cx, order, 0, t);
+    if (!check_live_stop()) {
+        phase("second chance");
+        second_chance(cx, order, 0, t);
+        (void)check_live_stop();
+    }
     check_maps();
     live_publish("endgame");
 
