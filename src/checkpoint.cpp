@@ -6,10 +6,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <iomanip>
 #include <random>
 #include <sstream>
@@ -54,18 +56,33 @@ bool sync_file_handle(std::FILE* f) {
 #endif
 }
 
-void sync_parent_dir(const fs::path& target) {
+bool sync_directory_impl(const fs::path& dir, std::string* error) {
+    fs::path d = dir.empty() ? fs::path(".") : dir;
 #ifndef _WIN32
-    fs::path parent = target.parent_path();
-    if (parent.empty()) parent = ".";
-    int fd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY);
-    if (fd < 0) fd = ::open(parent.c_str(), O_RDONLY);
-    if (fd >= 0) {
-        (void)::fsync(fd);
-        ::close(fd);
+    int fd = ::open(d.c_str(), O_RDONLY | O_DIRECTORY);
+    if (fd < 0 && errno == EINVAL) fd = ::open(d.c_str(), O_RDONLY);
+    if (fd < 0) {
+        if (error) *error = "open directory '" + d.string() + "' failed: " + std::strerror(errno);
+        return false;
     }
+    const int rc = ::fsync(fd);
+    const int sync_err = errno;
+    ::close(fd);
+    if (rc != 0) {
+        if (error) *error = "fsync directory '" + d.string() + "' failed: " + std::strerror(sync_err);
+        return false;
+    }
+    return true;
 #else
-    (void)target;
+    std::error_code ec;
+    if (!fs::is_directory(d, ec)) {
+        if (error) {
+            *error = "parent directory '" + d.string() + "' is not accessible" +
+                     (ec ? (": " + ec.message()) : std::string());
+        }
+        return false;
+    }
+    return true;
 #endif
 }
 
@@ -136,7 +153,10 @@ extern "C" void handle_stop_signal(int sig) {
 
 }  // namespace
 
-bool write_file_atomic(const fs::path& target, std::string_view content, std::string* error) {
+bool sync_directory(const fs::path& dir, std::string* error) { return sync_directory_impl(dir, error); }
+
+bool write_file_atomic(const fs::path& target, std::string_view content, std::string* error, bool* target_replaced) {
+    if (target_replaced) *target_replaced = false;
     std::error_code ec;
     fs::path tmp;
     std::FILE* f = nullptr;
@@ -177,7 +197,15 @@ bool write_file_atomic(const fs::path& target, std::string_view content, std::st
         fs::remove(tmp, ec);
         return false;
     }
-    sync_parent_dir(target);
+    if (target_replaced) *target_replaced = true;
+    std::string dir_err;
+    if (!sync_directory_impl(target.parent_path(), &dir_err)) {
+        if (error) {
+            *error = "replaced '" + target.string() + "', but parent directory sync failed (" + dir_err +
+                     "; durability not guaranteed)";
+        }
+        return false;
+    }
     return true;
 }
 
@@ -194,9 +222,10 @@ bool checkpoint_better(const CheckpointScore& candidate, const CheckpointScore& 
     return quant_um(candidate.track_mm) < quant_um(best.track_mm);
 }
 
-CheckpointScore score_route_result(const RouteResult& res, int violations) {
+CheckpointScore score_route_result(const RouteResult& res, int violations, bool finalized) {
     CheckpointScore s;
     s.valid = true;
+    s.finalized = finalized;
     s.violations = violations;
     s.routed = 0;
     s.vias = 0;
@@ -224,14 +253,16 @@ CheckpointWriter::CheckpointWriter(const Board& board, fs::path output_path, std
 
 bool CheckpointWriter::consider(const RouteResult& res, const CheckpointScore& score, const std::string& stage, int pass) {
     std::lock_guard<std::mutex> lk(mu_);
-    if (!checkpoint_better(score, best_score_)) return false;
+    const bool improves_overall = checkpoint_better(score, best_score_);
+    const bool improves_finalized = score.finalized && checkpoint_better(score, best_finalized_score_);
+    if (!improves_overall && !improves_finalized) return false;
 
     auto report_error = [&](const std::string& msg) {
         if (error_log_) error_log_(msg);
         else if (info_log_) info_log_(msg);
     };
 
-    if (write_to_disk_) {
+    if (write_to_disk_ && improves_overall) {
         std::ostringstream ses;
         try {
             write_ses(ses, board_, res, session_name_, base_design_);
@@ -241,18 +272,26 @@ bool CheckpointWriter::consider(const RouteResult& res, const CheckpointScore& s
         }
 
         std::string err;
-        if (!write_file_atomic(output_path_, ses.str(), &err)) {
+        bool replaced = false;
+        if (!write_file_atomic(output_path_, ses.str(), &err, &replaced)) {
             report_error("checkpoint: write failed at " + stage + ": " + err);
-            return false;
+            if (!replaced) return false;
         }
         ++writes_;
     }
 
-    best_score_ = score;
-    best_stage_ = stage;
-    best_result_ = res;
+    if (improves_overall) {
+        best_score_ = score;
+        best_stage_ = stage;
+        best_result_ = res;
+    }
+    if (improves_finalized) {
+        best_finalized_score_ = score;
+        best_finalized_stage_ = stage;
+        best_finalized_result_ = res;
+    }
 
-    if (write_to_disk_ && info_log_) {
+    if (write_to_disk_ && improves_overall && info_log_) {
         std::ostringstream msg;
         msg << std::fixed << std::setprecision(2) << "checkpoint #" << writes_ << " (" << stage;
         if (pass > 0) msg << " pass " << pass;
@@ -286,6 +325,26 @@ std::string CheckpointWriter::best_stage() const {
 std::optional<RouteResult> CheckpointWriter::best_result() const {
     std::lock_guard<std::mutex> lk(mu_);
     return best_result_;
+}
+
+bool CheckpointWriter::has_best_finalized() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return best_finalized_score_.valid;
+}
+
+CheckpointScore CheckpointWriter::best_finalized_score() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return best_finalized_score_;
+}
+
+std::string CheckpointWriter::best_finalized_stage() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return best_finalized_stage_;
+}
+
+std::optional<RouteResult> CheckpointWriter::best_finalized_result() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return best_finalized_result_;
 }
 
 bool stop_requested() { return g_stop_signals.load(std::memory_order_relaxed) > 0; }

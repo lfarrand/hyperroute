@@ -1982,7 +1982,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             best_conflicts = next.size();
             best_vertices = conflict_vertices;
             since_best = 0;
-            if (opt_.wide_batch) best_states = states_;
+            if (opt_.wide_batch || opt_.cancel) best_states = states_;
         } else if (opt_.wide_batch && next.size() == best_conflicts && conflict_vertices < best_vertices) {
             best_vertices = conflict_vertices;
             best_states = states_;
@@ -2038,8 +2038,9 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     }
     // Under --wide-batch, Jacobi passes can drift into more conflicting nets during the
     // stall tail; restore the lowest-conflict pass before settle_conflicts so late Jacobi
-    // oscillation cannot lose connections already separated earlier.
-    if (opt_.wide_batch && !best_states.empty() && last_conflicts > best_conflicts) {
+    // oscillation cannot lose connections already separated earlier. Also restore on an
+    // early cancel/signal stop so non-checkpointed runs flush the best negotiation pass.
+    if ((opt_.wide_batch || stopped_early_.load()) && !best_states.empty() && last_conflicts > best_conflicts) {
         for (std::size_t i = 0; i < states_.size(); ++i) {
             const bool copper = !(states_[i].conns == best_states[i].conns);
             if (copper) stamp_net(static_cast<int>(i), -1);

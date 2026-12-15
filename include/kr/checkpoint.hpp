@@ -21,11 +21,17 @@
 
 namespace kr {
 
+// Sync a directory to persistent storage (POSIX open + fsync; Windows validates directory exists).
+// Returns false and populates `error` on failure.
+bool sync_directory(const std::filesystem::path& dir, std::string* error = nullptr);
+
 // Durable atomic file write: creates a uniquely named sibling temp file exclusively, writes,
 // flushes, fsyncs/_commits it to storage, closes it, atomically renames it over `target`, and
-// syncs the parent directory on POSIX. Removes the temp file on failure, leaving any existing
-// `target` untouched.
-bool write_file_atomic(const std::filesystem::path& target, std::string_view content, std::string* error = nullptr);
+// syncs the parent directory on POSIX. Removes the temp file on pre-rename failure, leaving any
+// existing `target` untouched (`*target_replaced == false`). If rename succeeded but parent
+// directory sync failed, returns false with `*target_replaced == true` and an explicit error.
+bool write_file_atomic(const std::filesystem::path& target, std::string_view content, std::string* error = nullptr,
+                       bool* target_replaced = nullptr);
 
 // Lexicographic quality score for best-so-far checkpoint selection:
 // fewer violations -> more connections routed -> fewer vias -> shorter total track length (1 um quantum).
@@ -35,13 +41,14 @@ struct CheckpointScore {
     int vias = std::numeric_limits<int>::max();
     double track_mm = std::numeric_limits<double>::infinity();
     bool valid = false;
+    bool finalized = false;
 };
 
 // Returns true iff `candidate` strictly improves upon `best`.
 bool checkpoint_better(const CheckpointScore& candidate, const CheckpointScore& best);
 
 // Compute a CheckpointScore from a RouteResult and its verified violation count.
-CheckpointScore score_route_result(const RouteResult& res, int violations);
+CheckpointScore score_route_result(const RouteResult& res, int violations, bool finalized = false);
 
 // Thread-safe best-so-far checkpoint tracker and optional atomic disk writer.
 // When `write_to_disk` is true, atomically writes `<output>` only when a new candidate strictly
@@ -64,6 +71,11 @@ public:
     std::string best_stage() const;
     std::optional<RouteResult> best_result() const;
 
+    bool has_best_finalized() const;
+    CheckpointScore best_finalized_score() const;
+    std::string best_finalized_stage() const;
+    std::optional<RouteResult> best_finalized_result() const;
+
 private:
     const Board& board_;
     std::filesystem::path output_path_;
@@ -77,6 +89,9 @@ private:
     CheckpointScore best_score_{};
     std::string best_stage_;
     std::optional<RouteResult> best_result_;
+    CheckpointScore best_finalized_score_{};
+    std::string best_finalized_stage_;
+    std::optional<RouteResult> best_finalized_result_;
     int writes_ = 0;
 };
 

@@ -1125,14 +1125,29 @@ TEST_CASE("checkpoint: watchdog never falls back to opt.log, portfolio serialize
 
     const auto calls1 = run_portfolio(1);
     const auto calls4 = run_portfolio(4);
-    REQUIRE(!calls1.empty());
-    CHECK(calls1 == calls4);
-    CHECK(calls1.front().first == "portfolio:baseline");
-    CHECK(calls1.front().second == 1);
-    for (std::size_t i = 0; i < calls1.size(); ++i) {
-        CHECK_THAT(calls1[i].first, ContainsSubstring("portfolio:"));
-        if (i > 0) CHECK(calls1[i].second > calls1[i - 1].second);
+    REQUIRE(calls1.size() >= 2);
+    CHECK(calls1 == calls4);  // 1t == 4t byte-identical callback sequence!
+    // Thread 13 (Round 2): baseline attempt 0 emits intermediate "portfolio:baseline/<stage>"
+    // checkpoints before its finalized "portfolio:baseline" completion checkpoint.
+    bool saw_intermediate = false;
+    bool saw_baseline_final = false;
+    int last_final_pass = 0;
+    for (const auto& [st, ps] : calls1) {
+        CHECK_THAT(st, ContainsSubstring("portfolio:"));
+        if (st.rfind("portfolio:baseline/", 0) == 0) {
+            CHECK_FALSE(saw_baseline_final);
+            saw_intermediate = true;
+        } else {
+            if (st == "portfolio:baseline") {
+                saw_baseline_final = true;
+                CHECK(ps == 1);
+            }
+            CHECK(ps > last_final_pass);
+            last_final_pass = ps;
+        }
     }
+    CHECK(saw_intermediate);
+    CHECK(saw_baseline_final);
 }
 
 TEST_CASE("checkpoint: in-memory retention, unconditional write error logging, and copper audit recomputation (threads 12, 13, 14, 15)",
@@ -1268,32 +1283,33 @@ TEST_CASE("checkpoint: mid-pass watchdog commit, clean escape snapshots, repair 
         CHECK(verify_routes(b_qfp, r, o).empty());
     }
 
-    // Thread 19: Slow checkpoint callback must NOT be charged to the next phase's PhaseProfile::seconds.
+    // Threads 11 & 14 (Round 2): Injected deterministic profile_clock proves neither phase()
+    // nor mid-phase maybe_checkpoint() charges checkpoint callback duration to PhaseProfile::seconds
+    // (zero wall-clock sleeps, immune to CI/sanitizer slowdown).
     {
-        Board b = read_dsn(krtest::make_dsn(multi_net_board()));
+        Board b = read_dsn(krtest::make_dsn(crossing_board_spec()));
         RouterOptions o;
         o.edge_clearance_um = 300;
         o.checkpoint = true;
+        o.wide_batch = true;
         o.watchdog_s = 0.0;
-        bool slept = false;
-        o.on_checkpoint = [&](const RouteResult&, const std::string& stage, int) {
-            if (!slept && stage == "negotiate 1") {
-                slept = true;
-                std::this_thread::sleep_for(std::chrono::milliseconds(40));
-            }
+        auto fake_now = std::chrono::steady_clock::time_point{} + std::chrono::seconds(1000);
+        o.profile_clock = [&]() { return fake_now; };
+        int cb_count = 0;
+        o.on_checkpoint = [&](const RouteResult&, const std::string&, int) {
+            ++cb_count;
+            fake_now += std::chrono::seconds(100);
         };
         const RouteResult r = route_board(b, o);
-        REQUIRE(slept);
-        // Find the phase immediately after "negotiate 1" and confirm it wasn't billed the 40 ms sleep.
-        for (std::size_t i = 0; i + 1 < r.phases.size(); ++i) {
-            if (r.phases[i].name == "negotiate 1") {
-                CHECK(r.phases[i + 1].seconds < 0.035);
-                break;
-            }
+        REQUIRE(cb_count >= 2);
+        REQUIRE(!r.phases.empty());
+        for (const auto& ph : r.phases) {
+            INFO("phase " << ph.name);
+            CHECK(ph.seconds == Approx(0.0).margin(1e-9));
         }
     }
 
-    // Thread 16 & 18: Mid-pass watchdog commit tracking + per-pass repair/second-chance checkpoints.
+    // Thread 16 & 18: Mid-pass O(1) watchdog commit tracking + per-pass repair/second-chance checkpoints.
     {
         Board b = read_dsn(krtest::make_dsn(crossing_board_spec()));
         RouterOptions o;
@@ -1316,7 +1332,378 @@ TEST_CASE("checkpoint: mid-pass watchdog commit, clean escape snapshots, repair 
         CHECK(verify_routes(b, r, o).empty());
         REQUIRE(!stages.empty());
         CHECK(stages.back() == "verify");
-        // If watchdog fired during the run, verify formatting is always well-formed.
         for (const auto& line : wd_lines) CHECK_THAT(line, ContainsSubstring("watchdog: stage="));
     }
+}
+
+TEST_CASE("ses_reader: inter-import clearance, net width floor, and via-span/via-in-pad policies (round 2 threads 5, 6, 7)",
+          "[ses_reader][checkpoint]") {
+    // Thread 5: Inter-import copper, via-to-wire, and hole-to-hole clearance checks.
+    {
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.comps = {{"TP1", "T1", 3000, 4000}, {"TP1", "T2", 21000, 4000},
+                   {"TP1", "T3", 3000, 12000}, {"TP1", "T4", 21000, 12000}};
+        s.nets = {{"A", {"T1-1", "T2-1"}}, {"B", {"T3-1", "T4-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+
+        SesData ses;
+        // Net A wire runs across y=8000; net B wire crosses it at (12000, 8000) -> net B wire rejected.
+        ses.wires.push_back({"A", "F.Cu", 250.0, {{6000, 8000}, {18000, 8000}}});
+        ses.wires.push_back({"B", "F.Cu", 250.0, {{12000, 6000}, {12000, 10000}}});
+        // Net B via placed right on top of net A's wire -> rejected.
+        ses.vias.push_back({"B", "Via[0-1]_600:300_um", {10000, 8000}});
+        // Two vias on A and B spaced only 400 um apart (< copper/hole-to-hole clearance) -> second rejected.
+        ses.vias.push_back({"A", "Via[0-1]_600:300_um", {15000, 10000}});
+        ses.vias.push_back({"B", "Via[0-1]_600:300_um", {15400, 10000}});
+
+        const InitialSessionStats st = apply_initial_session(b, ses, opt);
+        CHECK(st.wires_loaded == 1);
+        CHECK(st.wires_invalid == 1);
+        CHECK(st.vias_loaded == 1);
+        CHECK(st.vias_invalid == 2);
+        std::string warns;
+        for (const auto& w : st.warnings) warns += w + "\n";
+        CHECK_THAT(warns, ContainsSubstring("inter-import"));
+    }
+
+    // Thread 6: Net minimum-width floor rejects sub-floor imported wires so incremental routing replaces them.
+    {
+        krtest::BoardSpec s;
+        s.w = 22000;
+        s.h = 12000;
+        s.comps = {{"TP1", "T1", 4000, 6000}, {"TP1", "T2", 18000, 6000}};
+        s.nets = {{"A", {"T1-1", "T2-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        (void)apply_rule_floors(b, {{RuleFloor::Target::Net, "A", 500.0, 0.0}});
+        REQUIRE(b.nets[0].min_width == Approx(500.0));
+
+        SesData ses;
+        ses.wires.push_back({"A", "F.Cu", 250.0, {{4000, 6000}, {18000, 6000}}});
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        const InitialSessionStats st = apply_initial_session(b, ses, opt);
+        CHECK(st.wires_loaded == 0);
+        CHECK(st.wires_invalid == 1);
+        REQUIRE(!st.warnings.empty());
+        CHECK_THAT(st.warnings.front(), ContainsSubstring("below minimum width floor"));
+
+        const RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections_routed == r.connections);
+        CHECK(r.connections_existing == 0);
+        REQUIRE(!r.nets[0].wires.empty());
+        for (const auto& w : r.nets[0].wires) CHECK(w.width >= 500.0 - 1e-6);
+    }
+
+    // Thread 7: Board::via_span_rules drill-pair and via-in-pad policies reject non-compliant imported vias.
+    {
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 14000;
+        s.layers = 4;
+        s.comps = {{"SMD1", "U1", 5000, 7000}, {"SMD1", "U2", 19000, 7000}};
+        s.nets = {{"A", {"U1-1", "U2-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        b.via_span_rules.enforce_drill_pairs = true;
+        DrillPairRule allowed_th;
+        allowed_th.kind = ViaKind::Through;
+        allowed_th.layer_from = 0;
+        allowed_th.layer_to = 3;
+        allowed_th.min_diameter_um = 600.0;
+        allowed_th.min_drill_um = 300.0;
+        b.via_span_rules.drill_pairs.push_back(allowed_th);
+        b.via_span_rules.via_in_pad.enforce = true;
+        b.via_span_rules.via_in_pad.allow_global = false;
+
+        const std::string ses_text =
+            "(session \"rules.ses\"\n"
+            "  (resolution um 10)\n"
+            "  (routes\n"
+            "    (library_out\n"
+            "      (padstack \"Via[0-1]_600:300_um\" (shape (circle F.Cu 6000 0 0)) (shape (circle In1.Cu 6000 0 0)))\n"
+            "      (padstack \"Via[0-3]_500:250_um\" (shape (circle F.Cu 5000 0 0)) (shape (circle B.Cu 5000 0 0)))\n"
+            "      (padstack \"Via[0-3]_600:300_um\" (shape (circle F.Cu 6000 0 0)) (shape (circle B.Cu 6000 0 0)))\n"
+            "    )\n"
+            "    (network_out\n"
+            "      (net A\n"
+            "        (via \"Via[0-1]_600:300_um\" 100000 70000)\n"
+            "        (via \"Via[0-3]_500:250_um\" 120000 70000)\n"
+            "        (via \"Via[0-3]_600:300_um\" 50000 70000)\n"
+            "        (via \"Via[0-3]_600:300_um\" 140000 70000)\n"
+            "      )\n"
+            "    )\n"
+            "  )\n"
+            ")\n";
+        const SesData ses = read_ses(ses_text);
+        const InitialSessionStats st = apply_initial_session(b, ses);
+        CHECK(st.vias_loaded == 1);   // only the compliant open-space through via
+        CHECK(st.vias_invalid == 3);  // forbidden blind, undersized through, and via-in-pad on U1-1
+        std::string warns;
+        for (const auto& w : st.warnings) warns += w + "\n";
+        CHECK_THAT(warns, ContainsSubstring("not in allowed drill-pair rules"));
+        CHECK_THAT(warns, ContainsSubstring("below drill-pair minimum"));
+        CHECK_THAT(warns, ContainsSubstring("via-in-pad"));
+    }
+}
+
+TEST_CASE("checkpoint: round 2 opt-in CLI checkpoint, finalized power-plane priority, dir sync, and session stats forwarding (threads 1, 2, 8, 12)",
+          "[checkpoint][cli]") {
+    TempDir d;
+
+    // Thread 8: sync_directory() error propagation and write_file_atomic() target_replaced flag.
+    {
+        std::string err;
+        CHECK(sync_directory(d.path, &err));
+        CHECK_FALSE(sync_directory(d.path / "no_such_subdir", &err));
+        CHECK(!err.empty());
+
+        bool replaced = false;
+        const fs::path ok_path = d.path / "durable.ses";
+        CHECK(write_file_atomic(ok_path, "payload", &err, &replaced));
+        CHECK(replaced);
+
+        const fs::path bad_dir = d.path / "dir_target.ses";
+        fs::create_directories(bad_dir / "keep");
+        replaced = true;
+        CHECK_FALSE(write_file_atomic(bad_dir, "payload", &err, &replaced));
+        CHECK_FALSE(replaced);
+    }
+
+    // Thread 1: Non-checkpoint CLI run preserves exact router output without checkpoint notes,
+    // and still supports lightweight graceful stop via request_stop().
+    {
+        const std::string dsn_text = krtest::make_dsn(crossing_board_spec());
+        const std::string dsn_path = d.file("optin.dsn", dsn_text);
+        const std::string cli_ses = d.at("optin.ses");
+        const CliRun normal = run_cli_capture(
+            {"--input", dsn_path, "--output", cli_ses, "--edge-clearance-um", "300", "--watchdog-s", "0"});
+        REQUIRE(normal.code == kExitOk);
+        CHECK(normal.err.find("checkpoint:") == std::string::npos);
+
+        // Compare byte-for-byte with direct route_board() without on_checkpoint.
+        Board b = read_dsn(dsn_text);
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        const RouteResult direct = route_board(b, o);
+        std::ostringstream direct_ses;
+        write_ses(direct_ses, b, direct, "optin.ses", "optin.dsn");
+        CHECK(read_file(cli_ses) == direct_ses.str());
+
+        // Lightweight stop path WITHOUT --checkpoint still flushes a valid session on signal stop.
+        const std::string stopped_ses = d.at("stopped_nockpt.ses");
+        request_stop();
+        const CliRun stopped = run_cli_capture(
+            {"--input", dsn_path, "--output", stopped_ses, "--edge-clearance-um", "300", "--watchdog-s", "0"});
+        CHECK_FALSE(stop_requested());
+        CHECK((stopped.code == kExitOk || stopped.code == kExitPartial));
+        CHECK(fs::exists(stopped_ses));
+        CHECK_THAT(stopped.err, ContainsSubstring("interrupted by signal"));
+        CHECK(parse_sexpr(read_file(stopped_ses)).head() == "session");
+    }
+
+    // Thread 2: Unfinalized pre-power-plane snapshot must not override finalized power-plane copper.
+    {
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.comps = {{"THT2", "U1", 5000, 8000}, {"THT2", "U2", 19000, 8000},
+                   {"SMD1", "R1", 9000, 4000}, {"SMD1", "R2", 15000, 4000}};
+        s.nets = {{"GND", {"U1-1", "U2-1"}}, {"SIG", {"U1-2", "U2-2", "R1-1", "R2-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        o.auto_planes = true;
+        o.stitch_spacing_mm = 6.0;
+        const RouteResult finalized_res = route_board(b, o);
+        REQUIRE(finalized_res.power_planes.enabled);
+
+        // Unfinalized snapshot with 0 vias vs finalized result with extra power-plane vias.
+        RouteResult unfinalized = finalized_res;
+        unfinalized.power_planes = PowerPlanePlanReport{};
+        for (auto& nr : unfinalized.nets) nr.vias.clear();
+
+        CheckpointWriter w(b, d.path / "pp.ses", "pp.ses", "pp.dsn", nullptr, nullptr, /*write_to_disk=*/false);
+        CHECK(w.consider(unfinalized, score_route_result(unfinalized, 0, /*finalized=*/false), "cleanup", 0));
+        CHECK_FALSE(w.has_best_finalized());
+        CHECK(w.consider(finalized_res, score_route_result(finalized_res, 0, /*finalized=*/true), "verify", 0));
+        CHECK(w.has_best_finalized());
+        CHECK(w.best_finalized_stage() == "verify");
+        REQUIRE(w.best_finalized_result().has_value());
+        CHECK(w.best_finalized_result()->power_planes.enabled);
+
+        // End-to-end CLI with --auto-planes --stitch-spacing-mm 6 --checkpoint preserves finalized stitching vias.
+        const std::string pp_dsn = d.file("pp.dsn", krtest::make_dsn(s));
+        const std::string pp_ses = d.at("pp_cli.ses");
+        const std::string pp_rep = d.at("pp_cli.json");
+        const CliRun pp_cli = run_cli_capture(
+            {"--input", pp_dsn, "--output", pp_ses, "--report", pp_rep, "--edge-clearance-um", "300",
+             "--auto-planes", "--stitch-spacing-mm", "6", "--checkpoint", "--watchdog-s", "0"});
+        INFO(pp_cli.err);
+        REQUIRE(pp_cli.code == kExitOk);
+        const SesData saved_pp = read_ses_file(pp_ses);
+        const std::string pp_json = read_file(pp_rep);
+        CHECK_THAT(pp_json, ContainsSubstring("\"copper_audit\": {\"vias\": " + std::to_string(saved_pp.vias.size())));
+        CHECK(pp_cli.err.find("kept better earlier checkpoint from cleanup") == std::string::npos);
+    }
+
+    // Thread 12: route_board_with_session() forwards InitialSessionStats and import warnings to callers.
+    {
+        Board b = read_dsn(krtest::make_dsn(multi_net_board()));
+        const std::string warn_ses = d.file(
+            "warn.ses",
+            "(session \"warn.ses\"\n"
+            "  (routes (resolution um 10)\n"
+            "    (network_out\n"
+            "      (net UNKNOWN_LIB_NET (wire (path F.Cu 2500 20000 20000 40000 20000)))\n"
+            "    )\n"
+            "  )\n"
+            ")\n");
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        o.initial_session = warn_ses;
+        std::vector<std::string> logs;
+        o.log = [&](const std::string& line) { logs.push_back(line); };
+        InitialSessionStats stats;
+        const RouteResult r = route_board_with_session(b, o, &stats);
+        CHECK(stats.wires_skipped == 1);
+        REQUIRE(stats.warnings.size() == 1);
+        CHECK(std::any_of(logs.begin(), logs.end(), [](const std::string& s) {
+            return s.find("warning: initial session:") != std::string::npos;
+        }));
+        CHECK(std::any_of(b.warnings.begin(), b.warnings.end(), [](const std::string& s) {
+            return s.find("initial session:") != std::string::npos;
+        }));
+        CHECK(std::any_of(r.notes.begin(), r.notes.end(), [](const std::string& s) {
+            return s.find("initial session:") != std::string::npos;
+        }));
+    }
+}
+
+TEST_CASE("cli: --initial-session + --pcb-out reconciles copper arcs, via drill/type mismatches, and O(N) large PCB (round 2 threads 3, 4, 9)",
+          "[cli][checkpoint][ses_reader]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.w = 80000;
+    s.h = 60000;
+    s.layers = 4;
+    s.comps = {{"TP1", "T1", 4000, 4000}, {"TP1", "T2", 76000, 4000},
+               {"TP1", "T3", 4000, 56000}, {"TP1", "T4", 76000, 56000}};
+    s.nets = {{"A", {"T1-1", "T2-1"}}, {"B", {"T3-1", "T4-1"}}};
+    const std::string dsn_path = d.file("arc_via.dsn", krtest::make_dsn(s));
+
+    // Build a KiCad 10 PCB containing:
+    // - Thread 3: a net-owned copper (arc ...) (must be removed), a netless copper (arc ...) (must stay),
+    //   and a silkscreen (gr_arc ...) (must stay)
+    // - Thread 4: two PCB vias at session XY with mismatched drill (0.4 vs 0.3) and mismatched via type (blind vs through)
+    // - Thread 9: 600 existing net-owned segments + 200 vias to exercise O(N) hash-bucket reconciliation
+    std::ostringstream pcb;
+    pcb << "(kicad_pcb\n"
+        << "\t(version 20260206)\n"
+        << "\t(generator \"pcbnew\")\n"
+        << "\t(generator_version \"10.0\")\n"
+        << "\t(general (thickness 1.6))\n"
+        << "\t(layers\n"
+        << "\t\t(0 \"F.Cu\" signal)\n"
+        << "\t\t(4 \"In1.Cu\" signal)\n"
+        << "\t\t(6 \"In2.Cu\" signal)\n"
+        << "\t\t(2 \"B.Cu\" signal)\n"
+        << "\t\t(25 \"Edge.Cuts\" user)\n"
+        << "\t\t(37 \"F.SilkS\" user)\n"
+        << "\t)\n"
+        << "\t(setup (pad_to_mask_clearance 0))\n"
+        << "\t(net 0 \"\")\n"
+        << "\t(net 1 \"A\")\n"
+        << "\t(net 2 \"B\")\n"
+        << "\t(arc (start 10 -10) (mid 12 -11) (end 14 -10) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"33333333-0000-4000-8000-000000000001\"))\n"
+        << "\t(arc (start 10 -15) (mid 12 -16) (end 14 -15) (width 0.25) (layer \"F.Cu\") (net 0) (uuid \"33333333-0000-4000-8000-000000000002\"))\n"
+        << "\t(gr_arc (start 1 1) (mid 2 2) (end 3 1) (stroke (width 0.12)) (layer \"F.SilkS\") (uuid \"33333333-0000-4000-8000-000000000003\"))\n"
+        << "\t(via (at 20 -4) (size 0.6) (drill 0.4) (layers \"F.Cu\" \"B.Cu\") (net 1) (uuid \"44444444-0000-4000-8000-000000000001\"))\n"
+        << "\t(via blind (at 24 -4) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 1) (uuid \"44444444-0000-4000-8000-000000000002\"))\n";
+
+    std::ostringstream ses;
+    ses << "(session \"big_init.ses\"\n"
+        << "  (base_design \"arc_via.dsn\")\n"
+        << "  (routes\n"
+        << "    (resolution um 10)\n"
+        << "    (network_out\n"
+        << "      (net A\n"
+        << "        (wire (path F.Cu 2500 40000 40000 760000 40000))\n"
+        << "        (via \"Via[0-3]_600:300_um\" 200000 40000)\n"
+        << "        (via \"Via[0-3]_600:300_um\" 240000 40000)\n";
+
+    constexpr int kBulkSegs = 600;
+    constexpr int kBulkVias = 200;
+    for (int i = 0; i < kBulkSegs; ++i) {
+        const double x0 = 10.0 + (i % 60) * 1.0;
+        const double y0 = 20.0 + (i / 60) * 1.0;
+        pcb << "\t(segment (start " << x0 << " " << -y0 << ") (end " << (x0 + 0.5) << " " << -y0
+            << ") (width 0.25) (layer \"F.Cu\") (net 1))\n";
+        if (i < kBulkSegs / 2) {
+            // Keep first half with reversed endpoints and 0.2 um jitter across cell boundaries.
+            const long long sx0 = static_cast<long long>(std::llround((x0 * 1000.0 + 0.2) * 10.0));
+            const long long sx1 = static_cast<long long>(std::llround(((x0 + 0.5) * 1000.0) * 10.0));
+            const long long sy = static_cast<long long>(std::llround((y0 * 1000.0) * 10.0));
+            ses << "        (wire (path F.Cu 2500 " << sx1 << " " << sy << " " << sx0 << " " << sy << "))\n";
+        }
+    }
+    for (int i = 0; i < kBulkVias; ++i) {
+        const double vx = 10.0 + (i % 25) * 2.0;
+        const double vy = 35.0 + (i / 25) * 2.0;
+        pcb << "\t(via (at " << vx << " " << -vy << ") (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 1))\n";
+        if (i < kBulkVias / 2) {
+            const long long sx = static_cast<long long>(std::llround((vx * 1000.0 + 0.2) * 10.0));
+            const long long sy = static_cast<long long>(std::llround((vy * 1000.0) * 10.0));
+            ses << "        (via \"Via[0-3]_600:300_um\" " << sx << " " << sy << ")\n";
+        }
+    }
+    pcb << ")\n";
+    ses << "      )\n    )\n  )\n)\n";
+
+    const std::string pcb_in = d.file("arc_via.kicad_pcb", pcb.str());
+    const std::string init_ses = d.file("big_init.ses", ses.str());
+    const std::string pcb_out = d.at("arc_via_out.kicad_pcb");
+    const std::string ses_out = d.at("arc_via_out.ses");
+
+    const CliRun r = run_cli_capture(
+        {"--input", dsn_path, "--output", ses_out, "--initial-session", init_ses, "--pcb-in", pcb_in, "--pcb-out",
+         pcb_out, "--edge-clearance-um", "300", "--watchdog-s", "0"});
+    INFO(r.err);
+    REQUIRE(r.code == kExitOk);
+
+    const std::string out_raw = read_file(pcb_out);
+    // Thread 3: net-owned copper arc removed, netless copper arc & gr_arc preserved.
+    CHECK(out_raw.find("33333333-0000-4000-8000-000000000001") == std::string::npos);
+    CHECK(out_raw.find("33333333-0000-4000-8000-000000000002") != std::string::npos);
+    CHECK(out_raw.find("33333333-0000-4000-8000-000000000003") != std::string::npos);
+
+    // Thread 4: old drill-mismatched and type-mismatched PCB vias replaced with exact 0.3 mm through vias.
+    CHECK(out_raw.find("44444444-0000-4000-8000-000000000001") == std::string::npos);
+    CHECK(out_raw.find("44444444-0000-4000-8000-000000000002") == std::string::npos);
+    const KiCadPcb out_pcb = read_kicad_pcb_file(pcb_out);
+    int replaced_drill_via = 0, replaced_type_via = 0, total_a_vias = 0, total_a_segs = 0;
+    for (const auto& kv : out_pcb.vias) {
+        if (kv.net_name != "A") continue;
+        ++total_a_vias;
+        if (std::abs(kv.position_um.x - 20000.0) <= 1.0 && std::abs(kv.position_um.y + 4000.0) <= 1.0) {
+            CHECK(kv.drill_um == Approx(300.0).margin(1.0));
+            CHECK(kv.via_type == "through");
+            ++replaced_drill_via;
+        }
+        if (std::abs(kv.position_um.x - 24000.0) <= 1.0 && std::abs(kv.position_um.y + 4000.0) <= 1.0) {
+            CHECK(kv.drill_um == Approx(300.0).margin(1.0));
+            CHECK(kv.via_type == "through");
+            ++replaced_type_via;
+        }
+    }
+    for (const auto& ks : out_pcb.segments)
+        if (ks.net_name == "A") ++total_a_segs;
+    CHECK(replaced_drill_via == 1);
+    CHECK(replaced_type_via == 1);
+    // Thread 9: exactly kBulkSegs/2 kept + 1 main A segment, and kBulkVias/2 kept + 2 replaced vias.
+    CHECK(total_a_segs == kBulkSegs / 2 + 1);
+    CHECK(total_a_vias == kBulkVias / 2 + 2);
 }

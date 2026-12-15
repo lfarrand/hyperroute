@@ -10,6 +10,7 @@
 // reported as unrouted rather than emitted.
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -22,6 +23,8 @@
 #include "kr/power_planes.hpp"
 
 namespace kr {
+
+struct InitialSessionStats;
 
 // Progress report, delivered through RouterOptions::progress.
 struct Progress {
@@ -311,6 +314,9 @@ struct RouterOptions {
     // Optional sink for watchdog progress lines (must be thread-safe; required for watchdog
     // output so the background timer thread never invokes a non-thread-safe `log` sink).
     std::function<void(const std::string&)> watchdog_log;
+    // Optional monotonic clock for phase timing profiling (default: std::chrono::steady_clock::now).
+    // Primarily for deterministic unit tests verifying phase-timing isolation around checkpoints.
+    std::function<std::chrono::steady_clock::time_point()> profile_clock;
     // The least time between two calls of cancel, in milliseconds. 0 or less asks it at every
     // check, which is what a test that must not depend on the clock sets.
     int cancel_poll_ms = 100;
@@ -925,8 +931,10 @@ RouteResult route_board(const Board& board, const RouterOptions& opt);
 
 // Load `opt.initial_session` (when non-empty) into `board` via apply_initial_session(),
 // mutating `board` in place so callers retain all resumed copper and padstacks for write_ses()
-// and verify_routes(), then route `board`.
-RouteResult route_board_with_session(Board& board, const RouterOptions& opt);
+// and verify_routes(), then route `board`. Any import warnings are appended to `board.warnings`
+// and `RouteResult::notes`, forwarded to `opt.log` when set, and optionally returned via `stats_out`.
+RouteResult route_board_with_session(Board& board, const RouterOptions& opt,
+                                     InitialSessionStats* stats_out = nullptr);
 
 // Exact clearance check of routed copper against pads, keepouts, the board edge
 // and other nets' routed copper. Pre-existing pad-to-pad issues are not reported.

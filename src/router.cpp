@@ -17,6 +17,8 @@ struct RunMonitor {
     const GridRouter* owner = nullptr;
     std::unique_ptr<ProgressWatchdog> watchdog;
     std::function<void(const std::string&, int)> emit_snapshot;
+    std::vector<int> net_routed;
+    int committed_routed = 0;
     int total_conns = 0;
     bool prepared = false;
     bool emit_all_checkpoints = false;
@@ -210,15 +212,18 @@ RouteResult GridRouter::run(long long test_budget) {
         return res;
     }
     monitor.prepared = true;
+    monitor.net_routed.resize(states_.size(), 0);
     int existing_routed = 0;
     for (std::size_t ni = 0; ni < plans_.size(); ++ni) {
+        monitor.net_routed[ni] = states_[ni].routed;
         if (!plans_[ni].routable) continue;
         monitor.total_conns += plans_[ni].fanout ? plans_[ni].fanout_count : std::max(0, plans_[ni].on_board - 1);
         existing_routed += states_[ni].routed;
     }
+    monitor.committed_routed = existing_routed;
     if (monitor.watchdog) monitor.watchdog->record_commit("", existing_routed, monitor.total_conns);
     if (monitor.emit_all_checkpoints)
-        monitor.emit_snapshot(opt_.escape_planner || !escapes_.empty() ? "escape" : "prepare", 0);
+        maybe_checkpoint(opt_.escape_planner || !escapes_.empty() ? "escape" : "prepare", 0);
     negotiate(res, test_budget);
     phase("export");
     export_result(res);
@@ -332,19 +337,30 @@ void GridRouter::notify_watchdog_commit(int net) const {
         !g_active_monitor->watchdog)
         return;
     if (net < 0 || static_cast<std::size_t>(net) >= b_.nets.size()) return;
-    g_active_monitor->watchdog->record_commit(b_.nets[static_cast<std::size_t>(net)].name,
-                                              static_cast<int>(total_routed()), g_active_monitor->total_conns);
+    const std::size_t idx = static_cast<std::size_t>(net);
+    if (idx < states_.size() && idx < g_active_monitor->net_routed.size()) {
+        const int cur = states_[idx].routed;
+        g_active_monitor->committed_routed += (cur - g_active_monitor->net_routed[idx]);
+        g_active_monitor->net_routed[idx] = cur;
+    }
+    g_active_monitor->watchdog->record_commit(b_.nets[idx].name, g_active_monitor->committed_routed,
+                                              g_active_monitor->total_conns);
 }
 
 void GridRouter::maybe_checkpoint(const std::string& stage, int pass) {
     if (!g_active_monitor || g_active_monitor->owner != this || !g_active_monitor->prepared ||
         !g_active_monitor->emit_snapshot)
         return;
+    const auto t_before = profile_now();
     g_active_monitor->emit_snapshot(stage, pass);
+    if (phase_is_open_) {
+        const auto elapsed = profile_now() - t_before;
+        if (elapsed.count() > 0) phase_t0_ += elapsed;
+    }
 }
 
 void GridRouter::phase(const std::string& next) {
-    const auto close_now = std::chrono::steady_clock::now();
+    const auto close_now = profile_now();
     const WorkSnap w = work_now();
     std::string closed_name;
     int closed_conflicts = -1;
@@ -373,6 +389,14 @@ void GridRouter::phase(const std::string& next) {
         }
         phases_.push_back(std::move(phase_open_));
         if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->prepared) {
+            if (g_active_monitor->watchdog && g_active_monitor->net_routed.size() == states_.size()) {
+                int sum = 0;
+                for (std::size_t ni = 0; ni < states_.size(); ++ni) {
+                    g_active_monitor->net_routed[ni] = states_[ni].routed;
+                    sum += states_[ni].routed;
+                }
+                g_active_monitor->committed_routed = sum;
+            }
             const bool want_all = g_active_monitor->emit_all_checkpoints && is_checkpoint_phase(closed_name);
             const bool want_settled =
                 g_active_monitor->emit_settled_checkpoints &&
@@ -399,7 +423,7 @@ void GridRouter::phase(const std::string& next) {
     phase_w0_ = w;
     // Start the next phase timer after checkpoint work finishes so checkpoint I/O and
     // verification are not charged to the next routing phase's duration.
-    phase_t0_ = std::chrono::steady_clock::now();
+    phase_t0_ = profile_now();
     phase_index_ = static_cast<int>(phases_.size());
 }
 
@@ -1048,14 +1072,25 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
     return detail::route_board_single(board, opt);
 }
 
-RouteResult route_board_with_session(Board& board, const RouterOptions& opt) {
+RouteResult route_board_with_session(Board& board, const RouterOptions& opt, InitialSessionStats* stats_out) {
     RouterOptions next = opt;
+    std::vector<std::string> session_warnings;
     if (!opt.initial_session.empty()) {
         const SesData ses = read_ses_file(opt.initial_session);
-        (void)apply_initial_session(board, ses, opt);
+        const InitialSessionStats st = apply_initial_session(board, ses, opt);
+        for (const auto& w : st.warnings) {
+            board.warnings.push_back("initial session: " + w);
+            session_warnings.push_back("initial session: " + w);
+            if (opt.log) opt.log("warning: initial session: " + w);
+        }
+        if (stats_out) *stats_out = st;
         next.initial_session.clear();
+    } else if (stats_out) {
+        *stats_out = InitialSessionStats{};
     }
-    return route_board(board, next);
+    RouteResult res = route_board(board, next);
+    for (auto& w : session_warnings) res.notes.push_back(std::move(w));
+    return res;
 }
 
 SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt) {

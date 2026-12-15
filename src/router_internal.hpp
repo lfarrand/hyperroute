@@ -1146,6 +1146,9 @@ private:
     int phase_index_ = 0;  // index phases_ will give the open phase (SearchRec::phase)
 
     void phase(const std::string& next);
+    std::chrono::steady_clock::time_point profile_now() const {
+        return opt_.profile_clock ? opt_.profile_clock() : std::chrono::steady_clock::now();
+    }
     void notify_watchdog_commit(int net) const;
     void maybe_checkpoint(const std::string& stage, int pass);
 

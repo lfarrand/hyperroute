@@ -241,6 +241,21 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
     int completed_count = 0;
     std::exception_ptr first_exc;
 
+    // Persist intermediate improving checkpoints from the canonical baseline attempt (attempt 0)
+    // through `emit_mu`. Because `completed[0]` stays 0 until attempt 0 finishes, `next_emit`
+    // cannot advance past 0 while attempt 0 is running, guaranteeing both zero concurrent
+    // callback calls and a 100% deterministic `1t == Nt` callback sequence.
+    if (opt.checkpoint && opt.on_checkpoint && !specs.empty()) {
+        specs[0].opt.checkpoint = true;
+        const std::string base_prefix = "portfolio:" + specs[0].label + "/";
+        specs[0].opt.on_checkpoint = [&emit_mu, &opt, base_prefix](const RouteResult& snap, const std::string& stage,
+                                                                   int pass) {
+            if (stage == "verify") return;  // final attempt-0 delivery happens cleanly as "portfolio:baseline"
+            std::lock_guard<std::mutex> lk(emit_mu);
+            opt.on_checkpoint(snap, base_prefix + stage, pass);
+        };
+    }
+
     std::unique_ptr<ProgressWatchdog> watchdog;
     if (opt.watchdog_s > 0.0 && opt.watchdog_log) {
         watchdog = std::make_unique<ProgressWatchdog>(opt.watchdog_s, opt.watchdog_log, /*start_thread=*/true,

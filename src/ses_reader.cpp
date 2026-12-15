@@ -217,6 +217,187 @@ bool check_via_static(const detail::StaticChecker& checker, const Board& board, 
     return viols.empty();
 }
 
+bool pad_is_multilayer_for_via(const Pad& pad, int nl) {
+    if (nl <= 1) return false;
+    int first = -2;
+    for (const auto& c : pad.copper) {
+        if (c.layer < 0) return true;
+        if (c.layer >= nl) continue;
+        if (first == -2) first = c.layer;
+        else if (first != c.layer) return true;
+    }
+    return false;
+}
+
+bool check_via_policies(const Board& board, const FixedVia& fv, const ViaPadstack& ps, std::string& reason) {
+    const ViaSpanRules& rules = board.via_span_rules;
+    if (!rules.enabled()) return true;
+    const int nl = static_cast<int>(board.layers.size());
+    const ViaKind kind = resolve_via_kind(board, fv);
+    const LayerSpan raw_span = resolve_via_span(board, fv);
+    const LayerSpan eff_span = effective_via_span(board, ps);
+    const std::string& net_class =
+        (fv.net >= 0 && static_cast<std::size_t>(fv.net) < board.nets.size())
+            ? board.nets[static_cast<std::size_t>(fv.net)].class_name
+            : std::string{};
+    const DrillPairRule* matched = match_drill_pair(rules, kind, raw_span, net_class, nl);
+    if ((rules.enforce_drill_pairs || !rules.drill_pairs.empty()) && !matched) {
+        reason = "via " + std::string(via_kind_name(kind)) + " [" + std::to_string(raw_span.from) + "," +
+                 std::to_string(raw_span.to) + "] is not in allowed drill-pair rules";
+        return false;
+    }
+    constexpr double kTol = 1e-3;
+    if (matched) {
+        if (matched->min_diameter_um > 0.0 && ps.diameter < matched->min_diameter_um - kTol) {
+            reason = "via diameter below drill-pair minimum";
+            return false;
+        }
+        if (matched->min_drill_um > 0.0 && ps.drill > 0.0 && ps.drill < matched->min_drill_um - kTol) {
+            reason = "via drill below drill-pair minimum";
+            return false;
+        }
+    }
+    if (rules.via_in_pad.active() && fv.net >= 0 && static_cast<std::size_t>(fv.net) < board.nets.size()) {
+        const double drill_r = ps.drill > 0.0 ? ps.drill * 0.5 : 0.0;
+        const double via_r = ps.diameter * 0.5;
+        for (int pi : board.nets[static_cast<std::size_t>(fv.net)].pads) {
+            if (pi < 0 || static_cast<std::size_t>(pi) >= board.pads.size()) continue;
+            const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
+            const bool multi = pad_is_multilayer_for_via(pad, nl);
+            bool hits = false;
+            for (const auto& cs : pad.copper) {
+                const LayerSpan pspan =
+                    cs.layer < 0 ? LayerSpan{0, std::max(0, nl - 1)} : LayerSpan{cs.layer, cs.layer};
+                if (!spans_overlap(eff_span, pspan)) continue;
+                const double d = dist_point_shape(fv.pos, cs.shape);
+                if (d < drill_r + kTol || (multi && d < via_r + kTol)) {
+                    hits = true;
+                    break;
+                }
+            }
+            if (!hits) continue;
+            const ViaInPadDecision dec =
+                evaluate_via_in_pad(board, pad, fv.net, multi, ps.plugged_or_capped, rules.via_in_pad);
+            if (!dec.allowed) {
+                reason = dec.reason;
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// Deterministic spatial index of already-accepted session imports so inter-import copper and
+// hole clearances are enforced in O(1) amortized time per item.
+struct AcceptedImportIndex {
+    struct Item {
+        int net = -1;
+        LayerSpan span;
+        Shape shape;
+        Vec2 center;
+        double drill = 0.0;
+        double clearance = 0.0;
+    };
+
+    static constexpr double kCellUm = 2000.0;
+    static constexpr double kTolUm = 1e-3;
+    std::vector<Item> items;
+    std::unordered_map<uint64_t, std::vector<std::size_t>> grid;
+    mutable std::vector<uint32_t> visited;
+    mutable uint32_t stamp = 0;
+    double max_clearance = 0.0;
+    double max_drill_r = 0.0;
+
+    static int64_t cell_of(double v) { return static_cast<int64_t>(std::floor(v / kCellUm)); }
+    static uint64_t cell_key(int64_t cx, int64_t cy) {
+        return hash_mix(hash_mix(0xcbf29ce484222325ULL, static_cast<uint64_t>(cx)), static_cast<uint64_t>(cy));
+    }
+
+    void insert(const Item& item) {
+        const std::size_t idx = items.size();
+        items.push_back(item);
+        visited.push_back(0);
+        max_clearance = std::max(max_clearance, item.clearance);
+        if (item.drill > 0.0) max_drill_r = std::max(max_drill_r, item.drill * 0.5);
+        const Box b = item.shape.bbox();
+        const int64_t x0 = cell_of(b.x0), x1 = cell_of(b.x1);
+        const int64_t y0 = cell_of(b.y0), y1 = cell_of(b.y1);
+        for (int64_t cx = x0; cx <= x1; ++cx)
+            for (int64_t cy = y0; cy <= y1; ++cy) grid[cell_key(cx, cy)].push_back(idx);
+    }
+
+    template <typename Fn>
+    bool query_box(const Box& q, Fn&& fn) const {
+        if (items.empty()) return true;
+        if (++stamp == 0) {
+            std::fill(visited.begin(), visited.end(), 0);
+            stamp = 1;
+        }
+        const int64_t x0 = cell_of(q.x0), x1 = cell_of(q.x1);
+        const int64_t y0 = cell_of(q.y0), y1 = cell_of(q.y1);
+        for (int64_t cx = x0; cx <= x1; ++cx) {
+            for (int64_t cy = y0; cy <= y1; ++cy) {
+                auto it = grid.find(cell_key(cx, cy));
+                if (it == grid.end()) continue;
+                for (std::size_t idx : it->second) {
+                    if (visited[idx] == stamp) continue;
+                    visited[idx] = stamp;
+                    if (!fn(items[idx])) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    bool check_wire(int net, int layer, const Shape& seg, double clearance, double hole_clr, std::string& reason) const {
+        const double pad = std::max({clearance, max_clearance, max_drill_r + hole_clr}) + 1.0;
+        const Box q = seg.bbox().inflated(pad);
+        return query_box(q, [&](const Item& o) {
+            if (o.net == net || !via_touches_layer(o.span, layer)) return true;
+            const double need_cu = std::max(clearance, o.clearance);
+            if (dist_shape_shape(seg, o.shape) < need_cu - kTolUm) {
+                reason = "inter-import copper clearance violation";
+                return false;
+            }
+            if (o.drill > 0.0 && dist_point_shape(o.center, seg) < 0.5 * o.drill + hole_clr - kTolUm) {
+                reason = "inter-import hole clearance violation";
+                return false;
+            }
+            return true;
+        });
+    }
+
+    bool check_via(int net, LayerSpan span, Vec2 pos, const Shape& circle, double drill, double clearance,
+                   double hole_clr, double hole_to_hole, std::string& reason) const {
+        const double dr = drill > 0.0 ? drill * 0.5 : 0.0;
+        const double pad =
+            std::max({clearance, max_clearance, dr + hole_clr, max_drill_r + hole_clr, dr + max_drill_r + hole_to_hole}) +
+            1.0;
+        const Box q = circle.bbox().inflated(pad);
+        return query_box(q, [&](const Item& o) {
+            if (o.net == net || !spans_overlap(span, o.span)) return true;
+            const double need_cu = std::max(clearance, o.clearance);
+            if (dist_shape_shape(circle, o.shape) < need_cu - kTolUm) {
+                reason = "inter-import copper clearance violation";
+                return false;
+            }
+            if (drill > 0.0 && dist_point_shape(pos, o.shape) < dr + hole_clr - kTolUm) {
+                reason = "inter-import hole clearance violation";
+                return false;
+            }
+            if (o.drill > 0.0 && dist_point_shape(o.center, circle) < 0.5 * o.drill + hole_clr - kTolUm) {
+                reason = "inter-import hole clearance violation";
+                return false;
+            }
+            if (drill > 0.0 && o.drill > 0.0 && norm(pos - o.center) < dr + 0.5 * o.drill + hole_to_hole - kTolUm) {
+                reason = "inter-import hole-to-hole clearance violation";
+                return false;
+            }
+            return true;
+        });
+    }
+};
+
 }  // namespace
 
 SesData read_ses(std::string_view text) {
@@ -370,6 +551,7 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
     for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) wire_index.insert(board.fixed_wires[i], i);
     ViaDedupIndex via_index;
     for (std::size_t i = 0; i < board.fixed_vias.size(); ++i) via_index.insert(board.fixed_vias[i], i);
+    AcceptedImportIndex import_index;
 
     std::vector<Violation> viols;
     for (const auto& sw : ses.wires) {
@@ -397,15 +579,40 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         fw.pts = sw.pts;
         if (wire_index.contains(board.fixed_wires, fw)) continue;
 
+        const Net& net_info = board.nets[static_cast<std::size_t>(net)];
+        const double nominal_w = net_info.width > 0.0 ? net_info.width : board.default_width;
+        double width_floor = 0.0;
+        if (net_info.min_width > 0.0) {
+            width_floor = net_info.min_width;
+        } else if (opt.neckdown_um <= 0.0) {
+            width_floor = nominal_w;
+        } else {
+            width_floor = std::min(nominal_w, board.default_width);
+        }
+        if (width_floor > 0.0 && fw.width + kDedupTolUm < width_floor) {
+            ++stats.wires_skipped;
+            ++stats.wires_invalid;
+            stats.warnings.push_back("wire on net '" + sw.net + "' rejected (width " +
+                                     std::to_string(static_cast<int>(std::llround(fw.width))) +
+                                     " um below minimum width floor " +
+                                     std::to_string(static_cast<int>(std::llround(width_floor))) + " um)");
+            continue;
+        }
+
+        const double clr = detail::net_clearance(board, fw.net, check_opt);
         bool valid = true;
         std::string reason;
         for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+            const Shape seg = Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width * 0.5);
             viols.clear();
-            checker.check(fw.net, fw.layer, false, Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width * 0.5), 0.0,
-                          viols);
+            checker.check(fw.net, fw.layer, false, seg, 0.0, viols);
             if (!viols.empty()) {
                 valid = false;
                 reason = viols.front().what;
+                break;
+            }
+            if (!import_index.check_wire(fw.net, fw.layer, seg, clr, check_opt.hole_clearance_um, reason)) {
+                valid = false;
                 break;
             }
         }
@@ -417,6 +624,11 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         }
 
         const std::size_t idx = board.fixed_wires.size();
+        for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+            import_index.insert({fw.net, LayerSpan{fw.layer, fw.layer},
+                                 Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width * 0.5),
+                                 (fw.pts[k] + fw.pts[k + 1]) * 0.5, 0.0, clr});
+        }
         board.fixed_wires.push_back(std::move(fw));
         wire_index.insert(board.fixed_wires[idx], idx);
         ++stats.wires_loaded;
@@ -447,6 +659,15 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         fv.layer_to = ps.layer_to;
         if (via_index.contains(board.fixed_vias, fv)) continue;
 
+        std::string policy_why;
+        if (!check_via_policies(board, fv, ps, policy_why)) {
+            if (board.vias.size() > vias_before) board.vias.pop_back();
+            ++stats.vias_skipped;
+            ++stats.vias_invalid;
+            stats.warnings.push_back("via on net '" + sv.net + "' rejected against board rules (" + policy_why + ")");
+            continue;
+        }
+
         if (!check_via_static(checker, board, fv, ps, viols)) {
             if (board.vias.size() > vias_before) board.vias.pop_back();
             ++stats.vias_skipped;
@@ -456,6 +677,20 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
             continue;
         }
 
+        const LayerSpan via_span = resolve_via_span(board, fv);
+        const Shape via_circle = Shape::circle(fv.pos, ps.diameter * 0.5);
+        const double via_clr = detail::net_clearance(board, fv.net, check_opt);
+        std::string inter_why;
+        if (!import_index.check_via(fv.net, via_span, fv.pos, via_circle, ps.drill, via_clr,
+                                    check_opt.hole_clearance_um, check_opt.hole_to_hole_um, inter_why)) {
+            if (board.vias.size() > vias_before) board.vias.pop_back();
+            ++stats.vias_skipped;
+            ++stats.vias_invalid;
+            stats.warnings.push_back("via on net '" + sv.net + "' rejected against current board (" + inter_why + ")");
+            continue;
+        }
+
+        import_index.insert({fv.net, via_span, via_circle, fv.pos, ps.drill, via_clr});
         const std::size_t idx = board.fixed_vias.size();
         board.fixed_vias.push_back(fv);
         via_index.insert(board.fixed_vias[idx], idx);
