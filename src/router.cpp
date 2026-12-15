@@ -11,6 +11,10 @@ namespace kr::grid_router {
 
 bool GridRouter::prepare(RouteResult& res) {
     res.nets.resize(b_.nets.size());
+    if (opt_.auto_planes || !opt_.plane_specs.empty()) {
+        phase("power planes");
+        apply_power_planes(res);
+    }
     phase("setup");
     plan_nets();
     // Plan item 36: said even when nothing can be routed.
@@ -204,6 +208,7 @@ RouteResult GridRouter::run(long long test_budget) {
         res.nets_dropped_by_verifier++;
     }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
+    if (plane_plan_.enabled) finalize_power_plane_report(res);
     res.nets_complete = 0;
     res.connections_routed = 0;
     res.connections_existing = 0;
