@@ -1290,6 +1290,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
         std::size_t k;
         int first_layer;
         double x, y;
+        int avail_sides = 0;
     };
     std::vector<PadCand> pending;
     detail::QueryScratch qs;
@@ -1355,7 +1356,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
     uint32_t gen = 0;
     std::unique_ptr<detail::StaticChecker> checker;
 
-    for (const PadCand& pcand : pending) {
+    auto eval_pad_cand = [&](const PadCand& pcand, bool probe_sides, int& side_mask_out) -> Escape {
         const int net = pcand.net;
         const std::size_t ni = static_cast<std::size_t>(net);
         const std::size_t k = pcand.k;
@@ -1370,6 +1371,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
 
         Escape best;
         double best_len = 1e300;
+        side_mask_out = 0;
 
         for (double w : widths) {
             const bool is_neck = w < p.w - 1e-9;
@@ -1380,6 +1382,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
             for (const auto& cs : pad.copper) {
                 const Box bb = cs.shape.bbox();
                 if (bb.empty()) continue;
+                const Vec2 pad_mid{0.5 * (bb.x0 + bb.x1), 0.5 * (bb.y0 + bb.y1)};
                 const Box neck_box = bb.inflated(opt_.neckdown_um);
                 auto in_neck = [&](Vec2 q) {
                     if (!is_neck) return true;
@@ -1429,9 +1432,18 @@ bool GridRouter::plan_no_terminal_pad_access() {
                         return false;
                     };
 
-                    auto consider_candidate = [&](Vec2 tip, Vec2 elbow, bool has_elbow, int vx, int vy, double total_len) {
-                        if (total_len >= best_len - 1e-6) return false;
+                    auto side_bit = [&](Vec2 end_pt) -> int {
+                        const Vec2 v = end_pt - pad_mid;
+                        if (std::abs(v.x) >= std::abs(v.y)) return v.x >= 0.0 ? 1 : 2;
+                        return v.y >= 0.0 ? 4 : 8;
+                    };
+
+                    auto consider_candidate = [&](Vec2 tip, Vec2 elbow, bool has_elbow, bool is_interior, int vx, int vy,
+                                                  double total_len) {
+                        if (!probe_sides && total_len >= best_len - 1e-6) return false;
                         const Vec2 grid = center(vx, vy);
+                        const int sbit = side_bit(is_interior ? (has_elbow ? elbow : grid) : tip);
+                        if (probe_sides && (side_mask_out & sbit)) return true;
                         if (!in_neck(grid)) return false;
                         if (!exact_ok_ro(qs, net, layer, grid, grid, w)) return false;
                         if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
@@ -1443,6 +1455,10 @@ bool GridRouter::plan_no_terminal_pad_access() {
                                 return false;
                         }
                         if (!escapable_at(vx, vy)) return false;
+                        if (probe_sides) {
+                            side_mask_out |= sbit;
+                            return true;
+                        }
                         best_len = total_len;
                         best = {};
                         best.net = net;
@@ -1476,7 +1492,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
                                 const int vx = tx + dx, vy = ty + dy;
                                 if (vx < 0 || vx >= nx_ || vy < 0 || vy >= ny_) continue;
                                 const double d = norm(center(vx, vy) - tip);
-                                if (d >= best_len - 1e-6) continue;
+                                if (!probe_sides && d >= best_len - 1e-6) continue;
                                 direct.push_back({d, vx, vy});
                             }
                         std::sort(direct.begin(), direct.end(), [](const Cand& a, const Cand& b) {
@@ -1485,8 +1501,10 @@ bool GridRouter::plan_no_terminal_pad_access() {
                             return std::tie(a.x, a.y) < std::tie(b.x, b.y);
                         });
                         for (const auto& cd : direct) {
-                            if (cd.d >= best_len - 1e-6) break;
-                            if (consider_candidate(tip, tip, /*has_elbow=*/false, cd.x, cd.y, cd.d)) break;
+                            if (!probe_sides && cd.d >= best_len - 1e-6) break;
+                            if (consider_candidate(tip, tip, /*has_elbow=*/false, is_interior, cd.x, cd.y, cd.d) &&
+                                !probe_sides)
+                                break;
                         }
 
                         // 2. Straight-out-then-snap 2-segment stubs along candidate directions.
@@ -1501,7 +1519,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
                             bool found_dir = false;
                             for (int step = 1; step <= kMaxExtSteps && !found_dir; ++step) {
                                 const double straight = edge_dist + step * g_;
-                                if (straight >= best_len - 1e-6) break;
+                                if (!probe_sides && straight >= best_len - 1e-6) break;
                                 const Vec2 elbow{tip.x + u.x * straight, tip.y + u.y * straight};
                                 if (!in_neck(elbow)) break;
                                 if (!b_.boundaries.empty() && !b_.inside_outline(elbow)) break;
@@ -1523,9 +1541,9 @@ bool GridRouter::plan_no_terminal_pad_access() {
                                 });
                                 for (const auto& cd : cands) {
                                     const double total_len = straight + cd.d;
-                                    if (total_len >= best_len - 1e-6) continue;
+                                    if (!probe_sides && total_len >= best_len - 1e-6) continue;
                                     const bool has_elbow = cd.d > 1e-3;
-                                    if (consider_candidate(tip, elbow, has_elbow, cd.x, cd.y, total_len)) {
+                                    if (consider_candidate(tip, elbow, has_elbow, is_interior, cd.x, cd.y, total_len)) {
                                         found_dir = true;
                                         break;
                                     }
@@ -1619,15 +1637,14 @@ bool GridRouter::plan_no_terminal_pad_access() {
                     // perimeter WLCSP balls where the pad body is narrower than
                     // w + 2*(c + margin) while a track whose end cap overlaps the pad tip by
                     // >= min_overlap clears every rule.
-                    if (best.pts.empty() && minor <= w * 1.25 + 1e-6) {
+                    if ((probe_sides ? (side_mask_out == 0) : best.pts.empty()) && minor <= w * 1.25 + 1e-6) {
                         const double s_max = w * 0.5 - min_overlap;
                         const Vec2 pc = point_in_shape(pad.pos, cs.shape)
                                             ? pad.pos
                                             : Vec2{0.5 * (bb.x0 + bb.x1), 0.5 * (bb.y0 + bb.y1)};
                         if (s_max > 1.0 && point_in_shape(pc, cs.shape)) {
                             const double diag = len2(bw, bh) + 1.0;
-                            for (int di : kCardFirst) {
-                                const Vec2& u = kCompass[static_cast<std::size_t>(di)];
+                            auto try_ray = [&](Vec2 u, int base_di) {
                                 // Find ray exit from cs.shape along u.
                                 double t_lo = 0.0, t_hi = diag;
                                 for (int it = 0; it < 28; ++it) {
@@ -1655,7 +1672,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
                                     }
                                     s_prev = sp;
                                 }
-                                if (s_good < 0.0) continue;
+                                if (s_good < 0.0) return;
                                 double lo = s_prev, hi = s_good;
                                 if (s_good > 0.0) {
                                     for (int it = 0; it < 16 && hi - lo > 0.25; ++it) {
@@ -1666,18 +1683,72 @@ bool GridRouter::plan_no_terminal_pad_access() {
                                 }
                                 const double s_pick = std::min(s_good, hi + 1.0);
                                 const Vec2 tip = pc + u * (t_edge + (tip_ok(s_pick) ? s_pick : hi));
-                                const std::array<int, 3> fan = {di, (di + 1) & 7, (di + 7) & 7};
+                                const std::array<int, 3> fan = {base_di, (base_di + 1) & 7, (base_di + 7) & 7};
                                 search_from_tip(tip, fan.data(), 3, /*is_interior=*/false);
+                            };
+                            for (int di : kCardFirst) try_ray(kCompass[static_cast<std::size_t>(di)], di);
+                            // Fallback for paired 0.4 mm WLCSP/fine-pitch pads where two adjacent
+                            // 1-sided pins share an edge (pitch < w + c + margin): a small angular
+                            // splay off the cardinal exit separates the tip from a neighbor's stub
+                            // while maintaining full copper overlap and static clearance.
+                            if (probe_sides ? (side_mask_out == 0) : best.pts.empty()) {
+                                static constexpr std::array<int, 4> kCards = {0, 4, 2, 6};
+                                // Exact (cos, sin) literals for +/-5 deg and +/-10 deg (avoid
+                                // platform-dependent libm std::cos/std::sin rounding).
+                                static constexpr std::array<Vec2, 4> kSplayCS = {{
+                                    {0.9961946980917455323, 0.0871557427476581736},   // +5 deg
+                                    {0.9961946980917455323, -0.0871557427476581736},  // -5 deg
+                                    {0.9848077530122080594, 0.1736481776669303489},   // +10 deg
+                                    {0.9848077530122080594, -0.1736481776669303489},  // -10 deg
+                                }};
+                                for (const Vec2& cs_ang : kSplayCS) {
+                                    for (int di : kCards) {
+                                        const Vec2& bdir = kCompass[static_cast<std::size_t>(di)];
+                                        try_ray({bdir.x * cs_ang.x - bdir.y * cs_ang.y,
+                                                 bdir.x * cs_ang.y + bdir.y * cs_ang.x},
+                                                di);
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-            if (!best.pts.empty()) break;  // found at preferred width; no need to neck down
+            if (probe_sides ? (side_mask_out != 0) : !best.pts.empty()) break;
         }
+        return best;
+    };
 
+    // Probe initial legal exit sides per pad so 1-sided pads (e.g. a 0.4 mm QFN pin whose
+    // outward exit is blocked by a decoupling capacitor) claim their sole legal exit before
+    // 2-sided neighbors can steal it, while unconstrained rows stay in spatial order.
+    if (pending.size() > 1) {
+        for (PadCand& pcand : pending) {
+            int mask = 0;
+            (void)eval_pad_cand(pcand, /*probe_sides=*/true, mask);
+            pcand.avail_sides = std::popcount(static_cast<unsigned>(mask));
+        }
+        std::sort(pending.begin(), pending.end(), [&](const PadCand& a, const PadCand& b) {
+            const Pad& pa = b_.pads[b_.nets[static_cast<std::size_t>(a.net)].pads[a.k]];
+            const Pad& pb = b_.pads[b_.nets[static_cast<std::size_t>(b.net)].pads[b.k]];
+            if (pa.ref != pb.ref) return pa.ref < pb.ref;
+            if (a.first_layer != b.first_layer) return a.first_layer < b.first_layer;
+            const int ra = (a.avail_sides == 1) ? 0 : 1;
+            const int rb = (b.avail_sides == 1) ? 0 : 1;
+            if (ra != rb) return ra < rb;
+            const long long ax = std::llround(a.x * 1e3), bx = std::llround(b.x * 1e3);
+            if (ax != bx) return ax < bx;
+            const long long ay = std::llround(a.y * 1e3), by = std::llround(b.y * 1e3);
+            if (ay != by) return ay < by;
+            return std::tie(a.net, a.k) < std::tie(b.net, b.k);
+        });
+    }
+
+    for (const PadCand& pcand : pending) {
+        int unused_mask = 0;
+        Escape best = eval_pad_cand(pcand, /*probe_sides=*/false, unused_mask);
         if (best.pts.empty()) continue;
-        work_.fixed_wires.push_back({net, best.layer, best.width, best.pts});
+        work_.fixed_wires.push_back({pcand.net, best.layer, best.width, best.pts});
         escapes_.push_back(std::move(best));
         checker.reset();  // the next candidate must clear this new wire too
     }
@@ -1813,6 +1884,7 @@ void GridRouter::build_static() {
         }
     }
     mark_boxed_via_sites();
+    mark_fine_pitch_via_sites();
 }
 
 void GridRouter::mark_boxed_via_sites() {
@@ -1875,6 +1947,114 @@ void GridRouter::mark_boxed_via_sites() {
     std::sort(boxed_via_cells_.begin(), boxed_via_cells_.end());
     boxed_via_cells_.erase(std::unique(boxed_via_cells_.begin(), boxed_via_cells_.end()), boxed_via_cells_.end());
     for (std::size_t c : boxed_via_cells_) no_via_[c] = 0;
+}
+
+void GridRouter::mark_fine_pitch_via_sites() {
+    fine_pitch_via_cells_.clear();
+    // Only multi-layer boards (4+ layers) have inner routing layers for dense fine-pitch breakout
+    // vias; 2-layer boards stay on main's padded via disk to avoid back-side congestion.
+    if (nl_ < 4) return;
+
+    static constexpr std::size_t kFinePitchMinPads = 8;
+    const double pass = w_def_ + 2.0 * (c_def_ + sx_);
+
+    std::unordered_map<std::string, std::size_t> part_smd_count;
+    for (std::size_t pi = 0; pi < b_.pads.size(); ++pi) {
+        if (pad_place_[pi] != PadPlace::OnBoard) continue;
+        const Pad& pad = b_.pads[pi];
+        if (!pad.ref.empty() && pad.copper.size() == 1 && pad.copper.front().layer >= 0) ++part_smd_count[pad.ref];
+    }
+
+    struct ViaSpec {
+        double dia = 0.0, drill = 0.0, clr = 0.0, vreach = 0.0;
+        int via_disk = -1;
+        std::vector<uint8_t> cand;
+    };
+    std::vector<ViaSpec> specs;
+    auto spec_index_for = [&](const NetPlan& p) -> int {
+        for (std::size_t i = 0; i < specs.size(); ++i)
+            if (specs[i].dia == p.via_dia && specs[i].drill == p.via_drill && specs[i].clr == p.c &&
+                specs[i].via_disk == p.via_disk)
+                return static_cast<int>(i);
+        specs.push_back({p.via_dia, p.via_drill, p.c, via_exact_reach(p.via_dia, p.via_drill, p.c), p.via_disk,
+                         std::vector<uint8_t>(layer_cells_, 0)});
+        return static_cast<int>(specs.size() - 1);
+    };
+
+    detail::QueryScratch qs;
+    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        const int net = static_cast<int>(ni);
+        const NetPlan& p = plans_[ni];
+        if (!p.routable || p.via < 0 || !p.via_padded) continue;
+        const double halo = p.via_dia * 0.5 + p.c + sx_ + 2.0 * g_;
+        int spec_idx = -1;
+
+        for (std::size_t k = 0; k < b_.nets[ni].pads.size(); ++k) {
+            if (p.off(k)) continue;
+            const Pad& pad = b_.pads[static_cast<std::size_t>(b_.nets[ni].pads[k])];
+            if (pad.copper.size() != 1) continue;
+            const auto& cs = pad.copper.front();
+            if (cs.layer < 0) continue;
+            auto it_cnt = part_smd_count.find(pad.ref);
+            if (it_cnt == part_smd_count.end() || it_cnt->second < kFinePitchMinPads) continue;
+
+            const Box bb = cs.shape.bbox();
+            bool is_fine = false;
+            index_.query(bb.inflated(pass + 1.0), qs, [&](int i) -> bool {
+                const StaticItem& it = items_[static_cast<std::size_t>(i)];
+                if (it.kind != StaticItem::Kind::Pad || it.net == net) return true;
+                if (it.layer >= 0 && it.layer != cs.layer) return true;
+                if (dist_shape_shape(cs.shape, it.shape) < pass - 1e-6) {
+                    is_fine = true;
+                    return false;
+                }
+                return true;
+            });
+            if (!is_fine) continue;
+
+            if (spec_idx < 0) spec_idx = spec_index_for(p);
+            std::vector<uint8_t>& cand = specs[static_cast<std::size_t>(spec_idx)].cand;
+            const Box hb = bb.inflated(halo);
+            const int x0 = std::max(0, to_cx(hb.x0)), x1 = std::min(nx_ - 1, to_cx(hb.x1));
+            const int y0 = std::max(0, to_cy(hb.y0)), y1 = std::min(ny_ - 1, to_cy(hb.y1));
+            for (int y = y0; y <= y1; ++y) {
+                const std::size_t row = static_cast<std::size_t>(y) * nx_;
+                for (int x = x0; x <= x1; ++x) cand[row + static_cast<std::size_t>(x)] = 1;
+            }
+        }
+    }
+
+    for (const ViaSpec& sp : specs) {
+        const DiskSpans& vdisk = disk_of(sp.via_disk);
+        for (int y = 0; y < ny_; ++y) {
+            const std::size_t row = static_cast<std::size_t>(y) * nx_;
+            for (int x = 0; x < nx_; ++x) {
+                const std::size_t c = row + static_cast<std::size_t>(x);
+                if (!sp.cand[c]) continue;
+                const int32_t bl = exact_via_blocker_at(qs, center(x, y), sp.dia, sp.drill, sp.clr, sp.vreach);
+                if (bl == kBlocked) continue;
+                if (bl >= 0 && (!plans_[static_cast<std::size_t>(bl)].routable ||
+                                plans_[static_cast<std::size_t>(bl)].via < 0))
+                    continue;
+                bool main_ok = !no_via_[c];
+                for (int l = 0; main_ok && l < nl_; ++l) main_ok = static_ok(bl, l, x, y, vdisk);
+                if (main_ok) continue;  // main's padded disk already permits this via site
+                fine_pitch_via_cells_.push_back(c);
+            }
+        }
+    }
+
+    std::sort(fine_pitch_via_cells_.begin(), fine_pitch_via_cells_.end());
+    fine_pitch_via_cells_.erase(std::unique(fine_pitch_via_cells_.begin(), fine_pitch_via_cells_.end()),
+                                fine_pitch_via_cells_.end());
+    if (!boxed_via_cells_.empty() && !fine_pitch_via_cells_.empty()) {
+        std::vector<std::size_t> filtered;
+        filtered.reserve(fine_pitch_via_cells_.size());
+        std::set_difference(fine_pitch_via_cells_.begin(), fine_pitch_via_cells_.end(), boxed_via_cells_.begin(),
+                            boxed_via_cells_.end(), std::back_inserter(filtered));
+        fine_pitch_via_cells_.swap(filtered);
+    }
+    for (std::size_t c : fine_pitch_via_cells_) no_via_[c] = 0;
 }
 
 void GridRouter::compute_reach() {
@@ -2015,7 +2195,7 @@ void GridRouter::build_via_classes() {
     std::vector<const StaticItem*> masks;
     for (const auto& it : items_)
         if (it.kind == StaticItem::Kind::MaskKeepout) masks.push_back(&it);
-    const bool has_boxed = !boxed_via_cells_.empty();
+    const bool has_exact_vias = !boxed_via_cells_.empty() || !fine_pitch_via_cells_.empty();
     detail::QueryScratch qs;
     for (auto& p : plans_) {
         if (!p.routable || p.via < 0) continue;
@@ -2023,8 +2203,8 @@ void GridRouter::build_via_classes() {
         const double drill = b_.vias[p.via].drill;
         for (std::size_t k = 0; k < via_classes_.size(); ++k)
             if (via_classes_[k].disk_id == p.via_disk &&
-                ((masks.empty() && !has_boxed) || via_classes_[k].diameter == diameter) &&
-                (!has_boxed || (via_classes_[k].drill == drill && via_classes_[k].clearance == p.c)))
+                ((masks.empty() && !has_exact_vias) || via_classes_[k].diameter == diameter) &&
+                (!has_exact_vias || (via_classes_[k].drill == drill && via_classes_[k].clearance == p.c)))
                 p.via_class = static_cast<int>(k);
         if (p.via_class >= 0) continue;
         ViaClass vc;
@@ -2056,14 +2236,18 @@ void GridRouter::build_via_classes() {
                 }
                 if (ok) vc.sites[c] = ViaClass::Site::Free;
             }
-        // Precompute exact static via legality only at cells unlocked inside pockets of
-        // statically boxed-in SMD pads (leaves non-boxed boards and open pads untouched).
-        for (std::size_t c : boxed_via_cells_) {
-            const int x = static_cast<int>(c % static_cast<std::size_t>(nx_));
-            const int y = static_cast<int>(c / static_cast<std::size_t>(nx_));
-            vc.sites[c] = ViaClass::Site::ExactStatic;
-            vc.exact_owners[c] = exact_via_blocker_at(qs, center(x, y), vc.diameter, vc.drill, vc.clearance, vc.exact_reach);
-        }
+        // Precompute exact static via legality at cells unlocked inside pockets of statically
+        // boxed-in SMD pads and breakout halos of multi-layer fine-pitch SMD pads.
+        auto populate_exact = [&](const std::vector<std::size_t>& cells) {
+            for (std::size_t c : cells) {
+                const int x = static_cast<int>(c % static_cast<std::size_t>(nx_));
+                const int y = static_cast<int>(c / static_cast<std::size_t>(nx_));
+                vc.sites[c] = ViaClass::Site::ExactStatic;
+                vc.exact_owners[c] = exact_via_blocker_at(qs, center(x, y), vc.diameter, vc.drill, vc.clearance, vc.exact_reach);
+            }
+        };
+        populate_exact(boxed_via_cells_);
+        populate_exact(fine_pitch_via_cells_);
         p.via_class = static_cast<int>(via_classes_.size());
         via_classes_.push_back(std::move(vc));
     }
