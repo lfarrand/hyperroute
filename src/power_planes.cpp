@@ -657,19 +657,6 @@ void lookup_copper_thickness(const KiCadStackup& stackup, const std::string& lay
     out_source = "default";
 }
 
-double max_declared_current_for_net(const RouterOptions& opt, const std::string& net_name, double& out_dt_c) {
-    double best = 0.0;
-    double best_dt = opt.temp_rise_c;
-    for (const auto& nc : opt.net_currents) {
-        if (nc.net == net_name && nc.current_a > best) {
-            best = nc.current_a;
-            best_dt = (nc.temp_rise_c > 0.0) ? nc.temp_rise_c : opt.temp_rise_c;
-        }
-    }
-    out_dt_c = best_dt;
-    return best;
-}
-
 bool is_solid_connect_net(const RouterOptions& opt, const std::string& net_name) {
     return std::find(opt.plane_solid_nets.begin(), opt.plane_solid_nets.end(), net_name) !=
            opt.plane_solid_nets.end();
@@ -855,17 +842,23 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
                 if (assigned_nets.count(static_cast<int>(ni))) continue;
                 PowerRailKind k = classify_power_rail(board, static_cast<int>(ni), on_board[ni]);
                 if (k == PowerRailKind::None && on_board[ni] >= 2) {
-                    double dt_c = opt.temp_rise_c;
-                    const double cur_a = max_declared_current_for_net(opt, board.nets[ni].name, dt_c);
-                    if (cur_a > 0.0) {
+                    const ReconciledNetDemands rd = reconcile_net_current_demands(board, static_cast<int>(ni), opt);
+                    const KiCadStackup promo_stackup = build_effective_stackup(board, opt);
+                    for (const auto& dem : rd.demands) {
+                        CurrentSizingConfig scfg;
+                        scfg.delta_t_c = dem.temp_rise_c;
+                        scfg.ambient_temp_c = dem.ambient_temp_c;
+                        const TraceSizingResult tsr = required_width_for_layer_um(
+                            dem.current_a, promo_stackup, board.layers.front().name, true, scfg);
                         PlanePreferenceInput ppi;
-                        ppi.max_branch_current_a = cur_a;
-                        ppi.required_trace_width_um = 0.0;
+                        ppi.max_branch_current_a = dem.current_a;
+                        ppi.required_trace_width_um = tsr.resolved ? tsr.width_um : 0.0;
                         ppi.pad_count = on_board[ni];
                         ppi.board_default_width_um = board.default_width > 0.0 ? board.default_width : 250.0;
                         const PlanePreferenceResult ppr = should_prefer_plane(ppi);
                         if (ppr.resolved && ppr.prefer_plane) {
                             k = PowerRailKind::Power;
+                            break;
                         }
                     }
                 }
@@ -965,27 +958,47 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
         const bool is_outer_l = (layer_idx == 0 || layer_idx == nl - 1);
         lookup_copper_thickness(eff_stackup, pz.layer_name, is_outer_l,
                                 pz.copper_thickness_um, pz.copper_thickness_source);
-        double dt_c = opt.temp_rise_c;
-        pz.declared_current_a = max_declared_current_for_net(opt, pz.net_name, dt_c);
-        if (pz.declared_current_a > 0.0) {
-            CurrentSizingConfig scfg;
-            scfg.delta_t_c = dt_c;
-            const TraceSizingResult tsr =
-                required_width_for_layer_um(pz.declared_current_a, eff_stackup, pz.layer_name, is_outer_l, scfg);
-            if (tsr.resolved) {
-                // Widen thermal spokes conservatively for declared high-current rails (capped at 500 um).
-                pz.thermal_bridge_width_um = std::clamp(std::max(pz.thermal_bridge_width_um, tsr.width_um * 0.35), 150.0, 500.0);
-            }
+        const ReconciledNetDemands rd = reconcile_net_current_demands(board, net_idx, opt);
+        if (!rd.demands.empty()) {
+            double worst_width_um = 0.0;
+            int worst_vias = 0;
+            double governing_cur_a = 0.0;
             const int via_idx = board.nets[static_cast<std::size_t>(net_idx)].via;
-            if (via_idx >= 0 && static_cast<std::size_t>(via_idx) < board.vias.size()) {
+            const bool has_via = (via_idx >= 0 && static_cast<std::size_t>(via_idx) < board.vias.size());
+            ViaBarrelSpec vspec;
+            if (has_via) {
                 const ViaPadstack& vps = board.vias[static_cast<std::size_t>(via_idx)];
                 const double drill = vps.drill > 0.0 ? vps.drill : std::max(150.0, vps.diameter * 0.5);
                 const std::string& from_l = board.layers.front().name;
                 const std::string& to_l = (pz.layer_name != from_l) ? pz.layer_name : board.layers.back().name;
-                const ViaBarrelSpec vspec = make_via_barrel_spec(eff_stackup, from_l, to_l, drill, kDefaultViaPlatingUm);
-                const ViaCountResult vcr = required_via_count(pz.declared_current_a, vspec, scfg, 0.85);
-                if (vcr.resolved) pz.required_vias = vcr.required_vias;
+                vspec = make_via_barrel_spec(eff_stackup, from_l, to_l, drill, kDefaultViaPlatingUm);
             }
+            for (const auto& dem : rd.demands) {
+                CurrentSizingConfig scfg;
+                scfg.delta_t_c = dem.temp_rise_c;
+                scfg.ambient_temp_c = dem.ambient_temp_c;
+                const TraceSizingResult tsr =
+                    required_width_for_layer_um(dem.current_a, eff_stackup, pz.layer_name, is_outer_l, scfg);
+                if (tsr.resolved && tsr.width_um > worst_width_um) {
+                    worst_width_um = tsr.width_um;
+                    governing_cur_a = dem.current_a;
+                }
+                if (has_via) {
+                    const ViaCountResult vcr = required_via_count(dem.current_a, vspec, scfg, 0.85);
+                    if (vcr.resolved && vcr.required_vias > worst_vias) {
+                        worst_vias = vcr.required_vias;
+                        if (worst_width_um == 0.0) governing_cur_a = dem.current_a;
+                    }
+                }
+                if (governing_cur_a == 0.0 && dem.current_a > 0.0) governing_cur_a = dem.current_a;
+            }
+            pz.declared_current_a = governing_cur_a;
+            if (worst_width_um > 0.0) {
+                // Widen thermal spokes conservatively for declared high-current rails (capped at 500 um).
+                pz.thermal_bridge_width_um =
+                    std::clamp(std::max(pz.thermal_bridge_width_um, worst_width_um * 0.35), 150.0, 500.0);
+            }
+            if (worst_vias > 0) pz.required_vias = worst_vias;
         }
         pz.outline_dsn = std::move(outline);
         pz.area_mm2 = std::abs(polygon_signed_area_um2(pz.outline_dsn)) * 1e-6;
@@ -1160,6 +1173,133 @@ KiCadStackup build_effective_stackup(const Board& board, const RouterOptions& op
         }
     }
     return st;
+}
+
+int match_pad_on_net(const Board& board, int net_idx, std::string_view pin_id) {
+    if (net_idx < 0 || static_cast<std::size_t>(net_idx) >= board.nets.size()) return -1;
+    const std::string target = trim_ws(pin_id);
+    if (target.empty()) return -1;
+    const Net& bn = board.nets[static_cast<std::size_t>(net_idx)];
+    for (int pi : bn.pads) {
+        if (pi < 0 || static_cast<std::size_t>(pi) >= board.pads.size()) continue;
+        const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
+        if (target == pad.ref + "-" + pad.pin || target == pad.ref + "." + pad.pin ||
+            target == pad.ref + ":" + pad.pin) {
+            return pi;
+        }
+    }
+    return -1;
+}
+
+ReconciledNetDemands reconcile_net_current_demands(const Board& board, int net_idx, const RouterOptions& opt) {
+    ReconciledNetDemands out;
+    if (net_idx < 0 || static_cast<std::size_t>(net_idx) >= board.nets.size()) return out;
+    const Net& bn = board.nets[static_cast<std::size_t>(net_idx)];
+
+    struct ConnRec {
+        int from_pi = -1;
+        int to_pi = -1;
+        EffectiveThermalDemand dem;
+    };
+    std::vector<EffectiveThermalDemand> net_level;
+    std::vector<ConnRec> valid_conns;
+    std::map<int, std::vector<EffectiveThermalDemand>> pad_map;
+
+    for (const NetCurrentSpec& nc : opt.net_currents) {
+        if (nc.net != bn.name) continue;
+        EffectiveThermalDemand dem;
+        dem.current_a = nc.current_a;
+        dem.temp_rise_c = (nc.temp_rise_c > 0.0) ? nc.temp_rise_c : opt.temp_rise_c;
+        dem.ambient_temp_c = nc.ambient_temp_c;
+        dem.from_pin = nc.from_pin;
+        dem.to_pin = nc.to_pin;
+
+        const bool has_from = !nc.from_pin.empty();
+        const bool has_to = !nc.to_pin.empty();
+        if (!has_from && !has_to) {
+            net_level.push_back(dem);
+            out.demands.push_back(dem);
+            for (int pi : bn.pads) pad_map[pi].push_back(dem);
+            continue;
+        }
+        if (!has_from || !has_to) {
+            out.unresolved_reasons.push_back("connection demand on net '" + bn.name +
+                                             "' is missing an endpoint (from_pin/to_pin)");
+            continue;
+        }
+        const int fpi = match_pad_on_net(board, net_idx, nc.from_pin);
+        const int tpi = match_pad_on_net(board, net_idx, nc.to_pin);
+        if (fpi < 0) {
+            out.unresolved_reasons.push_back("connection endpoint '" + nc.from_pin + "' not found on net '" + bn.name + "'");
+            continue;
+        }
+        if (tpi < 0) {
+            out.unresolved_reasons.push_back("connection endpoint '" + nc.to_pin + "' not found on net '" + bn.name + "'");
+            continue;
+        }
+        if (fpi == tpi) {
+            out.unresolved_reasons.push_back("connection endpoints '" + nc.from_pin + "' and '" + nc.to_pin +
+                                             "' refer to the same pad on net '" + bn.name + "'");
+            continue;
+        }
+        valid_conns.push_back({fpi, tpi, dem});
+        out.demands.push_back(dem);
+        pad_map[fpi].push_back(dem);
+        pad_map[tpi].push_back(dem);
+    }
+
+    if (valid_conns.size() >= 2) {
+        // Count how many connections are incident to each pad to detect shared trunks / star roots.
+        std::map<int, std::vector<std::size_t>> incident;
+        for (std::size_t ci = 0; ci < valid_conns.size(); ++ci) {
+            incident[valid_conns[ci].from_pi].push_back(ci);
+            incident[valid_conns[ci].to_pi].push_back(ci);
+        }
+        bool has_common_root = false;
+        for (const auto& [pi, cidxs] : incident) {
+            if (cidxs.size() < 2) continue;
+            if (cidxs.size() == valid_conns.size()) has_common_root = true;
+            EffectiveThermalDemand agg;
+            agg.current_a = 0.0;
+            agg.temp_rise_c = std::numeric_limits<double>::infinity();
+            agg.ambient_temp_c = -std::numeric_limits<double>::infinity();
+            agg.from_pin = board.pads[static_cast<std::size_t>(pi)].ref + "-" +
+                           board.pads[static_cast<std::size_t>(pi)].pin;
+            agg.to_pin = "";
+            agg.is_aggregate = true;
+            for (std::size_t ci : cidxs) {
+                agg.current_a += valid_conns[ci].dem.current_a;
+                agg.temp_rise_c = std::min(agg.temp_rise_c, valid_conns[ci].dem.temp_rise_c);
+                agg.ambient_temp_c = std::max(agg.ambient_temp_c, valid_conns[ci].dem.ambient_temp_c);
+            }
+            out.demands.push_back(agg);
+            pad_map[pi].push_back(agg);
+        }
+        if (!has_common_root && net_level.empty()) {
+            out.has_disjoint_multi_conn = true;
+            out.unresolved_reasons.push_back(
+                "multiple connection demands on net '" + bn.name +
+                "' lack a shared terminal or concurrency model; declare net-level aggregate current");
+            // Conservatively include full concurrent sum for plane spoke/via sizing so generated
+            // plane hardware is never undersized while reporting the concurrency ambiguity.
+            EffectiveThermalDemand cons;
+            cons.current_a = 0.0;
+            cons.temp_rise_c = std::numeric_limits<double>::infinity();
+            cons.ambient_temp_c = -std::numeric_limits<double>::infinity();
+            cons.is_aggregate = true;
+            for (const auto& c : valid_conns) {
+                cons.current_a += c.dem.current_a;
+                cons.temp_rise_c = std::min(cons.temp_rise_c, c.dem.temp_rise_c);
+                cons.ambient_temp_c = std::max(cons.ambient_temp_c, c.dem.ambient_temp_c);
+            }
+            out.demands.push_back(cons);
+        }
+    }
+
+    for (auto& [pi, dlist] : pad_map) {
+        out.pad_demands.emplace_back(pi, std::move(dlist));
+    }
+    return out;
 }
 
 }  // namespace kr

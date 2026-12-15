@@ -3976,21 +3976,67 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         int pad_layer = 0;
         Vec2 pos;
         bool mandatory_leader = false;
+        bool exclusive_leader = false;
         bool is_leader = true;
     };
+
+    // Per-pad current protection for --plane-share: small high-current pads must not be demoted to
+    // followers sharing another pad's single via and narrow stub (Thread #4).
+    std::map<int, std::vector<EffectiveThermalDemand>> pad_cur_demands;
+    KiCadStackup eff_stackup;
+    const bool check_pad_current = (share_r > 0.0 && !raw_opt_.net_currents.empty());
+    if (check_pad_current) {
+        ReconciledNetDemands rd = reconcile_net_current_demands(b_, net, raw_opt_);
+        for (auto& [pi, dlist] : rd.pad_demands) {
+            pad_cur_demands.emplace(pi, std::move(dlist));
+        }
+        if (!pad_cur_demands.empty()) eff_stackup = build_effective_stackup(b_, raw_opt_);
+    }
+
+    auto pad_needs_dedicated_via = [&](int pad_idx, int pad_layer) -> bool {
+        if (!check_pad_current) return false;
+        auto it = pad_cur_demands.find(pad_idx);
+        if (it == pad_cur_demands.end() || it->second.empty()) return false;
+        const bool is_outer_pl = (pad_layer == 0 || pad_layer == nl_ - 1);
+        const std::string& pl_name = b_.layers[static_cast<std::size_t>(pad_layer)].name;
+        const bool has_via = (p.via >= 0 && static_cast<std::size_t>(p.via) < b_.vias.size());
+        ViaBarrelSpec vspec;
+        if (has_via) {
+            const ViaPadstack& vps = b_.vias[static_cast<std::size_t>(p.via)];
+            const double drill = vps.drill > 0.0 ? vps.drill : std::max(150.0, vps.diameter * 0.5);
+            const std::string& to_l = (pl_name != b_.layers.back().name) ? b_.layers.back().name : b_.layers.front().name;
+            vspec = make_via_barrel_spec(eff_stackup, pl_name, to_l, drill, kDefaultViaPlatingUm);
+        }
+        for (const auto& dem : it->second) {
+            if (dem.current_a >= 1.0) return true;
+            CurrentSizingConfig cfg;
+            cfg.delta_t_c = dem.temp_rise_c;
+            cfg.ambient_temp_c = dem.ambient_temp_c;
+            const TraceSizingResult tsr = required_width_for_layer_um(dem.current_a, eff_stackup, pl_name, is_outer_pl, cfg);
+            if (!tsr.resolved || tsr.width_um > p.w + 1e-6) return true;
+            if (has_via) {
+                const ViaCountResult vcr = required_via_count(2.0 * dem.current_a, vspec, cfg, 0.85);
+                if (!vcr.resolved || vcr.required_vias >= 2) return true;
+            }
+        }
+        return false;
+    };
+
     std::vector<FanoutPadItem> items;
     for (std::size_t k = 0; k < p.terms.size(); ++k) {
         if (!p.fanout_pad[k] || p.terms[k].empty()) continue;
         if (k < p.fanout_existing.size() && p.fanout_existing[k]) continue;
         if (!is_hard(cx) && st.unreachable[k]) continue;
-        const Pad& pad = b_.pads[bn.pads[k]];
+        const int pad_idx = bn.pads[k];
+        const Pad& pad = b_.pads[pad_idx];
         const int pl = node_l(p.terms[k].front());
         Box cbb;
         for (const auto& cs : pad.copper) cbb.add(cs.shape.bbox());
         const double area_um2 = cbb.empty() ? 0.0 : (cbb.x1 - cbb.x0) * (cbb.y1 - cbb.y0);
         const bool outside = (k < p.fanout_outside.size() && p.fanout_outside[k] != 0);
-        const bool mandatory = is_solid_net || (area_um2 >= 2.0e6) || outside;
-        items.push_back({k, pl, pad.pos, mandatory, true});
+        const bool high_cur = pad_needs_dedicated_via(pad_idx, pl);
+        const bool mandatory = is_solid_net || (area_um2 >= 2.0e6) || outside || high_cur;
+        items.push_back({k, pl, pad.pos, mandatory, high_cur, true});
     }
 
     // Hierarchical 3-level leader/follower ordering when --plane-share R > 0:
@@ -4017,7 +4063,9 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         for (std::size_t i = 0; i < items.size(); ++i) {
             if (items[i].mandatory_leader) {
                 role[i] = 1;
-                anchors.push_back({items[i].pad_layer, items[i].pos});
+                if (!items[i].exclusive_leader) {
+                    anchors.push_back({items[i].pad_layer, items[i].pos});
+                }
             }
         }
         // Level 2: primary leaders spaced >= 2.4 * R
@@ -4221,7 +4269,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         mark_own_vias(cx, net, path);
         // If this path dropped a via into a plane layer, register its pad-layer landing cell as a
         // leader tap site for subsequent followers when --plane-share R > 0.
-        if (share_r > 0.0 && path.size() >= 2) {
+        if (share_r > 0.0 && !item.exclusive_leader && path.size() >= 2) {
             const int end_l = node_l(path.back());
             if (end_l >= 0 && end_l < 32 && (plane_mask & (1u << end_l))) {
                 const int vx = node_x(path.back()), vy = node_y(path.back());

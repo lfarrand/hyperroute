@@ -78,7 +78,8 @@ Options:
                          rise or ambient overrides
   --temp-rise-c N        default allowed IPC-2152 copper temperature rise in C (default 10)
   --stitch-spacing-mm N  deterministic plane stitching via grid spacing in mm bridging same-net
-                         plane layers plus ground return vias beside signal vias (default 0 = off)
+                         plane layers plus ground return vias beside signal vias (default 0 = off,
+                         or 0.5..1000)
   --obstacle-zones       treat pre-existing foreign copper pour zones as explicit hard copper
                          obstacles so signal tracks never slice through kept zones (default off)
   --pcb-in FILE          optional native .kicad_pcb input for stackup copper-thickness reporting
@@ -1116,6 +1117,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             temp_rise_set = true;
         } else if (a == "--stitch-spacing-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            if (v > 0.0 && v < 0.5) {
+                err << "error: --stitch-spacing-mm must be 0 (off) or in [0.5, 1000]\n";
+                return kExitUsage;
+            }
             opt.stitch_spacing_mm = v;
         } else if (a == "--obstacle-zones") {
             opt.obstacle_zones = true;

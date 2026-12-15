@@ -789,6 +789,321 @@ class VerifyPowerRefillUnitTests(unittest.TestCase):
             rc_err = vpr.main([pcb_f, "--skip-refill", "--net-current", "BAD"])
             self.assertEqual(rc_err, 1)
 
+    def test_pr225_review_regressions_all_python_threads(self):
+        """Targeted regression tests for PR #225 Copilot review threads #17-#25, #29-#33."""
+        clean_drc = {"violations": [], "unconnected_items": []}
+
+        def eval_pcb(pcb_text, *, drc=clean_drc, base_drc=None, currents=None, dt=10.0):
+            board = vpr.parse_kicad_pcb_text(pcb_text)
+            return vpr._evaluate_board_state(board, drc, base_drc, currents or {}, dt, 2)
+
+        # Thread #17: Narrow copper (arc ...) in series with wide segment fails capacity audit.
+        arc_pcb = """(kicad_pcb (version 20240108) (general (thickness 1.6))
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (setup (stackup (layer "F.Cu" (type "copper") (thickness 0.035))))
+            (net 0 "") (net 1 "+5V")
+            (segment (start 0 0) (end 10 0) (width 2.0) (layer "F.Cu") (net 1))
+            (arc (start 10 0) (mid 12 1) (end 14 0) (width 0.15) (layer "F.Cu") (net 1))
+        )"""
+        rep_arc = eval_pcb(arc_pcb, currents={"+5V": {"net": "+5V", "current_a": 3.0, "temp_rise_c": 10.0}})
+        self.assertFalse(rep_arc["pass"])
+        p5_arc = next(n for n in rep_arc["nets"] if n["net"] == "+5V")
+        self.assertEqual(p5_arc["status"], "fail")
+        self.assertEqual(p5_arc["bottleneck"]["kind"], "arc")
+        self.assertAlmostEqual(p5_arc["bottleneck"]["measured_um"], 150.0, places=1)
+
+        # Thread #18: Per-pad (thermal_gap 0.10) smaller than zone gap (0.50) is sampled inside the pad's
+        # actual 0.10 mm gap (catching a 0-spoke starved pad instead of overshooting into the pour!).
+        pad_gap_pcb = """(kicad_pcb (version 20240108) (general (thickness 1.6))
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (net 0 "") (net 1 "GND")
+            (footprint "FP" (at 10 10) (property "Reference" "U1")
+                (pad "1" thru_hole circle (at 0 0) (size 1.0 1.0) (drill 0.5) (layers "*.Cu")
+                    (net 1 "GND") (thermal_gap 0.10) (clearance 0.10))
+            )
+            (zone (net 1) (net_name "GND") (layer "F.Cu") (name "gnd")
+                (connect_pads (clearance 0.50)) (fill (thermal_gap 0.50) (thermal_bridge_width 0.25))
+                (polygon (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20)))
+                (filled_polygon (layer "F.Cu") (pts
+                    (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20) (xy 0 0)
+                    (xy 9.35 9.35) (xy 9.35 10.65) (xy 10.65 10.65) (xy 10.65 9.35) (xy 9.35 9.35)
+                ))
+            )
+        )"""
+        rep_gap = eval_pcb(pad_gap_pcb)
+        self.assertFalse(rep_gap["pass"])
+        self.assertEqual(rep_gap["summary"]["starved_thermals"], 1)
+
+        # Thread #19: Narrow 0.1 mm constriction between uniform grid lines on a 100 mm pour is caught!
+        # Left lobe x=0..33 (y=0..10), narrow neck x=33..33.4 (y=4.95..5.05 -> 0.10 mm!), right lobe x=33.4..100 (y=0..10)
+        neck_poly = (
+            "(xy 0 0) (xy 33 0) (xy 33 4.95) (xy 33.4 4.95) (xy 33.4 0) (xy 100 0) "
+            "(xy 100 10) (xy 33.4 10) (xy 33.4 5.05) (xy 33 5.05) (xy 33 10) (xy 0 10)"
+        )
+        neck_pcb = f"""(kicad_pcb (version 20240108) (general (thickness 1.6))
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (setup (stackup (layer "F.Cu" (type "copper") (thickness 0.035))))
+            (net 0 "") (net 1 "+5V")
+            (footprint "FP" (at 5 5) (property "Reference" "J1")
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "+5V") (zone_connect 2)))
+            (footprint "FP" (at 95 5) (property "Reference" "J2")
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "+5V") (zone_connect 2)))
+            (zone (net 1) (net_name "+5V") (layer "F.Cu") (name "pwr")
+                (connect_pads yes (clearance 0.2))
+                (polygon (pts (xy 0 0) (xy 100 0) (xy 100 10) (xy 0 10)))
+                (filled_polygon (layer "F.Cu") (pts {neck_poly}))
+            )
+        )"""
+        rep_neck = eval_pcb(neck_pcb, currents={"+5V": {"net": "+5V", "current_a": 2.0, "temp_rise_c": 10.0}})
+        self.assertFalse(rep_neck["pass"])
+        p5_neck = next(n for n in rep_neck["nets"] if n["net"] == "+5V")
+        self.assertEqual(p5_neck["bottleneck"]["kind"], "pour_neck")
+        self.assertAlmostEqual(p5_neck["bottleneck"]["measured_um"], 100.0, delta=5.0)
+
+        # Threads #20, #23 & #29: Shared-source connection aggregation (3A+3A=6A), disjoint multi-conn unresolved,
+        # invalid endpoint unresolved, and misspelled net name failing overall pass!
+        conn_pcb = """(kicad_pcb (version 20240108) (general (thickness 1.6))
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (setup (stackup (layer "F.Cu" (type "copper") (thickness 0.035))))
+            (net 0 "") (net 1 "+5V") (net 2 "OTHER")
+            (footprint "FP" (at 5 5) (property "Reference" "U1")
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "+5V")))
+            (footprint "FP" (at 15 5) (property "Reference" "U2")
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "+5V")))
+            (footprint "FP" (at 15 15) (property "Reference" "U3")
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "+5V")))
+            (footprint "FP" (at 25 15) (property "Reference" "U4")
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "+5V")))
+            (footprint "FP" (at 25 5) (property "Reference" "X1")
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "OTHER")))
+            (segment (start 5 5) (end 15 5) (width 1.8) (layer "F.Cu") (net 1))
+        )"""
+        with tempfile.TemporaryDirectory(prefix="hr_vpr_conn_") as td:
+            # 20a. Shared root U1-1 feeding U2-1 (3A) and U3-1 (3A) -> 6A trunk fails 1.8 mm 1 oz trace (carries ~3.2A)!
+            cf_star = os.path.join(td, "star.json")
+            with open(cf_star, "w", encoding="utf-8") as f:
+                json.dump({
+                    "connections": [
+                        {"net": "+5V", "from": "U1-1", "to": "U2-1", "current_a": 3.0},
+                        {"net": "+5V", "from": "U1-1", "to": "U3-1", "current_a": 3.0},
+                    ]
+                }, f)
+            c_star, _, _ = vpr.load_currents_file(cf_star)
+            r_star = eval_pcb(conn_pcb, currents=c_star)
+            self.assertFalse(r_star["pass"])
+            self.assertEqual(r_star["nets"][0]["status"], "fail")
+            self.assertGreaterEqual(r_star["nets"][0]["declared_current_a"], 5.99)
+
+            # 20b. Disjoint connections U1-1->U2-1 and U3-1->U4-1 -> unresolved & fails pass!
+            cf_disj = os.path.join(td, "disj.json")
+            with open(cf_disj, "w", encoding="utf-8") as f:
+                json.dump({
+                    "connections": [
+                        {"net": "+5V", "from": "U1-1", "to": "U2-1", "current_a": 1.0},
+                        {"net": "+5V", "from": "U3-1", "to": "U4-1", "current_a": 1.0},
+                    ]
+                }, f)
+            c_disj, _, _ = vpr.load_currents_file(cf_disj)
+            r_disj = eval_pcb(conn_pcb, currents=c_disj)
+            self.assertFalse(r_disj["pass"])
+            self.assertEqual(r_disj["summary"]["unresolved_declared"], 1)
+
+            # 29. Wrong-net endpoint X1-1 on +5V -> unresolved & fails pass!
+            cf_badep = os.path.join(td, "badep.json")
+            with open(cf_badep, "w", encoding="utf-8") as f:
+                json.dump({"connections": [{"net": "+5V", "from": "U1-1", "to": "X1-1", "current_a": 1.0}]}, f)
+            c_badep, _, _ = vpr.load_currents_file(cf_badep)
+            r_badep = eval_pcb(conn_pcb, currents=c_badep)
+            self.assertFalse(r_badep["pass"])
+            self.assertEqual(r_badep["summary"]["unresolved_declared"], 1)
+
+            # 23. Misspelled net name with no copper -> unresolved_declared == 1 & pass == False!
+            r_typo = eval_pcb(conn_pcb, currents={"+5V_TYPO": {"net": "+5V_TYPO", "current_a": 1.0, "temp_rise_c": 10.0}})
+            self.assertFalse(r_typo["pass"])
+            self.assertEqual(r_typo["summary"]["unresolved_declared"], 1)
+
+        # Thread #21: Exact UUID / (ref, pad) thermal DRC attribution leaves neighboring healthy pad untouched.
+        conn_hdr_pcb = """(kicad_pcb (version 20240108) (general (thickness 1.6))
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (net 0 "") (net 1 "GND")
+            (footprint "Conn" (at 10 10) (property "Reference" "J1")
+                (pad "1" thru_hole circle (at 0 0) (size 1.0 1.0) (drill 0.5) (layers "*.Cu") (net 1 "GND") (uuid "aaa-111"))
+                (pad "2" thru_hole circle (at 1.0 0) (size 1.0 1.0) (drill 0.5) (layers "*.Cu") (net 1 "GND") (uuid "bbb-222"))
+            )
+            (zone (net 1) (net_name "GND") (layer "F.Cu") (name "gnd")
+                (connect_pads (clearance 0.2)) (fill (thermal_gap 0.25) (thermal_bridge_width 0.3))
+                (polygon (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20)))
+                (filled_polygon (layer "F.Cu") (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20)))
+            )
+        )"""
+        drc_starved_one = {
+            "violations": [{
+                "type": "thermal_relief_connection",
+                "severity": "error",
+                "description": "Thermal relief connection to zone incomplete",
+                "items": [{"description": "PTH pad 1 [GND] of J1", "uuid": "aaa-111", "pos": {"x": 10.0, "y": 10.0}}],
+            }],
+            "unconnected_items": [],
+        }
+        rep_hdr = eval_pcb(conn_hdr_pcb, drc=drc_starved_one)
+        self.assertEqual(len(rep_hdr["starved_thermals"]), 1)
+        self.assertEqual(rep_hdr["starved_thermals"][0]["pad"], "1")
+        fixed_text, actions = vpr._apply_starved_thermal_fixes(conn_hdr_pcb, rep_hdr["_raw_starved"])
+        self.assertEqual(len(actions), 1)
+        self.assertEqual(actions[0]["pad"], "1")
+        self.assertIn('(uuid "aaa-111") (zone_connect 2)', fixed_text)
+        self.assertNotIn('(uuid "bbb-222") (zone_connect 2)', fixed_text)
+
+        # Thread #22: Serial vias vs parallel via transfer groups.
+        serial_vias_pcb = """(kicad_pcb (version 20240108) (general (thickness 1.6))
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (setup (stackup
+                (layer "F.Cu" (type "copper") (thickness 0.070))
+                (layer "B.Cu" (type "copper") (thickness 0.070))
+            ))
+            (net 0 "") (net 1 "+5V")
+            (segment (start 0 5) (end 5 5) (width 3.0) (layer "F.Cu") (net 1))
+            (via (at 5 5) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+            (segment (start 5 5) (end 15 5) (width 3.0) (layer "B.Cu") (net 1))
+            (via (at 15 5) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+            (segment (start 15 5) (end 20 5) (width 3.0) (layer "F.Cu") (net 1))
+        )"""
+        rep_ser = eval_pcb(serial_vias_pcb, currents={"+5V": {"net": "+5V", "current_a": 1.4, "temp_rise_c": 10.0}})
+        self.assertFalse(rep_ser["pass"])
+        via_chk_ser = next(c for c in rep_ser["nets"][0]["checks"] if c["kind"] == "via")
+        self.assertEqual(via_chk_ser["placed_vias"], 1)  # 2 serial vias -> each transfer group has 1 barrel!
+
+        parallel_vias_pcb = """(kicad_pcb (version 20240108) (general (thickness 1.6))
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (setup (stackup
+                (layer "F.Cu" (type "copper") (thickness 0.070))
+                (layer "B.Cu" (type "copper") (thickness 0.070))
+            ))
+            (net 0 "") (net 1 "+5V")
+            (segment (start 0 5) (end 6 5) (width 3.0) (layer "F.Cu") (net 1))
+            (via (at 5 5) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+            (via (at 6 5) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+            (segment (start 5 5) (end 15 5) (width 3.0) (layer "B.Cu") (net 1))
+        )"""
+        rep_par = eval_pcb(parallel_vias_pcb, currents={"+5V": {"net": "+5V", "current_a": 1.4, "temp_rise_c": 10.0}})
+        via_chk_par = next(c for c in rep_par["nets"][0]["checks"] if c["kind"] == "via")
+        self.assertEqual(via_chk_par["placed_vias"], 2)  # 2 parallel vias sharing both F.Cu & B.Cu islands!
+        self.assertTrue(rep_par["pass"])
+
+        # Thread #24: unconnected_items fails pass (and baseline diff catches new unconnected items).
+        drc_unconn = {
+            "violations": [],
+            "unconnected_items": [{
+                "type": "unconnected_items",
+                "severity": "error",
+                "description": "Missing connection between items",
+                "items": [{"description": "Pad 1 [+5V] of U1", "uuid": "u-1"}],
+            }],
+        }
+        rep_unc = eval_pcb(parallel_vias_pcb, drc=drc_unconn, currents={"+5V": {"net": "+5V", "current_a": 1.0, "temp_rise_c": 10.0}})
+        self.assertFalse(rep_unc["pass"])
+        self.assertEqual(rep_unc["summary"]["new_unconnected_items"], 1)
+
+        # Thread #25: --skip-refill without --drc-json MUST NOT return pass=True.
+        with tempfile.TemporaryDirectory(prefix="hr_vpr_nodrc_") as td:
+            pfile = os.path.join(td, "p.kicad_pcb")
+            rfile = os.path.join(td, "r.json")
+            with open(pfile, "w", encoding="utf-8") as f:
+                f.write(parallel_vias_pcb)
+            rc = vpr.main([pfile, "--skip-refill", "--net-current", "+5V:1.0A", "--report", rfile])
+            self.assertEqual(rc, 2)
+            with open(rfile, encoding="utf-8") as f:
+                rep_nodrc = json.load(f)
+            self.assertFalse(rep_nodrc["pass"])
+            self.assertFalse(rep_nodrc["summary"]["drc_checked"])
+
+        # Thread #30: Baseline DRC diff uses item identity signatures (swapping error A for error B is detected!).
+        base_drc_swap = {
+            "violations": [{
+                "type": "clearance", "severity": "error", "description": "Clearance violation",
+                "items": [{"description": "Track", "uuid": "old-uuid-1"}],
+            }],
+            "unconnected_items": [],
+        }
+        new_drc_swap = {
+            "violations": [{
+                "type": "clearance", "severity": "error", "description": "Clearance violation",
+                "items": [{"description": "Track", "uuid": "new-uuid-2"}],
+            }],
+            "unconnected_items": [],
+        }
+        rep_swap = eval_pcb(parallel_vias_pcb, drc=new_drc_swap, base_drc=base_drc_swap)
+        self.assertEqual(rep_swap["summary"]["new_drc_errors"], 1)
+        self.assertFalse(rep_swap["pass"])
+
+        # Thread #31: Two same-net zones on same layer where only one fills -> unfilled_zones == 1 & pass == False!
+        two_zones_pcb = """(kicad_pcb (version 20240108) (general (thickness 1.6))
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (net 0 "") (net 1 "GND")
+            (zone (net 1) (net_name "GND") (layer "F.Cu") (name "z1")
+                (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10)))
+                (filled_polygon (layer "F.Cu") (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10)))
+            )
+            (zone (net 1) (net_name "GND") (layer "F.Cu") (name "z2_empty")
+                (polygon (pts (xy 12 0) (xy 20 0) (xy 20 10) (xy 12 10)))
+            )
+        )"""
+        rep_tz = eval_pcb(two_zones_pcb)
+        self.assertEqual(rep_tz["summary"]["unfilled_zones"], 1)
+        self.assertFalse(rep_tz["pass"])
+
+        # Thread #32: Explicit (zone_connect 0) and (connect_pads no) are skipped (never isolated/starved).
+        noconn_pcb = """(kicad_pcb (version 20240108) (general (thickness 1.6))
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (net 0 "") (net 1 "GND")
+            (footprint "FP" (at 5 5) (property "Reference" "U1")
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "GND") (zone_connect 0))
+            )
+            (zone (net 1) (net_name "GND") (layer "F.Cu") (name "z_no")
+                (connect_pads no (clearance 0.2))
+                (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10)))
+                (filled_polygon (layer "F.Cu") (pts (xy 0 0) (xy 3 0) (xy 3 3) (xy 0 3)))
+            )
+        )"""
+        rep_nc = eval_pcb(noconn_pcb)
+        self.assertEqual(rep_nc["summary"]["isolated_pads"], 0)
+        self.assertEqual(rep_nc["summary"]["starved_thermals"], 0)
+        self.assertTrue(rep_nc["pass"])
+
+        # Thread #33: Explicit CLI --temp-rise-c 10 overrides currents-file default temp_rise_c: 20 on
+        # entries without an individual override, while preserving individual overrides!
+        with tempfile.TemporaryDirectory(prefix="hr_vpr_dt_") as td:
+            pfile = os.path.join(td, "t.kicad_pcb")
+            dfile = os.path.join(td, "d.json")
+            cfile = os.path.join(td, "c.json")
+            rfile = os.path.join(td, "r.json")
+            # 1.2 mm on 1 oz carries ~1.80 A @ 10 C and ~2.44 A @ 20 C -> 2.1 A passes @ 20 C, FAILS @ 10 C!
+            dt_pcb = """(kicad_pcb (version 20240108) (general (thickness 1.6))
+                (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+                (setup (stackup (layer "F.Cu" (type "copper") (thickness 0.035))))
+                (net 0 "") (net 1 "+5V")
+                (segment (start 0 0) (end 10 0) (width 1.2) (layer "F.Cu") (net 1))
+            )"""
+            with open(pfile, "w", encoding="utf-8") as f:
+                f.write(dt_pcb)
+            with open(dfile, "w", encoding="utf-8") as f:
+                json.dump(clean_drc, f)
+            with open(cfile, "w", encoding="utf-8") as f:
+                json.dump({"temp_rise_c": 20.0, "nets": {"+5V": 2.1}}, f)
+
+            # Without --temp-rise-c -> inherits file's 20 C -> passes!
+            rc_file = vpr.main([pfile, "--skip-refill", "--drc-json", dfile, "--currents-file", cfile, "--report", rfile])
+            self.assertEqual(rc_file, 0)
+            # With explicit --temp-rise-c 10 -> overrides file default 20 C -> FAILS!
+            rc_cli = vpr.main([
+                pfile, "--skip-refill", "--drc-json", dfile, "--currents-file", cfile,
+                "--temp-rise-c", "10", "--report", rfile,
+            ])
+            self.assertEqual(rc_cli, 2)
+            with open(rfile, encoding="utf-8") as f:
+                rep_dt = json.load(f)
+            self.assertAlmostEqual(rep_dt["nets"][0]["temp_rise_c"], 10.0)
+
 
 if __name__ == "__main__":
     unittest.main()

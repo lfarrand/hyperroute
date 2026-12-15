@@ -1134,6 +1134,40 @@ private:
         return false;
     }
 
+    static bool parse_hex4(std::string_view s, std::size_t pos, std::uint32_t& out) {
+        if (pos + 4 > s.size()) return false;
+        std::uint32_t val = 0;
+        for (std::size_t i = 0; i < 4; ++i) {
+            const char h = s[pos + i];
+            std::uint32_t d = 0;
+            if (h >= '0' && h <= '9') d = static_cast<std::uint32_t>(h - '0');
+            else if (h >= 'a' && h <= 'f') d = static_cast<std::uint32_t>(10 + (h - 'a'));
+            else if (h >= 'A' && h <= 'F') d = static_cast<std::uint32_t>(10 + (h - 'A'));
+            else return false;
+            val = (val << 4) | d;
+        }
+        out = val;
+        return true;
+    }
+
+    static void append_utf8(std::string& out, std::uint32_t cp) {
+        if (cp <= 0x7Fu) {
+            out.push_back(static_cast<char>(cp));
+        } else if (cp <= 0x7FFu) {
+            out.push_back(static_cast<char>(0xC0u | (cp >> 6)));
+            out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        } else if (cp <= 0xFFFFu) {
+            out.push_back(static_cast<char>(0xE0u | (cp >> 12)));
+            out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+            out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        } else {
+            out.push_back(static_cast<char>(0xF0u | (cp >> 18)));
+            out.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
+            out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+            out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        }
+    }
+
     bool parse_string(std::string& out, std::string& err) {
         if (pos_ >= s_.size() || s_[pos_] != '"') {
             err = "expected '\"' in JSON";
@@ -1157,6 +1191,33 @@ private:
                     case 'n': out.push_back('\n'); break;
                     case 'r': out.push_back('\r'); break;
                     case 't': out.push_back('\t'); break;
+                    case 'u': {
+                        std::uint32_t u1 = 0;
+                        if (!parse_hex4(s_, pos_, u1)) {
+                            err = "invalid \\uXXXX escape in JSON string";
+                            return false;
+                        }
+                        pos_ += 4;
+                        std::uint32_t cp = u1;
+                        if (u1 >= 0xD800u && u1 <= 0xDBFFu) {
+                            if (pos_ + 6 > s_.size() || s_[pos_] != '\\' || s_[pos_ + 1] != 'u') {
+                                err = "unpaired high surrogate in JSON string";
+                                return false;
+                            }
+                            std::uint32_t u2 = 0;
+                            if (!parse_hex4(s_, pos_ + 2, u2) || u2 < 0xDC00u || u2 > 0xDFFFu) {
+                                err = "invalid low surrogate in JSON string";
+                                return false;
+                            }
+                            pos_ += 6;
+                            cp = 0x10000u + (((u1 - 0xD800u) << 10) | (u2 - 0xDC00u));
+                        } else if (u1 >= 0xDC00u && u1 <= 0xDFFFu) {
+                            err = "unpaired low surrogate in JSON string";
+                            return false;
+                        }
+                        append_utf8(out, cp);
+                        break;
+                    }
                     default:
                         err = "unsupported escape sequence in JSON string";
                         return false;

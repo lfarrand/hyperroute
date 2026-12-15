@@ -380,12 +380,18 @@ def parse_kicad_pcb_text(text: str) -> dict[str, Any]:
             pad_layers = _expand_copper_layers(raw_lay, copper_layers)
             pnet = _parse_net_ref(padn.find("net"), net_by_id)
             zc_node = padn.find("zone_connect")
-            zc_val = int(zc_node.float_at(1, 0.0) or 0) if zc_node else 0
+            zc_val = int(zc_node.float_at(1, 0.0) or 0) if zc_node is not None else None
+            uuid_node = padn.find("uuid") or padn.find("tstamp")
+            pad_uuid = uuid_node.atom_at(1) if uuid_node else ""
+            tg_node = padn.find("thermal_gap")
+            tb_node = padn.find("thermal_bridge_width")
+            cl_node = padn.find("clearance")
 
             pads.append(
                 {
                     "ref": ref,
                     "pad": pnum,
+                    "uuid": pad_uuid,
                     "net": pnet,
                     "pad_type": ptype,
                     "pad_shape": pshape,
@@ -397,12 +403,15 @@ def parse_kicad_pcb_text(text: str) -> dict[str, Any]:
                     "rotation_deg": prot,
                     "layers": pad_layers,
                     "zone_connect": zc_val,
+                    "thermal_gap_mm": tg_node.float_at(1) if tg_node else None,
+                    "thermal_bridge_width_mm": tb_node.float_at(1) if tb_node else None,
+                    "clearance_mm": cl_node.float_at(1) if cl_node else None,
                     "start": padn.start,
                     "end": padn.end,
                 }
             )
 
-    # 5. Segments
+    # 5. Segments & copper Arcs (Thread #17)
     segments: list[dict[str, Any]] = []
     for seg in root.find_all("segment"):
         st = seg.find("start")
@@ -418,11 +427,39 @@ def parse_kicad_pcb_text(text: str) -> dict[str, Any]:
             continue
         segments.append(
             {
+                "kind": "segment",
                 "start_mm": (sx, sy),
                 "end_mm": (ex, ey),
                 "width_um": w_mm * 1000.0,
                 "layer": ly.atom_at(1),
                 "net": _parse_net_ref(seg.find("net"), net_by_id),
+            }
+        )
+
+    arcs: list[dict[str, Any]] = []
+    for arc in root.find_all("arc"):
+        st = arc.find("start")
+        md = arc.find("mid")
+        en = arc.find("end")
+        wd = arc.find("width")
+        ly = arc.find("layer")
+        if not (st and md and en and wd and ly):
+            continue
+        sx, sy = st.float_at(1), st.float_at(2)
+        mx, my = md.float_at(1), md.float_at(2)
+        ex, ey = en.float_at(1), en.float_at(2)
+        w_mm = wd.float_at(1)
+        if None in (sx, sy, mx, my, ex, ey, w_mm):
+            continue
+        arcs.append(
+            {
+                "kind": "arc",
+                "start_mm": (sx, sy),
+                "mid_mm": (mx, my),
+                "end_mm": (ex, ey),
+                "width_um": w_mm * 1000.0,
+                "layer": ly.atom_at(1),
+                "net": _parse_net_ref(arc.find("net"), net_by_id),
             }
         )
 
@@ -546,6 +583,7 @@ def parse_kicad_pcb_text(text: str) -> dict[str, Any]:
         "nets": net_by_id,
         "pads": pads,
         "segments": segments,
+        "arcs": arcs,
         "vias": vias,
         "zones": zones,
     }
@@ -623,7 +661,10 @@ def count_pad_thermal_spokes(
 ) -> dict[str, Any]:
     """Geometrically count filled copper thermal spokes bridging `pad` to `filled_polys`."""
     cx, cy = pad["x_mm"], pad["y_mm"]
-    gap = max(zone["thermal_gap_mm"], zone["clearance_mm"], 0.15)
+    # Respect per-pad thermal_gap / clearance overrides before falling back to zone defaults (Thread #18).
+    eff_tgap = pad["thermal_gap_mm"] if pad.get("thermal_gap_mm") is not None else zone["thermal_gap_mm"]
+    eff_clr = pad["clearance_mm"] if pad.get("clearance_mm") is not None else zone["clearance_mm"]
+    gap = max(eff_tgap if eff_tgap > 0 else 0.0, eff_clr if eff_clr > 0 else 0.0, 0.05)
     bridged = [False] * samples
     radii = [0.0] * samples
 
@@ -691,7 +732,12 @@ def measure_pour_neck_width_um(
     filled_polys: list[dict[str, Any]],
     terminal_pts_mm: list[tuple[float, float]],
 ) -> dict[str, Any] | None:
-    """Find minimum aggregate cross-section (pour neck) separating terminals across filled copper."""
+    """Find minimum aggregate cross-section (pour neck) separating terminals across filled copper.
+
+    Uses a 1D sweep-line over actual filled polygon vertices strictly between terminal extents
+    (sampling midpoints between every consecutive pair of vertex coordinates plus slight offsets)
+    so narrow constrictions anywhere between uniform grid lines are never missed (Thread #19).
+    """
     if not filled_polys or len(terminal_pts_mm) < 2:
         return None
     xs = [p[0] for p in terminal_pts_mm]
@@ -699,65 +745,101 @@ def measure_pour_neck_width_um(
     x_min, x_max = min(xs), max(xs)
     y_min, y_max = min(ys), max(ys)
 
-    def scanline_intervals(coord: float, vertical: bool) -> list[tuple[float, float]]:
-        cuts: list[float] = []
+    def sweep_axis(c_min: float, c_max: float, vertical: bool) -> tuple[float, tuple[float, float]] | None:
+        if c_max - c_min <= 1e-3:
+            return None
+        # Collect all edges straddling some coordinate along this axis, plus all polygon vertices in (c_min, c_max).
+        edges: list[tuple[float, float, float, float, float, float]] = []
+        vcoords: list[float] = [c_min, c_max]
         for fp in filled_polys:
-            x0, y0, x1, y1 = fp["bbox"]
-            if vertical and (coord < x0 or coord > x1):
-                continue
-            if not vertical and (coord < y0 or coord > y1):
-                continue
             pts = fp["pts"]
             n = len(pts)
             for i in range(n):
                 ax, ay = pts[i]
                 bx, by = pts[(i + 1) % n]
+                ca, cb = (ax, bx) if vertical else (ay, by)
+                if c_min < ca < c_max:
+                    vcoords.append(ca)
+                lo, hi = (ca, cb) if ca < cb else (cb, ca)
+                if hi > c_min and lo < c_max and hi - lo > 1e-9:
+                    edges.append((lo, hi, ax, ay, bx, by))
+        if not edges:
+            return None
+
+        vcoords.sort()
+        uniq_v: list[float] = []
+        for vc in vcoords:
+            if not uniq_v or vc - uniq_v[-1] > 1e-5:
+                uniq_v.append(vc)
+
+        # Build candidate cut lines strictly between every pair of consecutive vertex coordinates,
+        # plus slight +/- offsets near vertices (piecewise-linear extrema occur at vertices/midpoints).
+        cands: list[float] = []
+        for k in range(len(uniq_v) - 1):
+            a, b = uniq_v[k], uniq_v[k + 1]
+            span = b - a
+            if span <= 1e-5:
+                continue
+            mid = 0.5 * (a + b)
+            cands.append(mid)
+            if span > 4e-4:
+                cands.append(a + 1e-4)
+                cands.append(b - 1e-4)
+        cands.sort()
+        if not cands:
+            return None
+
+        edges.sort(key=lambda e: e[0])
+        active: list[tuple[float, float, float, float, float, float]] = []
+        ei = 0
+        num_e = len(edges)
+        best_w_um = float("inf")
+        best_loc = (0.0, 0.0)
+
+        for coord in cands:
+            while ei < num_e and edges[ei][0] < coord:
+                if edges[ei][1] > coord:
+                    active.append(edges[ei])
+                ei += 1
+            if active:
+                active = [e for e in active if e[1] > coord]
+            cuts: list[float] = []
+            for _, _, ax, ay, bx, by in active:
                 if vertical:
-                    if (ax > coord) != (bx > coord):
-                        cuts.append(ay + (coord - ax) * (by - ay) / (bx - ax))
+                    cuts.append(ay + (coord - ax) * (by - ay) / (bx - ax))
                 else:
-                    if (ay > coord) != (by > coord):
-                        cuts.append(ax + (coord - ay) * (bx - ax) / (by - ay))
-        cuts.sort()
-        ivs: list[tuple[float, float]] = []
-        for k in range(0, len(cuts) - 1, 2):
-            if cuts[k + 1] > cuts[k] + 1e-6:
-                ivs.append((cuts[k], cuts[k + 1]))
-        return ivs
+                    cuts.append(ax + (coord - ay) * (bx - ax) / (by - ay))
+            cuts.sort()
+            ivs: list[tuple[float, float]] = []
+            for k in range(0, len(cuts) - 1, 2):
+                if cuts[k + 1] > cuts[k] + 1e-6:
+                    ivs.append((cuts[k], cuts[k + 1]))
+            total_w_um = sum(b - a for a, b in ivs) * 1000.0
+            if total_w_um < best_w_um:
+                best_w_um = total_w_um
+                if ivs:
+                    other_mid = 0.5 * (ivs[0][0] + ivs[0][1])
+                else:
+                    other_mid = 0.5 * ((y_min + y_max) if vertical else (x_min + x_max))
+                best_loc = (round(coord, 3), round(other_mid, 3)) if vertical else (round(other_mid, 3), round(coord, 3))
+
+        if not math.isfinite(best_w_um):
+            return None
+        return (best_w_um, best_loc)
 
     best_width_um = float("inf")
     best_loc: tuple[float, float] = (0.0, 0.0)
     best_axis = "x"
 
-    # Candidate vertical cut lines strictly between terminal X positions.
-    if x_max - x_min > 0.5:
-        steps = 16
-        for s in range(1, steps):
-            cx = x_min + (x_max - x_min) * s / steps
-            ivs = scanline_intervals(cx, vertical=True)
-            if not ivs:
-                continue
-            total_w_um = sum(b - a for a, b in ivs) * 1000.0
-            if total_w_um < best_width_um:
-                best_width_um = total_w_um
-                mid_y = 0.5 * (ivs[0][0] + ivs[0][1])
-                best_loc = (round(cx, 3), round(mid_y, 3))
-                best_axis = "vertical_cut"
+    vres = sweep_axis(x_min, x_max, vertical=True)
+    if vres is not None and vres[0] < best_width_um:
+        best_width_um, best_loc = vres
+        best_axis = "vertical_cut"
 
-    # Candidate horizontal cut lines strictly between terminal Y positions.
-    if y_max - y_min > 0.5:
-        steps = 16
-        for s in range(1, steps):
-            cy = y_min + (y_max - y_min) * s / steps
-            ivs = scanline_intervals(cy, vertical=False)
-            if not ivs:
-                continue
-            total_w_um = sum(b - a for a, b in ivs) * 1000.0
-            if total_w_um < best_width_um:
-                best_width_um = total_w_um
-                mid_x = 0.5 * (ivs[0][0] + ivs[0][1])
-                best_loc = (round(mid_x, 3), round(cy, 3))
-                best_axis = "horizontal_cut"
+    hres = sweep_axis(y_min, y_max, vertical=False)
+    if hres is not None and hres[0] < best_width_um:
+        best_width_um, best_loc = hres
+        best_axis = "horizontal_cut"
 
     if not math.isfinite(best_width_um):
         return None
@@ -802,19 +884,28 @@ def parse_net_current_spec(spec: str, default_temp_rise_c: float = ipc.DEFAULT_D
     if not net or not rhs:
         raise ValueError(f"invalid --net-current '{spec}'")
     dt = default_temp_rise_c
+    explicit_dt = False
     if "@" in rhs:
         cur_part, dt_part = rhs.split("@", 1)
         dt_part = dt_part.strip().rstrip("CcKk")
         dt = float(dt_part)
         if not math.isfinite(dt) or dt < 1.0 or dt > 100.0:
             raise ValueError(f"invalid temperature rise in '{spec}'")
+        explicit_dt = True
     else:
         cur_part = rhs
     cur_part = cur_part.strip().rstrip("Aa")
     amps = float(cur_part)
     if not math.isfinite(amps) or amps <= 0.0:
         raise ValueError(f"invalid current in '{spec}'")
-    return {"net": net, "current_a": amps, "temp_rise_c": dt}
+    return {
+        "net": net,
+        "current_a": amps,
+        "temp_rise_c": dt,
+        "explicit_dt": explicit_dt,
+        "from": "",
+        "to": "",
+    }
 
 
 def load_currents_file(
@@ -829,18 +920,58 @@ def load_currents_file(
     base_amb = float(data.get("ambient_temp_c", ipc.DEFAULT_AMBIENT_C))
     out: dict[str, dict[str, Any]] = {}
 
-    def record(net: str, cur_a: float, dt_c: float) -> None:
-        if net not in out or cur_a > out[net]["current_a"]:
-            out[net] = {"net": net, "current_a": cur_a, "temp_rise_c": dt_c}
+    def record(
+        net: str,
+        cur_a: float,
+        dt_c: float,
+        *,
+        explicit_dt: bool = False,
+        from_pin: str = "",
+        to_pin: str = "",
+    ) -> None:
+        if not math.isfinite(cur_a) or cur_a <= 0.0:
+            raise ValueError(f"invalid current for net '{net}': {cur_a}")
+        if not math.isfinite(dt_c) or dt_c < 1.0 or dt_c > 100.0:
+            raise ValueError(f"invalid temperature rise for net '{net}': {dt_c}")
+        item = {
+            "net": net,
+            "current_a": cur_a,
+            "temp_rise_c": dt_c,
+            "explicit_dt": explicit_dt,
+            "from": str(from_pin or "").strip(),
+            "to": str(to_pin or "").strip(),
+        }
+        if net not in out:
+            out[net] = {
+                "net": net,
+                "current_a": cur_a,
+                "temp_rise_c": dt_c,
+                "explicit_dt": explicit_dt,
+                "specs": [item],
+            }
+        else:
+            out[net]["specs"].append(item)
+            if cur_a > out[net]["current_a"]:
+                out[net]["current_a"] = cur_a
+                out[net]["temp_rise_c"] = dt_c
+                out[net]["explicit_dt"] = explicit_dt
 
     def add_entry(net: str, val: Any) -> None:
         if isinstance(val, (int, float)):
-            record(net, float(val), base_dt)
+            record(net, float(val), base_dt, explicit_dt=False)
         elif isinstance(val, str):
             p = parse_net_current_spec(f"{net}:{val}", base_dt)
-            record(net, p["current_a"], p["temp_rise_c"])
+            record(net, p["current_a"], p["temp_rise_c"], explicit_dt=p["explicit_dt"])
         elif isinstance(val, dict):
-            record(net, float(val["current_a"]), float(val.get("temp_rise_c", base_dt)))
+            has_dt = "temp_rise_c" in val and val["temp_rise_c"] is not None
+            record(
+                net,
+                float(val["current_a"]),
+                float(val["temp_rise_c"]) if has_dt else base_dt,
+                explicit_dt=has_dt,
+                from_pin=val.get("from", ""),
+                to_pin=val.get("to", ""),
+            )
         else:
             raise ValueError(f"unsupported value for net '{net}'")
 
@@ -848,11 +979,31 @@ def load_currents_file(
         for k, v in data.get("nets", {}).items():
             add_entry(k, v)
         for conn in data.get("connections", []):
-            record(conn["net"], float(conn["current_a"]), float(conn.get("temp_rise_c", base_dt)))
+            has_dt = "temp_rise_c" in conn and conn["temp_rise_c"] is not None
+            record(
+                conn["net"],
+                float(conn["current_a"]),
+                float(conn["temp_rise_c"]) if has_dt else base_dt,
+                explicit_dt=has_dt,
+                from_pin=conn.get("from", ""),
+                to_pin=conn.get("to", ""),
+            )
     else:
         for k, v in data.items():
             add_entry(k, v)
     return out, base_dt, base_amb
+
+
+def _apply_cli_temp_rise_override(currents: dict[str, dict[str, Any]], override_dt: float) -> None:
+    """Apply explicit CLI `--temp-rise-c` to entries that lacked an individual per-entry override (Thread #33)."""
+    for entry in currents.values():
+        specs = entry.get("specs")
+        if specs:
+            for sp in specs:
+                if not sp.get("explicit_dt", False):
+                    sp["temp_rise_c"] = override_dt
+        if not entry.get("explicit_dt", False):
+            entry["temp_rise_c"] = override_dt
 
 
 # ---------------------------------------------------------------------------
@@ -901,16 +1052,41 @@ def _run_kicad_drc_refill(kicad_cli: str, pcb_path: str, drc_out: str) -> dict[s
         return json.load(f)
 
 
-def _drc_error_keys(drc_json: dict[str, Any]) -> list[tuple[str, str]]:
+def _item_signature(item: dict[str, Any]) -> str:
+    """Stable per-item identity signature matching kicad_roundtrip.violation_signature (Thread #30)."""
+    uid = item.get("uuid")
+    if uid:
+        return f"uuid:{uid}"
+    desc = str(item.get("description", ""))
+    pos = item.get("pos") or {}
+    x = pos.get("x")
+    y = pos.get("y")
+    if x is not None and y is not None:
+        return f"desc:{desc}@{round(float(x), 3)},{round(float(y), 3)}"
+    return f"desc:{desc}"
+
+
+def _violation_signature(v: dict[str, Any]) -> str:
+    items = sorted(_item_signature(it) for it in v.get("items", []))
+    if items:
+        return f"{v.get('type', '')}|{v.get('severity', '')}|" + "|".join(items)
+    return f"{v.get('type', '')}|{v.get('severity', '')}|{v.get('description', '')}"
+
+
+def _drc_error_signatures(drc_json: dict[str, Any]) -> list[str]:
     return [
-        (v.get("type", ""), v.get("description", ""))
+        _violation_signature(v)
         for v in drc_json.get("violations", [])
         if v.get("severity") == "error"
     ]
 
 
+def _unconnected_signatures(drc_json: dict[str, Any]) -> list[str]:
+    return [_violation_signature(u) for u in drc_json.get("unconnected_items", [])]
+
+
 def _extract_drc_starved_thermals(drc_json: dict[str, Any]) -> list[dict[str, Any]]:
-    """Extract KiCad DRC starved-thermal / thermal-relief findings."""
+    """Extract KiCad DRC starved-thermal / thermal-relief findings with item UUIDs and descriptions."""
     findings: list[dict[str, Any]] = []
     for v in drc_json.get("violations", []):
         vtype = str(v.get("type", "")).lower()
@@ -919,12 +1095,16 @@ def _extract_drc_starved_thermals(drc_json: dict[str, Any]) -> list[dict[str, An
             items = v.get("items", [])
             pos = items[0].get("pos", {}) if items else {}
             item_desc = items[0].get("description", "") if items else ""
+            item_uuids = [str(it.get("uuid", "")) for it in items if it.get("uuid")]
+            item_descs = [str(it.get("description", "")) for it in items if it.get("description")]
             findings.append(
                 {
                     "type": v.get("type", ""),
                     "severity": v.get("severity", ""),
                     "description": v.get("description", ""),
                     "item": item_desc,
+                    "item_uuids": item_uuids,
+                    "item_descs": item_descs,
                     "x_mm": pos.get("x"),
                     "y_mm": pos.get("y"),
                 }
@@ -932,9 +1112,232 @@ def _extract_drc_starved_thermals(drc_json: dict[str, Any]) -> list[dict[str, An
     return findings
 
 
+_PAD_DESC_RE = re.compile(r"\bpad\s+([^\s\[\]]+)(?:\s+\[[^\]]*\])?\s+of\s+([^\s,:;]+)", re.IGNORECASE)
+
+
+def _match_drc_finding_to_pad_index(
+    df: dict[str, Any],
+    pads: list[dict[str, Any]],
+) -> int | None:
+    """Match a thermal DRC finding to at most ONE exact pad (UUID -> exact ref+pad -> single nearest <= 0.5 mm) (Thread #21)."""
+    # 1. Exact pad UUID match
+    uuids = set(df.get("item_uuids") or [])
+    if uuids:
+        for idx, pad in enumerate(pads):
+            if pad.get("uuid") and pad["uuid"] in uuids:
+                return idx
+
+    # 2. Exact (ref, pad_number) parsed from KiCad item descriptions (e.g. "PTH pad 1 [GND] of J1")
+    for desc in df.get("item_descs") or ([df.get("item", "")] if df.get("item") else []):
+        m = _PAD_DESC_RE.search(desc)
+        if m:
+            pnum, ref = m.group(1), m.group(2)
+            matches = [idx for idx, p in enumerate(pads) if p["ref"] == ref and p["pad"] == pnum]
+            if len(matches) == 1:
+                return matches[0]
+            if len(matches) > 1 and df.get("x_mm") is not None and df.get("y_mm") is not None:
+                dx, dy = float(df["x_mm"]), float(df["y_mm"])
+                return min(matches, key=lambda idx: math.hypot(pads[idx]["x_mm"] - dx, pads[idx]["y_mm"] - dy))
+
+    # 3. Single nearest pad within 0.5 mm (never fan out to neighbors)
+    dx, dy = df.get("x_mm"), df.get("y_mm")
+    if dx is not None and dy is not None:
+        best_idx: int | None = None
+        best_d = 0.500001
+        for idx, pad in enumerate(pads):
+            d = math.hypot(pad["x_mm"] - float(dx), pad["y_mm"] - float(dy))
+            if d < best_d:
+                best_d = d
+                best_idx = idx
+        return best_idx
+    return None
+
+
+def _match_pad_on_net(pads: list[dict[str, Any]], net_name: str, pin_id: str) -> int | None:
+    target = pin_id.strip()
+    if not target:
+        return None
+    for idx, pad in enumerate(pads):
+        if pad["net"] != net_name:
+            continue
+        if target in (f"{pad['ref']}-{pad['pad']}", f"{pad['ref']}.{pad['pad']}", f"{pad['ref']}:{pad['pad']}"):
+            return idx
+    return None
+
+
+def _dist_pt_seg_mm(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+    vx, vy = bx - ax, by - ay
+    l2 = vx * vx + vy * vy
+    if l2 <= 1e-12:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * vx + (py - ay) * vy) / l2))
+    return math.hypot(px - (ax + t * vx), py - (ay + t * vy))
+
+
+def _dist_seg_seg_mm(a1: tuple[float, float], a2: tuple[float, float], b1: tuple[float, float], b2: tuple[float, float]) -> float:
+    # Check intersection first
+    def orient(p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]) -> float:
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    o1, o2 = orient(a1, a2, b1), orient(a1, a2, b2)
+    o3, o4 = orient(b1, b2, a1), orient(b1, b2, a2)
+    if (o1 * o2 < 0.0) and (o3 * o4 < 0.0):
+        return 0.0
+    return min(
+        _dist_pt_seg_mm(a1[0], a1[1], b1[0], b1[1], b2[0], b2[1]),
+        _dist_pt_seg_mm(a2[0], a2[1], b1[0], b1[1], b2[0], b2[1]),
+        _dist_pt_seg_mm(b1[0], b1[1], a1[0], a1[1], a2[0], a2[1]),
+        _dist_pt_seg_mm(b2[0], b2[1], a1[0], a1[1], a2[0], a2[1]),
+    )
+
+
+def _group_parallel_vias_py(
+    net_name: str,
+    board: dict[str, Any],
+    net_vias: list[dict[str, Any]],
+    net_tracks: list[dict[str, Any]],
+    net_pads: list[dict[str, Any]],
+    filled_by_net_layer: dict[tuple[str, str], list[dict[str, Any]]],
+) -> list[list[int]]:
+    """Group same-net vias into electrically connected parallel transfer groups (Thread #22).
+
+    Two vias belong to the same parallel transfer group iff they touch >= 2 copper layers
+    (via tracks, arcs, pads, or filled plane polygons) and share the identical connected
+    copper component on every touched layer. Pure plane-to-plane stitching vias (touching
+    only filled polygons) are separated from pad-tap transfer groups.
+    """
+    if not net_vias:
+        return []
+    copper_layers = board["copper_layers"]
+    layer_idx = {lyr: i for i, lyr in enumerate(copper_layers)}
+    via_layer_comp: list[dict[str, int]] = [{} for _ in net_vias]
+    via_touches_non_plane_copper: list[bool] = [False] * len(net_vias)
+
+    for lyr in copper_layers:
+        li = layer_idx[lyr]
+        # Build copper primitives on this layer: ("seg", a, b, half_w_mm), ("pad", x, y, r_mm), ("poly", fp)
+        prims: list[tuple[str, Any]] = []
+        prim_is_poly: list[bool] = []
+        for tr in net_tracks:
+            if tr["layer"] != lyr:
+                continue
+            hw = max(0.01, tr["width_um"] * 0.0005)
+            if tr.get("kind") == "arc":
+                prims.append(("seg", (tr["start_mm"], tr["mid_mm"], hw)))
+                prim_is_poly.append(False)
+                prims.append(("seg", (tr["mid_mm"], tr["end_mm"], hw)))
+                prim_is_poly.append(False)
+            else:
+                prims.append(("seg", (tr["start_mm"], tr["end_mm"], hw)))
+                prim_is_poly.append(False)
+        for p in net_pads:
+            if lyr not in p["layers"]:
+                continue
+            pr = max(0.05, 0.5 * max(p["size_x_mm"], p["size_y_mm"]))
+            prims.append(("pad", (p["x_mm"], p["y_mm"], pr)))
+            prim_is_poly.append(False)
+        for fp in filled_by_net_layer.get((net_name, lyr), []):
+            prims.append(("poly", fp))
+            prim_is_poly.append(True)
+
+        non_via_count = len(prims)
+        if non_via_count == 0:
+            continue
+
+        via_entries: list[tuple[int, float, float, float]] = []
+        for vi, v in enumerate(net_vias):
+            s_i = layer_idx.get(v["start_layer"], 0)
+            e_i = layer_idx.get(v["end_layer"], len(copper_layers) - 1)
+            lo, hi = (s_i, e_i) if s_i <= e_i else (e_i, s_i)
+            if lo <= li <= hi:
+                via_entries.append((vi, v["x_mm"], v["y_mm"], max(0.05, v["size_um"] * 0.0005)))
+        if not via_entries:
+            continue
+
+        total_n = non_via_count + len(via_entries)
+        parent = list(range(total_n))
+
+        def find(x: int) -> int:
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        def union(a: int, b: int) -> None:
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[rb] = ra
+
+        def prim_touch(i: int, j: int) -> bool:
+            ki, di = prims[i]
+            kj, dj = prims[j]
+            tol = 0.02
+            if ki == "seg" and kj == "seg":
+                return _dist_seg_seg_mm(di[0], di[1], dj[0], dj[1]) <= di[2] + dj[2] + tol
+            if ki == "pad" and kj == "pad":
+                return math.hypot(di[0] - dj[0], di[1] - dj[1]) <= di[2] + dj[2] + tol
+            if ki == "seg" and kj == "pad":
+                return _dist_pt_seg_mm(dj[0], dj[1], di[0][0], di[0][1], di[1][0], di[1][1]) <= di[2] + dj[2] + tol
+            if ki == "pad" and kj == "seg":
+                return _dist_pt_seg_mm(di[0], di[1], dj[0][0], dj[0][1], dj[1][0], dj[1][1]) <= di[2] + dj[2] + tol
+            if ki == "poly" and kj == "pad":
+                return _point_in_any_filled(dj[0], dj[1], [di])
+            if kj == "poly" and ki == "pad":
+                return _point_in_any_filled(di[0], di[1], [dj])
+            if ki == "poly" and kj == "seg":
+                return _point_in_any_filled(dj[0][0], dj[0][1], [di]) or _point_in_any_filled(dj[1][0], dj[1][1], [di])
+            if kj == "poly" and ki == "seg":
+                return _point_in_any_filled(di[0][0], di[0][1], [dj]) or _point_in_any_filled(di[1][0], di[1][1], [dj])
+            return False
+
+        for i in range(non_via_count):
+            for j in range(i + 1, non_via_count):
+                if prim_touch(i, j):
+                    union(i, j)
+
+        for v_off, (vi, vx, vy, vr) in enumerate(via_entries):
+            v_node = non_via_count + v_off
+            for i in range(non_via_count):
+                ki, di = prims[i]
+                touched = False
+                if ki == "seg":
+                    touched = _dist_pt_seg_mm(vx, vy, di[0][0], di[0][1], di[1][0], di[1][1]) <= di[2] + vr + 0.02
+                elif ki == "pad":
+                    touched = math.hypot(vx - di[0], vy - di[1]) <= di[2] + vr + 0.02
+                elif ki == "poly":
+                    touched = _point_in_any_filled(vx, vy, [di])
+                if touched:
+                    union(i, v_node)
+                    if not prim_is_poly[i]:
+                        via_touches_non_plane_copper[vi] = True
+
+        copper_roots = {find(i) for i in range(non_via_count)}
+        for v_off, (vi, _, _, _) in enumerate(via_entries):
+            r = find(non_via_count + v_off)
+            if r in copper_roots:
+                via_layer_comp[vi][lyr] = r
+
+    # If any vias touch non-plane copper (tracks/arcs/pads), audit pad-tap transfer vias separately
+    # from pure plane-to-plane stitching vias so stitching vias cannot inflate tap capacity.
+    active_vias = [vi for vi in range(len(net_vias)) if via_touches_non_plane_copper[vi]]
+    if not active_vias:
+        active_vias = list(range(len(net_vias)))
+
+    by_sig: dict[tuple[tuple[str, int], ...], list[int]] = {}
+    groups: list[list[int]] = []
+    for vi in active_vias:
+        sig = tuple(sorted(via_layer_comp[vi].items()))
+        if len(sig) >= 2:
+            by_sig.setdefault(sig, []).append(vi)
+        else:
+            groups.append([vi])
+    for grp in by_sig.values():
+        groups.append(grp)
+    return groups
+
+
 def _apply_starved_thermal_fixes(pcb_text: str, starved_entries: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
     """Surgically upgrade starved pads in `.kicad_pcb` to solid zone connect `(zone_connect 2)`."""
-    # Deduplicate by pad byte span (a PTH pad might be flagged on multiple inner/outer layers).
     by_span: dict[tuple[int, int], dict[str, Any]] = {}
     for st in starved_entries:
         span = (st.get("pad_start"), st.get("pad_end"))
@@ -949,7 +1352,6 @@ def _apply_starved_thermal_fixes(pcb_text: str, starved_entries: list[dict[str, 
         if re.search(r"\(zone_connect\s+\d+\)", snippet):
             new_snippet = re.sub(r"\(zone_connect\s+\d+\)", "(zone_connect 2)", snippet, count=1)
         else:
-            # Insert right before closing ')' of the pad S-expression.
             close_idx = snippet.rfind(")")
             if close_idx < 0:
                 continue
@@ -985,15 +1387,26 @@ def _evaluate_board_state(
     default_temp_rise_c: float,
     min_spokes: int,
 ) -> dict[str, Any]:
-    # 1. DRC summary & starved-thermal DRC findings
-    drc_errors = _drc_error_keys(drc_json) if drc_json else []
-    base_errors = _drc_error_keys(baseline_drc_json) if baseline_drc_json else []
+    # 1. DRC summary (stable item-identity signatures, Thread #30), unconnected items (#24), and DRC presence (#25)
+    drc_checked = drc_json is not None
+    drc_errors = _drc_error_signatures(drc_json) if drc_json else []
+    base_errors = _drc_error_signatures(baseline_drc_json) if baseline_drc_json else []
     new_errors = Counter(drc_errors) - Counter(base_errors) if baseline_drc_json else Counter(drc_errors)
     new_drc_error_count = sum(new_errors.values())
-    unconnected_items = list(drc_json.get("unconnected_items", [])) if drc_json else []
-    drc_starved = _extract_drc_starved_thermals(drc_json) if drc_json else []
 
-    # Index filled polygons by (net, layer)
+    unconnected_items = list(drc_json.get("unconnected_items", [])) if drc_json else []
+    unconn_sigs = _unconnected_signatures(drc_json) if drc_json else []
+    base_unconn_sigs = _unconnected_signatures(baseline_drc_json) if baseline_drc_json else []
+    new_unconn_counter = Counter(unconn_sigs) - Counter(base_unconn_sigs) if baseline_drc_json else Counter(unconn_sigs)
+    new_unconnected_count = sum(new_unconn_counter.values())
+
+    drc_starved = _extract_drc_starved_thermals(drc_json) if drc_json else []
+    drc_starved_pad_idx: dict[int, int | None] = {
+        di: _match_drc_finding_to_pad_index(df, board["pads"]) for di, df in enumerate(drc_starved)
+    }
+
+    # Index filled polygons by (net, layer) for electrical connectivity, while keeping each zone's own
+    # polygons separate for per-zone fill accounting (Thread #31).
     filled_by_net_layer: dict[tuple[str, str], list[dict[str, Any]]] = {}
     zones_by_net: dict[str, list[dict[str, Any]]] = {}
     for z in board["zones"]:
@@ -1011,8 +1424,9 @@ def _evaluate_board_state(
     for z in board["zones"]:
         znet = z["net"]
         for lyr in z["layers"]:
-            fpolys = filled_by_net_layer.get((znet, lyr), [])
-            total_area = round(sum(fp["area_mm2"] for fp in fpolys), 3)
+            # Thread #31: count fill from THIS zone's own filled polygons only.
+            own_fpolys = [fp for fp in z["filled_polygons"] if fp["layer"] == lyr]
+            total_area = round(sum(fp["area_mm2"] for fp in own_fpolys), 3)
             zone_summaries.append(
                 {
                     "name": z["name"],
@@ -1021,41 +1435,50 @@ def _evaluate_board_state(
                     "connect_pads_mode": z["connect_pads_mode"],
                     "copper_thickness_um": board["copper_thickness_um"].get(lyr, DEFAULT_OUTER_THICKNESS_UM),
                     "thickness_source": board["thickness_source"].get(lyr, "default"),
-                    "filled_polygon_count": len(fpolys),
+                    "filled_polygon_count": len(own_fpolys),
                     "filled_area_mm2": total_area,
                 }
             )
-            for pad in board["pads"]:
+            layer_fpolys = filled_by_net_layer.get((znet, lyr), [])
+            for pad_idx, pad in enumerate(board["pads"]):
                 if pad["net"] != znet or lyr not in pad["layers"]:
                     continue
                 if z["outline"] and not point_in_polygon(pad["x_mm"], pad["y_mm"], z["outline"]):
                     continue
 
-                # Check DRC match for this pad.
+                # Thread #32: distinguish absent override (None) from explicit (zone_connect 0) and connect_pads no/thru_hole_only.
+                zc = pad.get("zone_connect")
+                zmode = z["connect_pads_mode"]
+                if zc == 0:
+                    continue
+                if zc is None:
+                    if zmode == "no":
+                        continue
+                    if zmode == "thru_hole_only" and pad["pad_type"] != "thru_hole":
+                        continue
+                    is_solid = zmode == "yes"
+                else:
+                    if zc == 3 and pad["pad_type"] != "thru_hole":
+                        continue
+                    is_solid = zc == 2
+
+                # Thread #21: attribute each DRC starved-thermal finding ONLY to its single matched pad.
                 drc_hit = False
-                for di, df in enumerate(drc_starved):
-                    dx = df.get("x_mm")
-                    dy = df.get("y_mm")
-                    if dx is not None and dy is not None and math.hypot(dx - pad["x_mm"], dy - pad["y_mm"]) <= 2.0:
-                        drc_hit = True
-                        matched_drc_starved.add(di)
-                    elif pad["ref"] and f" {pad['ref']} " in f" {df.get('item', '')} ":
+                for di, matched_pi in drc_starved_pad_idx.items():
+                    if matched_pi == pad_idx:
                         drc_hit = True
                         matched_drc_starved.add(di)
 
-                # Effective pad connection mode (pad override > zone mode).
-                is_solid = (pad["zone_connect"] == 2) or (pad["zone_connect"] == 0 and z["connect_pads_mode"] == "yes")
-                spoke_info = count_pad_thermal_spokes(pad, z, fpolys)
+                spoke_info = count_pad_thermal_spokes(pad, z, layer_fpolys)
                 if is_solid and spoke_info["connection_type"] == "solid":
                     conn_type = "solid"
                 else:
                     conn_type = spoke_info["connection_type"]
 
-                # Isolated pad check: zero copper contact on this zone layer.
                 touches_fill = (
                     conn_type == "solid"
                     or spoke_info["spoke_count"] > 0
-                    or _point_in_any_filled(pad["x_mm"], pad["y_mm"], fpolys)
+                    or _point_in_any_filled(pad["x_mm"], pad["y_mm"], layer_fpolys)
                 )
                 if not touches_fill:
                     isolated_pads.append(
@@ -1117,14 +1540,28 @@ def _evaluate_board_state(
                 }
             )
 
-    # 3. Per-net IPC-2152 bottleneck capacity audit (tracks, vias, thermal spokes, pour necks)
+    # 3. Per-net IPC-2152 bottleneck capacity audit (tracks + arcs, grouped vias, thermal spokes, pour necks)
     audited_nets = sorted(set(net_currents.keys()) | set(zones_by_net.keys()))
+    all_tracks = list(board["segments"]) + list(board.get("arcs", []))
     net_audits: list[dict[str, Any]] = []
     capacity_failures = 0
+    unresolved_declared = 0
+
+    # Check if any unconnected_item explicitly references an audited declared-current net (Thread #24).
+    audited_unconnected_nets: set[str] = set()
+    for u in unconnected_items:
+        blob = " ".join(
+            [str(u.get("description", ""))] + [str(it.get("description", "")) for it in u.get("items", [])]
+        )
+        for net_name in net_currents:
+            if f"[{net_name}]" in blob or f"'{net_name}'" in blob or f'"{net_name}"' in blob:
+                audited_unconnected_nets.add(net_name)
 
     for net_name in audited_nets:
         cur_spec = net_currents.get(net_name)
+        net_tracks = [t for t in all_tracks if t["net"] == net_name]
         net_segs = [s for s in board["segments"] if s["net"] == net_name]
+        net_arcs = [a for a in board.get("arcs", []) if a["net"] == net_name]
         net_vias = [v for v in board["vias"] if v["net"] == net_name]
         net_zones = zones_by_net.get(net_name, [])
         net_pads = [p for p in board["pads"] if p["net"] == net_name]
@@ -1141,6 +1578,7 @@ def _evaluate_board_state(
                     "temp_rise_c": default_temp_rise_c,
                     "unresolved_reason": "no declared current supplied",
                     "segment_count": len(net_segs),
+                    "arc_count": len(net_arcs),
                     "via_count": len(net_vias),
                     "zone_count": len(net_zones),
                     "isolated_pad_count": len(net_iso),
@@ -1149,59 +1587,157 @@ def _evaluate_board_state(
             )
             continue
 
-        cur_a = cur_spec["current_a"]
-        dt_c = cur_spec["temp_rise_c"]
-        bottlenecks: list[dict[str, Any]] = []
+        # Reconcile all declarations for this net (Threads #20 & #29): bind from/to endpoints,
+        # aggregate simultaneous loads sharing a terminal, and flag disjoint unmodeled multi-connections.
+        raw_specs = cur_spec.get("specs") or [
+            {
+                "net": net_name,
+                "current_a": cur_spec["current_a"],
+                "temp_rise_c": cur_spec.get("temp_rise_c", default_temp_rise_c),
+                "from": cur_spec.get("from", ""),
+                "to": cur_spec.get("to", ""),
+            }
+        ]
+        net_level_demands: list[tuple[float, float]] = []
+        valid_conns: list[tuple[int, int, float, float]] = []
+        reconcile_error: str | None = None
 
-        # 3a. Narrowest routed track segment (evaluated at its layer's exact copper weight!)
+        for sp in raw_specs:
+            fpin = str(sp.get("from", "") or "").strip()
+            tpin = str(sp.get("to", "") or "").strip()
+            ca = float(sp["current_a"])
+            dt = float(sp.get("temp_rise_c", default_temp_rise_c))
+            if not fpin and not tpin:
+                net_level_demands.append((ca, dt))
+                continue
+            if not fpin or not tpin:
+                reconcile_error = f"connection demand on net '{net_name}' is missing from/to endpoint"
+                break
+            fpi = _match_pad_on_net(board["pads"], net_name, fpin)
+            tpi = _match_pad_on_net(board["pads"], net_name, tpin)
+            if fpi is None:
+                reconcile_error = f"connection endpoint '{fpin}' not found on net '{net_name}'"
+                break
+            if tpi is None:
+                reconcile_error = f"connection endpoint '{tpin}' not found on net '{net_name}'"
+                break
+            if fpi == tpi:
+                reconcile_error = f"connection endpoints '{fpin}' and '{tpin}' refer to the same pad"
+                break
+            valid_conns.append((fpi, tpi, ca, dt))
+
+        eval_demands: list[tuple[float, float]] = list(net_level_demands) + [
+            (ca, dt) for _, _, ca, dt in valid_conns
+        ]
+        if reconcile_error is None and len(valid_conns) >= 2:
+            incident: dict[int, list[tuple[float, float]]] = {}
+            for fpi, tpi, ca, dt in valid_conns:
+                incident.setdefault(fpi, []).append((ca, dt))
+                incident.setdefault(tpi, []).append((ca, dt))
+            has_common_root = False
+            for pi, cdem in incident.items():
+                if len(cdem) >= 2:
+                    if len(cdem) == len(valid_conns):
+                        has_common_root = True
+                    eval_demands.append((sum(c for c, _ in cdem), min(d for _, d in cdem)))
+            if not has_common_root and not net_level_demands:
+                reconcile_error = (
+                    f"multiple connection demands on net '{net_name}' lack a shared terminal or "
+                    "concurrency model; declare a net-level aggregate current"
+                )
+
+        if reconcile_error is not None:
+            unresolved_declared += 1
+            net_audits.append(
+                {
+                    "net": net_name,
+                    "status": "unresolved",
+                    "has_declared_current": True,
+                    "declared_current_a": cur_spec["current_a"],
+                    "temp_rise_c": cur_spec.get("temp_rise_c", default_temp_rise_c),
+                    "effective_ampacity_a": 0.0,
+                    "ampacity_margin": 0.0,
+                    "unresolved_reason": reconcile_error,
+                    "bottleneck": None,
+                    "checks": [],
+                    "segment_count": len(net_segs),
+                    "arc_count": len(net_arcs),
+                    "via_count": len(net_vias),
+                    "zone_count": len(net_zones),
+                    "isolated_pad_count": len(net_iso),
+                    "starved_thermal_count": len(net_starved),
+                }
+            )
+            continue
+
+        # Evaluate bottlenecks across ALL reconciled (current_a, temp_rise_c) demands and pick worst margin!
+        via_groups = _group_parallel_vias_py(
+            net_name, board, net_vias, net_tracks, net_pads, filled_by_net_layer
+        )
+        bottlenecks: list[dict[str, Any]] = []
+        gov_cur_a = max(ca for ca, _ in eval_demands)
+        gov_dt_c = min(dt for _, dt in eval_demands)
+
+        # 3a. Narrowest routed track segment OR copper arc (evaluated at its layer's exact copper weight, Thread #17)
         worst_seg: dict[str, Any] | None = None
-        for seg in net_segs:
-            lyr = seg["layer"]
+        for tr in net_tracks:
+            lyr = tr["layer"]
             t_um = board["copper_thickness_um"].get(lyr, DEFAULT_OUTER_THICKNESS_UM)
             tsrc = board["thickness_source"].get(lyr, "default")
             is_outer = board["is_outer"].get(lyr, True)
-            amp = ipc.ipc2152_universal_ampacity_a(seg["width_um"], t_um, is_outer, dt_c)
-            req_w = ipc.ipc2152_universal_width_um(cur_a, t_um, is_outer, dt_c)
-            rec = {
-                "kind": "track",
-                "layer": lyr,
-                "copper_thickness_um": t_um,
-                "thickness_source": tsrc,
-                "measured_um": round(seg["width_um"], 2),
-                "required_um": round(req_w, 2),
-                "capacity_a": round(amp, 4),
-                "margin": round(amp / cur_a, 4),
-                "location_mm": [round(seg["start_mm"][0], 3), round(seg["start_mm"][1], 3)],
-            }
-            if worst_seg is None or rec["margin"] < worst_seg["margin"]:
-                worst_seg = rec
+            for cur_a, dt_c in eval_demands:
+                amp = ipc.ipc2152_universal_ampacity_a(tr["width_um"], t_um, is_outer, dt_c)
+                req_w = ipc.ipc2152_universal_width_um(cur_a, t_um, is_outer, dt_c)
+                rec = {
+                    "kind": "arc" if tr.get("kind") == "arc" else "track",
+                    "layer": lyr,
+                    "copper_thickness_um": t_um,
+                    "thickness_source": tsrc,
+                    "measured_um": round(tr["width_um"], 2),
+                    "required_um": round(req_w, 2),
+                    "declared_current_a": cur_a,
+                    "temp_rise_c": dt_c,
+                    "capacity_a": round(amp, 4),
+                    "margin": round(amp / cur_a, 4),
+                    "location_mm": [round(tr["start_mm"][0], 3), round(tr["start_mm"][1], 3)],
+                }
+                if worst_seg is None or rec["margin"] < worst_seg["margin"]:
+                    worst_seg = rec
         if worst_seg is not None:
             bottlenecks.append(worst_seg)
 
-        # 3b. Via barrel parallel capacity
-        if net_vias:
-            per_via_amps = [
-                via_barrel_ampacity_a(v["drill_um"], board["board_thickness_um"], DEFAULT_VIA_PLATING_UM, dt_c)
-                for v in net_vias
-            ]
-            single_min = min(per_via_amps)
-            total_via_amp = sum(per_via_amps) * (DEFAULT_VIA_SHARING_FACTOR if len(net_vias) > 1 else 1.0)
-            req_vias = max(1, math.ceil(cur_a / (single_min * DEFAULT_VIA_SHARING_FACTOR) - 1e-12))
-            bottlenecks.append(
-                {
+        # 3b. Via barrel parallel capacity grouped by electrically connected transfer group (Thread #22)
+        worst_via: dict[str, Any] | None = None
+        for grp in via_groups:
+            gvias = [net_vias[vi] for vi in grp]
+            for cur_a, dt_c in eval_demands:
+                per_via_amps = [
+                    via_barrel_ampacity_a(v["drill_um"], board["board_thickness_um"], DEFAULT_VIA_PLATING_UM, dt_c)
+                    for v in gvias
+                ]
+                single_min = min(per_via_amps)
+                group_amp = sum(per_via_amps) * (DEFAULT_VIA_SHARING_FACTOR if len(gvias) > 1 else 1.0)
+                req_vias = max(1, math.ceil(cur_a / (single_min * DEFAULT_VIA_SHARING_FACTOR) - 1e-12))
+                rec = {
                     "kind": "via",
-                    "layer": f"{net_vias[0]['start_layer']}->{net_vias[0]['end_layer']}",
+                    "layer": f"{gvias[0]['start_layer']}->{gvias[0]['end_layer']}",
                     "copper_thickness_um": DEFAULT_VIA_PLATING_UM,
                     "thickness_source": "default",
-                    "measured_um": round(min(v["drill_um"] for v in net_vias), 1),
-                    "required_um": round(min(v["drill_um"] for v in net_vias), 1),
-                    "placed_vias": len(net_vias),
+                    "measured_um": round(min(v["drill_um"] for v in gvias), 1),
+                    "required_um": round(min(v["drill_um"] for v in gvias), 1),
+                    "placed_vias": len(gvias),
+                    "total_net_vias": len(net_vias),
                     "required_vias": req_vias,
-                    "capacity_a": round(total_via_amp, 4),
-                    "margin": round(total_via_amp / cur_a, 4),
-                    "location_mm": [round(net_vias[0]["x_mm"], 3), round(net_vias[0]["y_mm"], 3)],
+                    "declared_current_a": cur_a,
+                    "temp_rise_c": dt_c,
+                    "capacity_a": round(group_amp, 4),
+                    "margin": round(group_amp / cur_a, 4),
+                    "location_mm": [round(gvias[0]["x_mm"], 3), round(gvias[0]["y_mm"], 3)],
                 }
-            )
+                if worst_via is None or rec["margin"] < worst_via["margin"]:
+                    worst_via = rec
+        if worst_via is not None:
+            bottlenecks.append(worst_via)
 
         # 3c. Thermal-spoke aggregate capacity (only for thermal-relieved pads on this net)
         worst_spoke: dict[str, Any] | None = None
@@ -1213,66 +1749,96 @@ def _evaluate_board_state(
             tsrc = board["thickness_source"].get(lyr, "default")
             is_outer = board["is_outer"].get(lyr, True)
             tot_w = ta["total_spoke_width_um"]
-            cap_a = (
-                ipc.ipc2152_universal_ampacity_a(tot_w, t_um, is_outer, dt_c) * DEFAULT_SPOKE_SHARING_FACTOR
-                if tot_w > 0.0
-                else 0.0
-            )
-            req_w = ipc.ipc2152_universal_width_um(cur_a / DEFAULT_SPOKE_SHARING_FACTOR, t_um, is_outer, dt_c)
-            rec = {
-                "kind": "thermal_spoke",
-                "layer": lyr,
-                "ref": ta["ref"],
-                "pad": ta["pad"],
-                "spoke_count": ta["spoke_count"],
-                "copper_thickness_um": t_um,
-                "thickness_source": tsrc,
-                "measured_um": round(tot_w, 1),
-                "required_um": round(req_w, 1),
-                "capacity_a": round(cap_a, 4),
-                "margin": round(cap_a / cur_a, 4),
-                "location_mm": [ta["x_mm"], ta["y_mm"]],
-            }
-            if worst_spoke is None or rec["margin"] < worst_spoke["margin"]:
-                worst_spoke = rec
+            for cur_a, dt_c in eval_demands:
+                cap_a = (
+                    ipc.ipc2152_universal_ampacity_a(tot_w, t_um, is_outer, dt_c) * DEFAULT_SPOKE_SHARING_FACTOR
+                    if tot_w > 0.0
+                    else 0.0
+                )
+                req_w = ipc.ipc2152_universal_width_um(cur_a / DEFAULT_SPOKE_SHARING_FACTOR, t_um, is_outer, dt_c)
+                rec = {
+                    "kind": "thermal_spoke",
+                    "layer": lyr,
+                    "ref": ta["ref"],
+                    "pad": ta["pad"],
+                    "spoke_count": ta["spoke_count"],
+                    "copper_thickness_um": t_um,
+                    "thickness_source": tsrc,
+                    "measured_um": round(tot_w, 1),
+                    "required_um": round(req_w, 1),
+                    "declared_current_a": cur_a,
+                    "temp_rise_c": dt_c,
+                    "capacity_a": round(cap_a, 4),
+                    "margin": round(cap_a / cur_a, 4),
+                    "location_mm": [ta["x_mm"], ta["y_mm"]],
+                }
+                if worst_spoke is None or rec["margin"] < worst_spoke["margin"]:
+                    worst_spoke = rec
         if worst_spoke is not None:
             bottlenecks.append(worst_spoke)
 
-        # 3d. Filled pour neck width between pads/vias on each filled zone layer
+        # 3d. Filled pour neck width between terminals inside each filled zone layer (Thread #19)
         worst_neck: dict[str, Any] | None = None
         for z in net_zones:
             for lyr in z["layers"]:
-                fpolys = filled_by_net_layer.get((net_name, lyr), [])
-                terms = [(p["x_mm"], p["y_mm"]) for p in net_pads if lyr in p["layers"]] + [
-                    (v["x_mm"], v["y_mm"]) for v in net_vias
+                own_fpolys = [fp for fp in z["filled_polygons"] if fp["layer"] == lyr]
+                if not own_fpolys:
+                    continue
+                terms = [
+                    (p["x_mm"], p["y_mm"])
+                    for p in net_pads
+                    if lyr in p["layers"]
+                    and (not z["outline"] or point_in_polygon(p["x_mm"], p["y_mm"], z["outline"]))
+                ] + [
+                    (v["x_mm"], v["y_mm"])
+                    for v in net_vias
+                    if not z["outline"] or point_in_polygon(v["x_mm"], v["y_mm"], z["outline"])
                 ]
-                neck = measure_pour_neck_width_um(fpolys, terms)
+                neck = measure_pour_neck_width_um(own_fpolys, terms)
                 if neck is None:
                     continue
                 t_um = board["copper_thickness_um"].get(lyr, DEFAULT_OUTER_THICKNESS_UM)
                 tsrc = board["thickness_source"].get(lyr, "default")
                 is_outer = board["is_outer"].get(lyr, True)
-                cap_a = ipc.ipc2152_universal_ampacity_a(neck["neck_width_um"], t_um, is_outer, dt_c)
-                req_w = ipc.ipc2152_universal_width_um(cur_a, t_um, is_outer, dt_c)
-                rec = {
-                    "kind": "pour_neck",
-                    "layer": lyr,
-                    "copper_thickness_um": t_um,
-                    "thickness_source": tsrc,
-                    "measured_um": neck["neck_width_um"],
-                    "required_um": round(req_w, 2),
-                    "capacity_a": round(cap_a, 4),
-                    "margin": round(cap_a / cur_a, 4),
-                    "location_mm": neck["location_mm"],
-                }
-                if worst_neck is None or rec["margin"] < worst_neck["margin"]:
-                    worst_neck = rec
+                for cur_a, dt_c in eval_demands:
+                    cap_a = (
+                        ipc.ipc2152_universal_ampacity_a(neck["neck_width_um"], t_um, is_outer, dt_c)
+                        if neck["neck_width_um"] > 0.0
+                        else 0.0
+                    )
+                    req_w = ipc.ipc2152_universal_width_um(cur_a, t_um, is_outer, dt_c)
+                    rec = {
+                        "kind": "pour_neck",
+                        "layer": lyr,
+                        "copper_thickness_um": t_um,
+                        "thickness_source": tsrc,
+                        "measured_um": neck["neck_width_um"],
+                        "required_um": round(req_w, 2),
+                        "declared_current_a": cur_a,
+                        "temp_rise_c": dt_c,
+                        "capacity_a": round(cap_a, 4),
+                        "margin": round(cap_a / cur_a, 4),
+                        "location_mm": neck["location_mm"],
+                    }
+                    if worst_neck is None or rec["margin"] < worst_neck["margin"]:
+                        worst_neck = rec
         if worst_neck is not None:
             bottlenecks.append(worst_neck)
 
-        # Pick limiting bottleneck; note that for a plane-served net with short off-layer stubs,
-        # check all bottlenecks and report the minimum margin.
-        if net_iso:
+        # Pick limiting bottleneck
+        if net_name in audited_unconnected_nets:
+            limiting = {
+                "kind": "unconnected",
+                "layer": "",
+                "copper_thickness_um": 0.0,
+                "thickness_source": "default",
+                "measured_um": 0.0,
+                "required_um": 0.0,
+                "capacity_a": 0.0,
+                "margin": 0.0,
+                "location_mm": [0.0, 0.0],
+            }
+        elif net_iso:
             limiting = {
                 "kind": "isolated_pad",
                 "layer": net_iso[0]["layer"],
@@ -1286,17 +1852,29 @@ def _evaluate_board_state(
             }
         elif bottlenecks:
             limiting = min(bottlenecks, key=lambda b: b["margin"])
+            gov_cur_a = limiting.get("declared_current_a", gov_cur_a)
+            gov_dt_c = limiting.get("temp_rise_c", gov_dt_c)
         else:
             limiting = None
 
         if limiting is None:
             status = "unresolved"
+            unresolved_declared += 1
             eff_amp = 0.0
             margin = 0.0
         else:
             eff_amp = limiting["capacity_a"]
             margin = limiting["margin"]
-            status = "pass" if (margin >= 1.0 - 1e-6 and not net_iso and not net_starved) else "fail"
+            status = (
+                "pass"
+                if (
+                    margin >= 1.0 - 1e-6
+                    and not net_iso
+                    and not net_starved
+                    and net_name not in audited_unconnected_nets
+                )
+                else "fail"
+            )
             if status == "fail":
                 capacity_failures += 1
 
@@ -1305,13 +1883,14 @@ def _evaluate_board_state(
                 "net": net_name,
                 "status": status,
                 "has_declared_current": True,
-                "declared_current_a": cur_a,
-                "temp_rise_c": dt_c,
+                "declared_current_a": gov_cur_a,
+                "temp_rise_c": gov_dt_c,
                 "effective_ampacity_a": eff_amp,
                 "ampacity_margin": margin,
                 "bottleneck": limiting,
                 "checks": bottlenecks,
                 "segment_count": len(net_segs),
+                "arc_count": len(net_arcs),
                 "via_count": len(net_vias),
                 "zone_count": len(net_zones),
                 "isolated_pad_count": len(net_iso),
@@ -1328,10 +1907,14 @@ def _evaluate_board_state(
     ]
 
     overall_pass = (
-        new_drc_error_count == 0
+        drc_checked
+        and new_drc_error_count == 0
+        and new_unconnected_count == 0
+        and len(audited_unconnected_nets) == 0
         and len(isolated_pads) == 0
         and len(starved_thermals) == 0
         and capacity_failures == 0
+        and unresolved_declared == 0
         and all(z["filled_polygon_count"] > 0 for z in zone_summaries)
     )
 
@@ -1339,14 +1922,17 @@ def _evaluate_board_state(
         "schema_version": "1",
         "pass": overall_pass,
         "summary": {
+            "drc_checked": drc_checked,
             "drc_errors_total": len(drc_errors),
             "new_drc_errors": new_drc_error_count,
             "unconnected_items": len(unconnected_items),
+            "new_unconnected_items": new_unconnected_count,
             "zone_count": len(zone_summaries),
             "unfilled_zones": sum(1 for z in zone_summaries if z["filled_polygon_count"] == 0),
             "isolated_pads": len(isolated_pads),
             "starved_thermals": len(starved_thermals),
             "capacity_failures": capacity_failures,
+            "unresolved_declared": unresolved_declared,
         },
         "stackup": {
             "board_thickness_um": board["board_thickness_um"],
@@ -1392,7 +1978,12 @@ def audit_refilled_board(
         board = parse_kicad_pcb_text(pcb_text)
         report = _evaluate_board_state(board, drc_data, baseline_drc, currents, default_temp_rise_c, min_spokes)
         report.pop("_raw_starved", None)
-        report["recovery"] = {"applied": False, "actions": [], "starved_before": report["summary"]["starved_thermals"], "starved_after": report["summary"]["starved_thermals"]}
+        report["recovery"] = {
+            "applied": False,
+            "actions": [],
+            "starved_before": report["summary"]["starved_thermals"],
+            "starved_after": report["summary"]["starved_thermals"],
+        }
         return report
 
     cli = find_kicad_cli(kicad_cli)
@@ -1404,7 +1995,6 @@ def audit_refilled_board(
         stem = os.path.splitext(base_name)[0]
         work_pcb = os.path.join(tmpdir, base_name)
         shutil.copy2(pcb_path, work_pcb)
-        # Copy companion .kicad_pro and .kicad_dru so KiCad DRC uses the board's real design rules.
         src_dir = os.path.dirname(os.path.abspath(pcb_path))
         for ext in (".kicad_pro", ".kicad_dru"):
             aux = os.path.join(src_dir, stem + ext)
@@ -1468,7 +2058,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Declared net current NET:CURRENT[A][@DELTAT[C]] (repeatable)",
     )
     ap.add_argument("--currents-file", default=None, help="JSON currents map file")
-    ap.add_argument("--temp-rise-c", type=float, default=ipc.DEFAULT_DELTA_T_C, help="Default temp rise in C (default 10)")
+    ap.add_argument(
+        "--temp-rise-c",
+        type=float,
+        default=None,
+        help="Default temp rise in C (default 10; overrides currents-file default when passed explicitly)",
+    )
     ap.add_argument("--min-spokes", type=int, default=2, help="Minimum required thermal spokes per pad (default 2)")
     ap.add_argument(
         "--fix-starved-thermals",
@@ -1486,14 +2081,33 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         currents: dict[str, dict[str, Any]] = {}
-        dt = args.temp_rise_c
+        explicit_cli_dt = args.temp_rise_c is not None
+        dt = args.temp_rise_c if explicit_cli_dt else ipc.DEFAULT_DELTA_T_C
+        if not math.isfinite(dt) or dt < 1.0 or dt > 100.0:
+            raise ValueError(f"invalid --temp-rise-c {dt} (must be in [1, 100])")
         if args.currents_file:
             currents, file_dt, _ = load_currents_file(args.currents_file, dt)
-            if args.temp_rise_c == ipc.DEFAULT_DELTA_T_C:
+            if explicit_cli_dt:
+                # Thread #33: explicit CLI --temp-rise-c overrides file default on entries without per-entry override.
+                _apply_cli_temp_rise_override(currents, dt)
+            else:
                 dt = file_dt
         for spec in args.net_current:
             parsed = parse_net_current_spec(spec, dt)
-            currents[parsed["net"]] = parsed
+            net_name = parsed["net"]
+            if net_name not in currents:
+                currents[net_name] = {
+                    "net": net_name,
+                    "current_a": parsed["current_a"],
+                    "temp_rise_c": parsed["temp_rise_c"],
+                    "explicit_dt": parsed["explicit_dt"],
+                    "specs": [parsed],
+                }
+            else:
+                currents[net_name].setdefault("specs", []).append(parsed)
+                if parsed["current_a"] > currents[net_name]["current_a"]:
+                    currents[net_name]["current_a"] = parsed["current_a"]
+                    currents[net_name]["temp_rise_c"] = parsed["temp_rise_c"]
 
         report = audit_refilled_board(
             args.pcb,

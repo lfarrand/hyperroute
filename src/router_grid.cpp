@@ -333,6 +333,7 @@ void GridRouter::apply_power_planes(RouteResult& res) {
 }
 
 void GridRouter::apply_obstacle_zones() {
+    obstacle_zone_notes_.clear();
     if (!opt_.obstacle_zones || preexisting_plane_count_ == 0) return;
     const Box board_bb = work_.outline_bbox();
     const double board_area = board_bb.empty() ? 0.0 : (board_bb.x1 - board_bb.x0) * (board_bb.y1 - board_bb.y0);
@@ -351,7 +352,9 @@ void GridRouter::apply_obstacle_zones() {
         if (pl.outline.size() < 3 || pl.layer < 0 || pl.layer >= nl_) continue;
         const bool is_inner = (pl.layer > 0 && pl.layer < nl_ - 1);
         const double zarea = poly_area(pl.outline);
-        bool encloses_foreign_pad = false;
+        bool encloses_foreign_tht_pad = false;
+        bool encloses_foreign_sole_layer_pad = false;
+        std::string stranded_pad_label;
         for (const Pad& pad : work_.pads) {
             if (pad.net == pl.net && pl.net >= 0) continue;
             if (!pad.on_layer(pl.layer)) continue;
@@ -363,14 +366,27 @@ void GridRouter::apply_obstacle_zones() {
                     break;
                 }
             }
-            if (!in_win) {
-                encloses_foreign_pad = true;
-                break;
+            if (in_win) continue;
+            bool has_other_layer = false;
+            for (int l2 = 0; l2 < nl_; ++l2) {
+                if (l2 != pl.layer && pad.on_layer(l2)) {
+                    has_other_layer = true;
+                    break;
+                }
+            }
+            if (has_other_layer) {
+                encloses_foreign_tht_pad = true;
+            } else {
+                encloses_foreign_sole_layer_pad = true;
+                if (stranded_pad_label.empty()) stranded_pad_label = pad.ref + "-" + pad.pin;
             }
         }
         Keepout ko;
         ko.layer = pl.layer;
         ko.shape = Shape::polygon(pl.outline);
+        for (const auto& w : pl.windows) {
+            if (w.size() >= 3) ko.shape.holes.push_back(Shape::polygon(w));
+        }
         const std::string net_lbl =
             (pl.net >= 0 && static_cast<std::size_t>(pl.net) < work_.nets.size()) ? work_.nets[static_cast<std::size_t>(pl.net)].name
                                                                                    : std::string("netless");
@@ -379,12 +395,21 @@ void GridRouter::apply_obstacle_zones() {
             // Whole-board inner pour: bar foreign tracks from slicing it while allowing through-vias with antipads.
             ko.kind = Keepout::Kind::Wire;
             ko.allowed_net = -1;
-        } else if (!encloses_foreign_pad) {
+        } else if (!encloses_foreign_sole_layer_pad && !encloses_foreign_tht_pad) {
             // Local/partial copper pour zone: hard copper obstacle owned by pl.net (blocks foreign tracks and vias).
             ko.kind = Keepout::Kind::All;
             ko.allowed_net = pl.net;
+        } else if (!encloses_foreign_sole_layer_pad && encloses_foreign_tht_pad) {
+            // Pour encloses only foreign through-hole/multi-layer pads (which escape on other layers):
+            // keep Wire keepout so foreign tracks cannot slice the kept pour while allowing THT/vias.
+            ko.kind = Keepout::Kind::Wire;
+            ko.allowed_net = pl.net;
         } else {
-            // Outer pour enclosing foreign pads: bar tracks across it unless foreign sole-layer pads would be stranded.
+            // Foreign sole-layer pad lies inside this zone without a cutout window: cannot block its sole layer
+            // without stranding it; record explicit diagnostic note.
+            obstacle_zone_notes_.push_back(
+                "obstacle-zones: skipped obstacle for zone '" + ko.name +
+                "' because foreign sole-layer pad '" + stranded_pad_label + "' lies inside its outline");
             continue;
         }
         work_.keepouts.push_back(std::move(ko));
@@ -404,29 +429,17 @@ void GridRouter::apply_current_sizing() {
         }
     }
 
-    std::set<int> declared_nets;
-    for (const NetCurrentSpec& spec : raw_opt_.net_currents) {
-        NetCurrentSizingEntry entry;
-        entry.net = spec.net;
-        entry.from_pin = spec.from_pin;
-        entry.to_pin = spec.to_pin;
-        entry.has_declared_current = true;
-        entry.declared_current_a = spec.current_a;
-        entry.temp_rise_c = (spec.temp_rise_c > 0.0) ? spec.temp_rise_c : raw_opt_.temp_rise_c;
-        entry.ambient_temp_c = spec.ambient_temp_c;
-
-        const int ni = work_.net_index(spec.net);
-        if (ni < 0) {
-            entry.status = "unresolved";
-            entry.unresolved_reason = "net '" + spec.net + "' not found on board";
-            current_sizing_notes_.push_back("current sizing: " + entry.unresolved_reason);
-            current_sizing_plan_.push_back(std::move(entry));
-            continue;
-        }
-        declared_nets.insert(ni);
-
+    auto size_demand = [&](int ni, const EffectiveThermalDemand& dem) {
         NetPlan& p = plans_[static_cast<std::size_t>(ni)];
         Net& wn = work_.nets[static_cast<std::size_t>(ni)];
+        NetCurrentSizingEntry entry;
+        entry.net = wn.name;
+        entry.from_pin = dem.from_pin;
+        entry.to_pin = dem.to_pin;
+        entry.has_declared_current = true;
+        entry.declared_current_a = dem.current_a;
+        entry.temp_rise_c = dem.temp_rise_c;
+        entry.ambient_temp_c = dem.ambient_temp_c;
         entry.routing_choice = p.planned_plane ? "plane" : "trace";
 
         // Candidate layers that may carry this net's copper.
@@ -449,10 +462,11 @@ void GridRouter::apply_current_sizing() {
         cfg.delta_t_c = entry.temp_rise_c;
         cfg.ambient_temp_c = entry.ambient_temp_c;
 
+        bool all_resolved = !cand_layers.empty();
         bool any_resolved = false;
         double worst_elec_w = 0.0;
         std::string fail_reason;
-        int gov_layer = cand_layers.front();
+        int gov_layer = cand_layers.empty() ? 0 : cand_layers.front();
         double gov_thick_um = 0.0;
         std::string gov_src = "default";
 
@@ -460,10 +474,11 @@ void GridRouter::apply_current_sizing() {
             const bool is_outer = (l == 0 || l == nl_ - 1);
             const std::string& lname = work_.layers[static_cast<std::size_t>(l)].name;
             const LayerCopperThickness lt = resolve_layer_copper_thickness_um(stackup, lname, is_outer);
-            const TraceSizingResult tsr = required_width_for_layer_um(spec.current_a, stackup, lname, is_outer, cfg);
+            const TraceSizingResult tsr = required_width_for_layer_um(dem.current_a, stackup, lname, is_outer, cfg);
             if (!tsr.resolved) {
-                if (fail_reason.empty()) fail_reason = tsr.unresolved_reason;
-                continue;
+                all_resolved = false;
+                if (fail_reason.empty()) fail_reason = "layer '" + lname + "': " + tsr.unresolved_reason;
+                break;
             }
             if (!any_resolved || tsr.width_um > worst_elec_w) {
                 any_resolved = true;
@@ -474,12 +489,12 @@ void GridRouter::apply_current_sizing() {
             }
         }
 
-        if (!any_resolved) {
+        if (!all_resolved || !any_resolved) {
             entry.status = "unresolved";
             entry.unresolved_reason = fail_reason.empty() ? "unable to resolve IPC-2152 trace width" : fail_reason;
-            current_sizing_notes_.push_back("current sizing (" + spec.net + "): " + entry.unresolved_reason);
+            current_sizing_notes_.push_back("current sizing (" + wn.name + "): " + entry.unresolved_reason);
             current_sizing_plan_.push_back(std::move(entry));
-            continue;
+            return;
         }
 
         entry.governing_layer = work_.layers[static_cast<std::size_t>(gov_layer)].name;
@@ -494,15 +509,14 @@ void GridRouter::apply_current_sizing() {
             entry.status = "unresolved";
             entry.unresolved_reason = wf.unresolved_reason;
             current_sizing_plan_.push_back(std::move(entry));
-            continue;
+            return;
         }
         entry.required_width_um = wf.encoded_um;
 
         if (!p.planned_plane) {
-            if (wf.encoded_um > p.w) {
-                p.w = wf.encoded_um;
-                wn.width = std::max(wn.width, wf.encoded_um);
-            }
+            if (wf.encoded_um > p.w) p.w = wf.encoded_um;
+            wn.width = std::max(wn.width, wf.encoded_um);
+            wn.min_width = std::max(wn.min_width, wf.encoded_um);
         }
 
         if (p.via >= 0 && static_cast<std::size_t>(p.via) < work_.vias.size()) {
@@ -511,13 +525,13 @@ void GridRouter::apply_current_sizing() {
             const std::string& from_l = work_.layers.front().name;
             const std::string& to_l = (entry.governing_layer != from_l) ? entry.governing_layer : work_.layers.back().name;
             const ViaBarrelSpec vspec = make_via_barrel_spec(stackup, from_l, to_l, drill, kDefaultViaPlatingUm);
-            const ViaCountResult vcr = required_via_count(spec.current_a, vspec, cfg, 0.85);
+            const ViaCountResult vcr = required_via_count(dem.current_a, vspec, cfg, 0.85);
             if (vcr.resolved) entry.required_vias = vcr.required_vias;
         }
 
         if (p.on_board >= 2) {
             PlanePreferenceInput ppi;
-            ppi.max_branch_current_a = spec.current_a;
+            ppi.max_branch_current_a = dem.current_a;
             ppi.required_trace_width_um = wf.encoded_um;
             ppi.pad_count = p.on_board;
             ppi.board_default_width_um = work_.default_width > 0.0 ? work_.default_width : 250.0;
@@ -528,8 +542,95 @@ void GridRouter::apply_current_sizing() {
             }
         }
 
-        entry.status = "pass";
+        // Leave pending until finalize_power_plane_report() verifies actual post-route copper and vias.
+        entry.status = "pending";
         current_sizing_plan_.push_back(std::move(entry));
+    };
+
+    std::set<int> declared_nets;
+    std::set<int> processed_nets;
+    for (const NetCurrentSpec& spec : raw_opt_.net_currents) {
+        const int ni = work_.net_index(spec.net);
+        if (ni < 0) {
+            NetCurrentSizingEntry entry;
+            entry.net = spec.net;
+            entry.from_pin = spec.from_pin;
+            entry.to_pin = spec.to_pin;
+            entry.has_declared_current = true;
+            entry.declared_current_a = spec.current_a;
+            entry.temp_rise_c = (spec.temp_rise_c > 0.0) ? spec.temp_rise_c : raw_opt_.temp_rise_c;
+            entry.ambient_temp_c = spec.ambient_temp_c;
+            entry.status = "unresolved";
+            entry.unresolved_reason = "net '" + spec.net + "' not found on board";
+            current_sizing_notes_.push_back("current sizing: " + entry.unresolved_reason);
+            current_sizing_plan_.push_back(std::move(entry));
+            continue;
+        }
+        declared_nets.insert(ni);
+        if (!processed_nets.insert(ni).second) continue;
+
+        const NetPlan& p = plans_[static_cast<std::size_t>(ni)];
+        const ReconciledNetDemands rd = reconcile_net_current_demands(work_, ni, raw_opt_);
+
+        // Emit explicit unresolved entries for any invalid/unmatched connection endpoints on this net.
+        for (const NetCurrentSpec& ns : raw_opt_.net_currents) {
+            if (ns.net != work_.nets[static_cast<std::size_t>(ni)].name) continue;
+            const bool has_from = !ns.from_pin.empty();
+            const bool has_to = !ns.to_pin.empty();
+            if (!has_from && !has_to) continue;
+            std::string bad_reason;
+            if (!has_from || !has_to) {
+                bad_reason = "connection demand is missing an endpoint (from_pin/to_pin)";
+            } else {
+                const int fpi = match_pad_on_net(work_, ni, ns.from_pin);
+                const int tpi = match_pad_on_net(work_, ni, ns.to_pin);
+                if (fpi < 0) bad_reason = "connection endpoint '" + ns.from_pin + "' not found on net '" + ns.net + "'";
+                else if (tpi < 0) bad_reason = "connection endpoint '" + ns.to_pin + "' not found on net '" + ns.net + "'";
+                else if (fpi == tpi) bad_reason = "connection endpoints refer to the same pad on net '" + ns.net + "'";
+            }
+            if (!bad_reason.empty()) {
+                NetCurrentSizingEntry entry;
+                entry.net = ns.net;
+                entry.from_pin = ns.from_pin;
+                entry.to_pin = ns.to_pin;
+                entry.has_declared_current = true;
+                entry.declared_current_a = ns.current_a;
+                entry.temp_rise_c = (ns.temp_rise_c > 0.0) ? ns.temp_rise_c : raw_opt_.temp_rise_c;
+                entry.ambient_temp_c = ns.ambient_temp_c;
+                entry.routing_choice = p.planned_plane ? "plane" : "trace";
+                entry.status = "unresolved";
+                entry.unresolved_reason = bad_reason;
+                current_sizing_notes_.push_back("current sizing (" + ns.net + "): " + bad_reason);
+                current_sizing_plan_.push_back(std::move(entry));
+            }
+        }
+
+        if (rd.has_disjoint_multi_conn) {
+            const std::string reason =
+                "multiple connection demands on net '" + work_.nets[static_cast<std::size_t>(ni)].name +
+                "' lack a shared terminal or concurrency model; declare net-level aggregate current";
+            current_sizing_notes_.push_back("current sizing: " + reason);
+            for (const auto& dem : rd.demands) {
+                if (dem.is_aggregate) continue;
+                NetCurrentSizingEntry entry;
+                entry.net = work_.nets[static_cast<std::size_t>(ni)].name;
+                entry.from_pin = dem.from_pin;
+                entry.to_pin = dem.to_pin;
+                entry.has_declared_current = true;
+                entry.declared_current_a = dem.current_a;
+                entry.temp_rise_c = dem.temp_rise_c;
+                entry.ambient_temp_c = dem.ambient_temp_c;
+                entry.routing_choice = p.planned_plane ? "plane" : "trace";
+                entry.status = "unresolved";
+                entry.unresolved_reason = reason;
+                current_sizing_plan_.push_back(std::move(entry));
+            }
+            continue;
+        }
+
+        for (const auto& dem : rd.demands) {
+            size_demand(ni, dem);
+        }
     }
 
     // Record unresolved entries for planned plane nets without a declared current.
@@ -649,6 +750,186 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) const {
         return dist_point_polyline_closed(pt, poly) >= inset;
     };
 
+    // Helper: collect all surviving copper wires of net `ni` (routed + non-removed fixed + kept parts).
+    auto collect_surviving_wires = [&](int ni) -> std::vector<RoutedWire> {
+        std::vector<RoutedWire> wires;
+        if (ni < 0 || static_cast<std::size_t>(ni) >= res.nets.size()) return wires;
+        const NetRoute& nr = res.nets[static_cast<std::size_t>(ni)];
+        wires.insert(wires.end(), nr.wires.begin(), nr.wires.end());
+        for (std::size_t fi = 0; fi < work_.fixed_wires.size(); ++fi) {
+            const FixedWire& fw = work_.fixed_wires[fi];
+            if (fw.net != ni) continue;
+            if (fi < res.fixed_wire_removed.size() && res.fixed_wire_removed[fi]) continue;
+            wires.push_back({fw.layer, fw.width, fw.pts});
+        }
+        for (const auto& [fi, kw] : res.fixed_wire_kept_parts) {
+            (void)fi;
+            if (kw.net == ni) wires.push_back({kw.layer, kw.width, kw.pts});
+        }
+        return wires;
+    };
+
+    // Helper: collect surviving vias of net `ni` up to `routed_via_limit` (excluding stitching/return vias).
+    auto collect_surviving_vias = [&](int ni, std::size_t routed_via_limit) -> std::vector<RoutedVia> {
+        std::vector<RoutedVia> vias;
+        if (ni < 0 || static_cast<std::size_t>(ni) >= res.nets.size()) return vias;
+        const NetRoute& nr = res.nets[static_cast<std::size_t>(ni)];
+        const std::size_t lim = std::min(routed_via_limit, nr.vias.size());
+        for (std::size_t vi = 0; vi < lim; ++vi) vias.push_back(nr.vias[vi]);
+        for (std::size_t fi = 0; fi < work_.fixed_vias.size(); ++fi) {
+            const FixedVia& fv = work_.fixed_vias[fi];
+            if (fv.net != ni) continue;
+            if (fi < res.fixed_via_removed.size() && res.fixed_via_removed[fi]) continue;
+            vias.push_back({fv.padstack, fv.pos});
+        }
+        return vias;
+    };
+
+    // Helper: group vias into electrically connected parallel groups using actual same-layer copper
+    // (wires + pads). If `non_plane_only` is true, groups plane-tap vias connected on any non-plane
+    // layer; otherwise groups trace vias sharing the exact same connected copper island on >= 2 layers.
+    auto group_parallel_vias = [&](int ni, const std::vector<RoutedWire>& wires,
+                                   const std::vector<RoutedVia>& vias,
+                                   const std::set<int>& plane_layers,
+                                   bool non_plane_only,
+                                   std::vector<std::vector<std::size_t>>& out_groups,
+                                   std::vector<std::vector<int>>& out_via_layers) {
+        out_groups.clear();
+        out_via_layers.assign(vias.size(), {});
+        if (vias.empty()) return;
+
+        // Per-layer connected component IDs for vias that touch copper on that layer.
+        std::vector<std::vector<int>> via_comp(vias.size(), std::vector<int>(static_cast<std::size_t>(nl_), -1));
+
+        for (int l = 0; l < nl_; ++l) {
+            if (non_plane_only && plane_layers.count(l)) continue;
+            struct CopperObj {
+                Shape shape;
+                int via_idx = -1;  // >= 0 for via shapes, -1 for wire/pad copper
+            };
+            std::vector<CopperObj> objs;
+            const Net& bn = work_.nets[static_cast<std::size_t>(ni)];
+            for (int pi : bn.pads) {
+                const Pad& pad = work_.pads[static_cast<std::size_t>(pi)];
+                for (const auto& cs : pad.copper) {
+                    if (cs.layer == -1 || cs.layer == l) objs.push_back({cs.shape, -1});
+                }
+            }
+            for (const RoutedWire& w : wires) {
+                if (w.layer != l) continue;
+                for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                    objs.push_back({Shape::capsule(w.pts[k], w.pts[k + 1], 0.5 * std::max(w.width, 1.0)), -1});
+                }
+            }
+            const std::size_t non_via_count = objs.size();
+            for (std::size_t vi = 0; vi < vias.size(); ++vi) {
+                const RoutedVia& rv = vias[vi];
+                if (rv.padstack < 0 || static_cast<std::size_t>(rv.padstack) >= work_.vias.size()) continue;
+                const ViaPadstack& vps = work_.vias[static_cast<std::size_t>(rv.padstack)];
+                const int lo = std::min(vps.top, vps.bot);
+                const int hi = std::max(vps.top, vps.bot);
+                if (l < lo || l > hi) continue;
+                objs.push_back({Shape::circle(rv.pos, 0.5 * std::max(vps.diameter, 1.0)), static_cast<int>(vi)});
+            }
+            if (objs.empty() || non_via_count == 0) continue;
+
+            std::vector<int> parent(objs.size());
+            std::iota(parent.begin(), parent.end(), 0);
+            auto uf_find = [&](int x) {
+                while (parent[static_cast<std::size_t>(x)] != x) {
+                    parent[static_cast<std::size_t>(x)] = parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(x)])];
+                    x = parent[static_cast<std::size_t>(x)];
+                }
+                return x;
+            };
+            auto uf_union = [&](int a, int b) {
+                a = uf_find(a);
+                b = uf_find(b);
+                if (a != b) parent[static_cast<std::size_t>(b)] = a;
+            };
+            std::vector<Box> bbs(objs.size());
+            for (std::size_t i = 0; i < objs.size(); ++i) bbs[i] = objs[i].shape.bbox();
+            for (std::size_t i = 0; i < objs.size(); ++i) {
+                for (std::size_t j = i + 1; j < objs.size(); ++j) {
+                    if (bbs[i].x1 + 2.0 < bbs[j].x0 || bbs[j].x1 + 2.0 < bbs[i].x0 ||
+                        bbs[i].y1 + 2.0 < bbs[j].y0 || bbs[j].y1 + 2.0 < bbs[i].y0) {
+                        continue;
+                    }
+                    if (dist_shape_shape(objs[i].shape, objs[j].shape) <= 2.0) {
+                        uf_union(static_cast<int>(i), static_cast<int>(j));
+                    }
+                }
+            }
+            // Mark which components contain non-via copper (a wire or pad) on layer l.
+            std::set<int> copper_roots;
+            for (std::size_t i = 0; i < non_via_count; ++i) copper_roots.insert(uf_find(static_cast<int>(i)));
+            for (std::size_t i = non_via_count; i < objs.size(); ++i) {
+                const int r = uf_find(static_cast<int>(i));
+                if (copper_roots.count(r)) {
+                    const std::size_t vi = static_cast<std::size_t>(objs[i].via_idx);
+                    via_comp[vi][static_cast<std::size_t>(l)] = r;
+                    out_via_layers[vi].push_back(l);
+                }
+            }
+        }
+
+        if (non_plane_only) {
+            // Plane tap vias: unite any two vias that share a non-plane copper component.
+            std::vector<int> vp(vias.size());
+            std::iota(vp.begin(), vp.end(), 0);
+            auto vfind = [&](int x) {
+                while (vp[static_cast<std::size_t>(x)] != x) {
+                    vp[static_cast<std::size_t>(x)] = vp[static_cast<std::size_t>(vp[static_cast<std::size_t>(x)])];
+                    x = vp[static_cast<std::size_t>(x)];
+                }
+                return x;
+            };
+            for (int l = 0; l < nl_; ++l) {
+                if (plane_layers.count(l)) continue;
+                std::map<int, int> first_by_comp;
+                for (std::size_t vi = 0; vi < vias.size(); ++vi) {
+                    const int c = via_comp[vi][static_cast<std::size_t>(l)];
+                    if (c < 0) continue;
+                    auto it = first_by_comp.find(c);
+                    if (it == first_by_comp.end()) {
+                        first_by_comp[c] = static_cast<int>(vi);
+                    } else {
+                        const int ra = vfind(it->second);
+                        const int rb = vfind(static_cast<int>(vi));
+                        if (ra != rb) vp[static_cast<std::size_t>(rb)] = ra;
+                    }
+                }
+            }
+            std::map<int, std::vector<std::size_t>> by_root;
+            for (std::size_t vi = 0; vi < vias.size(); ++vi) by_root[vfind(static_cast<int>(vi))].push_back(vi);
+            for (auto& [r, grp] : by_root) {
+                (void)r;
+                out_groups.push_back(std::move(grp));
+            }
+        } else {
+            // Trace vias: two vias are in parallel iff they touch >= 2 layers with copper and
+            // share the exact same (layer, component) signature across all touched layers.
+            std::map<std::vector<std::pair<int, int>>, std::vector<std::size_t>> by_sig;
+            for (std::size_t vi = 0; vi < vias.size(); ++vi) {
+                std::vector<std::pair<int, int>> sig;
+                for (int l = 0; l < nl_; ++l) {
+                    if (via_comp[vi][static_cast<std::size_t>(l)] >= 0) {
+                        sig.emplace_back(l, via_comp[vi][static_cast<std::size_t>(l)]);
+                    }
+                }
+                if (sig.size() >= 2) {
+                    by_sig[sig].push_back(vi);
+                } else {
+                    out_groups.push_back({vi});
+                }
+            }
+            for (auto& [sig, grp] : by_sig) {
+                (void)sig;
+                out_groups.push_back(std::move(grp));
+            }
+        }
+    };
+
     // 1. Current-aware parallel power vias on planned plane zones needing > 1 via.
     int total_vias_added = 0;
     std::map<int, int> parallel_added_by_net;
@@ -666,28 +947,46 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) const {
         const double min_pitch = std::max(ps.diameter + 50.0, dr > 0.0 ? dr + opt_.hole_to_hole_um + 50.0 : ps.diameter + 50.0);
         const double zone_inset = vr + pz.clearance_um + opt_.clearance_margin_um + 10.0;
         const int target_per_tap = std::min(pz.required_vias, 8);
+
+        // Identify electrically connected tap groups on non-plane layers BEFORE placing parallel vias
+        // so two independent pads within 3 mm are never merged into one tap count (Thread #8).
+        std::set<int> net_plane_layers;
+        for (const auto& oz : out.zones) {
+            if (oz.net == pz.net) net_plane_layers.insert(oz.layer);
+        }
+        const std::vector<RoutedWire> init_wires = collect_surviving_wires(pz.net);
         const std::vector<RoutedVia> base_vias = nr.vias;
+        std::vector<std::vector<std::size_t>> tap_groups;
+        std::vector<std::vector<int>> tap_via_layers;
+        group_parallel_vias(pz.net, init_wires, base_vias, net_plane_layers, /*non_plane_only=*/true,
+                            tap_groups, tap_via_layers);
 
-        // Identify the outer layer carrying wires connected to each tap via.
-        auto tap_wire_layer = [&](Vec2 vpos) -> int {
-            for (const RoutedWire& w : nr.wires) {
-                for (const Vec2& pt : w.pts) {
-                    if (norm(pt - vpos) <= vr + 10.0) return w.layer;
-                }
+        for (const auto& grp : tap_groups) {
+            // Collect base vias in this electrically connected tap group that lie inside this zone.
+            std::vector<std::size_t> in_zone;
+            for (std::size_t vi : grp) {
+                if (point_in_polygon(base_vias[vi].pos, pz.outline_dsn)) in_zone.push_back(vi);
             }
-            return 0;
-        };
-
-        for (const RoutedVia& tv : base_vias) {
-            if (!point_in_polygon(tv.pos, pz.outline_dsn)) continue;
-            // Count vias already clustered near this tap.
-            int local_count = 0;
-            for (const RoutedVia& ev : nr.vias) {
-                if (norm(ev.pos - tv.pos) <= 3000.0) ++local_count;
-            }
+            if (in_zone.empty()) continue;
+            int local_count = static_cast<int>(in_zone.size());
             if (local_count >= target_per_tap) continue;
 
-            const int stub_layer = tap_wire_layer(tv.pos);
+            const std::size_t anchor_vi = in_zone.front();
+            const RoutedVia& tv = base_vias[anchor_vi];
+            int stub_layer = 0;
+            if (!tap_via_layers[anchor_vi].empty()) {
+                stub_layer = tap_via_layers[anchor_vi].front();
+            } else {
+                for (const RoutedWire& w : nr.wires) {
+                    if (net_plane_layers.count(w.layer)) continue;
+                    for (const Vec2& pt : w.pts) {
+                        if (norm(pt - tv.pos) <= vr + 10.0) {
+                            stub_layer = w.layer;
+                            break;
+                        }
+                    }
+                }
+            }
             const double stub_w = std::max(p.w, std::min(ps.diameter * 0.75, 400.0));
             const int max_ring = 3;
             std::vector<std::pair<double, Vec2>> cands;
@@ -708,6 +1007,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) const {
             });
 
             for (const auto& [dist, cand] : cands) {
+                (void)dist;
                 if (local_count >= target_per_tap) break;
                 if (!inside_inset_poly(cand, pz.outline_dsn, zone_inset)) continue;
                 if (!via_pos_legal(pz.net, p.via, cand)) continue;
@@ -722,11 +1022,17 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) const {
         }
     }
 
+    // Snapshot per-net tap via counts BEFORE step 2 appends stitching & ground return vias (Thread #14).
+    std::vector<std::size_t> tap_via_limit(res.nets.size(), 0);
+    for (std::size_t ni = 0; ni < res.nets.size(); ++ni) {
+        tap_via_limit[ni] = res.nets[ni].vias.size();
+    }
+
     // 2. Deterministic plane stitching vias (and ground return vias beside signal vias) when --stitch-spacing-mm > 0.
     int stitching_placed = 0;
     int return_placed = 0;
-    if (raw_opt_.stitch_spacing_mm > 0.0) {
-        const double pitch_um = raw_opt_.stitch_spacing_mm * 1000.0;
+    if (raw_opt_.stitch_spacing_mm > 0.0 && std::isfinite(raw_opt_.stitch_spacing_mm)) {
+        const double requested_pitch_um = raw_opt_.stitch_spacing_mm * 1000.0;
         // Group all board planes (pre-existing + planned) by net index.
         std::map<int, std::vector<const Plane*>> planes_by_net;
         for (const Plane& pl : work_.planes) {
@@ -776,7 +1082,6 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) const {
                     if (static_cast<int>(si) == ni) continue;
                     if (classify_power_rail(work_, static_cast<int>(si)) != PowerRailKind::None) continue;
                     for (const RoutedVia& sv : res.nets[si].vias) {
-                        // Skip if a same-net ground via already sits within 2 * ret_r.
                         bool has_near_gnd = false;
                         for (const RoutedVia& gv : res.nets[static_cast<std::size_t>(ni)].vias) {
                             if (norm(gv.pos - sv.pos) <= 2.0 * ret_r) {
@@ -798,15 +1103,42 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) const {
                 }
             }
 
-            // 2b. Deterministic 2D stitching via lattice over the union bounding box of the net's planes.
+            // 2b. Deterministic 2D stitching via lattice using checked integer indices and finite candidate cap (Thread #9).
             Box ubb;
             for (const Plane* pl : plist) {
                 for (const Vec2& pt : pl->outline) ubb.add(pt);
             }
             if (ubb.empty()) continue;
+            const double span_x = ubb.x1 - ubb.x0;
+            const double span_y = ubb.y1 - ubb.y0;
+            if (!(span_x > 0.0) || !(span_y > 0.0)) continue;
 
-            for (double y = ubb.y0 + 0.5 * pitch_um; y <= ubb.y1 - 0.25 * pitch_um; y += pitch_um) {
-                for (double x = ubb.x0 + 0.5 * pitch_um; x <= ubb.x1 - 0.25 * pitch_um; x += pitch_um) {
+            const double min_legal_pitch =
+                std::max({500.0, vps.diameter + 50.0,
+                          vps.drill > 0.0 ? vps.drill + opt_.hole_to_hole_um + 50.0 : 0.0});
+            double eff_pitch_um = std::max(requested_pitch_um, min_legal_pitch);
+            if (!std::isfinite(eff_pitch_um) || eff_pitch_um <= 0.0) continue;
+
+            static constexpr long long kMaxStitchCandidates = 20000;
+            long long nx_st = std::max<long long>(1, static_cast<long long>(std::floor(span_x / eff_pitch_um)));
+            long long ny_st = std::max<long long>(1, static_cast<long long>(std::floor(span_y / eff_pitch_um)));
+            if (nx_st > kMaxStitchCandidates / std::max<long long>(1, ny_st)) {
+                const double scale = std::sqrt(static_cast<double>(nx_st) * static_cast<double>(ny_st) /
+                                               static_cast<double>(kMaxStitchCandidates));
+                eff_pitch_um *= scale;
+                nx_st = std::max<long long>(1, static_cast<long long>(std::floor(span_x / eff_pitch_um)));
+                ny_st = std::max<long long>(1, static_cast<long long>(std::floor(span_y / eff_pitch_um)));
+                out.notes.push_back("stitching: coarsened pitch for net '" +
+                                    work_.nets[static_cast<std::size_t>(ni)].name +
+                                    "' to stay within candidate budget");
+            }
+
+            for (long long iy = 0; iy < ny_st; ++iy) {
+                const double y = ubb.y0 + (static_cast<double>(iy) + 0.5) * eff_pitch_um;
+                if (y > ubb.y1 - 0.25 * eff_pitch_um) break;
+                for (long long ix = 0; ix < nx_st; ++ix) {
+                    const double x = ubb.x0 + (static_cast<double>(ix) + 0.5) * eff_pitch_um;
+                    if (x > ubb.x1 - 0.25 * eff_pitch_um) break;
                     const Vec2 cand{x, y};
                     if (!covers_two_layers(cand)) continue;
                     if (!via_pos_legal(ni, via_ps, cand)) continue;
@@ -822,14 +1154,15 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) const {
     out.stitching_vias_placed = stitching_placed;
     out.return_vias_placed = return_placed;
 
-    // 3. Finalize plane-zone tap/served accounting.
+    // 3. Finalize plane-zone tap/served accounting (using tap_via_limit to exclude stitching & return vias, Thread #14).
     for (auto& pz : out.zones) {
         if (pz.net < 0 || static_cast<std::size_t>(pz.net) >= res.nets.size()) continue;
         const NetRoute& nr = res.nets[static_cast<std::size_t>(pz.net)];
         const NetPlan& p = plans_[static_cast<std::size_t>(pz.net)];
+        const std::size_t lim = std::min(tap_via_limit[static_cast<std::size_t>(pz.net)], nr.vias.size());
         int taps = 0;
-        for (const auto& v : nr.vias) {
-            if (point_in_polygon(v.pos, pz.outline_dsn)) ++taps;
+        for (std::size_t vi = 0; vi < lim; ++vi) {
+            if (point_in_polygon(nr.vias[vi].pos, pz.outline_dsn)) ++taps;
         }
         int existing_taps = 0;
         for (uint8_t fe : p.fanout_existing) {
@@ -842,7 +1175,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) const {
     }
     res.power_planes = std::move(out);
 
-    // 4. Finalize deterministic CurrentSizingReport from actual routed copper and placed vias.
+    // 4. Finalize deterministic CurrentSizingReport from actual routed + surviving fixed copper and tap vias.
     CurrentSizingReport cs;
     cs.enabled = !current_sizing_plan_.empty() || stitching_placed > 0 || return_placed > 0 || !raw_opt_.net_currents.empty();
     cs.default_temp_rise_c = raw_opt_.temp_rise_c;
@@ -850,87 +1183,286 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) const {
     cs.return_vias_placed = return_placed;
     cs.notes = current_sizing_notes_;
 
+    auto compute_group_via_ampacity = [&](const std::vector<RoutedVia>& vias,
+                                          const std::vector<std::size_t>& grp,
+                                          const std::vector<std::vector<int>>& via_layers,
+                                          const std::string& fallback_to_layer,
+                                          const CurrentSizingConfig& cfg,
+                                          double& out_amp_a,
+                                          std::string& out_reason) -> bool {
+        if (grp.empty()) return false;
+        double sum_single = 0.0;
+        for (std::size_t vi : grp) {
+            const RoutedVia& rv = vias[vi];
+            if (rv.padstack < 0 || static_cast<std::size_t>(rv.padstack) >= work_.vias.size()) {
+                out_reason = "via has no valid padstack";
+                return false;
+            }
+            const ViaPadstack& vps = work_.vias[static_cast<std::size_t>(rv.padstack)];
+            const double drill = vps.drill > 0.0 ? vps.drill : std::max(150.0, vps.diameter * 0.5);
+            std::string from_l = work_.layers.front().name;
+            std::string to_l = fallback_to_layer;
+            if (via_layers[vi].size() >= 2) {
+                from_l = work_.layers[static_cast<std::size_t>(via_layers[vi].front())].name;
+                to_l = work_.layers[static_cast<std::size_t>(via_layers[vi].back())].name;
+            } else if (via_layers[vi].size() == 1) {
+                from_l = work_.layers[static_cast<std::size_t>(via_layers[vi].front())].name;
+                if (to_l == from_l) {
+                    to_l = (from_l != work_.layers.back().name) ? work_.layers.back().name : work_.layers.front().name;
+                }
+            }
+            const ViaBarrelSpec vspec = make_via_barrel_spec(stackup, from_l, to_l, drill, kDefaultViaPlatingUm);
+            const ViaBarrelAmpacityResult vba = via_barrel_ampacity_a(vspec, cfg);
+            if (!vba.resolved) {
+                out_reason = vba.unresolved_reason;
+                return false;
+            }
+            sum_single += vba.ampacity_a;
+        }
+        const double share_f = (grp.size() > 1) ? 0.85 : 1.0;
+        out_amp_a = sum_single * share_f;
+        return true;
+    };
+
     for (NetCurrentSizingEntry e : current_sizing_plan_) {
         const int ni = work_.net_index(e.net);
         if (ni >= 0 && static_cast<std::size_t>(ni) < res.nets.size()) {
             const NetRoute& nr = res.nets[static_cast<std::size_t>(ni)];
-            const NetPlan& p = plans_[static_cast<std::size_t>(ni)];
-            e.placed_vias = static_cast<int>(nr.vias.size());
+            const std::size_t net_tap_lim = tap_via_limit[static_cast<std::size_t>(ni)];
+            e.placed_vias = static_cast<int>(net_tap_lim);
             if (auto it = parallel_added_by_net.find(ni); it != parallel_added_by_net.end()) {
                 e.parallel_vias_added = it->second;
             }
 
             if (e.has_declared_current && e.status != "unresolved") {
+                // Reset defensively to "unresolved" until post-route checks explicitly pass or fail (Thread #16).
+                e.status = "unresolved";
+                e.effective_width_um = 0.0;
+                e.effective_ampacity_a = 0.0;
+                e.ampacity_margin = 0.0;
+
                 CurrentSizingConfig cfg;
                 cfg.delta_t_c = e.temp_rise_c;
                 cfg.ambient_temp_c = e.ambient_temp_c;
-                const int gov_l = work_.layer_index(e.governing_layer);
-                const bool is_outer = (gov_l == 0 || gov_l == nl_ - 1);
+                const std::vector<RoutedWire> surv_wires = collect_surviving_wires(ni);
+                const std::vector<RoutedVia> surv_vias = collect_surviving_vias(ni, net_tap_lim);
 
                 if (e.routing_choice == "trace") {
-                    double min_w = std::numeric_limits<double>::infinity();
-                    for (const RoutedWire& w : nr.wires) {
-                        if (w.width > 0.0) min_w = std::min(min_w, w.width);
-                    }
-                    if (!std::isfinite(min_w)) min_w = p.w;
-                    e.effective_width_um = min_w;
-                    const TraceSizingResult amp = ampacity_a(min_w, e.copper_thickness_um, is_outer, cfg);
-                    if (amp.resolved) {
-                        e.effective_ampacity_a = amp.current_a;
-                        e.ampacity_margin = amp.current_a / e.declared_current_a;
-                        if (nr.connections > 0 && !nr.complete()) {
-                            e.status = "fail";
-                            e.unresolved_reason = "net incomplete after routing";
-                        } else if (e.effective_width_um + 1e-6 < e.required_width_um || e.ampacity_margin < 1.0 - 1e-6) {
-                            e.status = "fail";
-                        } else {
-                            e.status = "pass";
-                        }
-                    } else {
+                    if (nr.connections > 0 && !nr.complete()) {
+                        e.status = "fail";
+                        e.unresolved_reason = "net incomplete after routing";
+                    } else if (surv_wires.empty()) {
                         e.status = "unresolved";
-                        e.unresolved_reason = amp.unresolved_reason;
-                    }
-                } else {
-                    // Plane-served net: check via tap capacity for off-layer pads.
-                    e.effective_width_um = e.required_width_um;
-                    int zone_vias = 0;
-                    int zone_total_pads = 0;
-                    int zone_direct_pads = 0;
-                    for (const auto& pz : res.power_planes.zones) {
-                        if (pz.net == ni) {
-                            zone_vias = std::max(zone_vias, pz.via_tap_count);
-                            zone_total_pads = std::max(zone_total_pads, pz.total_pads);
-                            zone_direct_pads = std::max(zone_direct_pads, pz.direct_pads);
+                        e.unresolved_reason = "no routed or retained copper wires found to audit";
+                    } else {
+                        // Evaluate every surviving wire on its own layer (Thread #10).
+                        double min_w = std::numeric_limits<double>::infinity();
+                        double min_wire_amp = std::numeric_limits<double>::infinity();
+                        bool wire_ok = true;
+                        std::string wire_unres;
+                        for (const RoutedWire& w : surv_wires) {
+                            if (w.width <= 0.0 || w.layer < 0 || w.layer >= nl_) continue;
+                            min_w = std::min(min_w, w.width);
+                            const bool l_outer = (w.layer == 0 || w.layer == nl_ - 1);
+                            const std::string& lname = work_.layers[static_cast<std::size_t>(w.layer)].name;
+                            const TraceSizingResult amp = ampacity_for_layer_a(w.width, stackup, lname, l_outer, cfg);
+                            if (!amp.resolved) {
+                                wire_ok = false;
+                                if (wire_unres.empty()) wire_unres = amp.unresolved_reason;
+                            } else {
+                                min_wire_amp = std::min(min_wire_amp, amp.current_a);
+                            }
                         }
-                    }
-                    if (zone_vias > 0) e.placed_vias = zone_vias;
-                    if (p.via >= 0 && static_cast<std::size_t>(p.via) < work_.vias.size() && e.placed_vias > 0) {
-                        const ViaPadstack& vps = work_.vias[static_cast<std::size_t>(p.via)];
-                        const double drill = vps.drill > 0.0 ? vps.drill : std::max(150.0, vps.diameter * 0.5);
-                        const std::string& from_l = work_.layers.front().name;
-                        const std::string& to_l =
-                            (e.governing_layer != from_l) ? e.governing_layer : work_.layers.back().name;
-                        const ViaBarrelSpec vspec = make_via_barrel_spec(stackup, from_l, to_l, drill, kDefaultViaPlatingUm);
-                        const ViaCountResult vcr = required_via_count(e.declared_current_a, vspec, cfg, 0.85);
-                        if (vcr.resolved) {
-                            e.effective_ampacity_a = static_cast<double>(e.placed_vias) * vcr.effective_per_via_ampacity_a;
+
+                        // Evaluate via barrel capacity per electrically connected transfer group (Thread #11).
+                        bool via_ok = true;
+                        std::string via_unres;
+                        double min_via_amp = std::numeric_limits<double>::infinity();
+                        int min_via_group_cnt = 0;
+                        if (!surv_vias.empty()) {
+                            e.placed_vias = static_cast<int>(surv_vias.size());
+                            std::vector<std::vector<std::size_t>> vgroups;
+                            std::vector<std::vector<int>> vlayers;
+                            group_parallel_vias(ni, surv_wires, surv_vias, {}, /*non_plane_only=*/false, vgroups, vlayers);
+                            min_via_group_cnt = std::numeric_limits<int>::max();
+                            const std::string fallback_to =
+                                (e.governing_layer != work_.layers.front().name) ? e.governing_layer : work_.layers.back().name;
+                            for (const auto& grp : vgroups) {
+                                double gamp = 0.0;
+                                std::string greason;
+                                if (!compute_group_via_ampacity(surv_vias, grp, vlayers, fallback_to, cfg, gamp, greason)) {
+                                    via_ok = false;
+                                    if (via_unres.empty()) via_unres = greason;
+                                    break;
+                                }
+                                min_via_amp = std::min(min_via_amp, gamp);
+                                min_via_group_cnt = std::min(min_via_group_cnt, static_cast<int>(grp.size()));
+                            }
+                        }
+
+                        if (!std::isfinite(min_w)) {
+                            e.status = "unresolved";
+                            e.unresolved_reason = "no positive-width surviving wires found";
+                        } else if (!wire_ok) {
+                            e.effective_width_um = min_w;
+                            e.status = "unresolved";
+                            e.unresolved_reason = wire_unres;
+                        } else if (!via_ok) {
+                            e.effective_width_um = min_w;
+                            e.status = "unresolved";
+                            e.unresolved_reason = via_unres;
+                        } else {
+                            e.effective_width_um = min_w;
+                            e.effective_ampacity_a =
+                                surv_vias.empty() ? min_wire_amp : std::min(min_wire_amp, min_via_amp);
                             e.ampacity_margin = e.effective_ampacity_a / e.declared_current_a;
-                            if (e.placed_vias < e.required_vias && zone_direct_pads < zone_total_pads) {
-                                e.status = "warn";
-                                cs.notes.push_back("current sizing (" + e.net + "): placed " +
-                                                   std::to_string(e.placed_vias) + " plane vias vs " +
-                                                   std::to_string(e.required_vias) + " required for " +
-                                                   std::to_string(e.declared_current_a) + " A");
+                            const bool via_short =
+                                (!surv_vias.empty() && e.required_vias > 0 && min_via_group_cnt < e.required_vias);
+                            if (e.effective_width_um + 1e-6 < e.required_width_um ||
+                                e.ampacity_margin < 1.0 - 1e-6 || via_short) {
+                                e.status = "fail";
+                                if (via_short && min_via_amp < e.declared_current_a) {
+                                    e.unresolved_reason = "via barrel transfer capacity below declared current";
+                                }
                             } else {
                                 e.status = "pass";
                             }
                         }
-                    } else if (zone_total_pads > 0 && zone_direct_pads == zone_total_pads) {
-                        // All pads are direct on-plane / THT; copper plane carries current directly.
-                        const TraceSizingResult amp = ampacity_a(e.required_width_um, e.copper_thickness_um, is_outer, cfg);
-                        e.effective_ampacity_a = amp.resolved ? amp.current_a : e.declared_current_a;
-                        e.ampacity_margin = e.effective_ampacity_a / e.declared_current_a;
-                        e.status = "pass";
+                    }
+                } else {
+                    // Plane-served net: verify completeness, per-tap parallel via capacity, and actual off-layer stubs
+                    // (Threads #12, #13, #14, #15, #16).
+                    if (nr.connections > 0 && !nr.complete()) {
+                        e.status = "fail";
+                        e.unresolved_reason = "plane fan-out incomplete after routing";
+                    } else {
+                        std::set<int> net_plane_layers;
+                        int zone_vias = 0;
+                        int zone_total_pads = 0;
+                        int zone_direct_pads = 0;
+                        for (const auto& pz : res.power_planes.zones) {
+                            if (pz.net == ni) {
+                                net_plane_layers.insert(pz.layer);
+                                zone_vias = std::max(zone_vias, pz.via_tap_count);
+                                zone_total_pads = std::max(zone_total_pads, pz.total_pads);
+                                zone_direct_pads = std::max(zone_direct_pads, pz.direct_pads);
+                            }
+                        }
+
+                        // Collect tap vias inside any planned zone of this net (excluding stitching & return vias).
+                        std::vector<RoutedVia> zone_tap_vias;
+                        for (const RoutedVia& rv : surv_vias) {
+                            for (const auto& pz : res.power_planes.zones) {
+                                if (pz.net == ni && point_in_polygon(rv.pos, pz.outline_dsn)) {
+                                    zone_tap_vias.push_back(rv);
+                                    break;
+                                }
+                            }
+                        }
+                        e.placed_vias = std::max(zone_vias, static_cast<int>(zone_tap_vias.size()));
+
+                        // Collect surviving wires on non-plane layers (off-layer fan-out stubs).
+                        std::vector<RoutedWire> off_plane_wires;
+                        for (const RoutedWire& w : surv_wires) {
+                            if (w.width > 0.0 && w.layer >= 0 && w.layer < nl_ && !net_plane_layers.count(w.layer)) {
+                                off_plane_wires.push_back(w);
+                            }
+                        }
+
+                        if (zone_total_pads > 0 && zone_direct_pads == zone_total_pads &&
+                            zone_tap_vias.empty() && off_plane_wires.empty()) {
+                            // All pads connect directly on plane; post-refill copper/spoke audit required (Threads #12, #16).
+                            e.status = "unresolved";
+                            e.unresolved_reason =
+                                "all pads connect directly to plane; post-refill copper/spoke verification required";
+                        } else if (zone_direct_pads < zone_total_pads && zone_tap_vias.empty()) {
+                            // Off-layer pads exist with zero tap vias (Thread #16).
+                            e.status = "fail";
+                            e.unresolved_reason = "off-layer plane pads have no tap vias";
+                        } else {
+                            // Evaluate limiting electrically connected tap via group (Thread #15).
+                            bool via_ok = true;
+                            std::string via_unres;
+                            double min_tap_amp = std::numeric_limits<double>::infinity();
+                            int min_tap_vias = 0;
+                            if (!zone_tap_vias.empty()) {
+                                std::vector<std::vector<std::size_t>> tgroups;
+                                std::vector<std::vector<int>> tlayers;
+                                group_parallel_vias(ni, off_plane_wires, zone_tap_vias, net_plane_layers,
+                                                    /*non_plane_only=*/true, tgroups, tlayers);
+                                min_tap_vias = std::numeric_limits<int>::max();
+                                const std::string to_plane = e.governing_layer;
+                                for (const auto& grp : tgroups) {
+                                    double gamp = 0.0;
+                                    std::string greason;
+                                    if (!compute_group_via_ampacity(zone_tap_vias, grp, tlayers, to_plane, cfg, gamp, greason)) {
+                                        via_ok = false;
+                                        if (via_unres.empty()) via_unres = greason;
+                                        break;
+                                    }
+                                    min_tap_amp = std::min(min_tap_amp, gamp);
+                                    min_tap_vias = std::min(min_tap_vias, static_cast<int>(grp.size()));
+                                }
+                            }
+
+                            // Evaluate actual off-layer fan-out stub wires on their own layers (Thread #12).
+                            bool stub_ok = true;
+                            std::string stub_unres;
+                            double min_stub_w = std::numeric_limits<double>::infinity();
+                            double min_stub_amp = std::numeric_limits<double>::infinity();
+                            for (const RoutedWire& w : off_plane_wires) {
+                                min_stub_w = std::min(min_stub_w, w.width);
+                                const bool l_outer = (w.layer == 0 || w.layer == nl_ - 1);
+                                const std::string& lname = work_.layers[static_cast<std::size_t>(w.layer)].name;
+                                const TraceSizingResult amp = ampacity_for_layer_a(w.width, stackup, lname, l_outer, cfg);
+                                if (!amp.resolved) {
+                                    stub_ok = false;
+                                    if (stub_unres.empty()) stub_unres = amp.unresolved_reason;
+                                } else {
+                                    min_stub_amp = std::min(min_stub_amp, amp.current_a);
+                                }
+                            }
+                            if (std::isfinite(min_stub_w)) e.effective_width_um = min_stub_w;
+
+                            if (!via_ok) {
+                                e.status = "unresolved";
+                                e.unresolved_reason = via_unres;
+                            } else if (!stub_ok) {
+                                e.status = "unresolved";
+                                e.unresolved_reason = stub_unres;
+                            } else if (zone_tap_vias.empty() && off_plane_wires.empty()) {
+                                e.status = "unresolved";
+                                e.unresolved_reason = "no measurable plane tap vias or stubs to audit";
+                            } else {
+                                double eff_amp = std::numeric_limits<double>::infinity();
+                                if (!zone_tap_vias.empty()) eff_amp = std::min(eff_amp, min_tap_amp);
+                                if (!off_plane_wires.empty()) eff_amp = std::min(eff_amp, min_stub_amp);
+                                e.effective_ampacity_a = eff_amp;
+                                e.ampacity_margin = eff_amp / e.declared_current_a;
+                                const bool tap_short =
+                                    (!zone_tap_vias.empty() && e.required_vias > 0 && min_tap_vias < e.required_vias);
+                                const bool stub_short =
+                                    (!off_plane_wires.empty() && min_stub_amp < e.declared_current_a * (1.0 - 1e-6));
+                                if (e.ampacity_margin < 1.0 - 1e-6 || tap_short || stub_short) {
+                                    e.status = "fail";
+                                    if (stub_short) {
+                                        e.unresolved_reason = "off-layer plane fan-out stub below declared current";
+                                        cs.notes.push_back("current sizing (" + e.net + "): off-layer stub width " +
+                                                           std::to_string(e.effective_width_um) + " um carries " +
+                                                           std::to_string(min_stub_amp) + " A vs " +
+                                                           std::to_string(e.declared_current_a) + " A declared");
+                                    } else if (tap_short) {
+                                        e.unresolved_reason = "limiting plane tap group has fewer vias than required";
+                                        cs.notes.push_back("current sizing (" + e.net + "): limiting tap has " +
+                                                           std::to_string(min_tap_vias) + " plane vias vs " +
+                                                           std::to_string(e.required_vias) + " required for " +
+                                                           std::to_string(e.declared_current_a) + " A");
+                                    }
+                                } else {
+                                    e.status = "pass";
+                                }
+                            }
+                        }
                     }
                 }
             }

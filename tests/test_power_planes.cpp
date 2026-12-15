@@ -910,7 +910,11 @@ TEST_CASE("power_planes: current-aware parallel power vias and --stitch-spacing-
                 CHECK(e.routing_choice == "plane");
                 CHECK(e.required_vias >= 2);
                 CHECK(e.placed_vias >= 3);
-                CHECK(e.ampacity_margin >= 1.0);
+                // Honest off-layer stub check (Thread #12): narrow F.Cu fan-out stub cannot carry 5 A
+                CHECK(e.effective_width_um > 0.0);
+                CHECK(e.effective_width_um < e.required_width_um);
+                CHECK(e.status == "fail");
+                CHECK(e.ampacity_margin < 1.0);
                 CHECK(e.copper_thickness_um == 70.0);
                 CHECK(e.thickness_source == "stackup");
             } else if (e.net == "GND") {
@@ -1188,5 +1192,438 @@ TEST_CASE("power_planes: W3 edge cases (high-current auto-plane promotion, pcb-i
         CHECK_FALSE(parse_currents_json(R"({"": 1.0})").ok);
         CHECK_FALSE(parse_currents_json(R"({"connections": [123]})").ok);
         CHECK_FALSE(parse_currents_json(R"({"connections": [{"current_a": 1.0}]})").ok);
+    }
+}
+
+TEST_CASE("power_planes: PR #225 review regression suite (threads #1-#16, #26-#28)", "[power_planes][current_sizing][cli]") {
+    // Thread #1 & #9: CLI rejects --stitch-spacing-mm in (0, 0.5), and programmatic tiny spacing (1e-20)
+    // terminates cleanly via checked integer indices + minimum pitch clamp + candidate budget.
+    {
+        std::ostringstream o, e;
+        CHECK(run_cli({"--stitch-spacing-mm", "0.001"}, o, e) == kExitUsage);
+        CHECK(run_cli({"--stitch-spacing-mm", "1e-20"}, o, e) == kExitUsage);
+        CHECK(run_cli({"--stitch-spacing-mm", "0.49"}, o, e) == kExitUsage);
+
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.comps = {{"TP1", "G1", 4000, 8000}, {"TP1", "G2", 20000, 8000}};
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions opt;
+        opt.plane_specs = {"GND:In1.Cu", "GND:In2.Cu"};
+        opt.stitch_spacing_mm = 1e-20;
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(res.power_planes.stitching_vias_placed > 0);
+    }
+
+    // Thread #26: JSON parser decodes \uXXXX escapes including non-ASCII UTF-8 and UTF-16 surrogate pairs.
+    {
+        const auto ok = parse_currents_json(R"({"nets": {"Alimentaci\u00f3n": 3.0, "Rail_\uD83D\uDD0B": 1.5}})");
+        REQUIRE(ok.ok);
+        REQUIRE(ok.specs.size() == 2);
+        CHECK(ok.specs[0].net == "Alimentaci\xC3\xB3n");
+        CHECK(ok.specs[1].net == "Rail_\xF0\x9F\x94\x8B");
+        CHECK_FALSE(parse_currents_json(R"({"nets": {"\uD83D": 1.0}})").ok);
+        CHECK_FALSE(parse_currents_json(R"({"nets": {"\uDC00": 1.0}})").ok);
+        CHECK_FALSE(parse_currents_json(R"({"nets": {"\u123G": 1.0}})").ok);
+    }
+
+    // Thread #2: Governing thermal case evaluates EVERY declaration under its own (deltaT, ambient):
+    // 2 A @ 1 C requires strictly wider copper & more vias than 3 A @ 100 C.
+    {
+        BoardSpec s;
+        s.w = 40000;
+        s.h = 24000;
+        s.layers = 4;
+        s.comps = {
+            {"TP1", "G1", 5000, 5000}, {"TP1", "G2", 35000, 5000},
+            {"SMD1", "P1", 10000, 14000}, {"SMD1", "P2", 30000, 14000},
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1"}}, {"+5V", {"P1-1", "P2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+
+        RouterOptions o_hot;
+        o_hot.plane_specs = {"GND:In1.Cu", "+5V:In2.Cu"};
+        o_hot.net_currents = {{"+5V", 3.0, 100.0, 25.0, "", ""}};
+        o_hot.layer_copper_thickness_um = {{"F.Cu", 35.0}, {"In1.Cu", 35.0}, {"In2.Cu", 35.0}, {"B.Cu", 35.0}};
+        const auto plan_hot = plan_power_planes(b, o_hot);
+
+        RouterOptions o_both = o_hot;
+        o_both.net_currents.push_back({"+5V", 2.0, 1.0, 25.0, "", ""});
+        const auto plan_both = plan_power_planes(b, o_both);
+
+        auto find_p5 = [](const PowerPlanePlanReport& rep) -> const PlannedPlaneZone* {
+            for (const auto& z : rep.zones) if (z.net_name == "+5V") return &z;
+            return nullptr;
+        };
+        REQUIRE(find_p5(plan_hot) != nullptr);
+        REQUIRE(find_p5(plan_both) != nullptr);
+        CHECK(find_p5(plan_both)->required_vias > find_p5(plan_hot)->required_vias);
+        CHECK(find_p5(plan_both)->thermal_bridge_width_um >= find_p5(plan_hot)->thermal_bridge_width_um);
+    }
+
+    // Threads #3 & #5: Simultaneous loads sharing a source terminal aggregate to 6 A (3 A + 3 A),
+    // while disjoint multi-connections without concurrency model or invalid endpoints are marked unresolved.
+    {
+        BoardSpec s;
+        s.w = 48000;
+        s.h = 30000;
+        s.layers = 2;
+        s.comps = {
+            {"TP1", "U1", 8000, 15000},
+            {"TP1", "U2", 24000, 22000},
+            {"TP1", "U3", 24000, 8000},
+            {"TP1", "U4", 40000, 15000},
+        };
+        s.nets = {{"PWR", {"U1-1", "U2-1", "U3-1", "U4-1"}}};
+        Board b = read_dsn(make_dsn(s));
+
+        // 3a. Shared source U1-1 feeding U2-1 (3 A) and U3-1 (3 A) -> trunk sized for 6 A!
+        RouterOptions opt_star;
+        opt_star.layer_copper_thickness_um = {{"F.Cu", 70.0}, {"B.Cu", 70.0}};
+        opt_star.net_currents = {
+            {"PWR", 3.0, 10.0, 25.0, "U1-1", "U2-1"},
+            {"PWR", 3.0, 10.0, 25.0, "U1-1", "U3-1"},
+        };
+        opt_star.threads = 1;
+        RouteResult r_star = route_board(b, opt_star);
+        CHECK(verify_routes(b, r_star, opt_star).empty());
+        bool saw_6a = false;
+        for (const auto& e : r_star.current_sizing.entries) {
+            if (e.net == "PWR" && e.declared_current_a >= 5.99) {
+                saw_6a = true;
+                CHECK(e.status == "pass");
+                CHECK(e.effective_width_um >= e.required_width_um - 1e-3);
+            }
+        }
+        CHECK(saw_6a);
+
+        // Plane sizing for shared source U1-1 must also require more vias for 6 A than a single 3 A connection.
+        RouterOptions p3, p6;
+        p3.plane_specs = {"PWR:B.Cu"};
+        p3.net_currents = {{"PWR", 3.0, 10.0, 25.0, "U1-1", "U2-1"}};
+        p6 = p3;
+        p6.net_currents.push_back({"PWR", 3.0, 10.0, 25.0, "U1-1", "U3-1"});
+        const auto pl3 = plan_power_planes(b, p3);
+        const auto pl6 = plan_power_planes(b, p6);
+        REQUIRE(pl3.zones.size() == 1);
+        REQUIRE(pl6.zones.size() == 1);
+        CHECK(pl6.zones[0].required_vias > pl3.zones[0].required_vias);
+
+        // 3b. Disjoint multi-connections (U1-1->U2-1 and U3-1->U4-1) -> unresolved (never falsely pass!).
+        RouterOptions opt_disj;
+        opt_disj.net_currents = {
+            {"PWR", 3.0, 10.0, 25.0, "U1-1", "U2-1"},
+            {"PWR", 3.0, 10.0, 25.0, "U3-1", "U4-1"},
+        };
+        opt_disj.threads = 1;
+        RouteResult r_disj = route_board(b, opt_disj);
+        REQUIRE_FALSE(r_disj.current_sizing.entries.empty());
+        for (const auto& e : r_disj.current_sizing.entries) {
+            CHECK(e.status == "unresolved");
+        }
+
+        // 3c. Invalid endpoint (BAD-99) -> unresolved.
+        RouterOptions opt_bad;
+        opt_bad.net_currents = {{"PWR", 2.0, 10.0, 25.0, "U1-1", "BAD-99"}};
+        opt_bad.threads = 1;
+        RouteResult r_bad = route_board(b, opt_bad);
+        REQUIRE(r_bad.current_sizing.entries.size() == 1);
+        CHECK(r_bad.current_sizing.entries[0].status == "unresolved");
+    }
+
+    // Thread #4: --plane-share accounts for declared per-pad current so small high-current SMD pads
+    // keep dedicated leader vias instead of sharing one narrow stub & via.
+    {
+        BoardSpec s;
+        s.w = 36000;
+        s.h = 24000;
+        s.layers = 4;
+        // Two small SMD pads (0.8 x 0.8 mm < 2 mm^2) placed 1.6 mm apart (< plane_share_um = 3000)
+        s.comps = {
+            {"TP1", "G1", 4000, 4000}, {"TP1", "G2", 32000, 4000},
+            {"SMD1", "P1", 16000, 12000}, {"SMD1", "P2", 18000, 12000},
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1"}}, {"+5V", {"P1-1", "P2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+
+        RouterOptions o_nocur;
+        o_nocur.plane_specs = {"GND:In1.Cu", "+5V:In2.Cu"};
+        o_nocur.plane_share_um = 4000.0;
+        o_nocur.threads = 1;
+        RouteResult r_nocur = route_board(b, o_nocur);
+
+        RouterOptions o_cur = o_nocur;
+        o_cur.net_currents = {{"+5V", 2.0, 10.0, 25.0, "", ""}};
+        RouteResult r_cur = route_board(b, o_cur);
+        CHECK(verify_routes(b, r_cur, o_cur).empty());
+
+        const int p5_i = b.net_index("+5V");
+        REQUIRE(p5_i >= 0);
+        // Without current declaration, the two nearby pads share 1 via; with 2.0 A declared, BOTH get dedicated vias!
+        CHECK(r_nocur.nets[static_cast<std::size_t>(p5_i)].vias.size() == 1);
+        CHECK(r_cur.nets[static_cast<std::size_t>(p5_i)].vias.size() >= 2);
+    }
+
+    // Thread #6: Unresolved candidate layer (out-of-range thickness) marks net unresolved rather than skipping it.
+    {
+        BoardSpec s;
+        s.w = 36000;
+        s.h = 24000;
+        s.layers = 4;
+        s.comps = {{"SMD1", "A1", 6000, 12000}, {"SMD1", "A2", 30000, 12000}};
+        s.nets = {{"PWR", {"A1-1", "A2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions opt;
+        // In1.Cu has 300 um (> 210 um IPC-2152 max) -> unresolved on In1.Cu, even though F.Cu is valid 35 um!
+        opt.layer_copper_thickness_um = {{"F.Cu", 35.0}, {"In1.Cu", 300.0}, {"In2.Cu", 35.0}, {"B.Cu", 35.0}};
+        opt.net_currents = {{"PWR", 2.0, 10.0, 25.0, "", ""}};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        REQUIRE(res.current_sizing.entries.size() == 1);
+        CHECK(res.current_sizing.entries[0].status == "unresolved");
+    }
+
+    // Thread #7: Electrical width is a hard min_width floor (neckdown cannot emit copper below required width).
+    {
+        BoardSpec s;
+        s.w = 36000;
+        s.h = 24000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "S1", 6000, 6000}, {"SMD1", "S2", 30000, 6000},
+            {"SMD1", "P1", 6000, 14000}, {"SMD1", "P2", 30000, 14000},
+        };
+        s.nets = {{"SIG", {"S1-1", "S2-1"}}, {"PWR", {"P1-1", "P2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        // Place a tight horizontal channel around P1 (gap ~900 um) where 250 um neckdown would fit,
+        // but 3.0 A on 1 oz (~1200 um) does NOT fit — router must refuse to neck down below electrical floor!
+        Keepout ktop, kbot;
+        ktop.layer = 0; ktop.kind = Keepout::Kind::Wire;
+        ktop.shape = Shape::polygon({{7200, 14550}, {10000, 14550}, {10000, 18000}, {7200, 18000}});
+        kbot.layer = 0; kbot.kind = Keepout::Kind::Wire;
+        kbot.shape = Shape::polygon({{7200, 10000}, {10000, 10000}, {10000, 13450}, {7200, 13450}});
+        b.keepouts.push_back(ktop);
+        b.keepouts.push_back(kbot);
+        RouterOptions opt;
+        opt.neckdown_um = 2000.0;
+        opt.layer_copper_thickness_um = {{"F.Cu", 35.0}, {"B.Cu", 35.0}};
+        opt.net_currents = {{"PWR", 3.0, 10.0, 25.0, "", ""}};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        const int pi = b.net_index("PWR");
+        REQUIRE(pi >= 0);
+        REQUIRE(res.current_sizing.entries.size() == 1);
+        const double req_w = res.current_sizing.entries[0].required_width_um;
+        CHECK(req_w > 900.0);
+        // Every emitted PWR segment must be >= required electrical width (no illegal 250 um neckdown!).
+        for (const RoutedWire& w : res.nets[static_cast<std::size_t>(pi)].wires) {
+            CHECK(w.width >= req_w - 1e-6);
+        }
+    }
+
+    // Thread #8 & #15: Two close independent plane pads (< 3 mm apart) are NOT merged into one tap group;
+    // each gets its own parallel via array, and tap capacity is evaluated per limiting tap group.
+    {
+        BoardSpec s;
+        s.w = 36000;
+        s.h = 24000;
+        s.layers = 4;
+        s.comps = {
+            {"TP1", "G1", 4000, 4000}, {"TP1", "G2", 32000, 4000},
+            {"SMD1", "P1", 15000, 12000}, {"SMD1", "P2", 17400, 12000},  // 2.4 mm apart (< 3 mm!)
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1"}}, {"+5V", {"P1-1", "P2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions opt;
+        opt.plane_specs = {"GND:In1.Cu", "+5V:In2.Cu"};
+        opt.net_currents = {{"+5V", 5.0, 10.0, 25.0, "", ""}};  // requires >= 2 vias per tap
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        const int p5_i = b.net_index("+5V");
+        REQUIRE(p5_i >= 0);
+        // Each of the 2 independent pads gets >= 2 vias -> at least 4 vias total!
+        CHECK(res.nets[static_cast<std::size_t>(p5_i)].vias.size() >= 4);
+    }
+
+    // Thread #10: Retained narrow incremental fixed wire is audited (never masked by p.w fallback).
+    {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 16000;
+        s.layers = 2;
+        s.comps = {{"SMD1", "A1", 6000, 8000}, {"SMD1", "A2", 24000, 8000}};
+        s.nets = {{"PWR", {"A1-1", "A2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        FixedWire fw;
+        fw.net = b.net_index("PWR");
+        fw.layer = 0;
+        fw.width = 200.0;  // undersized for 3.0 A on 1 oz
+        fw.pts = {{6000, 8000}, {24000, 8000}};
+        b.fixed_wires.push_back(fw);
+
+        RouterOptions opt;
+        opt.incremental = true;
+        opt.layer_copper_thickness_um = {{"F.Cu", 35.0}, {"B.Cu", 35.0}};
+        opt.net_currents = {{"PWR", 3.0, 10.0, 25.0, "", ""}};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        REQUIRE(res.current_sizing.entries.size() == 1);
+        CHECK(std::abs(res.current_sizing.entries[0].effective_width_um - 200.0) < 1e-6);
+        CHECK(res.current_sizing.entries[0].status == "fail");
+        CHECK(res.current_sizing.entries[0].ampacity_margin < 1.0);
+    }
+
+    // Thread #11: Trace net transitioning layers through a single undersized via fails barrel capacity check.
+    {
+        BoardSpec s;
+        s.w = 36000;
+        s.h = 24000;
+        s.layers = 2;
+        s.comps = {{"SMD1", "A1", 6000, 12000}, {"SMD1", "A2", 30000, 12000}};
+        s.nets = {{"PWR", {"A1-1", "A2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        // Full-height keepout on F.Cu forces PWR to transition F.Cu -> B.Cu -> F.Cu through single vias.
+        Keepout wall;
+        wall.kind = Keepout::Kind::Wire;
+        wall.layer = 0;
+        wall.shape = Shape::polygon({{17500, 500}, {18500, 500}, {18500, 23500}, {17500, 23500}});
+        b.keepouts.push_back(wall);
+        RouterOptions opt;
+        // 6 oz outer copper makes 5.0 A trace width easy (~380 um), while a single 0.3 mm via barrel cannot carry 5 A!
+        opt.layer_copper_thickness_um = {{"F.Cu", 210.0}, {"B.Cu", 210.0}};
+        opt.net_currents = {{"PWR", 5.0, 10.0, 25.0, "", ""}};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        const int pi = b.net_index("PWR");
+        REQUIRE(res.nets[static_cast<std::size_t>(pi)].vias.size() >= 2);
+        REQUIRE(res.current_sizing.entries.size() == 1);
+        CHECK(res.current_sizing.entries[0].status == "fail");
+        CHECK(res.current_sizing.entries[0].ampacity_margin < 1.0);
+    }
+
+    // Threads #12, #13, #14, #16:
+    //  - Direct-only plane pads report "unresolved" (post-refill audit required), never fabricated pass;
+    //  - Stitching & return vias are excluded from pz.via_tap_count, shared_via_count, and placed_vias;
+    //  - Incomplete plane fanout fails current sizing rather than retaining pre-route pass.
+    {
+        BoardSpec s;
+        s.w = 36000;
+        s.h = 24000;
+        s.layers = 4;
+        s.comps = {
+            {"TP1", "G1", 6000, 12000}, {"TP1", "G2", 30000, 12000},
+            {"SMD1", "B1", 18000, 12000},
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1"}}, {"BLK", {"B1-1"}}};
+        Board b = read_dsn(make_dsn(s));
+
+        // Direct THT-only GND plane with --stitch-spacing-mm: stitching vias MUST NOT inflate tap count,
+        // and all-direct GND plane reports "unresolved" (awaiting post-refill copper/spoke audit).
+        RouterOptions opt;
+        opt.plane_specs = {"GND:In1.Cu", "GND:In2.Cu"};
+        opt.stitch_spacing_mm = 6.0;
+        opt.net_currents = {{"GND", 3.0, 10.0, 25.0, "", ""}};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(res.power_planes.stitching_vias_placed >= 4);
+        for (const auto& z : res.power_planes.zones) {
+            CHECK(z.via_tap_count == 0);  // Thread #14: stitching vias excluded from via_tap_count!
+        }
+        REQUIRE(res.current_sizing.entries.size() == 1);
+        CHECK(res.current_sizing.entries[0].placed_vias == 0);
+        CHECK(res.current_sizing.entries[0].status == "unresolved");
+
+        // Incomplete plane fan-out (Thread #13 & #16): surround an SMD plane pad with a solid keepout ring so fanout fails.
+        BoardSpec s2;
+        s2.w = 36000;
+        s2.h = 24000;
+        s2.layers = 4;
+        s2.comps = {{"SMD1", "P1", 10000, 12000}, {"SMD1", "P2", 26000, 12000}};
+        s2.nets = {{"+5V", {"P1-1", "P2-1"}}};
+        Board b2 = read_dsn(make_dsn(s2));
+        Keepout cage;
+        cage.kind = Keepout::Kind::All;
+        cage.layer = -1;
+        cage.shape = Shape::polygon({{23000, 9000}, {29000, 9000}, {29000, 15000}, {23000, 15000}});
+        b2.keepouts.push_back(cage);
+        RouterOptions opt2;
+        opt2.plane_specs = {"+5V:In2.Cu"};
+        opt2.net_currents = {{"+5V", 1.0, 10.0, 25.0, "", ""}};
+        opt2.threads = 1;
+        RouteResult r2 = route_board(b2, opt2);
+        REQUIRE(r2.current_sizing.entries.size() == 1);
+        CHECK(r2.current_sizing.entries[0].status == "fail");
+    }
+
+    // Threads #27 & #28: --obstacle-zones preserves pl.windows cutouts in Shape::holes,
+    // keeps Wire keepout when only a foreign THT pad lies inside the pour, and emits a note when a
+    // foreign sole-layer pad forces skipping a zone.
+    {
+        BoardSpec s;
+        s.w = 36000;
+        s.h = 24000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "W1", 18000, 12000},  // inside window cutout of GND pour!
+            {"SMD1", "W2", 32000, 12000},
+            {"TP1", "T1", 18000, 18000},   // THT foreign pad inside pour -> escapes on B.Cu!
+            {"TP1", "T2", 32000, 18000},
+            {"TP1", "G1", 4000, 4000},
+            {"TP1", "G2", 32000, 4000},
+        };
+        s.nets = {
+            {"WIN_SIG", {"W1-1", "W2-1"}},
+            {"THT_SIG", {"T1-1", "T2-1"}},
+            {"GND", {"G1-1", "G2-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+        // Local GND pour on F.Cu covering x=12..24, y=8..22 with a window around W1 (x=15..21, y=9..15)
+        // and enclosing foreign THT pad T1 (18, 18) outside the window.
+        Plane pl;
+        pl.net = b.net_index("GND");
+        pl.layer = 0;
+        pl.outline = {{12000, 8000}, {24000, 8000}, {24000, 22000}, {12000, 22000}};
+        pl.windows = {{{15000, 9000}, {21000, 9000}, {21000, 15000}, {15000, 15000}}};
+        b.planes.push_back(pl);
+
+        RouterOptions opt;
+        opt.obstacle_zones = true;
+        opt.skip_nets = {"GND"};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        // Both WIN_SIG (escaping via window cutout!) and THT_SIG (escaping on B.Cu!) route completely!
+        const int wi = b.net_index("WIN_SIG");
+        const int ti = b.net_index("THT_SIG");
+        CHECK(copper_connected(b, res, wi));
+        CHECK(copper_connected(b, res, ti));
+        // THT_SIG must NOT slice across the solid F.Cu pour outside the window!
+        Shape kept_pour = Shape::polygon(pl.outline);
+        kept_pour.holes.push_back(Shape::polygon(pl.windows[0]));
+        for (const RoutedWire& w : res.nets[static_cast<std::size_t>(ti)].wires) {
+            if (w.layer != 0) continue;
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                CHECK(dist_shape_shape(Shape::capsule(w.pts[k], w.pts[k + 1], 0.5 * w.width), kept_pour) >=
+                      b.default_clearance - 1.0);
+            }
+        }
+
+        // Foreign sole-layer SMD pad inside a pour WITHOUT a window -> explicit diagnostic note in res.notes.
+        Board b_strand = b;
+        b_strand.planes[0].windows.clear();
+        RouteResult r_strand = route_board(b_strand, opt);
+        bool saw_skip_note = false;
+        for (const std::string& note : r_strand.notes) {
+            if (note.find("obstacle-zones: skipped") != std::string::npos) saw_skip_note = true;
+        }
+        CHECK(saw_skip_note);
     }
 }

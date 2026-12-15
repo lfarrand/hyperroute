@@ -373,6 +373,7 @@ private:
     std::size_t preexisting_plane_count_ = 0;
     std::vector<NetCurrentSizingEntry> current_sizing_plan_;
     std::vector<std::string> current_sizing_notes_;
+    std::vector<std::string> obstacle_zone_notes_;
 
     // Packed per-node static flags and owner (one 4-byte word instead of four separate maps):
     // bits 0..27: owning net index, kCellFree (0x0FFFFFFF) or kCellBlocked (0x0FFFFFFE), so a
