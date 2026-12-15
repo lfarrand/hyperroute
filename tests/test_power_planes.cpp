@@ -17,6 +17,7 @@
 #include "fixtures.hpp"
 #include "route_checks.hpp"
 #include "kr/cli.hpp"
+#include "kr/current_sizing.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/power_planes.hpp"
@@ -475,7 +476,7 @@ TEST_CASE("power_planes: --plane-share reduces vias and recognizes existing stit
     REQUIRE(r_shr.power_planes.zones.size() == 1);
     CHECK(r_shr.power_planes.zones[0].shared_via_count > 0);
     CHECK(r_shr.power_planes.zones[0].copper_thickness_source == "default");
-    CHECK(r_shr.power_planes.zones[0].copper_thickness_um == 35.0);
+    CHECK(r_shr.power_planes.zones[0].copper_thickness_um == 17.5);  // 0.5 oz inner default fallback per W1 contract
 
     // Solid-connect net (--plane-solid-nets GND) keeps dedicated vias even when plane_share_um > 0.
     RouterOptions solid = shared;
@@ -695,4 +696,497 @@ TEST_CASE("power_planes: CLI --auto-planes, --pcb-in, --pcb-out, --report, and u
     CHECK_THAT(rjson, ContainsSubstring("\"copper_thickness_source\": \"stackup\""));
     CHECK_THAT(rjson, ContainsSubstring("\"topology\": \"whole\""));
     CHECK_THAT(rjson, ContainsSubstring("\"topology\": \"split\""));
+}
+
+TEST_CASE("power_planes: net-current and currents-file JSON parsers", "[power_planes][current_sizing]") {
+    NetCurrentSpec sp;
+    std::string err;
+    REQUIRE(parse_net_current_spec("+5V:3.0A", sp, err));
+    CHECK(sp.net == "+5V");
+    CHECK(sp.current_a == 3.0);
+    CHECK(sp.temp_rise_c == 0.0);
+
+    REQUIRE(parse_net_current_spec("+12V:5.0A@20C", sp, err));
+    CHECK(sp.net == "+12V");
+    CHECK(sp.current_a == 5.0);
+    CHECK(sp.temp_rise_c == 20.0);
+
+    REQUIRE(parse_net_current_spec(" /Power/VBAT : 2.5a@15K ", sp, err));
+    CHECK(sp.net == "/Power/VBAT");
+    CHECK(sp.current_a == 2.5);
+    CHECK(sp.temp_rise_c == 15.0);
+
+    CHECK_FALSE(parse_net_current_spec("", sp, err));
+    CHECK_FALSE(parse_net_current_spec("NO_COLON", sp, err));
+    CHECK_FALSE(parse_net_current_spec(":3.0A", sp, err));
+    CHECK_FALSE(parse_net_current_spec("+5V:", sp, err));
+    CHECK_FALSE(parse_net_current_spec("+5V:-2A", sp, err));
+    CHECK_FALSE(parse_net_current_spec("+5V:abc", sp, err));
+    CHECK_FALSE(parse_net_current_spec("+5V:3.0A@0C", sp, err));
+    CHECK_FALSE(parse_net_current_spec("+5V:3.0A@200C", sp, err));
+
+    // Flat JSON map
+    {
+        auto r = parse_currents_json(R"({"+5V": 3.0, "+12V": "5.0A@20C", "GND": {"current_a": 4.0, "temp_rise_c": 15.0, "ambient_temp_c": 30.0}})");
+        REQUIRE(r.ok);
+        REQUIRE(r.specs.size() == 3);
+        CHECK(r.specs[0].net == "+5V");
+        CHECK(r.specs[0].current_a == 3.0);
+        CHECK(r.specs[1].net == "+12V");
+        CHECK(r.specs[1].current_a == 5.0);
+        CHECK(r.specs[1].temp_rise_c == 20.0);
+        CHECK(r.specs[2].net == "GND");
+        CHECK(r.specs[2].current_a == 4.0);
+        CHECK(r.specs[2].temp_rise_c == 15.0);
+        CHECK(r.specs[2].ambient_temp_c == 30.0);
+    }
+
+    // Structured JSON with nets + per-connection demands
+    {
+        auto r = parse_currents_json(R"({
+            "temp_rise_c": 12.0,
+            "ambient_temp_c": 25.0,
+            "nets": {"+3V3": 1.5},
+            "connections": [
+                {"net": "+5V", "from": "J1-1", "to": "U1-1", "current_a": 3.0, "temp_rise_c": 10.0}
+            ]
+        })");
+        REQUIRE(r.ok);
+        REQUIRE(r.default_temp_rise_c.has_value());
+        CHECK(*r.default_temp_rise_c == 12.0);
+        REQUIRE(r.specs.size() == 2);
+        CHECK(r.specs[0].net == "+3V3");
+        CHECK(r.specs[0].temp_rise_c == 12.0);
+        CHECK(r.specs[1].net == "+5V");
+        CHECK(r.specs[1].from_pin == "J1-1");
+        CHECK(r.specs[1].to_pin == "U1-1");
+        CHECK(r.specs[1].temp_rise_c == 10.0);
+    }
+
+    // Malformed JSON cases
+    CHECK_FALSE(parse_currents_json("").ok);
+    CHECK_FALSE(parse_currents_json("[]").ok);
+    CHECK_FALSE(parse_currents_json("{bad}").ok);
+    CHECK_FALSE(parse_currents_json(R"({"+5V": -1.0})").ok);
+    CHECK_FALSE(parse_currents_json(R"({"+5V": true})").ok);
+    CHECK_FALSE(parse_currents_json(R"({"temp_rise_c": 0})").ok);
+    CHECK_FALSE(parse_currents_json(R"({"nets": []})").ok);
+    CHECK_FALSE(parse_currents_json(R"({"connections": {}} )").ok);
+    CHECK_FALSE(parse_currents_json(R"({"connections": [{"net": "+5V", "current_a": -2}]})").ok);
+    CHECK_FALSE(parse_currents_json(R"({"+5V": {"current_a": "bad"}})").ok);
+    CHECK_FALSE(parse_currents_json(R"({"+5V": 1.0} trailing)").ok);
+    CHECK_FALSE(parse_currents_json(R"({"unterminated)").ok);
+}
+
+TEST_CASE("power_planes: IPC-2152 2 oz vs 1 oz vs 0.5 oz trace width sizing, DRC clean, copper_connected", "[power_planes][current_sizing]") {
+    BoardSpec s;
+    s.w = 40000;
+    s.h = 30000;
+    s.layers = 2;
+    s.comps = {
+        {"TP1", "J1", 6000, 15000},
+        {"TP1", "U1", 34000, 15000},
+        {"SMD1", "R1", 10000, 6000},
+        {"SMD1", "R2", 30000, 6000},
+    };
+    s.nets = {
+        {"+5V", {"J1-1", "U1-1"}},
+        {"SIG", {"R1-1", "R2-1"}},
+    };
+    Board b = read_dsn(make_dsn(s));
+
+    auto route_with_copper = [&](double thickness_um) {
+        RouterOptions opt;
+        opt.threads = 1;
+        opt.temp_rise_c = 10.0;
+        opt.net_currents = {{"+5V", 3.0, 0.0, 25.0, "", ""}};
+        opt.layer_copper_thickness_um = {{"F.Cu", thickness_um}, {"B.Cu", thickness_um}};
+        RouteResult res = route_board(b, opt);
+        REQUIRE(verify_routes(b, res, opt).empty());
+        REQUIRE(res.connections_routed == res.connections);
+        CHECK(copper_connected(b, res, b.net_index("+5V")));
+        CHECK(copper_connected(b, res, b.net_index("SIG")));
+        REQUIRE(res.current_sizing.enabled);
+        REQUIRE(res.current_sizing.entries.size() == 1);
+        return res;
+    };
+
+    const RouteResult r_2oz = route_with_copper(70.0);
+    const RouteResult r_1oz = route_with_copper(35.0);
+    const RouteResult r_half = route_with_copper(17.5);
+
+    const auto& e2 = r_2oz.current_sizing.entries[0];
+    const auto& e1 = r_1oz.current_sizing.entries[0];
+    const auto& eh = r_half.current_sizing.entries[0];
+
+    CHECK(e2.status == "pass");
+    CHECK(e1.status == "pass");
+    CHECK(eh.status == "pass");
+    CHECK(e2.thickness_source == "stackup");
+    CHECK(e1.thickness_source == "stackup");
+    CHECK(eh.thickness_source == "stackup");
+    CHECK(e2.copper_thickness_um == 70.0);
+    CHECK(e1.copper_thickness_um == 35.0);
+    CHECK(eh.copper_thickness_um == 17.5);
+    // Strictly narrower on 2 oz than 1 oz, and strictly narrower on 1 oz than 0.5 oz!
+    CHECK(e2.required_width_um < e1.required_width_um);
+    CHECK(e1.required_width_um < eh.required_width_um);
+    CHECK(e2.effective_width_um < e1.effective_width_um);
+    CHECK(e1.effective_width_um < eh.effective_width_um);
+    CHECK(e2.ampacity_margin >= 1.0);
+    CHECK(e1.ampacity_margin >= 1.0);
+    CHECK(eh.ampacity_margin >= 1.0);
+    CHECK(e2.required_vias >= 1);
+    CHECK(e2.prefer_plane);
+
+    // Signal net without declared current keeps default 250 um width!
+    const int sig_i = b.net_index("SIG");
+    REQUIRE(sig_i >= 0);
+    REQUIRE(!r_1oz.nets[static_cast<std::size_t>(sig_i)].wires.empty());
+    CHECK(r_1oz.nets[static_cast<std::size_t>(sig_i)].wires[0].width == 250.0);
+
+    // Default-fallback flagging when stackup omits copper thickness:
+    RouterOptions opt_def;
+    opt_def.threads = 1;
+    opt_def.net_currents = {{"+5V", 3.0, 0.0, 25.0, "", ""}};
+    RouteResult r_def = route_board(b, opt_def);
+    REQUIRE(r_def.current_sizing.enabled);
+    REQUIRE(r_def.current_sizing.entries.size() == 1);
+    CHECK(r_def.current_sizing.entries[0].thickness_source == "default");
+    CHECK(r_def.current_sizing.entries[0].copper_thickness_um == 35.0);
+}
+
+TEST_CASE("power_planes: current-aware parallel power vias and --stitch-spacing-mm bridging 2 GND planes", "[power_planes][current_sizing]") {
+    BoardSpec s;
+    s.w = 36000;
+    s.h = 24000;
+    s.layers = 4;
+    s.comps = {
+        {"TP1", "G1", 5000, 5000},
+        {"TP1", "G2", 31000, 5000},
+        {"SMD1", "G3", 18000, 18000},
+        {"SMD1", "P1", 8000, 12000},
+        {"SMD1", "P2", 28000, 12000},
+        {"SMD1", "S1", 10000, 6000},
+        {"SMD1", "S2", 26000, 18000},
+    };
+    s.nets = {
+        {"GND", {"G1-1", "G2-1", "G3-1"}},
+        {"+5V", {"P1-1", "P2-1"}},
+        {"SIG", {"S1-1", "S2-1"}},
+    };
+    Board b = read_dsn(make_dsn(s));
+
+    // 1. High-current +5V plane net (5.0 A) triggers parallel power vias (> 1 via per tap where room allows).
+    {
+        RouterOptions opt;
+        opt.plane_specs = {"GND:In1.Cu", "+5V:In2.Cu"};
+        opt.net_currents = {{"+5V", 5.0, 10.0, 25.0, "", ""}};
+        opt.layer_copper_thickness_um = {{"F.Cu", 35.0}, {"In1.Cu", 70.0}, {"In2.Cu", 70.0}, {"B.Cu", 35.0}};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(plane_copper_connected(b, res, b.net_index("GND")));
+        CHECK(plane_copper_connected(b, res, b.net_index("+5V")));
+        CHECK(copper_connected(b, res, b.net_index("SIG")));
+
+        const auto* p5_zone = [&]() -> const PlannedPlaneZone* {
+            for (const auto& z : res.power_planes.zones)
+                if (z.net_name == "+5V") return &z;
+            return nullptr;
+        }();
+        REQUIRE(p5_zone != nullptr);
+        CHECK(p5_zone->required_vias >= 2);
+        CHECK(p5_zone->parallel_vias_added >= 1);
+        CHECK(p5_zone->via_tap_count >= 3);
+
+        // Current sizing report includes resolved +5V and unresolved GND (no declared current).
+        REQUIRE(res.current_sizing.enabled);
+        bool saw_p5 = false, saw_gnd_unres = false;
+        for (const auto& e : res.current_sizing.entries) {
+            if (e.net == "+5V") {
+                saw_p5 = true;
+                CHECK(e.has_declared_current);
+                CHECK(e.routing_choice == "plane");
+                CHECK(e.required_vias >= 2);
+                CHECK(e.placed_vias >= 3);
+                CHECK(e.ampacity_margin >= 1.0);
+                CHECK(e.copper_thickness_um == 70.0);
+                CHECK(e.thickness_source == "stackup");
+            } else if (e.net == "GND") {
+                saw_gnd_unres = true;
+                CHECK_FALSE(e.has_declared_current);
+                CHECK(e.status == "unresolved");
+            }
+        }
+        CHECK(saw_p5);
+        CHECK(saw_gnd_unres);
+    }
+
+    // 2. --stitch-spacing-mm bridges two GND plane layers (In1.Cu and In2.Cu) cleanly with 0 verifier violations.
+    {
+        RouterOptions opt;
+        opt.plane_specs = {"GND:In1.Cu", "GND:In2.Cu"};
+        opt.stitch_spacing_mm = 6.0;
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(res.power_planes.stitching_vias_placed >= 4);
+        CHECK(res.current_sizing.stitching_vias_placed == res.power_planes.stitching_vias_placed);
+        CHECK(plane_copper_connected(b, res, b.net_index("GND")));
+        CHECK(copper_connected(b, res, b.net_index("+5V")));
+        CHECK(copper_connected(b, res, b.net_index("SIG")));
+
+        // Determinism check: 1t == 4t
+        RouterOptions opt4 = opt;
+        opt4.threads = 4;
+        RouteResult r4 = route_board(b, opt4);
+        CHECK(render_ses(b, res) == render_ses(b, r4));
+        CHECK(res.power_planes.stitching_vias_placed == r4.power_planes.stitching_vias_placed);
+    }
+}
+
+TEST_CASE("power_planes: --obstacle-zones routes signal cleanly around pre-existing foreign pour zone", "[power_planes]") {
+    BoardSpec s;
+    s.w = 36000;
+    s.h = 24000;
+    s.layers = 2;
+    s.comps = {
+        {"SMD1", "S1", 4000, 12000},
+        {"SMD1", "S2", 32000, 12000},
+        {"TP1", "G1", 18000, 12000},
+        {"TP1", "G2", 18000, 4000},
+    };
+    s.nets = {
+        {"SIG", {"S1-1", "S2-1"}},
+        {"GND", {"G1-1", "G2-1"}},
+    };
+    Board b = read_dsn(make_dsn(s));
+    // Add a pre-existing GND copper pour block on F.Cu right between S1 and S2 (x = 12..24 mm, y = 8..16 mm).
+    Plane block;
+    block.net = b.net_index("GND");
+    block.layer = 0;  // F.Cu
+    block.outline = {{12000, 8000}, {24000, 8000}, {24000, 16000}, {12000, 16000}};
+    b.planes.push_back(block);
+
+    RouterOptions opt;
+    opt.obstacle_zones = true;
+    opt.skip_nets = {"GND"};
+    opt.threads = 1;
+    RouteResult res = route_board(b, opt);
+    CHECK(verify_routes(b, res, opt).empty());
+    const int sig_i = b.net_index("SIG");
+    REQUIRE(sig_i >= 0);
+    CHECK(copper_connected(b, res, sig_i));
+
+    // Verify NO routed segment of SIG on F.Cu intersects or violates clearance against the kept GND pour polygon!
+    const Shape pour_shape = Shape::polygon(block.outline);
+    for (const RoutedWire& w : res.nets[static_cast<std::size_t>(sig_i)].wires) {
+        if (w.layer != 0) continue;
+        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+            const Shape seg = Shape::capsule(w.pts[k], w.pts[k + 1], 0.5 * w.width);
+            CHECK(dist_shape_shape(seg, pour_shape) >= b.default_clearance);
+        }
+    }
+}
+
+TEST_CASE("power_planes: CLI --net-current, --currents-file, --temp-rise-c, --stitch-spacing-mm, --obstacle-zones", "[power_planes][cli][current_sizing]") {
+    TempDir d("cli_w3");
+    const std::string dsn_path = d.write("board.dsn", make_dsn(four_layer_split_spec()));
+    const std::string pcb_in_path = d.write("board.kicad_pcb", sample_kicad_4layer(/*named_nets=*/true, 0.070));
+    const std::string cur_path = d.write("currents.json", R"({
+        "temp_rise_c": 10.0,
+        "nets": {"+5V": 3.0, "GND": "4.0A@15C"}
+    })");
+    const std::string bad_cur_path = d.write("bad_currents.json", "{not_json");
+    const std::string ses_path = d.at("board.ses");
+    const std::string rep_path = d.at("board.report.json");
+
+    auto run = [](std::vector<std::string> args) {
+        std::ostringstream o, e;
+        int code = run_cli(args, o, e);
+        return std::tuple<int, std::string, std::string>{code, o.str(), e.str()};
+    };
+
+    // Usage errors
+    CHECK(std::get<0>(run({"--net-current"})) == kExitUsage);
+    CHECK(std::get<0>(run({"--net-current", "BAD"})) == kExitUsage);
+    CHECK(std::get<0>(run({"--currents-file"})) == kExitUsage);
+    CHECK(std::get<0>(run({"--temp-rise-c", "0"})) == kExitUsage);
+    CHECK(std::get<0>(run({"--stitch-spacing-mm", "-1"})) == kExitUsage);
+    CHECK(std::get<0>(run({"--input", dsn_path, "--output", ses_path, "--currents-file", bad_cur_path})) == kExitUsage);
+    CHECK(std::get<0>(run({"--input", dsn_path, "--output", ses_path, "--currents-file", d.at("missing.json")})) == kExitError);
+
+    // Full CLI run exercising all W3 flags + JSON report schema
+    auto [code, out, err] = run({
+        "--input", dsn_path,
+        "--output", ses_path,
+        "--auto-planes",
+        "--currents-file", cur_path,
+        "--net-current", "+12V:2.5A@20C",
+        "--temp-rise-c", "10",
+        "--stitch-spacing-mm", "8",
+        "--obstacle-zones",
+        "--pcb-in", pcb_in_path,
+        "--report", rep_path,
+        "--threads", "1",
+    });
+    INFO(err);
+    CHECK(code == kExitOk);
+    REQUIRE(fs::exists(rep_path));
+    std::ifstream rf(rep_path);
+    std::string rjson((std::istreambuf_iterator<char>(rf)), {});
+    CHECK_THAT(rjson, ContainsSubstring("\"current_sizing\""));
+    CHECK_THAT(rjson, ContainsSubstring("\"copper_thickness_um\": 70.000"));
+    CHECK_THAT(rjson, ContainsSubstring("\"thickness_source\": \"stackup\""));
+    CHECK_THAT(rjson, ContainsSubstring("\"required_width_um\""));
+    CHECK_THAT(rjson, ContainsSubstring("\"effective_width_um\""));
+    CHECK_THAT(rjson, ContainsSubstring("\"required_vias\""));
+    CHECK_THAT(rjson, ContainsSubstring("\"ampacity_margin\""));
+    CHECK_THAT(rjson, ContainsSubstring("\"unresolved\""));
+}
+
+TEST_CASE("power_planes: W3 edge cases (high-current auto-plane promotion, pcb-in obstacle zones, return vias, unresolved currents)", "[power_planes][cli][current_sizing]") {
+    // 1. Auto-planes promotes a non-standard-named high-current net (MOTOR_BUS: 4.0A) via should_prefer_plane(),
+    //    and reports unresolved status for unknown/out-of-range declared currents.
+    {
+        BoardSpec s;
+        s.w = 36000;
+        s.h = 24000;
+        s.layers = 4;
+        s.comps = {
+            {"TP1", "G1", 5000, 5000}, {"TP1", "G2", 31000, 5000},
+            {"SMD1", "M1", 10000, 14000}, {"SMD1", "M2", 26000, 14000},
+            {"SMD1", "S1", 8000, 18000}, {"SMD1", "S2", 28000, 18000},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1"}},
+            {"MOTOR_BUS", {"M1-1", "M2-1"}},
+            {"SIG", {"S1-1", "S2-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions opt;
+        opt.auto_planes = true;
+        opt.net_currents = {
+            {"MOTOR_BUS", 4.0, 0.0, 25.0, "M1-1", "M2-1"},
+            {"NO_SUCH_NET", 2.0, 0.0, 25.0, "", ""},
+            {"SIG", 99.0, 10.0, 25.0, "", ""},  // exceeds 50 A IPC-2152 valid range -> unresolved
+        };
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        bool promoted = false;
+        for (const auto& z : res.power_planes.zones) {
+            if (z.net_name == "MOTOR_BUS") promoted = true;
+        }
+        CHECK(promoted);
+        int unres_count = 0;
+        for (const auto& e : res.current_sizing.entries) {
+            if (e.status == "unresolved") ++unres_count;
+        }
+        CHECK(unres_count >= 2);
+    }
+
+    // 2. Ground return vias placed beside foreign signal layer transitions when --stitch-spacing-mm > 0.
+    {
+        BoardSpec s;
+        s.w = 36000;
+        s.h = 24000;
+        s.layers = 4;
+        s.comps = {
+            {"TP1", "G1", 4000, 4000}, {"TP1", "G2", 32000, 20000},
+            {"SMD1", "A1", 8000, 12000}, {"SMD1", "A2", 28000, 12000},
+            {"SMD1", "B1", 18000, 4000}, {"SMD1", "B2", 18000, 20000},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1"}},
+            {"SIG_H", {"A1-1", "A2-1"}},
+            {"SIG_V", {"B1-1", "B2-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+        // Force SIG_H to transition F.Cu -> B.Cu -> F.Cu across a keepout bar on F.Cu so return vias trigger.
+        Keepout wall;
+        wall.kind = Keepout::Kind::Wire;
+        wall.layer = 0;
+        wall.shape = Shape::polygon({{17500, 1000}, {18500, 1000}, {18500, 23000}, {17500, 23000}});
+        b.keepouts.push_back(wall);
+        RouterOptions opt;
+        opt.plane_specs = {"GND:In1.Cu", "GND:In2.Cu"};
+        opt.stitch_spacing_mm = 12.0;
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(res.power_planes.stitching_vias_placed >= 1);
+        CHECK(res.power_planes.return_vias_placed >= 1);
+    }
+
+    // 3. --obstacle-zones with whole-board inner pour and outer pour enclosing foreign pads, plus CLI --pcb-in zone import
+    //    and --currents-file structured connections + default temp_rise_c inheritance.
+    {
+        TempDir d("cli_w3_extra");
+        BoardSpec s;
+        s.w = 36000;
+        s.h = 24000;
+        s.layers = 4;
+        s.comps = {
+            {"SMD1", "S1", 5000, 12000}, {"SMD1", "S2", 31000, 12000},
+            {"TP1", "G1", 18000, 12000}, {"TP1", "G2", 18000, 4000},
+        };
+        s.nets = {{"SIG", {"S1-1", "S2-1"}}, {"GND", {"G1-1", "G2-1"}}};
+        const std::string dsn_path = d.write("board.dsn", make_dsn(s));
+
+        // Native .kicad_pcb containing a pre-existing GND pour zone on F.Cu (between S1 and S2) and whole-board In1.Cu pour.
+        std::string pcb_text = sample_kicad_4layer(/*named_nets=*/true, 0.035);
+        const std::size_t ins = pcb_text.rfind("(embedded_fonts");
+        REQUIRE(ins != std::string::npos);
+        pcb_text.insert(ins,
+            "\t(zone (net \"GND\") (net_name \"GND\") (layer \"F.Cu\") (name \"kept_local\")\n"
+            "\t\t(polygon (pts (xy 13 -8) (xy 23 -8) (xy 23 -16) (xy 13 -16)))\n"
+            "\t)\n"
+            "\t(zone (net \"GND\") (net_name \"GND\") (layer \"In1.Cu\") (name \"kept_inner\")\n"
+            "\t\t(polygon (pts (xy 1 -1) (xy 35 -1) (xy 35 -23) (xy 1 -23)))\n"
+            "\t)\n");
+        const std::string pcb_in_path = d.write("board.kicad_pcb", pcb_text);
+        const std::string cur_path = d.write("currents.json", R"({
+            "temp_rise_c": 15.0,
+            "ambient_temp_c": 25.0,
+            "connections": [
+                {"net": "SIG", "from": "S1-1", "to": "S2-1", "current_a": 1.0e0}
+            ]
+        })");
+        const std::string ses_path = d.at("board.ses");
+        const std::string rep_path = d.at("board.report.json");
+
+        std::ostringstream o, e;
+        const int rc = run_cli({
+            "--input", dsn_path,
+            "--output", ses_path,
+            "--pcb-in", pcb_in_path,
+            "--obstacle-zones",
+            "--skip-net", "GND",
+            "--currents-file", cur_path,
+            "--report", rep_path,
+            "--threads", "1",
+        }, o, e);
+        INFO(e.str());
+        CHECK(rc == kExitOk);
+        std::ifstream rf(rep_path);
+        std::string rjson((std::istreambuf_iterator<char>(rf)), {});
+        CHECK_THAT(rjson, ContainsSubstring("\"from\": \"S1-1\""));
+        CHECK_THAT(rjson, ContainsSubstring("\"to\": \"S2-1\""));
+        CHECK_THAT(rjson, ContainsSubstring("\"default_temp_rise_c\": 15.000"));
+    }
+
+    // 4. Extra JSON parser edge cases (escapes, bool/null, empty array/object, invalid escapes/numbers).
+    {
+        auto r = parse_currents_json(R"({"nets": {}, "connections": [], "extra_null": null, "extra_flag": false, "extra_true": true, "esc": "a\"b\\c\/d\b\f\n\r\t"})");
+        CHECK(r.ok);
+        CHECK_FALSE(parse_currents_json(R"({"a": "\q"})").ok);
+        CHECK_FALSE(parse_currents_json(R"({"a": 1.0e})").ok);
+        CHECK_FALSE(parse_currents_json(R"({"a": [1 2]})").ok);
+        CHECK_FALSE(parse_currents_json(R"({"a" 1})").ok);
+        CHECK_FALSE(parse_currents_json(R"({"": 1.0})").ok);
+        CHECK_FALSE(parse_currents_json(R"({"connections": [123]})").ok);
+        CHECK_FALSE(parse_currents_json(R"({"connections": [{"current_a": 1.0}]})").ok);
+    }
 }

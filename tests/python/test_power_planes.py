@@ -31,7 +31,12 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+TOOLS = os.path.join(ROOT, "tools")
 HIDDEN = os.path.join(ROOT, "tools", "hidden.py")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import verify_power_refill as vpr  # noqa: E402
 
 ROUTER = os.environ.get("KR_ROUTER", "")
 REQUIRE_LIVE = os.environ.get("KR_REQUIRE_LIVE") == "1"
@@ -455,6 +460,334 @@ class PowerPlanesLiveTests(unittest.TestCase):
             self.assertEqual(sum(new_errs.values()), 0, f"new DRC errors on {stem}: {dict(new_errs)}")
             out_unconn = len(drc_out.get("unconnected_items", []))
             self.assertLess(out_unconn, base_unconn, f"expected fewer unconnected items ({out_unconn} vs {base_unconn})")
+
+            # Also run pure-Python verify_power_refill.py against the real board with baseline DRC diff!
+            vpr_rep = vpr.audit_refilled_board(
+                pcb_filled,
+                baseline_drc_path=os.path.join(d, "drc_base.json"),
+                kicad_cli=KICAD_CLI,
+            )
+            self.assertEqual(vpr_rep["summary"]["new_drc_errors"], 0, f"verify_power_refill new DRC on {stem}: {vpr_rep}")
+            self.assertGreater(vpr_rep["summary"]["zone_count"], 0)
+            self.assertEqual(vpr_rep["summary"]["unfilled_zones"], 0)
+
+    def test_live_2oz_vs_1oz_capacity_audit_and_undersized_track_failure(self):
+        self._require_live()
+        with tempfile.TemporaryDirectory(prefix="hr_w5_cap_") as d:
+            # 1. Synthetic 4L 2 oz inner planes + 1 oz outer layers routed with --auto-planes --net-current
+            pcb_in = os.path.join(d, "cap4.kicad_pcb")
+            dsn = os.path.join(d, "cap4.dsn")
+            ses = os.path.join(d, "cap4.ses")
+            pcb_out = os.path.join(d, "cap4.routed.kicad_pcb")
+            pcb_filled = os.path.join(d, "cap4.filled.kicad_pcb")
+            _make_synthetic_4layer_kicad_pcb(pcb_in)
+            _export_dsn_from_pcb(pcb_in, dsn)
+
+            proc = _run([
+                ROUTER, "--input", dsn, "--output", ses,
+                "--auto-planes",
+                "--plane-solid-nets", "GND,+5V",
+                "--net-current", "+5V:3.0A",
+                "--net-current", "GND:3.0A",
+                "--pcb-in", pcb_in, "--pcb-out", pcb_out,
+                "--threads", "1",
+            ])
+            self.assertEqual(proc.returncode, 0, f"hyperroute failed:\n{proc.stdout}\n{proc.stderr}")
+
+            # Refill and audit via verify_power_refill.py (pure Python + kicad-cli --refill-zones --save-board, zero pcbnew!)
+            rep_2oz = vpr.audit_refilled_board(
+                pcb_out,
+                net_currents={
+                    "+5V": {"net": "+5V", "current_a": 3.0, "temp_rise_c": 10.0},
+                    "GND": {"net": "GND", "current_a": 3.0, "temp_rise_c": 10.0},
+                },
+                filled_out=pcb_filled,
+                kicad_cli=KICAD_CLI,
+            )
+            self.assertEqual(rep_2oz["summary"]["new_drc_errors"], 0, rep_2oz)
+            self.assertEqual(rep_2oz["summary"]["unconnected_items"], 0, rep_2oz)
+            self.assertEqual(rep_2oz["summary"]["isolated_pads"], 0, rep_2oz)
+            self.assertEqual(rep_2oz["summary"]["starved_thermals"], 0, rep_2oz)
+            self.assertAlmostEqual(rep_2oz["stackup"]["copper_thickness_um"]["In1.Cu"], 70.0, places=1)
+            self.assertEqual(rep_2oz["stackup"]["thickness_source"]["In1.Cu"], "stackup")
+
+            # 2. Construct a 2 oz vs 1 oz trace board with an intentionally under-sized 0.2 mm track carrying 5.0 A!
+            def make_trace_board(path, copper_mm, track_w_mm):
+                content = f"""(kicad_pcb
+\t(version 20240108)
+\t(generator "pcbnew")
+\t(generator_version "10.0")
+\t(general (thickness 1.6))
+\t(paper "A4")
+\t(layers
+\t\t(0 "F.Cu" signal)
+\t\t(2 "B.Cu" signal)
+\t\t(44 "Edge.Cuts" user)
+\t)
+\t(setup
+\t\t(stackup
+\t\t\t(layer "F.Cu" (type "copper") (thickness {copper_mm:.4f}))
+\t\t\t(layer "dielectric 1" (type "core") (thickness 1.5) (epsilon_r 4.5))
+\t\t\t(layer "B.Cu" (type "copper") (thickness {copper_mm:.4f}))
+\t\t)
+\t)
+\t(net 0 "")
+\t(net 1 "+5V")
+\t(gr_rect (start 0 0) (end 30 15) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+\t(footprint "Test:Pad" (layer "F.Cu") (at 5 7.5)
+\t\t(property "Reference" "J1")
+\t\t(pad "1" smd rect (at 0 0) (size 2.0 2.0) (layers "F.Cu") (net 1 "+5V"))
+\t)
+\t(footprint "Test:Pad" (layer "F.Cu") (at 25 7.5)
+\t\t(property "Reference" "U1")
+\t\t(pad "1" smd rect (at 0 0) (size 2.0 2.0) (layers "F.Cu") (net 1 "+5V"))
+\t)
+\t(segment (start 5 7.5) (end 25 7.5) (width {track_w_mm:.3f}) (layer "F.Cu") (net 1))
+\t(embedded_fonts no)
+)
+"""
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(content)
+
+            # 0.2 mm track carrying 5.0 A on 1 oz -> MUST FAIL capacity audit!
+            pcb_under = os.path.join(d, "undersized.kicad_pcb")
+            make_trace_board(pcb_under, 0.035, 0.20)
+            rep_under = vpr.audit_refilled_board(
+                pcb_under,
+                net_currents={"+5V": {"net": "+5V", "current_a": 5.0, "temp_rise_c": 10.0}},
+                kicad_cli=KICAD_CLI,
+            )
+            self.assertFalse(rep_under["pass"], rep_under)
+            self.assertGreaterEqual(rep_under["summary"]["capacity_failures"], 1)
+            p5_under = next(n for n in rep_under["nets"] if n["net"] == "+5V")
+            self.assertEqual(p5_under["status"], "fail")
+            self.assertEqual(p5_under["bottleneck"]["kind"], "track")
+            self.assertLess(p5_under["ampacity_margin"], 1.0)
+
+            # Same 1.6 mm track carrying 3.0 A: PASSES on 2 oz (70 um), FAILS on 1 oz (35 um)!
+            pcb_2oz_tr = os.path.join(d, "track_2oz.kicad_pcb")
+            pcb_1oz_tr = os.path.join(d, "track_1oz.kicad_pcb")
+            make_trace_board(pcb_2oz_tr, 0.070, 1.60)
+            make_trace_board(pcb_1oz_tr, 0.035, 1.60)
+            r_2oz = vpr.audit_refilled_board(
+                pcb_2oz_tr,
+                net_currents={"+5V": {"net": "+5V", "current_a": 3.0, "temp_rise_c": 10.0}},
+                kicad_cli=KICAD_CLI,
+            )
+            r_1oz = vpr.audit_refilled_board(
+                pcb_1oz_tr,
+                net_currents={"+5V": {"net": "+5V", "current_a": 3.0, "temp_rise_c": 10.0}},
+                kicad_cli=KICAD_CLI,
+            )
+            self.assertTrue(r_2oz["pass"], r_2oz)
+            self.assertFalse(r_1oz["pass"], r_1oz)
+            self.assertGreater(r_2oz["nets"][0]["ampacity_margin"], 1.0)
+            self.assertLess(r_1oz["nets"][0]["ampacity_margin"], 1.0)
+
+    def test_live_starved_thermal_reproduction_and_automatic_recovery(self):
+        self._require_live()
+        with tempfile.TemporaryDirectory(prefix="hr_w5_starved_") as d:
+            # Construct a KiCad 10 4-layer board where PTH GND pad G_STARVED on In1.Cu is surrounded
+            # on 3 sides (West, North, South) by close foreign keepout/pads so only 1 thermal spoke
+            # can form (triggering BOTH geometric spoke count < 2 AND KiCad starved_thermal DRC!).
+            pcb_path = os.path.join(d, "starved.kicad_pcb")
+            fixed_path = os.path.join(d, "starved.fixed.kicad_pcb")
+            content = """(kicad_pcb
+\t(version 20240108)
+\t(generator "pcbnew")
+\t(generator_version "10.0")
+\t(general (thickness 1.6))
+\t(paper "A4")
+\t(layers
+\t\t(0 "F.Cu" signal)
+\t\t(4 "In1.Cu" signal)
+\t\t(6 "In2.Cu" signal)
+\t\t(2 "B.Cu" signal)
+\t\t(44 "Edge.Cuts" user)
+\t)
+\t(setup
+\t\t(stackup
+\t\t\t(layer "F.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "dielectric 1" (type "prepreg") (thickness 0.2) (epsilon_r 4.5))
+\t\t\t(layer "In1.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "dielectric 2" (type "core") (thickness 1.0) (epsilon_r 4.5))
+\t\t\t(layer "In2.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "dielectric 3" (type "prepreg") (thickness 0.2) (epsilon_r 4.5))
+\t\t\t(layer "B.Cu" (type "copper") (thickness 0.035))
+\t\t)
+\t)
+\t(net 0 "")
+\t(net 1 "GND")
+\t(net 2 "SIG1")
+\t(net 3 "SIG2")
+\t(net 4 "SIG3")
+\t(gr_rect (start 0 0) (end 30 20) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+\t(footprint "Test:THT" (layer "F.Cu") (at 6 10)
+\t\t(property "Reference" "G_OK")
+\t\t(pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "GND"))
+\t)
+\t(footprint "Test:THT" (layer "F.Cu") (at 18 10)
+\t\t(property "Reference" "G_STARVED")
+\t\t(pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "GND"))
+\t)
+\t(footprint "Test:Block" (layer "F.Cu") (at 16.65 8.65)
+\t\t(property "Reference" "B1")
+\t\t(pad "1" thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.7) (layers "*.Cu") (net 2 "SIG1"))
+\t)
+\t(footprint "Test:Block" (layer "F.Cu") (at 16.65 11.35)
+\t\t(property "Reference" "B2")
+\t\t(pad "1" thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.7) (layers "*.Cu") (net 3 "SIG2"))
+\t)
+\t(footprint "Test:Block" (layer "F.Cu") (at 19.35 8.65)
+\t\t(property "Reference" "B3")
+\t\t(pad "1" thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.7) (layers "*.Cu") (net 4 "SIG3"))
+\t)
+\t(zone (net 1) (net_name "GND") (layer "In1.Cu") (name "gnd_plane")
+\t\t(hatch edge 0.5)
+\t\t(connect_pads (clearance 0.25))
+\t\t(min_thickness 0.2)
+\t\t(fill (thermal_gap 0.35) (thermal_bridge_width 0.35))
+\t\t(polygon (pts (xy 1 1) (xy 29 1) (xy 29 19) (xy 1 19)))
+\t)
+\t(embedded_fonts no)
+)
+"""
+            with open(pcb_path, "w", encoding="utf-8") as f:
+                f.write(content)
+
+            # 1. Audit WITHOUT recovery -> MUST catch G_STARVED as starved thermal (< 2 spokes)!
+            rep_bad = vpr.audit_refilled_board(pcb_path, kicad_cli=KICAD_CLI)
+            self.assertFalse(rep_bad["pass"], rep_bad)
+            self.assertGreaterEqual(rep_bad["summary"]["starved_thermals"], 1, rep_bad)
+            starved_refs = [st["ref"] for st in rep_bad["starved_thermals"]]
+            self.assertIn("G_STARVED", starved_refs)
+
+            # 2. Re-run WITH --fix-starved-thermals -> MUST eliminate starved thermal & pass KiCad 10.0.8 DRC!
+            rep_fixed = vpr.audit_refilled_board(
+                pcb_path,
+                fix_starved_thermals=True,
+                filled_out=fixed_path,
+                kicad_cli=KICAD_CLI,
+            )
+            self.assertTrue(rep_fixed["recovery"]["applied"], rep_fixed)
+            self.assertGreaterEqual(rep_fixed["recovery"]["starved_before"], 1)
+            self.assertEqual(rep_fixed["recovery"]["starved_after"], 0, rep_fixed)
+            self.assertEqual(rep_fixed["summary"]["starved_thermals"], 0, rep_fixed)
+            self.assertEqual(rep_fixed["summary"]["new_drc_errors"], 0, rep_fixed)
+            self.assertEqual(rep_fixed["summary"]["unconnected_items"], 0, rep_fixed)
+            self.assertTrue(rep_fixed["pass"], rep_fixed)
+            self.assertTrue(os.path.isfile(fixed_path))
+
+
+class VerifyPowerRefillUnitTests(unittest.TestCase):
+    """Pure-Python offline unit tests for tools/verify_power_refill.py (coverage & edge cases)."""
+
+    def test_current_spec_and_file_parsers(self):
+        p1 = vpr.parse_net_current_spec("+5V:3.0A")
+        self.assertEqual(p1["net"], "+5V")
+        self.assertAlmostEqual(p1["current_a"], 3.0)
+        self.assertAlmostEqual(p1["temp_rise_c"], 10.0)
+
+        p2 = vpr.parse_net_current_spec("+12V:5.0A@20C")
+        self.assertAlmostEqual(p2["current_a"], 5.0)
+        self.assertAlmostEqual(p2["temp_rise_c"], 20.0)
+
+        for bad in ("NO_COLON", ":3A", "+5V:", "+5V:-1A", "+5V:3A@0C", "+5V:3A@150C"):
+            with self.assertRaises(ValueError):
+                vpr.parse_net_current_spec(bad)
+
+        with tempfile.TemporaryDirectory(prefix="hr_vpr_json_") as d:
+            fp1 = os.path.join(d, "flat.json")
+            with open(fp1, "w", encoding="utf-8") as f:
+                json.dump({"+5V": 3.0, "+12V": "5.0A@20C", "GND": {"current_a": 4.0, "temp_rise_c": 15.0}}, f)
+            cur, dt, amb = vpr.load_currents_file(fp1)
+            self.assertAlmostEqual(cur["+5V"]["current_a"], 3.0)
+            self.assertAlmostEqual(cur["+12V"]["temp_rise_c"], 20.0)
+            self.assertAlmostEqual(cur["GND"]["current_a"], 4.0)
+
+            fp2 = os.path.join(d, "struct.json")
+            with open(fp2, "w", encoding="utf-8") as f:
+                json.dump({
+                    "temp_rise_c": 12.0,
+                    "ambient_temp_c": 30.0,
+                    "nets": {"+3V3": 2.0},
+                    "connections": [{"net": "+5V", "from": "J1-1", "to": "U1-1", "current_a": 4.5}],
+                }, f)
+            cur2, dt2, amb2 = vpr.load_currents_file(fp2)
+            self.assertAlmostEqual(dt2, 12.0)
+            self.assertAlmostEqual(amb2, 30.0)
+            self.assertAlmostEqual(cur2["+5V"]["current_a"], 4.5)
+
+    def test_offline_parser_spoke_counter_neck_and_cli(self):
+        # Synthetic pre-filled .kicad_pcb with rotated footprint, via, segment, 2-spoke thermal, and pour neck.
+        sample_pcb = """(kicad_pcb
+\t(version 20240108)
+\t(general (thickness 1.6))
+\t(layers
+\t\t(0 "F.Cu" signal)
+\t\t(4 "In1.Cu" signal)
+\t\t(2 "B.Cu" signal)
+\t)
+\t(setup
+\t\t(stackup
+\t\t\t(layer "F.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "In1.Cu" (type "copper") (thickness 0.070))
+\t\t)
+\t)
+\t(net 0 "")
+\t(net 1 "GND")
+\t(net 2 "+5V")
+\t(footprint "R" (at 10 10 90)
+\t\t(property "Reference" "R1")
+\t\t(pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "GND"))
+\t)
+\t(footprint "R" (at 20 10 180)
+\t\t(property "Reference" "R2")
+\t\t(pad "1" thru_hole oval (at 0 0 270) (size 1.6 1.2) (drill 0.8) (layers "*.Cu") (net 1 "GND"))
+\t)
+\t(segment (start 10 10) (end 20 10) (width 1.5) (layer "F.Cu") (net 2))
+\t(via (at 15 10) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 1))
+\t(zone (net 1) (net_name "GND") (layer "In1.Cu") (name "z_gnd")
+\t\t(connect_pads (clearance 0.2))
+\t\t(fill (thermal_gap 0.3) (thermal_bridge_width 0.35))
+\t\t(polygon (pts (xy 1 1) (xy 29 1) (xy 29 19) (xy 1 19)))
+\t\t(filled_polygon (layer "In1.Cu") (pts (xy 1 1) (xy 29 1) (xy 29 19) (xy 1 19)))
+\t)
+)
+"""
+        board = vpr.parse_kicad_pcb_text(sample_pcb)
+        self.assertEqual(board["copper_layers"], ["F.Cu", "In1.Cu", "B.Cu"])
+        self.assertAlmostEqual(board["copper_thickness_um"]["In1.Cu"], 70.0)
+        self.assertEqual(board["thickness_source"]["In1.Cu"], "stackup")
+        self.assertEqual(board["thickness_source"]["B.Cu"], "default")
+        self.assertAlmostEqual(board["copper_thickness_um"]["B.Cu"], 35.0)
+        self.assertEqual(len(board["pads"]), 2)
+        self.assertEqual(len(board["vias"]), 1)
+        self.assertEqual(len(board["zones"]), 1)
+
+        with tempfile.TemporaryDirectory(prefix="hr_vpr_cli_") as d:
+            pcb_f = os.path.join(d, "offline.kicad_pcb")
+            rep_f = os.path.join(d, "audit.json")
+            drc_f = os.path.join(d, "drc.json")
+            with open(pcb_f, "w", encoding="utf-8") as f:
+                f.write(sample_pcb)
+            with open(drc_f, "w", encoding="utf-8") as f:
+                json.dump({"violations": [], "unconnected_items": []}, f)
+            rc = vpr.main([
+                pcb_f, "--skip-refill", "--drc-json", drc_f,
+                "--net-current", "GND:1.0A",
+                "--net-current", "+5V:1.0A",
+                "--report", rep_f,
+            ])
+            self.assertEqual(rc, 0)
+            with open(rep_f, encoding="utf-8") as f:
+                rep = json.load(f)
+            self.assertTrue(rep["pass"])
+            self.assertEqual(rep["summary"]["starved_thermals"], 0)
+
+            # Error path: invalid --net-current returns exit code 1
+            rc_err = vpr.main([pcb_f, "--skip-refill", "--net-current", "BAD"])
+            self.assertEqual(rc_err, 1)
 
 
 if __name__ == "__main__":

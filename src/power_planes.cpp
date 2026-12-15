@@ -14,6 +14,7 @@
 #include <sstream>
 #include <tuple>
 
+#include "kr/current_sizing.hpp"
 #include "kr/router.hpp"
 
 namespace kr {
@@ -644,17 +645,29 @@ double net_raw_clearance(const Board& board, int net_idx, const RouterOptions& o
     return std::max({c, opt.min_clearance_um, 150.0});
 }
 
-void lookup_copper_thickness(const RouterOptions& opt, const std::string& layer_name,
+void lookup_copper_thickness(const KiCadStackup& stackup, const std::string& layer_name, bool is_outer,
                              double& out_um, std::string& out_source) {
-    for (const auto& [name, um] : opt.layer_copper_thickness_um) {
-        if (name == layer_name && um > 0.0) {
-            out_um = um;
-            out_source = "stackup";
-            return;
+    const LayerCopperThickness lt = resolve_layer_copper_thickness_um(stackup, layer_name, is_outer);
+    if (lt.valid) {
+        out_um = lt.finished_thickness_um;
+        out_source = (lt.source == ThicknessSource::Stackup) ? "stackup" : "default";
+        return;
+    }
+    out_um = is_outer ? kDefaultOuterThicknessUm : kDefaultInnerThicknessUm;
+    out_source = "default";
+}
+
+double max_declared_current_for_net(const RouterOptions& opt, const std::string& net_name, double& out_dt_c) {
+    double best = 0.0;
+    double best_dt = opt.temp_rise_c;
+    for (const auto& nc : opt.net_currents) {
+        if (nc.net == net_name && nc.current_a > best) {
+            best = nc.current_a;
+            best_dt = (nc.temp_rise_c > 0.0) ? nc.temp_rise_c : opt.temp_rise_c;
         }
     }
-    out_um = 35.0;  // 1 oz default
-    out_source = "default";
+    out_dt_c = best_dt;
+    return best;
 }
 
 bool is_solid_connect_net(const RouterOptions& opt, const std::string& net_name) {
@@ -840,7 +853,22 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
             std::vector<RailCand> gnds, pwrs;
             for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
                 if (assigned_nets.count(static_cast<int>(ni))) continue;
-                const PowerRailKind k = classify_power_rail(board, static_cast<int>(ni), on_board[ni]);
+                PowerRailKind k = classify_power_rail(board, static_cast<int>(ni), on_board[ni]);
+                if (k == PowerRailKind::None && on_board[ni] >= 2) {
+                    double dt_c = opt.temp_rise_c;
+                    const double cur_a = max_declared_current_for_net(opt, board.nets[ni].name, dt_c);
+                    if (cur_a > 0.0) {
+                        PlanePreferenceInput ppi;
+                        ppi.max_branch_current_a = cur_a;
+                        ppi.required_trace_width_um = 0.0;
+                        ppi.pad_count = on_board[ni];
+                        ppi.board_default_width_um = board.default_width > 0.0 ? board.default_width : 250.0;
+                        const PlanePreferenceResult ppr = should_prefer_plane(ppi);
+                        if (ppr.resolved && ppr.prefer_plane) {
+                            k = PowerRailKind::Power;
+                        }
+                    }
+                }
                 if (k == PowerRailKind::Ground) {
                     gnds.push_back({static_cast<int>(ni), on_board[ni], board.nets[ni].name, k});
                 } else if (k == PowerRailKind::Power) {
@@ -910,6 +938,7 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
     }
 
     // 3. Build deterministic geometry for every assigned layer.
+    const KiCadStackup eff_stackup = build_effective_stackup(board, opt);
     const double edge_inset = std::max(opt.edge_clearance_um, 200.0);
     const Box board_bb = board.outline_bbox();
     const double board_area_um2 = board_bb.empty() ? 0.0 : (board_bb.x1 - board_bb.x0) * (board_bb.y1 - board_bb.y0);
@@ -933,7 +962,31 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
                               : board.default_width;
         pz.thermal_bridge_width_um = std::clamp(nw, 150.0, 350.0);
         pz.connect_pads_mode = is_solid_connect_net(opt, pz.net_name) ? "yes" : "thermal";
-        lookup_copper_thickness(opt, pz.layer_name, pz.copper_thickness_um, pz.copper_thickness_source);
+        const bool is_outer_l = (layer_idx == 0 || layer_idx == nl - 1);
+        lookup_copper_thickness(eff_stackup, pz.layer_name, is_outer_l,
+                                pz.copper_thickness_um, pz.copper_thickness_source);
+        double dt_c = opt.temp_rise_c;
+        pz.declared_current_a = max_declared_current_for_net(opt, pz.net_name, dt_c);
+        if (pz.declared_current_a > 0.0) {
+            CurrentSizingConfig scfg;
+            scfg.delta_t_c = dt_c;
+            const TraceSizingResult tsr =
+                required_width_for_layer_um(pz.declared_current_a, eff_stackup, pz.layer_name, is_outer_l, scfg);
+            if (tsr.resolved) {
+                // Widen thermal spokes conservatively for declared high-current rails (capped at 500 um).
+                pz.thermal_bridge_width_um = std::clamp(std::max(pz.thermal_bridge_width_um, tsr.width_um * 0.35), 150.0, 500.0);
+            }
+            const int via_idx = board.nets[static_cast<std::size_t>(net_idx)].via;
+            if (via_idx >= 0 && static_cast<std::size_t>(via_idx) < board.vias.size()) {
+                const ViaPadstack& vps = board.vias[static_cast<std::size_t>(via_idx)];
+                const double drill = vps.drill > 0.0 ? vps.drill : std::max(150.0, vps.diameter * 0.5);
+                const std::string& from_l = board.layers.front().name;
+                const std::string& to_l = (pz.layer_name != from_l) ? pz.layer_name : board.layers.back().name;
+                const ViaBarrelSpec vspec = make_via_barrel_spec(eff_stackup, from_l, to_l, drill, kDefaultViaPlatingUm);
+                const ViaCountResult vcr = required_via_count(pz.declared_current_a, vspec, scfg, 0.85);
+                if (vcr.resolved) pz.required_vias = vcr.required_vias;
+            }
+        }
         pz.outline_dsn = std::move(outline);
         pz.area_mm2 = std::abs(polygon_signed_area_um2(pz.outline_dsn)) * 1e-6;
         pz.total_pads = on_board[static_cast<std::size_t>(net_idx)];
@@ -1087,6 +1140,26 @@ std::vector<std::pair<std::string, double>> extract_stackup_copper_thickness_um(
         }
     }
     return out;
+}
+
+KiCadStackup build_effective_stackup(const Board& board, const RouterOptions& opt) {
+    KiCadStackup st = opt.stackup.value_or(KiCadStackup{});
+    if (!opt.layer_copper_thickness_um.empty()) {
+        st.has_stackup = true;
+        int next_idx = static_cast<int>(st.copper_layers.size());
+        for (const auto& [name, um] : opt.layer_copper_thickness_um) {
+            if (!(um > 0.0) || !std::isfinite(um)) continue;
+            if (st.find_copper(name) != nullptr) continue;
+            StackupCopperLayer cl;
+            cl.canonical_name = name;
+            cl.type = "copper";
+            cl.thickness_um = um;
+            cl.copper_order = board.layer_index(name);
+            cl.stackup_index = next_idx++;
+            st.copper_layers.push_back(std::move(cl));
+        }
+    }
+    return st;
 }
 
 }  // namespace kr

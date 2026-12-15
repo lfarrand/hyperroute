@@ -363,6 +363,10 @@ private:
     std::vector<NetPlan> plans_;
     std::vector<NetState> states_;
     PowerPlanePlanReport plane_plan_;
+    bool planes_requested_ = false;
+    std::size_t preexisting_plane_count_ = 0;
+    std::vector<NetCurrentSizingEntry> current_sizing_plan_;
+    std::vector<std::string> current_sizing_notes_;
 
     // Packed per-node static flags and owner (one 4-byte word instead of four separate maps):
     // bits 0..27: owning net index, kCellFree (0x0FFFFFFF) or kCellBlocked (0x0FFFFFFE), so a
@@ -1155,6 +1159,8 @@ private:
 
     // ---------------------------------------------------------------- planning
     void apply_power_planes(RouteResult& res);
+    void apply_obstacle_zones();
+    void apply_current_sizing();
     void finalize_power_plane_report(RouteResult& res) const;
     void plan_nets();
 

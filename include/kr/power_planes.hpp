@@ -73,13 +73,24 @@ struct PlannedPlaneZone {
     int via_tap_count = 0;
     int shared_via_count = 0;
     int outside_pads = 0;
+    // Current-aware sizing fields (Step W3).
+    double declared_current_a = 0.0;
+    int required_vias = 0;
+    int parallel_vias_added = 0;
 };
 
 struct PowerPlanePlanReport {
     bool enabled = false;
+    int stitching_vias_placed = 0;
+    int return_vias_placed = 0;
     std::vector<PlannedPlaneZone> zones;
     std::vector<std::string> notes;
 };
+
+// Build an effective KiCadStackup combining opt.stackup (when supplied) and
+// opt.layer_copper_thickness_um overrides/aliases so kr::resolve_layer_copper_thickness_um()
+// always resolves per-layer copper weight uniformly.
+KiCadStackup build_effective_stackup(const Board& board, const RouterOptions& opt);
 
 // Plan power planes deterministically for `board` under `opt`.
 // When !opt.auto_planes && opt.plane_specs.empty(), returns an empty disabled plan with zero overhead.

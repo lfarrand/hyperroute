@@ -3,8 +3,11 @@
 #include "kr/current_sizing.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
+#include <map>
 #include <sstream>
 
 namespace kr {
@@ -988,6 +991,434 @@ PlanePreferenceResult should_prefer_plane(
     }
     out.reason = os.str();
     return out;
+}
+
+// ---------------------------------------------------------------------------
+// CLI / file current specification parsers (Step W3)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+std::string trim_ascii(std::string_view sv) {
+    std::size_t a = 0;
+    while (a < sv.size() && std::isspace(static_cast<unsigned char>(sv[a]))) ++a;
+    std::size_t b = sv.size();
+    while (b > a && std::isspace(static_cast<unsigned char>(sv[b - 1]))) --b;
+    return std::string(sv.substr(a, b - a));
+}
+
+bool parse_strict_double(std::string_view sv, double& out) {
+    const std::string s = trim_ascii(sv);
+    if (s.empty()) return false;
+    char* end = nullptr;
+    const double val = std::strtod(s.c_str(), &end);
+    if (end != s.c_str() + s.size() || !std::isfinite(val)) return false;
+    out = val;
+    return true;
+}
+
+bool parse_current_value_expr(std::string_view expr, double& current_a, double& temp_rise_c, std::string& error) {
+    const std::string s = trim_ascii(expr);
+    if (s.empty()) {
+        error = "empty current value (expected e.g. 3.0A or 5.0A@20C)";
+        return false;
+    }
+    const std::size_t at_pos = s.find('@');
+    std::string cur_part = trim_ascii(at_pos == std::string::npos ? std::string_view(s) : std::string_view(s).substr(0, at_pos));
+    if (!cur_part.empty() && (cur_part.back() == 'A' || cur_part.back() == 'a')) {
+        cur_part.pop_back();
+    }
+    double amps = 0.0;
+    if (!parse_strict_double(cur_part, amps) || amps <= 0.0) {
+        error = "invalid current magnitude '" + s + "' (must be finite and > 0 A)";
+        return false;
+    }
+    double dt = 0.0;
+    if (at_pos != std::string::npos) {
+        std::string dt_part = trim_ascii(std::string_view(s).substr(at_pos + 1));
+        if (!dt_part.empty() && (dt_part.back() == 'C' || dt_part.back() == 'c' || dt_part.back() == 'K' || dt_part.back() == 'k')) {
+            dt_part.pop_back();
+        }
+        if (!parse_strict_double(dt_part, dt) || dt < 1.0 || dt > 100.0) {
+            error = "invalid temperature rise in '" + s + "' (must be between 1 and 100 C)";
+            return false;
+        }
+    }
+    current_a = amps;
+    temp_rise_c = dt;
+    return true;
+}
+
+// Minimal strict JSON DOM for --currents-file (deterministic, zero external dependencies).
+struct MiniJson {
+    enum class Kind { Null, Bool, Number, String, Array, Object };
+    Kind kind = Kind::Null;
+    bool bval = false;
+    double nval = 0.0;
+    std::string sval;
+    std::vector<MiniJson> arr;
+    std::vector<std::pair<std::string, MiniJson>> obj;
+
+    const MiniJson* find(std::string_view key) const {
+        if (kind != Kind::Object) return nullptr;
+        for (const auto& [k, v] : obj) {
+            if (k == key) return &v;
+        }
+        return nullptr;
+    }
+};
+
+class MiniJsonParser {
+public:
+    explicit MiniJsonParser(std::string_view s) : s_(s) {}
+
+    bool parse_root(MiniJson& out, std::string& err) {
+        skip_ws();
+        if (!parse_value(out, err)) return false;
+        skip_ws();
+        if (pos_ != s_.size()) {
+            err = "unexpected trailing characters in JSON at byte " + std::to_string(pos_);
+            return false;
+        }
+        return true;
+    }
+
+private:
+    std::string_view s_;
+    std::size_t pos_ = 0;
+
+    void skip_ws() {
+        while (pos_ < s_.size() && std::isspace(static_cast<unsigned char>(s_[pos_]))) ++pos_;
+    }
+
+    bool parse_value(MiniJson& out, std::string& err) {
+        skip_ws();
+        if (pos_ >= s_.size()) {
+            err = "unexpected end of JSON";
+            return false;
+        }
+        const char c = s_[pos_];
+        if (c == '{') return parse_object(out, err);
+        if (c == '[') return parse_array(out, err);
+        if (c == '"') {
+            out = MiniJson{};
+            out.kind = MiniJson::Kind::String;
+            return parse_string(out.sval, err);
+        }
+        if (c == 't' && s_.substr(pos_, 4) == "true") {
+            pos_ += 4;
+            out = MiniJson{};
+            out.kind = MiniJson::Kind::Bool;
+            out.bval = true;
+            return true;
+        }
+        if (c == 'f' && s_.substr(pos_, 5) == "false") {
+            pos_ += 5;
+            out = MiniJson{};
+            out.kind = MiniJson::Kind::Bool;
+            out.bval = false;
+            return true;
+        }
+        if (c == 'n' && s_.substr(pos_, 4) == "null") {
+            pos_ += 4;
+            out = MiniJson{};
+            out.kind = MiniJson::Kind::Null;
+            return true;
+        }
+        if (c == '-' || std::isdigit(static_cast<unsigned char>(c))) {
+            return parse_number(out, err);
+        }
+        err = std::string("unexpected token '") + c + "' in JSON at byte " + std::to_string(pos_);
+        return false;
+    }
+
+    bool parse_string(std::string& out, std::string& err) {
+        if (pos_ >= s_.size() || s_[pos_] != '"') {
+            err = "expected '\"' in JSON";
+            return false;
+        }
+        ++pos_;
+        out.clear();
+        while (pos_ < s_.size()) {
+            const char c = s_[pos_++];
+            if (c == '"') return true;
+            if (c == '\\') {
+                if (pos_ >= s_.size()) {
+                    err = "unterminated escape in JSON string";
+                    return false;
+                }
+                const char e = s_[pos_++];
+                switch (e) {
+                    case '"': case '\\': case '/': out.push_back(e); break;
+                    case 'b': out.push_back('\b'); break;
+                    case 'f': out.push_back('\f'); break;
+                    case 'n': out.push_back('\n'); break;
+                    case 'r': out.push_back('\r'); break;
+                    case 't': out.push_back('\t'); break;
+                    default:
+                        err = "unsupported escape sequence in JSON string";
+                        return false;
+                }
+            } else {
+                out.push_back(c);
+            }
+        }
+        err = "unterminated JSON string";
+        return false;
+    }
+
+    bool parse_number(MiniJson& out, std::string& err) {
+        const std::size_t start = pos_;
+        if (pos_ < s_.size() && s_[pos_] == '-') ++pos_;
+        while (pos_ < s_.size() && std::isdigit(static_cast<unsigned char>(s_[pos_]))) ++pos_;
+        if (pos_ < s_.size() && s_[pos_] == '.') {
+            ++pos_;
+            while (pos_ < s_.size() && std::isdigit(static_cast<unsigned char>(s_[pos_]))) ++pos_;
+        }
+        if (pos_ < s_.size() && (s_[pos_] == 'e' || s_[pos_] == 'E')) {
+            ++pos_;
+            if (pos_ < s_.size() && (s_[pos_] == '+' || s_[pos_] == '-')) ++pos_;
+            while (pos_ < s_.size() && std::isdigit(static_cast<unsigned char>(s_[pos_]))) ++pos_;
+        }
+        double val = 0.0;
+        if (!parse_strict_double(s_.substr(start, pos_ - start), val)) {
+            err = "invalid JSON number at byte " + std::to_string(start);
+            return false;
+        }
+        out = MiniJson{};
+        out.kind = MiniJson::Kind::Number;
+        out.nval = val;
+        return true;
+    }
+
+    bool parse_array(MiniJson& out, std::string& err) {
+        ++pos_;  // '['
+        out = MiniJson{};
+        out.kind = MiniJson::Kind::Array;
+        skip_ws();
+        if (pos_ < s_.size() && s_[pos_] == ']') {
+            ++pos_;
+            return true;
+        }
+        while (true) {
+            MiniJson elem;
+            if (!parse_value(elem, err)) return false;
+            out.arr.push_back(std::move(elem));
+            skip_ws();
+            if (pos_ < s_.size() && s_[pos_] == ',') {
+                ++pos_;
+                continue;
+            }
+            if (pos_ < s_.size() && s_[pos_] == ']') {
+                ++pos_;
+                return true;
+            }
+            err = "expected ',' or ']' in JSON array at byte " + std::to_string(pos_);
+            return false;
+        }
+    }
+
+    bool parse_object(MiniJson& out, std::string& err) {
+        ++pos_;  // '{'
+        out = MiniJson{};
+        out.kind = MiniJson::Kind::Object;
+        skip_ws();
+        if (pos_ < s_.size() && s_[pos_] == '}') {
+            ++pos_;
+            return true;
+        }
+        while (true) {
+            skip_ws();
+            std::string key;
+            if (!parse_string(key, err)) return false;
+            skip_ws();
+            if (pos_ >= s_.size() || s_[pos_] != ':') {
+                err = "expected ':' after JSON object key '" + key + "'";
+                return false;
+            }
+            ++pos_;
+            MiniJson val;
+            if (!parse_value(val, err)) return false;
+            out.obj.emplace_back(std::move(key), std::move(val));
+            skip_ws();
+            if (pos_ < s_.size() && s_[pos_] == ',') {
+                ++pos_;
+                continue;
+            }
+            if (pos_ < s_.size() && s_[pos_] == '}') {
+                ++pos_;
+                return true;
+            }
+            err = "expected ',' or '}' in JSON object at byte " + std::to_string(pos_);
+            return false;
+        }
+    }
+};
+
+}  // namespace
+
+bool parse_net_current_spec(
+    std::string_view spec,
+    NetCurrentSpec& out,
+    std::string& error) {
+    const std::string trimmed = trim_ascii(spec);
+    if (trimmed.empty()) {
+        error = "empty net current specification (expected NET:CURRENT[A][@DELTAT[C]])";
+        return false;
+    }
+    const std::size_t colon = trimmed.rfind(':');
+    if (colon == std::string::npos || colon == 0 || colon + 1 >= trimmed.size()) {
+        error = "invalid net current specification '" + trimmed + "' (expected NET:CURRENT[A][@DELTAT[C]], e.g. +5V:3.0A)";
+        return false;
+    }
+    const std::string net = trim_ascii(std::string_view(trimmed).substr(0, colon));
+    if (net.empty()) {
+        error = "empty net name in '" + trimmed + "'";
+        return false;
+    }
+    double amps = 0.0;
+    double dt = 0.0;
+    if (!parse_current_value_expr(std::string_view(trimmed).substr(colon + 1), amps, dt, error)) {
+        return false;
+    }
+    out = NetCurrentSpec{};
+    out.net = net;
+    out.current_a = amps;
+    out.temp_rise_c = dt;
+    return true;
+}
+
+CurrentsFileResult parse_currents_json(std::string_view json_text) {
+    CurrentsFileResult res;
+    MiniJson root;
+    MiniJsonParser parser(json_text);
+    if (!parser.parse_root(root, res.error)) return res;
+    if (root.kind != MiniJson::Kind::Object) {
+        res.error = "currents JSON root must be an object";
+        return res;
+    }
+
+    auto read_opt_temp = [&](const MiniJson* node, double lo, double hi, const char* label,
+                             std::optional<double>& dst) -> bool {
+        if (!node) return true;
+        if (node->kind != MiniJson::Kind::Number || node->nval < lo || node->nval > hi) {
+            std::ostringstream os;
+            os << label << " must be a number in [" << lo << ", " << hi << "]";
+            res.error = os.str();
+            return false;
+        }
+        dst = node->nval;
+        return true;
+    };
+
+    const bool has_structured =
+        root.find("nets") != nullptr || root.find("connections") != nullptr ||
+        root.find("temp_rise_c") != nullptr || root.find("ambient_temp_c") != nullptr;
+
+    if (has_structured) {
+        if (!read_opt_temp(root.find("temp_rise_c"), 1.0, 100.0, "temp_rise_c", res.default_temp_rise_c)) return res;
+        if (!read_opt_temp(root.find("ambient_temp_c"), -40.0, 125.0, "ambient_temp_c", res.ambient_temp_c)) return res;
+    }
+
+    const double base_ambient = res.ambient_temp_c.value_or(kDefaultAmbientTC);
+    const double base_dt = res.default_temp_rise_c.value_or(0.0);
+
+    auto parse_net_entry = [&](const std::string& net_name, const MiniJson& val) -> bool {
+        if (net_name.empty()) {
+            res.error = "net name in currents JSON must be non-empty";
+            return false;
+        }
+        NetCurrentSpec spec;
+        spec.net = net_name;
+        spec.temp_rise_c = base_dt;
+        spec.ambient_temp_c = base_ambient;
+        if (val.kind == MiniJson::Kind::Number) {
+            if (!is_finite_pos(val.nval)) {
+                res.error = "current for net '" + net_name + "' must be positive";
+                return false;
+            }
+            spec.current_a = val.nval;
+        } else if (val.kind == MiniJson::Kind::String) {
+            double dt = 0.0;
+            if (!parse_current_value_expr(val.sval, spec.current_a, dt, res.error)) return false;
+            if (dt > 0.0) spec.temp_rise_c = dt;
+        } else if (val.kind == MiniJson::Kind::Object) {
+            const MiniJson* ca = val.find("current_a");
+            if (!ca || ca->kind != MiniJson::Kind::Number || !is_finite_pos(ca->nval)) {
+                res.error = "net '" + net_name + "' object requires positive numeric current_a";
+                return false;
+            }
+            spec.current_a = ca->nval;
+            std::optional<double> dt_opt, amb_opt;
+            if (!read_opt_temp(val.find("temp_rise_c"), 1.0, 100.0, "temp_rise_c", dt_opt)) return false;
+            if (!read_opt_temp(val.find("ambient_temp_c"), -40.0, 125.0, "ambient_temp_c", amb_opt)) return false;
+            if (dt_opt) spec.temp_rise_c = *dt_opt;
+            if (amb_opt) spec.ambient_temp_c = *amb_opt;
+        } else {
+            res.error = "unsupported value type for net '" + net_name + "'";
+            return false;
+        }
+        res.specs.push_back(std::move(spec));
+        return true;
+    };
+
+    if (has_structured) {
+        if (const MiniJson* nets_node = root.find("nets")) {
+            if (nets_node->kind != MiniJson::Kind::Object) {
+                res.error = "'nets' field must be an object";
+                return res;
+            }
+            for (const auto& [k, v] : nets_node->obj) {
+                if (!parse_net_entry(k, v)) return res;
+            }
+        }
+        if (const MiniJson* conns_node = root.find("connections")) {
+            if (conns_node->kind != MiniJson::Kind::Array) {
+                res.error = "'connections' field must be an array";
+                return res;
+            }
+            for (const MiniJson& item : conns_node->arr) {
+                if (item.kind != MiniJson::Kind::Object) {
+                    res.error = "each entry in 'connections' must be an object";
+                    return res;
+                }
+                const MiniJson* net_f = item.find("net");
+                const MiniJson* cur_f = item.find("current_a");
+                if (!net_f || net_f->kind != MiniJson::Kind::String || net_f->sval.empty()) {
+                    res.error = "connection entry requires non-empty string 'net'";
+                    return res;
+                }
+                if (!cur_f || cur_f->kind != MiniJson::Kind::Number || !is_finite_pos(cur_f->nval)) {
+                    res.error = "connection entry for '" + net_f->sval + "' requires positive numeric 'current_a'";
+                    return res;
+                }
+                NetCurrentSpec spec;
+                spec.net = net_f->sval;
+                spec.current_a = cur_f->nval;
+                spec.temp_rise_c = base_dt;
+                spec.ambient_temp_c = base_ambient;
+                if (const MiniJson* from_f = item.find("from"); from_f && from_f->kind == MiniJson::Kind::String) {
+                    spec.from_pin = from_f->sval;
+                }
+                if (const MiniJson* to_f = item.find("to"); to_f && to_f->kind == MiniJson::Kind::String) {
+                    spec.to_pin = to_f->sval;
+                }
+                std::optional<double> dt_opt, amb_opt;
+                if (!read_opt_temp(item.find("temp_rise_c"), 1.0, 100.0, "temp_rise_c", dt_opt)) return res;
+                if (!read_opt_temp(item.find("ambient_temp_c"), -40.0, 125.0, "ambient_temp_c", amb_opt)) return res;
+                if (dt_opt) spec.temp_rise_c = *dt_opt;
+                if (amb_opt) spec.ambient_temp_c = *amb_opt;
+                res.specs.push_back(std::move(spec));
+            }
+        }
+    } else {
+        for (const auto& [k, v] : root.obj) {
+            if (!parse_net_entry(k, v)) return res;
+        }
+    }
+
+    res.ok = true;
+    return res;
 }
 
 }  // namespace kr
