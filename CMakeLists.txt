@@ -37,6 +37,7 @@ add_library(kr_core STATIC
   src/router_grid.cpp
   src/global_router.cpp
   src/page_alloc.cpp
+  src/ccd_domains.cpp
   src/exact_copper_simd.cpp
   src/router_search.cpp
   src/router_negotiate.cpp

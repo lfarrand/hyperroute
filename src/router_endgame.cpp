@@ -135,30 +135,40 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     want_clean_ = true;
                     extra_begin();
                 }
-                std::vector<std::size_t> sdisp(wave.size());
-                std::iota(sdisp.begin(), sdisp.end(), std::size_t{0});
-                std::stable_sort(sdisp.begin(), sdisp.end(), [&](std::size_t a, std::size_t b) {
-                    return plans_[wave[a].net].hpwl > plans_[wave[b].net].hpwl;
-                });
                 const long long e0 = wave.size() > 1 ? work_now().expansions : 0;
-                pool_->run(
-                    wave.size(),
-                    [&](std::size_t ti, std::size_t rk) {
-                        const std::size_t k = sdisp[rk];
-                        Ctx& wcx = worker_ctx(ti);
-                        const int n = wave[k].net;
-                        wcx.concurrent = wave.size() > 1;
-                        wcx.clipped = false;
-                        wcx.clip_failed = false;
-                        mark_own_stamp(wcx, n, old_states[k]);
-                        if (pass == 0 || pass == 2) route_net_from(wcx, n, wave[k].conns, wave[k].pads);
-                        else route_net(wcx, n);
-                        clear_own_stamp(wcx);
-                        maybe_recycle_scratch(wcx);
-                        wcx.concurrent = false;
-                    },
-                    [&] { return out_of_time(); },
-                    WorkerPool::Deal::Spread, 0);
+                auto run_sc_net = [&](std::size_t ti, std::size_t k) {
+                    Ctx& wcx = worker_ctx(ti);
+                    const int n = wave[k].net;
+                    wcx.concurrent = wave.size() > 1;
+                    wcx.clipped = false;
+                    wcx.clip_failed = false;
+                    mark_own_stamp(wcx, n, old_states[k]);
+                    if (pass == 0 || pass == 2) route_net_from(wcx, n, wave[k].conns, wave[k].pads);
+                    else route_net(wcx, n);
+                    clear_own_stamp(wcx);
+                    maybe_recycle_scratch(wcx);
+                    wcx.concurrent = false;
+                };
+                if (pool_->multi_domain() && wave.size() >= detail::kSpatialMinJobs) {
+                    auto dec = [&](int u, int& x, int& y) { x = node_x(u), y = node_y(u); };
+                    detail::run_spatial_wave(
+                        *pool_, wave.size(), static_cast<double>(nx_), static_cast<double>(ny_),
+                        [&](std::size_t k) {
+                            const std::size_t n = static_cast<std::size_t>(wave[k].net);
+                            return detail::net_spatial_centroid(net_stamped_[n] != 0, net_box_[n], plans_[n].terms, nx_, ny_, dec);
+                        },
+                        [&](std::size_t k) { return plans_[static_cast<std::size_t>(wave[k].net)].hpwl; }, run_sc_net,
+                        [&] { return out_of_time(); });
+                } else {
+                    std::vector<std::size_t> sdisp(wave.size());
+                    std::iota(sdisp.begin(), sdisp.end(), std::size_t{0});
+                    std::stable_sort(sdisp.begin(), sdisp.end(), [&](std::size_t a, std::size_t b) {
+                        return plans_[wave[a].net].hpwl > plans_[wave[b].net].hpwl;
+                    });
+                    pool_->run(
+                        wave.size(), [&](std::size_t ti, std::size_t rk) { run_sc_net(ti, sdisp[rk]); },
+                        [&] { return out_of_time(); }, WorkerPool::Deal::Spread, 0);
+                }
                 commit_search_tables();
                 if (wave.size() > 1) phase_open_.parallel_expansions += work_now().expansions - e0;
                 if (penalised) {
@@ -248,35 +258,45 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     penalised_ = true;
                     want_clean_ = true;
                     extra_begin();
-                    std::vector<std::size_t> fdisp(fn);
-                    std::iota(fdisp.begin(), fdisp.end(), std::size_t{0});
-                    std::stable_sort(fdisp.begin(), fdisp.end(), [&](std::size_t a, std::size_t b) {
-                        return plans_[wave[fjobs[a].k].net].hpwl > plans_[wave[fjobs[b].k].net].hpwl;
-                    });
                     const long long fe0 = fn > 1 ? work_now().expansions : 0;
-                    pool_->run(
-                        fn,
-                        [&](std::size_t ti, std::size_t rk) {
-                            const std::size_t j = fdisp[rk];
-                            Ctx& wcx = worker_ctx(ti);
-                            const std::size_t k = fjobs[j].k;
-                            const int n = wave[k].net;
-                            wcx.concurrent = fn > 1;
-                            wcx.clipped = false;
-                            wcx.clip_failed = false;
-                            begin_forbid(wcx);
-                            for (int node : fjobs[j].barred) wcx.forbid.mut_idx(static_cast<std::size_t>(node)) = wcx.forbid_gen;
-                            wcx.forbid_any = true;
-                            mark_own_stamp(wcx, n, f_old[j]);
-                            if (pass == 2) route_net_from(wcx, n, wave[k].conns, wave[k].pads);
-                            else route_net(wcx, n);
-                            clear_own_stamp(wcx);
-                            wcx.forbid_on = false;
-                            maybe_recycle_scratch(wcx);
-                            wcx.concurrent = false;
-                        },
-                        [&] { return out_of_time(); },
-                        WorkerPool::Deal::Spread, 0);
+                    auto run_forbid_job = [&](std::size_t ti, std::size_t j) {
+                        Ctx& wcx = worker_ctx(ti);
+                        const std::size_t k = fjobs[j].k;
+                        const int n = wave[k].net;
+                        wcx.concurrent = fn > 1;
+                        wcx.clipped = false;
+                        wcx.clip_failed = false;
+                        begin_forbid(wcx);
+                        for (int node : fjobs[j].barred) wcx.forbid.mut_idx(static_cast<std::size_t>(node)) = wcx.forbid_gen;
+                        wcx.forbid_any = true;
+                        mark_own_stamp(wcx, n, f_old[j]);
+                        if (pass == 2) route_net_from(wcx, n, wave[k].conns, wave[k].pads);
+                        else route_net(wcx, n);
+                        clear_own_stamp(wcx);
+                        wcx.forbid_on = false;
+                        maybe_recycle_scratch(wcx);
+                        wcx.concurrent = false;
+                    };
+                    if (pool_->multi_domain() && fn >= detail::kSpatialMinJobs) {
+                        auto dec = [&](int u, int& x, int& y) { x = node_x(u), y = node_y(u); };
+                        detail::run_spatial_wave(
+                            *pool_, fn, static_cast<double>(nx_), static_cast<double>(ny_),
+                            [&](std::size_t j) {
+                                const std::size_t n = static_cast<std::size_t>(wave[fjobs[j].k].net);
+                                return detail::net_spatial_centroid(net_stamped_[n] != 0, net_box_[n], plans_[n].terms, nx_, ny_, dec);
+                            },
+                            [&](std::size_t j) { return plans_[static_cast<std::size_t>(wave[fjobs[j].k].net)].hpwl; },
+                            run_forbid_job, [&] { return out_of_time(); });
+                    } else {
+                        std::vector<std::size_t> fdisp(fn);
+                        std::iota(fdisp.begin(), fdisp.end(), std::size_t{0});
+                        std::stable_sort(fdisp.begin(), fdisp.end(), [&](std::size_t a, std::size_t b) {
+                            return plans_[wave[fjobs[a].k].net].hpwl > plans_[wave[fjobs[b].k].net].hpwl;
+                        });
+                        pool_->run(
+                            fn, [&](std::size_t ti, std::size_t rk) { run_forbid_job(ti, fdisp[rk]); },
+                            [&] { return out_of_time(); }, WorkerPool::Deal::Spread, 0);
+                    }
                     commit_search_tables();
                     if (fn > 1) phase_open_.parallel_expansions += work_now().expansions - fe0;
                     hard_ = true;
