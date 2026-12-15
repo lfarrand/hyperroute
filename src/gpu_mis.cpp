@@ -16,6 +16,8 @@
 #include <unordered_map>
 
 #include "kr/geometry.hpp"
+#include "kr/via_spans.hpp"
+#include "obstacles.hpp"
 
 namespace kr {
 namespace {
@@ -203,45 +205,38 @@ std::uint64_t hash_selection(const std::vector<CandidateKey>& keys) {
 
 struct CandidateGeometry {
     struct Item {
-        int layer = -1;
+        LayerSpan span{-1, -1};
         bool via = false;
         Shape shape;
         double drill = 0.0;
     };
     std::vector<Item> items;
     Box bbox;
-    double clearance = 0.0;
+    double routed_clearance = 0.0;
     double max_drill = 0.0;
 };
-
-double effective_net_clearance(const Board& board, int net_id, const RouterOptions& opt) {
-    double c = board.default_clearance;
-    if (net_id >= 0 && net_id < static_cast<int>(board.nets.size()) &&
-        board.nets[static_cast<std::size_t>(net_id)].clearance > 0.0) {
-        c = board.nets[static_cast<std::size_t>(net_id)].clearance;
-    }
-    return std::max(c, opt.min_clearance_um);
-}
 
 CandidateGeometry extract_candidate_geometry(const Board& board, const CandidateRoute& cand,
                                              const RouterOptions& opt) {
     CandidateGeometry geom;
-    geom.clearance = effective_net_clearance(board, cand.key.net_id, opt);
+    geom.routed_clearance = detail::routed_clearance(board, cand.key.net_id, opt);
     for (const auto& w : cand.route.wires) {
         const double radius = std::max(0.0, w.width * 0.5);
+        const LayerSpan wsp{w.layer, w.layer};
         for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
             Shape s = Shape::capsule(w.pts[k], w.pts[k + 1], radius);
             geom.bbox.add(s.bbox());
-            geom.items.push_back({w.layer, false, std::move(s), 0.0});
+            geom.items.push_back({wsp, false, std::move(s), 0.0});
         }
     }
     for (const auto& v : cand.route.vias) {
         if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) continue;
         const auto& vp = board.vias[static_cast<std::size_t>(v.padstack)];
+        const LayerSpan vsp = effective_via_span(board, vp);
         Shape s = Shape::circle(v.pos, vp.diameter * 0.5);
         geom.bbox.add(s.bbox());
         geom.max_drill = std::max(geom.max_drill, vp.drill);
-        geom.items.push_back({-1, true, std::move(s), vp.drill});
+        geom.items.push_back({vsp, true, std::move(s), vp.drill});
     }
     return geom;
 }
@@ -249,8 +244,7 @@ CandidateGeometry extract_candidate_geometry(const Board& board, const Candidate
 bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
                          const RouterOptions& opt) {
     if (a.items.empty() || b.items.empty()) return false;
-    const double routed_margin = std::min(opt.routed_margin_um, opt.clearance_margin_um);
-    const double copper_need = std::max(a.clearance, b.clearance) + std::max(0.0, routed_margin);
+    const double copper_need = std::max(a.routed_clearance, b.routed_clearance);
     const double hole_need =
         std::max({copper_need,
                   opt.hole_clearance_um + std::max(a.max_drill, b.max_drill) * 0.5 +
@@ -265,12 +259,12 @@ bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
 
     for (const auto& ia : a.items) {
         for (const auto& ib : b.items) {
+            if (!spans_overlap(ia.span, ib.span)) continue;
             if (ia.via && ib.via && ia.drill > 0.0 && ib.drill > 0.0) {
                 const double need_hh =
                     (ia.drill + ib.drill) * 0.5 + opt.hole_to_hole_um + opt.clearance_margin_um;
                 if (norm(ia.shape.a - ib.shape.a) < need_hh - 1e-3) return true;
             }
-            if (ia.layer >= 0 && ib.layer >= 0 && ia.layer != ib.layer) continue;
             auto hole_hit = [&](const CandidateGeometry::Item& v,
                                 const CandidateGeometry::Item& other) {
                 if (!v.via || v.drill <= 0.0) return false;
@@ -286,77 +280,193 @@ bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
     return false;
 }
 
-double required_min_width(const Board& board, int net_id, const RouterOptions& opt) {
+struct NetWidthLimits {
+    double nominal = 0.0;
+    double neck_floor = 0.0;
+    bool neckdown_allowed = false;
+};
+
+NetWidthLimits compute_net_width_limits(const Board& board, int net_id, const RouterOptions& opt) {
     const Net& net = board.nets[static_cast<std::size_t>(net_id)];
-    const double nominal = (net.width > 0.0) ? net.width : board.default_width;
-    double floor_w = net.min_width;
+    const double base_w = (net.width > 0.0) ? net.width : board.default_width;
+    NetWidthLimits lim;
+    lim.nominal = std::max(base_w, net.min_width);
     if (opt.neckdown_um <= 0.0) {
-        floor_w = std::max(floor_w, nominal);
-    } else {
-        double w_def = board.default_width;
-        for (const auto& bn : board.nets) {
-            if (bn.width > 0.0 && bn.width < w_def) w_def = bn.width;
-        }
-        floor_w = std::max(floor_w, std::min(nominal, w_def));
+        lim.neck_floor = lim.nominal;
+        lim.neckdown_allowed = false;
+        return lim;
     }
-    return floor_w;
+    double w_def = board.default_width;
+    for (const auto& bn : board.nets) {
+        if (bn.width > 0.0 && bn.width < w_def) w_def = bn.width;
+    }
+    lim.neck_floor = std::max(net.min_width, std::min(lim.nominal, w_def));
+    lim.neckdown_allowed = lim.neck_floor + 1e-6 < lim.nominal;
+    return lim;
 }
 
-bool layers_overlap(int a_lo, int a_hi, int b_lo, int b_hi) {
-    if (a_lo < 0 || b_lo < 0) return true;
-    return a_lo <= b_hi && b_lo <= a_hi;
-}
-
-// Compute the actual number of pin-to-tree connections physically realized by
-// pads, candidate routed copper, and retained fixed copper for `net_id`.
-int count_physical_connections(const Board& board, const RouteResult& state, int net_id,
-                               const NetRoute& cand_route) {
+// Match GridRouter::mark_neck_zone (src/router_search.cpp:3585-3601): a sub-nominal
+// segment is legal only when both endpoints lie inside the same pad's neckdown zone
+// (pad copper bbox on `layer` inflated by `opt.neckdown_um`).
+bool segment_in_pad_neck_zone(const Board& board, int net_id, int layer, Vec2 p0, Vec2 p1,
+                              const RouterOptions& opt) {
+    if (opt.neckdown_um <= 0.0) return false;
     const Net& net = board.nets[static_cast<std::size_t>(net_id)];
-    std::vector<int> on_board_pads;
-    on_board_pads.reserve(net.pads.size());
+    const double pad_inflate = opt.neckdown_um + 1e-6;
     for (int pad_idx : net.pads) {
         if (pad_idx < 0 || pad_idx >= static_cast<int>(board.pads.size())) continue;
-        if (board.pad_place(board.pads[static_cast<std::size_t>(pad_idx)]) == PadPlace::OnBoard) {
-            on_board_pads.push_back(pad_idx);
+        const Pad& pad = board.pads[static_cast<std::size_t>(pad_idx)];
+        Box bb;
+        for (const auto& cs : pad.copper) {
+            if (cs.layer == -1 || cs.layer == layer) bb.add(cs.shape.bbox());
+        }
+        if (bb.empty()) continue;
+        const Box zone = bb.inflated(pad_inflate);
+        if (zone.contains(p0) && zone.contains(p1)) return true;
+    }
+    return false;
+}
+
+struct PlaneRegion {
+    int layer = -1;
+    std::vector<Vec2> outline;
+    std::vector<std::vector<Vec2>> windows;
+    bool planned = false;
+};
+
+bool point_in_plane_region(Vec2 p, const PlaneRegion& pl) {
+    if (pl.outline.size() < 3 || !point_in_polygon(p, pl.outline)) return false;
+    for (const auto& win : pl.windows) {
+        if (win.size() >= 3 && point_in_polygon(p, win)) return false;
+    }
+    return true;
+}
+
+struct NetConnectivitySummary {
+    int required_connections = 0;
+    int actual_routed = 0;
+    bool is_plane_fanout = false;
+};
+
+// Compute both CPU-authoritative required connections and actual physically realized
+// connections for `net_id` (covering standard multi-pad nets as well as single-pad
+// and multi-pad plane fan-outs with partial-span vias and retained fixed copper).
+NetConnectivitySummary analyze_net_connectivity(const Board& board, const RouterOptions& opt,
+                                                const RouteResult& state, int net_id,
+                                                const NetRoute& cand_route) {
+    NetConnectivitySummary summary;
+    const Net& net = board.nets[static_cast<std::size_t>(net_id)];
+
+    std::vector<PlaneRegion> net_planes;
+    bool has_planned_plane = false;
+    for (const auto& pl : board.planes) {
+        if (pl.net == net_id) {
+            net_planes.push_back({pl.layer, pl.outline, pl.windows, false});
         }
     }
-    if (on_board_pads.size() < 2) return 0;
+    for (const auto& pz : state.power_planes.zones) {
+        if (pz.net_name == net.name && !pz.outline_dsn.empty()) {
+            const int li = board.layer_index(pz.layer_name);
+            if (li >= 0) {
+                net_planes.push_back({li, pz.outline_dsn, {}, true});
+                has_planned_plane = true;
+            }
+        }
+    }
+    const bool net_skipped =
+        std::find(opt.skip_nets.begin(), opt.skip_nets.end(), net.name) != opt.skip_nets.end();
+    const bool fanout_eligible =
+        !net_planes.empty() && (net_skipped || has_planned_plane) &&
+        (has_planned_plane || opt.plane_fanout_um > 0.0) && net.via >= 0;
+
+    std::vector<int> on_board_pads;
+    on_board_pads.reserve(net.pads.size());
+    std::vector<int> fanout_pad_slots;
+    for (int pad_idx : net.pads) {
+        if (pad_idx < 0 || pad_idx >= static_cast<int>(board.pads.size())) continue;
+        const Pad& pad = board.pads[static_cast<std::size_t>(pad_idx)];
+        if (board.pad_place(pad) != PadPlace::OnBoard) continue;
+        const int slot = static_cast<int>(on_board_pads.size());
+        on_board_pads.push_back(pad_idx);
+        if (fanout_eligible && !pad.copper.empty()) {
+            bool on_plane = false;
+            for (const auto& pl : net_planes) {
+                if (pl.planned && !point_in_plane_region(pad.pos, pl)) continue;
+                for (const auto& cs : pad.copper) {
+                    if (cs.layer == -1 || cs.layer == pl.layer) on_plane = true;
+                }
+            }
+            if (!on_plane) fanout_pad_slots.push_back(slot);
+        }
+    }
+
+    if (fanout_eligible && !fanout_pad_slots.empty()) {
+        summary.is_plane_fanout = true;
+        summary.required_connections = static_cast<int>(fanout_pad_slots.size());
+    } else {
+        summary.required_connections =
+            on_board_pads.size() >= 2 ? static_cast<int>(on_board_pads.size()) - 1 : 0;
+    }
+
+    if (summary.required_connections == 0) return summary;
 
     struct ConnItem {
-        int lo = -1;
-        int hi = -1;
+        LayerSpan span{-1, -1};
         Shape shape;
         int pad_slot = -1;
+        bool touches_plane = false;
     };
-    std::vector<ConnItem> items;
-    const int max_layer = std::max(0, static_cast<int>(board.layers.size()) - 1);
+    auto layer_span = [](int layer) {
+        return layer < 0 ? LayerSpan{-1, -1} : LayerSpan{layer, layer};
+    };
 
+    std::vector<ConnItem> items;
     for (std::size_t slot = 0; slot < on_board_pads.size(); ++slot) {
         const Pad& pad = board.pads[static_cast<std::size_t>(on_board_pads[slot])];
         for (const auto& cs : pad.copper) {
-            const int lo = cs.layer >= 0 ? cs.layer : -1;
-            const int hi = cs.layer >= 0 ? cs.layer : -1;
-            items.push_back({lo, hi, cs.shape, static_cast<int>(slot)});
+            items.push_back({layer_span(cs.layer), cs.shape, static_cast<int>(slot), false});
         }
     }
+
+    auto via_hits_plane = [&](Vec2 pos, LayerSpan vspan) {
+        if (!summary.is_plane_fanout) return false;
+        for (const auto& pl : net_planes) {
+            if (via_touches_layer(vspan, pl.layer) && point_in_plane_region(pos, pl)) return true;
+        }
+        return false;
+    };
+
+    auto wire_hits_plane = [&](int layer, Vec2 a, Vec2 b) {
+        if (!summary.is_plane_fanout) return false;
+        for (const auto& pl : net_planes) {
+            if (pl.layer == layer &&
+                (point_in_plane_region(a, pl) || point_in_plane_region(b, pl))) {
+                return true;
+            }
+        }
+        return false;
+    };
+
     for (const auto& w : cand_route.wires) {
         for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
-            items.push_back(
-                {w.layer, w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5), -1});
+            items.push_back({layer_span(w.layer),
+                             Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5), -1,
+                             wire_hits_plane(w.layer, w.pts[k], w.pts[k + 1])});
         }
     }
     for (const auto& v : cand_route.vias) {
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(v.padstack)];
-        const int lo = (vp.layer_from >= 0 && vp.layer_to >= vp.layer_from) ? vp.layer_from : 0;
-        const int hi = (vp.layer_from >= 0 && vp.layer_to >= vp.layer_from) ? vp.layer_to : max_layer;
-        items.push_back({lo, hi, Shape::circle(v.pos, vp.diameter * 0.5), -1});
+        const LayerSpan vspan = effective_via_span(board, vp);
+        items.push_back({vspan, Shape::circle(v.pos, vp.diameter * 0.5), -1,
+                         via_hits_plane(v.pos, vspan)});
     }
 
     auto add_fixed_wire = [&](const FixedWire& fw) {
         if (fw.net != net_id || fw.pts.empty()) return;
         for (std::size_t k = 0; k == 0 || k + 1 < fw.pts.size(); ++k) {
             const Vec2 b = fw.pts.size() > 1 ? fw.pts[k + 1] : fw.pts[k];
-            items.push_back({fw.layer, fw.layer, Shape::capsule(fw.pts[k], b, fw.width * 0.5), -1});
+            items.push_back({layer_span(fw.layer), Shape::capsule(fw.pts[k], b, fw.width * 0.5), -1,
+                             wire_hits_plane(fw.layer, fw.pts[k], b)});
         }
     };
     for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) {
@@ -373,17 +483,16 @@ int count_physical_connections(const Board& board, const RouteResult& state, int
         if (i < state.fixed_via_removed.size() && state.fixed_via_removed[i]) continue;
         if (fv.padstack < 0 || fv.padstack >= static_cast<int>(board.vias.size())) continue;
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
-        const int lo = (fv.layer_from >= 0 && fv.layer_to >= fv.layer_from)
-                           ? fv.layer_from
-                           : ((vp.layer_from >= 0 && vp.layer_to >= vp.layer_from) ? vp.layer_from : 0);
-        const int hi =
-            (fv.layer_from >= 0 && fv.layer_to >= fv.layer_from)
-                ? fv.layer_to
-                : ((vp.layer_from >= 0 && vp.layer_to >= vp.layer_from) ? vp.layer_to : max_layer);
-        items.push_back({lo, hi, Shape::circle(fv.pos, vp.diameter * 0.5), -1});
+        const bool has_override =
+            fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
+        const LayerSpan vspan =
+            has_override ? resolve_via_span(board, fv) : effective_via_span(board, vp);
+        items.push_back({vspan, Shape::circle(fv.pos, vp.diameter * 0.5), -1,
+                         via_hits_plane(fv.pos, vspan)});
     }
 
-    std::vector<int> parent(items.size());
+    const int plane_node = static_cast<int>(items.size());
+    std::vector<int> parent(items.size() + 1);
     std::iota(parent.begin(), parent.end(), 0);
     auto find_root = [&](int x) {
         while (parent[static_cast<std::size_t>(x)] != x) {
@@ -401,6 +510,7 @@ int count_physical_connections(const Board& board, const RouteResult& state, int
 
     std::vector<int> first_pad_item(on_board_pads.size(), -1);
     for (std::size_t i = 0; i < items.size(); ++i) {
+        if (items[i].touches_plane) unite(static_cast<int>(i), plane_node);
         const int slot = items[i].pad_slot;
         if (slot < 0) continue;
         if (first_pad_item[static_cast<std::size_t>(slot)] < 0) {
@@ -412,11 +522,22 @@ int count_physical_connections(const Board& board, const RouteResult& state, int
 
     for (std::size_t i = 0; i < items.size(); ++i) {
         for (std::size_t j = i + 1; j < items.size(); ++j) {
-            if (!layers_overlap(items[i].lo, items[i].hi, items[j].lo, items[j].hi)) continue;
+            if (!spans_overlap(items[i].span, items[j].span)) continue;
             if (dist_shape_shape(items[i].shape, items[j].shape) <= kZeroGap) {
                 unite(static_cast<int>(i), static_cast<int>(j));
             }
         }
+    }
+
+    if (summary.is_plane_fanout) {
+        const int proot = find_root(plane_node);
+        int connected_fanout = 0;
+        for (int slot : fanout_pad_slots) {
+            const int idx = first_pad_item[static_cast<std::size_t>(slot)];
+            if (idx >= 0 && find_root(idx) == proot) ++connected_fanout;
+        }
+        summary.actual_routed = connected_fanout;
+        return summary;
     }
 
     std::vector<int> roots;
@@ -426,13 +547,13 @@ int count_physical_connections(const Board& board, const RouteResult& state, int
         if (idx >= 0) {
             roots.push_back(find_root(idx));
         } else {
-            // Pad without copper shapes forms its own isolated component.
             roots.push_back(-1 - static_cast<int>(slot));
         }
     }
     std::sort(roots.begin(), roots.end());
     roots.erase(std::unique(roots.begin(), roots.end()), roots.end());
-    return static_cast<int>(on_board_pads.size()) - static_cast<int>(roots.size());
+    summary.actual_routed = static_cast<int>(on_board_pads.size()) - static_cast<int>(roots.size());
+    return summary;
 }
 
 struct ViolationKey {
@@ -471,7 +592,7 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
         reason = "invalid net_id";
         return false;
     }
-    const double min_w = required_min_width(board, cand.key.net_id, opt);
+    const NetWidthLimits wlim = compute_net_width_limits(board, cand.key.net_id, opt);
     const int nl = static_cast<int>(board.layers.size());
     for (const auto& w : cand.route.wires) {
         if (w.layer < 0 || w.layer >= nl) {
@@ -482,7 +603,7 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
             reason = "non-positive or non-finite wire width";
             return false;
         }
-        if (min_w > 0.0 && w.width + 1e-6 < min_w) {
+        if (wlim.neck_floor > 0.0 && w.width + 1e-6 < wlim.neck_floor) {
             reason = "wire width below net min_width floor";
             return false;
         }
@@ -494,6 +615,15 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
             if (!std::isfinite(p.x) || !std::isfinite(p.y)) {
                 reason = "non-finite wire coordinate";
                 return false;
+            }
+        }
+        if (wlim.nominal > 0.0 && w.width + 1e-6 < wlim.nominal) {
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                if (!segment_in_pad_neck_zone(board, cand.key.net_id, w.layer, w.pts[k],
+                                              w.pts[k + 1], opt)) {
+                    reason = "sub-nominal neckdown wire extends outside pad neckdown zone";
+                    return false;
+                }
             }
         }
     }
@@ -513,8 +643,19 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
         reason = "invalid claimed connection counts";
         return false;
     }
-    const int actual_routed = count_physical_connections(board, state, cand.key.net_id, cand.route);
-    if (cand.route.connections_routed > actual_routed) {
+    const NetConnectivitySummary conn =
+        analyze_net_connectivity(board, opt, state, cand.key.net_id, cand.route);
+    const int base_req =
+        (cand.key.net_id < static_cast<int>(state.nets.size()) &&
+         state.nets[static_cast<std::size_t>(cand.key.net_id)].connections > 0)
+            ? state.nets[static_cast<std::size_t>(cand.key.net_id)].connections
+            : 0;
+    const int required_conns = std::max(conn.required_connections, base_req);
+    if (cand.route.connections < required_conns) {
+        reason = "candidate connections below required net connection count";
+        return false;
+    }
+    if (cand.route.connections_routed > conn.actual_routed) {
         reason = "claimed connections_routed exceeds physical copper connectivity";
         return false;
     }
@@ -562,14 +703,18 @@ CandidateMetrics candidate_metrics_from_route(int net_id, int cand_id, const Net
             bends += static_cast<std::int32_t>(w.pts.size() - 2);
         }
     }
-    const double scaled_nm = std::isfinite(total_um) ? (total_um * 1000.0) : 0.0;
-    constexpr double kMaxDoubleI64 = 9.0e18;
-    if (scaled_nm >= kMaxDoubleI64) {
+    if (!std::isfinite(total_um)) {
         m.wire_length_nm = std::numeric_limits<std::int64_t>::max();
-    } else if (scaled_nm <= 0.0) {
-        m.wire_length_nm = 0;
     } else {
-        m.wire_length_nm = static_cast<std::int64_t>(std::llround(scaled_nm));
+        const double scaled_nm = total_um * 1000.0;
+        constexpr double kMaxDoubleI64 = 9.0e18;
+        if (!std::isfinite(scaled_nm) || scaled_nm >= kMaxDoubleI64) {
+            m.wire_length_nm = std::numeric_limits<std::int64_t>::max();
+        } else if (scaled_nm <= 0.0) {
+            m.wire_length_nm = 0;
+        } else {
+            m.wire_length_nm = static_cast<std::int64_t>(std::llround(scaled_nm));
+        }
     }
     m.via_count = static_cast<std::int32_t>(route.vias.size());
     m.bend_count = bends;
@@ -836,35 +981,54 @@ MisResult select_conflict_mis(const ConflictGraph& graph,
         }
     }
 
-    // Phase B: Chunked deterministic Blelloch/Luby parallel-friendly MIS completion.
+    // Phase B: Globally synchronized Blelloch/Luby MIS rounds dispatched in
+    // WDDM-TDR-bounded chunks. Evaluating active neighbors globally across all
+    // chunks guarantees chunk boundaries never override candidate priority, so
+    // chunked and unchunked dispatch produce the exact same independent set.
     const int requested_threads = std::max(1, opt.threads);
-    std::vector<std::uint8_t> in_chunk(static_cast<std::size_t>(n), 0);
-
+    std::vector<std::vector<int>> chunk_canon_verts;
+    chunk_canon_verts.reserve(result.chunks.size());
     for (const auto& ch : result.chunks) {
-        std::vector<int> chunk_active;
-        chunk_active.reserve(ch.candidate_indices.size());
+        std::vector<int> verts;
+        verts.reserve(ch.candidate_indices.size());
         for (int orig : ch.candidate_indices) {
-            const int cu = cg.orig_to_canon[static_cast<std::size_t>(orig)];
-            in_chunk[static_cast<std::size_t>(cu)] = 1;
-            if (active[static_cast<std::size_t>(cu)]) chunk_active.push_back(cu);
+            verts.push_back(cg.orig_to_canon[static_cast<std::size_t>(orig)]);
+        }
+        chunk_canon_verts.push_back(std::move(verts));
+    }
+
+    int remaining_active = 0;
+    for (int cu = 0; cu < n; ++cu) {
+        if (active[static_cast<std::size_t>(cu)]) ++remaining_active;
+    }
+
+    std::vector<std::uint8_t> round_winner(static_cast<std::size_t>(n), 0);
+    while (remaining_active > 0) {
+        ++result.report.luby_rounds;
+        std::fill(round_winner.begin(), round_winner.end(), std::uint8_t{0});
+
+        std::unordered_map<int, int> best_active_net;
+        if (graph.enforce_one_per_net) {
+            for (int cu = 0; cu < n; ++cu) {
+                if (!active[static_cast<std::size_t>(cu)]) continue;
+                const int net = cg.keys[static_cast<std::size_t>(cu)].net_id;
+                if (net < 0) continue;
+                auto [it, inserted] = best_active_net.emplace(net, cu);
+                if (!inserted && higher_priority(cu, it->second)) it->second = cu;
+            }
         }
 
-        while (!chunk_active.empty()) {
-            ++result.report.luby_rounds;
-
-            std::unordered_map<int, int> best_active_net;
-            if (graph.enforce_one_per_net) {
-                for (int cu : chunk_active) {
-                    const int net = cg.keys[static_cast<std::size_t>(cu)].net_id;
-                    if (net < 0) continue;
-                    auto [it, inserted] = best_active_net.emplace(net, cu);
-                    if (!inserted && higher_priority(cu, it->second)) it->second = cu;
-                }
+        // Dispatch winner predicates chunk-by-chunk (bounded per TDR chunk),
+        // reading the immutable global `active` bitmap and writing disjoint slots.
+        for (const auto& verts : chunk_canon_verts) {
+            std::vector<int> chunk_active;
+            chunk_active.reserve(verts.size());
+            for (int cu : verts) {
+                if (active[static_cast<std::size_t>(cu)]) chunk_active.push_back(cu);
             }
+            if (chunk_active.empty()) continue;
 
             const std::size_t m = chunk_active.size();
-            std::vector<std::uint8_t> is_winner(m, 0);
-
             auto eval_range = [&](std::size_t lo, std::size_t hi) {
                 for (std::size_t idx = lo; idx < hi; ++idx) {
                     const int cu = chunk_active[idx];
@@ -877,13 +1041,12 @@ MisResult select_conflict_mis(const ConflictGraph& graph,
                     }
                     bool local_max = true;
                     for (int cv : cg.adj[static_cast<std::size_t>(cu)]) {
-                        if (active[static_cast<std::size_t>(cv)] &&
-                            in_chunk[static_cast<std::size_t>(cv)] && higher_priority(cv, cu)) {
+                        if (active[static_cast<std::size_t>(cv)] && higher_priority(cv, cu)) {
                             local_max = false;
                             break;
                         }
                     }
-                    if (local_max) is_winner[idx] = 1;
+                    if (local_max) round_winner[static_cast<std::size_t>(cu)] = 1;
                 }
             };
 
@@ -905,21 +1068,16 @@ MisResult select_conflict_mis(const ConflictGraph& graph,
             } else {
                 eval_range(0, m);
             }
-
-            // Commit round winners synchronously (canonical order within chunk).
-            for (std::size_t idx = 0; idx < m; ++idx) {
-                if (is_winner[idx]) accept_canonical(chunk_active[idx]);
-            }
-
-            // Compact remaining active vertices in this chunk.
-            chunk_active.erase(
-                std::remove_if(chunk_active.begin(), chunk_active.end(),
-                               [&](int cu) { return !active[static_cast<std::size_t>(cu)]; }),
-                chunk_active.end());
         }
 
-        for (int orig : ch.candidate_indices) {
-            in_chunk[static_cast<std::size_t>(cg.orig_to_canon[static_cast<std::size_t>(orig)])] = 0;
+        // Synchronously commit all winners from the global round.
+        for (int cu = 0; cu < n; ++cu) {
+            if (round_winner[static_cast<std::size_t>(cu)]) accept_canonical(cu);
+        }
+
+        remaining_active = 0;
+        for (int cu = 0; cu < n; ++cu) {
+            if (active[static_cast<std::size_t>(cu)]) ++remaining_active;
         }
     }
 
@@ -1013,23 +1171,33 @@ CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
         NetRoute prev = out.committed.nets[static_cast<std::size_t>(net_id)];
         out.committed.nets[static_cast<std::size_t>(net_id)] = cand.route;
 
-        auto cand_viols = count_violations(verify_routes(board, out.committed, opt));
-        int new_viol_count = 0;
+        const auto raw_viols = verify_routes(board, out.committed, opt);
+        int touched_net_viols = 0;
         std::string first_new_what;
+        for (const auto& v : raw_viols) {
+            if (v.net_a == net_id || v.net_b == net_id) {
+                ++touched_net_viols;
+                if (first_new_what.empty()) first_new_what = v.what;
+            }
+        }
+        auto cand_viols = count_violations(raw_viols);
+        int new_other_viols = 0;
         for (const auto& [vk, cnt] : cand_viols) {
+            if (vk.net_a == net_id || vk.net_b == net_id) continue;
             const auto it = current_viols.find(vk);
             const int prev_cnt = (it != current_viols.end()) ? it->second : 0;
             if (cnt > prev_cnt) {
-                new_viol_count += (cnt - prev_cnt);
+                new_other_viols += (cnt - prev_cnt);
                 if (first_new_what.empty()) first_new_what = vk.what;
             }
         }
-        if (new_viol_count > 0) {
+        const int reject_viols = touched_net_viols + new_other_viols;
+        if (reject_viols > 0) {
             out.committed.nets[static_cast<std::size_t>(net_id)] = std::move(prev);
             out.rejected_candidates.push_back(
                 {idx, cand.key,
                  first_new_what.empty() ? "exact clearance violation" : first_new_what,
-                 new_viol_count});
+                 reject_viols});
             ++out.report.clearance_rejected_count;
             return false;
         }

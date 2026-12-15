@@ -792,25 +792,31 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
         CHECK(copper_connected(board, cr_inc.committed, 2, true));
     }
 
-    SECTION("Finding 3: compares exact violation identities against current state (no reusable allowance)") {
+    SECTION("Finding 3: rejects any violation on touched net and proves equal-count swap & freed-allowance rejection") {
         const Board board = make_three_net_board();
         const RouterOptions opt = test_opts();
 
-        // Base has 1 pre-existing edge-clearance violation on Net 0 (routed along bottom edge y = 100).
+        // Base has Net 0 legally routed EXCEPT for 1 edge-clearance via at (6000, 100) (exact count == 1!).
         RouteResult base;
         base.nets.resize(board.nets.size());
         base.connections = 3;
         for (auto& nr : base.nets) nr.connections = 1;
-        base.nets[0] = make_poly_route(0, 250.0, {{3000, 4000}, {3000, 100}, {21000, 100}, {21000, 4000}});
+        base.nets[0] = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
+        base.nets[0].vias.push_back({0, {6000, 100}});
         const auto base_viols = verify_routes(board, base, opt);
-        REQUIRE_FALSE(base_viols.empty());
+        REQUIRE(base_viols.size() == 1);
 
-        // Case A: replacing Net 0 with a DIFFERENT illegal route (top edge y = 15900, same violation count!)
-        // must be REJECTED because the violation identity is new!
+        // Case A: replacing Net 0 with a DIFFERENT 1-violation route (via moved to (12000, 100),
+        // exact same violation count 1 == 1!) must be REJECTED.
         CandidateRoute n0_diff_illegal;
         n0_diff_illegal.key = {0, 0};
-        n0_diff_illegal.route =
-            make_poly_route(0, 250.0, {{3000, 4000}, {3000, 15900}, {21000, 15900}, {21000, 4000}});
+        n0_diff_illegal.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
+        n0_diff_illegal.route.vias.push_back({0, {12000, 100}});
+        {
+            RouteResult probe = base;
+            probe.nets[0] = n0_diff_illegal.route;
+            REQUIRE(verify_routes(board, probe, opt).size() == base_viols.size());
+        }
 
         MisResult mis_swap;
         mis_swap.selected_indices = {0};
@@ -818,17 +824,23 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
         CHECK(cr_swap.report.committed_count == 0);
         CHECK(cr_swap.report.clearance_rejected_count == 1);
 
-        // Case B: Net 0 commits a LEGAL route (eliminating the baseline violation -> 0 violations),
-        // then Net 1 proposes an ILLEGAL route introducing 1 violation. The freed baseline count MUST NOT
-        // act as an allowance for Net 1!
+        // Case B: Net 0 commits a LEGAL route (fixing its 1 violation -> 0 violations), while Net 1
+        // proposes a 1-violation route (via at (12000, 15900), exact same count 1 == 1 as original base!).
+        // The freed baseline count MUST NOT act as an allowance for Net 1!
         CandidateRoute n0_legal;
         n0_legal.key = {0, 0};
         n0_legal.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
 
         CandidateRoute n1_illegal;
         n1_illegal.key = {1, 0};
-        n1_illegal.route =
-            make_poly_route(0, 250.0, {{3000, 8000}, {3000, 15900}, {21000, 15900}, {21000, 8000}});
+        n1_illegal.route = make_straight_route(0, 250.0, {3000, 8000}, {21000, 8000});
+        n1_illegal.route.vias.push_back({0, {12000, 15900}});
+        {
+            RouteResult probe = base;
+            probe.nets[0] = n0_legal.route;
+            probe.nets[1] = n1_illegal.route;
+            REQUIRE(verify_routes(board, probe, opt).size() == base_viols.size());
+        }
 
         MisResult mis_both;
         mis_both.selected_indices = {0, 1};
@@ -839,6 +851,36 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
         CHECK(cr_both.report.final_violations == 0);
         CHECK(verify_routes(board, cr_both.committed, opt).empty());
         CHECK(copper_connected(board, cr_both.committed, 0));
+
+        // Case C (Round-2 #3): Net 0's via stays fixed at (10000, 6000) while Net 1 moves its
+        // too-close via from (10000, 6200) to (10200, 6000), producing the EXACT same Violation::where
+        // (10000, 6000), same (net_a, net_b), and same count (1 == 1) -> must STILL be REJECTED!
+        RouteResult base_pair = base;
+        base_pair.nets[0] = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
+        base_pair.nets[0].vias.push_back({0, {10000, 6000}});
+        base_pair.nets[1] = make_straight_route(0, 250.0, {3000, 8000}, {21000, 8000});
+        base_pair.nets[1].vias.push_back({0, {10000, 6200}});
+        const auto pair_base_v = verify_routes(board, base_pair, opt);
+        REQUIRE(pair_base_v.size() == 1);
+
+        CandidateRoute n1_moved_via;
+        n1_moved_via.key = {1, 0};
+        n1_moved_via.route = make_straight_route(0, 250.0, {3000, 8000}, {21000, 8000});
+        n1_moved_via.route.vias.push_back({0, {10200, 6000}});
+        {
+            RouteResult probe = base_pair;
+            probe.nets[1] = n1_moved_via.route;
+            const auto moved_v = verify_routes(board, probe, opt);
+            REQUIRE(moved_v.size() == pair_base_v.size());
+            REQUIRE(moved_v[0].where.x == pair_base_v[0].where.x);
+            REQUIRE(moved_v[0].where.y == pair_base_v[0].where.y);
+        }
+        MisResult mis_pair;
+        mis_pair.selected_indices = {0};
+        const CommitResult cr_pair =
+            commit_advisory_mis(board, opt, base_pair, {n1_moved_via}, mis_pair);
+        CHECK(cr_pair.report.committed_count == 0);
+        CHECK(cr_pair.report.clearance_rejected_count == 1);
     }
 
     SECTION("Finding 4: negative finite raw score overflow (-1e308 * 1000 -> -Inf) saturates to INT64_MIN") {
@@ -917,5 +959,371 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
         const std::string j = res.report.to_json();
         CHECK(j.find("\"edge_cap_exceeded\":true") != std::string::npos);
         CHECK(j.find("\"tdr_guard_satisfied\":false") != std::string::npos);
+    }
+}
+
+TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu_mis][review2]") {
+    SECTION("Round-2 #1: neckdown width is confined to pad neckdown zones, not whole 18 mm tracks") {
+        Board board = make_three_net_board();
+        board.nets[0].width = 500.0;  // wide net on 250 um default board
+        RouterOptions opt = test_opts();
+        opt.neckdown_um = 1000.0;
+
+        RouteResult base;
+        base.nets.resize(board.nets.size());
+        base.connections = 3;
+        for (auto& nr : base.nets) nr.connections = 1;
+
+        // Full 18 mm track at 250 um width extends far outside the 1000 um pad neckdown zones -> REJECTED!
+        CandidateRoute full_narrow;
+        full_narrow.key = {0, 0};
+        full_narrow.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
+
+        MisResult m0;
+        m0.selected_indices = {0};
+        const CommitResult cr_bad = commit_advisory_mis(board, opt, base, {full_narrow}, m0);
+        CHECK(cr_bad.report.committed_count == 0);
+        CHECK(cr_bad.report.clearance_rejected_count == 1);
+        REQUIRE(cr_bad.rejected_candidates.size() == 1);
+        CHECK(cr_bad.rejected_candidates[0].reason.find("neckdown") != std::string::npos);
+
+        // Legal neckdown: 250 um stubs within 1000 um of pads A1 & A2, 500 um trunk across the middle -> ACCEPTED!
+        CandidateRoute zoned_neck;
+        zoned_neck.key = {0, 1};
+        zoned_neck.route.connections = 1;
+        zoned_neck.route.connections_routed = 1;
+        zoned_neck.route.wires.push_back({0, 250.0, {{3000, 4000}, {3600, 4000}}});
+        zoned_neck.route.wires.push_back({0, 500.0, {{3600, 4000}, {20400, 4000}}});
+        zoned_neck.route.wires.push_back({0, 250.0, {{20400, 4000}, {21000, 4000}}});
+
+        const CommitResult cr_ok = commit_advisory_mis(board, opt, base, {zoned_neck}, m0);
+        CHECK(cr_ok.report.committed_count == 1);
+        CHECK(cr_ok.report.final_violations == 0);
+        CHECK(copper_connected(board, cr_ok.committed, 0));
+    }
+
+    SECTION("Round-2 #2 & #5: partial-span blind vias respect effective_via_span in connectivity and conflicts") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.with_via = true;
+        s.comps.push_back({"SMD1", "U1", 3000, 4000});
+        s.comps.push_back({"SMD1", "U2", 21000, 4000});
+        s.comps.push_back({"SMD1", "V1", 3000, 8000});
+        s.comps.push_back({"SMD1", "V2", 21000, 8000});
+        s.nets.push_back({"N0", {"U1-1", "U2-1"}});
+        s.nets.push_back({"N1", {"V1-1", "V2-1"}});
+        Board board = read_dsn(make_dsn(s));
+
+        // Add L0-L1 blind via encoded via legacy top/bot fields (top=0, bot=1, layer_from/to=-1).
+        ViaPadstack blind_01;
+        blind_01.name = "Blind01";
+        blind_01.diameter = 500.0;
+        blind_01.drill = 200.0;
+        blind_01.top = 0;
+        blind_01.bot = 1;
+        blind_01.kind = ViaKind::Blind;
+        const int blind_ps = static_cast<int>(board.vias.size());
+        board.vias.push_back(blind_01);
+
+        // Give U2 copper on L3 (B.Cu, layer 3) and L1 (layer 1) for separate tests.
+        board.pads[1].copper.clear();
+        board.pads[1].copper.push_back({3, Shape::circle({21000, 4000}, 400.0)});
+
+        const RouterOptions opt = test_opts();
+        RouteResult base;
+        base.nets.resize(board.nets.size());
+        base.connections = 2;
+        for (auto& nr : base.nets) nr.connections = 1;
+
+        // Round-2 #2a: L0 wire -> L0-L1 blind via -> L3 wire CANNOT bridge L0 to L3!
+        CandidateRoute false_bridge;
+        false_bridge.key = {0, 0};
+        false_bridge.route.connections = 1;
+        false_bridge.route.connections_routed = 1;
+        false_bridge.route.wires.push_back({0, 250.0, {{3000, 4000}, {12000, 4000}}});
+        false_bridge.route.vias.push_back({blind_ps, {12000, 4000}});
+        false_bridge.route.wires.push_back({3, 250.0, {{12000, 4000}, {21000, 4000}}});
+
+        MisResult m0;
+        m0.selected_indices = {0};
+        const CommitResult cr_false = commit_advisory_mis(board, opt, base, {false_bridge}, m0);
+        CHECK(cr_false.report.committed_count == 0);
+        CHECK(cr_false.report.clearance_rejected_count == 1);
+
+        // Round-2 #2b: Retained FixedVia with L0-L1 instance override also cannot bridge to L3.
+        Board board_fv = board;
+        board_fv.fixed_vias.push_back({0, 0, {12000, 4000}, ViaKind::Blind, 0, 1});
+        CandidateRoute fv_bridge;
+        fv_bridge.key = {0, 1};
+        fv_bridge.route.connections = 1;
+        fv_bridge.route.connections_routed = 1;
+        fv_bridge.route.wires.push_back({0, 250.0, {{3000, 4000}, {12000, 4000}}});
+        fv_bridge.route.wires.push_back({3, 250.0, {{12000, 4000}, {21000, 4000}}});
+        const CommitResult cr_fv_false = commit_advisory_mis(board_fv, opt, base, {fv_bridge}, m0);
+        CHECK(cr_fv_false.report.committed_count == 0);
+        CHECK(cr_fv_false.report.clearance_rejected_count == 1);
+
+        // Round-2 #2c: L0 wire -> L0-L1 blind via -> L1 wire DOES legally connect L0 to L1!
+        Board board_l1 = board;
+        board_l1.pads[1].copper.clear();
+        board_l1.pads[1].copper.push_back({1, Shape::circle({21000, 4000}, 400.0)});
+        CandidateRoute true_bridge;
+        true_bridge.key = {0, 2};
+        true_bridge.route.connections = 1;
+        true_bridge.route.connections_routed = 1;
+        true_bridge.route.wires.push_back({0, 250.0, {{3000, 4000}, {12000, 4000}}});
+        true_bridge.route.vias.push_back({blind_ps, {12000, 4000}});
+        true_bridge.route.wires.push_back({1, 250.0, {{12000, 4000}, {21000, 4000}}});
+        const CommitResult cr_true = commit_advisory_mis(board_l1, opt, base, {true_bridge}, m0);
+        CHECK(cr_true.report.committed_count == 1);
+        CHECK(cr_true.report.final_violations == 0);
+        CHECK(copper_connected(board_l1, cr_true.committed, 0));
+
+        // Round-2 #5: L0-L1 blind via on Net 0 directly over Net 1's L3 track has NO conflict edge!
+        CandidateRoute blind_cand;
+        blind_cand.key = {0, 0};
+        blind_cand.route.vias.push_back({blind_ps, {10000, 6000}});
+
+        CandidateRoute l3_track;
+        l3_track.key = {1, 0};
+        l3_track.route = make_straight_route(3, 250.0, {3000, 6000}, {18000, 6000});
+
+        CandidateRoute l1_track;
+        l1_track.key = {1, 1};
+        l1_track.route = make_straight_route(1, 250.0, {3000, 6000}, {18000, 6000});
+
+        const ConflictGraph g_disjoint =
+            build_conflict_graph_from_candidates(board, {blind_cand, l3_track}, opt);
+        CHECK(g_disjoint.edges.empty());
+
+        const ConflictGraph g_overlap =
+            build_conflict_graph_from_candidates(board, {blind_cand, l1_track}, opt);
+        CHECK(g_overlap.edges.size() == 1);
+    }
+
+    SECTION("Round-2 #4: three-pad net rejects candidate lowering connections to 1") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 12000;
+        s.layers = 2;
+        s.comps.push_back({"SMD1", "P1", 3000, 6000});
+        s.comps.push_back({"SMD1", "P2", 12000, 6000});
+        s.comps.push_back({"SMD1", "P3", 21000, 6000});
+        s.nets.push_back({"TRI", {"P1-1", "P2-1", "P3-1"}});
+        const Board board = read_dsn(make_dsn(s));
+        const RouterOptions opt = test_opts();
+
+        RouteResult base;
+        base.nets.resize(1);
+        base.nets[0].connections = 2;
+        base.connections = 2;
+
+        // Candidate joins only P1-P2 and lowers connections from 2 to 1 to appear complete -> REJECTED!
+        CandidateRoute lowered;
+        lowered.key = {0, 0};
+        lowered.route = make_straight_route(0, 250.0, {3000, 6000}, {12000, 6000});
+        lowered.route.connections = 1;
+        lowered.route.connections_routed = 1;
+
+        // Candidate honestly reports connections=2, routed=2 while joining all 3 pads -> ACCEPTED!
+        CandidateRoute full_tri;
+        full_tri.key = {0, 1};
+        full_tri.route = make_straight_route(0, 250.0, {3000, 6000}, {21000, 6000});
+        full_tri.route.connections = 2;
+        full_tri.route.connections_routed = 2;
+
+        MisResult m0;
+        m0.selected_indices = {0};
+        const CommitResult cr_low = commit_advisory_mis(board, opt, base, {lowered, full_tri}, m0);
+        CHECK(cr_low.report.committed_count == 0);
+        CHECK(cr_low.report.clearance_rejected_count == 1);
+        REQUIRE(cr_low.rejected_candidates.size() == 1);
+        CHECK(cr_low.rejected_candidates[0].reason.find("required net connection count") !=
+              std::string::npos);
+
+        CommitOptions fb;
+        fb.fallback_on_reject = true;
+        const CommitResult cr_full =
+            commit_advisory_mis(board, opt, base, {lowered, full_tri}, m0, fb);
+        CHECK(cr_full.report.committed_count == 1);
+        CHECK(cr_full.committed.nets[0].complete());
+        CHECK(cr_full.committed.connections_routed == 2);
+        CHECK(copper_connected(board, cr_full.committed, 0));
+    }
+
+    SECTION("Round-2 #6: conflict graph includes detail::routed_margin two-SES-unit floor") {
+        Board board = make_three_net_board();
+        // Set resolution to mil 10 (1 unit = 2.54 um -> 2 units = 5.08 um).
+        board.resolution_unit = "mil";
+        board.resolution_value = 10.0;
+        board.default_clearance = 200.0;
+        for (auto& n : board.nets) n.clearance = 200.0;
+
+        RouterOptions opt = test_opts();
+        opt.routed_margin_um = 1.0;
+        opt.clearance_margin_um = 10.0;
+
+        // Two 250 um tracks (radius 125 um each):
+        // Center separation 453 um -> copper gap = 203 um < 205.08 um (MUST conflict!).
+        CandidateRoute t0;
+        t0.key = {0, 0};
+        t0.route = make_straight_route(0, 250.0, {3000, 5000}, {18000, 5000});
+
+        CandidateRoute t1_too_close;
+        t1_too_close.key = {1, 0};
+        t1_too_close.route = make_straight_route(0, 250.0, {3000, 5453}, {18000, 5453});
+
+        // Center separation 456 um -> copper gap = 206 um >= 205.08 um (legal, NO conflict).
+        CandidateRoute t1_legal;
+        t1_legal.key = {1, 1};
+        t1_legal.route = make_straight_route(0, 250.0, {3000, 5456}, {18000, 5456});
+
+        const ConflictGraph g_close =
+            build_conflict_graph_from_candidates(board, {t0, t1_too_close}, opt);
+        CHECK(g_close.edges.size() == 1);
+
+        const ConflictGraph g_ok =
+            build_conflict_graph_from_candidates(board, {t0, t1_legal}, opt);
+        CHECK(g_ok.edges.empty());
+    }
+
+    SECTION("Round-2 #7: single-pad and multi-pad plane fan-out semantics match router") {
+        BoardSpec s;
+        s.w = 20000;
+        s.h = 10000;
+        s.layers = 2;
+        s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 15000, 5000}};
+        s.nets = {{"GND", {"U1-1"}}, {"PWR", {"U2-1"}}};
+        s.extra_structure =
+            "    (plane GND (polygon B.Cu 0  100 100  19900 100  19900 9900  100 9900)"
+            " (window (polygon B.Cu 0  3500 3500  6500 3500  6500 6500  3500 6500)))\n";
+        Board board = read_dsn(make_dsn(s));
+        const int gnd = board.net_index("GND");
+        REQUIRE(gnd >= 0);
+
+        RouterOptions opt = test_opts();
+        opt.skip_nets = {"GND"};
+        opt.plane_fanout_um = 3000.0;
+
+        RouteResult base;
+        base.nets.resize(board.nets.size());
+
+        // 1. Single-pad legal fan-out: F.Cu stub from U1 (5000,5000) to (7000,5000) + via into B.Cu pour.
+        CandidateRoute gnd_ok;
+        gnd_ok.key = {gnd, 0};
+        gnd_ok.route.connections = 1;
+        gnd_ok.route.connections_routed = 1;
+        gnd_ok.route.wires.push_back({0, 250.0, {{5000, 5000}, {7000, 5000}}});
+        gnd_ok.route.vias.push_back({0, {7000, 5000}});
+
+        MisResult m0;
+        m0.selected_indices = {0};
+        const CommitResult cr_gnd_ok = commit_advisory_mis(board, opt, base, {gnd_ok}, m0);
+        CHECK(cr_gnd_ok.report.committed_count == 1);
+        CHECK(cr_gnd_ok.report.final_violations == 0);
+        CHECK(cr_gnd_ok.committed.nets[static_cast<std::size_t>(gnd)].complete());
+
+        // 2. Single-pad illegal fan-out: via placed INSIDE the plane window at (5500, 5000) -> REJECTED!
+        CandidateRoute gnd_in_window;
+        gnd_in_window.key = {gnd, 1};
+        gnd_in_window.route.connections = 1;
+        gnd_in_window.route.connections_routed = 1;
+        gnd_in_window.route.wires.push_back({0, 250.0, {{5000, 5000}, {5500, 5000}}});
+        gnd_in_window.route.vias.push_back({0, {5500, 5000}});
+
+        const CommitResult cr_gnd_win = commit_advisory_mis(board, opt, base, {gnd_in_window}, m0);
+        CHECK(cr_gnd_win.report.committed_count == 0);
+        CHECK(cr_gnd_win.report.clearance_rejected_count == 1);
+
+        // 3. Multi-pad fan-out into a planned power plane zone (independent stubs, pads not joined on F.Cu).
+        BoardSpec s2;
+        s2.w = 20000;
+        s2.h = 10000;
+        s2.layers = 2;
+        s2.comps = {{"SMD1", "P1", 4000, 5000}, {"SMD1", "P2", 16000, 5000}};
+        s2.nets = {{"VCC", {"P1-1", "P2-1"}}};
+        const Board b2 = read_dsn(make_dsn(s2));
+        RouteResult base_planned;
+        base_planned.nets.resize(1);
+        PlannedPlaneZone pz;
+        pz.net_name = "VCC";
+        pz.layer_name = "B.Cu";
+        pz.outline_dsn = {{500, 500}, {19500, 500}, {19500, 9500}, {500, 9500}};
+        base_planned.power_planes.zones.push_back(pz);
+
+        CandidateRoute vcc_fanout;
+        vcc_fanout.key = {0, 0};
+        vcc_fanout.route.connections = 2;
+        vcc_fanout.route.connections_routed = 2;
+        vcc_fanout.route.wires.push_back({0, 250.0, {{4000, 5000}, {5500, 5000}}});
+        vcc_fanout.route.vias.push_back({0, {5500, 5000}});
+        vcc_fanout.route.wires.push_back({0, 250.0, {{16000, 5000}, {14500, 5000}}});
+        vcc_fanout.route.vias.push_back({0, {14500, 5000}});
+
+        const CommitResult cr_planned =
+            commit_advisory_mis(b2, test_opts(), base_planned, {vcc_fanout}, m0);
+        CHECK(cr_planned.report.committed_count == 1);
+        CHECK(cr_planned.report.final_violations == 0);
+        CHECK(cr_planned.committed.nets[0].complete());
+    }
+
+    SECTION("Round-2 #8: non-finite wire length saturates to INT64_MAX (worst priority, not 0)") {
+        NetRoute nan_route =
+            make_straight_route(0, 250.0, {0, 0}, {std::numeric_limits<double>::quiet_NaN(), 0});
+        NetRoute inf_route =
+            make_straight_route(0, 250.0, {0, 0}, {std::numeric_limits<double>::infinity(), 0});
+        NetRoute valid_route = make_straight_route(0, 250.0, {0, 0}, {10000, 0});
+
+        const auto m_nan = candidate_metrics_from_route(0, 0, nan_route);
+        const auto m_inf = candidate_metrics_from_route(0, 1, inf_route);
+        const auto m_ok = candidate_metrics_from_route(0, 2, valid_route);
+
+        CHECK(m_nan.wire_length_nm == std::numeric_limits<std::int64_t>::max());
+        CHECK(m_inf.wire_length_nm == std::numeric_limits<std::int64_t>::max());
+        const auto scores = score_candidates_fixed_point({m_nan, m_inf, m_ok});
+        CHECK(scores[2] > scores[0]);
+        CHECK(scores[2] > scores[1]);
+    }
+
+    SECTION("Round-2 #9: chunked MIS matches unchunked global MIS exactly across split edges") {
+        // Direct Copilot split-adjacent-pair regression:
+        ConflictGraph pair;
+        pair.keys = {{0, 0}, {1, 0}};
+        pair.edges = {{0, 1}};
+        const std::vector<std::int64_t> pair_scores = {0, 1000};
+
+        MisOptions unchunked;
+        unchunked.use_chunked_dispatch = false;
+        MisOptions chunked_1;
+        chunked_1.use_chunked_dispatch = true;
+        chunked_1.chunking.max_chunk_candidates = 1;
+
+        const auto r_global = select_conflict_mis(pair, pair_scores, {}, unchunked);
+        const auto r_chunk1 = select_conflict_mis(pair, pair_scores, {}, chunked_1);
+        CHECK(r_global.selected_indices == std::vector<int>{1});
+        CHECK(r_chunk1.selected_indices == r_global.selected_indices);
+        CHECK(r_chunk1.report.selection_hash == r_global.report.selection_hash);
+
+        // General invariance on a larger multi-chunk graph with cross-chunk edges:
+        const ConflictGraph g = build_bulk_graph(64, 3, 500, 99123u);
+        std::vector<std::int64_t> sc(g.keys.size());
+        for (std::size_t i = 0; i < sc.size(); ++i) {
+            sc[i] = static_cast<std::int64_t>((i * 48271u) % 10000u);
+        }
+        MisOptions chunked_7;
+        chunked_7.use_chunked_dispatch = true;
+        chunked_7.chunking.max_chunk_candidates = 7;
+        chunked_7.threads = 4;
+
+        const auto rg = select_conflict_mis(g, sc, {}, unchunked);
+        const auto rc1 = select_conflict_mis(g, sc, {}, chunked_1);
+        const auto rc7 = select_conflict_mis(g, sc, {}, chunked_7);
+        CHECK(rc1.selected_indices == rg.selected_indices);
+        CHECK(rc7.selected_indices == rg.selected_indices);
+        CHECK(rc1.report.selection_hash == rg.report.selection_hash);
+        CHECK(rc7.report.selection_hash == rg.report.selection_hash);
+        CHECK(rc7.report.luby_rounds == rg.report.luby_rounds);
     }
 }
