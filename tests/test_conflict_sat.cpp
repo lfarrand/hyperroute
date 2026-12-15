@@ -923,3 +923,127 @@ TEST_CASE("conflict_sat: weighted B&B via/track improvement, multi-component Max
     REQUIRE(core_mid_budget.status == ConflictSatStatus::Unsat);
     REQUIRE_FALSE(core_mid_budget.core_net_ids.empty());
 }
+
+TEST_CASE("conflict_sat: certification rejects disconnected copper and accepts fixed-copper continuity",
+          "[conflict_sat]") {
+    Board board = make_synthetic_board(2, 20000.0, 16000.0, 200.0, 200.0);
+    const RouterOptions opt = test_router_options();
+    add_smd_pad(board, 0, "J1", "1", 0, {2000.0, 4000.0});
+    add_smd_pad(board, 0, "J2", "1", 0, {14000.0, 4000.0});
+
+    // 1. Empty CandidateRoute for a 2-pad net passes clearance verify_routes() trivially,
+    //    but certification MUST reject it as disconnected copper and roll back cleanly!
+    ConflictZone empty_cand_zone;
+    {
+        ConflictZoneNet n0;
+        n0.net_id = 0;
+        CandidateRoute empty_route;
+        empty_route.candidate_id = 0;
+        n0.candidates.push_back(std::move(empty_route));
+        empty_cand_zone.nets.push_back(std::move(n0));
+    }
+    const ConflictSatResult empty_sol = solve_conflict_zone(board, opt, empty_cand_zone);
+    REQUIRE(empty_sol.status == ConflictSatStatus::Sat);
+    RouteResult rr;
+    const auto cert_empty = certify_and_apply_conflict_solution(board, opt, empty_cand_zone, empty_sol, rr);
+    REQUIRE_FALSE(cert_empty.committed);
+    REQUIRE_FALSE(cert_empty.report.certified);
+    REQUIRE(cert_empty.violations.size() == 1);
+    REQUIRE_THAT(cert_empty.violations[0].what, ContainsSubstring("disconnected copper"));
+    REQUIRE(rr.nets.empty());  // rolled back untouched
+
+    // 2. Broken/gapped wire that stops short of the second pad must also be rejected!
+    ConflictZone gapped_zone;
+    {
+        ConflictZoneNet n0;
+        n0.net_id = 0;
+        n0.candidates.push_back(make_fcu_route(0, {{2000.0, 4000.0}, {8000.0, 4000.0}}));
+        gapped_zone.nets.push_back(std::move(n0));
+    }
+    const ConflictSatResult gapped_sol = solve_conflict_zone(board, opt, gapped_zone);
+    REQUIRE(gapped_sol.status == ConflictSatStatus::Sat);
+    const auto cert_gap = certify_and_apply_conflict_solution(board, opt, gapped_zone, gapped_sol, rr);
+    REQUIRE_FALSE(cert_gap.committed);
+    REQUIRE(cert_gap.violations.size() == 1);
+    REQUIRE_THAT(cert_gap.violations[0].what, ContainsSubstring("disconnected copper"));
+
+    // 3. Retained fixed copper (incremental wire + via) bridging the remaining half makes it legal!
+    board.fixed_wires.push_back(FixedWire{0, 1, 200.0, {{8000.0, 4000.0}, {14000.0, 4000.0}}});
+    board.fixed_vias.push_back(FixedVia{0, 0, {8000.0, 4000.0}});
+    board.fixed_vias.push_back(FixedVia{0, 0, {14000.0, 4000.0}});
+    // Remove fixed_via on pad0's other pad: put pad2 as B.Cu or bridge via at (13000, 4000) + F.Cu stub!
+    board.fixed_vias.pop_back();
+    board.fixed_wires.back().pts = {{8000.0, 4000.0}, {13000.0, 4000.0}};
+    board.fixed_vias.push_back(FixedVia{0, 0, {13000.0, 4000.0}});
+    board.fixed_wires.push_back(FixedWire{0, 0, 200.0, {{13000.0, 4000.0}, {14000.0, 4000.0}}});
+
+    const auto cert_fixed = certify_and_apply_conflict_solution(board, opt, gapped_zone, gapped_sol, rr);
+    REQUIRE(cert_fixed.committed);
+    REQUIRE(cert_fixed.violations.empty());
+    REQUIRE(cert_fixed.report.certified);
+    REQUIRE(verify_routes(board, rr, opt).empty());
+    REQUIRE(krtest::copper_connected(board, rr, 0, /*existing=*/true));
+}
+
+TEST_CASE("conflict_sat: budget-exhausted minimization does not publish unproven core as minimal",
+          "[conflict_sat]") {
+    // Copilot review counterexample:
+    //   Nets 1, 2, 3 form a 3-net/2-channel pigeonhole UNSAT core (channels y=4000, y=6000).
+    //   Net 0 is a redundant singleton whose sole candidate conflicts ONLY with net 1's channel 0
+    //   (via a short stub at x=3000, y=4000 where only net 1 passes).
+    //   At max_decisions = 0:
+    //     +act_0 -> forces x_{0,0} -> forbids x_{1,ch0} -> forces x_{1,ch1} -> forbids x_{2,ch1} & x_{3,ch1}
+    //     -> forces x_{2,ch0} -> forbids x_{3,ch0} -> UNSAT at 0 decisions with 4-net initial core {0,1,2,3}!
+    //   Deletion minimization then tries dropping net 0 (leaving {1,2,3}, which needs >= 1 decision) and
+    //   hits max_decisions = 0 -> MUST NOT publish the 4-net unproven core as minimal!
+    Board board = make_synthetic_board(4, 24000.0, 16000.0, 200.0, 200.0);
+    const RouterOptions opt = test_router_options();
+
+    ConflictZone zone;
+    {
+        // Net 0: sole candidate only touches x in [2000, 3500] at y = 4000 (hits ONLY net 1's ch0).
+        ConflictZoneNet n0;
+        n0.net_id = 0;
+        n0.candidates.push_back(make_fcu_route(0, {{2000.0, 4000.0}, {3500.0, 4000.0}}));
+        zone.nets.push_back(std::move(n0));
+
+        // Net 1: ch0 passes through [2500, 18000] at y=4000 (conflicts with net 0 AND shared [8000,18000]).
+        ConflictZoneNet n1;
+        n1.net_id = 1;
+        n1.candidates.push_back(make_fcu_route(0, {{2500.0, 4000.0}, {18000.0, 4000.0}}));
+        n1.candidates.push_back(make_fcu_route(1, {{8000.0, 6000.0}, {18000.0, 6000.0}}));
+        zone.nets.push_back(std::move(n1));
+
+        // Nets 2 & 3: ch0 and ch1 only occupy shared [8000, 18000] (disjoint from net 0!).
+        for (int ni = 2; ni <= 3; ++ni) {
+            ConflictZoneNet zn;
+            zn.net_id = ni;
+            zn.candidates.push_back(make_fcu_route(0, {{8000.0, 4000.0}, {18000.0, 4000.0}}));
+            zn.candidates.push_back(make_fcu_route(1, {{8000.0, 6000.0}, {18000.0, 6000.0}}));
+            zone.nets.push_back(std::move(zn));
+        }
+    }
+
+    // 1. At max_decisions = 0: UNSAT is proved with 0 decisions, but minimization cannot finish!
+    ConflictSatOptions zero_budget;
+    zero_budget.max_decisions = 0;
+    zero_budget.extract_unsat_core = true;
+    const ConflictSatResult res0 = solve_conflict_zone(board, opt, zone, zero_budget);
+    REQUIRE(res0.status == ConflictSatStatus::Unsat);
+    REQUIRE(res0.report.decisions == 0);
+    REQUIRE_FALSE(res0.report.minimal_unsat_core_proved);
+    REQUIRE(res0.minimal_unsat_core_net_ids.empty());
+    REQUIRE(res0.report.minimal_unsat_core_net_ids.empty());
+    CHECK_THAT(res0.report.to_json(), ContainsSubstring("\"minimal_unsat_core_proved\":false"));
+    CHECK_THAT(res0.report.to_json(), ContainsSubstring("\"minimal_unsat_core_net_ids\":[]"));
+
+    // 2. With sufficient budget: minimization drops redundant singleton net 0 and proves {1, 2, 3} minimal!
+    ConflictSatOptions full_budget;
+    full_budget.max_decisions = 1000;
+    full_budget.extract_unsat_core = true;
+    const ConflictSatResult res_full = solve_conflict_zone(board, opt, zone, full_budget);
+    REQUIRE(res_full.status == ConflictSatStatus::Unsat);
+    REQUIRE(res_full.report.minimal_unsat_core_proved);
+    REQUIRE(res_full.minimal_unsat_core_net_ids == std::vector<int>({1, 2, 3}));
+    CHECK_THAT(res_full.report.to_json(), ContainsSubstring("\"minimal_unsat_core_proved\":true"));
+}

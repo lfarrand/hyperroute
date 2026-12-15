@@ -101,7 +101,8 @@ struct ConflictSatReport {
     std::int64_t max_decisions = 0;
     int total_vias = 0;
     std::int64_t total_track_um = 0;
-    std::vector<int> minimal_unsat_core_net_ids;   // canonical sorted Board::nets indices
+    bool minimal_unsat_core_proved = false;        // true iff deletion minimization finished within budget
+    std::vector<int> minimal_unsat_core_net_ids;   // populated only when minimal_unsat_core_proved == true
     std::vector<ChosenCandidate> chosen_candidates; // sorted by net_id
     ConflictObjectiveDelta objective_delta;
     bool certified = false;

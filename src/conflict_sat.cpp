@@ -683,7 +683,7 @@ bool minimize_unsat_core_indices(const ConflictGraph& graph,
             in_core[static_cast<std::size_t>(drop_idx)] = 0;
             const auto tighter = core_lits_to_net_indices(sub_core_lits, graph.total_vars, n);
             if (!tighter.empty()) {
-                std::fill(in_core.begin(), in_core.end(), 0);
+                std::fill(in_core.begin(), in_core.end(), std::uint8_t{0});
                 for (const int idx : tighter) in_core[static_cast<std::size_t>(idx)] = 1;
             }
         }
@@ -1184,6 +1184,138 @@ int count_on_board_pads(const Board& board, int net_id) {
     return count;
 }
 
+// Verify physical copper connectivity of every on-board pad of `net_id` across routed wires,
+// routed vias, and retained existing copper (matching krtest::copper_connected()).
+bool verify_net_copper_connected(const Board& board, const RouteResult& candidate, int net_id) {
+    struct CopperPiece {
+        int layer = -1;  // -1: all layers
+        Shape shape;
+        Box bbox;
+        int pad = -1;    // 0..on_board_pads-1 for pad shapes, -1 otherwise
+    };
+
+    const Net& net = board.nets[static_cast<std::size_t>(net_id)];
+    std::vector<int> on_board_pads;
+    on_board_pads.reserve(net.pads.size());
+    for (const int pad_idx : net.pads) {
+        if (pad_idx >= 0 && pad_idx < static_cast<int>(board.pads.size()) &&
+            board.pad_place(board.pads[static_cast<std::size_t>(pad_idx)]) == PadPlace::OnBoard) {
+            on_board_pads.push_back(pad_idx);
+        }
+    }
+    if (on_board_pads.size() <= 1) return true;
+
+    std::vector<CopperPiece> items;
+    auto push_shape = [&](int layer, Shape s, int pad_local) {
+        const Box bb = s.bbox();
+        items.push_back(CopperPiece{layer, std::move(s), bb, pad_local});
+    };
+
+    for (std::size_t k = 0; k < on_board_pads.size(); ++k) {
+        const Pad& pad = board.pads[static_cast<std::size_t>(on_board_pads[k])];
+        if (pad.copper.empty()) {
+            push_shape(-1, Shape::circle(pad.pos, 0.0), static_cast<int>(k));
+        } else {
+            for (const auto& cs : pad.copper) {
+                push_shape(cs.layer, cs.shape, static_cast<int>(k));
+            }
+        }
+    }
+
+    const NetRoute& nr = candidate.nets[static_cast<std::size_t>(net_id)];
+    for (const auto& w : nr.wires) {
+        const double r = std::max(0.0, w.width * 0.5);
+        if (w.pts.size() == 1) {
+            push_shape(w.layer, Shape::capsule(w.pts[0], w.pts[0], r), -1);
+        } else {
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                push_shape(w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], r), -1);
+            }
+        }
+    }
+    for (const auto& v : nr.vias) {
+        const double dia = (v.padstack >= 0 && v.padstack < static_cast<int>(board.vias.size()))
+                               ? board.vias[static_cast<std::size_t>(v.padstack)].diameter
+                               : 0.0;
+        push_shape(-1, Shape::circle(v.pos, std::max(0.0, dia * 0.5)), -1);
+    }
+
+    auto add_fixed_wire = [&](const FixedWire& fw) {
+        if (fw.net != net_id || fw.pts.empty()) return;
+        const double r = std::max(0.0, fw.width * 0.5);
+        if (fw.pts.size() == 1) {
+            push_shape(fw.layer, Shape::capsule(fw.pts[0], fw.pts[0], r), -1);
+        } else {
+            for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+                push_shape(fw.layer, Shape::capsule(fw.pts[k], fw.pts[k + 1], r), -1);
+            }
+        }
+    };
+    for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) {
+        if (i >= candidate.fixed_wire_removed.size() || !candidate.fixed_wire_removed[i]) {
+            add_fixed_wire(board.fixed_wires[i]);
+        }
+    }
+    for (const auto& part : candidate.fixed_wire_kept_parts) add_fixed_wire(part.second);
+    for (std::size_t i = 0; i < board.fixed_vias.size(); ++i) {
+        const FixedVia& fv = board.fixed_vias[i];
+        if (fv.net == net_id && (i >= candidate.fixed_via_removed.size() || !candidate.fixed_via_removed[i])) {
+            const double dia = (fv.padstack >= 0 && fv.padstack < static_cast<int>(board.vias.size()))
+                                   ? board.vias[static_cast<std::size_t>(fv.padstack)].diameter
+                                   : 0.0;
+            push_shape(-1, Shape::circle(fv.pos, std::max(0.0, dia * 0.5)), -1);
+        }
+    }
+
+    std::vector<int> parent(items.size());
+    std::iota(parent.begin(), parent.end(), 0);
+    auto find_root = [&](int x) {
+        int r = x;
+        while (parent[static_cast<std::size_t>(r)] != r) r = parent[static_cast<std::size_t>(r)];
+        while (parent[static_cast<std::size_t>(x)] != r) {
+            const int nxt = parent[static_cast<std::size_t>(x)];
+            parent[static_cast<std::size_t>(x)] = r;
+            x = nxt;
+        }
+        return r;
+    };
+    auto unite = [&](int a, int b) {
+        const int ra = find_root(a);
+        const int rb = find_root(b);
+        if (ra != rb) parent[static_cast<std::size_t>(ra)] = rb;
+    };
+
+    // All copper shapes of one pad form a single conductor.
+    std::vector<int> first_pad_shape(on_board_pads.size(), -1);
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        const int p = items[i].pad;
+        if (p < 0) continue;
+        if (first_pad_shape[static_cast<std::size_t>(p)] < 0) {
+            first_pad_shape[static_cast<std::size_t>(p)] = static_cast<int>(i);
+        } else {
+            unite(static_cast<int>(i), first_pad_shape[static_cast<std::size_t>(p)]);
+        }
+    }
+
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        for (std::size_t j = i + 1; j < items.size(); ++j) {
+            const auto& a = items[i];
+            const auto& b = items[j];
+            if (a.layer >= 0 && b.layer >= 0 && a.layer != b.layer) continue;
+            if (!boxes_within(a.bbox, b.bbox, kZeroGap)) continue;
+            if (dist_shape_shape(a.shape, b.shape) <= kZeroGap) {
+                unite(static_cast<int>(i), static_cast<int>(j));
+            }
+        }
+    }
+
+    const int root = find_root(first_pad_shape[0]);
+    for (std::size_t k = 1; k < first_pad_shape.size(); ++k) {
+        if (find_root(first_pad_shape[k]) != root) return false;
+    }
+    return true;
+}
+
 struct ZoneObjective {
     int routed_nets = 0;
     int vias = 0;
@@ -1267,6 +1399,7 @@ std::string conflict_sat_report_to_json(const ConflictSatReport& r) {
        << "\"max_decisions\":" << r.max_decisions << ","
        << "\"total_vias\":" << r.total_vias << ","
        << "\"total_track_um\":" << r.total_track_um << ","
+       << "\"minimal_unsat_core_proved\":" << (r.minimal_unsat_core_proved ? "true" : "false") << ","
        << "\"minimal_unsat_core_net_ids\":[";
     for (std::size_t i = 0; i < r.minimal_unsat_core_net_ids.size(); ++i) {
         if (i > 0) os << ",";
@@ -1547,12 +1680,15 @@ ConflictSatResult solve_conflict_graph(const ConflictGraph& graph, const Conflic
 
         std::vector<int> core_indices = core_lits_to_net_indices(core_lits, graph.total_vars, n);
         if (sat_opt.extract_unsat_core) {
-            minimize_unsat_core_indices(graph, cdcl, core_indices, max_dec);
+            const bool core_proved_minimal = minimize_unsat_core_indices(graph, cdcl, core_indices, max_dec);
             total_decisions = cdcl.decisions();
-            for (const int idx : core_indices) {
-                res.minimal_unsat_core_net_ids.push_back(graph.nets[static_cast<std::size_t>(idx)].net_id);
+            res.report.minimal_unsat_core_proved = core_proved_minimal;
+            if (core_proved_minimal) {
+                for (const int idx : core_indices) {
+                    res.minimal_unsat_core_net_ids.push_back(graph.nets[static_cast<std::size_t>(idx)].net_id);
+                }
+                res.report.minimal_unsat_core_net_ids = res.minimal_unsat_core_net_ids;
             }
-            res.report.minimal_unsat_core_net_ids = res.minimal_unsat_core_net_ids;
         }
 
         if (sat_opt.allow_partial) {
@@ -1784,13 +1920,29 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
     cert.report.objective_delta = cert.objective_delta;
 
     std::vector<Violation> violations = verify_routes(board, candidate, router_opt);
+    for (const auto& zn : zone.nets) {
+        const NetRoute& nr = candidate.nets[static_cast<std::size_t>(zn.net_id)];
+        if (nr.connections > 0 && nr.complete() && !verify_net_copper_connected(board, candidate, zn.net_id)) {
+            Vec2 where{};
+            const auto& pads = board.nets[static_cast<std::size_t>(zn.net_id)].pads;
+            if (!pads.empty() && pads[0] >= 0 && pads[0] < static_cast<int>(board.pads.size())) {
+                where = board.pads[static_cast<std::size_t>(pads[0])].pos;
+            }
+            violations.push_back(Violation{
+                "disconnected copper for net " + board.nets[static_cast<std::size_t>(zn.net_id)].name,
+                zn.net_id,
+                -1,
+                where,
+            });
+        }
+    }
     cert.report.certification_violations = static_cast<int>(violations.size());
     if (!violations.empty()) {
         cert.committed = false;
         cert.report.certified = false;
         cert.violations = std::move(violations);
-        cert.reject_reason = "verify_routes reported " + std::to_string(cert.violations.size()) +
-                             " violation(s); rolled back cleanly";
+        cert.reject_reason = "certification reported " + std::to_string(cert.violations.size()) +
+                             " violation(s) (verify_routes / copper connectivity); rolled back cleanly";
         return cert;
     }
 
