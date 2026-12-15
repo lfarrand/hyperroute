@@ -189,6 +189,28 @@ follow-up gates on Lee's PC:
   heavy `--wide-batch` boards with `1t == 4t == 8t == 32t` determinism and `0` new DRC, and merged
   gated behind opt-in `--parallel-astar` (default OFF, preserving `100%` SHA-256 bit-identity on
   default and plain `--wide-batch` `video 1,420/1,458`).
+- **Step S13 (`#204`, Plan item 11, 2026-12-15):** 48-run exclusive-slot interleaved M2/M3 A/B
+  (`--pin-main-cpu 20`, ordinary pages) of opt-in `--global-route` vs default on all 8 KiCad demos
+  at `main` `76149457` ([evidence](../bench/sweeps/2026-12-15_s13-global-route-8demos/README.md)):
+  `video` resolved **`1.621×` faster** (`305.61 -> 188.49 s`, `-45.62%` exp) at `-6` routed
+  (`1,423/1,458`) and `pic_programmer` resolved `1.190×` faster (`125/125`), while `coldfire`
+  resolved **`0.505×` slower** (`34.06 -> 67.43 s`, `-7` routed) and `interf_u` resolved
+  **`0.439×` slower** (`4.62 -> 10.53 s`, `+1` routed) due to post-negotiation `repair` blow-up;
+  `0` new KiCad 10.0.8 DRC on all 8 demos and `1t == 32t` deterministic. Default promotion closed
+  **NO-GO**; `--global-route` stays opt-in as-is (item 11 closed `done 2026-12-15`).
+- **Step S14 / S15 (PR #205, Plan item 31, 2026-12-15):** 21 timed runs on `1×–16×` synthetic
+  tiled `video` (`1,458–23,328` connections) on Lee's PC (`--pin-main-cpu 20`, ordinary pages)
+  with **`0` new KiCad 10.0.8 DRC across `17/17` checked boards**: coarse global routing stays
+  **`<= 1.371%`** of router time (`9.40 s / 685.48 s`, `2,361,248` coarse nodes, `99.64%` hit rate
+  at `video-16x`) and peak memory stays **`<= 11.21 GiB`** (`8.9%` of `126 GiB`), while
+  `max_cells` (`60M`) coarsens the fine grid at `4×`/`8×`/`16×` (a fine-grid representation cap,
+  not a coarse-graph scaling limit). 3-round M2 interleaved A/B on `video-2x` (`--wide-batch
+  --global-route` vs `--wide-batch`) resolved **`1.492×` faster** (`249.85 -> 167.45 s`, `-45.66%`
+  exp, `3/3` wins) at `-45` routed (`2,745` vs `2,790/2,916`). Third coarse level closed **NO-GO**
+  (`N` left unset; item 31 closed `done 2026-12-15`). Phase P census at `16×` showed `60.8%–70.6%`
+  serial `endgame + second_chance`, `2 GiB` scratch capping `16 -> 7` workers despite `701 MiB`
+  paged slabs (`53K–81K` `slab_frees`), and pass-1 concurrency reaching `2,968` (`8×`) and `5,936`
+  (`16×`).
 
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test
@@ -326,8 +348,10 @@ twice, compares the files and all pads' positions, nets and classes, checks for 
 pads and prepares a DSN for each size. It compares every exported net's pin multiset with
 the source-derived tile mapping, including KiCad's aliases for duplicate pad numbers.
 It checks the matching project against the pinned project and verifies the DSN class
-memberships, widths, clearances and via padstacks. Routing and the crossover measurements
-remain open.
+memberships, widths, clearances and via padstacks. Step S14 (PR #205, 2026-12-15) measured `1×–16×`
+on Lee's PC with `0` new KiCad 10.0.8 DRC across `17/17` boards and closed item 31 / Step S15
+**NO-GO** on a third coarse level (`N` left unset: coarse stage stays `<= 1.371%` of router time
+and peak RAM stays `<= 11.21 GiB`, while `max_cells = 60M` coarsens the fine grid at `4×–16×`).
 
 ### The KiCad Routing Tools boards
 
