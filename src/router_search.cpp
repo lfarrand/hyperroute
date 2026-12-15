@@ -2753,9 +2753,9 @@ bool GridRouter::search_window_parallel_impl(Ctx& cx, int net, const std::vector
     }
     if (global_min_key == UINT64_MAX) return false;
 
-    const int req_t =
-        opt_.threads > 0 ? opt_.threads : static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
-    const int want_t = std::clamp(req_t, 1, detail::SingleCcdPool::kMaxThreads);
+    const int hw_threads = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+    const int req_t = opt_.threads > 0 ? opt_.threads : hw_threads;
+    const int want_t = std::clamp(std::min(req_t, hw_threads), 1, detail::SingleCcdPool::kMaxThreads);
     detail::SingleCcdPool* pool = nullptr;
     if (want_t > 1) {
         if (!par_pool_ || par_pool_->max_threads() < want_t) {

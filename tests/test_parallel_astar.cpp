@@ -241,6 +241,63 @@ TEST_CASE("parallel_astar: SingleCcdPool dispatches shards cleanly across thread
     }
 }
 
+TEST_CASE("parallel_astar: par_spin_wait backoff and 8-thread SingleCcdPool rapid epochs", "[parallel_astar]") {
+    // Immediate completion (0 spins, 0 yields).
+    int polls = 0;
+    kr::detail::par_spin_wait([&]() noexcept {
+        ++polls;
+        return true;
+    });
+    REQUIRE(polls == 1);
+
+    // spin_limit = 0 hits std::this_thread::yield() deterministically on every poll.
+    polls = 0;
+    kr::detail::par_spin_wait(
+        [&]() noexcept {
+            ++polls;
+            return polls >= 3;
+        },
+        /*spin_limit=*/0);
+    REQUIRE(polls == 3);
+
+    // Bounded spin-then-yield: spins for 2 pauses, then yields until done.
+    polls = 0;
+    kr::detail::par_spin_wait(
+        [&]() noexcept {
+            ++polls;
+            return polls >= 6;
+        },
+        /*spin_limit=*/2);
+    REQUIRE(polls == 6);
+
+    // Default spin_limit path.
+    polls = 0;
+    kr::detail::par_spin_wait([&]() noexcept {
+        ++polls;
+        return polls >= 3;
+    });
+    REQUIRE(polls == 3);
+
+    // Rapid 8-thread SingleCcdPool epoch barrier stress (exercises spin-yield under oversubscription).
+    SingleCcdPool pool(SingleCcdPool::kMaxThreads);
+    constexpr int kCycles = 4;
+    constexpr int kEpochsPerCycle = 200;
+    struct EpochPayload {
+        std::array<std::atomic<int>, SingleCcdPool::kMaxThreads> tid_hits{};
+    } ep;
+    auto fn = [](void* raw, int tid, int nt) {
+        auto& p = *static_cast<EpochPayload*>(raw);
+        if (tid >= 0 && tid < nt) p.tid_hits[static_cast<std::size_t>(tid)].fetch_add(1, std::memory_order_relaxed);
+    };
+    for (int c = 0; c < kCycles; ++c) {
+        SingleCcdPool::ActiveGuard guard(&pool, SingleCcdPool::kMaxThreads);
+        for (int e = 0; e < kEpochsPerCycle; ++e) pool.dispatch(fn, &ep);
+    }
+    for (int t = 0; t < SingleCcdPool::kMaxThreads; ++t) {
+        REQUIRE(ep.tid_hits[static_cast<std::size_t>(t)].load() == kCycles * kEpochsPerCycle);
+    }
+}
+
 TEST_CASE("parallel_astar: exact path optimality vs serial A* when bend_cost == 0", "[parallel_astar]") {
     const Board b = make_single_net_maze_board();
     RouterOptions o;

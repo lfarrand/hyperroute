@@ -64,6 +64,22 @@ inline void par_cpu_pause() noexcept {
 #endif
 }
 
+// Bounded spin-then-yield wait: spin on par_cpu_pause() for `spin_limit` iterations (~2-5 us
+// on uncontended Zen 5 where barrier latency is ~181 ns), then yield so preempted workers
+// under CPU oversubscription are scheduled immediately instead of starving a full OS quantum.
+template <typename Pred>
+inline void par_spin_wait(Pred&& done, int spin_limit = 512) noexcept {
+    int spins = 0;
+    while (!done()) {
+        if (spins < spin_limit) {
+            par_cpu_pause();
+            ++spins;
+        } else {
+            std::this_thread::yield();
+        }
+    }
+}
+
 // Detect up to `max_cores` distinct physical cores sharing the calling thread's L3 cache / CCD
 // on Windows (implemented in router_search.cpp to keep <windows.h> out of headers). Returns an
 // empty vector if topology cannot be queried or has fewer than 2 physical cores on the local L3.
@@ -79,8 +95,8 @@ void restore_thread_affinity(uint64_t mask) noexcept;
 #endif
 
 // Persistent single-CCD spin-barrier pool for intra-search parallelism (1..8 threads).
-// Workers park on a condition_variable between searches (0% idle CPU) and spin on
-// cache-line-isolated epoch counters while active inside one search.
+// Workers park on a condition_variable between searches (0% idle CPU) and wait on
+// cache-line-isolated epoch counters with bounded spin-then-yield backoff while active.
 class SingleCcdPool {
 public:
     static constexpr int kMaxThreads = 8;
@@ -125,28 +141,30 @@ public:
         num_threads = std::clamp(num_threads, 1, max_threads_);
         cur_threads_ = num_threads;
         if (num_threads <= 1) return;
+        if (!ccd_probed_) {
+            ccd_cpus_ = detect_local_ccd_cpus(max_threads_);
+            ccd_probed_ = true;
+        }
+        const bool can_pin = static_cast<int>(ccd_cpus_.size()) >= num_threads;
         if (started_ < num_threads) {
-            if (ccd_cpus_.empty()) ccd_cpus_ = detect_local_ccd_cpus(max_threads_);
             for (int t = started_; t < num_threads; ++t) {
-                const int pin_cpu = (t < static_cast<int>(ccd_cpus_.size())) ? ccd_cpus_[static_cast<std::size_t>(t)] : -1;
-                workers_[static_cast<std::size_t>(t)] = std::thread([this, t, pin_cpu]() { worker_main(t, pin_cpu); });
+                workers_[static_cast<std::size_t>(t)] = std::thread([this, t]() { worker_main(t); });
             }
             started_ = num_threads;
         }
-        if (!ccd_cpus_.empty() && ccd_cpus_[0] >= 0) {
-            prev_master_mask_ = pin_thread_to_cpu(ccd_cpus_[0]);
-        } else {
-            prev_master_mask_ = 0;
-        }
+        prev_master_mask_ = (can_pin && ccd_cpus_[0] >= 0) ? pin_thread_to_cpu(ccd_cpus_[0]) : 0;
         {
             std::lock_guard<std::mutex> lk(park_mu_);
+            pin_enabled_ = can_pin;
             parking_.store(false, std::memory_order_release);
             active_threads_.store(num_threads, std::memory_order_release);
             awake_gen_.fetch_add(1, std::memory_order_release);
         }
         park_cv_.notify_all();
         for (int t = 1; t < num_threads; ++t) {
-            while (!worker_ready_[static_cast<std::size_t>(t)].val.load(std::memory_order_acquire)) par_cpu_pause();
+            par_spin_wait([&]() noexcept {
+                return worker_ready_[static_cast<std::size_t>(t)].val.load(std::memory_order_acquire);
+            });
         }
     }
 
@@ -158,7 +176,9 @@ public:
         const uint64_t next = epoch_.load(std::memory_order_relaxed) + 1;
         epoch_.store(next, std::memory_order_release);
         for (int t = 1; t < cur_threads_; ++t) {
-            while (worker_ready_[static_cast<std::size_t>(t)].val.load(std::memory_order_acquire)) par_cpu_pause();
+            par_spin_wait([&]() noexcept {
+                return !worker_ready_[static_cast<std::size_t>(t)].val.load(std::memory_order_acquire);
+            });
         }
         if (prev_master_mask_ != 0) {
             restore_thread_affinity(prev_master_mask_);
@@ -179,8 +199,9 @@ public:
         epoch_.store(next, std::memory_order_release);
         fn(arg, 0, nt);
         for (int t = 1; t < nt; ++t) {
-            while (worker_done_[static_cast<std::size_t>(t)].val.load(std::memory_order_acquire) != next)
-                par_cpu_pause();
+            par_spin_wait([&]() noexcept {
+                return worker_done_[static_cast<std::size_t>(t)].val.load(std::memory_order_acquire) == next;
+            });
         }
     }
 
@@ -192,10 +213,10 @@ private:
         std::atomic<bool> val{false};
     };
 
-    void worker_main(int tid, int pin_cpu) {
-        if (pin_cpu >= 0) (void)pin_thread_to_cpu(pin_cpu);
+    void worker_main(int tid) {
         uint64_t my_awake = 0;
         for (;;) {
+            bool do_pin = false;
             {
                 std::unique_lock<std::mutex> lk(park_mu_);
                 park_cv_.wait(lk, [&]() {
@@ -206,21 +227,29 @@ private:
                 });
                 if (shutdown_.load(std::memory_order_acquire)) return;
                 my_awake = awake_gen_.load(std::memory_order_acquire);
+                do_pin = pin_enabled_;
             }
+            const uint64_t prev_mask =
+                (do_pin && tid < static_cast<int>(ccd_cpus_.size()) && ccd_cpus_[static_cast<std::size_t>(tid)] >= 0)
+                    ? pin_thread_to_cpu(ccd_cpus_[static_cast<std::size_t>(tid)])
+                    : 0;
             uint64_t seen_ep = epoch_.load(std::memory_order_acquire);
             worker_done_[static_cast<std::size_t>(tid)].val.store(seen_ep, std::memory_order_release);
             worker_ready_[static_cast<std::size_t>(tid)].val.store(true, std::memory_order_release);
             for (;;) {
-                uint64_t ep;
-                while ((ep = epoch_.load(std::memory_order_acquire)) == seen_ep) {
-                    par_cpu_pause();
-                }
+                uint64_t ep = seen_ep;
+                par_spin_wait([&]() noexcept {
+                    ep = epoch_.load(std::memory_order_acquire);
+                    return ep != seen_ep;
+                });
                 seen_ep = ep;
                 if (shutdown_.load(std::memory_order_acquire)) {
+                    if (prev_mask != 0) restore_thread_affinity(prev_mask);
                     worker_ready_[static_cast<std::size_t>(tid)].val.store(false, std::memory_order_release);
                     return;
                 }
                 if (parking_.load(std::memory_order_acquire)) {
+                    if (prev_mask != 0) restore_thread_affinity(prev_mask);
                     worker_ready_[static_cast<std::size_t>(tid)].val.store(false, std::memory_order_release);
                     break;
                 }
@@ -236,6 +265,8 @@ private:
     int max_threads_ = 1;
     int started_ = 1;
     int cur_threads_ = 1;
+    bool ccd_probed_ = false;
+    bool pin_enabled_ = false;
     uint64_t prev_master_mask_ = 0;
     std::vector<int> ccd_cpus_;
     std::array<std::thread, kMaxThreads> workers_{};
