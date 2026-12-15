@@ -35,6 +35,7 @@ add_executable(kr_tests
   test_parallel_via_reduce.cpp
   test_endgame_budget.cpp
   test_paged_grid.cpp
+  test_portfolio.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
