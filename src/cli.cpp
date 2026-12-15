@@ -88,6 +88,11 @@ Options:
                          meanwhile (default 1 = off; 0 = --threads, at most 8, within 8 GB of
                          copies). The same routes for any N; each copy takes about a one-thread
                          run's memory
+  --portfolio N          opt-in deterministic parallel portfolio (plan item 78, 1..16, default 1 = off):
+                         run N independent deterministic routing strategies concurrently across CPU
+                         cores (attempt 0 is always the unmodified baseline) and keep the single
+                         best legal result (fewest verifier violations, most routed, fewest vias,
+                         shortest track, lowest attempt index); identical for any --threads
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -392,6 +397,31 @@ std::string copper_audit_json(const CopperAudit& a) {
       << ", \"width_changes_neckdown\": " << a.width_changes_neckdown
       << ", \"width_changes_other\": " << a.width_changes_other
       << ", \"close_run_mm\": " << a.close_run_mm << "}";
+    return o.str();
+}
+
+std::string portfolio_json(const PortfolioReport& p) {
+    std::ostringstream o;
+    o << std::fixed << std::setprecision(3)
+      << "{\"size\": " << p.size
+      << ", \"winner_index\": " << p.winner_index
+      << ", \"winner_label\": " << json_str(p.winner_label)
+      << ", \"attempts\": [";
+    for (std::size_t i = 0; i < p.attempts.size(); ++i) {
+        const auto& a = p.attempts[i];
+        o << (i ? ",\n    " : "\n    ")
+          << "{\"index\": " << a.index
+          << ", \"label\": " << json_str(a.label)
+          << ", \"routed\": " << a.routed
+          << ", \"connections\": " << a.connections
+          << ", \"violations\": " << a.violations
+          << ", \"vias\": " << a.vias
+          << ", \"track_mm\": " << a.track_mm
+          << ", \"expansions\": " << a.expansions
+          << ", \"seconds\": " << a.seconds
+          << ", \"stopped_early\": " << (a.stopped_early ? "true" : "false") << "}";
+    }
+    o << (p.attempts.empty() ? "]}" : "\n  ]}");
     return o.str();
 }
 
@@ -1002,6 +1032,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--speculate") {
             if (!need(v, 0, 256)) return kExitUsage;
             opt.speculate = static_cast<int>(v);
+        } else if (a == "--portfolio") {
+            if (!need(v, 1, 16)) return kExitUsage;
+            if (std::floor(v) != v) {
+                err << "error: --portfolio must be an integer between 1 and 16\n";
+                return kExitUsage;
+            }
+            opt.portfolio = static_cast<int>(v);
         } else if (a == "--profile-budget") {
             opt.profile_budget = true;
         } else if (a == "--profile-residual") {
@@ -1275,8 +1312,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"workers\": " << res.workers
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << large_pages_json(res.large_pages, page_diag)
-          << ",\n  \"copper_audit\": " << copper_audit_json(res.audit)
-          << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
+          << ",\n  \"copper_audit\": " << copper_audit_json(res.audit);
+        if (res.portfolio.size > 0)
+            r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
+        r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)
             if (res.nets[i].connections > 0 && !res.nets[i].complete()) {

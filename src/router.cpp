@@ -820,7 +820,12 @@ RouteResult route_once(const Board& board, const RouterOptions& opt) {
 }
 }  // namespace
 
-RouteResult route_board(const Board& board, const RouterOptions& opt) {
+namespace detail {
+RouteResult route_board_single(const Board& board, const RouterOptions& opt);
+RouteResult route_board_portfolio(const Board& board, const RouterOptions& opt);
+}  // namespace detail
+
+RouteResult detail::route_board_single(const Board& board, const RouterOptions& opt) {
     RouteResult first = route_once(board, opt);
     if (first.contested_mask_apertures.empty() || first.stopped_early) return first;
     // KiCad lets one net claim a solder-mask aperture that exposes no net. Two nets reached
@@ -857,6 +862,11 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
     best.stopped_early = best.stopped_early || other.stopped_early;
     best.phases = std::move(phases);
     return best;
+}
+
+RouteResult route_board(const Board& board, const RouterOptions& opt) {
+    if (opt.portfolio > 1) return detail::route_board_portfolio(board, opt);
+    return detail::route_board_single(board, opt);
 }
 
 SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt) {
