@@ -717,6 +717,306 @@ class OfflineSyntheticSchemaAndParityTests(unittest.TestCase):
             self.assertEqual(rc_fail, 1)
             self.assertIn("FAIL", buf_out.getvalue())
 
+    def test_r2_1_padstack_geometry_size_shape_layer_and_rotated_roundrect(self):
+        """Regression for Round-2 #1: DSN padstack size, shape, and copper layers must match native pads."""
+        pcb_text = (
+            '(kicad_pcb (version 20260206) (generator "pcbnew")\n'
+            '\t(layers (0 "F.Cu" signal) (2 "B.Cu" signal))\n'
+            '\t(footprint "Lib:Test" (layer "F.Cu") (at 10 10)\n'
+            '\t\t(property "Reference" "U1")\n'
+            '\t\t(pad "1" smd circle (at 0 0) (size 1.0 1.0) (layers "F.Cu") (net "N1"))\n'
+            '\t\t(pad "2" smd roundrect (at 2 0 45) (size 0.4 0.4) (roundrect_rratio 0.25) (layers "F.Cu") (net "N2"))\n'
+            '\t\t(pad "3" thru_hole oval (at 4 0 45) (size 1.2 0.6) (drill 0.3) (layers "*.Cu") (net "N3"))\n'
+            '\t)\n'
+            ')\n'
+        )
+        # Rotated 45 deg roundrect (400x400, rratio 0.25 -> r=100): exact Minkowski span is 200*sqrt(2)+200 = 482.84 um
+        # Rotated 45 deg oval (1200x600, r=300): exact Minkowski span is 600*cos(45)+600 = 1024.26 um
+        rr_half = 241.42
+        ov_half = 512.13
+        def make_dsn(*, p1_shape="(circle F.Cu 1000)", p2_half=rr_half, p3_layers=("F.Cu", "B.Cu")):
+            p3_shapes = " ".join(
+                f"(shape (polygon {l} 0 -{ov_half:.2f} -{ov_half:.2f} {ov_half:.2f} -{ov_half:.2f} {ov_half:.2f} {ov_half:.2f} -{ov_half:.2f} {ov_half:.2f}))"
+                for l in p3_layers
+            )
+            return (
+                '(pcb "ps.dsn" (parser (string_quote ")) (resolution um 10) (unit um)\n'
+                '  (structure (layer F.Cu (type signal)) (layer B.Cu (type signal)))\n'
+                '  (placement (component "Lib:Test" (place U1 10000 -10000 front 0)))\n'
+                '  (library\n'
+                '    (image "Lib:Test" (pin "PS1" 1 0 0) (pin "PS2" 2 2000 0) (pin "PS3" 3 4000 0))\n'
+                f'    (padstack "PS1" (shape {p1_shape}))\n'
+                f'    (padstack "PS2" (shape (polygon F.Cu 0 -{p2_half:.2f} -{p2_half:.2f} {p2_half:.2f} -{p2_half:.2f} {p2_half:.2f} {p2_half:.2f} -{p2_half:.2f} {p2_half:.2f})))\n'
+                f'    (padstack "PS3" {p3_shapes})\n'
+                '  )\n'
+                '  (network (net "N1" (pins U1-1)) (net "N2" (pins U1-2)) (net "N3" (pins U1-3)))\n'
+                '  (wiring)\n'
+                ')\n'
+            )
+
+        native = nrc.extract_native_board(pcb_text, board_name="ps_geom")
+        ok = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn()))
+        self.assertTrue(ok["overall_ok"], ok)
+        self.assertTrue(ok["pad_geometry_parity_checked"])
+        self.assertTrue(ok["pad_geometry_parity_ok"])
+
+        # Shape mismatch (circle pad exported as rect)
+        bad_shape = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(p1_shape="(rect F.Cu -500 -500 500 500)")))
+        self.assertFalse(bad_shape["pad_geometry_parity_ok"])
+        self.assertFalse(bad_shape["overall_ok"])
+        # Size mismatch (circle pad doubled in diameter)
+        bad_size = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(p1_shape="(circle F.Cu 2000)")))
+        self.assertFalse(bad_size["pad_geometry_parity_ok"])
+        self.assertFalse(bad_size["overall_ok"])
+        # Copper layer mismatch (through-hole pad missing B.Cu)
+        bad_layer = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(p3_layers=("F.Cu",))))
+        self.assertFalse(bad_layer["pad_geometry_parity_ok"])
+        self.assertFalse(bad_layer["overall_ok"])
+
+    def test_r2_2_wiring_interior_delete_layer_width_and_via_span_size(self):
+        """Regression for Round-2 #2: deleted interior track, layer/width change, and via size/span change fail."""
+        pcb_text = (
+            '(kicad_pcb (version 20260206) (generator "pcbnew")\n'
+            '\t(layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (2 "B.Cu" signal))\n'
+            '\t(footprint "Lib:R" (layer "F.Cu") (at 0 0)\n'
+            '\t\t(property "Reference" "R1")\n'
+            '\t\t(pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net "SIG"))\n'
+            '\t\t(pad "2" smd rect (at 20 0) (size 0.5 0.5) (layers "F.Cu") (net "SIG"))\n'
+            '\t)\n'
+            # Outer bbox segments + interior segment + overlapping wider stub on same net/layer
+            '\t(segment (start 0 0) (end 20 0) (width 0.2) (layer "F.Cu") (net "SIG"))\n'
+            '\t(segment (start 5 0) (end 15 0) (width 0.4) (layer "F.Cu") (net "SIG"))\n'
+            '\t(segment (start 10 -4) (end 10 4) (width 0.2) (layer "F.Cu") (net "SIG"))\n'
+            '\t(segment (start 0 -5) (end 20 -5) (width 0.2) (layer "F.Cu") (net "SIG"))\n'
+            '\t(segment (start 0 5) (end 20 5) (width 0.2) (layer "F.Cu") (net "SIG"))\n'
+            '\t(via (at 10 0) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "SIG"))\n'
+            ')\n'
+        )
+        def make_dsn(*, include_interior=True, seg_layer="F.Cu", stub_w=400, via_size=600, via_layers=("F.Cu", "In1.Cu", "B.Cu")):
+            v_shapes = " ".join(f"(circle {l} {via_size})" for l in via_layers)
+            interior = f'    (wire (path {seg_layer} 200 10000 4000 10000 -4000) (net "SIG"))\n' if include_interior else ''
+            return (
+                '(pcb "w.dsn" (parser (string_quote ")) (resolution um 10) (unit um)\n'
+                '  (structure (layer F.Cu (type signal)) (layer In1.Cu (type signal)) (layer B.Cu (type signal)))\n'
+                '  (placement (component "Lib:R" (place R1 0 0 front 0)))\n'
+                '  (library\n'
+                '    (image "Lib:R" (pin "P" 1 0 0) (pin "P" 2 20000 0))\n'
+                '    (padstack "P" (shape (rect F.Cu -250 -250 250 250)))\n'
+                f'    (padstack "V1" {" ".join(f"(shape {s})" for s in [f"(circle {l} {via_size})" for l in via_layers])})\n'
+                '  )\n'
+                '  (network (net "SIG" (pins R1-1 R1-2)))\n'
+                '  (wiring\n'
+                '    (wire (path F.Cu 200 0 0 20000 0) (net "SIG"))\n'
+                f'    (wire (path F.Cu {stub_w} 5000 0 15000 0) (net "SIG"))\n'
+                + interior
+                + '    (wire (path F.Cu 200 0 5000 20000 5000) (net "SIG"))\n'
+                '    (wire (path F.Cu 200 0 -5000 20000 -5000) (net "SIG"))\n'
+                '    (via "V1" 10000 0 (net "SIG"))\n'
+                '  )\n'
+                ')\n'
+            )
+
+        native = nrc.extract_native_board(pcb_text, board_name="wiring_r2")
+        self.assertTrue(nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn()))["overall_ok"])
+        for tag, kw in [
+            ("deleted_interior_track", {"include_interior": False}),
+            ("changed_track_layer", {"seg_layer": "B.Cu"}),
+            ("changed_track_width", {"stub_w": 200}),
+            ("changed_via_size", {"via_size": 900}),
+            ("changed_via_span", {"via_layers": ("F.Cu", "In1.Cu")}),
+        ]:
+            with self.subTest(case=tag):
+                res = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(**kw)))
+                self.assertFalse(res["existing_copper"]["wiring_parity_ok"], f"{tag} must fail wiring parity")
+                self.assertFalse(res["overall_ok"])
+
+    def test_r2_3_and_r2_4_all_net_classes_and_missing_dsn_rules(self):
+        """Regressions for Round-2 #3 (non-Default classes like Wide) and #4 (omitted DSN width/clearance)."""
+        pcb_text = (
+            '(kicad_pcb (version 20260206) (generator "pcbnew")\n'
+            '\t(layers (0 "F.Cu" signal) (2 "B.Cu" signal))\n'
+            '\t(footprint "Lib:U" (layer "F.Cu") (at 0 0)\n'
+            '\t\t(property "Reference" "U1")\n'
+            '\t\t(pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net "SIG_A"))\n'
+            '\t\t(pad "2" smd rect (at 2 0) (size 0.5 0.5) (layers "F.Cu") (net "VCC"))\n'
+            '\t\t(pad "3" smd rect (at 4 0) (size 0.5 0.5) (layers "F.Cu") (net "GND"))\n'
+            '\t)\n'
+            ')\n'
+        )
+        pro_text = json.dumps({
+            "board": {"design_settings": {"rules": {"min_track_width": 0.15, "min_clearance": 0.15}}},
+            "net_settings": {
+                "classes": [
+                    {"name": "Default", "priority": 2147483647, "track_width": 0.2, "clearance": 0.15},
+                    {"name": "Wide", "priority": 0, "track_width": 0.5, "clearance": 0.4},
+                    {"name": "Power", "priority": 1, "track_width": 0.6, "clearance": 0.3},
+                ],
+                "netclass_patterns": [{"pattern": "V*", "netclass": "Wide"}],
+                "netclass_assignments": {"GND": ["Power"]},
+            },
+        })
+
+        def make_dsn(*, struct_rule="(rule (width 200) (clearance 150))", wide_rule="(width 500) (clearance 400)", include_power=True):
+            pwr_cls = '    (class Power "GND" (rule (width 600) (clearance 300)))\n' if include_power else ''
+            return (
+                '(pcb "cls.dsn" (parser (string_quote ")) (resolution um 10) (unit um)\n'
+                f'  (structure (layer F.Cu (type signal)) (layer B.Cu (type signal)) {struct_rule})\n'
+                '  (placement (component "Lib:U" (place U1 0 0 front 0)))\n'
+                '  (library\n'
+                '    (image "Lib:U" (pin "P" 1 0 0) (pin "P" 2 2000 0) (pin "P" 3 4000 0))\n'
+                '    (padstack "P" (shape (rect F.Cu -250 -250 250 250)))\n'
+                '  )\n'
+                '  (network\n'
+                '    (net "SIG_A" (pins U1-1)) (net "VCC" (pins U1-2)) (net "GND" (pins U1-3))\n'
+                '    (class kicad_default "SIG_A" (rule (width 200) (clearance 150)))\n'
+                f'    (class Wide,Default "VCC" (rule {wide_rule}))\n'
+                + pwr_cls
+                + '  )\n'
+                '  (wiring)\n'
+                ')\n'
+            )
+
+        native = nrc.extract_native_board(pcb_text, board_name="classes_r2", pro_text=pro_text)
+        ok = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn()))
+        self.assertTrue(ok["overall_ok"], ok["rules"])
+        self.assertTrue(ok["rules"]["rules_parity_ok"])
+
+        # Round-2 #3: weakening Wide class or dropping Power class must fail rules parity!
+        bad_wide = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(wide_rule="(width 200) (clearance 400)")))
+        self.assertFalse(bad_wide["rules"]["rules_parity_ok"])
+        self.assertFalse(bad_wide["overall_ok"])
+        bad_pwr = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(include_power=False)))
+        self.assertFalse(bad_pwr["rules"]["rules_parity_ok"])
+        self.assertFalse(bad_pwr["overall_ok"])
+
+        # Round-2 #4: omitting DSN default width/clearance must fail rules parity (never ok: true)!
+        missing_rules = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(struct_rule="")))
+        self.assertFalse(missing_rules["rules"]["rules_parity_ok"])
+        self.assertFalse(missing_rules["overall_ok"])
+        self.assertTrue(any("missing DSN default" in m for m in missing_rules["rules"]["rule_mismatches"]))
+
+    def test_r2_6_custom_pad_primitives_bbox_and_overlap(self):
+        """Regression for Round-2 #6: custom pad (primitives ...) extend copper beyond anchor size (tigard pattern)."""
+        pcb_text = (
+            '(kicad_pcb (version 20260206) (generator "pcbnew")\n'
+            '\t(layers (0 "F.Cu" signal) (2 "B.Cu" signal))\n'
+            '\t(footprint "Lib:Custom" (layer "F.Cu") (at 10 10)\n'
+            '\t\t(property "Reference" "J1")\n'
+            # Anchor is only 1.0 x 0.5 mm (Y in [-0.25, +0.25]), but primitives extend Y to [-0.75, +0.75]!
+            '\t\t(pad "1" smd custom (at 0 0) (size 1.0 0.5) (layers "F.Cu") (net "GND")\n'
+            '\t\t\t(options (clearance outline) (anchor rect))\n'
+            '\t\t\t(primitives\n'
+            '\t\t\t\t(gr_poly (pts (xy -0.5 -0.75) (xy 0.5 -0.75) (xy 0.5 0.75) (xy -0.5 0.75)) (width 0) (fill yes))\n'
+            '\t\t\t)\n'
+            '\t\t)\n'
+            # Same-net pad at y=0.70 overlaps primitive ([-0.75, +0.75]) but NOT the 0.5 mm anchor ([-0.25, +0.25])!
+            '\t\t(pad "2" smd circle (at 0 0.70) (size 0.3 0.3) (layers "F.Cu") (net "GND"))\n'
+            # Footprint copper line at y=-0.65 overlaps primitive but NOT the 0.5 mm anchor!
+            '\t\t(fp_line (start -0.4 -0.65) (end 0.4 -0.65) (stroke (width 0.1)) (layer "F.Cu"))\n'
+            '\t)\n'
+            ')\n'
+        )
+        native = nrc.extract_native_board(pcb_text, board_name="custom_prim")
+        p1 = next(p for p in native["_pads"] if p["pad_number"] == "1")
+        self.assertAlmostEqual(p1["bbox"][3] - p1["bbox"][1], 1500.0, places=1)
+        pad_ov = {(o["pad_a"], o["pad_b"]) for o in native["structural_features"]["overlapping_same_net_pads"]}
+        self.assertIn(("J1-1", "J1-2"), pad_ov)
+        gfx_ov = {(g["ref"], g["pad"]) for g in native["structural_features"]["footprint_copper_graphic_overlaps"]}
+        self.assertIn(("J1", "1"), gfx_ov)
+
+    def test_r2_7_stale_companion_rules_removed_on_reused_workdir(self):
+        """Regression for Round-2 #7: reused DRC scratch dir removes stale .kicad_pro/.kicad_dru companions."""
+        with tempfile.TemporaryDirectory() as d:
+            src_pcb = os.path.join(d, "src.kicad_pcb")
+            src_pro = os.path.join(d, "src.kicad_pro")
+            src_dru = os.path.join(d, "src.kicad_dru")
+            dst_dir = os.path.join(d, "out")
+            os.makedirs(dst_dir, exist_ok=True)
+            dst_pcb = os.path.join(dst_dir, "board.kicad_pcb")
+            dst_pro = os.path.join(dst_dir, "board.kicad_pro")
+            dst_dru = os.path.join(dst_dir, "board.kicad_dru")
+            with open(src_pcb, "w", encoding="utf-8") as f:
+                f.write(_make_kicad10_pcb())
+            with open(src_pro, "w", encoding="utf-8") as f:
+                f.write("{}")
+            with open(src_dru, "w", encoding="utf-8") as f:
+                f.write("(version 1)\n")
+            nrc._copy_companion_rules(src_pcb, dst_pcb)
+            self.assertTrue(os.path.isfile(dst_pro))
+            self.assertTrue(os.path.isfile(dst_dru))
+            # Remove source companions and re-run into the SAME reused scratch directory
+            os.remove(src_pro)
+            os.remove(src_dru)
+            nrc._copy_companion_rules(src_pcb, dst_pcb)
+            self.assertFalse(os.path.exists(dst_pro))
+            self.assertFalse(os.path.exists(dst_dru))
+
+    def test_r2_8_literal_at_pad_number_not_mangled(self):
+        """Regression for Round-2 #8: unique native pad literally named 'A@1' is never stripped to 'A'."""
+        pcb_text = (
+            '(kicad_pcb (version 20260206) (generator "pcbnew")\n'
+            '\t(layers (0 "F.Cu" signal) (2 "B.Cu" signal))\n'
+            '\t(footprint "Lib:U" (layer "F.Cu") (at 0 0)\n'
+            '\t\t(property "Reference" "U1")\n'
+            '\t\t(pad "A@1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net "SIG"))\n'
+            '\t\t(pad "57" smd rect (at 2 0) (size 0.5 0.5) (layers "F.Cu") (net "GND"))\n'
+            '\t\t(pad "57" smd rect (at 4 0) (size 0.5 0.5) (layers "F.Cu") (net "GND"))\n'
+            '\t)\n'
+            ')\n'
+        )
+        good_dsn = (
+            '(pcb "at.dsn" (parser (string_quote ")) (resolution um 10) (unit um)\n'
+            '  (structure (layer F.Cu (type signal)) (layer B.Cu (type signal)))\n'
+            '  (placement (component "Lib:U" (place U1 0 0 front 0)))\n'
+            '  (library (image "Lib:U" (pin "P" "A@1" 0 0) (pin "P" 57 2000 0) (pin "P" 57@1 4000 0))\n'
+            '    (padstack "P" (shape (rect F.Cu -250 -250 250 250))))\n'
+            '  (network (net "SIG" (pins U1-"A@1")) (net "GND" (pins U1-57 U1-57@1)))\n'
+            '  (wiring)\n'
+            ')\n'
+        )
+        # If DSN wrongly renames unique pad A@1 -> A@2, stripping must NOT hide it!
+        bad_dsn = good_dsn.replace('"A@1"', '"A@2"')
+        native = nrc.extract_native_board(pcb_text, board_name="literal_at")
+        ok = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(good_dsn))
+        self.assertTrue(ok["overall_ok"], ok)
+        self.assertEqual(ok["structural_deltas"]["dsn_at_mangled_pin_count"], 1)
+        self.assertEqual(ok["structural_deltas"]["dsn_at_mangled_pins_sample"], ["U1-57@1"])
+        bad = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(bad_dsn))
+        self.assertFalse(bad["pad_parity_ok"])
+        self.assertFalse(bad["overall_ok"])
+
+    def test_r2_9_and_r2_10_arc_cardinal_extrema_and_per_net_arc_tolerance(self):
+        """Regressions for Round-2 #9 (rotated semicircle cardinal extrema) and #10 (per-net arc tolerance)."""
+        # 10 mm-radius semicircle centered at (0, 0), rotated 45 deg: passes through 0 deg (10000, 0) & 90 deg (0, 10000)!
+        r = 10000.0
+        s = r / (2.0 ** 0.5)
+        p0 = (s, -s)   # -45 deg
+        pm = (s, s)    # +45 deg
+        p1 = (-s, s)   # +135 deg
+        bbox, length = nrc.arc_world_bbox_and_length_um(p0, pm, p1)
+        self.assertAlmostEqual(bbox[0], -s, delta=1.0)
+        self.assertAlmostEqual(bbox[1], -s, delta=1.0)
+        self.assertAlmostEqual(bbox[2], r, delta=1.0)   # 0 deg cardinal extremum!
+        self.assertAlmostEqual(bbox[3], r, delta=1.0)   # 90 deg cardinal extremum!
+        self.assertAlmostEqual(length, 3.14159265 * r, delta=5.0)
+
+        # Round-2 #10: a 400 um shift on straight-track net SIG_A must FAIL even though net GND has a native arc!
+        native = nrc.extract_native_board(_make_kicad6_pcb(), board_name="arc_tol", pro_text=_make_kicad6_pro())
+        shifted_dsn = nrc.extract_dsn_summary(_make_kicad6_dsn(track_end_x_um=30400.0))
+        res = nrc.compare_native_vs_dsn(native, shifted_dsn)
+        self.assertFalse(res["existing_copper"]["wiring_parity_ok"])
+        self.assertFalse(res["overall_ok"])
+
+    def test_r2_5_require_live_fails_when_kr_tests_missing(self):
+        """Regression for Round-2 #5: KR_REQUIRE_LIVE=1 fails if KR_TESTS binary is unset/missing."""
+        live = LiveCorpusAndKiCadTests("test_all_21_krt_corpus_boards_lossless_and_structural_features")
+        with mock.patch.object(sys.modules[__name__], "REQUIRE_LIVE", True), \
+             mock.patch.object(sys.modules[__name__], "KR_TESTS_EXE", ""), \
+             mock.patch.object(nrc, "discover_krt_boards", return_value=["b.kicad_pcb"] * 21):
+            with self.assertRaises(AssertionError) as ctx:
+                live.test_all_21_krt_corpus_boards_lossless_and_structural_features()
+            self.assertIn("KR_TESTS", str(ctx.exception))
+
 
 class LiveCorpusAndKiCadTests(unittest.TestCase):
     def test_all_21_krt_corpus_boards_lossless_and_structural_features(self):
@@ -727,6 +1027,8 @@ class LiveCorpusAndKiCadTests(unittest.TestCase):
             self.skipTest(f"expected 21 KRT corpus boards, found {len(krt_boards)}")
 
         kr_exe = KR_TESTS_EXE if (KR_TESTS_EXE and os.path.isfile(KR_TESTS_EXE)) else None
+        if REQUIRE_LIVE and not kr_exe:
+            self.fail(f"KR_REQUIRE_LIVE=1 but KR_TESTS binary is unset or missing: {KR_TESTS_EXE!r}")
         rows = [nrc.check_board(p, suite="krt", kr_tests_exe=kr_exe) for p in krt_boards]
         rep = nrc.build_report(rows)
         self.assertEqual(rep["schema_version"], 1)
@@ -775,13 +1077,15 @@ class LiveCorpusAndKiCadTests(unittest.TestCase):
             missing.append(f"8 KiCad demos (found {len(demos)})")
         if len(krt) != 21:
             missing.append(f"21 KRT corpus boards (found {len(krt)})")
+        kr_exe = KR_TESTS_EXE if (KR_TESTS_EXE and os.path.isfile(KR_TESTS_EXE)) else None
+        if REQUIRE_LIVE and not kr_exe:
+            missing.append(f"KR_TESTS binary ({KR_TESTS_EXE!r})")
         if missing:
             msg = "live 29-board prerequisites missing: " + ", ".join(missing)
             if REQUIRE_LIVE:
                 self.fail("KR_REQUIRE_LIVE=1 but " + msg)
             self.skipTest(msg)
 
-        kr_exe = KR_TESTS_EXE if (KR_TESTS_EXE and os.path.isfile(KR_TESTS_EXE)) else None
         with tempfile.TemporaryDirectory(prefix="hr_29board_live_") as d:
             rows = []
             for p in demos:
