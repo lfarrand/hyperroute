@@ -13,6 +13,7 @@
 #include <iomanip>
 #include <sstream>
 
+#include "kr/audit_report.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/dsn_reader.hpp"
@@ -40,6 +41,8 @@ Usage:
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
+  hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
+             [--repair-hygiene] [--max-drill-mm N] [--audit-json out.json] [--report-html out.html]
 
 Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
@@ -87,6 +90,15 @@ Options:
                          and lossless zone/track/via write-back with --pcb-out
   --pcb-out FILE         write a lossless native .kicad_pcb (requires --pcb-in) containing all
                          generated power-plane zones plus routed tracks and vias
+  --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
+                         decoupling audit on --pcb-in (standalone or post-route) and print verdict
+  --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
+  --report-html FILE     write self-contained single-file HTML5 audit report (implies --audit-board)
+  --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by
+                         ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
+  --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
+                         writing --pcb-out (requires --pcb-in and --pcb-out)
+  --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
   --threads N            worker threads (default: all cores; output is the same for any N)
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
@@ -251,6 +263,12 @@ std::FILE* open_exclusive(const fs::path& p) {
 #endif
 }
 
+std::string lower_extension(const fs::path& p) {
+    std::string ext = p.extension().string();
+    for (auto& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return ext;
+}
+
 // Names for --only-nets and the like: comma-separated, or "@FILE" with one name per line (a
 // name may then contain commas). Blank entries are skipped; an empty result is an error.
 bool name_list(const std::string& arg, std::vector<std::string>& out, std::string& why) {
@@ -289,6 +307,79 @@ std::string random_tag() {
     std::ostringstream o;
     o << std::hex << gen();
     return o.str();
+}
+
+bool write_atomic_bytes(const fs::path& dst,
+                        const std::string& content,
+                        const std::vector<fs::path>& protected_paths,
+                        const char* label,
+                        std::ostream& err) {
+    std::error_code ec;
+    fs::path tmp;
+    std::FILE* f = nullptr;
+    for (int attempt = 0; attempt < 16 && !f; ++attempt) {
+        tmp = dst;
+        tmp += ".kr-tmp-" + random_tag();
+        bool aliases = false;
+        for (const auto& pp : protected_paths) {
+            if (!pp.empty() && same_file(tmp, pp)) {
+                aliases = true;
+                break;
+            }
+        }
+        if (aliases) continue;
+        f = open_exclusive(tmp);
+    }
+    if (!f) {
+        err << "error: cannot create a temporary file next to '" << dst.string() << "'\n";
+        return false;
+    }
+    bool ok = std::fwrite(content.data(), 1, content.size(), f) == content.size();
+    ok = (std::fclose(f) == 0) && ok;
+    if (!ok) {
+        err << "error: write failed for '" << tmp.string() << "'\n";
+        fs::remove(tmp, ec);
+        return false;
+    }
+    fs::rename(tmp, dst, ec);
+    if (ec) {
+        err << "error: cannot move '" << tmp.string() << "' to '" << dst.string() << "': " << ec.message()
+            << " (existing " << label << " left unchanged)\n";
+        fs::remove(tmp, ec);
+        return false;
+    }
+    return true;
+}
+
+void print_audit_summary(std::ostream& out,
+                         const UnifiedAuditResult& ures,
+                         const std::string& pcb_out,
+                         const std::string& audit_json_path,
+                         const std::string& report_html_path) {
+    const std::size_t si_total = ures.board_audit.si.impedance_deviations.size() +
+                                 ures.board_audit.si.reference_splits.size() +
+                                 ures.board_audit.si.return_via_findings.size();
+    const std::string& vname = ures.verdict.verdict_name.empty()
+                                   ? std::string(board_verdict_name(ures.verdict.verdict))
+                                   : ures.verdict.verdict_name;
+    out << "audit " << (ures.board_name.empty() ? "board" : ures.board_name)
+        << ": verdict=" << vname
+        << ", si=" << si_total
+        << ", hygiene=" << ures.board_audit.hygiene.counts.total()
+        << ", fab_drills=" << ures.fab_drills.violations.size()
+        << ", decoupling=" << ures.decoupling.findings.size();
+    if (ures.hygiene_repair) {
+        out << ", hygiene_removed="
+            << (ures.hygiene_repair->removed_stub_segments + ures.hygiene_repair->removed_dangling_vias);
+    }
+    if (ures.teardrops) {
+        out << ", teardrops=" << ures.teardrops->teardrops_generated
+            << " (skipped=" << ures.teardrops->skipped.size() << ")";
+    }
+    if (!pcb_out.empty()) out << ", pcb_out=" << pcb_out;
+    if (!audit_json_path.empty()) out << ", audit_json=" << audit_json_path;
+    if (!report_html_path.empty()) out << ", report_html=" << report_html_path;
+    out << "\n";
 }
 
 std::string json_str(const std::string& s) {
@@ -997,7 +1088,12 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
     std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out, currents_file;
     std::string match_lengths_file, length_report;
+    std::string audit_json_path, report_html_path;
     bool time_matching = false;
+    bool audit_board_flag = false;
+    bool add_teardrops = false;
+    bool repair_hygiene = false;
+    double max_drill_mm = 6.3;
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
@@ -1165,6 +1261,33 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             pcb_out = args[++i];
+        } else if (a == "--audit-board") {
+            audit_board_flag = true;
+        } else if (a == "--audit-json") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --audit-json needs a path\n";
+                return kExitUsage;
+            }
+            audit_json_path = args[++i];
+            audit_board_flag = true;
+        } else if (a == "--report-html") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --report-html needs a path\n";
+                return kExitUsage;
+            }
+            report_html_path = args[++i];
+            audit_board_flag = true;
+        } else if (a == "--add-teardrops") {
+            add_teardrops = true;
+        } else if (a == "--repair-hygiene") {
+            repair_hygiene = true;
+        } else if (a == "--max-drill-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            if (v <= 0.0) {
+                err << "error: --max-drill-mm must be > 0\n";
+                return kExitUsage;
+            }
+            max_drill_mm = v;
         } else if (a == "--layer-direction-cost") {
             if (!need(v, 0, 10)) return kExitUsage;
             opt.layer_direction_cost = v;
@@ -1533,6 +1656,113 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         return lm_res.ok ? kExitOk : kExitError;
     }
+
+    const bool audit_or_mutate = audit_board_flag || !audit_json_path.empty() ||
+                                 !report_html_path.empty() || add_teardrops || repair_hygiene;
+    if ((add_teardrops || repair_hygiene) && (pcb_in.empty() || pcb_out.empty())) {
+        err << "error: --add-teardrops and --repair-hygiene require both --pcb-in and --pcb-out\n";
+        return kExitUsage;
+    }
+    if (audit_or_mutate && pcb_in.empty()) {
+        err << "error: --audit-board, --audit-json, and --report-html require --pcb-in <board.kicad_pcb>\n";
+        return kExitUsage;
+    }
+    if (audit_or_mutate) {
+        const fs::path pcb_in_path(pcb_in);
+        if (lower_extension(pcb_in_path) != ".kicad_pcb") {
+            err << "error: --pcb-in must end in .kicad_pcb for audit/teardrop operations\n";
+            return kExitUsage;
+        }
+        if (!pcb_out.empty()) {
+            const fs::path pcb_out_path(pcb_out);
+            if (lower_extension(pcb_out_path) != ".kicad_pcb") {
+                err << "error: --pcb-out must end in .kicad_pcb (refusing to write '" << pcb_out << "')\n";
+                return kExitUsage;
+            }
+            if (same_file(pcb_out_path, pcb_in_path)) {
+                err << "error: --pcb-out must not overwrite --pcb-in\n";
+                return kExitUsage;
+            }
+        }
+        auto check_report_alias = [&](const std::string& p, const char* flag) -> bool {
+            if (p.empty()) return true;
+            const fs::path rp(p);
+            if (same_file(rp, pcb_in_path) ||
+                (!pcb_out.empty() && same_file(rp, fs::path(pcb_out))) ||
+                (!input.empty() && same_file(rp, fs::path(input))) ||
+                (!output.empty() && same_file(rp, fs::path(output))) ||
+                (!report.empty() && same_file(rp, fs::path(report)))) {
+                err << "error: " << flag << " must not alias another input or output file\n";
+                return false;
+            }
+            return true;
+        };
+        if (!check_report_alias(audit_json_path, "--audit-json") ||
+            !check_report_alias(report_html_path, "--report-html")) {
+            return kExitUsage;
+        }
+        if (!audit_json_path.empty() && !report_html_path.empty() &&
+            same_file(fs::path(audit_json_path), fs::path(report_html_path))) {
+            err << "error: --audit-json and --report-html must not name the same file\n";
+            return kExitUsage;
+        }
+    }
+
+    // Standalone native .kicad_pcb audit / gated teardrop / gated hygiene repair mode.
+    if (audit_or_mutate && input.empty()) {
+        if (!output.empty()) {
+            err << "error: standalone --pcb-in audit mode uses --pcb-out (not --output)\n";
+            return kExitUsage;
+        }
+        KiCadPcb pcb_doc;
+        KiCadDesignRules design_rules;
+        try {
+            pcb_doc = read_kicad_pcb_file(pcb_in);
+            design_rules = load_kicad_design_rules(pcb_in);
+        } catch (const std::exception& e) {
+            err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
+            return kExitError;
+        }
+
+        UnifiedAuditOptions uopt;
+        uopt.board_name = fs::path(pcb_in).stem().string();
+        uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
+        uopt.apply_hygiene_repairs = repair_hygiene;
+        uopt.apply_teardrops = add_teardrops;
+        uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
+        uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
+
+        UnifiedAuditResult ures;
+        try {
+            ures = run_unified_board_audit(pcb_doc, &design_rules, uopt);
+        } catch (const std::exception& e) {
+            err << "error: audit failed: " << e.what() << "\n";
+            return kExitError;
+        }
+
+        const std::vector<fs::path> protected_inputs = {fs::path(pcb_in)};
+        if (!pcb_out.empty()) {
+            const std::string& out_bytes = ures.pcb_modified ? ures.updated_pcb_text : pcb_doc.serialize();
+            if (!write_atomic_bytes(fs::path(pcb_out), out_bytes, protected_inputs, "output", err)) {
+                return kExitError;
+            }
+        }
+        if (!audit_json_path.empty()) {
+            const std::string json_bytes = format_unified_audit_json(ures);
+            if (!write_atomic_bytes(fs::path(audit_json_path), json_bytes, protected_inputs, "audit JSON", err)) {
+                return kExitError;
+            }
+        }
+        if (!report_html_path.empty()) {
+            const std::string html_bytes = render_unified_audit_html(ures);
+            if (!write_atomic_bytes(fs::path(report_html_path), html_bytes, protected_inputs, "HTML report", err)) {
+                return kExitError;
+            }
+        }
+        print_audit_summary(out, ures, pcb_out, audit_json_path, report_html_path);
+        return ures.verdict.exit_code;
+    }
+
     if (input.empty() || output.empty()) {
         err << "error: --input and --output are required\n\n" << kUsage;
         return kExitUsage;
@@ -1739,7 +1969,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitError;
     }
 
-    if (!pcb_out.empty() && pcb_in_doc) {
+    std::optional<UnifiedAuditResult> post_route_audit;
+    if ((!pcb_out.empty() || audit_or_mutate) && pcb_in_doc) {
         // Resolve DSN layer names (which may carry KiCad user aliases like "Top_layer") back to
         // canonical KiCad copper layer names ("F.Cu", "In1.Cu", ..., "B.Cu") required in .kicad_pcb.
         const std::vector<std::string> pcb_copper = pcb_in_doc->copper_layer_names();
@@ -1851,32 +2082,52 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: cannot format native .kicad_pcb '" << pcb_out << "': " << e.what() << "\n";
             return kExitError;
         }
-        fs::path pcb_out_path(pcb_out);
-        fs::path pcb_tmp;
-        std::FILE* pf = nullptr;
-        for (int attempt = 0; attempt < 16 && !pf; ++attempt) {
-            pcb_tmp = pcb_out_path;
-            pcb_tmp += ".kr-tmp-" + random_tag();
-            if (same_file(pcb_tmp, fs::path(pcb_in))) continue;
-            pf = open_exclusive(pcb_tmp);
+        const std::vector<fs::path> protected_inputs = {in_path, fs::path(pcb_in)};
+        if (audit_or_mutate) {
+            try {
+                KiCadPcb routed_pcb = read_kicad_pcb(pcb_bytes);
+                KiCadDesignRules design_rules = load_kicad_design_rules(pcb_in);
+                UnifiedAuditOptions uopt;
+                uopt.board_name = fs::path(pcb_in).stem().string();
+                uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
+                uopt.apply_hygiene_repairs = repair_hygiene;
+                uopt.apply_teardrops = add_teardrops;
+                uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
+                uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
+                BoardVerdictInput vi;
+                vi.total_connections = res.connections;
+                vi.routed_connections = res.connections_routed;
+                vi.unrouted_connections = std::max(0, res.connections - res.connections_routed);
+                vi.connections_not_attempted = board.connections_not_attempted;
+                vi.drc_violations = 0;
+                uopt.board_audit.verdict_input = vi;
+
+                UnifiedAuditResult ures = run_unified_board_audit(routed_pcb, &design_rules, uopt);
+                if (ures.pcb_modified) {
+                    pcb_bytes = ures.updated_pcb_text;
+                }
+                if (!audit_json_path.empty()) {
+                    const std::string json_bytes = format_unified_audit_json(ures);
+                    if (!write_atomic_bytes(fs::path(audit_json_path), json_bytes, protected_inputs, "audit JSON", err)) {
+                        return kExitError;
+                    }
+                }
+                if (!report_html_path.empty()) {
+                    const std::string html_bytes = render_unified_audit_html(ures);
+                    if (!write_atomic_bytes(fs::path(report_html_path), html_bytes, protected_inputs, "HTML report", err)) {
+                        return kExitError;
+                    }
+                }
+                post_route_audit = std::move(ures);
+            } catch (const std::exception& e) {
+                err << "error: post-route audit failed: " << e.what() << "\n";
+                return kExitError;
+            }
         }
-        if (!pf) {
-            err << "error: cannot create a temporary file next to '" << pcb_out << "'\n";
-            return kExitError;
-        }
-        bool pok = std::fwrite(pcb_bytes.data(), 1, pcb_bytes.size(), pf) == pcb_bytes.size();
-        pok = (std::fclose(pf) == 0) && pok;
-        if (!pok) {
-            err << "error: write failed for '" << pcb_tmp.string() << "'\n";
-            fs::remove(pcb_tmp, ec);
-            return kExitError;
-        }
-        fs::rename(pcb_tmp, pcb_out_path, ec);
-        if (ec) {
-            err << "error: cannot move '" << pcb_tmp.string() << "' to '" << pcb_out << "': " << ec.message()
-                << " (existing output left unchanged)\n";
-            fs::remove(pcb_tmp, ec);
-            return kExitError;
+        if (!pcb_out.empty()) {
+            if (!write_atomic_bytes(fs::path(pcb_out), pcb_bytes, protected_inputs, "output", err)) {
+                return kExitError;
+            }
         }
     }
 
@@ -1925,6 +2176,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (opt.verbose) err << profile_text(res, opt.count_cost_first, opt.count_target_failures);
     if (opt.profile_searches > 0) err << searches_text(res);
+    if (post_route_audit) {
+        print_audit_summary(out, *post_route_audit, pcb_out, audit_json_path, report_html_path);
+    }
 
     if (!report.empty()) {
         std::ofstream r(report);

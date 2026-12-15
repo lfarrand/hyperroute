@@ -39,6 +39,7 @@ add_library(kr_core STATIC
   src/length_match.cpp
   src/placer.cpp
   src/board_audit.cpp
+  src/audit_report.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
