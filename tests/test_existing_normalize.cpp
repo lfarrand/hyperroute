@@ -95,7 +95,7 @@ int add_pad(Board& b, const std::string& ref, const std::string& pin, int net, V
 // ---------------------------------------------------------------- existing-copper snapping
 
 TEST_CASE("normalize_existing_copper snaps sub-micron off-center trace ends to pads, vias and wires, not across gaps",
-          "[existing_normalize]") {
+          "[existing_normalize][existing][normalize]") {
     Board b = minimal_board(2);
     const int net_a = add_net(b, "NET_A");
     const int net_b = add_net(b, "NET_B");
@@ -158,7 +158,7 @@ TEST_CASE("normalize_existing_copper snaps sub-micron off-center trace ends to p
 }
 
 TEST_CASE("normalize_existing_copper snaps to vias, respects anchored endpoints, and guards disabled tolerance",
-          "[existing_normalize]") {
+          "[existing_normalize][existing][normalize]") {
     Board b = minimal_board(4);
     b.vias.push_back({"Blind23", 500.0, 200.0, 2, 3});  // only layers 2..3
     const int n = add_net(b, "SIG");
@@ -220,7 +220,7 @@ TEST_CASE("normalize_existing_copper snaps to vias, respects anchored endpoints,
 // ---------------------------------------------------------------- hand-drawn T-joint splitting
 
 TEST_CASE("split_existing_t_joints splits host segments at wire and via junctions so drop_dangling trims dead branches",
-          "[existing_normalize]") {
+          "[existing_normalize][existing][normalize]") {
     BoardSpec s;
     s.comps = {{"TP1", "T1", 2000, 5000}, {"TP1", "T2", 7000, 8500}, {"TP1", "T3", 14000, 2000}};
     s.nets = {{"N", {"T1-1", "T2-1"}}, {"M", {"T3-1"}}};
@@ -263,7 +263,7 @@ TEST_CASE("split_existing_t_joints splits host segments at wire and via junction
 }
 
 TEST_CASE("split_existing_t_joints splits at same-net vias and multiple interior junctions in sorted order",
-          "[existing_normalize]") {
+          "[existing_normalize][existing][normalize]") {
     BoardSpec s;
     s.comps = {{"SMD1", "S1", 2000, 5000}, {"TP1", "T2", 12000, 8000}, {"TP1", "T3", 6000, 8000}};
     s.nets = {{"N", {"S1-1", "T2-1", "T3-1"}}};
@@ -300,7 +300,7 @@ TEST_CASE("split_existing_t_joints splits at same-net vias and multiple interior
 // ---------------------------------------------------------------- closed-ring walk guard
 
 TEST_CASE("closed-ring walk guard handles standalone, 1-pad, 2-pad, figure-8, nested, and large rings in O(V+E)",
-          "[existing_normalize]") {
+          "[existing_normalize][existing][normalize]") {
     SECTION("standalone dead ring and 1-pad attached ring are pruned; 2-pad ring is kept") {
         BoardSpec s;
         s.comps = {{"TP1", "T1", 2000, 2000}, {"TP1", "T2", 2000, 8000}, {"TP1", "T3", 10000, 8000}};
@@ -434,7 +434,7 @@ TEST_CASE("closed-ring walk guard handles standalone, 1-pad, 2-pad, figure-8, ne
 // ---------------------------------------------------------------- NetScopeFilter
 
 TEST_CASE("NetScopeFilter handles globs, inline exclusions, exact KiCad names, safe regex, protected nets and locks",
-          "[existing_normalize]") {
+          "[existing_normalize][existing][normalize]") {
     NetScopeFilter f;
     f.include_patterns = {"DDR3_*", "!DDR3_CLK*", "+3V3", "Net-(C1-Pad1)"};
     f.exclude_patterns = {"DDR3_DQ7", "!DDR3_DQ6"};
@@ -491,7 +491,7 @@ TEST_CASE("NetScopeFilter handles globs, inline exclusions, exact KiCad names, s
 }
 
 TEST_CASE("analyse_existing enforces protected nets, excluded nets, and locked copper immutability",
-          "[existing_normalize]") {
+          "[existing_normalize][existing][normalize]") {
     BoardSpec s;
     s.comps = {{"TP1", "T1", 2000, 2000},  {"TP1", "T2", 8000, 2000},
                {"TP1", "T3", 2000, 5000},  {"TP1", "T4", 8000, 5000},
@@ -551,7 +551,7 @@ TEST_CASE("analyse_existing enforces protected nets, excluded nets, and locked c
 // ---------------------------------------------------------------- edge-pad outline keepout windows
 
 TEST_CASE("edge-connector and castellated-pad outline windows relax edge clearance only for own net, layer and window",
-          "[existing_normalize][off_board]") {
+          "[existing_normalize][existing][normalize][obstacles][off_board]") {
     Board b = minimal_board(2);
     const int net_sig = add_net(b, "SIG");
     const int net_gnd = add_net(b, "GND");
@@ -665,7 +665,7 @@ TEST_CASE("edge-connector and castellated-pad outline windows relax edge clearan
 }
 
 TEST_CASE("check_with_edge_windows enforces keepouts, mask apertures, pads, and via-hole rules identically",
-          "[existing_normalize]") {
+          "[existing_normalize][existing][normalize][obstacles]") {
     Board b = minimal_board(2);
     const int net_a = add_net(b, "A");
     const int net_b = add_net(b, "B");
@@ -710,4 +710,154 @@ TEST_CASE("check_with_edge_windows enforces keepouts, mask apertures, pads, and 
     CHECK_FALSE(chk.clear_with_edge_windows(net_a, -1, true, Shape::circle({16350, 5000}, 200), 300, wins));
     CHECK_FALSE(chk.clear_with_edge_windows(net_a, -1, true, Shape::circle({18400, 5000}, 200), 300, wins));
     CHECK_FALSE(chk.clear_with_edge_windows(net_a, -1, true, Shape::circle({14750, 5000}, 50), 350, wins));
+}
+
+// ---------------------------------------------------------------- PR #217 review regressions
+
+TEST_CASE("drop_dangling keeps standalone stitching vias and pour-anchored copper without pads (review #1)",
+          "[existing_normalize][existing][normalize]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "T1", 2000, 2000}, {"TP1", "T2", 4000, 2000}};
+    s.nets = {{"GND", {"T1-1", "T2-1"}}};
+    // Two same-net pours on F.Cu and B.Cu covering x in [10000, 18000], y in [2000, 8000].
+    s.extra_structure =
+        "    (plane GND (polygon F.Cu 0  10000 2000  18000 2000  18000 8000  10000 8000))\n"
+        "    (plane GND (polygon B.Cu 0  10000 2000  18000 2000  18000 8000  10000 8000))\n";
+    s.wiring =
+        // Standalone stitching via joining the two same-net pours (0 pads in its component).
+        "    (via \"Via[0-1]_600:300_um\" 14000 5000 (net GND))\n"
+        // Track connecting two vias that each contact a pour (0 pads in its component).
+        "    (via \"Via[0-1]_600:300_um\" 12000 3000 (net GND))\n"
+        "    (via \"Via[0-1]_600:300_um\" 16000 3000 (net GND))\n"
+        "    (wire (path F.Cu 250 12000 3000 16000 3000) (net GND))\n"
+        // Genuine unanchored island outside any pour (0 pads, 0 pours) -> still removed!
+        "    (wire (path F.Cu 250 2000 7000 5000 7000 5000 9000 2000 9000 2000 7000) (net GND))\n";
+    Board b = read_dsn(make_dsn(s));
+    const auto ec = detail::analyse_existing(b, {}, net_flags(b, {"GND"}));
+    REQUIRE(ec.via_removed.size() == 3);
+    CHECK(ec.via_removed[0] == Removal::Kept);  // standalone stitching via joining 2 planes
+    CHECK(ec.via_removed[1] == Removal::Kept);  // pour-anchored stitching network
+    CHECK(ec.via_removed[2] == Removal::Kept);
+    REQUIRE(ec.segs.size() == 5);
+    CHECK(ec.seg_removed[0] == Removal::Kept);  // track between stitching vias
+    for (std::size_t i = 1; i < 5; ++i) CHECK(ec.seg_removed[i] == Removal::Dangling);  // unanchored ring
+}
+
+TEST_CASE("inner hole loops in Board::boundaries are classified as holes and never get edge windows (review #2)",
+          "[existing_normalize][existing][normalize][obstacles][off_board]") {
+    Board b = minimal_board(2);
+    // Inner hole loop inside [0..20000] x [0..10000] (even-odd nesting depth 1).
+    b.boundaries.push_back({{8000, 3000}, {12000, 3000}, {12000, 7000}, {8000, 7000}});
+    // Second disjoint outer board loop (even-odd nesting depth 0: must still be treated as outer).
+    b.boundaries.push_back({{30000, 0}, {40000, 0}, {40000, 10000}, {30000, 10000}});
+
+    const int net_a = add_net(b, "A");
+    // Pad touching the inner hole loop rim -> must NOT get an edge window!
+    add_pad(b, "H1", "1", net_a, {8000, 5000}, 0, Shape::circle({8000, 5000}, 500));
+    // Pad wholly inside the inner hole loop -> must NOT get an edge window!
+    add_pad(b, "H2", "1", net_a, {10000, 5000}, 0, Shape::circle({10000, 5000}, 500));
+    // Pad near the inner hole loop (within edge_clearance_um of hole, far from outer outline) -> NO window!
+    add_pad(b, "H3", "1", net_a, {7700, 5000}, 0, Shape::circle({7700, 5000}, 100));
+    // Valid edge-connector finger on the primary outer outline -> DOES get a window.
+    const int p_outer = add_pad(b, "E1", "1", net_a, {5400, 200}, 0, Shape::rect(5000, 0, 5800, 400));
+    // Valid edge-connector finger on the disjoint second outer outline -> DOES get a window.
+    const int p_outer2 = add_pad(b, "E2", "1", net_a, {35400, 200}, 0, Shape::rect(35000, 0, 35800, 400));
+
+    RouterOptions raw;
+    raw.edge_clearance_um = 500.0;
+    raw.clearance_margin_um = 10.0;
+    const RouterOptions opt = detail::with_margin(raw);
+
+    // Inner hole edges must be tagged is_cutout == true in build_static_items().
+    const auto items = detail::build_static_items(b, opt);
+    int outer_edges = 0, hole_edges = 0;
+    for (const auto& it : items) {
+        if (it.kind != detail::StaticItem::Kind::Edge) continue;
+        if (it.is_cutout) ++hole_edges;
+        else ++outer_edges;
+    }
+    CHECK(outer_edges == 8);  // 4 primary outer + 4 disjoint outer
+    CHECK(hole_edges == 4);   // 4 inner hole loop edges
+
+    const auto wins = detail::edge_pad_outline_windows(b, opt.edge_clearance_um);
+    REQUIRE(wins.size() == 2);
+    CHECK(wins[0].pad == p_outer);
+    CHECK(wins[1].pad == p_outer2);
+
+    const StaticChecker chk(b, opt);
+    // Track approaching the inner hole loop within edge_clearance_um is strictly REJECTED even for net_a!
+    CHECK_FALSE(chk.clear_with_edge_windows(net_a, 0, false, Shape::capsule({6000, 5000}, {7700, 5000}, 125), 0, wins));
+    // Valid entries on both outer outlines pass!
+    CHECK(chk.clear_with_edge_windows(net_a, 0, false, Shape::capsule({5400, 2000}, {5400, 200}, 125), 0, wins));
+    CHECK(chk.clear_with_edge_windows(net_a, 0, false, Shape::capsule({35400, 2000}, {35400, 200}, 125), 0, wins));
+}
+
+TEST_CASE("exact geometric on-board copper overlap detects shallow outline crossings and corner pads (review #3)",
+          "[existing_normalize][existing][normalize][obstacles][off_board]") {
+    Board b = minimal_board(2);
+    const int net_a = add_net(b, "A");
+
+    // Exact review counterexample: circular pad centered at (-950, 5000), r = 1000 (50 um inside x >= 0).
+    const int p_circle = add_pad(b, "C1", "1", net_a, {-950, 5000}, -1, Shape::circle({-950, 5000}, 1000));
+    // Shallow-overlap capsule pad: centerline outside board, cap extends 50 um into x >= 0.
+    const int p_cap = add_pad(b, "C2", "1", net_a, {-1200, 2500}, 0, Shape::capsule({-1500, 2500}, {-950, 2500}, 1000));
+    // Circle overlapping only the bottom-left board corner (0, 0): dist((-700, -700), (0, 0)) = 989.95 < 1000.
+    const int p_corner = add_pad(b, "C3", "1", net_a, {-700, -700}, 0, Shape::circle({-700, -700}, 1000));
+    // Polygon crossing the board in a '+' shape with all 4 vertices outside the board outline.
+    const int p_poly = add_pad(b, "C4", "1", net_a, {10000, 8000}, 0, Shape::rect(-500, 7800, 20500, 8200));
+    // Purely outside-touching circle (-1000, 5000), r = 1000 (0 um on-board overlap) -> must NOT get window.
+    add_pad(b, "OUT", "1", net_a, {-1000, 6500}, 0, Shape::circle({-1000, 6500}, 1000));
+
+    RouterOptions raw;
+    raw.edge_clearance_um = 500.0;
+    raw.clearance_margin_um = 10.0;
+    const RouterOptions opt = detail::with_margin(raw);
+
+    const auto wins = detail::edge_pad_outline_windows(b, opt.edge_clearance_um);
+    REQUIRE(wins.size() == 4);
+    CHECK(wins[0].pad == p_circle);
+    CHECK(wins[0].crosses_outline);
+    CHECK(wins[1].pad == p_cap);
+    CHECK(wins[1].crosses_outline);
+    CHECK(wins[2].pad == p_corner);
+    CHECK(wins[2].crosses_outline);
+    CHECK(wins[3].pad == p_poly);
+    CHECK(wins[3].crosses_outline);
+
+    // Own-net entry into the shallow-overlap circular pad at (-950, 5000), r = 1000 succeeds!
+    const StaticChecker chk(b, opt);
+    CHECK(chk.clear_with_edge_windows(net_a, 0, false, Shape::capsule({1500, 5000}, {25, 5000}, 125), 0, wins));
+}
+
+TEST_CASE("edge-connector outline window checks full track copper width (+/- half_width), not centerline only (review #4)",
+          "[existing_normalize][existing][normalize][obstacles][off_board]") {
+    Board b = minimal_board(2);
+    const int net_sig = add_net(b, "SIG");
+    const int net_gnd = add_net(b, "GND");
+    // Edge-connector finger spanning x in [5000, 5800], y in [0, 400].
+    add_pad(b, "J1", "1", net_sig, {5400, 200}, 0, Shape::rect(5000, 0, 5800, 400));
+    // Castellated circular pad centered at (0, 5000), r = 600 -> y in [4400, 5600].
+    add_pad(b, "J2", "1", net_gnd, {0, 5000}, -1, Shape::circle({0, 5000}, 600));
+
+    RouterOptions raw;
+    raw.edge_clearance_um = 500.0;
+    raw.clearance_margin_um = 10.0;
+    const RouterOptions opt = detail::with_margin(raw);
+    const auto wins = detail::edge_pad_outline_windows(b, opt.edge_clearance_um);
+    REQUIRE(wins.size() == 2);
+    const StaticChecker chk(b, opt);
+
+    // Exact review counterexample: 250 um wide (r = 125) vertical track at x = 5000 reaches x = 4875
+    // outside finger x in [5000, 5800] while violating edge clearance -> MUST be rejected!
+    CHECK_FALSE(chk.clear_with_edge_windows(net_sig, 0, false, Shape::capsule({5000, 2000}, {5000, 200}, 125), 0, wins));
+    // Mirror on right edge of finger: x = 5800 reaches x = 5925 -> REJECTED!
+    CHECK_FALSE(chk.clear_with_edge_windows(net_sig, 0, false, Shape::capsule({5800, 2000}, {5800, 200}, 125), 0, wins));
+    // Tracks whose full copper extent [x - 125, x + 125] stays inside [5000, 5800] -> ACCEPTED!
+    CHECK(chk.clear_with_edge_windows(net_sig, 0, false, Shape::capsule({5125, 2000}, {5125, 200}, 125), 0, wins));
+    CHECK(chk.clear_with_edge_windows(net_sig, 0, false, Shape::capsule({5675, 2000}, {5675, 200}, 125), 0, wins));
+
+    // Castellated pad y in [4400, 5600]: 250 um wide track at y = 4450 reaches y = 4325 < 4400 -> REJECTED!
+    CHECK_FALSE(chk.clear_with_edge_windows(net_gnd, 0, false, Shape::capsule({2000, 4450}, {200, 4450}, 125), 0, wins));
+    // Track at y = 4525 has copper [4400, 4650] inside [4400, 5600] -> ACCEPTED!
+    CHECK(chk.clear_with_edge_windows(net_gnd, 0, false, Shape::capsule({2000, 4525}, {200, 4525}, 125), 0, wins));
 }

@@ -35,6 +35,99 @@ RouterOptions with_margin(const RouterOptions& opt) {
     return o;
 }
 
+namespace {
+
+// Classify each loop in Board::boundaries using the same even-odd nesting rule as
+// Board::inside_outline(): a loop enclosed by an odd number of other boundary loops is an
+// inner board-hole (cutout) loop, while even nesting depth is an outer board outline.
+std::vector<uint8_t> classify_boundary_holes(const Board& b) {
+    const std::size_t nb = b.boundaries.size();
+    std::vector<uint8_t> is_hole(nb, 0);
+    if (nb < 2) return is_hole;
+    std::vector<Box> bboxes(nb);
+    for (std::size_t i = 0; i < nb; ++i)
+        for (Vec2 p : b.boundaries[i]) bboxes[i].add(p);
+    for (std::size_t i = 0; i < nb; ++i) {
+        const auto& poly = b.boundaries[i];
+        if (poly.size() < 3) continue;
+        int depth = 0;
+        for (std::size_t j = 0; j < nb; ++j) {
+            if (i == j || b.boundaries[j].size() < 3) continue;
+            if (bboxes[j].x0 > bboxes[i].x0 + kZeroGap || bboxes[j].x1 < bboxes[i].x1 - kZeroGap ||
+                bboxes[j].y0 > bboxes[i].y0 + kZeroGap || bboxes[j].y1 < bboxes[i].y1 - kZeroGap)
+                continue;
+            Vec2 probe = poly[0];
+            bool picked = false;
+            for (std::size_t k = 0; k < poly.size(); ++k) {
+                if (dist_point_polyline_closed(poly[k], b.boundaries[j]) > kZeroGap) {
+                    probe = poly[k];
+                    picked = true;
+                    break;
+                }
+            }
+            if (!picked) {
+                for (std::size_t k = 0; k < poly.size(); ++k) {
+                    const Vec2 mid = (poly[k] + poly[(k + 1) % poly.size()]) * 0.5;
+                    if (dist_point_polyline_closed(mid, b.boundaries[j]) > kZeroGap) {
+                        probe = mid;
+                        break;
+                    }
+                }
+            }
+            if (point_in_polygon(probe, b.boundaries[j])) ++depth;
+        }
+        is_hole[i] = (depth % 2 == 1) ? 1 : 0;
+    }
+    return is_hole;
+}
+
+Vec2 closest_point_on_segment(Vec2 p, Vec2 a, Vec2 b) {
+    const Vec2 ab = b - a;
+    const double len2 = dot(ab, ab);
+    if (len2 <= 0.0) return a;
+    const double t = std::clamp(dot(p - a, ab) / len2, 0.0, 1.0);
+    return a + ab * t;
+}
+
+// Return the point `q` on segment `[e0, e1]` closest to segment `[a, b]`, and the exact distance.
+std::pair<Vec2, double> closest_on_edge_to_segment(Vec2 a, Vec2 b, Vec2 e0, Vec2 e1) {
+    if (segments_intersect(a, b, e0, e1)) {
+        const Vec2 d = b - a, ev = e1 - e0;
+        const double denom = cross(d, ev);
+        const double scale = std::max(std::max(std::fabs(d.x), std::fabs(d.y)),
+                                      std::max(std::max(std::fabs(ev.x), std::fabs(ev.y)), 1.0));
+        if (std::fabs(denom) > 1e-12 * scale * scale) {
+            const double s = std::clamp(cross(e0 - a, d) / denom, 0.0, 1.0);
+            return {e0 + ev * s, 0.0};
+        }
+        // Collinear overlap: project segment [a, b] onto [e0, e1] and pick overlap midpoint.
+        const double len2 = dot(ev, ev);
+        if (len2 > 0.0) {
+            const double sa = std::clamp(dot(a - e0, ev) / len2, 0.0, 1.0);
+            const double sb = std::clamp(dot(b - e0, ev) / len2, 0.0, 1.0);
+            return {e0 + ev * (0.5 * (sa + sb)), 0.0};
+        }
+        return {e0, 0.0};
+    }
+    Vec2 best_q = e0;
+    double best_d = 1e300;
+    auto consider = [&](Vec2 q, double d) {
+        if (d < best_d) {
+            best_d = d;
+            best_q = q;
+        }
+    };
+    const Vec2 qa = closest_point_on_segment(a, e0, e1);
+    consider(qa, norm(a - qa));
+    const Vec2 qb = closest_point_on_segment(b, e0, e1);
+    consider(qb, norm(b - qb));
+    consider(e0, dist_point_segment(e0, a, b));
+    consider(e1, dist_point_segment(e1, a, b));
+    return {best_q, best_d};
+}
+
+}  // namespace
+
 std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt, bool claimable_masks) {
     std::vector<StaticItem> items;
     int nl = static_cast<int>(b.layers.size());
@@ -128,7 +221,10 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             items.push_back(it);
         }
     }
-    for (const auto& poly : b.boundaries)
+    const std::vector<uint8_t> boundary_holes = classify_boundary_holes(b);
+    for (std::size_t bi = 0; bi < b.boundaries.size(); ++bi) {
+        const auto& poly = b.boundaries[bi];
+        const bool hole_loop = boundary_holes[bi] != 0;
         for (std::size_t i = 0; i < poly.size(); ++i) {
             StaticItem it;
             it.kind = StaticItem::Kind::Edge;
@@ -136,8 +232,10 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.net = -1;
             it.clearance = opt.edge_clearance_um;
             it.shape = Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0);
+            it.is_cutout = hole_loop;
             items.push_back(std::move(it));
         }
+    }
     // Board cut-outs (holes in Edge.Cuts, exported by KiCad as solid signal keepouts) are real
     // board edges and must enforce copper-to-edge clearance, not only ordinary keepout clearance.
     for (const auto& cutout : b.cutouts) {
@@ -162,30 +260,79 @@ bool point_strictly_on_board(const Board& b, Vec2 p) {
     return true;
 }
 
+// Given a point `q` on boundary edge `[e0, e1]` that lies strictly inside a shape with margin
+// `pen > kZeroGap` to the shape's rim, test whether stepping inward from `q` within the open
+// ball of radius `pen` lands strictly inside the board (handles arbitrarily thin overlaps and
+// convex corners without fixed-fraction sampling).
+bool edge_penetration_enters_board(const Board& b, Vec2 q, Vec2 e0, Vec2 e1, double pen) {
+    if (!(pen > kZeroGap)) return false;
+    const Vec2 ed = e1 - e0;
+    const double elen = norm(ed);
+    if (elen <= kZeroGap) return false;
+    const Vec2 t_unit{ed.x / elen, ed.y / elen};
+    const Vec2 n1{-t_unit.y, t_unit.x};
+    const Vec2 n2{t_unit.y, -t_unit.x};
+    const double s_norm = std::min(0.5 * pen, 1.0);
+    const double s_diag = std::min(0.35 * pen, 0.5);
+    for (Vec2 ni : {n1, n2}) {
+        if (point_strictly_on_board(b, q + ni * s_norm)) return true;
+        if (point_strictly_on_board(b, q + ni * (0.25 * pen))) return true;
+        // If `q` sits at a board corner (e0 or e1), stepping purely along the edge normal can
+        // stay on the adjacent edge; combine with a tangential step toward the edge interior.
+        if (point_strictly_on_board(b, q + ni * s_diag + t_unit * s_diag)) return true;
+        if (point_strictly_on_board(b, q + ni * s_diag - t_unit * s_diag)) return true;
+    }
+    return false;
+}
+
+// Exact geometric test for whether solid shape `s` has positive copper area strictly inside the
+// board (inside Board::boundaries under even-odd and outside Board::cutouts).
 bool shape_has_on_board_copper(const Board& b, const Shape& s) {
-    constexpr double kDiag = 0.70710678118654752440;
-    static constexpr Vec2 kDirs[8] = {
-        {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0},
-        {kDiag, kDiag}, {-kDiag, kDiag}, {kDiag, -kDiag}, {-kDiag, -kDiag},
-    };
     switch (s.kind) {
         case Shape::Kind::Circle: {
             if (point_strictly_on_board(b, s.a)) return true;
-            if (s.r > kZeroGap) {
-                for (double frac : {0.5, 0.9})
-                    for (Vec2 d : kDirs)
-                        if (point_strictly_on_board(b, s.a + d * (s.r * frac))) return true;
+            if (s.r <= kZeroGap) return false;
+            for (const auto& poly : b.boundaries) {
+                const std::size_t n = poly.size();
+                for (std::size_t i = 0; i < n; ++i) {
+                    const Vec2 e0 = poly[i], e1 = poly[(i + 1) % n];
+                    const Vec2 q = closest_point_on_segment(s.a, e0, e1);
+                    const double d = norm(s.a - q);
+                    if (d < s.r - kZeroGap && edge_penetration_enters_board(b, q, e0, e1, s.r - d)) return true;
+                }
             }
             return false;
         }
         case Shape::Kind::Capsule: {
-            const Vec2 mid = (s.a + s.b) * 0.5;
-            for (Vec2 c : {s.a, s.b, mid}) {
-                if (point_strictly_on_board(b, c)) return true;
-                if (s.r > kZeroGap) {
-                    for (Vec2 d : kDirs)
-                        if (point_strictly_on_board(b, c + d * (s.r * 0.5))) return true;
+            if (point_strictly_on_board(b, s.a) || point_strictly_on_board(b, s.b) ||
+                point_strictly_on_board(b, (s.a + s.b) * 0.5))
+                return true;
+            // Check centerline intersections chording across the board (even when r == 0).
+            const Vec2 ab = s.b - s.a;
+            const double ab_len = norm(ab);
+            std::vector<double> ts{0.0, 1.0};
+            for (const auto& poly : b.boundaries) {
+                const std::size_t n = poly.size();
+                for (std::size_t i = 0; i < n; ++i) {
+                    const Vec2 e0 = poly[i], e1 = poly[(i + 1) % n];
+                    if (s.r > kZeroGap) {
+                        const auto [q, d] = closest_on_edge_to_segment(s.a, s.b, e0, e1);
+                        if (d < s.r - kZeroGap && edge_penetration_enters_board(b, q, e0, e1, s.r - d)) return true;
+                    }
+                    if (ab_len > kZeroGap && segments_intersect(s.a, s.b, e0, e1)) {
+                        const Vec2 ev = e1 - e0;
+                        const double denom = cross(ab, ev);
+                        if (std::fabs(denom) > 1e-12) {
+                            const double t = cross(e0 - s.a, ev) / denom;
+                            if (t > 0.0 && t < 1.0) ts.push_back(t);
+                        }
+                    }
                 }
+            }
+            if (ts.size() > 2) {
+                std::sort(ts.begin(), ts.end());
+                for (std::size_t i = 0; i + 1 < ts.size(); ++i)
+                    if (point_strictly_on_board(b, s.a + ab * (0.5 * (ts[i] + ts[i + 1])))) return true;
             }
             return false;
         }
@@ -199,11 +346,61 @@ bool shape_has_on_board_copper(const Board& b, const Shape& s) {
             }
             cen = cen * (1.0 / static_cast<double>(n));
             if (point_in_shape(cen, s) && point_strictly_on_board(b, cen)) return true;
+            // Check every polygon edge against all boundary edges for interior segments.
             for (std::size_t i = 0; i < n; ++i) {
-                const Vec2 edge_mid = (s.pts[i] + s.pts[(i + 1) % n]) * 0.5;
-                if (point_strictly_on_board(b, edge_mid)) return true;
-                const Vec2 inward = s.pts[i] + (cen - s.pts[i]) * 0.25;
-                if (point_in_shape(inward, s) && point_strictly_on_board(b, inward)) return true;
+                const Vec2 p0 = s.pts[i], p1 = s.pts[(i + 1) % n];
+                const Vec2 d = p1 - p0;
+                std::vector<double> ts{0.0, 1.0};
+                for (const auto& poly : b.boundaries) {
+                    const std::size_t m = poly.size();
+                    for (std::size_t j = 0; j < m; ++j) {
+                        const Vec2 e0 = poly[j], e1 = poly[(j + 1) % m];
+                        if (!segments_intersect(p0, p1, e0, e1)) continue;
+                        const Vec2 ev = e1 - e0;
+                        const double denom = cross(d, ev);
+                        if (std::fabs(denom) > 1e-12) {
+                            const double t = cross(e0 - p0, ev) / denom;
+                            if (t > 0.0 && t < 1.0) ts.push_back(t);
+                        }
+                    }
+                }
+                std::sort(ts.begin(), ts.end());
+                for (std::size_t k = 0; k + 1 < ts.size(); ++k) {
+                    if (point_strictly_on_board(b, p0 + d * (0.5 * (ts[k] + ts[k + 1])))) return true;
+                }
+            }
+            // Check whether any board boundary edge or vertex enters the interior of polygon `s`.
+            if (n >= 3) {
+                for (const auto& poly : b.boundaries) {
+                    const std::size_t m = poly.size();
+                    for (std::size_t j = 0; j < m; ++j) {
+                        const Vec2 e0 = poly[j], e1 = poly[(j + 1) % m];
+                        const Vec2 ev = e1 - e0;
+                        std::vector<double> ts{0.0, 1.0};
+                        for (std::size_t i = 0; i < n; ++i) {
+                            const Vec2 p0 = s.pts[i], p1 = s.pts[(i + 1) % n];
+                            if (!segments_intersect(e0, e1, p0, p1)) continue;
+                            const Vec2 d = p1 - p0;
+                            const double denom = cross(ev, d);
+                            if (std::fabs(denom) > 1e-12) {
+                                const double t = cross(p0 - e0, d) / denom;
+                                if (t > 0.0 && t < 1.0) ts.push_back(t);
+                            }
+                        }
+                        std::sort(ts.begin(), ts.end());
+                        for (std::size_t k = 0; k + 1 < ts.size(); ++k) {
+                            const Vec2 mid = e0 + ev * (0.5 * (ts[k] + ts[k + 1]));
+                            if (point_in_polygon(mid, s.pts)) {
+                                const double pen = dist_point_polyline_closed(mid, s.pts);
+                                if (pen > kZeroGap && edge_penetration_enters_board(b, mid, e0, e1, pen)) return true;
+                            }
+                        }
+                        if (point_in_polygon(e0, s.pts)) {
+                            const double pen = dist_point_polyline_closed(e0, s.pts);
+                            if (pen > kZeroGap && edge_penetration_enters_board(b, e0, e0, e1, pen)) return true;
+                        }
+                    }
+                }
             }
             return false;
         }
@@ -211,15 +408,24 @@ bool shape_has_on_board_copper(const Board& b, const Shape& s) {
     return false;
 }
 
-bool shape_touches_cutout(const Board& b, const Shape& s) {
+bool shape_touches_cutout_or_hole(const Board& b, const std::vector<uint8_t>& boundary_holes, const Shape& s) {
     for (const auto& cut : b.cutouts)
         if (dist_shape_shape(s, cut) <= kZeroGap) return true;
+    for (std::size_t bi = 0; bi < b.boundaries.size(); ++bi) {
+        if (!boundary_holes[bi]) continue;
+        const auto& poly = b.boundaries[bi];
+        const std::size_t n = poly.size();
+        for (std::size_t i = 0; i < n; ++i)
+            if (dist_segment_shape(poly[i], poly[(i + 1) % n], s) <= kZeroGap) return true;
+    }
     return false;
 }
 
-double shape_dist_to_boundaries(const Board& b, const Shape& s) {
+double shape_dist_to_outer_boundaries(const Board& b, const std::vector<uint8_t>& boundary_holes, const Shape& s) {
     double best = 1e300;
-    for (const auto& poly : b.boundaries) {
+    for (std::size_t bi = 0; bi < b.boundaries.size(); ++bi) {
+        if (boundary_holes[bi]) continue;
+        const auto& poly = b.boundaries[bi];
         const std::size_t n = poly.size();
         for (std::size_t i = 0; i < n; ++i)
             best = std::min(best, dist_segment_shape(poly[i], poly[(i + 1) % n], s));
@@ -274,20 +480,23 @@ bool point_in_edge_pad_window(const std::vector<EdgePadOutlineWindow>& windows, 
 std::vector<EdgePadOutlineWindow> edge_pad_outline_windows(const Board& b, double edge_clearance_um) {
     std::vector<EdgePadOutlineWindow> out;
     if (b.boundaries.empty()) return out;
+    const std::vector<uint8_t> boundary_holes = classify_boundary_holes(b);
     const double clear = std::max(0.0, edge_clearance_um);
     for (std::size_t pi = 0; pi < b.pads.size(); ++pi) {
         const Pad& pad = b.pads[pi];
         if (pad.net < 0) continue;
         for (const LayerShape& c : pad.copper) {
-            if (shape_touches_cutout(b, c.shape)) continue;
-            const double d = shape_dist_to_boundaries(b, c.shape);
+            if (shape_touches_cutout_or_hole(b, boundary_holes, c.shape)) continue;
+            const double d = shape_dist_to_outer_boundaries(b, boundary_holes, c.shape);
             if (d > clear + kZeroGap) continue;
             if (!shape_has_on_board_copper(b, c.shape)) continue;
 
             const Box pb = c.shape.bbox();
             Box win = pb;
             const Vec2 pb_center{(pb.x0 + pb.x1) * 0.5, (pb.y0 + pb.y1) * 0.5};
-            for (const auto& poly : b.boundaries) {
+            for (std::size_t bi = 0; bi < b.boundaries.size(); ++bi) {
+                if (boundary_holes[bi]) continue;
+                const auto& poly = b.boundaries[bi];
                 const std::size_t n = poly.size();
                 for (std::size_t i = 0; i < n; ++i) {
                     const Vec2 e0 = poly[i], e1 = poly[(i + 1) % n];
@@ -402,7 +611,7 @@ bool edge_window_exempts(const std::vector<EdgePadOutlineWindow>& windows, int n
         bool all_inside = true;
         for (Vec2 p : probes) {
             const double tp = dot(p - edge_a, T);
-            if (tp < t_min - kTol || tp > t_max + kTol || !win.contains(p) ||
+            if (tp - sr < t_min - kTol || tp + sr > t_max + kTol || !win.contains(p) ||
                 dist_point_shape(p, w.pad_shape) > sr + clear + kTol) {
                 all_inside = false;
                 break;

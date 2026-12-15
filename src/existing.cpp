@@ -683,8 +683,9 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
     UnionFind uf = build_components();
 
     // Islands and single-pad dead rings: kept copper of a pruned net whose component has no
-    // pad at all, or only one pad and no pour (cannot join two pads or reach a pour), is
-    // dangling regardless of cyclic topology.
+    // pour anchor and at most one pad (cannot join two pads or reach a pour) is dangling
+    // regardless of cyclic topology. Pour-anchored copper (e.g. a standalone stitching via
+    // joining two same-net planes) is kept intact.
     std::vector<int> pad_count(E, 0);
     std::vector<int> pour_count(E, 0);
     for (std::size_t e = 0; e < E; ++e) {
@@ -697,22 +698,22 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
     for (std::size_t e = P; e < E; ++e) {
         if (!prunable(e)) continue;
         const auto r = static_cast<std::size_t>(uf.find(static_cast<int>(e)));
-        if (pad_count[r] == 0 || (pad_count[r] == 1 && pour_count[r] == 0)) {
+        if (pour_count[r] == 0 && pad_count[r] <= 1) {
             remove(e, Removal::Dangling);
             removed_ring = true;
         }
     }
 
-    // Closed-ring walk guard for >=2-anchor components (e.g. a dead loop or figure-8 lobe
-    // attached to an otherwise valid 2-pad route): decompose each component's junction-hub
-    // graph into biconnected components via iterative Tarjan DFS (O(V + E), zero recursion)
-    // and peel dead leaf rings that contain no anchors strictly outside their cut-vertex.
+    // Closed-ring walk guard for anchored components (e.g. a dead loop or figure-8 lobe
+    // attached to an otherwise valid 2-pad or pour-anchored route): decompose each component's
+    // junction-hub graph into biconnected components via iterative Tarjan DFS (O(V + E), zero
+    // recursion) and peel dead leaf rings that contain no anchors strictly outside their cut-vertex.
     std::map<std::size_t, std::vector<std::size_t>> pruned_comps;
     for (std::size_t e = 0; e < E; ++e) {
         if (removed(e) || net_of[e] < 0) continue;
         if (!flagged(prune, net_of[e]) || !mutable_net(net_of[e])) continue;
         const auto r = static_cast<std::size_t>(uf.find(static_cast<int>(e)));
-        if (pad_count[r] >= 2 || (pad_count[r] == 1 && pour_count[r] > 0)) pruned_comps[r].push_back(e);
+        if (pad_count[r] >= 2 || pour_count[r] > 0) pruned_comps[r].push_back(e);
     }
 
     std::vector<int> elem_stamp(E, 0);
