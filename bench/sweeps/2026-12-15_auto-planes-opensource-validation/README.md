@@ -147,7 +147,7 @@ Notice this is the exact same header PTH pad (`J3` pin 35) that fails KiCad 10 `
 
 ### Key Findings on `ESP32-C3-DevKit-Lipo`
 
-1. **Zero `starved_thermal` errors across all 7 arms (vs. `4` in Olimex's original board):** PR 1's narrower thermal relief (`150 um` gap / `200 um` bridge vs. Olimex's `508 um` / `635 um`) plus cardinal thermal-spoke reservation (`src/router_grid.cpp:276-325`) avoided every `starved_thermal` DRC error on `EXT2` and `USB-C1`.
+1. **Zero `starved_thermal` errors across all 7 arms (vs. `4` in Olimex's original board):** PR 1's narrower thermal relief (`150 um` gap / `150 um` bridge vs. Olimex's `508 um` / `635 um`) plus cardinal thermal-spoke reservation (`src/router_grid.cpp:276-325`) avoided every `starved_thermal` DRC error on `EXT2` and `USB-C1`.
 2. **Silent multi-island `GND` opens (`exit 0`, `6–10` KiCad opens):** On every explicit outer-layer `--plane` arm, HyperRoute exited `0` claiming `100%` routed (`128/128` or `85/85`), yet KiCad `10.0.8` reported **`6` to `10` unconnected `GND` items** (`Zone 'hyperroute_whole_GND'` to `Zone 'hyperroute_whole_GND'` across disconnected copper islands, plus isolated pads such as `PTH pad 2 [GND] of EXT2`, `Pad 49/51 [GND] of U3`, `Pad 2 [GND] of C6`, `Pad 2 [GND] of UEXT1`).
 3. **Zero stitching vias on dual-layer `GND:F.Cu,GND:B.Cu`:** Because all `64` `GND` pads touched either `F.Cu` (`51` direct) or `B.Cu` (`21` direct), PR 1 emitted **`0` plane vias (`taps=0`)**, leaving `F.Cu`'s `9` islands and `B.Cu`'s `8` islands completely unstitched. Switching to `--plane-solid-nets GND` merged several narrow necks (`9+8 -> 7+5` islands, `10 -> 6` opens) but `6` disconnected island pairs still remained.
 
