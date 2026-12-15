@@ -2515,6 +2515,17 @@ private:
     std::vector<uint8_t> cap_whole_ripup_;
     // 1-based negotiation pass index when cap_whole_ripup_[u] first triggered (0 if never).
     std::vector<int> cap_whole_ripup_iter_;
+    // Plan item 87 (Step C12): per-net solo-probe cache validated against routed count, tree
+    // geometry hash, and unreachable flags (invalidated whenever pass rollback restores states).
+    struct SoloProbeCache {
+        bool valid = false;
+        int routed = -1;
+        uint64_t tree_hash = 0;
+        std::vector<uint8_t> unreachable;
+    };
+    static uint64_t hash_net_tree(const NetState& st);
+    static bool solo_probe_cache_matches(const SoloProbeCache& cache, const NetState& st);
+    static void solo_probe_cache_record(SoloProbeCache& cache, const NetState& st);
     // Plan item 87 (Step C12): pass-rollback evaluation state machine shared by negotiate() and tests.
     struct PassRollbackState {
         long long rb_routed = -1;
@@ -2524,6 +2535,8 @@ private:
         std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
         long long best_vertices = std::numeric_limits<long long>::max();
         int since_best = 0;
+        int consecutive_rollbacks = 0;
+        int no_progress_streak = 0;
     };
     enum class PassRollbackAction { Keep, SaveSnapshot, Rollback };
     static PassRollbackAction eval_pass_rollback(PassRollbackState& s, int iter, long long cur_routed,
@@ -2792,6 +2805,7 @@ private:
     };
     // Plan item 87 (Step C12): opt-in bounded post-negotiation soft high-via-cost renegotiation
     // (2.5x via cost, falling back to 1.6x under strict routed/via/conflict acceptance).
+    std::size_t test_via_reneg_cluster_cap_ = 0;
     void soft_via_renegotiate(RouteResult& res, const std::vector<int>& order);
     // Verify every net preserved its pre-pass routed count and joined pads (no pad swaps or
     // cross-net losses offsetting another net's gain).
@@ -2856,13 +2870,24 @@ public:
     // Tests only: verify soft_via_reneg_preserves_nets rejects within-net pad swaps and
     // cross-net routed-count trades while accepting connectivity-preserving improvements.
     bool probe_soft_via_reneg_gate_for_test(RouteResult& res, bool swap_pad_within_net, bool trade_across_nets);
+    // Tests only: run full route with a custom soft_via_renegotiate cluster cap.
+    void run_with_via_reneg_cluster_cap_for_test(RouteResult& res, std::size_t cluster_cap);
     // Tests only: run negotiation and copy out cap_whole_ripup_iter_ (1-based pass per net).
     bool probe_prune_ripup_cap_for_test(RouteResult& res, std::vector<int>& cap_pass_out);
-    // Tests only: exercise settle_with_rollback_fallback on a prepared router with a clean final
-    // state (clean_nets routed) vs a higher-routed conflicted snapshot (conflicted_nets routed).
+    // Tests only: exercise settle_with_rollback_fallback on a prepared router with a clean or
+    // low-conflict final state (clean_nets routed) vs a higher-routed conflicted snapshot.
     bool probe_clean_fallback_for_test(RouteResult& res, const std::vector<int>& clean_nets,
                                        const std::vector<int>& conflicted_nets, long long& settled_routed_out,
-                                       bool& fallback_restored_out);
+                                       bool& fallback_restored_out, bool allow_conflicted_final = false,
+                                       std::size_t* last_conflicts_out = nullptr);
+    // Tests only: expose SoloProbeCache helpers for cache-validation / rollback-invalidation tests.
+    using TestSoloProbeCache = SoloProbeCache;
+    static bool solo_probe_cache_matches_for_test(const SoloProbeCache& cache, const NetState& st) {
+        return solo_probe_cache_matches(cache, st);
+    }
+    static void solo_probe_cache_record_for_test(SoloProbeCache& cache, const NetState& st) {
+        solo_probe_cache_record(cache, st);
+    }
     // Tests only: expose PassRollbackState / PassRollbackAction evaluation for unit testing.
     using TestPassRollbackState = PassRollbackState;
     using TestPassRollbackAction = PassRollbackAction;

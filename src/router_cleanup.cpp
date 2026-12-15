@@ -4598,8 +4598,16 @@ bool GridRouter::probe_soft_via_reneg_gate_for_test(RouteResult& res, bool swap_
     return soft_via_reneg_preserves_nets(order, saved_states, saved_joined);
 }
 
+void GridRouter::run_with_via_reneg_cluster_cap_for_test(RouteResult& res, std::size_t cluster_cap) {
+    const std::size_t prev = test_via_reneg_cluster_cap_;
+    test_via_reneg_cluster_cap_ = cluster_cap;
+    res = run();
+    test_via_reneg_cluster_cap_ = prev;
+}
+
 void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& order) {
     if (out_of_time() || nl_ < 2) return;
+    const std::size_t max_cluster = test_via_reneg_cluster_cap_ > 0 ? test_via_reneg_cluster_cap_ : kViaRenegMaxNets;
 
     // Select via-bearing routable nets as the initial soft-renegotiation cluster.
     std::vector<int> via_nets;
@@ -4617,7 +4625,7 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
     std::stable_sort(via_nets.begin(), via_nets.end(), [&](int a, int b) {
         return via_len(a).first > via_len(b).first;
     });
-    if (via_nets.size() > kViaRenegMaxNets) via_nets.resize(kViaRenegMaxNets);
+    if (via_nets.size() > max_cluster) via_nets.resize(max_cluster);
 
     std::vector<uint8_t> is_seed(plans_.size(), 0);
     for (int n : via_nets) is_seed[static_cast<std::size_t>(n)] = 1;
@@ -4692,6 +4700,13 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
 
         std::vector<int> todo = via_nets;
         std::vector<int> next;
+        std::vector<uint8_t> in_cluster(plans_.size(), 0);
+        std::size_t cluster_size = 0;
+        for (int n : via_nets) {
+            in_cluster[static_cast<std::size_t>(n)] = 1;
+            ++cluster_size;
+        }
+        bool cluster_overflow = false;
         float pres = 0.25f;
         for (int sp = 0; sp < kViaRenegSoftPasses && !todo.empty(); ++sp) {
             if (out_of_time() || total_expansions() >= attempt_limit) break;
@@ -4720,6 +4735,20 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
             grid_stamp_.flush();
             if (next.empty()) break;
 
+            // Enforce the cluster limit on newly crossed neighbors so one seed crossing a wide
+            // bus cannot pull an unbounded number of nets into soft renegotiation.
+            for (int n : next) {
+                const std::size_t u = static_cast<std::size_t>(n);
+                if (!in_cluster[u]) {
+                    in_cluster[u] = 1;
+                    ++cluster_size;
+                }
+            }
+            if (cluster_size > max_cluster || next.size() > max_cluster) {
+                cluster_overflow = true;
+                break;
+            }
+
             // Route newly crossed non-seed neighbors ahead of via-seed nets so coupled pairs
             // can swap layers cleanly instead of forcing the seed net back to vias.
             std::stable_sort(next.begin(), next.end(), [&](int a, int b) {
@@ -4730,6 +4759,14 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
             });
             todo.swap(next);
             pres = (sp == 0) ? 0.5f : std::min(pres * static_cast<float>(opt_.pres_growth), 1e6f);
+        }
+
+        if (cluster_overflow) {
+            restore_all_states(saved_states);
+            net_conflicts_ = saved_net_conflicts;
+            hist_guard.clear_touched(local_hist_touched);
+            check_maps();
+            return false;
         }
 
         // Settle any lingering conflicts strictly without sharing.
