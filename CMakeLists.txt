@@ -32,12 +32,15 @@ add_library(kr_core STATIC
   src/diff_pair_router.cpp
   src/diff_pair_inspector.cpp
   src/diff_pair_tuner.cpp
+  src/current_sizing.cpp
+  src/length_match.cpp
   src/board_audit.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
   src/global_router.cpp
   src/page_alloc.cpp
+  src/ccd_domains.cpp
   src/exact_copper_simd.cpp
   src/router_search.cpp
   src/router_negotiate.cpp
@@ -48,6 +51,7 @@ add_library(kr_core STATIC
   src/router_cleanup.cpp
   src/router_incremental.cpp
   src/router_portfolio.cpp
+  src/power_planes.cpp
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
