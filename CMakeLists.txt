@@ -30,15 +30,20 @@ add_library(kr_core STATIC
   src/via_spans.cpp
   src/dsn_reader.cpp
   src/kicad_pcb.cpp
+  src/dru_rules.cpp
   src/diff_pair_router.cpp
   src/diff_pair_inspector.cpp
   src/diff_pair_tuner.cpp
   src/current_sizing.cpp
+  src/thermal_dc.cpp
   src/length_match.cpp
+  src/placer.cpp
+  src/board_audit.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
   src/global_router.cpp
+  src/rnd_tree.cpp
   src/page_alloc.cpp
   src/ccd_domains.cpp
   src/exact_copper_simd.cpp
@@ -52,11 +57,15 @@ add_library(kr_core STATIC
   src/router_incremental.cpp
   src/router_portfolio.cpp
   src/power_planes.cpp
+  src/routing_plan.cpp
+  src/teardrops.cpp
   src/bus_guidance.cpp
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
   src/ses_writer.cpp
+  src/live_view.cpp
+  src/live_view_3d.cpp
   src/cli.cpp
 )
 # The version, written once (project() above), reaches the code through a generated header.
@@ -64,6 +73,9 @@ configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/k
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
+if(WIN32)
+  target_link_libraries(kr_core PRIVATE ws2_32)
+endif()
 
 # Step MC6(a) (plan item 78): compile x86-64 AVX2 and AVX-512 exact-copper kernels in isolated
 # translation units so runtime CPUID + OS XGETBV dispatch works portably across Clang, GCC, and

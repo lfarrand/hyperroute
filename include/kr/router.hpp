@@ -18,9 +18,12 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/current_sizing.hpp"
 #include "kr/power_planes.hpp"
 
 namespace kr {
+
+class LiveViewServer;
 
 // Progress report, delivered through RouterOptions::progress.
 struct Progress {
@@ -101,6 +104,13 @@ struct RouterOptions {
     double plane_share_um = 0.0;                 // hierarchical leader/follower plane-via sharing radius in um (0 = off)
     std::vector<std::string> plane_solid_nets;   // nets using solid pad connections (connect_pads yes) instead of thermals
     std::vector<std::pair<std::string, double>> layer_copper_thickness_um;  // optional per-layer copper thickness from KiCadStackup
+    // IPC-2152 copper-weight current sizing, plane stitching/return vias, and foreign obstacle zones (Step W3).
+    // All off / empty by default so default routing stays 100% byte-identical.
+    std::vector<NetCurrentSpec> net_currents;    // declared net/connection currents (--net-current / --currents-file)
+    double temp_rise_c = kDefaultDeltaTC;        // default IPC-2152 temperature rise in C (--temp-rise-c, default 10 C)
+    double stitch_spacing_mm = 0.0;              // deterministic stitching via grid spacing in mm (0 = off)
+    bool obstacle_zones = false;                 // treat pre-existing foreign copper pour zones as hard copper obstacles
+    std::optional<KiCadStackup> stackup;         // optional native KiCadStackup for copper thickness & via barrel span
     // Nets not to route at all (e.g. ones a copper pour will connect). Their pads still
     // block other nets.
     std::vector<std::string> skip_nets;
@@ -296,6 +306,12 @@ struct RouterOptions {
     int cancel_poll_ms = 100;
     bool profile_endgame = false;  // time the serial route calls for each selected conflicting net
     bool profile_residual = false;  // endgame, clean-up and the existing speculation crew
+    // Plan item 85 (Step P5): optional local browser live viewer (--live, --live-port).
+    // Binds strictly to 127.0.0.1 (port 0 = OS-assigned ephemeral port). Changes no route unless Stop is triggered.
+    bool live = false;
+    int live_port = 0;
+    LiveViewServer* live_view = nullptr;             // optional externally-owned live viewer bridge
+    const LiveViewServer* live_stop_source = nullptr;  // internal: shared pass-boundary stop signal (portfolio)
 };
 
 struct RoutedWire {
@@ -342,6 +358,8 @@ struct NetRoute {
     int connections_off_board = 0;  // left out of `connections`: they end on a pad off the board
     // Of connections_routed, those existing copper already made (incremental routing).
     int connections_existing = 0;
+    bool fanout = false;
+    std::vector<uint8_t> fanout_pads;  // per Board::nets[ni].pads: 1 iff plan_fanout() marked this pad for a fanout tap          // skipped net routed as pad-to-plane fanout stubs
     std::vector<std::string> issues;  // why the net is incomplete, one line per reason (pads listed)
     std::vector<UnroutedExplain> explain;  // per unrouted pad, with RouterOptions::explain_unrouted
     bool complete() const { return connections_routed == connections; }
@@ -894,6 +912,7 @@ struct RouteResult {
     CopperAudit audit;
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;
+    CurrentSizingReport current_sizing;
     std::vector<std::string> notes;
 };
 

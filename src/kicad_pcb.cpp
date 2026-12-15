@@ -681,7 +681,7 @@ std::string read_uuid_from_node(const KiCadSExpr& node) {
 
 bool node_is_locked(const KiCadSExpr& node) {
     for (std::size_t i = 1; i < node.size(); ++i) {
-        if (!node.items[i].is_list && node.items[i].atom == "locked") return true;
+        if (!node.items[i].is_list && !node.items[i].quoted && node.items[i].atom == "locked") return true;
         if (node.items[i].is_list && node.items[i].head() == "locked") {
             if (node.items[i].size() == 1) return true;
             if (node.items[i].size() >= 2 && !node.items[i].items[1].is_list) {
@@ -1325,25 +1325,26 @@ bool KiCadPad::on_layer(std::string_view layer) const {
 }
 
 Shape KiCadPad::copper_shape_world() const {
+    const Vec2 center = position_um + kicad_rotate_point(drill_offset_um, rotation_deg);
     const double hx = std::max(0.0, size_um.x * 0.5);
     const double hy = std::max(0.0, size_um.y * 0.5);
     if (pad_shape == "circle") {
-        return Shape::circle(position_um, std::max(hx, hy));
+        return Shape::circle(center, std::max(hx, hy));
     }
     if (pad_shape == "oval") {
         const double r = std::min(hx, hy);
         const double half_span = std::max(hx, hy) - r;
-        if (half_span <= 1e-6) return Shape::circle(position_um, r);
+        if (half_span <= 1e-6) return Shape::circle(center, r);
         Vec2 axis = (hx >= hy) ? Vec2{half_span, 0.0} : Vec2{0.0, half_span};
         Vec2 d = kicad_rotate_point(axis, rotation_deg);
-        return Shape::capsule(position_um - d, position_um + d, r);
+        return Shape::capsule(center - d, center + d, r);
     }
     // rect, roundrect, trapezoid, custom: bounding rectangle rotated in KiCad board frame.
     std::vector<Vec2> corners = {
-        position_um + kicad_rotate_point({-hx, -hy}, rotation_deg),
-        position_um + kicad_rotate_point({hx, -hy}, rotation_deg),
-        position_um + kicad_rotate_point({hx, hy}, rotation_deg),
-        position_um + kicad_rotate_point({-hx, hy}, rotation_deg),
+        center + kicad_rotate_point({-hx, -hy}, rotation_deg),
+        center + kicad_rotate_point({hx, -hy}, rotation_deg),
+        center + kicad_rotate_point({hx, hy}, rotation_deg),
+        center + kicad_rotate_point({-hx, hy}, rotation_deg),
     };
     return Shape::polygon(std::move(corners));
 }
@@ -1508,8 +1509,8 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             l.canonical_name = ln.atom_at(1);
             l.raw_type = ln.atom_at(2);
             if (ln.size() >= 4 && !ln.items[3].is_list) l.user_name = ln.items[3].atom;
-            l.kind = layer_kind_from_raw(l.raw_type);
-            l.is_copper = (l.kind != KiCadLayerKind::User) || ends_with(l.canonical_name, ".Cu");
+            l.is_copper = ends_with(l.canonical_name, ".Cu");
+            l.kind = l.is_copper ? layer_kind_from_raw(l.raw_type) : KiCadLayerKind::User;
             if (l.is_copper) l.copper_order = copper_order++;
             pcb.layers.push_back(std::move(l));
         }
@@ -1755,6 +1756,17 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                 pad.pad_type = padn->atom_at(2);
                 pad.pad_shape = padn->atom_at(3);
                 pad.uuid = read_uuid_from_node(*padn);
+                pad.locked = node_is_locked(*padn);
+                pad.byte_start = padn->byte_start;
+                pad.byte_end = padn->byte_end;
+                if (const auto* zc = padn->find("zone_connect"); zc && zc->size() >= 2 && !zc->items[1].is_list) {
+                    double zv = 0.0;
+                    if (parse_number(zc->items[1].atom, zv)) {
+                        pad.zone_connect = static_cast<int>(std::llround(zv));
+                        pad.zone_connect_start = zc->byte_start;
+                        pad.zone_connect_end = zc->byte_end;
+                    }
+                }
                 if (const auto* at = padn->find("at"); at && at->size() >= 3) {
                     pad.local_position_um = {at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
                     if (at->size() >= 4 && !at->items[3].is_list) {
@@ -1775,6 +1787,9 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                                 break;
                             }
                         }
+                    }
+                    if (const auto* off = dr->find("offset"); off && off->size() >= 3) {
+                        pad.drill_offset_um = {off->number_at(1) * 1000.0, off->number_at(2) * 1000.0};
                     }
                 }
                 pad.copper_layers = expand_pad_copper_layers(padn->find("layers"), board_copper);
@@ -2006,6 +2021,62 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
             throw std::invalid_argument("conflicting edit on top-level index " + std::to_string(idx));
         }
         patches.push_back({root.items[idx].byte_start, root.items[idx].byte_end, rep});
+    }
+
+    // 2b. Per-pad lossless (zone_connect <mode>) overrides (e.g. starved-thermal solid upgrade).
+    if (!edits.set_pad_zone_connect.empty()) {
+        auto strip_dsn_alias = [](std::string_view s) -> std::string_view {
+            const std::size_t at = s.rfind('@');
+            if (at == std::string_view::npos || at == 0 || at + 1 >= s.size()) return s;
+            for (std::size_t i = at + 1; i < s.size(); ++i) {
+                if (s[i] < '0' || s[i] > '9') return s;
+            }
+            return s.substr(0, at);
+        };
+        std::set<std::size_t> patched_pad_starts;
+        for (const auto& pe : edits.set_pad_zone_connect) {
+            const std::string zc_expr = "(zone_connect " + std::to_string(pe.zone_connect) + ")";
+            const std::string_view base_num = strip_dsn_alias(pe.pad_number);
+            std::vector<const KiCadPad*> cands;
+            for (const auto& fp : footprints) {
+                if (fp.reference != pe.footprint_ref) continue;
+                if (touched_indices.count(fp.top_level_index)) continue;
+                for (const auto& pad : fp.pads) {
+                    if (pad.pad_number != pe.pad_number && pad.pad_number != base_num) continue;
+                    if (pad.byte_end <= pad.byte_start || pad.byte_end > raw_text.size()) continue;
+                    cands.push_back(&pad);
+                }
+            }
+            const KiCadPad* target = nullptr;
+            if (pe.position_um.has_value()) {
+                double best_d = 150.0;  // 150 um tolerance between DSN & native world pad coords
+                for (const KiCadPad* pad : cands) {
+                    const double d = norm(pad->position_um - *pe.position_um);
+                    if (d <= best_d) {
+                        best_d = d;
+                        target = pad;
+                    }
+                }
+            } else if (cands.size() == 1) {
+                target = cands.front();
+            } else if (cands.size() > 1) {
+                throw std::invalid_argument("ambiguous pad zone_connect override for " + pe.footprint_ref + "-" +
+                                            pe.pad_number + " (" + std::to_string(cands.size()) +
+                                            " matching physical pads; supply position_um to disambiguate)");
+            }
+            if (!target) {
+                throw std::invalid_argument("unmatched pad zone_connect override for " + pe.footprint_ref + "-" +
+                                            pe.pad_number);
+            }
+            if (!patched_pad_starts.insert(target->byte_start).second) continue;
+            if (target->zone_connect && target->zone_connect_end > target->zone_connect_start &&
+                target->zone_connect_end <= target->byte_end) {
+                patches.push_back({target->zone_connect_start, target->zone_connect_end, zc_expr});
+            } else {
+                const std::size_t ins = target->byte_end - 1;  // right before closing ')'
+                patches.push_back({ins, ins, " " + zc_expr});
+            }
+        }
     }
 
     // 3. Upsert properties (deduplicated by key, last wins; in-place when key exists, append when new)
