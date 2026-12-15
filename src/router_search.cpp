@@ -772,6 +772,7 @@ void GridRouter::allocate() {
         dst.forbid_high_water_bytes = src.forbid_high_water_bytes;
         dst.fheur_recycle_tiles = src.fheur_recycle_tiles;
         dst.fheur_retain_bytes = src.fheur_retain_bytes;
+        dst.fheur_high_water_bytes = src.fheur_high_water_bytes;
         return dst;
     };
     scratch_limits_ = copy_limits(plan.worker_limits);
@@ -779,14 +780,10 @@ void GridRouter::allocate() {
     ctx_.resize(static_cast<std::size_t>(threads_));
     // Only the routing thread's context is filled here. Each other one is 20 bytes or more a
     // node, and a worker that never routes a net (a board whose batches are small) never pays
-    // for it: worker_ctx fills it on first use.
+    // for it: worker_ctx fills it on first use. Backward heuristic tables (`heur`, `hterm_sq`,
+    // `fheur`) initialize lazily on first activation inside activate_coarse_heuristic_impl().
     init_ctx(ctx_[0]);
     ctx_[0].limits = copy_limits(plan.ctx0_limits);
-    if (nx_ > 0 && ny_ > 0 && nl_ > 0) {
-        ctx_[0].heur.init(nl_, nx_, ny_, kHeurShift);
-        ctx_[0].hterm_sq.assign(static_cast<std::size_t>(nl_) * hsx_ * hsy_, 0);
-        ctx_[0].hterm_gen = 0;
-    }
     pool_ = std::make_unique<WorkerPool>(static_cast<std::size_t>(threads_));
     phase_pool_tasks0_ = phase_pool_stolen0_ = 0;
     phase_pool_busy0_.assign(static_cast<std::size_t>(threads_), 0.0);
@@ -1503,7 +1500,8 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
 
     if (fine_stage) {
         if (!cx.fheur.initialized())
-            cx.fheur.init(nl_, nx_, ny_, !Paged, cx.limits.fheur_recycle_tiles, cx.limits.fheur_retain_bytes);
+            cx.fheur.init(nl_, nx_, ny_, !Paged, cx.limits.fheur_recycle_tiles, cx.limits.fheur_retain_bytes,
+                          cx.limits.fheur_high_water_bytes);
         const uint32_t* const sc_arr = static_cell_.data();
         const float* const hist_arr = hist_.data();
         const uint8_t* const no_via_arr = no_via_.data();

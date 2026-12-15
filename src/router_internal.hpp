@@ -971,6 +971,7 @@ private:
             std::size_t forbid_high_water_bytes = 0;
             std::size_t fheur_recycle_tiles = 0;
             std::size_t fheur_retain_bytes = 0;
+            std::size_t fheur_high_water_bytes = 0;
         } limits;
         // Plan item 12 (RouterOptions::profile_corridors): worker-local search corridor footprints.
         int corr_pass_order = -1;
@@ -1025,7 +1026,7 @@ private:
     static void maybe_recycle_scratch(Ctx& cx) {
         if (cx.nodes.is_flat() || cx.ov || cx.own_stamp_on) return;
         const auto& lim = cx.limits;
-        if (cx.nodes.allocated_tiles() >= lim.node_recycle_tiles) {
+        if (cx.nodes.allocated_tiles() >= lim.node_recycle_tiles || cx.nodes.slab_bytes() > lim.node_high_water_bytes) {
             clear_flag(cx, cx.marked_terms, kFlagTerm);
             clear_flag(cx, cx.marked_goals, kFlagGoal);
             clear_flag(cx, cx.marked_necks, kFlagNeck);
@@ -1035,18 +1036,19 @@ private:
             cx.hcache_valid = false;
             cx.nodes.recycle_warm(lim.node_retain_bytes, lim.node_high_water_bytes);
         }
-        if (cx.sites.allocated_tiles() >= lim.site_recycle_tiles) {
+        if (cx.sites.allocated_tiles() >= lim.site_recycle_tiles || cx.sites.slab_bytes() > lim.site_high_water_bytes) {
             clear_own_sites(cx);
             cx.hcache_valid = false;
             cx.sites.recycle_warm(lim.site_retain_bytes, lim.site_high_water_bytes);
         }
         for (auto& memo : cx.occ_memo) {
-            if (memo.allocated_tiles() >= lim.occ_recycle_tiles) {
+            if (memo.allocated_tiles() >= lim.occ_recycle_tiles || memo.slab_bytes() > lim.occ_high_water_bytes) {
                 memo.recycle_warm(lim.occ_retain_bytes, lim.occ_high_water_bytes);
                 cx.occ_epoch = -1;
             }
         }
-        if (!cx.forbid_on && cx.forbid.allocated_tiles() >= lim.forbid_recycle_tiles)
+        if (!cx.forbid_on && (cx.forbid.allocated_tiles() >= lim.forbid_recycle_tiles ||
+                              cx.forbid.slab_bytes() > lim.forbid_high_water_bytes))
             cx.forbid.recycle_warm(lim.forbid_retain_bytes, lim.forbid_high_water_bytes);
         if (cx.fheur.recycle()) {
             cx.hcache_valid = false;
