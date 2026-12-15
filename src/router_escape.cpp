@@ -18,12 +18,30 @@ bool GridRouter::escape_clear(const Escape& c) const {
     const std::vector<Shape> stub = segs_of(c.pts, c.width);
     const std::vector<Shape> clane = c.lane_layer >= 0 ? segs_of(c.lane_pts, c.width) : std::vector<Shape>{};
     const Shape via = c.dia > 0 ? Shape::circle(c.to, c.dia / 2) : Shape{};
+    auto esc_via_spans = [&](const Escape& x) -> std::pair<LayerSpan, LayerSpan> {
+        const int ps = (x.net >= 0 && static_cast<std::size_t>(x.net) < plans_.size())
+                           ? plans_[static_cast<std::size_t>(x.net)].via
+                           : -1;
+        if (ps >= 0 && static_cast<std::size_t>(ps) < b_.vias.size()) {
+            const ViaPadstack& vp = b_.vias[static_cast<std::size_t>(ps)];
+            const LayerSpan raw = resolve_via_span(b_, vp);
+            const LayerSpan eff = effective_via_span(b_, vp);
+            return {raw.valid(nl_) ? raw : LayerSpan{0, std::max(0, nl_ - 1)},
+                    eff.valid(nl_) ? eff : LayerSpan{0, std::max(0, nl_ - 1)}};
+        }
+        const LayerSpan full{0, std::max(0, nl_ - 1)};
+        return {full, full};
+    };
+    const auto [c_raw, c_eff] = c.dia > 0 ? esc_via_spans(c) : std::pair<LayerSpan, LayerSpan>{{-1, -1}, {-1, -1}};
     for (const auto& e : escapes_) {
-        if (c.dia > 0 && e.dia > 0 && norm(c.to - e.to) < (c.drill + e.drill) / 2 + opt_.hole_to_hole_um) return false;
-        // Same net: copper may touch, but two vias may not overlap (the verifier drops a net
-        // with overlapping vias, and with it every connection the net had).
+        const auto [e_raw, e_eff] = e.dia > 0 ? esc_via_spans(e) : std::pair<LayerSpan, LayerSpan>{{-1, -1}, {-1, -1}};
+        const bool via_drill_overlap = c.dia > 0 && e.dia > 0 && spans_overlap(c_raw, e_raw);
+        const bool via_copper_overlap = c.dia > 0 && e.dia > 0 && spans_overlap(c_eff, e_eff);
+        if (via_drill_overlap && norm(c.to - e.to) < (c.drill + e.drill) / 2 + opt_.hole_to_hole_um) return false;
+        // Same net: copper may touch, but two vias with overlapping spans may not overlap (the
+        // verifier drops a net with overlapping vias, and with it every connection the net had).
         if (e.net == c.net) {
-            if (c.dia > 0 && e.dia > 0 && norm(c.to - e.to) < (c.dia + e.dia) / 2) return false;
+            if ((via_drill_overlap || via_copper_overlap) && norm(c.to - e.to) < (c.dia + e.dia) / 2) return false;
             continue;
         }
         if (c.lane_layer < 0 && e.lane_layer < 0 && c.dia > 0 && e.dia > 0 &&
@@ -35,14 +53,22 @@ bool GridRouter::escape_clear(const Escape& c) const {
         const double need = std::max(detail::net_clearance(b_, c.net, opt_), detail::net_clearance(b_, e.net, opt_));
         const double hc = opt_.hole_clearance_um;
         auto too_close = [](double d, double req) { return d < req || d <= kZeroGap; };
-        if (c.dia > 0 && e.dia > 0 &&
-            (too_close(dist_shape_shape(via, ev), need) || too_close(dist_point_shape(c.to, ev), c.drill / 2 + hc) ||
-             too_close(dist_point_shape(e.to, via), e.drill / 2 + hc)))
-            return false;
-        auto segs_vs_via = [&](const std::vector<Shape>& ss, const Shape& vs, Vec2 vp, double vd) {
-            for (const auto& a : ss)
-                if (too_close(dist_shape_shape(a, vs), need) || too_close(dist_point_shape(vp, a), vd / 2 + hc))
-                    return false;
+        if (c.dia > 0 && e.dia > 0) {
+            if (via_copper_overlap && too_close(dist_shape_shape(via, ev), need)) return false;
+            if (via_drill_overlap &&
+                (too_close(dist_point_shape(c.to, ev), c.drill / 2 + hc) ||
+                 too_close(dist_point_shape(e.to, via), e.drill / 2 + hc)))
+                return false;
+        }
+        auto segs_vs_via = [&](const std::vector<Shape>& ss, int seg_layer, const Shape& vs, Vec2 vp, double vd,
+                               LayerSpan vraw, LayerSpan veff) {
+            const bool hit_copper = via_touches_layer(veff, seg_layer);
+            const bool hit_drill = via_touches_layer(vraw, seg_layer);
+            if (!hit_copper && !hit_drill) return true;
+            for (const auto& a : ss) {
+                if (hit_copper && too_close(dist_shape_shape(a, vs), need)) return false;
+                if (hit_drill && vd > 0 && too_close(dist_point_shape(vp, a), vd / 2 + hc)) return false;
+            }
             return true;
         };
         auto segs_vs_segs = [&](const std::vector<Shape>& sa, const std::vector<Shape>& sb) {
@@ -52,12 +78,12 @@ bool GridRouter::escape_clear(const Escape& c) const {
             return true;
         };
         if (e.dia > 0) {
-            if (!segs_vs_via(stub, ev, e.to, e.drill)) return false;
-            if (!clane.empty() && !segs_vs_via(clane, ev, e.to, e.drill)) return false;
+            if (!segs_vs_via(stub, c.layer, ev, e.to, e.drill, e_raw, e_eff)) return false;
+            if (!clane.empty() && !segs_vs_via(clane, c.lane_layer, ev, e.to, e.drill, e_raw, e_eff)) return false;
         }
         if (c.dia > 0) {
-            if (!segs_vs_via(es, via, c.to, c.drill)) return false;
-            if (!elane.empty() && !segs_vs_via(elane, via, c.to, c.drill)) return false;
+            if (!segs_vs_via(es, e.layer, via, c.to, c.drill, c_raw, c_eff)) return false;
+            if (!elane.empty() && !segs_vs_via(elane, e.lane_layer, via, c.to, c.drill, c_raw, c_eff)) return false;
         }
         if (e.layer == c.layer && !segs_vs_segs(stub, es)) return false;
         if (!elane.empty() && e.lane_layer == c.layer && !segs_vs_segs(stub, elane)) return false;
@@ -106,7 +132,8 @@ void GridRouter::plan_directional_escapes(RouteResult& res) {
     EscapeLaneConfig cfg;
     cfg.topology_first = opt_.escape_lanes_topology_first;
 
-    EscapeLanePlan plan = detail::plan_directional_escape_lanes_raw(b_, opt_, grid_spec, cfg, &routable_nets);
+    EscapeLanePlan plan = detail::plan_directional_escape_lanes_raw(
+        b_, opt_, grid_spec, cfg, &routable_nets, [this]() { return out_of_time(); });
     res.escape_lanes = std::move(plan.report);
 
     for (auto& pl : plan.lanes) {
@@ -152,10 +179,12 @@ void GridRouter::plan_directional_escapes(RouteResult& res) {
 void GridRouter::plan_escapes(RouteResult& res) {
     base_wires_ = work_.fixed_wires.size();
     base_vias_ = work_.fixed_vias.size();
+    if (out_of_time()) return;
     if (opt_.escape_lanes && nl_ >= 1) {
         if (!opt_.escape_planner) phase("escape lanes");
         plan_directional_escapes(res);
     }
+    if (out_of_time()) return;
     if (!opt_.escape_planner || nl_ < 2) return;
     const detail::StaticChecker checker(b_, opt_);
     std::map<std::string, std::vector<int>> parts;

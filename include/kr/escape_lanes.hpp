@@ -11,6 +11,7 @@
 // lanes with ordered boundary exits.
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -137,11 +138,13 @@ EscapeLanePlan plan_directional_escape_lanes(const Board& board, const RouterOpt
 namespace detail {
 
 // Internal entry point for GridRouter: `opt_with_margin` already includes safety margin,
-// `grid` gives the router's exact grid, and `routable_nets` (if non-null) marks which
-// Board::nets indices are eligible (routable, selected, non-fanout).
+// `grid` gives the router's exact grid, `routable_nets` (if non-null) marks which
+// Board::nets indices are eligible (routable, selected, non-fanout), and `stop` (if set)
+// polls cancellation during component analysis and lane planning.
 EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const RouterOptions& opt_with_margin,
                                                  const EscapeGridSpec& grid, const EscapeLaneConfig& cfg,
-                                                 const std::vector<uint8_t>* routable_nets = nullptr);
+                                                 const std::vector<uint8_t>* routable_nets = nullptr,
+                                                 std::function<bool()> stop = {});
 
 }  // namespace detail
 

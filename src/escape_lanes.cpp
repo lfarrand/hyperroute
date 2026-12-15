@@ -61,9 +61,10 @@ std::vector<int> preferred_signal_layers(const Board& board, int dx, int dy) {
     };
     std::vector<Entry> ranked;
     ranked.reserve(sig.size());
-    for (std::size_t si = 0; si < sig.size(); ++si) {
-        const int l = sig[si];
-        const bool layer_horiz = (si % 2 == 0);
+    for (int l : sig) {
+        // Match detailed and global routing (`router.hpp`, `router_grid.cpp`): even absolute
+        // layer indices prefer horizontal travel, odd indices prefer vertical travel.
+        const bool layer_horiz = (l % 2 == 0);
         const bool match = (sig.size() == 1) || (layer_horiz == want_horiz);
         const bool adj = (l > 0 && is_plane[static_cast<std::size_t>(l - 1)] != 0) ||
                          (l + 1 < nl && is_plane[static_cast<std::size_t>(l + 1)] != 0);
@@ -96,6 +97,158 @@ inline int safe_clamp_interior(int64_t v, int dim) {
 
 inline bool too_close_dist(double d, double need) {
     return d < need || d <= kZeroGap;
+}
+
+struct CancelToken {
+    const std::function<bool()>* cb = nullptr;
+    mutable bool hit = false;
+    bool stopped() const {
+        if (hit) return true;
+        if (cb && *cb && (*cb)()) {
+            hit = true;
+            return true;
+        }
+        return false;
+    }
+};
+
+bool pad_is_multilayer_local(const Pad& pad, int nl) {
+    if (nl <= 1) return false;
+    int first = -2;
+    for (const auto& c : pad.copper) {
+        if (c.layer < 0) return true;
+        if (c.layer >= nl) continue;
+        if (first == -2) first = c.layer;
+        else if (first != c.layer) return true;
+    }
+    return false;
+}
+
+// Validate a candidate escape via padstack against effective reachability AND Board::via_span_rules
+// (drill-pair whitelist, kind/span constraints, diameter/drill floors, backdrill permission/geometry,
+// and stub-span limits) so illegal vias are never committed.
+bool via_padstack_allowed(const Board& board, int via_idx, int net, int pad_layer, int escape_layer) {
+    const int nl = static_cast<int>(board.layers.size());
+    if (nl < 2 || pad_layer < 0 || pad_layer >= nl || escape_layer < 0 || escape_layer >= nl) return false;
+    if (via_idx < 0 || static_cast<std::size_t>(via_idx) >= board.vias.size()) return false;
+    const ViaPadstack& vp = board.vias[static_cast<std::size_t>(via_idx)];
+    const LayerSpan raw = resolve_via_span(board, vp);
+    const LayerSpan eff = effective_via_span(board, vp);
+    if (!raw.valid(nl) || raw.from == raw.to || !eff.valid(nl)) return false;
+    if (!via_touches_layer(eff, pad_layer) || !via_touches_layer(eff, escape_layer)) return false;
+
+    const ViaSpanRules& rules = board.via_span_rules;
+    const bool explicit_or_special = vp.kind != ViaKind::Through || vp.layer_from >= 0 || vp.layer_to >= 0 ||
+                                     vp.backdrill_from >= 0 || vp.backdrill_to >= 0;
+    if (!rules.enabled() && !explicit_or_special) return true;
+
+    const std::string net_class =
+        (net >= 0 && static_cast<std::size_t>(net) < board.nets.size())
+            ? board.nets[static_cast<std::size_t>(net)].class_name
+            : std::string{};
+    const DrillPairRule* matched = match_drill_pair(rules, vp.kind, raw, net_class, nl);
+    const int max_micro_step = matched ? std::max(1, matched->max_microvia_span) : 1;
+
+    switch (vp.kind) {
+        case ViaKind::Through:
+            if (!raw.is_full_through(nl)) return false;
+            break;
+        case ViaKind::Blind:
+            if (!raw.touches_outer(nl) || raw.is_full_through(nl)) return false;
+            break;
+        case ViaKind::Buried:
+            if (raw.touches_outer(nl)) return false;
+            break;
+        case ViaKind::Micro:
+            if (raw.layer_step() > max_micro_step) return false;
+            break;
+    }
+    if (rules.enforce_drill_pairs && !matched) return false;
+    constexpr double kRuleTol = 1e-3;
+    if (matched) {
+        if (matched->min_diameter_um > 0.0 && vp.diameter < matched->min_diameter_um - kRuleTol) return false;
+        if (matched->min_drill_um > 0.0 && vp.drill > 0.0 && vp.drill < matched->min_drill_um - kRuleTol) return false;
+    }
+    if (vp.backdrill_from >= 0 || vp.backdrill_to >= 0) {
+        if (vp.backdrill_from < 0 || vp.backdrill_to < 0) return false;
+        const bool bd_allowed = rules.backdrill_allowed || (matched && matched->backdrill_allowed);
+        if (!bd_allowed) return false;
+        const LayerSpan bd = normalize_span(vp.backdrill_from, vp.backdrill_to);
+        if (!bd.valid(nl) || bd.from < raw.from || bd.to > raw.to) return false;
+        if (bd.from != raw.from && bd.to != raw.to) return false;
+        if (bd.from == raw.from && bd.to == raw.to) return false;
+    }
+    const int max_stub_layers =
+        (matched && matched->max_stub_layers >= 0) ? matched->max_stub_layers : rules.max_stub_layers;
+    const double max_stub_um =
+        (matched && matched->max_stub_um >= 0.0) ? matched->max_stub_um : rules.max_stub_um;
+    if (max_stub_layers >= 0 || max_stub_um >= 0.0) {
+        const int conn_min = std::min(pad_layer, escape_layer);
+        const int conn_max = std::max(pad_layer, escape_layer);
+        const int stub_layers = std::max(std::max(0, conn_min - eff.from), std::max(0, eff.to - conn_max));
+        if (max_stub_layers >= 0 && stub_layers > max_stub_layers) return false;
+        if (max_stub_um >= 0.0 && rules.dielectric_thickness_um > 0.0 &&
+            stub_layers * rules.dielectric_thickness_um > max_stub_um + kRuleTol)
+            return false;
+    }
+    return true;
+}
+
+// Enforce active Board::via_span_rules.via_in_pad policy against all same-net pads.
+bool via_in_pad_allowed(const Board& board, int net, const ViaPadstack& vp, Vec2 via_pos) {
+    if (!board.via_span_rules.via_in_pad.active()) return true;
+    if (net < 0 || static_cast<std::size_t>(net) >= board.nets.size()) return true;
+    const int nl = static_cast<int>(board.layers.size());
+    const LayerSpan eff = effective_via_span(board, vp);
+    const double drill_r = vp.drill > 0.0 ? vp.drill * 0.5 : 0.0;
+    const double via_r = vp.diameter * 0.5;
+    constexpr double kTol = 1e-3;
+    for (int pi : board.nets[static_cast<std::size_t>(net)].pads) {
+        const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
+        const bool multi = pad_is_multilayer_local(pad, nl);
+        bool hits = false;
+        for (const auto& cs : pad.copper) {
+            const LayerSpan pspan = cs.layer < 0 ? LayerSpan{0, std::max(0, nl - 1)} : LayerSpan{cs.layer, cs.layer};
+            if (!spans_overlap(eff, pspan)) continue;
+            if (dist_point_shape(via_pos, cs.shape) < drill_r + kTol ||
+                (multi && dist_point_shape(via_pos, cs.shape) < via_r + kTol)) {
+                hits = true;
+                break;
+            }
+        }
+        if (!hits) continue;
+        const ViaInPadDecision dec =
+            evaluate_via_in_pad(board, pad, net, multi, vp.plugged_or_capped, board.via_span_rules.via_in_pad);
+        if (!dec.allowed) return false;
+    }
+    return true;
+}
+
+// Check same-net adjacent micro-via stack/stagger rules.
+bool adjacent_microvia_ok(const Board& board, int net, LayerSpan span_a, double rad_a, double drill_a, Vec2 pos_a,
+                          LayerSpan span_b, double rad_b, double drill_b, Vec2 pos_b, double h2h) {
+    const int nl = static_cast<int>(board.layers.size());
+    const ViaSpanRules& rules = board.via_span_rules;
+    const std::string nc =
+        (net >= 0 && static_cast<std::size_t>(net) < board.nets.size())
+            ? board.nets[static_cast<std::size_t>(net)].class_name
+            : std::string{};
+    bool allow_stack = rules.allow_stacked_microvias;
+    int max_stack = rules.max_stacked_microvias;
+    double min_stagger = rules.min_stagger_um;
+    for (const LayerSpan sp : {span_a, span_b}) {
+        if (const DrillPairRule* r = match_drill_pair(rules, ViaKind::Micro, sp, nc, nl)) {
+            allow_stack = allow_stack && r->allow_stacked;
+            max_stack = std::min(max_stack, r->max_stacked_microvias);
+            min_stagger = std::max(min_stagger, r->min_stagger_um);
+        }
+    }
+    constexpr double kTol = 1e-3;
+    const double align_tol = std::max(kTol, rules.stack_alignment_tol_um);
+    const double dist = norm(pos_a - pos_b);
+    if (dist <= align_tol) return allow_stack && max_stack >= 2;
+    const double req = min_stagger > 0.0 ? min_stagger : std::max(rad_a + rad_b, 0.5 * (drill_a + drill_b) + h2h);
+    return dist >= req - kTol;
 }
 
 inline double dist2(Vec2 a, Vec2 b) {
@@ -410,12 +563,16 @@ public:
         if (c.pad_layer < 0 || c.pad_layer >= nl) return false;
         if (c.escape_layer < 0 || c.escape_layer >= nl) return false;
         if (c.pad_stub.size() < 2) return false;
+        LayerSpan c_raw_span{-1, -1};
+        LayerSpan c_eff_span{-1, -1};
+        ViaKind c_via_kind = ViaKind::Through;
         if (c.has_via) {
-            if (c.via_padstack < 0 || static_cast<std::size_t>(c.via_padstack) >= b_.vias.size()) return false;
+            if (!via_padstack_allowed(b_, c.via_padstack, c.net, c.pad_layer, c.escape_layer)) return false;
             const ViaPadstack& vp = b_.vias[static_cast<std::size_t>(c.via_padstack)];
-            const LayerSpan span = effective_via_span(b_, vp);
-            if (!span.valid(nl) || !via_touches_layer(span, c.pad_layer) || !via_touches_layer(span, c.escape_layer))
-                return false;
+            c_raw_span = resolve_via_span(b_, vp);
+            c_eff_span = effective_via_span(b_, vp);
+            c_via_kind = vp.kind;
+            if (!via_in_pad_allowed(b_, c.net, vp, c.via_pos)) return false;
         } else {
             if (c.escape_layer != c.pad_layer) return false;
         }
@@ -440,14 +597,22 @@ public:
         }
         if (c.has_via) {
             const Shape via_s = Shape::circle(c.via_pos, c.via_dia * 0.5);
-            if (!checker_.clear(c.net, -1, true, via_s, c.via_drill)) return false;
+            if (c_raw_span.is_full_through(nl) && is_through_only_board(b_)) {
+                if (!checker_.clear(c.net, -1, true, via_s, c.via_drill)) return false;
+            } else {
+                // Span-aware static check: test only layers inside the via's physical barrel so
+                // disjoint-layer obstacles (e.g. a B.Cu-only pad/keepout under an F.Cu..In1.Cu
+                // blind via) never block a legal partial-span escape.
+                for (int l = c_raw_span.from; l <= c_raw_span.to; ++l)
+                    if (!checker_.clear(c.net, l, true, via_s, c.via_drill)) return false;
+            }
         }
         for (std::size_t i = 0; i + 1 < c.lane_pts.size(); ++i) {
             const Shape seg = Shape::capsule(c.lane_pts[i], c.lane_pts[i + 1], c.width * 0.5);
             if (!checker_.clear(c.net, c.escape_layer, false, seg, 0.0)) return false;
         }
 
-        // 2. Exact clearance against every committed sibling escape lane.
+        // 2. Exact span-aware clearance against every committed sibling escape lane.
         const Cached cand = make_cached(c);
         const double c_clr = net_clr_[static_cast<std::size_t>(c.net)];
         const double hc = opt_.hole_clearance_um;
@@ -461,27 +626,45 @@ public:
                 cand.bb.y1 + inflate < ec.bb.y0 || ec.bb.y1 + inflate < cand.bb.y0)
                 continue;
 
+            const bool via_drill_overlap = c.has_via && e.has_via && spans_overlap(c_raw_span, ec.via_raw_span);
+            const bool via_copper_overlap = c.has_via && e.has_via && spans_overlap(c_eff_span, ec.via_eff_span);
+
             // Hole-to-hole and same-net via overlap checks (apply even when e.net == c.net).
             if (c.has_via && e.has_via) {
+                if (e.net == c.net && c_via_kind == ViaKind::Micro && ec.via_kind == ViaKind::Micro &&
+                    spans_adjacent(c_raw_span, ec.via_raw_span)) {
+                    if (!adjacent_microvia_ok(b_, c.net, c_raw_span, c.via_dia * 0.5, c.via_drill, c.via_pos,
+                                              ec.via_raw_span, e.via_dia * 0.5, e.via_drill, e.via_pos, h2h))
+                        return false;
+                    continue;
+                }
                 const double dv = dist2(c.via_pos, e.via_pos);
-                if (too_close_dist(dv, 0.5 * (c.via_drill + e.via_drill) + h2h)) return false;
-                if (e.net == c.net && too_close_dist(dv, 0.5 * (c.via_dia + e.via_dia))) return false;
+                if (via_drill_overlap && too_close_dist(dv, 0.5 * (c.via_drill + e.via_drill) + h2h)) return false;
+                if (e.net == c.net && (via_drill_overlap || via_copper_overlap) &&
+                    too_close_dist(dv, 0.5 * (c.via_dia + e.via_dia)))
+                    return false;
             }
             if (e.net == c.net) continue;
 
             const double need = std::max(c_clr, ec.clr);
             if (c.has_via && e.has_via) {
-                if (too_close_dist(dist_shape_shape(cand.via, ec.via), need) ||
-                    too_close_dist(dist_point_shape(c.via_pos, ec.via), 0.5 * c.via_drill + hc) ||
-                    too_close_dist(dist_point_shape(e.via_pos, cand.via), 0.5 * e.via_drill + hc))
+                if (via_copper_overlap && too_close_dist(dist_shape_shape(cand.via, ec.via), need)) return false;
+                if (via_drill_overlap &&
+                    ((c.via_drill > 0.0 && too_close_dist(dist_point_shape(c.via_pos, ec.via), 0.5 * c.via_drill + hc)) ||
+                     (e.via_drill > 0.0 && too_close_dist(dist_point_shape(e.via_pos, cand.via), 0.5 * e.via_drill + hc))))
                     return false;
             }
 
-            auto segs_vs_via = [&](const std::vector<Shape>& segs, const Shape& via_s, Vec2 vpos, double vdrill) {
-                for (const auto& s : segs)
-                    if (too_close_dist(dist_shape_shape(s, via_s), need) ||
-                        too_close_dist(dist_point_shape(vpos, s), 0.5 * vdrill + hc))
+            auto segs_vs_via = [&](const std::vector<Shape>& segs, int seg_layer, const Shape& via_s, Vec2 vpos,
+                                   double vdrill, LayerSpan vraw, LayerSpan veff) {
+                const bool hit_copper = via_touches_layer(veff, seg_layer);
+                const bool hit_drill = via_touches_layer(vraw, seg_layer);
+                if (!hit_copper && !hit_drill) return true;
+                for (const auto& s : segs) {
+                    if (hit_copper && too_close_dist(dist_shape_shape(s, via_s), need)) return false;
+                    if (hit_drill && vdrill > 0.0 && too_close_dist(dist_point_shape(vpos, s), 0.5 * vdrill + hc))
                         return false;
+                }
                 return true;
             };
             auto segs_vs_segs = [&](const std::vector<Shape>& a, const std::vector<Shape>& b) {
@@ -492,12 +675,19 @@ public:
             };
 
             if (e.has_via) {
-                if (!segs_vs_via(cand.stub_segs, ec.via, e.via_pos, e.via_drill)) return false;
-                if (!segs_vs_via(cand.lane_segs, ec.via, e.via_pos, e.via_drill)) return false;
+                if (!segs_vs_via(cand.stub_segs, c.pad_layer, ec.via, e.via_pos, e.via_drill, ec.via_raw_span,
+                                 ec.via_eff_span))
+                    return false;
+                if (!segs_vs_via(cand.lane_segs, c.escape_layer, ec.via, e.via_pos, e.via_drill, ec.via_raw_span,
+                                 ec.via_eff_span))
+                    return false;
             }
             if (c.has_via) {
-                if (!segs_vs_via(ec.stub_segs, cand.via, c.via_pos, c.via_drill)) return false;
-                if (!segs_vs_via(ec.lane_segs, cand.via, c.via_pos, c.via_drill)) return false;
+                if (!segs_vs_via(ec.stub_segs, e.pad_layer, cand.via, c.via_pos, c.via_drill, c_raw_span, c_eff_span))
+                    return false;
+                if (!segs_vs_via(ec.lane_segs, e.escape_layer, cand.via, c.via_pos, c.via_drill, c_raw_span,
+                                 c_eff_span))
+                    return false;
             }
             if (c.pad_layer == e.pad_layer && !segs_vs_segs(cand.stub_segs, ec.stub_segs)) return false;
             if (!ec.lane_segs.empty() && c.pad_layer == e.escape_layer && !segs_vs_segs(cand.stub_segs, ec.lane_segs))
@@ -525,6 +715,9 @@ private:
         Box bb;
         double clr = 0.0;
         Shape via;
+        LayerSpan via_raw_span{-1, -1};
+        LayerSpan via_eff_span{-1, -1};
+        ViaKind via_kind = ViaKind::Through;
         std::vector<Shape> stub_segs;
         std::vector<Shape> lane_segs;
     };
@@ -540,6 +733,12 @@ private:
         if (c.has_via) {
             out.via = Shape::circle(c.via_pos, c.via_dia * 0.5);
             out.bb.add(out.via.bbox());
+            if (c.via_padstack >= 0 && static_cast<std::size_t>(c.via_padstack) < b_.vias.size()) {
+                const ViaPadstack& vp = b_.vias[static_cast<std::size_t>(c.via_padstack)];
+                out.via_raw_span = resolve_via_span(b_, vp);
+                out.via_eff_span = effective_via_span(b_, vp);
+                out.via_kind = vp.kind;
+            }
         }
         for (std::size_t i = 0; i + 1 < c.lane_pts.size(); ++i) {
             Shape s = Shape::capsule(c.lane_pts[i], c.lane_pts[i + 1], c.width * 0.5);
@@ -632,34 +831,90 @@ struct DetectedRegion {
     double pitch_y = 0.0;
     int dominant_pad_layer = 0;
     bool dominant_tht = false;
+    Vec2 frame_origin{0.0, 0.0};
+    Vec2 axis_u{1.0, 0.0};
+    Vec2 axis_v{0.0, 1.0};
+    bool rotated = false;
     Box copper_bb;
     std::vector<double> xs, ys;
     std::vector<GridPad> pads;
     int pads_routable = 0;
+
+    Vec2 to_local(Vec2 p) const {
+        if (!rotated) return p;
+        const Vec2 d = p - frame_origin;
+        return {d.x * axis_u.x + d.y * axis_u.y, d.x * axis_v.x + d.y * axis_v.y};
+    }
+    Vec2 to_world(double u, double v) const {
+        if (!rotated) return {u, v};
+        return {frame_origin.x + axis_u.x * u + axis_v.x * v,
+                frame_origin.y + axis_u.y * u + axis_v.y * v};
+    }
 };
 
 DetectedRegion analyze_component(const Board& board, const RouterOptions& opt, const std::vector<PadPlace>& places,
                                  const std::vector<uint8_t>& net_routable, const std::string& ref,
-                                 const std::vector<int>& pad_ids) {
+                                 const std::vector<int>& pad_ids, const CancelToken& cancel) {
     DetectedRegion reg;
     reg.ref = ref;
     const int nl = static_cast<int>(board.layers.size());
 
-    // Minimum pairwise spacing between distinct pad centers.
+    // Minimum pairwise spacing between distinct pad centers, plus nearest-neighbor vectors for
+    // rotated array orientation detection (polling cancellation inside the quadratic scan).
     double nn_min = 1e300;
+    std::vector<double> nn_dist(pad_ids.size(), 1e300);
+    std::vector<Vec2> nn_vec(pad_ids.size(), {0.0, 0.0});
     for (std::size_t i = 0; i < pad_ids.size(); ++i) {
+        if (cancel.stopped()) {
+            reg.skip_reason = "cancelled";
+            return reg;
+        }
         const Vec2 pi = board.pads[static_cast<std::size_t>(pad_ids[i])].pos;
         double best = 1e300;
+        Vec2 best_v{0.0, 0.0};
         for (std::size_t j = 0; j < pad_ids.size(); ++j) {
             if (i == j) continue;
-            const double d = dist2(pi, board.pads[static_cast<std::size_t>(pad_ids[j])].pos);
-            if (d > 1.0 && d < best) best = d;
+            const Vec2 pj = board.pads[static_cast<std::size_t>(pad_ids[j])].pos;
+            const double d = dist2(pi, pj);
+            if (d > 1.0 && d < best) {
+                best = d;
+                best_v = pj - pi;
+            }
         }
+        nn_dist[i] = best;
+        nn_vec[i] = best_v;
         if (best < nn_min) nn_min = best;
     }
     if (nn_min > 1e299) {
         reg.skip_reason = "degenerate_pads";
         return reg;
+    }
+
+    // Detect dominant 4-fold array orientation mod 90 deg from nearest-neighbor pad vectors.
+    double sum_cos4 = 0.0, sum_sin4 = 0.0;
+    int orient_votes = 0;
+    for (std::size_t i = 0; i < pad_ids.size(); ++i) {
+        if (nn_dist[i] > 1.15 * nn_min) continue;
+        const double ang = std::atan2(nn_vec[i].y, nn_vec[i].x);
+        sum_cos4 += std::cos(4.0 * ang);
+        sum_sin4 += std::sin(4.0 * ang);
+        ++orient_votes;
+    }
+    if (orient_votes > 0 && std::hypot(sum_cos4, sum_sin4) > 0.5 * static_cast<double>(orient_votes)) {
+        constexpr double kPi = 3.14159265358979323846;
+        constexpr double kSnapRad = 0.5 * kPi / 180.0;  // 0.5 degrees
+        double theta = 0.25 * std::atan2(sum_sin4, sum_cos4);
+        if (std::abs(theta) >= kSnapRad) {
+            if (std::abs(std::abs(theta) - 0.25 * kPi) < kSnapRad) theta = (theta >= 0.0) ? (0.25 * kPi) : (-0.25 * kPi);
+            Vec2 cent{0.0, 0.0};
+            for (int pi : pad_ids) cent = cent + board.pads[static_cast<std::size_t>(pi)].pos;
+            reg.frame_origin = cent * (1.0 / static_cast<double>(pad_ids.size()));
+            const double ca = std::cos(theta);
+            const double sa = std::sin(theta);
+            reg.axis_u = {ca, sa};
+            reg.axis_v = {-sa, ca};
+            reg.rotated = true;
+        }
     }
 
     const double tol = std::clamp(0.15 * nn_min, 10.0, 50.0);
@@ -669,9 +924,10 @@ DetectedRegion analyze_component(const Board& board, const RouterOptions& opt, c
     Box pos_bb;
     for (int pi : pad_ids) {
         const Pad& p = board.pads[static_cast<std::size_t>(pi)];
-        raw_x.push_back(p.pos.x);
-        raw_y.push_back(p.pos.y);
-        pos_bb.add(p.pos);
+        const Vec2 lp = reg.to_local(p.pos);
+        raw_x.push_back(lp.x);
+        raw_y.push_back(lp.y);
+        pos_bb.add(lp);
         reg.copper_bb.add(p.pos);
         for (const auto& cs : p.copper) reg.copper_bb.add(cs.shape.bbox());
     }
@@ -681,7 +937,9 @@ DetectedRegion analyze_component(const Board& board, const RouterOptions& opt, c
     reg.rows = static_cast<int>(reg.ys.size());
 
     // Detect 4-sided hollow packages (e.g. QFPs, whose corner standoff exceeds pin pitch)
-    // before pitch-uniformity filtering so they report "hollow_package" cleanly.
+    // before pitch-uniformity filtering so they report "hollow_package" cleanly. Require every
+    // pad centre to lie on the outer perimeter rows/columns so depopulated-centre multi-ring
+    // BGAs (e.g. 10x10 with a 4x4 central hole) are NOT misclassified as hollow packages.
     const double pw = pos_bb.x1 - pos_bb.x0;
     const double ph = pos_bb.y1 - pos_bb.y0;
     if (pw > 1e-6 && ph > 1e-6 && pad_ids.size() >= 12) {
@@ -691,15 +949,31 @@ DetectedRegion analyze_component(const Board& board, const RouterOptions& opt, c
         int side_mid[4] = {0, 0, 0, 0};
         for (int pi : pad_ids) {
             const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
+            const Vec2 lp = reg.to_local(pad.pos);
+            const bool on_outer_perimeter = (lp.x - pos_bb.x0 <= tol) || (pos_bb.x1 - lp.x <= tol) ||
+                                            (lp.y - pos_bb.y0 <= tol) || (pos_bb.y1 - lp.y <= tol);
+            if (!on_outer_perimeter) {
+                hollow = false;
+                break;
+            }
             for (const auto& c : pad.copper) {
-                const Box cb = c.shape.bbox();
+                const Box wcb = c.shape.bbox();
+                Box cb;
+                if (!reg.rotated) {
+                    cb = wcb;
+                } else {
+                    cb.add(reg.to_local({wcb.x0, wcb.y0}));
+                    cb.add(reg.to_local({wcb.x1, wcb.y0}));
+                    cb.add(reg.to_local({wcb.x0, wcb.y1}));
+                    cb.add(reg.to_local({wcb.x1, wcb.y1}));
+                }
                 if (cb.x1 >= core.x0 && cb.x0 <= core.x1 && cb.y1 >= core.y0 && cb.y0 <= core.y1) {
                     hollow = false;
                     break;
                 }
             }
             if (!hollow) break;
-            const Vec2 v = pad.pos - mid;
+            const Vec2 v = lp - mid;
             if (v.x > 0.25 * pw && std::abs(v.y) <= 0.35 * ph) ++side_mid[0];
             else if (v.x < -0.25 * pw && std::abs(v.y) <= 0.35 * ph) ++side_mid[1];
             else if (v.y > 0.25 * ph && std::abs(v.x) <= 0.35 * pw) ++side_mid[2];
@@ -738,8 +1012,9 @@ DetectedRegion analyze_component(const Board& board, const RouterOptions& opt, c
 
     for (int pi : pad_ids) {
         const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
-        const auto [col, err_x] = nearest_idx(reg.xs, pad.pos.x);
-        const auto [row, err_y] = nearest_idx(reg.ys, pad.pos.y);
+        const Vec2 lp = reg.to_local(pad.pos);
+        const auto [col, err_x] = nearest_idx(reg.xs, lp.x);
+        const auto [row, err_y] = nearest_idx(reg.ys, lp.y);
         if (err_x > max_jitter || err_y > max_jitter) {
             reg.skip_reason = "irregular_pitch";
             return reg;
@@ -860,19 +1135,15 @@ bool compute_channel_pitch(const DetectedRegion& reg, const EscapeGridSpec& gr, 
     const double raw_steps = std::ceil(max_pitch / gr.g);
     const int64_t max_dim = static_cast<int64_t>(std::max(gr.nx, gr.ny));
     if (!std::isfinite(raw_steps) || raw_steps >= static_cast<double>(max_dim)) return false;
-    steps_out = std::max(1, static_cast<int>(raw_steps));
+    steps_out = std::max(1, detail::ceil_to_cell(max_pitch / gr.g));
     um_out = static_cast<double>(steps_out) * gr.g;
     return true;
 }
 
-// Check whether a via padstack's effective span permits transitioning between `l_a` and `l_b`.
-bool via_allows(const Board& board, int via_idx, int l_a, int l_b) {
-    const int nl = static_cast<int>(board.layers.size());
-    if (l_a < 0 || l_a >= nl || l_b < 0 || l_b >= nl) return false;
-    if (via_idx < 0 || static_cast<std::size_t>(via_idx) >= board.vias.size()) return false;
-    const ViaPadstack& vp = board.vias[static_cast<std::size_t>(via_idx)];
-    const LayerSpan span = effective_via_span(board, vp);
-    return span.valid(nl) && via_touches_layer(span, l_a) && via_touches_layer(span, l_b);
+// Check whether a via padstack permits transitioning between `l_a` and `l_b` under effective
+// span reachability and Board::via_span_rules.
+bool via_allows(const Board& board, int via_idx, int net, int l_a, int l_b) {
+    return via_padstack_allowed(board, via_idx, net, l_a, l_b);
 }
 
 // Direction vector for side 0..3 (+X, -X, +Y, -Y).
@@ -1000,7 +1271,7 @@ bool build_via_lane_candidate(const Board& board, const GridPad& gp, const std::
                               int corr_t, int jog_l, int exit_l, int exit_t, PlannedEscapeLane& out) {
     if (!in_grid(gr, vx, vy)) return false;
     if (gp.pad_layer < 0 || escape_layer < 0) return false;
-    if (!via_allows(board, gp.via_padstack, gp.pad_layer, escape_layer)) return false;
+    if (!via_allows(board, gp.via_padstack, gp.net, gp.pad_layer, escape_layer)) return false;
     Vec2 anchor;
     if (!find_pad_anchor_on_layer(board.pads[static_cast<std::size_t>(gp.pad_index)], gp.pad_layer, anchor))
         return false;
@@ -1042,7 +1313,7 @@ bool build_via_lane_candidate(const Board& board, const GridPad& gp, const std::
 // directional inner-layer corridors, and optional topology-first ordered exits.
 void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::vector<PadPlace>& places,
                      const DetectedRegion& reg, const EscapeLaneConfig& cfg, LaneLedger& ledger,
-                     EscapeLaneRegionReport& rrep) {
+                     EscapeLaneRegionReport& rrep, const CancelToken& cancel) {
     int ch_steps = 1;
     double ch_um = 0.0;
     if (!compute_channel_pitch(reg, gr, ch_steps, ch_um)) {
@@ -1051,10 +1322,15 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
     }
     rrep.channel_pitch_um = ch_um;
 
-    const double cx = 0.5 * (reg.xs.front() + reg.xs.back());
-    const double cy = 0.5 * (reg.ys.front() + reg.ys.back());
-    const double half_w = std::max(1.0, 0.5 * (reg.xs.back() - reg.xs.front()));
-    const double half_h = std::max(1.0, 0.5 * (reg.ys.back() - reg.ys.front()));
+    const double lcx = 0.5 * (reg.xs.front() + reg.xs.back());
+    const double lcy = 0.5 * (reg.ys.front() + reg.ys.back());
+    const Vec2 world_c = reg.to_world(lcx, lcy);
+    const double cx = world_c.x;
+    const double cy = world_c.y;
+    const double half_w = reg.rotated ? std::max(1.0, 0.5 * (reg.copper_bb.x1 - reg.copper_bb.x0))
+                                      : std::max(1.0, 0.5 * (reg.xs.back() - reg.xs.front()));
+    const double half_h = reg.rotated ? std::max(1.0, 0.5 * (reg.copper_bb.y1 - reg.copper_bb.y0))
+                                      : std::max(1.0, 0.5 * (reg.ys.back() - reg.ys.front()));
 
     // Boundary longitudinal coordinates just outside the BGA copper bounding box.
     double max_pad_margin = 0.0;
@@ -1094,8 +1370,9 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
         Vec2 rem;
         double target_t = raw_t;
         if (remote_net_centroid(board, places, gp.net, reg.ref, rem)) target_t = horiz ? rem.y : rem.x;
-        const int sx = (gp.pos.x >= cx - 1e-6) ? 1 : -1;
-        const int sy = (gp.pos.y >= cy - 1e-6) ? 1 : -1;
+        const Vec2 lp = reg.to_local(gp.pos);
+        const int sx = (lp.x >= lcx - 1e-6) ? 1 : -1;
+        const int sy = (lp.y >= lcy - 1e-6) ? 1 : -1;
         by_side[static_cast<std::size_t>(side)].push_back({&gp, side, ring, raw_t, target_t, sx, sy});
         pop.push_back({gp.pad_index, side, ring, raw_t, target_t});
     }
@@ -1108,6 +1385,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
     auto run_bga_arm = [&](bool ordered_exits) {
         const int64_t ch64 = static_cast<int64_t>(ch_steps);
         for (int side = 0; side < 4; ++side) {
+            if (cancel.stopped()) return;
             auto tasks = by_side[static_cast<std::size_t>(side)];
             if (tasks.empty()) continue;
             const auto [dx, dy] = side_dir(side);
@@ -1151,6 +1429,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
             const int outer_l = safe_clamp_interior(static_cast<int64_t>(bnd_l[side]) + dir * extra_jog, dim_l);
 
             for (std::size_t ti = 0; ti < tasks.size(); ++ti) {
+                if (cancel.stopped()) return;
                 const BgaTask& task = tasks[ti];
                 const GridPad& gp = *task.gp;
                 const int corr_base = horiz ? to_gy(gr, gp.pos.y) : to_gx(gr, gp.pos.x);
@@ -1214,14 +1493,15 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                 // Candidate escape layers: inner/other signal layers first, rotated by ring depth.
                 std::vector<int> esc_layers;
                 for (int l : pref_layers)
-                    if (l != gp.pad_layer && via_allows(board, gp.via_padstack, gp.pad_layer, l))
+                    if (l != gp.pad_layer && via_allows(board, gp.via_padstack, gp.net, gp.pad_layer, l))
                         esc_layers.push_back(l);
-                if (esc_layers.empty()) continue;
 
                 // Rotate layer preference by ring depth so consecutive rings naturally spread across layers.
-                const std::size_t rot = static_cast<std::size_t>(std::max(0, task.ring - 1)) % esc_layers.size();
-                std::rotate(esc_layers.begin(), esc_layers.begin() + static_cast<std::ptrdiff_t>(rot),
-                            esc_layers.end());
+                if (!esc_layers.empty()) {
+                    const std::size_t rot = static_cast<std::size_t>(std::max(0, task.ring - 1)) % esc_layers.size();
+                    std::rotate(esc_layers.begin(), esc_layers.begin() + static_cast<std::ptrdiff_t>(rot),
+                                esc_layers.end());
+                }
 
                 // Build candidate dogbone via grid positions: quadrant-symmetric midpoint first,
                 // with small local grid adjustments to handle off-grid BGA origins.
@@ -1240,9 +1520,12 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                 const int jog_l = safe_clamp_interior(
                     static_cast<int64_t>(bnd_l[side]) + dir * (static_cast<int64_t>(task.ring) * ch64), dim_l);
 
-                for (std::size_t qi = 0; qi < quad_signs.size() && !placed; ++qi) {
-                    const double ideal_x = gp.pos.x + 0.5 * quad_signs[qi].first * reg.pitch_x;
-                    const double ideal_y = gp.pos.y + 0.5 * quad_signs[qi].second * reg.pitch_y;
+                for (std::size_t qi = 0; qi < quad_signs.size() && !placed && !esc_layers.empty(); ++qi) {
+                    if (cancel.stopped()) return;
+                    const Vec2 du = reg.axis_u * (0.5 * quad_signs[qi].first * reg.pitch_x);
+                    const Vec2 dv = reg.axis_v * (0.5 * quad_signs[qi].second * reg.pitch_y);
+                    const double ideal_x = gp.pos.x + du.x + dv.x;
+                    const double ideal_y = gp.pos.y + du.y + dv.y;
                     const int base_vx = to_gx(gr, ideal_x);
                     const int base_vy = to_gy(gr, ideal_y);
 
@@ -1280,6 +1563,28 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                         }
                     }
                 }
+                // Step 4: If all dogbone via sites failed (e.g. forbidden via-in-pad or drill-pair
+                // rule), fall back to a zero-via same-layer corridor escape when clearance allows.
+                if (!placed && gp.pad_layer >= 0) {
+                    const int64_t z_offs[3] = {0, ch64, -ch64};
+                    for (int64_t lat : z_offs) {
+                        if (placed) break;
+                        const int64_t corr64 = static_cast<int64_t>(corr_base) + lat;
+                        if (corr64 < 0 || corr64 >= dim_t) continue;
+                        const int corr_t = static_cast<int>(corr64);
+                        const int try_exits[2][2] = {{outer_l, want_exit_t}, {outer_l, corr_t}};
+                        const int n_try = ordered_exits ? 2 : 1;
+                        for (int k = 0; k < n_try && !placed; ++k) {
+                            PlannedEscapeLane cand;
+                            if (build_same_layer_candidate(board, gp, reg.ref, gr, gp.pad_layer, side, task.ring, rank,
+                                                           task.target_t, corr_t, jog_l, try_exits[k][0],
+                                                           try_exits[k][1], cand) &&
+                                ledger.try_commit(std::move(cand))) {
+                                placed = true;
+                            }
+                        }
+                    }
+                }
             }
         }
     };
@@ -1289,6 +1594,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
     } else {
         // Evaluate topology-first ordered arm vs direct arm and keep strictly better legal result.
         run_bga_arm(true);
+        if (cancel.stopped()) return;
         const std::vector<PlannedEscapeLane> ordered_lanes(
             ledger.lanes().begin() + static_cast<std::ptrdiff_t>(region_mark), ledger.lanes().end());
         const int ord_escaped = static_cast<int>(ordered_lanes.size());
@@ -1300,6 +1606,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
 
         ledger.rollback(region_mark);
         run_bga_arm(false);
+        if (cancel.stopped()) return;
         const int dir_escaped = static_cast<int>(ledger.lanes().size() - region_mark);
         const int dir_inv = count_population_inversions(pop, ledger.lanes(), region_mark);
         int dir_vias = 0;
@@ -1322,7 +1629,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
 // topology-first monotonic layer decomposition (patience sorting) + ordered bus exits.
 void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const std::vector<PadPlace>& places,
                            const DetectedRegion& reg, const EscapeLaneConfig& cfg, LaneLedger& ledger,
-                           EscapeLaneRegionReport& rrep) {
+                           EscapeLaneRegionReport& rrep, const CancelToken& cancel) {
     int ch_steps = 1;
     double ch_um = 0.0;
     if (!compute_channel_pitch(reg, gr, ch_steps, ch_um)) {
@@ -1332,8 +1639,17 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
     rrep.channel_pitch_um = ch_um;
 
     const bool vertical = (reg.rows >= reg.cols);  // vertical connector exits East (0) / West (1)
-    const double cx = 0.5 * (reg.xs.front() + reg.xs.back());
-    const double cy = 0.5 * (reg.ys.front() + reg.ys.back());
+    const double lcx = 0.5 * (reg.xs.front() + reg.xs.back());
+    const double lcy = 0.5 * (reg.ys.front() + reg.ys.back());
+    const Vec2 world_c = reg.to_world(lcx, lcy);
+    const Vec2 axis_minor = vertical ? reg.axis_u : reg.axis_v;
+    const Vec2 axis_major = vertical ? reg.axis_v : reg.axis_u;
+    auto best_side_for_dir = [](Vec2 d) -> int {
+        if (std::abs(d.x) >= std::abs(d.y)) return d.x >= 0.0 ? 0 : 1;
+        return d.y >= 0.0 ? 2 : 3;
+    };
+    const int pos_side = reg.rotated ? best_side_for_dir(axis_minor) : (vertical ? 0 : 2);
+    const int neg_side = (pos_side % 2 == 0) ? (pos_side + 1) : (pos_side - 1);
 
     struct ConnTask {
         const GridPad* gp = nullptr;
@@ -1349,19 +1665,22 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
     for (const auto& gp : reg.pads) {
         if (!gp.routable) continue;
         Vec2 rem;
-        int pref = vertical ? 0 : 2;
+        int pref = pos_side;
         if (remote_net_centroid(board, places, gp.net, reg.ref, rem)) {
-            if (vertical) pref = (rem.x >= cx) ? 0 : 1;
-            else pref = (rem.y >= cy) ? 2 : 3;
+            if (!reg.rotated) {
+                if (vertical) pref = (rem.x >= world_c.x) ? 0 : 1;
+                else pref = (rem.y >= world_c.y) ? 2 : 3;
+            } else {
+                const Vec2 d = rem - world_c;
+                pref = (d.x * axis_minor.x + d.y * axis_minor.y >= 0.0) ? pos_side : neg_side;
+            }
         }
-        if (pref == (vertical ? 0 : 2)) ++count_pos;
+        if (pref == pos_side) ++count_pos;
         else ++count_neg;
         raw_sides.push_back({&gp, pref});
     }
 
     const int total_r = count_pos + count_neg;
-    const int pos_side = vertical ? 0 : 2;
-    const int neg_side = vertical ? 1 : 3;
     const int dominant_side = (count_pos >= count_neg) ? pos_side : neg_side;
     const bool single_sided = (std::max(count_pos, count_neg) * 4 >= total_r * 3);
 
@@ -1370,10 +1689,8 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
     for (const auto& [gp, pref] : raw_sides) {
         const int side = single_sided ? dominant_side : pref;
         int depth = 0;
-        if (side == 0) depth = (reg.cols - 1) - gp->col;
-        else if (side == 1) depth = gp->col;
-        else if (side == 2) depth = (reg.rows - 1) - gp->row;
-        else depth = gp->row;
+        if (vertical) depth = (side == pos_side) ? ((reg.cols - 1) - gp->col) : gp->col;
+        else depth = (side == pos_side) ? ((reg.rows - 1) - gp->row) : gp->row;
 
         const bool horiz = (side == 0 || side == 1);
         const double raw_t = horiz ? gp->pos.y : gp->pos.x;
@@ -1405,6 +1722,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
     auto run_connector_arm = [&](bool topology_first) {
         const int64_t ch64 = static_cast<int64_t>(ch_steps);
         for (int side = 0; side < 4; ++side) {
+            if (cancel.stopped()) return;
             auto tasks = by_side[static_cast<std::size_t>(side)];
             if (tasks.empty()) continue;
 
@@ -1443,7 +1761,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                         max_via_d = std::max(max_via_d, board.vias[static_cast<std::size_t>(t.gp->via_padstack)].diameter);
                 }
                 const double clear_gap = (maj_p > 0.0 ? maj_p : ch_um) - max_via_d - max_clr;
-                const int row_cap = std::max(1, static_cast<int>(std::floor(clear_gap / ch_um)));
+                const int row_cap = std::max(1, detail::floor_to_cell(clear_gap / ch_um));
                 struct Chain {
                     int layer = 0;
                     int64_t last_target_nm = std::numeric_limits<int64_t>::min();
@@ -1455,6 +1773,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                 for (int l : sig_layers) chains.push_back({l, std::numeric_limits<int64_t>::min(), 0, 0});
 
                 for (std::size_t i = 0; i < tasks.size(); ++i) {
+                    if (cancel.stopped()) return;
                     const GridPad& gp = *tasks[i].gp;
                     const int64_t target_nm = quantize_nm(tasks[i].target_t);
                     int best_ci = -1;
@@ -1463,7 +1782,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                     int best_cnt = std::numeric_limits<int>::max();
                     for (std::size_t ci = 0; ci < chains.size(); ++ci) {
                         const int l = chains[ci].layer;
-                        if (!gp.is_tht && l != gp.pad_layer && !via_allows(board, gp.via_padstack, gp.pad_layer, l))
+                        if (!gp.is_tht && l != gp.pad_layer && !via_allows(board, gp.via_padstack, gp.net, gp.pad_layer, l))
                             continue;
                         const bool smd_inner_on_pad = (!gp.is_tht && tasks[i].depth >= 1 && l == gp.pad_layer);
                         const bool empty = (chains[ci].count == 0);
@@ -1498,7 +1817,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                         for (std::size_t ci = 0; ci < chains.size(); ++ci) {
                             const int l = chains[ci].layer;
                             if (!gp.is_tht && l != gp.pad_layer &&
-                                !via_allows(board, gp.via_padstack, gp.pad_layer, l))
+                                !via_allows(board, gp.via_padstack, gp.net, gp.pad_layer, l))
                                 continue;
                             const bool smd_inner_on_pad = (!gp.is_tht && tasks[i].depth >= 1 && l == gp.pad_layer);
                             const int eff_cnt = chains[ci].count + (smd_inner_on_pad ? 1000 : 0);
@@ -1623,6 +1942,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
             std::map<int, int> layer_jog_count;
 
             for (std::size_t idx : embed_order) {
+                if (cancel.stopped()) return;
                 const ConnTask& task = tasks[idx];
                 const GridPad& gp = *task.gp;
                 const int pref_l = assigned_layer[idx];
@@ -1696,20 +2016,36 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
                     }
 
                     // Case B: SMD pad transitioning to `el != pad_layer` via a clearance-verified dogbone via.
-                    if (!via_allows(board, gp.via_padstack, gp.pad_layer, el)) continue;
+                    if (!via_allows(board, gp.via_padstack, gp.net, gp.pad_layer, el)) continue;
                     const ViaPadstack& vp = board.vias[static_cast<std::size_t>(gp.via_padstack)];
                     const double step_um = std::max(0.5 * minor_pitch, gp.width + vp.diameter * 0.5 + gp.clearance);
                     const double half_maj = major_pitch_um > 0.0 ? 0.5 * major_pitch_um : step_um;
                     const int stag = 1;  // uniform pitch-aligned via grid leaves full corridor at base_t
 
-                    const std::array<Vec2, 6> via_offs = {{
-                        {horiz ? dir * step_um : stag * half_maj, horiz ? stag * half_maj : dir * step_um},
-                        {horiz ? -dir * step_um : stag * half_maj, horiz ? stag * half_maj : -dir * step_um},
-                        {horiz ? dir * step_um : -stag * half_maj, horiz ? -stag * half_maj : dir * step_um},
-                        {horiz ? -dir * step_um : -stag * half_maj, horiz ? -stag * half_maj : -dir * step_um},
-                        {horiz ? dir * step_um : 0.0, horiz ? 0.0 : dir * step_um},
-                        {horiz ? -dir * step_um : 0.0, horiz ? 0.0 : -dir * step_um},
-                    }};
+                    std::array<Vec2, 6> via_offs;
+                    if (!reg.rotated) {
+                        via_offs = {{
+                            {horiz ? dir * step_um : stag * half_maj, horiz ? stag * half_maj : dir * step_um},
+                            {horiz ? -dir * step_um : stag * half_maj, horiz ? stag * half_maj : -dir * step_um},
+                            {horiz ? dir * step_um : -stag * half_maj, horiz ? -stag * half_maj : dir * step_um},
+                            {horiz ? -dir * step_um : -stag * half_maj, horiz ? -stag * half_maj : -dir * step_um},
+                            {horiz ? dir * step_um : 0.0, horiz ? 0.0 : dir * step_um},
+                            {horiz ? -dir * step_um : 0.0, horiz ? 0.0 : -dir * step_um},
+                        }};
+                    } else {
+                        const double min_sign = (side == pos_side) ? 1.0 : -1.0;
+                        const Vec2 v_out = axis_minor * (min_sign * step_um);
+                        const Vec2 v_in = axis_minor * (-min_sign * step_um);
+                        const Vec2 v_maj = axis_major * (stag * half_maj);
+                        via_offs = {{
+                            v_out + v_maj,
+                            v_in + v_maj,
+                            v_out - v_maj,
+                            v_in - v_maj,
+                            v_out,
+                            v_in,
+                        }};
+                    }
                     constexpr int kSnap[][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
                     const int64_t corr_offs[3] = {0, ch64, -ch64};
                     const int jog_l =
@@ -1757,6 +2093,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
     } else {
         // Score topology-first ordered bus fan-out against direct geometric embedding and keep the winner.
         run_connector_arm(true);
+        if (cancel.stopped()) return;
         const std::vector<PlannedEscapeLane> topo_lanes(
             ledger.lanes().begin() + static_cast<std::ptrdiff_t>(region_mark), ledger.lanes().end());
         const int topo_escaped = static_cast<int>(topo_lanes.size());
@@ -1768,6 +2105,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
 
         ledger.rollback(region_mark);
         run_connector_arm(false);
+        if (cancel.stopped()) return;
         const int dir_escaped = static_cast<int>(ledger.lanes().size() - region_mark);
         const int dir_inv = count_population_inversions(pop, ledger.lanes(), region_mark);
         int dir_vias = 0;
@@ -1792,14 +2130,17 @@ namespace detail {
 
 EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const RouterOptions& opt_with_margin,
                                                  const EscapeGridSpec& grid_in, const EscapeLaneConfig& cfg,
-                                                 const std::vector<uint8_t>* routable_nets) {
+                                                 const std::vector<uint8_t>* routable_nets,
+                                                 std::function<bool()> stop) {
     EscapeLanePlan plan;
     plan.report.enabled = true;
     plan.report.topology_first = cfg.topology_first;
     plan.grid = resolve_grid(board, opt_with_margin, grid_in);
 
+    const CancelToken cancel{stop ? &stop : nullptr, false};
     // Require at least one interior grid cell on both axes (nx >= 3 && ny >= 3).
-    if (board.layers.empty() || board.pads.empty() || plan.grid.nx < 3 || plan.grid.ny < 3) return plan;
+    if (board.layers.empty() || board.pads.empty() || plan.grid.nx < 3 || plan.grid.ny < 3 || cancel.stopped())
+        return plan;
 
     std::vector<PadPlace> places(board.pads.size(), PadPlace::OnBoard);
     for (std::size_t i = 0; i < board.pads.size(); ++i) places[i] = board.pad_place(board.pads[i]);
@@ -1841,9 +2182,11 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
 
     std::set<int> global_layers;
     for (const auto& [ref, pad_ids] : by_part) {
+        if (cancel.stopped()) break;
         if (pad_ids.size() < 6) continue;  // skip tiny passives / 2-5 pin parts
 
-        const DetectedRegion reg = analyze_component(board, opt_with_margin, places, net_ok, ref, pad_ids);
+        const DetectedRegion reg = analyze_component(board, opt_with_margin, places, net_ok, ref, pad_ids, cancel);
+        if (cancel.stopped()) break;
 
         EscapeLaneRegionReport rrep;
         rrep.ref = reg.ref;
@@ -1864,12 +2207,17 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
 
         const std::size_t before = ledger.size();
         if (reg.kind == EscapeRegionKind::BgaArray) {
-            ++plan.report.regions_bga;
-            plan_bga_region(board, plan.grid, places, reg, cfg, ledger, rrep);
+            plan_bga_region(board, plan.grid, places, reg, cfg, ledger, rrep, cancel);
         } else {
-            ++plan.report.regions_connector;
-            plan_connector_region(board, plan.grid, places, reg, cfg, ledger, rrep);
+            plan_connector_region(board, plan.grid, places, reg, cfg, ledger, rrep, cancel);
         }
+        if (cancel.stopped()) {
+            // Cleanly roll back any partially planned region on cancellation.
+            ledger.rollback(before);
+            break;
+        }
+        if (reg.kind == EscapeRegionKind::BgaArray) ++plan.report.regions_bga;
+        else ++plan.report.regions_connector;
 
         const int region_escaped = static_cast<int>(ledger.lanes().size() - before);
         if (region_escaped > 0 && 2 * region_escaped < reg.pads_routable) {
@@ -1906,7 +2254,7 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
 
 EscapeLanePlan plan_directional_escape_lanes(const Board& board, const RouterOptions& opt, const EscapeLaneConfig& cfg) {
     const RouterOptions margined = detail::with_margin(opt);
-    return detail::plan_directional_escape_lanes_raw(board, margined, EscapeGridSpec{}, cfg, nullptr);
+    return detail::plan_directional_escape_lanes_raw(board, margined, EscapeGridSpec{}, cfg, nullptr, opt.cancel);
 }
 
 }  // namespace kr

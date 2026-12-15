@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ses_writer.hpp"
 #include "kr/version.hpp"
+#include "kr/via_spans.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -47,10 +48,14 @@ void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std
     for (std::size_t i = 0; i < b.fixed_vias.size(); ++i)
         if (b.fixed_vias[i].padstack >= 0 && via_kept(i)) used_vias.insert(b.fixed_vias[i].padstack);
     os << "    (library_out\n";
+    const int nl = static_cast<int>(b.layers.size());
     for (int vi : used_vias) {
         const ViaPadstack& v = b.vias.at(static_cast<std::size_t>(vi));
+        const LayerSpan span = effective_via_span(b, v);
+        const int l_from = span.valid(nl) ? span.from : v.top;
+        const int l_to = span.valid(nl) ? span.to : v.bot;
         os << "      (padstack " << ses_token(v.name) << "\n";
-        for (int l = v.top; l <= v.bot; ++l)
+        for (int l = l_from; l <= l_to; ++l)
             os << "        (shape (circle " << L(l) << " " << coord(v.diameter, upu) << " 0 0))\n";
         os << "        (attach off)\n      )\n";
     }
