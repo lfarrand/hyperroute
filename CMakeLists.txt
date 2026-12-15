@@ -35,6 +35,7 @@ add_library(kr_core STATIC
   src/diff_pair_inspector.cpp
   src/diff_pair_tuner.cpp
   src/current_sizing.cpp
+  src/current_infer.cpp
   src/thermal_dc.cpp
   src/length_match.cpp
   src/obstacles.cpp
