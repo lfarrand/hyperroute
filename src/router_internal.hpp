@@ -329,6 +329,12 @@ public:
     void set_test_via_budget(long long limit) { test_via_budget_ = limit; }
     // Tests only: override the single-CCD parallel A* handoff threshold (-1 = default).
     void set_test_parallel_threshold(long long limit) { test_parallel_threshold_ = limit; }
+    // Tests only: total monotonic-tightening heuristic cache hits recorded during run().
+    long long monotonic_heur_hits() const {
+        long long total = 0;
+        for (const auto& c : ctx_) total += c.heur_mono_hits + c.fheur_mono_hits;
+        return total;
+    }
 
 private:
     const Board* input_;  // the board as given: a replica is built from it (plan item 13)
@@ -655,6 +661,7 @@ private:
         bool penalised = false;
         double via_cost = -1.0;
         long long epoch = 0;
+        uint64_t monotonic_reset_gen = 0;
         long long base_total_routed = 0;
         long long budget_rem = 0;
         bool starved = false;
@@ -933,6 +940,15 @@ private:
         HCacheKey hcache_key;
         uint64_t hcache_source_hash = 0;
         bool hcache_valid = false;
+        // Plan item 79 (Step MC7): independent monotonic-tightening admissible field cache slots.
+        detail::MonotonicHeurKey heur_mono_key;
+        uint64_t heur_mono_src_hash = 0;
+        bool heur_mono_valid = false;
+        detail::MonotonicHeurKey fheur_mono_key;
+        uint64_t fheur_mono_src_hash = 0;
+        bool fheur_mono_valid = false;
+        long long heur_mono_hits = 0;
+        long long fheur_mono_hits = 0;
         // Per-worker tile-recycling thresholds (populated by init_ctx from the router's
         // fair-share budget; unused in flat mode).
         struct ScratchLimits {
@@ -1039,7 +1055,10 @@ private:
         }
         if (!cx.forbid_on && cx.forbid.allocated_tiles() >= lim.forbid_recycle_tiles)
             cx.forbid.recycle_warm(lim.forbid_retain_bytes);
-        if (cx.fheur.recycle()) cx.hcache_valid = false;
+        if (cx.fheur.recycle()) {
+            cx.hcache_valid = false;
+            cx.fheur_mono_valid = false;
+        }
     }
 
     // Worker t's context, its tile directories sized on first use. Called by worker t only, so
@@ -1087,6 +1106,9 @@ private:
     // Counts every change to the occupancy maps (stamp_net). What a context remembers of them
     // (Ctx::occ_memo) holds while this stands still. Routing thread only, as the maps are.
     long long map_epoch_ = 0;
+    // Plan item 79 (Step MC7): increments whenever any occupancy or history cell decreases
+    // (any net rip-up or history reduction). Unchanged while copper/costs only tighten.
+    uint64_t monotonic_reset_gen_ = 0;
     double stamp_seconds_ = 0;
     int stamp_depth_ = 0;
     mutable long long conflict_calls_ = 0;
@@ -1563,6 +1585,7 @@ private:
         return net_box_[u];
     }
     static void ov_add_node_delta(Ctx& cx, RepairOverlay& ov, std::size_t i, int de, int dm) {
+        if (de < 0 || dm < 0) ++ov.monotonic_reset_gen;
         NodeRec& nr = cx.nodes.mut_idx(i);
         if (!(nr.flags & kFlagOvDirty)) {
             nr.flags |= kFlagOvDirty;
@@ -1623,8 +1646,11 @@ private:
         for (const auto& e : ov.nets) ov.slot[static_cast<std::size_t>(e.net)] = -1;
         ov.nets.clear();
         ov.undo.clear();
+        ++ov.monotonic_reset_gen;
         cx.forbid_on = false;
         cx.hcache_valid = false;
+        cx.heur_mono_valid = false;
+        cx.fheur_mono_valid = false;
         cx.occ_epoch = -1;
     }
     template <bool Paged>
@@ -2110,6 +2136,7 @@ private:
     // it has finished a run of them, before any search.
     std::size_t blk_idx(int x, int y) const { return static_cast<std::size_t>(y >> 3) * blk_nx_ + static_cast<std::size_t>(x >> 3); }
     void add_count(std::size_t i, std::size_t c, int x, int y, int delta) {
+        if (delta < 0) ++monotonic_reset_gen_;
         const uint16_t was = count_[i];
         const uint16_t now = static_cast<uint16_t>(was + delta);
         count_[i] = now;
@@ -2126,6 +2153,7 @@ private:
         }
     }
     void add_count_m(std::size_t i, std::size_t c, int x, int y, int delta) {
+        if (delta < 0) ++monotonic_reset_gen_;
         const uint16_t was = count_m_[i];
         const uint16_t now = static_cast<uint16_t>(was + delta);
         count_m_[i] = now;
@@ -2138,6 +2166,7 @@ private:
     }
     void add_history(std::size_t i) { add_history(i, static_cast<float>(opt_.hist_increment)); }
     void add_history(std::size_t i, float step) {
+        if (step < 0.0f) ++monotonic_reset_gen_;
         const float was = hist_[i];
         const float now = was + step;
         hist_[i] = now;
@@ -2264,9 +2293,10 @@ private:
     void replan_global(const std::vector<int>& order, const std::vector<int>& conflicting);
     void build_heuristic();
     Ctx::HCacheKey make_hcache_key(const Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1, bool fine_stage) const;
+    detail::MonotonicHeurKey make_monotonic_heur_key(const Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1) const;
     template <bool Paged>
     bool activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1,
-                                        int ry1, bool fine_stage = false);
+                                        int ry1, bool fine_stage = false, detail::SingleCcdPool* par_pool = nullptr);
     bool activate_coarse_heuristic(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1,
                                    bool fine_stage = false);
 
