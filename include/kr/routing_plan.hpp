@@ -34,6 +34,8 @@ namespace kr {
 
 inline constexpr int kRoutingPlanSchemaVersion = 1;
 inline constexpr int kPlanReportSchemaVersion = 1;
+inline constexpr std::string_view kPipelinePlanKind = "hyperroute_pipeline_plan";
+inline constexpr std::string_view kPluginPlanKind = "hyperroute_routing_plan";
 
 enum class PlanStageKind {
     AutoPlanes = 0,
@@ -226,9 +228,15 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan);
 // duplicate object keys, wrong types, malformed syntax, and out-of-range values).
 PlanParseResult parse_routing_plan_json(std::string_view json_text);
 
-// Canonical deterministic JSON serializer. Guarantees parse(serialize(plan)) == plan
-// and serialize(parse(serialize(plan))) == serialize(plan) byte-for-byte.
+// Canonical deterministic JSON serializer (kind = "hyperroute_pipeline_plan").
+// Guarantees parse(serialize(plan)) == plan and serialize(parse(serialize(plan))) == serialize(plan)
+// byte-for-byte.
 std::string serialize_routing_plan_json(const RoutingPlan& plan);
+
+// Serialize a RoutingPlan into the KiCad IPC plugin's canonical schema_version = 1 JSON format
+// (kind = "hyperroute_routing_plan", matching kicad_plugin/hyperroute_ipc/plugin_tabs.py).
+// Accepted by both plugin_tabs.routing_plan_to_settings() and parse_routing_plan_json().
+std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan);
 
 // Standard safe multi-stage pipeline preset (route -> cleanup_hygiene -> verify).
 RoutingPlan make_default_autoroute_plan();
@@ -275,11 +283,13 @@ struct PlanStageContext {
 struct PlanStageOutcome {
     bool ok = true;
     bool escalated = false;
+    bool stopped_early = false;
     long long expansions = 0;
     long long searches = 0;
     std::string note;
     std::string error;
-    // Optional override for tests that simulate DRC checks without modifying copper.
+    // Optional floor override for tests/external checks that add simulated DRC violations
+    // beyond exact verify_routes() findings. Never lowers real measured violations.
     std::optional<int> drc_violations_override;
 };
 
@@ -294,6 +304,7 @@ struct StageExecutionReport {
     bool skipped = false;
     bool ok = true;
     bool escalated = false;
+    bool stopped_early = false;
     bool rollback_on_regression = true;
     bool strict_objective = false;
     bool rolled_back = false;
@@ -317,6 +328,7 @@ struct PlanExecutionReport {
     std::string plan_name;
     PlanVerdict verdict = PlanVerdict::Incomplete;
     bool ok = false;
+    bool stopped_early = false;
     long long total_expansions = 0;
     long long total_searches = 0;
     double total_seconds = 0.0;

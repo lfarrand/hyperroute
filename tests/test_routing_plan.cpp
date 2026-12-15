@@ -722,14 +722,12 @@ TEST_CASE("routing_plan: step-level improvement gate and automatic rollback", "[
 
             RoutingPlanRunner runner(base_opt);
             runner.set_stage_id_handler("extra_via", [](const PlanStage&, PlanStageContext& ctx) {
-                // Place an extra legal via on net 0 far from other nets, or override DRC to 0 to isolate via gate.
+                // Place an extra legal via on net 0 far from other nets to isolate the strict via gate.
                 RoutedVia v;
                 v.padstack = 0;
                 v.pos = {2000.0, 2000.0};
                 ctx.result.nets[0].vias.push_back(v);
-                PlanStageOutcome out;
-                out.drc_violations_override = 0;
-                return out;
+                return PlanStageOutcome{};
             });
 
             const PlanExecutionReport rep = runner.run(board, plan);
@@ -752,9 +750,7 @@ TEST_CASE("routing_plan: step-level improvement gate and automatic rollback", "[
                 extra.width = 250.0;
                 extra.pts = {{2000.0, 2000.0}, {4000.0, 2000.0}};
                 ctx.result.nets[0].wires.push_back(extra);
-                PlanStageOutcome out;
-                out.drc_violations_override = 0;
-                return out;
+                return PlanStageOutcome{};
             });
 
             const PlanExecutionReport rep = runner.run(board, plan);
@@ -1603,5 +1599,813 @@ TEST_CASE("routing_plan: follow-up regressions for via spans, split planned zone
         const PlanExecutionReport ok_rep = custom.run(board, need_vr);
         CHECK(ok_rep.ok);
         CHECK(ok_rep.verdict == PlanVerdict::CompleteClean);
+    }
+}
+
+TEST_CASE("routing_plan: Round-3 review regressions (all 18 threads)", "[routing_plan]") {
+    RoutingPlanRunnerOptions opt;
+    opt.base_options.max_iterations = 20;
+    opt.base_options.threads = 1;
+
+    SECTION("Thread 1: KiCad IPC plugin schema_version=1 interop and strict validation") {
+        // Exact JSON structure emitted by kicad_plugin/hyperroute_ipc/plugin_tabs.py.
+        const std::string plugin_json = R"({
+  "schema_version": 1,
+  "kind": "hyperroute_routing_plan",
+  "preset": "power_plane",
+  "gates": {
+    "single_verdict": true,
+    "improvement_gate": true,
+    "rollback_on_regression": true,
+    "zero_new_drc": true
+  },
+  "stages": [
+    {
+      "id": "rules",
+      "enabled": true,
+      "options": {
+        "strict_sizes": false,
+        "no_neckdown_classes": ["Power"],
+        "keep_away": ["RF:CLK"],
+        "layer_cost_multipliers": {"F.Cu": 1.0, "B.Cu": 1.25},
+        "protect_nets": ["GND"],
+        "obstacle_zones": ["ANT1"],
+        "fab_tier": "standard",
+        "fab_escalation": "disclosed_stepdown",
+        "neckdown_um": 800,
+        "clearance_margin_um": 12
+      }
+    },
+    {
+      "id": "planes",
+      "enabled": true,
+      "options": {
+        "auto_planes": false,
+        "planes": ["GND:In1.Cu"],
+        "plane_share_um": 1500,
+        "plane_solid_nets": ["GND"],
+        "net_currents": ["GND=2.5"],
+        "temp_rise_c": 15,
+        "stitch_spacing_mm": 0,
+        "verify_refill": true,
+        "starved_thermal_recovery": false
+      }
+    },
+    {
+      "id": "fanout",
+      "enabled": true,
+      "options": {
+        "escape_planner": true,
+        "escape_lanes": false,
+        "bga_escape_mode": "auto",
+        "qfn_escape_mode": "auto",
+        "bga_refs": [],
+        "qfn_refs": [],
+        "via_span": "through",
+        "via_span_layers": ""
+      }
+    },
+    {
+      "id": "differential",
+      "enabled": false,
+      "options": {
+        "enabled": false,
+        "routing_mode": "joint",
+        "target_impedance_ohm": 90,
+        "impedance_tolerance_pct": 10,
+        "max_skew_ps": 5,
+        "max_skew_mm": 0.5,
+        "return_via_check": true,
+        "pairs": ["USB_D"]
+      }
+    },
+    {
+      "id": "route",
+      "enabled": true,
+      "options": {
+        "wide_batch": false,
+        "parallel_astar": false,
+        "global_route": false,
+        "portfolio": 1,
+        "threads": 1,
+        "max_iterations": 25,
+        "time_limit_s": 0,
+        "live": false,
+        "live_port": 0,
+        "checkpoint": "",
+        "watchdog_s": 0,
+        "initial_session": "",
+        "incremental_scope": "all",
+        "incremental": true,
+        "drop_dangling": true,
+        "only_nets": [],
+        "only_parts": [],
+        "reroute_nets": [],
+        "skip_nets": []
+      }
+    },
+    {
+      "id": "matching_audit",
+      "enabled": false,
+      "options": {
+        "match_lengths": false,
+        "time_matching": false,
+        "length_groups": ["DDR_DQ*"],
+        "impedance_audit": false,
+        "si_audit": false,
+        "hygiene_audit": false,
+        "add_teardrops": false,
+        "max_drill_mm": 0,
+        "html_audit_report": "",
+        "html_selective_color": true
+      }
+    }
+  ],
+  "execution": {
+    "plan_path": "",
+    "save_plan_path": "",
+    "report_path": "",
+    "verbose": false,
+    "max_log_lines": 500
+  }
+})";
+        const PlanParseResult parsed = parse_routing_plan_json(plugin_json);
+        REQUIRE(parsed.ok);
+        CHECK(parsed.plan.name == "power_plane");
+        bool saw_planes = false;
+        bool saw_route = false;
+        bool saw_cleanup = false;
+        bool saw_verify = false;
+        for (const PlanStage& st : parsed.plan.stages) {
+            if (st.kind == PlanStageKind::AutoPlanes) {
+                saw_planes = true;
+                CHECK(st.enabled);
+                CHECK(std::get<AutoPlanesStageParams>(st.params).plane_specs == std::vector<std::string>{"GND:In1.Cu"});
+            } else if (st.kind == PlanStageKind::Route) {
+                saw_route = true;
+                CHECK(st.enabled);
+                CHECK(std::get<RouteStageParams>(st.params).protect_nets == std::vector<std::string>{"GND"});
+                CHECK(std::get<RouteStageParams>(st.params).max_iterations == 25);
+            } else if (st.kind == PlanStageKind::CleanupHygiene) {
+                saw_cleanup = true;
+                CHECK(std::get<CleanupHygieneStageParams>(st.params).drop_dangling);
+            } else if (st.kind == PlanStageKind::Verify) {
+                saw_verify = true;
+                CHECK(std::get<VerifyStageParams>(st.params).require_zero_drc);
+            }
+        }
+        CHECK(saw_planes);
+        CHECK(saw_route);
+        CHECK(saw_cleanup);
+        CHECK(saw_verify);
+
+        // Canonical pipeline serializer emits explicit kind discriminator and round-trips byte-identically.
+        const RoutingPlan def = make_default_autoroute_plan();
+        const std::string pipe_json = serialize_routing_plan_json(def);
+        CHECK_THAT(pipe_json, ContainsSubstring("\"kind\": \"hyperroute_pipeline_plan\""));
+        const PlanParseResult pipe_rt = parse_routing_plan_json(pipe_json);
+        REQUIRE(pipe_rt.ok);
+        CHECK(serialize_routing_plan_json(pipe_rt.plan) == pipe_json);
+
+        // Plugin serializer emits valid hyperroute_routing_plan accepted by parse_routing_plan_json().
+        for (const RoutingPlan& p : {make_default_autoroute_plan(),
+                                     make_power_plane_autoroute_plan({"GND:In1.Cu"}, 1000.0, {"GND"}, true)}) {
+            const std::string pjson = serialize_plugin_routing_plan_json(p);
+            CHECK_THAT(pjson, ContainsSubstring("\"kind\": \"hyperroute_routing_plan\""));
+            const PlanParseResult prt = parse_routing_plan_json(pjson);
+            REQUIRE(prt.ok);
+        }
+
+        // Strict unknown-key, invalid kind, and invariant rejections on plugin schema.
+        {
+            const PlanParseResult bad_kind = parse_routing_plan_json(R"({"schema_version":1,"kind":"bogus","stages":[]})");
+            CHECK_FALSE(bad_kind.ok);
+            CHECK(has_error_at(bad_kind.errors, "kind", "unknown routing plan kind"));
+
+            const PlanParseResult bad_kind_type = parse_routing_plan_json(R"({"schema_version":1,"kind":123,"stages":[]})");
+            CHECK_FALSE(bad_kind_type.ok);
+            CHECK(has_error_at(bad_kind_type.errors, "kind", "expected string"));
+
+            const std::string bad_plugin = R"({
+                "schema_version": 1,
+                "kind": "hyperroute_routing_plan",
+                "preset": "bogus_preset",
+                "extra_top": 1,
+                "gates": {"zero_new_drc": false, "bad_gate": true},
+                "execution": {"max_log_lines": 5, "bad_exec": 1},
+                "stages": [
+                    {"id": "rules", "enabled": true, "bad_stage_key": 1,
+                     "options": {"strict_sizes": true, "fab_escalation": "disclosed_stepdown",
+                                 "keep_away": ["NO_COLON"], "layer_cost_multipliers": {"F.Cu": -1.0},
+                                 "neckdown_um": -5.0, "unknown_rule": true}},
+                    {"id": "rules", "enabled": false, "options": {}},
+                    {"id": "planes", "enabled": true, "options": {"temp_rise_c": 0, "stitch_spacing_mm": -1, "bad_p": 1}},
+                    {"id": "fanout", "enabled": true, "options": {"via_span": "custom", "via_span_layers": "", "bad_f": 1}},
+                    {"id": "differential", "enabled": true, "options": {"target_impedance_ohm": 0, "impedance_tolerance_pct": 99, "bad_d": 1}},
+                    {"id": "route", "enabled": true, "options": {"time_limit_s": -1, "live_port": 70000, "bad_r": 1}},
+                    {"id": "matching_audit", "enabled": true, "options": {"max_drill_mm": -1, "bad_m": 1}}
+                ]
+            })";
+            const PlanParseResult bp = parse_routing_plan_json(bad_plugin);
+            CHECK_FALSE(bp.ok);
+            CHECK(has_error_at(bp.errors, "preset", "invalid value"));
+            CHECK(has_error_at(bp.errors, "extra_top", "unknown top-level key"));
+            CHECK(has_error_at(bp.errors, "gates.zero_new_drc", "must be true"));
+            CHECK(has_error_at(bp.errors, "gates.bad_gate", "unknown gates key"));
+            CHECK(has_error_at(bp.errors, "execution.max_log_lines", "[10, 50000]"));
+            CHECK(has_error_at(bp.errors, "execution.bad_exec", "unknown execution key"));
+            CHECK(has_error_at(bp.errors, "stages[0].bad_stage_key", "unknown plugin stage key"));
+            CHECK(has_error_at(bp.errors, "stages[0].options.unknown_rule", "unknown rules option"));
+            CHECK(has_error_at(bp.errors, "stages[0].options.fab_escalation", "strict_sizes=false"));
+            CHECK(has_error_at(bp.errors, "stages[1].id", "duplicate stage id"));
+            CHECK(has_error_at(bp.errors, "stages[2].options.bad_p", "unknown planes option"));
+            CHECK(has_error_at(bp.errors, "stages[3].options.via_span_layers", "required"));
+            CHECK(has_error_at(bp.errors, "stages[4].options.bad_d", "unknown differential option"));
+            CHECK(has_error_at(bp.errors, "stages[5].options.bad_r", "unknown route option"));
+            CHECK(has_error_at(bp.errors, "stages[6].options.bad_m", "unknown matching_audit option"));
+        }
+    }
+
+    SECTION("Thread 2: thin off-grid keepout inside a coarse zone cell does not bridge pads") {
+        // Large 120x120 mm board forces zone grid step = 2000 um; place two GND pads 800 um apart
+        // inside one coarse cell with a 100 um thin keepout bar strictly between them!
+        BoardSpec s;
+        s.w = 120000;
+        s.h = 120000;
+        s.layers = 4;
+        s.comps = {
+            {"SMD1", "G1", 20400, 60000},
+            {"SMD1", "G2", 21400, 60000},
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        // Put both pads on In1.Cu (layer 1).
+        b.pads[0].copper[0].layer = 1;
+        b.pads[1].copper[0].layer = 1;
+        // Thin 100 um keepout at x in [20850, 20950] spanning the full board height on In1.Cu.
+        Keepout ko;
+        ko.kind = Keepout::Kind::All;
+        ko.layer = 1;
+        ko.shape = Shape::rect(20850.0, 0.0, 20950.0, 120000.0);
+        b.keepouts.push_back(ko);
+
+        RouteResult res;
+        res.nets.resize(b.nets.size());
+        res.power_planes.enabled = true;
+        PlannedPlaneZone pz;
+        pz.net = 0;
+        pz.net_name = "GND";
+        pz.layer = 1;
+        pz.layer_name = "In1.Cu";
+        pz.clearance_um = 150.0;
+        pz.outline_dsn = {{1000.0, 1000.0}, {119000.0, 1000.0}, {119000.0, 119000.0}, {1000.0, 119000.0}};
+        res.power_planes.zones.push_back(pz);
+
+        const StageMetrics m = compute_stage_metrics(b, res, opt.base_options);
+        CHECK(m.connections == 1);
+        CHECK(m.connections_routed == 0);
+    }
+
+    SECTION("Thread 3: 1-point fixed wire is ignored in DRC, zone obstacles, and connectivity") {
+        BoardSpec s;
+        s.w = 20000;
+        s.h = 14000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "A1", 4000, 7000},
+            {"SMD1", "A2", 16000, 7000},
+            {"SMD1", "B1", 10000, 7000},
+            {"SMD1", "B2", 10000, 11000},
+        };
+        s.nets = {
+            {"NET_A", {"A1-1", "A2-1"}},
+            {"NET_B", {"B1-1", "B2-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+        // Add a degenerate 1-point fixed wire for NET_A directly on top of B1's pad (would short if not skipped!).
+        FixedWire one_pt;
+        one_pt.net = 0;
+        one_pt.layer = 0;
+        one_pt.width = 250.0;
+        one_pt.pts = {{10000.0, 7000.0}};
+        b.fixed_wires.push_back(one_pt);
+
+        RouteResult empty_res;
+        const StageMetrics m = compute_stage_metrics(b, empty_res, opt.base_options);
+        CHECK(m.drc_violations == 0);
+        CHECK(m.connections_routed == 0);
+    }
+
+    SECTION("Thread 4: existing DSN board.planes split by keepout or window does not bridge islands") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.comps = {
+            {"SMD1", "G1", 5000, 8000},
+            {"SMD1", "G2", 19000, 8000},
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        b.pads[0].copper[0].layer = 1;
+        b.pads[1].copper[0].layer = 1;
+
+        Plane pl;
+        pl.net = 0;
+        pl.layer = 1;
+        pl.outline = {{1000.0, 1000.0}, {23000.0, 1000.0}, {23000.0, 15000.0}, {1000.0, 15000.0}};
+        b.planes.push_back(pl);
+
+        // Unobstructed DSN plane connects G1 and G2.
+        RouteResult empty_res;
+        const StageMetrics m_open = compute_stage_metrics(b, empty_res, opt.base_options);
+        CHECK(m_open.connections == 1);
+        CHECK(m_open.connections_routed == 1);
+
+        // Splitting the DSN plane with a window cutout disconnects G1 and G2!
+        Board b_win = b;
+        b_win.planes[0].windows.push_back({{11000.0, 0.0}, {13000.0, 0.0}, {13000.0, 16000.0}, {11000.0, 16000.0}});
+        const StageMetrics m_win = compute_stage_metrics(b_win, empty_res, opt.base_options);
+        CHECK(m_win.connections == 1);
+        CHECK(m_win.connections_routed == 0);
+
+        // Splitting the DSN plane with a keepout also disconnects G1 and G2!
+        Board b_ko = b;
+        Keepout ko;
+        ko.kind = Keepout::Kind::All;
+        ko.layer = 1;
+        ko.shape = Shape::rect(11000.0, 0.0, 13000.0, 16000.0);
+        b_ko.keepouts.push_back(ko);
+        const StageMetrics m_ko = compute_stage_metrics(b_ko, empty_res, opt.base_options);
+        CHECK(m_ko.connections == 1);
+        CHECK(m_ko.connections_routed == 0);
+    }
+
+    SECTION("Thread 5: sub-micron 0.3 um gap between wires is NOT counted as connected") {
+        BoardSpec s;
+        s.w = 20000;
+        s.h = 14000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "A1", 4000, 7000},
+            {"SMD1", "A2", 16000, 7000},
+        };
+        s.nets = {{"SIG_A", {"A1-1", "A2-1"}}};
+        const Board b = read_dsn(make_dsn(s));
+
+        RouteResult res;
+        res.nets.resize(1);
+        // Two wires of width 250 um (radius 125 um): endpoint centres at x=9874.85 and x=10125.15
+        // leave a 0.3 um air gap (250.3 um centre-to-centre > 250.0 um sum of half-widths)!
+        res.nets[0].wires.push_back({0, 250.0, {{4000.0, 7000.0}, {9874.85, 7000.0}}});
+        res.nets[0].wires.push_back({0, 250.0, {{10125.15, 7000.0}, {16000.0, 7000.0}}});
+        const StageMetrics m_gap = compute_stage_metrics(b, res, opt.base_options);
+        CHECK(m_gap.connections == 1);
+        CHECK(m_gap.connections_routed == 0);
+
+        // Touching exactly (250.0 um centre-to-centre) IS connected.
+        res.nets[0].wires[0].pts[1].x = 9875.0;
+        res.nets[0].wires[1].pts[0].x = 10125.0;
+        const StageMetrics m_touch = compute_stage_metrics(b, res, opt.base_options);
+        CHECK(m_touch.connections_routed == 1);
+    }
+
+    SECTION("Thread 6: base_options.reroute_nets is preserved in selected_names and merge mask") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "P1", 5000, 12000},
+            {"SMD1", "P2", 19000, 12000},
+            {"SMD1", "R1", 5000, 5000},
+            {"SMD1", "R2", 19000, 5000},
+        };
+        s.nets = {
+            {"PROT", {"P1-1", "P2-1"}},
+            {"REROUTE_ME", {"R1-1", "R2-1"}},
+        };
+        s.wiring = "    (wire (path F.Cu 250  5000 12000  19000 12000) (net PROT) (type protect))\n";
+        const Board b = read_dsn(make_dsn(s));
+
+        RoutingPlan plan = make_default_autoroute_plan();
+        std::get<RouteStageParams>(plan.stages[0].params).protect_nets = {"PROT"};
+
+        RoutingPlanRunnerOptions ropt = opt;
+        // only_nets contains only PROT (which gets filtered out by protect_nets), while
+        // reroute_nets names REROUTE_ME — runner must NOT early-exit with 0 nets!
+        ropt.base_options.only_nets = {"PROT"};
+        ropt.base_options.reroute_nets = {"REROUTE_ME"};
+
+        const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(b, plan);
+        REQUIRE(rep.ok);
+        CHECK(rep.verdict == PlanVerdict::CompleteClean);
+        CHECK(copper_connected(b, rep.result, b.net_index("PROT"), /*existing=*/true));
+        CHECK(copper_connected(b, rep.result, b.net_index("REROUTE_ME"), /*existing=*/true));
+    }
+
+    SECTION("Thread 7: drc_violations_override=0 cannot mask real measured DRC violations") {
+        const Board board = make_simple_2layer_board();
+        RoutingPlan plan = make_default_autoroute_plan();
+        PlanStage bad{"bad_override", PlanStageKind::LengthMatch, true, true, false, LengthMatchStageParams{}};
+        plan.stages.insert(plan.stages.begin() + 1, bad);
+
+        RoutingPlanRunner runner(opt);
+        runner.set_stage_id_handler("bad_override", [](const PlanStage&, PlanStageContext& ctx) {
+            // Create a real short on net 0 across net 1's pad at (4000, 4000), while trying to override DRC to 0.
+            ctx.result.nets[0].wires.push_back({0, 250.0, {{4000.0, 4000.0}, {16000.0, 4000.0}}});
+            PlanStageOutcome out;
+            out.drc_violations_override = 0;
+            return out;
+        });
+
+        const PlanExecutionReport rep = runner.run(board, plan);
+        REQUIRE(rep.ok);
+        CHECK(rep.verdict == PlanVerdict::CompleteEscalated);
+        REQUIRE(rep.stages[1].rolled_back);
+        CHECK(rep.stages[1].after.drc_violations > 0);
+        CHECK(rep.final_metrics.drc_violations == 0);
+    }
+
+    SECTION("Thread 8: violation-identity comparison rolls back when 1 old short is swapped for 1 new short") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 18000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "A1", 4000, 14000},
+            {"SMD1", "A2", 20000, 14000},
+            {"SMD1", "B1", 12000, 14000},
+            {"SMD1", "B2", 12000, 10000},
+            {"SMD1", "C1", 12000, 4000},
+            {"SMD1", "C2", 12000, 1500},
+        };
+        s.nets = {
+            {"NET_A", {"A1-1", "A2-1"}},
+            {"NET_B", {"B1-1", "B2-1"}},
+            {"NET_C", {"C1-1", "C2-1"}},
+        };
+        const Board board = read_dsn(make_dsn(s));
+
+        // Stage 0 (no rollback) seeds 1 DRC violation (NET_A crossing B1 at (12000, 14000)).
+        // Stage 1 (with rollback) removes that violation but creates 1 NEW DRC violation (NET_A crossing C1 at (4000, 4000)).
+        // Count stays 1 -> 1, yet rollback gate MUST roll back because a new violation identity was introduced!
+        RoutingPlan plan;
+        plan.stages = {
+            {"seed_v1", PlanStageKind::LengthMatch, true, false, false, LengthMatchStageParams{}},
+            {"swap_v2", PlanStageKind::LengthMatch, true, true, false, LengthMatchStageParams{}},
+        };
+
+        RoutingPlanRunner runner(opt);
+        runner.set_stage_id_handler("seed_v1", [](const PlanStage&, PlanStageContext& ctx) {
+            ctx.result.nets.resize(ctx.board.nets.size());
+            ctx.result.nets[0].wires.push_back({0, 250.0, {{4000.0, 14000.0}, {20000.0, 14000.0}}});
+            ctx.has_routed = true;
+            return PlanStageOutcome{};
+        });
+        runner.set_stage_id_handler("swap_v2", [](const PlanStage&, PlanStageContext& ctx) {
+            ctx.result.nets[0].wires.clear();
+            // Legal path for NET_A around B1 via y=4000, crossing ONLY C1's pad at (12000, 4000) in one segment.
+            ctx.result.nets[0].wires.push_back(
+                {0, 250.0, {{4000.0, 14000.0}, {4000.0, 4000.0}, {20000.0, 4000.0}, {20000.0, 14000.0}}});
+            return PlanStageOutcome{};
+        });
+
+        const PlanExecutionReport rep = runner.run(board, plan);
+        CHECK(rep.verdict == PlanVerdict::DrcFailed);
+        REQUIRE(rep.stages[1].before.drc_violations == 1);
+        REQUIRE(rep.stages[1].after.drc_violations == 1);
+        REQUIRE(rep.stages[1].rolled_back);
+        CHECK_THAT(rep.stages[1].rollback_reason, ContainsSubstring("new DRC violation"));
+    }
+
+    SECTION("Thread 9: invalid non-ASCII byte in JSON token produces hex diagnostic without raw invalid bytes") {
+        std::string bad_tok = "{\"schema_version\": ";
+        bad_tok.push_back(static_cast<char>(0xFF));
+        bad_tok += "}";
+        const PlanParseResult r = parse_routing_plan_json(bad_tok);
+        CHECK_FALSE(r.ok);
+        REQUIRE_FALSE(r.errors.empty());
+        CHECK_THAT(r.errors[0].message, ContainsSubstring("byte 0xFF"));
+        for (unsigned char c : r.errors[0].message) {
+            CHECK(c < 0x80);
+        }
+    }
+
+    SECTION("Thread 10: FixedVia instance span override clears inherited padstack backdrill metadata") {
+        BoardSpec s;
+        s.w = 20000;
+        s.h = 14000;
+        s.layers = 4;
+        s.comps = {
+            {"SMD1", "A1", 4000, 7000},
+            {"SMD1", "B1", 10000, 7000},
+        };
+        s.nets = {
+            {"NET_A", {"A1-1"}},
+            {"NET_B", {"B1-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+        // Padstack 0 has backdrill removing layers 2..3.
+        b.vias[0].layer_from = 0;
+        b.vias[0].layer_to = 3;
+        b.vias[0].backdrill_from = 2;
+        b.vias[0].backdrill_to = 3;
+        // Put NET_B pad on B.Cu (layer 3) directly under (10000, 7000).
+        b.pads[1].copper[0].layer = 3;
+        // FixedVia for NET_A at (10000, 7000) with explicit instance override 0..3 (supersedes backdrill!).
+        FixedVia fv;
+        fv.net = 0;
+        fv.padstack = 0;
+        fv.pos = {10000.0, 7000.0};
+        fv.kind = ViaKind::Through;
+        fv.layer_from = 0;
+        fv.layer_to = 3;
+        b.fixed_vias.push_back(fv);
+
+        RouteResult empty_res;
+        const StageMetrics m = compute_stage_metrics(b, empty_res, opt.base_options);
+        CHECK(m.drc_violations > 0);
+    }
+
+    SECTION("Thread 11: retained backdrilled FixedVia verifies copper on effective span and drill on removed layers") {
+        BoardSpec s;
+        s.w = 20000;
+        s.h = 14000;
+        s.layers = 4;
+        s.comps = {
+            {"SMD1", "A1", 4000, 7000},
+            {"SMD1", "B1", 10000, 7000},
+        };
+        s.nets = {
+            {"NET_A", {"A1-1"}},
+            {"NET_B", {"B1-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+        // Padstack 0: diameter=800 um, drill=400 um, backdrilled on layers 2..3 (effective copper span 0..1).
+        b.via_span_rules.backdrill_allowed = true;
+        b.vias[0].diameter = 800.0;
+        b.vias[0].drill = 400.0;
+        b.vias[0].layer_from = 0;
+        b.vias[0].layer_to = 3;
+        b.vias[0].backdrill_from = 2;
+        b.vias[0].backdrill_to = 3;
+        // Put NET_B pad on B.Cu (layer 3) centered at x=10900 with half-width 400 (x in [10500, 11300]):
+        //   - distance to 800 um copper (r=400) at x=10000 is 100 um < 200 um clr (would violate if NOT backdrilled!)
+        //   - distance to 400 um drill (r=200) at x=10000 is 300 um >= 250 um hole_clearance_um (CLEAN when backdrilled!)
+        b.pads[1].copper[0].layer = 3;
+        b.pads[1].pos = {10900.0, 7000.0};
+        b.pads[1].copper[0].shape = Shape::rect(10500.0, 6600.0, 11300.0, 7400.0);
+
+        // FixedVia without instance override: inherits padstack backdrill!
+        FixedVia fv;
+        fv.net = 0;
+        fv.padstack = 0;
+        fv.pos = {10000.0, 7000.0};
+        b.fixed_vias.push_back(fv);
+
+        RouteResult empty_res;
+        const StageMetrics m_clean = compute_stage_metrics(b, empty_res, opt.base_options);
+        CHECK(m_clean.drc_violations == 0);
+
+        // Now move NET_B pad to x=10700 (x in [10300, 11100]: distance to drill edge = 100 um < 250 um) -> MUST report drill violation!
+        Board b_drill = b;
+        b_drill.pads[1].pos = {10700.0, 7000.0};
+        b_drill.pads[1].copper[0].shape = Shape::rect(10300.0, 6600.0, 11100.0, 7400.0);
+        const StageMetrics m_drill = compute_stage_metrics(b_drill, empty_res, opt.base_options);
+        CHECK(m_drill.drc_violations > 0);
+    }
+
+    SECTION("Thread 12: spatially indexed zone connectivity handles dense obstacle array cleanly") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.comps = {
+            {"SMD1", "G1", 4000, 8000},
+            {"SMD1", "G2", 20000, 8000},
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        b.pads[0].copper[0].layer = 1;
+        b.pads[1].copper[0].layer = 1;
+        // Add 20 small keepouts along the top edge (not blocking y=8000) to exercise SpatialIndex.
+        for (int i = 0; i < 20; ++i) {
+            Keepout ko;
+            ko.kind = Keepout::Kind::All;
+            ko.layer = 1;
+            ko.shape = Shape::rect(2000.0 + i * 900.0, 13000.0, 2400.0 + i * 900.0, 14000.0);
+            b.keepouts.push_back(ko);
+        }
+        Plane pl;
+        pl.net = 0;
+        pl.layer = 1;
+        pl.outline = {{1000.0, 1000.0}, {23000.0, 1000.0}, {23000.0, 15000.0}, {1000.0, 15000.0}};
+        b.planes.push_back(pl);
+
+        RouteResult empty_res;
+        const StageMetrics m = compute_stage_metrics(b, empty_res, opt.base_options);
+        CHECK(m.connections == 1);
+        CHECK(m.connections_routed == 1);
+    }
+
+    SECTION("Thread 13: built-in Escape stage with escape_planner=true requires a later enabled Route stage") {
+        const Board board = make_simple_2layer_board();
+        RoutingPlan orphan_escape;
+        orphan_escape.stages = {
+            {"escape_only", PlanStageKind::Escape, true, true, false, EscapeStageParams{true, false, {}, {}}},
+            {"verify", PlanStageKind::Verify, true, false, false, VerifyStageParams{true, 1.0, false}},
+        };
+        const PlanExecutionReport rej = RoutingPlanRunner(opt).run(board, orphan_escape);
+        CHECK_FALSE(rej.ok);
+        CHECK(has_error_at(rej.validation_errors, "stages[0]", "later enabled route stage"));
+
+        // Adding an enabled Route stage after Escape makes it valid and executable.
+        RoutingPlan with_route;
+        with_route.stages = {
+            {"escape_first", PlanStageKind::Escape, true, true, false, EscapeStageParams{true, false, {}, {}}},
+            {"route", PlanStageKind::Route, true, true, false, RouteStageParams{}},
+            {"verify", PlanStageKind::Verify, true, false, false, VerifyStageParams{true, 1.0, false}},
+        };
+        const PlanExecutionReport ok_rep = RoutingPlanRunner(opt).run(board, with_route);
+        REQUIRE(ok_rep.ok);
+        CHECK(ok_rep.verdict == PlanVerdict::CompleteClean);
+    }
+
+    SECTION("Thread 14: protect_nets guards against inherited auto_planes and stitch_spacing_mm") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.comps = {
+            {"SMD1", "G1", 5000, 12000},
+            {"SMD1", "G2", 19000, 12000},
+            {"SMD1", "S1", 5000, 5000},
+            {"SMD1", "S2", 19000, 5000},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1"}},
+            {"SIG", {"S1-1", "S2-1"}},
+        };
+        s.wiring = "    (wire (path F.Cu 250  5000 12000  19000 12000) (net GND) (type protect))\n";
+        Board board = read_dsn(make_dsn(s));
+        // Give GND planes on In1.Cu and In2.Cu so stitch_spacing_mm would place stitching vias on GND if unprotected!
+        Plane p1{0, 1, {{1000.0, 1000.0}, {23000.0, 1000.0}, {23000.0, 15000.0}, {1000.0, 15000.0}}, {}};
+        Plane p2{0, 2, {{1000.0, 1000.0}, {23000.0, 1000.0}, {23000.0, 15000.0}, {1000.0, 15000.0}}, {}};
+        board.planes.push_back(p1);
+        board.planes.push_back(p2);
+
+        RoutingPlan plan = make_default_autoroute_plan();
+        std::get<RouteStageParams>(plan.stages[0].params).protect_nets = {"GND"};
+
+        RoutingPlanRunnerOptions ropt = opt;
+        ropt.base_options.auto_planes = true;
+        ropt.base_options.stitch_spacing_mm = 3.0;
+        const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(board, plan);
+        REQUIRE(rep.ok);
+        CHECK(rep.verdict == PlanVerdict::CompleteClean);
+        const int gnd_idx = board.net_index("GND");
+        REQUIRE(gnd_idx >= 0);
+        // GND must receive zero new fan-out/stitching vias and zero new planned plane zones!
+        CHECK(rep.result.nets[static_cast<std::size_t>(gnd_idx)].vias.empty());
+        CHECK(rep.result.nets[static_cast<std::size_t>(gnd_idx)].wires.empty());
+        for (const PlannedPlaneZone& z : rep.result.power_planes.zones) {
+            CHECK(z.net_name != "GND");
+        }
+
+        // If ANOTHER non-protected net (VCC) also has 2+ plane layers alongside protected GND with stitch_spacing_mm > 0,
+        // the route stage must fail cleanly rather than mutating protected GND or silently dropping VCC stitching!
+        BoardSpec s2 = s;
+        s2.comps.push_back({"SMD1", "V1", 5000, 9000});
+        s2.comps.push_back({"SMD1", "V2", 19000, 9000});
+        s2.nets.push_back({"VCC", {"V1-1", "V2-1"}});
+        Board b2 = read_dsn(make_dsn(s2));
+        b2.planes.push_back({b2.net_index("GND"), 1, p1.outline, {}});
+        b2.planes.push_back({b2.net_index("GND"), 2, p2.outline, {}});
+        b2.planes.push_back({b2.net_index("VCC"), 1, p1.outline, {}});
+        b2.planes.push_back({b2.net_index("VCC"), 2, p2.outline, {}});
+        RoutingPlan plan2 = plan;
+        plan2.stages[0].rollback_on_regression = false;
+        const PlanExecutionReport rep2 = RoutingPlanRunner(ropt).run(b2, plan2);
+        CHECK_FALSE(rep2.ok);
+        CHECK_FALSE(rep2.stages[0].ok);
+        CHECK_THAT(rep2.stages[0].error, ContainsSubstring("stitch_spacing_mm"));
+    }
+
+    SECTION("Thread 15: pre-route dangling copper removal is preserved by the first built-in route stage") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "A1", 5000, 10000},
+            {"SMD1", "A2", 19000, 10000},
+            {"SMD1", "B1", 5000, 5000},
+            {"SMD1", "B2", 19000, 5000},
+        };
+        s.nets = {
+            {"NET_A", {"A1-1", "A2-1"}},
+            {"NET_B", {"B1-1", "B2-1"}},
+        };
+        // Connected wire on NET_A plus a dangling stub; NET_B is unrouted.
+        s.wiring =
+            "    (wire (path F.Cu 250  5000 10000  19000 10000) (net NET_A) (type protect))\n"
+            "    (wire (path F.Cu 250  12000 10000  12000 13000) (net NET_A) (type protect))\n";
+        const Board board = read_dsn(make_dsn(s));
+
+        RoutingPlan plan;
+        plan.stages = {
+            {"pre_prune", PlanStageKind::CleanupHygiene, true, true, false,
+             CleanupHygieneStageParams{false, false, false, true}},
+            {"route", PlanStageKind::Route, true, true, false, RouteStageParams{}},
+            {"verify", PlanStageKind::Verify, true, false, false, VerifyStageParams{true, 1.0, false}},
+        };
+
+        const PlanExecutionReport rep = RoutingPlanRunner(opt).run(board, plan);
+        REQUIRE(rep.ok);
+        CHECK(rep.verdict == PlanVerdict::CompleteClean);
+        // The pre-route dangling stub removal must STILL be recorded after the route stage!
+        CHECK_FALSE(rep.result.removed_copper.empty());
+        REQUIRE(rep.result.fixed_wire_removed.size() == board.fixed_wires.size());
+        CHECK(rep.result.fixed_wire_removed[0] == 0);
+        CHECK(rep.result.fixed_wire_removed[1] == 1);
+    }
+
+    SECTION("Thread 16: stopped_early propagates to report and prevents CompleteClean verdict") {
+        const Board board = make_simple_2layer_board();
+        RoutingPlan plan = make_default_autoroute_plan();
+
+        RoutingPlanRunner runner(opt);
+        runner.set_stage_id_handler("cleanup_hygiene", [](const PlanStage&, PlanStageContext&) {
+            PlanStageOutcome out;
+            out.stopped_early = true;
+            out.note = "simulated watchdog interrupt";
+            return out;
+        });
+
+        const PlanExecutionReport rep = runner.run(board, plan);
+        CHECK_FALSE(rep.ok);
+        CHECK(rep.stopped_early);
+        CHECK(rep.result.stopped_early);
+        CHECK(rep.stages[1].stopped_early);
+        CHECK(rep.verdict == PlanVerdict::Incomplete);
+        const std::string rjson = format_plan_report_json(rep, /*include_timing=*/false);
+        CHECK_THAT(rjson, ContainsSubstring("\"stopped_early\": true"));
+    }
+
+    SECTION("Thread 17: prior auto_planes zones for protected nets are preserved across route stage") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.comps = {
+            {"SMD1", "G1", 5000, 12000},
+            {"SMD1", "G2", 19000, 12000},
+            {"SMD1", "S1", 5000, 5000},
+            {"SMD1", "S2", 19000, 5000},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1"}},
+            {"SIG", {"S1-1", "S2-1"}},
+        };
+        s.wiring = "    (wire (path F.Cu 250  5000 12000  19000 12000) (net GND) (type protect))\n";
+        const Board board = read_dsn(make_dsn(s));
+
+        RoutingPlan plan = make_power_plane_autoroute_plan({"GND:In1.Cu"}, 0.0, {}, true);
+        std::get<RouteStageParams>(plan.stages[1].params).protect_nets = {"GND"};
+
+        const PlanExecutionReport rep = RoutingPlanRunner(opt).run(board, plan);
+        REQUIRE(rep.ok);
+        CHECK(rep.verdict == PlanVerdict::CompleteClean);
+        bool kept_gnd_zone = false;
+        for (const PlannedPlaneZone& z : rep.result.power_planes.zones) {
+            if (z.net_name == "GND" && z.layer_name == "In1.Cu") kept_gnd_zone = true;
+        }
+        CHECK(kept_gnd_zone);
+    }
+
+    SECTION("Thread 18: report.result connectivity counts always match report.final_metrics") {
+        const Board board = make_simple_2layer_board();
+        RoutingPlan plan;
+        plan.stages = {
+            {"custom_wire", PlanStageKind::LengthMatch, true, true, false, LengthMatchStageParams{}},
+        };
+
+        RoutingPlanRunner runner(opt);
+        runner.set_stage_id_handler("custom_wire", [](const PlanStage&, PlanStageContext& ctx) {
+            ctx.result.nets.resize(ctx.board.nets.size());
+            // Connect net 0's two pads cleanly below y=5000 (avoiding U1-2), intentionally leaving
+            // ctx.result.connections_routed untouched (= 0)!
+            const Vec2 p0 = ctx.board.pads[static_cast<std::size_t>(ctx.board.nets[0].pads[0])].pos;
+            const Vec2 p1 = ctx.board.pads[static_cast<std::size_t>(ctx.board.nets[0].pads[1])].pos;
+            ctx.result.nets[0].wires.push_back({0, 250.0, {p0, {p0.x, 3000.0}, {p1.x, 3000.0}, p1}});
+            return PlanStageOutcome{};
+        });
+
+        const PlanExecutionReport rep = runner.run(board, plan);
+        CHECK(rep.final_metrics.connections == 4);
+        CHECK(rep.final_metrics.connections_routed == 1);
+        CHECK(rep.result.connections == rep.final_metrics.connections);
+        CHECK(rep.result.connections_routed == rep.final_metrics.connections_routed);
     }
 }

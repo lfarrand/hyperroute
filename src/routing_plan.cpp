@@ -9,6 +9,7 @@
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <map>
 #include <queue>
 #include <set>
 #include <sstream>
@@ -604,7 +605,16 @@ private:
             out.kind = JsonValue::Kind::Null;
             return true;
         }
-        add_error(path, std::string("unexpected token starting with '") + c + "'", errors);
+        const unsigned char ub = static_cast<unsigned char>(c);
+        std::ostringstream tok;
+        tok.imbue(std::locale::classic());
+        if (ub >= 0x20 && ub <= 0x7E) {
+            tok << "unexpected token starting with '" << c << "'";
+        } else {
+            tok << "unexpected token starting with byte 0x" << std::uppercase << std::hex << std::setw(2)
+                << std::setfill('0') << static_cast<int>(ub);
+        }
+        add_error(path, tok.str(), errors);
         return false;
     }
 };
@@ -976,23 +986,26 @@ std::vector<Violation> check_retained_existing_violations(const Board& board, co
     if (written.fixed_wires.empty() && written.fixed_vias.empty()) return {};
 
     // Check retained existing copper using the span-aware verify_routes() path by promoting
-    // retained net-owned fixed wires and fixed vias (preserving per-via span overrides) into a
-    // temporary RouteResult on a board copy without those net-owned fixed items, with zero extra
-    // safety margin so rules match KiCad DRC.
+    // retained net-owned fixed wires (>= 2 pts, matching write_ses) and fixed vias (preserving
+    // per-via span overrides and backdrilled effective copper spans) into a temporary RouteResult.
     Board base = written;
     base.fixed_wires.clear();
     base.fixed_vias.clear();
+    // verify_routes(board, result, verify_opt) already checks board.via_span_rules on the real
+    // fixed vias; clear via_span_rules here so synthetic effective-span clones check copper/drill
+    // clearance without double-reporting or flagging synthetic Blind clones as forbidden drill pairs.
+    base.via_span_rules = ViaSpanRules{};
 
     RouteResult existing_as_routed;
     existing_as_routed.nets.resize(base.nets.size());
     bool any_item = false;
 
     for (const FixedWire& fw : written.fixed_wires) {
+        if (fw.pts.size() < 2) continue;  // write_ses omits fixed paths with fewer than 2 points
         if (fw.net < 0 || fw.net >= static_cast<int>(base.nets.size())) {
             base.fixed_wires.push_back(fw);
             continue;
         }
-        if (fw.pts.empty()) continue;
         RoutedWire rw;
         rw.layer = fw.layer;
         rw.width = fw.width;
@@ -1000,6 +1013,15 @@ std::vector<Violation> check_retained_existing_violations(const Board& board, co
         existing_as_routed.nets[static_cast<std::size_t>(fw.net)].wires.push_back(std::move(rw));
         any_item = true;
     }
+
+    struct BackdrilledCheck {
+        int net = -1;
+        Vec2 pos;
+        double drill = 0.0;
+        LayerSpan raw_span{-1, -1};
+        LayerSpan eff_span{-1, -1};
+    };
+    std::vector<BackdrilledCheck> backdrilled_vias;
 
     for (const FixedVia& fv : written.fixed_vias) {
         if (fv.net < 0 || fv.net >= static_cast<int>(base.nets.size()) || fv.padstack < 0 ||
@@ -1017,8 +1039,39 @@ std::vector<Violation> check_retained_existing_violations(const Board& board, co
             vp.top = fspan.from;
             vp.bot = fspan.to;
             vp.kind = resolve_via_kind(written, fv);
+            // Instance override supersedes padstack backdrill metadata.
+            vp.backdrill_from = -1;
+            vp.backdrill_to = -1;
             padstack_idx = static_cast<int>(base.vias.size());
             base.vias.push_back(std::move(vp));
+        } else {
+            const ViaPadstack& orig_vp = written.vias[static_cast<std::size_t>(fv.padstack)];
+            const LayerSpan raw_span = resolve_via_span(written, orig_vp);
+            const LayerSpan eff_span = effective_via_span(written, orig_vp);
+            if (eff_span != raw_span && eff_span.well_formed()) {
+                // Verify copper against the effective backdrilled span while checking drill
+                // clearances separately on the backdrilled-away layers (raw_span \ eff_span).
+                ViaPadstack vp = orig_vp;
+                vp.layer_from = eff_span.from;
+                vp.layer_to = eff_span.to;
+                vp.top = eff_span.from;
+                vp.bot = eff_span.to;
+                vp.backdrill_from = -1;
+                vp.backdrill_to = -1;
+                const int nl = static_cast<int>(written.layers.size());
+                if (eff_span.from == 0 && eff_span.to == nl - 1) {
+                    vp.kind = ViaKind::Through;
+                } else if (eff_span.from == 0 || eff_span.to == nl - 1) {
+                    vp.kind = ViaKind::Blind;
+                } else {
+                    vp.kind = ViaKind::Buried;
+                }
+                padstack_idx = static_cast<int>(base.vias.size());
+                base.vias.push_back(std::move(vp));
+                if (orig_vp.drill > 0.0) {
+                    backdrilled_vias.push_back({fv.net, fv.pos, orig_vp.drill, raw_span, eff_span});
+                }
+            }
         }
         existing_as_routed.nets[static_cast<std::size_t>(fv.net)].vias.push_back({padstack_idx, fv.pos});
         any_item = true;
@@ -1029,7 +1082,38 @@ std::vector<Violation> check_retained_existing_violations(const Board& board, co
     RouterOptions raw = verify_opt;
     raw.clearance_margin_um = 0.0;
     raw.routed_margin_um = 0.0;
-    return verify_routes(base, existing_as_routed, raw);
+    std::vector<Violation> out = verify_routes(base, existing_as_routed, raw);
+
+    // Check drill clearance on backdrilled-away layers (raw_span \ eff_span) against foreign pads
+    // and wires so removed copper never triggers false shorts while drill rules remain enforced.
+    constexpr double kTol = 1e-3;
+    for (const BackdrilledCheck& bd : backdrilled_vias) {
+        const double drill_need = bd.drill / 2.0 + raw.hole_clearance_um - kTol;
+        auto in_removed_layers = [&](int layer) -> bool {
+            if (layer < 0) return true;
+            return bd.raw_span.contains(layer) && !bd.eff_span.contains(layer);
+        };
+        for (const Pad& pad : written.pads) {
+            if (pad.net == bd.net && pad.net >= 0) continue;
+            for (const LayerShape& cs : pad.copper) {
+                if (!in_removed_layers(cs.layer)) continue;
+                if (dist_point_shape(bd.pos, cs.shape) < drill_need) {
+                    out.push_back({"backdrilled via hole too close to copper", bd.net, pad.net, bd.pos});
+                    break;
+                }
+            }
+        }
+        for (const FixedWire& fw : written.fixed_wires) {
+            if (fw.pts.size() < 2 || (fw.net == bd.net && fw.net >= 0) || !in_removed_layers(fw.layer)) continue;
+            for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+                if (dist_point_shape(bd.pos, Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width / 2.0)) < drill_need) {
+                    out.push_back({"backdrilled via hole too close to wire", bd.net, fw.net, bd.pos});
+                    break;
+                }
+            }
+        }
+    }
+    return out;
 }
 
 struct CopperItem {
@@ -1039,51 +1123,104 @@ struct CopperItem {
     int pad = -1;  // 0..P-1 for on-board pads of this net, else -1
 };
 
-// Flood-fill a planned unrefilled zone on `pz.layer` after subtracting board cutouts, blocking
-// copper keepouts, and foreign copper inflated by `pz.clearance_um`, uniting items of net `ni`
-// only when they touch the same connected filled copper island.
+// Return the point on `shape` closest to `target` (exact for Circle/Capsule, vertex/edge projection
+// for Polygon). Used to verify an obstacle-clear line from an item to a sampled filled cell centre.
+Vec2 closest_point_on_shape(Vec2 target, const Shape& shape) {
+    if (dist_point_shape(target, shape) <= kZeroGap) return target;
+    switch (shape.kind) {
+        case Shape::Kind::Circle: {
+            const Vec2 d = target - shape.a;
+            const double len = norm(d);
+            if (len <= kZeroGap) return shape.a;
+            return shape.a + d * (std::min(len, shape.r) / len);
+        }
+        case Shape::Kind::Capsule: {
+            const Vec2 ab = shape.b - shape.a;
+            const double ab2 = ab.x * ab.x + ab.y * ab.y;
+            double t = 0.0;
+            if (ab2 > 0.0) {
+                t = std::clamp(((target.x - shape.a.x) * ab.x + (target.y - shape.a.y) * ab.y) / ab2, 0.0, 1.0);
+            }
+            const Vec2 spine = shape.a + ab * t;
+            const Vec2 d = target - spine;
+            const double len = norm(d);
+            if (len <= kZeroGap) return spine;
+            return spine + d * (std::min(len, shape.r) / len);
+        }
+        case Shape::Kind::Polygon: {
+            if (shape.pts.empty()) return target;
+            Vec2 best = shape.pts[0];
+            double best_d2 = std::numeric_limits<double>::infinity();
+            for (std::size_t i = 0; i < shape.pts.size(); ++i) {
+                const Vec2 a = shape.pts[i];
+                const Vec2 b = shape.pts[(i + 1) % shape.pts.size()];
+                const Vec2 ab = b - a;
+                const double ab2 = ab.x * ab.x + ab.y * ab.y;
+                double t = 0.0;
+                if (ab2 > 0.0) {
+                    t = std::clamp(((target.x - a.x) * ab.x + (target.y - a.y) * ab.y) / ab2, 0.0, 1.0);
+                }
+                const Vec2 p = a + ab * t;
+                const Vec2 d = target - p;
+                const double d2 = d.x * d.x + d.y * d.y;
+                if (d2 < best_d2) {
+                    best_d2 = d2;
+                    best = p;
+                }
+            }
+            return best;
+        }
+    }
+    return target;
+}
+
+// Flood-fill a plane/zone polygon on `zone_layer` after subtracting cutouts, window holes,
+// blocking copper keepouts, and foreign copper inflated by `clearance_um` (accelerated with a
+// SpatialIndex), uniting items of net `ni` only when an obstacle-clear path joins the item to the
+// same connected filled copper island.
 template <typename UniteFn>
-void unite_planned_zone_components(const Board& board, const Board& written, const RouteResult& result,
-                                   std::size_t ni, const PlannedPlaneZone& pz,
-                                   const std::vector<CopperItem>& items, UniteFn&& unite) {
-    if (pz.outline_dsn.size() < 3 || pz.layer < 0 || pz.layer >= static_cast<int>(board.layers.size())) return;
-    const Shape zone_poly = Shape::polygon(pz.outline_dsn);
+void unite_zone_components(const Board& board, const Board& written, const RouteResult& result,
+                           std::size_t ni, int zone_layer, const Shape& zone_poly, double clearance_um,
+                           double min_thickness_um, const std::vector<CopperItem>& items, UniteFn&& unite) {
+    if (zone_poly.pts.size() < 3 || zone_layer < 0 || zone_layer >= static_cast<int>(board.layers.size())) return;
     const Box zb = zone_poly.bbox();
     if (zb.empty()) return;
 
-    const double clr = std::max(0.0, pz.clearance_um);
-    const LayerSpan zspan{pz.layer, pz.layer};
+    const double clr = std::max(0.0, clearance_um);
+    const LayerSpan zspan{zone_layer, zone_layer};
 
     struct ZoneObs {
         Shape shape;
         Box bbox_inflated;
+        double clearance = 0.0;
     };
     std::vector<ZoneObs> obs;
-    auto add_obs = [&](const Shape& s) {
-        const Box b = s.bbox().inflated(clr + 1.0);
+    std::vector<Box> obs_boxes;
+    auto add_obs = [&](const Shape& s, double item_clr) {
+        const Box b = s.bbox().inflated(item_clr + 1.0);
         if (b.x1 < zb.x0 || zb.x1 < b.x0 || b.y1 < zb.y0 || zb.y1 < b.y0) return;
-        obs.push_back({s, b});
+        obs.push_back({s, b, item_clr});
+        obs_boxes.push_back(b);
     };
 
-    for (const Shape& cut : board.cutouts) add_obs(cut);
+    for (const Shape& hole : zone_poly.holes) add_obs(hole, 0.0);
+    for (const Shape& cut : board.cutouts) add_obs(cut, clr);
     for (const Keepout& ko : board.keepouts) {
         if (ko.kind != Keepout::Kind::All && ko.kind != Keepout::Kind::Wire) continue;
         if (ko.allowed_net == static_cast<int>(ni)) continue;
-        if (ko.layer >= 0 && ko.layer != pz.layer) continue;
-        add_obs(ko.shape);
+        if (ko.layer >= 0 && ko.layer != zone_layer) continue;
+        add_obs(ko.shape, clr);
     }
     for (const Pad& pad : board.pads) {
         if (pad.net == static_cast<int>(ni)) continue;
         for (const LayerShape& cs : pad.copper) {
-            if (cs.layer < 0 || cs.layer == pz.layer) add_obs(cs.shape);
+            if (cs.layer < 0 || cs.layer == zone_layer) add_obs(cs.shape, clr);
         }
     }
     for (const FixedWire& fw : written.fixed_wires) {
-        if (fw.net == static_cast<int>(ni) || fw.layer != pz.layer || fw.pts.empty()) continue;
-        for (std::size_t k = 0; k == 0 || k + 1 < fw.pts.size(); ++k) {
-            const Vec2 a = fw.pts[k];
-            const Vec2 b = (fw.pts.size() > 1) ? fw.pts[k + 1] : a;
-            add_obs(Shape::capsule(a, b, fw.width / 2.0));
+        if (fw.net == static_cast<int>(ni) || fw.layer != zone_layer || fw.pts.size() < 2) continue;
+        for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+            add_obs(Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width / 2.0), clr);
         }
     }
     for (const FixedVia& fv : written.fixed_vias) {
@@ -1093,27 +1230,32 @@ void unite_planned_zone_components(const Board& board, const Board& written, con
         }
         if (!spans_overlap(resolved_fixed_via_span(board, fv), zspan)) continue;
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
-        add_obs(Shape::circle(fv.pos, vp.diameter / 2.0));
+        add_obs(Shape::circle(fv.pos, vp.diameter / 2.0), clr);
     }
     for (std::size_t oi = 0; oi < result.nets.size() && oi < board.nets.size(); ++oi) {
         if (oi == ni) continue;
         for (const RoutedWire& rw : result.nets[oi].wires) {
-            if (rw.layer != pz.layer) continue;
+            if (rw.layer != zone_layer || rw.pts.size() < 2) continue;
             for (std::size_t k = 0; k + 1 < rw.pts.size(); ++k) {
-                add_obs(Shape::capsule(rw.pts[k], rw.pts[k + 1], rw.width / 2.0));
+                add_obs(Shape::capsule(rw.pts[k], rw.pts[k + 1], rw.width / 2.0), clr);
             }
         }
         for (const RoutedVia& rv : result.nets[oi].vias) {
             if (rv.padstack < 0 || rv.padstack >= static_cast<int>(board.vias.size())) continue;
             const ViaPadstack& vp = board.vias[static_cast<std::size_t>(rv.padstack)];
             if (!spans_overlap(effective_via_span(board, vp), zspan)) continue;
-            add_obs(Shape::circle(rv.pos, vp.diameter / 2.0));
+            add_obs(Shape::circle(rv.pos, vp.diameter / 2.0), clr);
         }
+    }
+
+    detail::SpatialIndex oidx;
+    if (!obs_boxes.empty()) {
+        oidx.build(obs_boxes, 2000.0);
     }
 
     const double w = zb.x1 - zb.x0;
     const double h = zb.y1 - zb.y0;
-    const double step = std::max({std::max(100.0, pz.min_thickness_um), w / 160.0, h / 160.0});
+    const double step = std::max({std::max(100.0, min_thickness_um), w / 160.0, h / 160.0});
     const int nx = std::max(1, std::min(160, static_cast<int>(std::ceil(w / step))));
     const int ny = std::max(1, std::min(160, static_cast<int>(std::ceil(h / step))));
     const double dx = w / nx;
@@ -1124,26 +1266,29 @@ void unite_planned_zone_components(const Board& board, const Board& written, con
     };
 
     auto point_clear = [&](Vec2 p) -> bool {
-        if (dist_point_shape(p, zone_poly) > 1e-6) return false;
+        if (dist_point_shape(p, zone_poly) > kZeroGap) return false;
         if (!board.boundaries.empty() && !board.inside_outline(p)) return false;
-        for (const ZoneObs& o : obs) {
-            if (!o.bbox_inflated.contains(p)) continue;
-            if (dist_point_shape(p, o.shape) <= clr - 1e-6) return false;
-        }
-        return true;
+        if (obs.empty()) return true;
+        bool blocked = false;
+        oidx.query(Box{p.x, p.y, p.x, p.y}, [&](int idx) {
+            if (blocked) return;
+            const ZoneObs& o = obs[static_cast<std::size_t>(idx)];
+            if (dist_point_shape(p, o.shape) <= o.clearance - kZeroGap) blocked = true;
+        });
+        return !blocked;
     };
 
     auto edge_clear = [&](Vec2 a, Vec2 b) -> bool {
+        if (obs.empty()) return true;
         const Shape seg = Shape::capsule(a, b, 0.0);
         const Box sb = seg.bbox();
-        for (const ZoneObs& o : obs) {
-            if (o.bbox_inflated.x1 < sb.x0 || sb.x1 < o.bbox_inflated.x0 ||
-                o.bbox_inflated.y1 < sb.y0 || sb.y1 < o.bbox_inflated.y0) {
-                continue;
-            }
-            if (dist_shape_shape(seg, o.shape) <= clr - 1e-6) return false;
-        }
-        return true;
+        bool blocked = false;
+        oidx.query(sb, [&](int idx) {
+            if (blocked) return;
+            const ZoneObs& o = obs[static_cast<std::size_t>(idx)];
+            if (dist_shape_shape(seg, o.shape) <= o.clearance - kZeroGap) blocked = true;
+        });
+        return !blocked;
     };
 
     const std::size_t ncells = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
@@ -1192,7 +1337,7 @@ void unite_planned_zone_components(const Board& board, const Board& written, con
     std::vector<int> comp_first_item(static_cast<std::size_t>(num_comps), -1);
     for (std::size_t i = 0; i < items.size(); ++i) {
         if (!spans_overlap(items[i].span, zspan)) continue;
-        const Box ib = items[i].box.inflated(detail::kTouchTol);
+        const Box ib = items[i].box.inflated(kZeroGap);
         if (ib.x1 < zb.x0 || zb.x1 < ib.x0 || ib.y1 < zb.y0 || zb.y1 < ib.y0) continue;
         const int ix0 = std::max(0, static_cast<int>(std::floor((ib.x0 - zb.x0) / dx)));
         const int ix1 = std::min(nx - 1, static_cast<int>(std::floor((ib.x1 - zb.x0) / dx)));
@@ -1206,12 +1351,16 @@ void unite_planned_zone_components(const Board& board, const Board& written, con
                 if (cid < 0) continue;
                 const Shape cell_rect =
                     Shape::rect(zb.x0 + ix * dx, zb.y0 + iy * dy, zb.x0 + (ix + 1) * dx, zb.y0 + (iy + 1) * dy);
-                if (dist_shape_shape(cell_rect, items[i].shape) <= detail::kTouchTol) {
-                    if (comp_first_item[static_cast<std::size_t>(cid)] < 0) {
-                        comp_first_item[static_cast<std::size_t>(cid)] = static_cast<int>(i);
-                    } else {
-                        unite(static_cast<int>(i), comp_first_item[static_cast<std::size_t>(cid)]);
-                    }
+                if (dist_shape_shape(cell_rect, items[i].shape) > kZeroGap) continue;
+                const Vec2 pc = cell_center(ix, iy);
+                // Require an obstacle-clear line from the closest contact point on the item to the
+                // verified cell centre so a thin keepout inside a coarse cell cannot bridge islands.
+                const Vec2 contact = closest_point_on_shape(pc, items[i].shape);
+                if (!point_clear(contact) || !edge_clear(contact, pc)) continue;
+                if (comp_first_item[static_cast<std::size_t>(cid)] < 0) {
+                    comp_first_item[static_cast<std::size_t>(cid)] = static_cast<int>(i);
+                } else {
+                    unite(static_cast<int>(i), comp_first_item[static_cast<std::size_t>(cid)]);
                 }
             }
         }
@@ -1262,6 +1411,7 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
         if (ni < result.nets.size()) {
             const NetRoute& nr = result.nets[ni];
             for (const RoutedWire& w : nr.wires) {
+                if (w.pts.size() < 2) continue;
                 for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
                     push_item(layer_span(w.layer), Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2.0), -1);
                 }
@@ -1274,11 +1424,9 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
         }
 
         for (const FixedWire& fw : written.fixed_wires) {
-            if (fw.net != static_cast<int>(ni) || fw.pts.empty()) continue;
-            for (std::size_t k = 0; k == 0 || k + 1 < fw.pts.size(); ++k) {
-                const Vec2 a = fw.pts[k];
-                const Vec2 b = (fw.pts.size() > 1) ? fw.pts[k + 1] : a;
-                push_item(layer_span(fw.layer), Shape::capsule(a, b, fw.width / 2.0), -1);
+            if (fw.net != static_cast<int>(ni) || fw.pts.size() < 2) continue;
+            for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+                push_item(layer_span(fw.layer), Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width / 2.0), -1);
             }
         }
         for (const FixedVia& fv : written.fixed_vias) {
@@ -1288,15 +1436,6 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
             }
             const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
             push_item(resolved_fixed_via_span(board, fv), Shape::circle(fv.pos, vp.diameter / 2.0), -1);
-        }
-
-        for (const Plane& pl : board.planes) {
-            if (pl.net != static_cast<int>(ni) || pl.outline.size() < 3) continue;
-            Shape s = Shape::polygon(pl.outline);
-            for (const auto& win : pl.windows) {
-                if (win.size() >= 3) s.holes.push_back(Shape::polygon(win));
-            }
-            push_item(layer_span(pl.layer), std::move(s), -1);
         }
 
         std::vector<int> parent(items.size());
@@ -1328,21 +1467,31 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
         }
 
         for (std::size_t i = 0; i < items.size(); ++i) {
-            const Box bi = items[i].box.inflated(detail::kTouchTol);
+            const Box bi = items[i].box.inflated(kZeroGap);
             for (std::size_t j = i + 1; j < items.size(); ++j) {
                 if (find(static_cast<int>(i)) == find(static_cast<int>(j))) continue;
                 if (!spans_overlap(items[i].span, items[j].span)) continue;
                 const Box& bj = items[j].box;
                 if (bi.x1 < bj.x0 || bj.x1 < bi.x0 || bi.y1 < bj.y0 || bj.y1 < bi.y0) continue;
-                if (dist_shape_shape(items[i].shape, items[j].shape) <= detail::kTouchTol) {
+                if (dist_shape_shape(items[i].shape, items[j].shape) <= kZeroGap) {
                     unite(static_cast<int>(i), static_cast<int>(j));
                 }
             }
         }
 
+        const double net_clr = net.clearance > 0.0 ? net.clearance : board.default_clearance;
+        for (const Plane& pl : board.planes) {
+            if (pl.net != static_cast<int>(ni) || pl.outline.size() < 3) continue;
+            Shape s = Shape::polygon(pl.outline);
+            for (const auto& win : pl.windows) {
+                if (win.size() >= 3) s.holes.push_back(Shape::polygon(win));
+            }
+            unite_zone_components(board, written, result, ni, pl.layer, s, net_clr, 200.0, items, unite);
+        }
         for (const PlannedPlaneZone& pz : result.power_planes.zones) {
             if (pz.net != static_cast<int>(ni) || pz.outline_dsn.size() < 3) continue;
-            unite_planned_zone_components(board, written, result, ni, pz, items, unite);
+            unite_zone_components(board, written, result, ni, pz.layer, Shape::polygon(pz.outline_dsn),
+                                  pz.clearance_um, pz.min_thickness_um, items, unite);
         }
 
         std::set<int> roots;
@@ -1546,6 +1695,96 @@ void sync_result_connectivity_counts(const Board& board, RouteResult& result) {
     result.nets_complete = nets_complete;
 }
 
+bool any_routed_copper(const RouteResult& result) {
+    for (const NetRoute& nr : result.nets) {
+        if (!nr.wires.empty() || !nr.vias.empty()) return true;
+    }
+    return false;
+}
+
+bool has_prior_route_state(const PlanStageContext& ctx) {
+    if (ctx.has_routed || any_routed_copper(ctx.result) || !ctx.result.removed_copper.empty()) return true;
+    for (uint8_t rem : ctx.result.fixed_wire_removed) {
+        if (rem != 0) return true;
+    }
+    for (uint8_t rem : ctx.result.fixed_via_removed) {
+        if (rem != 0) return true;
+    }
+    return false;
+}
+
+void merge_power_planes(PowerPlanePlanReport& dst, const PowerPlanePlanReport& step,
+                        const std::set<std::string>& protected_nets, const std::vector<uint8_t>& selected_mask) {
+    if (!step.enabled && step.zones.empty() && step.notes.empty()) return;
+    dst.enabled = dst.enabled || step.enabled;
+    dst.stitching_vias_placed += step.stitching_vias_placed;
+    dst.return_vias_placed += step.return_vias_placed;
+
+    std::set<std::string> replaced_nets;
+    for (const PlannedPlaneZone& z : step.zones) {
+        if (!protected_nets.count(z.net_name)) replaced_nets.insert(z.net_name);
+    }
+
+    std::vector<PlannedPlaneZone> merged_zones;
+    merged_zones.reserve(dst.zones.size() + step.zones.size());
+    for (const PlannedPlaneZone& z : dst.zones) {
+        const bool is_prot = protected_nets.count(z.net_name) > 0;
+        const bool is_sel =
+            z.net >= 0 && static_cast<std::size_t>(z.net) < selected_mask.size() && selected_mask[static_cast<std::size_t>(z.net)] != 0;
+        if (is_prot || !is_sel || replaced_nets.count(z.net_name) == 0) {
+            merged_zones.push_back(z);
+        }
+    }
+    for (const PlannedPlaneZone& z : step.zones) {
+        if (protected_nets.count(z.net_name) > 0) continue;
+        merged_zones.push_back(z);
+    }
+    dst.zones = std::move(merged_zones);
+
+    std::set<std::string> seen_notes(dst.notes.begin(), dst.notes.end());
+    for (const std::string& note : step.notes) {
+        if (seen_notes.insert(note).second) dst.notes.push_back(note);
+    }
+}
+
+struct ViolationKey {
+    int net_a = -1;
+    int net_b = -1;
+    long long x_q = 0;
+    long long y_q = 0;
+    std::string what;
+
+    bool operator<(const ViolationKey& o) const {
+        if (net_a != o.net_a) return net_a < o.net_a;
+        if (net_b != o.net_b) return net_b < o.net_b;
+        if (x_q != o.x_q) return x_q < o.x_q;
+        if (y_q != o.y_q) return y_q < o.y_q;
+        return what < o.what;
+    }
+};
+
+ViolationKey make_violation_key(const Violation& v) {
+    int a = v.net_a;
+    int b = v.net_b;
+    if (a > b) std::swap(a, b);
+    return {a, b, std::llround(v.where.x * 100.0), std::llround(v.where.y * 100.0), v.what};
+}
+
+int count_new_violations(const std::vector<Violation>& before, const std::vector<Violation>& after) {
+    std::map<ViolationKey, int> counts;
+    for (const Violation& v : before) ++counts[make_violation_key(v)];
+    int added = 0;
+    for (const Violation& v : after) {
+        auto it = counts.find(make_violation_key(v));
+        if (it != counts.end() && it->second > 0) {
+            --it->second;
+        } else {
+            ++added;
+        }
+    }
+    return added;
+}
+
 PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx,
                                    const RoutingPlanRunnerOptions& runner_opt,
                                    std::set<std::string>& protected_nets) {
@@ -1623,11 +1862,17 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             stage_opt.incremental =
                 (p.incremental == IncrementalMode::Auto ? -1 : (p.incremental == IncrementalMode::On ? 1 : 0));
 
-            // Remove protected nets from reroute_nets and plane_specs so GridRouter cannot rip up
-            // or fan out protected nets.
+            // Remove protected nets from reroute_nets, net_currents, and plane_specs so GridRouter
+            // cannot rip up, parallel-via-size, or fan out protected nets.
             stage_opt.reroute_nets.clear();
             for (const std::string& rn : runner_opt.base_options.reroute_nets) {
                 if (!protected_nets.count(rn)) stage_opt.reroute_nets.push_back(rn);
+            }
+            if (!protected_nets.empty() && !stage_opt.net_currents.empty()) {
+                stage_opt.net_currents.erase(
+                    std::remove_if(stage_opt.net_currents.begin(), stage_opt.net_currents.end(),
+                                   [&](const NetCurrentSpec& nc) { return protected_nets.count(nc.net) > 0; }),
+                    stage_opt.net_currents.end());
             }
             if (!protected_nets.empty() && !stage_opt.plane_specs.empty()) {
                 std::vector<std::string> kept_specs;
@@ -1639,10 +1884,73 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 }
                 stage_opt.plane_specs = std::move(kept_specs);
             }
+            // If inherited auto_planes would assign a plane to a protected net, convert auto_planes
+            // into explicit plane_specs covering only the non-protected auto-detected rails.
+            if (!protected_nets.empty() && stage_opt.auto_planes) {
+                const PowerPlanePlanReport probe = plan_power_planes(ctx.board, stage_opt);
+                bool hits_protected = false;
+                for (const PlannedPlaneZone& z : probe.zones) {
+                    if (protected_nets.count(z.net_name) > 0) {
+                        hits_protected = true;
+                        break;
+                    }
+                }
+                if (hits_protected) {
+                    stage_opt.auto_planes = false;
+                    std::set<std::string> seen_specs(stage_opt.plane_specs.begin(), stage_opt.plane_specs.end());
+                    for (const PlannedPlaneZone& z : probe.zones) {
+                        if (protected_nets.count(z.net_name) > 0) continue;
+                        const std::string spec = z.net_name + ":" + z.layer_name;
+                        if (seen_specs.insert(spec).second) stage_opt.plane_specs.push_back(spec);
+                    }
+                }
+            }
+            // Protect multi-layer plane nets in protected_nets from stitch_spacing_mm via placement.
+            if (!protected_nets.empty() && stage_opt.stitch_spacing_mm > 0.0 &&
+                std::isfinite(stage_opt.stitch_spacing_mm)) {
+                std::map<int, std::set<int>> plane_layers_by_net;
+                for (const Plane& pl : ctx.board.planes) {
+                    if (pl.net >= 0 && pl.net < static_cast<int>(ctx.board.nets.size()) && pl.layer >= 0 &&
+                        pl.outline.size() >= 3) {
+                        plane_layers_by_net[pl.net].insert(pl.layer);
+                    }
+                }
+                if (stage_opt.auto_planes || !stage_opt.plane_specs.empty()) {
+                    const PowerPlanePlanReport probe = plan_power_planes(ctx.board, stage_opt);
+                    for (const PlannedPlaneZone& z : probe.zones) {
+                        if (z.net >= 0 && z.layer >= 0 && z.outline_dsn.size() >= 3) {
+                            plane_layers_by_net[z.net].insert(z.layer);
+                        }
+                    }
+                }
+                std::string protected_multi_net;
+                bool other_multi_net = false;
+                for (const auto& [ni, layers] : plane_layers_by_net) {
+                    if (layers.size() < 2) continue;
+                    const std::string& nname = ctx.board.nets[static_cast<std::size_t>(ni)].name;
+                    if (protected_nets.count(nname) > 0) {
+                        if (protected_multi_net.empty()) protected_multi_net = nname;
+                    } else {
+                        other_multi_net = true;
+                    }
+                }
+                if (!protected_multi_net.empty()) {
+                    if (!other_multi_net) {
+                        stage_opt.stitch_spacing_mm = 0.0;
+                    } else {
+                        out.ok = false;
+                        out.error = "stitch_spacing_mm cannot be enforced without mutating protected multi-layer "
+                                    "plane net '" +
+                                    protected_multi_net + "'";
+                        break;
+                    }
+                }
+            }
 
             // Build explicit selection set whenever net_patterns or protect_nets is active so
             // protected nets are marked not_selected (exempt from routing, fan-out, and pruning).
-            // Clear inherited only_parts so GridRouter cannot union a protected net back in via a part ref.
+            // Always union non-protected reroute_nets into selected_names/selected_mask so
+            // GridRouter's routing set matches the runner's empty-selection guard and merge mask.
             const bool filter_active = !p.net_patterns.empty() || !protected_nets.empty();
             std::vector<std::string> selected_names;
             std::vector<uint8_t> selected_mask(ctx.board.nets.size(), 0);
@@ -1670,6 +1978,13 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                     std::remove_if(selected_names.begin(), selected_names.end(),
                                    [&](const std::string& n) { return protected_nets.count(n) > 0; }),
                     selected_names.end());
+                std::set<std::string> sel_seen(selected_names.begin(), selected_names.end());
+                for (const std::string& rn : stage_opt.reroute_nets) {
+                    const int idx = ctx.board.net_index(rn);
+                    if (idx >= 0 && !protected_nets.count(rn) && sel_seen.insert(rn).second) {
+                        selected_names.push_back(rn);
+                    }
+                }
                 for (const std::string& name : selected_names) {
                     const int idx = ctx.board.net_index(name);
                     if (idx >= 0) selected_mask[static_cast<std::size_t>(idx)] = 1;
@@ -1693,6 +2008,10 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                             selected_mask[static_cast<std::size_t>(pad.net)] = 1;
                         }
                     }
+                    for (const std::string& rn : stage_opt.reroute_nets) {
+                        const int idx = ctx.board.net_index(rn);
+                        if (idx >= 0) selected_mask[static_cast<std::size_t>(idx)] = 1;
+                    }
                 }
             }
             stage_opt.skip_nets = runner_opt.base_options.skip_nets;
@@ -1705,22 +2024,29 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 break;
             }
 
-            if (!ctx.has_routed) {
+            if (!has_prior_route_state(ctx)) {
+                PowerPlanePlanReport prev_planes = std::move(ctx.result.power_planes);
                 RouteResult routed = route_board(ctx.board, stage_opt);
                 out.expansions = routed.expansions;
                 out.searches = routed.searches;
                 out.escalated = (p.portfolio > 1 && routed.portfolio.winner_index > 0);
+                out.stopped_early = routed.stopped_early;
                 std::ostringstream note;
                 note << "routed " << routed.connections_routed << "/" << routed.connections
                      << " connections (" << routed.expansions << " expansions)";
                 if (p.portfolio > 1) note << ", portfolio winner=" << routed.portfolio.winner_label;
+                if (routed.stopped_early) note << ", stopped_early=true";
                 out.note = note.str();
+                if (prev_planes.enabled || !prev_planes.zones.empty()) {
+                    merge_power_planes(prev_planes, routed.power_planes, protected_nets, selected_mask);
+                    routed.power_planes = std::move(prev_planes);
+                }
                 ctx.result = std::move(routed);
                 ctx.options = stage_opt;
                 ctx.has_routed = true;
             } else {
-                // Subsequent route stage: promote accepted copper from prior stages onto a working
-                // board so earlier routed nets remain preserved as copper/obstacles.
+                // Subsequent route stage (or after prior removals/custom copper): promote accepted
+                // copper onto a working board so earlier copper and removals remain preserved.
                 std::set<std::string> reroute_set(stage_opt.reroute_nets.begin(), stage_opt.reroute_nets.end());
                 std::vector<uint8_t> promote_routed(ctx.board.nets.size(), 1);
                 for (std::size_t ni = 0; ni < ctx.board.nets.size(); ++ni) {
@@ -1738,6 +2064,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 out.expansions = step.expansions;
                 out.searches = step.searches;
                 out.escalated = (p.portfolio > 1 && step.portfolio.winner_index > 0);
+                out.stopped_early = step.stopped_early;
 
                 ctx.result.nets.resize(ctx.board.nets.size());
                 for (std::size_t ni = 0; ni < ctx.board.nets.size(); ++ni) {
@@ -1751,18 +2078,19 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                         ctx.result.nets[ni] = step.nets[ni];
                     }
                 }
-                if (step.power_planes.enabled && !step.power_planes.zones.empty()) {
-                    ctx.result.power_planes = step.power_planes;
-                }
+                merge_power_planes(ctx.result.power_planes, step.power_planes, protected_nets, selected_mask);
                 merge_working_removals(ctx.board, wmap, step, ctx.result);
                 ctx.result.expansions += step.expansions;
                 ctx.result.searches += step.searches;
+                ctx.result.stopped_early = ctx.result.stopped_early || step.stopped_early;
                 sync_result_connectivity_counts(ctx.board, ctx.result);
                 ctx.options = stage_opt;
+                ctx.has_routed = true;
 
                 std::ostringstream note;
                 note << "merged sequential route: " << ctx.result.connections_routed << "/"
                      << ctx.result.connections << " board connections (" << step.expansions << " expansions)";
+                if (step.stopped_early) note << ", stopped_early=true";
                 out.note = note.str();
             }
             break;
@@ -1782,7 +2110,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 dangling_removed = prune_dangling_existing_copper(ctx.board, ctx.result, protected_nets);
             }
             int wires_pulled = 0;
-            if (ctx.has_routed && p.cleanup) {
+            if ((ctx.has_routed || any_routed_copper(ctx.result)) && p.cleanup) {
                 Board pull_board = detail::board_as_written(ctx.board, ctx.result);
                 if (protected_nets.empty()) {
                     wires_pulled = detail::pull_tight(pull_board, ctx.result, detail::with_margin(ctx.options));
@@ -1999,6 +2327,547 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
 }
 
 // ---------------------------------------------------------------------------
+// KiCad IPC plugin routing plan schema (kind = "hyperroute_routing_plan")
+// ---------------------------------------------------------------------------
+
+bool read_choice_str(const JsonValue& v, const std::string& path,
+                     std::initializer_list<std::string_view> choices, std::string& out,
+                     std::vector<PlanValidationError>& errors) {
+    if (!read_string(v, path, out, errors)) return false;
+    for (std::string_view c : choices) {
+        if (out == c) return true;
+    }
+    push_err(errors, path, "invalid value '" + out + "'", &v);
+    return false;
+}
+
+bool read_trimmed_non_empty_array(const JsonValue& v, const std::string& path, std::vector<std::string>& out,
+                                  std::vector<PlanValidationError>& errors) {
+    if (!read_string_array(v, path, out, errors)) return false;
+    bool ok = true;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const std::string& s = out[i];
+        const bool blank = s.find_first_not_of(" \t\r\n") == std::string::npos;
+        if (blank || s.find('\n') != std::string::npos || s.find('\r') != std::string::npos) {
+            push_err(errors, index_path(path, i), "must be a non-empty single-line string", &v);
+            ok = false;
+        }
+    }
+    return ok;
+}
+
+void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& res) {
+    bool has_schema_version = false;
+    bool has_gates = false;
+    bool has_stages = false;
+    const JsonValue* gates_val = nullptr;
+    const JsonValue* stages_val = nullptr;
+    const JsonValue* exec_val = nullptr;
+    std::string preset = "standard";
+
+    for (std::size_t oi = 0; oi < root.obj_keys.size(); ++oi) {
+        const std::string& k = root.obj_keys[oi];
+        const JsonValue& v = root.obj_vals[oi];
+        if (k == "schema_version") {
+            has_schema_version = true;
+            read_int(v, "schema_version", res.plan.schema_version, res.errors);
+        } else if (k == "kind") {
+            // Already validated by caller to equal kPluginPlanKind.
+        } else if (k == "preset") {
+            read_choice_str(v, "preset",
+                            {"standard", "fast_wide_batch", "power_plane", "high_completeness_portfolio"}, preset,
+                            res.errors);
+        } else if (k == "gates") {
+            has_gates = true;
+            gates_val = &v;
+        } else if (k == "stages") {
+            has_stages = true;
+            stages_val = &v;
+        } else if (k == "execution") {
+            exec_val = &v;
+        } else {
+            push_err(res.errors, k, "unknown top-level key '" + k + "' in plugin routing plan", &v);
+        }
+    }
+
+    if (!has_schema_version) {
+        push_err(res.errors, "schema_version", "missing required field 'schema_version'", &root);
+    }
+    if (!has_gates) {
+        push_err(res.errors, "gates", "missing required field 'gates'", &root);
+    }
+    if (!has_stages) {
+        push_err(res.errors, "stages", "missing required field 'stages'", &root);
+    }
+
+    bool gate_single_verdict = false;
+    bool gate_improvement = false;
+    bool gate_rollback = false;
+    bool gate_zero_new_drc = true;
+    if (gates_val != nullptr) {
+        if (gates_val->kind != JsonValue::Kind::Object) {
+            push_err(res.errors, "gates", "expected gates object", gates_val);
+        } else {
+            for (std::size_t gi = 0; gi < gates_val->obj_keys.size(); ++gi) {
+                const std::string& gk = gates_val->obj_keys[gi];
+                const JsonValue& gv = gates_val->obj_vals[gi];
+                const std::string gkp = join_path("gates", gk);
+                if (gk == "single_verdict") {
+                    read_bool(gv, gkp, gate_single_verdict, res.errors);
+                } else if (gk == "improvement_gate") {
+                    read_bool(gv, gkp, gate_improvement, res.errors);
+                } else if (gk == "rollback_on_regression") {
+                    read_bool(gv, gkp, gate_rollback, res.errors);
+                } else if (gk == "zero_new_drc") {
+                    if (read_bool(gv, gkp, gate_zero_new_drc, res.errors) && !gate_zero_new_drc) {
+                        push_err(res.errors, gkp, "zero_new_drc gate must be true", &gv);
+                    }
+                } else {
+                    push_err(res.errors, gkp, "unknown gates key '" + gk + "'", &gv);
+                }
+            }
+        }
+    }
+
+    if (exec_val != nullptr) {
+        if (exec_val->kind != JsonValue::Kind::Object) {
+            push_err(res.errors, "execution", "expected execution object", exec_val);
+        } else {
+            for (std::size_t ei = 0; ei < exec_val->obj_keys.size(); ++ei) {
+                const std::string& ek = exec_val->obj_keys[ei];
+                const JsonValue& ev = exec_val->obj_vals[ei];
+                const std::string ekp = join_path("execution", ek);
+                std::string s;
+                bool b = false;
+                int iv = 0;
+                if (ek == "plan_path" || ek == "save_plan_path" || ek == "report_path") {
+                    read_string(ev, ekp, s, res.errors);
+                } else if (ek == "verbose") {
+                    read_bool(ev, ekp, b, res.errors);
+                } else if (ek == "max_log_lines") {
+                    if (read_int(ev, ekp, iv, res.errors) && (iv < 10 || iv > 50000)) {
+                        push_err(res.errors, ekp, "max_log_lines must be in range [10, 50000]", &ev);
+                    }
+                } else {
+                    push_err(res.errors, ekp, "unknown execution key '" + ek + "'", &ev);
+                }
+            }
+        }
+    }
+
+    std::vector<std::string> rules_protect_nets;
+    bool rules_enabled = false;
+    bool route_drop_dangling = false;
+    bool route_enabled_flag = false;
+    bool matching_add_teardrops = false;
+    bool matching_enabled_flag = false;
+
+    if (stages_val != nullptr) {
+        if (stages_val->kind != JsonValue::Kind::Array || stages_val->arr_val.empty()) {
+            push_err(res.errors, "stages", "stages must be a non-empty array of stage objects", stages_val);
+        } else {
+            std::set<std::string> seen_stage_ids;
+            for (std::size_t i = 0; i < stages_val->arr_val.size(); ++i) {
+                const std::string sp = index_path("stages", i);
+                const JsonValue& sv = stages_val->arr_val[i];
+                if (sv.kind != JsonValue::Kind::Object) {
+                    push_err(res.errors, sp, "expected stage object", &sv);
+                    continue;
+                }
+                std::string sid;
+                bool has_id = false;
+                bool has_enabled = false;
+                bool st_enabled = false;
+                const JsonValue* opts_val = nullptr;
+                for (std::size_t si = 0; si < sv.obj_keys.size(); ++si) {
+                    const std::string& sk = sv.obj_keys[si];
+                    const JsonValue& sval = sv.obj_vals[si];
+                    const std::string skp = join_path(sp, sk);
+                    if (sk == "id") {
+                        has_id = true;
+                        if (read_choice_str(sval, skp,
+                                            {"rules", "planes", "fanout", "differential", "route", "matching_audit"},
+                                            sid, res.errors)) {
+                            if (!seen_stage_ids.insert(sid).second) {
+                                push_err(res.errors, skp, "duplicate stage id '" + sid + "'", &sval);
+                            }
+                        }
+                    } else if (sk == "enabled") {
+                        has_enabled = true;
+                        read_bool(sval, skp, st_enabled, res.errors);
+                    } else if (sk == "options") {
+                        opts_val = &sval;
+                    } else {
+                        push_err(res.errors, skp, "unknown plugin stage key '" + sk + "'", &sval);
+                    }
+                }
+                if (!has_id) push_err(res.errors, join_path(sp, "id"), "missing required field 'id'", &sv);
+                if (!has_enabled) {
+                    push_err(res.errors, join_path(sp, "enabled"), "missing required field 'enabled'", &sv);
+                }
+                if (opts_val == nullptr) {
+                    push_err(res.errors, join_path(sp, "options"), "missing required field 'options'", &sv);
+                    continue;
+                }
+                const std::string op = join_path(sp, "options");
+                if (opts_val->kind != JsonValue::Kind::Object) {
+                    push_err(res.errors, op, "expected options object", opts_val);
+                    continue;
+                }
+
+                if (sid == "rules") {
+                    rules_enabled = st_enabled;
+                    bool strict_sizes = true;
+                    std::string fab_escalation = "none";
+                    for (std::size_t oi = 0; oi < opts_val->obj_keys.size(); ++oi) {
+                        const std::string& ok = opts_val->obj_keys[oi];
+                        const JsonValue& ov = opts_val->obj_vals[oi];
+                        const std::string okp = join_path(op, ok);
+                        std::vector<std::string> sl;
+                        std::string s;
+                        double d = 0.0;
+                        if (ok == "strict_sizes") {
+                            read_bool(ov, okp, strict_sizes, res.errors);
+                        } else if (ok == "no_neckdown_classes" || ok == "obstacle_zones") {
+                            read_trimmed_non_empty_array(ov, okp, sl, res.errors);
+                        } else if (ok == "keep_away") {
+                            if (read_trimmed_non_empty_array(ov, okp, sl, res.errors)) {
+                                for (std::size_t ki = 0; ki < sl.size(); ++ki) {
+                                    const auto pos = sl[ki].find(':');
+                                    if (pos == std::string::npos || pos == 0 || pos + 1 >= sl[ki].size()) {
+                                        push_err(res.errors, index_path(okp, ki),
+                                                 "keep_away must use GROUP_A:GROUP_B format", &ov);
+                                    }
+                                }
+                            }
+                        } else if (ok == "layer_cost_multipliers") {
+                            if (ov.kind != JsonValue::Kind::Object) {
+                                push_err(res.errors, okp, "expected object mapping layer name to positive number", &ov);
+                            } else {
+                                for (std::size_t li = 0; li < ov.obj_keys.size(); ++li) {
+                                    double mv = 0.0;
+                                    const std::string lkp = join_path(okp, ov.obj_keys[li]);
+                                    if (read_double(ov.obj_vals[li], lkp, mv, res.errors) &&
+                                        (!std::isfinite(mv) || mv <= 0.0)) {
+                                        push_err(res.errors, lkp, "layer cost multiplier must be > 0", &ov.obj_vals[li]);
+                                    }
+                                }
+                            }
+                        } else if (ok == "protect_nets") {
+                            read_trimmed_non_empty_array(ov, okp, rules_protect_nets, res.errors);
+                        } else if (ok == "fab_tier") {
+                            read_choice_str(ov, okp, {"none", "standard", "advanced", "auto"}, s, res.errors);
+                        } else if (ok == "fab_escalation") {
+                            read_choice_str(ov, okp,
+                                            {"none", "disclosed_stepdown", "disclosed_with_pro_writeback"},
+                                            fab_escalation, res.errors);
+                        } else if (ok == "neckdown_um" || ok == "clearance_margin_um") {
+                            if (read_double(ov, okp, d, res.errors) && (!std::isfinite(d) || d < 0.0)) {
+                                push_err(res.errors, okp, "must be a finite non-negative number", &ov);
+                            }
+                        } else {
+                            push_err(res.errors, okp, "unknown rules option '" + ok + "'", &ov);
+                        }
+                    }
+                    if (strict_sizes && fab_escalation != "none") {
+                        push_err(res.errors, join_path(op, "fab_escalation"),
+                                 "disclosed fab_escalation requires strict_sizes=false", opts_val);
+                    }
+                } else if (sid == "planes") {
+                    AutoPlanesStageParams ap;
+                    ap.auto_detect = false;
+                    ap.allow_split_planes = true;
+                    for (std::size_t oi = 0; oi < opts_val->obj_keys.size(); ++oi) {
+                        const std::string& ok = opts_val->obj_keys[oi];
+                        const JsonValue& ov = opts_val->obj_vals[oi];
+                        const std::string okp = join_path(op, ok);
+                        std::vector<std::string> sl;
+                        bool b = false;
+                        double d = 0.0;
+                        if (ok == "auto_planes") {
+                            read_bool(ov, okp, ap.auto_detect, res.errors);
+                        } else if (ok == "planes") {
+                            read_trimmed_non_empty_array(ov, okp, ap.plane_specs, res.errors);
+                        } else if (ok == "plane_share_um") {
+                            read_double(ov, okp, ap.plane_share_um, res.errors);
+                        } else if (ok == "plane_solid_nets") {
+                            read_trimmed_non_empty_array(ov, okp, ap.solid_nets, res.errors);
+                        } else if (ok == "net_currents") {
+                            read_trimmed_non_empty_array(ov, okp, sl, res.errors);
+                        } else if (ok == "temp_rise_c") {
+                            if (read_double(ov, okp, d, res.errors) && (!std::isfinite(d) || d <= 0.0)) {
+                                push_err(res.errors, okp, "temp_rise_c must be > 0", &ov);
+                            }
+                        } else if (ok == "stitch_spacing_mm") {
+                            if (read_double(ov, okp, d, res.errors) && (!std::isfinite(d) || d < 0.0)) {
+                                push_err(res.errors, okp, "stitch_spacing_mm must be >= 0", &ov);
+                            }
+                        } else if (ok == "verify_refill" || ok == "starved_thermal_recovery") {
+                            read_bool(ov, okp, b, res.errors);
+                        } else {
+                            push_err(res.errors, okp, "unknown planes option '" + ok + "'", &ov);
+                        }
+                    }
+                    PlanStage st;
+                    st.id = "planes";
+                    st.kind = PlanStageKind::AutoPlanes;
+                    st.enabled = st_enabled;
+                    st.rollback_on_regression = gate_rollback;
+                    st.strict_objective = gate_improvement;
+                    st.params = std::move(ap);
+                    res.plan.stages.push_back(std::move(st));
+                } else if (sid == "fanout") {
+                    EscapeStageParams ep;
+                    ep.escape_planner = false;
+                    std::vector<std::string> bga_refs;
+                    std::vector<std::string> qfn_refs;
+                    std::string via_span = "through";
+                    std::string via_span_layers;
+                    for (std::size_t oi = 0; oi < opts_val->obj_keys.size(); ++oi) {
+                        const std::string& ok = opts_val->obj_keys[oi];
+                        const JsonValue& ov = opts_val->obj_vals[oi];
+                        const std::string okp = join_path(op, ok);
+                        std::string s;
+                        if (ok == "escape_planner") {
+                            read_bool(ov, okp, ep.escape_planner, res.errors);
+                        } else if (ok == "escape_lanes") {
+                            read_bool(ov, okp, ep.escape_lanes, res.errors);
+                        } else if (ok == "bga_escape_mode") {
+                            read_choice_str(ov, okp, {"off", "auto", "dogbone", "channel", "via_in_pad"}, s,
+                                            res.errors);
+                        } else if (ok == "qfn_escape_mode") {
+                            read_choice_str(ov, okp, {"off", "auto", "straight", "fan45", "under_pad"}, s, res.errors);
+                        } else if (ok == "bga_refs") {
+                            read_trimmed_non_empty_array(ov, okp, bga_refs, res.errors);
+                        } else if (ok == "qfn_refs") {
+                            read_trimmed_non_empty_array(ov, okp, qfn_refs, res.errors);
+                        } else if (ok == "via_span") {
+                            read_choice_str(ov, okp, {"through", "blind", "buried", "micro", "custom"}, via_span,
+                                            res.errors);
+                        } else if (ok == "via_span_layers") {
+                            read_string(ov, okp, via_span_layers, res.errors);
+                        } else {
+                            push_err(res.errors, okp, "unknown fanout option '" + ok + "'", &ov);
+                        }
+                    }
+                    if (via_span == "custom" && via_span_layers.empty()) {
+                        push_err(res.errors, join_path(op, "via_span_layers"),
+                                 "via_span_layers is required when via_span is 'custom'", opts_val);
+                    }
+                    ep.target_refs = std::move(bga_refs);
+                    ep.target_refs.insert(ep.target_refs.end(), qfn_refs.begin(), qfn_refs.end());
+                    PlanStage st;
+                    st.id = "fanout";
+                    st.kind = PlanStageKind::Escape;
+                    st.enabled = st_enabled;
+                    st.rollback_on_regression = gate_rollback;
+                    st.strict_objective = gate_improvement;
+                    st.params = std::move(ep);
+                    res.plan.stages.push_back(std::move(st));
+                } else if (sid == "differential") {
+                    DiffPairsStageParams dp;
+                    bool diff_opt_enabled = false;
+                    std::vector<std::string> pairs;
+                    for (std::size_t oi = 0; oi < opts_val->obj_keys.size(); ++oi) {
+                        const std::string& ok = opts_val->obj_keys[oi];
+                        const JsonValue& ov = opts_val->obj_vals[oi];
+                        const std::string okp = join_path(op, ok);
+                        double d = 0.0;
+                        bool b = false;
+                        if (ok == "enabled") {
+                            read_bool(ov, okp, diff_opt_enabled, res.errors);
+                        } else if (ok == "routing_mode") {
+                            std::string s;
+                            if (read_choice_str(ov, okp, {"joint", "lead_and_follow"}, s, res.errors)) {
+                                dp.mode = *parse_diff_pair_stage_mode(s);
+                            }
+                        } else if (ok == "target_impedance_ohm") {
+                            if (read_double(ov, okp, d, res.errors) && (!std::isfinite(d) || d <= 0.0)) {
+                                push_err(res.errors, okp, "target_impedance_ohm must be > 0", &ov);
+                            }
+                        } else if (ok == "impedance_tolerance_pct") {
+                            if (read_double(ov, okp, d, res.errors) && (!std::isfinite(d) || d < 0.0 || d > 50.0)) {
+                                push_err(res.errors, okp, "impedance_tolerance_pct must be in [0, 50]", &ov);
+                            }
+                        } else if (ok == "max_skew_ps") {
+                            read_opt_double(ov, okp, dp.skew_budget_ps, res.errors);
+                        } else if (ok == "max_skew_mm") {
+                            read_opt_double(ov, okp, dp.skew_budget_mm, res.errors);
+                        } else if (ok == "return_via_check") {
+                            read_bool(ov, okp, b, res.errors);
+                        } else if (ok == "pairs") {
+                            read_trimmed_non_empty_array(ov, okp, pairs, res.errors);
+                        } else {
+                            push_err(res.errors, okp, "unknown differential option '" + ok + "'", &ov);
+                        }
+                    }
+                    for (const std::string& pair_name : pairs) {
+                        DiffPairRuleSpec r;
+                        r.name = pair_name;
+                        dp.pair_rules.push_back(std::move(r));
+                    }
+                    PlanStage st;
+                    st.id = "differential";
+                    st.kind = PlanStageKind::DiffPairs;
+                    st.enabled = st_enabled && (diff_opt_enabled || !dp.pair_rules.empty());
+                    st.rollback_on_regression = gate_rollback;
+                    st.strict_objective = gate_improvement;
+                    st.params = std::move(dp);
+                    res.plan.stages.push_back(std::move(st));
+                } else if (sid == "route") {
+                    RouteStageParams rp;
+                    bool inc_flag = true;
+                    route_enabled_flag = st_enabled;
+                    for (std::size_t oi = 0; oi < opts_val->obj_keys.size(); ++oi) {
+                        const std::string& ok = opts_val->obj_keys[oi];
+                        const JsonValue& ov = opts_val->obj_vals[oi];
+                        const std::string okp = join_path(op, ok);
+                        std::vector<std::string> sl;
+                        std::string s;
+                        bool b = false;
+                        int iv = 0;
+                        if (ok == "wide_batch") {
+                            read_bool(ov, okp, rp.wide_batch, res.errors);
+                        } else if (ok == "parallel_astar") {
+                            read_bool(ov, okp, rp.parallel_astar, res.errors);
+                        } else if (ok == "global_route") {
+                            read_bool(ov, okp, rp.global_route, res.errors);
+                        } else if (ok == "portfolio") {
+                            read_int(ov, okp, rp.portfolio, res.errors);
+                        } else if (ok == "threads") {
+                            read_int(ov, okp, rp.threads, res.errors);
+                        } else if (ok == "max_iterations") {
+                            read_int(ov, okp, rp.max_iterations, res.errors);
+                        } else if (ok == "time_limit_s" || ok == "watchdog_s") {
+                            if (read_int(ov, okp, iv, res.errors) && iv < 0) {
+                                push_err(res.errors, okp, "must be >= 0", &ov);
+                            }
+                        } else if (ok == "live") {
+                            read_bool(ov, okp, b, res.errors);
+                        } else if (ok == "live_port") {
+                            if (read_int(ov, okp, iv, res.errors) && (iv < 0 || iv > 65535)) {
+                                push_err(res.errors, okp, "live_port must be in [0, 65535]", &ov);
+                            }
+                        } else if (ok == "checkpoint" || ok == "initial_session") {
+                            read_string(ov, okp, s, res.errors);
+                        } else if (ok == "incremental_scope") {
+                            read_choice_str(ov, okp, {"all", "selected_nets", "selected_parts", "unrouted_only"}, s,
+                                            res.errors);
+                        } else if (ok == "incremental") {
+                            read_bool(ov, okp, inc_flag, res.errors);
+                        } else if (ok == "drop_dangling") {
+                            read_bool(ov, okp, route_drop_dangling, res.errors);
+                        } else if (ok == "only_nets") {
+                            read_trimmed_non_empty_array(ov, okp, rp.net_patterns, res.errors);
+                        } else if (ok == "only_parts" || ok == "reroute_nets" || ok == "skip_nets") {
+                            read_trimmed_non_empty_array(ov, okp, sl, res.errors);
+                        } else {
+                            push_err(res.errors, okp, "unknown route option '" + ok + "'", &ov);
+                        }
+                    }
+                    rp.incremental = inc_flag ? IncrementalMode::On : IncrementalMode::Off;
+                    PlanStage st;
+                    st.id = "route";
+                    st.kind = PlanStageKind::Route;
+                    st.enabled = st_enabled;
+                    st.rollback_on_regression = gate_rollback;
+                    st.strict_objective = gate_improvement;
+                    st.params = std::move(rp);
+                    res.plan.stages.push_back(std::move(st));
+                } else if (sid == "matching_audit") {
+                    LengthMatchStageParams lp;
+                    bool match_lengths = false;
+                    std::vector<std::string> lg;
+                    matching_enabled_flag = st_enabled;
+                    for (std::size_t oi = 0; oi < opts_val->obj_keys.size(); ++oi) {
+                        const std::string& ok = opts_val->obj_keys[oi];
+                        const JsonValue& ov = opts_val->obj_vals[oi];
+                        const std::string okp = join_path(op, ok);
+                        std::string s;
+                        bool b = false;
+                        double d = 0.0;
+                        if (ok == "match_lengths") {
+                            read_bool(ov, okp, match_lengths, res.errors);
+                        } else if (ok == "time_matching") {
+                            read_bool(ov, okp, lp.time_matching, res.errors);
+                        } else if (ok == "length_groups") {
+                            read_trimmed_non_empty_array(ov, okp, lg, res.errors);
+                        } else if (ok == "impedance_audit" || ok == "si_audit" || ok == "hygiene_audit" ||
+                                   ok == "html_selective_color") {
+                            read_bool(ov, okp, b, res.errors);
+                        } else if (ok == "add_teardrops") {
+                            read_bool(ov, okp, matching_add_teardrops, res.errors);
+                        } else if (ok == "max_drill_mm") {
+                            if (read_double(ov, okp, d, res.errors) && (!std::isfinite(d) || d < 0.0)) {
+                                push_err(res.errors, okp, "max_drill_mm must be >= 0", &ov);
+                            }
+                        } else if (ok == "html_audit_report") {
+                            read_string(ov, okp, s, res.errors);
+                        } else {
+                            push_err(res.errors, okp, "unknown matching_audit option '" + ok + "'", &ov);
+                        }
+                    }
+                    for (std::size_t gi = 0; gi < lg.size(); ++gi) {
+                        PlanLengthMatchGroupSpec g;
+                        g.name = "group_" + std::to_string(gi + 1);
+                        g.net_patterns = {lg[gi]};
+                        lp.groups.push_back(std::move(g));
+                    }
+                    PlanStage st;
+                    st.id = "matching_audit";
+                    st.kind = PlanStageKind::LengthMatch;
+                    st.enabled = st_enabled && (match_lengths || !lp.groups.empty() || lp.time_matching);
+                    st.rollback_on_regression = gate_rollback;
+                    st.strict_objective = gate_improvement;
+                    st.params = std::move(lp);
+                    res.plan.stages.push_back(std::move(st));
+                }
+            }
+        }
+    }
+
+    if (rules_enabled && !rules_protect_nets.empty()) {
+        for (PlanStage& st : res.plan.stages) {
+            if (st.kind == PlanStageKind::Route) {
+                auto& rp = std::get<RouteStageParams>(st.params);
+                rp.protect_nets = rules_protect_nets;
+            }
+        }
+    }
+    if ((route_enabled_flag && route_drop_dangling) || (matching_enabled_flag && matching_add_teardrops)) {
+        CleanupHygieneStageParams cp;
+        cp.cleanup = true;
+        cp.drop_dangling = route_enabled_flag && route_drop_dangling;
+        cp.teardrops = matching_enabled_flag && matching_add_teardrops;
+        PlanStage st;
+        st.id = "cleanup_hygiene";
+        st.kind = PlanStageKind::CleanupHygiene;
+        st.enabled = true;
+        st.rollback_on_regression = gate_rollback;
+        st.strict_objective = gate_improvement;
+        st.params = cp;
+        res.plan.stages.push_back(std::move(st));
+    }
+    if (gate_zero_new_drc || gate_single_verdict || res.plan.stages.empty()) {
+        VerifyStageParams vp;
+        vp.require_zero_drc = true;
+        vp.min_routed_ratio = 1.0;
+        vp.refill_zones = false;
+        PlanStage st;
+        st.id = "verify";
+        st.kind = PlanStageKind::Verify;
+        st.enabled = true;
+        st.rollback_on_regression = false;
+        st.params = vp;
+        res.plan.stages.push_back(std::move(st));
+    }
+
+    res.plan.name = preset;
+    res.plan.description = "Imported from " + std::string(kPluginPlanKind) + " (preset=" + preset + ")";
+    res.plan.fail_fast = false;
+}
+
+// ---------------------------------------------------------------------------
 // Strict JSON plan parser
 // ---------------------------------------------------------------------------
 
@@ -2016,6 +2885,34 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
         return res;
     }
 
+    // Check optional format discriminator "kind" to dispatch between pipeline plans
+    // ("hyperroute_pipeline_plan" or omitted) and KiCad IPC plugin plans ("hyperroute_routing_plan").
+    for (std::size_t oi = 0; oi < root.obj_keys.size(); ++oi) {
+        if (root.obj_keys[oi] != "kind") continue;
+        std::string kind_val;
+        if (!read_string(root.obj_vals[oi], "kind", kind_val, res.errors)) {
+            res.ok = false;
+            return res;
+        }
+        if (kind_val == kPluginPlanKind) {
+            parse_plugin_routing_plan_object(root, res);
+            if (res.errors.empty()) {
+                auto val_errors = validate_routing_plan(res.plan);
+                res.errors.insert(res.errors.end(), val_errors.begin(), val_errors.end());
+            }
+            res.ok = res.errors.empty();
+            return res;
+        }
+        if (kind_val != kPipelinePlanKind) {
+            push_err(res.errors, "kind",
+                     "unknown routing plan kind '" + kind_val + "' (expected '" + std::string(kPipelinePlanKind) +
+                         "' or '" + std::string(kPluginPlanKind) + "')",
+                     &root.obj_vals[oi]);
+            res.ok = false;
+            return res;
+        }
+    }
+
     bool has_schema_version = false;
     bool has_stages = false;
     const JsonValue* stages_val = nullptr;
@@ -2026,6 +2923,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
         if (k == "schema_version") {
             has_schema_version = true;
             read_int(v, "schema_version", res.plan.schema_version, res.errors);
+        } else if (k == "kind") {
+            // Already validated above.
         } else if (k == "name") {
             read_string(v, "name", res.plan.name, res.errors);
         } else if (k == "description") {
@@ -2153,6 +3052,7 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
     os.imbue(std::locale::classic());
     os << "{\n";
     os << "  \"schema_version\": " << plan.schema_version << ",\n";
+    os << "  \"kind\": " << json_escape(kPipelinePlanKind) << ",\n";
     os << "  \"name\": " << json_escape(plan.name) << ",\n";
     os << "  \"description\": " << json_escape(plan.description) << ",\n";
     os << "  \"fail_fast\": " << (plan.fail_fast ? "true" : "false") << ",\n";
@@ -2273,6 +3173,238 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         os << "    }" << (i + 1 < plan.stages.size() ? ",\n" : "\n");
     }
     os << (plan.stages.empty() ? "]\n" : "  ]\n");
+    os << "}\n";
+    return os.str();
+}
+
+std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
+    AutoPlanesStageParams ap;
+    ap.auto_detect = false;
+    bool planes_enabled = false;
+    EscapeStageParams ep;
+    ep.escape_planner = false;
+    bool fanout_enabled = false;
+    DiffPairsStageParams dp;
+    bool diff_enabled = false;
+    RouteStageParams rp;
+    bool route_enabled = false;
+    LengthMatchStageParams lp;
+    bool lm_enabled = false;
+    CleanupHygieneStageParams cp;
+    cp.cleanup = false;
+    bool cleanup_enabled = false;
+    bool single_verdict = false;
+    bool improvement_gate = false;
+    bool rollback_gate = false;
+
+    for (const PlanStage& st : plan.stages) {
+        if (st.kind != PlanStageKind::Verify && st.enabled) {
+            if (st.rollback_on_regression) rollback_gate = true;
+            if (st.strict_objective) improvement_gate = true;
+        }
+        switch (st.kind) {
+            case PlanStageKind::AutoPlanes:
+                if (!planes_enabled || st.enabled) {
+                    ap = std::get<AutoPlanesStageParams>(st.params);
+                    planes_enabled = planes_enabled || st.enabled;
+                }
+                break;
+            case PlanStageKind::Escape:
+                if (!fanout_enabled || st.enabled) {
+                    ep = std::get<EscapeStageParams>(st.params);
+                    fanout_enabled = fanout_enabled || st.enabled;
+                }
+                break;
+            case PlanStageKind::DiffPairs:
+                if (!diff_enabled || st.enabled) {
+                    dp = std::get<DiffPairsStageParams>(st.params);
+                    diff_enabled = diff_enabled || st.enabled;
+                }
+                break;
+            case PlanStageKind::Route:
+                if (!route_enabled || st.enabled) {
+                    rp = std::get<RouteStageParams>(st.params);
+                    route_enabled = route_enabled || st.enabled;
+                }
+                break;
+            case PlanStageKind::LengthMatch:
+                if (!lm_enabled || st.enabled) {
+                    lp = std::get<LengthMatchStageParams>(st.params);
+                    lm_enabled = lm_enabled || st.enabled;
+                }
+                break;
+            case PlanStageKind::CleanupHygiene:
+                if (!cleanup_enabled || st.enabled) {
+                    cp = std::get<CleanupHygieneStageParams>(st.params);
+                    cleanup_enabled = cleanup_enabled || st.enabled;
+                }
+                break;
+            case PlanStageKind::Verify:
+                if (st.enabled) single_verdict = true;
+                break;
+        }
+    }
+
+    std::string preset = "standard";
+    if (planes_enabled) {
+        preset = "power_plane";
+    } else if (route_enabled && rp.portfolio > 1) {
+        preset = "high_completeness_portfolio";
+    } else if (route_enabled && rp.wide_batch) {
+        preset = "fast_wide_batch";
+    }
+
+    std::vector<std::string> diff_pair_names;
+    for (const DiffPairRuleSpec& r : dp.pair_rules) diff_pair_names.push_back(r.name);
+    std::vector<std::string> length_group_strs;
+    for (const PlanLengthMatchGroupSpec& g : lp.groups) {
+        if (!g.net_patterns.empty()) length_group_strs.push_back(g.net_patterns.front());
+    }
+    const bool rules_enabled = !rp.protect_nets.empty();
+    const bool match_audit_enabled = lm_enabled || (cleanup_enabled && cp.teardrops);
+
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << "{\n";
+    os << "  \"schema_version\": " << plan.schema_version << ",\n";
+    os << "  \"kind\": " << json_escape(kPluginPlanKind) << ",\n";
+    os << "  \"preset\": " << json_escape(preset) << ",\n";
+    os << "  \"gates\": {\n";
+    os << "    \"single_verdict\": " << (single_verdict ? "true" : "false") << ",\n";
+    os << "    \"improvement_gate\": " << (improvement_gate ? "true" : "false") << ",\n";
+    os << "    \"rollback_on_regression\": " << (rollback_gate ? "true" : "false") << ",\n";
+    os << "    \"zero_new_drc\": true\n";
+    os << "  },\n";
+    os << "  \"stages\": [\n";
+
+    os << "    {\n";
+    os << "      \"id\": \"rules\",\n";
+    os << "      \"enabled\": " << (rules_enabled ? "true" : "false") << ",\n";
+    os << "      \"options\": {\n";
+    os << "        \"strict_sizes\": true,\n";
+    os << "        \"no_neckdown_classes\": [],\n";
+    os << "        \"keep_away\": [],\n";
+    os << "        \"layer_cost_multipliers\": {},\n";
+    os << "        \"protect_nets\": ";
+    write_string_array(os, rp.protect_nets);
+    os << ",\n";
+    os << "        \"obstacle_zones\": [],\n";
+    os << "        \"fab_tier\": \"none\",\n";
+    os << "        \"fab_escalation\": \"none\",\n";
+    os << "        \"neckdown_um\": 1000,\n";
+    os << "        \"clearance_margin_um\": 10\n";
+    os << "      }\n";
+    os << "    },\n";
+
+    os << "    {\n";
+    os << "      \"id\": \"planes\",\n";
+    os << "      \"enabled\": " << (planes_enabled ? "true" : "false") << ",\n";
+    os << "      \"options\": {\n";
+    os << "        \"auto_planes\": " << ((planes_enabled && ap.auto_detect) ? "true" : "false") << ",\n";
+    os << "        \"planes\": ";
+    write_string_array(os, ap.plane_specs);
+    os << ",\n";
+    os << "        \"plane_share_um\": " << json_double(ap.plane_share_um) << ",\n";
+    os << "        \"plane_solid_nets\": ";
+    write_string_array(os, ap.solid_nets);
+    os << ",\n";
+    os << "        \"net_currents\": [],\n";
+    os << "        \"temp_rise_c\": 10,\n";
+    os << "        \"stitch_spacing_mm\": 0,\n";
+    os << "        \"verify_refill\": true,\n";
+    os << "        \"starved_thermal_recovery\": false\n";
+    os << "      }\n";
+    os << "    },\n";
+
+    os << "    {\n";
+    os << "      \"id\": \"fanout\",\n";
+    os << "      \"enabled\": " << (fanout_enabled ? "true" : "false") << ",\n";
+    os << "      \"options\": {\n";
+    os << "        \"escape_planner\": " << ((fanout_enabled && ep.escape_planner) ? "true" : "false") << ",\n";
+    os << "        \"escape_lanes\": " << ((fanout_enabled && ep.escape_lanes) ? "true" : "false") << ",\n";
+    os << "        \"bga_escape_mode\": \"auto\",\n";
+    os << "        \"qfn_escape_mode\": \"auto\",\n";
+    os << "        \"bga_refs\": ";
+    write_string_array(os, ep.target_refs);
+    os << ",\n";
+    os << "        \"qfn_refs\": [],\n";
+    os << "        \"via_span\": \"through\",\n";
+    os << "        \"via_span_layers\": \"\"\n";
+    os << "      }\n";
+    os << "    },\n";
+
+    os << "    {\n";
+    os << "      \"id\": \"differential\",\n";
+    os << "      \"enabled\": " << (diff_enabled ? "true" : "false") << ",\n";
+    os << "      \"options\": {\n";
+    os << "        \"enabled\": " << (diff_enabled ? "true" : "false") << ",\n";
+    os << "        \"routing_mode\": " << json_escape(diff_pair_stage_mode_name(dp.mode)) << ",\n";
+    os << "        \"target_impedance_ohm\": 90,\n";
+    os << "        \"impedance_tolerance_pct\": 10,\n";
+    os << "        \"max_skew_ps\": " << json_double(dp.skew_budget_ps.value_or(5.0)) << ",\n";
+    os << "        \"max_skew_mm\": " << json_double(dp.skew_budget_mm.value_or(0.5)) << ",\n";
+    os << "        \"return_via_check\": true,\n";
+    os << "        \"pairs\": ";
+    write_string_array(os, diff_pair_names);
+    os << "\n";
+    os << "      }\n";
+    os << "    },\n";
+
+    os << "    {\n";
+    os << "      \"id\": \"route\",\n";
+    os << "      \"enabled\": " << (route_enabled ? "true" : "false") << ",\n";
+    os << "      \"options\": {\n";
+    os << "        \"wide_batch\": " << (rp.wide_batch ? "true" : "false") << ",\n";
+    os << "        \"parallel_astar\": " << (rp.parallel_astar ? "true" : "false") << ",\n";
+    os << "        \"global_route\": " << (rp.global_route ? "true" : "false") << ",\n";
+    os << "        \"portfolio\": " << rp.portfolio << ",\n";
+    os << "        \"threads\": " << rp.threads << ",\n";
+    os << "        \"max_iterations\": " << rp.max_iterations << ",\n";
+    os << "        \"time_limit_s\": 0,\n";
+    os << "        \"live\": false,\n";
+    os << "        \"live_port\": 0,\n";
+    os << "        \"checkpoint\": \"\",\n";
+    os << "        \"watchdog_s\": 0,\n";
+    os << "        \"initial_session\": \"\",\n";
+    os << "        \"incremental_scope\": \"all\",\n";
+    os << "        \"incremental\": " << (rp.incremental != IncrementalMode::Off ? "true" : "false") << ",\n";
+    os << "        \"drop_dangling\": " << ((cleanup_enabled && cp.drop_dangling) ? "true" : "false") << ",\n";
+    os << "        \"only_nets\": ";
+    write_string_array(os, rp.net_patterns);
+    os << ",\n";
+    os << "        \"only_parts\": [],\n";
+    os << "        \"reroute_nets\": [],\n";
+    os << "        \"skip_nets\": []\n";
+    os << "      }\n";
+    os << "    },\n";
+
+    os << "    {\n";
+    os << "      \"id\": \"matching_audit\",\n";
+    os << "      \"enabled\": " << (match_audit_enabled ? "true" : "false") << ",\n";
+    os << "      \"options\": {\n";
+    os << "        \"match_lengths\": " << (lm_enabled ? "true" : "false") << ",\n";
+    os << "        \"time_matching\": " << ((lm_enabled && lp.time_matching) ? "true" : "false") << ",\n";
+    os << "        \"length_groups\": ";
+    write_string_array(os, length_group_strs);
+    os << ",\n";
+    os << "        \"impedance_audit\": false,\n";
+    os << "        \"si_audit\": false,\n";
+    os << "        \"hygiene_audit\": false,\n";
+    os << "        \"add_teardrops\": " << ((cleanup_enabled && cp.teardrops) ? "true" : "false") << ",\n";
+    os << "        \"max_drill_mm\": 0,\n";
+    os << "        \"html_audit_report\": \"\",\n";
+    os << "        \"html_selective_color\": true\n";
+    os << "      }\n";
+    os << "    }\n";
+
+    os << "  ],\n";
+    os << "  \"execution\": {\n";
+    os << "    \"plan_path\": \"\",\n";
+    os << "    \"save_plan_path\": \"\",\n";
+    os << "    \"report_path\": \"\",\n";
+    os << "    \"verbose\": false,\n";
+    os << "    \"max_log_lines\": 500\n";
+    os << "  }\n";
     os << "}\n";
     return os.str();
 }
@@ -2477,6 +3609,20 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                     push_err(report.validation_errors, join_path(pp, "target_classes"),
                              "escape target_classes requires a registered escape stage handler");
                 }
+                if (p.escape_planner) {
+                    bool has_later_route = false;
+                    for (std::size_t j = i + 1; j < plan.stages.size(); ++j) {
+                        if (plan.stages[j].enabled && plan.stages[j].kind == PlanStageKind::Route) {
+                            has_later_route = true;
+                            break;
+                        }
+                    }
+                    if (!has_later_route) {
+                        push_err(report.validation_errors, sp,
+                                 "built-in escape stage with escape_planner=true requires a later enabled route "
+                                 "stage or a registered escape stage handler");
+                    }
+                }
                 break;
             }
             case PlanStageKind::DiffPairs:
@@ -2527,6 +3673,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
 
     bool any_rolled_back = false;
     bool any_escalated = false;
+    bool any_stopped_early = false;
     bool any_verify_failed = false;
     bool any_stage_failed_unrecovered = false;
     bool aborted_early = false;
@@ -2579,13 +3726,16 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
 
         std::vector<Violation> after_violations;
         StageMetrics after_metrics = compute_stage_metrics(board, active_result, active_options, &after_violations);
-        if (outcome.drc_violations_override) {
+        if (outcome.drc_violations_override && *outcome.drc_violations_override > after_metrics.drc_violations) {
             after_metrics.drc_violations = *outcome.drc_violations_override;
         }
 
+        const bool stage_stopped_early =
+            outcome.stopped_early || (!snapshot_result.stopped_early && active_result.stopped_early);
         srep.executed = true;
         srep.ok = outcome.ok;
         srep.escalated = outcome.escalated;
+        srep.stopped_early = stage_stopped_early;
         srep.expansions = outcome.expansions;
         srep.searches = outcome.searches;
         srep.seconds = st_seconds;
@@ -2597,12 +3747,17 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             any_verify_failed = true;
         }
 
+        const int new_drc_count = count_new_violations(current_violations, after_violations);
         std::string rollback_reason;
         if (st.rollback_on_regression) {
             if (!outcome.ok) {
                 rollback_reason = outcome.error.empty() ? "stage returned failure" : ("stage failed: " + outcome.error);
             } else if (after_metrics.drc_violations > srep.before.drc_violations) {
                 rollback_reason = "DRC violations increased (" + std::to_string(srep.before.drc_violations) + " -> " +
+                                  std::to_string(after_metrics.drc_violations) + ")";
+            } else if (new_drc_count > 0) {
+                rollback_reason = "new DRC violation(s) introduced (" + std::to_string(new_drc_count) +
+                                  " new; count " + std::to_string(srep.before.drc_violations) + " -> " +
                                   std::to_string(after_metrics.drc_violations) + ")";
             } else if (after_metrics.unrouted_connections > srep.before.unrouted_connections ||
                        after_metrics.connections_routed < srep.before.connections_routed) {
@@ -2640,6 +3795,10 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             current_violations = std::move(after_violations);
             srep.kept = after_metrics;
             if (outcome.escalated) any_escalated = true;
+            if (stage_stopped_early) {
+                active_result.stopped_early = true;
+                any_stopped_early = true;
+            }
             if (!outcome.ok) {
                 any_stage_failed_unrecovered = true;
                 if (plan.fail_fast) halted_fast = true;
@@ -2657,6 +3816,8 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         report.stages.push_back(std::move(srep));
     }
 
+    sync_result_connectivity_counts(board, active_result);
+    report.stopped_early = active_result.stopped_early || any_stopped_early;
     report.final_metrics = current_metrics;
     report.result = std::move(active_result);
     report.violations = std::move(current_violations);
@@ -2669,7 +3830,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
     if (current_metrics.drc_violations > 0) {
         report.verdict = PlanVerdict::DrcFailed;
     } else if (current_metrics.unrouted_connections > 0 || board.connections_not_attempted > 0 ||
-               any_verify_failed || any_stage_failed_unrecovered || aborted_early ||
+               any_verify_failed || any_stage_failed_unrecovered || aborted_early || report.stopped_early ||
                routed_ratio + 1e-12 < required_min_routed_ratio) {
         report.verdict = PlanVerdict::Incomplete;
     } else if (any_rolled_back || any_escalated) {
@@ -2708,6 +3869,7 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     os << "  \"plan_name\": " << json_escape(report.plan_name) << ",\n";
     os << "  \"verdict\": " << json_escape(plan_verdict_name(report.verdict)) << ",\n";
     os << "  \"ok\": " << (report.ok ? "true" : "false") << ",\n";
+    os << "  \"stopped_early\": " << (report.stopped_early ? "true" : "false") << ",\n";
     os << "  \"total_expansions\": " << report.total_expansions << ",\n";
     os << "  \"total_searches\": " << report.total_searches << ",\n";
     if (include_timing) {
@@ -2743,6 +3905,7 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
         os << "      \"skipped\": " << (s.skipped ? "true" : "false") << ",\n";
         os << "      \"ok\": " << (s.ok ? "true" : "false") << ",\n";
         os << "      \"escalated\": " << (s.escalated ? "true" : "false") << ",\n";
+        os << "      \"stopped_early\": " << (s.stopped_early ? "true" : "false") << ",\n";
         os << "      \"rollback_on_regression\": " << (s.rollback_on_regression ? "true" : "false") << ",\n";
         os << "      \"strict_objective\": " << (s.strict_objective ? "true" : "false") << ",\n";
         os << "      \"rolled_back\": " << (s.rolled_back ? "true" : "false") << ",\n";
