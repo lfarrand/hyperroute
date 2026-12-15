@@ -10,6 +10,7 @@ add_executable(kr_tests
   test_current_sizing.cpp
   test_thermal_dc.cpp
   test_length_match.cpp
+  test_board_audit.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
@@ -50,6 +51,8 @@ add_executable(kr_tests
   test_routing_plan.cpp
   test_placer.cpp
   test_rnd_tree.cpp
+  test_teardrops.cpp
+  test_live_view.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
