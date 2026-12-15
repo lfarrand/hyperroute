@@ -25,7 +25,10 @@ using kr::detail::kTileSize;
 using kr::detail::kTileStep;
 using kr::detail::PagedGrid2D;
 using kr::detail::PagedGrid3D;
+using kr::detail::PagedScratchInput;
+using kr::detail::PagedScratchPlan;
 using kr::detail::PagePool;
+using kr::detail::plan_paged_scratch;
 using krtest::BoardSpec;
 using krtest::make_dsn;
 
@@ -429,6 +432,213 @@ TEST_CASE("paged_grid: recycle_warm skips zero-fill and avoids OS slab churn wit
     CHECK(g.slab_bytes() <= 128u * 1024u);
 }
 
+TEST_CASE("paged_grid: hysteresis retention avoids slab_frees across repeated pulses and trims genuine spikes",
+          "[paged_grid]") {
+    constexpr std::size_t kTile3DBytes = kTileCells * sizeof(TestNode);  // 16 KiB
+    PagedGrid3D<TestNode> g;
+    g.init(2, 1024, 1024);
+
+    // Warm up across 4 slabs: 4 + 8 + 16 + 32 = 60 tiles = 960 KiB.
+    for (int t = 0; t < 50; ++t) {
+        g.mut(0, (t % 32) * kTileSize + 1, (t / 32) * kTileSize + 2).seen = static_cast<uint32_t>(t + 1);
+    }
+    const std::size_t warm_slabs_bytes = g.slab_bytes();
+    const std::size_t warm_allocs = g.slab_allocs();
+    REQUIRE(warm_slabs_bytes == 60u * kTile3DBytes);  // 960 KiB
+    REQUIRE(warm_allocs == 4);
+    CHECK(g.slab_frees() == 0);
+
+    // Repeated pulses inside the hysteresis band [retain=768 KiB, high_water=1024 KiB]:
+    // must produce ZERO slab_frees and ZERO new slab_allocs after warm-up.
+    constexpr std::size_t kRetain = 768u * 1024u;
+    constexpr std::size_t kHighWater = 1024u * 1024u;
+    for (int round = 0; round < 15; ++round) {
+        g.recycle_warm(kRetain, kHighWater);
+        CHECK(g.allocated_tiles() == 0);
+        CHECK(g.slab_bytes() == warm_slabs_bytes);
+        CHECK(g.slab_frees() == 0);
+        CHECK(g.slab_allocs() == warm_allocs);
+        const int pulse_tiles = (round % 2 == 0) ? 55 : 42;
+        for (int t = 0; t < pulse_tiles; ++t) {
+            g.mut(round % 2, (t % 32) * kTileSize + 3, (t / 32) * kTileSize + 4).seen =
+                static_cast<uint32_t>(1000 + round * 100 + t);
+        }
+    }
+    CHECK(g.slab_frees() == 0);
+    CHECK(g.slab_allocs() == warm_allocs);
+    CHECK(g.warm_reuses() > 0);
+
+    // Cold recycle within hysteresis band also retains slabs without OS churn while resetting values.
+    g.recycle(kRetain, kHighWater);
+    CHECK(g.slab_frees() == 0);
+    CHECK(g.slab_bytes() == warm_slabs_bytes);
+    CHECK(g.mut(0, 1, 2).seen == 0u);
+
+    // Genuine outlier spike (> high_water = 1024 KiB): grows slabs, then recycle_warm trims
+    // strictly back down to <= kRetain so memory stays bounded.
+    for (int t = 0; t < 110; ++t) {
+        g.mut(1, (t % 32) * kTileSize + 5, (t / 32) * kTileSize + 6).seen = 777u;
+    }
+    REQUIRE(g.slab_bytes() > kHighWater);
+    const std::size_t spike_allocs = g.slab_allocs();
+    CHECK(spike_allocs > warm_allocs);
+
+    g.recycle_warm(kRetain, kHighWater);
+    CHECK(g.slab_bytes() <= kRetain);
+    CHECK(g.slab_frees() > 0);
+    // Exact additive accounting: live slabs + freed slabs == total slab_allocs.
+    CHECK(g.slab_allocs() == spike_allocs);
+
+    // Move preserves slab_allocs and flat mode reports 0 slab_allocs.
+    PagedGrid3D<TestNode> moved(std::move(g));
+    CHECK(moved.slab_allocs() == spike_allocs);
+    CHECK(moved.slab_frees() > 0);
+    PagedGrid3D<TestNode> flat_g;
+    flat_g.init_flat(1, 32, 32);
+    CHECK(flat_g.slab_allocs() == 0);
+
+    // PagedGrid2D hysteresis retention + spike trim.
+    constexpr std::size_t kTile2DBytes = kTileCells * sizeof(TestSite);  // 8 KiB
+    PagedGrid2D<TestSite> g2;
+    g2.init(1024, 1024);
+    for (int t = 0; t < 50; ++t) g2.mut((t % 32) * kTileSize + 1, (t / 32) * kTileSize + 1).seen = 1u;
+    REQUIRE(g2.slab_bytes() == 60u * kTile2DBytes);  // 480 KiB
+    const std::size_t g2_allocs = g2.slab_allocs();
+    for (int r = 0; r < 8; ++r) {
+        g2.recycle_warm(384u * 1024u, 512u * 1024u);
+        CHECK(g2.slab_frees() == 0);
+        CHECK(g2.slab_allocs() == g2_allocs);
+        for (int t = 0; t < 50; ++t) g2.mut((t % 32) * kTileSize + 2, (t / 32) * kTileSize + 2).seen = 2u;
+    }
+    CHECK(g2.slab_frees() == 0);
+    for (int t = 0; t < 110; ++t) g2.mut((t % 32) * kTileSize + 3, (t / 32) * kTileSize + 3).seen = 3u;
+    REQUIRE(g2.slab_bytes() > 512u * 1024u);
+    g2.recycle_warm(384u * 1024u, 512u * 1024u);
+    CHECK(g2.slab_bytes() <= 384u * 1024u);
+    CHECK(g2.slab_frees() > 0);
+    CHECK(g2.slab_allocs() > g2_allocs);
+    PagedGrid2D<TestSite> g2_flat;
+    g2_flat.init_flat(32, 32);
+    CHECK(g2_flat.slab_allocs() == 0);
+}
+
+TEST_CASE("paged_grid: plan_paged_scratch unlocks 16 workers on 60M-cell grids at 2 GiB and caps tight budgets",
+          "[paged_grid]") {
+    // Synthetic video-16x dimensions (~58.91M cells, 2.36M coarse nodes): default 2 GiB unlocks 16 workers.
+    PagedScratchInput v16;
+    v16.nl = 4;
+    v16.nx = 6528;
+    v16.ny = 2256;
+    v16.cf = 5;
+    v16.cnx = 1306;
+    v16.cny = 452;
+    v16.hsx = (v16.nx + 3) >> 2;
+    v16.hsy = (v16.ny + 3) >> 2;
+    v16.occ_tables = 1;
+    v16.want = 16;
+    v16.max_scratch_mb = 2048.0;
+    v16.global_route = true;
+
+    const PagedScratchPlan p16 = plan_paged_scratch(v16);
+    CHECK(p16.use_paged);
+    CHECK(p16.flat_fit == 1);
+    CHECK(p16.paged_fit >= 16);
+    CHECK(p16.workers == 16);
+    CHECK(p16.dir_bytes_per_ctx < 4u * 1024u * 1024u);
+    CHECK(p16.ctx0_limits.node_high_water_bytes > p16.ctx0_limits.node_retain_bytes);
+    CHECK(p16.worker_limits.node_high_water_bytes > p16.worker_limits.node_retain_bytes);
+    CHECK(p16.ctx0_limits.node_retain_bytes >= p16.worker_limits.node_retain_bytes);
+    CHECK(p16.ctx0_limits.node_recycle_tiles >= 1);
+    CHECK(p16.worker_limits.node_recycle_tiles >= 1);
+
+    // Even with 2 occ_tables and 32 requested threads on video-16x, 2 GiB unlocks >= 16 workers.
+    PagedScratchInput v16_occ2 = v16;
+    v16_occ2.occ_tables = 2;
+    v16_occ2.want = 32;
+    const PagedScratchPlan p16_occ2 = plan_paged_scratch(v16_occ2);
+    CHECK(p16_occ2.use_paged);
+    CHECK(p16_occ2.workers >= 16);
+
+    // video-4x (51.53M cells) and video-8x (58.86M cells) also unlock >= 16 workers at 2 GiB.
+    PagedScratchInput v4 = v16;
+    v4.nx = 6114;
+    v4.ny = 2107;
+    v4.cf = 10;
+    v4.cnx = 612;
+    v4.cny = 211;
+    v4.hsx = (v4.nx + 3) >> 2;
+    v4.hsy = (v4.ny + 3) >> 2;
+    CHECK(plan_paged_scratch(v4).workers == 16);
+
+    // Tight --max-scratch-mb caps on 60M-cell grid strictly cap workers and never fall back to OOM flat.
+    PagedScratchInput g60;
+    g60.nl = 4;
+    g60.nx = 6000;
+    g60.ny = 2500;
+    g60.cf = 5;
+    g60.cnx = 1200;
+    g60.cny = 500;
+    g60.hsx = 1500;
+    g60.hsy = 625;
+    g60.occ_tables = 1;
+    g60.want = 16;
+
+    g60.max_scratch_mb = 128.0;
+    const PagedScratchPlan p128 = plan_paged_scratch(g60);
+    CHECK(p128.use_paged);
+    CHECK(p128.workers == 1);
+
+    g60.max_scratch_mb = 256.0;
+    const PagedScratchPlan p256 = plan_paged_scratch(g60);
+    CHECK(p256.use_paged);
+    CHECK(p256.workers <= 2);
+
+    g60.max_scratch_mb = 512.0;
+    const PagedScratchPlan p512 = plan_paged_scratch(g60);
+    CHECK(p512.use_paged);
+    CHECK(p512.workers >= p256.workers);
+    CHECK(p512.workers < 16);
+
+    g60.max_scratch_mb = 1024.0;
+    const PagedScratchPlan p1024 = plan_paged_scratch(g60);
+    CHECK(p1024.use_paged);
+    CHECK(p1024.workers >= p512.workers);
+
+    g60.max_scratch_mb = 2048.0;
+    const PagedScratchPlan p2048 = plan_paged_scratch(g60);
+    CHECK(p2048.use_paged);
+    CHECK(p2048.workers == 16);
+
+    // Retained slab caps across ctx_[0] + all workers + fixed overhead stay within the 2 GiB budget.
+    const std::size_t ctx0_slabs = p2048.ctx0_limits.node_retain_bytes + p2048.ctx0_limits.site_retain_bytes +
+                                   p2048.ctx0_limits.occ_retain_bytes + p2048.ctx0_limits.forbid_retain_bytes;
+    const std::size_t worker_slabs = p2048.worker_limits.node_retain_bytes + p2048.worker_limits.site_retain_bytes +
+                                     p2048.worker_limits.occ_retain_bytes + p2048.worker_limits.forbid_retain_bytes;
+    const std::size_t total_planned = p2048.ctx0_fixed_bytes +
+                                      static_cast<std::size_t>(p2048.workers) *
+                                          (p2048.dir_bytes_per_ctx + p2048.coarse_bytes_per_ctx) +
+                                      ctx0_slabs + static_cast<std::size_t>(p2048.workers - 1) * worker_slabs;
+    CHECK(total_planned <= static_cast<std::size_t>(2048.0 * 1048576.0) + 16u * 1024u * 1024u);
+
+    // Small board where flat already fits all requested workers stays in flat mode.
+    PagedScratchInput small;
+    small.nl = 2;
+    small.nx = 200;
+    small.ny = 150;
+    small.hsx = 50;
+    small.hsy = 38;
+    small.want = 8;
+    small.max_scratch_mb = 2048.0;
+    const PagedScratchPlan ps = plan_paged_scratch(small);
+    CHECK_FALSE(ps.use_paged);
+    CHECK(ps.workers == 8);
+
+    // Empty grid edge case stays safe.
+    PagedScratchInput empty;
+    const PagedScratchPlan pe = plan_paged_scratch(empty);
+    CHECK(pe.workers == 1);
+}
+
 TEST_CASE("paged_grid: PagePool integration tracks and releases tile slabs cleanly", "[paged_grid][pages]") {
     PagePool pool;
     pool.configure(true);
@@ -464,7 +674,7 @@ TEST_CASE("paged_grid: hybrid dispatch selects flat when flat fits and paged whe
         CHECK(r_flat_1.scratch_tiles.slab_bytes_total == 0);
         CHECK(r_flat_1.scratch_tiles.recycles == 0);
 
-        for (int t : {4, 8}) {
+        for (int t : {4, 8, 16}) {
             o_flat.threads = t;
             const RouteResult rt = route_board(b, o_flat);
             check_sound(b, rt);
@@ -474,11 +684,11 @@ TEST_CASE("paged_grid: hybrid dispatch selects flat when flat fits and paged whe
             CHECK(rt.connections_routed == r_flat_1.connections_routed);
         }
 
-        // Forced tile-paged mode: routes bit-identically to flat across 1t, 4t, and 8t.
+        // Forced tile-paged mode: routes bit-identically to flat across 1t, 4t, 8t, and 16t.
         RouterOptions o_paged = test_opts();
         o_paged.wide_batch = wide;
         o_paged.force_paged_scratch = true;
-        for (int t : {1, 4, 8}) {
+        for (int t : {1, 4, 8, 16}) {
             o_paged.threads = t;
             const RouteResult rp = route_board(b, o_paged);
             check_sound(b, rp);
@@ -491,6 +701,52 @@ TEST_CASE("paged_grid: hybrid dispatch selects flat when flat fits and paged whe
             CHECK(rp.expansions == r_flat_1.expansions);
             CHECK(rp.connections_routed == r_flat_1.connections_routed);
         }
+
+        // Tight scratch budget caps workers safely while preserving exact bit-identity.
+        RouterOptions o_tight = test_opts();
+        o_tight.wide_batch = wide;
+        o_tight.threads = 16;
+        o_tight.max_scratch_mb = 0.001;
+        const RouteResult r_tight = route_board(b, o_tight);
+        check_sound(b, r_tight);
+        CHECK(r_tight.workers == 1);
+        CHECK(session_str(b, r_tight) == ses_flat_1);
+        CHECK(r_tight.expansions == r_flat_1.expansions);
+    }
+
+    // Fine-grid multi-class board exercising recalibrate_paged_scratch() under a constrained
+    // budget (both forced paged and auto-dispatched), preserving exact bit-identity vs 1t.
+    {
+        BoardSpec fs;
+        fs.w = 24000;
+        fs.h = 16000;
+        fs.layers = 2;
+        fs.classes =
+            "    (class power \"PWR0\" (circuit (use_via \"Via[0-1]_600:300_um\")) "
+            "(rule (width 500) (clearance 250)))\n";
+        for (int i = 0; i < 6; ++i) {
+            const std::string a = "FA" + std::to_string(i);
+            const std::string b2 = "FB" + std::to_string(i);
+            fs.comps.push_back({"TP1", a, 2500.0 + i * 3200.0, 4000.0});
+            fs.comps.push_back({"TP1", b2, 2500.0 + i * 3200.0, 6000.0});
+            fs.nets.push_back({i == 0 ? "PWR0" : ("FN" + std::to_string(i)), {a + "-1", b2 + "-1"}});
+        }
+        const Board fb = read_dsn(make_dsn(fs));
+        RouterOptions o_ref1 = test_opts();
+        o_ref1.grid_um = 20.0;
+        o_ref1.threads = 1;
+        const RouteResult r_ref1 = route_board(fb, o_ref1);
+        check_sound(fb, r_ref1);
+
+        RouterOptions o_fine = o_ref1;
+        o_fine.threads = 6;
+        o_fine.max_scratch_mb = 220.0;
+        const RouteResult r_fine = route_board(fb, o_fine);
+        check_sound(fb, r_fine);
+        CHECK(r_fine.scratch_tiles.scratch_mode == "paged");
+        CHECK(r_fine.workers >= 3);
+        CHECK(session_str(fb, r_fine) == session_str(fb, r_ref1));
+        CHECK(r_fine.expansions == r_ref1.expansions);
     }
 
     // Paged mode with --large-pages tracks tile slabs cleanly and matches flat output.

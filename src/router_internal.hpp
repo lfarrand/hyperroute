@@ -949,17 +949,21 @@ private:
         bool fheur_mono_valid = false;
         long long heur_mono_hits = 0;
         long long fheur_mono_hits = 0;
-        // Per-worker tile-recycling thresholds (populated by init_ctx from the router's
-        // fair-share budget; unused in flat mode).
+        // Per-worker tile-recycling thresholds (populated by init_ctx / recalibrate_paged_scratch
+        // from the router's fair-share budget; unused in flat mode).
         struct ScratchLimits {
             std::size_t node_recycle_tiles = 0;
             std::size_t node_retain_bytes = 0;
+            std::size_t node_high_water_bytes = 0;
             std::size_t site_recycle_tiles = 0;
             std::size_t site_retain_bytes = 0;
+            std::size_t site_high_water_bytes = 0;
             std::size_t occ_recycle_tiles = 0;
             std::size_t occ_retain_bytes = 0;
+            std::size_t occ_high_water_bytes = 0;
             std::size_t forbid_recycle_tiles = 0;
             std::size_t forbid_retain_bytes = 0;
+            std::size_t forbid_high_water_bytes = 0;
             std::size_t fheur_recycle_tiles = 0;
             std::size_t fheur_retain_bytes = 0;
         } limits;
@@ -1025,8 +1029,8 @@ private:
     static constexpr std::size_t kFheurMaxRetainBytes = 16u * 1024u * 1024u;
     static constexpr std::size_t kNodeBudgetBytes = 48u * 1024u * 1024u;
     static constexpr std::size_t kSiteBudgetBytes = 8u * 1024u * 1024u;
-    static constexpr std::size_t kOccBudgetBytes = 12u * 1024u * 1024u;
-    static constexpr std::size_t kForbidBudgetBytes = 4u * 1024u * 1024u;
+    static constexpr std::size_t kOccBudgetBytes = 6u * 1024u * 1024u;
+    static constexpr std::size_t kForbidBudgetBytes = 2u * 1024u * 1024u;
     static constexpr std::size_t kFheurBudgetBytes = 8u * 1024u * 1024u;
 
     static void maybe_recycle_scratch(Ctx& cx) {
@@ -1040,21 +1044,21 @@ private:
             cx.marks_net = -1;
             cx.goal_hash = 0;
             cx.hcache_valid = false;
-            cx.nodes.recycle_warm(lim.node_retain_bytes);
+            cx.nodes.recycle_warm(lim.node_retain_bytes, lim.node_high_water_bytes);
         }
         if (cx.sites.allocated_tiles() >= lim.site_recycle_tiles) {
             clear_own_sites(cx);
             cx.hcache_valid = false;
-            cx.sites.recycle_warm(lim.site_retain_bytes);
+            cx.sites.recycle_warm(lim.site_retain_bytes, lim.site_high_water_bytes);
         }
         for (auto& memo : cx.occ_memo) {
             if (memo.allocated_tiles() >= lim.occ_recycle_tiles) {
-                memo.recycle_warm(lim.occ_retain_bytes);
+                memo.recycle_warm(lim.occ_retain_bytes, lim.occ_high_water_bytes);
                 cx.occ_epoch = -1;
             }
         }
         if (!cx.forbid_on && cx.forbid.allocated_tiles() >= lim.forbid_recycle_tiles)
-            cx.forbid.recycle_warm(lim.forbid_retain_bytes);
+            cx.forbid.recycle_warm(lim.forbid_retain_bytes, lim.forbid_high_water_bytes);
         if (cx.fheur.recycle()) {
             cx.hcache_valid = false;
             cx.fheur_mono_valid = false;
@@ -1353,6 +1357,7 @@ private:
     void report_existing(RouteResult& res);
 
     void allocate();
+    void recalibrate_paged_scratch();
 
     void init_ctx(Ctx& cx) const;
 

@@ -39,12 +39,96 @@ bool GridRouter::prepare(RouteResult& res) {
     build_global_graph();
     build_stamp_tables();
     allocate();
+    recalibrate_paged_scratch();
     if (pool_) pool_->configure_domains(detail::detect_l3_domains());
     build_terminals(res);
     build_class_tests();
     compute_reach();
     build_corridor_pad_disks();
     return true;
+}
+
+void GridRouter::recalibrate_paged_scratch() {
+    if (nl_ <= 0 || nx_ <= 0 || ny_ <= 0) return;
+    int occ_tables = 0;
+    {
+        bool track = false, neck = false;
+        for (const auto& p : plans_)
+            if (p.routable) {
+                track = track || !disk_single(p.track_disk);
+                neck = neck || !disk_single(p.neck_disk);
+            }
+        occ_tables = (track ? 1 : 0) + (neck ? 1 : 0);
+    }
+    int want = opt_.threads > 0 ? opt_.threads : static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+    int routable = 0;
+    for (const auto& p : plans_) routable += p.routable ? 1 : 0;
+    want = std::min(want, std::max(1, routable));
+    if (!opt_.first_pass_at_once && !opt_.wide_batch) want = std::min(want, std::max(1, opt_.batch_size));
+
+    detail::PagedScratchInput in;
+    in.nl = nl_;
+    in.nx = nx_;
+    in.ny = ny_;
+    in.cf = cf_;
+    in.cnx = cnx_;
+    in.cny = cny_;
+    in.hsx = hsx_;
+    in.hsy = hsy_;
+    in.occ_tables = occ_tables;
+    in.want = want;
+    in.max_scratch_mb = opt_.max_scratch_mb;
+    in.force_paged = opt_.force_paged_scratch;
+    in.global_route = opt_.global_route;
+    in.node_sizeof = sizeof(NodeRec);
+    in.site_sizeof = sizeof(SiteRec);
+    in.occ_sizeof = sizeof(Ctx::OccMemo);
+    in.forbid_sizeof = sizeof(uint32_t);
+    in.fheur_sizeof = 8u;
+
+    const detail::PagedScratchPlan plan = detail::plan_paged_scratch(in);
+    if (!plan.use_paged && !use_paged_scratch_ && plan.workers == threads_) return;
+
+    auto copy_limits = [](const detail::PagedScratchLimits& src) -> Ctx::ScratchLimits {
+        Ctx::ScratchLimits dst;
+        dst.node_recycle_tiles = src.node_recycle_tiles;
+        dst.node_retain_bytes = src.node_retain_bytes;
+        dst.node_high_water_bytes = src.node_high_water_bytes;
+        dst.site_recycle_tiles = src.site_recycle_tiles;
+        dst.site_retain_bytes = src.site_retain_bytes;
+        dst.site_high_water_bytes = src.site_high_water_bytes;
+        dst.occ_recycle_tiles = src.occ_recycle_tiles;
+        dst.occ_retain_bytes = src.occ_retain_bytes;
+        dst.occ_high_water_bytes = src.occ_high_water_bytes;
+        dst.forbid_recycle_tiles = src.forbid_recycle_tiles;
+        dst.forbid_retain_bytes = src.forbid_retain_bytes;
+        dst.forbid_high_water_bytes = src.forbid_high_water_bytes;
+        dst.fheur_recycle_tiles = src.fheur_recycle_tiles;
+        dst.fheur_retain_bytes = src.fheur_retain_bytes;
+        return dst;
+    };
+
+    scratch_limits_ = copy_limits(plan.worker_limits);
+    const bool mode_changed = plan.use_paged != use_paged_scratch_;
+    use_paged_scratch_ = plan.use_paged;
+    if (!ctx_.empty()) {
+        ctx_[0].limits = copy_limits(plan.ctx0_limits);
+        if (mode_changed) {
+            if (use_paged_scratch_) {
+                ctx_[0].nodes.init(nl_, nx_, ny_, &pages_, "nodes");
+                ctx_[0].sites.init(nx_, ny_, &pages_, "sites");
+            } else {
+                ctx_[0].nodes.init_flat(nl_, nx_, ny_, &pages_, "nodes");
+                ctx_[0].sites.init_flat(nx_, ny_, &pages_, "sites");
+            }
+        }
+    }
+    if (plan.workers != threads_) {
+        threads_ = plan.workers;
+        ctx_.resize(static_cast<std::size_t>(threads_));
+        pool_ = std::make_unique<WorkerPool>(static_cast<std::size_t>(threads_));
+        phase_pool_busy0_.assign(static_cast<std::size_t>(threads_), 0.0);
+    }
 }
 
 SelfCheck GridRouter::probe_long_steps() {
