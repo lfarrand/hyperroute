@@ -4520,6 +4520,84 @@ void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& 
     if (hit_budget) note(res, "via reduction stopped at its work budget");
 }
 
+bool GridRouter::soft_via_reneg_preserves_nets(const std::vector<int>& order,
+                                               const std::vector<NetState>& saved_states,
+                                               const std::vector<std::vector<uint8_t>>& saved_joined) const {
+    for (int n : order) {
+        const std::size_t u = static_cast<std::size_t>(n);
+        if (states_[u].routed < saved_states[u].routed) return false;
+        if (!saved_joined[u].empty() && !keeps_joined_pads(saved_joined[u], joined_pads(n))) return false;
+    }
+    return true;
+}
+
+bool GridRouter::probe_soft_via_reneg_gate_for_test(RouteResult& res, bool swap_pad_within_net,
+                                                    bool trade_across_nets) {
+    if (!prepare(res)) return false;
+    std::vector<int> order;
+    for (std::size_t i = 0; i < plans_.size(); ++i)
+        if (plans_[i].routable) order.push_back(static_cast<int>(i));
+    if (order.size() < 2) return false;
+
+    const int n0 = order[0];
+    const int n1 = order[1];
+    const NetPlan& p0 = plans_[static_cast<std::size_t>(n0)];
+    const NetPlan& p1 = plans_[static_cast<std::size_t>(n1)];
+    if (p0.terms.size() < 3 || p1.terms.size() < 2) return false;
+
+    Ctx& cx = ctx_[0];
+    hard_ = true;
+    pres_ = 0.0f;
+
+    auto route_pair = [&](int net, std::size_t pa, std::size_t pb) {
+        const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+        NetState& st = states_[static_cast<std::size_t>(net)];
+        st.conns.clear();
+        st.junctions.clear();
+        st.routed = 0;
+        std::vector<int> path;
+        if (route_connection(cx, net, p.terms[pa], p.terms[pb], path)) {
+            std::vector<uint8_t> nar(path.size(), 0);
+            st.conns.push_back(Conn{std::move(path), std::move(nar)});
+            std::vector<uint8_t> conn(p.terms.size(), 0);
+            conn[pa] = 1;
+            conn[pb] = 1;
+            st.routed = routed_count(net, conn);
+        }
+    };
+
+    // Baseline: net 0 joins pads (0, 1) cleanly (1 connection on an incomplete 3-pad net);
+    // net 1 is unrouted (0 connections).
+    route_pair(n0, 0, 1);
+    stamp_net(n0, +1);
+    const std::vector<NetState> saved_states = states_;
+    std::vector<std::vector<uint8_t>> saved_joined(plans_.size());
+    for (int n : order) {
+        const std::size_t u = static_cast<std::size_t>(n);
+        if (!states_[u].conns.empty() || states_[u].routed > 0) saved_joined[u] = joined_pads(n);
+    }
+
+    if (swap_pad_within_net) {
+        // Candidate swaps net 0 from {0, 1} to {0, 2}: total routed stays 1, but pad 1 is lost.
+        stamp_net(n0, -1);
+        route_pair(n0, 0, 2);
+        stamp_net(n0, +1);
+    } else if (trade_across_nets) {
+        // Candidate drops net 0 (1 -> 0) while routing net 1 (0 -> 1): total routed stays 1,
+        // but net 0 lost connectivity.
+        stamp_net(n0, -1);
+        states_[static_cast<std::size_t>(n0)].conns.clear();
+        states_[static_cast<std::size_t>(n0)].routed = 0;
+        route_pair(n1, 0, 1);
+        stamp_net(n1, +1);
+    } else {
+        // Candidate preserves net 0's {0, 1} and also routes net 1: strictly non-decreasing.
+        route_pair(n1, 0, 1);
+        stamp_net(n1, +1);
+    }
+    return soft_via_reneg_preserves_nets(order, saved_states, saved_joined);
+}
+
 void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& order) {
     if (out_of_time() || nl_ < 2) return;
 
@@ -4586,6 +4664,11 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
 
     const std::vector<NetState> saved_states = states_;
     const std::vector<int> saved_net_conflicts = net_conflicts_;
+    std::vector<std::vector<uint8_t>> saved_joined(plans_.size());
+    for (int n : order) {
+        const std::size_t u = static_cast<std::size_t>(n);
+        if (!states_[u].conns.empty() || states_[u].routed > 0) saved_joined[u] = joined_pads(n);
+    }
     const long long best_routed = total_routed();
     const int best_vias = count_board_vias();
     if (best_vias <= 0) return;
@@ -4661,7 +4744,8 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
 
         const long long new_routed = total_routed();
         const int new_vias = count_board_vias();
-        bool accept = (new_routed >= best_routed && new_vias < best_vias);
+        bool accept = (new_routed >= best_routed && new_vias < best_vias &&
+                       soft_via_reneg_preserves_nets(order, saved_states, saved_joined));
         if (accept) {
             for (int n : order) {
                 const auto& conns = states_[static_cast<std::size_t>(n)].conns;

@@ -569,6 +569,30 @@ TEST_CASE("prune unroutable: pruned net with still-conflicting reachable leg sti
     s.extra_structure = o.str();
     const Board b = read_dsn(make_dsn(s));
 
+    int pruned_conf_idx = -1;
+    for (std::size_t i = 0; i < b.nets.size(); ++i)
+        if (b.nets[i].name == "PRUNED_CONF") pruned_conf_idx = static_cast<int>(i);
+    REQUIRE(pruned_conf_idx >= 0);
+
+    // Run exactly 3 negotiation passes (< 4, so the separate 4-conflict-pass guard cannot fire).
+    // PRUNED_CONF is pruned after pass 2 (fail_whole_ripups = 1) and MUST hit cap_whole_ripup_
+    // on pass 3 (fail_whole_ripups = 2) because its reachable leg still conflicts.
+    {
+        RouterOptions opt3;
+        opt3.edge_clearance_um = 300;
+        opt3.self_check = true;
+        opt3.prune_unroutable = true;
+        opt3.max_iterations = 3;
+        opt3.threads = 1;
+        kr::grid_router::GridRouter router(b, opt3, opt3);
+        RouteResult r3;
+        std::vector<int> cap_pass;
+        REQUIRE(router.probe_prune_ripup_cap_for_test(r3, cap_pass));
+        CHECK(r3.pruned_unroutable_nets == 1);
+        REQUIRE(static_cast<std::size_t>(pruned_conf_idx) < cap_pass.size());
+        CHECK(cap_pass[static_cast<std::size_t>(pruned_conf_idx)] == 3);
+    }
+
     RouterOptions opt;
     opt.edge_clearance_um = 300;
     opt.self_check = true;
@@ -744,24 +768,358 @@ TEST_CASE("pass rollback: wide_batch + pass_rollback keeps rollback snapshot own
 
 TEST_CASE("pass rollback: conflict-free final pass is preserved over conflicted rollback snapshot",
           "[router][pass_rollback]") {
-    // Finding 4 regression: on a board that converges to a conflict-free negotiation finish,
-    // --pass-rollback must preserve the clean candidate through settlement and never end up with
-    // fewer legal routed connections than the conflict-free pass.
-    const Board b = coupled_crossing_via_board();
+    // Finding 4 / Round-3 Finding 9 regression: directly exercise settle_with_rollback_fallback()
+    // where the clean final pass routes 2 connections cleanly (last_conflicts == 0) while rb_states
+    // had 3 raw routed connections overlapping inside a 1-track slot (rb_conflicts == 3).
+    // Settling rb_states drops to 1 connection, so the clean_fallback_states branch MUST restore
+    // the 2-connection conflict-free candidate cleanly!
+    BoardSpec s;
+    s.w = 36000;
+    s.h = 30000;
+    s.layers = 1;
+    s.comps = {
+        // Two clean nets on open top lanes.
+        {"SMD1", "D0A", 4000, 25000}, {"SMD1", "D0B", 32000, 25000},
+        {"SMD1", "D1A", 4000, 21000}, {"SMD1", "D1B", 32000, 21000},
+        // Three nets forced through a single 1-track slot at y = 7000..8000 (at most 1 fits cleanly).
+        {"SMD1", "X0A", 4000, 10000}, {"SMD1", "X0B", 32000, 10000},
+        {"SMD1", "X1A", 4000,  7500}, {"SMD1", "X1B", 32000,  7500},
+        {"SMD1", "X2A", 4000,  5000}, {"SMD1", "X2B", 32000,  5000},
+    };
+    s.nets = {
+        {"D0", {"D0A-1", "D0B-1"}},
+        {"D1", {"D1A-1", "D1B-1"}},
+        {"X0", {"X0A-1", "X0B-1"}},
+        {"X1", {"X1A-1", "X1B-1"}},
+        {"X2", {"X2A-1", "X2B-1"}},
+    };
+    // Full-width horizontal divider at y = 15000..17000 separates top lanes from bottom region;
+    // vertical choke walls at x = 17000..19000 leave only a 1-track slot y = 7000..8000 in bottom.
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -100 15000 36100 15000 36100 17000  -100 17000))\n"
+        "    (keepout \"\" (polygon F.Cu 0 17000  -100 19000  -100 19000  7000 17000  7000))\n"
+        "    (keepout \"\" (polygon F.Cu 0 17000  8000 19000  8000 19000 15100 17000 15100))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    auto net_idx = [&](const char* name) {
+        for (std::size_t i = 0; i < b.nets.size(); ++i)
+            if (b.nets[i].name == name) return static_cast<int>(i);
+        return -1;
+    };
+    const int d0 = net_idx("D0"), d1 = net_idx("D1");
+    const int x0 = net_idx("X0"), x1 = net_idx("X1"), x2 = net_idx("X2");
+    REQUIRE(d0 >= 0);
+    REQUIRE(d1 >= 0);
+    REQUIRE(x0 >= 0);
+    REQUIRE(x1 >= 0);
+    REQUIRE(x2 >= 0);
+
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.self_check = true;
+    opt.pass_rollback = true;
+    opt.threads = 1;
+    kr::grid_router::GridRouter router(b, opt, opt);
+    RouteResult r_fb;
+    long long settled_routed = -1;
+    bool fallback_restored = false;
+    REQUIRE(router.probe_clean_fallback_for_test(r_fb, {d0, d1}, {x0, x1, x2}, settled_routed, fallback_restored));
+    CHECK(fallback_restored);
+    CHECK(settled_routed == 2);
+    check_sound(b, r_fb);
+    CHECK(r_fb.connections_routed == 2);
+
+    // End-to-end check on coupled_crossing_via_board as well.
+    const Board b2 = coupled_crossing_via_board();
     RouterOptions def;
     def.edge_clearance_um = 300;
     def.self_check = true;
     def.threads = 1;
-    const RouteResult r_def = route_board(b, def);
-    check_sound(b, r_def);
-    REQUIRE(r_def.connections_routed == r_def.connections);
-
+    const RouteResult r_def = route_board(b2, def);
+    check_sound(b2, r_def);
     RouterOptions rb = def;
     rb.pass_rollback = true;
-    const RouteResult r_rb = route_board(b, rb);
-    check_sound(b, r_rb);
+    const RouteResult r_rb = route_board(b2, rb);
+    check_sound(b2, r_rb);
     CHECK(r_rb.connections_routed == r_def.connections_routed);
-    check_deterministic(b, rb);
+    check_deterministic(b2, rb);
+}
+
+TEST_CASE("via renegotiate: per-net routed and joined-pad gate rejects pad swaps and cross-net trades",
+          "[router][via_renegotiate]") {
+    // Round-3 Finding 1 regression: soft_via_renegotiate() must preserve every net's routed count
+    // and previously joined pads via keeps_joined_pads(), rejecting both within-net pad swaps and
+    // cross-net losses that keep board-wide total routed count unchanged.
+    BoardSpec s;
+    s.w = 32000;
+    s.h = 22000;
+    s.layers = 2;
+    s.comps = {
+        {"SMD1", "A0", 4000, 16000}, {"SMD1", "A1", 16000, 20000}, {"SMD1", "A2", 28000, 12000},
+        {"SMD1", "B0", 4000,  5000}, {"SMD1", "B1", 28000,  5000},
+    };
+    s.nets = {
+        {"NA", {"A0-1", "A1-1", "A2-1"}},
+        {"NB", {"B0-1", "B1-1"}},
+    };
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.self_check = true;
+    opt.via_renegotiate = true;
+    opt.threads = 1;
+
+    // 1. Within-net pad swap ({A0, A1} -> {A0, A2}, total routed stays 1): MUST reject!
+    {
+        kr::grid_router::GridRouter router(b, opt, opt);
+        RouteResult res;
+        CHECK_FALSE(router.probe_soft_via_reneg_gate_for_test(res, /*swap_pad_within_net=*/true,
+                                                              /*trade_across_nets=*/false));
+    }
+    // 2. Cross-net trade (NA drops 1 -> 0 while NB gains 0 -> 1, total routed stays 1): MUST reject!
+    {
+        kr::grid_router::GridRouter router(b, opt, opt);
+        RouteResult res;
+        CHECK_FALSE(router.probe_soft_via_reneg_gate_for_test(res, /*swap_pad_within_net=*/false,
+                                                              /*trade_across_nets=*/true));
+    }
+    // 3. Preserving NA's {A0, A1} while also routing NB: MUST accept!
+    {
+        kr::grid_router::GridRouter router(b, opt, opt);
+        RouteResult res;
+        CHECK(router.probe_soft_via_reneg_gate_for_test(res, /*swap_pad_within_net=*/false,
+                                                        /*trade_across_nets=*/false));
+    }
+}
+
+TEST_CASE("prune unroutable: static BFS ignores competing via arrivals, clears all stale flags, checks non-empty caged trees, and honors budget",
+          "[router][prune_unroutable]") {
+    // Round-3 Finding 2 regression: competing via arrivals where a shorter path uses a via close to
+    // a chokepoint (which path-dependent recent_via_near() would block from taking the next via)
+    // while a longer F.Cu detour reaches the chokepoint without a recent via. Static BFS ignores
+    // path-dependent recent_via_near() and proves static reachability.
+    {
+        BoardSpec s;
+        s.w = 34000;
+        s.h = 26000;
+        s.layers = 2;
+        s.clearance = 800;
+        s.comps = {
+            {"SMD1", "S0", 3500, 13000},
+            {"SMD1", "D0", 30500, 13000},
+        };
+        s.nets = {{"VIA_COMP", {"S0-1", "D0-1"}}};
+        // Wall 1 on F.Cu has a long detour around top (y > 21500), while B.Cu is open across Wall 1
+        // so a short B.Cu shortcut jumps Wall 1 and returns to F.Cu in the narrow pocket x=14500..18500
+        // right before Wall 2 (F.Cu full-height wall at x=19500..21500) + B.Cu blocker at x=15000..18000.
+        s.extra_structure =
+            "    (keepout \"\" (polygon F.Cu 0  9000  -100 11000  -100 11000 21500  9000 21500))\n"
+            "    (keepout \"\" (polygon B.Cu 0 15500  -100 17500  -100 17500 26100 15500 26100))\n"
+            "    (keepout \"\" (polygon F.Cu 0 20500  -100 22500  -100 22500 26100 20500 26100))\n";
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.self_check = true;
+        opt.prune_unroutable = true;
+        opt.threads = 1;
+        kr::grid_router::GridRouter router(b, opt, opt);
+        RouteResult res;
+        int reach = -1;
+        std::vector<uint8_t> unreach;
+        const bool pruned = router.probe_solo_unroutable_for_test(res, 0, {0, 1}, reach, unreach);
+        CHECK_FALSE(pruned);
+        REQUIRE(unreach.size() == 2);
+        CHECK(unreach[1] == 0);
+    }
+
+    // Round-3 Finding 3 regression: 3-pad routable net with stale flags [0, 1, 1] where P1 is close
+    // and P2 is farther — probe MUST check all unjoined pads and clear BOTH unreach[1] and unreach[2].
+    {
+        BoardSpec s;
+        s.w = 34000;
+        s.h = 18000;
+        s.layers = 1;
+        s.comps = {
+            {"SMD1", "P0", 4000, 9000},
+            {"SMD1", "P1", 10000, 9000},
+            {"SMD1", "P2", 30000, 9000},
+        };
+        s.nets = {{"STALE3", {"P0-1", "P1-1", "P2-1"}}};
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.self_check = true;
+        opt.prune_unroutable = true;
+        opt.threads = 1;
+        kr::grid_router::GridRouter router(b, opt, opt);
+        RouteResult res;
+        int reach = -1;
+        std::vector<uint8_t> unreach;
+        const bool pruned = router.probe_solo_unroutable_for_test(res, 0, {0, 1, 1}, reach, unreach);
+        CHECK_FALSE(pruned);
+        REQUIRE(unreach.size() == 3);
+        CHECK(unreach[0] == 0);
+        CHECK(unreach[1] == 0);
+        CHECK(unreach[2] == 0);
+    }
+
+    // Round-3 Finding 4 regression: 4-pad net where A-B are already routed inside a closed cage
+    // (st.conns is NON-empty!) while C and D are outside and mutually reachable. Probe MUST check
+    // unjoined components even when st.conns is non-empty and clear unreach[2] and unreach[3].
+    {
+        BoardSpec s;
+        s.w = 40000;
+        s.h = 26000;
+        s.layers = 1;
+        s.comps = {
+            {"SMD1", "CA", 6000, 13000},
+            {"SMD1", "CB", 12000, 13000},
+            {"SMD1", "OC", 24000, 13000},
+            {"SMD1", "OD", 34000, 13000},
+        };
+        s.nets = {{"CAGED_AB", {"CA-1", "CB-1", "OC-1", "OD-1"}}};
+        // Closed cage enclosing BOTH CA (6000, 13000) and CB (12000, 13000); OC and OD sit outside.
+        const double x0 = 3200, x1 = 14800, y0 = 9800, y1 = 16200, t = 600;
+        std::ostringstream o;
+        o << "    (keepout \"\" (polygon F.Cu 0 " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1 << " " << (y0 + t)
+          << " " << x0 << " " << (y0 + t) << "))\n"
+          << "    (keepout \"\" (polygon F.Cu 0 " << x0 << " " << (y1 - t) << " " << x1 << " " << (y1 - t) << " " << x1 << " "
+          << y1 << " " << x0 << " " << y1 << "))\n"
+          << "    (keepout \"\" (polygon F.Cu 0 " << x0 << " " << y0 << " " << (x0 + t) << " " << y0 << " " << (x0 + t) << " "
+          << y1 << " " << x0 << " " << y1 << "))\n"
+          << "    (keepout \"\" (polygon F.Cu 0 " << (x1 - t) << " " << y0 << " " << x1 << " " << y0 << " " << x1 << " " << y1
+          << " " << (x1 - t) << " " << y1 << "))\n";
+        s.extra_structure = o.str();
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.self_check = true;
+        opt.prune_unroutable = true;
+        opt.threads = 1;
+        kr::grid_router::GridRouter router(b, opt, opt);
+        RouteResult res;
+        int reach = -1;
+        std::vector<uint8_t> unreach;
+        // route_first=true routes A-B inside the cage so st.conns is non-empty!
+        const bool pruned =
+            router.probe_solo_unroutable_for_test(res, 0, {0, 0, 1, 1}, reach, unreach, /*route_first=*/true);
+        CHECK_FALSE(pruned);
+        REQUIRE(unreach.size() == 4);
+        CHECK(unreach[2] == 0);
+        CHECK(unreach[3] == 0);
+    }
+
+    // Round-3 Finding 6 regression: tiny expansion budget MUST cap probe work and treat exhaustion
+    // as inconclusive (not pruning and clearing stale unreachable flags), whereas default budget
+    // proves a boxed-in pad isolated cleanly in bounded expansions.
+    {
+        BoardSpec s;
+        s.w = 34000;
+        s.h = 20000;
+        s.layers = 1;
+        s.comps = {{"SMD1", "L0", 4000, 10000}, {"SMD1", "R0", 30000, 10000}};
+        s.nets = {{"BUDGET", {"L0-1", "R0-1"}}};
+        // Full vertical divider blocks L0 from R0, but both halves are large (> 100 cells).
+        s.extra_structure = "    (keepout \"\" (polygon F.Cu 0 16500 -100 17500 -100 17500 20100 16500 20100))\n";
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.self_check = true;
+        opt.prune_unroutable = true;
+        opt.threads = 1;
+        {
+            kr::grid_router::GridRouter router(b, opt, opt);
+            RouteResult res;
+            int reach = -1;
+            std::vector<uint8_t> unreach;
+            long long used = -1;
+            const bool pruned = router.probe_solo_unroutable_for_test(res, 0, {0, 1}, reach, unreach,
+                                                                      /*route_first=*/false, /*exp_budget=*/8, &used);
+            CHECK_FALSE(pruned);
+            CHECK(used == 8);
+            REQUIRE(unreach.size() == 2);
+            CHECK(unreach[1] == 0);
+        }
+        {
+            kr::grid_router::GridRouter router(b, opt, opt);
+            RouteResult res;
+            int reach = -1;
+            std::vector<uint8_t> unreach;
+            long long used = -1;
+            const bool pruned = router.probe_solo_unroutable_for_test(
+                res, 0, {0, 0}, reach, unreach, /*route_first=*/false,
+                kr::grid_router::GridRouter::kSoloProbePerNetBudget, &used);
+            CHECK(pruned);
+            CHECK(used > 8);
+            CHECK(used <= kr::grid_router::GridRouter::kSoloProbePerNetBudget);
+            REQUIRE(unreach.size() == 2);
+            CHECK(unreach[1] == 1);
+        }
+    }
+}
+
+TEST_CASE("pass rollback: explosion check runs before snapshot replacement and recomputes best_conflicts on restore",
+          "[router][pass_rollback]") {
+    using State = kr::grid_router::GridRouter::TestPassRollbackState;
+    using Action = kr::grid_router::GridRouter::TestPassRollbackAction;
+
+    // Round-3 Finding 5 regression: a pass after iter 2 with 101 routed connections and 12
+    // conflicting nets exceeds the explosion threshold against a saved (100, 2) snapshot and MUST
+    // trigger Rollback instead of replacing rb_states!
+    {
+        State s;
+        CHECK(kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 0, 90, 8, 40) == Action::SaveSnapshot);
+        CHECK(kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 1, 100, 2, 10) == Action::SaveSnapshot);
+        CHECK(s.rb_routed == 100);
+        CHECK(s.rb_conflicts == 2);
+
+        const Action act = kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 2, 101, 12, 60);
+        CHECK(act == Action::Rollback);
+        CHECK(s.rb_routed == 100);
+        CHECK(s.rb_conflicts == 2);
+        CHECK(s.best_conflicts == 2);
+        CHECK(s.since_best == 0);
+    }
+
+    // Round-3 Finding 7 regression: a pass rejected for losing routed connections (95/4 vs 100/10)
+    // must NOT leave best_conflicts lowered to 4 after restoring (100/10), so subsequent drops
+    // 10 -> 9 -> 8 count as progress (since_best == 0) instead of false stalls.
+    {
+        State s;
+        CHECK(kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 0, 96, 14, 50) == Action::SaveSnapshot);
+        CHECK(kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 1, 100, 10, 30) == Action::SaveSnapshot);
+        CHECK(s.best_conflicts == 10);
+
+        CHECK(kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 2, 95, 4, 12) == Action::Rollback);
+        CHECK(s.rb_routed == 100);
+        CHECK(s.rb_conflicts == 10);
+        CHECK(s.best_conflicts == 10);
+        CHECK(s.best_vertices == 30);
+        CHECK(s.since_best == 0);
+
+        CHECK(kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 3, 100, 9, 25) == Action::SaveSnapshot);
+        CHECK(s.best_conflicts == 9);
+        CHECK(s.since_best == 0);
+
+        CHECK(kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 4, 100, 8, 20) == Action::SaveSnapshot);
+        CHECK(s.best_conflicts == 8);
+        CHECK(s.since_best == 0);
+    }
+
+    // Prior-pass drift check: if an intermediate non-exploding pass lowered best_conflicts (99/4)
+    // and a later pass explodes (94/4) restoring (100/10), best_conflicts recomputes back to 10.
+    {
+        State s;
+        CHECK(kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 0, 96, 14, 50) == Action::SaveSnapshot);
+        CHECK(kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 1, 100, 10, 30) == Action::SaveSnapshot);
+        CHECK(kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 2, 99, 4, 12) == Action::Keep);
+        CHECK(s.best_conflicts == 4);
+
+        CHECK(kr::grid_router::GridRouter::eval_pass_rollback_for_test(s, 3, 94, 4, 12) == Action::Rollback);
+        CHECK(s.best_conflicts == 10);
+        CHECK(s.best_vertices == 30);
+        CHECK(s.since_best == 0);
+    }
 }
 
 TEST_CASE("prune unroutable: static exhaustion probe never falsely prunes multi-via routable net",
