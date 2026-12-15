@@ -37,6 +37,7 @@ add_library(kr_core STATIC
   src/router_grid.cpp
   src/global_router.cpp
   src/page_alloc.cpp
+  src/exact_copper_simd.cpp
   src/router_search.cpp
   src/router_negotiate.cpp
   src/router_endgame.cpp
@@ -57,6 +58,31 @@ configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/k
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
+
+# Step MC6(a) (plan item 78): compile x86-64 AVX2 and AVX-512 exact-copper kernels in isolated
+# translation units so runtime CPUID + OS XGETBV dispatch works portably across Clang, GCC, and
+# MSVC without emitting illegal instructions into generic code or breaking ARM64 builds.
+set(KR_ARCH_X86_64 FALSE)
+if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|x64)$")
+  set(KR_ARCH_X86_64 TRUE)
+endif()
+if(APPLE AND CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
+  set(KR_ARCH_X86_64 FALSE)
+endif()
+if(KR_ARCH_X86_64)
+  target_sources(kr_core PRIVATE
+    src/exact_copper_simd_avx2.cpp
+    src/exact_copper_simd_avx512.cpp
+  )
+  target_compile_definitions(kr_core PRIVATE KR_EXACT_SIMD_X86_64=1)
+  if(MSVC)
+    set_source_files_properties(src/exact_copper_simd_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+    set_source_files_properties(src/exact_copper_simd_avx512.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX512")
+  else()
+    set_source_files_properties(src/exact_copper_simd_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2")
+    set_source_files_properties(src/exact_copper_simd_avx512.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;-mavx512f;-mavx512dq;-mavx512vl")
+  endif()
+endif()
 
 if(MSVC)
   target_compile_options(kr_core PRIVATE /W4 /permissive- /utf-8)

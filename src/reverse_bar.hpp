@@ -52,12 +52,20 @@ int bar_near_hits(int nx, int ny, const Conns& conns, const std::set<int>& terms
     auto lay = [&](int n) { return n / plane; };
     auto px = [&](int n) { return n % nx; };
     auto py = [&](int n) { return (n / nx) % ny; };
+    auto is_marked = [&](std::size_t idx) -> bool {
+        if constexpr (requires { marks.get_idx(idx); }) return marks.get_idx(idx) == gen;
+        else return marks[idx] == gen;
+    };
+    auto set_mark = [&](std::size_t idx) {
+        if constexpr (requires { marks.mut_idx(idx); }) marks.mut_idx(idx) = gen;
+        else marks[idx] = gen;
+    };
     int barred = 0;
     for (const auto& c : conns) {
         const auto& nodes = c.nodes;
         for (std::size_t k = 0; k < nodes.size(); ++k) {
             const int u = nodes[k];
-            if (terms.count(u) || marks[static_cast<std::size_t>(u)] == gen) continue;
+            if (terms.count(u) || is_marked(static_cast<std::size_t>(u))) continue;
             const int l = lay(u), x = px(u), y = py(u);
             const bool via = (k + 1 < nodes.size() && lay(nodes[k + 1]) != l) || (k > 0 && lay(nodes[k - 1]) != l);
             for (const auto& h : hits) {
@@ -65,7 +73,7 @@ int bar_near_hits(int nx, int ny, const Conns& conns, const std::set<int>& terms
                 // the other net's.
                 if (!via && lay(h.node) != l && !h.via) continue;
                 if (std::max(std::abs(px(h.node) - x), std::abs(py(h.node) - y)) > h.reach) continue;
-                marks[static_cast<std::size_t>(u)] = gen;
+                set_mark(static_cast<std::size_t>(u));
                 ++barred;
                 break;
             }

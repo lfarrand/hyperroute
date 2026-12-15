@@ -78,7 +78,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
 </main>
 <script id="plan" type="application/json">
 {
- "reviewed": "c818e5cb, 14 December 2026",
+ "reviewed": "fe54818a, 15 December 2026",
  "lanes": [
   [
    "H",
@@ -217,8 +217,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "M2"
    ],
    "after": [],
-   "status": "in progress",
-   "text": "In progress (steps 7–9 merged in #185 db388ae7): 78-run balanced CCD1 pinning sweep won 14/15 rounds per core across interf_u, coldfire and video (+5.3% to +15.3%), cut coldfire spread 5.4x, and deployed opt-in tools/ab_bench.py --pin-main-cpu <N> (normal OS scheduling remains default). Remaining for exit (ticket step 10): one separate-day verification run with determinism and KiCad checks."
+   "status": "done",
+   "text": "Merged in #185 (db388ae7) and closed in #196 (2b50986d): 78-run balanced CCD1 pinning sweep won 14/15 rounds per core across interf_u, coldfire and video (+5.3% to +15.3%), deployed opt-in tools/ab_bench.py --pin-main-cpu <N> (normal OS scheduling remains default), and passed separate-day 2026-12-15 Ticket Step 10 verification on interf_u (+16.82%, 3/3) and coldfire (+16.05%, 3/3, 0.87% spread) with ci_regression.py and determinism.py 8/8 PASS."
   },
   {
    "id": "M4",
@@ -329,7 +329,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "done",
-   "text": "Fixed board cutout edge-clearance enforcement in src/obstacles.cpp (0 new KiCad 10.0.8 DRC across all 29/29 boards under --wide-batch, down from 6 on watchy, and 0 on watchy under --escape-planner, down from 7; default routing bit-identical on BASELINES and test_golden). Raised --wide-batch default --max-iterations 14->20 with best-conflict-pass restoration in src/router_negotiate.cpp and chunked penalised second-chance waves with interference-filtered retries in src/router_endgame.cpp: recovered +33 connections vs S5 (6,599/7,523 vs 6,566; demos 2,792/2,835 +12 with 7/8 at or above default: StickHub 224 recovered, interf_u 198 +1, coldfire 533 +2, video 1,420 +10; KRT 3,807/4,688 +21: glasgow_revC +10, ulx3s +8, fb_t2q_pairs2 +6; -105 vias vs default), 1t==8t==16t SHA-256 PASS, and signed 9-board remaining trade list recorded in bench/sweeps/2026-12-14_s7-wide-batch-drc-floors/README.md for S8."
+   "text": "Merged in #191 (f296b042): fixed board cutout edge-clearance enforcement in src/obstacles.cpp (0 new KiCad 10.0.8 DRC across all 29/29 boards under --wide-batch, down from 6 on watchy, and 0 on watchy under --escape-planner, down from 7; default routing bit-identical on BASELINES and test_golden). Raised --wide-batch default --max-iterations 14->20 with best-conflict-pass restoration in src/router_negotiate.cpp and chunked penalised second-chance waves with interference-filtered retries in src/router_endgame.cpp: recovered +33 connections vs S5 (6,599/7,523 vs 6,566; demos 2,792/2,835 +12 with 7/8 at or above default: StickHub 224 recovered, interf_u 198 +1, coldfire 533 +2, video 1,420 +10; KRT 3,807/4,688 +21: glasgow_revC +10, ulx3s +8, fb_t2q_pairs2 +6; -105 vias vs default), 1t==8t==16t SHA-256 PASS, and signed 9-board remaining trade list recorded in bench/sweeps/2026-12-14_s7-wide-batch-drc-floors/README.md for S8."
   },
   {
    "id": "S8",
@@ -345,7 +345,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "MC2"
    ],
    "status": "waiting for Lee",
-   "text": "Lee decides whether --wide-batch becomes the default. The bars: video at least 3 times faster, the 29-board total faster, zero new DRC, the same session at every thread count and on every platform. Exit: baselines, golden hashes and both records updated in the pull request that changes the default, or the option stays opt-in with the reasons; item 64 closed either way."
+   "text": "Ready for Lee (S5 #184, S6 #146, S7 #191, MC2 #190/#194, MC3 #193/#196 all done): at default 2 GiB scratch, video reaches 4.40x (64.43 s vs 283.39 s default), 0/29 new KiCad 10.0.8 DRC, 100% 1t==8t==16t==32t determinism, 7/8 demos at/above default (2,792/2,835, -33 vias), with signed 9-board remaining trade list (video -9, orangecrab -16, glasgow -6, haasoscope -6, fb_t2q_pairs2 -5, ulx3s -4, fb_t2q_human -3, fb_t2q_fresh -1, fb_t2q_pairs -1). Exit: baselines, golden hashes and both records updated if promoted to default, or opt-in kept with reasons; item 64 closed either way."
   },
   {
    "id": "S9",
@@ -356,8 +356,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S5"
    ],
    "after": [],
-   "status": "in progress",
-   "text": "In progress (PR #187 open on dafcb29c): exclusive-PC pinned scaling on video shows default 2 GiB cap (4w) hits 3.43x negotiation (short), while uncapped 8w (--max-scratch-mb 24576) hits 5.01x (83.66->16.69 s, MET; 16w 5.86x) at -36.57% expansions (MET) and 1410/1458 routed (-19 vs pc/0018, owned by S7)."
+   "status": "done",
+   "text": "Merged in #187 (7d131e35), refined by S7 (#191) and MC3 (#193/#196): exclusive-PC pinned scaling on video measured 3.43x negotiation capped at 2 GiB (4w), 5.01x uncapped at 8w (83.66->16.69 s, MET) and 5.86x at 16w with -36.57% expansions (MET); S7 cut video routed deficit from -19 to -9 (1,420/1,458, -26.53% exp) and hybrid MC3 unlocked 16w inside default 2 GiB. Item 12 closed 2026-12-15 with figures; remaining -9 trade handed to Lee in S8."
   },
   {
    "id": "S10",
@@ -369,8 +369,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S6"
    ],
    "after": [],
-   "status": "in progress",
-   "text": "In progress (PR #187 open on dafcb29c): 8t vs 1t late phases fall short of the 3.0x bar on both boards under both definitions — pre-C6 late 1.66x coldfire / 2.43x video, full late 1.29x coldfire / 1.69x video — because serial Step C6 layer-change reroute takes 39%–41% of 8t router time (8.76 s coldfire, 28.42 s video; handed to MC2)."
+   "status": "done",
+   "text": "Merged in #187 (7d131e35) and re-scored after MC2 (#190) in #194 (842c6d68): full late phases 8t vs 1t rose from 1.29x coldfire / 1.69x video pre-MC2 to 2.54x coldfire (11.61->4.57 s) and 2.11x video (84.11->39.87 s) post-MC2 — closed short of 3.0x due to serial endgame (14.52 s on video) and narrow late tails. Item 13 closed short 2026-12-15; solo single-net A* scaling moves to MC5 (item 77)."
   },
   {
    "id": "S11",
@@ -442,8 +442,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S5"
    ],
    "after": [],
-   "status": "in progress",
-   "text": "In progress (PR #187 open on dafcb29c): measure 1t/4t/8t/16t/32t lifting default --max-scratch-mb 2048 on video and coldfire, effective CPU %, and peak RAM; kill criterion >= 25% negotiation gain at 8–16w vs 4w (PR #187 measured video 8w -31.6% / 5.01x neg / 3.31x total and 16w -41.5% / 5.86x neg / 3.50x total PASS, coldfire -12.6% MISS, 32w regresses at 18.0 GiB commit)."
+   "status": "done",
+   "text": "Merged in #187 (7d131e35, item 73 done 2026-12-14): 35-run pinned M2 scaling on video and coldfire passed the >= 25% kill bar on video (8w -31.6% / 5.01x neg / 3.31x total and 16w -41.5% / 5.86x neg / 3.50x total PASS; coldfire -12.6% MISS; 32w regressed at 18.0 GiB commit; 1t==4t==8t==16t==32t bit-identical) and exposed 39%–41% serial layer-change reroute for MC2 and MC3."
   },
   {
    "id": "MC2",
@@ -456,8 +456,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "MC1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Parallelize Step C6's 39%–41% serial layer-change reroute under --wide-batch using per-worker sparse RepairOverlay and DROP-LNS / checkerboard independent batches with canonical net-order commit. Exit: 1t == Nt deterministic SHA-256, 0 new DRC on all 29 boards, kill criterion >= 2.5x phase speedup on video and coldfire."
+   "status": "done",
+   "text": "Merged in #190 (59d8b892) and qualified in #194 (842c6d68, item 74 done 2026-12-15): 100% parallel layer-change reroute under --wide-batch via sparse RepairOverlay and canonical net-order commit; exclusive M2 8t vs 1t hit 2.56x on both video (26.90->10.53 s) and coldfire (7.71->3.01 s), PASS >= 2.5x kill bar, 1t==4t==8t==16t bit-identical, 0 new DRC."
   },
   {
    "id": "MC3",
@@ -468,8 +468,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "MC1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Replace flat ~486–637 MiB/worker NodeRec/SiteRec/OccMemo arrays with lazy 2-level 32x32 spatial tile pages so 8–16 workers fit inside default 2 GiB scratch and 192 MiB dual-X3D L3. Exit: 29/29 bit-identical SHA-256, kill criterion 1t overhead <= 3% and >= 15% net wall gain at 8t–16t."
+   "status": "done",
+   "text": "Merged in #193 (fe54818a) and qualified KEEP in #196 (2b50986d, item 75 done 2026-12-15): hybrid 32x32 tile-paged per-worker A* scratch with zero-overhead flat dispatch and recycle_warm(); <= 3% 1t overhead PASS on all 4 boards, video default 2 GiB 4w->16w 1.41x / -29.01% (93.01->66.03 s), 2.62x less RAM vs 24 GiB flat (11,752->4,492 MiB Peak PF), 100% bit-identical, 0 new DRC."
   },
   {
    "id": "MC4",
@@ -482,8 +482,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "MC3"
    ],
-   "status": "open",
-   "text": "First run an offline 8x8 exact-copper bucket read/write overlap replay screen (kill gate >= 60% lookahead survival across video, coldfire and ulx3s); if passed, speculatively route W-1 lookahead nets on sparse RepairOverlay and commit untouched nets bit-identically. Exit: 0 route/baseline change, kill criterion >= 1.8x default speedup."
+   "status": "done",
+   "text": "Closed NO-GO in #189 (22f3de25, item 76 done 2026-12-14): offline 3d_8x8 Read-Set TLS replay screen failed >= 60% survival / >= 1.80x speedup on 0/3 targets (video 1.19x / 15.8%, coldfire 1.25x / 27.5%, ulx3s 1.58x / 23.6% at W=8; lockstep < 1.0x on all 5 boards); tools/tls_replay.py (99% coverage) archived for future multi-thousand-net modular boards."
   },
   {
    "id": "MC5",
@@ -497,7 +497,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "MC3"
    ],
    "status": "open",
-   "text": "Pop top K (16–32) frontier nodes or low RadixHeap bucket across 8 cores within one 96 MiB CCD (or FPT 2024 MultiQueue with admissible stopping bound for astar_weight <= 1) to speed up solo endgame/power nets. Exit: exact optimality and determinism, kill criterion >= 2.0x inside 1 CCD on solo searches > 100K expansions."
+   "text": "Now unblocked (M3 and MC3 done). Pop top K (16–32) frontier nodes or low RadixHeap bucket across 8 cores within one 96 MiB CCD (or FPT 2024 MultiQueue with admissible stopping bound for astar_weight <= 1) to speed up solo endgame/power nets. Exit: exact optimality and determinism, kill criterion >= 2.0x inside 1 CCD on solo searches > 100K expansions."
   },
   {
    "id": "MC6",
@@ -511,8 +511,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "MC2",
     "MC3"
    ],
-   "status": "open",
-   "text": "(a) Pack ExactTrack/ExactVia buckets in int32 SoA for branchless __mmask16 AVX-512 exact integer clearance (29/29 SHA-256 identical, kill criterion >= 10% resolved M2 A/B speedup); (b) opt-in --portfolio N racing 4–8 deterministic net-order/schedule attempts across both CCDs picking best legal board (0 DRC, most routed, fewest vias, shortest length; kill criterion >= 10 additional clean connections)."
+   "status": "in progress",
+   "text": "In progress (MC6(b) merged in #195 924e203b): opt-in deterministic --portfolio N closed +40 additional KiCad-clean connections across 11 boards (StickHub 226/226, coldfire 534/534, interf_u 199/200, video 1,439/1,458 -37 vias, +23 KRT, 0 new DRC, 1t==8t==16t identical, 4.0x over >= +10 kill bar). Remaining: MC6(a) Zen 5 AVX-512 int32 SoA exact-clearance (29/29 SHA-256 identical, kill criterion >= 10% resolved M2 A/B speedup)."
   },
   {
    "id": "C1",
@@ -607,8 +607,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "R4"
    ],
-   "status": "open",
-   "text": "Old step 27. Use the pad map that C1 and C7 leave on coldfire and video. Compare legal escapes, unused vias and later layer changes; remove or revise a fanout only if connectivity survives. Exit: per-pad results with the planner on and off, and any change through the ordinary gates."
+   "status": "done",
+   "text": "Merged in #192 (9476c0f0) and timed in #196 (2b50986d): selective 4-sided hollow QFP filter + gap <= w_def_ + dead-end 1-layer via omission gives coldfire 534/534 (354 vias), video 1,435/1,458 (+6 / -320 vias / -57.4% exp vs C7), 8-demo vias +10.92% <= +15%, haasoscope completes (318/544), 0 new DRC across 8 demos + 5 key KRT; #196 measured exclusive video M2 A/B 1.189x (+18.88%), delivering a 3/4 Step C9 scorecard for Lee."
   },
   {
    "id": "C9",
@@ -623,7 +623,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "C6"
    ],
    "status": "waiting for Lee",
-   "text": "Old step 28; decision 4 is Lee's. Promote only with coldfire 534/534, video no slower, no more than 15% extra vias across the demos and clean DRC on all 29 boards; then pursue video 1458/1458. Exit: the default changed with its records, or opt-in kept with the missed bars."
+   "text": "Ready for Lee (decision 4, C8 #192 + M2 A/B #196 done): 3 of 4 bars PASS (coldfire 534/534, 8-demo vias +10.92% <= +15%, 0 new DRC / no timeout across 8 demos + 5 key KRT); video time is 1.189x (+18.88%) in exchange for +6 video connections (1,435/1,458) and +9 demos overall (2,807/2,835). Exit: the default changed with its records, or opt-in kept with the missed speed bar."
   },
   {
    "id": "C10",
@@ -674,7 +674,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "in progress",
-   "text": "In progress: Cause #1 (boxed-in SMD/BGA pad access) merged in #168 (33ab055b) with pc/0016 (397.1 s demos) and krt-boards/0009 (3,833/4,688, +190 KRT routed, boxed-in 666->247, 0 new DRC). Remaining KRT causes (no-terminal 202, fine-pitch, congestion) follow one PR per cause."
+   "text": "In progress: Cause #1 (boxed-in SMD/BGA pad access) merged in #168 (33ab055b) with pc/0016 (397.1 s demos) and krt-boards/0009 (3,833/4,688, +190 KRT routed, boxed-in 666->247, 0 new DRC). Cause #2 (no-terminal 202 opens) is in progress; fine-pitch and congestion follow one PR per cause."
   },
   {
    "id": "K3",

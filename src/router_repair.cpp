@@ -322,6 +322,7 @@ GridRouter::RepairAttemptResult GridRouter::run_repair_attempt(Ctx& cx, int net,
             cx.clip_failed = prev_clip_failed;
             ov_clear(cx, ov);
             cx.ov = nullptr;
+            maybe_recycle_scratch(cx);
         }
     } guard{cx, ov, before, rep0, leg0, tf0, prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed};
 

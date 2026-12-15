@@ -59,8 +59,8 @@ int GridRouter::bar_locked_copper(Ctx& cx, int net, const std::vector<int>& lock
     // what the counts the search reads hold for that net. A wider class or a via conflicts
     // further out; the check after the search still catches those.
     auto bar = [&](std::size_t i, std::size_t, int, int) {
-        if (cx.forbid[i] == cx.forbid_gen || cell_owner(static_cell_[i]) == u_net) return;  // its own pads stay open
-        cx.forbid[i] = cx.forbid_gen;
+        if (cx.forbid.get_idx(i) == cx.forbid_gen || cell_owner(static_cell_[i]) == u_net) return;  // its own pads stay open
+        cx.forbid.mut_idx(i) = cx.forbid_gen;
         ++barred;
     };
     auto skip = [](std::size_t, std::size_t, int, int) {};
@@ -103,29 +103,6 @@ constexpr double kExactBandEps = 1e-9;
 
 inline double exact_thr(double radii, double need, double extra_margin, double eps) {
     return std::max(radii + need + extra_margin + eps, radii + kZeroGap);
-}
-
-// Exact integer 2 * dist_point_segment((0, 0), (rx, ry), (rx + dx, ry + dy))^2 for dx, dy in {-1, 0, 1}.
-inline int64_t unit_pt_seg_d2_twice(int64_t rx, int64_t ry, int64_t dx, int64_t dy) {
-    const int64_t len2 = dx * dx + dy * dy;  // 0, 1, or 2
-    const int64_t r2 = rx * rx + ry * ry;
-    if (len2 == 0) return 2 * r2;
-    const int64_t num = -(rx * dx + ry * dy);
-    if (num <= 0) return 2 * r2;
-    if (num >= len2) return 2 * (r2 - 2 * num + len2);
-    // Only reachable when len2 == 2 and num == 1 (t = 0.5).
-    return 2 * r2 - 1;
-}
-
-// Exact integer 2 * dist_segment_segment((0, 0)->(sdx, sdy), (ax, ay)->(ax + dx, ay + dy))^2
-// when the two unit-step segments have disjoint AABBs (so segments_intersect is guaranteed false).
-inline int64_t unit_seg_seg_d2_twice(int64_t sdx, int64_t sdy, int64_t ax, int64_t ay, int64_t dx, int64_t dy) {
-    if (dx == 0 && dy == 0) return unit_pt_seg_d2_twice(-ax, -ay, sdx, sdy);
-    int64_t d2 = unit_pt_seg_d2_twice(ax, ay, dx, dy);
-    d2 = std::min(d2, unit_pt_seg_d2_twice(ax - sdx, ay - sdy, dx, dy));
-    d2 = std::min(d2, unit_pt_seg_d2_twice(-ax, -ay, sdx, sdy));
-    d2 = std::min(d2, unit_pt_seg_d2_twice(-(ax + dx), -(ay + dy), sdx, sdy));
-    return d2;
 }
 
 // Fast conservative classification of exact integer d2 against thr_um / g_:
@@ -174,31 +151,6 @@ inline IntBounds make_int_bounds(double thr_um, double inv_g, bool allow_fast) {
     b.hi_d2_twice = static_cast<int64_t>(std::floor(2.0 * t_hi * t_hi));
     b.lo_d2_twice = t_lo > 0.0 ? static_cast<int64_t>(std::ceil(2.0 * t_lo * t_lo)) : 0;
     return b;
-}
-
-template <class F>
-inline bool for_each_2d_bucket(const uint64_t* bits_base, int bx0, int bx1, int by0, int by1, int exact_bw,
-                               int exact_bx, F&& fn) {
-    if (bx0 > bx1 || by0 > by1) return false;
-    const int w0 = bx0 >> 6, w1 = bx1 >> 6;
-    const uint64_t m0 = ~uint64_t{0} << (bx0 & 63);
-    const uint64_t m1 = ~uint64_t{0} >> (63 - (bx1 & 63));
-    for (int by = by0; by <= by1; ++by) {
-        const uint64_t* wrow = bits_base + static_cast<std::size_t>(by) * exact_bw;
-        const std::size_t brow = static_cast<std::size_t>(by) * exact_bx;
-        for (int w = w0; w <= w1; ++w) {
-            uint64_t bits = wrow[w];
-            if (w == w0) bits &= m0;
-            if (w == w1) bits &= m1;
-            while (bits) {
-                const int bit = std::countr_zero(bits);
-                bits &= bits - 1;
-                const int bx = (w << 6) + bit;
-                if (fn(brow + static_cast<std::size_t>(bx))) return true;
-            }
-        }
-    }
-    return false;
 }
 
 template <class Vec>
@@ -401,12 +353,12 @@ void GridRouter::exact_index_add(int net) {
         if (qhw == def_hw && qc == c_def_) {
             auto& vec = exact_def_buckets_[bidx];
             if (vec.empty()) exact_def_bits_[widx] |= mask;
-            vec.push_back(ExactDefTrack{net, ux, uy, dx, dy, fl, 0});
+            vec.push_back(net, ux, uy, dx, dy, fl);
             if (db.empty() || db.back() != bidx) db.push_back(bidx);
         } else {
             auto& vec = exact_wide_buckets_[bidx];
             if (vec.empty()) exact_wide_bits_[widx] |= mask;
-            vec.push_back(ExactTrack{net, ux, uy, dx, dy, fl, 0, qhw, qc});
+            vec.push_back(net, ux, uy, dx, dy, fl, qhw, qc);
             ++exact_wide_count_;
             if (wb.empty() || wb.back() != bidx) wb.push_back(bidx);
         }
@@ -428,7 +380,7 @@ void GridRouter::exact_index_add(int net) {
                 if (vec.empty())
                     exact_via_bits_[static_cast<std::size_t>(by) * exact_bw_ + static_cast<std::size_t>(bx >> 6)] |=
                         (uint64_t{1} << (bx & 63));
-                vec.push_back(ExactVia{net, ux, uy, ul, qvd_half, qdrill, qc, qhw});
+                vec.push_back(net, ux, uy, ul, qvd_half, qdrill, qc, qhw);
                 if (vb.empty() || vb.back() != bidx) vb.push_back(bidx);
             } else if (has_seg) {
                 int vl, x2, y2;
@@ -468,23 +420,21 @@ void GridRouter::exact_index_remove(int net) {
     };
     for (uint32_t bidx : net_def_buckets_[ni]) {
         auto& vec = exact_def_buckets_[bidx];
-        swap_pop_net(vec, net);
+        vec.erase_net(net);
         if (vec.empty()) clear_layer_bit(exact_def_bits_, bidx);
     }
     net_def_buckets_[ni].clear();
 
     for (uint32_t bidx : net_wide_buckets_[ni]) {
         auto& vec = exact_wide_buckets_[bidx];
-        const std::size_t before = vec.size();
-        swap_pop_net(vec, net);
-        exact_wide_count_ -= (before - vec.size());
+        exact_wide_count_ -= vec.erase_net(net);
         if (vec.empty()) clear_layer_bit(exact_wide_bits_, bidx);
     }
     net_wide_buckets_[ni].clear();
 
     for (uint32_t bidx : net_via_buckets_[ni]) {
         auto& vec = exact_via_buckets_[bidx];
-        swap_pop_net(vec, net);
+        vec.erase_net(net);
         if (vec.empty()) {
             const std::size_t by = static_cast<std::size_t>(bidx) / static_cast<std::size_t>(exact_bx_);
             const std::size_t bx = static_cast<std::size_t>(bidx) - by * static_cast<std::size_t>(exact_bx_);
@@ -595,77 +545,83 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
         else return item_net != net;
     };
 
-    // 1. Stamped through vias (2D grid with L1-resident bitmap).
+    const exact_simd::ExactCopperOps& simd = exact_simd::exact_copper_ops();
+    const int32_t match_net_id = SingleOther ? static_cast<int32_t>(only_other) : static_cast<int32_t>(net);
+    const int32_t* ov_slot = HasOv ? ov->slot.data() : nullptr;
+
+    // 1. Stamped through vias (2D grid with L1-resident bitmap + SIMD SoA filter).
     {
         const double max_um = exact_via_max_um(p, hw, IsVia, CheckTrack, extra_margin);
         const int r_via = std::min(detail::ceil_to_cell(max_um * inv_g) + 1, exact_reach_cells_ + 1);
         const int bx0 = std::max(0, x - r_via) >> sh, bx1 = std::min(nx_ - 1, x + r_via) >> sh;
         const int by0 = std::max(0, y - r_via) >> sh, by1 = std::min(ny_ - 1, y + r_via) >> sh;
         const IntBounds max_b = make_int_bounds(max_um, inv_g, allow_fast);
-        if (for_each_2d_bucket(exact_via_bits_.data(), bx0, bx1, by0, by1, exact_bw_, exact_bx_, [&](std::size_t bi) {
-                for (const ExactVia& it : exact_via_buckets_[bi]) {
-                    if (!match_net(it.net)) continue;
-                    const int64_t ax = static_cast<int64_t>(it.x - x);
-                    const int64_t ay = static_cast<int64_t>(it.y - y);
-                    const int64_t d2 = ax * ax + ay * ay;
-                    if (max_b.fast && d2 > max_b.hi_box_d2) continue;
-                    const double need_c = std::max(p.c, it.qc);
-                    if (max_b.fast) {
-                        double thr = 0.0;
-                        if constexpr (CheckTrack) {
-                            thr = std::max(thr, exact_thr(hw + it.qvd_half, need_c, extra_margin, eps));
-                            if (it.qdrill > 0.0)
-                                thr = std::max(thr, exact_thr(hw + it.qdrill * 0.5, opt_.hole_clearance_um,
-                                                              extra_margin, eps));
-                            if (it.l == l) thr = std::max(thr, exact_thr(hw + it.qhw, need_c, extra_margin, eps));
-                        }
-                        if constexpr (IsVia) {
-                            thr = std::max(thr, exact_thr(vd_half + it.qvd_half, need_c, extra_margin, eps));
-                            if (vdrill > 0.0)
-                                thr = std::max(thr, exact_thr(vdrill * 0.5 + it.qvd_half, opt_.hole_clearance_um,
-                                                              extra_margin, eps));
-                            if (it.qdrill > 0.0)
-                                thr = std::max(thr, exact_thr(it.qdrill * 0.5 + vd_half, opt_.hole_clearance_um,
-                                                              extra_margin, eps));
-                            if (vdrill > 0.0 && it.qdrill > 0.0)
-                                thr = std::max(thr, exact_thr((vdrill + it.qdrill) * 0.5, opt_.hole_to_hole_um,
-                                                              extra_margin, eps));
-                            thr = std::max(thr, exact_thr(vd_half + it.qhw, need_c, extra_margin, eps));
-                            if (vdrill > 0.0)
-                                thr = std::max(thr, exact_thr(vdrill * 0.5 + it.qhw, opt_.hole_clearance_um,
-                                                              extra_margin, eps));
-                        }
-                        const int cls = classify_d2(d2, thr, inv_g);
-                        if (cls < 0) continue;
-                        if (cls > 0) return true;
-                    }
-                    const double d = len2(it.x - x, it.y - y) * g_;
-                    if constexpr (CheckTrack) {
-                        if (too_near(d, hw + it.qvd_half, need_c)) return true;
-                        if (it.qdrill > 0.0 && too_near(d, hw + it.qdrill * 0.5, opt_.hole_clearance_um)) return true;
-                        if (it.l == l && too_near(d, hw + it.qhw, need_c)) return true;
-                    }
-                    if constexpr (IsVia) {
-                        if (too_near(d, vd_half + it.qvd_half, need_c)) return true;
-                        if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + it.qvd_half, opt_.hole_clearance_um)) return true;
-                        if (it.qdrill > 0.0 && too_near(d, it.qdrill * 0.5 + vd_half, opt_.hole_clearance_um))
-                            return true;
-                        if (vdrill > 0.0 && it.qdrill > 0.0 &&
-                            too_near(d, (vdrill + it.qdrill) * 0.5, opt_.hole_to_hole_um))
-                            return true;
-                        if (too_near(d, vd_half + it.qhw, need_c)) return true;
-                        if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + it.qhw, opt_.hole_clearance_um)) return true;
-                    }
+        const auto vq = exact_simd::make_via_box_query(match_net_id, SingleOther, ov_slot, x, y, 0, 0, 0, 0,
+                                                       max_b.fast, max_b.hi_box_d2);
+        struct ViaCb {
+            const exact_simd::ExactViaBucket* buckets;
+            const NetPlan* p;
+            double hw, vd_half, vdrill, extra_margin, eps, inv_g, g, hole_c, hole2_c;
+            int l, x, y;
+            bool fast;
+        } vcb{exact_via_buckets_.data(), &p, hw, vd_half, vdrill, extra_margin, eps, inv_g, g_,
+              opt_.hole_clearance_um, opt_.hole_to_hole_um, l, x, y, max_b.fast};
+        auto on_via = +[](void* raw, std::size_t bi, uint32_t i, int64_t d2) -> bool {
+            const auto& c = *static_cast<const ViaCb*>(raw);
+            const auto it = c.buckets[bi].at(i);
+            const double need_c = std::max(c.p->c, it.qc);
+            if (c.fast) {
+                double thr = 0.0;
+                if constexpr (CheckTrack) {
+                    thr = std::max(thr, exact_thr(c.hw + it.qvd_half, need_c, c.extra_margin, c.eps));
+                    if (it.qdrill > 0.0)
+                        thr = std::max(thr, exact_thr(c.hw + it.qdrill * 0.5, c.hole_c, c.extra_margin, c.eps));
+                    if (it.l == c.l) thr = std::max(thr, exact_thr(c.hw + it.qhw, need_c, c.extra_margin, c.eps));
                 }
-                return false;
-            }))
+                if constexpr (IsVia) {
+                    thr = std::max(thr, exact_thr(c.vd_half + it.qvd_half, need_c, c.extra_margin, c.eps));
+                    if (c.vdrill > 0.0)
+                        thr = std::max(thr, exact_thr(c.vdrill * 0.5 + it.qvd_half, c.hole_c, c.extra_margin, c.eps));
+                    if (it.qdrill > 0.0)
+                        thr = std::max(thr, exact_thr(it.qdrill * 0.5 + c.vd_half, c.hole_c, c.extra_margin, c.eps));
+                    if (c.vdrill > 0.0 && it.qdrill > 0.0)
+                        thr = std::max(thr, exact_thr((c.vdrill + it.qdrill) * 0.5, c.hole2_c, c.extra_margin, c.eps));
+                    thr = std::max(thr, exact_thr(c.vd_half + it.qhw, need_c, c.extra_margin, c.eps));
+                    if (c.vdrill > 0.0)
+                        thr = std::max(thr, exact_thr(c.vdrill * 0.5 + it.qhw, c.hole_c, c.extra_margin, c.eps));
+                }
+                const int cls = classify_d2(d2, thr, c.inv_g);
+                if (cls < 0) return false;
+                if (cls > 0) return true;
+            }
+            const double d = len2(it.x - c.x, it.y - c.y) * c.g;
+            auto tn = [&](double radii, double need) {
+                return d <= radii + need + c.extra_margin + c.eps || d - radii <= kZeroGap;
+            };
+            if constexpr (CheckTrack) {
+                if (tn(c.hw + it.qvd_half, need_c)) return true;
+                if (it.qdrill > 0.0 && tn(c.hw + it.qdrill * 0.5, c.hole_c)) return true;
+                if (it.l == c.l && tn(c.hw + it.qhw, need_c)) return true;
+            }
+            if constexpr (IsVia) {
+                if (tn(c.vd_half + it.qvd_half, need_c)) return true;
+                if (c.vdrill > 0.0 && tn(c.vdrill * 0.5 + it.qvd_half, c.hole_c)) return true;
+                if (it.qdrill > 0.0 && tn(it.qdrill * 0.5 + c.vd_half, c.hole_c)) return true;
+                if (c.vdrill > 0.0 && it.qdrill > 0.0 && tn((c.vdrill + it.qdrill) * 0.5, c.hole2_c)) return true;
+                if (tn(c.vd_half + it.qhw, need_c)) return true;
+                if (c.vdrill > 0.0 && tn(c.vdrill * 0.5 + it.qhw, c.hole_c)) return true;
+            }
+            return false;
+        };
+        if (simd.scan_via_grid(exact_via_bits_.data(), bx0, bx1, by0, by1, exact_bw_, exact_bx_,
+                               exact_via_buckets_.data(), vq, on_via, &vcb))
             return true;
     }
 
     const int l0 = IsVia ? 0 : l;
     const int l1 = IsVia ? (nl_ - 1) : l;
 
-    // 2. Default-class tracks (16-byte ExactDefTrack, tight default radius, pure-integer hot loop).
+    // 2. Default-class tracks (SoA ExactDefBucket, tight default radius, SIMD pure-integer hot path).
     {
         const double def_hw = w_def_ * 0.5;
         const double def_need = std::max(p.c, c_def_);
@@ -698,43 +654,40 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
             const IntBounds& b = (CheckTrack && ll == l) ? b_same : b_other;
             const std::size_t lbuck = static_cast<std::size_t>(ll) * exact_layer_buckets_;
             const uint64_t* lbits = exact_def_bits_.data() + static_cast<std::size_t>(ll) * exact_layer_words_;
-            if (for_each_2d_bucket(lbits, bx0, bx1, by0, by1, exact_bw_, exact_bx_, [&](std::size_t bi) {
-                    for (const ExactDefTrack& it : exact_def_buckets_[lbuck + bi]) {
-                        if (!match_net(it.net)) continue;
-                        const int64_t ax = static_cast<int64_t>(it.x - x);
-                        const int64_t ay = static_cast<int64_t>(it.y - y);
-                        if (b.fast) {
-                            const int64_t ix0 = it.dx < 0 ? ax + it.dx : ax;
-                            const int64_t ix1 = it.dx > 0 ? ax + it.dx : ax;
-                            const int64_t iy0 = it.dy < 0 ? ay + it.dy : ay;
-                            const int64_t iy1 = it.dy > 0 ? ay + it.dy : ay;
-                            const int64_t gx = ix0 > 0 ? ix0 : (ix1 < 0 ? -ix1 : 0);
-                            const int64_t gy = iy0 > 0 ? iy0 : (iy1 < 0 ? -iy1 : 0);
-                            if (gx * gx + gy * gy > b.hi_box_d2) continue;
-                            if (ax * ax + ay * ay < b.lo_pt_d2) return true;
-                            const int64_t d2_twice = unit_pt_seg_d2_twice(ax, ay, it.dx, it.dy);
-                            if (d2_twice > b.hi_d2_twice) continue;
-                            if (d2_twice < b.lo_d2_twice) return true;
-                        }
-                        double d;
-                        if (it.flags & kExactSeg) {
-                            const Vec2 du{static_cast<double>(it.x - x) * g_, static_cast<double>(it.y - y) * g_};
-                            const Vec2 dv{static_cast<double>(it.x + it.dx - x) * g_,
-                                          static_cast<double>(it.y + it.dy - y) * g_};
-                            d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
-                        } else {
-                            d = len2(it.x - x, it.y - y) * g_;
-                        }
-                        if constexpr (CheckTrack) {
-                            if (ll == l && too_near(d, hw + def_hw, def_need)) return true;
-                        }
-                        if constexpr (IsVia) {
-                            if (too_near(d, vd_half + def_hw, def_need)) return true;
-                            if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + def_hw, opt_.hole_clearance_um)) return true;
-                        }
-                    }
-                    return false;
-                }))
+            const auto dq = exact_simd::make_def_vertex_query(match_net_id, SingleOther, ov_slot, x, y, b.fast,
+                                                              b.hi_box_d2, b.lo_pt_d2, b.hi_d2_twice, b.lo_d2_twice);
+            struct DefCb {
+                const exact_simd::ExactDefBucket* buckets;
+                double hw, def_hw, def_need, vd_half, vdrill, extra_margin, eps, g, hole_c;
+                int l, ll, x, y;
+            } dcb{exact_def_buckets_.data() + lbuck, hw, def_hw, def_need, vd_half, vdrill, extra_margin, eps, g_,
+                  opt_.hole_clearance_um, l, ll, x, y};
+            auto on_def_fb = +[](void* raw, std::size_t bi, uint32_t i) -> bool {
+                const auto& c = *static_cast<const DefCb*>(raw);
+                const auto it = c.buckets[bi].at(i);
+                double d;
+                if (it.flags & kExactSeg) {
+                    const Vec2 du{static_cast<double>(it.x - c.x) * c.g, static_cast<double>(it.y - c.y) * c.g};
+                    const Vec2 dv{static_cast<double>(it.x + it.dx - c.x) * c.g,
+                                  static_cast<double>(it.y + it.dy - c.y) * c.g};
+                    d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
+                } else {
+                    d = len2(it.x - c.x, it.y - c.y) * c.g;
+                }
+                auto tn = [&](double radii, double need) {
+                    return d <= radii + need + c.extra_margin + c.eps || d - radii <= kZeroGap;
+                };
+                if constexpr (CheckTrack) {
+                    if (c.ll == c.l && tn(c.hw + c.def_hw, c.def_need)) return true;
+                }
+                if constexpr (IsVia) {
+                    if (tn(c.vd_half + c.def_hw, c.def_need)) return true;
+                    if (c.vdrill > 0.0 && tn(c.vdrill * 0.5 + c.def_hw, c.hole_c)) return true;
+                }
+                return false;
+            };
+            if (simd.scan_def_vertex_grid(lbits, bx0, bx1, by0, by1, exact_bw_, exact_bx_,
+                                          exact_def_buckets_.data() + lbuck, dq, on_def_fb, &dcb))
                 return true;
         }
     }
@@ -746,62 +699,67 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
         const int bx0 = std::max(0, x - r_wide) >> sh, bx1 = std::min(nx_ - 1, x + r_wide) >> sh;
         const int by0 = std::max(0, y - r_wide) >> sh, by1 = std::min(ny_ - 1, y + r_wide) >> sh;
         const IntBounds max_b = make_int_bounds(max_um, inv_g, allow_fast);
+        const auto wq = exact_simd::make_track_box_query(match_net_id, SingleOther, ov_slot, x, y, 0, 0, 0, 0,
+                                                         max_b.fast, max_b.hi_box_d2);
         for (int ll = l0; ll <= l1; ++ll) {
             const std::size_t lbuck = static_cast<std::size_t>(ll) * exact_layer_buckets_;
             const uint64_t* lbits = exact_wide_bits_.data() + static_cast<std::size_t>(ll) * exact_layer_words_;
-            if (for_each_2d_bucket(lbits, bx0, bx1, by0, by1, exact_bw_, exact_bx_, [&](std::size_t bi) {
-                    for (const ExactTrack& it : exact_wide_buckets_[lbuck + bi]) {
-                        if (!match_net(it.net)) continue;
-                        const int64_t ax = static_cast<int64_t>(it.x - x);
-                        const int64_t ay = static_cast<int64_t>(it.y - y);
-                        const int64_t ix0 = it.dx < 0 ? ax + it.dx : ax;
-                        const int64_t ix1 = it.dx > 0 ? ax + it.dx : ax;
-                        const int64_t iy0 = it.dy < 0 ? ay + it.dy : ay;
-                        const int64_t iy1 = it.dy > 0 ? ay + it.dy : ay;
-                        const int64_t gx = ix0 > 0 ? ix0 : (ix1 < 0 ? -ix1 : 0);
-                        const int64_t gy = iy0 > 0 ? iy0 : (iy1 < 0 ? -iy1 : 0);
-                        const int64_t box_d2 = gx * gx + gy * gy;
-                        if (max_b.fast && box_d2 > max_b.hi_box_d2) continue;
-                        const double need_c = std::max(p.c, it.qc);
-                        if (max_b.fast) {
-                            double thr = 0.0;
-                            if constexpr (CheckTrack) {
-                                if (ll == l) thr = std::max(thr, exact_thr(hw + it.qhw, need_c, extra_margin, eps));
-                            }
-                            if constexpr (IsVia) {
-                                thr = std::max(thr, exact_thr(vd_half + it.qhw, need_c, extra_margin, eps));
-                                if (vdrill > 0.0)
-                                    thr = std::max(thr, exact_thr(vdrill * 0.5 + it.qhw, opt_.hole_clearance_um,
-                                                                  extra_margin, eps));
-                            }
-                            const IntBounds ib = make_int_bounds(thr, inv_g, true);
-                            if (ib.fast) {
-                                if (box_d2 > ib.hi_box_d2) continue;
-                                if (ax * ax + ay * ay < ib.lo_pt_d2) return true;
-                                const int64_t d2_twice = unit_pt_seg_d2_twice(ax, ay, it.dx, it.dy);
-                                if (d2_twice > ib.hi_d2_twice) continue;
-                                if (d2_twice < ib.lo_d2_twice) return true;
-                            }
-                        }
-                        double d;
-                        if (it.flags & kExactSeg) {
-                            const Vec2 du{static_cast<double>(it.x - x) * g_, static_cast<double>(it.y - y) * g_};
-                            const Vec2 dv{static_cast<double>(it.x + it.dx - x) * g_,
-                                          static_cast<double>(it.y + it.dy - y) * g_};
-                            d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
-                        } else {
-                            d = len2(it.x - x, it.y - y) * g_;
-                        }
-                        if constexpr (CheckTrack) {
-                            if (ll == l && too_near(d, hw + it.qhw, need_c)) return true;
-                        }
-                        if constexpr (IsVia) {
-                            if (too_near(d, vd_half + it.qhw, need_c)) return true;
-                            if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + it.qhw, opt_.hole_clearance_um)) return true;
-                        }
+            struct WideCb {
+                const exact_simd::ExactWideBucket* buckets;
+                const NetPlan* p;
+                double hw, vd_half, vdrill, extra_margin, eps, inv_g, g, hole_c;
+                int l, ll, x, y;
+                bool fast;
+            } wcb{exact_wide_buckets_.data() + lbuck, &p, hw, vd_half, vdrill, extra_margin, eps, inv_g, g_,
+                  opt_.hole_clearance_um, l, ll, x, y, max_b.fast};
+            auto on_wide = +[](void* raw, std::size_t bi, uint32_t i, int64_t box_d2) -> bool {
+                const auto& c = *static_cast<const WideCb*>(raw);
+                const auto it = c.buckets[bi].at(i);
+                const int64_t ax = static_cast<int64_t>(it.x) - c.x;
+                const int64_t ay = static_cast<int64_t>(it.y) - c.y;
+                const double need_c = std::max(c.p->c, it.qc);
+                if (c.fast) {
+                    double thr = 0.0;
+                    if constexpr (CheckTrack) {
+                        if (c.ll == c.l) thr = std::max(thr, exact_thr(c.hw + it.qhw, need_c, c.extra_margin, c.eps));
                     }
-                    return false;
-                }))
+                    if constexpr (IsVia) {
+                        thr = std::max(thr, exact_thr(c.vd_half + it.qhw, need_c, c.extra_margin, c.eps));
+                        if (c.vdrill > 0.0)
+                            thr = std::max(thr, exact_thr(c.vdrill * 0.5 + it.qhw, c.hole_c, c.extra_margin, c.eps));
+                    }
+                    const IntBounds ib = make_int_bounds(thr, c.inv_g, true);
+                    if (ib.fast) {
+                        if (box_d2 > ib.hi_box_d2) return false;
+                        if (ax * ax + ay * ay < ib.lo_pt_d2) return true;
+                        const int64_t d2_twice = exact_simd::unit_pt_seg_d2_twice(ax, ay, it.dx, it.dy);
+                        if (d2_twice > ib.hi_d2_twice) return false;
+                        if (d2_twice < ib.lo_d2_twice) return true;
+                    }
+                }
+                double d;
+                if (it.flags & kExactSeg) {
+                    const Vec2 du{static_cast<double>(it.x - c.x) * c.g, static_cast<double>(it.y - c.y) * c.g};
+                    const Vec2 dv{static_cast<double>(it.x + it.dx - c.x) * c.g,
+                                  static_cast<double>(it.y + it.dy - c.y) * c.g};
+                    d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
+                } else {
+                    d = len2(it.x - c.x, it.y - c.y) * c.g;
+                }
+                auto tn = [&](double radii, double need) {
+                    return d <= radii + need + c.extra_margin + c.eps || d - radii <= kZeroGap;
+                };
+                if constexpr (CheckTrack) {
+                    if (c.ll == c.l && tn(c.hw + it.qhw, need_c)) return true;
+                }
+                if constexpr (IsVia) {
+                    if (tn(c.vd_half + it.qhw, need_c)) return true;
+                    if (c.vdrill > 0.0 && tn(c.vdrill * 0.5 + it.qhw, c.hole_c)) return true;
+                }
+                return false;
+            };
+            if (simd.scan_wide_grid(lbits, bx0, bx1, by0, by1, exact_bw_, exact_bx_,
+                                    exact_wide_buckets_.data() + lbuck, wq, on_wide, &wcb))
                 return true;
         }
     }
@@ -897,7 +855,11 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
         }
     }
 
-    // 2. Default-class tracks on layer `l` (16-byte ExactDefTrack, pure-integer hot loop).
+    const exact_simd::ExactCopperOps& simd = exact_simd::exact_copper_ops();
+    const int32_t match_net_id = SingleOther ? static_cast<int32_t>(only_other) : static_cast<int32_t>(net);
+    const int32_t* ov_slot = HasOv ? ov->slot.data() : nullptr;
+
+    // 2. Default-class tracks on layer `l` (SoA ExactDefBucket, SIMD pure-integer hot path).
     {
         const double def_hw = w_def_ * 0.5;
         const double def_need = std::max(p.c, c_def_);
@@ -906,40 +868,32 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
         const int bx0 = std::max(0, min_x - r_def) >> sh, bx1 = std::min(nx_ - 1, max_x + r_def) >> sh;
         const int by0 = std::max(0, min_y - r_def) >> sh, by1 = std::min(ny_ - 1, max_y + r_def) >> sh;
         const IntBounds b = make_int_bounds(thr, inv_g, unit_query);
-        if (for_each_2d_bucket(exact_def_bits_.data() + lword, bx0, bx1, by0, by1, exact_bw_, exact_bx_,
-                               [&](std::size_t bi) {
-                                   for (const ExactDefTrack& it : exact_def_buckets_[lbuck + bi]) {
-                                       if (!match_net(it.net)) continue;
-                                       const int64_t ax = static_cast<int64_t>(it.x - x0);
-                                       const int64_t ay = static_cast<int64_t>(it.y - y0);
-                                       if (b.fast) {
-                                           const int64_t ix0 = it.dx < 0 ? ax + it.dx : ax;
-                                           const int64_t ix1 = it.dx > 0 ? ax + it.dx : ax;
-                                           const int64_t iy0 = it.dy < 0 ? ay + it.dy : ay;
-                                           const int64_t iy1 = it.dy > 0 ? ay + it.dy : ay;
-                                           const int64_t gx = ix0 > qx1 ? (ix0 - qx1) : (qx0 > ix1 ? (qx0 - ix1) : 0);
-                                           const int64_t gy = iy0 > qy1 ? (iy0 - qy1) : (qy0 > iy1 ? (qy0 - iy1) : 0);
-                                           if (gx * gx + gy * gy > b.hi_box_d2) continue;
-                                           if (ax * ax + ay * ay < b.lo_pt_d2) return true;
-                                           if (gx > 0 || gy > 0) {
-                                               const int64_t d2_twice = unit_seg_seg_d2_twice(sdx, sdy, ax, ay, it.dx, it.dy);
-                                               if (d2_twice > b.hi_d2_twice) continue;
-                                               if (d2_twice < b.lo_d2_twice) return true;
-                                           }
-                                       }
-                                       const Vec2 du{static_cast<double>(it.x - x0) * g_, static_cast<double>(it.y - y0) * g_};
-                                       double d;
-                                       if (it.flags & kExactSeg) {
-                                           const Vec2 dv{static_cast<double>(it.x + it.dx - x0) * g_,
-                                                         static_cast<double>(it.y + it.dy - y0) * g_};
-                                           d = dist_segment_segment(Vec2{0.0, 0.0}, seg_b, du, dv);
-                                       } else {
-                                           d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
-                                       }
-                                       if (too_near(d, hw + def_hw, def_need)) return true;
-                                   }
-                                   return false;
-                               }))
+        const auto dq = exact_simd::make_def_segment_query(match_net_id, SingleOther, ov_slot, x0, y0,
+                                                           static_cast<int32_t>(sdx), static_cast<int32_t>(sdy), b.fast,
+                                                           b.hi_box_d2, b.lo_pt_d2, b.hi_d2_twice, b.lo_d2_twice);
+        struct SegDefCb {
+            const exact_simd::ExactDefBucket* buckets;
+            Vec2 seg_b;
+            double hw, def_hw, def_need, eps, g;
+            int x0, y0;
+        } dcb{exact_def_buckets_.data() + lbuck, seg_b, hw, def_hw, def_need, eps, g_, x0, y0};
+        auto on_def_fb = +[](void* raw, std::size_t bi, uint32_t i) -> bool {
+            const auto& c = *static_cast<const SegDefCb*>(raw);
+            const auto it = c.buckets[bi].at(i);
+            const Vec2 du{static_cast<double>(it.x - c.x0) * c.g, static_cast<double>(it.y - c.y0) * c.g};
+            double d;
+            if (it.flags & kExactSeg) {
+                const Vec2 dv{static_cast<double>(it.x + it.dx - c.x0) * c.g,
+                              static_cast<double>(it.y + it.dy - c.y0) * c.g};
+                d = dist_segment_segment(Vec2{0.0, 0.0}, c.seg_b, du, dv);
+            } else {
+                d = dist_point_segment(du, Vec2{0.0, 0.0}, c.seg_b);
+            }
+            const double radii = c.hw + c.def_hw;
+            return d <= radii + c.def_need + c.eps || d - radii <= kZeroGap;
+        };
+        if (simd.scan_def_segment_grid(exact_def_bits_.data() + lword, bx0, bx1, by0, by1, exact_bw_, exact_bx_,
+                                       exact_def_buckets_.data() + lbuck, dq, on_def_fb, &dcb))
             return true;
     }
 
@@ -950,85 +904,101 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
         const int bx0 = std::max(0, min_x - r_wide) >> sh, bx1 = std::min(nx_ - 1, max_x + r_wide) >> sh;
         const int by0 = std::max(0, min_y - r_wide) >> sh, by1 = std::min(ny_ - 1, max_y + r_wide) >> sh;
         const IntBounds max_b = make_int_bounds(max_um, inv_g, unit_query);
-        if (for_each_2d_bucket(exact_wide_bits_.data() + lword, bx0, bx1, by0, by1, exact_bw_, exact_bx_,
-                               [&](std::size_t bi) {
-                                   for (const ExactTrack& it : exact_wide_buckets_[lbuck + bi]) {
-                                       if (!match_net(it.net)) continue;
-                                       const int64_t ax = static_cast<int64_t>(it.x - x0);
-                                       const int64_t ay = static_cast<int64_t>(it.y - y0);
-                                       const double need_c = std::max(p.c, it.qc);
-                                       if (max_b.fast) {
-                                           const int64_t ix0 = it.dx < 0 ? ax + it.dx : ax;
-                                           const int64_t ix1 = it.dx > 0 ? ax + it.dx : ax;
-                                           const int64_t iy0 = it.dy < 0 ? ay + it.dy : ay;
-                                           const int64_t iy1 = it.dy > 0 ? ay + it.dy : ay;
-                                           const int64_t gx = ix0 > qx1 ? (ix0 - qx1) : (qx0 > ix1 ? (qx0 - ix1) : 0);
-                                           const int64_t gy = iy0 > qy1 ? (iy0 - qy1) : (qy0 > iy1 ? (qy0 - iy1) : 0);
-                                           const int64_t box_d2 = gx * gx + gy * gy;
-                                           if (box_d2 > max_b.hi_box_d2) continue;
-                                           const double thr = exact_thr(hw + it.qhw, need_c, 0.0, eps);
-                                           const IntBounds ib = make_int_bounds(thr, inv_g, true);
-                                           if (ib.fast) {
-                                               if (box_d2 > ib.hi_box_d2) continue;
-                                               if (ax * ax + ay * ay < ib.lo_pt_d2) return true;
-                                               if (gx > 0 || gy > 0) {
-                                                   const int64_t d2_twice =
-                                                       unit_seg_seg_d2_twice(sdx, sdy, ax, ay, it.dx, it.dy);
-                                                   if (d2_twice > ib.hi_d2_twice) continue;
-                                                   if (d2_twice < ib.lo_d2_twice) return true;
-                                               }
-                                           }
-                                       }
-                                       const Vec2 du{static_cast<double>(it.x - x0) * g_, static_cast<double>(it.y - y0) * g_};
-                                       double d;
-                                       if (it.flags & kExactSeg) {
-                                           const Vec2 dv{static_cast<double>(it.x + it.dx - x0) * g_,
-                                                         static_cast<double>(it.y + it.dy - y0) * g_};
-                                           d = dist_segment_segment(Vec2{0.0, 0.0}, seg_b, du, dv);
-                                       } else {
-                                           d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
-                                       }
-                                       if (too_near(d, hw + it.qhw, need_c)) return true;
-                                   }
-                                   return false;
-                               }))
+        const auto wq = exact_simd::make_track_box_query(match_net_id, SingleOther, ov_slot, x0, y0,
+                                                         static_cast<int32_t>(qx0), static_cast<int32_t>(qx1),
+                                                         static_cast<int32_t>(qy0), static_cast<int32_t>(qy1),
+                                                         max_b.fast, max_b.hi_box_d2);
+        struct SegWideCb {
+            const exact_simd::ExactWideBucket* buckets;
+            const NetPlan* p;
+            Vec2 seg_b;
+            double hw, eps, inv_g, g;
+            int64_t sdx, sdy;
+            int x0, y0;
+            bool fast;
+        } wcb{exact_wide_buckets_.data() + lbuck, &p, seg_b, hw, eps, inv_g, g_, sdx, sdy, x0, y0, max_b.fast};
+        auto on_wide = +[](void* raw, std::size_t bi, uint32_t i, int64_t box_d2) -> bool {
+            const auto& c = *static_cast<const SegWideCb*>(raw);
+            const auto it = c.buckets[bi].at(i);
+            const int64_t ax = static_cast<int64_t>(it.x) - c.x0;
+            const int64_t ay = static_cast<int64_t>(it.y) - c.y0;
+            const double need_c = std::max(c.p->c, it.qc);
+            if (c.fast) {
+                const double thr = exact_thr(c.hw + it.qhw, need_c, 0.0, c.eps);
+                const IntBounds ib = make_int_bounds(thr, c.inv_g, true);
+                if (ib.fast) {
+                    if (box_d2 > ib.hi_box_d2) return false;
+                    if (ax * ax + ay * ay < ib.lo_pt_d2) return true;
+                    if (box_d2 > 0) {
+                        const int64_t d2_twice = exact_simd::unit_seg_seg_d2_twice(c.sdx, c.sdy, ax, ay, it.dx, it.dy);
+                        if (d2_twice > ib.hi_d2_twice) return false;
+                        if (d2_twice < ib.lo_d2_twice) return true;
+                    }
+                }
+            }
+            const Vec2 du{static_cast<double>(it.x - c.x0) * c.g, static_cast<double>(it.y - c.y0) * c.g};
+            double d;
+            if (it.flags & kExactSeg) {
+                const Vec2 dv{static_cast<double>(it.x + it.dx - c.x0) * c.g,
+                              static_cast<double>(it.y + it.dy - c.y0) * c.g};
+                d = dist_segment_segment(Vec2{0.0, 0.0}, c.seg_b, du, dv);
+            } else {
+                d = dist_point_segment(du, Vec2{0.0, 0.0}, c.seg_b);
+            }
+            const double radii = c.hw + it.qhw;
+            return d <= radii + need_c + c.eps || d - radii <= kZeroGap;
+        };
+        if (simd.scan_wide_grid(exact_wide_bits_.data() + lword, bx0, bx1, by0, by1, exact_bw_, exact_bx_,
+                                exact_wide_buckets_.data() + lbuck, wq, on_wide, &wcb))
             return true;
     }
 
-    // 4. Stamped through vias (2D grid with L1-resident bitmap).
+    // 4. Stamped through vias (2D grid with L1-resident bitmap + SIMD SoA filter).
     {
         const double max_um = exact_via_max_um(p, hw, /*is_via=*/false, /*check_track=*/true, 0.0);
         const int r_via = std::min(detail::ceil_to_cell(max_um * inv_g) + 1, exact_reach_cells_ + 1);
         const int bx0 = std::max(0, min_x - r_via) >> sh, bx1 = std::min(nx_ - 1, max_x + r_via) >> sh;
         const int by0 = std::max(0, min_y - r_via) >> sh, by1 = std::min(ny_ - 1, max_y + r_via) >> sh;
         const IntBounds max_b = make_int_bounds(max_um, inv_g, unit_query);
-        if (for_each_2d_bucket(exact_via_bits_.data(), bx0, bx1, by0, by1, exact_bw_, exact_bx_, [&](std::size_t bi) {
-                for (const ExactVia& it : exact_via_buckets_[bi]) {
-                    if (!match_net(it.net)) continue;
-                    const int64_t ax = static_cast<int64_t>(it.x - x0);
-                    const int64_t ay = static_cast<int64_t>(it.y - y0);
-                    const double need_c = std::max(p.c, it.qc);
-                    if (max_b.fast) {
-                        const int64_t gx = ax > qx1 ? (ax - qx1) : (qx0 > ax ? (qx0 - ax) : 0);
-                        const int64_t gy = ay > qy1 ? (ay - qy1) : (qy0 > ay ? (qy0 - ay) : 0);
-                        if (gx * gx + gy * gy > max_b.hi_box_d2) continue;
-                        double thr = exact_thr(hw + it.qvd_half, need_c, 0.0, eps);
-                        if (it.qdrill > 0.0)
-                            thr = std::max(thr, exact_thr(hw + it.qdrill * 0.5, opt_.hole_clearance_um, 0.0, eps));
-                        if (it.l == l) thr = std::max(thr, exact_thr(hw + it.qhw, need_c, 0.0, eps));
-                        const int64_t d2_twice = unit_pt_seg_d2_twice(-ax, -ay, sdx, sdy);
-                        const int cls = classify_d2_twice(d2_twice, thr, inv_g);
-                        if (cls < 0) continue;
-                        if (cls > 0) return true;
-                    }
-                    const Vec2 du{static_cast<double>(it.x - x0) * g_, static_cast<double>(it.y - y0) * g_};
-                    const double d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
-                    if (too_near(d, hw + it.qvd_half, need_c)) return true;
-                    if (it.qdrill > 0.0 && too_near(d, hw + it.qdrill * 0.5, opt_.hole_clearance_um)) return true;
-                    if (it.l == l && too_near(d, hw + it.qhw, need_c)) return true;
-                }
-                return false;
-            }))
+        const auto vq = exact_simd::make_via_box_query(match_net_id, SingleOther, ov_slot, x0, y0,
+                                                       static_cast<int32_t>(qx0), static_cast<int32_t>(qx1),
+                                                       static_cast<int32_t>(qy0), static_cast<int32_t>(qy1),
+                                                       max_b.fast, max_b.hi_box_d2);
+        struct SegViaCb {
+            const exact_simd::ExactViaBucket* buckets;
+            const NetPlan* p;
+            Vec2 seg_b;
+            double hw, eps, inv_g, g, hole_c;
+            int64_t sdx, sdy;
+            int l, x0, y0;
+            bool fast;
+        } vcb{exact_via_buckets_.data(), &p, seg_b, hw, eps, inv_g, g_, opt_.hole_clearance_um, sdx, sdy, l, x0, y0,
+              max_b.fast};
+        auto on_via = +[](void* raw, std::size_t bi, uint32_t i, int64_t) -> bool {
+            const auto& c = *static_cast<const SegViaCb*>(raw);
+            const auto it = c.buckets[bi].at(i);
+            const int64_t ax = static_cast<int64_t>(it.x) - c.x0;
+            const int64_t ay = static_cast<int64_t>(it.y) - c.y0;
+            const double need_c = std::max(c.p->c, it.qc);
+            if (c.fast) {
+                double thr = exact_thr(c.hw + it.qvd_half, need_c, 0.0, c.eps);
+                if (it.qdrill > 0.0) thr = std::max(thr, exact_thr(c.hw + it.qdrill * 0.5, c.hole_c, 0.0, c.eps));
+                if (it.l == c.l) thr = std::max(thr, exact_thr(c.hw + it.qhw, need_c, 0.0, c.eps));
+                const int64_t d2_twice = exact_simd::unit_pt_seg_d2_twice(-ax, -ay, c.sdx, c.sdy);
+                const int cls = classify_d2_twice(d2_twice, thr, c.inv_g);
+                if (cls < 0) return false;
+                if (cls > 0) return true;
+            }
+            const Vec2 du{static_cast<double>(it.x - c.x0) * c.g, static_cast<double>(it.y - c.y0) * c.g};
+            const double d = dist_point_segment(du, Vec2{0.0, 0.0}, c.seg_b);
+            auto tn = [&](double radii, double need) { return d <= radii + need + c.eps || d - radii <= kZeroGap; };
+            if (tn(c.hw + it.qvd_half, need_c)) return true;
+            if (it.qdrill > 0.0 && tn(c.hw + it.qdrill * 0.5, c.hole_c)) return true;
+            if (it.l == c.l && tn(c.hw + it.qhw, need_c)) return true;
+            return false;
+        };
+        if (simd.scan_via_grid(exact_via_bits_.data(), bx0, bx1, by0, by1, exact_bw_, exact_bx_,
+                               exact_via_buckets_.data(), vq, on_via, &vcb))
             return true;
     }
     return false;
@@ -1673,6 +1643,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                         if (seeds[k].ok) route_net_from(wcx, n, seeds[k].conns, seeds[k].pads);
                         else route_net(wcx, n);
                         clear_own_stamp(wcx);
+                        maybe_recycle_scratch(wcx);
                         wcx.concurrent = false;
                     },
                     [&] { return out_of_time(); },

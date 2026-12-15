@@ -94,7 +94,7 @@ runs including a full `--large-pages` diagnostic check (`first_refusal == null`,
 backing). Full data:
 [bench/sweeps/2026-12-14_m2-pc-timing-protocol](../bench/sweeps/2026-12-14_m2-pc-timing-protocol/README.md).
 
-**Main-thread CCD pinning (2026-12-14, Step M3 steps 7–9):** on `origin/main` (`73110c89`, 78
+**Main-thread CCD pinning (2026-12-14 to 2026-12-15, Step M3 — closed in `#196`):** on `origin/main` (`73110c89`, 78
 exclusive-slot ordinary-page runs across `interf_u`, `kit-dev-coldfire-xilinx_5213`, and `video`,
 100% `.ses` SHA-256 and `pc/0018` expansion match), pinning only the main thread to either physical
 core on **CCD1** (`CPU 20` or `CPU 26`, workers unrestricted on all 32 logical CPUs) beat Windows
@@ -102,8 +102,10 @@ normal scheduling in **14 of 15** balanced rounds per core (`+5.26%` to `+15.32%
 saving) and cut `coldfire` spread from **`17.99%`** (`free`) / **`24.44%`** (CCD0 `CPU 4`) to
 **`3.32%–4.66%`**, directly explaining the `~1.3×` CCD0 bimodal shifts seen in Steps S4/S5. Normal
 scheduling remains the default; `tools/ab_bench.py --pin-main-cpu <N>` exposes opt-in main-thread
-pinning on Windows with topology validation and live worker-mask auditing (pending a separate-day
-Step 10 verification run before closing Step M3). Full data:
+pinning on Windows with topology validation and live worker-mask auditing. Separate-day `2026-12-15`
+Ticket Step 10 verification (`#196`, [qualification evidence](../bench/sweeps/2026-12-15_mc3b-m3step10-c8c9-qualification/README.md))
+passed on `interf_u` (`+16.82%`, `3/3` wins) and `coldfire` (`+16.05%`, `3/3` wins, **`0.87%`** spread)
+with `ci_regression.py` and `determinism.py` `8/8` PASS, closing Step M3. Step 7–9 data:
 [bench/sweeps/2026-12-14_m3-main-thread-pinning](../bench/sweeps/2026-12-14_m3-main-thread-pinning/README.md).
 
 **Step S5 `--wide-batch` 29-board record (2026-12-14, Plan item 64):** on `origin/main`
@@ -138,6 +140,33 @@ promotion bars (`coldfire` `534/534`) and fails 3 (`video` time, demo vias `<= +
 clean DRC/completion). `FULL_BASELINES` stays on default-settings `pc/0018`. Full evidence and Step C8
 per-pad maps:
 [bench/sweeps/2026-12-14_c7-escape-planner-29boards](../bench/sweeps/2026-12-14_c7-escape-planner-29boards/README.md).
+
+**Steps MC2, S7, hybrid MC3, and Step C8/C9 exclusive M2 qualifications (2026-12-14 to 2026-12-15, PRs `#190`–`#194`, `#196`):**
+following Step S5 and Step C7, two exclusive-slot ordinary-page `--pin-main-cpu 20` qualification blocks
+([#194](../bench/sweeps/2026-12-14_mc2-s7-mc3-m2-qualification/README.md), 97 runs;
+[#196](../bench/sweeps/2026-12-15_mc3b-m3step10-c8c9-qualification/README.md), 84 runs) settled the
+follow-up gates on Lee's PC:
+- **Step MC2 (`#190`) + Step S7 (`#191`) + Hybrid Step MC3 (`#193`):** parallel `layer-change reroute`
+  passed `>= 2.5×` at `8t` vs `1t` on both `video` (`2.56×`, `26.90 -> 10.53 s`) and `coldfire`
+  (`2.56×`, `7.71 -> 3.01 s`, re-scoring Step S10 full late to `2.11×` / `2.54×`, closed short of `3.0×`);
+  Step S7 eliminated `watchy`'s cutout DRC (`0/29` new DRC) and recovered `+33` `--wide-batch`
+  connections (`7/8` demos at/above default, signed 9-board remaining trade list); and Hybrid MC3b
+  (zero-overhead flat dispatch + `32×32` tile-paged scratch with `recycle_warm()`) earned **KEEP**
+  (`<= 3%` `1t` overhead PASS on all 4 boards, `video` default `2 GiB` `4w -> 16w` **`1.41×` / `-29.01%`**
+  `93.01 -> 66.03 s` at **`2.62×` less RAM**, whole-board `video` **`4.40×` / `64.43 s`** vs `283.39 s`
+  default, `100%` bit-identical) — leaving **Step S8** (`--wide-batch` default) ready for Lee.
+- **Step C8 (`#192`) + Step C9 `video` A/B (`#196`):** selective 4-sided hollow QFP planning (`gap <= w_def_`,
+  dead-end 1-layer via omission) brought `--escape-planner` to `coldfire 534/534`, `video 1,435/1,458`
+  (`+6`, `-320` vias / `-57.41%` exp vs C7), 8-demo vias `+10.92% <= +15%`, `haasoscope` clean completion,
+  and `0` new DRC, with exclusive `video` M2 A/B **`1.189×`** (`283.70 -> 337.26 s`) — 3/4 Step C9
+  scorecard ready for Lee.
+- **Step MC6(b) deterministic `--portfolio N` (2026-12-14, PR `#195`):** opt-in `--portfolio 8`
+  ([evidence](../bench/sweeps/2026-12-14_mc6b-deterministic-portfolio/README.md), `in use` slot
+  functional/DRC check — no exclusive wall-time claim) closed **`+40` additional KiCad 10.0.8-verified
+  clean connections** across 11 incomplete boards (`StickHub 226/226`, `coldfire 534/534`,
+  `interf_u 199/200`, `video 1,439/1,458` `-37` vias, `+23` KRT, `0` new DRC, `1t == 8t == 16t`
+  identical, `4.0×` over `>= +10` kill bar); default `--portfolio 1` stays bit-identical. `FULL_BASELINES`
+  remains tied to default-settings `pc/0018`.
 
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test
