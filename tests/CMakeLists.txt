@@ -3,6 +3,7 @@ add_executable(kr_tests
   test_geometry.cpp
   test_dsn_reader.cpp
   test_kicad_pcb.cpp
+  test_dru_rules.cpp
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
