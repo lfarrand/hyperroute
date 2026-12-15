@@ -288,6 +288,7 @@ void GridRouter::finish_profile(RouteResult& res) {
     }
     {
         ScratchTilesReport st;
+        st.scratch_mode = use_paged_scratch_ ? "paged" : "flat";
         if (!ctx_.empty()) {
             st.tiles_3d_total = static_cast<long long>(ctx_[0].nodes.total_tiles());
             st.tiles_2d_total = static_cast<long long>(ctx_[0].sites.total_tiles());
@@ -302,12 +303,21 @@ void GridRouter::finish_profile(RouteResult& res) {
             st.slab_bytes_total += static_cast<long long>(c.nodes.slab_bytes() + c.sites.slab_bytes());
             st.dir_bytes_total += static_cast<long long>(c.nodes.dir_bytes() + c.sites.dir_bytes());
             st.recycles += static_cast<long long>(c.nodes.recycle_count() + c.sites.recycle_count());
+            st.slab_frees += static_cast<long long>(c.nodes.slab_frees() + c.sites.slab_frees());
+            st.warm_reuses += static_cast<long long>(c.nodes.warm_reuses() + c.sites.warm_reuses());
             for (const auto& memo : c.occ_memo) {
                 st.occ_tiles_peak_sum += static_cast<long long>(memo.peak_tiles());
                 st.slab_bytes_total += static_cast<long long>(memo.slab_bytes());
                 st.dir_bytes_total += static_cast<long long>(memo.dir_bytes());
                 st.recycles += static_cast<long long>(memo.recycle_count());
+                st.slab_frees += static_cast<long long>(memo.slab_frees());
+                st.warm_reuses += static_cast<long long>(memo.warm_reuses());
             }
+            st.slab_bytes_total += static_cast<long long>(c.forbid.slab_bytes());
+            st.dir_bytes_total += static_cast<long long>(c.forbid.dir_bytes());
+            st.recycles += static_cast<long long>(c.forbid.recycle_count());
+            st.slab_frees += static_cast<long long>(c.forbid.slab_frees());
+            st.warm_reuses += static_cast<long long>(c.forbid.warm_reuses());
         }
         res.scratch_tiles = st;
     }

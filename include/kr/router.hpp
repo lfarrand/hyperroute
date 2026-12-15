@@ -255,6 +255,10 @@ struct RouterOptions {
     // No replica is made until the units of these phases have cost this many expansions: a
     // board whose later phases are short never pays for one.
     long long speculate_after = 2'000'000;
+    // Tests only (no command-line option): force 32x32 tile-paged per-worker A* scratch even when
+    // flat whole-board scratch fits inside max_scratch_mb, so unit tests can verify flat == paged
+    // bit-identity and paged PagePool / recycling invariants on small synthetic boards.
+    bool force_paged_scratch = false;
     // Tests only (no command-line option): 1 = no replica can be built, 2 = none can be brought
     // to the router's state, 3 = only the first crew thread can be started, 4 = a unit fails as
     // it runs on a replica. Either way the routing thread runs the units itself.
@@ -770,11 +774,12 @@ struct CopperAudit {
     double close_run_mm = 0.0;        // mm of parallel track hugging another net's track while room exists opposite
 };
 
-// Per-worker 32x32 tile-paged A* scratch summary (plan item 75, Step MC3). Report-only.
+// Per-worker A* scratch summary (plan item 75, Step MC3 / MC3b). Report-only.
 struct ScratchTilesReport {
-    int contexts_ready = 0;          // worker contexts initialized during the run
-    long long tiles_3d_total = 0;    // total 32x32 tiles across all layers (per worker)
-    long long tiles_2d_total = 0;    // total 32x32 tiles on one layer (per worker)
+    std::string scratch_mode = "flat";   // "flat" when flat scratch fits all workers, else "paged"
+    int contexts_ready = 0;              // worker contexts initialized during the run
+    long long tiles_3d_total = 0;        // total 32x32 tiles across all layers (per worker)
+    long long tiles_2d_total = 0;        // total 32x32 tiles on one layer (per worker)
     long long node_tiles_peak_sum = 0;   // sum of per-worker peak active NodeRec tiles
     long long node_tiles_peak_max = 0;   // max single-worker peak active NodeRec tiles
     long long site_tiles_peak_sum = 0;   // sum of per-worker peak active SiteRec tiles
@@ -782,6 +787,8 @@ struct ScratchTilesReport {
     long long slab_bytes_total = 0;      // retained slab bytes across all contexts at end of run
     long long dir_bytes_total = 0;       // pointer directory bytes across all contexts
     long long recycles = 0;              // total between-net tile directory recycles
+    long long slab_frees = 0;            // overflow slabs returned to the OS during recycles
+    long long warm_reuses = 0;           // warm tiles reused without zero-fill after recycle
 };
 
 struct RouteResult {

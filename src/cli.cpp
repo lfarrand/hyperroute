@@ -621,7 +621,8 @@ std::string work_json(const WorkProfile& w) {
 
 std::string scratch_tiles_json(const ScratchTilesReport& st) {
     std::ostringstream o;
-    o << "{\"contexts_ready\": " << st.contexts_ready
+    o << "{\"scratch_mode\": \"" << st.scratch_mode
+      << "\", \"contexts_ready\": " << st.contexts_ready
       << ", \"tiles_3d_total\": " << st.tiles_3d_total
       << ", \"tiles_2d_total\": " << st.tiles_2d_total
       << ", \"node_tiles_peak_sum\": " << st.node_tiles_peak_sum
@@ -630,7 +631,9 @@ std::string scratch_tiles_json(const ScratchTilesReport& st) {
       << ", \"occ_tiles_peak_sum\": " << st.occ_tiles_peak_sum
       << ", \"slab_bytes_total\": " << st.slab_bytes_total
       << ", \"dir_bytes_total\": " << st.dir_bytes_total
-      << ", \"recycles\": " << st.recycles << "}";
+      << ", \"recycles\": " << st.recycles
+      << ", \"slab_frees\": " << st.slab_frees
+      << ", \"warm_reuses\": " << st.warm_reuses << "}";
     return o.str();
 }
 

@@ -306,6 +306,129 @@ TEST_CASE("paged_grid: sparse 1000x1000x4 grid stays under 1 MiB and recycles sl
     CHECK(g2_assigned.get(5, 5).own == 1u);
 }
 
+TEST_CASE("paged_grid: flat mode provides contiguous PagePool storage and zero tile overhead", "[paged_grid]") {
+    PagePool pool;
+    pool.configure(true);
+    pool.refuse_for_test(true);
+    {
+        PagedGrid3D<TestNode> g3;
+        g3.init_flat(2, 64, 48, &pool, "nodes");
+        CHECK(g3.is_flat());
+        CHECK_FALSE(g3.empty());
+        REQUIRE(g3.flat_data() != nullptr);
+        CHECK(g3.total_tiles() == 2u * 2u * 2u);
+        CHECK(g3.allocated_tiles() == 0);
+        CHECK(g3.peak_tiles() == 0);
+        CHECK(g3.slab_bytes() == 0);
+        CHECK(g3.dir_bytes() == 0);
+        CHECK(g3.recycle_count() == 0);
+
+        g3.mut(1, 33, 25).seen = 42u;
+        const std::size_t lin = (static_cast<std::size_t>(1) * 48 + 25) * 64 + 33;
+        CHECK(g3.flat_data()[lin].seen == 42u);
+        CHECK(g3.get_idx(lin).seen == 42u);
+        CHECK(g3.try_get(1, 33, 25) == g3.flat_data() + lin);
+        CHECK(g3.try_get_mut_idx(lin) == g3.flat_data() + lin);
+        g3.mut_idx(lin).parent = 99;
+        CHECK(g3.get(1, 33, 25).parent == 99);
+
+        // recycle and recycle_warm are no-ops in flat mode.
+        g3.recycle(0);
+        g3.recycle_warm(0);
+        CHECK(g3.get(1, 33, 25).seen == 42u);
+        CHECK(g3.recycle_count() == 0);
+
+        // for_each_tile and for_each_initialized_tile visit the full flat buffer.
+        std::size_t visited = 0;
+        g3.for_each_initialized_tile([&](TestNode* p, std::size_t count) {
+            visited += count;
+            for (std::size_t i = 0; i < count; ++i) p[i].seen = 0u;
+        });
+        CHECK(visited == static_cast<std::size_t>(2) * 64 * 48);
+        CHECK(g3.get(1, 33, 25).seen == 0u);
+
+        g3.clear_values();
+        CHECK(g3.get(1, 33, 25).parent == -1);
+
+        // Move construction and assignment keep flat_data() valid and clear moved-from state.
+        g3.mut(0, 5, 6).seen = 77u;
+        PagedGrid3D<TestNode> moved(std::move(g3));
+        CHECK(moved.is_flat());
+        CHECK(moved.get(0, 5, 6).seen == 77u);
+        CHECK(g3.flat_data() == nullptr);
+        PagedGrid3D<TestNode> assigned;
+        assigned = std::move(moved);
+        CHECK(assigned.is_flat());
+        CHECK(assigned.get(0, 5, 6).seen == 77u);
+        CHECK(moved.flat_data() == nullptr);
+
+        // PagedGrid2D flat mode.
+        PagedGrid2D<TestSite> g2;
+        g2.init_flat(64, 48, &pool, "sites");
+        CHECK(g2.is_flat());
+        REQUIRE(g2.flat_data() != nullptr);
+        g2.mut(12, 34).own = 1u;
+        const std::size_t lin2 = static_cast<std::size_t>(34) * 64 + 12;
+        CHECK(g2.get_idx(lin2).own == 1u);
+        CHECK(g2.try_get(12, 34) == g2.flat_data() + lin2);
+        CHECK(g2.try_get_mut_idx(lin2) == g2.flat_data() + lin2);
+        g2.recycle_warm(0);
+        CHECK(g2.get(12, 34).own == 1u);
+        g2.for_each_initialized_tile([](TestSite* p, std::size_t count) {
+            for (std::size_t i = 0; i < count; ++i) p[i].seen = 3u;
+        });
+        CHECK(g2.get(0, 0).seen == 3u);
+        g2.clear_values();
+        CHECK(g2.get(0, 0).seen == 0u);
+        CHECK(g2.get(12, 34).own == 0u);
+    }
+    CHECK(pool.stats().bytes == 0);
+}
+
+TEST_CASE("paged_grid: recycle_warm skips zero-fill and avoids OS slab churn within retain cap", "[paged_grid]") {
+    PagedGrid3D<TestNode> g;
+    g.init(2, 512, 512);
+    // Touch 20 tiles (crosses multiple slabs: 4 + 8 + 16 = 28 tiles allocated in 3 slabs = 448 KiB).
+    for (int t = 0; t < 20; ++t) {
+        g.mut(0, (t % 16) * kTileSize + 1, (t / 16) * kTileSize + 2).seen = static_cast<uint32_t>(100 + t);
+    }
+    const std::size_t slabs_before = g.slab_bytes();
+    REQUIRE(slabs_before >= 20u * kTileCells * sizeof(TestNode));
+    CHECK(g.slab_frees() == 0);
+    CHECK(g.warm_reuses() == 0);
+
+    // Repeat warm recycle 10 times with a generous retain cap (2 MiB): zero slab frees,
+    // zero new OS allocations, and every re-acquired tile counts as a warm reuse without zero-fill.
+    for (int round = 0; round < 10; ++round) {
+        g.recycle_warm(2u * 1024u * 1024u);
+        CHECK(g.allocated_tiles() == 0);
+        CHECK(g.slab_bytes() == slabs_before);
+        CHECK(g.slab_frees() == 0);
+        for (int t = 0; t < 20; ++t) {
+            TestNode& cell = g.mut(1, (t % 16) * kTileSize + 1, (t / 16) * kTileSize + 2);
+            // Warm tile preserved its old `seen` (no std::fill_n!), which a bumped generation skips.
+            CHECK(cell.seen == static_cast<uint32_t>(100 + t));
+            cell.seen = static_cast<uint32_t>(100 + t);
+        }
+    }
+    CHECK(g.recycle_count() == 10);
+    CHECK(g.slab_frees() == 0);
+    CHECK(g.warm_reuses() == 200);
+    CHECK(g.slab_bytes() == slabs_before);
+
+    // Generation-wrap style clear visits all initialized tiles even after recycle_warm unmapped dir_.
+    g.recycle_warm(2u * 1024u * 1024u);
+    g.for_each_initialized_tile([](TestNode* p, std::size_t count) {
+        for (std::size_t i = 0; i < count; ++i) p[i].seen = 0u;
+    });
+    CHECK(g.mut(0, 1, 2).seen == 0u);
+
+    // Trimming below slabs_before releases only excess slabs and counts slab_frees.
+    g.recycle_warm(128u * 1024u);
+    CHECK(g.slab_frees() >= 1);
+    CHECK(g.slab_bytes() <= 128u * 1024u);
+}
+
 TEST_CASE("paged_grid: PagePool integration tracks and releases tile slabs cleanly", "[paged_grid][pages]") {
     PagePool pool;
     pool.configure(true);
@@ -322,29 +445,66 @@ TEST_CASE("paged_grid: PagePool integration tracks and releases tile slabs clean
     CHECK(pool.stats().bytes == 0);
 }
 
-TEST_CASE("paged_grid: GridRouter routes identically across 1t, 4t, and 8t in default and wide-batch modes",
+TEST_CASE("paged_grid: hybrid dispatch selects flat when flat fits and paged when forced or budget-constrained, routing identically across modes and thread counts",
           "[paged_grid][router]") {
     const Board b = multiclass_board();
     for (const bool wide : {false, true}) {
-        RouterOptions o = test_opts();
-        o.wide_batch = wide;
-        o.threads = 1;
-        const RouteResult r1 = route_board(b, o);
-        check_sound(b, r1);
-        const std::string ses1 = session_str(b, r1);
-        CHECK(r1.scratch_tiles.contexts_ready == 1);
-        CHECK(r1.scratch_tiles.tiles_3d_total > 0);
-        CHECK(r1.scratch_tiles.tiles_2d_total > 0);
-        CHECK(r1.scratch_tiles.node_tiles_peak_sum > 0);
-        CHECK(r1.scratch_tiles.slab_bytes_total > 0);
+        // Default on a small/medium board: flat_fit >= want -> flat mode with zero tile overhead.
+        RouterOptions o_flat = test_opts();
+        o_flat.wide_batch = wide;
+        o_flat.threads = 1;
+        const RouteResult r_flat_1 = route_board(b, o_flat);
+        check_sound(b, r_flat_1);
+        const std::string ses_flat_1 = session_str(b, r_flat_1);
+        CHECK(r_flat_1.scratch_tiles.scratch_mode == "flat");
+        CHECK(r_flat_1.scratch_tiles.contexts_ready == 1);
+        CHECK(r_flat_1.scratch_tiles.tiles_3d_total > 0);
+        CHECK(r_flat_1.scratch_tiles.tiles_2d_total > 0);
+        CHECK(r_flat_1.scratch_tiles.node_tiles_peak_sum == 0);
+        CHECK(r_flat_1.scratch_tiles.slab_bytes_total == 0);
+        CHECK(r_flat_1.scratch_tiles.recycles == 0);
 
         for (int t : {4, 8}) {
-            o.threads = t;
-            const RouteResult rt = route_board(b, o);
+            o_flat.threads = t;
+            const RouteResult rt = route_board(b, o_flat);
             check_sound(b, rt);
-            CHECK(session_str(b, rt) == ses1);
-            CHECK(rt.expansions == r1.expansions);
-            CHECK(rt.connections_routed == r1.connections_routed);
+            CHECK(rt.scratch_tiles.scratch_mode == "flat");
+            CHECK(session_str(b, rt) == ses_flat_1);
+            CHECK(rt.expansions == r_flat_1.expansions);
+            CHECK(rt.connections_routed == r_flat_1.connections_routed);
+        }
+
+        // Forced tile-paged mode: routes bit-identically to flat across 1t, 4t, and 8t.
+        RouterOptions o_paged = test_opts();
+        o_paged.wide_batch = wide;
+        o_paged.force_paged_scratch = true;
+        for (int t : {1, 4, 8}) {
+            o_paged.threads = t;
+            const RouteResult rp = route_board(b, o_paged);
+            check_sound(b, rp);
+            CHECK(rp.scratch_tiles.scratch_mode == "paged");
+            CHECK(rp.scratch_tiles.contexts_ready >= 1);
+            CHECK(rp.scratch_tiles.node_tiles_peak_sum > 0);
+            CHECK(rp.scratch_tiles.slab_bytes_total > 0);
+            CHECK(rp.scratch_tiles.slab_frees == 0);
+            CHECK(session_str(b, rp) == ses_flat_1);
+            CHECK(rp.expansions == r_flat_1.expansions);
+            CHECK(rp.connections_routed == r_flat_1.connections_routed);
         }
     }
+
+    // Paged mode with --large-pages tracks tile slabs cleanly and matches flat output.
+    RouterOptions o_lp = test_opts();
+    o_lp.threads = 2;
+    o_lp.large_pages = true;
+    o_lp.force_paged_scratch = true;
+    const RouteResult r_lp = route_board(b, o_lp);
+    check_sound(b, r_lp);
+    CHECK(r_lp.scratch_tiles.scratch_mode == "paged");
+    CHECK(r_lp.large_pages.requested);
+    RouterOptions o_ref = test_opts();
+    o_ref.threads = 2;
+    const RouteResult r_ref = route_board(b, o_ref);
+    CHECK(session_str(b, r_lp) == session_str(b, r_ref));
+    CHECK(r_lp.expansions == r_ref.expansions);
 }

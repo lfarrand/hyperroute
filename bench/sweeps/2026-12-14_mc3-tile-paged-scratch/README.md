@@ -116,3 +116,38 @@ Every KiCad demo matches both `f296b042` (`origin/main`) and `pc/0018` (`FULL_BA
 | `complex_hierarchy-rules` | `112/112` | `112/112` | `1,085,769` | **0** |
 | `interf_u-rules` | `180/200` | `180/200` | `65,064,377` | **0** |
 | `pic_programmer-rules` | `125/125` | `125/125` | `6,283,959` | **0** |
+
+## 7. MC3b Hybrid Refinement (`in use` verification, 2026-12-15)
+
+To address the two bottlenecks measured during PR #194's exclusive M2 qualification of `1178ee45` (`+6.97%–7.41%` `1t` overhead on boards where flat scratch already fits, and `3.96M` Windows soft page faults + warm-tile `std::fill_n` churn inside `PagedTilePool::recycle()` on `video` `16w`), **Hybrid MC3b** adds two surgical refinements on top of `1178ee45`:
+
+1. **Hybrid flat-vs-paged dispatch (`scratch_mode: "flat"` vs `"paged"`):** computes exact flat whole-board worker capacity `flat_fit` first and activates `32×32` tile-paged scratch only when `flat_fit < want` and paging unlocks more workers (or under test-only `RouterOptions::force_paged_scratch`). Inner A* (`search_window_impl<Paged>`, `via_check_impl<Paged>`, `activate_coarse_heuristic_impl<Paged>`) and `FineBackwardHeuristic` loops are templated on `<bool Paged>`, so `"flat"` compiles to a raw flat-pointer hot loop over `PageVec` with zero page-table indirection, zero tile-crossing branches, and zero runtime mode checks (`1t` on every board and all thread counts on `ulx3s`, `glasgow_revC`, `watchy`, `StickHub`, `interf_u`, and `<= 8t` on `coldfire`).
+2. **Zero-fill warm-slab recycling (`recycle_warm()`):** separates each paged worker's warm-slab retain cap (sized to its fair share of `max_scratch_mb` minus fixed non-paged per-worker tables, clamped per container) from its `3/4` directory-rewind hysteresis watermark, clears live flag vectors before rewinding, and skips `std::fill_n` on already-initialized warm tiles (relying on generation stamps, with `for_each_initialized_tile()` handling wraparound across all retained slabs).
+
+> **Slot state: `in use` (non-exclusive).** No exclusive wall-clock speed claims are made here; exclusive-slot M2 re-qualification follows immediately after push.
+
+- **Compilers & sanitizers verified (`-DKR_WERROR=ON`, 0 warnings):**
+  - **AMD Clang `24.0.0git`**: **504/504** CTest PASS (including expanded `test_paged_grid` covering flat, `recycle_warm`, hybrid dispatch, `flat == paged` bit-identity across `1t/4t/8t`, and `--large-pages`)
+  - **MSVC `19.52`** (`/W4 /WX`): **461/461** C++ CTest PASS
+  - **MSVC `19.52` AddressSanitizer**: **645,595 assertions in 46 test cases** PASS with zero memory errors
+- **CI regression & determinism gate:** `tools/bench.py` + `tools/ci_regression.py` + `tools/determinism.py` **PASS** (`0` new DRC, exact `BASELINES` expansions).
+
+### Hybrid MC3b `--wide-batch` Verification (`--max-scratch-mb 2048` default, `in use` slot)
+
+| Board | Threads | Mode | Workers | Routed | Expansions | `.ses` SHA-256 | Peak WS / PF (MiB) | Page faults | Recycles / Slab frees / Warm reuses | Retained slabs (MiB) | KiCad 10.0.8 new DRC |
+|---|---:|---|---:|---:|---:|---|---:|---:|---|---:|---:|
+| `video` | 1 | `flat` | 1 | `1420/1458` | `859,756,527` | `3b2e016920f1` | — / 1597.6 | 852,588 | 0 / 0 / 0 | 0.0 | — |
+| `video` | 8 | `paged` | 8 | `1420/1458` | `859,756,527` | `3b2e016920f1` | 3157.2 / 3301.4 | 1,586,609 | 805 / 1,072 / 2,616,467 | 891.5 | — |
+| `video` | 16 | `paged` | 16 | `1420/1458` | `859,756,527` | `3b2e016920f1` | 4257.1 / **4506.8** | **2,284,013** | 1,422 / 2,595 / 3,389,634 | 1118.0 | — |
+| `video` | 32 | `paged` | **16** | `1420/1458` | `859,756,527` | `3b2e016920f1` | 4275.9 / **4521.9** | **2,298,549** | 1,428 / 2,655 / 3,404,189 | 1117.8 | **0** (0 -> 0) |
+| `kit-dev-coldfire-xilinx_5213` | 1 | `flat` | 1 | `533/534` | `122,358,192` | `1479767a064d` | — / 738.7 | — | 0 / 0 / 0 | 0.0 | — |
+| `kit-dev-coldfire-xilinx_5213` | 8 | `flat` | 8 | `533/534` | `122,358,192` | `1479767a064d` | — / 2729.5 | — | 0 / 0 / 0 | 0.0 | — |
+| `kit-dev-coldfire-xilinx_5213` | 16 | `paged` | 16 | `533/534` | `122,358,192` | `1479767a064d` | 2492.9 / 2553.7 | 716,504 | 103 / 20 / 229,752 | 1162.0 | — |
+| `kit-dev-coldfire-xilinx_5213` | 32 | `paged` | **20** | `533/534` | `122,358,192` | `1479767a064d` | 2698.0 / 2770.1 | 778,411 | 189 / 46 / 381,394 | 1190.5 | **0** (0 -> 0) |
+| `ulx3s` | 1 / 8 / 16 | `flat` | 1 / 8 / 16 | `688/831` | `636,497,627` | `c2ae5d149aac` | — / 245.1–1738.2 | 115k–520k | 0 / 0 / 0 | 0.0 | **0** (283 -> 283) |
+| `glasgow_revC` | 1 / 8 / 16 | `flat` | 1 / 8 / 16 | `802/879` | `350,606,501` | `c44247a8af29` | — / 182.1–1332.7 | 85k–406k | 0 / 0 / 0 | 0.0 | **0** (74 -> 74) |
+| `watchy` | 1 / 8 / 16 | `flat` | 1 / 8 / 16 | `158/192` | `5,720,440` | `82a9f404f6d2` | — / 57.9–296.1 | 19k–79k | 0 / 0 / 0 | 0.0 | **0** (219 -> 219) |
+| `StickHub` | 1 / 8 / 16 | `flat` | 1 / 8 / 16 | `224/226` | `6,616,329` | `bcae1d133aa2` | — | — | 0 / 0 / 0 | 0.0 | **0** (0 -> 0) |
+| `interf_u` | 1 / 8 / 16 | `flat` | 1 / 8 / 16 | `198/200` | `31,995,304` | `acfec6d2b744` | — | — | 0 / 0 / 0 | 0.0 | **0** (0 -> 0) |
+
+On `video` `16w` (`--max-scratch-mb 2048`), MC3b cuts Windows page faults from `3.96M` (MC3 `1178ee45`) to **`2.28M` (`-42.3%`)**, avoids `std::fill_n` zero-fills across **`3.39M` warm tile reuses**, keeps `PeakPF` at **`4,506.8 MiB` (`4.40 GiB < 4.5 GiB`, `2.61×` below `11,761 MiB` flat)**, and routes 100% bit-identically across all boards and thread counts (`1t == 8t == 16t == 32t == origin/main`). Default routing (`--wide-batch` OFF, `--threads 8`) was also verified bit-identical across `ecc83-pp`, `pic_programmer`, `StickHub`, `interf_u`, `coldfire` (all `mode=flat`), and `video` (`mode=paged`, `8w`, `91bd853d4de2`).

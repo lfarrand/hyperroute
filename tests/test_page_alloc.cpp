@@ -451,14 +451,15 @@ TEST_CASE("pages: the router routes the same with large pages asked for, and say
     for (const char* n : {"static_cell", "edge_slot", "no_via", "count", "count_m", "site_occ", "site_m_nz",
                           "stamp_mark", "hist", "nodes", "sites"})
         CHECK(names.count(n) == 1);
-    // Node records are 16 bytes a node in 32x32 tile slabs (16 KiB/tile); with --large-pages
-    // each slab is sized to the large page granularity (2 MiB on this grid).
+    // The node records are 16 bytes a node, one block for each thread that routed (flat mode
+    // fits on this small synthetic grid).
     const std::size_t nodes = static_cast<std::size_t>(on.grid_nx) * on.grid_ny * b.layers.size();
     for (const auto& a : lp.arrays) {
         if (a.name == "nodes") {
             CHECK(a.blocks >= 1);
+            CHECK(a.blocks <= 2);
+            CHECK(a.bytes == static_cast<long long>(nodes * 16) * a.blocks);
             CHECK(a.bytes >= static_cast<long long>(2 * kMiB));
-            CHECK(a.bytes % (1024 * 16) == 0);
         }
         if (a.name == "static_cell") CHECK(a.bytes == static_cast<long long>(nodes * 4));
     }
