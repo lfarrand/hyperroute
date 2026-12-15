@@ -145,8 +145,13 @@ neighbours plus a through via to any other layer.
   Via sites beside mask openings are checked with the selected via's diameter and
   the minimum mask web for that face. If a graphic and its clearance block every grid point on
   a single-layer polygon pad, the router tries a straight, full-width stub from
-  inside the pad to a neighbouring grid point. Other nets see that stub as fixed
-  copper during search. The session includes it only if the route uses it.
+  inside the pad to a neighbouring grid point (`plan_graphic_access()`). For pads with zero legal
+  grid terminals due to grid quantisation or fine-pitch neighbour clearance (and not obstructed by a
+  named graphic keepout), `plan_no_terminal_pad_access()` searches for an exact-clearance off-grid
+  stub — first from the highest-clearance interior point, and on track-width fine-pitch pads from a
+  pad-end semicircular-cap overlap — sorted spatially along each footprint so adjacent pins alternate
+  cleanly. Other nets see these stubs as fixed
+  copper during search, and the session includes a stub only if the route uses it.
   When a named keepout or graphic still leaves the pad without a terminal, `GridRouter::build_terminals` leaves the connection in the
   denominator, leaves it unrouted, and reports the obstructing graphic's label.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
