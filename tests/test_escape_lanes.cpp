@@ -752,15 +752,33 @@ TEST_CASE("escape lanes: impossible pitch, keepout, edge clearance, and via span
         CHECK(r.escape_lanes.regions_bga == 1);
         CHECK(r.escape_lanes.regions_irregular_skipped == 1);  // U_QFP skipped as hollow_package by escape_lanes
         CHECK(r.escape_lanes.pads_escaped > 0);
-        // Confirm BOTH planners produced escapes on this mixed board.
+        // Confirm BOTH planners produced escapes on this mixed board, and that the legacy
+        // escape-planner note counts ONLY legacy fine-pitch placements (excluding retained BGA
+        // directional lanes, which report via `escape lanes:` telemetry).
         bool saw_lanes_note = false, saw_planner_note = false;
+        int planner_placed = -1, planner_fine = -1;
         for (const auto& n : r.notes) {
             if (n.find("escape lanes:") != std::string::npos) saw_lanes_note = true;
-            if (n.find("escape planner:") != std::string::npos && n.find("fine-pitch pins given an escape via") != std::string::npos)
+            const std::string prefix = "escape planner: ";
+            const std::string mid = " of ";
+            const std::string suffix = " fine-pitch pins given an escape via";
+            if (n.rfind(prefix, 0) == 0 && n.find(suffix) != std::string::npos) {
                 saw_planner_note = true;
+                const std::size_t mid_pos = n.find(mid, prefix.size());
+                REQUIRE(mid_pos != std::string::npos);
+                const std::size_t suf_pos = n.find(suffix, mid_pos + mid.size());
+                REQUIRE(suf_pos != std::string::npos);
+                planner_placed = std::stoi(n.substr(prefix.size(), mid_pos - prefix.size()));
+                planner_fine = std::stoi(n.substr(mid_pos + mid.size(), suf_pos - (mid_pos + mid.size())));
+            }
         }
         CHECK(saw_lanes_note);
         CHECK(saw_planner_note);
+        CHECK(planner_fine == 16);
+        CHECK(planner_placed > 0);
+        CHECK(planner_placed <= planner_fine);
+        // Retained BGA lanes must NOT have inflated planner_placed beyond the QFP's 16 fine pins.
+        CHECK(planner_placed + r.escape_lanes.pads_escaped > planner_fine);
         CHECK(r.connections_routed == 16);
         CHECK(verify_routes(b, r, opt).empty());
         check_all_routed_connected(b, r);

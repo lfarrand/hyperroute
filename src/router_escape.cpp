@@ -391,8 +391,9 @@ void GridRouter::plan_escapes(RouteResult& res) {
         kept.push_back(std::move(escapes_[i]));
     }
     escapes_ = std::move(kept);
+    const std::size_t planner_placed = escapes_.size() - lane_count;
     if (fine > 0)
-        note(res, "escape planner: " + std::to_string(escapes_.size()) + " of " + std::to_string(fine) +
+        note(res, "escape planner: " + std::to_string(planner_placed) + " of " + std::to_string(fine) +
                       " fine-pitch pins given an escape via");
 }
 
