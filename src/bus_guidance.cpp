@@ -224,8 +224,22 @@ bool is_power_pin_type(std::string_view pin_type) {
     return low == "power_in" || low == "power_out" || low == "pwr_in" || low == "pwr_out";
 }
 
+std::vector<Vec2> approximate_arc_3pt(Vec2 p1, Vec2 pm, Vec2 p2, int segments);
+
 bool is_power_pad(const KiCadPad& pad, std::string_view net_name) {
     return is_power_or_ground_net_name(net_name) || is_power_pin_type(pad.pin_type);
+}
+
+std::vector<const KiCadPad*> find_all_pads(const KiCadPcb& pcb, std::string_view ref,
+                                           std::string_view pad_num) {
+    std::vector<const KiCadPad*> out;
+    for (const auto& fp : pcb.footprints) {
+        if (fp.reference != ref) continue;
+        for (const auto& pad : fp.pads) {
+            if (pad.pad_number == pad_num) out.push_back(&pad);
+        }
+    }
+    return out;
 }
 
 bool pad_has_attached_copper(const KiCadPcb& pcb, const KiCadPad& pad) {
@@ -236,6 +250,31 @@ bool pad_has_attached_copper(const KiCadPcb& pcb, const KiCadPad& pad) {
         if (!pad.on_layer(seg.layer)) continue;
         const Shape seg_shape = Shape::capsule(seg.start_um, seg.end_um, std::max(0.0, seg.width_um * 0.5));
         if (dist_shape_shape(pad_shape, seg_shape) <= kCoordEpsUm) return true;
+    }
+
+    // Top-level routed copper (arc ...) tracks stay in pcb.root rather than pcb.segments.
+    for (std::size_t idx = 1; idx < pcb.root.size(); ++idx) {
+        const auto& item = pcb.root.items[idx];
+        if (!item.is_list || item.head() != "arc") continue;
+        const auto* ln = item.find("layer");
+        if (!ln || ln->size() < 2 || ln->items[1].is_list || !pad.on_layer(ln->items[1].atom)) continue;
+        const auto* st = item.find("start");
+        const auto* md = item.find("mid");
+        const auto* en = item.find("end");
+        if (!st || st->size() < 3 || !md || md->size() < 3 || !en || en->size() < 3) continue;
+        double width_um = 0.0;
+        if (const auto* w = item.find("width"); w && w->size() >= 2 && !w->items[1].is_list) {
+            width_um = std::max(0.0, w->number_at(1) * 1000.0);
+        }
+        const double half_w = width_um * 0.5;
+        const Vec2 p1{st->number_at(1) * 1000.0, st->number_at(2) * 1000.0};
+        const Vec2 pm{md->number_at(1) * 1000.0, md->number_at(2) * 1000.0};
+        const Vec2 p2{en->number_at(1) * 1000.0, en->number_at(2) * 1000.0};
+        const auto pts = approximate_arc_3pt(p1, pm, p2, 16);
+        for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
+            const Shape chord = Shape::capsule(pts[k], pts[k + 1], half_w);
+            if (dist_shape_shape(pad_shape, chord) <= kCoordEpsUm) return true;
+        }
     }
 
     for (const auto& via : pcb.vias) {
@@ -264,6 +303,21 @@ bool pad_has_attached_copper(const KiCadPcb& pcb, const KiCadPad& pad) {
         }
     }
 
+    return false;
+}
+
+bool any_physical_pad_has_copper(const KiCadPcb& pcb, std::string_view ref, std::string_view pad_num) {
+    for (const auto* pad : find_all_pads(pcb, ref, pad_num)) {
+        if (pad_has_attached_copper(pcb, *pad)) return true;
+    }
+    return false;
+}
+
+bool any_physical_pad_is_power(const KiCadPcb& pcb, std::string_view ref, std::string_view pad_num,
+                               std::string_view net_name) {
+    for (const auto* pad : find_all_pads(pcb, ref, pad_num)) {
+        if (is_power_pad(*pad, net_name)) return true;
+    }
     return false;
 }
 
@@ -425,13 +479,27 @@ std::string strip_label_prefix(std::string_view tag) {
     return t;
 }
 
+// Orient an open guide against the nearest canonical pad pair (pads[i], pads[j]) with i < j
+// in sorted `pads` order, matching untagged endpoint-pair selection so repeated calls are idempotent.
 void orient_guide_to_net_pads(GuidePolyline& g, const std::vector<Vec2>& pads) {
     if (g.closed || g.pts_um.size() < 2 || pads.size() < 2) return;
-    const Vec2 pa = pads.front();
-    const Vec2 pb = pads.back();
-    const double d_fwd = norm(g.pts_um.front() - pa) + norm(g.pts_um.back() - pb);
-    const double d_rev = norm(g.pts_um.front() - pb) + norm(g.pts_um.back() - pa);
-    if (d_rev + kCoordEpsUm < d_fwd) {
+    double best_score = std::numeric_limits<double>::infinity();
+    bool best_rev = false;
+    for (std::size_t i = 0; i < pads.size(); ++i) {
+        for (std::size_t j = i + 1; j < pads.size(); ++j) {
+            const double d_fwd = norm(g.pts_um.front() - pads[i]) + norm(g.pts_um.back() - pads[j]);
+            if (d_fwd + kZeroGap < best_score) {
+                best_score = d_fwd;
+                best_rev = false;
+            }
+            const double d_rev = norm(g.pts_um.front() - pads[j]) + norm(g.pts_um.back() - pads[i]);
+            if (d_rev + kZeroGap < best_score) {
+                best_score = d_rev;
+                best_rev = true;
+            }
+        }
+    }
+    if (best_rev) {
         std::reverse(g.pts_um.begin(), g.pts_um.end());
     }
 }
@@ -1644,10 +1712,13 @@ void match_guides_to_pcb(std::vector<GuidePolyline>& guides, const KiCadPcb& pcb
     for (auto& g : guides) {
         if (g.pts_um.size() < 2) continue;
 
-        // 1. If tagged, resolve exact or glob match against PCB nets and orient immediately.
-        //    If the tag matches no PCB net (e.g. a descriptive comment), clear matched_net and
-        //    fall through to endpoint matching.
+        // 1. Preserve `bus:` tags (e.g. `bus:D*`) before single-net exact/glob resolution so a
+        //    bus pattern never collapses to a single matching net (e.g. `D0`).
+        //    Otherwise resolve exact or glob match against PCB nets and orient immediately; if the
+        //    tag matches no PCB net (e.g. a descriptive comment), clear matched_net and fall through
+        //    to endpoint matching.
         if (!g.matched_net.empty()) {
+            if (is_bus_tag_prefix(g.tag)) continue;
             auto exact = net_pads.find(g.matched_net);
             if (exact != net_pads.end()) {
                 orient_guide_to_net_pads(g, exact->second);
@@ -1663,9 +1734,6 @@ void match_guides_to_pcb(std::vector<GuidePolyline>& guides, const KiCadPcb& pcb
                 }
             }
             if (matched_glob) continue;
-            // Preserve `bus:` tags (they name a bus rather than one net); clear unresolved non-bus names
-            // so open guides can fall through to endpoint matching.
-            if (is_bus_tag_prefix(g.tag)) continue;
             g.matched_net.clear();
         }
 
@@ -1991,13 +2059,16 @@ PinSwapPlan optimize_pin_swaps(const KiCadPcb& pcb,
                 }
                 const std::string& net_a = working_pad_nets[{group.ref, pa_num}];
                 const std::string& net_b = working_pad_nets[{group.ref, pb_num}];
-                if (!opt.allow_power_pins && (is_power_pad(*pad_a, net_a) || is_power_pad(*pad_b, net_b))) {
+                if (!opt.allow_power_pins &&
+                    (any_physical_pad_is_power(pcb, group.ref, pa_num, net_a) ||
+                     any_physical_pad_is_power(pcb, group.ref, pb_num, net_b))) {
                     plan.refusals.push_back({group.name, group.ref, pa_num + "/" + pb_num,
                                              "power/ground pin refused from swapping"});
                     continue;
                 }
                 if (!opt.allow_routed_pads &&
-                    (pad_has_attached_copper(pcb, *pad_a) || pad_has_attached_copper(pcb, *pad_b))) {
+                    (any_physical_pad_has_copper(pcb, group.ref, pa_num) ||
+                     any_physical_pad_has_copper(pcb, group.ref, pb_num))) {
                     plan.refusals.push_back({group.name, group.ref, pa_num + "/" + pb_num,
                                              "pad has attached routed copper; remove or reconcile copper before swapping"});
                     continue;
@@ -2027,9 +2098,6 @@ PinSwapPlan optimize_pin_swaps(const KiCadPcb& pcb,
             std::vector<int> identity(k);
             std::iota(identity.begin(), identity.end(), 0);
             std::vector<bool> no_flip(k, false);
-
-            const double wl_before = channel_wirelength(channels, identity, no_flip);
-            const int cr_before = count_channel_crossings(channels, identity, no_flip);
 
             std::vector<std::vector<std::int64_t>> cost(k, std::vector<std::int64_t>(k, 0));
             std::vector<std::vector<bool>> best_flip_choice(k, std::vector<bool>(k, false));
@@ -2090,10 +2158,31 @@ PinSwapPlan optimize_pin_swaps(const KiCadPcb& pcb,
                 }
             }
 
-            double wl_after = channel_wirelength(channels, assign, flips);
-            int cr_after = count_channel_crossings(channels, assign, flips);
-            if (cr_after > cr_before ||
-                (cr_after == cr_before && wl_after >= wl_before - kCoordEpsUm)) {
+            // Validate final acceptance against exact live-board MST wirelength and crossings
+            // (handles multi-pin nets where averaged centroid surrogates can diverge from true MST).
+            std::set<std::string> group_nets;
+            for (const auto& ch : channels) {
+                group_nets.insert(ch.initial_net_a);
+                group_nets.insert(ch.initial_net_b);
+            }
+            double exact_wl_before = 0.0;
+            int exact_cr_before = 0;
+            compute_combined_net_metrics(pcb, working_pad_nets, group_nets, exact_wl_before, exact_cr_before);
+
+            WorkingPadNetMap trial_nets = working_pad_nets;
+            for (std::size_t i = 0; i < k; ++i) {
+                const auto& src = channels[static_cast<std::size_t>(assign[i])];
+                trial_nets[{group.ref, channels[i].pad_a}] = flips[i] ? src.initial_net_b : src.initial_net_a;
+                trial_nets[{group.ref, channels[i].pad_b}] = flips[i] ? src.initial_net_a : src.initial_net_b;
+            }
+            double exact_wl_after = 0.0;
+            int exact_cr_after = 0;
+            compute_combined_net_metrics(pcb, trial_nets, group_nets, exact_wl_after, exact_cr_after);
+
+            const bool exact_improves =
+                (exact_cr_after < exact_cr_before) ||
+                (exact_cr_after == exact_cr_before && exact_wl_after + kCoordEpsUm < exact_wl_before);
+            if (!exact_improves) {
                 assign = identity;
                 flips = no_flip;
             }
@@ -2201,12 +2290,12 @@ PinSwapPlan optimize_pin_swaps(const KiCadPcb& pcb,
                 continue;
             }
             const std::string& cur_net = working_pad_nets[{group.ref, pad_num}];
-            if (!opt.allow_power_pins && is_power_pad(*pad, cur_net)) {
+            if (!opt.allow_power_pins && any_physical_pad_is_power(pcb, group.ref, pad_num, cur_net)) {
                 plan.refusals.push_back({group.name, group.ref, pad_num,
                                          "power/ground pin refused from swapping"});
                 continue;
             }
-            if (!opt.allow_routed_pads && pad_has_attached_copper(pcb, *pad)) {
+            if (!opt.allow_routed_pads && any_physical_pad_has_copper(pcb, group.ref, pad_num)) {
                 plan.refusals.push_back({group.name, group.ref, pad_num,
                                          "pad has attached routed copper; remove or reconcile copper before swapping"});
                 continue;
@@ -2295,9 +2384,26 @@ PinSwapPlan optimize_pin_swaps(const KiCadPcb& pcb,
             }
         }
 
-        double wl_after = assignment_wirelength(slots, assign);
-        int cr_after = count_assignment_crossings(slots, assign);
-        if (cr_after > cr_before || (cr_after == cr_before && wl_after >= wl_before - kCoordEpsUm)) {
+        // Validate final acceptance against exact live-board MST wirelength and crossings
+        // (prevents multi-pin centroid surrogates from accepting swaps that worsen true MST).
+        std::set<std::string> group_nets;
+        for (const auto& sl : slots) group_nets.insert(sl.initial_net);
+        double exact_wl_before = 0.0;
+        int exact_cr_before = 0;
+        compute_combined_net_metrics(pcb, working_pad_nets, group_nets, exact_wl_before, exact_cr_before);
+
+        WorkingPadNetMap trial_nets = working_pad_nets;
+        for (std::size_t i = 0; i < k; ++i) {
+            trial_nets[{group.ref, slots[i].pad_num}] = slots[static_cast<std::size_t>(assign[i])].initial_net;
+        }
+        double exact_wl_after = 0.0;
+        int exact_cr_after = 0;
+        compute_combined_net_metrics(pcb, trial_nets, group_nets, exact_wl_after, exact_cr_after);
+
+        const bool exact_improves =
+            (exact_cr_after < exact_cr_before) ||
+            (exact_cr_after == exact_cr_before && exact_wl_after + kCoordEpsUm < exact_wl_before);
+        if (!exact_improves) {
             assign = identity;
         }
 
@@ -2543,8 +2649,7 @@ std::string apply_pin_swaps_to_pcb_text(std::string_view pcb_text, const PinSwap
             }
 
             if (!allow_routed_pads && parsed_pcb) {
-                if (const auto* kpad = parsed_pcb->find_pad(ref, pad_num);
-                    kpad && pad_has_attached_copper(*parsed_pcb, *kpad)) {
+                if (any_physical_pad_has_copper(*parsed_pcb, ref, pad_num)) {
                     errors.push_back("refused to rewrite routed pad " + ref + "." + pad_num +
                                      " with attached copper");
                     continue;

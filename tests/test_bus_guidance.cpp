@@ -1230,3 +1230,215 @@ TEST_CASE("Review #12, #13, #14: Guide sort total order, exclusive nearest net l
         CHECK(guides[i].pts_um.front().x == Approx(snapshot[i].pts_um.front().x));
     }
 }
+
+
+// ===========================================================================
+// PR #224 Round-2 Code Review Regression Tests (findings 1-5)
+// ===========================================================================
+
+TEST_CASE("Review R2 #1: Routed copper (arc ...) tracks in pcb.root are detected as attached copper",
+          "[bus_guidance][review]") {
+    const std::string arc_pcb_text =
+        "(kicad_pcb\n"
+        "\t(version 20260206)\n"
+        "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 10 10)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"N1\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"N0\"))\n"
+        "\t)\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 30 10)\n"
+        "\t\t(property \"Reference\" \"U2\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"N0\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"N1\"))\n"
+        "\t)\n"
+        "\t(arc (start 10 10) (mid 12 11) (end 14 10) (width 0.2) (layer \"F.Cu\") (net \"N1\"))\n"
+        ")\n";
+    const KiCadPcb pcb = read_kicad_pcb(arc_pcb_text);
+    REQUIRE(pcb.segments.empty());  // arc lives only in pcb.root, not pcb.segments
+
+    SwappablePinGroup g{"U1_ARC", SwapGroupKind::PinGroup, "U1", {"1", "2"}, {}, false};
+    const PinSwapPlan refused = optimize_pin_swaps(pcb, {g});
+    CHECK(refused.swaps.empty());
+    REQUIRE(refused.refusals.size() == 1);
+    CHECK(refused.refusals[0].pad == "1");
+    CHECK_THAT(refused.refusals[0].reason, ContainsSubstring("attached routed copper"));
+
+    PinSwapOptions opt;
+    opt.allow_routed_pads = true;
+    const PinSwapPlan allowed = optimize_pin_swaps(pcb, {g}, opt);
+    REQUIRE(allowed.swaps.size() == 1);
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(arc_pcb_text, allowed, nullptr, false), std::runtime_error);
+    const std::string forced = apply_pin_swaps_to_pcb_text(arc_pcb_text, allowed, nullptr, true);
+    CHECK(read_kicad_pcb(forced).find_pad("U1", "1")->net_name == "N0");
+}
+
+TEST_CASE("Review R2 #2: Duplicate same-numbered physical pads are all checked for attached copper",
+          "[bus_guidance][review]") {
+    // Pad "1" on RN1/U1 has TWO physical copies: copy #1 at (0,0) has no copper, copy #2 at (0,0.8)
+    // has an attached track. Optimizer (PinGroup & ChannelGroup) and rewriter must ALL catch copy #2!
+    const std::string dup_pcb_text =
+        "(kicad_pcb\n"
+        "\t(version 20260206)\n"
+        "\t(layers (0 \"F.Cu\" signal))\n"
+        "\t(footprint \"R\" (layer \"F.Cu\") (at 20 10)\n"
+        "\t\t(property \"Reference\" \"RN1\")\n"
+        "\t\t(pad \"1\" smd rect (at -1 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"IN1\"))\n"
+        "\t\t(pad \"1\" smd rect (at -1 0.8) (size 0.4 0.4) (layers \"F.Cu\") (net \"IN1\"))\n"
+        "\t\t(pad \"4\" smd rect (at 1 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"OUT1\"))\n"
+        "\t\t(pad \"2\" smd rect (at -1 3) (size 0.4 0.4) (layers \"F.Cu\") (net \"IN0\"))\n"
+        "\t\t(pad \"3\" smd rect (at 1 3) (size 0.4 0.4) (layers \"F.Cu\") (net \"OUT0\"))\n"
+        "\t)\n"
+        "\t(footprint \"H\" (layer \"F.Cu\") (at 10 10)\n"
+        "\t\t(property \"Reference\" \"JL\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"IN0\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 3) (size 0.4 0.4) (layers \"F.Cu\") (net \"IN1\"))\n"
+        "\t)\n"
+        "\t(footprint \"H\" (layer \"F.Cu\") (at 30 10)\n"
+        "\t\t(property \"Reference\" \"JR\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"OUT0\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 3) (size 0.4 0.4) (layers \"F.Cu\") (net \"OUT1\"))\n"
+        "\t)\n"
+        "\t(segment (start 19 10.8) (end 16 10.8) (width 0.2) (layer \"F.Cu\") (net \"IN1\"))\n"
+        ")\n";
+    const KiCadPcb pcb = read_kicad_pcb(dup_pcb_text);
+
+    // ChannelGroup must refuse channel ("1","4") due to copper on physical copy #2 of pad "1".
+    SwappablePinGroup cg{"RN1_CH", SwapGroupKind::ChannelGroup, "RN1", {}, {{"1", "4"}, {"2", "3"}}, false};
+    const PinSwapPlan ch_refused = optimize_pin_swaps(pcb, {cg});
+    CHECK(ch_refused.swaps.empty());
+    REQUIRE(ch_refused.refusals.size() == 1);
+    CHECK_THAT(ch_refused.refusals[0].reason, ContainsSubstring("attached routed copper"));
+
+    // PinGroup must also refuse pad "1".
+    SwappablePinGroup pg{"RN1_PG", SwapGroupKind::PinGroup, "RN1", {"1", "2"}, {}, false};
+    const PinSwapPlan pg_refused = optimize_pin_swaps(pcb, {pg});
+    CHECK(pg_refused.swaps.empty());
+    REQUIRE(pg_refused.refusals.size() == 1);
+    CHECK(pg_refused.refusals[0].pad == "1");
+
+    // Rewriter preflight must also reject rewriting pad "1" when allow_routed_pads == false.
+    PinSwapOptions opt;
+    opt.allow_routed_pads = true;
+    const PinSwapPlan allowed = optimize_pin_swaps(pcb, {pg}, opt);
+    REQUIRE(allowed.swaps.size() == 1);
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(dup_pcb_text, allowed, nullptr, false), std::runtime_error);
+}
+
+TEST_CASE("Review R2 #3 & #4: Multi-pin guide orientation is idempotent and bus:D* tags are never collapsed to a single net",
+          "[bus_guidance][review]") {
+    // Review R2 #3: Multi-pin net MNET with sorted pads (-1,10), (0,0), (1,10), (2,0) mm
+    // and untagged guide (0,0)->(1,10). Both first and second match_guides_to_pcb calls must keep
+    // the exact (0,0)->(1,10) direction instead of flipping against the (-1,10)-(2,0) extrema!
+    // Review R2 #4: `bus:D*` tag on User.Eco1 must stay `matched_net == "D*"` and NOT collapse to "D0".
+    const std::string pcb_text =
+        "(kicad_pcb\n"
+        "\t(version 20260206)\n"
+        "\t(layers (0 \"F.Cu\" signal) (17 \"Dwgs.User\" user \"User.Drawings\") (21 \"Eco1.User\" user \"User.Eco1\"))\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 0 0)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at -1 10) (size 0.5 0.5) (layers \"F.Cu\") (net \"MNET\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"MNET\"))\n"
+        "\t\t(pad \"3\" smd rect (at 1 10) (size 0.5 0.5) (layers \"F.Cu\") (net \"MNET\"))\n"
+        "\t\t(pad \"4\" smd rect (at 2 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"MNET\"))\n"
+        "\t\t(pad \"5\" smd rect (at 10 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"D0\"))\n"
+        "\t\t(pad \"6\" smd rect (at 10 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"D1\"))\n"
+        "\t)\n"
+        "\t(gr_line (start 0 0) (end 1 10) (layer \"User.Drawings\"))\n"
+        "\t(gr_line (start 10 0) (end 30 0) (layer \"User.Eco1\"))\n"
+        "\t(gr_text \"bus:D*\" (at 20 0.2) (layer \"User.Eco1\"))\n"
+        ")\n";
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    auto guides = parse_user_guide_polylines(pcb_text);
+    REQUIRE(guides.size() == 2);
+
+    match_guides_to_pcb(guides, pcb, 1000.0);
+    auto it_dwg = std::find_if(guides.begin(), guides.end(),
+                               [](const GuidePolyline& g) { return g.layer == "User.Drawings"; });
+    auto it_eco = std::find_if(guides.begin(), guides.end(),
+                               [](const GuidePolyline& g) { return g.layer == "User.Eco1"; });
+    REQUIRE(it_dwg != guides.end());
+    REQUIRE(it_eco != guides.end());
+
+    // After call 1: MNET matched with (0,0)->(1,10); bus:D* preserved as "D*" (not "D0"!).
+    CHECK(it_dwg->matched_net == "MNET");
+    CHECK(it_dwg->pts_um.front().x == Approx(0.0));
+    CHECK(it_dwg->pts_um.front().y == Approx(0.0));
+    CHECK(it_dwg->pts_um.back().x == Approx(1000.0));
+    CHECK(it_dwg->pts_um.back().y == Approx(10000.0));
+    CHECK(it_eco->tag == "bus:D*");
+    CHECK(it_eco->matched_net == "D*");
+
+    // After call 2: orientation MUST remain identical (idempotent)!
+    match_guides_to_pcb(guides, pcb, 1000.0);
+    CHECK(it_dwg->matched_net == "MNET");
+    CHECK(it_dwg->pts_um.front().x == Approx(0.0));
+    CHECK(it_dwg->pts_um.front().y == Approx(0.0));
+    CHECK(it_dwg->pts_um.back().x == Approx(1000.0));
+    CHECK(it_dwg->pts_um.back().y == Approx(10000.0));
+    CHECK(it_eco->matched_net == "D*");
+}
+
+TEST_CASE("Review R2 #5: PinGroup and ChannelGroup reject swaps that shorten centroid surrogate but worsen true MST wirelength",
+          "[bus_guidance][review]") {
+    // Construct multi-pin nets where averaged external-anchor centroids favour swapping, while true
+    // Prim MST wirelength is ~38 mm WORSE after swapping (with 0 crossings in both states):
+    //   Net A: pad at (0,0), external pads at (1,0), (100,30), (101,30) -> centroid (67.3, 20)
+    //   Net B: pad at (0,20), external pads at (-1,20), (-100,-10), (-101,-10) -> centroid (-67.3, 0)
+    // Plus a symmetric 2-channel resistor array RN1 using the same multi-pin geometry!
+    const std::string mst_pcb_text =
+        "(kicad_pcb\n"
+        "\t(version 20260206)\n"
+        "\t(layers (0 \"F.Cu\" signal))\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 0 0)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"A\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 20) (size 0.5 0.5) (layers \"F.Cu\") (net \"B\"))\n"
+        "\t)\n"
+        "\t(footprint \"EA\" (layer \"F.Cu\") (at 0 0)\n"
+        "\t\t(property \"Reference\" \"EXT_A\")\n"
+        "\t\t(pad \"1\" smd rect (at 1 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"A\"))\n"
+        "\t\t(pad \"2\" smd rect (at 100 30) (size 0.5 0.5) (layers \"F.Cu\") (net \"A\"))\n"
+        "\t\t(pad \"3\" smd rect (at 101 30) (size 0.5 0.5) (layers \"F.Cu\") (net \"A\"))\n"
+        "\t)\n"
+        "\t(footprint \"EB\" (layer \"F.Cu\") (at 0 0)\n"
+        "\t\t(property \"Reference\" \"EXT_B\")\n"
+        "\t\t(pad \"1\" smd rect (at -1 20) (size 0.5 0.5) (layers \"F.Cu\") (net \"B\"))\n"
+        "\t\t(pad \"2\" smd rect (at -100 -10) (size 0.5 0.5) (layers \"F.Cu\") (net \"B\"))\n"
+        "\t\t(pad \"3\" smd rect (at -101 -10) (size 0.5 0.5) (layers \"F.Cu\") (net \"B\"))\n"
+        "\t)\n"
+        "\t(footprint \"R\" (layer \"F.Cu\") (at 0 100)\n"
+        "\t\t(property \"Reference\" \"RN1\")\n"
+        "\t\t(pad \"1\" smd rect (at -1 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"CA_L\"))\n"
+        "\t\t(pad \"4\" smd rect (at 1 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"CA_R\"))\n"
+        "\t\t(pad \"2\" smd rect (at -1 20) (size 0.5 0.5) (layers \"F.Cu\") (net \"CB_L\"))\n"
+        "\t\t(pad \"3\" smd rect (at 1 20) (size 0.5 0.5) (layers \"F.Cu\") (net \"CB_R\"))\n"
+        "\t)\n"
+        "\t(footprint \"EC\" (layer \"F.Cu\") (at 0 100)\n"
+        "\t\t(property \"Reference\" \"EXT_C\")\n"
+        "\t\t(pad \"1\" smd rect (at -2 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"CA_L\"))\n"
+        "\t\t(pad \"2\" smd rect (at -100 30) (size 0.5 0.5) (layers \"F.Cu\") (net \"CA_L\"))\n"
+        "\t\t(pad \"3\" smd rect (at -101 30) (size 0.5 0.5) (layers \"F.Cu\") (net \"CA_L\"))\n"
+        "\t\t(pad \"4\" smd rect (at 2 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"CA_R\"))\n"
+        "\t\t(pad \"5\" smd rect (at 100 30) (size 0.5 0.5) (layers \"F.Cu\") (net \"CA_R\"))\n"
+        "\t\t(pad \"6\" smd rect (at 101 30) (size 0.5 0.5) (layers \"F.Cu\") (net \"CA_R\"))\n"
+        "\t\t(pad \"7\" smd rect (at -2 20) (size 0.5 0.5) (layers \"F.Cu\") (net \"CB_L\"))\n"
+        "\t\t(pad \"8\" smd rect (at -100 -10) (size 0.5 0.5) (layers \"F.Cu\") (net \"CB_L\"))\n"
+        "\t\t(pad \"9\" smd rect (at -101 -10) (size 0.5 0.5) (layers \"F.Cu\") (net \"CB_L\"))\n"
+        "\t\t(pad \"10\" smd rect (at 2 20) (size 0.5 0.5) (layers \"F.Cu\") (net \"CB_R\"))\n"
+        "\t\t(pad \"11\" smd rect (at 100 -10) (size 0.5 0.5) (layers \"F.Cu\") (net \"CB_R\"))\n"
+        "\t\t(pad \"12\" smd rect (at 101 -10) (size 0.5 0.5) (layers \"F.Cu\") (net \"CB_R\"))\n"
+        "\t)\n"
+        ")\n";
+    const KiCadPcb pcb = read_kicad_pcb(mst_pcb_text);
+
+    SwappablePinGroup pg{"U1_MST", SwapGroupKind::PinGroup, "U1", {"1", "2"}, {}, false};
+    const PinSwapPlan pg_plan = optimize_pin_swaps(pcb, {pg});
+    CHECK(pg_plan.swaps.empty());
+    CHECK(pg_plan.wirelength_delta_um == Approx(0.0).margin(1e-6));
+
+    SwappablePinGroup cg{"RN1_MST", SwapGroupKind::ChannelGroup, "RN1", {}, {{"1", "4"}, {"2", "3"}}, false};
+    const PinSwapPlan cg_plan = optimize_pin_swaps(pcb, {cg});
+    CHECK(cg_plan.swaps.empty());
+    CHECK(cg_plan.wirelength_delta_um == Approx(0.0).margin(1e-6));
+}
