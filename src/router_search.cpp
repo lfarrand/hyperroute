@@ -2545,7 +2545,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                     nrf2 = nr.flags;
                 }
                 if (single && !p.has_neck && l2 < 64) {
-                    if (!(nrf2 & kFlagTerm) && !cell_track_ok(static_cell_[nb], u_net)) continue;
+                    if (!(nrf2 & kFlagTerm) && !(p.fanout && (nrf2 & kFlagGoal)) && !cell_track_ok(static_cell_[nb], u_net)) continue;
                     if (hard && cell_occ_ctx_t<Paged>(cx, static_cast<std::size_t>(nb), l2, x, y) > 0) continue;
                 }
                 any_cand = true;
@@ -2581,7 +2581,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                             } else {
                                 const bool narrow_nb = p.has_neck && ((nrf & kFlagNeck) != 0);
                                 const bool one = narrow_nb ? disk_single(p.neck_disk) : single;
-                                if (!(nrf & kFlagTerm)) {
+                                if (!(nrf & kFlagTerm) && !(p.fanout && (nrf & kFlagGoal))) {
                                     if (one) {
                                         if (!cell_track_ok(static_cell_[nb], u_net)) continue;
                                     } else {
@@ -3608,69 +3608,368 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     const NetPlan& p = plans_[net];
     st.connections = p.fanout_count;
     st.routed = p.existing;  // pads existing copper already takes to the pour (incremental)
-    const int reach = std::max(4, detail::ceil_to_cell(opt_.plane_fanout_um / g_));
+    const double base_reach_um = p.planned_plane ? std::max(opt_.plane_fanout_um, 1500.0) : opt_.plane_fanout_um;
+    const int reach = std::max(4, detail::ceil_to_cell(base_reach_um / g_));
     const double via_r = p.via >= 0 ? b_.vias[p.via].diameter / 2 : 0;
     const double inset = via_r + p.c + sx_;
-    auto far_inside = [&](Vec2 c, const std::vector<Vec2>& poly) {
+    auto far_inside = [&](Vec2 c, const std::vector<Vec2>& poly, double margin) {
         for (std::size_t i = 0; i < poly.size(); ++i)
-            if (dist_point_shape(c, Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0)) < inset) return false;
+            if (dist_point_shape(c, Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0)) < margin) return false;
         return true;
     };
     uint32_t plane_mask = 0;
     for (const auto& pl : b_.planes)
         if (pl.net == net && pl.layer < 32) plane_mask |= 1u << pl.layer;
     const Net& bn = b_.nets[net];
+
+    // Legacy --skip-net DSN pour fanout path (unchanged for zero regression).
+    if (!p.planned_plane) {
+        for (std::size_t k = 0; k < p.terms.size(); ++k) {
+            if (!p.fanout_pad[k] || p.terms[k].empty() || out_of_time()) continue;
+            if (cx.ov && cx.ov->cancelled()) {
+                cx.ov->aborted = true;
+                continue;
+            }
+            if (k < p.fanout_existing.size() && p.fanout_existing[k]) continue;
+            if (!is_hard(cx) && st.unreachable[k]) continue;
+            const Pad& pad = b_.pads[bn.pads[k]];
+            auto near_pad = [&](Vec2 c) {
+                for (const auto& cs : pad.copper)
+                    if (dist_point_shape(c, cs.shape) <= opt_.plane_fanout_um) return true;
+                return false;
+            };
+            Box pb;
+            for (int t : p.terms[k]) pb.add(Vec2{static_cast<double>(node_x(t)), static_cast<double>(node_y(t))});
+            int x0 = std::max(0, static_cast<int>(pb.x0) - reach), x1 = std::min(nx_ - 1, static_cast<int>(pb.x1) + reach);
+            int y0 = std::max(0, static_cast<int>(pb.y0) - reach), y1 = std::min(ny_ - 1, static_cast<int>(pb.y1) + reach);
+            clear_flag(cx, cx.marked_goals, kFlagGoal);
+            int goals = 0;
+            cx.goal_hash = 0;
+            for (const auto& pl : b_.planes) {
+                if (pl.net != net) continue;
+                for (int y = y0; y <= y1; ++y)
+                    for (int x = x0; x <= x1; ++x) {
+                        Vec2 c = center(x, y);
+                        if (!near_pad(c) || !point_in_polygon(c, pl.outline) || !far_inside(c, pl.outline, inset)) continue;
+                        bool in_hole = false;
+                        for (const auto& w : pl.windows)
+                            if (point_in_polygon(c, w) || !far_inside(c, w, inset)) in_hole = true;
+                        if (in_hole) continue;
+                        const std::size_t gn = idx(pl.layer, x, y);
+                        NodeRec& gr = cx.nodes.mut(pl.layer, x, y);
+                        if (!(gr.flags & kFlagGoal)) {
+                            gr.flags |= kFlagGoal;
+                            cx.marked_goals.push_back(static_cast<int>(gn));
+                            cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(gn));
+                        }
+                        ++goals;
+                    }
+            }
+            std::vector<int> path;
+            bool ok = false;
+            Box all{static_cast<double>(x0), static_cast<double>(y0), static_cast<double>(x1), static_cast<double>(y1)};
+            cx.no_track_layers = plane_mask;
+            for (int attempt = 0; goals > 0 && attempt < 32; ++attempt) {
+                if (!search(cx, net, p.terms[k], all, x0, y0, x1, y1, path)) break;
+                int bad = bad_via_in_path(net, path);
+                if (bad < 0) {
+                    ok = true;
+                    break;
+                }
+                mark_own_site(cx, static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad));
+            }
+            cx.no_track_layers = 0;
+            if (!ok) {
+                if (cx.clipped) cx.clip_failed = true;
+                else if (!(cx.ov && cx.ov->aborted) && detail::may_mark_unreachable(is_hard(cx), cx.forbid_on, cx.forbid_any))
+                    st.unreachable[k] = 1;
+                continue;
+            }
+            ++st.routed;
+            mark_own_vias(cx, net, path);
+            st.junctions.push_back(path.front());
+            st.junctions.push_back(path.back());
+            std::vector<uint8_t> narrow(path.size(), 0);
+            if (p.has_neck)
+                for (std::size_t q = 0; q < path.size(); ++q) narrow[q] = in_neck(cx, path[q]) ? 1 : 0;
+            st.conns.push_back({std::move(path), std::move(narrow)});
+        }
+        return;
+    }
+
+    // Planned power-plane fanout: supports off-layer stubs/vias, outside split-plane / local-pour
+    // routing, existing stitching vias, and 3-level hierarchical leader/follower --plane-share R.
+    struct TapSite {
+        int layer = 0;
+        int gx = 0;
+        int gy = 0;
+        Vec2 pos;
+    };
+    std::vector<TapSite> shared_taps;
+    const double share_r = std::max(0.0, opt_.plane_share_um);
+    const bool is_solid_net = std::find(opt_.plane_solid_nets.begin(), opt_.plane_solid_nets.end(), bn.name) !=
+                              opt_.plane_solid_nets.end();
+
+    // Seed existing fixed/locked stitching vias of this net inside any of its planned zones as
+    // valid shared plane taps (Level-2 anchors when --plane-share R > 0).
+    if (share_r > 0.0) {
+        for (const FixedVia& fv : b_.fixed_vias) {
+            if (fv.net != net || fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b_.vias.size()) continue;
+            const ViaPadstack& ps = b_.vias[static_cast<std::size_t>(fv.padstack)];
+            bool hits_zone = false;
+            for (const auto& pl : b_.planes) {
+                if (pl.net != net) continue;
+                if (pl.layer < std::min(ps.top, ps.bot) || pl.layer > std::max(ps.top, ps.bot)) continue;
+                if (point_in_polygon(fv.pos, pl.outline)) {
+                    hits_zone = true;
+                    break;
+                }
+            }
+            if (!hits_zone) continue;
+            const int vx = std::clamp(to_cx(fv.pos.x), 0, nx_ - 1);
+            const int vy = std::clamp(to_cy(fv.pos.y), 0, ny_ - 1);
+            const Vec2 vc = center(vx, vy);
+            for (int l = std::max(0, std::min(ps.top, ps.bot)); l <= std::max(ps.top, ps.bot) && l < nl_; ++l) {
+                if (l >= 0 && l < 32 && (plane_mask & (1u << l))) continue;
+                if (exact_ok(cx, net, l, vc, vc, p.w)) {
+                    shared_taps.push_back({l, vx, vy, vc});
+                }
+            }
+        }
+    }
+
+    struct FanoutPadItem {
+        std::size_t k = 0;
+        int pad_layer = 0;
+        Vec2 pos;
+        bool mandatory_leader = false;
+        bool is_leader = true;
+    };
+    std::vector<FanoutPadItem> items;
     for (std::size_t k = 0; k < p.terms.size(); ++k) {
-        if (!p.fanout_pad[k] || p.terms[k].empty() || out_of_time()) continue;
+        if (!p.fanout_pad[k] || p.terms[k].empty()) continue;
+        if (k < p.fanout_existing.size() && p.fanout_existing[k]) continue;
+        if (!is_hard(cx) && st.unreachable[k]) continue;
+        const Pad& pad = b_.pads[bn.pads[k]];
+        const int pl = node_l(p.terms[k].front());
+        Box cbb;
+        for (const auto& cs : pad.copper) cbb.add(cs.shape.bbox());
+        const double area_um2 = cbb.empty() ? 0.0 : (cbb.x1 - cbb.x0) * (cbb.y1 - cbb.y0);
+        const bool outside = (k < p.fanout_outside.size() && p.fanout_outside[k] != 0);
+        const bool mandatory = is_solid_net || (area_um2 >= 2.0e6) || outside;
+        items.push_back({k, pl, pad.pos, mandatory, true});
+    }
+
+    // Hierarchical 3-level leader/follower ordering when --plane-share R > 0:
+    //   Level 1: mandatory leaders (solid-connect / high-current / outside pads) -> dedicated vias
+    //   Level 2: primary leaders spaced >= 2.4 * R from existing taps and prior leaders -> dedicated vias
+    //   Level 3: followers within <= R of a leader or existing tap -> join leader via if cheaper, else drop via
+    std::vector<FanoutPadItem> ordered;
+    if (share_r > 0.0 && !items.empty()) {
+        std::sort(items.begin(), items.end(), [](const FanoutPadItem& a, const FanoutPadItem& b) {
+            if (a.pad_layer != b.pad_layer) return a.pad_layer < b.pad_layer;
+            const long long ax = std::llround(a.pos.x * 1e3), bx = std::llround(b.pos.x * 1e3);
+            if (ax != bx) return ax < bx;
+            const long long ay = std::llround(a.pos.y * 1e3), by = std::llround(b.pos.y * 1e3);
+            if (ay != by) return ay < by;
+            return a.k < b.k;
+        });
+
+        const double leader_sep = 2.4 * share_r;
+        std::vector<std::pair<int, Vec2>> anchors;  // (layer, pos) of existing taps + chosen leaders
+        for (const auto& stp : shared_taps) anchors.push_back({stp.layer, stp.pos});
+
+        std::vector<uint8_t> role(items.size(), 0);  // 0 = undecided, 1 = leader, 2 = follower
+        // Level 1: mandatory leaders
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (items[i].mandatory_leader) {
+                role[i] = 1;
+                anchors.push_back({items[i].pad_layer, items[i].pos});
+            }
+        }
+        // Level 2: primary leaders spaced >= 2.4 * R
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (role[i] != 0) continue;
+            bool far_enough = true;
+            for (const auto& [al, apos] : anchors) {
+                if (al == items[i].pad_layer && norm(items[i].pos - apos) < leader_sep) {
+                    far_enough = false;
+                    break;
+                }
+            }
+            if (far_enough) {
+                role[i] = 1;
+                anchors.push_back({items[i].pad_layer, items[i].pos});
+            }
+        }
+        // Level 3: assign followers within <= R of any anchor, promoting intermediate pads in (R, 2.4 R)
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (role[i] != 0) continue;
+            bool near_anchor = false;
+            for (const auto& [al, apos] : anchors) {
+                if (al == items[i].pad_layer && norm(items[i].pos - apos) <= share_r + 1e-6) {
+                    near_anchor = true;
+                    break;
+                }
+            }
+            if (near_anchor) {
+                role[i] = 2;
+            } else {
+                role[i] = 1;
+                anchors.push_back({items[i].pad_layer, items[i].pos});
+            }
+        }
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (role[i] == 1) {
+                items[i].is_leader = true;
+                ordered.push_back(items[i]);
+            }
+        }
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (role[i] == 2) {
+                items[i].is_leader = false;
+                ordered.push_back(items[i]);
+            }
+        }
+    } else {
+        ordered = std::move(items);
+    }
+
+    auto mark_goal_node = [&](int l, int x, int y, int& goals, Box& goal_box) {
+        const std::size_t gn = idx(l, x, y);
+        NodeRec& gr = cx.nodes.mut(l, x, y);
+        if (!(gr.flags & kFlagGoal)) {
+            gr.flags |= kFlagGoal;
+            cx.marked_goals.push_back(static_cast<int>(gn));
+            cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(gn));
+            goal_box.add(Vec2{static_cast<double>(x), static_cast<double>(y)});
+            ++goals;
+        }
+    };
+
+    for (const FanoutPadItem& item : ordered) {
+        if (out_of_time()) break;
         if (cx.ov && cx.ov->cancelled()) {
             cx.ov->aborted = true;
             continue;
         }
-        if (k < p.fanout_existing.size() && p.fanout_existing[k]) continue;
-        if (!is_hard(cx) && st.unreachable[k]) continue;
+        const std::size_t k = item.k;
         const Pad& pad = b_.pads[bn.pads[k]];
-        // The via must be within plane_fanout_um of the pad's copper (the box below is
-        // only a search bound).
-        auto near_pad = [&](Vec2 c) {
+        const bool is_outside = (k < p.fanout_outside.size() && p.fanout_outside[k] != 0);
+
+        auto near_pad = [&](Vec2 c, double max_d) {
             for (const auto& cs : pad.copper)
-                if (dist_point_shape(c, cs.shape) <= opt_.plane_fanout_um) return true;
+                if (dist_point_shape(c, cs.shape) <= max_d) return true;
             return false;
         };
+
         Box pb;
         for (int t : p.terms[k]) pb.add(Vec2{static_cast<double>(node_x(t)), static_cast<double>(node_y(t))});
         int x0 = std::max(0, static_cast<int>(pb.x0) - reach), x1 = std::min(nx_ - 1, static_cast<int>(pb.x1) + reach);
         int y0 = std::max(0, static_cast<int>(pb.y0) - reach), y1 = std::min(ny_ - 1, static_cast<int>(pb.y1) + reach);
+
         clear_flag(cx, cx.marked_goals, kFlagGoal);
         int goals = 0;
         cx.goal_hash = 0;
-        for (const auto& pl : b_.planes) {
-            if (pl.net != net) continue;
-            for (int y = y0; y <= y1; ++y)
-                for (int x = x0; x <= x1; ++x) {
-                    Vec2 c = center(x, y);
-                    if (!near_pad(c) || !point_in_polygon(c, pl.outline) || !far_inside(c, pl.outline)) continue;
-                    bool in_hole = false;
-                    for (const auto& w : pl.windows)
-                        if (point_in_polygon(c, w) || !far_inside(c, w)) in_hole = true;
-                    if (in_hole) continue;
-                    const std::size_t gn = idx(pl.layer, x, y);
-                    NodeRec& gr = cx.nodes.mut(pl.layer, x, y);
-                    if (!(gr.flags & kFlagGoal)) {
-                        gr.flags |= kFlagGoal;
-                        cx.marked_goals.push_back(static_cast<int>(gn));
-                        cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(gn));
+        Box goal_box;
+
+        auto collect_plane_goals = [&](int gx0, int gy0, int gx1, int gy1, double max_dist_um, double margin_um) {
+            for (const auto& pl : b_.planes) {
+                if (pl.net != net) continue;
+                for (int y = gy0; y <= gy1; ++y)
+                    for (int x = gx0; x <= gx1; ++x) {
+                        const Vec2 c = center(x, y);
+                        if (max_dist_um > 0.0 && !near_pad(c, max_dist_um)) continue;
+                        if (!point_in_polygon(c, pl.outline) || !far_inside(c, pl.outline, margin_um)) continue;
+                        bool in_hole = false;
+                        for (const auto& w : pl.windows)
+                            if (point_in_polygon(c, w) || !far_inside(c, w, margin_um)) in_hole = true;
+                        if (in_hole) continue;
+                        mark_goal_node(pl.layer, x, y, goals, goal_box);
                     }
-                    ++goals;
-                }
+            }
+        };
+
+        // 1. Local plane goals inside base_reach_um.
+        if (!is_outside) {
+            collect_plane_goals(x0, y0, x1, y1, base_reach_um, inset);
+            if (goals == 0) {
+                const double relaxed = via_r + std::min(p.c, 150.0);
+                collect_plane_goals(x0, y0, x1, y1, base_reach_um, relaxed);
+            }
         }
+
+        // 2. Outside pad (split plane / local pour): find nearest legal interior point of this
+        //    net's zone polygon and expand the search window to reach it cleanly.
+        if (goals == 0) {
+            double best_d = std::numeric_limits<double>::infinity();
+            int best_gx = -1, best_gy = -1;
+            const double relaxed = via_r + std::min(p.c, 150.0);
+            auto find_nearest = [&](double margin_um) {
+                for (const auto& pl : b_.planes) {
+                    if (pl.net != net || pl.outline.size() < 3) continue;
+                    Box obb;
+                    for (const Vec2& v : pl.outline) obb.add(v);
+                    const int ox0 = std::max(0, to_cx(obb.x0)), ox1 = std::min(nx_ - 1, to_cx(obb.x1));
+                    const int oy0 = std::max(0, to_cy(obb.y0)), oy1 = std::min(ny_ - 1, to_cy(obb.y1));
+                    const int stride = std::max(1, std::max(ox1 - ox0, oy1 - oy0) / 80);
+                    for (int y = oy0; y <= oy1; y += stride)
+                        for (int x = ox0; x <= ox1; x += stride) {
+                            const Vec2 c = center(x, y);
+                            if (!point_in_polygon(c, pl.outline) || !far_inside(c, pl.outline, margin_um)) continue;
+                            const double d = norm(c - pad.pos);
+                            if (d < best_d) {
+                                best_d = d;
+                                best_gx = x;
+                                best_gy = y;
+                            }
+                        }
+                }
+            };
+            find_nearest(inset);
+            double use_margin = inset;
+            if (best_gx < 0) {
+                find_nearest(relaxed);
+                use_margin = relaxed;
+            }
+            if (best_gx >= 0) {
+                const int pad_cells = std::max(reach, detail::ceil_to_cell(4000.0 / g_));
+                x0 = std::max(0, std::min(static_cast<int>(pb.x0), best_gx) - pad_cells);
+                x1 = std::min(nx_ - 1, std::max(static_cast<int>(pb.x1), best_gx) + pad_cells);
+                y0 = std::max(0, std::min(static_cast<int>(pb.y0), best_gy) - pad_cells);
+                y1 = std::min(ny_ - 1, std::max(static_cast<int>(pb.y1), best_gy) + pad_cells);
+                // Mark legal plane interior cells near the nearest entry region so A* has ample via sites.
+                const int gpad = std::max(reach, detail::ceil_to_cell(3000.0 / g_));
+                const int gx0 = std::max(x0, best_gx - gpad), gx1 = std::min(x1, best_gx + gpad);
+                const int gy0 = std::max(y0, best_gy - gpad), gy1 = std::min(y1, best_gy + gpad);
+                collect_plane_goals(gx0, gy0, gx1, gy1, 0.0, use_margin);
+            }
+        }
+
+        // 3. Follower via-sharing goals (--plane-share R > 0): let followers join a nearby routed
+        //    leader via or existing stitching via on the same pad layer if cheaper than a new via.
+        if (share_r > 0.0 && !item.is_leader) {
+            for (const TapSite& tap : shared_taps) {
+                if (tap.layer != item.pad_layer) continue;
+                if (norm(tap.pos - pad.pos) > share_r + 1e-6) continue;
+                x0 = std::min(x0, std::max(0, tap.gx - 4));
+                x1 = std::max(x1, std::min(nx_ - 1, tap.gx + 4));
+                y0 = std::min(y0, std::max(0, tap.gy - 4));
+                y1 = std::max(y1, std::min(ny_ - 1, tap.gy + 4));
+                mark_goal_node(tap.layer, tap.gx, tap.gy, goals, goal_box);
+            }
+        }
+
         std::vector<int> path;
         bool ok = false;
-        Box all{static_cast<double>(x0), static_cast<double>(y0), static_cast<double>(x1), static_cast<double>(y1)};
-        // No tracks on the pour layers: a goal there is only reached by a via landing on it,
-        // so the via itself sits at a checked site.
-        cx.no_track_layers = plane_mask;
+        Box tbox = goal_box.empty()
+                       ? Box{static_cast<double>(x0), static_cast<double>(y0), static_cast<double>(x1), static_cast<double>(y1)}
+                       : goal_box;
+        // Forbid tracks on plane layers OTHER than this pad's own layer (so an outside pad on an
+        // outer layer with a local pour can still route across its own layer into the pour).
+        cx.no_track_layers = plane_mask & ~((item.pad_layer >= 0 && item.pad_layer < 32) ? (1u << item.pad_layer) : 0u);
         for (int attempt = 0; goals > 0 && attempt < 32; ++attempt) {
-            if (!search(cx, net, p.terms[k], all, x0, y0, x1, y1, path)) break;
+            if (!search(cx, net, p.terms[k], tbox, x0, y0, x1, y1, path)) break;
             int bad = bad_via_in_path(net, path);
             if (bad < 0) {
                 ok = true;
@@ -3687,6 +3986,23 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         }
         ++st.routed;
         mark_own_vias(cx, net, path);
+        // If this path dropped a via into a plane layer, register its pad-layer landing cell as a
+        // leader tap site for subsequent followers when --plane-share R > 0.
+        if (share_r > 0.0 && path.size() >= 2) {
+            const int end_l = node_l(path.back());
+            if (end_l >= 0 && end_l < 32 && (plane_mask & (1u << end_l))) {
+                const int vx = node_x(path.back()), vy = node_y(path.back());
+                // Find the layer the via departed from.
+                int from_l = item.pad_layer;
+                for (std::size_t pi = path.size(); pi-- > 1;) {
+                    if (node_l(path[pi - 1]) != end_l) {
+                        from_l = node_l(path[pi - 1]);
+                        break;
+                    }
+                }
+                shared_taps.push_back({from_l, vx, vy, center(vx, vy)});
+            }
+        }
         st.junctions.push_back(path.front());
         st.junctions.push_back(path.back());
         std::vector<uint8_t> narrow(path.size(), 0);
