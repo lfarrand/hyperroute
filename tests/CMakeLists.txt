@@ -54,6 +54,7 @@ add_executable(kr_tests
   test_teardrops.cpp
   test_live_view.cpp
   test_bus_guidance.cpp
+  test_conflict_sat.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
