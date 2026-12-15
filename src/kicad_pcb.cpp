@@ -93,6 +93,92 @@ std::string deterministic_uuid(std::string_view seed) {
     return std::string(buf);
 }
 
+// Compact portable SHA-1 for RFC-4122 UUIDv5 (deterministic across all platforms).
+std::array<std::uint8_t, 20> sha1_digest(const std::uint8_t* data, std::size_t len) {
+    auto rotl32 = [](std::uint32_t v, unsigned s) -> std::uint32_t { return (v << s) | (v >> (32u - s)); };
+    std::uint32_t h0 = 0x67452301U;
+    std::uint32_t h1 = 0xEFCDAB89U;
+    std::uint32_t h2 = 0x98BADCFEU;
+    std::uint32_t h3 = 0x10325476U;
+    std::uint32_t h4 = 0xC3D2E1F0U;
+
+    const std::uint64_t bit_len = static_cast<std::uint64_t>(len) * 8ULL;
+    std::vector<std::uint8_t> msg(data, data + len);
+    msg.push_back(0x80);
+    while ((msg.size() % 64u) != 56u) msg.push_back(0x00);
+    for (int i = 7; i >= 0; --i) msg.push_back(static_cast<std::uint8_t>((bit_len >> (i * 8)) & 0xFFu));
+
+    std::uint32_t w[80];
+    for (std::size_t off = 0; off < msg.size(); off += 64u) {
+        for (int i = 0; i < 16; ++i) {
+            const std::size_t b = off + static_cast<std::size_t>(i) * 4u;
+            w[i] = (static_cast<std::uint32_t>(msg[b]) << 24) |
+                   (static_cast<std::uint32_t>(msg[b + 1]) << 16) |
+                   (static_cast<std::uint32_t>(msg[b + 2]) << 8) |
+                   static_cast<std::uint32_t>(msg[b + 3]);
+        }
+        for (int i = 16; i < 80; ++i) w[i] = rotl32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+        std::uint32_t a = h0, b = h1, c = h2, d = h3, e = h4;
+        for (int i = 0; i < 80; ++i) {
+            std::uint32_t f = 0, k = 0;
+            if (i < 20) {
+                f = (b & c) | ((~b) & d);
+                k = 0x5A827999U;
+            } else if (i < 40) {
+                f = b ^ c ^ d;
+                k = 0x6ED9EBA1U;
+            } else if (i < 60) {
+                f = (b & c) | (b & d) | (c & d);
+                k = 0x8F1BBCDCU;
+            } else {
+                f = b ^ c ^ d;
+                k = 0xCA62C1D6U;
+            }
+            const std::uint32_t tmp = rotl32(a, 5) + f + e + k + w[i];
+            e = d;
+            d = c;
+            c = rotl32(b, 30);
+            b = a;
+            a = tmp;
+        }
+        h0 += a;
+        h1 += b;
+        h2 += c;
+        h3 += d;
+        h4 += e;
+    }
+    std::array<std::uint8_t, 20> digest{};
+    const std::uint32_t hs[5] = {h0, h1, h2, h3, h4};
+    for (int i = 0; i < 5; ++i) {
+        digest[static_cast<std::size_t>(i) * 4u + 0u] = static_cast<std::uint8_t>((hs[i] >> 24) & 0xFFu);
+        digest[static_cast<std::size_t>(i) * 4u + 1u] = static_cast<std::uint8_t>((hs[i] >> 16) & 0xFFu);
+        digest[static_cast<std::size_t>(i) * 4u + 2u] = static_cast<std::uint8_t>((hs[i] >> 8) & 0xFFu);
+        digest[static_cast<std::size_t>(i) * 4u + 3u] = static_cast<std::uint8_t>(hs[i] & 0xFFu);
+    }
+    return digest;
+}
+
+std::string uuid_v5_from_name(std::string_view name) {
+    // Fixed HyperRoute zone namespace UUID: 6ba7b810-9dad-11d1-80b4-00c04fd430c8 (DNS namespace)
+    static constexpr std::uint8_t kNs[16] = {
+        0x6b, 0xa7, 0xb8, 0x10, 0x9d, 0xad, 0x11, 0xd1,
+        0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8,
+    };
+    std::vector<std::uint8_t> buf;
+    buf.reserve(16 + name.size());
+    buf.insert(buf.end(), std::begin(kNs), std::end(kNs));
+    for (char c : name) buf.push_back(static_cast<std::uint8_t>(static_cast<unsigned char>(c)));
+    auto d = sha1_digest(buf.data(), buf.size());
+    d[6] = static_cast<std::uint8_t>((d[6] & 0x0Fu) | 0x50u);  // version 5
+    d[8] = static_cast<std::uint8_t>((d[8] & 0x3Fu) | 0x80u);  // RFC-4122 variant 1
+    char out[40];
+    std::snprintf(out, sizeof(out),
+                  "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+                  d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7],
+                  d[8], d[9], d[10], d[11], d[12], d[13], d[14], d[15]);
+    return std::string(out);
+}
+
 // KiCad board-frame rotation (+X right, +Y down, positive angle is CCW on screen: +X -> -Y).
 Vec2 kicad_rotate_point(Vec2 p, double deg) {
     double rem = std::fmod(deg, 360.0);
@@ -1789,6 +1875,45 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                     }
                 }
             }
+            if (const auto* pr = item.find("priority"); pr && pr->size() >= 2 && !pr->items[1].is_list) {
+                double pv = 0.0;
+                if (parse_number(pr->items[1].atom, pv)) z.priority = static_cast<int>(std::llround(pv));
+            }
+            if (const auto* ha = item.find("hatch"); ha && ha->size() >= 3 && !ha->items[2].is_list) {
+                double hv = 0.0;
+                if (parse_number(ha->items[2].atom, hv) && hv > 0.0) z.hatch_pitch_um = hv * 1000.0;
+            }
+            if (const auto* cp = item.find("connect_pads")) {
+                z.connect_pads_mode = "thermal";
+                if (cp->size() >= 2 && !cp->items[1].is_list) {
+                    const std::string& mode = cp->items[1].atom;
+                    if (mode == "yes" || mode == "no" || mode == "thru_hole_only") {
+                        z.connect_pads_mode = mode;
+                    }
+                }
+                if (const auto* cl = cp->find("clearance"); cl && cl->size() >= 2 && !cl->items[1].is_list) {
+                    double cv = 0.0;
+                    if (parse_number(cl->items[1].atom, cv)) z.clearance_um = cv * 1000.0;
+                }
+            }
+            if (const auto* mt = item.find("min_thickness"); mt && mt->size() >= 2 && !mt->items[1].is_list) {
+                double mv = 0.0;
+                if (parse_number(mt->items[1].atom, mv)) z.min_thickness_um = mv * 1000.0;
+            }
+            if (const auto* fl = item.find("fill")) {
+                if (const auto* tg = fl->find("thermal_gap"); tg && tg->size() >= 2 && !tg->items[1].is_list) {
+                    double gv = 0.0;
+                    if (parse_number(tg->items[1].atom, gv)) z.thermal_gap_um = gv * 1000.0;
+                }
+                if (const auto* tb = fl->find("thermal_bridge_width"); tb && tb->size() >= 2 && !tb->items[1].is_list) {
+                    double wv = 0.0;
+                    if (parse_number(tb->items[1].atom, wv)) z.thermal_bridge_width_um = wv * 1000.0;
+                }
+                if (const auto* irm = fl->find("island_removal_mode"); irm && irm->size() >= 2 && !irm->items[1].is_list) {
+                    double iv = 0.0;
+                    if (parse_number(irm->items[1].atom, iv)) z.island_removal_mode = static_cast<int>(std::llround(iv));
+                }
+            }
             if (const auto* poly = item.find("polygon")) {
                 if (const auto* pts = poly->find("pts")) {
                     for (std::size_t k = 1; k < pts->size(); ++k) {
@@ -1939,6 +2064,11 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
         int nid = resolve_write_net(via.net_name, via.net_id);
         append_blocks.push_back(format_via_sexpr(via, i, indent, newline, uses_named_nets, nid));
     }
+    for (std::size_t i = 0; i < edits.add_zones.size(); ++i) {
+        const auto& zone = edits.add_zones[i];
+        int nid = resolve_write_net(zone.net_name, zone.net_id);
+        append_blocks.push_back(format_kicad_zone(zone, i, uses_named_nets, nid, indent, newline));
+    }
     for (const auto& raw_elem : edits.append_raw_elements) {
         append_blocks.push_back(raw_elem);
     }
@@ -2018,6 +2148,86 @@ void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb, const Ki
     if (!os) throw std::runtime_error("cannot open file for writing: " + path);
     os.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     if (!os) throw std::runtime_error("failed writing file: " + path);
+}
+
+std::string deterministic_zone_uuid(std::string_view net_name, std::string_view layer_spec, std::size_t index) {
+    std::ostringstream seed;
+    seed << "hyperroute:zone|" << net_name << "|" << layer_spec << "|" << index;
+    return uuid_v5_from_name(seed.str());
+}
+
+std::string format_kicad_zone(const KiCadZone& zone, std::size_t emit_index,
+                              bool uses_named_nets, int net_id,
+                              std::string_view indent, std::string_view newline) {
+    std::string layer_spec;
+    for (std::size_t i = 0; i < zone.layers.size(); ++i) {
+        if (i > 0) layer_spec.push_back(',');
+        layer_spec += zone.layers[i];
+    }
+    const std::string uuid = zone.uuid.empty()
+                                 ? deterministic_zone_uuid(zone.net_name, layer_spec, emit_index)
+                                 : zone.uuid;
+    const std::string ind(indent);
+    const std::string ind2 = ind + ind;
+    const std::string ind3 = ind2 + ind;
+    const std::string ind4 = ind3 + ind;
+    const std::string nl(newline);
+    const int emit_net_id = (net_id >= 0) ? net_id : std::max(0, zone.net_id);
+
+    std::ostringstream os;
+    os << ind << "(zone" << nl;
+    if (uses_named_nets) {
+        os << ind2 << "(net " << quote_kicad_string(zone.net_name) << ")" << nl;
+    } else {
+        os << ind2 << "(net " << emit_net_id << ")" << nl;
+        os << ind2 << "(net_name " << quote_kicad_string(zone.net_name) << ")" << nl;
+    }
+    if (zone.layers.size() == 1) {
+        os << ind2 << "(layer " << quote_kicad_string(zone.layers[0]) << ")" << nl;
+    } else if (zone.layers.size() > 1) {
+        os << ind2 << "(layers";
+        for (const auto& l : zone.layers) os << " " << quote_kicad_string(l);
+        os << ")" << nl;
+    }
+    os << ind2 << "(uuid " << quote_kicad_string(uuid) << ")" << nl;
+    if (!zone.name.empty()) {
+        os << ind2 << "(name " << quote_kicad_string(zone.name) << ")" << nl;
+    }
+    const double hatch_um = zone.hatch_pitch_um > 0.0 ? zone.hatch_pitch_um : 500.0;
+    os << ind2 << "(hatch edge " << format_mm(hatch_um) << ")" << nl;
+    os << ind2 << "(priority " << zone.priority << ")" << nl;
+    os << ind2 << "(connect_pads";
+    if (zone.connect_pads_mode == "yes" || zone.connect_pads_mode == "no" ||
+        zone.connect_pads_mode == "thru_hole_only") {
+        os << " " << zone.connect_pads_mode;
+    }
+    os << nl;
+    os << ind3 << "(clearance " << format_mm(std::max(0.0, zone.clearance_um)) << ")" << nl;
+    os << ind2 << ")" << nl;
+    os << ind2 << "(min_thickness " << format_mm(std::max(10.0, zone.min_thickness_um)) << ")" << nl;
+    os << ind2 << "(filled_areas_thickness no)" << nl;
+    os << ind2 << "(fill" << nl;
+    os << ind3 << "(thermal_gap " << format_mm(std::max(0.0, zone.thermal_gap_um)) << ")" << nl;
+    os << ind3 << "(thermal_bridge_width " << format_mm(std::max(10.0, zone.thermal_bridge_width_um)) << ")" << nl;
+    os << ind3 << "(island_removal_mode " << std::clamp(zone.island_removal_mode, 0, 2) << ")" << nl;
+    os << ind2 << ")" << nl;
+    os << ind2 << "(polygon" << nl;
+    os << ind3 << "(pts";
+    if (!zone.outline_um.empty()) {
+        os << nl << ind4;
+        for (std::size_t i = 0; i < zone.outline_um.size(); ++i) {
+            if (i > 0) {
+                if ((i % 4u) == 0u) os << nl << ind4;
+                else os << " ";
+            }
+            os << "(xy " << format_mm(zone.outline_um[i].x) << " " << format_mm(zone.outline_um[i].y) << ")";
+        }
+        os << nl << ind3;
+    }
+    os << ")" << nl;
+    os << ind2 << ")" << nl;
+    os << ind << ")";
+    return os.str();
 }
 
 // ---------------------------------------------------------------------------
