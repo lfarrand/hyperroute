@@ -8,6 +8,7 @@ add_executable(kr_tests
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
+  test_thermal_dc.cpp
   test_length_match.cpp
   test_router.cpp
   test_ses_writer.cpp
@@ -45,6 +46,7 @@ add_executable(kr_tests
   test_power_planes.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp
+  test_existing_normalize.cpp
   test_checkpoint.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
