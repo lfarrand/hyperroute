@@ -293,9 +293,9 @@ When reading the second suite:
 
 - **The PC baseline is in [bench/history/krt-boards](bench/history/krt-boards/).**
   The demo regression and full-gate baselines still cover the eight demos.
-- The PC record gives the existing new DRC counts for esp_prog, watchy and ulx3s. Until
-  they are fixed the bar on those boards is "no more than `main` has"; on every other board it
-  is zero.
+- **Zero new KiCad DRC violations on all 29 boards (8 demos + 21 KRT).** The earlier temporary
+  exception for `esp_prog`, `watchy` and `ulx3s` was dropped on 2026-12-15 (Lee) after all 21 KRT
+  boards held `0` new DRC across `krt-boards/0008` through `krt-boards/0014`.
 - Four of the 21 (`fb_t2q_*`) are one bench with different copper on it, and two of those are
   the same file. The harness strips tracks, so only their projects' rules tell them apart: they
   count as four boards because Lee asked for all of them, not because they are four tests.

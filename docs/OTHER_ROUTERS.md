@@ -29,6 +29,7 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 | [TraceMaker](https://github.com/DingoOz/TraceMaker) | GPL-3.0 | C++20 lattice router with rip-up chains, a relaxed-clearance rescue and optional CUDA/Metal cost fields; built here for the processor only | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-11-29 |
 | [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
+| [metalrouter](https://github.com/melihkarakelle/metalrouter) | MIT | Apple Metal GPU grid PathFinder (macOS / Apple Silicon, 2–8 layers), CLI | DSN → SES | no: see below |
 | [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
 | [Quilter](https://www.quilter.ai) | commercial | cloud service | uploads the board | no: needs an account |
 | TopoR, Allegro/Specctra, Altium | commercial | desktop, mostly Windows | own formats or DSN | no: licences |
@@ -41,6 +42,14 @@ Not benchmarked here:
 - **OrthoRoute**: it reads a `.ORP` file that only its plugin inside a running KiCad 10
   GUI (IPC API) can export, and its author describes it as a router for large, regular
   backplanes and BGA escapes, not a general-purpose one.
+- **metalrouter** ([`melihkarakelle/metalrouter`](https://github.com/melihkarakelle/metalrouter),
+  MIT): Apple Metal GPU grid PathFinder (`DSN → SES`, 2–8 layers) requiring macOS / Apple Silicon,
+  so it cannot run on Linux CI or Lee's Windows PC. Uses non-deterministic multi-try `--tries N`
+  runs (`44–59 s`/try on a 272-connection 4-layer board on Apple M4), 3-level hierarchical shared
+  plane-via fanout (`--plane-share`), and post-negotiation soft via renegotiation (`2.5×` / `1.6×`
+  via cost). Clean-room ideas audited on 2026-12-15 feed into plan items 17/68 (`--plane-share`),
+  79 (segmented `(min,+)` horizontal prefix scan adapted to Zen 5 AVX-512), and 87 (`2.5×`/`1.6×`
+  soft via renegotiation).
 - **Cloud and commercial routers**: they need an account or a licence. Uploading boards to a
   cloud service is a choice for the board's owner.
 - **TopoR** (Eremex; commercial, Windows) was read, not run, on 2026-11-23: how it works, its
@@ -186,5 +195,12 @@ How routers are given:
 - hyperroute is deterministic for a given build. fastroute's parallel mode is
   deterministic for any thread count. Freerouting's optimiser isn't: run it more than once
   if a difference looks small.
+- **fastroute late-2026 additions** ([`parisxmas/fastroute`](https://github.com/parisxmas/fastroute),
+  audited 2026-12-15): added `--live` (local browser live routing viewer), `--initial-session`
+  (session resume), `--tune` (length/skew tuning), `--pairs` (differential pairs),
+  `--no-neckdown-classes`, direct plane targeting / rippable plane vias / fixed zone-stitching
+  via equivalence, `--obstacle-zones=NET_OR_CLASS`, and existing-copper load normalization.
+  Clean-room HyperRoute items 85, 86, and additions to items 17, 65, 67, and 68 track the
+  corresponding capabilities without borrowing any GPL-3.0 code.
 - Times on a 2-core VM understate tools that scale with cores. All routers were given all
   cores.
