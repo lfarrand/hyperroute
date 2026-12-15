@@ -395,6 +395,12 @@ struct BoardGrade {
     double total_wirelength_um = 0.0;
     int hygiene_findings = 0;
     int si_findings = 0;
+
+    // Optional stable violation identities (multiset) and connected pad-pair identities
+    // for strict monotonic gating: when populated, any newly introduced violation or
+    // broken previously-connected pair is rejected even if aggregate counts improve.
+    std::vector<std::string> violation_ids;
+    std::vector<std::string> connected_pair_ids;
 };
 
 struct GatePolicy {
