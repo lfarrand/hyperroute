@@ -522,12 +522,14 @@ TEST_CASE("board_audit: whole-board SI audit flags impedance, reference splits, 
     bb.add_seg(30.0, 20.0, 40.0, 20.0, 0.25, "B.Cu", "USB_D+");
     bb.add_seg(30.0, 20.4, 40.0, 20.4, 0.25, "B.Cu", "USB_D-");
 
-    // In1.Cu reference plane split: GND on x=[0..18], void on x=[18..22], VCC on x=[22..45].
-    bb.add_rect_zone("In1.Cu", "GND", 0.0, 0.0, 18.0, 35.0);
-    bb.add_rect_zone("In1.Cu", "VCC", 22.0, 0.0, 45.0, 35.0);
-    // In2.Cu continuous GND plane, and a far-away GND via at (5, 5) (> 25 mm from transition at 30,20).
+    // In1.Cu: split GND/VCC under CLK_50 (y=[0..15]: GND [0..18], void [18..22], VCC [22..45]),
+    // and continuous GND under USB_D+/USB_D- (y=[16..35]) so a GND via at (30.5, 20.2) contacts GND on both planes.
+    bb.add_rect_zone("In1.Cu", "GND", 0.0, 0.0, 18.0, 15.0);
+    bb.add_rect_zone("In1.Cu", "VCC", 22.0, 0.0, 45.0, 15.0);
+    bb.add_rect_zone("In1.Cu", "GND", 0.0, 16.0, 45.0, 35.0);
+    // In2.Cu continuous GND plane, and a far-away GND via at (5, 25) (> 25 mm from transition at 30,20).
     bb.add_rect_zone("In2.Cu", "GND", 0.0, 0.0, 45.0, 35.0);
-    bb.add_via(5.0, 5.0, 0.6, 0.3, "F.Cu", "B.Cu", "GND");
+    bb.add_via(5.0, 25.0, 0.6, 0.3, "F.Cu", "B.Cu", "GND");
 
     const KiCadPcb pcb = read_kicad_pcb(bb.build());
 
@@ -693,8 +695,8 @@ TEST_CASE("board_audit: hygiene audit detects all 10 hazard classes with exact c
     bb.add_smd_pad_fp("R13", 75.0, 11.8, 0.8, 0.8, "F.Cu", "NET_MH");
     bb.add_seg(65.0, 11.8, 75.0, 11.8, 0.25, "F.Cu", "NET_MH");
 
-    // 9. Solder-mask opening hazard: F.Mask logo rect at (65..75, 24..26) bridging two nets.
-    bb.graphics.push_back("\t(gr_rect (start 65 24) (end 75 26) (stroke (width 0.1)) (layer \"F.Mask\"))\n");
+    // 9. Solder-mask opening hazard: solid F.Mask logo rect at (65..75, 24..26) bridging two nets.
+    bb.graphics.push_back("\t(gr_rect (start 65 24) (end 75 26) (stroke (width 0.1)) (fill solid) (layer \"F.Mask\"))\n");
     bb.add_smd_pad_fp("R14", 63.0, 24.5, 0.6, 0.6, "F.Cu", "NET_MASK_A");
     bb.add_smd_pad_fp("R15", 77.0, 24.5, 0.6, 0.6, "F.Cu", "NET_MASK_A");
     bb.add_seg(63.0, 24.5, 77.0, 24.5, 0.25, "F.Cu", "NET_MASK_A");
@@ -715,7 +717,7 @@ TEST_CASE("board_audit: hygiene audit detects all 10 hazard classes with exact c
     bb.add_seg(15.0, 40.0, 17.0, 42.0, 0.25, "F.Cu", "NET_TJUNCT");  // 45 deg acute T-junction on interior!
 
     bb.add_via(70.0, 12.0, 0.6, 0.3, "F.Cu", "B.Cu", "NET_MH");  // via near MH1 (edge dist 0.1 mm < 0.6 mm)
-    bb.graphics.push_back("\t(gr_rect (start 82 24) (end 86 26) (stroke (width 0.1)) (layer \"F.Mask\"))\n");
+    bb.graphics.push_back("\t(gr_rect (start 82 24) (end 86 26) (stroke (width 0.1)) (fill solid) (layer \"F.Mask\"))\n");
     bb.add_seg(80.0, 25.0, 88.0, 25.0, 0.25, "F.Cu", "NET_MASK_SINGLE");  // single-net mask exposure
 
     bb.add_seg(30.017, 40.013, 35.017, 40.013, 0.25, "F.Cu", "NET_OFFGRID_PT");  // octilinear but off 50um grid
@@ -1049,4 +1051,238 @@ TEST_CASE("board_audit: read-only smoke audit on real KRT corpus boards is deter
         CHECK(r1.read_only);
     }
     REQUIRE(checked >= 1);
+}
+
+// ===========================================================================
+// 6. PR #216 Review Regressions (all 9 Copilot findings)
+// ===========================================================================
+
+TEST_CASE("board_audit: PR #216 review regressions cover all 9 findings",
+          "[board_audit][regression]") {
+    SECTION("1. Return via must match reference net and contact copper on both reference layers") {
+        // Two GND planes (In1.Cu and In2.Cu); F.Cu -> B.Cu signal transition at (20, 10).
+        // Case A: nearby VCC via does NOT satisfy GND-to-GND return path.
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        bb.add_smd_pad_fp("U1", 10.0, 10.0, 0.8, 0.8, "F.Cu", "SIG_RV");
+        bb.add_smd_pad_fp("U2", 30.0, 10.0, 0.8, 0.8, "B.Cu", "SIG_RV");
+        bb.add_seg(10.0, 10.0, 20.0, 10.0, 0.37, "F.Cu", "SIG_RV");
+        bb.add_via(20.0, 10.0, 0.6, 0.3, "F.Cu", "B.Cu", "SIG_RV");
+        bb.add_seg(20.0, 10.0, 30.0, 10.0, 0.37, "B.Cu", "SIG_RV");
+        // In1.Cu has GND everywhere EXCEPT a void around (20.6, 10.0) [20.4..21.0, 9.5..10.5]
+        // split into left/right GND polygons so a GND via at (20.7, 10.0) sits in an antipad!
+        bb.add_rect_zone("In1.Cu", "GND", 0.0, 0.0, 20.4, 20.0);
+        bb.add_rect_zone("In1.Cu", "GND", 21.0, 0.0, 40.0, 20.0);
+        bb.add_rect_zone("In2.Cu", "GND", 0.0, 0.0, 40.0, 20.0);
+        bb.add_via(20.2, 10.0, 0.6, 0.3, "F.Cu", "B.Cu", "VCC");   // wrong reference net!
+        bb.add_via(20.7, 10.0, 0.6, 0.3, "F.Cu", "B.Cu", "GND");   // inside In1.Cu void/antipad!
+
+        SiAuditOptions opts;
+        opts.targets.push_back({"SIG_RV", "", false, "", 50.0, 5.0, std::nullopt});
+        opts.return_via_max_distance_um = 2500.0;
+
+        const KiCadPcb pcb_fail = read_kicad_pcb(bb.build());
+        const SiAuditReport r_fail = audit_board_signal_integrity(pcb_fail, nullptr, opts);
+        CHECK(r_fail.check_return_vias == CheckStatus::Fail);
+        REQUIRE(r_fail.return_via_findings.size() == 1);
+        CHECK_FALSE(r_fail.return_via_findings[0].nearest_return_via_um.has_value());
+
+        // Case B: placing a GND via at (19.5, 10.0) contacts GND copper on BOTH In1.Cu and In2.Cu -> Pass.
+        bb.add_via(19.5, 10.0, 0.6, 0.3, "F.Cu", "B.Cu", "GND");
+        const KiCadPcb pcb_pass = read_kicad_pcb(bb.build());
+        const SiAuditReport r_pass = audit_board_signal_integrity(pcb_pass, nullptr, opts);
+        CHECK(r_pass.check_return_vias == CheckStatus::Pass);
+        CHECK(r_pass.return_via_findings.empty());
+
+        // Case C: mismatched reference nets (GND on In1.Cu vs VCC on In2.Cu) -> Fail even with GND via.
+        MiniPcbBuilder bb_split;
+        bb_split.num_layers = 4;
+        bb_split.add_seg(10.0, 10.0, 20.0, 10.0, 0.37, "F.Cu", "SIG_SPLIT");
+        bb_split.add_via(20.0, 10.0, 0.6, 0.3, "F.Cu", "B.Cu", "SIG_SPLIT");
+        bb_split.add_seg(20.0, 10.0, 30.0, 10.0, 0.37, "B.Cu", "SIG_SPLIT");
+        bb_split.add_rect_zone("In1.Cu", "GND", 0.0, 0.0, 40.0, 20.0);
+        bb_split.add_rect_zone("In2.Cu", "VCC", 0.0, 0.0, 40.0, 20.0);
+        bb_split.add_via(19.5, 10.0, 0.6, 0.3, "F.Cu", "B.Cu", "GND");
+        SiAuditOptions opts_split;
+        opts_split.targets.push_back({"SIG_SPLIT", "", false, "", 50.0, 5.0, std::nullopt});
+        const SiAuditReport r_split =
+            audit_board_signal_integrity(read_kicad_pcb(bb_split.build()), nullptr, opts_split);
+        CHECK(r_split.check_return_vias == CheckStatus::Fail);
+        REQUIRE(r_split.return_via_findings.size() == 1);
+        CHECK_THAT(r_split.return_via_findings[0].reason, ContainsSubstring("differ"));
+    }
+
+    SECTION("2. Repair guard models copper widths so overlapping wide end-cap tracks are never pruned") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        // Two 200 um-wide tracks from (0,0)->(1,0) and (1,0.15)->(2,0.15) mm with pads at outer ends.
+        // Centerlines are 150 um apart at x=1 mm, but copper end-caps overlap (r1 + r2 = 200 um > 150 um).
+        bb.add_smd_pad_fp("P1", 0.0, 0.0, 0.5, 0.5, "F.Cu", "NET_CAP");
+        bb.add_smd_pad_fp("P2", 2.0, 0.15, 0.5, 0.5, "F.Cu", "NET_CAP");
+        bb.add_seg(0.0, 0.0, 1.0, 0.0, 0.20, "F.Cu", "NET_CAP");
+        bb.add_seg(1.0, 0.15, 2.0, 0.15, 0.20, "F.Cu", "NET_CAP");
+
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        const HygieneRepairResult res = apply_safe_hygiene_repairs(pcb);
+        CHECK_FALSE(res.refused);
+        CHECK(res.connectivity_preserved);
+        CHECK(res.removed_stub_segments == 0);
+        CHECK(res.edits.empty());
+    }
+
+    SECTION("3. Safe repairs refuse boards containing top-level routed copper (arc ...) tracks") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        bb.add_smd_pad_fp("P1", 0.0, 0.0, 0.5, 0.5, "F.Cu", "NET_ARC");
+        bb.add_smd_pad_fp("P2", 4.0, 2.0, 0.5, 0.5, "F.Cu", "NET_ARC");
+        bb.add_seg(0.0, 0.0, 2.0, 0.0, 0.25, "F.Cu", "NET_ARC");
+        // Top-level routed copper arc connecting (2,0) to (4,2).
+        bb.segments.push_back(
+            "\t(arc (start 2 0) (mid 3.414 0.586) (end 4 2) (width 0.25) (layer \"F.Cu\") (net \"NET_ARC\"))\n");
+
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        const HygieneRepairResult res = apply_safe_hygiene_repairs(pcb);
+        CHECK(res.refused);
+        CHECK_THAT(res.refusal_reason, ContainsSubstring("arc"));
+        CHECK(res.removed_stub_segments == 0);
+        CHECK(res.removed_dangling_vias == 0);
+        CHECK(res.edits.empty());
+        CHECK(res.repaired_pcb_text == pcb.raw_text);
+    }
+
+    SECTION("4. Return-via check detects via-in-pad F.Cu SMD pad transitioning to B.Cu track") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        bb.add_smd_pad_fp("U1", 10.0, 10.0, 1.0, 1.0, "F.Cu", "VIP_SIG");
+        bb.add_smd_pad_fp("U2", 25.0, 10.0, 1.0, 1.0, "B.Cu", "VIP_SIG");
+        // No F.Cu segment at all: through-via directly inside F.Cu SMD pad -> departing B.Cu track.
+        bb.add_via(10.0, 10.0, 0.6, 0.3, "F.Cu", "B.Cu", "VIP_SIG");
+        bb.add_seg(10.0, 10.0, 25.0, 10.0, 0.37, "B.Cu", "VIP_SIG");
+        bb.add_rect_zone("In1.Cu", "GND", 0.0, 0.0, 35.0, 20.0);
+        bb.add_rect_zone("In2.Cu", "GND", 0.0, 0.0, 35.0, 20.0);
+
+        SiAuditOptions opts;
+        opts.targets.push_back({"VIP_SIG", "", false, "", 50.0, 5.0, std::nullopt});
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        const SiAuditReport rep = audit_board_signal_integrity(pcb, nullptr, opts);
+        CHECK(rep.audited_transition_count == 1);
+        CHECK(rep.check_return_vias == CheckStatus::Fail);
+        REQUIRE(rep.return_via_findings.size() == 1);
+        CHECK(rep.return_via_findings[0].via_pos_um.x == Approx(10000.0));
+    }
+
+    SECTION("5. Partial unevaluated impedance segments return Unavailable (or Fail if any deviates)") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        bb.h_outer_mm = 0.2104;
+        bb.er_outer = 4.6;
+        // F.Cu segment is in-band (~50 ohm at 0.374 mm); B.Cu segment will have missing epsilon_r.
+        bb.add_seg(5.0, 10.0, 15.0, 10.0, 0.374, "F.Cu", "PARTIAL_NET");
+        bb.add_seg(15.0, 10.0, 25.0, 10.0, 0.374, "B.Cu", "PARTIAL_NET");
+
+        KiCadPcb pcb = read_kicad_pcb(bb.build());
+        // Remove epsilon_r from dielectric 3 (between In2.Cu and B.Cu) so B.Cu cannot be evaluated.
+        for (auto& d : pcb.stackup.dielectrics) {
+            if (d.name == "dielectric 3") d.epsilon_r = std::nullopt;
+        }
+
+        SiAuditOptions opts;
+        opts.targets.push_back({"PARTIAL_NET", "", false, "", 50.0, 5.0, std::nullopt});
+        const SiAuditReport rep_unavail = audit_board_signal_integrity(pcb, nullptr, opts);
+        CHECK(rep_unavail.check_impedance == CheckStatus::Unavailable);
+        CHECK_FALSE(rep_unavail.impedance_unavailable_reasons.empty());
+
+        // Adding a known out-of-band segment on F.Cu must still report Fail.
+        bb.add_seg(5.0, 15.0, 15.0, 15.0, 0.10, "F.Cu", "PARTIAL_NET");
+        KiCadPcb pcb_dev = read_kicad_pcb(bb.build());
+        for (auto& d : pcb_dev.stackup.dielectrics) {
+            if (d.name == "dielectric 3") d.epsilon_r = std::nullopt;
+        }
+        const SiAuditReport rep_fail = audit_board_signal_integrity(pcb_dev, nullptr, opts);
+        CHECK(rep_fail.check_impedance == CheckStatus::Fail);
+        CHECK_FALSE(rep_fail.impedance_deviations.empty());
+        CHECK_FALSE(rep_fail.impedance_unavailable_reasons.empty());
+    }
+
+    SECTION("6. Unfilled fp_rect / gr_rect / fp_circle outlines do not create false interior hazards") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        // Pad at (10, 10), size 1x1 mm, surrounded by an unfilled F.SilkS rect outline at [-2..2, -2..2] mm
+        // (1.44 mm clearance from pad edge >> 0.15 mm) and an unfilled F.SilkS circle of radius 2.5 mm.
+        bb.add_smd_pad_fp(
+            "U1", 10.0, 10.0, 1.0, 1.0, "F.Cu", "NET_OUTLINE", "rect", 0.0,
+            "\t\t(fp_rect (start -2 -2) (end 2 2) (stroke (width 0.12)) (fill none) (layer \"F.SilkS\"))\n"
+            "\t\t(fp_circle (center 0 0) (end 2.5 0) (stroke (width 0.12)) (fill none) (layer \"F.SilkS\"))");
+
+        // Track strictly inside a well-cleared unfilled F.Mask gr_rect (fill none) -> 0 mask hazards.
+        bb.graphics.push_back(
+            "\t(gr_rect (start 20 8) (end 30 12) (stroke (width 0.1)) (fill none) (layer \"F.Mask\"))\n");
+        bb.add_seg(22.0, 10.0, 28.0, 10.0, 0.25, "F.Cu", "NET_INSIDE_UNFILLED");
+
+        const HygieneAuditReport clean = audit_board_hygiene(read_kicad_pcb(bb.build()));
+        CHECK(clean.counts.silkscreen_hazards == 0);
+        CHECK(clean.counts.solder_mask_hazards == 0);
+
+        // Changing the mask rect to (fill solid) exposes the interior track -> 1 mask hazard.
+        bb.graphics.back() =
+            "\t(gr_rect (start 20 8) (end 30 12) (stroke (width 0.1)) (fill solid) (layer \"F.Mask\"))\n";
+        const HygieneAuditReport solid_rep = audit_board_hygiene(read_kicad_pcb(bb.build()));
+        CHECK(solid_rep.counts.solder_mask_hazards == 1);
+    }
+
+    SECTION("7. Adaptive arc subdivision catches silkscreen hazard on 90-deg R=5mm arc") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        // 90-deg arc centered at (10, 10), radius 5 mm: start=(15,10), mid=(13.53553,13.53553), end=(10,15).
+        // Place a 0.2x0.2 mm SMD pad right on the true arc at 22.5 deg: (14.6194, 11.9134) mm.
+        // A 2-chord approximation deviates by ~381 um here and would miss it; adaptive subdivision catches it.
+        bb.graphics.push_back(
+            "\t(gr_arc (start 15 10) (mid 13.535534 13.535534) (end 10 15) (stroke (width 0.12)) (layer \"F.SilkS\"))\n");
+        bb.add_smd_pad_fp("U1", 14.619398, 11.913417, 0.2, 0.2, "F.Cu", "NET_ARC_PAD");
+
+        const HygieneAuditReport rep = audit_board_hygiene(read_kicad_pcb(bb.build()));
+        CHECK(rep.counts.silkscreen_hazards == 1);
+    }
+
+    SECTION("8. Mask-opening check detects multi-net bridges across pads, vias, and filled zones") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        // Case A: solid F.Mask opening exposing two different-net SMD pads with ZERO segments.
+        bb.graphics.push_back(
+            "\t(gr_rect (start 9 9) (end 13 11) (stroke (width 0.05)) (fill solid) (layer \"F.Mask\"))\n");
+        bb.add_smd_pad_fp("U1", 10.0, 10.0, 0.8, 0.8, "F.Cu", "PAD_NET_A");
+        bb.add_smd_pad_fp("U2", 12.0, 10.0, 0.8, 0.8, "F.Cu", "PAD_NET_B");
+
+        // Case B: solid F.Mask opening exposing a via on VIA_NET and a filled F.Cu zone on ZONE_NET.
+        bb.graphics.push_back(
+            "\t(gr_rect (start 29 9) (end 33 11) (stroke (width 0.05)) (fill solid) (layer \"F.Mask\"))\n");
+        bb.add_via(30.0, 10.0, 0.6, 0.3, "F.Cu", "B.Cu", "VIA_NET");
+        bb.add_rect_zone("F.Cu", "ZONE_NET", 31.5, 9.0, 35.0, 11.0);
+
+        const HygieneAuditReport rep = audit_board_hygiene(read_kicad_pcb(bb.build()));
+        CHECK(rep.counts.solder_mask_hazards == 4);
+        int bridge_reasons = 0;
+        for (const auto& f : rep.findings) {
+            if (f.kind == HygieneKind::SolderMaskHazard &&
+                f.reason.find("solder-mask bridge hazard") != std::string::npos) {
+                ++bridge_reasons;
+            }
+        }
+        CHECK(bridge_reasons == 4);
+    }
+
+    SECTION("9. JSON report serializes impedance_unavailable_reasons") {
+        MiniPcbBuilder bb;
+        bb.include_stackup = false;
+        bb.add_seg(5.0, 10.0, 15.0, 10.0, 0.30, "F.Cu", "SIG_NOSTACK");
+
+        BoardAuditOptions opts;
+        opts.si.targets.push_back({"SIG_NOSTACK", "", false, "", 50.0, 5.0, std::nullopt});
+        const BoardAuditReport rep = audit_board(read_kicad_pcb(bb.build()), nullptr, opts);
+        CHECK(rep.si.check_impedance == CheckStatus::Unavailable);
+        REQUIRE_FALSE(rep.si.impedance_unavailable_reasons.empty());
+
+        const std::string json = format_board_audit_json(rep);
+        CHECK_THAT(json, ContainsSubstring("\"impedance_unavailable_reasons\": [\"board stackup section is missing\"]"));
+    }
 }

@@ -362,6 +362,8 @@ struct HygieneRepairOptions {
 };
 
 struct HygieneRepairResult {
+    bool refused = false;
+    std::string refusal_reason;
     bool connectivity_preserved = true;
     int removed_stub_segments = 0;
     int removed_dangling_vias = 0;

@@ -1182,15 +1182,24 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
         }
     }
 
-    // Index segments per net for fast lookup (including diff-pair mate coupling).
+    // Index segments and pads per net for fast lookup (including diff-pair mate coupling & via-in-pad).
     std::map<std::string, std::vector<const KiCadSegment*>> segs_by_net;
     for (const auto& seg : pcb.segments) {
         if (!seg.net_name.empty()) segs_by_net[seg.net_name].push_back(&seg);
+    }
+    std::map<std::string, std::vector<const KiCadPad*>> pads_by_net;
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& p : fp.pads) {
+            if (!p.net_name.empty() && p.pad_type != "np_thru_hole") {
+                pads_by_net[p.net_name].push_back(&p);
+            }
+        }
     }
 
     // Collect reference-net return vias and through-hole return pins.
     struct ReturnAnchor {
         Vec2 pos_um;
+        double radius_um = 0.0;
         std::string net_name;
         std::vector<std::string> span_layers;
         bool spans(std::string_view l) const {
@@ -1200,16 +1209,90 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
     std::vector<ReturnAnchor> return_anchors;
     for (const auto& v : pcb.vias) {
         if (ref_nets.count(v.net_name)) {
-            return_anchors.push_back({v.position_um, v.net_name, v.span_layers});
+            return_anchors.push_back({v.position_um, 0.5 * v.size_um, v.net_name, v.span_layers});
         }
     }
     for (const auto& fp : pcb.footprints) {
         for (const auto& p : fp.pads) {
             if (p.pad_type == "thru_hole" && ref_nets.count(p.net_name) && !p.copper_layers.empty()) {
-                return_anchors.push_back({p.position_um, p.net_name, p.copper_layers});
+                const double r = 0.5 * std::max(p.size_um.x, p.size_um.y);
+                return_anchors.push_back({p.position_um, r, p.net_name, p.copper_layers});
             }
         }
     }
+
+    auto resolve_ref_net_at = [&](const std::string& ref_layer, Vec2 pos, double via_size_um,
+                                  const std::vector<const KiCadSegment*>* sig_segs,
+                                  const std::string& sig_layer) -> std::string {
+        auto it = ref_polys_by_layer.find(ref_layer);
+        if (it == ref_polys_by_layer.end() || it->second.empty()) return {};
+        // 1. Direct containment at transition coordinate.
+        for (const KiCadFilledPolygon* poly : it->second) {
+            if (point_in_filled_poly(pos, *poly)) return poly->net_name;
+        }
+        // 2. Probe slightly outside the signal via's antipad along departing signal segments.
+        if (sig_segs) {
+            const double probe_dist = std::max(500.0, via_size_um + 250.0);
+            for (const KiCadSegment* seg : *sig_segs) {
+                if (seg->layer != sig_layer) continue;
+                const double slen = seg->length_um();
+                if (slen <= kEpsUm) continue;
+                if (dist_point_segment(pos, seg->start_um, seg->end_um) > 0.5 * via_size_um + 5.0) continue;
+                const bool from_start = (norm(pos - seg->start_um) <= norm(pos - seg->end_um));
+                const Vec2 away = from_start ? (seg->end_um - seg->start_um) : (seg->start_um - seg->end_um);
+                const double step = std::min(slen, probe_dist);
+                const Vec2 probe = pos + away * (step / slen);
+                for (const KiCadFilledPolygon* poly : it->second) {
+                    if (point_in_filled_poly(probe, *poly)) return poly->net_name;
+                }
+            }
+        }
+        // 3. Nearest filled reference polygon within return-via neighborhood (handles antipads cleanly).
+        const double search_limit = std::max(1000.0, options.return_via_max_distance_um);
+        double best_d = search_limit;
+        std::string best_net;
+        for (const KiCadFilledPolygon* poly : it->second) {
+            if (poly->pts_um.size() < 3) continue;
+            const double d = dist_point_polyline_closed(pos, poly->pts_um);
+            if (d < best_d) {
+                best_d = d;
+                best_net = poly->net_name;
+            }
+        }
+        return best_net;
+    };
+
+    auto anchor_contacts_ref_copper = [&](const ReturnAnchor& ra, const std::string& ref_layer) -> bool {
+        // Must physically connect to same-net filled plane, segment, or pad on `ref_layer`.
+        auto pit = ref_polys_by_layer.find(ref_layer);
+        if (pit != ref_polys_by_layer.end()) {
+            for (const KiCadFilledPolygon* poly : pit->second) {
+                if (poly->net_name == ra.net_name && point_in_filled_poly(ra.pos_um, *poly)) {
+                    return true;
+                }
+            }
+        }
+        auto sit_ref = segs_by_net.find(ra.net_name);
+        if (sit_ref != segs_by_net.end()) {
+            for (const KiCadSegment* seg : sit_ref->second) {
+                if (seg->layer == ref_layer &&
+                    dist_point_segment(ra.pos_um, seg->start_um, seg->end_um) <=
+                        ra.radius_um + 0.5 * seg->width_um + 2.0) {
+                    return true;
+                }
+            }
+        }
+        auto pad_ref = pads_by_net.find(ra.net_name);
+        if (pad_ref != pads_by_net.end()) {
+            for (const KiCadPad* p : pad_ref->second) {
+                if (p->on_layer(ref_layer) &&
+                    dist_point_shape(ra.pos_um, p->copper_shape_world()) <= ra.radius_um + 2.0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
 
     // Cache layer geometry extraction for impedance checks.
     struct CachedGeom {
@@ -1232,11 +1315,22 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
 
     const double cos_diff_ang = std::cos(options.diff_angle_tolerance_deg * (kPi / 180.0));
     int impedance_evaluated_segs = 0;
+    int impedance_unevaluated_segs = 0;
     int ref_plane_evaluated_segs = 0;
 
     for (const auto& [net_name, spec] : audited) {
         auto sit = segs_by_net.find(net_name);
-        if (sit == segs_by_net.end() || sit->second.empty()) continue;
+        const std::vector<const KiCadSegment*>* net_segs_ptr = (sit != segs_by_net.end()) ? &sit->second : nullptr;
+        auto pit_net = pads_by_net.find(net_name);
+        const std::vector<const KiCadPad*>* net_pads_ptr = (pit_net != pads_by_net.end()) ? &pit_net->second : nullptr;
+        bool has_net_vias = false;
+        for (const auto& v : pcb.vias) {
+            if (v.net_name == net_name) {
+                has_net_vias = true;
+                break;
+            }
+        }
+        if ((!net_segs_ptr || net_segs_ptr->empty()) && !has_net_vias) continue;
         ++report.audited_net_count;
 
         const std::vector<const KiCadSegment*>* mate_segs = nullptr;
@@ -1245,7 +1339,7 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
             if (mit != segs_by_net.end()) mate_segs = &mit->second;
         }
 
-        for (const KiCadSegment* seg : sit->second) {
+        if (net_segs_ptr) for (const KiCadSegment* seg : *net_segs_ptr) {
             const double seg_len = seg->length_um();
             if (seg_len <= kEpsUm) continue;
             ++report.audited_segment_count;
@@ -1254,6 +1348,7 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
             if (spec.has_impedance_target) {
                 const CachedGeom& cg = get_layer_geom(seg->layer, spec.coplanar_gap_um);
                 if (!cg.ready) {
+                    ++impedance_unevaluated_segs;
                     push_unique(report.impedance_unavailable_reasons, cg.refusal);
                 } else {
                     std::optional<double> coupled_gap;
@@ -1282,6 +1377,7 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
 
                     const ImpedanceSolveResult sr = solve_impedance(cg.geom, seg->width_um, coupled_gap);
                     if (!sr.ok) {
+                        ++impedance_unevaluated_segs;
                         push_unique(report.impedance_unavailable_reasons, sr.refusal_reason);
                     } else {
                         ++impedance_evaluated_segs;
@@ -1441,10 +1537,22 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
             if (via.net_name != net_name) continue;
             std::vector<std::string> touched_layers;
             const double hit_r = std::max(5.0, 0.5 * via.size_um + 5.0);
-            for (const KiCadSegment* seg : sit->second) {
-                if (!via.spans_layer(seg->layer)) continue;
-                if (dist_point_segment(via.position_um, seg->start_um, seg->end_um) <= hit_r) {
-                    push_unique(touched_layers, seg->layer);
+            if (net_segs_ptr) {
+                for (const KiCadSegment* seg : *net_segs_ptr) {
+                    if (!via.spans_layer(seg->layer)) continue;
+                    if (dist_point_segment(via.position_um, seg->start_um, seg->end_um) <=
+                        hit_r + 0.5 * seg->width_um) {
+                        push_unique(touched_layers, seg->layer);
+                    }
+                }
+            }
+            // Include same-net pad contacts (e.g. via-in-pad on F.Cu transitioning to a B.Cu track).
+            if (net_pads_ptr) {
+                for (const KiCadPad* pad : *net_pads_ptr) {
+                    if (dist_point_shape(via.position_um, pad->copper_shape_world()) > hit_r) continue;
+                    for (const auto& l : via.span_layers) {
+                        if (pad->on_layer(l)) push_unique(touched_layers, l);
+                    }
                 }
             }
             if (touched_layers.size() < 2) continue;
@@ -1459,9 +1567,35 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
             if (from_ref.empty() || to_ref.empty() || from_ref == to_ref) continue;
 
             ++report.audited_transition_count;
+            const std::string from_ref_net =
+                resolve_ref_net_at(from_ref, via.position_um, via.size_um, net_segs_ptr, from_l);
+            const std::string to_ref_net =
+                resolve_ref_net_at(to_ref, via.position_um, via.size_um, net_segs_ptr, to_l);
+
+            if (!from_ref_net.empty() && !to_ref_net.empty() && from_ref_net != to_ref_net) {
+                ReturnViaFinding rf;
+                rf.net_name = net_name;
+                rf.via_pos_um = via.position_um;
+                rf.from_layer = from_l;
+                rf.to_layer = to_l;
+                rf.from_ref_layer = from_ref;
+                rf.to_ref_layer = to_ref;
+                rf.max_allowed_um = options.return_via_max_distance_um;
+                rf.reason = "reference plane nets differ across transition ('" + from_ref_net + "' on '" +
+                            from_ref + "' vs '" + to_ref_net + "' on '" + to_ref +
+                            "'); single return via cannot directly stitch them";
+                report.return_via_findings.push_back(std::move(rf));
+                continue;
+            }
+
+            const std::string required_ref_net = !from_ref_net.empty() ? from_ref_net : to_ref_net;
             std::optional<double> nearest_um;
             for (const auto& ra : return_anchors) {
                 if (!ra.spans(from_ref) || !ra.spans(to_ref)) continue;
+                if (!required_ref_net.empty() && ra.net_name != required_ref_net) continue;
+                if (!anchor_contacts_ref_copper(ra, from_ref) || !anchor_contacts_ref_copper(ra, to_ref)) {
+                    continue;
+                }
                 const double dist = norm(ra.pos_um - via.position_um);
                 if (!nearest_um || dist < *nearest_um) nearest_um = dist;
             }
@@ -1475,13 +1609,16 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 rf.to_ref_layer = to_ref;
                 rf.nearest_return_via_um = nearest_um;
                 rf.max_allowed_um = options.return_via_max_distance_um;
+                const std::string net_note =
+                    required_ref_net.empty() ? "" : (" on net '" + required_ref_net + "'");
                 if (nearest_um) {
-                    rf.reason = "nearest return via stitching '" + from_ref + "' and '" + to_ref +
-                                "' is " + format_num(*nearest_um / 1000.0, 3) + " mm away (limit " +
+                    rf.reason = "nearest return via" + net_note + " stitching '" + from_ref + "' and '" +
+                                to_ref + "' is " + format_num(*nearest_um / 1000.0, 3) +
+                                " mm away (limit " +
                                 format_num(options.return_via_max_distance_um / 1000.0, 3) + " mm)";
                 } else {
-                    rf.reason = "no reference-net return via found stitching '" + from_ref + "' and '" +
-                                to_ref + "' near layer transition";
+                    rf.reason = "no reference-net return via" + net_note + " found contacting both '" +
+                                from_ref + "' and '" + to_ref + "' near layer transition";
                 }
                 report.return_via_findings.push_back(std::move(rf));
             }
@@ -1489,10 +1626,12 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
     }
 
     // Determine independent check statuses.
-    if (impedance_evaluated_segs > 0) {
-        report.check_impedance = report.impedance_deviations.empty() ? CheckStatus::Pass : CheckStatus::Fail;
-    } else if (!report.impedance_unavailable_reasons.empty()) {
+    if (!report.impedance_deviations.empty()) {
+        report.check_impedance = CheckStatus::Fail;
+    } else if (impedance_unevaluated_segs > 0 || !report.impedance_unavailable_reasons.empty()) {
         report.check_impedance = CheckStatus::Unavailable;
+    } else if (impedance_evaluated_segs > 0) {
+        report.check_impedance = CheckStatus::Pass;
     } else {
         report.check_impedance = CheckStatus::Unavailable;
     }
@@ -1541,9 +1680,35 @@ struct Dsu {
 struct BoardGraphicShape {
     std::string layer;
     std::string label;
-    Shape shape;
+    std::vector<Shape> shapes;
     Box bbox;
+
+    void add_shape(Shape sh) {
+        bbox.add(sh.bbox());
+        shapes.push_back(std::move(sh));
+    }
 };
+
+double dist_shape_to_graphic(const Shape& s, const BoardGraphicShape& g) {
+    double best = std::numeric_limits<double>::infinity();
+    for (const auto& sh : g.shapes) {
+        const double d = dist_shape_shape(s, sh);
+        if (d < best) {
+            best = d;
+            if (best <= 0.0) return 0.0;
+        }
+    }
+    return best;
+}
+
+bool parse_graphic_is_filled(const KiCadSExpr& node, bool default_filled) {
+    if (const auto* f = node.find("fill"); f && f->size() >= 2 && !f->items[1].is_list) {
+        const std::string& val = f->items[1].atom;
+        if (val == "solid" || val == "yes") return true;
+        if (val == "none" || val == "no") return false;
+    }
+    return default_filled;
+}
 
 bool is_hidden_text(const KiCadSExpr& node) {
     for (std::size_t i = 1; i < node.size(); ++i) {
@@ -1565,14 +1730,96 @@ double parse_stroke_width_um(const KiCadSExpr& node, double default_um = 120.0) 
     if (const auto* st = node.find("stroke")) {
         if (const auto* w = st->find("width"); w && w->size() >= 2) {
             const double val = w->number_at(1) * 1000.0;
-            if (val > 0.0) return val;
+            if (std::isfinite(val) && val >= 0.0) return val;
         }
     }
     if (const auto* w = node.find("width"); w && w->size() >= 2) {
         const double val = w->number_at(1) * 1000.0;
-        if (val > 0.0) return val;
+        if (std::isfinite(val) && val >= 0.0) return val;
     }
     return default_um;
+}
+
+// Adaptive chord subdivision with bounded sagitta error (<= 2 um) and sagitta-inflated capsule radius
+// so every point on the true circular arc is covered.
+void append_arc_capsules(Vec2 p0, Vec2 pm, Vec2 p1, double stroke_r, BoardGraphicShape& bg) {
+    constexpr double kMaxSagittaUm = 2.0;
+    const double d = 2.0 * (p0.x * (pm.y - p1.y) + pm.x * (p1.y - p0.y) + p1.x * (p0.y - pm.y));
+    if (std::abs(d) < 1e-6) {
+        bg.add_shape(Shape::capsule(p0, p1, stroke_r));
+        return;
+    }
+    const double p0_sq = p0.x * p0.x + p0.y * p0.y;
+    const double pm_sq = pm.x * pm.x + pm.y * pm.y;
+    const double p1_sq = p1.x * p1.x + p1.y * p1.y;
+    const Vec2 center{
+        (p0_sq * (pm.y - p1.y) + pm_sq * (p1.y - p0.y) + p1_sq * (p0.y - pm.y)) / d,
+        (p0_sq * (p1.x - pm.x) + pm_sq * (p0.x - p1.x) + p1_sq * (pm.x - p0.x)) / d,
+    };
+    const double rad = norm(p0 - center);
+    if (!std::isfinite(rad) || rad <= kEpsUm || rad > 1e7) {
+        bg.add_shape(Shape::capsule(p0, p1, stroke_r));
+        return;
+    }
+
+    auto norm_pos_angle = [](double a) {
+        double r = std::fmod(a, 2.0 * kPi);
+        if (r < 0.0) r += 2.0 * kPi;
+        return r;
+    };
+    const double a0 = std::atan2(p0.y - center.y, p0.x - center.x);
+    const double am = std::atan2(pm.y - center.y, pm.x - center.x);
+    const double a1 = std::atan2(p1.y - center.y, p1.x - center.x);
+    const double dm_ccw = norm_pos_angle(am - a0);
+    const double d1_ccw = norm_pos_angle(a1 - a0);
+    const double sweep = (dm_ccw <= d1_ccw) ? d1_ccw : -(2.0 * kPi - d1_ccw);
+    const double abs_sweep = std::abs(sweep);
+    if (abs_sweep <= 1e-9) {
+        bg.add_shape(Shape::capsule(p0, p1, stroke_r));
+        return;
+    }
+
+    const double cos_half = std::clamp(1.0 - kMaxSagittaUm / rad, -1.0, 1.0);
+    const double max_step = std::max(1e-3, 2.0 * std::acos(cos_half));
+    const int n_steps = std::clamp(static_cast<int>(std::ceil(abs_sweep / max_step)), 2, 128);
+    const double step = sweep / static_cast<double>(n_steps);
+    const double sag = rad * (1.0 - std::cos(0.5 * std::abs(step)));
+    const double cap_r = stroke_r + sag;
+
+    Vec2 prev = p0;
+    for (int i = 1; i <= n_steps; ++i) {
+        const Vec2 next = (i == n_steps)
+                              ? p1
+                              : Vec2{center.x + rad * std::cos(a0 + step * static_cast<double>(i)),
+                                     center.y + rad * std::sin(a0 + step * static_cast<double>(i))};
+        bg.add_shape(Shape::capsule(prev, next, cap_r));
+        prev = next;
+    }
+}
+
+void append_circle_outline_capsules(Vec2 center, double rad, double stroke_r, BoardGraphicShape& bg) {
+    constexpr double kMaxSagittaUm = 2.0;
+    if (rad <= kEpsUm) {
+        bg.add_shape(Shape::circle(center, stroke_r));
+        return;
+    }
+    const double cos_half = std::clamp(1.0 - kMaxSagittaUm / rad, -1.0, 1.0);
+    const double max_step = std::max(1e-3, 2.0 * std::acos(cos_half));
+    const int n_steps = std::clamp(static_cast<int>(std::ceil((2.0 * kPi) / max_step)), 8, 128);
+    const double step = (2.0 * kPi) / static_cast<double>(n_steps);
+    const double sag = rad * (1.0 - std::cos(0.5 * step));
+    const double cap_r = stroke_r + sag;
+
+    Vec2 first{center.x + rad, center.y};
+    Vec2 prev = first;
+    for (int i = 1; i <= n_steps; ++i) {
+        const Vec2 next = (i == n_steps)
+                              ? first
+                              : Vec2{center.x + rad * std::cos(step * static_cast<double>(i)),
+                                     center.y + rad * std::sin(step * static_cast<double>(i))};
+        bg.add_shape(Shape::capsule(prev, next, cap_r));
+        prev = next;
+    }
 }
 
 std::string normalize_non_copper_layer(std::string_view raw) {
@@ -1599,13 +1846,11 @@ void parse_graphic_node(const KiCadSExpr& node,
         return in_footprint ? (fp_pos + kicad_rotate(p, fp_rot_deg)) : p;
     };
 
-    auto push_shape = [&](Shape sh, const std::string& kind_tag) {
+    auto make_graphic = [&](const std::string& kind_tag) {
         BoardGraphicShape bg;
         bg.layer = layer;
         bg.label = label_prefix.empty() ? kind_tag : (label_prefix + ":" + kind_tag);
-        bg.bbox = sh.bbox();
-        bg.shape = std::move(sh);
-        out.push_back(std::move(bg));
+        return bg;
     };
 
     if (h == "gr_line" || h == "fp_line") {
@@ -1613,7 +1858,9 @@ void parse_graphic_node(const KiCadSExpr& node,
         const auto* en = node.find("end");
         if (!st || !en) return;
         const double r = 0.5 * parse_stroke_width_um(node);
-        push_shape(Shape::capsule(to_world(parse_xy_mm(st)), to_world(parse_xy_mm(en)), r), h);
+        BoardGraphicShape bg = make_graphic(h);
+        bg.add_shape(Shape::capsule(to_world(parse_xy_mm(st)), to_world(parse_xy_mm(en)), r));
+        out.push_back(std::move(bg));
     } else if (h == "gr_rect" || h == "fp_rect") {
         const auto* st = node.find("start");
         const auto* en = node.find("end");
@@ -1626,7 +1873,17 @@ void parse_graphic_node(const KiCadSExpr& node,
             to_world({b.x, b.y}),
             to_world({a.x, b.y}),
         };
-        push_shape(Shape::polygon(std::move(corners)), h);
+        const bool filled = parse_graphic_is_filled(node, false);
+        const double stroke_w = parse_stroke_width_um(node, filled ? 0.0 : 120.0);
+        const double r = 0.5 * stroke_w;
+        BoardGraphicShape bg = make_graphic(h);
+        if (filled) bg.add_shape(Shape::polygon(corners));
+        if (!filled || r > 0.0) {
+            for (std::size_t i = 0; i < 4; ++i) {
+                bg.add_shape(Shape::capsule(corners[i], corners[(i + 1) % 4], r));
+            }
+        }
+        out.push_back(std::move(bg));
     } else if (h == "gr_poly" || h == "fp_poly") {
         const auto* pts_node = node.find("pts");
         if (!pts_node) return;
@@ -1634,27 +1891,49 @@ void parse_graphic_node(const KiCadSExpr& node,
         for (const auto* xy : pts_node->find_all("xy")) {
             pts.push_back(to_world(parse_xy_mm(xy)));
         }
-        if (pts.size() >= 3) push_shape(Shape::polygon(std::move(pts)), h);
+        if (pts.size() < 3) return;
+        const bool filled = parse_graphic_is_filled(node, true);
+        const double stroke_w = parse_stroke_width_um(node, filled ? 0.0 : 120.0);
+        const double r = 0.5 * stroke_w;
+        BoardGraphicShape bg = make_graphic(h);
+        if (filled) bg.add_shape(Shape::polygon(pts));
+        if (!filled || r > 0.0) {
+            for (std::size_t i = 0; i < pts.size(); ++i) {
+                bg.add_shape(Shape::capsule(pts[i], pts[(i + 1) % pts.size()], r));
+            }
+        }
+        out.push_back(std::move(bg));
     } else if (h == "gr_circle" || h == "fp_circle") {
         const auto* cen = node.find("center");
         const auto* en = node.find("end");
         if (!cen || !en) return;
         const Vec2 c_w = to_world(parse_xy_mm(cen));
         const Vec2 e_w = to_world(parse_xy_mm(en));
-        const double rad = norm(e_w - c_w) + 0.5 * parse_stroke_width_um(node);
-        push_shape(Shape::circle(c_w, rad), h);
+        const double rad = norm(e_w - c_w);
+        const bool filled = parse_graphic_is_filled(node, false);
+        const double stroke_w = parse_stroke_width_um(node, filled ? 0.0 : 120.0);
+        const double r = 0.5 * stroke_w;
+        BoardGraphicShape bg = make_graphic(h);
+        if (filled) {
+            bg.add_shape(Shape::circle(c_w, rad + r));
+        } else {
+            append_circle_outline_capsules(c_w, rad, r, bg);
+        }
+        out.push_back(std::move(bg));
     } else if (h == "gr_arc" || h == "fp_arc") {
         const auto* st = node.find("start");
         const auto* md = node.find("mid");
         const auto* en = node.find("end");
         if (!st || !en) return;
         const double r = 0.5 * parse_stroke_width_um(node);
+        BoardGraphicShape bg = make_graphic(h);
         if (md) {
-            push_shape(Shape::capsule(to_world(parse_xy_mm(st)), to_world(parse_xy_mm(md)), r), h);
-            push_shape(Shape::capsule(to_world(parse_xy_mm(md)), to_world(parse_xy_mm(en)), r), h);
+            append_arc_capsules(to_world(parse_xy_mm(st)), to_world(parse_xy_mm(md)),
+                                to_world(parse_xy_mm(en)), r, bg);
         } else {
-            push_shape(Shape::capsule(to_world(parse_xy_mm(st)), to_world(parse_xy_mm(en)), r), h);
+            bg.add_shape(Shape::capsule(to_world(parse_xy_mm(st)), to_world(parse_xy_mm(en)), r));
         }
+        out.push_back(std::move(bg));
     } else if (h == "gr_text" || h == "fp_text" || h == "property") {
         if (is_hidden_text(node)) return;
         const auto* at = node.find("at");
@@ -1684,7 +1963,9 @@ void parse_graphic_node(const KiCadSExpr& node,
             center + kicad_rotate({half_w, half_h}, text_rot),
             center + kicad_rotate({-half_w, half_h}, text_rot),
         };
-        push_shape(Shape::polygon(std::move(corners)), h + "(" + text_val + ")");
+        BoardGraphicShape bg = make_graphic(h + "(" + text_val + ")");
+        bg.add_shape(Shape::polygon(std::move(corners)));
+        out.push_back(std::move(bg));
     }
 }
 
@@ -2334,72 +2615,134 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
     // -----------------------------------------------------------------------
     const std::vector<BoardGraphicShape> graphics = extract_mask_and_silk_graphics(pcb);
     if (!graphics.empty()) {
-        // Precompute pad shapes per outer copper face for fast silkscreen checks.
+        // Precompute outer-face copper items (segments, pads, vias, filled zones) for mask & silk checks.
         struct PadFaceEntry {
             const KiCadPad* pad = nullptr;
             Shape shape;
             Box bbox;
         };
+        struct FaceCopperItem {
+            std::string kind_name;  // "track", "pad", "via", "zone"
+            std::string net_name;
+            Vec2 pos_um;
+            std::optional<Vec2> start_um;
+            std::optional<Vec2> end_um;
+            Shape shape;
+            Box bbox;
+            std::size_t element_index = 0;
+        };
         std::vector<PadFaceEntry> f_cu_pads;
         std::vector<PadFaceEntry> b_cu_pads;
+        std::vector<FaceCopperItem> f_cu_copper;
+        std::vector<FaceCopperItem> b_cu_copper;
+
+        for (std::size_t si = 0; si < pcb.segments.size(); ++si) {
+            const auto& seg = pcb.segments[si];
+            if (seg.layer != "F.Cu" && seg.layer != "B.Cu") continue;
+            Shape sh = Shape::capsule(seg.start_um, seg.end_um, 0.5 * seg.width_um);
+            Box bb = sh.bbox();
+            FaceCopperItem item{"track", seg.net_name, (seg.start_um + seg.end_um) * 0.5,
+                                seg.start_um, seg.end_um, std::move(sh), bb, si};
+            if (seg.layer == "F.Cu") f_cu_copper.push_back(std::move(item));
+            else b_cu_copper.push_back(std::move(item));
+        }
+        std::size_t pad_seq = 0;
         for (const auto& fp : pcb.footprints) {
             for (const auto& p : fp.pads) {
+                const std::size_t pidx = pad_seq++;
                 if (p.pad_type == "np_thru_hole") continue;
                 const bool on_f = p.on_layer("F.Cu");
                 const bool on_b = p.on_layer("B.Cu");
                 if (!on_f && !on_b) continue;
                 Shape sh = p.copper_shape_world();
                 Box bb = sh.bbox();
-                if (on_f) f_cu_pads.push_back({&p, sh, bb});
-                if (on_b) b_cu_pads.push_back({&p, std::move(sh), bb});
+                if (on_f) {
+                    f_cu_pads.push_back({&p, sh, bb});
+                    f_cu_copper.push_back({"pad", p.net_name, p.position_um, std::nullopt, std::nullopt,
+                                           sh, bb, pidx});
+                }
+                if (on_b) {
+                    b_cu_pads.push_back({&p, sh, bb});
+                    b_cu_copper.push_back({"pad", p.net_name, p.position_um, std::nullopt, std::nullopt,
+                                           std::move(sh), bb, pidx});
+                }
+            }
+        }
+        for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
+            const auto& v = pcb.vias[vi];
+            const bool on_f = v.spans_layer("F.Cu");
+            const bool on_b = v.spans_layer("B.Cu");
+            if (!on_f && !on_b) continue;
+            Shape sh = Shape::circle(v.position_um, 0.5 * v.size_um);
+            Box bb = sh.bbox();
+            if (on_f) {
+                f_cu_copper.push_back({"via", v.net_name, v.position_um, std::nullopt, std::nullopt,
+                                       sh, bb, vi});
+            }
+            if (on_b) {
+                b_cu_copper.push_back({"via", v.net_name, v.position_um, std::nullopt, std::nullopt,
+                                       std::move(sh), bb, vi});
+            }
+        }
+        std::size_t zone_seq = 0;
+        for (const auto& z : pcb.zones) {
+            if (z.is_keepout) continue;
+            for (const auto& poly : z.filled_polygons) {
+                const std::size_t zidx = zone_seq++;
+                if (poly.pts_um.size() < 3) continue;
+                if (poly.layer != "F.Cu" && poly.layer != "B.Cu") continue;
+                Shape sh = Shape::polygon(poly.pts_um);
+                Box bb = sh.bbox();
+                Vec2 mid{0.5 * (bb.x0 + bb.x1), 0.5 * (bb.y0 + bb.y1)};
+                FaceCopperItem item{"zone", poly.net_name, mid, std::nullopt, std::nullopt,
+                                    std::move(sh), bb, zidx};
+                if (poly.layer == "F.Cu") f_cu_copper.push_back(std::move(item));
+                else b_cu_copper.push_back(std::move(item));
             }
         }
 
         for (std::size_t gi = 0; gi < graphics.size(); ++gi) {
             const auto& g = graphics[gi];
+            if (g.shapes.empty()) continue;
             if (g.layer == "F.Mask" || g.layer == "B.Mask") {
                 const std::string cu_layer = (g.layer == "F.Mask") ? "F.Cu" : "B.Cu";
-                const Box test_box = g.bbox.inflated(options.solder_mask_clearance_um + 1000.0);
+                const auto& face_copper = (g.layer == "F.Mask") ? f_cu_copper : b_cu_copper;
+                const Box test_box = g.bbox.inflated(options.solder_mask_clearance_um + 10.0);
                 std::set<std::string> exposed_nets;
                 std::vector<std::pair<std::size_t, double>> hits;
 
-                for (std::size_t si = 0; si < pcb.segments.size(); ++si) {
-                    const auto& seg = pcb.segments[si];
-                    if (seg.layer != cu_layer) continue;
-                    Box sb;
-                    sb.add(seg.start_um);
-                    sb.add(seg.end_um);
-                    if (sb.x1 < test_box.x0 || sb.x0 > test_box.x1 ||
-                        sb.y1 < test_box.y0 || sb.y0 > test_box.y1) {
+                for (std::size_t ci = 0; ci < face_copper.size(); ++ci) {
+                    const auto& item = face_copper[ci];
+                    if (item.bbox.x1 < test_box.x0 || item.bbox.x0 > test_box.x1 ||
+                        item.bbox.y1 < test_box.y0 || item.bbox.y0 > test_box.y1) {
                         continue;
                     }
-                    const double dist = dist_segment_shape(seg.start_um, seg.end_um, g.shape) -
-                                        0.5 * seg.width_um;
+                    const double dist = dist_shape_to_graphic(item.shape, g);
                     if (dist < options.solder_mask_clearance_um - kEpsUm) {
-                        exposed_nets.insert(seg.net_name);
-                        hits.emplace_back(si, dist);
+                        if (!item.net_name.empty()) exposed_nets.insert(item.net_name);
+                        hits.emplace_back(ci, dist);
                     }
                 }
                 const bool multi_net_bridge = (exposed_nets.size() >= 2);
-                for (const auto& [si, dist] : hits) {
-                    const auto& seg = pcb.segments[si];
+                for (const auto& [ci, dist] : hits) {
+                    const auto& item = face_copper[ci];
                     HygieneFinding f;
                     f.kind = HygieneKind::SolderMaskHazard;
                     f.severity = "error";
-                    f.net_name = seg.net_name;
+                    f.net_name = item.net_name;
                     f.layer = g.layer;
-                    f.pos_um = (seg.start_um + seg.end_um) * 0.5;
-                    f.start_um = seg.start_um;
-                    f.end_um = seg.end_um;
+                    f.pos_um = item.pos_um;
+                    f.start_um = item.start_um;
+                    f.end_um = item.end_um;
                     f.measured_value = dist;
                     f.threshold_value = options.solder_mask_clearance_um;
                     f.reference = g.label;
-                    f.element_index = si;
+                    f.element_index = item.element_index;
                     f.reason = multi_net_bridge
                                    ? ("solder-mask bridge hazard: opening " + g.label +
-                                      " exposes multiple nets on " + cu_layer)
-                                   : ("copper track clearance to solder-mask opening " + g.label +
-                                      " is " + format_num(dist, 1) + " um (required >= " +
+                                      " exposes multiple nets on " + cu_layer + " (" + item.kind_name + ")")
+                                   : ("copper " + item.kind_name + " clearance to solder-mask opening " +
+                                      g.label + " is " + format_num(dist, 1) + " um (required >= " +
                                       format_num(options.solder_mask_clearance_um, 1) + " um)");
                     record_finding(report, std::move(f));
                 }
@@ -2411,7 +2754,7 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                         pe.bbox.y1 < test_box.y0 || pe.bbox.y0 > test_box.y1) {
                         continue;
                     }
-                    const double dist = dist_shape_shape(g.shape, pe.shape);
+                    const double dist = dist_shape_to_graphic(pe.shape, g);
                     if (dist < options.silkscreen_pad_clearance_um - kEpsUm) {
                         HygieneFinding f;
                         f.kind = HygieneKind::SilkscreenHazard;
@@ -2488,24 +2831,31 @@ std::map<std::string, std::vector<int>> compute_pad_connectivity(
         const std::size_t off_zone = off_via + n_vias;
         Dsu dsu(off_zone + n_zones);
 
-        // Segment-segment contacts on same layer.
+        std::vector<Shape> zone_shapes;
+        zone_shapes.reserve(n_zones);
+        for (const auto* poly : zones) {
+            zone_shapes.push_back(Shape::polygon(poly->pts_um));
+        }
+
+        // Width-aware segment-segment contacts on same layer (copper capsules).
         for (std::size_t a = 0; a < n_segs; ++a) {
             const auto& sa = pcb.segments[segs[a]];
             for (std::size_t b = a + 1; b < n_segs; ++b) {
                 const auto& sb = pcb.segments[segs[b]];
                 if (sa.layer != sb.layer) continue;
-                if (dist_segment_segment(sa.start_um, sa.end_um, sb.start_um, sb.end_um) <= tol_um) {
+                const double contact_r = 0.5 * (sa.width_um + sb.width_um) + tol_um;
+                if (dist_segment_segment(sa.start_um, sa.end_um, sb.start_um, sb.end_um) <= contact_r) {
                     dsu.unite(static_cast<int>(off_seg + a), static_cast<int>(off_seg + b));
                 }
             }
         }
-        // Pad contacts with segments, vias, zones.
+        // Width-aware pad contacts with segments, vias, zones.
         for (std::size_t pi = 0; pi < n_pads; ++pi) {
             const Shape psh = pads[pi]->copper_shape_world();
             for (std::size_t a = 0; a < n_segs; ++a) {
                 const auto& sa = pcb.segments[segs[a]];
                 if (pads[pi]->on_layer(sa.layer) &&
-                    dist_segment_shape(sa.start_um, sa.end_um, psh) <= tol_um) {
+                    dist_segment_shape(sa.start_um, sa.end_um, psh) <= 0.5 * sa.width_um + tol_um) {
                     dsu.unite(static_cast<int>(pi), static_cast<int>(off_seg + a));
                 }
             }
@@ -2521,34 +2871,36 @@ std::map<std::string, std::vector<int>> compute_pad_connectivity(
             }
             for (std::size_t zi = 0; zi < n_zones; ++zi) {
                 if (pads[pi]->on_layer(zones[zi]->layer) &&
-                    point_in_filled_poly(pads[pi]->position_um, *zones[zi])) {
+                    dist_shape_shape(psh, zone_shapes[zi]) <= tol_um) {
                     dsu.unite(static_cast<int>(pi), static_cast<int>(off_zone + zi));
                 }
             }
         }
-        // Via contacts with segments & zones.
+        // Width-aware via contacts with segments & zones.
         for (std::size_t vi = 0; vi < n_vias; ++vi) {
             const auto& v = pcb.vias[vias[vi]];
             for (std::size_t a = 0; a < n_segs; ++a) {
                 const auto& sa = pcb.segments[segs[a]];
                 if (v.spans_layer(sa.layer) &&
-                    dist_point_segment(v.position_um, sa.start_um, sa.end_um) <= 0.5 * v.size_um + tol_um) {
+                    dist_point_segment(v.position_um, sa.start_um, sa.end_um) <=
+                        0.5 * (v.size_um + sa.width_um) + tol_um) {
                     dsu.unite(static_cast<int>(off_via + vi), static_cast<int>(off_seg + a));
                 }
             }
             for (std::size_t zi = 0; zi < n_zones; ++zi) {
-                if (v.spans_layer(zones[zi]->layer) && point_in_filled_poly(v.position_um, *zones[zi])) {
+                if (v.spans_layer(zones[zi]->layer) &&
+                    dist_point_shape(v.position_um, zone_shapes[zi]) <= 0.5 * v.size_um + tol_um) {
                     dsu.unite(static_cast<int>(off_via + vi), static_cast<int>(off_zone + zi));
                 }
             }
         }
-        // Segment contacts with zones.
+        // Width-aware segment contacts with zones.
         for (std::size_t a = 0; a < n_segs; ++a) {
             const auto& sa = pcb.segments[segs[a]];
             for (std::size_t zi = 0; zi < n_zones; ++zi) {
                 if (sa.layer == zones[zi]->layer &&
-                    (point_in_filled_poly(sa.start_um, *zones[zi]) ||
-                     point_in_filled_poly(sa.end_um, *zones[zi]))) {
+                    dist_segment_shape(sa.start_um, sa.end_um, zone_shapes[zi]) <=
+                        0.5 * sa.width_um + tol_um) {
                     dsu.unite(static_cast<int>(off_seg + a), static_cast<int>(off_zone + zi));
                 }
             }
@@ -2569,11 +2921,31 @@ std::map<std::string, std::vector<int>> compute_pad_connectivity(
     return signatures;
 }
 
+bool board_has_copper_arcs(const KiCadPcb& pcb) {
+    if (!pcb.root.is_list) return false;
+    for (std::size_t i = 1; i < pcb.root.size(); ++i) {
+        const auto& item = pcb.root.items[i];
+        if (item.is_list && item.head() == "arc") return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
                                                const HygieneRepairOptions& options) {
     HygieneRepairResult result;
+    if (board_has_copper_arcs(pcb)) {
+        result.refused = true;
+        result.refusal_reason =
+            "safe hygiene repairs refused: board contains top-level routed copper (arc ...) tracks "
+            "not yet modeled in the repair connectivity graph";
+        result.notes.push_back(result.refusal_reason);
+        result.connectivity_preserved = true;
+        result.repaired_pcb_text = pcb.raw_text;
+        return result;
+    }
+
     std::vector<bool> seg_active(pcb.segments.size(), true);
     std::vector<bool> via_active(pcb.vias.size(), true);
     const auto baseline_conn = compute_pad_connectivity(pcb, seg_active, via_active, options.connect_tol_um);
@@ -2592,25 +2964,35 @@ HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
 
     auto endpoint_is_free = [&](std::size_t seg_idx, Vec2 pt) -> bool {
         const auto& seg = pcb.segments[seg_idx];
+        const double half_w = 0.5 * seg.width_um;
         for (std::size_t j = 0; j < pcb.segments.size(); ++j) {
             if (j == seg_idx || !seg_active[j]) continue;
             const auto& o = pcb.segments[j];
             if (o.net_name != seg.net_name || o.layer != seg.layer) continue;
-            if (dist_point_segment(pt, o.start_um, o.end_um) <= options.connect_tol_um) return false;
+            if (dist_point_segment(pt, o.start_um, o.end_um) <=
+                half_w + 0.5 * o.width_um + options.connect_tol_um) {
+                return false;
+            }
         }
         for (const KiCadPad* p : pads_by_net[seg.net_name]) {
-            if (point_touches_pad_on_layer(pt, *p, seg.layer, options.connect_tol_um)) return false;
+            if (point_touches_pad_on_layer(pt, *p, seg.layer, half_w + options.connect_tol_um)) {
+                return false;
+            }
         }
         for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
             if (!via_active[vi]) continue;
             const auto& v = pcb.vias[vi];
             if (v.net_name == seg.net_name &&
-                point_touches_via_on_layer(pt, v, seg.layer, options.connect_tol_um)) {
+                point_touches_via_on_layer(pt, v, seg.layer, half_w + options.connect_tol_um)) {
                 return false;
             }
         }
         for (const KiCadFilledPolygon* poly : zones_by_net[seg.net_name]) {
-            if (poly->layer == seg.layer && point_in_filled_poly(pt, *poly)) return false;
+            if (poly->layer == seg.layer &&
+                (point_in_filled_poly(pt, *poly) ||
+                 dist_point_polyline_closed(pt, poly->pts_um) <= half_w + options.connect_tol_um)) {
+                return false;
+            }
         }
         return true;
     };
@@ -2625,7 +3007,7 @@ HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
                 const auto& seg = pcb.segments[si];
                 if (seg.net_name == via.net_name && seg.layer == layer &&
                     dist_point_segment(via.position_um, seg.start_um, seg.end_um) <=
-                        0.5 * via.size_um + options.connect_tol_um) {
+                        0.5 * (via.size_um + seg.width_um) + options.connect_tol_um) {
                     hit = true;
                     break;
                 }
@@ -2641,7 +3023,10 @@ HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
             }
             if (!hit) {
                 for (const KiCadFilledPolygon* poly : zones_by_net[via.net_name]) {
-                    if (poly->layer == layer && point_in_filled_poly(via.position_um, *poly)) {
+                    if (poly->layer == layer &&
+                        (point_in_filled_poly(via.position_um, *poly) ||
+                         dist_point_polyline_closed(via.position_um, poly->pts_um) <=
+                             0.5 * via.size_um + options.connect_tol_um)) {
                         hit = true;
                         break;
                     }
@@ -2948,6 +3333,12 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "    \"audited_net_count\": " << report.si.audited_net_count << ",\n";
     o << "    \"audited_segment_count\": " << report.si.audited_segment_count << ",\n";
     o << "    \"audited_transition_count\": " << report.si.audited_transition_count << ",\n";
+    o << "    \"impedance_unavailable_reasons\": [";
+    for (std::size_t i = 0; i < report.si.impedance_unavailable_reasons.size(); ++i) {
+        if (i) o << ",";
+        o << json_escape(report.si.impedance_unavailable_reasons[i]);
+    }
+    o << "],\n";
     o << "    \"impedance_deviations\": [\n";
     for (std::size_t i = 0; i < report.si.impedance_deviations.size(); ++i) {
         const auto& d = report.si.impedance_deviations[i];
