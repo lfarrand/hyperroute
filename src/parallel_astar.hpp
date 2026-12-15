@@ -124,6 +124,8 @@ public:
     SingleCcdPool& operator=(const SingleCcdPool&) = delete;
 
     int max_threads() const { return max_threads_; }
+    bool is_active() const noexcept { return cur_threads_ > 1; }
+    int active_threads() const noexcept { return cur_threads_; }
 
     struct ActiveGuard {
         SingleCcdPool* pool = nullptr;
@@ -500,6 +502,7 @@ struct ShardedSearchState {
         int n_popped = 0;
         std::vector<ColdNode> cold_nodes;
         std::vector<SiteWrite> site_writes;
+        std::vector<int> rekey_buf;
         QueryScratch qs;
         uint64_t min_key = UINT64_MAX;
         uint64_t best_goal = UINT64_MAX;
@@ -521,6 +524,7 @@ struct ShardedSearchState {
             s.n_popped = 0;
             s.cold_nodes.clear();
             s.site_writes.clear();
+            s.rekey_buf.clear();
             s.min_key = UINT64_MAX;
             s.best_goal = UINT64_MAX;
             s.exp_added = 0;
