@@ -10,6 +10,7 @@ add_executable(kr_tests
   test_current_sizing.cpp
   test_thermal_dc.cpp
   test_length_match.cpp
+  test_board_audit.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
@@ -50,6 +51,9 @@ add_executable(kr_tests
   test_routing_plan.cpp
   test_placer.cpp
   test_rnd_tree.cpp
+  test_teardrops.cpp
+  test_live_view.cpp
+  test_bus_guidance.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -157,4 +161,10 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_visual_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_visual_report.py)
   # Plan item 72 (PR 2): KiCad IPC plugin 8-tab headless state, settings persistence, JSON plan & preview integration.
   add_test(NAME python_plugin_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_tabs.py)
+  # Plan item 65 (PR 3): 29-board native .kicad_pcb lossless round-trip, silkscreen, DRC & DSN parity.
+  # Offline cases + 21-board KRT corpus lossless checks + C++ kr_tests cross-check run under CTest;
+  # live 29-board KiCad 10.0.8 DRC & DSN parity runs when KiCad + demos are installed (mandatory
+  # under KR_REQUIRE_LIVE=1 in `.github/workflows/ci.yml`'s `kicad-roundtrip` job).
+  add_test(NAME python_native_roundtrip COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_roundtrip.py)
+  set_tests_properties(python_native_roundtrip PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
 endif()

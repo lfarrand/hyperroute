@@ -1277,9 +1277,11 @@ private:
     void note(RouteResult& r, const std::string& s) {
         r.notes.push_back(s);
         if (opt_.verbose && opt_.log) opt_.log(s);
+        if (opt_.live_view && !spec_master_) live_log(s);
     }
     void log(const std::string& s) {
         if (opt_.verbose && opt_.log) opt_.log(s);
+        if (opt_.live_view && !spec_master_) live_log(s);
     }
 
     // ---------------------------------------------------------------- planning
@@ -2527,8 +2529,8 @@ private:
 
     // Polls opt_.cancel at most every opt_.cancel_poll_ms; once it says stop, stays stopped.
     bool cancelled() const {
-        if (!opt_.cancel) return false;
         if (cancelled_.load(std::memory_order_relaxed)) return true;
+        if (!opt_.cancel) return false;
         const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(
                                   std::chrono::steady_clock::now().time_since_epoch())
                                   .count();
@@ -2540,6 +2542,11 @@ private:
     }
     mutable std::atomic<bool> cancelled_{false};
     mutable std::atomic<long long> last_cancel_poll_{0};
+
+    void live_publish(const std::string& phase, int pass = 0, int conflicts = 0, const RouteResult* exported = nullptr,
+                      bool done = false) const;
+    void live_log(const std::string& s) const;
+    bool live_stop_requested() const;
 
     void progress(const std::string& phase, int pass = 0, int conflicts = 0) const {
         if (!opt_.progress) return;
