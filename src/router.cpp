@@ -870,6 +870,22 @@ RouteResult route_board_portfolio(const Board& board, const RouterOptions& opt);
 
 RouteResult detail::route_board_single(const Board& board, const RouterOptions& opt) {
     RouteResult first = route_once(board, opt);
+    // P2-7: Safe 2-layer --auto-planes rollback: if automatic outer B.Cu GND pour had
+    // insufficient surviving coverage or unstitchable disconnected islands, cleanly fall back
+    // to normal routing so 2-layer --auto-planes never leaves silent opens.
+    if (opt.auto_planes && board.layers.size() == 2 && !first.stopped_early &&
+        first.power_planes.auto_outer_rollback) {
+        RouterOptions fb_opt = opt;
+        fb_opt.auto_planes = false;
+        RouteResult fallback = route_once(board, fb_opt);
+        fallback.power_planes.enabled = true;
+        fallback.power_planes.auto_outer_rollback = true;
+        for (const auto& msg : first.power_planes.notes) {
+            fallback.power_planes.notes.push_back(msg);
+            fallback.notes.push_back(msg);
+        }
+        return fallback;
+    }
     if (first.contested_mask_apertures.empty() || first.stopped_early) return first;
     // KiCad lets one net claim a solder-mask aperture that exposes no net. Two nets reached
     // some, and the verifier rolled back every net but the one kept. Route again with each

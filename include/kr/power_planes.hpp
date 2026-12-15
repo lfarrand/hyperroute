@@ -77,12 +77,37 @@ struct PlannedPlaneZone {
     double declared_current_a = 0.0;
     int required_vias = 0;
     int parallel_vias_added = 0;
+    // Post-route pour-island connectivity & starved-thermal verification (PR 3).
+    bool auto_outer_pour = false;
+    double surviving_coverage = 1.0;
+    int islands_detected = 0;
+    int islands_stitched = 0;
+    int islands_remaining = 0;
+    int starved_thermals_detected = 0;
+    int starved_thermals_upgraded = 0;
+};
+
+struct SolidConnectPadOverride {
+    std::string ref;
+    std::string pin;
+    std::string net_name;
+    std::string layer_name;
+    int valid_spokes = 0;
 };
 
 struct PowerPlanePlanReport {
     bool enabled = false;
     int stitching_vias_placed = 0;
     int return_vias_placed = 0;
+    int islands_detected = 0;
+    int islands_stitched = 0;
+    int islands_remaining = 0;
+    int bridge_vias_placed = 0;
+    int bridge_wires_placed = 0;
+    int starved_thermals_detected = 0;
+    int starved_thermals_upgraded = 0;
+    bool auto_outer_rollback = false;
+    std::vector<SolidConnectPadOverride> solid_pad_overrides;
     std::vector<PlannedPlaneZone> zones;
     std::vector<std::string> notes;
 };
@@ -92,9 +117,19 @@ struct PowerPlanePlanReport {
 // always resolves per-layer copper weight uniformly.
 KiCadStackup build_effective_stackup(const Board& board, const RouterOptions& opt);
 
+struct RouteResult;
+
 // Plan power planes deterministically for `board` under `opt`.
 // When !opt.auto_planes && opt.plane_specs.empty(), returns an empty disabled plan with zero overhead.
 PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& opt);
+
+// Post-route pour-island flood-fill verification, starved-thermal PTH pad detection/upgrade (P1-4),
+// automatic clearance-verified island-bridging stitching vias & opposite-layer jumper tracks (P0-1),
+// and safe 2-layer auto outer-pour coverage/rollback evaluation (P2-7).
+// `opt_with_margin` is the router's margin-inflated options; `raw_opt` is the un-inflated user options.
+void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt_with_margin,
+                                    const RouterOptions& raw_opt, RouteResult& res,
+                                    PowerPlanePlanReport& report);
 
 // Convert a planned plane zone (DSN y-up frame) to a KiCadZone (KiCad y-down frame) with
 // deterministic UUIDv5 derived from (net_name, layer_name, index).

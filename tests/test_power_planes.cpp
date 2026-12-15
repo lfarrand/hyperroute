@@ -478,15 +478,17 @@ TEST_CASE("power_planes: --plane-share reduces vias and recognizes existing stit
     CHECK(r_shr.power_planes.zones[0].copper_thickness_source == "default");
     CHECK(r_shr.power_planes.zones[0].copper_thickness_um == 17.5);  // 0.5 oz inner default fallback per W1 contract
 
-    // Solid-connect net (--plane-solid-nets GND) keeps dedicated vias even when plane_share_um > 0.
+    // P1-6: Solid-connect net (--plane-solid-nets GND) controls KiCad zone pad-connection style ONLY;
+    // small non-high-current pads still share plane vias under --plane-share R!
     RouterOptions solid = shared;
     solid.plane_solid_nets = {"GND"};
     RouteResult r_sol = route_board(b, solid);
     CHECK(verify_routes(b, r_sol, solid).empty());
     REQUIRE(r_sol.power_planes.zones.size() == 1);
     CHECK(r_sol.power_planes.zones[0].connect_pads_mode == "yes");
-    CHECK(r_sol.nets[static_cast<std::size_t>(gnd_i)].vias.size() ==
+    CHECK(r_sol.nets[static_cast<std::size_t>(gnd_i)].vias.size() <
           r_ded.nets[static_cast<std::size_t>(gnd_i)].vias.size());
+    CHECK(r_sol.power_planes.zones[0].shared_via_count > 0);
 
     // Existing fixed stitching via inside the zone is recognized as a shared tap when --plane-share > 0.
     BoardSpec s_stitch = s;
@@ -498,7 +500,7 @@ TEST_CASE("power_planes: --plane-share reduces vias and recognizes existing stit
 }
 
 TEST_CASE("power_planes: local pour, 6-layer assignment, 2-layer handling, and non-rectangular outline", "[power_planes]") {
-    // 1. 2-layer board with --auto-planes skips automatic inner planes; explicit --plane GND:B.Cu works.
+    // 1. P2-7: 2-layer board with --auto-planes emits a safe B.Cu GND pour; explicit --plane GND:B.Cu works.
     BoardSpec s2;
     s2.w = 30000;
     s2.h = 20000;
@@ -511,8 +513,10 @@ TEST_CASE("power_planes: local pour, 6-layer assignment, 2-layer handling, and n
         opt.auto_planes = true;
         auto plan = plan_power_planes(b2, opt);
         CHECK(plan.enabled);
-        CHECK(plan.zones.empty());
-        CHECK(!plan.notes.empty());
+        REQUIRE(plan.zones.size() == 1);
+        CHECK(plan.zones[0].net_name == "GND");
+        CHECK(plan.zones[0].layer_name == "B.Cu");
+        CHECK(plan.zones[0].auto_outer_pour);
     }
     {
         RouterOptions opt;
@@ -1222,14 +1226,14 @@ TEST_CASE("power_planes: PR #225 review regression suite (threads #1-#16, #26-#2
 
     // Thread #26: JSON parser decodes \uXXXX escapes including non-ASCII UTF-8 and UTF-16 surrogate pairs.
     {
-        const auto ok = parse_currents_json(R"({"nets": {"Alimentaci\u00f3n": 3.0, "Rail_\uD83D\uDD0B": 1.5}})");
+        const auto ok = parse_currents_json("{\"nets\": {\"Alimentaci\\u00f3n\": 3.0, \"Rail_\\uD83D\\uDD0B\": 1.5}}");
         REQUIRE(ok.ok);
         REQUIRE(ok.specs.size() == 2);
         CHECK(ok.specs[0].net == "Alimentaci\xC3\xB3n");
         CHECK(ok.specs[1].net == "Rail_\xF0\x9F\x94\x8B");
-        CHECK_FALSE(parse_currents_json(R"({"nets": {"\uD83D": 1.0}})").ok);
-        CHECK_FALSE(parse_currents_json(R"({"nets": {"\uDC00": 1.0}})").ok);
-        CHECK_FALSE(parse_currents_json(R"({"nets": {"\u123G": 1.0}})").ok);
+        CHECK_FALSE(parse_currents_json("{\"nets\": {\"\\uD83D\": 1.0}}").ok);
+        CHECK_FALSE(parse_currents_json("{\"nets\": {\"\\uDC00\": 1.0}}").ok);
+        CHECK_FALSE(parse_currents_json("{\"nets\": {\"\\u123G\": 1.0}}").ok);
     }
 
     // Thread #2: Governing thermal case evaluates EVERY declaration under its own (deltaT, ambient):
@@ -1625,5 +1629,641 @@ TEST_CASE("power_planes: PR #225 review regression suite (threads #1-#16, #26-#2
             if (note.find("obstacle-zones: skipped") != std::string::npos) saw_skip_note = true;
         }
         CHECK(saw_skip_note);
+    }
+}
+
+TEST_CASE("power_planes PR3: P1-5 expanded power tokens and strict signal-suffix exclusion", "[power_planes]") {
+    BoardSpec s;
+    s.w = 50000;
+    s.h = 20000;
+    s.layers = 4;
+    const std::vector<std::string> power_names = {
+        "VDC", "/VIO_BANK_2", "VIO_3V3", "VIO", "VCCIO_0", "VCCIO2",
+        "VDDA", "VDDD", "AVDD", "DVDD", "VDDQ", "VAUX", "VUSB", "VFPGA",
+    };
+    const std::vector<std::string> signal_names = {
+        "VDC_EN", "VDC_SENSE", "VIO_EN", "VIO_PGOOD", "VIO_FAULT",
+        "VIO_OK", "VIO_PG", "VIO_RST", "VIO_SHDN", "VIO_CTRL",
+        "/Power/VDC_SENSE", "/IO/VIO_BANK_EN",
+    };
+    double x = 2000;
+    int idx = 0;
+    auto add_net = [&](const std::string& name) {
+        std::string r1 = "P" + std::to_string(idx) + "A";
+        std::string r2 = "P" + std::to_string(idx) + "B";
+        s.comps.push_back({"SMD1", r1, x, 4000});
+        s.comps.push_back({"SMD1", r2, x, 10000});
+        s.nets.push_back({name, {r1 + "-1", r2 + "-1"}});
+        x += 1600;
+        ++idx;
+    };
+    for (const auto& n : power_names) add_net(n);
+    for (const auto& n : signal_names) add_net(n);
+    Board b = read_dsn(make_dsn(s));
+    for (const auto& n : power_names) {
+        INFO(n);
+        CHECK(classify_power_rail(b, b.net_index(n)) == PowerRailKind::Power);
+    }
+    for (const auto& n : signal_names) {
+        INFO(n);
+        CHECK(classify_power_rail(b, b.net_index(n)) == PowerRailKind::None);
+    }
+}
+
+TEST_CASE("power_planes PR3: P0-2 4-rail surrounded split preserves all 4 rails with zero overlap", "[power_planes]") {
+    // +3V3 surrounds +1V2 on all four sides (top, bottom, left, right), alongside +1V1 and VBUS.
+    // Before P0-2, fill_mask_holes() re-filled +3V3's eroded clearance ring around +1V2 and
+    // extract_rectilinear_polygon() swallowed the interior hole, causing +1V2 to be rejected!
+    BoardSpec s;
+    s.w = 56000;
+    s.h = 30000;
+    s.layers = 4;
+    // GND whole plane
+    s.comps.push_back({"TP1", "G1", 5000, 4000});
+    s.comps.push_back({"TP1", "G2", 51000, 4000});
+    // +3V3 surrounding ring
+    s.comps.push_back({"SMD1", "P3_L", 8000, 15000});
+    s.comps.push_back({"SMD1", "P3_R", 34000, 15000});
+    s.comps.push_back({"SMD1", "P3_T", 21000, 26000});
+    s.comps.push_back({"SMD1", "P3_B", 21000, 4000});
+    s.comps.push_back({"SMD1", "P3_TL", 10000, 25000});
+    s.comps.push_back({"SMD1", "P3_BR", 32000, 5000});
+    // +1V2 compact island surrounded inside +3V3
+    s.comps.push_back({"SMD1", "P12A", 20000, 14500});
+    s.comps.push_back({"SMD1", "P12B", 22000, 14500});
+    s.comps.push_back({"SMD1", "P12C", 21000, 16000});
+    // +1V1 upper right cluster
+    s.comps.push_back({"SMD1", "P11A", 45000, 22000});
+    s.comps.push_back({"SMD1", "P11B", 49000, 22000});
+    s.comps.push_back({"SMD1", "P11C", 47000, 25000});
+    // VBUS lower right cluster
+    s.comps.push_back({"SMD1", "VB1", 45000, 8000});
+    s.comps.push_back({"SMD1", "VB2", 49000, 8000});
+    s.comps.push_back({"SMD1", "VB3", 47000, 11000});
+
+    s.nets = {
+        {"GND", {"G1-1", "G2-1"}},
+        {"+3V3", {"P3_L-1", "P3_R-1", "P3_T-1", "P3_B-1", "P3_TL-1", "P3_BR-1"}},
+        {"+1V2", {"P12A-1", "P12B-1", "P12C-1"}},
+        {"+1V1", {"P11A-1", "P11B-1", "P11C-1"}},
+        {"VBUS", {"VB1-1", "VB2-1", "VB3-1"}},
+    };
+    Board b = read_dsn(make_dsn(s));
+
+    RouterOptions opt;
+    opt.plane_specs = {"GND:In1.Cu", "+3V3:In2.Cu", "+1V2:In2.Cu", "+1V1:In2.Cu", "VBUS:In2.Cu"};
+    opt.threads = 1;
+    RouteResult res = route_board(b, opt);
+
+    REQUIRE(res.power_planes.zones.size() == 5);
+    std::set<std::string> emitted_in2;
+    std::vector<const PlannedPlaneZone*> in2_zones;
+    for (const auto& pz : res.power_planes.zones) {
+        if (pz.layer_name == "In2.Cu") {
+            emitted_in2.insert(pz.net_name);
+            in2_zones.push_back(&pz);
+            CHECK(pz.area_mm2 > 0.25);
+        }
+    }
+    CHECK(emitted_in2.count("+3V3") == 1);
+    CHECK(emitted_in2.count("+1V2") == 1);
+    CHECK(emitted_in2.count("+1V1") == 1);
+    CHECK(emitted_in2.count("VBUS") == 1);
+
+    // Every pair of In2.Cu zones must satisfy exact clearance separation.
+    for (std::size_t i = 0; i < in2_zones.size(); ++i) {
+        const Shape si = Shape::polygon(in2_zones[i]->outline_dsn);
+        for (std::size_t j = i + 1; j < in2_zones.size(); ++j) {
+            const Shape sj = Shape::polygon(in2_zones[j]->outline_dsn);
+            CHECK(dist_shape_shape(si, sj) >= 200.0 + opt.clearance_margin_um - 1e-3);
+        }
+    }
+    CHECK(verify_routes(b, res, opt).empty());
+    CHECK(res.connections_routed == res.connections);
+}
+
+TEST_CASE("power_planes PR3: P0-1 outer-pour island detection, automatic bridge stitching, and unstitchable fail", "[power_planes]") {
+    // 1. Single-layer B.Cu GND pour sliced completely in half by a foreign fixed track on B.Cu:
+    //    P0-1 must detect the disconnected island, bridge it via F.Cu, and leave 0 unbridged islands & 0 DRC!
+    {
+        BoardSpec s;
+        s.w = 32000;
+        s.h = 18000;
+        s.layers = 2;
+        s.comps = {
+            {"TP1", "G1", 6000, 9000},
+            {"TP1", "G2", 26000, 9000},
+            {"TP1", "S1", 16000, 1500},
+            {"TP1", "S2", 16000, 16500},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1"}},
+            {"SIG_CUT", {"S1-1", "S2-1"}},
+        };
+        // Pre-existing copper on B.Cu slicing vertically from y=1.5 to y=16.5 across x=16 mm,
+        // plus two flanking keepouts near top/bottom edges so B.Cu pour is genuinely cut into 2 islands!
+        s.wiring = "    (wire (path B.Cu 400 16000 1500 16000 16500) (net SIG_CUT))\n";
+        Board b = read_dsn(make_dsn(s));
+        // Extend SIG_CUT barrier to edges via small foreign keepouts at top & bottom of the slice on B.Cu.
+        Keepout kt;
+        kt.kind = Keepout::Kind::All;
+        kt.layer = 1;
+        kt.shape = Shape::capsule({16000, 0}, {16000, 1800}, 400);
+        b.keepouts.push_back(kt);
+        Keepout kb = kt;
+        kb.shape = Shape::capsule({16000, 16200}, {16000, 18000}, 400);
+        b.keepouts.push_back(kb);
+
+        RouterOptions opt;
+        opt.plane_specs = {"GND:B.Cu"};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(res.power_planes.islands_detected >= 1);
+        CHECK(res.power_planes.islands_stitched >= 1);
+        CHECK(res.power_planes.islands_remaining == 0);
+        CHECK(res.power_planes.bridge_wires_placed >= 1);
+        CHECK(res.connections_routed == res.connections);
+    }
+
+    // 2. Dual-layer F.Cu + B.Cu GND pours with overlapping islands and 0 initial fanout vias:
+    //    P0-1 Strategy 1 places a direct 1-via cross-layer stitch!
+    {
+        BoardSpec s;
+        s.w = 32000;
+        s.h = 18000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "GF1", 6000, 9000},   // F.Cu SMD left
+            {"SMD1", "GF2", 26000, 9000},  // F.Cu SMD right
+        };
+        s.nets = {{"GND", {"GF1-1", "GF2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        // Slice F.Cu vertically down x=16 mm while leaving B.Cu completely open!
+        Keepout kf;
+        kf.kind = Keepout::Kind::All;
+        kf.layer = 0;
+        kf.shape = Shape::capsule({16000, 0}, {16000, 18000}, 400);
+        b.keepouts.push_back(kf);
+
+        RouterOptions opt;
+        opt.plane_specs = {"GND:F.Cu", "GND:B.Cu"};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(res.power_planes.islands_detected >= 1);
+        CHECK(res.power_planes.islands_stitched >= 1);
+        CHECK(res.power_planes.islands_remaining == 0);
+        CHECK(res.power_planes.bridge_vias_placed >= 1);
+        CHECK(res.connections_routed == res.connections);
+    }
+
+    // 3. Unstitchable island: full-height all-layer keepout wall cuts board completely in half ->
+    //    P0-1 MUST report islands_remaining >= 1 and mark GND incomplete (never silent exit 0)!
+    {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 16000;
+        s.layers = 2;
+        s.comps = {{"TP1", "G1", 5000, 8000}, {"TP1", "G2", 25000, 8000}};
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        Keepout wall;
+        wall.kind = Keepout::Kind::All;
+        wall.layer = -1;  // blocks BOTH F.Cu and B.Cu completely!
+        wall.shape = Shape::capsule({15000, 0}, {15000, 16000}, 600);
+        b.keepouts.push_back(wall);
+
+        RouterOptions opt;
+        opt.plane_specs = {"GND:B.Cu"};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(res.power_planes.islands_detected >= 1);
+        CHECK(res.power_planes.islands_remaining >= 1);
+        CHECK(res.connections_routed < res.connections);
+        const int gi = b.net_index("GND");
+        REQUIRE(gi >= 0);
+        CHECK_FALSE(res.nets[static_cast<std::size_t>(gi)].complete());
+        CHECK_FALSE(res.nets[static_cast<std::size_t>(gi)].issues.empty());
+    }
+}
+
+TEST_CASE("power_planes PR3: P0-3 soft inner split-plane signal transit keeps In1.Cu solid", "[power_planes]") {
+    BoardSpec s = four_layer_split_spec();
+    Board b = read_dsn(make_dsn(s));
+    // Block F.Cu and B.Cu completely down the center x=20 mm so SIG_A..SIG_D MUST transit
+    // through the split-plane inner layer In2.Cu while solid GND In1.Cu stays track-free!
+    for (int l : {0, 3}) {
+        Keepout wall;
+        wall.kind = Keepout::Kind::Wire;
+        wall.layer = l;
+        wall.shape = Shape::capsule({20000, 0}, {20000, 24000}, 400);
+        b.keepouts.push_back(wall);
+    }
+
+    RouterOptions opt;
+    opt.auto_planes = true;
+    opt.threads = 1;
+    RouteResult res = route_board(b, opt);
+    CHECK(verify_routes(b, res, opt).empty());
+    CHECK(res.connections_routed == res.connections);
+    CHECK(res.power_planes.islands_remaining == 0);
+
+    bool used_in2 = false;
+    bool used_in1 = false;
+    for (std::size_t ni = 0; ni < b.nets.size(); ++ni) {
+        if (b.nets[ni].name.rfind("SIG_", 0) != 0) continue;
+        CHECK(copper_connected(b, res, static_cast<int>(ni)));
+        for (const RoutedWire& w : res.nets[ni].wires) {
+            if (w.layer == 1) used_in1 = true;
+            if (w.layer == 2) used_in2 = true;
+        }
+    }
+    CHECK_FALSE(used_in1);  // Solid whole-board GND plane on In1.Cu remains unbroken!
+    CHECK(used_in2);        // Signals escaped cleanly across soft split-plane layer In2.Cu!
+}
+
+TEST_CASE("power_planes PR3: P1-4 starved-thermal PTH pad detection and native (zone_connect 2) upgrade", "[power_planes]") {
+    TempDir d("starved_p14");
+    // Construct a 4-layer board where PTH pad J3-35 (+3V3) is tightly boxed on 3 sides by foreign
+    // PTH pads on a header row so <= 1 cardinal spoke can reach the main +3V3 zone on In2.Cu.
+    const std::string pcb_text = R"((kicad_pcb
+	(version 20240108)
+	(generator "pcbnew")
+	(general (thickness 1.6))
+	(layers
+		(0 "F.Cu" signal)
+		(4 "In1.Cu" signal)
+		(6 "In2.Cu" signal)
+		(2 "B.Cu" signal)
+		(44 "Edge.Cuts" user)
+	)
+	(net 0 "")
+	(net 1 "GND")
+	(net 2 "+3V3")
+	(net 3 "SIG1")
+	(net 4 "SIG2")
+	(net 5 "SIG3")
+	(gr_rect (start 0 0) (end 30 20) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+	(footprint "Test:Header"
+		(layer "F.Cu")
+		(at 15 10)
+		(property "Reference" "J3")
+		(pad "35" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 2 "+3V3"))
+		(pad "33" thru_hole circle (at -1.95 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 3 "SIG1"))
+		(pad "37" thru_hole circle (at 1.95 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 4 "SIG2"))
+		(pad "36" thru_hole circle (at 0 -1.95) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 5 "SIG3"))
+	)
+	(footprint "Test:P" (layer "F.Cu") (at 5 10) (property "Reference" "P1")
+		(pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 2 "+3V3"))
+	)
+	(footprint "Test:G" (layer "F.Cu") (at 5 5) (property "Reference" "G1")
+		(pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "GND"))
+	)
+	(footprint "Test:G" (layer "F.Cu") (at 25 5) (property "Reference" "G2")
+		(pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "GND"))
+	)
+	(embedded_fonts no)
+)
+)";
+    BoardSpec s;
+    s.w = 30000;
+    s.h = 20000;
+    s.layers = 4;
+    // Match exact DSN coordinates (y up = -kicad_y; here use positive 10000 center)
+    s.comps = {
+        {"TP1", "J3", 15000, 10000},
+        {"TP1", "B1", 13200, 10000},
+        {"TP1", "B2", 16800, 10000},
+        {"TP1", "B3", 15000, 11800},
+        {"TP1", "P1", 5000, 10000},
+        {"TP1", "G1", 5000, 5000},
+        {"TP1", "G2", 25000, 5000},
+    };
+    s.nets = {
+        {"GND", {"G1-1", "G2-1"}},
+        {"+3V3", {"J3-1", "P1-1"}},
+        {"SIG1", {"B1-1"}},
+        {"SIG2", {"B2-1"}},
+        {"SIG3", {"B3-1"}},
+    };
+    Board b = read_dsn(make_dsn(s));
+    // Rename J3 pad pin "1" -> "35" to match the .kicad_pcb footprint pad number.
+    for (Pad& pad : b.pads) {
+        if (pad.ref == "J3" && pad.pin == "1") pad.pin = "35";
+    }
+
+    RouterOptions opt;
+    opt.plane_specs = {"GND:In1.Cu", "+3V3:In2.Cu"};
+    opt.threads = 1;
+    RouteResult res = route_board(b, opt);
+    CHECK(verify_routes(b, res, opt).empty());
+    CHECK(res.power_planes.starved_thermals_detected >= 1);
+    CHECK(res.power_planes.starved_thermals_upgraded >= 1);
+    bool found_j3_35 = false;
+    for (const auto& ov : res.power_planes.solid_pad_overrides) {
+        if (ov.ref == "J3" && ov.pin == "35" && ov.net_name == "+3V3") found_j3_35 = true;
+    }
+    CHECK(found_j3_35);
+
+    // Verify lossless KiCadEditSet pad (zone_connect 2) write & round-trip!
+    KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    KiCadEditSet edits;
+    edits.set_pad_zone_connect.push_back({"J3", "35", 2});
+    const std::string patched = pcb.write_with_edits(edits);
+    KiCadPcb reparsed = read_kicad_pcb(patched);
+    const KiCadPad* p35 = reparsed.find_pad("J3", "35");
+    REQUIRE(p35 != nullptr);
+    REQUIRE(p35->zone_connect.has_value());
+    CHECK(*p35->zone_connect == 2);
+    // Re-patching an existing (zone_connect ...) updates in-place cleanly without duplicating it.
+    KiCadEditSet edits2;
+    edits2.set_pad_zone_connect.push_back({"J3", "35", 1});
+    KiCadPcb reparsed2 = read_kicad_pcb(reparsed.write_with_edits(edits2));
+    const KiCadPad* p35_2 = reparsed2.find_pad("J3", "35");
+    REQUIRE(p35_2 != nullptr);
+    REQUIRE(p35_2->zone_connect.has_value());
+    CHECK(*p35_2->zone_connect == 1);
+}
+
+TEST_CASE("power_planes PR3: P1-6 --plane-solid-nets decoupled from --plane-share while keeping high-current leaders", "[power_planes][current_sizing]") {
+    BoardSpec s;
+    s.w = 32000;
+    s.h = 20000;
+    s.layers = 4;
+    // Cluster of 6 small +3V3 SMD pads spaced 1.5 mm apart, plus 1 THT +3V3 pad
+    for (int i = 0; i < 6; ++i) {
+        s.comps.push_back({"SMD1", "U" + std::to_string(i + 1), 6000.0 + (i % 3) * 1500.0, 6000.0 + (i / 3) * 1500.0});
+    }
+    s.comps.push_back({"TP1", "J1", 26000, 6000});
+    s.nets = {{"+3V3", {"U1-1", "U2-1", "U3-1", "U4-1", "U5-1", "U6-1", "J1-1"}}};
+    Board b = read_dsn(make_dsn(s));
+
+    RouterOptions base;
+    base.plane_specs = {"+3V3:In2.Cu"};
+    base.plane_share_um = 2500.0;
+    base.threads = 1;
+    RouteResult r_thermal = route_board(b, base);
+
+    RouterOptions solid = base;
+    solid.plane_solid_nets = {"+3V3"};
+    RouteResult r_solid = route_board(b, solid);
+
+    const int pi = b.net_index("+3V3");
+    REQUIRE(pi >= 0);
+    CHECK(verify_routes(b, r_solid, solid).empty());
+    REQUIRE(r_solid.power_planes.zones.size() == 1);
+    CHECK(r_solid.power_planes.zones[0].connect_pads_mode == "yes");
+    // Exact same via sharing as thermal mode!
+    CHECK(r_solid.nets[static_cast<std::size_t>(pi)].vias.size() ==
+          r_thermal.nets[static_cast<std::size_t>(pi)].vias.size());
+    CHECK(r_solid.power_planes.zones[0].shared_via_count > 0);
+
+    // Adding a high-current declaration on +3V3 still promotes high-current pads to exclusive leaders!
+    RouterOptions high_cur = solid;
+    high_cur.net_currents.push_back({"+3V3", 3.0, 10.0, 25.0, "", ""});
+    RouteResult r_hc = route_board(b, high_cur);
+    CHECK(verify_routes(b, r_hc, high_cur).empty());
+    CHECK(r_hc.nets[static_cast<std::size_t>(pi)].vias.size() >
+          r_solid.nets[static_cast<std::size_t>(pi)].vias.size());
+}
+
+TEST_CASE("power_planes PR3: P2-7 safe 2-layer --auto-planes GND pour and clean rollback", "[power_planes]") {
+    // 1. Clean 2-layer board with GND + signal: --auto-planes emits safe B.Cu GND pour with 0 opens & 0 DRC!
+    {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 20000;
+        s.layers = 2;
+        s.comps = {
+            {"TP1", "G1", 5000, 5000}, {"SMD1", "G2", 15000, 5000}, {"TP1", "G3", 25000, 5000},
+            {"SMD1", "A1", 5000, 15000}, {"SMD1", "A2", 25000, 15000},
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1", "G3-1"}}, {"SIG", {"A1-1", "A2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+
+        RouterOptions opt;
+        opt.auto_planes = true;
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(res.connections_routed == res.connections);
+        REQUIRE(res.power_planes.zones.size() == 1);
+        CHECK(res.power_planes.zones[0].net_name == "GND");
+        CHECK(res.power_planes.zones[0].layer_name == "B.Cu");
+        CHECK(res.power_planes.islands_remaining == 0);
+        CHECK_FALSE(res.power_planes.auto_outer_rollback);
+        CHECK(copper_connected(b, res, b.net_index("SIG")));
+        CHECK(plane_copper_connected(b, res, b.net_index("GND")));
+    }
+
+    // 2. 2-layer board with NO ground rail: skips cleanly with diagnostic note.
+    {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 20000;
+        s.layers = 2;
+        s.comps = {{"SMD1", "A1", 5000, 10000}, {"SMD1", "A2", 25000, 10000}};
+        s.nets = {{"SIG", {"A1-1", "A2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions opt;
+        opt.auto_planes = true;
+        auto plan = plan_power_planes(b, opt);
+        CHECK(plan.enabled);
+        CHECK(plan.zones.empty());
+        CHECK(!plan.notes.empty());
+    }
+
+    // 3. 2-layer board where B.Cu is blocked by an all-layer keepout wall (unstitchable GND island):
+    //    --auto-planes MUST cleanly roll back to normal routing rather than leaving a broken pour!
+    {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 18000;
+        s.layers = 2;
+        s.comps = {{"TP1", "G1", 5000, 9000}, {"TP1", "G2", 25000, 9000}};
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        // Block > 80% of B.Cu so surviving coverage < 25%, while F.Cu remains open!
+        for (const std::vector<Vec2>& poly : std::vector<std::vector<Vec2>>{
+                 {{7500, 0}, {22500, 0}, {22500, 18000}, {7500, 18000}},
+                 {{0, 0}, {30000, 0}, {30000, 6500}, {0, 6500}},
+                 {{0, 11500}, {30000, 11500}, {30000, 18000}, {0, 18000}},
+             }) {
+            Keepout kb;
+            kb.kind = Keepout::Kind::All;
+            kb.layer = 1;
+            kb.shape = Shape::polygon(poly);
+            b.keepouts.push_back(kb);
+        }
+
+        RouterOptions opt;
+        opt.auto_planes = true;
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(res.power_planes.auto_outer_rollback);
+        CHECK(res.power_planes.zones.empty());
+        CHECK(res.connections_routed == res.connections);
+        CHECK(copper_connected(b, res, b.net_index("GND")));
+    }
+}
+
+TEST_CASE("power_planes PR3: P0-1 advanced bridge stitching (2-layer bridge, via-in-SMD, cutouts & NPTH)", "[power_planes]") {
+    // 1. 2-layer bridge track (Strategy 2b) + board cutout + NPTH mounting hole (PadClearance) + foreign wire/via:
+    //    GND:B.Cu has G1 (left, x=5 mm) and G2 (right, x=27 mm).
+    //    B.Cu is cut full-height at x=10 mm and x=22 mm, while F.Cu is cut full-height at x=16 mm
+    //    (including real routed foreign traces and a foreign via). Neither single-layer F.Cu nor
+    //    single-layer B.Cu can cross, forcing Strategy 2b (F.Cu -> via -> B.Cu -> via -> F.Cu)
+    //    and verifying exact 0 DRC and 0 remaining islands!
+    {
+        BoardSpec s;
+        s.w = 32000;
+        s.h = 18000;
+        s.layers = 2;
+        s.comps = {
+            {"TP1", "G1", 5000, 9000},
+            {"TP1", "G2", 27000, 9000},
+            // Routed foreign net across F.Cu at x=16 mm (with SMD + THT pads to produce a real wire & via)
+            {"SMD1", "FA", 16000, 3000},
+            {"SMD1", "FB", 16000, 15000},
+            // Routed foreign net near B.Cu cut at x=10 mm
+            {"SMD1", "BA", 10000, 3000},
+            {"TP1", "BB", 10000, 15000},
+            // Extra foreign signal with via to exercise foreign-via obstacle filters
+            {"SMD1", "VA", 22000, 3000},
+            {"TP1", "VB", 22000, 15000},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1"}},
+            {"F_BAR", {"FA-1", "FB-1"}},
+            {"B_BAR1", {"BA-1", "BB-1"}},
+            {"B_BAR2", {"VA-1", "VB-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+        // Full-height B.Cu cuts at x=11.5 mm and x=20.5 mm (leaving B.Cu open between x=12..20 mm)
+        // cleanly offset from BA/BB (x=10 mm) and VA/VB (x=22 mm) so foreign signals + vias route freely!
+        Keepout kb1;
+        kb1.kind = Keepout::Kind::All;
+        kb1.layer = 1;
+        kb1.shape = Shape::capsule({11500, 0}, {11500, 18000}, 400);
+        b.keepouts.push_back(kb1);
+
+        Keepout kb2;
+        kb2.kind = Keepout::Kind::All;
+        kb2.layer = 1;
+        kb2.shape = Shape::capsule({20500, 0}, {20500, 18000}, 400);
+        b.keepouts.push_back(kb2);
+
+        // Full-height F.Cu cut at x=17.5 mm (cleanly offset from FA/FB at x=16 mm so F_BAR routes right beside it!)
+        Keepout kf;
+        kf.kind = Keepout::Kind::All;
+        kf.layer = 0;
+        kf.shape = Shape::capsule({17500, 0}, {17500, 18000}, 400);
+        b.keepouts.push_back(kf);
+
+        // Board cutout + foreign NPTH mounting hole (PadClearance) away from the bridge.
+        b.cutouts.push_back(Shape::polygon({{2000, 14000}, {4000, 14000}, {4000, 16000}, {2000, 16000}}));
+        PadClearance npth;
+        npth.net = -1;
+        npth.floor = 1200.0;
+        npth.holes.push_back(Shape::circle({28000, 15000}, 1000.0));
+        b.pad_clearances.push_back(npth);
+
+        RouterOptions opt;
+        opt.plane_specs = {"GND:B.Cu"};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(res.power_planes.islands_detected >= 1);
+        CHECK(res.power_planes.islands_stitched >= 1);
+        CHECK(res.power_planes.islands_remaining == 0);
+        CHECK(res.power_planes.bridge_vias_placed >= 1);
+        CHECK(res.power_planes.bridge_wires_placed >= 1);
+        CHECK(res.connections_routed == res.connections);
+    }
+
+    // 2. Last-resort Strategy 1b (via-in-same-net-SMD-pad cross-layer stitch):
+    //    An F.Cu SMD GND pad is completely ringed by a foreign keepout moat on F.Cu so no F.Cu track
+    //    can leave the pad, while B.Cu carries a surviving GND pour directly underneath the SMD pad!
+    {
+        BoardSpec s;
+        s.w = 28000;
+        s.h = 18000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "G_SMD", 14000, 9000},  // 1.2 x 0.6 mm F.Cu SMD pad
+            {"TP1", "G_MAIN", 5000, 9000},
+            {"TP1", "G_MAIN2", 23000, 9000},
+        };
+        s.nets = {{"GND", {"G_SMD-1", "G_MAIN-1", "G_MAIN2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        // Enlarge G_SMD pad to 2.2 x 2.2 mm thermal pad on F.Cu and surround it tightly on F.Cu with a ring keepout!
+        for (Pad& pad : b.pads) {
+            if (pad.ref == "G_SMD") {
+                pad.copper.clear();
+                pad.copper.push_back({0, Shape::rect(12900, 7900, 15100, 10100)});
+            }
+        }
+        for (const std::pair<Vec2, Vec2>& seg : std::vector<std::pair<Vec2, Vec2>>{
+                 {{12300, 7300}, {15700, 7300}},
+                 {{15700, 7300}, {15700, 10700}},
+                 {{15700, 10700}, {12300, 10700}},
+                 {{12300, 10700}, {12300, 7300}},
+             }) {
+            Keepout kf;
+            kf.kind = Keepout::Kind::All;
+            kf.layer = 0;
+            kf.shape = Shape::capsule(seg.first, seg.second, 250.0);
+            b.keepouts.push_back(kf);
+        }
+
+        RouterOptions opt;
+        opt.plane_specs = {"GND:F.Cu", "GND:B.Cu"};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(verify_routes(b, res, opt).empty());
+        CHECK(res.power_planes.islands_detected >= 1);
+        CHECK(res.power_planes.islands_stitched >= 1);
+        CHECK(res.power_planes.islands_remaining == 0);
+        CHECK(res.power_planes.bridge_vias_placed >= 1);
+        CHECK(res.connections_routed == res.connections);
+    }
+
+    // 3. Auto-planes scattered tiny rail usefulness floor (P0-3 planner):
+    //    On a 4L board with large +3V3, large VBUS, and a 3-pad rail VAUX whose pads are tightly boxed
+    //    in 3 separate pockets (< 2 mm^2 each), keep_best_component keeps only 1 pocket (area < 10 mm^2,
+    //    pads_in = 1 < 3 and 1/3 < 50%), so --auto-planes leaves VAUX to trace routing.
+    {
+        BoardSpec s;
+        s.w = 60000;
+        s.h = 30000;
+        s.layers = 4;
+        s.comps = {
+            {"TP1", "G1", 5000, 4000}, {"TP1", "G2", 55000, 4000},
+            {"SMD1", "P3_1", 10000, 15000}, {"SMD1", "P3_2", 14000, 15000},
+            {"SMD1", "P3_3", 12000, 13000}, {"SMD1", "P3_4", 12000, 17000},
+            {"SMD1", "P3_5", 26000, 15000}, {"SMD1", "P3_6", 30000, 15000},
+            {"SMD1", "P3_7", 28000, 13000}, {"SMD1", "P3_8", 28000, 17000},
+            {"SMD1", "VB_1", 44000, 15000}, {"SMD1", "VB_2", 48000, 15000},
+            {"SMD1", "VB_3", 46000, 13000}, {"SMD1", "VB_4", 46000, 17000},
+            {"SMD1", "VA_1", 12000, 15000}, {"SMD1", "VA_2", 28000, 15000}, {"SMD1", "VA_3", 46000, 15000},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1"}},
+            {"+3V3", {"P3_1-1", "P3_2-1", "P3_3-1", "P3_4-1", "P3_5-1", "P3_6-1", "P3_7-1", "P3_8-1"}},
+            {"VBUS", {"VB_1-1", "VB_2-1", "VB_3-1", "VB_4-1"}},
+            {"VAUX", {"VA_1-1", "VA_2-1", "VA_3-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions opt;
+        opt.auto_planes = true;
+        auto plan = plan_power_planes(b, opt);
+        bool saw_scattered_note = false;
+        for (const std::string& note : plan.notes) {
+            if (note.find("left scattered rail") != std::string::npos) saw_scattered_note = true;
+        }
+        CHECK(saw_scattered_note);
     }
 }

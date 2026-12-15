@@ -1755,6 +1755,16 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                 pad.pad_type = padn->atom_at(2);
                 pad.pad_shape = padn->atom_at(3);
                 pad.uuid = read_uuid_from_node(*padn);
+                pad.byte_start = padn->byte_start;
+                pad.byte_end = padn->byte_end;
+                if (const auto* zc = padn->find("zone_connect"); zc && zc->size() >= 2 && !zc->items[1].is_list) {
+                    double zv = 0.0;
+                    if (parse_number(zc->items[1].atom, zv)) {
+                        pad.zone_connect = static_cast<int>(std::llround(zv));
+                        pad.zone_connect_start = zc->byte_start;
+                        pad.zone_connect_end = zc->byte_end;
+                    }
+                }
                 if (const auto* at = padn->find("at"); at && at->size() >= 3) {
                     pad.local_position_um = {at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
                     if (at->size() >= 4 && !at->items[3].is_list) {
@@ -2006,6 +2016,30 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
             throw std::invalid_argument("conflicting edit on top-level index " + std::to_string(idx));
         }
         patches.push_back({root.items[idx].byte_start, root.items[idx].byte_end, rep});
+    }
+
+    // 2b. Per-pad lossless (zone_connect <mode>) overrides (e.g. starved-thermal solid upgrade).
+    if (!edits.set_pad_zone_connect.empty()) {
+        std::set<std::size_t> patched_pad_starts;
+        for (const auto& pe : edits.set_pad_zone_connect) {
+            const std::string zc_expr = "(zone_connect " + std::to_string(pe.zone_connect) + ")";
+            for (const auto& fp : footprints) {
+                if (fp.reference != pe.footprint_ref) continue;
+                if (touched_indices.count(fp.top_level_index)) continue;
+                for (const auto& pad : fp.pads) {
+                    if (pad.pad_number != pe.pad_number) continue;
+                    if (pad.byte_end <= pad.byte_start || pad.byte_end > raw_text.size()) continue;
+                    if (!patched_pad_starts.insert(pad.byte_start).second) continue;
+                    if (pad.zone_connect && pad.zone_connect_end > pad.zone_connect_start &&
+                        pad.zone_connect_end <= pad.byte_end) {
+                        patches.push_back({pad.zone_connect_start, pad.zone_connect_end, zc_expr});
+                    } else {
+                        const std::size_t ins = pad.byte_end - 1;  // right before closing ')'
+                        patches.push_back({ins, ins, " " + zc_expr});
+                    }
+                }
+            }
+        }
     }
 
     // 3. Upsert properties (deduplicated by key, last wins; in-place when key exists, append when new)

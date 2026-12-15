@@ -3940,8 +3940,6 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     };
     std::vector<TapSite> shared_taps;
     const double share_r = std::max(0.0, opt_.plane_share_um);
-    const bool is_solid_net = std::find(opt_.plane_solid_nets.begin(), opt_.plane_solid_nets.end(), bn.name) !=
-                              opt_.plane_solid_nets.end();
 
     // Seed existing fixed/locked stitching vias of this net inside any of its planned zones as
     // valid shared plane taps (Level-2 anchors when --plane-share R > 0).
@@ -4035,7 +4033,10 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         const double area_um2 = cbb.empty() ? 0.0 : (cbb.x1 - cbb.x0) * (cbb.y1 - cbb.y0);
         const bool outside = (k < p.fanout_outside.size() && p.fanout_outside[k] != 0);
         const bool high_cur = pad_needs_dedicated_via(pad_idx, pl);
-        const bool mandatory = is_solid_net || (area_um2 >= 2.0e6) || outside || high_cur;
+        // P1-6: --plane-solid-nets controls KiCad zone pad-connection style ONLY; small non-high-current
+        // pads still share plane vias under --plane-share while high-current / thermal / outside pads
+        // remain Level-1 mandatory leaders.
+        const bool mandatory = (area_um2 >= 2.0e6) || outside || high_cur;
         items.push_back({k, pl, pad.pos, mandatory, high_cur, true});
     }
 

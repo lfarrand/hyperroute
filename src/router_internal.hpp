@@ -370,6 +370,7 @@ private:
     std::vector<NetState> states_;
     PowerPlanePlanReport plane_plan_;
     bool planes_requested_ = false;
+    std::vector<uint8_t> soft_plane_layer_;
     std::size_t preexisting_plane_count_ = 0;
     std::vector<NetCurrentSizingEntry> current_sizing_plan_;
     std::vector<std::string> current_sizing_notes_;

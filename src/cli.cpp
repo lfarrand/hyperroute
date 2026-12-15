@@ -64,8 +64,8 @@ Options:
   --net-width-um NET=N, --net-clearance-um NET=N  the same for single nets (repeatable)
   --plane-fanout-um N    for a skipped net with a pour (DSN plane), give each pad not on a pour
                          layer a stub and via into the pour within N (default 3000, 0 = off)
-  --auto-planes          auto-detect power/GND rails on 4+ layer boards and assign whole-board,
-                         inner split-plane, or local power pour zones (default off)
+  --auto-planes          auto-detect power/GND rails (4+ layer inner whole/split/local planes,
+                         and safe island-verified 2-layer B.Cu GND pours; default off)
   --plane SPEC           explicit plane assignment NET:LAYER (repeatable or comma-separated,
                          e.g. GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu); overrides --auto-planes
   --plane-share UM       hierarchical 3-level leader/follower plane-via sharing radius in
@@ -466,11 +466,30 @@ std::string portfolio_json(const PortfolioReport& p) {
 
 std::string power_planes_json(const PowerPlanePlanReport& pp) {
     std::ostringstream o;
+    o.imbue(std::locale::classic());
     o << std::fixed << std::setprecision(3)
       << "{\"enabled\": " << (pp.enabled ? "true" : "false")
       << ", \"stitching_vias_placed\": " << pp.stitching_vias_placed
       << ", \"return_vias_placed\": " << pp.return_vias_placed
-      << ", \"zones\": [";
+      << ", \"islands_detected\": " << pp.islands_detected
+      << ", \"islands_stitched\": " << pp.islands_stitched
+      << ", \"islands_remaining\": " << pp.islands_remaining
+      << ", \"bridge_vias_placed\": " << pp.bridge_vias_placed
+      << ", \"bridge_wires_placed\": " << pp.bridge_wires_placed
+      << ", \"starved_thermals_detected\": " << pp.starved_thermals_detected
+      << ", \"starved_thermals_upgraded\": " << pp.starved_thermals_upgraded
+      << ", \"auto_outer_rollback\": " << (pp.auto_outer_rollback ? "true" : "false")
+      << ", \"solid_pad_overrides\": [";
+    for (std::size_t i = 0; i < pp.solid_pad_overrides.size(); ++i) {
+        const auto& sp = pp.solid_pad_overrides[i];
+        o << (i ? ", " : "")
+          << "{\"ref\": " << json_str(sp.ref)
+          << ", \"pin\": " << json_str(sp.pin)
+          << ", \"net\": " << json_str(sp.net_name)
+          << ", \"layer\": " << json_str(sp.layer_name)
+          << ", \"valid_spokes\": " << sp.valid_spokes << "}";
+    }
+    o << "], \"zones\": [";
     for (std::size_t i = 0; i < pp.zones.size(); ++i) {
         const auto& z = pp.zones[i];
         o << (i ? ",\n    " : "\n    ")
@@ -486,6 +505,7 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
           << ", \"copper_thickness_um\": " << z.copper_thickness_um
           << ", \"copper_thickness_source\": " << json_str(z.copper_thickness_source)
           << ", \"area_mm2\": " << z.area_mm2
+          << ", \"surviving_coverage\": " << z.surviving_coverage
           << ", \"total_pads\": " << z.total_pads
           << ", \"direct_pads\": " << z.direct_pads
           << ", \"served_pads\": " << z.served_pads
@@ -494,7 +514,12 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
           << ", \"outside_pads\": " << z.outside_pads
           << ", \"declared_current_a\": " << z.declared_current_a
           << ", \"required_vias\": " << z.required_vias
-          << ", \"parallel_vias_added\": " << z.parallel_vias_added << "}";
+          << ", \"parallel_vias_added\": " << z.parallel_vias_added
+          << ", \"islands_detected\": " << z.islands_detected
+          << ", \"islands_stitched\": " << z.islands_stitched
+          << ", \"islands_remaining\": " << z.islands_remaining
+          << ", \"starved_thermals_detected\": " << z.starved_thermals_detected
+          << ", \"starved_thermals_upgraded\": " << z.starved_thermals_upgraded << "}";
     }
     o << (pp.zones.empty() ? "]" : "\n  ]") << ", \"notes\": [";
     for (std::size_t i = 0; i < pp.notes.size(); ++i) {
@@ -1732,6 +1757,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             const auto& pz = res.power_planes.zones[zi];
             kz.layers = {canonical_layer(pz.layer, pz.layer_name)};
             edits.add_zones.push_back(std::move(kz));
+        }
+        for (const auto& sp : res.power_planes.solid_pad_overrides) {
+            edits.set_pad_zone_connect.push_back({sp.ref, sp.pin, 2});
         }
 
         std::string pcb_bytes;
