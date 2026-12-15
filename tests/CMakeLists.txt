@@ -6,6 +6,8 @@ add_executable(kr_tests
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
+  test_current_sizing.cpp
+  test_length_match.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
@@ -39,6 +41,8 @@ add_executable(kr_tests
   test_parallel_astar.cpp
   test_portfolio.cpp
   test_exact_clearance_simd.cpp
+  test_power_planes.cpp
+  test_ccd_domains.cpp
   test_checkpoint.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
@@ -138,4 +142,11 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_cheap_screens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cheap_screens.py)
   # Step MC4 (item 76): offline Read-Set TLS overlap replay screen (no KiCad required).
   add_test(NAME python_tls_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tls_replay.py)
+  # Items 17, 65, 68: automatic power planes live KiCad 10 zone refill & DRC verification.
+  add_test(NAME python_power_planes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_power_planes.py)
+  set_tests_properties(python_power_planes PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Step W2 (item 17): IPC-2152 current-to-width calibration and empirical fit underestimate audit (no KiCad required).
+  add_test(NAME python_current_sizing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_current_sizing.py)
+  # Zero-SWIG selective-color SVG/HTML visual PCB audit & before/after copper diff report tool.
+  add_test(NAME python_visual_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_visual_report.py)
 endif()
