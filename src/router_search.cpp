@@ -3035,7 +3035,7 @@ bool GridRouter::search_window_parallel_impl(Ctx& cx, int net, const std::vector
             const Ctx* cx;
             State* state;
             const NodeRec* nodes_flat;
-            decltype(h_ro)* h_fn;
+            std::remove_reference_t<decltype(h_ro)>* h_fn;
         } rarg{this, &cx, &state, nodes_flat, &h_ro};
         auto rekey_fn = [](void* raw, int tid, int nt) {
             auto& ra = *static_cast<RekeyArg*>(raw);
