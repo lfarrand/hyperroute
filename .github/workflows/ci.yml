@@ -342,6 +342,10 @@ jobs:
           run_bg test_conflict_graph_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_conflict_graph_replay.py || rc=1'
           run_bg test_cheap_screens 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cheap_screens.py || rc=1'
           run_bg test_tls_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tls_replay.py || rc=1'
+          run_bg test_current_sizing 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_current_sizing.py || rc=1'
+          run_bg test_power_planes 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_power_planes.py || rc=1'
+          run_bg test_visual_report 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_visual_report.py || rc=1'
+          run_bg test_plugin_tabs 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plugin_tabs.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))
