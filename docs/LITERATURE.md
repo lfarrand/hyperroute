@@ -744,6 +744,90 @@ chosen at run time by a decision of the form "if connections > N, try multilevel
   gap is closed. It is not before item 11 and not needed for the bar of decision 18, which is
   on today's eight boards.
 
+#### Multilevel routing sources verified (2026-12-15, item 31 / Step S14)
+
+The three classic multilevel schemes named by the unverified note above were checked against their
+primary publications (no technique here was implemented in HyperRoute; every cited figure is the
+source's own on its own benchmarks):
+
+- **Cong, Fang, and Zhang, *Multilevel Approach to Full-Chip Gridless Routing*, ICCAD 2001**
+  (pp. 396–403; **[abstract; benchmark table verified in Lin & Chang ICCAD 2002 / TCAD 2004]**):
+  - *What it coarsens:* A finest-level routing-tile grid `G_0` whose tile-boundary capacities are
+    estimated by a line-sweep algorithm over variable-width/variable-spacing obstacles, recursively
+    merging `2 × 2` adjacent tiles into coarser tiles until tile count drops below a threshold.
+  - *Way up vs. coarsest vs. way down:* On the way up (coarsening) it performs **resource
+    estimation only and routes zero nets**. At the coarsest level it computes an initial global
+    routing with a **multicommodity-flow** solver (avoiding net-ordering bias). On the way down
+    (uncoarsening) it expands tiles level by level using a **modified constrained global maze
+    router** (preferring the parent coarse-tile corridor, but permitted to detour outside it under
+    local congestion) as local nets enter each level. After reaching `G_0`, tile-to-tile global
+    paths are handed to a separate tile-by-tile gridless detailed router.
+  - *Boards vs. chips:* Evaluated on **11 VLSI/MCM benchmarks** (9 standard-cell/macro-cell ICs
+    `Struct`, `Prim1`, `Prim2`, `S5378`–`S38584` on 3 layers, plus 2 multi-chip modules `Mcc1`
+    and `Mcc2` on 4 layers; **zero PCBs**). Claims 3×–75× speedup over wire-planning detailed
+    routing (DUNE); in Lin & Chang's Table 3 comparison (440 MHz Sun Ultra-5, 384 MB RAM) it
+    averages 96.5% completion (100% on 3 of 11 circuits; 2 of 11 in TCAD 2004 text).
+- **MARS — Cong, Xie, and Zhang, *An Enhanced Multilevel Routing System*, ICCAD 2002** (pp. 51–58),
+  extended as **Cong, Fang, Xie, and Zhang, *MARS: A Multilevel Full-Chip Gridless Routing
+  System*, IEEE TCAD 24(3), 382–394, March 2005** (<https://doi.org/10.1109/TCAD.2004.842790>,
+  **[excerpt: TCAD 2005 abstract, figures, and experimental notes; UCLA VAST project page]**):
+  - *What it coarsens:* The same recursive `2 × 2` tile-grid coarsening with line-sweep capacity
+    estimation, adding **resource reservation** during coarsening to hold back capacity for local
+    nets that will appear at finer levels.
+  - *Way up vs. coarsest vs. way down:* Coarsening still routes no detailed copper, performing
+    capacity estimation plus local-net resource reservation. The coarsest level combines
+    multicommodity-flow initial routing with a **congestion-driven graph-based Steiner tree
+    heuristic** (replacing Manhattan MST). Uncoarsening applies **history-based multi-iteration
+    constrained maze refinement** (PathFinder-style congestion history across iterations at each
+    level, preferring parent corridors while allowing detours), followed by pin assignment and
+    tile-by-tile gridless detailed routing (slit-tree + interval-tree connection graph).
+  - *Boards vs. chips:* Same 11 IC + 2 MCM benchmarks (**zero PCBs**). Reports >10% higher
+    completion and 11.7× speedup over the ISPD 2000 three-level DUNE flow, and 2×–18× fewer failed
+    nets than Cong et al. 2001 (Sun Ultra-10 440 MHz). Notably, MARS observes that on the MCM
+    cases (`Mcc1`, `Mcc2`) most nets span the substrate and are planned at the coarsest level
+    rather than distributing smoothly across levels.
+- **MR — Lin and Chang, *A Novel Framework for Multilevel Routing Considering Routability and
+  Performance*, ICCAD 2002** (pp. 44–50, <https://cc.ee.ntu.edu.tw/~ywchang/Papers/iccad02-mr.pdf>,
+  **[read]**), journal version **Chang and Lin, *MR: A New Framework for Multilevel Full-Chip
+  Routing*, IEEE TCAD 23(5), 793–800, May 2004** (<https://doi.org/10.1109/TCAD.2004.826547>,
+  **[read]**):
+  - *What it coarsens:* Partitions the layout into level-0 tiles `G_0` (edges weighted by
+    tile-boundary track capacity) and recursively merges `2 × 2` adjacent tiles into one coarser
+    tile at level `i + 1` until tile count falls below a threshold.
+  - *Way up vs. coarsest vs. way down:* **Integrates global routing, detailed routing, and exact
+    resource estimation at every coarsening level.** Nets are decomposed into 2-pin MST
+    connections; at level `i`, every local connection wholly inside a level-`i` tile is routed
+    first by L-shaped then Z-shaped global pattern routing and immediately realized by **detailed
+    maze routing** (with local refinement and SPVM simultaneous pathlength/via minimization),
+    updating exact boundary channel densities before merging `2 × 2` tiles. Connections that
+    overflow both L and Z patterns are deferred as failed nets (requiring no separate
+    multicommodity-flow solve at the coarsest level). On the way down (uncoarsening), tiles expand
+    back `1 -> 4` from level `k` to `0`, refining only failed (or timing-violating) nets with
+    global maze routing + detailed rip-up/reroute.
+  - *Boards vs. chips:* Same 11 IC/MCM circuits (`Mcc1`–`S38584`, 1,694–28,177 two-pin connections,
+    3–4 layers; **zero PCBs**). Achieves 100% completion on all 11 circuits (7.7 s on `S9234` to
+    7,203.3 s on `Mcc2`, 450 MHz Sun Ultra-60, 2 GB RAM; memory 14 MB on 2-layer `S9234` to
+    744 MB on 3-layer `S38584`). A follow-up (**Ho, Chang, Chen, and Lee, ICCAD 2003**,
+    <https://cc.ee.ntu.edu.tw/~ywchang/Papers/iccad03-cmr.pdf>, **[read]**) inserts an
+    intermediate crosstalk-driven layer/track assignment stage between coarsening and uncoarsening
+    and reports 6.7× speedup over MR on the 6 timing-annotated IC circuits.
+
+**Where PCBs diverge from these IC/MCM multilevel schemes (ours):**
+1. *Continuous clearances, mixed widths, and irregular pads vs. uniform HV track grids:* All three
+   papers assume alternating preferred-direction (H/V) IC metal layers with regular track pitch
+   and scalar channel-density capacities. PCBs allow 45° routing on every layer, mixed net-class
+   widths and pairwise clearances, irregular SMD/TH pad shapes, keepouts, and board-edge rules; a
+   tile boundary's scalar track count only approximates geometric feasibility, and committing
+   detailed local routes bottom-up (as MR does) can lock fine-pitch escapes or wide-clearance
+   corridors before cross-board nets arrive.
+2. *Through-hole vias couple all layers:* IC vias link adjacent layers `k` and `k+1`, whereas a
+   PCB through-hole via pierces every copper layer with an annular ring and drill-to-drill
+   clearance, tightly coupling vertical congestion inside every coarse tile.
+3. *Long board-level buses collapse to the coarsest level:* As MARS notes on the MCM cases
+   (`Mcc1`, `Mcc2`), module- and board-level buses span large fractions of the outline rather than
+   obeying standard-cell Rent's-rule locality — directly paralleling cross-board buses on real
+   PCBs and on item 31's synthetic tiled-`video` suite.
+
 ### Does not fit
 
 - **Jump Point Search (note 1).** It needs a uniform-cost grid. Ours has a cost per cell that
