@@ -5,10 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <deque>
 #include <limits>
 #include <unordered_map>
-#include <unordered_set>
 
 #include "router_internal.hpp"
 #include "search_memo.hpp"
@@ -510,6 +508,17 @@ long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& 
     join(first);
 
     long long expansions = 0;
+    std::vector<uint8_t> wp_used(in.waypoint_conns.size(), 0);
+    auto same_group = [&](int a, int b) {
+        if (a < 0 || b < 0 || static_cast<std::size_t>(a) >= np || static_cast<std::size_t>(b) >= np) return false;
+        if (a == b) return true;
+        return groups && in.pad_rep[static_cast<std::size_t>(a)] >= 0 &&
+               in.pad_rep[static_cast<std::size_t>(a)] == in.pad_rep[static_cast<std::size_t>(b)];
+    };
+    auto pad_in_tree = [&](int p) {
+        return p >= 0 && static_cast<std::size_t>(p) < np && in_tree[static_cast<std::size_t>(p)] != 0;
+    };
+
     for (;;) {
         if (stop && stop()) break;
         std::size_t best = np;
@@ -527,9 +536,85 @@ long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& 
             in_tree[best] = 1;
             continue;
         }
+
+        // If an ordered RND waypoint chain connects `best` to the current tree (or bridges the
+        // cut between in_tree and !in_tree), route sequentially through its ordered portal cells
+        // so displaced portals act as true intermediate waypoints rather than optional spurs.
+        int match_wi = -1;
+        bool orient_forward = true;
+        const int best_i = static_cast<int>(best);
+        for (std::size_t wi = 0; wi < in.waypoint_conns.size(); ++wi) {
+            if (wp_used[wi] || in.waypoint_conns[wi].portal_cells.empty()) continue;
+            const auto& wc = in.waypoint_conns[wi];
+            if (same_group(wc.pad_a, best_i) && pad_in_tree(wc.pad_b)) {
+                match_wi = static_cast<int>(wi);
+                orient_forward = true;
+                break;
+            }
+            if (same_group(wc.pad_b, best_i) && pad_in_tree(wc.pad_a)) {
+                match_wi = static_cast<int>(wi);
+                orient_forward = false;
+                break;
+            }
+        }
+        if (match_wi < 0) {
+            for (std::size_t wi = 0; wi < in.waypoint_conns.size(); ++wi) {
+                if (wp_used[wi] || in.waypoint_conns[wi].portal_cells.empty()) continue;
+                const auto& wc = in.waypoint_conns[wi];
+                const bool a_in = pad_in_tree(wc.pad_a);
+                const bool b_in = pad_in_tree(wc.pad_b);
+                if (a_in != b_in) {
+                    match_wi = static_cast<int>(wi);
+                    orient_forward = !a_in;
+                    break;
+                }
+            }
+        }
+
         std::vector<int> path;
-        const bool ok =
-            search_coarse(src, tree_cells, in.track_demand, in.via_demand, in.allow_via, pres, path, expansions, stop);
+        bool ok = false;
+        if (match_wi >= 0) {
+            wp_used[static_cast<std::size_t>(match_wi)] = 1;
+            std::vector<int> wps = in.waypoint_conns[static_cast<std::size_t>(match_wi)].portal_cells;
+            if (!orient_forward) std::reverse(wps.begin(), wps.end());
+            std::vector<int> cur_src = src;
+            std::vector<int> stitched;
+            bool chain_ok = true;
+            auto append_leg = [&](const std::vector<int>& leg) {
+                const std::size_t start = (!stitched.empty() && !leg.empty() && stitched.back() == leg.front()) ? 1 : 0;
+                stitched.insert(stitched.end(), leg.begin() + static_cast<std::ptrdiff_t>(start), leg.end());
+            };
+            for (int wp : wps) {
+                std::vector<int> leg;
+                const std::vector<int> wp_goal{wp};
+                if (!search_coarse(cur_src, wp_goal, in.track_demand, in.via_demand, in.allow_via, pres, leg,
+                                   expansions, stop) ||
+                    leg.empty()) {
+                    chain_ok = false;
+                    break;
+                }
+                append_leg(leg);
+                cur_src = wp_goal;
+            }
+            if (chain_ok) {
+                std::vector<int> leg;
+                if (!search_coarse(cur_src, tree_cells, in.track_demand, in.via_demand, in.allow_via, pres, leg,
+                                   expansions, stop) ||
+                    leg.empty()) {
+                    chain_ok = false;
+                } else {
+                    append_leg(leg);
+                }
+            }
+            if (chain_ok && !stitched.empty()) {
+                path = std::move(stitched);
+                ok = true;
+            }
+        }
+        if (!ok && (!stop || !stop())) {
+            ok = search_coarse(src, tree_cells, in.track_demand, in.via_demand, in.allow_via, pres, path, expansions,
+                               stop);
+        }
         if (ok && !path.empty()) {
             for (int c : path) tree_cells.push_back(c);
             out.pad_paths[best] = std::move(path);
@@ -770,195 +855,74 @@ std::vector<int> GlobalRouter::lower_cells(const GlobalGraph& g, const std::vect
 
 namespace kr::grid_router {
 
-namespace {
-
-// Reconstruct per-real-pad coarse paths from an RND-portal-augmented GlobalNetRoute so every
-// pad's corridor reaches the real pad tree through its exact-clearance RND portals.
-void rebuild_rnd_net_route(const detail::GlobalNetInput& orig_in, const detail::GlobalNetRoute* raw, bool had_portals,
-                           detail::GlobalNetRoute& out) {
-    out = {};
-    if (!raw) return;
-    if (!had_portals) {
-        out = *raw;
-        return;
-    }
-    const std::size_t np = orig_in.pad_cells.size();
-    out.pad_paths.assign(np, {});
-    out.all_cells = raw->all_cells;
-    out.bx0 = raw->bx0;
-    out.by0 = raw->by0;
-    out.bx1 = raw->bx1;
-    out.by1 = raw->by1;
-    if (np < 2 || orig_in.pad_pos.size() != np || raw->all_cells.empty()) return;
-
-    const bool groups = orig_in.pad_rep.size() == np;
-    auto group_cells = [&](std::size_t k) -> const std::vector<int>& {
-        return groups && orig_in.pad_rep[k] >= 0 ? orig_in.pad_cells[static_cast<std::size_t>(orig_in.pad_rep[k])]
-                                                 : orig_in.pad_cells[k];
-    };
-
-    std::unordered_map<int, std::vector<int>> adj;
-    auto link = [&](int u, int v) {
-        if (u == v) return;
-        adj[u].push_back(v);
-        adj[v].push_back(u);
-    };
-    for (const auto& path : raw->pad_paths) {
-        for (std::size_t k = 0; k + 1 < path.size(); ++k) link(path[k], path[k + 1]);
-    }
-    for (std::size_t k = 0; k < np; ++k) {
-        const auto& gc = group_cells(k);
-        for (std::size_t j = 1; j < gc.size(); ++j) link(gc[0], gc[j]);
-    }
-    for (auto& [node, nbrs] : adj) {
-        std::sort(nbrs.begin(), nbrs.end());
-        nbrs.erase(std::unique(nbrs.begin(), nbrs.end()), nbrs.end());
-    }
-
-    std::vector<uint8_t> in_tree(np, 0);
-    std::unordered_set<int> tree_set;
-    std::vector<double> near_d(np, std::numeric_limits<double>::infinity());
-    auto add_tree_pt = [&](std::size_t k) {
-        const double px = orig_in.pad_pos[k].first, py = orig_in.pad_pos[k].second;
-        for (std::size_t j = 0; j < np; ++j) {
-            if (in_tree[j]) continue;
-            const double dx = orig_in.pad_pos[j].first - px;
-            const double dy = orig_in.pad_pos[j].second - py;
-            const double d = std::sqrt(dx * dx + dy * dy);
-            if (d < near_d[j]) near_d[j] = d;
-        }
-    };
-    auto join = [&](std::size_t k) {
-        for (std::size_t m = 0; m < np; ++m) {
-            const bool mate = m == k || (groups && orig_in.pad_rep[k] >= 0 && orig_in.pad_rep[m] == orig_in.pad_rep[k]);
-            if (!mate || in_tree[m]) continue;
-            in_tree[m] = 1;
-            for (int c : orig_in.pad_cells[m]) tree_set.insert(c);
-            add_tree_pt(m);
-        }
-    };
-
-    std::size_t first = np;
-    for (std::size_t k = 0; k < np; ++k) {
-        if (!group_cells(k).empty()) {
-            first = k;
-            break;
-        }
-    }
-    if (first == np) return;
-    join(first);
-
-    for (;;) {
-        std::size_t best = np;
-        double bd = 1e300;
-        for (std::size_t k = 0; k < np; ++k) {
-            if (in_tree[k]) continue;
-            if (near_d[k] < bd) {
-                bd = near_d[k];
-                best = k;
-            }
-        }
-        if (best == np) break;
-        const auto& src = group_cells(best);
-        if (src.empty()) {
-            in_tree[best] = 1;
-            continue;
-        }
-        std::deque<int> q;
-        std::unordered_map<int, int> parent;
-        int hit = -1;
-        for (int s : src) {
-            if (tree_set.count(s)) {
-                hit = s;
-                parent[s] = -1;
-                break;
-            }
-            if (parent.emplace(s, -1).second) q.push_back(s);
-        }
-        while (hit < 0 && !q.empty()) {
-            const int u = q.front();
-            q.pop_front();
-            auto it = adj.find(u);
-            if (it == adj.end()) continue;
-            for (int v : it->second) {
-                if (!parent.emplace(v, u).second) continue;
-                if (tree_set.count(v)) {
-                    hit = v;
-                    break;
-                }
-                q.push_back(v);
-            }
-        }
-        if (hit >= 0) {
-            std::vector<int> path;
-            for (int cur = hit; cur >= 0; cur = parent[cur]) path.push_back(cur);
-            std::reverse(path.begin(), path.end());
-            for (int c : path) tree_set.insert(c);
-            out.pad_paths[best] = std::move(path);
-        }
-        join(best);
-    }
-}
-
-}  // namespace
-
 void GridRouter::ensure_rnd_decomp() {
     if (rnd_decomp_ready_) return;
     rnd_decomp_ready_ = true;
     if (!opt_.rnd_decompose || spec_master_ || out_of_time()) return;
     RndOptions ropt;
-    ropt.force_enable = true;
-    rnd_decomp_ = decompose_board_rnd(b_, raw_opt_, ropt);
+    ropt.force_enable = opt_.rnd_force_enable;
+    rnd_decomp_ = decompose_board_rnd(b_, raw_opt_, ropt, [this]() { return out_of_time(); });
 }
 
 long long GridRouter::RndGlobalRouter::route_all(const std::vector<detail::GlobalNetInput>& nets,
                                                  const std::vector<int>& order, int max_passes,
                                                  const std::function<bool()>& stop) {
     if (!owner || !owner->opt_.rnd_decompose) {
-        use_rnd_routes = false;
+        use_rnd_inputs = false;
         return base.route_all(nets, order, max_passes, stop);
     }
     owner->ensure_rnd_decomp();
     owner->phase_open_.rnd_regions = owner->rnd_decomp_.tree.leaf_count;
     owner->phase_open_.rnd_portals_placed = static_cast<int>(owner->rnd_decomp_.portals.size());
-    if (!owner->rnd_decomp_.activated || owner->rnd_decomp_.portals.empty() || owner->cf_ <= 0 || !base.ready()) {
-        use_rnd_routes = false;
+    if (!owner->rnd_decomp_.activated || owner->rnd_decomp_.portals.empty() || owner->cf_ <= 0 || !base.ready() ||
+        (stop && stop())) {
+        use_rnd_inputs = false;
         return base.route_all(nets, order, max_passes, stop);
     }
 
     const detail::GlobalGraph& g = base.graph();
-    std::vector<std::vector<const RndPortal*>> net_portals(owner->b_.nets.size());
-    for (const auto& pt : owner->rnd_decomp_.portals) {
-        if (pt.net >= 0 && static_cast<std::size_t>(pt.net) < net_portals.size())
-            net_portals[static_cast<std::size_t>(pt.net)].push_back(&pt);
+    std::vector<std::vector<const RndConnection*>> net_conns(owner->b_.nets.size());
+    for (const auto& conn : owner->rnd_decomp_.connections) {
+        if (conn.kind == RndConnKind::PortalSplit && !conn.portal_ids.empty() && conn.net >= 0 &&
+            static_cast<std::size_t>(conn.net) < net_conns.size()) {
+            net_conns[static_cast<std::size_t>(conn.net)].push_back(&conn);
+        }
     }
 
-    aug_nets = nets;
-    std::vector<uint8_t> has_portals(nets.size(), 0);
+    rnd_inputs = nets;
     for (std::size_t ui = 0; ui < nets.size(); ++ui) {
         const int nid = nets[ui].net_id;
-        if (nid < 0 || static_cast<std::size_t>(nid) >= net_portals.size()) continue;
-        const auto& pts = net_portals[static_cast<std::size_t>(nid)];
-        if (pts.empty()) continue;
-        for (const RndPortal* pt : pts) {
-            const int px = std::clamp(owner->to_cx(pt->pos.x) / owner->cf_, 0, g.nx - 1);
-            const int py = std::clamp(owner->to_cy(pt->pos.y) / owner->cf_, 0, g.ny - 1);
-            const int pl = std::clamp(pt->layer, 0, g.nl - 1);
-            const int pnode = static_cast<int>(g.nidx(pl, px, py));
-            aug_nets[ui].pad_cells.push_back({pnode});
-            aug_nets[ui].pad_pos.push_back({pt->pos.x, pt->pos.y});
-            if (!aug_nets[ui].pad_rep.empty()) aug_nets[ui].pad_rep.push_back(-1);
+        if (nid < 0 || static_cast<std::size_t>(nid) >= net_conns.size()) continue;
+        const auto& conns = net_conns[static_cast<std::size_t>(nid)];
+        if (conns.empty()) continue;
+
+        const auto& net_pads = owner->b_.nets[static_cast<std::size_t>(nid)].pads;
+        std::unordered_map<int, int> pad_to_local;
+        pad_to_local.reserve(net_pads.size());
+        for (std::size_t k = 0; k < net_pads.size(); ++k) pad_to_local[net_pads[k]] = static_cast<int>(k);
+
+        for (const RndConnection* rc : conns) {
+            auto ita = pad_to_local.find(rc->pad_a);
+            auto itb = pad_to_local.find(rc->pad_b);
+            if (ita == pad_to_local.end() || itb == pad_to_local.end()) continue;
+            detail::GlobalWaypointConn wc;
+            wc.pad_a = ita->second;
+            wc.pad_b = itb->second;
+            for (int pid : rc->portal_ids) {
+                if (pid < 0 || static_cast<std::size_t>(pid) >= owner->rnd_decomp_.portals.size()) continue;
+                const RndPortal& pt = owner->rnd_decomp_.portals[static_cast<std::size_t>(pid)];
+                const int px = std::clamp(owner->to_cx(pt.pos.x) / owner->cf_, 0, g.nx - 1);
+                const int py = std::clamp(owner->to_cy(pt.pos.y) / owner->cf_, 0, g.ny - 1);
+                const int pl = std::clamp(pt.layer, 0, g.nl - 1);
+                const int pnode = static_cast<int>(g.nidx(pl, px, py));
+                if (wc.portal_cells.empty() || wc.portal_cells.back() != pnode) wc.portal_cells.push_back(pnode);
+            }
+            if (!wc.portal_cells.empty()) rnd_inputs[ui].waypoint_conns.push_back(std::move(wc));
         }
-        has_portals[ui] = 1;
     }
 
-    const long long exp = base.route_all(aug_nets, order, max_passes, stop);
-    rnd_routes.assign(nets.size(), {});
-    for (std::size_t ui = 0; ui < nets.size(); ++ui) {
-        rebuild_rnd_net_route(nets[ui], base.route_of(ui), has_portals[ui] != 0, rnd_routes[ui]);
-    }
-    use_rnd_routes = true;
-    return exp;
+    use_rnd_inputs = true;
+    return base.route_all(rnd_inputs, order, max_passes, stop);
 }
 
 long long GridRouter::RndGlobalRouter::replan(const std::vector<detail::GlobalNetInput>& nets,
@@ -966,18 +930,10 @@ long long GridRouter::RndGlobalRouter::replan(const std::vector<detail::GlobalNe
                                               const std::vector<float>& base_x, const std::vector<float>& base_y,
                                               const std::vector<float>& base_v, int max_passes,
                                               const std::function<bool()>& stop) {
-    if (!use_rnd_routes || aug_nets.size() != nets.size()) {
+    if (!use_rnd_inputs || rnd_inputs.size() != nets.size()) {
         return base.replan(nets, replan_indices, base_x, base_y, base_v, max_passes, stop);
     }
-    const long long exp = base.replan(aug_nets, replan_indices, base_x, base_y, base_v, max_passes, stop);
-    if (rnd_routes.size() != nets.size()) rnd_routes.assign(nets.size(), {});
-    for (int idx : replan_indices) {
-        const std::size_t ui = static_cast<std::size_t>(idx);
-        if (ui >= nets.size()) continue;
-        const bool had_portals = aug_nets[ui].pad_cells.size() > nets[ui].pad_cells.size();
-        rebuild_rnd_net_route(nets[ui], base.route_of(ui), had_portals, rnd_routes[ui]);
-    }
-    return exp;
+    return base.replan(rnd_inputs, replan_indices, base_x, base_y, base_v, max_passes, stop);
 }
 
 }  // namespace kr::grid_router

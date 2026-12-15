@@ -331,6 +331,19 @@ public:
     void set_test_via_budget(long long limit) { test_via_budget_ = limit; }
     // Tests only: override the single-CCD parallel A* handoff threshold (-1 = default).
     void set_test_parallel_threshold(long long limit) { test_parallel_threshold_ = limit; }
+    // Tests only: callback invoked inside parallel endgame workers when a net evaluation begins.
+    void set_test_endgame_worker_hook(std::function<void(int)> hook) { test_endgame_worker_hook_ = std::move(hook); }
+    // Tests only: inspect the computed global route for `net` and the RND decomposition.
+    const detail::GlobalNetRoute* test_global_route_of(int net) const {
+        if (net < 0 || static_cast<std::size_t>(net) >= net_to_global_.size()) return nullptr;
+        const int gi = net_to_global_[static_cast<std::size_t>(net)];
+        return gi >= 0 ? global_router_.route_of(static_cast<std::size_t>(gi)) : nullptr;
+    }
+    const RndDecomposition& test_rnd_decomp() const { return rnd_decomp_; }
+    const detail::GlobalGraph& test_global_graph() const { return global_graph_; }
+    int test_coarse_factor() const { return cf_; }
+    int test_to_cx(double x) const { return to_cx(x); }
+    int test_to_cy(double y) const { return to_cy(y); }
     // Tests only: total monotonic-tightening heuristic cache hits recorded during run().
     long long monotonic_heur_hits() const {
         long long total = 0;
@@ -2308,25 +2321,22 @@ private:
     struct RndGlobalRouter {
         detail::GlobalRouter base;
         GridRouter* owner = nullptr;
-        std::vector<detail::GlobalNetInput> aug_nets;
-        std::vector<detail::GlobalNetRoute> rnd_routes;
-        bool use_rnd_routes = false;
+        std::vector<detail::GlobalNetInput> rnd_inputs;
+        bool use_rnd_inputs = false;
 
         RndGlobalRouter() = default;
         RndGlobalRouter(RndGlobalRouter&&) = default;
         RndGlobalRouter& operator=(RndGlobalRouter&& rhs) noexcept {
             base = std::move(rhs.base);
-            aug_nets = std::move(rhs.aug_nets);
-            rnd_routes = std::move(rhs.rnd_routes);
-            use_rnd_routes = rhs.use_rnd_routes;
+            rnd_inputs = std::move(rhs.rnd_inputs);
+            use_rnd_inputs = rhs.use_rnd_inputs;
             if (rhs.owner) owner = rhs.owner;
             return *this;
         }
         void init(detail::GlobalGraph g) {
             base.init(std::move(g));
-            aug_nets.clear();
-            rnd_routes.clear();
-            use_rnd_routes = false;
+            rnd_inputs.clear();
+            use_rnd_inputs = false;
         }
         const detail::GlobalGraph& graph() const { return base.graph(); }
         bool ready() const { return base.ready(); }
@@ -2335,10 +2345,7 @@ private:
         long long replan(const std::vector<detail::GlobalNetInput>& nets, const std::vector<int>& replan_indices,
                          const std::vector<float>& base_x, const std::vector<float>& base_y,
                          const std::vector<float>& base_v, int max_passes = 4, const std::function<bool()>& stop = {});
-        const detail::GlobalNetRoute* route_of(std::size_t idx) const {
-            if (use_rnd_routes) return idx < rnd_routes.size() ? &rnd_routes[idx] : nullptr;
-            return base.route_of(idx);
-        }
+        const detail::GlobalNetRoute* route_of(std::size_t idx) const { return base.route_of(idx); }
         double total_overflow() const { return base.total_overflow(); }
         std::vector<uint8_t> congested_cells() const { return base.congested_cells(); }
     };
@@ -2559,6 +2566,8 @@ private:
     void second_chance_parallel(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t);
     bool ov_introduced_conflicts(const Ctx& cx, int net, const std::vector<int>& base_conflicts,
                                  const std::vector<std::pair<int, int>>& refreshed) const;
+    int ov_bar_reverse_conflicts(Ctx& cx, int net, const std::vector<int>& before) const;
+    std::function<void(int)> test_endgame_worker_hook_;
 
     // Second chance for incomplete nets now that the board has settled: first extend the
     // net's existing tree, then try routing it afresh.

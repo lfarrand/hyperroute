@@ -757,8 +757,10 @@ std::string RndDecompositionStats::to_json() const {
     return o.str();
 }
 
-RndRegionTree build_rnd_tree(const Board& board, const RndOptions& opt) {
+RndRegionTree build_rnd_tree(const Board& board, const RndOptions& opt, const std::function<bool()>& stop) {
     RndRegionTree tree;
+    auto stopped = [&]() { return stop && stop(); };
+    if (stopped()) return tree;
     // Collect on-board pads of routable nets (sorted canonically so the tree is 100% independent
     // of net and pad input order).
     int routable_nets = 0;
@@ -808,6 +810,7 @@ RndRegionTree build_rnd_tree(const Board& board, const RndOptions& opt) {
     node_pts[0] = std::move(pad_pts);
 
     for (std::size_t idx = 0; idx < tree.nodes.size(); ++idx) {
+        if (stopped()) return {};
         const int depth = tree.nodes[idx].depth;
         if (depth >= target_depth) continue;
         if (opt.cut_strategy == RndCutStrategy::Median &&
@@ -931,8 +934,16 @@ RndRegionTree build_rnd_tree(const Board& board, const RndOptions& opt) {
     return tree;
 }
 
-RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& router_opt, const RndOptions& rnd_opt) {
+RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& router_opt, const RndOptions& rnd_opt,
+                                     const std::function<bool()>& stop) {
     RndDecomposition out;
+    auto stopped = [&]() { return stop && stop(); };
+    auto cancelled_out = [&]() {
+        RndDecomposition c;
+        c.stats.deactivation_reason = "cancelled";
+        return c;
+    };
+    if (stopped()) return cancelled_out();
 
     // Filter skip_nets and collect routable nets in canonical name order.
     std::set<std::string> skip_set(router_opt.skip_nets.begin(), router_opt.skip_nets.end());
@@ -975,7 +986,8 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
     }
 
     // Build fixed spatial region tree.
-    RndRegionTree tree = build_rnd_tree(board, rnd_opt);
+    RndRegionTree tree = build_rnd_tree(board, rnd_opt, stop);
+    if (stopped()) return cancelled_out();
     if (tree.leaf_count < 2) {
         out.stats.deactivation_reason = "cannot_subdivide";
         return out;
@@ -988,6 +1000,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
     int spanning_conns = 0;
 
     for (const auto& nw : net_works) {
+        if (stopped()) return cancelled_out();
         RndNetClass nc;
         nc.net = nw.net_idx;
         nc.net_name = nw.name;
@@ -1061,6 +1074,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
     std::vector<std::vector<int>> conn_hop_indices(conns.size());
     std::vector<uint8_t> conn_can_switch(conns.size(), 1u);
     for (std::size_t ci = 0; ci < conns.size(); ++ci) {
+        if (stopped()) return cancelled_out();
         auto& c = conns[ci];
         if (c.kind == RndConnKind::LeafLocal) continue;
         const Vec2 p0 = board.pads[static_cast<std::size_t>(c.pad_a)].pos;
@@ -1150,6 +1164,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
     };
 
     for (auto& [face_key, hop_ids] : face_hops) {
+        if (stopped()) return cancelled_out();
         const int seam_node = std::get<0>(face_key);
         const int left_leaf = std::get<1>(face_key);
         const int right_leaf = std::get<2>(face_key);
@@ -1200,6 +1215,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
         std::vector<int> remaining = hop_ids;
 
         for (int layer : layer_order) {
+            if (stopped()) return cancelled_out();
             if (remaining.empty()) break;
 
             auto make_pos = [&](double t) -> Vec2 {
@@ -1224,6 +1240,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
             double prev_w = 0.0, prev_c = 0.0;
 
             for (int hid : remaining) {
+                if (stopped()) return cancelled_out();
                 const auto& h = all_hops[static_cast<std::size_t>(hid)];
                 if (!std::binary_search(h.allowed_layers.begin(), h.allowed_layers.end(), layer)) {
                     spill.push_back(hid);
@@ -1265,6 +1282,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
             const std::size_t m = fit.size();
             std::vector<std::size_t> latest(m, 0);
             for (std::size_t j = m; j-- > 0;) {
+                if (stopped()) return cancelled_out();
                 const auto& h = all_hops[static_cast<std::size_t>(fit[j])];
                 std::size_t hi_scan = uniq_cands.size();
                 if (j + 1 < m) {
@@ -1291,6 +1309,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
             // as possible within [max(earliest[j], prev_placed + spacing), latest[j]].
             std::size_t placed_prev_idx = 0;
             for (std::size_t j = 0; j < m; ++j) {
+                if (stopped()) return cancelled_out();
                 const int hid = fit[j];
                 auto& h = all_hops[static_cast<std::size_t>(hid)];
                 std::size_t lo_idx = earliest[j];
@@ -1372,6 +1391,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
     // or where a no-via connection could not keep a consistent layer across all hops.
     std::vector<uint8_t> portal_keep(tentative_portals.size(), 1u);
     for (std::size_t ci = 0; ci < conns.size(); ++ci) {
+        if (stopped()) return cancelled_out();
         auto& c = conns[ci];
         if (c.kind != RndConnKind::PortalSplit) continue;
         bool all_ok = !conn_hop_indices[ci].empty();
@@ -1471,6 +1491,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
     }
 
     for (std::size_t ci = 0; ci < conns.size(); ++ci) {
+        if (stopped()) return cancelled_out();
         auto& c = conns[ci];
         if (c.kind == RndConnKind::LeafLocal) {
             RndFragment f;
