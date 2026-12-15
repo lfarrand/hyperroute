@@ -634,8 +634,13 @@ spatial index of 8 × 8-cell buckets (doubled on huge grids) fronted by 64-bit n
 per-layer default-class tracks (`exact_def_buckets_`), per-layer non-default tracks when a board
 has wider or higher-clearance classes (`exact_wide_buckets_`), a 2D grid of through vias
 (`exact_via_buckets_`), and per-layer lists of rare steps longer than one cell
-(`exact_long_tracks_`). Each query scans only occupied buckets within its exact clearance radius,
-uses exact integer squared-distance bounds for unit steps, and falls back to exact floating-point
+(`exact_long_tracks_`). Each bucket uses a 64-byte-aligned single-slab Struct-of-Arrays layout
+(`src/exact_copper_simd.hpp`, plan item 78 / Step MC6(a)), scanned by pure-integer kernels with
+runtime CPUID + OS XGETBV dispatch (`src/exact_copper_simd.cpp` for the portable Scalar reference
+and dispatcher, plus x86-64-only `src/exact_copper_simd_avx2.cpp` and adaptive 8-wide AVX-512VL /
+16-wide AVX-512F+DQ+VL `src/exact_copper_simd_avx512.cpp`). Each query scans only occupied buckets
+within its exact clearance radius, uses exact integer squared-distance bounds for unit steps with
+100% bit-identical results across Scalar, AVX2, and AVX-512, and falls back to exact floating-point
 geometry inside a `1e-9` boundary band or when unit-segment bounding boxes overlap. The self-check
 compares the index and its bitmaps with the nets' copper. Pull-tight works on the exported result
 after the last indexed query.
