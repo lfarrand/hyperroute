@@ -78,7 +78,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
 </main>
 <script id="plan" type="application/json">
 {
- "reviewed": "fe54818a, 15 December 2026",
+ "reviewed": "76149457, 15 December 2026",
  "lanes": [
   [
    "H",
@@ -95,6 +95,10 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
   [
    "MC",
    "Multicore compute"
+  ],
+  [
+   "GPU",
+   "Scoped GPU compute"
   ],
   [
    "C",
@@ -496,8 +500,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "MC3"
    ],
-   "status": "open",
-   "text": "Now unblocked (M3 and MC3 done). Pop top K (16–32) frontier nodes or low RadixHeap bucket across 8 cores within one 96 MiB CCD (or FPT 2024 MultiQueue with admissible stopping bound for astar_weight <= 1) to speed up solo endgame/power nets. Exit: exact optimality and determinism, kill criterion >= 2.0x inside 1 CCD on solo searches > 100K expansions."
+   "status": "done",
+   "text": "Merged in #200 (76149457) and qualified in #201 (c79bdf73, item 77 done 2026-12-15): Design C single-CCD Q=8 sharded-ownership deterministic parallel A* gated behind opt-in --parallel-astar (default OFF, preserving 100% SHA-256 bit-identity on default and plain --wide-batch and restoring video --wide-batch 1,420/1,458), with par_spin_wait backoff, hardware_concurrency() cap, and safe Windows CCD pinning; 2.57x–3.23x pure A* on coldfire/video solo >= 100K searches, 1.26x–1.46x faster endgame on heavy --wide-batch boards, 1t==4t==8t==32t deterministic, 0 new KiCad 10.0.8 DRC."
   },
   {
    "id": "MC6",
@@ -511,8 +515,86 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "MC2",
     "MC3"
    ],
-   "status": "in progress",
-   "text": "In progress (MC6(b) merged in #195 924e203b): opt-in deterministic --portfolio N closed +40 additional KiCad-clean connections across 11 boards (StickHub 226/226, coldfire 534/534, interf_u 199/200, video 1,439/1,458 -37 vias, +23 KRT, 0 new DRC, 1t==8t==16t identical, 4.0x over >= +10 kill bar). Remaining: MC6(a) Zen 5 AVX-512 int32 SoA exact-clearance (29/29 SHA-256 identical, kill criterion >= 10% resolved M2 A/B speedup)."
+   "status": "done",
+   "text": "Merged in #195 (924e203b), #199 (d22b3b3d), and qualified in #201 (c79bdf73, item 78 done 2026-12-15): MC6(b) opt-in deterministic --portfolio N closed +40 additional KiCad-clean connections across 11 boards (StickHub 226/226, coldfire 534/534, interf_u 199/200, video 1,439/1,458 -37 vias, +23 KRT, 0 new DRC, 1t==8t==16t identical, 4.0x over kill bar); MC6(a) Zen 5 AVX-512 / AVX2 SoA exact-copper clearance (src/exact_copper_simd*) with runtime CPUID + OS XGETBV dispatch passed 29/29 default + 2/2 --wide-batch SHA-256 bit-identity and 2.75x–6.35x kernel micro-screen, merged under Lee's relaxed memory/architecture keep criterion."
+  },
+  {
+   "id": "MC7",
+   "lane": "MC",
+   "title": "Parallel, AVX-512, and cached backward-heuristic rekey",
+   "item": "79",
+   "needs": [
+    "MC5"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Attack the measured 29.9%–34.6% CoarseHeuristic (B=4) + FineBackwardHeuristic rekey wall left after MC5 via exact direction-free (bend_cost == 0) Q=8 parallel/dual-CCD backward build (Orionet stopping bound), destination-owned AVX-512 active-tile relaxation inside 32x32 tiles, and monotonic-tightening admissible field caching across rip-up retries. Exit: >= 2.0x faster backward-heuristic build (or >= 20% total solo >= 100K search reduction on top of MC5) on video and coldfire, 1t==8t==16t bit-identical, 0 new KiCad 10.0.8 DRC."
+  },
+  {
+   "id": "MC8",
+   "lane": "MC",
+   "title": "Two-CCD spatial job ownership (ForkGraph) and AVX-512 neighbor generation",
+   "item": "80",
+   "needs": [
+    "MC3"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Discover symmetric dual-96 MiB CCD masks via GetLogicalProcessorInformationEx(RelationCache), spatially partition --wide-batch and layer-change reroute waves into two CCD-local job domains (ForkGraph pattern) while keeping logical wave boundaries and canonical commits unchanged (29/29 SHA-256 bit-identical), plus screen single-pop 8/10-lane AVX-512 neighbor candidate generation inside the shipped inline-min RadixHeap. Exit: >= 8% resolved Step M2 interleaved speedup on video/ulx3s --wide-batch (and 4x tiled video), 29/29 SHA-256 bit-identical, 0 new DRC."
+  },
+  {
+   "id": "MC9",
+   "lane": "MC",
+   "title": "Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals",
+   "item": "81",
+   "needs": [
+    "S14"
+   ],
+   "after": [
+    "MC8"
+   ],
+   "status": "open",
+   "text": "Inspired by Kos/Stojilovic/Betz (ICFPT 2024), RND (FPGA 2026), and ParaDRo's fixed-tree determinism rule: split long multi-terminal and board-spanning nets across a fixed thread-count-independent region tree at exact-clearance-verified portal pads/vias so in-region fragments route concurrently across both CCDs. Exit: >= 1.5x end-to-end speedup over --wide-batch on Step S14 4x/8x tiled video (including split/portal/merge), 0 new KiCad 10.0.8 DRC, <= 0 routed loss, 1t==8t==16t bit-identical."
+  },
+  {
+   "id": "MC10",
+   "lane": "MC",
+   "title": "uProf IBS miss profile, conditional AMAC vs SMT, and CP-SAT conflict repair",
+   "item": "82",
+   "needs": [
+    "MC8"
+   ],
+   "after": [
+    "S14"
+   ],
+   "status": "open",
+   "text": "Profile L2/L3/DRAM stalls on Ryzen 9 9950X3D2 (video and 4x/8x tiled video) with AMD uProf IBS; if DRAM stalls > 25%, benchmark an allocation-free manual AMAC state machine (GastCoCo-style prefetch + 2–4 contexts/core) head-to-head against 32T SMT; separately evaluate minimal UNSAT-core (SATRoute) + deterministic interleave_search CP-SAT local conflict-zone repair (5–20 nets) certified by HyperRoute's exact continuous clearance verifier for Step C4/C5. Exit: AMAC beats sequential and 32T SMT with 29/29 bit-identity (or closes NO-GO if L3 absorbs misses); CP-SAT closes stubborn coupled opens with 0 new DRC and 1t==Nt determinism."
+  },
+  {
+   "id": "GPU1",
+   "lane": "GPU",
+   "title": "CPU-authoritative bulk GPU conflict-graph corridor/track MIS and candidate scoring",
+   "item": "83",
+   "needs": [
+    "S14",
+    "M2"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Strictly CPU-authoritative, GPU-advisory on RX 9070 XT (<= 2 s Windows WDDM TDR chunks, integer/fixed-point scoring, CPU canonical tie-break + exact clearance + KiCad DRC). Re-opens GPU compute only for bulk multi-net candidate batches (>= 2,048 candidates, GTA/InstantGR MIS pattern) gated on Step S14 4x–16x tiled video census — never reviving the 6 killed fine-grid GPU families of closed item 19. Exit: < 49.5 s (>= 10% below 55 s 16C CPU wide-batch) on video OR >= 1.25x end-to-end speedup on 8x/16x tiled video (all sync + DRC included), 0 new DRC, 1t==16t identical; otherwise record NO-GO."
+  },
+  {
+   "id": "GPU2",
+   "lane": "GPU",
+   "title": "Batched GPU dense BGA escape and multi-layer assignment macros",
+   "item": "84",
+   "needs": [
+    "R6",
+    "W4"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "CPU-authoritative, GPU-advisory batching on RX 9070 XT of dense multi-BGA escape candidates (CERT GLSVLSI 2026 pattern) and performance-driven multi-layer assignment (GAP-LA) for future 8–16-layer multi-BGA server/FPGA carrier boards (>= 5,000 nets). Exit: >= 1.5x end-to-end speedup over multi-threaded CPU escape/layer assignment on multi-BGA boards with >= escape completion, 0 new DRC, deterministic output; otherwise record NO-GO."
   },
   {
    "id": "C1",
@@ -674,7 +756,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "in progress",
-   "text": "In progress: Cause #1 (boxed-in SMD/BGA pad access) merged in #168 (33ab055b) with pc/0016 (397.1 s demos) and krt-boards/0009 (3,833/4,688, +190 KRT routed, boxed-in 666->247, 0 new DRC). Cause #2 (no-terminal 202 opens) is in progress; fine-pitch and congestion follow one PR per cause."
+   "text": "In progress: Cause #1 (boxed-in SMD/BGA pad access) merged in #168 (33ab055b) with pc/0016 and krt-boards/0009 (3,833/4,688, +190 KRT routed, boxed-in 666->247, 0 new DRC); Cause #2 (no-terminal off-grid access + wide-class neck-down) merged in #198 (ab7b391f) with pc/0021 (2,798/2,835, 1,309 vias, 388.73 s) and krt-boards/0014 (3,951/4,688, +102 vs krt-boards/0011, 10/21 complete including tigard 290/290, no-terminal 202->41 [-79.7%], 0 new DRC across all 29/29 boards). Remaining: fine-pitch and congestion, one PR per cause."
   },
   {
    "id": "K3",
