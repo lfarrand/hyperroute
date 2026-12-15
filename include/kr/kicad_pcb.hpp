@@ -150,6 +150,7 @@ struct KiCadPad {
     std::optional<double> package_delay_ps;   // from (die_delay <ps>)
     std::string pin_function;
     std::string pin_type;
+    bool locked = false;
 
     bool on_layer(std::string_view layer) const;
     Shape copper_shape_world() const;

@@ -1508,8 +1508,8 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             l.canonical_name = ln.atom_at(1);
             l.raw_type = ln.atom_at(2);
             if (ln.size() >= 4 && !ln.items[3].is_list) l.user_name = ln.items[3].atom;
-            l.kind = layer_kind_from_raw(l.raw_type);
-            l.is_copper = (l.kind != KiCadLayerKind::User) || ends_with(l.canonical_name, ".Cu");
+            l.is_copper = ends_with(l.canonical_name, ".Cu");
+            l.kind = l.is_copper ? layer_kind_from_raw(l.raw_type) : KiCadLayerKind::User;
             if (l.is_copper) l.copper_order = copper_order++;
             pcb.layers.push_back(std::move(l));
         }
@@ -1755,6 +1755,7 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                 pad.pad_type = padn->atom_at(2);
                 pad.pad_shape = padn->atom_at(3);
                 pad.uuid = read_uuid_from_node(*padn);
+                pad.locked = node_is_locked(*padn);
                 if (const auto* at = padn->find("at"); at && at->size() >= 3) {
                     pad.local_position_um = {at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
                     if (at->size() >= 4 && !at->items[3].is_list) {

@@ -1244,3 +1244,205 @@ TEST_CASE("Discovery, endpoint errors, property decode errors, file I/O, stripli
     CHECK(saw_no_ref_cu);
     CHECK(saw_inv_die);
 }
+
+TEST_CASE("All 21 KRT corpus boards and installed KiCad demos round-trip losslessly across KiCad 6-10 schemas",
+          "[kicad_pcb]") {
+    namespace fs = std::filesystem;
+
+    auto verify_board = [](const std::string& path) {
+        INFO("board: " << path);
+        const std::string raw = read_file(path);
+        REQUIRE_FALSE(raw.empty());
+
+        KiCadPcb pcb = read_kicad_pcb(raw);
+        CHECK(pcb.format_version >= 20210000);
+        CHECK(pcb.copper_layer_names().size() >= 2);
+        CHECK(pcb.serialize() == raw);
+        CHECK(pcb.write_with_edits({}) == raw);
+
+        // Synthetic harmless segment add -> re-parse -> remove restores exact original bytes!
+        const std::string layer = pcb.copper_layer_names().front();
+        std::string target_net;
+        int target_net_id = 0;
+        for (const auto& n : pcb.nets) {
+            if (!n.name.empty()) {
+                target_net = n.name;
+                target_net_id = n.id;
+                break;
+            }
+        }
+        KiCadEditSet add_edits;
+        KiCadSegment synth;
+        synth.start_um = {-1000000.0, -1000000.0};
+        synth.end_um = {-999000.0, -1000000.0};
+        synth.width_um = 200.0;
+        synth.layer = layer;
+        synth.net_name = target_net;
+        synth.net_id = pcb.uses_named_nets ? -1 : target_net_id;
+        synth.uuid = "00000000-0000-4000-8000-000000006565";
+        add_edits.add_segments.push_back(synth);
+
+        const std::string with_synth = pcb.write_with_edits(add_edits);
+        CHECK(with_synth != raw);
+        KiCadPcb reparsed = read_kicad_pcb(with_synth);
+        REQUIRE(reparsed.segments.size() == pcb.segments.size() + 1);
+        const KiCadSegment* found_synth = nullptr;
+        for (const auto& seg : reparsed.segments) {
+            if (seg.uuid == synth.uuid) {
+                found_synth = &seg;
+                break;
+            }
+        }
+        REQUIRE(found_synth != nullptr);
+        CHECK(found_synth->layer == layer);
+        CHECK(found_synth->net_name == target_net);
+
+        KiCadEditSet rem_edits;
+        rem_edits.remove_top_level_indices.push_back(found_synth->top_level_index);
+        const std::string restored = reparsed.write_with_edits(rem_edits);
+        CHECK(restored == raw);
+
+        // Companion .kicad_pro / .kicad_dru (when present) must parse cleanly.
+        KiCadDesignRules rules = load_kicad_design_rules(path);
+        (void)rules;
+        return pcb;
+    };
+
+    // 1. All 21 KRT corpus boards (always present in the repository).
+    const fs::path krt_dir = repo_path("bench/corpus/krt");
+    std::vector<std::string> krt_files;
+    for (const auto& entry : fs::directory_iterator(krt_dir)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".kicad_pcb") {
+            krt_files.push_back(entry.path().string());
+        }
+    }
+    std::sort(krt_files.begin(), krt_files.end());
+    REQUIRE(krt_files.size() == 21);
+
+    int saw_2021 = 0, saw_2024 = 0, saw_2026 = 0;
+    for (const auto& path : krt_files) {
+        KiCadPcb pcb = verify_board(path);
+        if (pcb.format_version == 20211014) ++saw_2021;
+        else if (pcb.format_version == 20241229) ++saw_2024;
+        else if (pcb.format_version == 20260206) ++saw_2026;
+
+        const std::string stem = fs::path(path).stem().string();
+        if (stem == "fb_t2q_human") {
+            // KiCad 6 bare `locked` token parsed on pads/segments/vias/footprints
+            int locked_total = 0;
+            for (const auto& fp : pcb.footprints) {
+                locked_total += fp.locked ? 1 : 0;
+                for (const auto& p : fp.pads) locked_total += p.locked ? 1 : 0;
+            }
+            for (const auto& s : pcb.segments) locked_total += s.locked ? 1 : 0;
+            for (const auto& v : pcb.vias) locked_total += v.locked ? 1 : 0;
+            CHECK(locked_total > 0);
+            CHECK_FALSE(pcb.uses_named_nets);
+        } else if (stem == "glasgow_revC") {
+            // KiCad 10 `(locked yes)`, rule area keepout, and physically overlapping J1 USB-C pads
+            int locked_total = 0;
+            for (const auto& fp : pcb.footprints) locked_total += fp.locked ? 1 : 0;
+            for (const auto& s : pcb.segments) locked_total += s.locked ? 1 : 0;
+            for (const auto& v : pcb.vias) locked_total += v.locked ? 1 : 0;
+            CHECK(locked_total > 0);
+            bool has_keepout = false;
+            for (const auto& z : pcb.zones) has_keepout = has_keepout || z.is_keepout;
+            CHECK(has_keepout);
+            const auto* a4 = pcb.find_pad("J1", "A4");
+            const auto* b9 = pcb.find_pad("J1", "B9");
+            const auto* a9 = pcb.find_pad("J1", "A9");
+            const auto* b4 = pcb.find_pad("J1", "B4");
+            REQUIRE(a4 != nullptr);
+            REQUIRE(b9 != nullptr);
+            REQUIRE(a9 != nullptr);
+            REQUIRE(b4 != nullptr);
+            CHECK(a4->net_name == b9->net_name);
+            CHECK(norm(a4->position_um - b9->position_um) < 1.0);
+            CHECK(a9->net_name == b4->net_name);
+            CHECK(norm(a9->position_um - b4->position_um) < 1.0);
+        } else if (stem == "haasoscope_pro_max_test") {
+            CHECK(pcb.copper_layer_names().size() == 10);
+            CHECK(pcb.stackup.has_stackup);
+        } else if (stem == "ulx3s") {
+            CHECK(pcb.copper_layer_names().size() == 4);
+            CHECK(pcb.stackup.has_stackup);
+            bool has_keepout = false;
+            for (const auto& z : pcb.zones) has_keepout = has_keepout || z.is_keepout;
+            CHECK(has_keepout);
+        }
+    }
+    CHECK(saw_2021 == 1);
+    CHECK(saw_2024 == 3);
+    CHECK(saw_2026 == 17);
+
+    // 2. All 8 KiCad demos when installed on this machine (Linux / Windows / macOS).
+    const char* demo_roots[] = {
+        "/usr/share/kicad/demos",
+        "/usr/local/share/kicad/demos",
+        "C:/Program Files/KiCad/10.0/share/kicad/demos",
+        "/Applications/KiCad/KiCad.app/Contents/SharedSupport/demos",
+    };
+    const char* demo_rels[] = {
+        "ecc83/ecc83-pp.kicad_pcb",
+        "interf_u/interf_u.kicad_pcb",
+        "pic_programmer/pic_programmer.kicad_pcb",
+        "stickhub/StickHub.kicad_pcb",
+        "multichannel/multichannel_mixer-unrouted.kicad_pcb",
+        "complex_hierarchy/complex_hierarchy.kicad_pcb",
+        "kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+        "video/video.kicad_pcb",
+    };
+    for (const char* root : demo_roots) {
+        if (!fs::is_directory(root)) continue;
+        int checked_demos = 0;
+        for (const char* rel : demo_rels) {
+            const fs::path p = fs::path(root) / rel;
+            if (!fs::is_regular_file(p)) continue;
+            KiCadPcb pcb = verify_board(p.string());
+            if (std::string(rel).find("multichannel_mixer-unrouted") != std::string::npos) {
+                // multichannel declares User.1..User.9 with raw type `signal`; they must stay non-copper.
+                CHECK(pcb.copper_layer_names() == std::vector<std::string>{"F.Cu", "B.Cu"});
+                CHECK(pcb.is_outer_copper_layer("F.Cu"));
+                CHECK(pcb.is_outer_copper_layer("B.Cu"));
+            }
+            ++checked_demos;
+        }
+        CHECK(checked_demos == 8);
+        break;
+    }
+}
+
+TEST_CASE("KiCad 6 bare locked pad and User.* layers with signal type parse accurately", "[kicad_pcb]") {
+    const std::string raw =
+        "(kicad_pcb (version 20241030) (generator \"pcbnew\")\n"
+        "\t(layers\n"
+        "\t\t(0 \"F.Cu\" signal \"top_copper\")\n"
+        "\t\t(2 \"B.Cu\" signal \"bottom_copper\")\n"
+        "\t\t(39 \"User.1\" signal)\n"
+        "\t\t(41 \"User.2\" signal)\n"
+        "\t)\n"
+        "\t(net 0 \"\")\n"
+        "\t(net 1 \"SIG\")\n"
+        "\t(footprint \"T\" (layer \"F.Cu\") (at 5 5)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd circle locked (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"SIG\"))\n"
+        "\t\t(pad \"2\" smd circle (locked yes) (at 1 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"SIG\"))\n"
+        "\t\t(pad \"3\" smd circle (locked no) (at 2 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"SIG\"))\n"
+        "\t)\n"
+        ")\n";
+    KiCadPcb pcb = read_kicad_pcb(raw);
+    CHECK(pcb.serialize() == raw);
+    CHECK(pcb.copper_layer_names() == std::vector<std::string>{"F.Cu", "B.Cu"});
+    CHECK(pcb.is_outer_copper_layer("F.Cu"));
+    CHECK(pcb.is_outer_copper_layer("B.Cu"));
+    const auto* u1_layer = pcb.find_layer("User.1");
+    REQUIRE(u1_layer != nullptr);
+    CHECK_FALSE(u1_layer->is_copper);
+    CHECK(u1_layer->kind == KiCadLayerKind::User);
+    REQUIRE(pcb.find_pad("U1", "1") != nullptr);
+    REQUIRE(pcb.find_pad("U1", "2") != nullptr);
+    REQUIRE(pcb.find_pad("U1", "3") != nullptr);
+    CHECK(pcb.find_pad("U1", "1")->locked);
+    CHECK(pcb.find_pad("U1", "2")->locked);
+    CHECK_FALSE(pcb.find_pad("U1", "3")->locked);
+}
