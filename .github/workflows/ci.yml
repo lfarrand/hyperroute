@@ -55,32 +55,7 @@ jobs:
         run: cmake --build build --parallel 4
       - name: Test
         shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p build/test-logs
-          kr_tests=build/tests/kr_tests
-          if [ -x build/tests/kr_tests.exe ]; then
-            kr_tests=build/tests/kr_tests.exe
-          fi
-          pids=()
-          for i in 0 1 2 3; do
-            "$kr_tests" --order rand --rng-seed 1 --shard-index "$i" --shard-count 4 \
-              > "build/test-logs/shard-$i.log" 2>&1 &
-            pids+=($!)
-          done
-          rc=0
-          for i in 0 1 2 3; do
-            if ! wait "${pids[$i]}"; then
-              rc=1
-              echo "=== shard $i FAILED ==="
-              cat "build/test-logs/shard-$i.log"
-            else
-              echo "=== shard $i ==="
-              tail -n 5 "build/test-logs/shard-$i.log"
-            fi
-          done
-          ctest --test-dir build --output-on-failure --no-tests=error --parallel 4 -R "^python_" || rc=1
-          exit $rc
+        run: ctest --test-dir build --output-on-failure --parallel 6
   coverage:
     # Clang source-based coverage at -O1 across 4 Catch2 shards. Python tests are excluded here
     # because this job gates C++ coverage of src/ and include/ (Python coverage runs in
@@ -156,10 +131,10 @@ jobs:
         include:
           - name: asan-ubsan
             flags: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
-            filter: ""
+            tests: ""
           - name: tsan
             flags: -fsanitize=thread
-            filter: "*router*,*speculation*"
+            tests: -R "router|speculation"
     name: sanitizers (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v5
@@ -183,31 +158,7 @@ jobs:
           TSAN_OPTIONS: halt_on_error=1
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: print_stacktrace=1
-        run: |
-          set -euo pipefail
-          mkdir -p build/test-logs
-          filter_args=()
-          if [ -n "${{ matrix.filter }}" ]; then
-            filter_args+=("${{ matrix.filter }}")
-          fi
-          pids=()
-          for i in 0 1 2 3; do
-            build/tests/kr_tests --order rand --rng-seed 1 --shard-index "$i" --shard-count 4 \
-              ${filter_args[@]+"${filter_args[@]}"} > "build/test-logs/shard-$i.log" 2>&1 &
-            pids+=($!)
-          done
-          rc=0
-          for i in 0 1 2 3; do
-            if ! wait "${pids[$i]}"; then
-              rc=1
-              echo "=== shard $i FAILED ==="
-              cat "build/test-logs/shard-$i.log"
-            else
-              echo "=== shard $i ==="
-              tail -n 5 "build/test-logs/shard-$i.log"
-            fi
-          done
-          exit $rc
+        run: ctest --test-dir build --output-on-failure --parallel 6 ${{ matrix.tests }} -E python
   fuzz:
     # The libFuzzer harness (fuzz/fuzz_dsn.cpp), which nothing built before plan item 21: it
     # builds, replays every input that once broke something (fuzz/regressions), and then runs a
