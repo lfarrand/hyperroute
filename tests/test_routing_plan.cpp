@@ -1409,9 +1409,13 @@ TEST_CASE("routing_plan: follow-up regressions for via spans, split planned zone
             {"TP1", "G2", 30000, 10000},
         };
         s.nets = {{"GND", {"G1-1", "G2-1"}}};
-        // Full-height copper keepout on In1.Cu splitting the planned GND plane into left & right islands.
+        // Full-height copper keepout across ALL 4 copper layers splitting the planned GND plane
+        // into unstitchable left & right islands.
         s.extra_structure =
-            "    (keepout \"plane_split\" (polygon In1.Cu 0  17500 -100  18500 -100  18500 20100  17500 20100))\n";
+            "    (keepout \"plane_split_f\" (polygon F.Cu 0  17500 -100  18500 -100  18500 20100  17500 20100))\n"
+            "    (keepout \"plane_split_i1\" (polygon In1.Cu 0  17500 -100  18500 -100  18500 20100  17500 20100))\n"
+            "    (keepout \"plane_split_i2\" (polygon In2.Cu 0  17500 -100  18500 -100  18500 20100  17500 20100))\n"
+            "    (keepout \"plane_split_b\" (polygon B.Cu 0  17500 -100  18500 -100  18500 20100  17500 20100))\n";
         const Board board = read_dsn(make_dsn(s));
 
         const RoutingPlan plan = make_power_plane_autoroute_plan({"GND:In1.Cu"}, 0.0, {}, true);
@@ -1419,6 +1423,17 @@ TEST_CASE("routing_plan: follow-up regressions for via spans, split planned zone
         CHECK_FALSE(rep.ok);
         CHECK(rep.verdict == PlanVerdict::Incomplete);
         CHECK(rep.final_metrics.unrouted_connections == 1);
+
+        // When ONLY In1.Cu is blocked (leaving F.Cu open), P0-1 automatic bridge stitching connects
+        // the split In1.Cu plane cleanly across F.Cu and reaches CompleteClean.
+        BoardSpec s_bridge = s;
+        s_bridge.extra_structure =
+            "    (keepout \"plane_split\" (polygon In1.Cu 0  17500 -100  18500 -100  18500 20100  17500 20100))\n";
+        const Board board_bridge = read_dsn(make_dsn(s_bridge));
+        const PlanExecutionReport rep_bridge = RoutingPlanRunner(opt).run(board_bridge, plan);
+        CHECK(rep_bridge.ok);
+        CHECK(rep_bridge.verdict == PlanVerdict::CompleteClean);
+        CHECK(rep_bridge.final_metrics.unrouted_connections == 0);
     }
 
     SECTION("Thread 4: span-aware verification allows legal blind fixed via above foreign B.Cu pad") {

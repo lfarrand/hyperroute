@@ -150,6 +150,11 @@ struct KiCadPad {
     std::optional<double> package_delay_ps;   // from (die_delay <ps>)
     std::string pin_function;
     std::string pin_type;
+    std::optional<int> zone_connect;
+    std::size_t byte_start = 0;
+    std::size_t byte_end = 0;
+    std::size_t zone_connect_start = 0;
+    std::size_t zone_connect_end = 0;
 
     bool on_layer(std::string_view layer) const;
     Shape copper_shape_world() const;
@@ -253,6 +258,16 @@ struct KiCadBoardProperty {
     std::size_t byte_end = 0;
 };
 
+// Per-pad lossless `(zone_connect <mode>)` override (0=none / disconnected from zones,
+// 1=thermal relief, 2=solid connect). When `position_um` (KiCad world coords, Y down) is
+// provided, disambiguates duplicate same-numbered pads on the footprint (e.g. `MP`, `MP@1`).
+struct KiCadPadZoneConnectEdit {
+    std::string footprint_ref;
+    std::string pad_number;
+    int zone_connect = 2;
+    std::optional<Vec2> position_um;
+};
+
 // Lossless edit specification applied onto an existing KiCadPcb's raw_text.
 struct KiCadEditSet {
     std::vector<std::size_t> remove_top_level_indices;
@@ -261,12 +276,14 @@ struct KiCadEditSet {
     std::vector<KiCadVia> add_vias;
     std::vector<KiCadZone> add_zones;
     std::vector<KiCadBoardProperty> upsert_properties;
+    std::vector<KiCadPadZoneConnectEdit> set_pad_zone_connect;
     std::vector<std::string> append_raw_elements;
 
     bool empty() const {
         return remove_top_level_indices.empty() && replace_top_level_raw.empty() &&
                add_segments.empty() && add_vias.empty() && add_zones.empty() &&
-               upsert_properties.empty() && append_raw_elements.empty();
+               upsert_properties.empty() && set_pad_zone_connect.empty() &&
+               append_raw_elements.empty();
     }
 };
 
