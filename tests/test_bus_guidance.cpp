@@ -661,15 +661,46 @@ TEST_CASE("Lossless .kicad_pcb pad-net rewriter supports legacy numeric nets and
     CHECK(reparsed.find_pad("U1", "1")->net_name == "SIG_A");
     CHECK(reparsed.find_pad("U1", "2")->net_name == "SIG_B");
 
-    // Verify inserting a net onto a previously unconnected pad ("3") and warning on unknown net/pad.
-    PinSwapPlan manual;
-    manual.final_assignments.push_back({"U1", "3", "", "SIG_A"});
-    manual.final_assignments.push_back({"U1", "99", "SIG_A", "SIG_B"});
-    manual.final_assignments.push_back({"U1", "1", "SIG_A", "NO_SUCH_NET"});
+    // Verify inserting a net onto a previously unconnected pad ("3") succeeds atomically when valid.
+    PinSwapPlan valid_insert;
+    valid_insert.final_assignments.push_back({"U1", "3", "", "SIG_A"});
     warnings.clear();
-    const std::string patched = apply_pin_swaps_to_pcb_text(legacy, manual, &warnings);
-    CHECK(warnings.size() >= 2);
+    const std::string patched = apply_pin_swaps_to_pcb_text(legacy, valid_insert, &warnings);
+    CHECK(warnings.empty());
     CHECK_THAT(patched, ContainsSubstring("(pad \"3\" smd rect (at 0 4) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"SIG_A\"))"));
+
+    // Verify atomic rejection on missing pad, missing numeric net ID, and stale old_net (even with warnings == nullptr).
+    PinSwapPlan bad_missing_pad;
+    bad_missing_pad.final_assignments.push_back({"U1", "1", "SIG_B", "SIG_A"});
+    bad_missing_pad.final_assignments.push_back({"U1", "99", "SIG_A", "SIG_B"});
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(legacy, bad_missing_pad, nullptr), std::runtime_error);
+    warnings.clear();
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(legacy, bad_missing_pad, &warnings), std::runtime_error);
+    CHECK(!warnings.empty());
+
+    PinSwapPlan bad_missing_net;
+    bad_missing_net.final_assignments.push_back({"U1", "1", "SIG_B", "NO_SUCH_NET"});
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(legacy, bad_missing_net, nullptr), std::runtime_error);
+
+    PinSwapPlan stale_old_net;
+    stale_old_net.final_assignments.push_back({"U1", "1", "WRONG_OLD_NET", "SIG_A"});
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(legacy, stale_old_net, nullptr), std::runtime_error);
+
+    PinSwapPlan bad_swap_chain;
+    bad_swap_chain.swaps.push_back({"G", "U1", "1", "SIG_B", "SIG_A", "2", "SIG_A", "SIG_B", -1.0, 1, 0});
+    bad_swap_chain.swaps.push_back({"G", "U1", "1", "WRONG_MID", "SIG_B", "2", "SIG_B", "SIG_A", 0.0, 0, 0});
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(legacy, bad_swap_chain, nullptr), std::runtime_error);
+
+    PinSwapPlan conflicting_final;
+    conflicting_final.final_assignments.push_back({"U1", "1", "SIG_B", "SIG_A"});
+    conflicting_final.final_assignments.push_back({"U1", "1", "SIG_B", ""});
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(legacy, conflicting_final, nullptr), std::runtime_error);
+
+    // Verify clearing a numeric net to "" writes (net 0 "").
+    PinSwapPlan clear_net;
+    clear_net.final_assignments.push_back({"U1", "1", "SIG_B", ""});
+    const std::string cleared = apply_pin_swaps_to_pcb_text(legacy, clear_net);
+    CHECK_THAT(cleared, ContainsSubstring("(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net 0 \"\"))"));
 
     // Verify channel-flip resistor array swap when left/right nets enter from opposite sides.
     const std::string flipped_pcb_text =
@@ -764,5 +795,438 @@ TEST_CASE("Real corpus smoke test: deterministic DDR3 bus clustering on fb_t2q_f
         optimize_bus_stub_layers(ddr_bus, {0, 1, 2, 3});
         CHECK(ddr_bus.same_layer_crossings_after < ddr_bus.same_layer_crossings_before);
         CHECK(ddr_bus.vias_saved_estimate > 0);
+    }
+}
+
+
+// ===========================================================================
+// PR #224 Code Review Regression Tests (all 16 inline findings)
+// ===========================================================================
+
+TEST_CASE("Review #1: Pairwise lane spacing prevents clearance under-spacing on mixed width/clearance buses",
+          "[bus_guidance][review]") {
+    std::vector<BusNetInput> nets;
+    // Lane 0: 600 um width, 100 um clearance
+    nets.push_back({1, "MIX_0", 600.0, 100.0, {{"U1", "1", {0.0, 0.0}, 0}, {"U2", "1", {30000.0, 0.0}, 0}}});
+    // Lane 1: 100 um width, 600 um clearance (requires 0.5*600 + 0.5*100 + max(100, 600) = 950 um from Lane 0!)
+    nets.push_back({2, "MIX_1", 100.0, 600.0, {{"U1", "2", {0.0, 1000.0}, 0}, {"U2", "2", {30000.0, 1000.0}, 0}}});
+    // Lane 2: 200 um width, 200 um clearance (requires 0.5*100 + 0.5*200 + max(600, 200) = 750 um from Lane 1!)
+    nets.push_back({3, "MIX_2", 200.0, 200.0, {{"U1", "3", {0.0, 2000.0}, 0}, {"U2", "3", {30000.0, 2000.0}, 0}}});
+
+    const BusPlan plan = cluster_buses(nets);
+    REQUIRE(plan.clusters.size() == 1);
+    const auto& c = plan.clusters[0];
+    REQUIRE(c.members.size() == 3);
+
+    const double gap01 = c.members[1].lane_offset_um - c.members[0].lane_offset_um;
+    const double gap12 = c.members[2].lane_offset_um - c.members[1].lane_offset_um;
+    CHECK(gap01 == Approx(950.0));
+    CHECK(gap12 == Approx(750.0));
+    // Verify actual edge-to-edge copper clearance satisfies the stricter neighbour rule.
+    const double copper_clr01 = gap01 - 0.5 * c.members[0].track_width_um - 0.5 * c.members[1].track_width_um;
+    const double copper_clr12 = gap12 - 0.5 * c.members[1].track_width_um - 0.5 * c.members[2].track_width_um;
+    CHECK(copper_clr01 >= 600.0 - 1e-6);
+    CHECK(copper_clr12 >= 600.0 - 1e-6);
+    CHECK(c.lane_pitch_um == Approx(950.0));
+}
+
+TEST_CASE("Review #2 & #7: Power-rail classifier and electrical pin-type guard protect supply pads without blocking VCC_EN",
+          "[bus_guidance][review]") {
+    // Power rails recognized (including 3V3, VIN, 0V, GNDA, V3P3, SVREF, VDDQ)
+    CHECK(is_power_or_ground_net_name("3V3"));
+    CHECK(is_power_or_ground_net_name("3.3V"));
+    CHECK(is_power_or_ground_net_name("VIN"));
+    CHECK(is_power_or_ground_net_name("0V"));
+    CHECK(is_power_or_ground_net_name("GNDA"));
+    CHECK(is_power_or_ground_net_name("V3P3"));
+    CHECK(is_power_or_ground_net_name("/PWR/VDDQ"));
+    CHECK(is_power_or_ground_net_name("/DDR3/SVREF"));
+    // Control/signal suffixes excluded from power classification
+    CHECK_FALSE(is_power_or_ground_net_name("VCC_EN"));
+    CHECK_FALSE(is_power_or_ground_net_name("VDD_PGOOD"));
+    CHECK_FALSE(is_power_or_ground_net_name("GND_SENSE"));
+    CHECK_FALSE(is_power_or_ground_net_name("VIN_FAULT"));
+    CHECK_FALSE(is_power_or_ground_net_name("DATA_0"));
+
+    // PCB with:
+    //  - crossed control signals VCC_EN / VDD_PGOOD (MUST be allowed to swap)
+    //  - power rail 3V3 and VIN (MUST be refused by name)
+    //  - obscure net name "Net-(U1-P5)" with (pintype "power_in") & "Net-(U1-P6)" with (pintype "power_out") (MUST be refused by pin_type!)
+    const std::string pcb_text =
+        "(kicad_pcb\n"
+        "\t(version 20260206)\n"
+        "\t(layers (0 \"F.Cu\" signal))\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 10 10)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"VDD_PGOOD\") (pintype \"output\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"VCC_EN\") (pintype \"input\"))\n"
+        "\t\t(pad \"3\" smd rect (at 0 4) (size 0.5 0.5) (layers \"F.Cu\") (net \"3V3\") (pintype \"passive\"))\n"
+        "\t\t(pad \"4\" smd rect (at 0 6) (size 0.5 0.5) (layers \"F.Cu\") (net \"VIN\") (pintype \"passive\"))\n"
+        "\t\t(pad \"5\" smd rect (at 0 8) (size 0.5 0.5) (layers \"F.Cu\") (net \"Net-(U1-P5)\") (pintype \"power_in\"))\n"
+        "\t\t(pad \"6\" smd rect (at 0 10) (size 0.5 0.5) (layers \"F.Cu\") (net \"Net-(U1-P6)\") (pintype \"power_out\"))\n"
+        "\t)\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 30 10)\n"
+        "\t\t(property \"Reference\" \"U2\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"VCC_EN\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"VDD_PGOOD\"))\n"
+        "\t\t(pad \"3\" smd rect (at 0 4) (size 0.5 0.5) (layers \"F.Cu\") (net \"VIN\"))\n"
+        "\t\t(pad \"4\" smd rect (at 0 6) (size 0.5 0.5) (layers \"F.Cu\") (net \"3V3\"))\n"
+        "\t\t(pad \"5\" smd rect (at 0 8) (size 0.5 0.5) (layers \"F.Cu\") (net \"Net-(U1-P6)\"))\n"
+        "\t\t(pad \"6\" smd rect (at 0 10) (size 0.5 0.5) (layers \"F.Cu\") (net \"Net-(U1-P5)\"))\n"
+        "\t)\n"
+        ")\n";
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+
+    SwappablePinGroup g{"U1_ALL", SwapGroupKind::PinGroup, "U1", {"1", "2", "3", "4", "5", "6"}, {}, false};
+    const PinSwapPlan plan = optimize_pin_swaps(pcb, {g});
+    // Pads 3, 4 (3V3, VIN) and pads 5, 6 (power_in, power_out) must ALL be refused.
+    CHECK(plan.refusals.size() == 4);
+    // Pads 1 and 2 (VCC_EN, VDD_PGOOD) MUST uncross and swap cleanly!
+    REQUIRE(plan.swaps.size() == 1);
+    CHECK(plan.swaps[0].pad_a == "1");
+    CHECK(plan.swaps[0].pad_b == "2");
+    CHECK(plan.crossings_after == 0);
+
+    // ChannelGroup must also refuse channels with power_in / power_out pads.
+    SwappablePinGroup cg{"U1_CH", SwapGroupKind::ChannelGroup, "U1", {}, {{"1", "2"}, {"5", "6"}}, false};
+    const PinSwapPlan ch_plan = optimize_pin_swaps(pcb, {cg});
+    CHECK(ch_plan.swaps.empty());
+    CHECK(!ch_plan.refusals.empty());
+}
+
+TEST_CASE("Review #3 & #11: Staggered endpoints use 2D segment crossings and canonical reversal keeps final start layer",
+          "[bus_guidance][review]") {
+    // Exact horizontal corridor axis (sum start.y == sum end.y == 48100 => axis=(1,0), perp=(0,1)):
+    //   STAG_0: (10000, 10500) -> (30000,  8500)  (below)
+    //   STAG_2: (10000, 11000) -> (30000, 13000)  (at x=12000: y=11200; at x=28000: y=12800)
+    //   STAG_3: (12000, 11100) -> (28000, 13100)  (crosses STAG_2 in 2D at (20000, 12000)!)
+    //   STAG_1: (10000, 15500) -> (30000, 13500)  (above)
+    // Along perp=(0,1): start.y order (10500 < 11000 < 11100 < 15500) matches end.y order
+    // (8500 < 13000 < 13100 < 13500) => 0 projected inversions, yet 1 real 2D segment crossing!
+    // Also place U_R (x=30000, layer 0) before U_L (x=10000, layer 1) so canonical reversal flips
+    // the corridor and derives initial_layer / assigned_layer from the final start_pad (layer 1).
+    std::vector<BusNetInput> nets;
+    nets.push_back({1, "STAG_0", 150.0, 150.0,
+                    {{"U_R", "1", {30000.0, 8500.0}, 0}, {"U_L", "1", {10000.0, 10500.0}, 1}}});
+    nets.push_back({2, "STAG_1", 150.0, 150.0,
+                    {{"U_R", "2", {30000.0, 13500.0}, 0}, {"U_L", "2", {10000.0, 15500.0}, 1}}});
+    nets.push_back({3, "STAG_2", 150.0, 150.0,
+                    {{"U_R", "3", {30000.0, 13000.0}, 0}, {"U_L", "3", {10000.0, 11000.0}, 1}}});
+    nets.push_back({4, "STAG_3", 150.0, 150.0,
+                    {{"U_R", "4", {28000.0, 13100.0}, 0}, {"U_L", "4", {12000.0, 11100.0}, 1}}});
+
+    BusClusterOptions opt;
+    opt.endpoint_radius_um = 5000.0;
+    BusPlan plan = cluster_buses(nets, opt);
+    REQUIRE(plan.clusters.size() == 1);
+    BusCluster& c = plan.clusters[0];
+    REQUIRE(c.members.size() == 4);
+
+    // Review #11: canonical direction put x=10000..12000 at start_pad (layer 1), so every member's
+    // initial_layer and assigned_layer MUST be 1 (matching final start_pad.preferred_layer)!
+    for (const auto& m : c.members) {
+        CHECK(m.start_pad.preferred_layer == 1);
+        CHECK(m.initial_layer == 1);
+        CHECK(m.assigned_layer == 1);
+    }
+
+    // Review #3: projected inversions are 0, yet 2D segment crossings are 1 -> optimizer MUST detect & fix it!
+    CHECK(c.endpoint_inversions_after == 0);
+    CHECK(c.same_layer_crossings_before == 1);
+    optimize_bus_stub_layers(c, {0, 1});
+    CHECK(c.same_layer_crossings_after == 0);
+    CHECK(c.vias_saved_estimate == 2);
+}
+
+TEST_CASE("Review #4 & #15: solve_hungarian handles arbitrary int64_t costs and jagged zero-column matrices",
+          "[bus_guidance][review]") {
+    // Review #15: jagged zero-column matrix MUST throw std::invalid_argument!
+    CHECK_THROWS_AS(solve_hungarian({{}, {1}}), std::invalid_argument);
+
+    // Review #4: costs >= INT64_MAX/4 (previous kInf) MUST select the cheaper column!
+    const std::vector<std::vector<std::int64_t>> huge = {
+        {2305843009213693953LL, 2305843009213693952LL},
+    };
+    const auto res_huge = solve_hungarian(huge);
+    REQUIRE(res_huge.assignment == std::vector<int>({1}));
+    CHECK(res_huge.total_cost == 2305843009213693952LL);
+
+    // Mixed huge positive and huge negative int64_t costs (difference > INT64_MAX) handled cleanly!
+    constexpr std::int64_t kHalfMax = std::numeric_limits<std::int64_t>::max() / 2;
+    const std::vector<std::vector<std::int64_t>> mixed = {
+        {kHalfMax, -kHalfMax},
+        {-kHalfMax, kHalfMax},
+    };
+    const auto res_mixed = solve_hungarian(mixed);
+    REQUIRE(res_mixed.assignment == std::vector<int>({1, 0}));
+    CHECK(res_mixed.total_cost == -2 * kHalfMax);
+
+    // Optimal sum exceeding int64_t range throws std::overflow_error rather than silently wrapping.
+    const std::vector<std::vector<std::int64_t>> ovf = {
+        {std::numeric_limits<std::int64_t>::max(), std::numeric_limits<std::int64_t>::max()},
+        {std::numeric_limits<std::int64_t>::max(), std::numeric_limits<std::int64_t>::max()},
+    };
+    CHECK_THROWS_AS(solve_hungarian(ovf), std::overflow_error);
+}
+
+TEST_CASE("Review #5, #6, #10, #16: Two-ended bus never double-swaps, self-duplicate channels rejected, claims don't leak, and ECO JSON is locale-safe",
+          "[bus_guidance][review]") {
+    const std::string pcb_text =
+        "(kicad_pcb\n"
+        "\t(version 20260206)\n"
+        "\t(layers (0 \"F.Cu\" signal))\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 10 10)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"N1\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"N0\"))\n"
+        "\t)\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 30 10)\n"
+        "\t\t(property \"Reference\" \"U2\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"N0\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"N1\"))\n"
+        "\t)\n"
+        "\t(footprint \"R\" (layer \"F.Cu\") (at 20 25)\n"
+        "\t\t(property \"Reference\" \"RN1\")\n"
+        "\t\t(pad \"1\" smd rect (at -1 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"IN1\"))\n"
+        "\t\t(pad \"4\" smd rect (at 1 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"OUT1\"))\n"
+        "\t\t(pad \"2\" smd rect (at -1 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"IN0\"))\n"
+        "\t\t(pad \"3\" smd rect (at 1 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"OUT0\"))\n"
+        "\t)\n"
+        "\t(footprint \"H\" (layer \"F.Cu\") (at 10 25)\n"
+        "\t\t(property \"Reference\" \"JL\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"IN0\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"IN1\"))\n"
+        "\t)\n"
+        "\t(footprint \"H\" (layer \"F.Cu\") (at 30 25)\n"
+        "\t\t(property \"Reference\" \"JR\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"OUT0\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"OUT1\"))\n"
+        "\t)\n"
+        ")\n";
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+
+    // Review #5: BOTH ends U1 and U2 of the crossed 2-net bus are allow-listed!
+    SwappablePinGroup g_u1{"U1_END", SwapGroupKind::PinGroup, "U1", {"1", "2"}, {}, false};
+    SwappablePinGroup g_u2{"U2_END", SwapGroupKind::PinGroup, "U2", {"1", "2"}, {}, false};
+    const PinSwapPlan two_end = optimize_pin_swaps(pcb, {g_u1, g_u2});
+    REQUIRE(two_end.crossings_before == 1);
+    REQUIRE(two_end.crossings_after == 0);
+    REQUIRE(two_end.wirelength_after_um < two_end.wirelength_before_um);
+    // Only ONE end swaps (never double-swapped back to crossed!).
+    REQUIRE(two_end.swaps.size() == 1);
+    const KiCadPcb two_end_pcb = read_kicad_pcb(apply_pin_swaps_to_pcb_text(pcb_text, two_end));
+    CHECK(two_end_pcb.find_pad("U1", "1")->net_name == two_end_pcb.find_pad("U2", "1")->net_name);
+    CHECK(two_end_pcb.find_pad("U1", "2")->net_name == two_end_pcb.find_pad("U2", "2")->net_name);
+
+    // Review #6 & #16:
+    //  - First group ("A_BAD_CH") has 1 valid channel ("1","4") plus a self-duplicate channel ("2","2") ->
+    //    rejects ("2","2") AND aborts with <2 valid channels WITHOUT leaking claims on ("1","4")!
+    //  - Second group ("B_GOOD_CH") reuses ("1","4") and ("2","3") -> MUST succeed!
+    SwappablePinGroup bad_ch{"A_BAD_CH", SwapGroupKind::ChannelGroup, "RN1", {}, {{"1", "4"}, {"2", "2"}}, false};
+    SwappablePinGroup good_ch{"B_GOOD_CH", SwapGroupKind::ChannelGroup, "RN1", {}, {{"1", "4"}, {"2", "3"}}, false};
+    const PinSwapPlan ch_plan = optimize_pin_swaps(pcb, {bad_ch, good_ch});
+    REQUIRE(ch_plan.refusals.size() == 1);
+    CHECK_THAT(ch_plan.refusals[0].reason, ContainsSubstring("identical pad numbers"));
+    REQUIRE(ch_plan.crossings_before > 0);
+    REQUIRE(ch_plan.crossings_after == 0);
+    REQUIRE(!ch_plan.swaps.empty());
+
+    // Review #10: ECO JSON formats fractional numbers with classic '.' decimal and escapes special chars.
+    PinSwapPlan esc_plan = two_end;
+    esc_plan.wirelength_before_um = 1234.5;
+    esc_plan.wirelength_after_um = 1000.25;
+    esc_plan.wirelength_delta_um = -234.25;
+    esc_plan.refusals.push_back({"G\"1\\x", "U1", "1", "line1\nline2\t\x01"});
+    const std::string eco = format_pin_swap_eco_json(esc_plan);
+    CHECK_THAT(eco, ContainsSubstring("1234.5"));
+    CHECK_THAT(eco, ContainsSubstring("1000.25"));
+    CHECK_THAT(eco, ContainsSubstring("-234.25"));
+    CHECK_THAT(eco, ContainsSubstring("G\\\"1\\\\x"));
+    CHECK_THAT(eco, ContainsSubstring("line1\\nline2\\t\\u0001"));
+}
+
+TEST_CASE("Review #8: Pads with attached routed copper (tracks, vias, filled zones) are refused from swapping unless explicitly allowed",
+          "[bus_guidance][review]") {
+    const std::string routed_pcb_text =
+        "(kicad_pcb\n"
+        "\t(version 20260206)\n"
+        "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 10 10)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"N1\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"N0\"))\n"
+        "\t)\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 30 10)\n"
+        "\t\t(property \"Reference\" \"U2\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"N0\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"N1\"))\n"
+        "\t)\n"
+        "\t(segment (start 10 10) (end 15 10) (width 0.2) (layer \"F.Cu\") (net \"N1\"))\n"
+        ")\n";
+    const KiCadPcb pcb = read_kicad_pcb(routed_pcb_text);
+
+    SwappablePinGroup g{"U1_ROUTED", SwapGroupKind::PinGroup, "U1", {"1", "2"}, {}, false};
+    // Default (allow_routed_pads = false): U1.1 has attached copper -> refused, zero swaps!
+    const PinSwapPlan refused_plan = optimize_pin_swaps(pcb, {g});
+    CHECK(refused_plan.swaps.empty());
+    REQUIRE(refused_plan.refusals.size() == 1);
+    CHECK(refused_plan.refusals[0].pad == "1");
+    CHECK_THAT(refused_plan.refusals[0].reason, ContainsSubstring("attached routed copper"));
+
+    // Opt-in (allow_routed_pads = true): optimizer produces the swap, AND apply_pin_swaps_to_pcb_text
+    // STILL rejects rewriting the routed board unless caller also passes allow_routed_pads=true!
+    PinSwapOptions opt;
+    opt.allow_routed_pads = true;
+    const PinSwapPlan optin_plan = optimize_pin_swaps(pcb, {g}, opt);
+    REQUIRE(optin_plan.swaps.size() == 1);
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(routed_pcb_text, optin_plan, nullptr, false), std::runtime_error);
+    const std::string forced = apply_pin_swaps_to_pcb_text(routed_pcb_text, optin_plan, nullptr, true);
+    CHECK(read_kicad_pcb(forced).find_pad("U1", "1")->net_name == "N0");
+
+    // Also test via-attached pad, filled-zone-attached pad, and 3-pin net Prim MST combined metrics,
+    // plus swaps-only replay (empty final_assignments) in apply_pin_swaps_to_pcb_text.
+    const std::string via_zone_pcb_text =
+        "(kicad_pcb\n"
+        "\t(version 20260206)\n"
+        "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 10 10)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"VNET\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"ZNET\"))\n"
+        "\t\t(pad \"3\" smd rect (at 0 4) (size 0.5 0.5) (layers \"F.Cu\") (net \"T1\"))\n"
+        "\t\t(pad \"4\" smd rect (at 0 6) (size 0.5 0.5) (layers \"F.Cu\") (net \"T0\"))\n"
+        "\t)\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 30 10)\n"
+        "\t\t(property \"Reference\" \"U2\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"ZNET\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 2) (size 0.5 0.5) (layers \"F.Cu\") (net \"VNET\"))\n"
+        "\t\t(pad \"3\" smd rect (at 0 4) (size 0.5 0.5) (layers \"F.Cu\") (net \"T0\"))\n"
+        "\t\t(pad \"4\" smd rect (at 0 6) (size 0.5 0.5) (layers \"F.Cu\") (net \"T1\"))\n"
+        "\t)\n"
+        "\t(footprint \"T\" (layer \"F.Cu\") (at 40 14)\n"
+        "\t\t(property \"Reference\" \"U3\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"T0\"))\n"
+        "\t)\n"
+        "\t(via (at 10 10) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net \"VNET\"))\n"
+        "\t(zone (net \"ZNET\") (layer \"F.Cu\")\n"
+        "\t\t(polygon (pts (xy 9 11) (xy 11 11) (xy 11 13) (xy 9 13)))\n"
+        "\t\t(filled_polygon (layer \"F.Cu\") (pts (xy 9 11) (xy 11 11) (xy 11 13) (xy 9 13)))\n"
+        "\t)\n"
+        ")\n";
+    const KiCadPcb vz_pcb = read_kicad_pcb(via_zone_pcb_text);
+    SwappablePinGroup g_vz{"U1_VZ", SwapGroupKind::PinGroup, "U1", {"1", "2", "3", "4"}, {}, false};
+    const PinSwapPlan vz_plan = optimize_pin_swaps(vz_pcb, {g_vz});
+    // Pads 1 (via) and 2 (filled zone) refused; pads 3 and 4 (including 3-pin net T0) swap cleanly!
+    CHECK(vz_plan.refusals.size() == 2);
+    REQUIRE(vz_plan.swaps.size() == 1);
+    CHECK(vz_plan.wirelength_after_um < vz_plan.wirelength_before_um);
+
+    // Replay swaps directly when final_assignments is empty.
+    PinSwapPlan swaps_only = vz_plan;
+    swaps_only.final_assignments.clear();
+    const KiCadPcb vz_reparsed = read_kicad_pcb(apply_pin_swaps_to_pcb_text(via_zone_pcb_text, swaps_only));
+    CHECK(vz_reparsed.find_pad("U1", "3")->net_name == "T0");
+    CHECK(vz_reparsed.find_pad("U1", "4")->net_name == "T1");
+}
+
+TEST_CASE("Review #12, #13, #14: Guide sort total order, exclusive nearest net label, glob orientation, and unresolved comment fallthrough",
+          "[bus_guidance][review]") {
+    // Review #12: Identical-endpoint arcs and polygons with different interior vertices ->
+    // both piece sort and final guide sort must yield identical guide ordering and vertex
+    // sequences regardless of input order in the .kicad_pcb file!
+    const std::string arcs_fwd =
+        "(kicad_pcb (version 20260206)\n"
+        "\t(gr_arc (start 10 10) (mid 15 12) (end 20 10) (layer \"User.Drawings\"))\n"
+        "\t(gr_arc (start 10 10) (mid 15 10) (end 20 10) (layer \"User.Drawings\"))\n"
+        "\t(gr_arc (start 10 10) (mid 15 8) (end 20 10) (layer \"User.Drawings\"))\n"
+        "\t(gr_poly (pts (xy 0 0) (xy 5 3) (xy 10 0)) (layer \"User.Eco1\"))\n"
+        "\t(gr_poly (pts (xy 0 0) (xy 5 -3) (xy 10 0)) (layer \"User.Eco1\"))\n"
+        ")\n";
+    const std::string arcs_rev =
+        "(kicad_pcb (version 20260206)\n"
+        "\t(gr_poly (pts (xy 0 0) (xy 5 -3) (xy 10 0)) (layer \"User.Eco1\"))\n"
+        "\t(gr_poly (pts (xy 0 0) (xy 5 3) (xy 10 0)) (layer \"User.Eco1\"))\n"
+        "\t(gr_arc (start 10 10) (mid 15 8) (end 20 10) (layer \"User.Drawings\"))\n"
+        "\t(gr_arc (start 10 10) (mid 15 10) (end 20 10) (layer \"User.Drawings\"))\n"
+        "\t(gr_arc (start 10 10) (mid 15 12) (end 20 10) (layer \"User.Drawings\"))\n"
+        ")\n";
+    const auto g_fwd = parse_user_guide_polylines(arcs_fwd);
+    const auto g_rev = parse_user_guide_polylines(arcs_rev);
+    REQUIRE(g_fwd.size() == 4);
+    REQUIRE(g_rev.size() == 4);
+    for (std::size_t gi = 0; gi < g_fwd.size(); ++gi) {
+        CHECK(g_fwd[gi].layer == g_rev[gi].layer);
+        CHECK(g_fwd[gi].closed == g_rev[gi].closed);
+        REQUIRE(g_fwd[gi].pts_um.size() == g_rev[gi].pts_um.size());
+        for (std::size_t k = 0; k < g_fwd[gi].pts_um.size(); ++k) {
+            CHECK(g_fwd[gi].pts_um[k].x == Approx(g_rev[gi].pts_um[k].x));
+            CHECK(g_fwd[gi].pts_um[k].y == Approx(g_rev[gi].pts_um[k].y));
+        }
+    }
+
+    // Review #13 & #14:
+    //  - Two parallel User.Drawings guides 1 mm apart (for D0 at y=10 and D1 at y=11), with ONE
+    //    `net:D0` label placed next to D0 -> ONLY D0 gets tagged; D1 stays untagged and resolves by endpoints!
+    //  - One reversed guide on User.Eco1 with glob label `net:GLOB_*` -> resolves AND orients on first call!
+    //  - One guide on User.Comments with descriptive non-net comment `"Keep away from crystal"` ->
+    //    clears unresolved matched_net and falls through to endpoint matching for SIG_FALL!
+    const std::string pcb_text =
+        "(kicad_pcb\n"
+        "\t(version 20260206)\n"
+        "\t(layers (0 \"F.Cu\" signal) (17 \"Dwgs.User\" user \"User.Drawings\"))\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 10 10)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"D0\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 1) (size 0.5 0.5) (layers \"F.Cu\") (net \"D1\"))\n"
+        "\t\t(pad \"3\" smd rect (at 0 10) (size 0.5 0.5) (layers \"F.Cu\") (net \"GLOB_CLK\"))\n"
+        "\t\t(pad \"4\" smd rect (at 0 20) (size 0.5 0.5) (layers \"F.Cu\") (net \"SIG_FALL\"))\n"
+        "\t)\n"
+        "\t(footprint \"F\" (layer \"F.Cu\") (at 30 10)\n"
+        "\t\t(property \"Reference\" \"U2\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"D0\"))\n"
+        "\t\t(pad \"2\" smd rect (at 0 1) (size 0.5 0.5) (layers \"F.Cu\") (net \"D1\"))\n"
+        "\t\t(pad \"3\" smd rect (at 0 10) (size 0.5 0.5) (layers \"F.Cu\") (net \"GLOB_CLK\"))\n"
+        "\t\t(pad \"4\" smd rect (at 0 20) (size 0.5 0.5) (layers \"F.Cu\") (net \"SIG_FALL\"))\n"
+        "\t)\n"
+        "\t(gr_line (start 10 10) (end 30 10) (layer \"User.Drawings\"))\n"
+        "\t(gr_line (start 10 11) (end 30 11) (layer \"User.Drawings\"))\n"
+        "\t(gr_text \"net:D0\" (at 20 9.8) (layer \"User.Drawings\"))\n"
+        "\t(gr_line (start 30 20) (end 10 20) (layer \"User.Eco1\"))\n"
+        "\t(gr_text \"net:GLOB_*\" (at 20 20.1) (layer \"User.Eco1\"))\n"
+        "\t(gr_line (start 30 30) (end 10 30) (layer \"User.Comments\"))\n"
+        "\t(gr_text \"Keep away from crystal\" (at 20 30.1) (layer \"User.Comments\"))\n"
+        ")\n";
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    auto guides = parse_user_guide_polylines(pcb_text);
+    REQUIRE(guides.size() == 4);
+
+    // Review #13: Only one of the two User.Drawings guides received `net:D0`!
+    int dwg_tagged = 0;
+    for (const auto& g : guides) {
+        if (g.layer == "User.Drawings" && g.matched_net == "D0") ++dwg_tagged;
+    }
+    CHECK(dwg_tagged == 1);
+
+    // Force reversed order on the GLOB_CLK guide before match_guides_to_pcb to prove glob matching orients it!
+    for (auto& g : guides) {
+        if (g.layer == "User.Eco1") std::reverse(g.pts_um.begin(), g.pts_um.end());
+    }
+    match_guides_to_pcb(guides, pcb, 1000.0);
+
+    // Verify all 4 guides resolved cleanly and oriented from x=10mm to x=30mm!
+    std::set<std::string> resolved_nets;
+    for (const auto& g : guides) {
+        resolved_nets.insert(g.matched_net);
+        CHECK(g.pts_um.front().x == Approx(10000.0));
+        CHECK(g.pts_um.back().x == Approx(30000.0));
+    }
+    CHECK(resolved_nets == std::set<std::string>({"D0", "D1", "GLOB_CLK", "SIG_FALL"}));
+
+    // Second call to match_guides_to_pcb must be completely idempotent (no direction flip!).
+    const auto snapshot = guides;
+    match_guides_to_pcb(guides, pcb, 1000.0);
+    for (std::size_t i = 0; i < guides.size(); ++i) {
+        CHECK(guides[i].matched_net == snapshot[i].matched_net);
+        CHECK(guides[i].pts_um.front().x == Approx(snapshot[i].pts_um.front().x));
     }
 }

@@ -260,7 +260,10 @@ struct HungarianResult {
 };
 
 // Exact deterministic O(N^3) Kuhn-Munkres / Hungarian minimum-cost bipartite assignment
-// on integer costs (zero floating-point rounding drift, canonical lowest-column tie-break).
+// on arbitrary finite int64_t integer costs (128-bit internal dual arithmetic, zero
+// floating-point rounding drift, canonical lowest-column tie-break).
+// Throws std::invalid_argument on jagged matrices, or std::overflow_error if the optimal
+// total_cost exceeds int64_t range.
 HungarianResult solve_hungarian(const std::vector<std::vector<std::int64_t>>& cost_matrix);
 
 // Quantize a micrometre length/cost deterministically to integer nanometres (or custom scale).
@@ -289,8 +292,11 @@ struct PinSwapOptions {
     double crossing_penalty_um = 5000.0;
     // Maximum wirelength increase (um) tolerated when a 2-opt swap strictly eliminates a crossing.
     double max_wirelength_increase_for_uncrossing_um = 2000.0;
-    // Never swap pads belonging to power/ground nets unless explicitly opted in.
+    // Never swap pads belonging to power/ground nets or power_in/power_out pins unless explicitly opted in.
     bool allow_power_pins = false;
+    // Refuse swapping pads that already have attached routed copper (tracks, vias, or filled zones)
+    // unless the caller explicitly opts in after reconciling/removing copper.
+    bool allow_routed_pads = false;
     // Optional explicit candidate pads requested for swapping; any pad listed here that is
     // NOT in any SwappablePinGroup is explicitly refused and recorded in `refusals`.
     std::vector<std::pair<std::string, std::string>> requested_candidate_pads;
@@ -348,7 +354,11 @@ std::string format_pin_swap_eco_json(const PinSwapPlan& plan);
 // Losslessly rewrite ONLY the swapped pads' `(net ...)` tokens in `.kicad_pcb` text,
 // preserving every unrelated byte verbatim (supports both KiCad 10 named nets and
 // KiCad 6-9 numeric nets).
+// Atomically preflights every target pad, expected old_net, replacement numeric net ID,
+// and (unless `allow_routed_pads` is true) absence of attached routed copper before
+// modifying a single byte; throws std::runtime_error on any preflight failure.
 std::string apply_pin_swaps_to_pcb_text(std::string_view pcb_text, const PinSwapPlan& plan,
-                                        std::vector<std::string>* warnings = nullptr);
+                                        std::vector<std::string>* warnings = nullptr,
+                                        bool allow_routed_pads = false);
 
 }  // namespace kr
