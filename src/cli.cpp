@@ -146,8 +146,9 @@ Options:
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
                          (2.5x via cost, falling back to 1.6x on non-improvement; default off)
-  --prune-unroutable     plan item 87: skip solo-unroutable nets after 2 consecutive failures and
-                         cap whole-net rip-up cascades during negotiation (default off)
+  --prune-unroutable     plan item 87: probe failing nets on a static-only board after 2 passes,
+                         cap whole-net rip-up cascades, and skip pruned nets in recovery/repair
+                         once all reachable connections are routed (default off)
   --pass-rollback        plan item 87: roll back negotiation passes that trigger a severe conflict
                          or unrouted explosion while retaining accumulated history (default off)
   --incremental          existing copper (the DSN's wiring) joins the pads it touches: those

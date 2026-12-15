@@ -1629,11 +1629,14 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
             for (const auto& W : waves) {
                 if (W.empty() || out_of_time()) continue;
                 const bool use_seed = partial && pass_index_ > 0;
+                const bool has_ripup_cap = opt_.prune_unroutable && pass_index_ > 0 && !cap_whole_ripup_.empty();
                 std::vector<Seed> seeds(W.size());
-                if (use_seed || (opt_.prune_unroutable && pass_index_ > 0 && !cap_whole_ripup_.empty())) {
-                    for (std::size_t k = 0; k < W.size(); ++k)
-                        if (use_seed || cap_whole_ripup_[static_cast<std::size_t>(W[k])])
-                            seeds[k].ok = clean_seed(W[k], seeds[k].conns, seeds[k].pads);
+                if (use_seed || has_ripup_cap) {
+                    for (std::size_t k = 0; k < W.size(); ++k) {
+                        const bool capped = has_ripup_cap && cap_whole_ripup_[static_cast<std::size_t>(W[k])] != 0;
+                        if (use_seed || capped)
+                            seeds[k].ok = clean_seed(W[k], seeds[k].conns, seeds[k].pads, /*need_conflict=*/!capped);
+                    }
                 }
                 std::vector<NetState> old_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) old_states[k] = states_[W[k]];
@@ -1715,7 +1718,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                 const bool capped = has_ripup_cap && cap_whole_ripup_[static_cast<std::size_t>(batch[k])] != 0;
                 if (!partial && !capped && !(big > 0 && states_[batch[k]].connections >= big)) continue;
                 Seed& sd = batch_seeds_[k];
-                sd.ok = clean_seed(batch[k], sd.conns, sd.pads);
+                sd.ok = clean_seed(batch[k], sd.conns, sd.pads, /*need_conflict=*/!capped);
             }
         // The cells each net's route holds before it is ripped up (profile_nets).
         std::vector<std::array<int, 4>> old_boxes;
@@ -2185,10 +2188,10 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             best_conflicts = next.size();
             best_vertices = conflict_vertices;
             since_best = 0;
-            if (opt_.wide_batch) best_states = states_;
+            if (opt_.wide_batch && !opt_.pass_rollback) best_states = states_;
         } else if (opt_.wide_batch && next.size() == best_conflicts && conflict_vertices < best_vertices) {
             best_vertices = conflict_vertices;
-            best_states = states_;
+            if (!opt_.pass_rollback) best_states = states_;
             if (++since_best >= opt_.stall_iterations && opt_.stall_iterations > 0) {
                 note(res, "negotiation stopped after " + std::to_string(iter + 1) + " passes without progress");
                 ++iter;
@@ -2254,10 +2257,15 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         }
         if (opt_.reroute_all && !next.empty()) {
             if (opt_.prune_unroutable) {
+                std::vector<uint8_t> has_conflict(plans_.size(), 0);
+                for (int n : next) has_conflict[static_cast<std::size_t>(n)] = 1;
                 todo.clear();
-                for (int n : order)
-                    if (!pruned_unroutable[static_cast<std::size_t>(n)] || !states_[static_cast<std::size_t>(n)].conns.empty())
-                        todo.push_back(n);
+                for (int n : order) {
+                    const std::size_t u = static_cast<std::size_t>(n);
+                    const bool skip_pruned = pruned_unroutable[u] && reachable_conns[u] >= 0 &&
+                                             states_[u].routed >= reachable_conns[u] && !has_conflict[u];
+                    if (!skip_pruned) todo.push_back(n);
+                }
             } else {
                 todo = order;
             }
@@ -2287,11 +2295,15 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         note(res, "rolled back " + std::to_string(res.pass_rollbacks) +
                       " exploding negotiation passes to best prior snapshot");
     // Under --pass-rollback or --wide-batch, restore the best prior pass before settle_conflicts
-    // so late stall-tail oscillation cannot lose connections already separated earlier.
-    if (opt_.pass_rollback && !rb_states.empty() &&
-        (total_routed() < rb_routed || (total_routed() == rb_routed && last_conflicts > rb_conflicts))) {
-        restore_all_states(rb_states);
-        check_maps();
+    // so late stall-tail oscillation cannot lose connections already separated earlier. When
+    // --pass-rollback is active it owns snapshot selection so legacy wide_batch best_states
+    // (which ignores routed count) can never overwrite a higher-routed snapshot.
+    if (opt_.pass_rollback) {
+        if (!rb_states.empty() &&
+            (total_routed() < rb_routed || (total_routed() == rb_routed && last_conflicts > rb_conflicts))) {
+            restore_all_states(rb_states);
+            check_maps();
+        }
     } else if (opt_.wide_batch && !best_states.empty() && last_conflicts > best_conflicts) {
         restore_all_states(best_states);
     }

@@ -2747,6 +2747,17 @@ private:
     void cleanup(RouteResult& res, const std::vector<int>& order);
     // After clean-up's second chance: via-pair removal and the elevated via-cost reroute.
     void reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
+    // RAII guard that temporarily saves and clears all non-zero negotiation history entries
+    // via blk_nz_h_ and restores them on exit (shared by reduce_layer_changes and soft_via_renegotiate).
+    struct ScopedHistoryClear {
+        GridRouter* self = nullptr;
+        std::vector<std::pair<std::size_t, float>> saved;
+        explicit ScopedHistoryClear(GridRouter* r);
+        ~ScopedHistoryClear();
+        ScopedHistoryClear(const ScopedHistoryClear&) = delete;
+        ScopedHistoryClear& operator=(const ScopedHistoryClear&) = delete;
+        void clear_touched(std::vector<std::size_t>& touched);
+    };
     // Plan item 87 (Step C12): opt-in bounded post-negotiation soft high-via-cost renegotiation
     // (2.5x via cost, falling back to 1.6x under strict routed/via/conflict acceptance).
     void soft_via_renegotiate(RouteResult& res, const std::vector<int>& order);

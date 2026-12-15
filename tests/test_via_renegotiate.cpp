@@ -435,8 +435,160 @@ TEST_CASE("pass rollback: restores clean occupancy maps and maintains 1t == 4t =
     check_deterministic(b, all_wb);
 }
 
+TEST_CASE("prune unroutable: reroute_all skips pruned conflict-free partial nets and caps rip-up in standard and wide_batch",
+          "[router][prune_unroutable]") {
+    // 18-net board (so wide_batch enters its >= 16 net multi-wave path):
+    // - PART_CLEAN: 3-pad net with 2 clean routable pads at bottom-left + 1 boxed-in pad at bottom-right.
+    // - PART_CAP: 4-pad net with 2 clean pads + 1 pad conflicting in the center + 1 boxed-in pad.
+    // - 16 crossing/choked nets in the upper-middle band so negotiation runs >= 5 passes.
+    BoardSpec s;
+    s.w = 48000;
+    s.h = 36000;
+    s.layers = 2;
+
+    s.comps.push_back({"SMD1", "PC1", 3000, 32000});
+    s.comps.push_back({"SMD1", "PC2", 16000, 32000});
+    s.comps.push_back({"SMD1", "PC3", 43000, 31000});
+    s.nets.push_back({"PART_CLEAN", {"PC1-1", "PC2-1", "PC3-1"}});
+
+    s.comps.push_back({"SMD1", "PK1", 3000, 27000});
+    s.comps.push_back({"SMD1", "PK2", 14000, 27000});
+    s.comps.push_back({"SMD1", "PK3", 24000, 12000});
+    s.comps.push_back({"SMD1", "PK4", 43000, 5000});
+    s.nets.push_back({"PART_CAP", {"PK1-1", "PK2-1", "PK3-1", "PK4-1"}});
+
+    for (int i = 0; i < 8; ++i) {
+        const double x = 10000.0 + i * 3200.0;
+        const std::string a = "WV_A" + std::to_string(i);
+        const std::string b = "WV_B" + std::to_string(i);
+        s.comps.push_back({"SMD1", a, x, 3000.0});
+        s.comps.push_back({"SMD1", b, x, 22000.0});
+        s.nets.push_back({"WV" + std::to_string(i), {a + "-1", b + "-1"}});
+    }
+    for (int i = 0; i < 8; ++i) {
+        const double y = 5000.0 + i * 2200.0;
+        const std::string a = "WH_A" + std::to_string(i);
+        const std::string b = "WH_B" + std::to_string(i);
+        s.comps.push_back({"SMD1", a, 6000.0, y});
+        s.comps.push_back({"SMD1", b, 36000.0, y});
+        s.nets.push_back({"WH" + std::to_string(i), {a + "-1", b + "-1"}});
+    }
+    auto cage = [](double cx, double cy) {
+        const double x0 = cx - 2200, x1 = cx + 2200, y0 = cy - 2200, y1 = cy + 2200;
+        const double t = 600;
+        std::ostringstream o;
+        for (const char* layer : {"F.Cu", "B.Cu"}) {
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1
+              << " " << (y0 + t) << " " << x0 << " " << (y0 + t) << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << (y1 - t) << " " << x1 << " " << (y1 - t)
+              << " " << x1 << " " << y1 << " " << x0 << " " << y1 << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << y0 << " " << (x0 + t) << " " << y0 << " "
+              << (x0 + t) << " " << y1 << " " << x0 << " " << y1 << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << (x1 - t) << " " << y0 << " " << x1 << " " << y0 << " "
+              << x1 << " " << y1 << " " << (x1 - t) << " " << y1 << "))\n";
+        }
+        return o.str();
+    };
+    s.extra_structure = cage(43000, 31000) + cage(43000, 5000);
+    const Board b = read_dsn(make_dsn(s));
+
+    int part_clean_idx = -1;
+    for (std::size_t i = 0; i < b.nets.size(); ++i)
+        if (b.nets[i].name == "PART_CLEAN") part_clean_idx = static_cast<int>(i);
+    REQUIRE(part_clean_idx >= 0);
+
+    // Standard mode with reroute_all + profile_nets: PART_CLEAN is pruned after pass 2 and must
+    // NOT be re-queued in pass 3+ once its reachable leg is routed and conflict-free.
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.self_check = true;
+    opt.prune_unroutable = true;
+    opt.reroute_all = true;
+    opt.profile_nets = true;
+    opt.max_iterations = 6;
+    opt.threads = 1;
+    const RouteResult r = route_board(b, opt);
+    check_sound(b, r);
+    CHECK(r.pruned_unroutable_nets >= 2);
+    CHECK(r.nets[static_cast<std::size_t>(part_clean_idx)].connections_routed == 1);
+    int seen_pass12 = 0, seen_pass3plus = 0;
+    for (const auto& ph : r.phases) {
+        if (ph.name.rfind("negotiate ", 0) != 0) continue;
+        const int pnum = std::stoi(ph.name.substr(10));
+        const bool in_pass = std::any_of(ph.nets.begin(), ph.nets.end(),
+                                         [&](const NetTask& nt) { return nt.net == part_clean_idx; });
+        if (pnum <= 2 && in_pass) ++seen_pass12;
+        if (pnum >= 3 && in_pass) ++seen_pass3plus;
+    }
+    CHECK(seen_pass12 == 2);
+    CHECK(seen_pass3plus == 0);
+    check_deterministic(b, opt);
+
+    // Wide-batch mode (>= 16 nets) with prune_unroutable + reroute_all exercises wide_batch's
+    // clean_seed(..., need_conflict=false) rip-up cap cleanly and deterministically.
+    RouterOptions wb = opt;
+    wb.wide_batch = true;
+    wb.profile_nets = false;
+    check_deterministic(b, wb);
+}
+
+TEST_CASE("pass rollback: wide_batch + pass_rollback keeps rollback snapshot ownership cleanly",
+          "[router][pass_rollback]") {
+    const Board b = congested_oscillation_board();
+
+    RouterOptions wb_rb;
+    wb_rb.edge_clearance_um = 300;
+    wb_rb.self_check = true;
+    wb_rb.wide_batch = true;
+    wb_rb.pass_rollback = true;
+    wb_rb.hist_increment = 8.0;
+    wb_rb.pres_growth = 1.05;
+    wb_rb.max_iterations = 12;
+    wb_rb.stall_iterations = 8;
+    wb_rb.threads = 1;
+
+    const RouteResult r_wb_rb = route_board(b, wb_rb);
+    check_sound(b, r_wb_rb);
+    CHECK(r_wb_rb.pass_rollbacks >= 1);
+    CHECK(r_wb_rb.connections_routed > 0);
+    check_deterministic(b, wb_rb);
+
+    // Compare against wide_batch without pass_rollback: rollback ownership must never lose connections.
+    RouterOptions wb_only = wb_rb;
+    wb_only.pass_rollback = false;
+    const RouteResult r_wb_only = route_board(b, wb_only);
+    check_sound(b, r_wb_only);
+    CHECK(r_wb_rb.connections_routed >= r_wb_only.connections_routed);
+}
+
 TEST_CASE("step C12 CLI flags parse cleanly and default OFF leaves counters zero", "[router][cli][via_renegotiate]") {
+    // 1. Default options (all three flags OFF) must leave all six C12 telemetry counters at 0.
     const Board b = coupled_crossing_via_board();
+    RouterOptions def;
+    def.edge_clearance_um = 300;
+    def.self_check = true;
+    def.threads = 1;
+    const RouteResult r_def = route_board(b, def);
+    check_sound(b, r_def);
+    CHECK(r_def.via_reneg_attempts == 0);
+    CHECK(r_def.via_reneg_commits == 0);
+    CHECK(r_def.via_reneg_fallbacks == 0);
+    CHECK(r_def.via_reneg_vias_removed == 0);
+    CHECK(r_def.pruned_unroutable_nets == 0);
+    CHECK(r_def.pass_rollbacks == 0);
+
+    // 2. --help documents all three flags accurately (matching CLI behavior).
+    {
+        std::ostringstream hout, herr;
+        CHECK(run_cli({"--help"}, hout, herr) == 0);
+        const std::string help = hout.str();
+        CHECK(help.find("--via-renegotiate") != std::string::npos);
+        CHECK(help.find("--prune-unroutable") != std::string::npos);
+        CHECK(help.find("--pass-rollback") != std::string::npos);
+        CHECK(help.find("recovery/repair") != std::string::npos);
+    }
+
+    // 3. CLI accepts all three flags and writes a valid session.
     const std::string dsn_text = make_dsn([]() {
         BoardSpec s;
         s.w = 24000;
@@ -463,5 +615,4 @@ TEST_CASE("step C12 CLI flags parse cleanly and default OFF leaves counters zero
     CHECK(std::filesystem::exists(ses_path));
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
-    (void)b;
 }

@@ -4445,48 +4445,59 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
     return vias_removed;
 }
 
-void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
-    // After clean-up's second chance, so a detour that completes a net cannot put a via pair back.
-    if (out_of_time()) return;
-    // Negotiation history is stale once all tracks are legally placed: high history on
-    // formerly-congested free cells breaks A* guidance and inflates via costs in via reduction.
-    // Temporarily clear non-zero entries (via the 8x8 block summary) and restore them on exit.
-    std::vector<std::pair<std::size_t, float>> saved_hist;
-    for (int by = 0; by < blk_ny_; ++by) {
-        for (int bx = 0; bx < blk_nx_; ++bx) {
-            if (blk_nz_h_[static_cast<std::size_t>(by) * blk_nx_ + bx] == 0) continue;
-            const int x0 = bx << 3, x1 = std::min(nx_, x0 + 8);
-            const int y0 = by << 3, y1 = std::min(ny_, y0 + 8);
-            for (int l = 0; l < nl_; ++l) {
-                const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
+GridRouter::ScopedHistoryClear::ScopedHistoryClear(GridRouter* r) : self(r) {
+    for (int by = 0; by < self->blk_ny_; ++by) {
+        for (int bx = 0; bx < self->blk_nx_; ++bx) {
+            if (self->blk_nz_h_[static_cast<std::size_t>(by) * self->blk_nx_ + bx] == 0) continue;
+            const int x0 = bx << 3, x1 = std::min(self->nx_, x0 + 8);
+            const int y0 = by << 3, y1 = std::min(self->ny_, y0 + 8);
+            for (int l = 0; l < self->nl_; ++l) {
+                const std::size_t lbase = static_cast<std::size_t>(l) * self->layer_cells_;
                 for (int y = y0; y < y1; ++y) {
-                    const std::size_t rbase = lbase + static_cast<std::size_t>(y) * nx_;
+                    const std::size_t rbase = lbase + static_cast<std::size_t>(y) * self->nx_;
                     for (int x = x0; x < x1; ++x) {
                         const std::size_t idx = rbase + x;
-                        const float v = hist_[idx];
+                        const float v = self->hist_[idx];
                         if (v != 0.0f) {
-                            saved_hist.emplace_back(idx, v);
-                            add_history(idx, -v);
+                            saved.emplace_back(idx, v);
+                            self->add_history(idx, -v);
                         }
                     }
                 }
             }
         }
     }
-    if (!saved_hist.empty()) {
-        grid_stamp_.flush();
-        for (auto& c : ctx_) c.hcache_valid = false;
+    if (!saved.empty()) {
+        self->grid_stamp_.flush();
+        for (auto& c : self->ctx_) c.hcache_valid = false;
     }
-    struct HistGuard {
-        GridRouter* self;
-        const std::vector<std::pair<std::size_t, float>>& saved;
-        ~HistGuard() {
-            if (saved.empty()) return;
-            for (const auto& [idx, v] : saved) self->add_history(idx, v);
-            self->grid_stamp_.flush();
-            for (auto& c : self->ctx_) c.hcache_valid = false;
-        }
-    } hist_guard{this, saved_hist};
+}
+
+void GridRouter::ScopedHistoryClear::clear_touched(std::vector<std::size_t>& touched) {
+    if (touched.empty()) return;
+    for (std::size_t idx : touched) {
+        const float v = self->hist_[idx];
+        if (v != 0.0f) self->add_history(idx, -v);
+    }
+    touched.clear();
+    self->grid_stamp_.flush();
+    for (auto& c : self->ctx_) c.hcache_valid = false;
+}
+
+GridRouter::ScopedHistoryClear::~ScopedHistoryClear() {
+    if (saved.empty()) return;
+    for (const auto& [idx, v] : saved) self->add_history(idx, v);
+    self->grid_stamp_.flush();
+    for (auto& c : self->ctx_) c.hcache_valid = false;
+}
+
+void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
+    // After clean-up's second chance, so a detour that completes a net cannot put a via pair back.
+    if (out_of_time()) return;
+    // Negotiation history is stale once all tracks are legally placed: high history on
+    // formerly-congested free cells breaks A* guidance and inflates via costs in via reduction.
+    // Temporarily clear non-zero entries (via the 8x8 block summary) and restore them on exit.
+    ScopedHistoryClear hist_guard(this);
 
     const long long start_exp = total_expansions();
     const long long budget =
@@ -4533,45 +4544,9 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
     std::vector<uint8_t> is_seed(plans_.size(), 0);
     for (int n : via_nets) is_seed[static_cast<std::size_t>(n)] = 1;
 
-    // Temporarily clear stale negotiation history (restored on exit via RAII guard).
-    std::vector<std::pair<std::size_t, float>> saved_hist;
-    for (int by = 0; by < blk_ny_; ++by) {
-        for (int bx = 0; bx < blk_nx_; ++bx) {
-            if (blk_nz_h_[static_cast<std::size_t>(by) * blk_nx_ + bx] == 0) continue;
-            const int x0 = bx << 3, x1 = std::min(nx_, x0 + 8);
-            const int y0 = by << 3, y1 = std::min(ny_, y0 + 8);
-            for (int l = 0; l < nl_; ++l) {
-                const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
-                for (int y = y0; y < y1; ++y) {
-                    const std::size_t rbase = lbase + static_cast<std::size_t>(y) * nx_;
-                    for (int x = x0; x < x1; ++x) {
-                        const std::size_t idx = rbase + x;
-                        const float v = hist_[idx];
-                        if (v != 0.0f) {
-                            saved_hist.emplace_back(idx, v);
-                            add_history(idx, -v);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if (!saved_hist.empty()) {
-        grid_stamp_.flush();
-        for (auto& c : ctx_) c.hcache_valid = false;
-    }
-
+    // Temporarily clear stale negotiation history (restored after RenegGuard clears local edits).
+    ScopedHistoryClear hist_guard(this);
     std::vector<std::size_t> local_hist_touched;
-    auto clear_local_hist = [&]() {
-        if (local_hist_touched.empty()) return;
-        for (std::size_t idx : local_hist_touched) {
-            const float v = hist_[idx];
-            if (v != 0.0f) add_history(idx, -v);
-        }
-        local_hist_touched.clear();
-        grid_stamp_.flush();
-        for (auto& c : ctx_) c.hcache_valid = false;
-    };
 
     const double saved_via_cost = via_cost_;
     const bool saved_hard = hard_;
@@ -4583,23 +4558,14 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
 
     struct RenegGuard {
         GridRouter* self;
+        ScopedHistoryClear* hist;
         std::vector<std::size_t>& local_touched;
-        const std::vector<std::pair<std::size_t, float>>& saved;
         double via_cost;
         bool hard, pen, clean, soft_m;
         float pres;
         int pass_idx;
         ~RenegGuard() {
-            if (!local_touched.empty()) {
-                for (std::size_t idx : local_touched) {
-                    const float v = self->hist_[idx];
-                    if (v != 0.0f) self->add_history(idx, -v);
-                }
-                local_touched.clear();
-            }
-            for (const auto& [idx, v] : saved) self->add_history(idx, v);
-            self->grid_stamp_.flush();
-            for (auto& c : self->ctx_) c.hcache_valid = false;
+            hist->clear_touched(local_touched);
             self->via_cost_ = via_cost;
             self->hard_ = hard;
             self->pres_ = pres;
@@ -4608,8 +4574,8 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
             self->soft_margin_on_ = soft_m;
             self->pass_index_ = pass_idx;
         }
-    } guard{this,        local_hist_touched, saved_hist,   saved_via_cost, saved_hard,
-            saved_pen,   saved_clean,        saved_soft_m, saved_pres,     saved_pass_idx};
+    } guard{this,        &hist_guard, local_hist_touched, saved_via_cost, saved_hard,
+            saved_pen,   saved_clean, saved_soft_m,       saved_pres,     saved_pass_idx};
 
     auto count_board_vias = [&]() -> int {
         int v = 0;
@@ -4637,7 +4603,7 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
     Ctx& cx = ctx_[0];
     auto try_renegotiate = [&](double mult, const char* label, long long attempt_limit) -> bool {
         ++res.via_reneg_attempts;
-        clear_local_hist();
+        hist_guard.clear_touched(local_hist_touched);
         via_cost_ = saved_via_cost * mult;
         for (auto& c : ctx_) c.hcache_valid = false;
 
@@ -4724,7 +4690,7 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
         }
         restore_all_states(saved_states);
         net_conflicts_ = saved_net_conflicts;
-        clear_local_hist();
+        hist_guard.clear_touched(local_hist_touched);
         check_maps();
         return false;
     };
