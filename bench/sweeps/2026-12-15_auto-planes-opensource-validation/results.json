@@ -1,0 +1,3791 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-12-15",
+  "purpose": "Open-source KiCad board validation for HyperRoute Automatic Power Planes PR 1 (origin/main c1a0c8af, PR #210)",
+  "environment": {
+    "hyperroute_commit": "c1a0c8afbdbac679595625f5c774eb8e66acd3cc",
+    "hyperroute_version": "0.1.0",
+    "compiler": "AMD clang version 24.0.0git (ROCm/llvm-project 522f87a2aede45bb5060a6a1972ac45945c07138) via clang-cl + lld-link + Ninja",
+    "build_flags": "Release (-DKR_WERROR=ON -DKR_BUILD_TESTS=OFF, /clang:-ffp-contract=off)",
+    "binary_bytes": 3824128,
+    "binary_sha256": "98b7783a194e9ae2db1c1c1666e28cdea4c241aae0b41ac2fa68ffb082c7dd64",
+    "kicad_cli_version": "10.0.8",
+    "host": "Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads), 128 GB RAM",
+    "slot_state": "in use (8-worker parallel wave; wall times are informational only and carry no Step M2 speed claim)",
+    "threads": 4,
+    "page_mode": "ordinary"
+  },
+  "boards": {
+    "pico-ice": {
+      "provenance": {
+        "board_name": "pico-ice (Rev3)",
+        "repository_url": "https://github.com/tinyvision-ai-inc/pico-ice",
+        "author_or_org": "tinyVision.ai (tinyvision-ai-inc)",
+        "commit_sha": "00e13360969d01fbb9663e4ea17f723c1a8e8400",
+        "commit_date": "2025-07-04T22:53:16Z",
+        "license_spdx": "MIT",
+        "license_file": "LICENSE",
+        "license_copyright": "Copyright (c) 2023 tinyVision.ai",
+        "corpus_compatibility": "Permissive (MIT); compatible with bench/corpus/ with attribution and LICENSE notice.",
+        "kicad_schema_version": "20240108",
+        "kicad_generator": "pcbnew",
+        "kicad_generator_version": "8.0",
+        "copper_layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "B.Cu"
+        ],
+        "has_stackup": true,
+        "stackup_copper_thickness_um": {
+          "F.Cu": 35.0,
+          "In1.Cu": 15.2,
+          "In2.Cu": 15.2,
+          "B.Cu": 35.0
+        },
+        "footprints": 101,
+        "named_nets": 97,
+        "named_pads": 423,
+        "files": {
+          "Board/Rev3/pico-ice.kicad_pcb": {
+            "bytes": 2337852,
+            "sha256": "71471afa7c6aea83338bfd1e36d463f3a8efba5c6cce07795d70bea1a53675b8"
+          },
+          "Board/Rev3/pico-ice.kicad_pro": {
+            "bytes": 14649,
+            "sha256": "81c42e8aa62c3293eaa01c4ec3ba159b1d25187d2fff7c8affd768d9109e8370"
+          }
+        }
+      },
+      "board": "pico-ice",
+      "project_rules": [
+        "--edge-clearance-um",
+        "635.0",
+        "--min-clearance-um",
+        "127.0",
+        "--hole-clearance-um",
+        "254.0",
+        "--hole-to-hole-um",
+        "254.0"
+      ],
+      "original_designer": {
+        "tracks": 1689,
+        "arcs": 0,
+        "vias": 189,
+        "non_teardrop_zones": 9,
+        "teardrop_zones": 0,
+        "zones": [
+          {
+            "name": "",
+            "net": "VBUS",
+            "layer": "F.Cu",
+            "priority": 1,
+            "filled_outlines": 1,
+            "filled_area_mm2": 4.319,
+            "pad_connection": 3,
+            "island_removal_mode": 0,
+            "thermal_gap_um": 254.0,
+            "thermal_bridge_um": 254.0
+          },
+          {
+            "name": "",
+            "net": "GND",
+            "layer": "F.Cu",
+            "priority": 0,
+            "filled_outlines": 33,
+            "filled_area_mm2": 373.872,
+            "pad_connection": 3,
+            "island_removal_mode": 0,
+            "thermal_gap_um": 203.2,
+            "thermal_bridge_um": 203.2
+          },
+          {
+            "name": "",
+            "net": "+3V3",
+            "layer": "F.Cu",
+            "priority": 1,
+            "filled_outlines": 1,
+            "filled_area_mm2": 5.032,
+            "pad_connection": 2,
+            "island_removal_mode": 0,
+            "thermal_gap_um": 254.0,
+            "thermal_bridge_um": 254.0
+          },
+          {
+            "name": "",
+            "net": "VDC",
+            "layer": "F.Cu",
+            "priority": 1,
+            "filled_outlines": 1,
+            "filled_area_mm2": 4.03,
+            "pad_connection": 3,
+            "island_removal_mode": 0,
+            "thermal_gap_um": 254.0,
+            "thermal_bridge_um": 254.0
+          },
+          {
+            "name": "",
+            "net": "GND",
+            "layer": "B.Cu",
+            "priority": 0,
+            "filled_outlines": 29,
+            "filled_area_mm2": 444.028,
+            "pad_connection": 1,
+            "island_removal_mode": 0,
+            "thermal_gap_um": 254.0,
+            "thermal_bridge_um": 254.0
+          },
+          {
+            "name": "",
+            "net": "GND",
+            "layer": "In1.Cu",
+            "priority": 0,
+            "filled_outlines": 1,
+            "filled_area_mm2": 908.716,
+            "pad_connection": 1,
+            "island_removal_mode": 0,
+            "thermal_gap_um": 254.0,
+            "thermal_bridge_um": 254.0
+          },
+          {
+            "name": "",
+            "net": "+3V3",
+            "layer": "In2.Cu",
+            "priority": 0,
+            "filled_outlines": 7,
+            "filled_area_mm2": 457.396,
+            "pad_connection": 1,
+            "island_removal_mode": 0,
+            "thermal_gap_um": 254.0,
+            "thermal_bridge_um": 254.0
+          },
+          {
+            "name": "",
+            "net": "VBUS",
+            "layer": "In2.Cu",
+            "priority": 2,
+            "filled_outlines": 1,
+            "filled_area_mm2": 48.181,
+            "pad_connection": 3,
+            "island_removal_mode": 0,
+            "thermal_gap_um": 254.0,
+            "thermal_bridge_um": 254.0
+          },
+          {
+            "name": "",
+            "net": "VDC",
+            "layer": "In2.Cu",
+            "priority": 1,
+            "filled_outlines": 1,
+            "filled_area_mm2": 16.599,
+            "pad_connection": 3,
+            "island_removal_mode": 0,
+            "thermal_gap_um": 254.0,
+            "thermal_bridge_um": 254.0
+          }
+        ],
+        "drc_as_is": {
+          "error_total": 10,
+          "errors_by_type": {
+            "footprint_type_mismatch": 2,
+            "starved_thermal": 8
+          },
+          "warning_total": 109,
+          "warnings_by_type": {
+            "lib_footprint_issues": 14,
+            "lib_footprint_mismatch": 78,
+            "silk_edge_clearance": 4,
+            "silk_over_copper": 13
+          },
+          "unconnected_count": 0,
+          "error_details": [
+            {
+              "type": "footprint_type_mismatch",
+              "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+              "items": [
+                "Footprint J1"
+              ]
+            },
+            {
+              "type": "footprint_type_mismatch",
+              "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+              "items": [
+                "Footprint U3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer In2.Cu; 2 spokes connected to isolated island)",
+              "items": [
+                "Zone [+3V3] on In2.Cu, priority 0",
+                "PTH pad 16 [+3V3] of J3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 31 [GND] of J3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 8 [GND] of J2"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer In2.Cu; 1 spokes connected to isolated island)",
+              "items": [
+                "Zone [+3V3] on In2.Cu, priority 0",
+                "PTH pad 35 [+3V3] of J3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 26 [GND] of J2"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 57 [GND] of U3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 57 [GND] of U3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 57 [GND] of U3"
+              ]
+            }
+          ],
+          "copper_warning_details": []
+        },
+        "drc_after_refill": {
+          "error_total": 12,
+          "errors_by_type": {
+            "footprint_type_mismatch": 2,
+            "starved_thermal": 10
+          },
+          "warning_total": 109,
+          "warnings_by_type": {
+            "lib_footprint_issues": 14,
+            "lib_footprint_mismatch": 78,
+            "silk_edge_clearance": 4,
+            "silk_over_copper": 13
+          },
+          "unconnected_count": 0,
+          "error_details": [
+            {
+              "type": "footprint_type_mismatch",
+              "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+              "items": [
+                "Footprint J1"
+              ]
+            },
+            {
+              "type": "footprint_type_mismatch",
+              "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+              "items": [
+                "Footprint U3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer F.Cu; 1 spokes connected to isolated island)",
+              "items": [
+                "Zone [GND] on F.Cu, priority 0",
+                "PTH pad 13 [GND] of J3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 31 [GND] of J3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer F.Cu; 1 spokes connected to isolated island)",
+              "items": [
+                "Zone [GND] on F.Cu, priority 0",
+                "PTH pad 14 [GND] of J3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; 1 spokes connected to isolated island)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 7 [GND] of J2"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer In2.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [+3V3] on In2.Cu, priority 0",
+                "PTH pad 35 [+3V3] of J3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 8 [GND] of J2"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer F.Cu; 1 spokes connected to isolated island)",
+              "items": [
+                "Zone [GND] on F.Cu, priority 0",
+                "PTH pad 7 [GND] of J2"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 26 [GND] of J2"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 57 [GND] of U3"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 57 [GND] of U3"
+              ]
+            }
+          ],
+          "copper_warning_details": []
+        }
+      },
+      "stripped_baseline": {
+        "drc": {
+          "error_total": 2,
+          "errors_by_type": {
+            "footprint_type_mismatch": 2
+          },
+          "warning_total": 109,
+          "warnings_by_type": {
+            "lib_footprint_issues": 14,
+            "lib_footprint_mismatch": 78,
+            "silk_edge_clearance": 4,
+            "silk_over_copper": 13
+          },
+          "unconnected_count": 313,
+          "error_details": [
+            {
+              "type": "footprint_type_mismatch",
+              "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+              "items": [
+                "Footprint J1"
+              ]
+            },
+            {
+              "type": "footprint_type_mismatch",
+              "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+              "items": [
+                "Footprint U3"
+              ]
+            }
+          ],
+          "copper_warning_details": []
+        }
+      },
+      "arms": {
+        "baseline": {
+          "cli_extra_args": [],
+          "exit_code": 2,
+          "ses_sha256": "0db962e89bec7247b8ee22abed327a8722150d2ba31f8e03894e3af7acacc7f2",
+          "connections_total": 326,
+          "connections_routed_router": 324,
+          "connections_off_board": 0,
+          "nets_to_route": 95,
+          "nets_complete": 93,
+          "nets_skipped": 0,
+          "grid_um": 70.5556,
+          "iterations": 28,
+          "expansions": 58536372,
+          "searches": 7588,
+          "wall_seconds_in_use": 20.624,
+          "router_seconds_in_use": 20.209,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [
+            "+1V1",
+            "Net-(U3-GPIO10)"
+          ],
+          "router_notes": [
+            "negotiation stopped after 28 passes without progress",
+            "rip-up repair undid 2 moves whose new copper crossed a locked net and 0 that met more than 4 blockers",
+            "clean-up rerouted 18 nets, removing 3 vias",
+            "layer-change reroute considered 72 nets, removed 18 vias on 7 nets",
+            "coarse-grid corridors: 1141 of 1358 searches found a path inside their corridor",
+            "2 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)",
+            "pull-tight straightened 214 wires"
+          ],
+          "power_planes_report": null,
+          "kicad_after_refill": {
+            "tracks": 1393,
+            "arcs": 0,
+            "vias": 189,
+            "filled_zone_count": 0,
+            "total_zone_count": 0,
+            "zones": [],
+            "unconnected_before_refill": 2,
+            "unconnected_after_refill": 2,
+            "routed_kicad": 311,
+            "total_kicad_connections": 313,
+            "drc_after_refill": {
+              "error_total": 2,
+              "errors_by_type": {
+                "footprint_type_mismatch": 2
+              },
+              "warning_total": 109,
+              "warnings_by_type": {
+                "lib_footprint_issues": 14,
+                "lib_footprint_mismatch": 78,
+                "silk_edge_clearance": 4,
+                "silk_over_copper": 13
+              },
+              "unconnected_count": 2,
+              "error_details": [
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint J1"
+                  ]
+                },
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint U3"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {
+              "+1V1": 1,
+              "Net-(U3-GPIO10)": 1
+            }
+          }
+        },
+        "auto_planes": {
+          "cli_extra_args": [
+            "--auto-planes"
+          ],
+          "exit_code": 2,
+          "ses_sha256": "1588d0f2b4e620c555276763df15027fdf05c3108ba938045d9abd563a231127",
+          "connections_total": 303,
+          "connections_routed_router": 263,
+          "connections_off_board": 0,
+          "nets_to_route": 95,
+          "nets_complete": 66,
+          "nets_skipped": 0,
+          "grid_um": 70.5556,
+          "iterations": 29,
+          "expansions": 139289873,
+          "searches": 13836,
+          "wall_seconds_in_use": 78.187,
+          "router_seconds_in_use": 77.724,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [
+            "+1V1",
+            "/+3V3_STDBY",
+            "/ICE_DONE",
+            "/ICE_35_G0",
+            "/ICE_SSN",
+            "/ICE_10|PB",
+            "/ICE_SI",
+            "/ICE_27",
+            "/ICE_25",
+            "/ICE_21",
+            "/ICE_19",
+            "/ICE_26",
+            "/ICE_23",
+            "/ICE_20_G3",
+            "/ICE_18",
+            "/PICO_PMOD_A3",
+            "/PICO_PMOD_A4",
+            "/PICO_PMOD_B1",
+            "/ICE_2",
+            "/ICE_3",
+            "/ICE_9",
+            "/ICE_11",
+            "/ICE_32",
+            "/ICE_34",
+            "/ICE_45",
+            "/ICE_47",
+            "/ICE_DONE_ADC0",
+            "/LED_B",
+            "/LED_R"
+          ],
+          "router_notes": [
+            "negotiation stopped after 29 passes without progress",
+            "rip-up repair stopped at its work budget",
+            "rip-up repair undid 16 moves whose new copper crossed a locked net and 1 that met more than 4 blockers",
+            "2 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+            "clean-up rerouted 14 nets, removing 4 vias",
+            "via-pair removal rerouted 2 stretches, removing 4 vias",
+            "layer-change reroute considered 51 nets, removed 16 vias on 11 nets",
+            "6 incomplete nets gained connections from a whole-board detour after the endgame",
+            "coarse-grid corridors: 535 of 1539 searches found a path inside their corridor",
+            "47 conflicting nets were rerouted without sharing after negotiation (15 kept their clean connections)",
+            "pull-tight straightened 210 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [
+              {
+                "net": "GND",
+                "layer": "In1.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 1254.401,
+                "total_pads": 95,
+                "direct_pads": 24,
+                "served_pads": 95,
+                "via_tap_count": 71,
+                "shared_via_count": 0,
+                "outside_pads": 0
+              },
+              {
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 728.527,
+                "total_pads": 46,
+                "direct_pads": 4,
+                "served_pads": 46,
+                "via_tap_count": 42,
+                "shared_via_count": 0,
+                "outside_pads": 14
+              },
+              {
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 54.194,
+                "total_pads": 9,
+                "direct_pads": 0,
+                "served_pads": 9,
+                "via_tap_count": 9,
+                "shared_via_count": 0,
+                "outside_pads": 4
+              },
+              {
+                "net": "+1V1",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 3.871,
+                "total_pads": 6,
+                "direct_pads": 0,
+                "served_pads": 2,
+                "via_tap_count": 2,
+                "shared_via_count": 0,
+                "outside_pads": 5
+              },
+              {
+                "net": "/+3V3_STDBY",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 38.452,
+                "total_pads": 5,
+                "direct_pads": 0,
+                "served_pads": 4,
+                "via_tap_count": 4,
+                "shared_via_count": 0,
+                "outside_pads": 1
+              }
+            ],
+            "notes": []
+          },
+          "kicad_after_refill": {
+            "tracks": 1135,
+            "arcs": 0,
+            "vias": 256,
+            "filled_zone_count": 5,
+            "total_zone_count": 5,
+            "zones": [
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "In1.Cu",
+                "priority": 0,
+                "filled_outlines": 1,
+                "filled_area_mm2": 891.482,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_+3V3",
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 484.907,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_VBUS",
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 45.695,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_+1V1",
+                "net": "+1V1",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 3.2,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_/+3V3_STDBY",
+                "net": "/+3V3_STDBY",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 32.472,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              }
+            ],
+            "unconnected_before_refill": 136,
+            "unconnected_after_refill": 40,
+            "routed_kicad": 273,
+            "total_kicad_connections": 313,
+            "drc_after_refill": {
+              "error_total": 2,
+              "errors_by_type": {
+                "footprint_type_mismatch": 2
+              },
+              "warning_total": 110,
+              "warnings_by_type": {
+                "lib_footprint_issues": 14,
+                "lib_footprint_mismatch": 78,
+                "silk_edge_clearance": 4,
+                "silk_over_copper": 13,
+                "track_dangling": 1
+              },
+              "unconnected_count": 40,
+              "error_details": [
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint J1"
+                  ]
+                },
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint U3"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {
+              "+1V1": 4,
+              "/ICE_18": 2,
+              "/ICE_27": 2,
+              "/ICE_35_G0": 2,
+              "/ICE_DONE": 2,
+              "/ICE_DONE_ADC0": 2,
+              "/ICE_SI": 2,
+              "/ICE_SSN": 2,
+              "/LED_B": 2,
+              "/+3V3_STDBY": 1,
+              "/ICE_10|PB": 1,
+              "/ICE_11": 1,
+              "/ICE_19": 1,
+              "/ICE_2": 1,
+              "/ICE_20_G3": 1,
+              "/ICE_21": 1,
+              "/ICE_23": 1,
+              "/ICE_25": 1,
+              "/ICE_26": 1,
+              "/ICE_3": 1,
+              "/ICE_32": 1,
+              "/ICE_34": 1,
+              "/ICE_45": 1,
+              "/ICE_47": 1,
+              "/ICE_9": 1,
+              "/LED_R": 1,
+              "/PICO_PMOD_A3": 1,
+              "/PICO_PMOD_A4": 1,
+              "/PICO_PMOD_B1": 1
+            }
+          }
+        },
+        "auto_planes_share_2500": {
+          "cli_extra_args": [
+            "--auto-planes",
+            "--plane-share",
+            "2500"
+          ],
+          "exit_code": 2,
+          "ses_sha256": "3fc4685168abca678348903a78db22b556f43550da6736f41a1b7ecf99cde73c",
+          "connections_total": 303,
+          "connections_routed_router": 260,
+          "connections_off_board": 0,
+          "nets_to_route": 95,
+          "nets_complete": 68,
+          "nets_skipped": 0,
+          "grid_um": 70.5556,
+          "iterations": 29,
+          "expansions": 134947920,
+          "searches": 14472,
+          "wall_seconds_in_use": 68.695,
+          "router_seconds_in_use": 68.377,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [
+            "+3V3",
+            "+1V1",
+            "/+3V3_STDBY",
+            "/ICE_DONE",
+            "/ICE_SSN",
+            "/ICE_10|PB",
+            "/ICE_25",
+            "/ICE_21",
+            "/ICE_26",
+            "/ICE_23",
+            "/ICE_20_G3",
+            "/ICE_18",
+            "/PICO_PMOD_A3",
+            "/PICO_PMOD_B2",
+            "/PICO_PMOD_B4",
+            "/ICE_2",
+            "/ICE_4",
+            "/ICE_11",
+            "/ICE_31",
+            "/ICE_32",
+            "/ICE_36",
+            "/ICE_42",
+            "/ICE_44_G6",
+            "/LED_G",
+            "/LED_R",
+            "/SRAM_SS",
+            "/~{ICE_RST}"
+          ],
+          "router_notes": [
+            "negotiation stopped after 29 passes without progress",
+            "rip-up repair stopped at its work budget",
+            "rip-up repair undid 15 moves whose new copper crossed a locked net and 6 that met more than 4 blockers",
+            "4 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+            "clean-up rerouted 14 nets, removing 8 vias",
+            "via-pair removal rerouted 3 stretches, removing 6 vias",
+            "layer-change reroute considered 52 nets, removed 10 vias on 5 nets",
+            "5 incomplete nets gained connections from a whole-board detour after the endgame",
+            "coarse-grid corridors: 555 of 1579 searches found a path inside their corridor",
+            "48 conflicting nets were rerouted without sharing after negotiation (14 kept their clean connections)",
+            "pull-tight straightened 178 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [
+              {
+                "net": "GND",
+                "layer": "In1.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 1254.401,
+                "total_pads": 95,
+                "direct_pads": 24,
+                "served_pads": 95,
+                "via_tap_count": 48,
+                "shared_via_count": 23,
+                "outside_pads": 0
+              },
+              {
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 728.527,
+                "total_pads": 46,
+                "direct_pads": 4,
+                "served_pads": 41,
+                "via_tap_count": 26,
+                "shared_via_count": 11,
+                "outside_pads": 14
+              },
+              {
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 54.194,
+                "total_pads": 9,
+                "direct_pads": 0,
+                "served_pads": 9,
+                "via_tap_count": 6,
+                "shared_via_count": 3,
+                "outside_pads": 4
+              },
+              {
+                "net": "+1V1",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 3.871,
+                "total_pads": 6,
+                "direct_pads": 0,
+                "served_pads": 3,
+                "via_tap_count": 2,
+                "shared_via_count": 1,
+                "outside_pads": 5
+              },
+              {
+                "net": "/+3V3_STDBY",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 38.452,
+                "total_pads": 5,
+                "direct_pads": 0,
+                "served_pads": 4,
+                "via_tap_count": 3,
+                "shared_via_count": 1,
+                "outside_pads": 1
+              }
+            ],
+            "notes": []
+          },
+          "kicad_after_refill": {
+            "tracks": 1157,
+            "arcs": 0,
+            "vias": 213,
+            "filled_zone_count": 5,
+            "total_zone_count": 5,
+            "zones": [
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "In1.Cu",
+                "priority": 0,
+                "filled_outlines": 1,
+                "filled_area_mm2": 900.158,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_+3V3",
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 486.687,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_VBUS",
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 47.127,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_+1V1",
+                "net": "+1V1",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 3.634,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_/+3V3_STDBY",
+                "net": "/+3V3_STDBY",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 34.285,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              }
+            ],
+            "unconnected_before_refill": 126,
+            "unconnected_after_refill": 43,
+            "routed_kicad": 270,
+            "total_kicad_connections": 313,
+            "drc_after_refill": {
+              "error_total": 2,
+              "errors_by_type": {
+                "footprint_type_mismatch": 2
+              },
+              "warning_total": 110,
+              "warnings_by_type": {
+                "lib_footprint_issues": 14,
+                "lib_footprint_mismatch": 78,
+                "silk_edge_clearance": 4,
+                "silk_over_copper": 13,
+                "track_dangling": 1
+              },
+              "unconnected_count": 43,
+              "error_details": [
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint J1"
+                  ]
+                },
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint U3"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {
+              "+3V3": 5,
+              "+1V1": 3,
+              "/ICE_10|PB": 2,
+              "/ICE_18": 2,
+              "/ICE_20_G3": 2,
+              "/ICE_21": 2,
+              "/ICE_23": 2,
+              "/ICE_DONE": 2,
+              "/ICE_SSN": 2,
+              "/LED_G": 2,
+              "/LED_R": 2,
+              "/~{ICE_RST}": 2,
+              "/+3V3_STDBY": 1,
+              "/ICE_11": 1,
+              "/ICE_2": 1,
+              "/ICE_25": 1,
+              "/ICE_26": 1,
+              "/ICE_31": 1,
+              "/ICE_32": 1,
+              "/ICE_36": 1,
+              "/ICE_4": 1,
+              "/ICE_42": 1,
+              "/ICE_44_G6": 1,
+              "/PICO_PMOD_A3": 1,
+              "/PICO_PMOD_B2": 1,
+              "/PICO_PMOD_B4": 1,
+              "/SRAM_SS": 1
+            }
+          }
+        },
+        "explicit_4rail_split": {
+          "cli_extra_args": [
+            "--plane",
+            "GND:In1.Cu,+3V3:In2.Cu,+1V2:In2.Cu,+1V1:In2.Cu,VBUS:In2.Cu"
+          ],
+          "exit_code": 2,
+          "ses_sha256": "2b79bdcd3c6013e5cfec0b5214f7d83083b1846a84ab6b8e14152c2d0142cb8d",
+          "connections_total": 302,
+          "connections_routed_router": 253,
+          "connections_off_board": 0,
+          "nets_to_route": 95,
+          "nets_complete": 64,
+          "nets_skipped": 0,
+          "grid_um": 70.5556,
+          "iterations": 18,
+          "expansions": 113897104,
+          "searches": 11235,
+          "wall_seconds_in_use": 41.185,
+          "router_seconds_in_use": 40.938,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [
+            "VBUS",
+            "+3V3",
+            "+1V1",
+            "/SWD",
+            "/SWCLK",
+            "/+1.2V_CORE",
+            "/+3V3_STDBY",
+            "/ICE_DONE",
+            "/ICE_35_G0",
+            "/ICE_SSN",
+            "/ICE_10|PB",
+            "/ICE_27",
+            "/ICE_25",
+            "/ICE_21",
+            "/ICE_19",
+            "/ICE_26",
+            "/ICE_23",
+            "/ICE_18",
+            "/PICO_PMOD_B2",
+            "/PICO_PMOD_B4",
+            "/ICE_2",
+            "/ICE_3",
+            "/ICE_4",
+            "/ICE_11",
+            "/ICE_28",
+            "/ICE_32",
+            "/ICE_46",
+            "/ICE_47",
+            "/LED_G",
+            "/LED_B",
+            "/LED_R"
+          ],
+          "router_notes": [
+            "power planes: skipped overlapping split candidate for net '+1V2' on In2.Cu",
+            "negotiation stopped after 18 passes without progress",
+            "rip-up repair stopped at its work budget",
+            "rip-up repair undid 8 moves whose new copper crossed a locked net and 3 that met more than 4 blockers",
+            "4 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+            "clean-up rerouted 17 nets, removing 11 vias",
+            "via-pair removal rerouted 3 stretches, removing 6 vias",
+            "layer-change reroute considered 47 nets, removed 14 vias on 9 nets",
+            "9 incomplete nets gained connections from a whole-board detour after the endgame",
+            "coarse-grid corridors: 490 of 1415 searches found a path inside their corridor",
+            "52 conflicting nets were rerouted without sharing after negotiation (14 kept their clean connections)",
+            "pull-tight straightened 182 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [
+              {
+                "net": "GND",
+                "layer": "In1.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 1254.401,
+                "total_pads": 95,
+                "direct_pads": 24,
+                "served_pads": 95,
+                "via_tap_count": 71,
+                "shared_via_count": 0,
+                "outside_pads": 0
+              },
+              {
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 799.495,
+                "total_pads": 46,
+                "direct_pads": 4,
+                "served_pads": 41,
+                "via_tap_count": 39,
+                "shared_via_count": 0,
+                "outside_pads": 15
+              },
+              {
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 44.904,
+                "total_pads": 9,
+                "direct_pads": 0,
+                "served_pads": 5,
+                "via_tap_count": 5,
+                "shared_via_count": 0,
+                "outside_pads": 4
+              },
+              {
+                "net": "+1V1",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 3.613,
+                "total_pads": 6,
+                "direct_pads": 0,
+                "served_pads": 2,
+                "via_tap_count": 2,
+                "shared_via_count": 0,
+                "outside_pads": 5
+              }
+            ],
+            "notes": [
+              "power planes: skipped overlapping split candidate for net '+1V2' on In2.Cu"
+            ]
+          },
+          "kicad_after_refill": {
+            "tracks": 983,
+            "arcs": 0,
+            "vias": 236,
+            "filled_zone_count": 4,
+            "total_zone_count": 4,
+            "zones": [
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "In1.Cu",
+                "priority": 0,
+                "filled_outlines": 1,
+                "filled_area_mm2": 901.598,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_+3V3",
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 553.111,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_VBUS",
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 36.689,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_+1V1",
+                "net": "+1V1",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 3.367,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              }
+            ],
+            "unconnected_before_refill": 142,
+            "unconnected_after_refill": 47,
+            "routed_kicad": 266,
+            "total_kicad_connections": 313,
+            "drc_after_refill": {
+              "error_total": 2,
+              "errors_by_type": {
+                "footprint_type_mismatch": 2
+              },
+              "warning_total": 109,
+              "warnings_by_type": {
+                "lib_footprint_issues": 14,
+                "lib_footprint_mismatch": 78,
+                "silk_edge_clearance": 4,
+                "silk_over_copper": 13
+              },
+              "unconnected_count": 47,
+              "error_details": [
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint J1"
+                  ]
+                },
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint U3"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {
+              "+1V1": 4,
+              "+3V3": 4,
+              "/LED_R": 3,
+              "VBUS": 3,
+              "/ICE_10|PB": 2,
+              "/ICE_18": 2,
+              "/ICE_27": 2,
+              "/ICE_35_G0": 2,
+              "/ICE_SSN": 2,
+              "/LED_G": 2,
+              "/+1.2V_CORE": 1,
+              "/+3V3_STDBY": 1,
+              "/ICE_11": 1,
+              "/ICE_19": 1,
+              "/ICE_2": 1,
+              "/ICE_21": 1,
+              "/ICE_23": 1,
+              "/ICE_25": 1,
+              "/ICE_26": 1,
+              "/ICE_28": 1,
+              "/ICE_3": 1,
+              "/ICE_32": 1,
+              "/ICE_4": 1,
+              "/ICE_46": 1,
+              "/ICE_47": 1,
+              "/ICE_DONE": 1,
+              "/LED_B": 1,
+              "/PICO_PMOD_B2": 1,
+              "/PICO_PMOD_B4": 1,
+              "/SWCLK": 1,
+              "/SWD": 1
+            }
+          }
+        },
+        "explicit_4rail_split_share_2500": {
+          "cli_extra_args": [
+            "--plane",
+            "GND:In1.Cu,+3V3:In2.Cu,+1V2:In2.Cu,+1V1:In2.Cu,VBUS:In2.Cu",
+            "--plane-share",
+            "2500"
+          ],
+          "exit_code": 2,
+          "ses_sha256": "90b0004be910f5ad61d5672e2f20eb1b5c01442815df42affc74282303a5b740",
+          "connections_total": 302,
+          "connections_routed_router": 267,
+          "connections_off_board": 0,
+          "nets_to_route": 95,
+          "nets_complete": 72,
+          "nets_skipped": 0,
+          "grid_um": 70.5556,
+          "iterations": 27,
+          "expansions": 125210813,
+          "searches": 13638,
+          "wall_seconds_in_use": 41.589,
+          "router_seconds_in_use": 41.304,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [
+            "VBUS",
+            "+1V1",
+            "/SWD",
+            "/SWCLK",
+            "/+3V3_STDBY",
+            "/ICE_DONE",
+            "/ICE_35_G0",
+            "/ICE_SSN",
+            "/ICE_10|PB",
+            "/ICE_SO",
+            "/ICE_27",
+            "/ICE_25",
+            "/ICE_21",
+            "/ICE_26",
+            "/ICE_23",
+            "/ICE_20_G3",
+            "/ICE_18",
+            "/ICE_4",
+            "/ICE_11",
+            "/ICE_44_G6",
+            "/LED_R",
+            "/PWR_EN",
+            "/~{ICE_RST}"
+          ],
+          "router_notes": [
+            "power planes: skipped overlapping split candidate for net '+1V2' on In2.Cu",
+            "negotiation stopped after 27 passes without progress",
+            "rip-up repair stopped at its work budget",
+            "rip-up repair undid 14 moves whose new copper crossed a locked net and 6 that met more than 4 blockers",
+            "4 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+            "clean-up rerouted 19 nets, removing 5 vias",
+            "layer-change reroute considered 58 nets, removed 11 vias on 7 nets",
+            "8 incomplete nets gained connections from a whole-board detour after the endgame",
+            "coarse-grid corridors: 695 of 1723 searches found a path inside their corridor",
+            "39 conflicting nets were rerouted without sharing after negotiation (14 kept their clean connections)",
+            "pull-tight straightened 197 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [
+              {
+                "net": "GND",
+                "layer": "In1.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 1254.401,
+                "total_pads": 95,
+                "direct_pads": 24,
+                "served_pads": 95,
+                "via_tap_count": 44,
+                "shared_via_count": 27,
+                "outside_pads": 0
+              },
+              {
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 799.495,
+                "total_pads": 46,
+                "direct_pads": 4,
+                "served_pads": 46,
+                "via_tap_count": 31,
+                "shared_via_count": 11,
+                "outside_pads": 15
+              },
+              {
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 44.904,
+                "total_pads": 9,
+                "direct_pads": 0,
+                "served_pads": 6,
+                "via_tap_count": 3,
+                "shared_via_count": 3,
+                "outside_pads": 4
+              },
+              {
+                "net": "+1V1",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 3.613,
+                "total_pads": 6,
+                "direct_pads": 0,
+                "served_pads": 3,
+                "via_tap_count": 2,
+                "shared_via_count": 1,
+                "outside_pads": 5
+              }
+            ],
+            "notes": [
+              "power planes: skipped overlapping split candidate for net '+1V2' on In2.Cu"
+            ]
+          },
+          "kicad_after_refill": {
+            "tracks": 1143,
+            "arcs": 0,
+            "vias": 212,
+            "filled_zone_count": 4,
+            "total_zone_count": 4,
+            "zones": [
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "In1.Cu",
+                "priority": 0,
+                "filled_outlines": 1,
+                "filled_area_mm2": 899.255,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_+3V3",
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 555.867,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_VBUS",
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 37.893,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_+1V1",
+                "net": "+1V1",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 3.546,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              }
+            ],
+            "unconnected_before_refill": 110,
+            "unconnected_after_refill": 35,
+            "routed_kicad": 278,
+            "total_kicad_connections": 313,
+            "drc_after_refill": {
+              "error_total": 2,
+              "errors_by_type": {
+                "footprint_type_mismatch": 2
+              },
+              "warning_total": 109,
+              "warnings_by_type": {
+                "lib_footprint_issues": 14,
+                "lib_footprint_mismatch": 78,
+                "silk_edge_clearance": 4,
+                "silk_over_copper": 13
+              },
+              "unconnected_count": 35,
+              "error_details": [
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint J1"
+                  ]
+                },
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint U3"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {
+              "+1V1": 3,
+              "/LED_R": 3,
+              "VBUS": 3,
+              "/ICE_10|PB": 2,
+              "/ICE_18": 2,
+              "/ICE_20_G3": 2,
+              "/ICE_27": 2,
+              "/ICE_35_G0": 2,
+              "/ICE_DONE": 2,
+              "/+3V3_STDBY": 1,
+              "/ICE_11": 1,
+              "/ICE_21": 1,
+              "/ICE_23": 1,
+              "/ICE_25": 1,
+              "/ICE_26": 1,
+              "/ICE_4": 1,
+              "/ICE_44_G6": 1,
+              "/ICE_SO": 1,
+              "/ICE_SSN": 1,
+              "/PWR_EN": 1,
+              "/SWCLK": 1,
+              "/SWD": 1,
+              "/~{ICE_RST}": 1
+            }
+          }
+        },
+        "explicit_designer_split_share_2500": {
+          "cli_extra_args": [
+            "--plane",
+            "GND:In1.Cu,+3V3:In2.Cu,VBUS:In2.Cu,VDC:In2.Cu",
+            "--plane-share",
+            "2500"
+          ],
+          "exit_code": 2,
+          "ses_sha256": "1e62e10e8dec3366c9191074d4f3f9a0d292d7f3e818f8f07fa9f5290d8f3710",
+          "connections_total": 299,
+          "connections_routed_router": 257,
+          "connections_off_board": 0,
+          "nets_to_route": 95,
+          "nets_complete": 64,
+          "nets_skipped": 0,
+          "grid_um": 70.5556,
+          "iterations": 21,
+          "expansions": 114947141,
+          "searches": 13550,
+          "wall_seconds_in_use": 40.48,
+          "router_seconds_in_use": 40.19,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [
+            "VBUS",
+            "/SWD",
+            "/SWCLK",
+            "+1V2",
+            "/+3V3_STDBY",
+            "/ICE_DONE",
+            "/ICE_35_G0",
+            "/ICE_SSN",
+            "/ICE_27",
+            "/ICE_25",
+            "/ICE_19",
+            "/ICE_26",
+            "/ICE_23",
+            "/ICE_20_G3",
+            "/ICE_18",
+            "/PICO_PMOD_A4",
+            "/PICO_PMOD_B1",
+            "/PICO_PMOD_B3",
+            "/ADC3",
+            "/ICE_2",
+            "/ICE_3",
+            "/ICE_4",
+            "/ICE_11",
+            "/ICE_28",
+            "/ICE_32",
+            "/ICE_42",
+            "/ICE_45",
+            "/ICE_DONE_ADC0",
+            "/LED_G",
+            "/LED_R",
+            "/~{ICE_RST}"
+          ],
+          "router_notes": [
+            "negotiation stopped after 21 passes without progress",
+            "rip-up repair stopped at its work budget",
+            "rip-up repair undid 13 moves whose new copper crossed a locked net and 1 that met more than 4 blockers",
+            "5 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+            "clean-up rerouted 18 nets, removing 18 vias",
+            "via-pair removal rerouted 1 stretches, removing 2 vias",
+            "layer-change reroute considered 49 nets, removed 11 vias on 7 nets",
+            "7 incomplete nets gained connections from a whole-board detour after the endgame",
+            "coarse-grid corridors: 611 of 1911 searches found a path inside their corridor",
+            "54 conflicting nets were rerouted without sharing after negotiation (14 kept their clean connections)",
+            "pull-tight straightened 165 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [
+              {
+                "net": "GND",
+                "layer": "In1.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 1254.401,
+                "total_pads": 95,
+                "direct_pads": 24,
+                "served_pads": 95,
+                "via_tap_count": 44,
+                "shared_via_count": 27,
+                "outside_pads": 0
+              },
+              {
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 897.303,
+                "total_pads": 46,
+                "direct_pads": 7,
+                "served_pads": 46,
+                "via_tap_count": 23,
+                "shared_via_count": 16,
+                "outside_pads": 0
+              },
+              {
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 54.452,
+                "total_pads": 9,
+                "direct_pads": 0,
+                "served_pads": 5,
+                "via_tap_count": 3,
+                "shared_via_count": 2,
+                "outside_pads": 4
+              },
+              {
+                "net": "VDC",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 145.034,
+                "total_pads": 8,
+                "direct_pads": 0,
+                "served_pads": 8,
+                "via_tap_count": 4,
+                "shared_via_count": 4,
+                "outside_pads": 1
+              }
+            ],
+            "notes": []
+          },
+          "kicad_after_refill": {
+            "tracks": 978,
+            "arcs": 0,
+            "vias": 188,
+            "filled_zone_count": 4,
+            "total_zone_count": 4,
+            "zones": [
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "In1.Cu",
+                "priority": 0,
+                "filled_outlines": 1,
+                "filled_area_mm2": 910.748,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_+3V3",
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 2,
+                "filled_area_mm2": 622.968,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_VDC",
+                "net": "VDC",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 115.782,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_VBUS",
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 48.183,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              }
+            ],
+            "unconnected_before_refill": 127,
+            "unconnected_after_refill": 42,
+            "routed_kicad": 271,
+            "total_kicad_connections": 313,
+            "drc_after_refill": {
+              "error_total": 3,
+              "errors_by_type": {
+                "footprint_type_mismatch": 2,
+                "starved_thermal": 1
+              },
+              "warning_total": 109,
+              "warnings_by_type": {
+                "lib_footprint_issues": 14,
+                "lib_footprint_mismatch": 78,
+                "silk_edge_clearance": 4,
+                "silk_over_copper": 13
+              },
+              "unconnected_count": 42,
+              "error_details": [
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint J1"
+                  ]
+                },
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint U3"
+                  ]
+                },
+                {
+                  "type": "starved_thermal",
+                  "description": "Thermal relief connection to zone incomplete (layer In2.Cu; 1 spokes connected to isolated island)",
+                  "items": [
+                    "Zone 'hyperroute_split_+3V3' [+3V3] on In2.Cu, priority 1",
+                    "PTH pad 35 [+3V3] of J3"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {
+              "starved_thermal": 1
+            },
+            "new_error_total": 1,
+            "unconnected_by_net": {
+              "VBUS": 4,
+              "+1V2": 3,
+              "/ICE_18": 2,
+              "/ICE_19": 2,
+              "/ICE_26": 2,
+              "/ICE_DONE": 2,
+              "/ICE_SSN": 2,
+              "/LED_G": 2,
+              "/+3V3_STDBY": 1,
+              "/ADC3": 1,
+              "/ICE_11": 1,
+              "/ICE_2": 1,
+              "/ICE_20_G3": 1,
+              "/ICE_23": 1,
+              "/ICE_25": 1,
+              "/ICE_27": 1,
+              "/ICE_28": 1,
+              "/ICE_3": 1,
+              "/ICE_32": 1,
+              "/ICE_35_G0": 1,
+              "/ICE_4": 1,
+              "/ICE_42": 1,
+              "/ICE_45": 1,
+              "/ICE_DONE_ADC0": 1,
+              "/LED_R": 1,
+              "/PICO_PMOD_A4": 1,
+              "/PICO_PMOD_B1": 1,
+              "/PICO_PMOD_B3": 1,
+              "/SWCLK": 1,
+              "/SWD": 1,
+              "/~{ICE_RST}": 1
+            }
+          }
+        },
+        "auto_planes_share_2500_solid_gnd": {
+          "cli_extra_args": [
+            "--auto-planes",
+            "--plane-share",
+            "2500",
+            "--plane-solid-nets",
+            "GND,+3V3"
+          ],
+          "exit_code": 2,
+          "ses_sha256": "921579a5fe4ade724e6b4025d8998c1e4c8149f707506642339c96c8721e4448",
+          "connections_total": 303,
+          "connections_routed_router": 257,
+          "connections_off_board": 0,
+          "nets_to_route": 95,
+          "nets_complete": 67,
+          "nets_skipped": 0,
+          "grid_um": 70.5556,
+          "iterations": 29,
+          "expansions": 136782928,
+          "searches": 14964,
+          "wall_seconds_in_use": 69.574,
+          "router_seconds_in_use": 69.221,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [
+            "VBUS",
+            "+1V1",
+            "/SWCLK",
+            "+1V2",
+            "/ICE_DONE",
+            "/ICE_35_G0",
+            "/ICE_SCK",
+            "/ICE_SO",
+            "/ICE_25",
+            "/ICE_19",
+            "/ICE_26",
+            "/ICE_23",
+            "/ICE_20_G3",
+            "/ICE_18",
+            "/PICO_PMOD_A3",
+            "/PICO_PMOD_B1",
+            "/ICE_4",
+            "/ICE_6",
+            "/ICE_9",
+            "/ICE_11",
+            "/ICE_28",
+            "/ICE_31",
+            "/ICE_36",
+            "/ICE_45",
+            "/ICE_46",
+            "/ICE_48",
+            "/LED_B",
+            "/PWR_EN"
+          ],
+          "router_notes": [
+            "negotiation stopped after 29 passes without progress",
+            "rip-up repair stopped at its work budget",
+            "rip-up repair undid 20 moves whose new copper crossed a locked net and 5 that met more than 4 blockers",
+            "3 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+            "clean-up rerouted 10 nets, removing 1 vias",
+            "via-pair removal rerouted 1 stretches, removing 2 vias",
+            "layer-change reroute considered 44 nets, removed 11 vias on 6 nets",
+            "6 incomplete nets gained connections from a whole-board detour after the endgame",
+            "coarse-grid corridors: 472 of 1774 searches found a path inside their corridor",
+            "46 conflicting nets were rerouted without sharing after negotiation (16 kept their clean connections)",
+            "pull-tight straightened 192 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [
+              {
+                "net": "GND",
+                "layer": "In1.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "yes",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 1254.401,
+                "total_pads": 95,
+                "direct_pads": 24,
+                "served_pads": 95,
+                "via_tap_count": 71,
+                "shared_via_count": 0,
+                "outside_pads": 0
+              },
+              {
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "yes",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 728.527,
+                "total_pads": 46,
+                "direct_pads": 4,
+                "served_pads": 46,
+                "via_tap_count": 42,
+                "shared_via_count": 0,
+                "outside_pads": 14
+              },
+              {
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 54.194,
+                "total_pads": 9,
+                "direct_pads": 0,
+                "served_pads": 6,
+                "via_tap_count": 4,
+                "shared_via_count": 2,
+                "outside_pads": 4
+              },
+              {
+                "net": "+1V1",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 3.871,
+                "total_pads": 6,
+                "direct_pads": 0,
+                "served_pads": 3,
+                "via_tap_count": 2,
+                "shared_via_count": 1,
+                "outside_pads": 5
+              },
+              {
+                "net": "/+3V3_STDBY",
+                "layer": "In2.Cu",
+                "topology": "split",
+                "priority": 1,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 114.3,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 152.4,
+                "copper_thickness_um": 15.2,
+                "copper_thickness_source": "stackup",
+                "area_mm2": 38.452,
+                "total_pads": 5,
+                "direct_pads": 0,
+                "served_pads": 5,
+                "via_tap_count": 4,
+                "shared_via_count": 1,
+                "outside_pads": 1
+              }
+            ],
+            "notes": []
+          },
+          "kicad_after_refill": {
+            "tracks": 1060,
+            "arcs": 0,
+            "vias": 232,
+            "filled_zone_count": 5,
+            "total_zone_count": 5,
+            "zones": [
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "In1.Cu",
+                "priority": 0,
+                "filled_outlines": 1,
+                "filled_area_mm2": 945.266,
+                "pad_connection": 2,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_+3V3",
+                "net": "+3V3",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 501.296,
+                "pad_connection": 2,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_VBUS",
+                "net": "VBUS",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 44.752,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_+1V1",
+                "net": "+1V1",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 3.567,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              },
+              {
+                "name": "hyperroute_split_/+3V3_STDBY",
+                "net": "/+3V3_STDBY",
+                "layer": "In2.Cu",
+                "priority": 1,
+                "filled_outlines": 1,
+                "filled_area_mm2": 34.504,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 152.4
+              }
+            ],
+            "unconnected_before_refill": 135,
+            "unconnected_after_refill": 46,
+            "routed_kicad": 267,
+            "total_kicad_connections": 313,
+            "drc_after_refill": {
+              "error_total": 2,
+              "errors_by_type": {
+                "footprint_type_mismatch": 2
+              },
+              "warning_total": 109,
+              "warnings_by_type": {
+                "lib_footprint_issues": 14,
+                "lib_footprint_mismatch": 78,
+                "silk_edge_clearance": 4,
+                "silk_over_copper": 13
+              },
+              "unconnected_count": 46,
+              "error_details": [
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint J1"
+                  ]
+                },
+                {
+                  "type": "footprint_type_mismatch",
+                  "description": "Footprint component type doesn't match footprint pads (expected 'Through hole'; actual 'SMD')",
+                  "items": [
+                    "Footprint U3"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {
+              "/ICE_SCK": 4,
+              "+1V1": 3,
+              "+1V2": 3,
+              "VBUS": 3,
+              "/ICE_18": 2,
+              "/ICE_19": 2,
+              "/ICE_20_G3": 2,
+              "/ICE_23": 2,
+              "/ICE_26": 2,
+              "/ICE_DONE": 2,
+              "/ICE_SO": 2,
+              "/LED_B": 2,
+              "/PWR_EN": 2,
+              "/ICE_11": 1,
+              "/ICE_25": 1,
+              "/ICE_28": 1,
+              "/ICE_31": 1,
+              "/ICE_35_G0": 1,
+              "/ICE_36": 1,
+              "/ICE_4": 1,
+              "/ICE_45": 1,
+              "/ICE_46": 1,
+              "/ICE_48": 1,
+              "/ICE_6": 1,
+              "/ICE_9": 1,
+              "/PICO_PMOD_A3": 1,
+              "/PICO_PMOD_B1": 1,
+              "/SWCLK": 1
+            }
+          }
+        }
+      }
+    },
+    "esp32-c3-devkit-lipo": {
+      "provenance": {
+        "board_name": "ESP32-C3-DevKit-Lipo (Rev_D)",
+        "repository_url": "https://github.com/OLIMEX/ESP32-C3-DevKit-Lipo",
+        "author_or_org": "Olimex Ltd. (OLIMEX)",
+        "commit_sha": "5d93e79d46cf3b05782d9fe0f95a8a2e1ca6abbe",
+        "commit_date": "2026-08-26T06:45:40Z",
+        "license_spdx": "CERN-OHL-S-2.0",
+        "license_file": "README.md (hardware: CERN-OHL-S-2.0; software: GPL-3.0 in LICENSE; docs: CC-BY-SA-3.0)",
+        "license_copyright": "Olimex Ltd.",
+        "corpus_compatibility": "Strongly reciprocal hardware licence (CERN-OHL-S-2.0, same family as bench/corpus/krt/esp_prog from OLIMEX/ESP-PROG); excluded from HyperRoute AGPL-3.0, requires CERN-OHL-S-2.0 text and attribution if ever vendored into a fixture corpus.",
+        "kicad_schema_version": "20221018",
+        "kicad_generator": "pcbnew",
+        "kicad_generator_version": null,
+        "copper_layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_stackup": false,
+        "stackup_copper_thickness_um": {},
+        "footprints": 61,
+        "named_nets": 56,
+        "named_pads": 204,
+        "files": {
+          "HARDWARE/ESP32-C3-DevKit-Lipo_Rev_D/ESP32-C3-DevKit-Lipo_Rev_D.kicad_pcb": {
+            "bytes": 862423,
+            "sha256": "119f879a3b10f798a1772ab4edafe79c7e3406a88e0bfbea981a2c66e268bea2"
+          },
+          "HARDWARE/ESP32-C3-DevKit-Lipo_Rev_D/ESP32-C3-DevKit-Lipo_Rev_D.kicad_pro": {
+            "bytes": 16605,
+            "sha256": "de1cc71afdc273abb9550ae4f548233d2312f2d4455ad7573b7d66d3c9499f6a"
+          }
+        }
+      },
+      "board": "esp32-c3-devkit-lipo",
+      "project_rules": [
+        "--edge-clearance-um",
+        "254.0",
+        "--min-clearance-um",
+        "127.0",
+        "--hole-clearance-um",
+        "254.0",
+        "--hole-to-hole-um",
+        "304.79999999999995"
+      ],
+      "original_designer": {
+        "tracks": 799,
+        "arcs": 0,
+        "vias": 88,
+        "non_teardrop_zones": 2,
+        "teardrop_zones": 154,
+        "zones": [
+          {
+            "name": "",
+            "net": "GND",
+            "layer": "F.Cu",
+            "priority": 2,
+            "filled_outlines": 15,
+            "filled_area_mm2": 312.312,
+            "pad_connection": 1,
+            "island_removal_mode": 0,
+            "thermal_gap_um": 508.0,
+            "thermal_bridge_um": 635.0
+          },
+          {
+            "name": "",
+            "net": "GND",
+            "layer": "B.Cu",
+            "priority": 0,
+            "filled_outlines": 18,
+            "filled_area_mm2": 346.174,
+            "pad_connection": 1,
+            "island_removal_mode": 0,
+            "thermal_gap_um": 508.0,
+            "thermal_bridge_um": 635.0
+          }
+        ],
+        "drc_as_is": {
+          "error_total": 10,
+          "errors_by_type": {
+            "hole_clearance": 6,
+            "starved_thermal": 4
+          },
+          "warning_total": 151,
+          "warnings_by_type": {
+            "lib_footprint_issues": 61,
+            "silk_edge_clearance": 75,
+            "silk_overlap": 15
+          },
+          "unconnected_count": 0,
+          "error_details": [
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID1-FID*-PadFid1)] of FID1 on F.Cu",
+                "NPTH pad of MH1"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID3-FID*-PadFid1)] of FID3 on F.Cu",
+                "NPTH pad of MH3"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID2-FID*-PadFid1)] of FID2 on F.Cu",
+                "NPTH pad of MH4"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID6-FID*-PadFid1)] of FID6 on B.Cu",
+                "NPTH pad of MH3"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID5-FID*-PadFid1)] of FID5 on B.Cu",
+                "NPTH pad of MH4"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID4-FID*-PadFid1)] of FID4 on B.Cu",
+                "NPTH pad of MH1"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 2 [GND] of EXT2"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer F.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on F.Cu, priority 2",
+                "Pad 0 [GND] of USB-C1 on F.Cu"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer F.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on F.Cu, priority 2",
+                "PTH pad 0 [GND] of USB-C1"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer F.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on F.Cu, priority 2",
+                "PTH pad 0 [GND] of USB-C1"
+              ]
+            }
+          ],
+          "copper_warning_details": []
+        },
+        "drc_after_refill": {
+          "error_total": 10,
+          "errors_by_type": {
+            "hole_clearance": 6,
+            "starved_thermal": 4
+          },
+          "warning_total": 151,
+          "warnings_by_type": {
+            "lib_footprint_issues": 61,
+            "silk_edge_clearance": 75,
+            "silk_overlap": 15
+          },
+          "unconnected_count": 0,
+          "error_details": [
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID3-FID*-PadFid1)] of FID3 on F.Cu",
+                "NPTH pad of MH3"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID2-FID*-PadFid1)] of FID2 on F.Cu",
+                "NPTH pad of MH4"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID1-FID*-PadFid1)] of FID1 on F.Cu",
+                "NPTH pad of MH1"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID6-FID*-PadFid1)] of FID6 on B.Cu",
+                "NPTH pad of MH3"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID5-FID*-PadFid1)] of FID5 on B.Cu",
+                "NPTH pad of MH4"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID4-FID*-PadFid1)] of FID4 on B.Cu",
+                "NPTH pad of MH1"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on B.Cu, priority 0",
+                "PTH pad 2 [GND] of EXT2"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer F.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on F.Cu, priority 2",
+                "Pad 0 [GND] of USB-C1 on F.Cu"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer F.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on F.Cu, priority 2",
+                "PTH pad 0 [GND] of USB-C1"
+              ]
+            },
+            {
+              "type": "starved_thermal",
+              "description": "Thermal relief connection to zone incomplete (layer F.Cu; zone min spoke count 2; actual 1)",
+              "items": [
+                "Zone [GND] on F.Cu, priority 2",
+                "PTH pad 0 [GND] of USB-C1"
+              ]
+            }
+          ],
+          "copper_warning_details": []
+        }
+      },
+      "stripped_baseline": {
+        "drc": {
+          "error_total": 6,
+          "errors_by_type": {
+            "hole_clearance": 6
+          },
+          "warning_total": 151,
+          "warnings_by_type": {
+            "lib_footprint_issues": 61,
+            "silk_edge_clearance": 75,
+            "silk_overlap": 15
+          },
+          "unconnected_count": 140,
+          "error_details": [
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID1-FID*-PadFid1)] of FID1 on F.Cu",
+                "NPTH pad of MH1"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID3-FID*-PadFid1)] of FID3 on F.Cu",
+                "NPTH pad of MH3"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID6-FID*-PadFid1)] of FID6 on B.Cu",
+                "NPTH pad of MH3"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID5-FID*-PadFid1)] of FID5 on B.Cu",
+                "NPTH pad of MH4"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID4-FID*-PadFid1)] of FID4 on B.Cu",
+                "NPTH pad of MH1"
+              ]
+            },
+            {
+              "type": "hole_clearance",
+              "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+              "items": [
+                "Pad Fid1 [unconnected-(FID2-FID*-PadFid1)] of FID2 on F.Cu",
+                "NPTH pad of MH4"
+              ]
+            }
+          ],
+          "copper_warning_details": []
+        }
+      },
+      "arms": {
+        "baseline": {
+          "cli_extra_args": [],
+          "exit_code": 0,
+          "ses_sha256": "4c2c4826bc839690f2f099aaeba13b999ee18f6ca5e03f170b2be1d4b9ef861e",
+          "connections_total": 148,
+          "connections_routed_router": 148,
+          "connections_off_board": 0,
+          "nets_to_route": 34,
+          "nets_complete": 34,
+          "nets_skipped": 0,
+          "grid_um": 63.5,
+          "iterations": 19,
+          "expansions": 13459166,
+          "searches": 1818,
+          "wall_seconds_in_use": 4.293,
+          "router_seconds_in_use": 3.983,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [],
+          "router_notes": [
+            "negotiation stopped after 19 passes without progress",
+            "clean-up rerouted 8 nets, removing 2 vias",
+            "layer-change reroute considered 25 nets, removed 11 vias on 5 nets",
+            "via reduction stopped at its work budget",
+            "coarse-grid corridors: 396 of 405 searches found a path inside their corridor",
+            "1 conflicting nets were rerouted without sharing after negotiation",
+            "pull-tight straightened 78 wires"
+          ],
+          "power_planes_report": null,
+          "kicad_after_refill": {
+            "tracks": 441,
+            "arcs": 0,
+            "vias": 62,
+            "filled_zone_count": 0,
+            "total_zone_count": 0,
+            "zones": [],
+            "unconnected_before_refill": 0,
+            "unconnected_after_refill": 0,
+            "routed_kicad": 140,
+            "total_kicad_connections": 140,
+            "drc_after_refill": {
+              "error_total": 6,
+              "errors_by_type": {
+                "hole_clearance": 6
+              },
+              "warning_total": 151,
+              "warnings_by_type": {
+                "lib_footprint_issues": 61,
+                "silk_edge_clearance": 75,
+                "silk_overlap": 15
+              },
+              "unconnected_count": 0,
+              "error_details": [
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID2-FID*-PadFid1)] of FID2 on F.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID1-FID*-PadFid1)] of FID1 on F.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID4-FID*-PadFid1)] of FID4 on B.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID5-FID*-PadFid1)] of FID5 on B.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID3-FID*-PadFid1)] of FID3 on F.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID6-FID*-PadFid1)] of FID6 on B.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {},
+            "unconnected_item_pairs": []
+          }
+        },
+        "auto_planes": {
+          "cli_extra_args": [
+            "--auto-planes"
+          ],
+          "exit_code": 0,
+          "ses_sha256": "4c2c4826bc839690f2f099aaeba13b999ee18f6ca5e03f170b2be1d4b9ef861e",
+          "connections_total": 148,
+          "connections_routed_router": 148,
+          "connections_off_board": 0,
+          "nets_to_route": 34,
+          "nets_complete": 34,
+          "nets_skipped": 0,
+          "grid_um": 63.5,
+          "iterations": 19,
+          "expansions": 13459166,
+          "searches": 1818,
+          "wall_seconds_in_use": 3.806,
+          "router_seconds_in_use": 3.466,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [],
+          "router_notes": [
+            "auto-planes: board has fewer than 4 copper layers; skipping automatic inner planes (use --plane NET:LAYER for explicit planes)",
+            "power planes: no eligible power/GND rails assigned",
+            "negotiation stopped after 19 passes without progress",
+            "clean-up rerouted 8 nets, removing 2 vias",
+            "layer-change reroute considered 25 nets, removed 11 vias on 5 nets",
+            "via reduction stopped at its work budget",
+            "coarse-grid corridors: 396 of 405 searches found a path inside their corridor",
+            "1 conflicting nets were rerouted without sharing after negotiation",
+            "pull-tight straightened 78 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [],
+            "notes": [
+              "auto-planes: board has fewer than 4 copper layers; skipping automatic inner planes (use --plane NET:LAYER for explicit planes)",
+              "power planes: no eligible power/GND rails assigned"
+            ]
+          },
+          "kicad_after_refill": {
+            "tracks": 441,
+            "arcs": 0,
+            "vias": 62,
+            "filled_zone_count": 0,
+            "total_zone_count": 0,
+            "zones": [],
+            "unconnected_before_refill": 0,
+            "unconnected_after_refill": 0,
+            "routed_kicad": 140,
+            "total_kicad_connections": 140,
+            "drc_after_refill": {
+              "error_total": 6,
+              "errors_by_type": {
+                "hole_clearance": 6
+              },
+              "warning_total": 151,
+              "warnings_by_type": {
+                "lib_footprint_issues": 61,
+                "silk_edge_clearance": 75,
+                "silk_overlap": 15
+              },
+              "unconnected_count": 0,
+              "error_details": [
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID1-FID*-PadFid1)] of FID1 on F.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID2-FID*-PadFid1)] of FID2 on F.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID3-FID*-PadFid1)] of FID3 on F.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID4-FID*-PadFid1)] of FID4 on B.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID5-FID*-PadFid1)] of FID5 on B.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID6-FID*-PadFid1)] of FID6 on B.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {},
+            "unconnected_item_pairs": []
+          }
+        },
+        "auto_planes_share_2500": {
+          "cli_extra_args": [
+            "--auto-planes",
+            "--plane-share",
+            "2500"
+          ],
+          "exit_code": 0,
+          "ses_sha256": "4c2c4826bc839690f2f099aaeba13b999ee18f6ca5e03f170b2be1d4b9ef861e",
+          "connections_total": 148,
+          "connections_routed_router": 148,
+          "connections_off_board": 0,
+          "nets_to_route": 34,
+          "nets_complete": 34,
+          "nets_skipped": 0,
+          "grid_um": 63.5,
+          "iterations": 19,
+          "expansions": 13459166,
+          "searches": 1818,
+          "wall_seconds_in_use": 3.716,
+          "router_seconds_in_use": 3.415,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [],
+          "router_notes": [
+            "auto-planes: board has fewer than 4 copper layers; skipping automatic inner planes (use --plane NET:LAYER for explicit planes)",
+            "power planes: no eligible power/GND rails assigned",
+            "negotiation stopped after 19 passes without progress",
+            "clean-up rerouted 8 nets, removing 2 vias",
+            "layer-change reroute considered 25 nets, removed 11 vias on 5 nets",
+            "via reduction stopped at its work budget",
+            "coarse-grid corridors: 396 of 405 searches found a path inside their corridor",
+            "1 conflicting nets were rerouted without sharing after negotiation",
+            "pull-tight straightened 78 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [],
+            "notes": [
+              "auto-planes: board has fewer than 4 copper layers; skipping automatic inner planes (use --plane NET:LAYER for explicit planes)",
+              "power planes: no eligible power/GND rails assigned"
+            ]
+          },
+          "kicad_after_refill": {
+            "tracks": 441,
+            "arcs": 0,
+            "vias": 62,
+            "filled_zone_count": 0,
+            "total_zone_count": 0,
+            "zones": [],
+            "unconnected_before_refill": 0,
+            "unconnected_after_refill": 0,
+            "routed_kicad": 140,
+            "total_kicad_connections": 140,
+            "drc_after_refill": {
+              "error_total": 6,
+              "errors_by_type": {
+                "hole_clearance": 6
+              },
+              "warning_total": 151,
+              "warnings_by_type": {
+                "lib_footprint_issues": 61,
+                "silk_edge_clearance": 75,
+                "silk_overlap": 15
+              },
+              "unconnected_count": 0,
+              "error_details": [
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID2-FID*-PadFid1)] of FID2 on F.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID1-FID*-PadFid1)] of FID1 on F.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID3-FID*-PadFid1)] of FID3 on F.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID6-FID*-PadFid1)] of FID6 on B.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID5-FID*-PadFid1)] of FID5 on B.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID4-FID*-PadFid1)] of FID4 on B.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {},
+            "unconnected_item_pairs": []
+          }
+        },
+        "explicit_bcu_gnd": {
+          "cli_extra_args": [
+            "--plane",
+            "GND:B.Cu"
+          ],
+          "exit_code": 0,
+          "ses_sha256": "db101e1d97b06530b4f574485c97055dc4a33330deb8cfd4a674606adda84c4a",
+          "connections_total": 128,
+          "connections_routed_router": 128,
+          "connections_off_board": 0,
+          "nets_to_route": 34,
+          "nets_complete": 34,
+          "nets_skipped": 0,
+          "grid_um": 63.5,
+          "iterations": 16,
+          "expansions": 10528793,
+          "searches": 1261,
+          "wall_seconds_in_use": 3.082,
+          "router_seconds_in_use": 2.773,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [],
+          "router_notes": [
+            "negotiation stopped after 16 passes without progress",
+            "1 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+            "clean-up rerouted 8 nets, removing 4 vias",
+            "layer-change reroute considered 25 nets, removed 0 vias on 0 nets",
+            "coarse-grid corridors: 132 of 141 searches found a path inside their corridor",
+            "1 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)",
+            "pull-tight straightened 50 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [
+              {
+                "net": "GND",
+                "layer": "B.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 100.0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 150.0,
+                "copper_thickness_um": 35.0,
+                "copper_thickness_source": "default",
+                "area_mm2": 1031.224,
+                "total_pads": 64,
+                "direct_pads": 21,
+                "served_pads": 64,
+                "via_tap_count": 43,
+                "shared_via_count": 0,
+                "outside_pads": 0
+              }
+            ],
+            "notes": []
+          },
+          "kicad_after_refill": {
+            "tracks": 289,
+            "arcs": 0,
+            "vias": 98,
+            "filled_zone_count": 1,
+            "total_zone_count": 1,
+            "zones": [
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "B.Cu",
+                "priority": 0,
+                "filled_outlines": 8,
+                "filled_area_mm2": 500.144,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 150.0
+              }
+            ],
+            "unconnected_before_refill": 54,
+            "unconnected_after_refill": 7,
+            "routed_kicad": 133,
+            "total_kicad_connections": 140,
+            "drc_after_refill": {
+              "error_total": 6,
+              "errors_by_type": {
+                "hole_clearance": 6
+              },
+              "warning_total": 151,
+              "warnings_by_type": {
+                "lib_footprint_issues": 61,
+                "silk_edge_clearance": 75,
+                "silk_overlap": 15
+              },
+              "unconnected_count": 7,
+              "error_details": [
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID3-FID*-PadFid1)] of FID3 on F.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID1-FID*-PadFid1)] of FID1 on F.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID2-FID*-PadFid1)] of FID2 on F.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID5-FID*-PadFid1)] of FID5 on B.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID6-FID*-PadFid1)] of FID6 on B.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID4-FID*-PadFid1)] of FID4 on B.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {
+              "GND": 7
+            },
+            "unconnected_item_pairs": [
+              [
+                "Via [GND] on F.Cu - B.Cu",
+                "Pad 2 [GND] of UEXT1 on F.Cu"
+              ],
+              [
+                "Pad 49 [GND] of U3 on F.Cu",
+                "Pad 2 [GND] of C6 on B.Cu"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0"
+              ],
+              [
+                "Pad 51 [GND] of U3 on F.Cu",
+                "Pad 49 [GND] of U3 on F.Cu"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0"
+              ],
+              [
+                "PTH pad 2 [GND] of EXT2",
+                "Pad 1 [GND] of BUT1 on F.Cu"
+              ]
+            ]
+          }
+        },
+        "explicit_bcu_gnd_share_2500": {
+          "cli_extra_args": [
+            "--plane",
+            "GND:B.Cu",
+            "--plane-share",
+            "2500"
+          ],
+          "exit_code": 0,
+          "ses_sha256": "f00716f67f3194408b2a25e5322397b127bcbb3c528984707605e4809901f300",
+          "connections_total": 128,
+          "connections_routed_router": 128,
+          "connections_off_board": 0,
+          "nets_to_route": 34,
+          "nets_complete": 34,
+          "nets_skipped": 0,
+          "grid_um": 63.5,
+          "iterations": 16,
+          "expansions": 10361345,
+          "searches": 1221,
+          "wall_seconds_in_use": 3.045,
+          "router_seconds_in_use": 2.749,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [],
+          "router_notes": [
+            "negotiation stopped after 16 passes without progress",
+            "1 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+            "clean-up rerouted 9 nets, removing 6 vias",
+            "layer-change reroute considered 26 nets, removed 0 vias on 0 nets",
+            "coarse-grid corridors: 130 of 139 searches found a path inside their corridor",
+            "1 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)",
+            "pull-tight straightened 50 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [
+              {
+                "net": "GND",
+                "layer": "B.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 100.0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 150.0,
+                "copper_thickness_um": 35.0,
+                "copper_thickness_source": "default",
+                "area_mm2": 1031.224,
+                "total_pads": 64,
+                "direct_pads": 21,
+                "served_pads": 64,
+                "via_tap_count": 27,
+                "shared_via_count": 16,
+                "outside_pads": 0
+              }
+            ],
+            "notes": []
+          },
+          "kicad_after_refill": {
+            "tracks": 312,
+            "arcs": 0,
+            "vias": 79,
+            "filled_zone_count": 1,
+            "total_zone_count": 1,
+            "zones": [
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "B.Cu",
+                "priority": 0,
+                "filled_outlines": 8,
+                "filled_area_mm2": 480.792,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 150.0
+              }
+            ],
+            "unconnected_before_refill": 42,
+            "unconnected_after_refill": 7,
+            "routed_kicad": 133,
+            "total_kicad_connections": 140,
+            "drc_after_refill": {
+              "error_total": 6,
+              "errors_by_type": {
+                "hole_clearance": 6
+              },
+              "warning_total": 151,
+              "warnings_by_type": {
+                "lib_footprint_issues": 61,
+                "silk_edge_clearance": 75,
+                "silk_overlap": 15
+              },
+              "unconnected_count": 7,
+              "error_details": [
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID6-FID*-PadFid1)] of FID6 on B.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID4-FID*-PadFid1)] of FID4 on B.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID3-FID*-PadFid1)] of FID3 on F.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID1-FID*-PadFid1)] of FID1 on F.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID5-FID*-PadFid1)] of FID5 on B.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID2-FID*-PadFid1)] of FID2 on F.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {
+              "GND": 7
+            },
+            "unconnected_item_pairs": [
+              [
+                "Via [GND] on F.Cu - B.Cu",
+                "Pad 2 [GND] of UEXT1 on F.Cu"
+              ],
+              [
+                "Pad 49 [GND] of U3 on F.Cu",
+                "Pad 2 [GND] of C6 on B.Cu"
+              ],
+              [
+                "Pad 1 [GND] of R4 on B.Cu",
+                "Pad 2 [GND] of U1 on F.Cu"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0"
+              ],
+              [
+                "Pad 49 [GND] of U3 on F.Cu",
+                "Pad 51 [GND] of U3 on F.Cu"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0"
+              ],
+              [
+                "PTH pad 2 [GND] of EXT2",
+                "Pad 1 [GND] of BUT1 on F.Cu"
+              ]
+            ]
+          }
+        },
+        "explicit_both_gnd_share_2500": {
+          "cli_extra_args": [
+            "--plane",
+            "GND:F.Cu,GND:B.Cu",
+            "--plane-share",
+            "2500"
+          ],
+          "exit_code": 0,
+          "ses_sha256": "7cbdc4e9dfa1f1ad297f672c989629901a753faefc4a59eda408ae5c674ffc1b",
+          "connections_total": 85,
+          "connections_routed_router": 85,
+          "connections_off_board": 0,
+          "nets_to_route": 33,
+          "nets_complete": 33,
+          "nets_skipped": 0,
+          "grid_um": 63.5,
+          "iterations": 15,
+          "expansions": 10045358,
+          "searches": 748,
+          "wall_seconds_in_use": 2.854,
+          "router_seconds_in_use": 2.514,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [],
+          "router_notes": [
+            "negotiation stopped after 15 passes without progress",
+            "1 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+            "clean-up rerouted 8 nets, removing 3 vias",
+            "layer-change reroute considered 25 nets, removed 1 vias on 1 nets",
+            "coarse-grid corridors: 87 of 98 searches found a path inside their corridor",
+            "1 conflicting nets were rerouted without sharing after negotiation",
+            "pull-tight straightened 54 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [
+              {
+                "net": "GND",
+                "layer": "F.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 100.0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 150.0,
+                "copper_thickness_um": 35.0,
+                "copper_thickness_source": "default",
+                "area_mm2": 1031.224,
+                "total_pads": 64,
+                "direct_pads": 51,
+                "served_pads": 51,
+                "via_tap_count": 0,
+                "shared_via_count": 0,
+                "outside_pads": 0
+              },
+              {
+                "net": "GND",
+                "layer": "B.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "thermal",
+                "clearance_um": 150.0,
+                "min_thickness_um": 100.0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 150.0,
+                "copper_thickness_um": 35.0,
+                "copper_thickness_source": "default",
+                "area_mm2": 1031.224,
+                "total_pads": 64,
+                "direct_pads": 21,
+                "served_pads": 21,
+                "via_tap_count": 0,
+                "shared_via_count": 0,
+                "outside_pads": 0
+              }
+            ],
+            "notes": []
+          },
+          "kicad_after_refill": {
+            "tracks": 343,
+            "arcs": 0,
+            "vias": 61,
+            "filled_zone_count": 2,
+            "total_zone_count": 2,
+            "zones": [
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "F.Cu",
+                "priority": 0,
+                "filled_outlines": 9,
+                "filled_area_mm2": 372.397,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 150.0
+              },
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "B.Cu",
+                "priority": 0,
+                "filled_outlines": 8,
+                "filled_area_mm2": 405.327,
+                "pad_connection": 1,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 150.0
+              }
+            ],
+            "unconnected_before_refill": 57,
+            "unconnected_after_refill": 10,
+            "routed_kicad": 130,
+            "total_kicad_connections": 140,
+            "drc_after_refill": {
+              "error_total": 6,
+              "errors_by_type": {
+                "hole_clearance": 6
+              },
+              "warning_total": 151,
+              "warnings_by_type": {
+                "lib_footprint_issues": 61,
+                "silk_edge_clearance": 75,
+                "silk_overlap": 15
+              },
+              "unconnected_count": 10,
+              "error_details": [
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID2-FID*-PadFid1)] of FID2 on F.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID3-FID*-PadFid1)] of FID3 on F.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID6-FID*-PadFid1)] of FID6 on B.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID1-FID*-PadFid1)] of FID1 on F.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID5-FID*-PadFid1)] of FID5 on B.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID4-FID*-PadFid1)] of FID4 on B.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {
+              "GND": 10
+            },
+            "unconnected_item_pairs": [
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0",
+                "PTH pad 2 [GND] of EXT1"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ],
+              [
+                "PTH pad 2 [GND] of EXT2",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ]
+            ]
+          }
+        },
+        "explicit_both_gnd_share_2500_solid_gnd": {
+          "cli_extra_args": [
+            "--plane",
+            "GND:F.Cu,GND:B.Cu",
+            "--plane-share",
+            "2500",
+            "--plane-solid-nets",
+            "GND"
+          ],
+          "exit_code": 0,
+          "ses_sha256": "c037f96341e574b9478f2a71239e136983403ae548f2f7605f7b25990fa59496",
+          "connections_total": 85,
+          "connections_routed_router": 85,
+          "connections_off_board": 0,
+          "nets_to_route": 33,
+          "nets_complete": 33,
+          "nets_skipped": 0,
+          "grid_um": 63.5,
+          "iterations": 20,
+          "expansions": 11920885,
+          "searches": 1000,
+          "wall_seconds_in_use": 3.271,
+          "router_seconds_in_use": 2.871,
+          "threads": 4,
+          "workers": 4,
+          "unrouted_nets": [],
+          "router_notes": [
+            "negotiation stopped after 20 passes without progress",
+            "1 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+            "clean-up rerouted 5 nets, removing 1 vias",
+            "layer-change reroute considered 25 nets, removed 1 vias on 1 nets",
+            "coarse-grid corridors: 155 of 161 searches found a path inside their corridor",
+            "1 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)",
+            "pull-tight straightened 53 wires"
+          ],
+          "power_planes_report": {
+            "enabled": true,
+            "zones": [
+              {
+                "net": "GND",
+                "layer": "F.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "yes",
+                "clearance_um": 150.0,
+                "min_thickness_um": 100.0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 150.0,
+                "copper_thickness_um": 35.0,
+                "copper_thickness_source": "default",
+                "area_mm2": 1031.224,
+                "total_pads": 64,
+                "direct_pads": 51,
+                "served_pads": 51,
+                "via_tap_count": 0,
+                "shared_via_count": 0,
+                "outside_pads": 0
+              },
+              {
+                "net": "GND",
+                "layer": "B.Cu",
+                "topology": "whole",
+                "priority": 0,
+                "connect_pads": "yes",
+                "clearance_um": 150.0,
+                "min_thickness_um": 100.0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_width_um": 150.0,
+                "copper_thickness_um": 35.0,
+                "copper_thickness_source": "default",
+                "area_mm2": 1031.224,
+                "total_pads": 64,
+                "direct_pads": 21,
+                "served_pads": 21,
+                "via_tap_count": 0,
+                "shared_via_count": 0,
+                "outside_pads": 0
+              }
+            ],
+            "notes": []
+          },
+          "kicad_after_refill": {
+            "tracks": 298,
+            "arcs": 0,
+            "vias": 50,
+            "filled_zone_count": 2,
+            "total_zone_count": 2,
+            "zones": [
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "F.Cu",
+                "priority": 0,
+                "filled_outlines": 7,
+                "filled_area_mm2": 476.1,
+                "pad_connection": 2,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 150.0
+              },
+              {
+                "name": "hyperroute_whole_GND",
+                "net": "GND",
+                "layer": "B.Cu",
+                "priority": 0,
+                "filled_outlines": 5,
+                "filled_area_mm2": 446.474,
+                "pad_connection": 2,
+                "island_removal_mode": 0,
+                "thermal_gap_um": 150.0,
+                "thermal_bridge_um": 150.0
+              }
+            ],
+            "unconnected_before_refill": 57,
+            "unconnected_after_refill": 6,
+            "routed_kicad": 134,
+            "total_kicad_connections": 140,
+            "drc_after_refill": {
+              "error_total": 6,
+              "errors_by_type": {
+                "hole_clearance": 6
+              },
+              "warning_total": 151,
+              "warnings_by_type": {
+                "lib_footprint_issues": 61,
+                "silk_edge_clearance": 75,
+                "silk_overlap": 15
+              },
+              "unconnected_count": 6,
+              "error_details": [
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID1-FID*-PadFid1)] of FID1 on F.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID5-FID*-PadFid1)] of FID5 on B.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID3-FID*-PadFid1)] of FID3 on F.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID6-FID*-PadFid1)] of FID6 on B.Cu",
+                    "NPTH pad of MH3"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID2-FID*-PadFid1)] of FID2 on F.Cu",
+                    "NPTH pad of MH4"
+                  ]
+                },
+                {
+                  "type": "hole_clearance",
+                  "description": "Hole clearance violation (pad clearance 1.8500 mm; actual 1.4421 mm)",
+                  "items": [
+                    "Pad Fid1 [unconnected-(FID4-FID*-PadFid1)] of FID4 on B.Cu",
+                    "NPTH pad of MH1"
+                  ]
+                }
+              ],
+              "copper_warning_details": []
+            },
+            "new_errors_vs_stripped": {},
+            "new_error_total": 0,
+            "unconnected_by_net": {
+              "GND": 6
+            },
+            "unconnected_item_pairs": [
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0"
+              ],
+              [
+                "Zone 'hyperroute_whole_GND' [GND] on B.Cu, priority 0",
+                "Zone 'hyperroute_whole_GND' [GND] on F.Cu, priority 0"
+              ]
+            ]
+          }
+        }
+      }
+    }
+  }
+}
