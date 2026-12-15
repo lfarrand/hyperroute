@@ -7,7 +7,7 @@ Live KiCad `10.0.8` refill, connectivity, via-sharing, stackup-thickness, and DR
 
 Raw sanitized telemetry for both upstream baselines, stripped baselines, and all **14 live routed + KiCad `10.0.8` refilled arms** (zero local filesystem paths): [results.json](results.json).
 
-> **Slot state (`in use` — no Step M2 timing claims):** All runs were executed during an 8-worker parallel wave (`--threads 4`, ordinary pages). Wall/router seconds are recorded for informational context only and carry **no** Step M2 speed claim. Connectivity, vias, filled zones, copper islands, KiCad `10.0.8` DRC violations, expansions, and `.ses` SHA-256 hashes are deterministic and exact.
+> **Slot state (`in use` — no Step M2 timing claims):** All runs were executed during an 8-worker parallel wave (`--threads 4`, ordinary pages). Wall/router seconds are recorded for informational context only and carry **no** Step M2 speed claim. Each arm records a single run's exact connectivity, vias, filled zones, copper islands, KiCad `10.0.8` DRC violations, expansions, and `.ses` SHA-256 hash; repeated-run and multi-thread determinism are verified separately in unit and CI checks.
 
 ---
 
@@ -25,7 +25,7 @@ Raw sanitized telemetry for both upstream baselines, stripped baselines, and all
 - **Seven concrete gaps uncovered for Automatic Power Planes PR 2 (`W3`/`W5`):**
   1. **P0 — Outer-layer pour fragmentation causes silent opens (`exit 0` in HyperRoute, `6–10` KiCad `GND` opens)** on `ESP32-C3-DevKit-Lipo` (`B.Cu` splits into `8` islands; `F.Cu`+`B.Cu` splits into `9`+`8` islands with `0` stitching vias).
   2. **P0 — `fill_mask_holes()` re-fills eroded split-plane clearance buffers**, causing `dist_shape_shape` to reject and drop `+1V2` on `pico-ice` (`explicit_4rail_split`).
-  3. **P0 — Hard 100% inner `WireKeepout` + single-component Voronoi split cuts 4-layer completion by `-33` to `-47` connections** on `pico-ice` (`311/313` baseline -> `273/313` `--auto-planes`, `278/313` best split arm).
+  3. **P0 — Hard 100% inner `WireKeepout` + single-component Voronoi split cuts 4-layer completion by `-33` to `-45` connections** on `pico-ice` (`311/313` baseline -> `273/313` `--auto-planes`, `278/313` best split arm, `266/313` worst split arm).
   4. **P1 — Starved-thermal PTH pad on pin-header row (`PTH pad 35 [+3V3] of J3`, `1` new DRC)** on `pico-ice` `explicit_designer_split_share_2500`, where adjacent header drill antipads isolate a peninsula (`+3V3@In2.Cu` `outlines=2`).
   5. **P1 — Power-rail auto-classifier misses `VDC` (`8` pads, designer's 3rd largest rail) and `VIO*` (`/VIO_BANK_2`, `6` pads)** on `pico-ice`.
   6. **P1 — `--plane-solid-nets` inadvertently disables `--plane-share`** by forcing all pads of solid nets to `mandatory_leader` in `GridRouter::route_fanout()` (`src/router_search.cpp:3992`), erasing `34` shared vias on `pico-ice`.
