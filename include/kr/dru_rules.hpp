@@ -53,11 +53,11 @@ struct DruConstraint {
 
 struct DruRule {
     std::string name;
-    int priority = 0;               // explicit (priority N); higher number = higher precedence
-    int source_order = 0;           // 0-based declaration index; later wins on equal priority
-    std::string layer_filter;       // "", "*", "outer", "inner", canonical layer name, or glob
-    std::string condition;          // KiCad .kicad_dru expression
-    std::string severity = "error"; // "error", "warning", "ignore", "exclusion"
+    int priority = 0;                // explicit (priority N); higher number = higher precedence
+    int source_order = 0;            // 0-based declaration index; later wins on equal priority
+    std::string layer_filter;        // "", "*", "outer", "inner", canonical layer name, or glob
+    std::string condition;           // KiCad .kicad_dru expression
+    std::string severity = "error";  // "error", "warning", "ignore", "exclusion"
     std::vector<DruConstraint> constraints;
 };
 
@@ -69,6 +69,9 @@ std::vector<DruRule> parse_dru_rules(std::string_view dru_text,
 // Convert KiCadDruRule entries (from KiCadDesignRules::custom_rules) into DruRule records.
 std::vector<DruRule> convert_kicad_dru_rules(const std::vector<KiCadDruRule>& rules,
                                              int starting_source_order = 0);
+
+// Load companion <stem>.kicad_dru raw text next to `pcb_path` if present (empty string if absent).
+std::string load_companion_dru_text(const std::string& pcb_path);
 
 // ---------------------------------------------------------------------------
 // Query entity types, keepout flags, and rule provenance
@@ -110,6 +113,8 @@ struct ResolvedScalarRule {
     RuleSourceKind source_kind = RuleSourceKind::Default;
     std::string source_name;
     int rule_priority = 0;
+    bool conflict = false;
+    std::string conflict_reason;
 };
 
 struct KeepoutFlags {
@@ -152,16 +157,16 @@ struct SolderMaskOpening {
     std::string mask_layer;           // "F.Mask" or "B.Mask"
     std::string copper_layer;         // "F.Cu" or "B.Cu"
     int copper_layer_idx = -1;
-    Shape shape;                      // exact polygon/circle/capsule geometry
+    Shape shape;                      // exact polygon/circle/capsule geometry (with optional holes)
     Box bbox_um;
-    double mask_clearance_um = 0.0;   // minimum gap from copper to mask opening edge
-    std::string allowed_net_name;     // optional sole net allowed to touch this aperture
+    double mask_clearance_um = 0.0;   // solder_mask_to_copper_clearance + graphic mask expansion
+    std::string allowed_net_name;     // sole exposed net exempted from bridge check
     int allowed_net_idx = -1;
 };
 
 struct MaskClearanceResult {
     bool clear = true;
-    double min_gap_um = 1e300;        // signed-like edge gap: dist_segment_shape - half_width (clamped >= 0 if clear)
+    double min_gap_um = 1e300;        // edge gap: dist_segment_shape - half_width
     double required_um = 0.0;
     int blocking_opening_idx = -1;
     std::string blocking_name;
@@ -172,14 +177,14 @@ struct MaskClearanceResult {
 // ---------------------------------------------------------------------------
 
 struct LayerCostOverride {
-    std::string layer_name;  // canonical layer name, e.g. "In1.Cu"
-    double multiplier = 1.0; // must be finite and > 0.0
+    std::string layer_name;   // canonical layer name, e.g. "In1.Cu"
+    double multiplier = 1.0;  // must be finite and > 0.0
 };
 
 struct NetLayerRestriction {
     enum class Target { Net, Class };
     Target target = Target::Net;
-    std::string pattern;                   // glob pattern (case-insensitive)
+    std::string pattern;                      // glob pattern (case-insensitive)
     std::vector<std::string> allowed_layers;  // canonical names, "outer", "inner", or globs
 };
 
@@ -211,7 +216,7 @@ struct KeepAwayQuery {
 // ---------------------------------------------------------------------------
 
 struct KelvinGroupSpec {
-    std::string group_name;               // e.g. "sense:R12.2"
+    std::string group_name;  // e.g. "sense:R12.2"
     std::string group_uuid;
     std::vector<std::string> member_uuids;
     std::vector<std::pair<std::string, std::string>> member_ref_pads;  // optional explicit (ref, pad)
@@ -280,6 +285,10 @@ struct NetlessPadObstacle {
     Shape copper_shape;
     Box copper_bbox_um;
     double drill_um = 0.0;
+    Vec2 drill_size_um;       // exact {x, y} drill dimensions (equal for circle, distinct for oval slot)
+    bool drill_is_oval = false;
+    Shape hole_shape;         // exact circle or rotated capsule for oval/slotted drills
+    Box hole_bbox_um;
     std::uint64_t layer_mask = 0;
     bool has_copper = false;
     bool is_mounting_hole = false;
@@ -357,6 +366,10 @@ struct EscalationRequest {
     std::optional<double> requested_via_drill_um;
     bool needs_fine_grid = false;
     bool needs_neckdown = false;
+    // Optional spatial context so area-scoped rules apply accurately; when omitted,
+    // conservative area-aware bounds are enforced.
+    std::optional<Vec2> point_um;
+    std::optional<std::pair<Vec2, Vec2>> segment_um;
 };
 
 struct EscalationDisclosureEntry {
@@ -391,9 +404,11 @@ struct EscalationReport {
 // ---------------------------------------------------------------------------
 
 struct DruEngineConfig {
-    // Optional raw .kicad_dru text (parsed with full priority/disallow support).
+    // Optional raw .kicad_dru text (parsed with full priority/disallow/via_span support).
+    // When non-empty, it is treated as the authoritative custom-rule source rather than
+    // duplicating the lossy KiCadDesignRules::custom_rules copy.
     std::string raw_dru_text;
-    // Optional pre-parsed DruRule entries appended after raw_dru_text and rules.custom_rules.
+    // Optional pre-parsed DruRule entries appended after raw_dru_text (or rules.custom_rules).
     std::vector<DruRule> extra_rules;
     // Additional explicit rule areas / user-layer keepouts (merged with pcb zones).
     std::vector<RuleAreaSpec> extra_rule_areas;
@@ -417,6 +432,9 @@ struct DruEngineConfig {
     double default_hole_clearance_um = 0.0;
     double default_hole_to_hole_um = 0.0;
     double default_mounting_hole_ring_um = 0.0;
+    // Solder-mask-to-copper clearance (distinct from pad_to_mask_clearance expansion).
+    double solder_mask_to_copper_clearance_um = 0.0;
+    // Legacy alias kept for convenience: effective mask clearance uses max(solder_mask_to_copper_clearance_um, default_mask_clearance_um).
     double default_mask_clearance_um = 0.0;
     double netless_pad_clearance_floor_um = 0.0;
 };
@@ -433,6 +451,13 @@ struct ClearanceQuery {
     std::string pad_uuid_b;
     std::string footprint_ref_a;
     std::string footprint_ref_b;
+    // Optional independent geometry for item B (for rules such as
+    // `A.insideArea('X') && !B.insideArea('X')`); when unset, B falls back to A's geometry.
+    std::optional<Vec2> point_b_um;
+    std::optional<std::pair<Vec2, Vec2>> segment_b_um;
+    // Optional full copper layer bitmasks for multi-layer items (e.g. through/blind vias).
+    std::uint64_t layer_mask_a = 0;
+    std::uint64_t layer_mask_b = 0;
 };
 
 struct WidthQuery {
@@ -458,6 +483,11 @@ public:
     static DruRuleEngine compile(const KiCadPcb& pcb, const KiCadDesignRules& rules,
                                  const DruEngineConfig& config = {});
 
+    // Convenience loader: reads `<pcb_path>` plus companion `.kicad_pro` and raw `.kicad_dru`
+    // (preserving full priority, disallow, and via_span metadata without duplication).
+    static DruRuleEngine compile_from_files(const std::string& pcb_path,
+                                            const DruEngineConfig& config = {});
+
     bool ok() const;
     const std::vector<std::string>& errors() const;
     const std::vector<std::string>& warnings() const;
@@ -477,9 +507,11 @@ public:
     ResolvedScalarRule query_clearance(const ClearanceQuery& q) const;
     ResolvedScalarRule query_hole_clearance(int net_idx, int layer_idx,
                                             std::optional<Vec2> pos = std::nullopt,
-                                            DruItemType hole_type = DruItemType::Hole) const;
+                                            DruItemType hole_type = DruItemType::Hole,
+                                            std::optional<Vec2> track_pos = std::nullopt) const;
     ResolvedScalarRule query_hole_to_hole(int layer_idx = -1,
-                                          std::optional<Vec2> pos = std::nullopt) const;
+                                          std::optional<Vec2> pos_a = std::nullopt,
+                                          std::optional<Vec2> pos_b = std::nullopt) const;
     ViaRuleResolution query_via_rules(int net_idx, int from_layer_idx, int to_layer_idx,
                                       std::optional<Vec2> pos = std::nullopt) const;
 
@@ -500,6 +532,7 @@ public:
 
     // Exact-shape solder-mask opening clearance
     std::size_t solder_mask_opening_count() const;
+    const std::vector<SolderMaskOpening>& solder_mask_openings() const;
     MaskClearanceResult check_solder_mask_clearance(Vec2 a, Vec2 b, double track_half_width_um,
                                                     int layer_idx, int net_idx = -1,
                                                     double extra_margin_um = 0.0) const;
@@ -522,6 +555,7 @@ public:
     // Kelvin sense star-point policy
     const std::vector<KelvinSenseRule>& kelvin_sense_rules() const;
     const KelvinSenseRule* find_kelvin_rule_for_net(int net_idx) const;
+    std::vector<const KelvinSenseRule*> find_kelvin_rules_for_net(int net_idx) const;
     KelvinJoinCheck check_kelvin_join(int net_idx, Vec2 join_pos_um, int layer_idx,
                                       std::string_view sense_pad_uuid = {},
                                       double tol_um = 1.0) const;
