@@ -1766,3 +1766,895 @@ TEST_CASE("Additional coverage: NetClass==NetClass, via-via Kelvin overlap, allo
     CHECK_FALSE(beng.ok());
     CHECK(beng.errors().size() >= 6);
 }
+
+TEST_CASE("Round-2 review regression: invalid bounds, attribute typos, depth/node limits, and symmetric area fallback",
+          "[dru_rules]") {
+    KiCadPcb pcb = read_kicad_pcb(make_test_pcb());
+    KiCadDesignRules rules = make_test_rules();
+
+    // R2 Thread 1: invalid bound `(min 0.8m)` is a compile error AND must NOT suppress lower-priority rule!
+    {
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = R"DRU(
+            (version 1)
+            (rule "valid_low"
+                (priority 10)
+                (condition "A.NetName == 'SIG_A'")
+                (constraint clearance (min 0.60mm))
+            )
+            (rule "broken_high"
+                (priority 50)
+                (condition "A.NetName == 'SIG_A'")
+                (constraint clearance (min 0.8m))
+            )
+        )DRU";
+        auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+        CHECK_FALSE(eng.ok());
+        CHECK(!eng.errors().empty());
+        const int fcu = eng.layer_index("F.Cu");
+        const int n_a = eng.net_index("SIG_A");
+        const int n_b = eng.net_index("SIG_B");
+        auto clr = eng.query_clearance({n_a, n_b, fcu});
+        CHECK(clr.effective_um == Approx(600.0));
+        CHECK(clr.source_name == "valid_low");
+
+        // Also reject extra_rules with NaN/negative bounds or unsupported disallow items
+        DruEngineConfig cfg_extra;
+        DruRule er;
+        er.name = "extra_bad";
+        er.priority = 20;
+        DruConstraint bad_c;
+        bad_c.kind = "clearance";
+        bad_c.min_um = -5.0;
+        er.constraints.push_back(bad_c);
+        DruConstraint bad_d;
+        bad_d.kind = "disallow";
+        bad_d.disallowed_items = {"bogus_entity"};
+        er.constraints.push_back(bad_d);
+        cfg_extra.extra_rules.push_back(er);
+        auto eng_extra = DruRuleEngine::compile(pcb, rules, cfg_extra);
+        CHECK_FALSE(eng_extra.ok());
+        CHECK(eng_extra.errors().size() >= 2);
+    }
+
+    // R2 Thread 2: unrecognized attribute escapes diagnostics when paired with a valid operand
+    {
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = R"DRU(
+            (version 1)
+            (rule "typo_rhs" (condition "A.NetClass == B.NetClas") (constraint clearance (min 0.5mm)))
+            (rule "typo_lhs" (condition "A.NetClas == B.NetClass") (constraint clearance (min 0.5mm)))
+            (rule "typo_other" (condition "A.NetClass == Foo.Bar") (constraint clearance (min 0.5mm)))
+            (rule "valid_unquoted_layer" (condition "A.Layer == F.Cu") (constraint track_width (min 0.25mm)))
+        )DRU";
+        auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+        CHECK_FALSE(eng.ok());
+        CHECK(eng.errors().size() == 3);
+    }
+
+    // R2 Thread 3: omitted B geometry fallback materialized before A/B swap
+    {
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = R"DRU(
+            (version 1)
+            (rule "hv_in_bga"
+                (priority 30)
+                (condition "A.NetName == 'HV_RAIL' && A.insideArea('BGA_AREA')")
+                (constraint clearance (min 0.90mm))
+            )
+        )DRU";
+        auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+        REQUIRE(eng.ok());
+        const int fcu = eng.layer_index("F.Cu");
+        const int n_a = eng.net_index("SIG_A");
+        const int n_hv = eng.net_index("HV_RAIL");
+        ClearanceQuery q_ab;
+        q_ab.net_a = n_a;
+        q_ab.net_b = n_hv;
+        q_ab.layer_idx = fcu;
+        q_ab.point_um = Vec2{105000.0, 105000.0};  // inside BGA_AREA, point_b_um omitted!
+        ClearanceQuery q_ba = q_ab;
+        q_ba.net_a = n_hv;
+        q_ba.net_b = n_a;
+        CHECK(eng.query_clearance(q_ab).effective_um == Approx(900.0));
+        CHECK(eng.query_clearance(q_ba).effective_um == Approx(900.0));
+    }
+
+    // R2 Thread 22: condition nesting depth cap, total AST node cap, and flat N-ary chain safety
+    {
+        std::string deep_parens;
+        for (int i = 0; i < 80; ++i) deep_parens += "(";
+        deep_parens += "A.NetName == 'SIG_A'";
+        for (int i = 0; i < 80; ++i) deep_parens += ")";
+
+        std::string deep_not(80, '!');
+        deep_not += "A.NetName == 'SIG_A'";
+
+        std::string flat_chain;
+        for (int i = 0; i < 300; ++i) {
+            if (i > 0) flat_chain += " && ";
+            flat_chain += "A.NetName == 'SIG_A'";
+        }
+
+        std::string huge_nodes;
+        for (int i = 0; i < 4200; ++i) {
+            if (i > 0) huge_nodes += " || ";
+            huge_nodes += "true";
+        }
+
+        DruEngineConfig cfg;
+        cfg.raw_dru_text =
+            "(version 1)\n"
+            "(rule \"deep_p\" (condition \"" + deep_parens + "\") (constraint clearance (min 0.3mm)))\n"
+            "(rule \"deep_n\" (condition \"" + deep_not + "\") (constraint clearance (min 0.3mm)))\n"
+            "(rule \"huge\" (condition \"" + huge_nodes + "\") (constraint clearance (min 0.3mm)))\n";
+        auto bad_eng = DruRuleEngine::compile(pcb, rules, cfg);
+        CHECK_FALSE(bad_eng.ok());
+        CHECK(bad_eng.errors().size() >= 3);
+
+        DruEngineConfig ok_cfg;
+        ok_cfg.raw_dru_text =
+            "(version 1)\n"
+            "(rule \"flat_ok\" (priority 10) (condition \"" + flat_chain +
+            "\") (constraint clearance (min 0.35mm)))\n";
+        auto ok_eng = DruRuleEngine::compile(pcb, rules, ok_cfg);
+        REQUIRE(ok_eng.ok());
+        CHECK(ok_eng.query_clearance({ok_eng.net_index("SIG_A"), ok_eng.net_index("SIG_B"),
+                                      ok_eng.layer_index("F.Cu")})
+                  .effective_um == Approx(350.0));
+    }
+
+    // R2 Thread 23: unknown nonempty net_filter on keepout area is an error and must NOT widen to all nets
+    {
+        DruEngineConfig cfg;
+        RuleAreaSpec ko;
+        ko.name = "bad_filter_ko";
+        ko.is_keepout = true;
+        ko.keepout.disallow_tracks = true;
+        ko.keepout.disallow_vias = true;
+        ko.net_filter = "NON_EXISTENT_NET";
+        ko.outline_um = {{10000, 10000}, {20000, 10000}, {20000, 20000}, {10000, 20000}};
+        cfg.extra_rule_areas.push_back(ko);
+        auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+        CHECK_FALSE(eng.ok());
+        CHECK(!eng.errors().empty());
+        const int fcu = eng.layer_index("F.Cu");
+        const int n_a = eng.net_index("SIG_A");
+        CHECK_FALSE(eng.is_segment_blocked_by_keepout({12000, 15000}, {18000, 15000}, 100.0, 100.0,
+                                                      fcu, KeepoutQueryKind::Track, n_a));
+        CHECK_FALSE(eng.is_via_blocked_by_keepout({15000, 15000}, 200.0, 100.0,
+                                                  (std::uint64_t{1} << fcu), n_a));
+    }
+}
+
+TEST_CASE("Round-2 review regression: arc sagitta, mask opening groups, filled-zone exposure, and .kicad_pro mask clearance",
+          "[dru_rules]") {
+    // R2 Thread 4: 100 mm-radius semicircle mask arc with 400 um stroke -> 10 um intrusion MUST fail!
+    {
+        const std::string arc_pcb_txt = R"PCB(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (38 "F.Mask" user))
+  (setup (solder_mask_to_copper_clearance 0.0))
+  (net 0 "") (net 1 "SIG")
+  (gr_arc (start 0 100) (mid 100 0) (end 200 100) (stroke (width 0.4)) (layer "F.Mask") (uuid "big-arc"))
+)
+)PCB";
+        auto pcb = read_kicad_pcb(arc_pcb_txt);
+        auto eng = DruRuleEngine::compile(pcb, KiCadDesignRules{});
+        REQUIRE(eng.ok());
+        const int fcu = eng.layer_index("F.Cu");
+        const int n_sig = eng.net_index("SIG");
+        // Arc center is (100000, 100000), radius = 100000 um, half-stroke = 200 um.
+        // Outer edge at top (angle -pi/2, y=0) is at y = -200 um.
+        // Pick a midpoint angle between chords: r = 100000, track half-width = 100 um, intruding 10 um
+        // -> track centerline at distance 100000 + 200 + 100 - 10 = 100290 um from center!
+        const double ang = -3.14159265358979323846 * 0.5 + 0.02454369;
+        const Vec2 p{100000.0 + 100290.0 * std::cos(ang), 100000.0 + 100290.0 * std::sin(ang)};
+        auto res = eng.check_solder_mask_clearance(p, Vec2{p.x + 10.0, p.y}, 100.0, fcu, n_sig);
+        CHECK_FALSE(res.clear);
+    }
+
+    // R2 Threads 8 & 9: complete-opening mask exemption across filled rect + stroke AND filled zone copper
+    {
+        const std::string mask_pcb_txt = R"PCB(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (38 "F.Mask" user))
+  (setup (solder_mask_to_copper_clearance 0.0))
+  (net 0 "") (net 1 "GND") (net 2 "SIG")
+  (footprint "Test:RectOpen" (layer "F.Cu") (at 10 10)
+    (property "Reference" "U1")
+    (pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu") (net 1 "GND") (uuid "p-gnd"))
+    (fp_rect (start -1.0 -1.0) (end 1.0 1.0) (stroke (width 0.2)) (fill solid) (layer "F.Mask") (uuid "m-rect"))
+  )
+  (footprint "Test:MixedOpen" (layer "F.Cu") (at 30 10)
+    (property "Reference" "U2")
+    (pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu") (net 2 "SIG") (uuid "p-sig"))
+    (fp_rect (start -1.0 -1.0) (end 1.0 1.0) (fill solid) (layer "F.Mask") (uuid "m-mixed"))
+  )
+  (gr_rect (start 49 9) (end 51 11) (fill solid) (layer "F.Mask") (uuid "m-pour-only"))
+  (zone (net 1) (net_name "GND") (layer "F.Cu") (uuid "z-gnd")
+    (polygon (pts (xy 25 5) (xy 55 5) (xy 55 15) (xy 25 15)))
+    (filled_polygon (layer "F.Cu")
+      (pts (xy 25 5) (xy 55 5) (xy 55 15) (xy 25 15))
+    )
+  )
+)
+)PCB";
+        auto pcb = read_kicad_pcb(mask_pcb_txt);
+        auto eng = DruRuleEngine::compile(pcb, KiCadDesignRules{});
+        REQUIRE(eng.ok());
+        const int fcu = eng.layer_index("F.Cu");
+        const int n_gnd = eng.net_index("GND");
+        const int n_sig = eng.net_index("SIG");
+
+        // Thread 8: GND track leaving filled+stroked 2 mm rect at (10,10) across edge x=11 mm -> CLEAR for GND, BLOCKED for SIG!
+        CHECK(eng.check_solder_mask_clearance({10000, 10000}, {12000, 10000}, 100.0, fcu, n_gnd).clear);
+        CHECK_FALSE(eng.check_solder_mask_clearance({10000, 10000}, {12000, 10000}, 100.0, fcu, n_sig).clear);
+
+        // Thread 9a: aperture at (50,10) exposing ONLY GND pour -> GND exempt, SIG blocked!
+        CHECK(eng.check_solder_mask_clearance({49500, 10000}, {50500, 10000}, 100.0, fcu, n_gnd).clear);
+        CHECK_FALSE(eng.check_solder_mask_clearance({49500, 10000}, {50500, 10000}, 100.0, fcu, n_sig).clear);
+
+        // Thread 9b: aperture at (30,10) exposing SIG pad AND GND pour -> NO single-net exemption!
+        CHECK_FALSE(eng.check_solder_mask_clearance({29500, 10000}, {30500, 10000}, 100.0, fcu, n_sig).clear);
+        CHECK_FALSE(eng.check_solder_mask_clearance({29500, 10000}, {30500, 10000}, 100.0, fcu, n_gnd).clear);
+    }
+
+    // R2 Thread 7: compile_from_files() reads solder_mask_to_copper_clearance from companion .kicad_pro!
+    {
+        const auto tmp_dir = std::filesystem::temp_directory_path() / "hr_dru_r2_pro_mask_test";
+        std::filesystem::create_directories(tmp_dir);
+        const auto pcb_file = tmp_dir / "board.kicad_pcb";
+        const auto pro_file = tmp_dir / "board.kicad_pro";
+        {
+            std::ofstream out(pcb_file, std::ios::binary);
+            out << "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+                << "  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (38 \"F.Mask\" user))\n"
+                << "  (net 0 \"\") (net 1 \"SIG\")\n"
+                << "  (gr_rect (start 10 10) (end 12 12) (fill solid) (layer \"F.Mask\") (uuid \"m1\"))\n"
+                << ")\n";
+        }
+        {
+            std::ofstream out(pro_file, std::ios::binary);
+            out << "{\n"
+                << "  \"meta\": { \"filename\": \"board.kicad_pro\", \"version\": 3, \"tags\": [\"a\", true, false, null] },\n"
+                << "  \"board\": {\n"
+                << "    \"design_settings\": {\n"
+                << "      \"drc_exclusions\": [],\n"
+                << "      \"rules\": {\n"
+                << "        \"min_clearance\": 0.15,\n"
+                << "        \"solder_mask_to_copper_clearance\": 0.12\n"
+                << "      }\n"
+                << "    }\n"
+                << "  }\n"
+                << "}\n";
+        }
+        auto eng = DruRuleEngine::compile_from_files(pcb_file.string());
+        std::error_code ec;
+        std::filesystem::remove_all(tmp_dir, ec);
+
+        REQUIRE(eng.ok());
+        REQUIRE(eng.solder_mask_opening_count() == 1);
+        CHECK(eng.solder_mask_openings()[0].mask_clearance_um == Approx(120.0));
+        const int fcu = eng.layer_index("F.Cu");
+        const int n_sig = eng.net_index("SIG");
+        // Track half-width 100 um at x=12.18 mm -> edge gap = 80 um < 120 um -> BLOCKED!
+        CHECK_FALSE(eng.check_solder_mask_clearance({12180, 10500}, {12180, 11500}, 100.0, fcu, n_sig).clear);
+        // Track at x=12.25 mm -> edge gap = 150 um >= 120 um -> CLEAR!
+        CHECK(eng.check_solder_mask_clearance({12250, 10500}, {12250, 11500}, 100.0, fcu, n_sig).clear);
+    }
+}
+
+TEST_CASE("Round-2 review regression: drill offset, footprint override vs HV rule, segment hole rule, and custom disallow",
+          "[dru_rules]") {
+    // R2 Threads 5, 11, 12: offset netless drill + footprint override not hiding HV rule + segment intersectsArea hole rule
+    const std::string pcb_txt = R"PCB(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "") (net 1 "SIG") (net 2 "HV")
+  (footprint "Test:OffsetHole" (layer "F.Cu") (at 20 20)
+    (property "Reference" "MH1")
+    (clearance 0.28)
+    (pad "1" thru_hole rect (at 0 0 90) (size 1.0 1.0) (drill 0.8 (offset 2.0 0.0)) (layers "*.Cu") (uuid "p-off"))
+  )
+  (zone (net 0) (net_name "") (layer "F.Cu") (name "BGA") (uuid "z-bga")
+    (polygon (pts (xy 0 0) (xy 15 0) (xy 15 40) (xy 0 40)))
+  )
+)
+)PCB";
+    auto pcb = read_kicad_pcb(pcb_txt);
+    KiCadDesignRules rules;
+    rules.board_rules.min_clearance_um = 150.0;
+    rules.board_rules.min_hole_clearance_um = 200.0;
+    KiCadNetClass hv;
+    hv.name = "HV";
+    hv.clearance_um = 400.0;
+    rules.net_classes.push_back(hv);
+    rules.netclass_assignments.push_back({"HV", {"HV"}});
+
+    DruEngineConfig cfg;
+    cfg.raw_dru_text = R"DRU(
+        (version 1)
+        (rule "hv_vs_mh"
+            (priority 20)
+            (condition "A.NetClass == 'HV' && B.Footprint == 'MH1'")
+            (constraint clearance (min 1.0mm))
+        )
+        (rule "bga_hole_clr"
+            (priority 20)
+            (condition "A.Type == 'Track' && A.intersectsArea('BGA')")
+            (constraint hole_clearance (min 0.70mm))
+        )
+        (rule "no_tracks_in_bga"
+            (priority 20)
+            (condition "A.intersectsArea('BGA')")
+            (constraint disallow track pad)
+        )
+    )DRU";
+    auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+    REQUIRE(eng.ok());
+    const int fcu = eng.layer_index("F.Cu");
+    const int n_sig = eng.net_index("SIG");
+    const int n_hv = eng.net_index("HV");
+
+    // Thread 5: pad at (20,20) rotated 90 deg CCW (+X -> -Y) with drill offset (2, 0) -> drill center at (20000, 18000)!
+    REQUIRE(eng.netless_pad_obstacles().size() == 1);
+    const auto& obs = eng.netless_pad_obstacles()[0];
+    CHECK(obs.hole_position_um.x == Approx(20000.0));
+    CHECK(obs.hole_position_um.y == Approx(18000.0));
+    // Track at y=18.55 mm (half-width 100 um, drill radius 400 um -> gap = 50 um < 200 um) -> BLOCKED!
+    CHECK_FALSE(eng.check_netless_pad_and_hole_clearance({19000, 18550}, {21000, 18550}, 100.0, fcu, n_sig).clear);
+
+    // Thread 11: HV track 600 um from MH1 copper pad (which has 280 um footprint override) -> MUST FAIL 1000 um HV rule!
+    // Pad copper is [19500..20500] x [19500..20500]. Track at x=21200, hw=100 -> edge gap = 600 um < 1000 um!
+    auto hv_res = eng.check_netless_pad_and_hole_clearance({21200, 19500}, {21200, 20500}, 100.0, fcu, n_hv);
+    CHECK_FALSE(hv_res.clear);
+    CHECK(hv_res.required_um == Approx(1000.0));
+
+    // Thread 12: long segment from (10, 17.1) to (25, 17.1): midpoint is (17.5, 17.1) OUTSIDE BGA [0..15],
+    // yet segment intersects BGA! Hole is at (20, 18) radius 400 um; track hw=100 -> gap = 400 um < 700 um!
+    auto seg_hole = eng.check_netless_pad_and_hole_clearance({10000, 17100}, {25000, 17100}, 100.0, fcu, n_sig);
+    CHECK_FALSE(seg_hole.clear);
+    CHECK(seg_hole.required_um == Approx(700.0));
+
+    // Thread 10: (constraint disallow track pad) enforced via BOTH query_disallow AND is_segment_blocked_by_keepout!
+    std::string blocker;
+    CHECK(eng.is_segment_blocked_by_keepout({5000, 5000}, {10000, 5000}, 100.0, 100.0, fcu,
+                                            KeepoutQueryKind::Track, n_sig, &blocker));
+    CHECK(blocker == "no_tracks_in_bga");
+    auto dis_track = eng.query_disallow(DruItemType::Track, n_sig, fcu, std::nullopt,
+                                        std::make_pair(Vec2{5000, 5000}, Vec2{10000, 5000}));
+    CHECK(dis_track.disallowed);
+    CHECK(dis_track.rule_name == "no_tracks_in_bga");
+    auto dis_pad = eng.query_disallow(DruItemType::Pad, n_sig, fcu, Vec2{5000, 5000});
+    CHECK(dis_pad.disallowed);
+    auto dis_out = eng.query_disallow(DruItemType::Track, n_sig, fcu, Vec2{30000, 5000});
+    CHECK_FALSE(dis_out.disallowed);
+}
+
+TEST_CASE("Round-2 review regression: exact Kelvin geometry, star split, layer-only exclusion, filled zones, and missing sense pads",
+          "[dru_rules]") {
+    auto make_kelvin_pcb = [](const std::string& extra_body, bool drop_sense_pad = false,
+                              const std::string& sense_net = "PWR") {
+        std::ostringstream os;
+        os << "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+           << "  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n"
+           << "  (net 0 \"\") (net 1 \"PWR\") (net 2 \"OTHER\")\n"
+           << "  (footprint \"R:R\" (layer \"F.Cu\") (at 10 10)\n"
+           << "    (property \"Reference\" \"R1\")\n"
+           << "    (pad \"1\" smd rect (at 0 0) (size 0.1 0.1) (layers \"F.Cu\") (net 1 \"PWR\") (uuid \"p-star\"))\n"
+           << "  )\n"
+           << "  (footprint \"U:P\" (layer \"F.Cu\") (at 2 10)\n"
+           << "    (property \"Reference\" \"U1\")\n"
+           << "    (pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"PWR\") (uuid \"p-pwr\"))\n"
+           << "  )\n";
+        if (!drop_sense_pad) {
+            const int nid = (sense_net == "PWR") ? 1 : 2;
+            os << "  (footprint \"U:S\" (layer \"F.Cu\") (at 18 10)\n"
+               << "    (property \"Reference\" \"U2\")\n"
+               << "    (pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net " << nid << " \""
+               << sense_net << "\") (uuid \"p-sense\"))\n"
+               << "  )\n";
+        }
+        os << "  (group \"sense:R1.1\" (uuid \"g-k\") (members \"p-sense\"))\n"
+           << extra_body << "\n)\n";
+        return os.str();
+    };
+
+    // R2 Thread 6: two perpendicular 16 mm tracks of 200 um width crossing at center of 100 um star pad!
+    {
+        const std::string segs = R"PCB(
+  (segment (start 2 10) (end 18 10) (width 0.2) (layer "F.Cu") (net 1))
+  (segment (start 10 2) (end 10 18) (width 0.2) (layer "F.Cu") (net 1))
+)PCB";
+        // Put sense pad at (10, 18) and power pad at (2, 10)
+        std::string txt = R"PCB(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "") (net 1 "PWR")
+  (footprint "R:R" (layer "F.Cu") (at 10 10) (property "Reference" "R1")
+    (pad "1" smd rect (at 0 0) (size 0.1 0.1) (layers "F.Cu") (net 1 "PWR") (uuid "p-star")))
+  (footprint "U:P" (layer "F.Cu") (at 2 10) (property "Reference" "U1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-pwr")))
+  (footprint "U:S" (layer "F.Cu") (at 10 18) (property "Reference" "U2")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-sense")))
+  (group "sense:R1.1" (uuid "g-k") (members "p-sense"))
+)PCB" + segs + "\n)\n";
+        auto pcb = read_kicad_pcb(txt);
+        auto eng = DruRuleEngine::compile(pcb, KiCadDesignRules{});
+        REQUIRE(eng.ok());
+        const auto* kr_rule = eng.find_kelvin_rule_for_net(eng.net_index("PWR"));
+        REQUIRE(kr_rule != nullptr);
+        auto audit = eng.verify_kelvin_routing(pcb, *kr_rule);
+        CHECK_FALSE(audit.valid);
+    }
+
+    // R2 Thread 15: single continuous 80 um straight track crossing 500 um star pad -> VALID!
+    {
+        const std::string txt = R"PCB(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "") (net 1 "PWR")
+  (footprint "R:R" (layer "F.Cu") (at 10 10) (property "Reference" "R1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-star")))
+  (footprint "U:P" (layer "F.Cu") (at 2 10) (property "Reference" "U1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-pwr")))
+  (footprint "U:S" (layer "F.Cu") (at 18 10) (property "Reference" "U2")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-sense")))
+  (group "sense:R1.1" (uuid "g-k") (members "p-sense"))
+  (segment (start 2 10) (end 18 10) (width 0.08) (layer "F.Cu") (net 1))
+)
+)PCB";
+        auto pcb = read_kicad_pcb(txt);
+        auto eng = DruRuleEngine::compile(pcb, KiCadDesignRules{});
+        REQUIRE(eng.ok());
+        const auto* kr_rule = eng.find_kelvin_rule_for_net(eng.net_index("PWR"));
+        REQUIRE(kr_rule != nullptr);
+        CHECK(eng.verify_kelvin_routing(pcb, *kr_rule).valid);
+    }
+
+    // R2 Thread 16: power/sense crossing on B.Cu directly under F.Cu-only SMD star pad -> INVALID!
+    {
+        const std::string body = R"PCB(
+  (segment (start 2 10) (end 10 10) (width 0.06) (layer "F.Cu") (net 1))
+  (segment (start 10 10) (end 18 10) (width 0.06) (layer "F.Cu") (net 1))
+  (via (at 2 10) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 18 10) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))
+  (segment (start 2 10) (end 10 10) (width 0.1) (layer "B.Cu") (net 1))
+  (segment (start 10 10) (end 18 10) (width 0.1) (layer "B.Cu") (net 1))
+)PCB";
+        auto pcb = read_kicad_pcb(make_kelvin_pcb(body));
+        auto eng = DruRuleEngine::compile(pcb, KiCadDesignRules{});
+        REQUIRE(eng.ok());
+        const auto* kr_rule = eng.find_kelvin_rule_for_net(eng.net_index("PWR"));
+        REQUIRE(kr_rule != nullptr);
+        CHECK_FALSE(eng.verify_kelvin_routing(pcb, *kr_rule).valid);
+    }
+
+    // R2 Thread 14: same-net filled zone pour bridging power and sense tracks outside star -> INVALID!
+    {
+        const std::string body = R"PCB(
+  (segment (start 2 10) (end 10 10) (width 0.06) (layer "F.Cu") (net 1))
+  (segment (start 10 10) (end 18 10) (width 0.06) (layer "F.Cu") (net 1))
+  (zone (net 1) (net_name "PWR") (layer "F.Cu") (uuid "z-pwr")
+    (polygon (pts (xy 4 11) (xy 16 11) (xy 16 9.5) (xy 4 9.5)))
+    (filled_polygon (layer "F.Cu") (pts (xy 4 11) (xy 16 11) (xy 16 9.5) (xy 4 9.5)))
+  )
+)PCB";
+        auto pcb = read_kicad_pcb(make_kelvin_pcb(body));
+        auto eng = DruRuleEngine::compile(pcb, KiCadDesignRules{});
+        REQUIRE(eng.ok());
+        const auto* kr_rule = eng.find_kelvin_rule_for_net(eng.net_index("PWR"));
+        REQUIRE(kr_rule != nullptr);
+        CHECK_FALSE(eng.verify_kelvin_routing(pcb, *kr_rule).valid);
+    }
+
+    // R2 Thread 13: missing or reassigned configured sense pad MUST fail audit!
+    {
+        const std::string base_body = R"PCB(
+  (segment (start 2 10) (end 10 10) (width 0.06) (layer "F.Cu") (net 1))
+  (segment (start 10 10) (end 18 10) (width 0.06) (layer "F.Cu") (net 1))
+)PCB";
+        auto pcb_ok = read_kicad_pcb(make_kelvin_pcb(base_body));
+        auto eng = DruRuleEngine::compile(pcb_ok, KiCadDesignRules{});
+        REQUIRE(eng.ok());
+        const auto* kr_rule = eng.find_kelvin_rule_for_net(eng.net_index("PWR"));
+        REQUIRE(kr_rule != nullptr);
+
+        auto pcb_missing = read_kicad_pcb(make_kelvin_pcb(base_body, /*drop_sense_pad=*/true));
+        auto audit_missing = eng.verify_kelvin_routing(pcb_missing, *kr_rule);
+        CHECK_FALSE(audit_missing.valid);
+        CHECK(!audit_missing.violations.empty());
+
+        auto pcb_reassigned = read_kicad_pcb(make_kelvin_pcb(base_body, false, "OTHER"));
+        auto audit_reassigned = eng.verify_kelvin_routing(pcb_reassigned, *kr_rule);
+        CHECK_FALSE(audit_reassigned.valid);
+        CHECK(!audit_reassigned.violations.empty());
+    }
+}
+
+TEST_CASE("Round-2 review regression: escalation layer/peer/spatial bounds, via checks, max bounds, effective dims, and fingerprint",
+          "[dru_rules]") {
+    KiCadPcb pcb = read_kicad_pcb(make_test_pcb());
+    KiCadDesignRules rules = make_test_rules();
+
+    // R2 Thread 17: default layer_idx == -1 must enforce stricter B.Cu layer rule (300 um)!
+    {
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = R"DRU(
+            (version 1)
+            (rule "bcu_wide" (layer "B.Cu") (priority 10) (constraint track_width (min 0.30mm)))
+        )DRU";
+        auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+        REQUIRE(eng.ok());
+        EscalationRequest req;
+        req.net_name = "SIG_A";
+        req.requested_width_um = 250.0;
+        CHECK_FALSE(eng.evaluate_escalation(req).accepted);
+        req.layer_idx = eng.layer_index("F.Cu");
+        CHECK(eng.evaluate_escalation(req).accepted);
+    }
+
+    // R2 Thread 18: ANALOG/NOISY 800 um hard keep-away enforced when peer_net_name is omitted or NOISY_CLK!
+    {
+        DruEngineConfig cfg;
+        KeepAwayRule ka;
+        ka.name = "analog_noisy";
+        ka.group_a = {KeepAwaySelector::Kind::Class, "ANALOG"};
+        ka.group_b = {KeepAwaySelector::Kind::Class, "NOISY"};
+        ka.min_clearance_um = 800.0;
+        cfg.keep_away_rules.push_back(ka);
+        auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+        REQUIRE(eng.ok());
+
+        EscalationRequest req;
+        req.net_name = "ANALOG_IN";
+        req.requested_clearance_um = 200.0;
+        CHECK_FALSE(eng.evaluate_escalation(req).accepted);
+
+        req.peer_net_name = "NOISY_CLK";
+        CHECK_FALSE(eng.evaluate_escalation(req).accepted);
+
+        req.peer_net_name = "SIG_A";
+        CHECK(eng.evaluate_escalation(req).accepted);
+    }
+
+    // R2 Thread 19: overlapping rectangles whose intersection contains neither centroid + negated area rule!
+    {
+        DruEngineConfig cfg;
+        RuleAreaSpec r1;
+        r1.name = "R1";
+        r1.outline_um = {{0, 0}, {10000, 0}, {10000, 10000}, {0, 10000}};  // centroid (5000, 5000)
+        RuleAreaSpec r2;
+        r2.name = "R2";
+        r2.outline_um = {{8000, 0}, {18000, 0}, {18000, 10000}, {8000, 10000}};  // centroid (13000, 5000)
+        cfg.extra_rule_areas = {r1, r2};
+        cfg.raw_dru_text = R"DRU(
+            (version 1)
+            (rule "both_rects"
+                (priority 20)
+                (condition "A.insideArea('R1') && A.insideArea('R2')")
+                (constraint track_width (min 0.40mm))
+            )
+            (rule "outside_r1"
+                (priority 10)
+                (condition "!A.insideArea('R1')")
+                (constraint clearance (min 0.35mm))
+            )
+        )DRU";
+        auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+        REQUIRE(eng.ok());
+
+        EscalationRequest no_loc;
+        no_loc.net_name = "SIG_A";
+        no_loc.requested_width_um = 250.0;
+        CHECK_FALSE(eng.evaluate_escalation(no_loc).accepted);
+
+        EscalationRequest no_loc_clr;
+        no_loc_clr.net_name = "SIG_A";
+        no_loc_clr.requested_width_um = 400.0;
+        no_loc_clr.requested_clearance_um = 200.0;
+        CHECK_FALSE(eng.evaluate_escalation(no_loc_clr).accepted);
+
+        // Inside R1 only (x=2000): neither rule triggers -> 250 um width & 200 um clearance pass!
+        EscalationRequest in_r1;
+        in_r1.net_name = "SIG_A";
+        in_r1.point_um = Vec2{2000.0, 5000.0};
+        in_r1.requested_width_um = 250.0;
+        in_r1.requested_clearance_um = 200.0;
+        CHECK(eng.evaluate_escalation(in_r1).accepted);
+    }
+
+    // R2 Thread 20: LocalFineGrid AND TaperedNeckDown both validate requested via annular width!
+    {
+        DruEngineConfig cfg;
+        cfg.escalation.mode = EscalationMode::Disclosed;
+        cfg.escalation.fab_tier = FabTier::Advanced;
+        cfg.escalation.max_step = EscalationStep::FabFloorStepDown;
+        cfg.escalation.neckdown_width_um = 120.0;
+        auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+        REQUIRE(eng.ok());
+
+        EscalationRequest fg_bad_via;
+        fg_bad_via.net_name = "SIG_A";
+        fg_bad_via.needs_fine_grid = true;
+        fg_bad_via.requested_via_drill_um = 600.0;  // 600 um dia / 600 um drill -> 0 annular!
+        CHECK_FALSE(eng.evaluate_escalation(fg_bad_via).accepted);
+
+        EscalationRequest nd_bad_via;
+        nd_bad_via.net_name = "SIG_A";
+        nd_bad_via.needs_neckdown = true;
+        nd_bad_via.requested_width_um = 150.0;
+        nd_bad_via.requested_via_drill_um = 600.0;
+        CHECK_FALSE(eng.evaluate_escalation(nd_bad_via).accepted);
+    }
+
+    // R2 Thread 21 & Thread 24: max_um upper bounds, min > max conflicts, and effective_* populated on increases!
+    {
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = R"DRU(
+            (version 1)
+            (rule "sig_a_cap"
+                (priority 10)
+                (condition "A.NetName == 'SIG_A'")
+                (constraint track_width (min 0.20mm) (max 0.30mm))
+                (constraint clearance (min 0.20mm) (max 0.35mm))
+            )
+            (rule "sig_b_conflict"
+                (priority 10)
+                (condition "A.NetName == 'SIG_B'")
+                (constraint track_width (min 0.40mm) (max 0.20mm))
+            )
+        )DRU";
+        auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+        REQUIRE(eng.ok());
+
+        // Strict mode refuses 400 um > 300 um max
+        EscalationRequest over_max;
+        over_max.net_name = "SIG_A";
+        over_max.requested_width_um = 400.0;
+        CHECK_FALSE(eng.evaluate_escalation(over_max).accepted);
+
+        // Strict mode refuses impossible min > max rule on SIG_B
+        EscalationRequest conflict_req;
+        conflict_req.net_name = "SIG_B";
+        conflict_req.requested_width_um = 400.0;
+        CHECK_FALSE(eng.evaluate_escalation(conflict_req).accepted);
+
+        // Thread 24: accepted increase populates effective_* from the request!
+        EscalationRequest inc_req;
+        inc_req.net_name = "SIG_A";
+        inc_req.requested_width_um = 280.0;
+        inc_req.requested_clearance_um = 300.0;
+        inc_req.requested_via_diameter_um = 700.0;
+        inc_req.requested_via_drill_um = 350.0;
+        auto inc_res = eng.evaluate_escalation(inc_req);
+        REQUIRE(inc_res.accepted);
+        CHECK(inc_res.effective_width_um == Approx(280.0));
+        CHECK(inc_res.effective_clearance_um == Approx(300.0));
+        CHECK(inc_res.effective_via_diameter_um == Approx(700.0));
+        CHECK(inc_res.effective_via_drill_um == Approx(350.0));
+
+        // Disclosed mode also refuses exceeding max_um even when another dimension is reduced!
+        DruEngineConfig disc = cfg;
+        disc.escalation.mode = EscalationMode::Disclosed;
+        disc.escalation.fab_tier = FabTier::Advanced;
+        disc.escalation.max_step = EscalationStep::FabFloorStepDown;
+        auto deng = DruRuleEngine::compile(pcb, rules, disc);
+        REQUIRE(deng.ok());
+        EscalationRequest disc_over;
+        disc_over.net_name = "SIG_A";
+        disc_over.requested_width_um = 400.0;     // exceeds 300 um max!
+        disc_over.requested_clearance_um = 120.0; // narrowed
+        CHECK_FALSE(deng.evaluate_escalation(disc_over).accepted);
+    }
+
+    // R2 Thread 25: state_fingerprint() detects changes in custom clearance, condition, keep-away, escalation, mask, and Kelvin!
+    {
+        DruEngineConfig c1;
+        c1.raw_dru_text = "(version 1) (rule \"r\" (condition \"A.NetClass == 'HV'\") (constraint clearance (min 0.20mm)))";
+        DruEngineConfig c2 = c1;
+        c2.raw_dru_text = "(version 1) (rule \"r\" (condition \"A.NetClass == 'HV'\") (constraint clearance (min 0.80mm)))";
+        DruEngineConfig c3 = c1;
+        c3.raw_dru_text = "(version 1) (rule \"r\" (condition \"A.NetName == 'SIG_A'\") (constraint clearance (min 0.20mm)))";
+        DruEngineConfig c4 = c1;
+        c4.escalation.mode = EscalationMode::Disclosed;
+        c4.escalation.fab_tier = FabTier::Advanced;
+        DruEngineConfig c5 = c1;
+        c5.keep_away_rules.push_back({"ka", {KeepAwaySelector::Kind::Class, "ANALOG"},
+                                      {KeepAwaySelector::Kind::Class, "NOISY"}, 500.0, 0.0, 0.0});
+        DruEngineConfig c6 = c1;
+        c6.extra_mask_openings.push_back({"m_extra", "F.Mask", "F.Cu", -1,
+                                          Shape::circle({5000, 5000}, 500.0), {}, 50.0, "", -1});
+
+        const auto fp1 = DruRuleEngine::compile(pcb, rules, c1).state_fingerprint();
+        const auto fp2 = DruRuleEngine::compile(pcb, rules, c2).state_fingerprint();
+        const auto fp3 = DruRuleEngine::compile(pcb, rules, c3).state_fingerprint();
+        const auto fp4 = DruRuleEngine::compile(pcb, rules, c4).state_fingerprint();
+        const auto fp5 = DruRuleEngine::compile(pcb, rules, c5).state_fingerprint();
+        const auto fp6 = DruRuleEngine::compile(pcb, rules, c6).state_fingerprint();
+        CHECK(fp1 != fp2);
+        CHECK(fp1 != fp3);
+        CHECK(fp1 != fp4);
+        CHECK(fp1 != fp5);
+        CHECK(fp1 != fp6);
+    }
+}
+
+TEST_CASE("Round-2 coverage & edge cases: non-convex Kelvin pour, tangent touch, disallow kinds, and escalation peer/via bounds",
+          "[dru_rules]") {
+    // 1. Non-convex (L-shaped) filled zone in Kelvin audit + tangent-touch tracks outside star + empty sense_ref_pads
+    {
+        const std::string l_pour_short = R"PCB(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "") (net 1 "PWR")
+  (footprint "R:R" (layer "F.Cu") (at 10 10) (property "Reference" "R1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-star")))
+  (footprint "U:P" (layer "F.Cu") (at 2 10) (property "Reference" "U1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-pwr")))
+  (footprint "U:S" (layer "F.Cu") (at 18 10) (property "Reference" "U2")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-sense")))
+  (group "sense:R1.1" (uuid "g-k") (members "p-sense"))
+  (segment (start 2 10) (end 10 10) (width 0.1) (layer "F.Cu") (net 1))
+  (segment (start 10 10) (end 18 10) (width 0.1) (layer "F.Cu") (net 1))
+  (zone (net 1) (net_name "PWR") (layer "F.Cu") (uuid "z-l")
+    (polygon (pts (xy 4 12) (xy 16 12) (xy 16 9.9) (xy 14 9.9) (xy 14 11) (xy 6 11) (xy 6 9.9) (xy 4 9.9)))
+    (filled_polygon (layer "F.Cu")
+      (pts (xy 4 12) (xy 16 12) (xy 16 9.9) (xy 14 9.9) (xy 14 11) (xy 6 11) (xy 6 9.9) (xy 4 9.9)))
+  )
+)
+)PCB";
+        auto pcb = read_kicad_pcb(l_pour_short);
+        auto eng = DruRuleEngine::compile(pcb, KiCadDesignRules{});
+        REQUIRE(eng.ok());
+        const auto* kr_rule = eng.find_kelvin_rule_for_net(eng.net_index("PWR"));
+        REQUIRE(kr_rule != nullptr);
+        CHECK_FALSE(eng.verify_kelvin_routing(pcb, *kr_rule).valid);
+
+        // Non-convex L-shaped power pour that stays strictly on the power side (touches power track + star only) -> VALID!
+        const std::string l_pour_ok = R"PCB(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "") (net 1 "PWR")
+  (footprint "R:R" (layer "F.Cu") (at 10 10) (property "Reference" "R1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-star")))
+  (footprint "U:P" (layer "F.Cu") (at 2 10) (property "Reference" "U1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-pwr")))
+  (footprint "U:S" (layer "F.Cu") (at 18 10) (property "Reference" "U2")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-sense")))
+  (group "sense:R1.1" (uuid "g-k") (members "p-sense"))
+  (segment (start 2 10) (end 10 10) (width 0.1) (layer "F.Cu") (net 1))
+  (segment (start 10 10) (end 18 10) (width 0.1) (layer "F.Cu") (net 1))
+  (zone (net 1) (net_name "PWR") (layer "F.Cu") (uuid "z-l")
+    (polygon (pts (xy 4 12) (xy 10.05 12) (xy 10.05 9.95) (xy 9.95 9.95) (xy 9.95 11) (xy 6 11) (xy 6 9.95) (xy 4 9.95)))
+    (filled_polygon (layer "F.Cu")
+      (pts (xy 4 12) (xy 10.05 12) (xy 10.05 9.95) (xy 9.95 9.95) (xy 9.95 11) (xy 6 11) (xy 6 9.95) (xy 4 9.95)))
+  )
+)
+)PCB";
+        auto pcb_ok = read_kicad_pcb(l_pour_ok);
+        CHECK(eng.verify_kelvin_routing(pcb_ok, *kr_rule).valid);
+
+        // Tangent-touch tracks outside star pad (edges touch within 0.5 um tolerance, zero polygon overlap area!)
+        const std::string tangent_short = R"PCB(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "") (net 1 "PWR")
+  (footprint "R:R" (layer "F.Cu") (at 10 10) (property "Reference" "R1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-star")))
+  (footprint "U:P" (layer "F.Cu") (at 2 10) (property "Reference" "U1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-pwr")))
+  (footprint "U:S" (layer "F.Cu") (at 18 10) (property "Reference" "U2")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR") (uuid "p-sense")))
+  (group "sense:R1.1" (uuid "g-k") (members "p-sense"))
+  (segment (start 2 10) (end 10 10) (width 0.2) (layer "F.Cu") (net 1))
+  (segment (start 10 10) (end 18 10) (width 0.2) (layer "F.Cu") (net 1))
+  (segment (start 14 10) (end 14 12) (width 0.2) (layer "F.Cu") (net 1))
+  (segment (start 5 12.2005) (end 15 12.2005) (width 0.2) (layer "F.Cu") (net 1))
+  (segment (start 5 10) (end 5 12) (width 0.2) (layer "F.Cu") (net 1))
+)
+)PCB";
+        auto pcb_tan = read_kicad_pcb(tangent_short);
+        CHECK_FALSE(eng.verify_kelvin_routing(pcb_tan, *kr_rule).valid);
+
+        // Empty sense_ref_pads on a manually constructed KelvinSenseRule -> audit fails cleanly
+        KelvinSenseRule empty_kr = *kr_rule;
+        empty_kr.sense_ref_pads.clear();
+        CHECK_FALSE(eng.verify_kelvin_routing(pcb_ok, empty_kr).valid);
+    }
+
+    // 2. All disallow item kinds in query_disallow, is_segment_blocked_by_keepout, is_via_blocked_by_keepout, and parser diagnostics
+    {
+        KiCadPcb pcb = read_kicad_pcb(make_test_pcb());
+        KiCadDesignRules rules = make_test_rules();
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = R"DRU(
+            (version 1)
+            (rule "dis_all_kinds"
+                (priority 10)
+                (condition "A.intersectsArea('BGA_AREA')")
+                (constraint disallow via pad zone footprint)
+            )
+        )DRU";
+        auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+        REQUIRE(eng.ok());
+        const int fcu = eng.layer_index("F.Cu");
+        const int n_a = eng.net_index("SIG_A");
+        CHECK(eng.query_disallow(DruItemType::Via, n_a, fcu, Vec2{105000, 105000}).disallowed);
+        CHECK(eng.query_disallow(DruItemType::Zone, n_a, fcu, Vec2{105000, 105000}).disallowed);
+        CHECK(eng.query_disallow(DruItemType::Any, n_a, fcu, Vec2{105000, 105000}, std::nullopt, "U1").disallowed);
+        CHECK_FALSE(eng.query_disallow(DruItemType::BoardEdge, n_a, fcu, Vec2{105000, 105000}).disallowed);
+        CHECK(eng.is_segment_blocked_by_keepout({105000, 105000}, {108000, 105000}, 100, 0, fcu, KeepoutQueryKind::Via, n_a));
+        CHECK(eng.is_segment_blocked_by_keepout({105000, 105000}, {108000, 105000}, 100, 0, fcu, KeepoutQueryKind::Pad, n_a));
+        CHECK(eng.is_segment_blocked_by_keepout({105000, 105000}, {108000, 105000}, 100, 0, fcu, KeepoutQueryKind::CopperPour, n_a));
+        CHECK(eng.is_segment_blocked_by_keepout({105000, 105000}, {108000, 105000}, 100, 0, fcu, KeepoutQueryKind::Footprint, n_a));
+        CHECK(eng.is_segment_blocked_by_keepout({105000, 105000}, {108000, 105000}, 100, 0, fcu, KeepoutQueryKind::Any, n_a));
+        std::string vblk;
+        CHECK(eng.is_via_blocked_by_keepout({105000, 105000}, 200.0, 0.0, (std::uint64_t{1} << fcu), n_a, &vblk));
+        CHECK(vblk == "dis_all_kinds");
+
+        // Parser diagnostics for unsupported disallow item, malformed bound, and unrecognized bound keyword
+        std::vector<std::string> parse_errs;
+        auto bad_rules = parse_dru_rules(R"DRU(
+            (version 1)
+            (rule "bad1" (constraint disallow mystery_obj))
+            (rule "bad2" (constraint clearance bare_atom))
+            (rule "bad3" (constraint clearance (median 0.2mm)))
+        )DRU", nullptr, &parse_errs);
+        CHECK(parse_errs.size() == 3);
+        REQUIRE(bad_rules.size() == 3);
+        CHECK(bad_rules[0].constraints.empty());
+        CHECK(bad_rules[1].constraints.empty());
+        CHECK(bad_rules[2].constraints.empty());
+    }
+
+    // 3. Escalation conservative peer/via/max_um bounds (exercises PairSameDiffPair, AttrCompareAttr, TypeMatch, FootprintMatch, via max_um)
+    {
+        KiCadPcb pcb = read_kicad_pcb(make_test_pcb());
+        KiCadDesignRules rules = make_test_rules();
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = R"DRU(
+            (version 1)
+            (rule "dp_clr"
+                (priority 30)
+                (condition "AB.inDiffPair('USB*') && A.NetName != B.NetName && A.Layer == B.Layer")
+                (constraint clearance (min 0.22mm) (max 0.40mm))
+            )
+            (rule "pad_fp_clr"
+                (priority 20)
+                (condition "A.NetName == 'SIG_A' && B.Type == 'Pad' && B.Footprint == 'U1' && A.NetClass == B.NetClass")
+                (constraint clearance (min 0.25mm) (max 0.35mm))
+            )
+            (rule "bga_via_bounds"
+                (priority 20)
+                (condition "A.insideArea('BGA_AREA')")
+                (constraint via_diameter (min 0.50mm) (max 0.65mm))
+                (constraint via_drill (min 0.25mm) (max 0.32mm))
+                (constraint annular_width (min 0.09mm))
+            )
+        )DRU";
+        auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+        REQUIRE(eng.ok());
+
+        // USB_DP with empty peer exercises PairSameDiffPair + AttrCompareAttr + max_um clearance check!
+        EscalationRequest dp_over_c;
+        dp_over_c.net_name = "USB_DP";
+        dp_over_c.requested_clearance_um = 500.0;  // exceeds 400 um max!
+        CHECK_FALSE(eng.evaluate_escalation(dp_over_c).accepted);
+
+        // SIG_A with empty peer exercises B.Type / B.Footprint / A.NetClass == B.NetClass + via max_um!
+        EscalationRequest over_vd;
+        over_vd.net_name = "SIG_A";
+        over_vd.requested_clearance_um = 260.0;
+        over_vd.requested_via_diameter_um = 700.0;  // exceeds 650 um max in BGA_AREA!
+        CHECK_FALSE(eng.evaluate_escalation(over_vd).accepted);
+
+        EscalationRequest over_vdr;
+        over_vdr.net_name = "SIG_A";
+        over_vdr.requested_clearance_um = 260.0;
+        over_vdr.requested_via_diameter_um = 650.0;
+        over_vdr.requested_via_drill_um = 340.0;  // exceeds 320 um max in BGA_AREA!
+        CHECK_FALSE(eng.evaluate_escalation(over_vdr).accepted);
+    }
+}

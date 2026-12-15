@@ -63,8 +63,11 @@ struct DruRule {
 
 // Parse raw .kicad_dru text into full DruRule records (preserving priority, source order,
 // hole_clearance, via_diameter/drill/span, disallow constraints, etc.).
+// Malformed scalar bounds are rejected (never installed as incomplete constraints) and
+// reported to `errors` when provided (or `warnings` when `errors` is null).
 std::vector<DruRule> parse_dru_rules(std::string_view dru_text,
-                                     std::vector<std::string>* warnings = nullptr);
+                                     std::vector<std::string>* warnings = nullptr,
+                                     std::vector<std::string>* errors = nullptr);
 
 // Convert KiCadDruRule entries (from KiCadDesignRules::custom_rules) into DruRule records.
 std::vector<DruRule> convert_kicad_dru_rules(const std::vector<KiCadDruRule>& rules,
@@ -276,12 +279,19 @@ struct ViaRuleResolution {
     std::string disallow_reason;
 };
 
+struct DisallowCheck {
+    bool disallowed = false;
+    std::string rule_name;
+    std::string reason;
+};
+
 struct NetlessPadObstacle {
     std::string footprint_ref;
     std::string pad_number;
     std::string uuid;
     std::string pad_type;  // "smd", "thru_hole", "np_thru_hole", "connect"
     Vec2 position_um;
+    Vec2 hole_position_um;    // world drill center (accounts for KiCad (drill ... (offset x y)))
     Shape copper_shape;
     Box copper_bbox_um;
     double drill_um = 0.0;
@@ -370,6 +380,9 @@ struct EscalationRequest {
     // conservative area-aware bounds are enforced.
     std::optional<Vec2> point_um;
     std::optional<std::pair<Vec2, Vec2>> segment_um;
+    // Optional opposing net context for pair-specific clearance & keep-away bounds;
+    // when empty, conservative peer-aware clearance floors are enforced.
+    std::string peer_net_name;
 };
 
 struct EscalationDisclosureEntry {
@@ -505,15 +518,22 @@ public:
     // Hot-loop rule resolution queries (no string parsing at query time!)
     ResolvedScalarRule query_track_width(const WidthQuery& q) const;
     ResolvedScalarRule query_clearance(const ClearanceQuery& q) const;
-    ResolvedScalarRule query_hole_clearance(int net_idx, int layer_idx,
-                                            std::optional<Vec2> pos = std::nullopt,
-                                            DruItemType hole_type = DruItemType::Hole,
-                                            std::optional<Vec2> track_pos = std::nullopt) const;
+    ResolvedScalarRule query_hole_clearance(
+        int net_idx, int layer_idx,
+        std::optional<Vec2> pos = std::nullopt,
+        DruItemType hole_type = DruItemType::Hole,
+        std::optional<Vec2> track_pos = std::nullopt,
+        std::optional<std::pair<Vec2, Vec2>> track_segment = std::nullopt) const;
     ResolvedScalarRule query_hole_to_hole(int layer_idx = -1,
                                           std::optional<Vec2> pos_a = std::nullopt,
                                           std::optional<Vec2> pos_b = std::nullopt) const;
     ViaRuleResolution query_via_rules(int net_idx, int from_layer_idx, int to_layer_idx,
                                       std::optional<Vec2> pos = std::nullopt) const;
+    DisallowCheck query_disallow(DruItemType item_type, int net_idx, int layer_idx,
+                                 std::optional<Vec2> point_um = std::nullopt,
+                                 std::optional<std::pair<Vec2, Vec2>> segment_um = std::nullopt,
+                                 std::string_view footprint_ref = {},
+                                 std::uint64_t layer_mask = 0) const;
 
     // Spatial rule-area and keepout queries
     std::size_t rule_area_count() const;
