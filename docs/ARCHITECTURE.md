@@ -374,7 +374,17 @@ nets in a batch really can't interact. A net that can't route inside its window 
 alone, unclipped, once the rest of the batch is stamped. The workers are one pool for the whole
 run (`src/scheduler.hpp`, plan item 27): worker 0 is the routing thread, the others are threads
 started the first time a batch is big enough to need them and parked between batches, so no
-thread is created or joined per batch. A batch's nets are dealt to the queues of the first
+thread is created or joined per batch. On multi-L3 / dual-CCD hosts (e.g. dual-96 MiB Ryzen 9
+9950X3D2), `src/ccd_domains.hpp` and `src/ccd_domains.cpp` (plan item 80, Step MC8) discover
+distinct L3 cache domains intersected with the process affinity mask (falling back cleanly to
+one unified domain on single-L3 hosts, non-Windows OSes, or `< 2` workers), map workers
+interleaved across domains pinned to each domain's full L3 mask when process affinity covers all
+domains cleanly, and spatially partition parallel waves (`M >= 4` jobs in `--wide-batch`
+negotiation, `second_chance`, `cleanup`, parallel `layer-change reroute`, and non-shuffled
+disjoint batches) by median bisection along the board's longer axis with LPT ordering inside
+each domain and local-first plus cross-domain work-stealing fallback. Every job writes only its
+own slot and the master commits in canonical `0..M-1` order, keeping sessions and expansions
+bit-identical across thread counts. A batch's nets are dealt to the queues of the first
 min(threads, nets) workers; a worker takes its own newest and, when it has none, steals another's
 oldest. Each worker has its own search state (`Ctx`), and a worker other than the routing thread
 gets its full-grid arrays the first time it routes a net, on its own thread: a board whose

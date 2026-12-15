@@ -39,6 +39,7 @@ bool GridRouter::prepare(RouteResult& res) {
     build_global_graph();
     build_stamp_tables();
     allocate();
+    if (pool_) pool_->configure_domains(detail::detect_l3_domains());
     build_terminals(res);
     build_class_tests();
     compute_reach();
