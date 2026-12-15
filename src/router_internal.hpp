@@ -81,6 +81,7 @@
 #include "search_memo.hpp"
 #include "page_alloc.hpp"
 #include "paged_grid.hpp"
+#include "exact_copper_simd.hpp"
 #include "scheduler.hpp"
 #include "corridor_profile.hpp"
 
@@ -479,46 +480,19 @@ private:
     // conflict counts used in the endgame, second chance and clean-up.
     std::vector<std::array<int, 4>> net_box_;
     std::vector<uint8_t> net_stamped_;  // 1 while net's copper is stamped into count_/count_m_
-    // Plan item 40 (Step S1): board-wide spatial index of stamped exact copper items.
-    // Default-class track items (qhw == w_def_/2 && qc == c_def_) are stored as compact 16-byte
-    // ExactDefTrack records (four per cache line) with pure-integer distance bounds; non-default
-    // (wide/high-clearance) track items live in a separate wide grid so multi-class boards keep a
-    // tight query radius for the common default tracks and single-class boards skip wide checks
-    // completely; through vias live in a 2D grid; rare long steps (>1 cell) live in per-layer
-    // vectors. Updated only on the routing thread in stamp_net(); read-only during parallel batches.
-    struct ExactDefTrack {
-        int32_t net;      // owning net index
-        int32_t x, y;     // anchor grid cell
-        int8_t dx, dy;    // step to next vertex in {-1, 0, 1}; (0, 0) when !kExactSeg
-        uint8_t flags;    // kExactSeg, kExactNarrow
-        uint8_t pad_;
-    };
-    static_assert(sizeof(ExactDefTrack) == 16, "four ExactDefTrack records per cache line");
-    struct ExactTrack {
-        int32_t net;      // owning net index
-        int32_t x, y;     // anchor grid cell
-        int8_t dx, dy;    // step to next vertex in {-1, 0, 1}; (0, 0) when !kExactSeg
-        uint8_t flags;    // kExactSeg, kExactNarrow
-        uint8_t pad_;
-        double qhw;       // half-width of this track/endpoint (um)
-        double qc;        // clearance of owning net (um)
-    };
-    static_assert(sizeof(ExactTrack) == 32, "two ExactTrack records per cache line");
+    // Plan item 40 (Step S1) + plan item 78 (Step MC6(a)): board-wide spatial index of stamped
+    // exact copper items stored in 64-byte-aligned single-slab SoA buckets (exact_copper_simd.hpp)
+    // and scanned through runtime-dispatched Scalar / AVX2 / AVX-512 pure-integer kernels:
+    // default-class tracks (ExactDefBucket), non-default wide/high-clearance tracks
+    // (ExactWideBucket, allocated only on multi-class boards), through vias (ExactViaBucket), and
+    // rare long steps (>1 cell, ExactLongTrack). Updated single-threaded in stamp_net();
+    // read-only during parallel batches.
     struct ExactLongTrack {
         int32_t net;
         int32_t x, y, x2, y2;
         uint8_t flags;
         double qhw;
         double qc;
-    };
-    struct ExactVia {
-        int32_t net;
-        int32_t x, y;
-        int32_t l;        // vertex layer (for point-track check at the via vertex)
-        double qvd_half;  // via land radius (um)
-        double qdrill;    // via drill diameter (um)
-        double qc;        // clearance of owning net (um)
-        double qhw;       // half-width of vertex track (um)
     };
     // Per-net exact copper record used only inside RepairOverlay::OvNet for the handful of nets
     // modified by a parallel repair worker under --wide-batch.
@@ -533,13 +507,13 @@ private:
     int exact_shift_ = 3;  // 8x8 cells per bucket by default (doubled if grid is huge)
     int exact_bx_ = 0, exact_by_ = 0, exact_bw_ = 0;
     std::size_t exact_layer_buckets_ = 0, exact_layer_words_ = 0;
-    std::vector<std::vector<ExactDefTrack>> exact_def_buckets_;
+    std::vector<exact_simd::ExactDefBucket> exact_def_buckets_;
     std::vector<uint64_t> exact_def_bits_;
-    std::vector<std::vector<ExactTrack>> exact_wide_buckets_;
+    std::vector<exact_simd::ExactWideBucket> exact_wide_buckets_;
     std::vector<uint64_t> exact_wide_bits_;
     std::size_t exact_wide_count_ = 0;
     std::vector<std::vector<ExactLongTrack>> exact_long_tracks_;
-    std::vector<std::vector<ExactVia>> exact_via_buckets_;
+    std::vector<exact_simd::ExactViaBucket> exact_via_buckets_;
     std::vector<uint64_t> exact_via_bits_;
     // Per-net lists of touched bucket indices for O(touched) removal in stamp_net(-1).
     std::vector<std::vector<uint32_t>> net_def_buckets_;
