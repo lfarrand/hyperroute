@@ -18,6 +18,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
+#include "kr/live_view.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -143,6 +144,9 @@ Options:
                          wider margin map). Default: none; each changes the routes
   --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
                          "nets_in_conflict": N, "seconds": S}
+  --live                 start an embedded local browser viewer on 127.0.0.1 (ephemeral port by
+                         default, or --live=PORT / --live-port N; routes identically unless Stop is pressed)
+  --live-port N          start the live viewer on 127.0.0.1:N (0..65535, default 0 = ephemeral port; implies --live)
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --repair-rounds N      after the endgame, passes in which incomplete nets push the nets in
                          their way aside (default 3, 0 = off)
@@ -1193,6 +1197,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         } else if (a == "--progress") {
             progress = true;
+        } else if (a == "--live") {
+            opt.live = true;
+        } else if (a.rfind("--live=", 0) == 0) {
+            const std::string port_str = a.substr(7);
+            if (!to_double(port_str, v) || v < 0 || v > 65535 || std::floor(v) != v) {
+                err << "error: --live=PORT must be an integer between 0 and 65535\n";
+                return kExitUsage;
+            }
+            opt.live = true;
+            opt.live_port = static_cast<int>(v);
+        } else if (a == "--live-port") {
+            if (!need(v, 0, 65535)) return kExitUsage;
+            if (std::floor(v) != v) {
+                err << "error: --live-port must be an integer between 0 and 65535\n";
+                return kExitUsage;
+            }
+            opt.live = true;
+            opt.live_port = static_cast<int>(v);
         } else if (a == "--cancel-file") {
             if (i + 1 >= args.size()) {
                 err << "error: --cancel-file needs a path\n";
@@ -1640,6 +1662,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         for (const auto& w : board.warnings) err << "warning: " << w << "\n";
         err << "board: " << board.layers.size() << " layers, " << board.nets.size() << " nets, " << board.pads.size()
             << " pads\n";
+    }
+
+    LiveViewServer live_server;
+    struct LiveFlushGuard {
+        LiveViewServer* s = nullptr;
+        ~LiveFlushGuard() {
+            if (s && s->running()) s->wait_for_final_delivery(600);
+        }
+    } live_flush{&live_server};
+    if (opt.live) {
+        std::string live_err;
+        if (!live_server.start(board, opt.live_port, &live_err)) {
+            err << "error: live viewer failed to start on 127.0.0.1:" << opt.live_port << ": " << live_err << "\n";
+            return kExitError;
+        }
+        err << "Live viewer: " << live_server.url() << "\n";
+        opt.live = false;
+        opt.live_view = &live_server;
     }
 
     RouteResult res;
