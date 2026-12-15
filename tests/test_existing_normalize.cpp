@@ -160,7 +160,16 @@ TEST_CASE("normalize_existing_copper snaps sub-micron off-center trace ends to p
 TEST_CASE("normalize_existing_copper snaps to vias, respects anchored endpoints, and guards disabled tolerance",
           "[existing_normalize][existing][normalize]") {
     Board b = minimal_board(4);
-    b.vias.push_back({"Blind23", 500.0, 200.0, 2, 3});  // only layers 2..3
+    ViaPadstack blind_vp;
+    blind_vp.name = "Blind23";
+    blind_vp.diameter = 500.0;
+    blind_vp.drill = 200.0;
+    blind_vp.top = 2;
+    blind_vp.bot = 3;
+    blind_vp.kind = ViaKind::Blind;
+    blind_vp.layer_from = 2;
+    blind_vp.layer_to = 3;
+    b.vias.push_back(std::move(blind_vp));  // only layers 2..3
     const int n = add_net(b, "SIG");
     add_pad(b, "P1", "1", n, {2000, 5000}, 0, Shape::circle({2000, 5000}, 400));
     b.fixed_vias.push_back({n, 0, {6000, 5000}});     // through via (layers 0..3)
@@ -478,13 +487,13 @@ TEST_CASE("NetScopeFilter handles globs, inline exclusions, exact KiCad names, s
     CHECK_FALSE(NetScopeFilter::pattern_matches("re:[unclosed", "anything", false, &err));
     CHECK_FALSE(err.empty());
     CHECK_FALSE(NetScopeFilter::pattern_matches("re:(a+)+$", "aaaaaaaaaaaaaaaaaaaa!", false, &err));
-    CHECK(err.find("nested quantifiers") != std::string::npos);
+    CHECK(err.empty());  // Thompson NFA evaluates safely in linear time without rejecting valid syntax
     const std::string huge = "re:" + std::string(300, 'a');
     CHECK_FALSE(NetScopeFilter::pattern_matches(huge, "a", false, &err));
     CHECK(err.find("maximum safe length") != std::string::npos);
 
     NetScopeFilter bad;
-    bad.include_patterns = {"re:(a+)+$"};
+    bad.include_patterns = {"re:(unclosed"};
     bad.exclude_patterns = {"!re:[bad"};
     bad.protected_nets = {huge};
     CHECK(bad.validate().size() == 3);
@@ -860,4 +869,211 @@ TEST_CASE("edge-connector outline window checks full track copper width (+/- hal
     CHECK_FALSE(chk.clear_with_edge_windows(net_gnd, 0, false, Shape::capsule({2000, 4450}, {200, 4450}, 125), 0, wins));
     // Track at y = 4525 has copper [4400, 4650] inside [4400, 5600] -> ACCEPTED!
     CHECK(chk.clear_with_edge_windows(net_gnd, 0, false, Shape::capsule({2000, 4525}, {200, 4525}, 125), 0, wins));
+}
+
+// ---------------------------------------------------------------- PR #217 follow-up review regressions
+
+TEST_CASE("Thompson NFA regex matcher handles ReDoS patterns in linear time with zero backtracking (review #2.1)",
+          "[existing_normalize][existing][normalize]") {
+    const std::string redos_miss(50, 'a');
+    const std::string redos_fail = redos_miss + "!";
+    std::string err;
+
+    // Classic exponential-backtracking triggers must finish instantaneously and accurately.
+    CHECK_FALSE(NetScopeFilter::pattern_matches("re:(a|aa)+$", redos_fail, false, &err));
+    CHECK(err.empty());
+    CHECK(NetScopeFilter::pattern_matches("re:(a|aa)+$", redos_miss, false, &err));
+    CHECK(err.empty());
+
+    CHECK_FALSE(NetScopeFilter::pattern_matches("re:(a+)+$", redos_fail, false, &err));
+    CHECK(err.empty());
+    CHECK(NetScopeFilter::pattern_matches("re:(a+)+$", redos_miss, false, &err));
+    CHECK(err.empty());
+
+    CHECK_FALSE(NetScopeFilter::pattern_matches("re:(a*)*b", redos_fail, false, &err));
+    CHECK(err.empty());
+    CHECK(NetScopeFilter::pattern_matches("re:(a*)*b", redos_miss + "b", false, &err));
+
+    // Bounded quantifiers, escapes, negated character classes, and diagnostics.
+    CHECK(NetScopeFilter::pattern_matches(R"(re:^DDR\d_DQ[0-7]{1,2}$)", "DDR3_DQ12", false, &err));
+    CHECK(err.empty());
+    CHECK_FALSE(NetScopeFilter::pattern_matches(R"(re:^DDR\d_DQ[0-7]{1,2}$)", "DDR3_DQ123", false, &err));
+    CHECK(NetScopeFilter::pattern_matches(R"(re:^[^0-9]\w+$)", "SIG_1", true, &err));
+    CHECK_FALSE(NetScopeFilter::pattern_matches(R"(re:^[^0-9]\w+$)", "1SIG", true, &err));
+    CHECK(NetScopeFilter::pattern_matches(R"(re:a{2,})", "aaaa", true, &err));
+    CHECK_FALSE(NetScopeFilter::pattern_matches(R"(re:a{2,})", "a", true, &err));
+    CHECK(NetScopeFilter::pattern_matches(R"(re:a{0,0}b)", "b", true, &err));
+
+    // Invalid regex forms fail cleanly with explicit diagnostics (never throw).
+    CHECK_FALSE(NetScopeFilter::pattern_matches("re:a{5,2}", "aaa", false, &err));
+    CHECK_FALSE(err.empty());
+    CHECK_FALSE(NetScopeFilter::pattern_matches(R"(re:(a)\1)", "aa", false, &err));
+    CHECK_FALSE(err.empty());
+    CHECK_FALSE(NetScopeFilter::pattern_matches("re:*abc", "abc", false, &err));
+    CHECK_FALSE(err.empty());
+    CHECK_FALSE(NetScopeFilter::pattern_matches("re:abc)", "abc", false, &err));
+    CHECK_FALSE(err.empty());
+    CHECK_FALSE(NetScopeFilter::pattern_matches("re:a{999}", "a", false, &err));
+    CHECK_FALSE(err.empty());
+}
+
+TEST_CASE("polygon edge clipping rejects polygon edges entering the clearance band outside pad window (review #2.2)",
+          "[existing_normalize][existing][normalize][obstacles][off_board]") {
+    Board b = minimal_board(2);
+    const int net_sig = add_net(b, "SIG");
+    // Edge-connector finger spanning x in [5000, 5800], y in [0, 400].
+    add_pad(b, "J1", "1", net_sig, {5400, 200}, 0, Shape::rect(5000, 0, 5800, 400));
+
+    RouterOptions raw;
+    raw.edge_clearance_um = 500.0;
+    raw.clearance_margin_um = 10.0;
+    const RouterOptions opt = detail::with_margin(raw);
+    const auto wins = detail::edge_pad_outline_windows(b, opt.edge_clearance_um);
+    REQUIRE(wins.size() == 1);
+    const StaticChecker chk(b, opt);
+
+    // Exact review counterexample: only vertex (5400, 200) is <= 510, while edge (5400, 200)-(10000, 600)
+    // crosses y = 510 at x = 8965 (far outside x in [5000, 5800]) -> MUST be rejected!
+    const Shape bad_tri = Shape::polygon({{5400, 200}, {10000, 600}, {5400, 2000}});
+    CHECK_FALSE(detail::edge_window_exempts(wins, net_sig, 0, false, bad_tri, {0, 0}, {20000, 0},
+                                            opt.edge_clearance_um));
+    CHECK_FALSE(chk.clear_with_edge_windows(net_sig, 0, false, bad_tri, 0, wins));
+
+    // A triangle whose entire in-band portion stays inside x in [5000, 5800] passes!
+    const Shape good_tri = Shape::polygon({{5400, 200}, {5700, 600}, {5100, 600}});
+    CHECK(detail::edge_window_exempts(wins, net_sig, 0, false, good_tri, {0, 0}, {20000, 0},
+                                      opt.edge_clearance_um));
+    CHECK(chk.clear_with_edge_windows(net_sig, 0, false, good_tri, 0, wins));
+}
+
+TEST_CASE("full capsule segment and outward end caps are validated against outline and pad windows (review #2.3)",
+          "[existing_normalize][existing][normalize][obstacles][off_board]") {
+    Board b = minimal_board(2);
+    const int net_a = add_net(b, "A");
+    // Exact review counterexample: two same-net shallow-crossing circular pads at (-950, 2000) and (-950, 8000), r = 1000.
+    add_pad(b, "P1", "1", net_a, {-950, 2000}, -1, Shape::circle({-950, 2000}, 1000));
+    add_pad(b, "P2", "1", net_a, {-950, 8000}, -1, Shape::circle({-950, 8000}, 1000));
+    // Edge-connector finger at y in [0, 400] (no off-board pad copper below y = 0).
+    add_pad(b, "J1", "1", net_a, {5400, 200}, 0, Shape::rect(5000, 0, 5800, 400));
+
+    RouterOptions raw;
+    raw.edge_clearance_um = 500.0;
+    raw.clearance_margin_um = 10.0;
+    const RouterOptions opt = detail::with_margin(raw);
+    const auto wins = detail::edge_pad_outline_windows(b, opt.edge_clearance_um);
+    REQUIRE(wins.size() == 3);
+    const StaticChecker chk(b, opt);
+
+    // 1. Track joining P1 and P2 centers at x = -950 stays 825 um off-board (> 510 um edge clearance)
+    //    with both endpoints inside pads, but its off-board middle is outside every pad -> REJECTED!
+    CHECK_FALSE(chk.clear_with_edge_windows(net_a, 0, false, Shape::capsule({-950, 2000}, {-950, 8000}, 125), 0, wins));
+
+    // 2. Track ending at (5400, 50) with r = 125 on finger J1 (y in [0, 400]): endpoint center is
+    //    on-board, yet outward end cap protrudes to y = -75 outside both board and pad -> REJECTED!
+    CHECK_FALSE(chk.clear_with_edge_windows(net_a, 0, false, Shape::capsule({5400, 2000}, {5400, 50}, 125), 0, wins));
+
+    // 3. Oversized radius (r = 400) entering shallow pad P1 at (25, 2000) bulges off-board outside P1
+    //    (at y = 2000 +/- 399.2, dist to (-950, 2000) = 1030.5 > 1000) -> REJECTED!
+    CHECK_FALSE(chk.clear_with_edge_windows(net_a, 0, false, Shape::capsule({1500, 2000}, {25, 2000}, 400), 0, wins));
+
+    // 4. Valid r = 125 entry into P1 at (25, 2000) stays completely inside P1 where off-board -> ACCEPTED!
+    CHECK(chk.clear_with_edge_windows(net_a, 0, false, Shape::capsule({1500, 2000}, {25, 2000}, 125), 0, wins));
+}
+
+TEST_CASE("snapping, T-joints, and connectivity respect FixedVia instance overrides and backdrilled effective spans (review #2.4)",
+          "[existing_normalize][existing][normalize]") {
+    Board b = minimal_board(4);
+    // Padstack 0 is a 4-layer through via (0..3).
+    // Padstack 1 is a 4-layer through via backdrilled from bottom layers 2..3 (effective span 0..1).
+    ViaPadstack bd_vp;
+    bd_vp.name = "ThroughBackdrill23";
+    bd_vp.diameter = 600.0;
+    bd_vp.drill = 300.0;
+    bd_vp.top = 0;
+    bd_vp.bot = 3;
+    bd_vp.kind = ViaKind::Through;
+    bd_vp.backdrill_from = 2;
+    bd_vp.backdrill_to = 3;
+    b.vias.push_back(std::move(bd_vp));
+
+    const int n = add_net(b, "SIG");
+
+    // Instance 0 (snapping): buried via overriding through padstack 0 to inner layers 1..2 only!
+    FixedVia buried_snap;
+    buried_snap.net = n;
+    buried_snap.padstack = 0;
+    buried_snap.pos = {6000, 3000};
+    buried_snap.kind = ViaKind::Buried;
+    buried_snap.layer_from = 1;
+    buried_snap.layer_to = 2;
+    b.fixed_vias.push_back(buried_snap);
+
+    // Instance 1 (T-joint): buried via overriding through padstack 0 to inner layers 1..2 only!
+    FixedVia buried_t = buried_snap;
+    buried_t.pos = {6000, 7000};
+    b.fixed_vias.push_back(buried_t);
+
+    // Instance 2 (snapping): backdrilled padstack 1 (effective span 0..1; layer 3 B.Cu drilled away).
+    FixedVia backdrilled_snap;
+    backdrilled_snap.net = n;
+    backdrilled_snap.padstack = 1;
+    backdrilled_snap.pos = {12000, 3000};
+    b.fixed_vias.push_back(backdrilled_snap);
+
+    // Instance 3 (T-joint): backdrilled padstack 1 (effective span 0..1).
+    FixedVia backdrilled_t = backdrilled_snap;
+    backdrilled_t.pos = {12000, 7000};
+    b.fixed_vias.push_back(backdrilled_t);
+
+    // w0: F.Cu (layer 0) endpoint 1.2 um from buried_snap (1..2) -> MUST NOT snap!
+    b.fixed_wires.push_back({n, 0, 250.0, {{3000, 3000}, {6001.2, 3000}}});
+    // w1: F.Cu (layer 0) straight track passing across buried_t (6000, 7000) -> MUST NOT split!
+    b.fixed_wires.push_back({n, 0, 250.0, {{2000, 7000}, {10000, 7000}}});
+    // w2: In1.Cu (layer 1) endpoint 1.2 um from buried_snap (1..2) -> MUST snap!
+    b.fixed_wires.push_back({n, 1, 250.0, {{3000, 3000}, {6001.2, 3000}}});
+    // w3: In2.Cu (layer 2) straight track passing across buried_t (6000, 7000) -> MUST split!
+    b.fixed_wires.push_back({n, 2, 250.0, {{2000, 7000}, {10000, 7000}}});
+    // w4: layer 3 endpoint 1.2 um from backdrilled_snap (effective 0..1) -> MUST NOT snap!
+    b.fixed_wires.push_back({n, 3, 250.0, {{14000, 3000}, {12001.2, 3000}}});
+    // w5: layer 3 straight track passing across backdrilled_t (12000, 7000) -> MUST NOT split!
+    b.fixed_wires.push_back({n, 3, 250.0, {{10000, 7000}, {16000, 7000}}});
+
+    ExistingNormalizeOptions opt;
+    opt.snap_tolerance_um = 2.0;
+    opt.split_t_joints = true;
+    const ExistingNormalizeStats st = detail::normalize_existing_copper(b, opt);
+
+    CHECK(st.endpoints_snapped_to_via == 1);
+    CHECK(b.fixed_wires[0].pts.back().x == 6001.2);   // F.Cu NOT snapped to buried 1..2 via
+    CHECK(b.fixed_wires[1].pts.size() == 2);          // F.Cu NOT split by buried 1..2 via
+    CHECK(b.fixed_wires[2].pts.back().x == 6000.0);   // In1.Cu snapped to buried 1..2 via
+    REQUIRE(b.fixed_wires[3].pts.size() == 3);        // In2.Cu split by buried 1..2 via
+    CHECK(b.fixed_wires[3].pts[1].x == 6000.0);
+    CHECK(b.fixed_wires[4].pts.back().x == 12001.2);  // layer 3 NOT snapped to backdrilled 0..1 via
+    CHECK(b.fixed_wires[5].pts.size() == 2);          // layer 3 NOT split by backdrilled 0..1 via
+}
+
+TEST_CASE("fixed-point dead-ring and bridge pruning removes bridge-separated dead rings completely (review #2.5)",
+          "[existing_normalize][existing][normalize]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "T1", 2000, 2000}, {"TP1", "T2", 16000, 2000}};
+    s.nets = {{"N", {"T1-1", "T2-1"}}};
+    // Valid route T1-T2 split at J0 = (8000, 2000).
+    // Proximal dead Ring 1 (diamond touching w0 ONLY at J0 = (8000, 2000)).
+    // Single-segment bridge track from Ring 1 right corner (9500, 3500) to (12000, 3500).
+    // Distal dead Ring 2 attached at (12000, 3500).
+    s.wiring =
+        "    (wire (path F.Cu 250 2000 2000 8000 2000 16000 2000) (net N))\n"                          // w0: valid route (2 segs)
+        "    (wire (path F.Cu 250 8000 2000 6500 3500 8000 5000 9500 3500 8000 2000) (net N))\n"       // w1: Ring 1 (4 segs)
+        "    (wire (path F.Cu 250 9500 3500 12000 3500) (net N))\n"                                    // w2: single bridge track (1 seg)
+        "    (wire (path F.Cu 250 12000 3500 14000 3500 14000 5500 12000 5500 12000 3500) (net N))\n"; // w3: Ring 2 (4 segs)
+    Board b = read_dsn(make_dsn(s));
+    const auto ec = detail::analyse_existing(b, {}, net_flags(b, {"N"}));
+    REQUIRE(ec.segs.size() == 11);
+    for (std::size_t i = 0; i < ec.segs.size(); ++i) {
+        if (ec.segs[i].wire == 0) CHECK(ec.seg_removed[i] == Removal::Kept);
+        else CHECK(ec.seg_removed[i] == Removal::Dangling);  // Ring 1, bridge track, AND Ring 2 ALL pruned!
+    }
+    CHECK(ec.pad_group[0] >= 0);
+    CHECK(ec.pad_group[0] == ec.pad_group[1]);
 }

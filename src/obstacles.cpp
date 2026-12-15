@@ -466,15 +466,6 @@ std::string describe_static(const Board& b, const std::string& what, int na, int
     return ss.str();
 }
 
-bool point_in_edge_pad_window(const std::vector<EdgePadOutlineWindow>& windows, int net, int layer, Vec2 p) {
-    for (const EdgePadOutlineWindow& w : windows) {
-        if (w.net != net) continue;
-        if (layer >= 0 && w.layer >= 0 && w.layer != layer) continue;
-        if (dist_point_shape(p, w.pad_shape) <= kZeroGap) return true;
-    }
-    return false;
-}
-
 }  // namespace
 
 std::vector<EdgePadOutlineWindow> edge_pad_outline_windows(const Board& b, double edge_clearance_um) {
@@ -539,6 +530,218 @@ std::vector<EdgePadOutlineWindow> edge_pad_outline_windows(const Board& b, doubl
     return out;
 }
 
+namespace {
+
+// Clip segment `[a, b]` to the convex sub-interval where `dist_point_segment(p, edge_a, edge_b) <= thresh`.
+// Returns true and appends the clipped endpoints to `probes` if any point on `[a, b]` enters the band.
+bool collect_segment_band_probes(Vec2 a, Vec2 b, Vec2 edge_a, Vec2 edge_b, double thresh, std::vector<Vec2>& probes) {
+    const Vec2 ab = b - a;
+    if (norm(ab) <= kZeroGap) {
+        if (dist_point_segment(a, edge_a, edge_b) <= thresh) {
+            probes.push_back(a);
+            return true;
+        }
+        return false;
+    }
+    auto f = [&](double t) { return dist_point_segment(a + ab * t, edge_a, edge_b); };
+    double lo = 0.0, hi = 1.0;
+    for (int it = 0; it < 48; ++it) {
+        const double m1 = lo + (hi - lo) / 3.0;
+        const double m2 = hi - (hi - lo) / 3.0;
+        if (f(m1) < f(m2)) hi = m2;
+        else lo = m1;
+    }
+    const double t_mid = 0.5 * (lo + hi);
+    if (f(t_mid) > thresh) return false;
+    double t0 = 0.0;
+    if (f(0.0) > thresh) {
+        double a0 = 0.0, b0 = t_mid;
+        for (int it = 0; it < 44; ++it) {
+            const double m = 0.5 * (a0 + b0);
+            if (f(m) <= thresh) b0 = m;
+            else a0 = m;
+        }
+        t0 = b0;
+    }
+    double t1 = 1.0;
+    if (f(1.0) > thresh) {
+        double a1 = t_mid, b1 = 1.0;
+        for (int it = 0; it < 44; ++it) {
+            const double m = 0.5 * (a1 + b1);
+            if (f(m) <= thresh) a1 = m;
+            else b1 = m;
+        }
+        t1 = a1;
+    }
+    probes.push_back(a + ab * t0);
+    probes.push_back(a + ab * t1);
+    return true;
+}
+
+bool off_board_points_in_window(const std::vector<EdgePadOutlineWindow>& windows, int net, int layer,
+                                const std::vector<Vec2>& pts) {
+    constexpr double kTol = 1e-3;
+    if (pts.empty()) return true;
+    for (const EdgePadOutlineWindow& w : windows) {
+        if (w.net != net) continue;
+        if (layer >= 0 && w.layer >= 0 && w.layer != layer) continue;
+        bool ok = true;
+        for (Vec2 p : pts) {
+            if (dist_point_shape(p, w.pad_shape) > kTol) {
+                ok = false;
+                break;
+            }
+        }
+        if (ok) return true;
+    }
+    return false;
+}
+
+// Check that every off-board copper point of the disk `(center, r)` (including outward end caps
+// protruding across any outline edge) lies within a single matching EdgePadOutlineWindow.
+bool disk_off_board_ok(const Board& b, const std::vector<EdgePadOutlineWindow>& windows, int net, int layer, bool via,
+                       Vec2 center, double r) {
+    constexpr double kTol = 1e-3;
+    const bool center_in = b.inside_outline(center);
+    if (center_in && b.dist_to_outline(center) >= r - kTol) return true;
+    if (via) return false;
+
+    std::vector<Vec2> off_pts;
+    auto record_if_off = [&](Vec2 pt) {
+        if (!b.inside_outline(pt)) off_pts.push_back(pt);
+    };
+    if (!center_in) off_pts.push_back(center);
+    if (r > kZeroGap) {
+        constexpr double kPi = 3.14159265358979323846;
+        for (int k = 0; k < 16; ++k) {
+            const double ang = (2.0 * kPi * k) / 16.0;
+            record_if_off({center.x + r * std::cos(ang), center.y + r * std::sin(ang)});
+        }
+        for (const auto& poly : b.boundaries) {
+            const std::size_t n = poly.size();
+            for (std::size_t i = 0; i < n; ++i) {
+                const Vec2 e0 = poly[i], e1 = poly[(i + 1) % n];
+                const Vec2 q = closest_point_on_segment(center, e0, e1);
+                const double d = norm(center - q);
+                if (d >= r - kTol) continue;
+                const Vec2 ed = e1 - e0;
+                const double elen = norm(ed);
+                if (elen <= kZeroGap) continue;
+                const Vec2 T{ed.x / elen, ed.y / elen};
+                const Vec2 n1{-T.y, T.x};
+                const Vec2 n2{T.y, -T.x};
+                for (Vec2 ni : {n1, n2}) {
+                    bool outward = false;
+                    for (double step : {1.0, 0.1, 0.01}) {
+                        if (!b.inside_outline(q + ni * step)) {
+                            outward = true;
+                            break;
+                        }
+                    }
+                    if (!outward) continue;
+                    // Exact outward apex and 45-deg rim points of the bulging cap.
+                    off_pts.push_back(center + ni * r);
+                    constexpr double kDiag = 0.70710678118654752440;
+                    record_if_off(center + (ni * kDiag + T * kDiag) * r);
+                    record_if_off(center + (ni * kDiag - T * kDiag) * r);
+                    // Exact circle-edge intersection points where the copper rim crosses the outline.
+                    const double chord = std::sqrt(std::max(0.0, r * r - d * d));
+                    const double t_q = dot(q - e0, T);
+                    const double s_lo = std::clamp(t_q - chord, 0.0, elen);
+                    const double s_hi = std::clamp(t_q + chord, 0.0, elen);
+                    off_pts.push_back(e0 + T * s_lo);
+                    off_pts.push_back(e0 + T * s_hi);
+                }
+            }
+        }
+    }
+    return off_board_points_in_window(windows, net, layer, off_pts);
+}
+
+// Validate that a segment `[a, b]` (with optional copper radius `r`) has no off-board centerline
+// or outward copper outside a matching EdgePadOutlineWindow.
+bool segment_off_board_ok(const Board& b, const std::vector<EdgePadOutlineWindow>& windows, int net, int layer,
+                          bool via, Vec2 a, Vec2 b_pt, double r) {
+    constexpr double kTol = 1e-3;
+    if (!disk_off_board_ok(b, windows, net, layer, via, a, r)) return false;
+    const Vec2 ab = b_pt - a;
+    if (norm(ab) <= kZeroGap) return true;
+    if (!disk_off_board_ok(b, windows, net, layer, via, b_pt, r)) return false;
+
+    // 1. Split centerline [a, b] against all boundary edges: every off-board sub-segment must lie
+    //    wholly (with its lateral copper +/- r) inside a single matching pad window.
+    std::vector<double> ts{0.0, 1.0};
+    for (const auto& poly : b.boundaries) {
+        const std::size_t n = poly.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const Vec2 e0 = poly[i], e1 = poly[(i + 1) % n];
+            if (!segments_intersect(a, b_pt, e0, e1)) continue;
+            const Vec2 ev = e1 - e0;
+            const double denom = cross(ab, ev);
+            if (std::fabs(denom) > 1e-12) {
+                const double t = cross(e0 - a, ev) / denom;
+                if (t > 1e-9 && t < 1.0 - 1e-9) ts.push_back(t);
+            }
+        }
+    }
+    std::sort(ts.begin(), ts.end());
+    const double ab_len = norm(ab);
+    const Vec2 perp{-ab.y / ab_len, ab.x / ab_len};
+    for (std::size_t k = 0; k + 1 < ts.size(); ++k) {
+        if (ts[k + 1] - ts[k] <= 1e-12) continue;
+        const Vec2 p0 = a + ab * ts[k];
+        const Vec2 p1 = a + ab * ts[k + 1];
+        const Vec2 mid = (p0 + p1) * 0.5;
+        if (b.inside_outline(mid)) continue;
+        if (via) return false;
+        std::vector<Vec2> sub_pts{p0, mid, p1};
+        if (r > kZeroGap) {
+            for (Vec2 p : {p0, mid, p1}) {
+                const Vec2 lo = p - perp * r;
+                const Vec2 hi = p + perp * r;
+                if (!b.inside_outline(lo)) sub_pts.push_back(lo);
+                if (!b.inside_outline(hi)) sub_pts.push_back(hi);
+            }
+        }
+        if (!off_board_points_in_window(windows, net, layer, sub_pts)) return false;
+    }
+
+    // 2. Check any interior sub-segment where an on-board centerline passes within r of an edge
+    //    so its side copper bulges off-board across that boundary edge.
+    if (r > kZeroGap) {
+        std::vector<Vec2> bulge;
+        for (const auto& poly : b.boundaries) {
+            const std::size_t n = poly.size();
+            for (std::size_t i = 0; i < n; ++i) {
+                bulge.clear();
+                if (!collect_segment_band_probes(a, b_pt, poly[i], poly[(i + 1) % n], r - kTol, bulge)) continue;
+                for (Vec2 q : bulge)
+                    if (!disk_off_board_ok(b, windows, net, layer, via, q, r)) return false;
+                if (bulge.size() >= 2 &&
+                    !disk_off_board_ok(b, windows, net, layer, via, (bulge[0] + bulge[1]) * 0.5, r))
+                    return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool shape_outline_ok_with_windows(const Board& b, const std::vector<EdgePadOutlineWindow>& windows, int net,
+                                   int layer, bool via, const Shape& shape) {
+    if (shape.kind == Shape::Kind::Circle)
+        return disk_off_board_ok(b, windows, net, layer, via, shape.a, shape.r);
+    if (shape.kind == Shape::Kind::Capsule)
+        return segment_off_board_ok(b, windows, net, layer, via, shape.a, shape.b, shape.r);
+    const std::size_t n = shape.pts.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        if (!segment_off_board_ok(b, windows, net, layer, via, shape.pts[i], shape.pts[(i + 1) % n], 0.0))
+            return false;
+    }
+    return true;
+}
+
+}  // namespace
+
 bool edge_window_exempts(const std::vector<EdgePadOutlineWindow>& windows, int net, int layer, bool via,
                          const Shape& shape, Vec2 edge_a, Vec2 edge_b, double edge_clearance_um) {
     constexpr double kTol = 1e-3;
@@ -549,7 +752,7 @@ bool edge_window_exempts(const std::vector<EdgePadOutlineWindow>& windows, int n
     const Vec2 T{ed.x / elen, ed.y / elen};
     const double clear = std::max(0.0, edge_clearance_um);
 
-    // Collect the endpoints (or polygon vertices) of the sub-region of `shape` that lies within
+    // Collect the clipped endpoints of every sub-region of `shape` that enters within
     // edge_clearance_um of `[edge_a, edge_b]`.
     std::vector<Vec2> probes;
     double sr = 0.0;
@@ -558,47 +761,14 @@ bool edge_window_exempts(const std::vector<EdgePadOutlineWindow>& windows, int n
         probes.push_back(shape.a);
     } else if (shape.kind == Shape::Kind::Capsule) {
         sr = shape.r;
-        const double thresh = sr + clear + kZeroGap;
-        const Vec2 ab = shape.b - shape.a;
-        if (norm(ab) <= kZeroGap) {
-            probes.push_back(shape.a);
-        } else {
-            auto f = [&](double t) { return dist_point_segment(shape.a + ab * t, edge_a, edge_b); };
-            double lo = 0.0, hi = 1.0;
-            for (int it = 0; it < 48; ++it) {
-                const double m1 = lo + (hi - lo) / 3.0;
-                const double m2 = hi - (hi - lo) / 3.0;
-                if (f(m1) < f(m2)) hi = m2;
-                else lo = m1;
-            }
-            const double t_mid = 0.5 * (lo + hi);
-            if (f(t_mid) > thresh) return false;
-            double t0 = 0.0;
-            if (f(0.0) > thresh) {
-                double a0 = 0.0, b0 = t_mid;
-                for (int it = 0; it < 44; ++it) {
-                    const double m = 0.5 * (a0 + b0);
-                    if (f(m) <= thresh) b0 = m;
-                    else a0 = m;
-                }
-                t0 = b0;
-            }
-            double t1 = 1.0;
-            if (f(1.0) > thresh) {
-                double a1 = t_mid, b1 = 1.0;
-                for (int it = 0; it < 44; ++it) {
-                    const double m = 0.5 * (a1 + b1);
-                    if (f(m) <= thresh) a1 = m;
-                    else b1 = m;
-                }
-                t1 = a1;
-            }
-            probes.push_back(shape.a + ab * t0);
-            probes.push_back(shape.a + ab * t1);
-        }
+        if (!collect_segment_band_probes(shape.a, shape.b, edge_a, edge_b, sr + clear + kZeroGap, probes))
+            return false;
     } else {
-        for (Vec2 p : shape.pts)
-            if (dist_point_segment(p, edge_a, edge_b) <= clear + kZeroGap) probes.push_back(p);
+        const std::size_t n = shape.pts.size();
+        for (std::size_t i = 0; i < n; ++i)
+            collect_segment_band_probes(shape.pts[i], shape.pts[(i + 1) % n], edge_a, edge_b, clear + kZeroGap, probes);
+        if (point_in_shape(edge_a, shape)) probes.push_back(edge_a);
+        if (point_in_shape(edge_b, shape)) probes.push_back(edge_b);
         if (probes.empty()) return false;
     }
 
@@ -634,13 +804,9 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
     const RouterOptions& opt = opt_;
     const double c = net_clearance(b, net, opt);
     const Box q = shape.bbox().inflated(max_c_ + 1);
-    if (!b.boundaries.empty()) {
-        auto point_ok = [&](Vec2 pt) {
-            return b.inside_outline(pt) || (!via && point_in_edge_pad_window(windows, net, layer, pt));
-        };
-        const Vec2 probe = shape.a;
-        if (!point_ok(probe) || (shape.kind == Shape::Kind::Capsule && !point_ok(shape.b)))
-            out.push_back({describe_static(b, "copper outside board outline", net, -1), net, -1, probe});
+    if (!b.boundaries.empty() && !shape_outline_ok_with_windows(b, windows, net, layer, via, shape)) {
+        const Vec2 probe = shape.kind == Shape::Kind::Polygon && !shape.pts.empty() ? shape.pts[0] : shape.a;
+        out.push_back({describe_static(b, "copper outside board outline", net, -1), net, -1, probe});
     }
     sidx_->query(q, [&](int si) {
         const StaticItem& s = statics_[si];

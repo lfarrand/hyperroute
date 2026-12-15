@@ -4,12 +4,15 @@
 #include "existing.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <limits>
 #include <map>
 #include <numeric>
-#include <regex>
 #include <utility>
+
+#include "kr/via_spans.hpp"
 
 namespace kr::detail {
 
@@ -23,10 +26,17 @@ bool valid_via_padstack(const Board& b, const FixedVia& v) {
     return v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < b.vias.size();
 }
 
+// Resolve a fixed via's effective copper/barrel span, respecting FixedVia instance overrides
+// (layer_from/layer_to) first and otherwise ViaPadstack's effective span (including backdrill).
+LayerSpan fixed_via_span(const Board& b, const FixedVia& v) {
+    if (v.layer_from >= 0 || v.layer_to >= 0) return resolve_via_span(b, v);
+    if (valid_via_padstack(b, v)) return effective_via_span(b, b.vias[static_cast<std::size_t>(v.padstack)]);
+    return resolve_via_span(b, v);
+}
+
 bool via_spans(const Board& b, const FixedVia& v, int layer) {
-    if (!valid_via_padstack(b, v)) return false;
-    const ViaPadstack& ps = b.vias[static_cast<std::size_t>(v.padstack)];
-    return layer >= std::min(ps.top, ps.bot) && layer <= std::max(ps.top, ps.bot);
+    if (!valid_via_padstack(b, v) && v.layer_from < 0 && v.layer_to < 0) return false;
+    return via_touches_layer(fixed_via_span(b, v), layer);
 }
 
 double via_r(const Board& b, const FixedVia& v) {
@@ -56,11 +66,10 @@ bool touch_via_pad(const Board& b, const FixedVia& v, const Pad& p) {
 }
 
 bool touch_via_via(const Board& b, const FixedVia& v, const FixedVia& w) {
-    if (!valid_via_padstack(b, v) || !valid_via_padstack(b, w)) return false;
-    const ViaPadstack& p = b.vias[static_cast<std::size_t>(v.padstack)];
-    const ViaPadstack& q = b.vias[static_cast<std::size_t>(w.padstack)];
-    const bool share = std::max(std::min(p.top, p.bot), std::min(q.top, q.bot)) <=
-                       std::min(std::max(p.top, p.bot), std::max(q.top, q.bot));
+    if ((!valid_via_padstack(b, v) && v.layer_from < 0 && v.layer_to < 0) ||
+        (!valid_via_padstack(b, w) && w.layer_from < 0 && w.layer_to < 0))
+        return false;
+    const bool share = spans_overlap(fixed_via_span(b, v), fixed_via_span(b, w));
     return share && norm(v.pos - w.pos) <= via_r(b, v) + via_r(b, w) + kTouchTol;
 }
 
@@ -99,6 +108,9 @@ struct UnionFind {
 };
 
 constexpr std::size_t kMaxRegexLen = 256;
+constexpr std::size_t kMaxNfaStates = 2048;
+constexpr int kMaxRegexDepth = 32;
+constexpr int kMaxRegexRepeat = 64;
 
 bool is_regex_pattern(const std::string& pat, std::string& body) {
     if (pat.size() >= 3 && pat.compare(0, 3, "re:") == 0) {
@@ -112,48 +124,512 @@ bool is_regex_pattern(const std::string& pat, std::string& body) {
     return false;
 }
 
-// Static ReDoS guard: rejects nested quantifiers such as (a+)+, (a*)*, (.+){2,}.
-bool has_nested_quantifiers(const std::string& expr) {
-    std::vector<uint8_t> group_has_quant;
-    bool in_class = false;
-    bool escaped = false;
-    auto is_quant = [](char c) { return c == '*' || c == '+' || c == '?' || c == '{'; };
-    for (std::size_t i = 0; i < expr.size(); ++i) {
-        const char ch = expr[i];
-        if (escaped) {
-            escaped = false;
-            continue;
+// Guaranteed linear-time O(|states| * |text|) Thompson NFA regex engine (zero backtracking,
+// immune to exponential ReDoS patterns such as `(a|aa)+$` and `(a+)+$`).
+struct CharBitmap {
+    std::array<uint64_t, 4> bits{0, 0, 0, 0};
+
+    void set(unsigned char c) { bits[c >> 6] |= (uint64_t{1} << (c & 63)); }
+    bool test(unsigned char c) const { return (bits[c >> 6] & (uint64_t{1} << (c & 63))) != 0; }
+    void invert() {
+        for (auto& w : bits) w = ~w;
+    }
+    void set_char(unsigned char c, bool case_sensitive) {
+        set(c);
+        if (!case_sensitive) {
+            set(static_cast<unsigned char>(std::tolower(c)));
+            set(static_cast<unsigned char>(std::toupper(c)));
         }
-        if (ch == '\\') {
-            escaped = true;
-            continue;
+    }
+    void set_range(unsigned char lo, unsigned char hi, bool case_sensitive) {
+        for (int c = lo; c <= hi; ++c) set_char(static_cast<unsigned char>(c), case_sensitive);
+    }
+    void set_escape_class(char code) {
+        for (int i = 0; i < 256; ++i) {
+            const auto ch = static_cast<unsigned char>(i);
+            bool hit = false;
+            if (code == 'd' || code == 'D') hit = std::isdigit(ch) != 0;
+            else if (code == 'w' || code == 'W') hit = std::isalnum(ch) != 0 || ch == '_';
+            else if (code == 's' || code == 'S') hit = std::isspace(ch) != 0;
+            if (code == 'D' || code == 'W' || code == 'S') hit = !hit;
+            if (hit) set(ch);
         }
-        if (in_class) {
-            if (ch == ']') in_class = false;
-            continue;
+    }
+};
+
+struct NfaState {
+    enum class Op : uint8_t { Split, Match, Any, Class, StartAnchor, EndAnchor };
+    Op op = Op::Split;
+    int out1 = -1;
+    int out2 = -1;
+    CharBitmap cls;
+};
+
+struct NfaFrag {
+    int start = -1;
+    std::vector<std::pair<int, int>> dangling;
+};
+
+struct ThompsonNfa {
+    std::vector<NfaState> states;
+    int start = -1;
+    int match_state = -1;
+
+    int add_state(const NfaState& s, std::string& err) {
+        if (states.size() >= kMaxNfaStates) {
+            err = "regex exceeds maximum NFA state limit";
+            return -1;
         }
-        if (ch == '[') {
-            in_class = true;
-            continue;
+        const int id = static_cast<int>(states.size());
+        states.push_back(s);
+        return id;
+    }
+
+    void patch(const std::vector<std::pair<int, int>>& list, int target) {
+        for (const auto& [sid, slot] : list) {
+            if (slot == 1) states[static_cast<std::size_t>(sid)].out1 = target;
+            else states[static_cast<std::size_t>(sid)].out2 = target;
+        }
+    }
+
+    bool full_match(const std::string& text) const {
+        if (start < 0 || match_state < 0) return false;
+        const std::size_t n = states.size();
+        std::vector<int> mark(n, 0);
+        int stamp = 0;
+        std::vector<int> cur, next, stack;
+        cur.reserve(n);
+        next.reserve(n);
+        stack.reserve(n);
+
+        auto add_closure = [&](const std::vector<int>& seeds, std::size_t pos, std::vector<int>& out) {
+            out.clear();
+            ++stamp;
+            stack.clear();
+            for (int s : seeds)
+                if (s >= 0 && mark[static_cast<std::size_t>(s)] != stamp) {
+                    mark[static_cast<std::size_t>(s)] = stamp;
+                    stack.push_back(s);
+                }
+            while (!stack.empty()) {
+                const int s = stack.back();
+                stack.pop_back();
+                const NfaState& st = states[static_cast<std::size_t>(s)];
+                auto push = [&](int t) {
+                    if (t >= 0 && mark[static_cast<std::size_t>(t)] != stamp) {
+                        mark[static_cast<std::size_t>(t)] = stamp;
+                        stack.push_back(t);
+                    }
+                };
+                if (st.op == NfaState::Op::Split) {
+                    push(st.out1);
+                    push(st.out2);
+                } else if (st.op == NfaState::Op::StartAnchor) {
+                    if (pos == 0) push(st.out1);
+                } else if (st.op == NfaState::Op::EndAnchor) {
+                    if (pos == text.size()) push(st.out1);
+                } else {
+                    out.push_back(s);
+                }
+            }
+        };
+
+        add_closure({start}, 0, cur);
+        for (std::size_t pos = 0; pos < text.size() && !cur.empty(); ++pos) {
+            const auto ch = static_cast<unsigned char>(text[pos]);
+            std::vector<int> step_seeds;
+            for (int s : cur) {
+                const NfaState& st = states[static_cast<std::size_t>(s)];
+                if (st.op == NfaState::Op::Any || (st.op == NfaState::Op::Class && st.cls.test(ch)))
+                    if (st.out1 >= 0) step_seeds.push_back(st.out1);
+            }
+            add_closure(step_seeds, pos + 1, next);
+            cur.swap(next);
+        }
+        return std::find(cur.begin(), cur.end(), match_state) != cur.end();
+    }
+};
+
+class RegexParser {
+public:
+    RegexParser(const std::string& pat, bool case_sensitive, ThompsonNfa& nfa, std::string& err)
+        : pat_(pat), cs_(case_sensitive), nfa_(nfa), err_(err) {}
+
+    bool compile() {
+        NfaFrag root = parse_alt(0);
+        if (!err_.empty()) return false;
+        if (pos_ != pat_.size()) {
+            err_ = "unexpected ')' in regex";
+            return false;
+        }
+        NfaState acc;
+        acc.op = NfaState::Op::Match;
+        const int mid = nfa_.add_state(acc, err_);
+        if (mid < 0) return false;
+        if (root.start < 0) {
+            nfa_.start = mid;
+        } else {
+            nfa_.patch(root.dangling, mid);
+            nfa_.start = root.start;
+        }
+        nfa_.match_state = mid;
+        return true;
+    }
+
+private:
+    NfaFrag make_empty() {
+        NfaState s;
+        s.op = NfaState::Op::Split;
+        const int id = nfa_.add_state(s, err_);
+        if (id < 0) return {};
+        return {id, {{id, 1}}};
+    }
+
+    NfaFrag concat(NfaFrag a, NfaFrag b) {
+        if (a.start < 0) return b;
+        if (b.start < 0) return a;
+        nfa_.patch(a.dangling, b.start);
+        a.dangling = std::move(b.dangling);
+        return a;
+    }
+
+    NfaFrag alternate(NfaFrag a, NfaFrag b) {
+        if (a.start < 0) a = make_empty();
+        if (b.start < 0) b = make_empty();
+        if (!err_.empty()) return {};
+        NfaState s;
+        s.op = NfaState::Op::Split;
+        s.out1 = a.start;
+        s.out2 = b.start;
+        const int id = nfa_.add_state(s, err_);
+        if (id < 0) return {};
+        NfaFrag out;
+        out.start = id;
+        out.dangling = std::move(a.dangling);
+        out.dangling.insert(out.dangling.end(), b.dangling.begin(), b.dangling.end());
+        return out;
+    }
+
+    NfaFrag parse_alt(int depth) {
+        if (depth > kMaxRegexDepth) {
+            err_ = "regex group nesting exceeds maximum depth";
+            return {};
+        }
+        NfaFrag left = parse_concat(depth);
+        if (!err_.empty()) return {};
+        while (pos_ < pat_.size() && pat_[pos_] == '|') {
+            ++pos_;
+            NfaFrag right = parse_concat(depth);
+            if (!err_.empty()) return {};
+            left = alternate(std::move(left), std::move(right));
+            if (!err_.empty()) return {};
+        }
+        return left;
+    }
+
+    NfaFrag parse_concat(int depth) {
+        NfaFrag acc;
+        while (pos_ < pat_.size() && pat_[pos_] != ')' && pat_[pos_] != '|') {
+            NfaFrag item = parse_quant(depth);
+            if (!err_.empty()) return {};
+            acc = concat(std::move(acc), std::move(item));
+        }
+        return acc;
+    }
+
+    bool parse_repeat_bounds(int& lo, int& hi) {
+        // pos_ is at '{'
+        const std::size_t save = pos_;
+        ++pos_;
+        auto read_num = [&](int& out) {
+            if (pos_ >= pat_.size() || !std::isdigit(static_cast<unsigned char>(pat_[pos_]))) return false;
+            int val = 0;
+            while (pos_ < pat_.size() && std::isdigit(static_cast<unsigned char>(pat_[pos_]))) {
+                val = val * 10 + (pat_[pos_] - '0');
+                if (val > kMaxRegexRepeat) {
+                    err_ = "regex repetition count exceeds safe limit";
+                    return false;
+                }
+                ++pos_;
+            }
+            out = val;
+            return true;
+        };
+        if (!read_num(lo)) {
+            if (err_.empty()) {
+                pos_ = save;
+                return false;
+            }
+            return false;
+        }
+        hi = lo;
+        if (pos_ < pat_.size() && pat_[pos_] == ',') {
+            ++pos_;
+            if (pos_ < pat_.size() && pat_[pos_] == '}') {
+                hi = -1;  // unbounded upper
+            } else if (!read_num(hi)) {
+                if (err_.empty()) err_ = "invalid repetition bounds in regex";
+                return false;
+            }
+        }
+        if (pos_ >= pat_.size() || pat_[pos_] != '}') {
+            err_ = "unterminated repetition brace in regex";
+            return false;
+        }
+        ++pos_;
+        if (hi >= 0 && hi < lo) {
+            err_ = "invalid repetition range in regex (max < min)";
+            return false;
+        }
+        return true;
+    }
+
+    NfaFrag parse_quant(int depth) {
+        const std::size_t atom_start = pos_;
+        NfaFrag atom = parse_atom(depth);
+        if (!err_.empty()) return {};
+
+        while (pos_ < pat_.size()) {
+            const char q = pat_[pos_];
+            if (q == '*' || q == '+' || q == '?') {
+                ++pos_;
+                if (pos_ < pat_.size() && pat_[pos_] == '?') ++pos_;  // non-greedy suffix (same full-match language)
+                NfaState sp;
+                sp.op = NfaState::Op::Split;
+                if (q == '*') {
+                    sp.out1 = atom.start;
+                    const int id = nfa_.add_state(sp, err_);
+                    if (id < 0) return {};
+                    nfa_.patch(atom.dangling, id);
+                    atom = {id, {{id, 2}}};
+                } else if (q == '+') {
+                    sp.out1 = atom.start;
+                    const int id = nfa_.add_state(sp, err_);
+                    if (id < 0) return {};
+                    nfa_.patch(atom.dangling, id);
+                    atom.dangling = {{id, 2}};
+                } else {
+                    sp.out1 = atom.start;
+                    const int id = nfa_.add_state(sp, err_);
+                    if (id < 0) return {};
+                    atom.start = id;
+                    atom.dangling.push_back({id, 2});
+                }
+            } else if (q == '{') {
+                int lo = 0, hi = 0;
+                if (!parse_repeat_bounds(lo, hi)) {
+                    if (!err_.empty()) return {};
+                    break;
+                }
+                if (pos_ < pat_.size() && pat_[pos_] == '?') ++pos_;
+                const std::size_t after_quant = pos_;
+                auto reparse_atom = [&]() -> NfaFrag {
+                    const std::size_t saved = pos_;
+                    pos_ = atom_start;
+                    NfaFrag copy = parse_atom(depth);
+                    pos_ = saved;
+                    return copy;
+                };
+                NfaFrag built;
+                if (lo == 0 && hi == 0) {
+                    built = make_empty();
+                } else {
+                    for (int k = 0; k < lo; ++k) {
+                        NfaFrag piece = (k == 0) ? std::move(atom) : reparse_atom();
+                        if (!err_.empty()) return {};
+                        built = concat(std::move(built), std::move(piece));
+                    }
+                    if (hi < 0) {
+                        NfaFrag tail = (lo == 0) ? std::move(atom) : reparse_atom();
+                        if (!err_.empty()) return {};
+                        NfaState sp;
+                        sp.op = NfaState::Op::Split;
+                        sp.out1 = tail.start;
+                        const int id = nfa_.add_state(sp, err_);
+                        if (id < 0) return {};
+                        nfa_.patch(tail.dangling, id);
+                        built = concat(std::move(built), NfaFrag{id, {{id, 2}}});
+                    } else {
+                        for (int k = lo; k < hi; ++k) {
+                            NfaFrag opt_piece = (lo == 0 && k == 0) ? std::move(atom) : reparse_atom();
+                            if (!err_.empty()) return {};
+                            NfaState sp;
+                            sp.op = NfaState::Op::Split;
+                            sp.out1 = opt_piece.start;
+                            const int id = nfa_.add_state(sp, err_);
+                            if (id < 0) return {};
+                            opt_piece.start = id;
+                            opt_piece.dangling.push_back({id, 2});
+                            built = concat(std::move(built), std::move(opt_piece));
+                        }
+                    }
+                }
+                pos_ = after_quant;
+                atom = std::move(built);
+            } else {
+                break;
+            }
+        }
+        return atom;
+    }
+
+    NfaFrag parse_char_class() {
+        // pos_ is at '['
+        ++pos_;
+        bool neg = false;
+        if (pos_ < pat_.size() && pat_[pos_] == '^') {
+            neg = true;
+            ++pos_;
+        }
+        CharBitmap bm;
+        bool first = true;
+        bool closed = false;
+        while (pos_ < pat_.size()) {
+            const char ch = pat_[pos_];
+            if (ch == ']' && !first) {
+                ++pos_;
+                closed = true;
+                break;
+            }
+            first = false;
+            bool is_shorthand = false;
+            unsigned char lo_ch = 0;
+            if (ch == '\\') {
+                ++pos_;
+                if (pos_ >= pat_.size()) break;
+                const char esc = pat_[pos_++];
+                if (esc == 'd' || esc == 'D' || esc == 'w' || esc == 'W' || esc == 's' || esc == 'S') {
+                    bm.set_escape_class(esc);
+                    is_shorthand = true;
+                } else {
+                    lo_ch = static_cast<unsigned char>(esc);
+                }
+            } else {
+                lo_ch = static_cast<unsigned char>(pat_[pos_++]);
+            }
+            if (is_shorthand) continue;
+            if (pos_ + 1 < pat_.size() && pat_[pos_] == '-' && pat_[pos_ + 1] != ']') {
+                ++pos_;
+                unsigned char hi_ch = 0;
+                if (pat_[pos_] == '\\') {
+                    ++pos_;
+                    if (pos_ >= pat_.size()) break;
+                    hi_ch = static_cast<unsigned char>(pat_[pos_++]);
+                } else {
+                    hi_ch = static_cast<unsigned char>(pat_[pos_++]);
+                }
+                if (hi_ch < lo_ch) {
+                    err_ = "invalid character class range in regex";
+                    return {};
+                }
+                bm.set_range(lo_ch, hi_ch, cs_);
+            } else {
+                bm.set_char(lo_ch, cs_);
+            }
+        }
+        if (!closed) {
+            err_ = "unterminated character class in regex";
+            return {};
+        }
+        if (neg) bm.invert();
+        NfaState s;
+        s.op = NfaState::Op::Class;
+        s.cls = bm;
+        const int id = nfa_.add_state(s, err_);
+        if (id < 0) return {};
+        return {id, {{id, 1}}};
+    }
+
+    NfaFrag parse_atom(int depth) {
+        if (pos_ >= pat_.size()) {
+            err_ = "unexpected end of regex";
+            return {};
+        }
+        const char ch = pat_[pos_];
+        if (ch == '*' || ch == '+' || ch == '?') {
+            err_ = "quantifier has nothing to repeat in regex";
+            return {};
         }
         if (ch == '(') {
-            group_has_quant.push_back(0);
-            continue;
+            ++pos_;
+            if (pos_ + 1 < pat_.size() && pat_[pos_] == '?' && pat_[pos_ + 1] == ':') {
+                pos_ += 2;
+            } else if (pos_ < pat_.size() && pat_[pos_] == '?') {
+                err_ = "unsupported group extension in regex";
+                return {};
+            }
+            NfaFrag inner = parse_alt(depth + 1);
+            if (!err_.empty()) return {};
+            if (pos_ >= pat_.size() || pat_[pos_] != ')') {
+                err_ = "unterminated group in regex";
+                return {};
+            }
+            ++pos_;
+            if (inner.start < 0) return make_empty();
+            return inner;
         }
-        if (ch == ')') {
-            if (group_has_quant.empty()) continue;
-            const uint8_t inner = group_has_quant.back();
-            group_has_quant.pop_back();
-            const bool outer_quant = (i + 1 < expr.size()) && is_quant(expr[i + 1]);
-            if (inner && outer_quant) return true;
-            if ((inner || outer_quant) && !group_has_quant.empty()) group_has_quant.back() = 1;
-            continue;
+        if (ch == '[') return parse_char_class();
+        if (ch == '.') {
+            ++pos_;
+            NfaState s;
+            s.op = NfaState::Op::Any;
+            const int id = nfa_.add_state(s, err_);
+            if (id < 0) return {};
+            return {id, {{id, 1}}};
         }
-        if (is_quant(ch) && !group_has_quant.empty() && !(ch == '?' && i > 0 && expr[i - 1] == '('))
-            group_has_quant.back() = 1;
+        if (ch == '^') {
+            ++pos_;
+            NfaState s;
+            s.op = NfaState::Op::StartAnchor;
+            const int id = nfa_.add_state(s, err_);
+            if (id < 0) return {};
+            return {id, {{id, 1}}};
+        }
+        if (ch == '$') {
+            ++pos_;
+            NfaState s;
+            s.op = NfaState::Op::EndAnchor;
+            const int id = nfa_.add_state(s, err_);
+            if (id < 0) return {};
+            return {id, {{id, 1}}};
+        }
+        if (ch == '\\') {
+            ++pos_;
+            if (pos_ >= pat_.size()) {
+                err_ = "trailing backslash in regex";
+                return {};
+            }
+            const char esc = pat_[pos_++];
+            if (esc >= '1' && esc <= '9') {
+                err_ = "backreferences are not supported in safe regex";
+                return {};
+            }
+            NfaState s;
+            s.op = NfaState::Op::Class;
+            if (esc == 'd' || esc == 'D' || esc == 'w' || esc == 'W' || esc == 's' || esc == 'S') {
+                s.cls.set_escape_class(esc);
+            } else {
+                s.cls.set_char(static_cast<unsigned char>(esc), cs_);
+            }
+            const int id = nfa_.add_state(s, err_);
+            if (id < 0) return {};
+            return {id, {{id, 1}}};
+        }
+        ++pos_;
+        NfaState s;
+        s.op = NfaState::Op::Class;
+        s.cls.set_char(static_cast<unsigned char>(ch), cs_);
+        const int id = nfa_.add_state(s, err_);
+        if (id < 0) return {};
+        return {id, {{id, 1}}};
     }
-    return false;
-}
+
+    const std::string& pat_;
+    bool cs_ = false;
+    ThompsonNfa& nfa_;
+    std::string& err_;
+    std::size_t pos_ = 0;
+};
 
 }  // namespace
 
@@ -176,10 +652,11 @@ ExistingNormalizeStats split_existing_t_joints(Board& b, double tol_um) {
             if (finite_pt(w.pts[j])) list.push_back({w.pts[j], static_cast<int>(wi), static_cast<int>(j)});
     }
     for (const FixedVia& v : b.fixed_vias) {
-        if (v.net < 0 || !valid_via_padstack(b, v) || !finite_pt(v.pos)) continue;
-        const ViaPadstack& ps = b.vias[static_cast<std::size_t>(v.padstack)];
-        const int lo = std::min(ps.top, ps.bot), hi = std::max(ps.top, ps.bot);
-        for (int l = lo; l <= hi; ++l) cands[{v.net, l}].push_back({v.pos, -1, -1});
+        if (v.net < 0 || !finite_pt(v.pos)) continue;
+        if (!valid_via_padstack(b, v) && v.layer_from < 0 && v.layer_to < 0) continue;
+        const LayerSpan sp = fixed_via_span(b, v);
+        if (!sp.well_formed()) continue;
+        for (int l = sp.from; l <= sp.to; ++l) cands[{v.net, l}].push_back({v.pos, -1, -1});
     }
 
     for (std::size_t wi = 0; wi < b.fixed_wires.size(); ++wi) {
@@ -253,7 +730,8 @@ ExistingNormalizeStats normalize_existing_copper(Board& b, const ExistingNormali
 
         std::map<int, std::vector<std::size_t>> vias_by_net;
         for (std::size_t i = 0; i < b.fixed_vias.size(); ++i)
-            if (b.fixed_vias[i].net >= 0 && valid_via_padstack(b, b.fixed_vias[i]) && finite_pt(b.fixed_vias[i].pos))
+            if (b.fixed_vias[i].net >= 0 && finite_pt(b.fixed_vias[i].pos) &&
+                (valid_via_padstack(b, b.fixed_vias[i]) || b.fixed_vias[i].layer_from >= 0 || b.fixed_vias[i].layer_to >= 0))
                 vias_by_net[b.fixed_vias[i].net].push_back(i);
 
         struct WireEnd {
@@ -371,19 +849,14 @@ bool NetScopeFilter::pattern_matches(const std::string& pattern, const std::stri
             if (error) *error = "regex pattern exceeds maximum safe length";
             return false;
         }
-        if (has_nested_quantifiers(body)) {
-            if (error) *error = "regex pattern rejected: nested quantifiers";
+        ThompsonNfa nfa;
+        std::string err;
+        RegexParser parser(body, case_sensitive, nfa, err);
+        if (!parser.compile()) {
+            if (error) *error = err;
             return false;
         }
-        try {
-            auto flags = std::regex::ECMAScript;
-            if (!case_sensitive) flags |= std::regex::icase;
-            const std::regex rx(body, flags);
-            return std::regex_match(net_name, rx);
-        } catch (const std::regex_error& e) {
-            if (error) *error = e.what();
-            return false;
-        }
+        return nfa.full_match(net_name);
     }
     return glob_match(pattern, net_name, case_sensitive);
 }
@@ -649,6 +1122,7 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
         return true;
     };
     auto peel_loose = [&]() {
+        bool removed_any = false;
         std::vector<std::size_t> todo;
         std::vector<uint8_t> queued(E, 0);
         for (std::size_t e = P; e < E; ++e)
@@ -662,12 +1136,14 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
             queued[e] = 0;
             if (!prunable(e) || !loose(e)) continue;
             remove(e, Removal::Dangling);
+            removed_any = true;
             for (std::size_t o : adj[e])
                 if (!queued[o] && prunable(o) && loose(o)) {
                     todo.push_back(o);
                     queued[o] = 1;
                 }
         }
+        return removed_any;
     };
     peel_loose();
 
@@ -682,43 +1158,48 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
     };
     UnionFind uf = build_components();
 
-    // Islands and single-pad dead rings: kept copper of a pruned net whose component has no
-    // pour anchor and at most one pad (cannot join two pads or reach a pour) is dangling
-    // regardless of cyclic topology. Pour-anchored copper (e.g. a standalone stitching via
-    // joining two same-net planes) is kept intact.
-    std::vector<int> pad_count(E, 0);
-    std::vector<int> pour_count(E, 0);
-    for (std::size_t e = 0; e < E; ++e) {
-        if (removed(e)) continue;
-        const auto r = static_cast<std::size_t>(uf.find(static_cast<int>(e)));
-        if (e < P) ++pad_count[r];
-        else if (pours[e] > 0) ++pour_count[r];
-    }
-    bool removed_ring = false;
-    for (std::size_t e = P; e < E; ++e) {
-        if (!prunable(e)) continue;
-        const auto r = static_cast<std::size_t>(uf.find(static_cast<int>(e)));
-        if (pour_count[r] == 0 && pad_count[r] <= 1) {
-            remove(e, Removal::Dangling);
-            removed_ring = true;
-        }
-    }
-
-    // Closed-ring walk guard for anchored components (e.g. a dead loop or figure-8 lobe
-    // attached to an otherwise valid 2-pad or pour-anchored route): decompose each component's
-    // junction-hub graph into biconnected components via iterative Tarjan DFS (O(V + E), zero
-    // recursion) and peel dead leaf rings that contain no anchors strictly outside their cut-vertex.
-    std::map<std::size_t, std::vector<std::size_t>> pruned_comps;
-    for (std::size_t e = 0; e < E; ++e) {
-        if (removed(e) || net_of[e] < 0) continue;
-        if (!flagged(prune, net_of[e]) || !mutable_net(net_of[e])) continue;
-        const auto r = static_cast<std::size_t>(uf.find(static_cast<int>(e)));
-        if (pad_count[r] >= 2 || pour_count[r] > 0) pruned_comps[r].push_back(e);
-    }
-
+    // Fixed-point loop: prune unanchored islands/single-pad dead rings, peel dead leaf cycles
+    // and bridge blocks via iterative Tarjan biconnected components + block-cut tree (O(V + E),
+    // zero recursion), and re-run loose-end peeling until no further dangling copper remains.
     std::vector<int> elem_stamp(E, 0);
     int cur_stamp = 0;
-    for (const auto& [comp_root, comp_els] : pruned_comps) {
+    for (;;) {
+        bool pass_removed = false;
+
+        // Islands and single-pad dead rings: kept copper of a pruned net whose component has no
+        // pour anchor and at most one pad (cannot join two pads or reach a pour) is dangling
+        // regardless of cyclic topology. Pour-anchored copper (e.g. a standalone stitching via
+        // joining two same-net planes) is kept intact.
+        std::vector<int> pad_count(E, 0);
+        std::vector<int> pour_count(E, 0);
+        for (std::size_t e = 0; e < E; ++e) {
+            if (removed(e)) continue;
+            const auto r = static_cast<std::size_t>(uf.find(static_cast<int>(e)));
+            if (e < P) ++pad_count[r];
+            else if (pours[e] > 0) ++pour_count[r];
+        }
+        for (std::size_t e = P; e < E; ++e) {
+            if (!prunable(e)) continue;
+            const auto r = static_cast<std::size_t>(uf.find(static_cast<int>(e)));
+            if (pour_count[r] == 0 && pad_count[r] <= 1) {
+                remove(e, Removal::Dangling);
+                pass_removed = true;
+            }
+        }
+
+        // Closed-ring walk guard for anchored components (e.g. a dead loop, figure-8 lobe, or
+        // bridge-separated dead rings attached to an otherwise valid 2-pad or pour-anchored
+        // route): decompose each component's junction-hub graph into biconnected components and
+        // peel dead leaf cycles and leaf bridge blocks with exact bridge-safety verification.
+        std::map<std::size_t, std::vector<std::size_t>> pruned_comps;
+        for (std::size_t e = 0; e < E; ++e) {
+            if (removed(e) || net_of[e] < 0) continue;
+            if (!flagged(prune, net_of[e]) || !mutable_net(net_of[e])) continue;
+            const auto r = static_cast<std::size_t>(uf.find(static_cast<int>(e)));
+            if (pad_count[r] >= 2 || pour_count[r] > 0) pruned_comps[r].push_back(e);
+        }
+
+        for (const auto& [comp_root, comp_els] : pruned_comps) {
         (void)comp_root;
         std::size_t comp_copper = 0;
         for (std::size_t e : comp_els)
@@ -1025,7 +1506,7 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
                     }
                 }
             }
-            if (block_locked || b_elems.size() < 2) continue;
+            if (block_locked || b_elems.empty()) continue;
 
             for (int v : block_verts[bi]) {
                 if (v == cut_v || static_cast<std::size_t>(v) >= hub_vias.size()) continue;
@@ -1072,9 +1553,9 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
             }
             if (!bridge_safe) continue;
 
-            // Prune this dead leaf cycle.
+            // Prune this dead leaf cycle or leaf bridge block.
             for (std::size_t e : b_elems) remove(e, Removal::Dangling);
-            removed_ring = true;
+            pass_removed = true;
             block_dead[bi] = 1;
             for (int v : block_verts[bi]) --vert_live_deg[static_cast<std::size_t>(v)];
             if (vert_live_deg[static_cast<std::size_t>(cut_v)] == 1) {
@@ -1086,9 +1567,9 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
                 }
             }
         }
-    }
+        }  // end pruned_comps loop
 
-    if (removed_ring) {
+        if (!pass_removed) break;
         peel_loose();
         uf = build_components();
     }
