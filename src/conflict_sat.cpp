@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/conflict_sat.hpp"
+#include "kr/via_spans.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -42,8 +43,36 @@ std::int64_t quantize_um(double v) {
     return static_cast<std::int64_t>(std::llround(v));
 }
 
+LayerSpan conflict_via_span(const Board& board, const ViaPadstack& vp) {
+    const int nl = static_cast<int>(board.layers.size());
+    const LayerSpan all_layers{0, std::max(0, nl - 1)};
+    if (vp.layer_from >= 0 || vp.layer_to >= 0 || vp.kind != ViaKind::Through || vp.backdrill_from >= 0) {
+        const LayerSpan eff = effective_via_span(board, vp);
+        if (eff.valid(nl)) return eff;
+    }
+    if (vp.top >= 0 && vp.bot >= 0 && vp.top != vp.bot) {
+        const LayerSpan tb = normalize_span(vp.top, vp.bot);
+        if (tb.valid(nl)) return tb;
+    }
+    const LayerSpan raw = resolve_via_span(board, vp);
+    return raw.valid(nl) ? raw : all_layers;
+}
+
+LayerSpan fixed_via_span(const Board& board, const FixedVia& fv) {
+    const int nl = static_cast<int>(board.layers.size());
+    const LayerSpan all_layers{0, std::max(0, nl - 1)};
+    if (fv.layer_from >= 0 && fv.layer_to >= 0) {
+        const LayerSpan sp = normalize_span(fv.layer_from, fv.layer_to);
+        return sp.valid(nl) ? sp : all_layers;
+    }
+    if (fv.padstack >= 0 && fv.padstack < static_cast<int>(board.vias.size())) {
+        return conflict_via_span(board, board.vias[static_cast<std::size_t>(fv.padstack)]);
+    }
+    return all_layers;
+}
+
 struct GeomItem {
-    int layer = -1;  // -1 = all layers (via)
+    LayerSpan span;  // inclusive copper layer span [from, to]
     bool via = false;
     Vec2 p0;
     Vec2 p1;
@@ -59,13 +88,16 @@ struct CandidateGeom {
 };
 
 CandidateGeom extract_candidate_geom(const Board& board, const CandidateRoute& cand) {
+    const int nl = static_cast<int>(board.layers.size());
+    const LayerSpan all_layers{0, std::max(0, nl - 1)};
     CandidateGeom g;
     g.items.reserve(cand.wires.size() * 2 + cand.vias.size());
     for (const auto& w : cand.wires) {
         const double r = std::max(0.0, w.width * 0.5);
+        const LayerSpan wsp{w.layer, w.layer};
         if (w.pts.size() == 1) {
             GeomItem it;
-            it.layer = w.layer;
+            it.span = wsp;
             it.via = false;
             it.p0 = w.pts[0];
             it.p1 = w.pts[0];
@@ -77,7 +109,7 @@ CandidateGeom extract_candidate_geom(const Board& board, const CandidateRoute& c
         } else {
             for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
                 GeomItem it;
-                it.layer = w.layer;
+                it.span = wsp;
                 it.via = false;
                 it.p0 = w.pts[k];
                 it.p1 = w.pts[k + 1];
@@ -95,7 +127,7 @@ CandidateGeom extract_candidate_geom(const Board& board, const CandidateRoute& c
         const double dia = known ? board.vias[static_cast<std::size_t>(v.padstack)].diameter : 0.0;
         const double drill = known ? board.vias[static_cast<std::size_t>(v.padstack)].drill : 0.0;
         GeomItem it;
-        it.layer = -1;
+        it.span = known ? conflict_via_span(board, board.vias[static_cast<std::size_t>(v.padstack)]) : all_layers;
         it.via = true;
         it.p0 = v.pos;
         it.p1 = v.pos;
@@ -127,7 +159,7 @@ bool geoms_conflict(const CandidateGeom& ga,
 
     for (const auto& a : ga.items) {
         for (const auto& b : gb.items) {
-            if (!a.via && !b.via && a.layer != b.layer) continue;
+            if (!spans_overlap(a.span, b.span)) continue;
             if (!boxes_within(a.bbox, b.bbox, reach)) continue;
 
             // Via hole-to-hole rule (matches verify.cpp:180-184).
@@ -196,7 +228,7 @@ bool geom_touches_claimable_mask(const Board& board, const CandidateGeom& g, con
     if (g.items.empty() || !boxes_within(g.bbox, m.inflated_bbox, 0.0)) return false;
     const Keepout& ko = board.keepouts[m.keepout_index];
     for (const auto& it : g.items) {
-        if (!it.via && it.layer >= 0 && m.layer >= 0 && it.layer != m.layer) continue;
+        if (m.layer >= 0 && !via_touches_layer(it.span, m.layer)) continue;
         if (!boxes_within(it.bbox, m.inflated_bbox, 0.0)) continue;
         const Shape s = it.via ? Shape::circle(it.p0, it.radius) : Shape::capsule(it.p0, it.p1, it.radius);
         if (too_close_um(dist_shape_shape(s, ko.shape), it.via ? m.via_reach : m.reach)) return true;
@@ -1262,23 +1294,9 @@ Vec2 quantize_ses_vec(Vec2 p, double upu) {
     return {quantize_ses_scalar(p.x, upu), quantize_ses_scalar(p.y, upu)};
 }
 
-std::pair<int, int> resolve_via_layer_span(const ViaPadstack& vp, int inst_from, int inst_to) {
-    int lo = vp.top;
-    int hi = vp.bot;
-    if (inst_from >= 0 && inst_to >= 0) {
-        lo = inst_from;
-        hi = inst_to;
-    } else if (vp.layer_from >= 0 && vp.layer_to >= 0) {
-        lo = vp.layer_from;
-        hi = vp.layer_to;
-    }
-    if (lo > hi) std::swap(lo, hi);
-    return {lo, hi};
-}
-
 // Verify physical copper connectivity of every on-board pad of `net_id` across serializable
 // SES-quantized routed wires (>= 2 pts), valid routed vias (over their inclusive layer span),
-// and retained existing copper.
+// retained existing copper, and same-net copper planes (respecting plane layers and windows).
 bool verify_net_copper_connected(const Board& board, const RouteResult& candidate, int net_id) {
     struct CopperPiece {
         int layer_top = 0;  // inclusive copper layer span [layer_top, layer_bot]
@@ -1299,7 +1317,8 @@ bool verify_net_copper_connected(const Board& board, const RouteResult& candidat
     }
     if (on_board_pads.size() <= 1) return true;
 
-    const int max_layer = std::max(0, static_cast<int>(board.layers.size()) - 1);
+    const int nl = static_cast<int>(board.layers.size());
+    const int max_layer = std::max(0, nl - 1);
     const double upu = board.units_per_um();
 
     std::vector<CopperPiece> items;
@@ -1324,7 +1343,7 @@ bool verify_net_copper_connected(const Board& board, const RouteResult& candidat
 
     auto add_wire_segments = [&](int layer, double width, const std::vector<Vec2>& pts) {
         // Matches src/ses_writer.cpp:70: wires with fewer than 2 points are not serialized.
-        if (pts.size() < 2) return;
+        if (pts.size() < 2 || layer < 0 || layer >= nl) return;
         const double q_width = quantize_ses_scalar(width, upu);
         const double r = std::max(0.0, q_width * 0.5);
         for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
@@ -1334,18 +1353,20 @@ bool verify_net_copper_connected(const Board& board, const RouteResult& candidat
         }
     };
 
-    auto add_via_conductor = [&](int padstack, Vec2 pos, int inst_from, int inst_to) {
+    auto add_via_conductor = [&](int padstack, Vec2 pos, LayerSpan sp) {
         if (padstack < 0 || padstack >= static_cast<int>(board.vias.size())) return;
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(padstack)];
-        const auto [lo, hi] = resolve_via_layer_span(vp, inst_from, inst_to);
         const double q_dia = quantize_ses_scalar(vp.diameter, upu);
         const Vec2 q_pos = quantize_ses_vec(pos, upu);
-        push_span_shape(lo, hi, Shape::circle(q_pos, std::max(0.0, q_dia * 0.5)), -1);
+        push_span_shape(sp.from, sp.to, Shape::circle(q_pos, std::max(0.0, q_dia * 0.5)), -1);
     };
 
     const NetRoute& nr = candidate.nets[static_cast<std::size_t>(net_id)];
     for (const auto& w : nr.wires) add_wire_segments(w.layer, w.width, w.pts);
-    for (const auto& v : nr.vias) add_via_conductor(v.padstack, v.pos, -1, -1);
+    for (const auto& v : nr.vias) {
+        if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) continue;
+        add_via_conductor(v.padstack, v.pos, conflict_via_span(board, board.vias[static_cast<std::size_t>(v.padstack)]));
+    }
 
     auto add_fixed_wire = [&](const FixedWire& fw) {
         if (fw.net != net_id) return;
@@ -1360,8 +1381,18 @@ bool verify_net_copper_connected(const Board& board, const RouteResult& candidat
     for (std::size_t i = 0; i < board.fixed_vias.size(); ++i) {
         const FixedVia& fv = board.fixed_vias[i];
         if (fv.net == net_id && (i >= candidate.fixed_via_removed.size() || !candidate.fixed_via_removed[i])) {
-            add_via_conductor(fv.padstack, fv.pos, fv.layer_from, fv.layer_to);
+            add_via_conductor(fv.padstack, fv.pos, fixed_via_span(board, fv));
         }
+    }
+
+    // Same-net copper planes (Board::planes), respecting layer and window cutouts.
+    for (const auto& pl : board.planes) {
+        if (pl.net != net_id || pl.layer < 0 || pl.layer >= nl || pl.outline.size() < 3) continue;
+        Shape poly = Shape::polygon(pl.outline);
+        for (const auto& win : pl.windows) {
+            if (win.size() >= 3) poly.holes.push_back(Shape::polygon(win));
+        }
+        push_span_shape(pl.layer, pl.layer, std::move(poly), -1);
     }
 
     std::vector<int> parent(items.size());
@@ -1612,6 +1643,14 @@ ConflictGraph build_conflict_graph(const Board& board,
                                             std::to_string(c.candidate_id));
             }
             seen_ids.push_back(c.candidate_id);
+            const int nl = static_cast<int>(board.layers.size());
+            for (const auto& w : c.wires) {
+                if (w.layer < 0 || w.layer >= nl) {
+                    throw std::invalid_argument("ConflictZone net_id " + std::to_string(zn.net_id) +
+                                                " candidate_id " + std::to_string(c.candidate_id) +
+                                                " references out-of-range wire layer " + std::to_string(w.layer));
+                }
+            }
             if (c.connections_routed > req_conns) {
                 throw std::invalid_argument("ConflictZone net_id " + std::to_string(zn.net_id) +
                                             " candidate_id " + std::to_string(c.candidate_id) +
@@ -2087,6 +2126,14 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
                                      " is explicitly incomplete";
                 return cert;
             }
+            const int nl = static_cast<int>(board.layers.size());
+            for (const auto& w : cr.wires) {
+                if (w.layer < 0 || w.layer >= nl) {
+                    cert.reject_reason = "chosen candidate for net_id " + std::to_string(zn.net_id) +
+                                         " references out-of-range wire layer " + std::to_string(w.layer);
+                    return cert;
+                }
+            }
             for (const auto& v : cr.vias) {
                 if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) {
                     cert.reject_reason = "chosen candidate for net_id " + std::to_string(zn.net_id) +
@@ -2167,12 +2214,36 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
         return cert;
     }
 
-    std::vector<Violation> violations = verify_routes(board, candidate, router_opt);
+    // Verify a serialization-equivalent SES-quantized view of ALL emitted copper (selected zone
+    // routes, unchanged routes, retained fixed copper, and via padstack diameters) so SES rounding
+    // on unchanged copper cannot hide a clearance violation or open a hairline connection.
+    Board verify_board = board;
+    for (auto& vp : verify_board.vias) vp.diameter = quantize_ses_scalar(vp.diameter, upu);
+    for (auto& fw : verify_board.fixed_wires) {
+        fw.width = quantize_ses_scalar(fw.width, upu);
+        for (auto& p : fw.pts) p = quantize_ses_vec(p, upu);
+    }
+    for (auto& fv : verify_board.fixed_vias) fv.pos = quantize_ses_vec(fv.pos, upu);
+
+    RouteResult verify_candidate = candidate;
+    for (auto& nr : verify_candidate.nets) {
+        for (auto& w : nr.wires) {
+            w.width = quantize_ses_scalar(w.width, upu);
+            for (auto& p : w.pts) p = quantize_ses_vec(p, upu);
+        }
+        for (auto& v : nr.vias) v.pos = quantize_ses_vec(v.pos, upu);
+    }
+    for (auto& part : verify_candidate.fixed_wire_kept_parts) {
+        part.second.width = quantize_ses_scalar(part.second.width, upu);
+        for (auto& p : part.second.pts) p = quantize_ses_vec(p, upu);
+    }
+
+    std::vector<Violation> violations = verify_routes(verify_board, verify_candidate, router_opt);
     for (const auto& zn : zone.nets) {
-        const NetRoute& nr = candidate.nets[static_cast<std::size_t>(zn.net_id)];
+        const NetRoute& nr = verify_candidate.nets[static_cast<std::size_t>(zn.net_id)];
         const bool check_connectivity =
             nr.connections > 0 && (nr.complete() || chosen_by_net[static_cast<std::size_t>(zn.net_id)] != nullptr);
-        if (check_connectivity && !verify_net_copper_connected(board, candidate, zn.net_id)) {
+        if (check_connectivity && !verify_net_copper_connected(verify_board, verify_candidate, zn.net_id)) {
             Vec2 where{};
             const auto& pads = board.nets[static_cast<std::size_t>(zn.net_id)].pads;
             if (!pads.empty() && pads[0] >= 0 && pads[0] < static_cast<int>(board.pads.size())) {
