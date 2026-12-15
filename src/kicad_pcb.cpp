@@ -681,7 +681,7 @@ std::string read_uuid_from_node(const KiCadSExpr& node) {
 
 bool node_is_locked(const KiCadSExpr& node) {
     for (std::size_t i = 1; i < node.size(); ++i) {
-        if (!node.items[i].is_list && node.items[i].atom == "locked") return true;
+        if (!node.items[i].is_list && !node.items[i].quoted && node.items[i].atom == "locked") return true;
         if (node.items[i].is_list && node.items[i].head() == "locked") {
             if (node.items[i].size() == 1) return true;
             if (node.items[i].size() >= 2 && !node.items[i].items[1].is_list) {
@@ -1325,25 +1325,26 @@ bool KiCadPad::on_layer(std::string_view layer) const {
 }
 
 Shape KiCadPad::copper_shape_world() const {
+    const Vec2 center = position_um + kicad_rotate_point(drill_offset_um, rotation_deg);
     const double hx = std::max(0.0, size_um.x * 0.5);
     const double hy = std::max(0.0, size_um.y * 0.5);
     if (pad_shape == "circle") {
-        return Shape::circle(position_um, std::max(hx, hy));
+        return Shape::circle(center, std::max(hx, hy));
     }
     if (pad_shape == "oval") {
         const double r = std::min(hx, hy);
         const double half_span = std::max(hx, hy) - r;
-        if (half_span <= 1e-6) return Shape::circle(position_um, r);
+        if (half_span <= 1e-6) return Shape::circle(center, r);
         Vec2 axis = (hx >= hy) ? Vec2{half_span, 0.0} : Vec2{0.0, half_span};
         Vec2 d = kicad_rotate_point(axis, rotation_deg);
-        return Shape::capsule(position_um - d, position_um + d, r);
+        return Shape::capsule(center - d, center + d, r);
     }
     // rect, roundrect, trapezoid, custom: bounding rectangle rotated in KiCad board frame.
     std::vector<Vec2> corners = {
-        position_um + kicad_rotate_point({-hx, -hy}, rotation_deg),
-        position_um + kicad_rotate_point({hx, -hy}, rotation_deg),
-        position_um + kicad_rotate_point({hx, hy}, rotation_deg),
-        position_um + kicad_rotate_point({-hx, hy}, rotation_deg),
+        center + kicad_rotate_point({-hx, -hy}, rotation_deg),
+        center + kicad_rotate_point({hx, -hy}, rotation_deg),
+        center + kicad_rotate_point({hx, hy}, rotation_deg),
+        center + kicad_rotate_point({-hx, hy}, rotation_deg),
     };
     return Shape::polygon(std::move(corners));
 }
@@ -1508,8 +1509,8 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             l.canonical_name = ln.atom_at(1);
             l.raw_type = ln.atom_at(2);
             if (ln.size() >= 4 && !ln.items[3].is_list) l.user_name = ln.items[3].atom;
-            l.kind = layer_kind_from_raw(l.raw_type);
-            l.is_copper = (l.kind != KiCadLayerKind::User) || ends_with(l.canonical_name, ".Cu");
+            l.is_copper = ends_with(l.canonical_name, ".Cu");
+            l.kind = l.is_copper ? layer_kind_from_raw(l.raw_type) : KiCadLayerKind::User;
             if (l.is_copper) l.copper_order = copper_order++;
             pcb.layers.push_back(std::move(l));
         }
@@ -1755,6 +1756,7 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                 pad.pad_type = padn->atom_at(2);
                 pad.pad_shape = padn->atom_at(3);
                 pad.uuid = read_uuid_from_node(*padn);
+                pad.locked = node_is_locked(*padn);
                 pad.byte_start = padn->byte_start;
                 pad.byte_end = padn->byte_end;
                 if (const auto* zc = padn->find("zone_connect"); zc && zc->size() >= 2 && !zc->items[1].is_list) {
@@ -1785,6 +1787,9 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                                 break;
                             }
                         }
+                    }
+                    if (const auto* off = dr->find("offset"); off && off->size() >= 3) {
+                        pad.drill_offset_um = {off->number_at(1) * 1000.0, off->number_at(2) * 1000.0};
                     }
                 }
                 pad.copper_layers = expand_pad_copper_layers(padn->find("layers"), board_copper);
