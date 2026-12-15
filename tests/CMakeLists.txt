@@ -7,6 +7,7 @@ add_executable(kr_tests
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
+  test_length_match.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
@@ -41,6 +42,7 @@ add_executable(kr_tests
   test_portfolio.cpp
   test_exact_clearance_simd.cpp
   test_power_planes.cpp
+  test_ccd_domains.cpp
   test_routing_plan.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
