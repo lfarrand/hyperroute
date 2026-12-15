@@ -83,6 +83,7 @@
 #include "paged_grid.hpp"
 #include "scheduler.hpp"
 #include "corridor_profile.hpp"
+#include "parallel_astar.hpp"
 
 namespace kr::grid_router {
 #ifdef KR_PERSISTENT_RT
@@ -323,6 +324,8 @@ public:
     void set_test_starved_reserve(long long limit) { test_starved_reserve_ = limit; }
     // Tests only: override the post-route via-reduction expansion budget (-1 = default).
     void set_test_via_budget(long long limit) { test_via_budget_ = limit; }
+    // Tests only: override the single-CCD parallel A* handoff threshold (-1 = default).
+    void set_test_parallel_threshold(long long limit) { test_parallel_threshold_ = limit; }
 
 private:
     const Board* input_;  // the board as given: a replica is built from it (plan item 13)
@@ -974,6 +977,8 @@ private:
         long long corr_pending_coarse = 0;
         std::vector<detail::RowSpan> corr_expanded_raw;
         std::vector<detail::CorridorSearchRec> corr_recs;
+        // Plan item 77 (Step MC5): reusable Q=8 sharded-ownership Epoch-KBFS scratch (allocated lazily).
+        std::unique_ptr<detail::ShardedSearchState> par_state;
     };
     static constexpr int kRoleOther = 0, kRoleCorridor = 1, kRoleWindow = 2, kRoleFallback = 3, kRoleDetour = 4;
     std::vector<Ctx> ctx_;
@@ -1005,6 +1010,7 @@ private:
     int exact_reach_cells_ = 0;  // max cell reach for exact routed-vs-routed clearance queries
     int threads_ = 1;
     std::unique_ptr<WorkerPool> pool_;  // threads_ workers; made with the contexts
+    std::unique_ptr<detail::SingleCcdPool> par_pool_;  // single-CCD intra-search pool (plan item 77)
     // Hybrid flat / 32x32 tile-paged per-worker A* scratch (plan item 75, Step MC3 / MC3b).
     // Flat whole-board scratch is used whenever flat_fit >= want (zero indirection overhead);
     // tile-paged scratch activates only when flat scratch would clamp worker concurrency below
@@ -1205,6 +1211,8 @@ private:
     // Exact static clearance of the grid edge n -> n+dir for default-class nets:
     // kFree, the single net whose copper it may touch, or kBlocked.
     int32_t edge_blocker(Ctx& cx, int n, int d);
+    // Thread-safe variant for parallel A* workers using worker-local QueryScratch & counters.
+    int32_t edge_blocker_ro(detail::QueryScratch& qs, int n, int d, long long& lookups, long long& misses);
 
     // Plan item 10. class_edge_ok is exact_ok for the grid edge n -> n+dir of a net outside the
     // default class (narrow: at its neck-down width), remembered per exact class.
@@ -2047,6 +2055,8 @@ private:
     // Returns occupancy (>=0) if a via of `net` may be placed at (x,y), else -1.
     template <bool Paged>
     int via_check_impl(Ctx& cx, int net, int x, int y);
+    template <bool Paged>
+    int via_check_ro(const Ctx& cx, int net, int x, int y, uint32_t sgen, bool& missed) const;
     int via_check(Ctx& cx, int net, int x, int y);
 
     float node_cost(int n, int occ) const;
@@ -2066,6 +2076,13 @@ private:
     template <bool Paged>
     bool search_window_impl(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
                             int rx1, int ry1, std::vector<int>& path);
+    // Plan item 77 (Step MC5): single-CCD Q=8 sharded-ownership deterministic Epoch-KBFS handoff.
+    template <bool Paged>
+    bool search_window_parallel_impl(Ctx& cx, int net, const std::vector<int>& valid_sources, int rx0, int ry0,
+                                     int rx1, int ry1, int tx0, int ty0, int tx1, int ty1, double hw,
+                                     bool heur_b4_active, bool heur_fine_active, bool lazy_trigger,
+                                     long long active_trigger, bool stage2_pending, long long s2_trig,
+                                     long long e_start, bool via_cache_valid, std::vector<int>& path);
     bool search_window(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1,
                        int ry1, std::vector<int>& path);
 
@@ -2223,6 +2240,7 @@ private:
     static constexpr double kStarvedCleanupShare = 0.25;
     long long test_starved_reserve_ = -1;
     long long test_via_budget_ = -1;
+    long long test_parallel_threshold_ = -1;
     long long starved_cleanup_reserve() const {
         if (test_starved_reserve_ >= 0) return test_starved_reserve_;
         if (extra_budget_ < kExtraWorkFloor) return 0;
