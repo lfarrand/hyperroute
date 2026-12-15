@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <iomanip>
 #include <limits>
+#include <locale>
 #include <map>
 #include <numeric>
 #include <sstream>
@@ -214,12 +215,15 @@ struct CandidateGeometry {
     Box bbox;
     double routed_clearance = 0.0;
     double max_drill = 0.0;
+    double max_via_radius = 0.0;
 };
 
 CandidateGeometry extract_candidate_geometry(const Board& board, const CandidateRoute& cand,
                                              const RouterOptions& opt) {
     CandidateGeometry geom;
     geom.routed_clearance = detail::routed_clearance(board, cand.key.net_id, opt);
+    const int nl = static_cast<int>(board.layers.size());
+    const LayerSpan all_layers{0, std::max(0, nl - 1)};
     for (const auto& w : cand.route.wires) {
         const double radius = std::max(0.0, w.width * 0.5);
         const LayerSpan wsp{w.layer, w.layer};
@@ -232,17 +236,22 @@ CandidateGeometry extract_candidate_geometry(const Board& board, const Candidate
     for (const auto& v : cand.route.vias) {
         if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) continue;
         const auto& vp = board.vias[static_cast<std::size_t>(v.padstack)];
-        const LayerSpan vsp = effective_via_span(board, vp);
-        Shape s = Shape::circle(v.pos, vp.diameter * 0.5);
+        // Use verifier's raw via span (before backdrill subtraction) for clearance conflict
+        // geometry, matching src/verify.cpp:241-242.
+        const LayerSpan raw_sp = resolve_via_span(vp, nl);
+        const LayerSpan vsp = raw_sp.valid(nl) ? raw_sp : all_layers;
+        const double vr = vp.diameter * 0.5;
+        Shape s = Shape::circle(v.pos, vr);
         geom.bbox.add(s.bbox());
         geom.max_drill = std::max(geom.max_drill, vp.drill);
+        geom.max_via_radius = std::max(geom.max_via_radius, vr);
         geom.items.push_back({vsp, true, std::move(s), vp.drill});
     }
     return geom;
 }
 
 bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
-                         const RouterOptions& opt) {
+                         const RouterOptions& opt, bool same_net) {
     if (a.items.empty() || b.items.empty()) return false;
     const double copper_need = std::max(a.routed_clearance, b.routed_clearance);
     const double hole_need =
@@ -250,7 +259,8 @@ bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
                   opt.hole_clearance_um + std::max(a.max_drill, b.max_drill) * 0.5 +
                       opt.clearance_margin_um,
                   opt.hole_to_hole_um + (a.max_drill + b.max_drill) * 0.5 +
-                      opt.clearance_margin_um});
+                      opt.clearance_margin_um,
+                  a.max_via_radius + b.max_via_radius});
 
     const Box qa = a.bbox.inflated(hole_need + 1.0);
     if (qa.x1 < b.bbox.x0 || b.bbox.x1 < qa.x0 || qa.y1 < b.bbox.y0 || b.bbox.y1 < qa.y0) {
@@ -265,6 +275,14 @@ bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
                     (ia.drill + ib.drill) * 0.5 + opt.hole_to_hole_um + opt.clearance_margin_um;
                 if (norm(ia.shape.a - ib.shape.a) < need_hh - 1e-3) return true;
             }
+            if (same_net) {
+                // Match src/verify.cpp:425-429: same-net wire contacts are legal, while
+                // overlapping or too-close same-net vias are forbidden.
+                if (ia.via && ib.via && norm(ia.shape.a - ib.shape.a) < ia.shape.r + ib.shape.r - 1e-3) {
+                    return true;
+                }
+                continue;
+            }
             auto hole_hit = [&](const CandidateGeometry::Item& v,
                                 const CandidateGeometry::Item& other) {
                 if (!v.via || v.drill <= 0.0) return false;
@@ -278,6 +296,33 @@ bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
         }
     }
     return false;
+}
+
+double quantize_ses_um(double um, double upu) {
+    if (!std::isfinite(um) || !std::isfinite(upu) || upu <= 0.0) return um;
+    constexpr double kMaxSafe = 4.0e15;
+    if (std::abs(um * upu) >= kMaxSafe) return um;
+    return static_cast<double>(std::llround(um * upu)) / upu;
+}
+
+// Quantize wire widths, wire points, and via positions to exact SES resolution ticks
+// (matching src/ses_writer.cpp) while preserving non-finite values so validation rejects them.
+NetRoute quantize_route_to_ses(const Board& board, const NetRoute& route) {
+    const double upu = board.units_per_um();
+    if (!std::isfinite(upu) || upu <= 0.0) return route;
+    NetRoute q = route;
+    for (auto& w : q.wires) {
+        w.width = quantize_ses_um(w.width, upu);
+        for (auto& p : w.pts) {
+            p.x = quantize_ses_um(p.x, upu);
+            p.y = quantize_ses_um(p.y, upu);
+        }
+    }
+    for (auto& v : q.vias) {
+        v.pos.x = quantize_ses_um(v.pos.x, upu);
+        v.pos.y = quantize_ses_um(v.pos.y, upu);
+    }
+    return q;
 }
 
 struct NetWidthLimits {
@@ -329,86 +374,42 @@ bool segment_in_pad_neck_zone(const Board& board, int net_id, int layer, Vec2 p0
 
 struct PlaneRegion {
     int layer = -1;
-    std::vector<Vec2> outline;
-    std::vector<std::vector<Vec2>> windows;
+    Shape shape;  // polygon with subtracted window holes
     bool planned = false;
 };
 
-bool point_in_plane_region(Vec2 p, const PlaneRegion& pl) {
-    if (pl.outline.size() < 3 || !point_in_polygon(p, pl.outline)) return false;
-    for (const auto& win : pl.windows) {
-        if (win.size() >= 3 && point_in_polygon(p, win)) return false;
+Shape make_plane_shape(const std::vector<Vec2>& outline,
+                       const std::vector<std::vector<Vec2>>& windows) {
+    Shape s = Shape::polygon(outline);
+    for (const auto& win : windows) {
+        if (win.size() >= 3) s.holes.push_back(Shape::polygon(win));
     }
-    return true;
+    return s;
+}
+
+bool point_in_plane_region(Vec2 p, const PlaneRegion& pl) {
+    if (pl.shape.pts.size() < 3) return false;
+    return dist_point_shape(p, pl.shape) <= kZeroGap;
 }
 
 struct NetConnectivitySummary {
     int required_connections = 0;
     int actual_routed = 0;
+    int existing_connections = 0;
+    int off_board_connections = 0;
     bool is_plane_fanout = false;
 };
 
-// Compute both CPU-authoritative required connections and actual physically realized
-// connections for `net_id` (covering standard multi-pad nets as well as single-pad
-// and multi-pad plane fan-outs with partial-span vias and retained fixed copper).
-NetConnectivitySummary analyze_net_connectivity(const Board& board, const RouterOptions& opt,
-                                                const RouteResult& state, int net_id,
-                                                const NetRoute& cand_route) {
-    NetConnectivitySummary summary;
-    const Net& net = board.nets[static_cast<std::size_t>(net_id)];
-
-    std::vector<PlaneRegion> net_planes;
-    bool has_planned_plane = false;
-    for (const auto& pl : board.planes) {
-        if (pl.net == net_id) {
-            net_planes.push_back({pl.layer, pl.outline, pl.windows, false});
-        }
-    }
-    for (const auto& pz : state.power_planes.zones) {
-        if (pz.net_name == net.name && !pz.outline_dsn.empty()) {
-            const int li = board.layer_index(pz.layer_name);
-            if (li >= 0) {
-                net_planes.push_back({li, pz.outline_dsn, {}, true});
-                has_planned_plane = true;
-            }
-        }
-    }
-    const bool net_skipped =
-        std::find(opt.skip_nets.begin(), opt.skip_nets.end(), net.name) != opt.skip_nets.end();
-    const bool fanout_eligible =
-        !net_planes.empty() && (net_skipped || has_planned_plane) &&
-        (has_planned_plane || opt.plane_fanout_um > 0.0) && net.via >= 0;
-
-    std::vector<int> on_board_pads;
-    on_board_pads.reserve(net.pads.size());
-    std::vector<int> fanout_pad_slots;
-    for (int pad_idx : net.pads) {
-        if (pad_idx < 0 || pad_idx >= static_cast<int>(board.pads.size())) continue;
-        const Pad& pad = board.pads[static_cast<std::size_t>(pad_idx)];
-        if (board.pad_place(pad) != PadPlace::OnBoard) continue;
-        const int slot = static_cast<int>(on_board_pads.size());
-        on_board_pads.push_back(pad_idx);
-        if (fanout_eligible && !pad.copper.empty()) {
-            bool on_plane = false;
-            for (const auto& pl : net_planes) {
-                if (pl.planned && !point_in_plane_region(pad.pos, pl)) continue;
-                for (const auto& cs : pad.copper) {
-                    if (cs.layer == -1 || cs.layer == pl.layer) on_plane = true;
-                }
-            }
-            if (!on_plane) fanout_pad_slots.push_back(slot);
-        }
-    }
-
-    if (fanout_eligible && !fanout_pad_slots.empty()) {
-        summary.is_plane_fanout = true;
-        summary.required_connections = static_cast<int>(fanout_pad_slots.size());
+int compute_realized_connections(const Board& board, const RouteResult& state, int net_id,
+                                 const NetRoute& cand_route,
+                                 const std::vector<PlaneRegion>& net_planes,
+                                 bool is_plane_fanout, const std::vector<int>& on_board_pads,
+                                 const std::vector<int>& fanout_pad_slots) {
+    if (is_plane_fanout) {
+        if (fanout_pad_slots.empty()) return 0;
     } else {
-        summary.required_connections =
-            on_board_pads.size() >= 2 ? static_cast<int>(on_board_pads.size()) - 1 : 0;
+        if (on_board_pads.size() < 2) return 0;
     }
-
-    if (summary.required_connections == 0) return summary;
 
     struct ConnItem {
         LayerSpan span{-1, -1};
@@ -420,53 +421,51 @@ NetConnectivitySummary analyze_net_connectivity(const Board& board, const Router
         return layer < 0 ? LayerSpan{-1, -1} : LayerSpan{layer, layer};
     };
 
+    auto copper_hits_plane = [&](const Shape& copper, LayerSpan span) {
+        if (!is_plane_fanout) return false;
+        for (const auto& pl : net_planes) {
+            if (pl.shape.pts.size() < 3) continue;
+            if (!via_touches_layer(span, pl.layer)) continue;
+            if (dist_shape_shape(copper, pl.shape) <= kZeroGap) return true;
+        }
+        return false;
+    };
+
     std::vector<ConnItem> items;
     for (std::size_t slot = 0; slot < on_board_pads.size(); ++slot) {
         const Pad& pad = board.pads[static_cast<std::size_t>(on_board_pads[slot])];
         for (const auto& cs : pad.copper) {
-            items.push_back({layer_span(cs.layer), cs.shape, static_cast<int>(slot), false});
+            const LayerSpan sp = layer_span(cs.layer);
+            items.push_back(
+                {sp, cs.shape, static_cast<int>(slot), copper_hits_plane(cs.shape, sp)});
         }
     }
 
-    auto via_hits_plane = [&](Vec2 pos, LayerSpan vspan) {
-        if (!summary.is_plane_fanout) return false;
-        for (const auto& pl : net_planes) {
-            if (via_touches_layer(vspan, pl.layer) && point_in_plane_region(pos, pl)) return true;
-        }
-        return false;
-    };
-
-    auto wire_hits_plane = [&](int layer, Vec2 a, Vec2 b) {
-        if (!summary.is_plane_fanout) return false;
-        for (const auto& pl : net_planes) {
-            if (pl.layer == layer &&
-                (point_in_plane_region(a, pl) || point_in_plane_region(b, pl))) {
-                return true;
-            }
-        }
-        return false;
-    };
-
     for (const auto& w : cand_route.wires) {
+        const LayerSpan sp = layer_span(w.layer);
         for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
-            items.push_back({layer_span(w.layer),
-                             Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5), -1,
-                             wire_hits_plane(w.layer, w.pts[k], w.pts[k + 1])});
+            Shape cap = Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5);
+            const bool hits = copper_hits_plane(cap, sp);
+            items.push_back({sp, std::move(cap), -1, hits});
         }
     }
     for (const auto& v : cand_route.vias) {
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(v.padstack)];
         const LayerSpan vspan = effective_via_span(board, vp);
-        items.push_back({vspan, Shape::circle(v.pos, vp.diameter * 0.5), -1,
-                         via_hits_plane(v.pos, vspan)});
+        Shape vc = Shape::circle(v.pos, vp.diameter * 0.5);
+        const bool hits = copper_hits_plane(vc, vspan);
+        items.push_back({vspan, std::move(vc), -1, hits});
     }
 
+    // Ignore unwritable 1-point fixed wires, matching src/ses_writer.cpp:70 and
+    // tests/test_incremental.cpp:291-305.
     auto add_fixed_wire = [&](const FixedWire& fw) {
-        if (fw.net != net_id || fw.pts.empty()) return;
-        for (std::size_t k = 0; k == 0 || k + 1 < fw.pts.size(); ++k) {
-            const Vec2 b = fw.pts.size() > 1 ? fw.pts[k + 1] : fw.pts[k];
-            items.push_back({layer_span(fw.layer), Shape::capsule(fw.pts[k], b, fw.width * 0.5), -1,
-                             wire_hits_plane(fw.layer, fw.pts[k], b)});
+        if (fw.net != net_id || fw.pts.size() < 2) return;
+        const LayerSpan sp = layer_span(fw.layer);
+        for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+            Shape cap = Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width * 0.5);
+            const bool hits = copper_hits_plane(cap, sp);
+            items.push_back({sp, std::move(cap), -1, hits});
         }
     };
     for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) {
@@ -487,8 +486,9 @@ NetConnectivitySummary analyze_net_connectivity(const Board& board, const Router
             fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
         const LayerSpan vspan =
             has_override ? resolve_via_span(board, fv) : effective_via_span(board, vp);
-        items.push_back({vspan, Shape::circle(fv.pos, vp.diameter * 0.5), -1,
-                         via_hits_plane(fv.pos, vspan)});
+        Shape vc = Shape::circle(fv.pos, vp.diameter * 0.5);
+        const bool hits = copper_hits_plane(vc, vspan);
+        items.push_back({vspan, std::move(vc), -1, hits});
     }
 
     const int plane_node = static_cast<int>(items.size());
@@ -529,15 +529,14 @@ NetConnectivitySummary analyze_net_connectivity(const Board& board, const Router
         }
     }
 
-    if (summary.is_plane_fanout) {
+    if (is_plane_fanout) {
         const int proot = find_root(plane_node);
         int connected_fanout = 0;
         for (int slot : fanout_pad_slots) {
             const int idx = first_pad_item[static_cast<std::size_t>(slot)];
             if (idx >= 0 && find_root(idx) == proot) ++connected_fanout;
         }
-        summary.actual_routed = connected_fanout;
-        return summary;
+        return connected_fanout;
     }
 
     std::vector<int> roots;
@@ -552,7 +551,100 @@ NetConnectivitySummary analyze_net_connectivity(const Board& board, const Router
     }
     std::sort(roots.begin(), roots.end());
     roots.erase(std::unique(roots.begin(), roots.end()), roots.end());
-    summary.actual_routed = static_cast<int>(on_board_pads.size()) - static_cast<int>(roots.size());
+    return static_cast<int>(on_board_pads.size()) - static_cast<int>(roots.size());
+}
+
+// Compute CPU-authoritative required, actual, existing, and off-board connections
+// for `net_id` (covering standard multi-pad nets as well as skipped/planned plane
+// nets including zero-fanout all-on-plane nets and single-pad plane drops).
+NetConnectivitySummary analyze_net_connectivity(const Board& board, const RouterOptions& opt,
+                                                const RouteResult& state, int net_id,
+                                                const NetRoute& cand_route) {
+    NetConnectivitySummary summary;
+    const Net& net = board.nets[static_cast<std::size_t>(net_id)];
+
+    std::vector<PlaneRegion> net_planes;
+    bool has_planned_plane = false;
+    for (const auto& pl : board.planes) {
+        if (pl.net == net_id && pl.outline.size() >= 3) {
+            net_planes.push_back({pl.layer, make_plane_shape(pl.outline, pl.windows), false});
+        }
+    }
+    for (const auto& pz : state.power_planes.zones) {
+        if (pz.net_name == net.name && pz.outline_dsn.size() >= 3) {
+            const int li = board.layer_index(pz.layer_name);
+            if (li >= 0) {
+                net_planes.push_back({li, make_plane_shape(pz.outline_dsn, {}), true});
+                has_planned_plane = true;
+            }
+        }
+    }
+    const bool net_skipped =
+        std::find(opt.skip_nets.begin(), opt.skip_nets.end(), net.name) != opt.skip_nets.end();
+    const bool is_plane_net = !net_planes.empty() && (net_skipped || has_planned_plane);
+    const bool fanout_active =
+        is_plane_net && (has_planned_plane || opt.plane_fanout_um > 0.0) && net.via >= 0;
+
+    std::vector<int> on_board_pads;
+    on_board_pads.reserve(net.pads.size());
+    std::vector<int> fanout_pad_slots;
+    int valid_pad_count = 0;
+    int off_board_fanout = 0;
+
+    for (int pad_idx : net.pads) {
+        if (pad_idx < 0 || pad_idx >= static_cast<int>(board.pads.size())) continue;
+        ++valid_pad_count;
+        const Pad& pad = board.pads[static_cast<std::size_t>(pad_idx)];
+        const bool on_board = (board.pad_place(pad) == PadPlace::OnBoard);
+
+        if (is_plane_net) {
+            bool on_plane = false;
+            for (const auto& pl : net_planes) {
+                if (pl.planned && !point_in_plane_region(pad.pos, pl)) continue;
+                for (const auto& cs : pad.copper) {
+                    if (cs.layer == -1 || cs.layer == pl.layer) on_plane = true;
+                }
+            }
+            if (!on_board) {
+                if (fanout_active && !on_plane && !pad.copper.empty()) ++off_board_fanout;
+                continue;
+            }
+            const int slot = static_cast<int>(on_board_pads.size());
+            on_board_pads.push_back(pad_idx);
+            if (fanout_active && !on_plane && !pad.copper.empty()) {
+                fanout_pad_slots.push_back(slot);
+            }
+        } else {
+            if (!on_board) continue;
+            on_board_pads.push_back(pad_idx);
+        }
+    }
+
+    if (is_plane_net) {
+        // Preserve plane-fanout accounting even when every pad already lies on the plane
+        // layers (fanout_pad_slots empty -> required_connections == 0, never pad_count - 1).
+        summary.is_plane_fanout = true;
+        summary.required_connections = fanout_active ? static_cast<int>(fanout_pad_slots.size()) : 0;
+        summary.off_board_connections = off_board_fanout;
+    } else if (net_skipped) {
+        summary.required_connections = 0;
+        summary.off_board_connections = 0;
+    } else {
+        summary.required_connections =
+            on_board_pads.size() >= 2 ? static_cast<int>(on_board_pads.size()) - 1 : 0;
+        const int total_conns = valid_pad_count >= 2 ? valid_pad_count - 1 : 0;
+        summary.off_board_connections = std::max(0, total_conns - summary.required_connections);
+    }
+
+    if (summary.required_connections == 0) return summary;
+
+    summary.actual_routed = compute_realized_connections(
+        board, state, net_id, cand_route, net_planes, summary.is_plane_fanout, on_board_pads,
+        fanout_pad_slots);
+    const NetRoute empty_route{};
+    summary.existing_connections = compute_realized_connections(
+        board, state, net_id, empty_route, net_planes, summary.is_plane_fanout, on_board_pads,
+        fanout_pad_slots);
     return summary;
 }
 
@@ -586,15 +678,16 @@ std::map<ViolationKey, int> count_violations(const std::vector<Violation>& viols
 }
 
 bool validate_candidate_route(const Board& board, const RouterOptions& opt,
-                              const RouteResult& state, const CandidateRoute& cand,
-                              std::string& reason) {
-    if (cand.key.net_id < 0 || cand.key.net_id >= static_cast<int>(board.nets.size())) {
+                              const RouteResult& state, int net_id, const NetRoute& route,
+                              NetConnectivitySummary& out_conn, std::string& reason) {
+    if (net_id < 0 || net_id >= static_cast<int>(board.nets.size())) {
         reason = "invalid net_id";
         return false;
     }
-    const NetWidthLimits wlim = compute_net_width_limits(board, cand.key.net_id, opt);
+    const Net& net = board.nets[static_cast<std::size_t>(net_id)];
+    const NetWidthLimits wlim = compute_net_width_limits(board, net_id, opt);
     const int nl = static_cast<int>(board.layers.size());
-    for (const auto& w : cand.route.wires) {
+    for (const auto& w : route.wires) {
         if (w.layer < 0 || w.layer >= nl) {
             reason = "wire layer out of range";
             return false;
@@ -619,16 +712,20 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
         }
         if (wlim.nominal > 0.0 && w.width + 1e-6 < wlim.nominal) {
             for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
-                if (!segment_in_pad_neck_zone(board, cand.key.net_id, w.layer, w.pts[k],
-                                              w.pts[k + 1], opt)) {
+                if (!segment_in_pad_neck_zone(board, net_id, w.layer, w.pts[k], w.pts[k + 1],
+                                              opt)) {
                     reason = "sub-nominal neckdown wire extends outside pad neckdown zone";
                     return false;
                 }
             }
         }
     }
+    if (!route.vias.empty() && net.via < 0) {
+        reason = "vias not permitted on net with Net::via == -1";
+        return false;
+    }
     const int nv = static_cast<int>(board.vias.size());
-    for (const auto& v : cand.route.vias) {
+    for (const auto& v : route.vias) {
         if (v.padstack < 0 || v.padstack >= nv) {
             reason = "via padstack out of range";
             return false;
@@ -638,24 +735,17 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
             return false;
         }
     }
-    if (cand.route.connections < 0 || cand.route.connections_routed < 0 ||
-        cand.route.connections_routed > cand.route.connections) {
+    if (route.connections < 0 || route.connections_routed < 0 ||
+        route.connections_routed > route.connections) {
         reason = "invalid claimed connection counts";
         return false;
     }
-    const NetConnectivitySummary conn =
-        analyze_net_connectivity(board, opt, state, cand.key.net_id, cand.route);
-    const int base_req =
-        (cand.key.net_id < static_cast<int>(state.nets.size()) &&
-         state.nets[static_cast<std::size_t>(cand.key.net_id)].connections > 0)
-            ? state.nets[static_cast<std::size_t>(cand.key.net_id)].connections
-            : 0;
-    const int required_conns = std::max(conn.required_connections, base_req);
-    if (cand.route.connections < required_conns) {
-        reason = "candidate connections below required net connection count";
+    out_conn = analyze_net_connectivity(board, opt, state, net_id, route);
+    if (route.connections != out_conn.required_connections) {
+        reason = "candidate connections does not match required net connection count";
         return false;
     }
-    if (cand.route.connections_routed > conn.actual_routed) {
+    if (route.connections_routed > out_conn.actual_routed) {
         reason = "claimed connections_routed exceeds physical copper connectivity";
         return false;
     }
@@ -732,6 +822,7 @@ std::vector<DispatchChunk> plan_tdr_chunks(const ConflictGraph& graph, const Tdr
 
 std::string GpuMisReport::to_json() const {
     std::ostringstream os;
+    os.imbue(std::locale::classic());
     os << std::boolalpha;
     os << "{";
     os << "\"candidate_count\":" << candidate_count << ",";
@@ -1114,9 +1205,10 @@ ConflictGraph build_conflict_graph_from_candidates(const Board& board,
         for (int j = i + 1; j < n; ++j) {
             const int ni = candidates[static_cast<std::size_t>(i)].key.net_id;
             const int nj = candidates[static_cast<std::size_t>(j)].key.net_id;
-            if (ni >= 0 && ni == nj) continue;
+            const bool same_net = (ni >= 0 && ni == nj);
+            if (same_net && enforce_one_per_net) continue;
             if (geometries_conflict(geoms[static_cast<std::size_t>(i)],
-                                    geoms[static_cast<std::size_t>(j)], opt)) {
+                                    geoms[static_cast<std::size_t>(j)], opt, same_net)) {
                 g.edges.emplace_back(i, j);
             }
         }
@@ -1161,15 +1253,24 @@ CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
 
     auto try_commit = [&](int idx) -> bool {
         const auto& cand = candidates[static_cast<std::size_t>(idx)];
+        NetRoute quantized = quantize_route_to_ses(board, cand.route);
+        NetConnectivitySummary conn;
         std::string invalid_reason;
-        if (!validate_candidate_route(board, opt, out.committed, cand, invalid_reason)) {
+        if (!validate_candidate_route(board, opt, out.committed, cand.key.net_id, quantized, conn,
+                                      invalid_reason)) {
             out.rejected_candidates.push_back({idx, cand.key, invalid_reason, 0});
             ++out.report.clearance_rejected_count;
             return false;
         }
+        // Normalize CPU-owned per-net counters on the committed route.
+        quantized.connections = conn.required_connections;
+        quantized.connections_off_board = conn.off_board_connections;
+        quantized.connections_existing =
+            std::min(quantized.connections_routed, conn.existing_connections);
+
         const int net_id = cand.key.net_id;
         NetRoute prev = out.committed.nets[static_cast<std::size_t>(net_id)];
-        out.committed.nets[static_cast<std::size_t>(net_id)] = cand.route;
+        out.committed.nets[static_cast<std::size_t>(net_id)] = std::move(quantized);
 
         const auto raw_viols = verify_routes(board, out.committed, opt);
         int touched_net_viols = 0;
@@ -1267,14 +1368,36 @@ CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
         }
     }
 
-    // Recompute summary counts deterministically from committed nets.
+    // Rebuild all aggregate RouteResult summary totals from CPU-owned per-net counters.
+    int total_connections = 0;
     int total_routed = 0;
+    int total_existing = 0;
+    int total_off_board = 0;
+    int nets_to_route = 0;
     int complete_nets = 0;
-    for (const auto& nr : out.committed.nets) {
+    for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
+        NetRoute& nr = out.committed.nets[ni];
+        const NetConnectivitySummary conn =
+            analyze_net_connectivity(board, opt, out.committed, static_cast<int>(ni), nr);
+        nr.connections = conn.required_connections;
+        nr.connections_off_board = conn.off_board_connections;
+        nr.connections_routed = std::clamp(nr.connections_routed, 0, nr.connections);
+        nr.connections_existing = std::min(nr.connections_routed, conn.existing_connections);
+
+        total_connections += nr.connections;
         total_routed += nr.connections_routed;
-        if (nr.connections > 0 && nr.complete()) ++complete_nets;
+        total_existing += nr.connections_existing;
+        total_off_board += nr.connections_off_board;
+        if (nr.connections > 0) {
+            ++nets_to_route;
+            if (nr.complete()) ++complete_nets;
+        }
     }
+    out.committed.connections = total_connections;
     out.committed.connections_routed = total_routed;
+    out.committed.connections_existing = total_existing;
+    out.committed.connections_off_board = total_off_board;
+    out.committed.nets_to_route = nets_to_route;
     out.committed.nets_complete = complete_nets;
     out.report.final_violations = static_cast<int>(verify_routes(board, out.committed, opt).size());
     return out;
