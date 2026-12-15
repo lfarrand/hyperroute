@@ -654,7 +654,9 @@ TEST_CASE("paged_grid: plan_paged_scratch unlocks 16 workers on 60M-cell grids a
     check_aggregate_hw_within_budget(g60_wb, p_wb_4g);
 
     // Single-worker runs (want == 1: --threads 1, --batch-size 1, or 1-net board) still select
-    // paged scratch when a single flat context would exceed max_scratch_mb (#discussion_r4935541996).
+    // paged scratch when a single flat context would exceed max_scratch_mb (#discussion_r4935541996,
+    // #discussion_r4936111518), including single-class medium grids where `per_ctx` exceeds
+    // `flat_per_ctx` due to forbid/coarse/heuristic reservations absent from `flat_per_ctx`.
     for (const bool wh : {false, true}) {
         PagedScratchInput g60_1t = g60;
         g60_1t.want = 1;
@@ -663,6 +665,25 @@ TEST_CASE("paged_grid: plan_paged_scratch unlocks 16 workers on 60M-cell grids a
         const PagedScratchPlan p1t = plan_paged_scratch(g60_1t);
         CHECK(p1t.use_paged);
         CHECK(p1t.workers == 1);
+
+        // Exact regression for #discussion_r4936111518: 1200x800x2 single-class grid
+        // (occ_tables = 0, flat_per_ctx = 36.62 MiB) under a 20 MiB cap with want = 1.
+        PagedScratchInput sc;
+        sc.nl = 2;
+        sc.nx = 1200;
+        sc.ny = 800;
+        sc.cf = 50;
+        sc.cnx = 24;
+        sc.cny = 16;
+        sc.hsx = 300;
+        sc.hsy = 200;
+        sc.occ_tables = 0;
+        sc.want = 1;
+        sc.worker_heur = wh;
+        sc.max_scratch_mb = 20.0;
+        const PagedScratchPlan psc = plan_paged_scratch(sc);
+        CHECK(psc.use_paged);
+        CHECK(psc.workers == 1);
     }
 
     // Small board where flat already fits all requested workers (including want == 1) stays flat.
@@ -804,22 +825,64 @@ TEST_CASE("paged_grid: hybrid dispatch selects flat when flat fits and paged whe
         CHECK(r_fine.expansions == r_ref1.expansions);
 
         // threads = 1 + tight budget below a single flat context: selects paged immediately inside
-        // allocate() BEFORE init_ctx(ctx_[0]) with zero oversized flat buffer allocation.
-        RouterOptions o_1t_tight = o_ref1;
-        o_1t_tight.threads = 1;
-        o_1t_tight.batch_size = 1;
-        o_1t_tight.max_scratch_mb = 20.0;
-        o_1t_tight.large_pages = true;
-        const RouteResult r_1t_tight = route_board(fb, o_1t_tight);
-        check_sound(fb, r_1t_tight);
-        CHECK(r_1t_tight.scratch_tiles.scratch_mode == "paged");
-        CHECK(r_1t_tight.workers == 1);
-        CHECK(session_str(fb, r_1t_tight) == session_str(fb, r_ref1));
-        CHECK(r_1t_tight.expansions == r_ref1.expansions);
-        for (const auto& arr : r_1t_tight.large_pages.arrays) {
-            if (arr.name == "nodes") {
-                CHECK(arr.bytes < flat_nodes_bytes);
+        // allocate() BEFORE init_ctx(ctx_[0]) with zero oversized flat buffer allocation, both
+        // with and without --wide-batch (#discussion_r4935541996, #discussion_r4936111518).
+        for (const bool wb : {false, true}) {
+            RouterOptions o_wb_ref = o_ref1;
+            o_wb_ref.wide_batch = wb;
+            const RouteResult r_wb_ref = wb ? route_board(fb, o_wb_ref) : r_ref1;
+
+            RouterOptions o_1t_tight = o_wb_ref;
+            o_1t_tight.threads = 1;
+            o_1t_tight.batch_size = 1;
+            o_1t_tight.max_scratch_mb = 20.0;
+            o_1t_tight.large_pages = true;
+            const RouteResult r_1t_tight = route_board(fb, o_1t_tight);
+            check_sound(fb, r_1t_tight);
+            CHECK(r_1t_tight.scratch_tiles.scratch_mode == "paged");
+            CHECK(r_1t_tight.workers == 1);
+            CHECK(session_str(fb, r_1t_tight) == session_str(fb, r_wb_ref));
+            CHECK(r_1t_tight.expansions == r_wb_ref.expansions);
+            for (const auto& arr : r_1t_tight.large_pages.arrays) {
+                if (arr.name == "nodes") {
+                    CHECK(arr.bytes < flat_nodes_bytes);
+                }
             }
+        }
+    }
+
+    // End-to-end single-class 1200x800x2 board (occ_tables = 0, flat ~36.62 MiB) with a 20 MiB
+    // cap and want = 1 (#discussion_r4936111518): selects paged under both default and --wide-batch.
+    {
+        BoardSpec scs;
+        scs.w = 24000;
+        scs.h = 16000;
+        scs.layers = 2;
+        for (int i = 0; i < 4; ++i) {
+            const std::string a = "SA" + std::to_string(i);
+            const std::string b2 = "SB" + std::to_string(i);
+            scs.comps.push_back({"TP1", a, 3000.0 + i * 4000.0, 4000.0});
+            scs.comps.push_back({"TP1", b2, 3000.0 + i * 4000.0, 6000.0});
+            scs.nets.push_back({"SN" + std::to_string(i), {a + "-1", b2 + "-1"}});
+        }
+        const Board sb = read_dsn(make_dsn(scs));
+        for (const bool wb : {false, true}) {
+            RouterOptions o_sc_ref = test_opts();
+            o_sc_ref.grid_um = 20.0;
+            o_sc_ref.threads = 1;
+            o_sc_ref.wide_batch = wb;
+            const RouteResult r_sc_ref = route_board(sb, o_sc_ref);
+            check_sound(sb, r_sc_ref);
+            CHECK(r_sc_ref.scratch_tiles.scratch_mode == "flat");
+
+            RouterOptions o_sc_tight = o_sc_ref;
+            o_sc_tight.max_scratch_mb = 20.0;
+            const RouteResult r_sc_tight = route_board(sb, o_sc_tight);
+            check_sound(sb, r_sc_tight);
+            CHECK(r_sc_tight.scratch_tiles.scratch_mode == "paged");
+            CHECK(r_sc_tight.workers == 1);
+            CHECK(session_str(sb, r_sc_tight) == session_str(sb, r_sc_ref));
+            CHECK(r_sc_tight.expansions == r_sc_ref.expansions);
         }
     }
 

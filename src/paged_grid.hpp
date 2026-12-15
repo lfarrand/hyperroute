@@ -1045,9 +1045,12 @@ inline PagedScratchPlan plan_paged_scratch(const PagedScratchInput& in) noexcept
     out.paged_fit = per_ctx > 0 ? static_cast<int>(std::max(1.0, avail_for_workers / static_cast<double>(per_ctx))) : want;
 
     // Select paged scratch whenever flat cannot fit `want` workers, OR even for `want == 1`
-    // whenever a single flat context would itself exceed `max_scratch_mb` and paging shrinks it.
+    // whenever a single flat context would itself exceed `max_scratch_mb` (without gating on
+    // `per_ctx < flat_per_ctx`, since `per_ctx` includes forbid/coarse/heuristic costs absent
+    // from `flat_per_ctx`). Guarding on `dir_bytes < flat_per_ctx` avoids paging degenerate
+    // tiny grids whose pointer directory alone would exceed the flat array.
     const bool flat_single_exceeds_budget =
-        flat_per_ctx > paged_budget && static_cast<double>(per_ctx) < flat_per_ctx;
+        flat_per_ctx > paged_budget && static_cast<double>(dir_bytes) < flat_per_ctx;
     const bool want_paged = in.force_paged || (out.flat_fit < want) || flat_single_exceeds_budget;
     if (want_paged && (in.force_paged || out.paged_fit > out.flat_fit || flat_single_exceeds_budget)) {
         out.use_paged = true;
