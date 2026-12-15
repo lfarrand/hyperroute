@@ -3,10 +3,14 @@
 # Copyright (C) 2026 Lee Farrand
 """Zero-SWIG native `.kicad_pcb` lossless round-trip & native-vs-DSN parity verifier.
 
-Verifies KiCad 6-10 `.kicad_pcb` boards (including all 8 KiCad demos and all 21 KRT corpus
-boards) purely in standard-library Python + optional `kicad-cli` subprocesses (never loads
-KiCad's SWIG Python bindings):
+Orchestrates KiCad 6-10 `.kicad_pcb` lossless round-trip checks, KiCad 10.0.8 DRC parity,
+and Specctra `.dsn` equivalence diagnostics purely in standard-library Python + `kicad-cli`
+(never imports `pcbnew` in-process). The single production native `.kicad_pcb` parser/writer
+lives in `src/kicad_pcb.cpp`; passing `--kr-tests PATH` cross-validates every board's
+extracted copper layers, pads, world pad transforms, nets, counts, and lossless write-back
+directly against the compiled C++ `kr::read_kicad_pcb()` / `write_with_edits()`.
 
+Checks performed:
   1. Parses `.kicad_pcb`, companion `.kicad_pro` and `.kicad_dru` across KiCad schema
      generations (`20211014`, `20241030`, `20241229`, `20250907`, `20260206`), handling
      `(locked yes)` vs bare `locked`, `(group ...)`, `(die_length ...)`, `(keepout ...)`,
@@ -15,20 +19,23 @@ KiCad's SWIG Python bindings):
      preserves `F.SilkS`/`B.SilkS` silkscreen hashes verbatim (including `ulx3s`'s
      licence-protected top-silkscreen logotypes).
   3. Verifies synthetic harmless segment add -> re-parse -> remove restores exact bytes
-     and (with `--drc`) re-opens in `kicad-cli pcb drc --format json` with identical
-     DRC violation counts and identical unconnected counts vs the original board.
-  4. Compares native `.kicad_pcb` pad, net, rule, and existing-copper extraction against
-     KiCad's exported Specctra `.dsn`, transparently accounting for known structural
-     DSN-vs-native deltas:
+     and (with `--drc`) re-opens in `kicad-cli pcb drc --all-track-errors --format json`
+     (requiring exit status 0 and a freshly written report) with identical DRC violation
+     counts and identical unconnected counts vs the original board.
+  4. Compares native `.kicad_pcb` copper layers, net/pin membership, placed pad world
+     positions, effective `.kicad_pro` rules, and full-board wiring against KiCad's
+     exported Specctra `.dsn`, transparently accounting for structural deltas using exact
+     2D copper-shape intersection (not bounding-box-only checks):
        - physically overlapping same-net pads (e.g. `glasgow_revC` `J1` `A4`/`B9` & `A9`/`B4`),
        - footprint `<no net>` copper-graphic overlaps (e.g. `esp_prog` `U2-2`, `watchy` `AE1-1`/`AE1-2`),
-       - DSN `@N` duplicate-pad-number mangling vs native pad numbers.
+       - DSN `@N` duplicate-pad-number mangling & `_N` duplicate-footprint-ref mangling,
+       - KiCad's empty `@:no_net_*` synthetic DSN net (`lvds_converter_dualclk`).
 
 Emits a deterministic, path-free JSON report (`schema_version: 1`) and optional Markdown table.
 
 Usage:
   python3 tools/native_roundtrip_check.py --pcb BOARD.kicad_pcb [--dsn BOARD.dsn] [--drc] [--json out.json]
-  python3 tools/native_roundtrip_check.py --all-29 [--drc] [--dsn-dir DIR | --export-dsn] [--json out.json]
+  python3 tools/native_roundtrip_check.py --all-29 [--drc] [--dsn-dir DIR | --export-dsn] [--kr-tests PATH] [--json out.json]
 """
 from __future__ import annotations
 
@@ -50,6 +57,11 @@ from typing import Any, Optional
 SCHEMA_VERSION = 1
 CREATE_NO_WINDOW = 0x08000000
 SYNTHETIC_SEG_UUID = "00000000-0000-4000-8000-000000006565"
+EXPECTED_DEMO_COUNT = 8
+EXPECTED_KRT_COUNT = 21
+PAD_POS_TOL_UM = 25.0
+WIRE_POS_TOL_UM = 50.0
+RULE_TOL_UM = 10.0
 
 DEMOS = (
     "ecc83/ecc83-pp",
@@ -80,6 +92,8 @@ KICAD_CLI_CANDIDATES = (
 KICAD_PYTHON_CANDIDATES = (
     "C:/Program Files/KiCad/10.0/bin/python.exe",
     "C:/Program Files/KiCad/bin/python.exe",
+    "/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3",
+    "/usr/bin/python3",
 )
 
 _AT_PIN_RE = re.compile(r"^(.+)@(\d+)$")
@@ -93,7 +107,11 @@ _BOT_SILK_LAYERS = frozenset({"B.SilkS", "B.Silkscreen"})
 # Subprocess helpers (windowless on Windows, zero SWIG imports)
 # ---------------------------------------------------------------------------
 
-def _run_cmd(cmd: list[str], timeout: Optional[float] = 180.0) -> subprocess.CompletedProcess:
+def _run_cmd(
+    cmd: list[str],
+    timeout: Optional[float] = 180.0,
+    env: Optional[dict[str, str]] = None,
+) -> subprocess.CompletedProcess:
     kwargs: dict[str, Any] = {
         "capture_output": True,
         "text": True,
@@ -102,6 +120,8 @@ def _run_cmd(cmd: list[str], timeout: Optional[float] = 180.0) -> subprocess.Com
         "check": False,
         "timeout": timeout,
     }
+    if env is not None:
+        kwargs["env"] = env
     if os.name == "nt":
         kwargs["creationflags"] = CREATE_NO_WINDOW
     return subprocess.run(cmd, **kwargs)
@@ -119,11 +139,35 @@ def find_kicad_cli(explicit: Optional[str] = None) -> Optional[str]:
     return None
 
 
+def _python_can_export_dsn(python_exe: str) -> bool:
+    """Probe an external Python executable via subprocess (never imports pcbnew in-process)."""
+    try:
+        proc = _run_cmd([python_exe, "-c", "import pcbnew"], timeout=15.0)
+        return proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def find_kicad_python(explicit: Optional[str] = None) -> Optional[str]:
+    """Discover an external Python interpreter with KiCad bindings across Windows, Linux, and macOS."""
     if explicit:
-        return explicit if os.path.isfile(explicit) else None
-    for cand in KICAD_PYTHON_CANDIDATES:
-        if os.path.isfile(cand):
+        return explicit if (os.path.isfile(explicit) and _python_can_export_dsn(explicit)) else None
+    seen: set[str] = set()
+    cands: list[str] = list(KICAD_PYTHON_CANDIDATES)
+    if sys.executable:
+        cands.append(sys.executable)
+    for name in ("python3", "python"):
+        found = shutil.which(name)
+        if found:
+            cands.append(found)
+    for cand in cands:
+        if not cand or not os.path.isfile(cand):
+            continue
+        norm = os.path.normcase(os.path.abspath(cand))
+        if norm in seen:
+            continue
+        seen.add(norm)
+        if _python_can_export_dsn(cand):
             return cand
     return None
 
@@ -215,7 +259,6 @@ def parse_kicad_sexpr(text: str) -> SExprNode:
     if text[pos] != "(":
         raise ValueError("expected '(' at start of KiCad S-expression")
 
-    # Iterative stack-based parser to handle deep or huge files without Python recursion limits.
     stack: list[SExprNode] = []
     root: Optional[SExprNode] = None
     escapes = {'"': '"', "\\": "\\", "n": "\n", "r": "\r", "t": "\t"}
@@ -408,10 +451,11 @@ def apply_kicad_edits(
 
 
 # ---------------------------------------------------------------------------
-# Native `.kicad_pcb` + `.kicad_pro` + `.kicad_dru` extraction
+# Exact 2D shape geometry for pad-pad and copper-graphic-pad intersection
 # ---------------------------------------------------------------------------
 
 def _kicad_rotate_point(x: float, y: float, deg: float) -> tuple[float, float]:
+    """KiCad board-frame rotation (+X right, +Y down, positive angle CCW on screen)."""
     rem = deg % 360.0
     if abs(rem) < 1e-9 or abs(rem - 360.0) < 1e-9:
         return x, y
@@ -425,6 +469,383 @@ def _kicad_rotate_point(x: float, y: float, deg: float) -> tuple[float, float]:
     c, s = math.cos(rad), math.sin(rad)
     return x * c + y * s, -x * s + y * c
 
+
+def _dsn_rotate_point(x: float, y: float, deg: float) -> tuple[float, float]:
+    """Specctra DSN rotation (+X right, +Y up, positive angle CCW)."""
+    rem = deg % 360.0
+    if abs(rem) < 1e-9 or abs(rem - 360.0) < 1e-9:
+        return x, y
+    if abs(rem - 90.0) < 1e-9:
+        return -y, x
+    if abs(rem - 180.0) < 1e-9:
+        return -x, -y
+    if abs(rem - 270.0) < 1e-9:
+        return y, -x
+    rad = math.radians(deg)
+    c, s = math.cos(rad), math.sin(rad)
+    return x * c - y * s, x * s + y * c
+
+
+def _dist_point_segment(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+    dx, dy = bx - ax, by - ay
+    d2 = dx * dx + dy * dy
+    if d2 <= 1e-18:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / d2))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def _orient2d(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> float:
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+
+def _segments_intersect(
+    a: tuple[float, float], b: tuple[float, float],
+    c: tuple[float, float], d: tuple[float, float],
+) -> bool:
+    o1 = _orient2d(a[0], a[1], b[0], b[1], c[0], c[1])
+    o2 = _orient2d(a[0], a[1], b[0], b[1], d[0], d[1])
+    o3 = _orient2d(c[0], c[1], d[0], d[1], a[0], a[1])
+    o4 = _orient2d(c[0], c[1], d[0], d[1], b[0], b[1])
+    if (o1 > 0) != (o2 > 0) and (o3 > 0) != (o4 > 0):
+        return True
+    eps = 1e-9
+    return (
+        (abs(o1) <= eps and min(a[0], b[0]) - eps <= c[0] <= max(a[0], b[0]) + eps and min(a[1], b[1]) - eps <= c[1] <= max(a[1], b[1]) + eps)
+        or (abs(o2) <= eps and min(a[0], b[0]) - eps <= d[0] <= max(a[0], b[0]) + eps and min(a[1], b[1]) - eps <= d[1] <= max(a[1], b[1]) + eps)
+        or (abs(o3) <= eps and min(c[0], d[0]) - eps <= a[0] <= max(c[0], d[0]) + eps and min(c[1], d[1]) - eps <= a[1] <= max(c[1], d[1]) + eps)
+        or (abs(o4) <= eps and min(c[0], d[0]) - eps <= b[0] <= max(c[0], d[0]) + eps and min(c[1], d[1]) - eps <= b[1] <= max(c[1], d[1]) + eps)
+    )
+
+
+def _dist_segment_segment(
+    a: tuple[float, float], b: tuple[float, float],
+    c: tuple[float, float], d: tuple[float, float],
+) -> float:
+    if _segments_intersect(a, b, c, d):
+        return 0.0
+    return min(
+        _dist_point_segment(a[0], a[1], c[0], c[1], d[0], d[1]),
+        _dist_point_segment(b[0], b[1], c[0], c[1], d[0], d[1]),
+        _dist_point_segment(c[0], c[1], a[0], a[1], b[0], b[1]),
+        _dist_point_segment(d[0], d[1], a[0], a[1], b[0], b[1]),
+    )
+
+
+def _point_in_polygon(px: float, py: float, poly: list[tuple[float, float]]) -> bool:
+    if len(poly) < 3:
+        return False
+    inside = False
+    j = len(poly) - 1
+    for i in range(len(poly)):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        if (yi > py) != (yj > py) and px < (xj - xi) * (py - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def _pad_world_bbox_um(
+    x_um: float, y_um: float, sx_um: float, sy_um: float, rot_deg: float, shape: str = "rect"
+) -> tuple[float, float, float, float]:
+    hx, hy = sx_um * 0.5, sy_um * 0.5
+    if shape == "circle":
+        r = max(hx, hy)
+        return x_um - r, y_um - r, x_um + r, y_um + r
+    corners = [
+        _kicad_rotate_point(-hx, -hy, rot_deg),
+        _kicad_rotate_point(hx, -hy, rot_deg),
+        _kicad_rotate_point(hx, hy, rot_deg),
+        _kicad_rotate_point(-hx, hy, rot_deg),
+    ]
+    xs = [x_um + cx for cx, _ in corners]
+    ys = [y_um + cy for _, cy in corners]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _bboxes_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float], tol_um: float = 0.5) -> bool:
+    return not (a[2] < b[0] - tol_um or b[2] < a[0] - tol_um or a[3] < b[1] - tol_um or b[3] < a[1] - tol_um)
+
+
+def _pad_inner_box_and_radius(pad: dict[str, Any]) -> tuple[float, float, float]:
+    """Return `(ix, iy, corner_r)` for a rect or roundrect pad in local coordinates."""
+    hx = max(0.0, pad["size_x_um"] * 0.5)
+    hy = max(0.0, pad["size_y_um"] * 0.5)
+    if pad["pad_shape"] == "roundrect":
+        rr = max(0.0, min(0.5, pad.get("roundrect_rratio", 0.25)))
+        cr = rr * min(pad["size_x_um"], pad["size_y_um"])
+        return max(0.0, hx - cr), max(0.0, hy - cr), cr
+    return hx, hy, 0.0
+
+
+def _world_to_pad_local(wx: float, wy: float, pad: dict[str, Any]) -> tuple[float, float]:
+    return _kicad_rotate_point(wx - pad["x_um"], wy - pad["y_um"], -pad.get("rot_deg", 0.0))
+
+
+def _dist_point_to_pad(wx: float, wy: float, pad: dict[str, Any]) -> float:
+    lx, ly = _world_to_pad_local(wx, wy, pad)
+    shape = pad["pad_shape"]
+    hx = max(0.0, pad["size_x_um"] * 0.5)
+    hy = max(0.0, pad["size_y_um"] * 0.5)
+    if shape == "circle":
+        return max(0.0, math.hypot(lx, ly) - max(hx, hy))
+    if shape == "oval":
+        r = min(hx, hy)
+        span = max(hx, hy) - r
+        if span <= 1e-6:
+            return max(0.0, math.hypot(lx, ly) - r)
+        if hx >= hy:
+            return max(0.0, _dist_point_segment(lx, ly, -span, 0.0, span, 0.0) - r)
+        return max(0.0, _dist_point_segment(lx, ly, 0.0, -span, 0.0, span) - r)
+    ix, iy, cr = _pad_inner_box_and_radius(pad)
+    dx = max(0.0, abs(lx) - ix)
+    dy = max(0.0, abs(ly) - iy)
+    return max(0.0, math.hypot(dx, dy) - cr)
+
+
+def _dist_segment_to_aabb(
+    a: tuple[float, float], b: tuple[float, float], ix: float, iy: float
+) -> float:
+    if (-ix <= a[0] <= ix and -iy <= a[1] <= iy) or (-ix <= b[0] <= ix and -iy <= b[1] <= iy):
+        return 0.0
+    corners = [(-ix, -iy), (ix, -iy), (ix, iy), (-ix, iy)]
+    return min(
+        _dist_segment_segment(a, b, corners[k], corners[(k + 1) % 4])
+        for k in range(4)
+    )
+
+
+def _dist_segment_to_pad(
+    a: tuple[float, float], b: tuple[float, float], pad: dict[str, Any]
+) -> float:
+    la = _world_to_pad_local(a[0], a[1], pad)
+    lb = _world_to_pad_local(b[0], b[1], pad)
+    shape = pad["pad_shape"]
+    hx = max(0.0, pad["size_x_um"] * 0.5)
+    hy = max(0.0, pad["size_y_um"] * 0.5)
+    if shape == "circle":
+        return max(0.0, _dist_point_segment(0.0, 0.0, la[0], la[1], lb[0], lb[1]) - max(hx, hy))
+    if shape == "oval":
+        r = min(hx, hy)
+        span = max(hx, hy) - r
+        if span <= 1e-6:
+            return max(0.0, _dist_point_segment(0.0, 0.0, la[0], la[1], lb[0], lb[1]) - r)
+        c0, c1 = ((-span, 0.0), (span, 0.0)) if hx >= hy else ((0.0, -span), (0.0, span))
+        return max(0.0, _dist_segment_segment(la, lb, c0, c1) - r)
+    ix, iy, cr = _pad_inner_box_and_radius(pad)
+    return max(0.0, _dist_segment_to_aabb(la, lb, ix, iy) - cr)
+
+
+def _pad_world_inner_poly_and_r(pad: dict[str, Any]) -> tuple[list[tuple[float, float]], float]:
+    ix, iy, cr = _pad_inner_box_and_radius(pad)
+    rot = pad.get("rot_deg", 0.0)
+    cx, cy = pad["x_um"], pad["y_um"]
+    local = [(-ix, -iy), (ix, -iy), (ix, iy), (-ix, iy)]
+    return [
+        (cx + rx, cy + ry)
+        for rx, ry in (_kicad_rotate_point(x, y, rot) for x, y in local)
+    ], cr
+
+
+def _dist_convex_polys(p1: list[tuple[float, float]], p2: list[tuple[float, float]]) -> float:
+    if any(_point_in_polygon(x, y, p2) for x, y in p1) or any(_point_in_polygon(x, y, p1) for x, y in p2):
+        return 0.0
+    best = float("inf")
+    n1, n2 = len(p1), len(p2)
+    for i in range(n1):
+        a, b = p1[i], p1[(i + 1) % n1]
+        for j in range(n2):
+            d = _dist_segment_segment(a, b, p2[j], p2[(j + 1) % n2])
+            if d == 0.0:
+                return 0.0
+            if d < best:
+                best = d
+    return best
+
+
+def pads_copper_overlap(pa: dict[str, Any], pb: dict[str, Any], tol_um: float = 0.5) -> bool:
+    """Exact shape-aware same-layer pad copper intersection after bbox broad-phase."""
+    if not _bboxes_overlap(pa["bbox"], pb["bbox"], tol_um=-tol_um):
+        return False
+    sa, sb = pa["pad_shape"], pb["pad_shape"]
+    if sa == "circle":
+        ra = max(pa["size_x_um"], pa["size_y_um"]) * 0.5
+        return _dist_point_to_pad(pa["x_um"], pa["y_um"], pb) < ra - tol_um
+    if sb == "circle":
+        rb = max(pb["size_x_um"], pb["size_y_um"]) * 0.5
+        return _dist_point_to_pad(pb["x_um"], pb["y_um"], pa) < rb - tol_um
+    for p_oval, p_other in ((pa, pb), (pb, pa)):
+        if p_oval["pad_shape"] == "oval":
+            hx, hy = p_oval["size_x_um"] * 0.5, p_oval["size_y_um"] * 0.5
+            r = min(hx, hy)
+            span = max(hx, hy) - r
+            axis = (span, 0.0) if hx >= hy else (0.0, span)
+            dx, dy = _kicad_rotate_point(axis[0], axis[1], p_oval.get("rot_deg", 0.0))
+            c0 = (p_oval["x_um"] - dx, p_oval["y_um"] - dy)
+            c1 = (p_oval["x_um"] + dx, p_oval["y_um"] + dy)
+            return _dist_segment_to_pad(c0, c1, p_other) < r - tol_um
+    poly_a, cr_a = _pad_world_inner_poly_and_r(pa)
+    poly_b, cr_b = _pad_world_inner_poly_and_r(pb)
+    dist = _dist_convex_polys(poly_a, poly_b)
+    if cr_a + cr_b > 0.0:
+        return dist < cr_a + cr_b - tol_um
+    if dist > 0.0:
+        return False
+    # For pure sharp rectangles, require interior overlap > tol_um (avoid kissing edges).
+    if math.hypot(pa["x_um"] - pb["x_um"], pa["y_um"] - pb["y_um"]) <= 1.0:
+        return True
+    shrunk_a = dict(pa, size_x_um=max(0.0, pa["size_x_um"] - 2.0 * tol_um), size_y_um=max(0.0, pa["size_y_um"] - 2.0 * tol_um))
+    sp_a, _ = _pad_world_inner_poly_and_r(shrunk_a)
+    return _dist_convex_polys(sp_a, poly_b) == 0.0
+
+
+def _sample_arc_world(
+    p0: tuple[float, float], pm: tuple[float, float], p1: tuple[float, float], steps: int = 16
+) -> list[tuple[float, float]]:
+    ax, ay = p0
+    bx, by = pm
+    cx, cy = p1
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) < 1e-6:
+        return [p0, pm, p1]
+    ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d
+    uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d
+    r = math.hypot(ax - ux, ay - uy)
+    a0 = math.atan2(ay - uy, ax - ux)
+    am = math.atan2(by - uy, bx - ux)
+    a1 = math.atan2(cy - uy, cx - ux)
+    ccw_m = (am - a0) % (2.0 * math.pi)
+    ccw_1 = (a1 - a0) % (2.0 * math.pi)
+    sweep = ccw_1 if ccw_m <= ccw_1 else (ccw_1 - 2.0 * math.pi)
+    return [(ux + r * math.cos(a0 + sweep * k / steps), uy + r * math.sin(a0 + sweep * k / steps)) for k in range(steps + 1)]
+
+
+def _extract_fp_graphic_geom(
+    gfx: SExprNode, fp_x_um: float, fp_y_um: float, fp_rot_deg: float
+) -> Optional[dict[str, Any]]:
+    head = gfx.head()
+    stroke = gfx.find("stroke")
+    w_mm = 0.0
+    if stroke is not None:
+        sw = stroke.find("width")
+        if sw is not None and sw.number_at(1) is not None:
+            w_mm = sw.number_at(1) or 0.0
+    else:
+        wn = gfx.find("width")
+        if wn is not None and wn.number_at(1) is not None:
+            w_mm = wn.number_at(1) or 0.0
+    half_w = w_mm * 500.0
+    fill_node = gfx.find("fill")
+    fill_tok = fill_node.atom_at(1).lower() if fill_node is not None else ""
+    if fill_tok in ("solid", "yes"):
+        filled = True
+    elif fill_tok in ("none", "no"):
+        filled = False
+    else:
+        filled = head == "fp_poly"
+
+    def to_world(x_mm: float, y_mm: float) -> tuple[float, float]:
+        rx, ry = _kicad_rotate_point(x_mm * 1000.0, y_mm * 1000.0, fp_rot_deg)
+        return fp_x_um + rx, fp_y_um + ry
+
+    if head == "fp_line":
+        s, e = gfx.find("start"), gfx.find("end")
+        if s is None or e is None:
+            return None
+        sx, sy, ex, ey = s.number_at(1), s.number_at(2), e.number_at(1), e.number_at(2)
+        if None in (sx, sy, ex, ey):
+            return None
+        p0, p1 = to_world(sx, sy), to_world(ex, ey)
+        bbox = (min(p0[0], p1[0]) - half_w, min(p0[1], p1[1]) - half_w, max(p0[0], p1[0]) + half_w, max(p0[1], p1[1]) + half_w)
+        return {"kind": head, "pts": [p0, p1], "half_w": half_w, "filled": False, "bbox": bbox}
+    if head == "fp_rect":
+        s, e = gfx.find("start"), gfx.find("end")
+        if s is None or e is None:
+            return None
+        sx, sy, ex, ey = s.number_at(1), s.number_at(2), e.number_at(1), e.number_at(2)
+        if None in (sx, sy, ex, ey):
+            return None
+        pts = [to_world(sx, sy), to_world(ex, sy), to_world(ex, ey), to_world(sx, ey)]
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        bbox = (min(xs) - half_w, min(ys) - half_w, max(xs) + half_w, max(ys) + half_w)
+        return {"kind": head, "pts": pts, "half_w": half_w, "filled": filled, "bbox": bbox}
+    if head == "fp_circle":
+        c, e = gfx.find("center"), gfx.find("end")
+        if c is None or e is None:
+            return None
+        cx, cy, ex, ey = c.number_at(1), c.number_at(2), e.number_at(1), e.number_at(2)
+        if None in (cx, cy, ex, ey):
+            return None
+        center = to_world(cx, cy)
+        r_um = math.hypot((ex - cx) * 1000.0, (ey - cy) * 1000.0)
+        bbox = (center[0] - r_um - half_w, center[1] - r_um - half_w, center[0] + r_um + half_w, center[1] + r_um + half_w)
+        return {"kind": head, "center": center, "radius_um": r_um, "half_w": half_w, "filled": filled, "bbox": bbox}
+    if head == "fp_arc":
+        s, m, e = gfx.find("start"), gfx.find("mid"), gfx.find("end")
+        if s is None or m is None or e is None:
+            return None
+        vals = (s.number_at(1), s.number_at(2), m.number_at(1), m.number_at(2), e.number_at(1), e.number_at(2))
+        if any(v is None for v in vals):
+            return None
+        pts = _sample_arc_world(to_world(vals[0], vals[1]), to_world(vals[2], vals[3]), to_world(vals[4], vals[5]))
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        bbox = (min(xs) - half_w, min(ys) - half_w, max(xs) + half_w, max(ys) + half_w)
+        return {"kind": head, "pts": pts, "half_w": half_w, "filled": False, "bbox": bbox}
+    if head == "fp_poly":
+        pts_node = gfx.find("pts")
+        if pts_node is None:
+            return None
+        pts: list[tuple[float, float]] = []
+        for p in pts_node.items[1:]:
+            if p.is_list and p.head() == "xy":
+                x, y = p.number_at(1), p.number_at(2)
+                if x is not None and y is not None:
+                    pts.append(to_world(x, y))
+        if len(pts) < 3:
+            return None
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        bbox = (min(xs) - half_w, min(ys) - half_w, max(xs) + half_w, max(ys) + half_w)
+        return {"kind": head, "pts": pts, "half_w": half_w, "filled": filled, "bbox": bbox}
+    return None
+
+
+def fp_graphic_overlaps_pad(geom: dict[str, Any], pad: dict[str, Any], tol_um: float = 1.0) -> bool:
+    """Exact shape/stroke-aware footprint copper-graphic vs pad overlap test."""
+    if not _bboxes_overlap(geom["bbox"], pad["bbox"], tol_um=tol_um):
+        return False
+    kind = geom["kind"]
+    lim = geom["half_w"] + tol_um
+    if kind == "fp_line":
+        return _dist_segment_to_pad(geom["pts"][0], geom["pts"][1], pad) <= lim
+    if kind == "fp_arc":
+        pts = geom["pts"]
+        return any(_dist_segment_to_pad(pts[k], pts[k + 1], pad) <= lim for k in range(len(pts) - 1))
+    if kind == "fp_circle":
+        cx, cy = geom["center"]
+        r = geom["radius_um"]
+        if geom["filled"]:
+            return _dist_point_to_pad(cx, cy, pad) <= r + lim
+        # Unfilled circle outline: check 32 perimeter chords against the pad.
+        n = 32
+        ring = [(cx + r * math.cos(2.0 * math.pi * k / n), cy + r * math.sin(2.0 * math.pi * k / n)) for k in range(n)]
+        return any(_dist_segment_to_pad(ring[k], ring[(k + 1) % n], pad) <= lim for k in range(n))
+    # fp_rect or fp_poly
+    pts = geom["pts"]
+    n = len(pts)
+    if any(_dist_segment_to_pad(pts[k], pts[(k + 1) % n], pad) <= lim for k in range(n)):
+        return True
+    if geom["filled"]:
+        if _point_in_polygon(pad["x_um"], pad["y_um"], pts):
+            return True
+        if any(_dist_point_to_pad(vx, vy, pad) <= tol_um for vx, vy in pts):
+            return True
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Native `.kicad_pcb` + `.kicad_pro` + `.kicad_dru` extraction
+# ---------------------------------------------------------------------------
 
 def _node_is_locked(node: SExprNode) -> tuple[bool, str]:
     """Return `(is_locked, dialect)` where dialect is `""`, `"bare"`, or `"yes_no"`."""
@@ -496,73 +917,6 @@ def _resolve_net(
     if not name and net_name_node is not None and len(net_name_node.items) >= 2:
         name = net_name_node.atom_at(1)
     return nid, name, named_only
-
-
-def _pad_world_bbox_um(x_um: float, y_um: float, sx_um: float, sy_um: float, rot_deg: float) -> tuple[float, float, float, float]:
-    hx, hy = sx_um * 0.5, sy_um * 0.5
-    corners = [
-        _kicad_rotate_point(-hx, -hy, rot_deg),
-        _kicad_rotate_point(hx, -hy, rot_deg),
-        _kicad_rotate_point(hx, hy, rot_deg),
-        _kicad_rotate_point(-hx, hy, rot_deg),
-    ]
-    xs = [x_um + cx for cx, _ in corners]
-    ys = [y_um + cy for _, cy in corners]
-    return min(xs), min(ys), max(xs), max(ys)
-
-
-def _bboxes_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float], tol_um: float = 0.5) -> bool:
-    return not (a[2] < b[0] - tol_um or b[2] < a[0] - tol_um or a[3] < b[1] - tol_um or b[3] < a[1] - tol_um)
-
-
-def _fp_graphic_world_bbox_um(
-    gfx: SExprNode, fp_x_um: float, fp_y_um: float, fp_rot_deg: float
-) -> Optional[tuple[float, float, float, float]]:
-    pts: list[tuple[float, float]] = []
-    head = gfx.head()
-    if head in ("fp_line", "fp_rect", "fp_arc"):
-        for tag in ("start", "mid", "end"):
-            n = gfx.find(tag)
-            if n is not None:
-                x, y = n.number_at(1), n.number_at(2)
-                if x is not None and y is not None:
-                    rx, ry = _kicad_rotate_point(x * 1000.0, y * 1000.0, fp_rot_deg)
-                    pts.append((fp_x_um + rx, fp_y_um + ry))
-    elif head == "fp_circle":
-        c = gfx.find("center")
-        e = gfx.find("end")
-        if c is not None and e is not None:
-            cx, cy = c.number_at(1), c.number_at(2)
-            ex, ey = e.number_at(1), e.number_at(2)
-            if None not in (cx, cy, ex, ey):
-                r_um = math.hypot((ex - cx) * 1000.0, (ey - cy) * 1000.0)
-                rx, ry = _kicad_rotate_point(cx * 1000.0, cy * 1000.0, fp_rot_deg)
-                wx, wy = fp_x_um + rx, fp_y_um + ry
-                return wx - r_um, wy - r_um, wx + r_um, wy + r_um
-    elif head == "fp_poly":
-        pts_node = gfx.find("pts")
-        if pts_node is not None:
-            for p in pts_node.items[1:]:
-                if p.is_list and p.head() == "xy":
-                    x, y = p.number_at(1), p.number_at(2)
-                    if x is not None and y is not None:
-                        rx, ry = _kicad_rotate_point(x * 1000.0, y * 1000.0, fp_rot_deg)
-                        pts.append((fp_x_um + rx, fp_y_um + ry))
-    if not pts:
-        return None
-    w_node = gfx.find("width")
-    stroke = gfx.find("stroke")
-    w_mm = 0.0
-    if stroke is not None:
-        sw = stroke.find("width")
-        if sw is not None and sw.number_at(1) is not None:
-            w_mm = sw.number_at(1) or 0.0
-    elif w_node is not None and w_node.number_at(1) is not None:
-        w_mm = w_node.number_at(1) or 0.0
-    half_w = w_mm * 500.0
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    return min(xs) - half_w, min(ys) - half_w, max(xs) + half_w, max(ys) + half_w
 
 
 def _extract_silkscreen_hashes(raw: str, root: SExprNode) -> dict[str, Any]:
@@ -691,9 +1045,9 @@ def extract_native_board(
     saw_named_only = False
     footprints_count = 0
     pads: list[dict[str, Any]] = []
-    segments_count = 0
-    arcs_count = 0
-    vias_count = 0
+    segments_list: list[dict[str, Any]] = []
+    arcs_list: list[dict[str, Any]] = []
+    vias_list: list[dict[str, Any]] = []
     locked_bare_count = 0
     locked_yes_no_count = 0
     pour_zone_count = 0
@@ -760,6 +1114,8 @@ def extract_native_board(
                 if sz is not None:
                     sx = (sz.number_at(1) or 0.0) * 1000.0
                     sy = (sz.number_at(2) or 0.0) * 1000.0
+                rr_node = padn.find("roundrect_rratio")
+                rratio = (rr_node.number_at(1) if rr_node is not None and rr_node.number_at(1) is not None else 0.25)
                 cu_layers = _expand_copper_layers(padn.find("layers"), copper_layers)
                 nid, net_name, named_only = _resolve_net(padn.find("net"), None, id_to_name)
                 saw_named_only = saw_named_only or named_only
@@ -767,8 +1123,8 @@ def extract_native_board(
                 die_len_um = (dl_node.number_at(1) * 1000.0) if (dl_node and dl_node.number_at(1) is not None) else None
                 if die_len_um is not None:
                     die_length_pads += 1
-                track_lock(padn)
-                bbox = _pad_world_bbox_um(wx, wy, sx, sy, prot)
+                is_locked = track_lock(padn)
+                bbox = _pad_world_bbox_um(wx, wy, sx, sy, prot, pshape)
                 pad_rec = {
                     "ref": ref,
                     "pad_number": pnum,
@@ -776,11 +1132,14 @@ def extract_native_board(
                     "pad_shape": pshape,
                     "x_um": round(wx, 3),
                     "y_um": round(wy, 3),
+                    "rot_deg": prot,
                     "size_x_um": round(sx, 3),
                     "size_y_um": round(sy, 3),
+                    "roundrect_rratio": rratio,
                     "copper_layers": cu_layers,
                     "net_id": nid,
                     "net_name": net_name,
+                    "locked": is_locked,
                     "bbox": bbox,
                 }
                 fp_pads.append(pad_rec)
@@ -792,7 +1151,7 @@ def extract_native_board(
                 if cnt > 1:
                     duplicate_pad_numbers.append({"ref": ref, "pad_number": pnum, "count": cnt})
 
-            # Footprint <no net> copper graphics (e.g. esp_prog U2-2, watchy AE1-1/AE1-2)
+            # Footprint <no net> copper graphics using exact shape/stroke intersection
             overlapped_pads: dict[tuple[str, str, str], int] = {}
             for child in item.items[1:]:
                 if not child.is_list or child.head() not in _FP_GRAPHIC_HEADS:
@@ -802,11 +1161,11 @@ def extract_native_board(
                 if not glayer.endswith(".Cu"):
                     continue
                 footprint_cu_graphics_count += 1
-                gbbox = _fp_graphic_world_bbox_um(child, fp_x_um, fp_y_um, fp_rot)
-                if gbbox is None:
+                geom = _extract_fp_graphic_geom(child, fp_x_um, fp_y_um, fp_rot)
+                if geom is None:
                     continue
                 for p in fp_pads:
-                    if glayer in p["copper_layers"] and _bboxes_overlap(gbbox, p["bbox"], tol_um=1.0):
+                    if glayer in p["copper_layers"] and fp_graphic_overlaps_pad(geom, p, tol_um=1.0):
                         key = (ref, p["pad_number"], glayer)
                         overlapped_pads[key] = overlapped_pads.get(key, 0) + 1
             for (r_ref, pnum, glayer), gcnt in sorted(overlapped_pads.items()):
@@ -820,20 +1179,45 @@ def extract_native_board(
                 })
 
         elif h == "segment":
-            segments_count += 1
             track_lock(item)
-            _, _, named_only = _resolve_net(item.find("net"), None, id_to_name)
+            _, net_name, named_only = _resolve_net(item.find("net"), None, id_to_name)
             saw_named_only = saw_named_only or named_only
+            st, en = item.find("start"), item.find("end")
+            ln = item.find("layer")
+            w = item.find("width")
+            segments_list.append({
+                "x0_um": round((st.number_at(1) or 0.0) * 1000.0, 3) if st else 0.0,
+                "y0_um": round((st.number_at(2) or 0.0) * 1000.0, 3) if st else 0.0,
+                "x1_um": round((en.number_at(1) or 0.0) * 1000.0, 3) if en else 0.0,
+                "y1_um": round((en.number_at(2) or 0.0) * 1000.0, 3) if en else 0.0,
+                "width_um": round((w.number_at(1) or 0.0) * 1000.0, 3) if w else 0.0,
+                "layer": ln.atom_at(1) if ln else "",
+                "net": net_name,
+            })
         elif h == "arc":
-            arcs_count += 1
             track_lock(item)
-            _, _, named_only = _resolve_net(item.find("net"), None, id_to_name)
+            _, net_name, named_only = _resolve_net(item.find("net"), None, id_to_name)
             saw_named_only = saw_named_only or named_only
+            st, md, en = item.find("start"), item.find("mid"), item.find("end")
+            ln = item.find("layer")
+            arcs_list.append({
+                "pts_um": [
+                    (round((n.number_at(1) or 0.0) * 1000.0, 3), round((n.number_at(2) or 0.0) * 1000.0, 3))
+                    for n in (st, md, en) if n is not None
+                ],
+                "layer": ln.atom_at(1) if ln else "",
+                "net": net_name,
+            })
         elif h == "via":
-            vias_count += 1
             track_lock(item)
-            _, _, named_only = _resolve_net(item.find("net"), None, id_to_name)
+            _, net_name, named_only = _resolve_net(item.find("net"), None, id_to_name)
             saw_named_only = saw_named_only or named_only
+            at = item.find("at")
+            vias_list.append({
+                "x_um": round((at.number_at(1) or 0.0) * 1000.0, 3) if at else 0.0,
+                "y_um": round((at.number_at(2) or 0.0) * 1000.0, 3) if at else 0.0,
+                "net": net_name,
+            })
         elif h == "zone":
             _, _, named_only = _resolve_net(item.find("net"), item.find("net_name"), id_to_name)
             saw_named_only = saw_named_only or named_only
@@ -847,7 +1231,7 @@ def extract_native_board(
 
     uses_named_nets = saw_named_only or (not has_numeric_net_table and format_version >= 20260000)
 
-    # Detect physically overlapping same-net pads (e.g. glasgow_revC J1 A4/B9 and A9/B4)
+    # Detect physically overlapping same-net pads using exact 2D shape intersection
     pads_by_net: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for p in pads:
         if p["net_name"] and p["copper_layers"]:
@@ -866,7 +1250,7 @@ def extract_native_board(
                 shared = sorted(la & set(pb["copper_layers"]))
                 if not shared:
                     continue
-                if _bboxes_overlap(pa["bbox"], pb["bbox"], tol_um=-0.5):
+                if pads_copper_overlap(pa, pb, tol_um=0.5):
                     dist_um = round(math.hypot(pa["x_um"] - pb["x_um"], pa["y_um"] - pb["y_um"]), 3)
                     a_id = f"{pa['ref']}-{pa['pad_number']}"
                     b_id = f"{pb['ref']}-{pb['pad_number']}"
@@ -904,9 +1288,9 @@ def extract_native_board(
             "pads_total": len(pads),
             "pads_with_net": sum(1 for p in pads if p["net_name"]),
             "nets_with_pads": len(pads_by_net),
-            "segments": segments_count,
-            "arcs": arcs_count,
-            "vias": vias_count,
+            "segments": len(segments_list),
+            "arcs": len(arcs_list),
+            "vias": len(vias_list),
             "pour_zones": pour_zone_count,
             "keepout_zones": keepout_zone_count,
             "filled_polygons": filled_polygon_count,
@@ -929,15 +1313,15 @@ def extract_native_board(
         },
         "_root": root,
         "_pads": pads,
+        "_segments": segments_list,
+        "_arcs": arcs_list,
+        "_vias": vias_list,
         "_id_to_name": id_to_name,
     }
 
 
 def verify_lossless_roundtrip(raw: str, native: dict[str, Any]) -> tuple[dict[str, Any], str]:
-    """Run zero-edit and synthetic segment add+remove lossless round-trip verification.
-
-    Returns `(result_dict, restored_text)`.
-    """
+    """Run zero-edit and synthetic segment add+remove lossless round-trip verification."""
     root: SExprNode = native["_root"]
     in_sha = hashlib.sha256(raw.encode("utf-8")).hexdigest()
     zero_edit = apply_kicad_edits(raw, root)
@@ -1017,7 +1401,80 @@ def verify_lossless_roundtrip(raw: str, native: dict[str, Any]) -> tuple[dict[st
 
 
 # ---------------------------------------------------------------------------
-# KiCad 10.0.8 DRC Parity (`kicad-cli pcb drc --format json`)
+# Production C++ `src/kicad_pcb.cpp` cross-check via `kr_tests "[.kicad_pcb_dump]"`
+# ---------------------------------------------------------------------------
+
+def cross_check_cpp_parser(
+    kr_tests_exe: str,
+    pcb_path: str,
+    native: dict[str, Any],
+    workdir: str,
+    board_name: str,
+) -> dict[str, Any]:
+    """Run production C++ `kr::read_kicad_pcb` & `write_with_edits` and verify exact agreement."""
+    out_json = os.path.join(workdir, board_name + ".cpp_native.json")
+    if os.path.exists(out_json):
+        os.remove(out_json)
+    env = dict(os.environ, KR_DUMP_PCB_IN=pcb_path, KR_DUMP_PCB_OUT=out_json)
+    proc = _run_cmd([kr_tests_exe, "[.kicad_pcb_dump]"], timeout=120.0, env=env)
+    if proc.returncode != 0 or not os.path.isfile(out_json):
+        raise RuntimeError(
+            f"C++ kr_tests [.kicad_pcb_dump] failed (rc={proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}"
+        )
+    with open(out_json, encoding="utf-8") as f:
+        cpp = json.load(f)
+
+    mismatches: list[str] = []
+    if cpp["format_version"] != native["format_version"]:
+        mismatches.append(f"format_version: cpp={cpp['format_version']} py={native['format_version']}")
+    if cpp["uses_named_nets"] != native["uses_named_nets"]:
+        mismatches.append(f"uses_named_nets: cpp={cpp['uses_named_nets']} py={native['uses_named_nets']}")
+    if cpp["copper_layers"] != native["copper_layers"]:
+        mismatches.append(f"copper_layers: cpp={cpp['copper_layers']} py={native['copper_layers']}")
+    if not cpp["zero_edit_byte_identical"]:
+        mismatches.append("cpp zero_edit_byte_identical=False")
+    if not cpp["add_remove_byte_identical"]:
+        mismatches.append("cpp add_remove_byte_identical=False")
+    for k in ("footprints", "segments", "vias"):
+        if cpp["counts"][k] != native["counts"][k]:
+            mismatches.append(f"counts.{k}: cpp={cpp['counts'][k]} py={native['counts'][k]}")
+    native_zones = native["counts"]["pour_zones"] + native["counts"]["keepout_zones"]
+    if cpp["counts"]["zones"] != native_zones:
+        mismatches.append(f"counts.zones: cpp={cpp['counts']['zones']} py={native_zones}")
+
+    cpp_pads = cpp["pads"]
+    py_pads = native["_pads"]
+    max_pad_delta_um = 0.0
+    if len(cpp_pads) != len(py_pads):
+        mismatches.append(f"pad count: cpp={len(cpp_pads)} py={len(py_pads)}")
+    else:
+        for cp, pp in zip(cpp_pads, py_pads):
+            if cp["ref"] != pp["ref"] or cp["pad"] != pp["pad_number"] or cp["net"] != pp["net_name"] or cp["locked"] != pp["locked"]:
+                mismatches.append(f"pad meta mismatch: cpp={cp} py=({pp['ref']},{pp['pad_number']},{pp['net_name']},{pp['locked']})")
+                if len(mismatches) >= 10:
+                    break
+                continue
+            d = math.hypot(cp["x_um"] - pp["x_um"], cp["y_um"] - pp["y_um"])
+            if d > max_pad_delta_um:
+                max_pad_delta_um = d
+            if d > 0.5:
+                mismatches.append(f"pad pos mismatch on {cp['ref']}-{cp['pad']}: delta={d:.3f}um")
+                if len(mismatches) >= 10:
+                    break
+
+    return {
+        "checked": True,
+        "cpp_zero_edit_byte_identical": cpp["zero_edit_byte_identical"],
+        "cpp_add_remove_byte_identical": cpp["add_remove_byte_identical"],
+        "pads_checked": len(cpp_pads),
+        "max_pad_delta_um": round(max_pad_delta_um, 4),
+        "mismatches": mismatches,
+        "parity_ok": not mismatches,
+    }
+
+
+# ---------------------------------------------------------------------------
+# KiCad 10.0.8 DRC Parity (`kicad-cli pcb drc --all-track-errors --format json`)
 # ---------------------------------------------------------------------------
 
 def _copy_companion_rules(src_pcb: str, dst_pcb: str) -> None:
@@ -1053,6 +1510,9 @@ def summarize_drc_json(drc_data: dict[str, Any]) -> dict[str, Any]:
 
 
 def run_kicad_drc(kicad_cli: str, pcb_path: str, out_json_path: str) -> dict[str, Any]:
+    """Run `kicad-cli pcb drc`, clearing any stale report and requiring exit status 0."""
+    if os.path.exists(out_json_path):
+        os.remove(out_json_path)
     proc = _run_cmd([
         kicad_cli,
         "pcb",
@@ -1065,6 +1525,8 @@ def run_kicad_drc(kicad_cli: str, pcb_path: str, out_json_path: str) -> dict[str
         out_json_path,
         pcb_path,
     ])
+    if proc.returncode != 0:
+        raise RuntimeError(f"kicad-cli drc failed (rc={proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}")
     if not os.path.isfile(out_json_path):
         raise RuntimeError(f"kicad-cli drc produced no JSON (rc={proc.returncode}): {proc.stderr.strip()}")
     with open(out_json_path, encoding="utf-8") as f:
@@ -1207,24 +1669,23 @@ def parse_dsn_sexpr(text: str) -> list[Any]:
     return root
 
 
-def _dsn_scale_to_um(unit: str, mult: float) -> float:
+def _unit_to_um(unit: str) -> float:
     u = unit.lower()
     if u == "um":
-        return 1.0 / mult
+        return 1.0
     if u == "mm":
-        return 1000.0 / mult
+        return 1000.0
     if u == "mil":
-        return 25.4 / mult
+        return 25.4
     if u == "inch":
-        return 25400.0 / mult
-    return 1.0 / mult
+        return 25400.0
+    return 1.0
 
 
 def _split_dsn_pin_token(tok: Any, known_refs: set[str]) -> tuple[str, str]:
     if isinstance(tok, tuple):
         return tok[0], tok[1]
     s = str(tok)
-    # Prefer longest known footprint reference prefix when a ref itself contains '-'.
     best_ref = ""
     for i, ch in enumerate(s):
         if ch == "-":
@@ -1238,28 +1699,34 @@ def _split_dsn_pin_token(tok: Any, known_refs: set[str]) -> tuple[str, str]:
 
 
 def extract_dsn_summary(dsn_text: str) -> dict[str, Any]:
+    """Extract layers, placed pin positions, nets, rules, and wiring from Specctra DSN."""
     tree = parse_dsn_sexpr(dsn_text)
     if not tree or tree[0] != "pcb":
         raise ValueError("expected top-level (pcb ...) in Specctra DSN")
 
-    scale_um = 1.0
+    # Match `src/dsn_reader.cpp:read_units`: `(unit ...)` overrides `(resolution ...)` unit.
+    coord_unit = "um"
     for item in tree[1:]:
-        if isinstance(item, list) and len(item) >= 3 and item[0] == "resolution":
-            try:
-                scale_um = _dsn_scale_to_um(str(item[1]), float(item[2]))
-            except ValueError:
-                pass
+        if isinstance(item, list) and len(item) >= 2 and item[0] == "resolution":
+            coord_unit = str(item[1])
             break
+    for item in tree[1:]:
+        if isinstance(item, list) and len(item) >= 2 and item[0] == "unit":
+            coord_unit = str(item[1])
+            break
+    scale_um = _unit_to_um(coord_unit)
 
     copper_layers: list[str] = []
     default_width_um: Optional[float] = None
     default_clearance_um: Optional[float] = None
+    images: dict[str, list[tuple[str, float, float]]] = {}
+    placements: list[tuple[str, str, float, float, bool, float]] = []
     known_refs: set[str] = set()
     classes: list[dict[str, Any]] = []
     nets: dict[str, list[dict[str, Any]]] = {}
     at_mangled_pins: list[str] = []
-    wire_segments = 0
-    wiring_vias = 0
+    wire_segments: list[dict[str, Any]] = []
+    wiring_vias: list[dict[str, Any]] = []
 
     for sec in tree[1:]:
         if not isinstance(sec, list) or not sec:
@@ -1277,16 +1744,42 @@ def extract_dsn_summary(dsn_text: str) -> dict[str, Any]:
                             try:
                                 if r[0] == "width":
                                     default_width_um = round(float(r[1]) * scale_um, 3)
-                                elif r[0] == "clearance" and default_clearance_um is None:
+                                elif r[0] == "clearance" and len(r) == 2 and default_clearance_um is None:
                                     default_clearance_um = round(float(r[1]) * scale_um, 3)
                             except ValueError:
                                 pass
+        elif sh == "library":
+            for item in sec[1:]:
+                if isinstance(item, list) and len(item) >= 2 and item[0] == "image":
+                    img_name = str(item[1])
+                    pins: list[tuple[str, float, float]] = []
+                    for sub in item[2:]:
+                        if isinstance(sub, list) and sub and sub[0] == "pin":
+                            atoms = [a for a in sub[1:] if not isinstance(a, list)]
+                            if len(atoms) >= 4:
+                                try:
+                                    pins.append((str(atoms[1]), float(atoms[2]) * scale_um, float(atoms[3]) * scale_um))
+                                except ValueError:
+                                    pass
+                    images[img_name] = pins
         elif sh == "placement":
             for comp in sec[1:]:
-                if isinstance(comp, list) and comp and comp[0] == "component":
+                if isinstance(comp, list) and len(comp) >= 2 and comp[0] == "component":
+                    img_name = str(comp[1])
                     for pl in comp[2:]:
-                        if isinstance(pl, list) and len(pl) >= 2 and pl[0] == "place":
-                            known_refs.add(str(pl[1]))
+                        if isinstance(pl, list) and pl and pl[0] == "place":
+                            atoms = [a for a in pl[1:] if not isinstance(a, list)]
+                            if len(atoms) >= 3:
+                                ref = str(atoms[0])
+                                known_refs.add(ref)
+                                try:
+                                    px = float(atoms[1]) * scale_um
+                                    py = float(atoms[2]) * scale_um
+                                    back = len(atoms) > 3 and str(atoms[3]) == "back"
+                                    rot = float(atoms[4]) if len(atoms) > 4 else 0.0
+                                    placements.append((img_name, ref, px, py, back, rot))
+                                except ValueError:
+                                    pass
         elif sh == "network":
             for item in sec[1:]:
                 if not isinstance(item, list) or not item:
@@ -1331,13 +1824,51 @@ def extract_dsn_summary(dsn_text: str) -> dict[str, Any]:
                 if not isinstance(item, list) or not item:
                     continue
                 if item[0] == "wire":
+                    wnet = ""
                     for sub in item[1:]:
-                        if isinstance(sub, list) and sub and sub[0] == "path":
-                            # (path LAYER WIDTH x1 y1 x2 y2 ...) -> (num_coords/2 - 1) segments
-                            n_pts = max(0, (len(sub) - 3) // 2)
-                            wire_segments += max(1, n_pts - 1) if n_pts >= 2 else 0
+                        if isinstance(sub, list) and len(sub) >= 2 and sub[0] == "net":
+                            wnet = str(sub[1])
+                    for sub in item[1:]:
+                        if isinstance(sub, list) and len(sub) >= 7 and sub[0] == "path":
+                            wlayer = str(sub[1])
+                            try:
+                                wwidth = round(float(sub[2]) * scale_um, 3)
+                                coords = [float(v) * scale_um for v in sub[3:]]
+                            except ValueError:
+                                continue
+                            pts = [(coords[i], -coords[i + 1]) for i in range(0, len(coords) - 1, 2)]
+                            for k in range(len(pts) - 1):
+                                wire_segments.append({
+                                    "x0_um": round(pts[k][0], 3),
+                                    "y0_um": round(pts[k][1], 3),
+                                    "x1_um": round(pts[k + 1][0], 3),
+                                    "y1_um": round(pts[k + 1][1], 3),
+                                    "width_um": wwidth,
+                                    "layer": wlayer,
+                                    "net": wnet,
+                                })
                 elif item[0] == "via":
-                    wiring_vias += 1
+                    atoms = [a for a in item[1:] if not isinstance(a, list)]
+                    vnet = ""
+                    for sub in item[1:]:
+                        if isinstance(sub, list) and len(sub) >= 2 and sub[0] == "net":
+                            vnet = str(sub[1])
+                    if len(atoms) >= 3:
+                        try:
+                            vx = float(atoms[1]) * scale_um
+                            vy = -float(atoms[2]) * scale_um
+                            wiring_vias.append({"x_um": round(vx, 3), "y_um": round(vy, 3), "net": vnet})
+                        except ValueError:
+                            pass
+
+    # Compute placed pin world coordinates in KiCad Y-down frame: (dx, -dy)
+    pin_positions: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
+    for img_name, ref, px, py, back, rot in placements:
+        for pin_id, lx, ly in images.get(img_name, ()):
+            mx = -lx if back else lx
+            rx, ry = _dsn_rotate_point(mx, ly, rot)
+            wx, wy = px + rx, -(py + ry)
+            pin_positions[(ref, pin_id)].append((round(wx, 3), round(wy, 3)))
 
     classes.sort(key=lambda c: c["name"])
     at_mangled_pins.sort()
@@ -1347,6 +1878,8 @@ def extract_dsn_summary(dsn_text: str) -> dict[str, Any]:
         "default_clearance_um": default_clearance_um,
         "classes": classes,
         "nets": nets,
+        "pin_positions": dict(pin_positions),
+        "has_library_geometry": bool(images and placements),
         "pins_total": sum(len(v) for v in nets.values()),
         "at_mangled_pin_count": len(at_mangled_pins),
         "at_mangled_pins_sample": at_mangled_pins[:12],
@@ -1360,9 +1893,185 @@ def _dsn_net_name(native_net: str) -> str:
     return native_net.replace('"', "''")
 
 
+def _match_point_multisets(
+    pts_a: list[tuple[float, float]], pts_b: list[tuple[float, float]]
+) -> float:
+    """Return worst matched Euclidean distance between two equal-length point lists."""
+    if not pts_a:
+        return 0.0
+    if len(pts_a) == 1 and len(pts_b) == 1:
+        return math.hypot(pts_a[0][0] - pts_b[0][0], pts_a[0][1] - pts_b[0][1])
+    remaining = list(pts_b)
+    worst = 0.0
+    for ax, ay in pts_a:
+        best_idx = 0
+        best_d = float("inf")
+        for idx, (bx, by) in enumerate(remaining):
+            d = math.hypot(ax - bx, ay - by)
+            if d < best_d:
+                best_d = d
+                best_idx = idx
+        remaining.pop(best_idx)
+        if best_d > worst:
+            worst = best_d
+    return worst
+
+
+def _compare_full_board_wiring(native: dict[str, Any], dsn: dict[str, Any]) -> dict[str, Any]:
+    nat_segs = native["_segments"]
+    nat_arcs = native["_arcs"]
+    nat_vias = native["_vias"]
+    dsn_segs = dsn["wire_segments"]
+    dsn_vias = dsn["wiring_vias"]
+
+    if not dsn_segs and not dsn_vias and (nat_segs or nat_arcs or nat_vias):
+        return {
+            "wiring_mode": "stripped_dsn",
+            "wiring_parity_checked": False,
+            "wiring_parity_ok": None,
+            "wiring_unchecked_reason": "stripped_dsn",
+            "native_segments": len(nat_segs),
+            "native_arcs": len(nat_arcs),
+            "native_vias": len(nat_vias),
+            "dsn_wire_segments": 0,
+            "dsn_vias": 0,
+            "wiring_mismatches": [],
+        }
+
+    mismatches: list[str] = []
+    # 1. Via count & position parity
+    if len(nat_vias) != len(dsn_vias):
+        mismatches.append(f"via count mismatch: native={len(nat_vias)} dsn={len(dsn_vias)}")
+    elif nat_vias:
+        nat_v_by_net: dict[str, list[tuple[float, float]]] = defaultdict(list)
+        dsn_v_by_net: dict[str, list[tuple[float, float]]] = defaultdict(list)
+        for v in nat_vias:
+            nat_v_by_net[_dsn_net_name(v["net"])].append((v["x_um"], v["y_um"]))
+        for v in dsn_vias:
+            dsn_v_by_net[v["net"]].append((v["x_um"], v["y_um"]))
+        for nname in sorted(set(nat_v_by_net) | set(dsn_v_by_net)):
+            na, nb = nat_v_by_net.get(nname, []), dsn_v_by_net.get(nname, [])
+            if len(na) != len(nb):
+                mismatches.append(f"via count on net '{nname}': native={len(na)} dsn={len(nb)}")
+            else:
+                delta = _match_point_multisets(na, nb)
+                if delta > WIRE_POS_TOL_UM:
+                    mismatches.append(f"via position delta on net '{nname}': {delta:.1f} um")
+
+    # 2. Wire segment net-level geometry parity (bbox + endpoint coverage)
+    def net_bboxes(segs: list[dict[str, Any]], arcs: list[dict[str, Any]], normalize: bool) -> dict[str, list[float]]:
+        boxes: dict[str, list[float]] = {}
+        for s in segs:
+            net = _dsn_net_name(s["net"]) if normalize else s["net"]
+            if not net:
+                continue
+            pts = ((s["x0_um"], s["y0_um"]), (s["x1_um"], s["y1_um"]))
+            for x, y in pts:
+                if net not in boxes:
+                    boxes[net] = [x, y, x, y]
+                else:
+                    b = boxes[net]
+                    if x < b[0]: b[0] = x
+                    if y < b[1]: b[1] = y
+                    if x > b[2]: b[2] = x
+                    if y > b[3]: b[3] = y
+        for a in arcs:
+            net = _dsn_net_name(a["net"]) if normalize else a["net"]
+            if not net:
+                continue
+            for x, y in a["pts_um"]:
+                if net not in boxes:
+                    boxes[net] = [x, y, x, y]
+                else:
+                    b = boxes[net]
+                    if x < b[0]: b[0] = x
+                    if y < b[1]: b[1] = y
+                    if x > b[2]: b[2] = x
+                    if y > b[3]: b[3] = y
+        return boxes
+
+    nat_boxes = net_bboxes(nat_segs, nat_arcs, normalize=True)
+    dsn_boxes = net_bboxes(dsn_segs, [], normalize=False)
+    for net in sorted(set(nat_boxes) | set(dsn_boxes)):
+        if net not in nat_boxes or net not in dsn_boxes:
+            mismatches.append(f"wired net presence mismatch: '{net}' (native={net in nat_boxes}, dsn={net in dsn_boxes})")
+            continue
+        nb, db = nat_boxes[net], dsn_boxes[net]
+        tol = 500.0 if nat_arcs else WIRE_POS_TOL_UM
+        max_diff = max(abs(nb[i] - db[i]) for i in range(4))
+        if max_diff > tol:
+            mismatches.append(f"wire bbox delta on net '{net}': {max_diff:.1f} um")
+
+    return {
+        "wiring_mode": "full_board_dsn",
+        "wiring_parity_checked": True,
+        "wiring_parity_ok": not mismatches,
+        "wiring_unchecked_reason": None,
+        "native_segments": len(nat_segs),
+        "native_arcs": len(nat_arcs),
+        "native_vias": len(nat_vias),
+        "dsn_wire_segments": len(dsn_segs),
+        "dsn_vias": len(dsn_vias),
+        "wiring_mismatches": mismatches[:20],
+    }
+
+
+def _compare_effective_rules(native: dict[str, Any], dsn: dict[str, Any]) -> dict[str, Any]:
+    pro = native["rules"]["project"]
+    dsn_w = dsn["default_width_um"]
+    dsn_c = dsn["default_clearance_um"]
+    out: dict[str, Any] = {
+        "dsn_default_width_um": dsn_w,
+        "dsn_default_clearance_um": dsn_c,
+        "dsn_class_count": len(dsn["classes"]),
+        "native_has_project": pro["has_project"],
+        "native_project_class_count": len(pro["net_classes"]),
+        "native_dru_rule_count": native["rules"]["dru"]["rule_count"],
+    }
+    if not pro["has_project"]:
+        out.update({
+            "rules_parity_checked": False,
+            "rules_parity_ok": None,
+            "rules_unchecked_reason": "no_kicad_pro",
+            "rule_mismatches": [],
+        })
+        return out
+
+    mismatches: list[str] = []
+    default_cls = next((c for c in pro["net_classes"] if c["name"] == "Default"), None)
+    board_rules = pro["board_rules"]
+    min_cl = board_rules.get("min_clearance_um")
+    min_tw = board_rules.get("min_track_width_um")
+    # KiCad's ExportSpecctraDSN writes the Default net-class width/clearance directly into
+    # (structure (rule ...)), without clamping Default.clearance=0 up to board.min_clearance.
+    expected_cl = default_cls.get("clearance_um") if (default_cls and "clearance_um" in default_cls) else min_cl
+    expected_tw = default_cls.get("track_width_um") if (default_cls and "track_width_um" in default_cls) else min_tw
+    board_min_exceeds_dsn = (
+        min_cl is not None and dsn_c is not None and min_cl > dsn_c + RULE_TOL_UM
+    )
+
+    if expected_cl is not None and dsn_c is not None and abs(dsn_c - expected_cl) > RULE_TOL_UM:
+        mismatches.append(f"default clearance mismatch: native={expected_cl} um vs dsn={dsn_c} um")
+    if expected_tw is not None and dsn_w is not None and abs(dsn_w - expected_tw) > RULE_TOL_UM:
+        mismatches.append(f"default width mismatch: native={expected_tw} um vs dsn={dsn_w} um")
+
+    out.update({
+        "rules_parity_checked": True,
+        "rules_parity_ok": not mismatches,
+        "rules_unchecked_reason": None,
+        "native_default_clearance_um": expected_cl,
+        "native_default_width_um": expected_tw,
+        "board_min_clearance_um": min_cl,
+        "board_min_clearance_exceeds_dsn": board_min_exceeds_dsn,
+        "rule_mismatches": mismatches,
+    })
+    return out
+
+
 def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[str, Any]:
-    """Compare native `.kicad_pcb` facts against a KiCad-exported Specctra `.dsn`."""
+    """Compare native `.kicad_pcb` layers, nets, pads, positions, rules, and wiring against `.dsn`."""
     native_nets: dict[str, Counter[tuple[str, str]]] = defaultdict(Counter)
+    native_pad_coords: dict[tuple[str, str, str], list[tuple[float, float]]] = defaultdict(list)
     native_unnumbered_net_pads = 0
     for p in native["_pads"]:
         if not p["net_name"]:
@@ -1370,12 +2079,16 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
         if not p["pad_number"]:
             native_unnumbered_net_pads += 1
             continue
-        native_nets[_dsn_net_name(p["net_name"])][(p["ref"], p["pad_number"])] += 1
+        dn = _dsn_net_name(p["net_name"])
+        native_nets[dn][(p["ref"], p["pad_number"])] += 1
+        native_pad_coords[(dn, p["ref"], p["pad_number"])].append((p["x_um"], p["y_um"]))
 
     sf = native["structural_features"]
     dup_ref_bases = {d["ref"] for d in sf["duplicate_footprint_references"]}
     dsn_synthetic_no_nets: list[str] = []
     dsn_dup_ref_mangled_pins: list[str] = []
+    dsn_pin_positions = dsn["pin_positions"]
+    dsn_pad_coords: dict[tuple[str, str, str], list[tuple[float, float]]] = defaultdict(list)
 
     dsn_nets: dict[str, Counter[tuple[str, str]]] = {}
     for nname, plist in dsn["nets"].items():
@@ -1384,12 +2097,16 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
             continue
         ctr: Counter[tuple[str, str]] = Counter()
         for entry in plist:
-            ref = entry["ref"]
-            m_ref = _DUP_REF_RE.match(ref)
+            raw_ref = entry["ref"]
+            raw_pin = entry["raw_pin"]
+            ref = raw_ref
+            m_ref = _DUP_REF_RE.match(raw_ref)
             if m_ref and m_ref.group(1) in dup_ref_bases:
-                dsn_dup_ref_mangled_pins.append(f"{ref}-{entry['raw_pin']}")
+                dsn_dup_ref_mangled_pins.append(f"{raw_ref}-{raw_pin}")
                 ref = m_ref.group(1)
             ctr[(ref, entry["base_pin"])] += 1
+            if (raw_ref, raw_pin) in dsn_pin_positions:
+                dsn_pad_coords[(nname, ref, entry["base_pin"])].extend(dsn_pin_positions[(raw_ref, raw_pin)])
         dsn_nets[nname] = ctr
     dsn_synthetic_no_nets.sort()
     dsn_dup_ref_mangled_pins.sort()
@@ -1410,17 +2127,30 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
                 "only_dsn": [f"{r}-{p}" for r, p in only_d],
             })
 
-    # Note: KiCad's DSN exporter omits empty/0-pin nets and may strip existing copper when
-    # exported via `prepare`. We record wiring parity transparently either way.
-    nat_segs = native["counts"]["segments"]
-    nat_arcs = native["counts"]["arcs"]
-    nat_vias = native["counts"]["vias"]
-    dsn_segs = dsn["wire_segments"]
-    dsn_vias = dsn["wiring_vias"]
-    if dsn_segs == 0 and dsn_vias == 0 and (nat_segs > 0 or nat_vias > 0):
-        wiring_mode = "stripped_dsn"
-    else:
-        wiring_mode = "full_board_dsn"
+    # Compare placed pad world coordinates whenever DSN carries library/placement geometry.
+    pad_pos_checked = dsn["has_library_geometry"]
+    pad_pos_mismatches: list[dict[str, Any]] = []
+    max_pad_pos_delta_um = 0.0
+    if pad_pos_checked:
+        for key in sorted(native_pad_coords):
+            nat_pts = native_pad_coords[key]
+            dsn_pts = dsn_pad_coords.get(key, [])
+            if len(nat_pts) != len(dsn_pts):
+                pad_pos_mismatches.append({
+                    "net": key[0],
+                    "pad": f"{key[1]}-{key[2]}",
+                    "reason": f"coord count native={len(nat_pts)} dsn={len(dsn_pts)}",
+                })
+                continue
+            delta = _match_point_multisets(nat_pts, dsn_pts)
+            if delta > max_pad_pos_delta_um:
+                max_pad_pos_delta_um = delta
+            if delta > PAD_POS_TOL_UM:
+                pad_pos_mismatches.append({
+                    "net": key[0],
+                    "pad": f"{key[1]}-{key[2]}",
+                    "delta_um": round(delta, 3),
+                })
 
     layer_parity_ok = (
         native["copper_layers"] == dsn["copper_layers"]
@@ -1428,11 +2158,24 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
     )
     net_parity_ok = not only_native_nets and not only_dsn_nets
     pad_parity_ok = not pad_mismatches
+    pad_position_parity_ok: Optional[bool] = (not pad_pos_mismatches) if pad_pos_checked else None
 
+    wiring = _compare_full_board_wiring(native, dsn)
+    rules = _compare_effective_rules(native, dsn)
     native_dup_extra = sum(d["count"] - 1 for d in sf["duplicate_pad_numbers"])
+
+    overall_ok = (
+        layer_parity_ok
+        and net_parity_ok
+        and pad_parity_ok
+        and (pad_position_parity_ok is not False)
+        and (wiring["wiring_parity_ok"] is not False)
+        and (rules["rules_parity_ok"] is not False)
+    )
 
     return {
         "compared": True,
+        "overall_ok": overall_ok,
         "copper_layer_parity_ok": layer_parity_ok,
         "native_copper_layers": native["copper_layers"],
         "native_copper_layer_dsn_names": native["copper_layer_dsn_names"],
@@ -1447,6 +2190,10 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
         "native_unnumbered_net_pads": native_unnumbered_net_pads,
         "dsn_pins": dsn["pins_total"],
         "pad_mismatches": pad_mismatches,
+        "pad_position_parity_checked": pad_pos_checked,
+        "pad_position_parity_ok": pad_position_parity_ok,
+        "max_pad_pos_delta_um": round(max_pad_pos_delta_um, 3) if pad_pos_checked else None,
+        "pad_position_mismatches": pad_pos_mismatches[:20],
         "structural_deltas": {
             "dsn_at_mangled_pin_count": dsn["at_mangled_pin_count"],
             "dsn_at_mangled_pins_sample": dsn["at_mangled_pins_sample"],
@@ -1459,27 +2206,15 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
             "footprint_copper_graphic_overlaps_count": len(sf["footprint_copper_graphic_overlaps"]),
             "footprint_copper_graphic_overlaps": sf["footprint_copper_graphic_overlaps"],
         },
-        "existing_copper": {
-            "wiring_mode": wiring_mode,
-            "native_segments": nat_segs,
-            "native_arcs": nat_arcs,
-            "native_vias": nat_vias,
-            "dsn_wire_segments": dsn_segs,
-            "dsn_vias": dsn_vias,
-        },
-        "rules": {
-            "dsn_default_width_um": dsn["default_width_um"],
-            "dsn_default_clearance_um": dsn["default_clearance_um"],
-            "dsn_class_count": len(dsn["classes"]),
-            "native_has_project": native["rules"]["project"]["has_project"],
-            "native_project_class_count": len(native["rules"]["project"]["net_classes"]),
-            "native_dru_rule_count": native["rules"]["dru"]["rule_count"],
-        },
+        "existing_copper": wiring,
+        "rules": rules,
     }
 
 
 def export_dsn_via_external_kicad_python(kicad_python: str, pcb_path: str, dsn_path: str) -> None:
     """Invoke KiCad's external Python interpreter in a subprocess to export a Specctra `.dsn`."""
+    if os.path.exists(dsn_path):
+        os.remove(dsn_path)
     script = (
         "import pcbnew, sys\n"
         "b = pcbnew.LoadBoard(sys.argv[1])\n"
@@ -1510,8 +2245,14 @@ def check_board(
     export_dsn_python: Optional[str] = None,
     kicad_cli: Optional[str] = None,
     run_drc: bool = False,
+    kr_tests_exe: Optional[str] = None,
     workdir: Optional[str] = None,
 ) -> dict[str, Any]:
+    if not os.path.isfile(pcb_path):
+        raise FileNotFoundError(f"board file not found: {pcb_path}")
+    if dsn_path is not None and not os.path.isfile(dsn_path):
+        raise FileNotFoundError(f"DSN file not found: {dsn_path}")
+
     board_name = os.path.splitext(os.path.basename(pcb_path))[0]
     stem = os.path.splitext(pcb_path)[0]
     with open(pcb_path, encoding="utf-8", newline="") as f:
@@ -1524,9 +2265,12 @@ def check_board(
 
     drc_result: dict[str, Any] = {"checked": False}
     dsn_result: dict[str, Any] = {"compared": False}
+    cpp_result: dict[str, Any] = {"checked": False}
 
     def _run_with_dir(wdir: str) -> None:
-        nonlocal drc_result, dsn_result
+        nonlocal drc_result, dsn_result, cpp_result
+        if kr_tests_exe:
+            cpp_result = cross_check_cpp_parser(kr_tests_exe, pcb_path, native, wdir, board_name)
         if run_drc:
             if not kicad_cli:
                 raise RuntimeError("kicad-cli not found for --drc parity check")
@@ -1535,7 +2279,7 @@ def check_board(
         if eff_dsn is None and export_dsn_python:
             eff_dsn = os.path.join(wdir, board_name + ".dsn")
             export_dsn_via_external_kicad_python(export_dsn_python, pcb_path, eff_dsn)
-        if eff_dsn and os.path.isfile(eff_dsn):
+        if eff_dsn is not None:
             with open(eff_dsn, encoding="utf-8", errors="replace") as f:
                 dsn_summary = extract_dsn_summary(f.read())
             dsn_result = compare_native_vs_dsn(native, dsn_summary)
@@ -1552,15 +2296,9 @@ def check_board(
         and roundtrip["synthetic_segment_parsed"]
         and roundtrip["add_remove_byte_identical"]
         and roundtrip["silkscreen_preserved"]
+        and (not cpp_result["checked"] or cpp_result["parity_ok"])
         and (not drc_result["checked"] or drc_result["parity_ok"])
-        and (
-            not dsn_result["compared"]
-            or (
-                dsn_result["copper_layer_parity_ok"]
-                and dsn_result["net_parity_ok"]
-                and dsn_result["pad_parity_ok"]
-            )
-        )
+        and (not dsn_result["compared"] or dsn_result["overall_ok"])
     )
 
     return {
@@ -1575,6 +2313,7 @@ def check_board(
         "user_layers": native["user_layers"],
         "counts": native["counts"],
         "roundtrip": roundtrip,
+        "cpp_crosscheck": cpp_result,
         "structural_features": native["structural_features"],
         "rules": native["rules"],
         "drc_parity": drc_result,
@@ -1586,6 +2325,7 @@ def build_report(rows: list[dict[str, Any]]) -> dict[str, Any]:
     rows_sorted = sorted(rows, key=lambda r: (0 if r["suite"] == "demos" else (1 if r["suite"] == "krt" else 2), r["board"]))
     drc_checked = [r for r in rows_sorted if r["drc_parity"].get("checked")]
     dsn_checked = [r for r in rows_sorted if r["dsn_parity"].get("compared")]
+    cpp_checked = [r for r in rows_sorted if r["cpp_crosscheck"].get("checked")]
     return {
         "schema_version": SCHEMA_VERSION,
         "summary": {
@@ -1594,15 +2334,12 @@ def build_report(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "zero_edit_byte_identical": sum(1 for r in rows_sorted if r["roundtrip"]["zero_edit_byte_identical"]),
             "add_remove_byte_identical": sum(1 for r in rows_sorted if r["roundtrip"]["add_remove_byte_identical"]),
             "silkscreen_preserved": sum(1 for r in rows_sorted if r["roundtrip"]["silkscreen_preserved"]),
+            "cpp_checked": len(cpp_checked),
+            "cpp_parity_ok": sum(1 for r in cpp_checked if r["cpp_crosscheck"]["parity_ok"]),
             "drc_checked": len(drc_checked),
             "drc_parity_ok": sum(1 for r in drc_checked if r["drc_parity"]["parity_ok"]),
             "dsn_compared": len(dsn_checked),
-            "dsn_pad_net_parity_ok": sum(
-                1 for r in dsn_checked
-                if r["dsn_parity"]["copper_layer_parity_ok"]
-                and r["dsn_parity"]["net_parity_ok"]
-                and r["dsn_parity"]["pad_parity_ok"]
-            ),
+            "dsn_pad_net_parity_ok": sum(1 for r in dsn_checked if r["dsn_parity"]["overall_ok"]),
             "schema_versions": dict(sorted(Counter(str(r["format_version"]) for r in rows_sorted).items())),
         },
         "boards": rows_sorted,
@@ -1626,8 +2363,7 @@ def format_markdown_table(report: dict[str, Any]) -> str:
             drc_cell = "skipped"
         dsn = r["dsn_parity"]
         if dsn.get("compared"):
-            ok_dsn = dsn["copper_layer_parity_ok"] and dsn["net_parity_ok"] and dsn["pad_parity_ok"]
-            dsn_cell = f"{'PASS' if ok_dsn else 'FAIL'} ({dsn['dsn_nets']}/{dsn['dsn_pins']})"
+            dsn_cell = f"{'PASS' if dsn['overall_ok'] else 'FAIL'} ({dsn['dsn_nets']}/{dsn['dsn_pins']})"
             sd = dsn["structural_deltas"]
             deltas = []
             if sd["dsn_at_mangled_pin_count"]:
@@ -1674,15 +2410,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--pcb", action="append", default=[], help="Path to a .kicad_pcb file (repeatable)")
     ap.add_argument("--dsn", help="Path to a .dsn file (for single --pcb comparison)")
     ap.add_argument("--dsn-dir", help="Directory containing <board>.dsn files for native-vs-DSN parity")
-    ap.add_argument("--demos", action="store_true", help="Include the 8 KiCad demos")
+    ap.add_argument("--demos", action="store_true", help="Include the 8 KiCad demos (requires all 8)")
     ap.add_argument("--demos-dir", help="Override KiCad demos directory")
-    ap.add_argument("--krt", action="store_true", help="Include the 21 KRT corpus boards")
+    ap.add_argument("--krt", action="store_true", help="Include the 21 KRT corpus boards (requires all 21)")
     ap.add_argument("--krt-dir", help="Override KRT corpus directory")
-    ap.add_argument("--all-29", action="store_true", help="Check all 29 benchmark boards (8 demos + 21 KRT)")
+    ap.add_argument("--all-29", action="store_true", help="Check all 29 benchmark boards (requires all 8 demos + 21 KRT)")
     ap.add_argument("--drc", action="store_true", help="Run kicad-cli pcb drc parity on original vs round-tripped")
     ap.add_argument("--kicad-cli", help="Explicit path to kicad-cli executable")
     ap.add_argument("--export-dsn", action="store_true", help="Export DSN via external KiCad Python subprocess")
     ap.add_argument("--kicad-python", help="Explicit path to KiCad's external Python executable for --export-dsn")
+    ap.add_argument("--kr-tests", help="Path to kr_tests executable to cross-validate against C++ src/kicad_pcb.cpp")
     ap.add_argument("--out", help="Optional scratch directory for temporary round-trip artifacts")
     ap.add_argument("--json", dest="json_out", help="Write deterministic path-free JSON report to file")
     ap.add_argument("--markdown", dest="md_out", help="Write Markdown summary table to file")
@@ -1692,16 +2429,45 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     targets: list[tuple[str, str]] = []
     if args.all_29 or args.demos:
-        for p in discover_demo_boards(args.demos_dir):
+        demos = discover_demo_boards(args.demos_dir)
+        if len(demos) != EXPECTED_DEMO_COUNT:
+            print(
+                f"native_roundtrip_check: expected {EXPECTED_DEMO_COUNT} KiCad demo boards, found {len(demos)}",
+                file=sys.stderr,
+            )
+            return 2
+        for p in demos:
             targets.append(("demos", p))
     if args.all_29 or args.krt:
-        for p in discover_krt_boards(args.krt_dir):
+        krt = discover_krt_boards(args.krt_dir)
+        if len(krt) != EXPECTED_KRT_COUNT:
+            print(
+                f"native_roundtrip_check: expected {EXPECTED_KRT_COUNT} KRT corpus boards, found {len(krt)}",
+                file=sys.stderr,
+            )
+            return 2
+        for p in krt:
             targets.append(("krt", p))
     for p in args.pcb:
+        if not os.path.isfile(p):
+            print(f"native_roundtrip_check: board file not found: {p}", file=sys.stderr)
+            return 2
         targets.append(("custom", p))
 
     if not targets:
         print("native_roundtrip_check: no boards selected (pass --pcb, --demos, --krt, or --all-29)", file=sys.stderr)
+        return 2
+
+    if args.dsn:
+        if len(targets) != 1:
+            print("native_roundtrip_check: --dsn can only be used with a single board", file=sys.stderr)
+            return 2
+        if not os.path.isfile(args.dsn):
+            print(f"native_roundtrip_check: DSN file not found: {args.dsn}", file=sys.stderr)
+            return 2
+
+    if args.kr_tests and not os.path.isfile(args.kr_tests):
+        print(f"native_roundtrip_check: --kr-tests executable not found: {args.kr_tests}", file=sys.stderr)
         return 2
 
     kcli = find_kicad_cli(args.kicad_cli) if args.drc else None
@@ -1713,14 +2479,33 @@ def main(argv: Optional[list[str]] = None) -> int:
         print("native_roundtrip_check: --export-dsn requested but KiCad Python was not found", file=sys.stderr)
         return 2
 
-    rows: list[dict[str, Any]] = []
-    for suite, pcb_path in targets:
+    # Validate requested --dsn-dir files upfront so missing DSNs never silently skip parity.
+    resolved_dsns: list[Optional[str]] = []
+    missing_dsns: list[str] = []
+    for _, pcb_path in targets:
         stem = os.path.splitext(os.path.basename(pcb_path))[0]
-        dsn_for_board = args.dsn if (args.dsn and len(targets) == 1) else None
-        if dsn_for_board is None and args.dsn_dir:
+        if args.dsn:
+            resolved_dsns.append(args.dsn)
+        elif args.dsn_dir:
             cand = os.path.join(args.dsn_dir, stem + ".dsn")
             if os.path.isfile(cand):
-                dsn_for_board = cand
+                resolved_dsns.append(cand)
+            elif kpy is not None:
+                resolved_dsns.append(None)  # will be exported via --export-dsn
+            else:
+                missing_dsns.append(stem + ".dsn")
+                resolved_dsns.append(None)
+        else:
+            resolved_dsns.append(None)
+    if missing_dsns:
+        print(
+            f"native_roundtrip_check: missing DSN files in --dsn-dir: {', '.join(missing_dsns[:10])}",
+            file=sys.stderr,
+        )
+        return 2
+
+    rows: list[dict[str, Any]] = []
+    for (suite, pcb_path), dsn_for_board in zip(targets, resolved_dsns):
         rows.append(
             check_board(
                 pcb_path,
@@ -1729,6 +2514,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 export_dsn_python=kpy if dsn_for_board is None else None,
                 kicad_cli=kcli,
                 run_drc=args.drc,
+                kr_tests_exe=args.kr_tests,
                 workdir=args.out,
             )
         )

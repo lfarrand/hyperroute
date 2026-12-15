@@ -4,9 +4,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 #include <string>
 
@@ -20,6 +23,45 @@ using Catch::Matchers::ContainsSubstring;
 namespace {
 
 std::string repo_path(const std::string& rel) { return std::string(KR_SOURCE_DIR) + "/" + rel; }
+
+std::string get_env_string(const char* name) {
+#ifdef _MSC_VER
+    char* buf = nullptr;
+    std::size_t len = 0;
+    if (_dupenv_s(&buf, &len, name) != 0 || !buf) return {};
+    std::string out(buf);
+    std::free(buf);
+    return out;
+#else
+    const char* v = std::getenv(name);
+    return v ? std::string(v) : std::string{};
+#endif
+}
+
+std::string escape_json_str(std::string_view s) {
+    std::string out;
+    out.reserve(s.size() + 2);
+    out.push_back('"');
+    for (unsigned char c : s) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+                    out += buf;
+                } else {
+                    out.push_back(static_cast<char>(c));
+                }
+        }
+    }
+    out.push_back('"');
+    return out;
+}
 
 // Build a synthetic 4-layer KiCad 10 hand-routed differential pair board.
 //  * Layers: F.Cu, In1.Cu, In2.Cu, B.Cu
@@ -1257,6 +1299,21 @@ TEST_CASE("All 21 KRT corpus boards and installed KiCad demos round-trip lossles
         KiCadPcb pcb = read_kicad_pcb(raw);
         CHECK(pcb.format_version >= 20210000);
         CHECK(pcb.copper_layer_names().size() >= 2);
+        CHECK_FALSE(pcb.footprints.empty());
+        std::size_t total_pads = 0;
+        std::size_t net_pads = 0;
+        for (const auto& fp : pcb.footprints) {
+            CHECK(std::isfinite(fp.position_um.x));
+            CHECK(std::isfinite(fp.position_um.y));
+            for (const auto& pad : fp.pads) {
+                ++total_pads;
+                if (!pad.net_name.empty()) ++net_pads;
+                CHECK(std::isfinite(pad.position_um.x));
+                CHECK(std::isfinite(pad.position_um.y));
+            }
+        }
+        CHECK(total_pads > 0);
+        CHECK(net_pads > 0);
         CHECK(pcb.serialize() == raw);
         CHECK(pcb.write_with_edits({}) == raw);
 
@@ -1445,4 +1502,132 @@ TEST_CASE("KiCad 6 bare locked pad and User.* layers with signal type parse accu
     CHECK(pcb.find_pad("U1", "1")->locked);
     CHECK(pcb.find_pad("U1", "2")->locked);
     CHECK_FALSE(pcb.find_pad("U1", "3")->locked);
+}
+
+TEST_CASE("Production C++ read_kicad_pcb matches read_dsn pad positions and nets", "[kicad_pcb]") {
+    const std::string pcb_text =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "\t(footprint \"Lib:U\" (layer \"F.Cu\") (at 10 20 90)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at 2 1 90) (size 0.8 0.5) (layers \"F.Cu\") (net \"SIG_A\"))\n"
+        "\t\t(pad \"2\" smd rect (at -2 1 90) (size 0.8 0.5) (layers \"F.Cu\") (net \"GND\"))\n"
+        "\t)\n"
+        "\t(footprint \"Lib:J\" (layer \"B.Cu\") (at 30 15 180)\n"
+        "\t\t(property \"Reference\" \"J1\")\n"
+        "\t\t(pad \"1\" smd rect (at 1.5 -0.5 180) (size 0.8 0.5) (layers \"B.Cu\") (net \"SIG_A\"))\n"
+        "\t\t(pad \"2\" smd rect (at -1.5 -0.5 180) (size 0.8 0.5) (layers \"B.Cu\") (net \"GND\"))\n"
+        "\t)\n"
+        ")\n";
+    // Equivalent KiCad Specctra DSN (Y-up; back-side placement mirrors X in DSN image coordinates).
+    const std::string dsn_text =
+        "(pcb \"cross.dsn\"\n"
+        "  (parser (string_quote \"))\n"
+        "  (resolution um 10)\n"
+        "  (unit um)\n"
+        "  (structure (layer F.Cu (type signal)) (layer B.Cu (type signal)) (rule (width 200) (clearance 150)))\n"
+        "  (placement\n"
+        "    (component \"Lib:U\" (place U1 10000 -20000 front 90))\n"
+        "    (component \"Lib:J\" (place J1 30000 -15000 back 180))\n"
+        "  )\n"
+        "  (library\n"
+        "    (image \"Lib:U\" (pin \"P1\" 1 2000 -1000) (pin \"P1\" 2 -2000 -1000))\n"
+        "    (image \"Lib:J\" (pin \"P1\" 1 -1500 500) (pin \"P1\" 2 1500 500))\n"
+        "    (padstack \"P1\" (shape (rect F.Cu -400 -250 400 250)))\n"
+        "  )\n"
+        "  (network (net \"SIG_A\" (pins U1-1 J1-1)) (net \"GND\" (pins U1-2 J1-2)))\n"
+        ")\n";
+
+    KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    Board dsn_board = read_dsn(dsn_text);
+    REQUIRE(dsn_board.pads.size() == 4);
+    for (const auto& dpad : dsn_board.pads) {
+        const auto* kpad = pcb.find_pad(dpad.ref, dpad.pin);
+        REQUIRE(kpad != nullptr);
+        CHECK(kpad->position_um.x == Approx(dpad.pos.x).margin(0.5));
+        CHECK(kpad->position_um.y == Approx(-dpad.pos.y).margin(0.5));
+        REQUIRE(dpad.net >= 0);
+        CHECK(kpad->net_name == dsn_board.nets[static_cast<std::size_t>(dpad.net)].name);
+    }
+}
+
+TEST_CASE("Production C++ read_kicad_pcb/write_with_edits JSON cross-check helper", "[.kicad_pcb_dump]") {
+    const std::string in_path = get_env_string("KR_DUMP_PCB_IN");
+    const std::string out_path = get_env_string("KR_DUMP_PCB_OUT");
+    REQUIRE_FALSE(in_path.empty());
+    REQUIRE_FALSE(out_path.empty());
+
+    const std::string raw = read_file(in_path);
+    KiCadPcb pcb = read_kicad_pcb(raw);
+    const bool zero_ok = (pcb.serialize() == raw) && (pcb.write_with_edits({}) == raw);
+
+    // Synthetic add + remove round-trip through production C++ write_with_edits()
+    const std::string layer = pcb.copper_layer_names().empty() ? "F.Cu" : pcb.copper_layer_names().front();
+    std::string target_net;
+    int target_net_id = 0;
+    for (const auto& n : pcb.nets) {
+        if (!n.name.empty()) {
+            target_net = n.name;
+            target_net_id = n.id;
+            break;
+        }
+    }
+    KiCadEditSet add_ed;
+    KiCadSegment seg;
+    seg.start_um = {-1000000.0, -1000000.0};
+    seg.end_um = {-999000.0, -1000000.0};
+    seg.width_um = 200.0;
+    seg.layer = layer;
+    seg.net_name = target_net;
+    seg.net_id = pcb.uses_named_nets ? -1 : target_net_id;
+    seg.uuid = "00000000-0000-4000-8000-000000006565";
+    add_ed.add_segments.push_back(seg);
+    const std::string with_synth = pcb.write_with_edits(add_ed);
+    KiCadPcb reparsed = read_kicad_pcb(with_synth);
+    bool add_remove_ok = false;
+    for (const auto& s : reparsed.segments) {
+        if (s.uuid == seg.uuid) {
+            KiCadEditSet rem_ed;
+            rem_ed.remove_top_level_indices.push_back(s.top_level_index);
+            add_remove_ok = (reparsed.write_with_edits(rem_ed) == raw);
+            break;
+        }
+    }
+
+    std::ostringstream os;
+    os << std::fixed << std::setprecision(3);
+    os << "{\n";
+    os << "  \"format_version\": " << pcb.format_version << ",\n";
+    os << "  \"uses_named_nets\": " << (pcb.uses_named_nets ? "true" : "false") << ",\n";
+    os << "  \"zero_edit_byte_identical\": " << (zero_ok ? "true" : "false") << ",\n";
+    os << "  \"add_remove_byte_identical\": " << (add_remove_ok ? "true" : "false") << ",\n";
+    os << "  \"copper_layers\": [";
+    const auto cu = pcb.copper_layer_names();
+    for (std::size_t i = 0; i < cu.size(); ++i) {
+        if (i > 0) os << ", ";
+        os << escape_json_str(cu[i]);
+    }
+    os << "],\n";
+    os << "  \"counts\": {\"footprints\": " << pcb.footprints.size()
+       << ", \"segments\": " << pcb.segments.size()
+       << ", \"vias\": " << pcb.vias.size()
+       << ", \"zones\": " << pcb.zones.size() << "},\n";
+    os << "  \"pads\": [\n";
+    bool first_pad = true;
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& p : fp.pads) {
+            if (!first_pad) os << ",\n";
+            first_pad = false;
+            os << "    {\"ref\": " << escape_json_str(p.footprint_ref)
+               << ", \"pad\": " << escape_json_str(p.pad_number)
+               << ", \"net\": " << escape_json_str(p.net_name)
+               << ", \"x_um\": " << p.position_um.x
+               << ", \"y_um\": " << p.position_um.y
+               << ", \"locked\": " << (p.locked ? "true" : "false") << "}";
+        }
+    }
+    os << "\n  ]\n}\n";
+    std::ofstream f(out_path, std::ios::binary | std::ios::trunc);
+    REQUIRE(f.good());
+    f << os.str();
 }
