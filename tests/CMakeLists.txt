@@ -6,6 +6,7 @@ add_executable(kr_tests
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
+  test_current_sizing.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
@@ -141,4 +142,6 @@ if(Python3_Interpreter_FOUND)
   # Items 17, 65, 68: automatic power planes live KiCad 10 zone refill & DRC verification.
   add_test(NAME python_power_planes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_power_planes.py)
   set_tests_properties(python_power_planes PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Step W2 (item 17): IPC-2152 current-to-width calibration and empirical fit underestimate audit (no KiCad required).
+  add_test(NAME python_current_sizing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_current_sizing.py)
 endif()
