@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
-#include <map>
 #include <sstream>
 
 namespace kr {
@@ -1050,6 +1049,8 @@ bool parse_current_value_expr(std::string_view expr, double& current_a, double& 
 }
 
 // Minimal strict JSON DOM for --currents-file (deterministic, zero external dependencies).
+// Uses parallel key/value vectors rather than vector<pair<string, MiniJson>> because C++17
+// guarantees std::vector<T> supports incomplete T, whereas std::pair<K, T> instantiates T eagerly.
 struct MiniJson {
     enum class Kind { Null, Bool, Number, String, Array, Object };
     Kind kind = Kind::Null;
@@ -1057,12 +1058,13 @@ struct MiniJson {
     double nval = 0.0;
     std::string sval;
     std::vector<MiniJson> arr;
-    std::vector<std::pair<std::string, MiniJson>> obj;
+    std::vector<std::string> obj_keys;
+    std::vector<MiniJson> obj_vals;
 
     const MiniJson* find(std::string_view key) const {
         if (kind != Kind::Object) return nullptr;
-        for (const auto& [k, v] : obj) {
-            if (k == key) return &v;
+        for (std::size_t i = 0; i < obj_keys.size() && i < obj_vals.size(); ++i) {
+            if (obj_keys[i] == key) return &obj_vals[i];
         }
         return nullptr;
     }
@@ -1239,7 +1241,8 @@ private:
             ++pos_;
             MiniJson val;
             if (!parse_value(val, err)) return false;
-            out.obj.emplace_back(std::move(key), std::move(val));
+            out.obj_keys.push_back(std::move(key));
+            out.obj_vals.push_back(std::move(val));
             skip_ws();
             if (pos_ < s_.size() && s_[pos_] == ',') {
                 ++pos_;
@@ -1368,8 +1371,8 @@ CurrentsFileResult parse_currents_json(std::string_view json_text) {
                 res.error = "'nets' field must be an object";
                 return res;
             }
-            for (const auto& [k, v] : nets_node->obj) {
-                if (!parse_net_entry(k, v)) return res;
+            for (std::size_t i = 0; i < nets_node->obj_keys.size() && i < nets_node->obj_vals.size(); ++i) {
+                if (!parse_net_entry(nets_node->obj_keys[i], nets_node->obj_vals[i])) return res;
             }
         }
         if (const MiniJson* conns_node = root.find("connections")) {
@@ -1412,8 +1415,8 @@ CurrentsFileResult parse_currents_json(std::string_view json_text) {
             }
         }
     } else {
-        for (const auto& [k, v] : root.obj) {
-            if (!parse_net_entry(k, v)) return res;
+        for (std::size_t i = 0; i < root.obj_keys.size() && i < root.obj_vals.size(); ++i) {
+            if (!parse_net_entry(root.obj_keys[i], root.obj_vals[i])) return res;
         }
     }
 
