@@ -221,12 +221,29 @@ struct KiCadZone {
     std::string uuid;
     std::vector<std::string> layers;
     bool is_keepout = false;
+    int priority = 0;
+    double clearance_um = 200.0;
+    double min_thickness_um = 200.0;
+    double thermal_gap_um = 250.0;
+    double thermal_bridge_width_um = 300.0;
+    std::string connect_pads_mode = "thermal";  // "thermal", "yes", "no", "thru_hole_only"
+    double hatch_pitch_um = 500.0;
+    int island_removal_mode = 0;                // 0 = always remove, 1 = never, 2 = below min area
     std::vector<Vec2> outline_um;
     std::vector<KiCadFilledPolygon> filled_polygons;
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
 };
+
+// Deterministic RFC-4122 UUIDv5 derived from (net_name, layer_spec, index).
+std::string deterministic_zone_uuid(std::string_view net_name, std::string_view layer_spec,
+                                    std::size_t index = 0);
+
+// Format a KiCadZone as a valid KiCad 10 S-expression `(zone ...)` block.
+std::string format_kicad_zone(const KiCadZone& zone, std::size_t emit_index = 0,
+                              bool uses_named_nets = false, int net_id = -1,
+                              std::string_view indent = "\t", std::string_view newline = "\n");
 
 struct KiCadBoardProperty {
     std::string key;
@@ -242,13 +259,14 @@ struct KiCadEditSet {
     std::vector<std::pair<std::size_t, std::string>> replace_top_level_raw;
     std::vector<KiCadSegment> add_segments;
     std::vector<KiCadVia> add_vias;
+    std::vector<KiCadZone> add_zones;
     std::vector<KiCadBoardProperty> upsert_properties;
     std::vector<std::string> append_raw_elements;
 
     bool empty() const {
         return remove_top_level_indices.empty() && replace_top_level_raw.empty() &&
-               add_segments.empty() && add_vias.empty() && upsert_properties.empty() &&
-               append_raw_elements.empty();
+               add_segments.empty() && add_vias.empty() && add_zones.empty() &&
+               upsert_properties.empty() && append_raw_elements.empty();
     }
 };
 
