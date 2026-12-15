@@ -259,6 +259,12 @@ struct RouterOptions {
     // to the router's state, 3 = only the first crew thread can be started, 4 = a unit fails as
     // it runs on a replica. Either way the routing thread runs the units itself.
     int speculate_break = 0;
+    // Plan item 78 (Step MC6b): opt-in deterministic multi-strategy parallel portfolio.
+    // 1 = off (default, byte-identical to single-run routing); 2..16 = run N independent
+    // deterministic routing configurations concurrently and pick the single best legal solution
+    // by portfolio_better() (0 verifier violations, most routed, fewest vias, shortest track,
+    // lowest attempt index). Attempt 0 is always the unmodified baseline configuration.
+    int portfolio = 1;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -770,6 +776,33 @@ struct CopperAudit {
     double close_run_mm = 0.0;        // mm of parallel track hugging another net's track while room exists opposite
 };
 
+// One attempt of a deterministic parallel portfolio run (RouterOptions::portfolio > 1; plan item 78).
+struct PortfolioAttemptReport {
+    int index = 0;
+    std::string label;
+    int routed = 0;
+    int connections = 0;
+    int violations = 0;
+    int vias = 0;
+    double track_mm = 0.0;
+    long long expansions = 0;
+    double seconds = 0.0;
+    bool stopped_early = false;
+};
+
+// Summary of a deterministic parallel portfolio run (plan item 78). size == 0 when portfolio <= 1.
+struct PortfolioReport {
+    int size = 0;
+    int winner_index = 0;
+    std::string winner_label;
+    std::vector<PortfolioAttemptReport> attempts;
+};
+
+// Strict deterministic total order for portfolio attempts: returns true iff `a` strictly beats `b`.
+// Ranking: fewer verifier violations (0 beats >0) -> more connections routed -> fewer vias ->
+// shorter total track length (quantized to 1 um / 1e-3 mm) -> lower attempt index.
+bool portfolio_better(const PortfolioAttemptReport& a, const PortfolioAttemptReport& b);
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -823,6 +856,7 @@ struct RouteResult {
     WorkProfile work;
     LargePagesReport large_pages;
     CopperAudit audit;
+    PortfolioReport portfolio;
     std::vector<std::string> notes;
 };
 
