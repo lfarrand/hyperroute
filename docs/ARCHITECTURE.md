@@ -29,6 +29,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `diff_pair_inspector` | Read-only differential-pair delay, signed-skew, impedance, reference-copper, and return-via inspector (`include/kr/diff_pair_inspector.hpp`, `src/diff_pair_inspector.cpp`; plan item 58): monotone wavefront skew tracking with opposing-bend cancellation, analytical Hammerstad-Jensen microstrip and Cohn stripline models, estimated vs calibrated delay distinction, independent per-check verdicts, and versioned JSON output (`--inspect-diff-pair`). |
 | `diff_pair_tuner` | Deterministic local differential-pair skew tuner (`include/kr/diff_pair_tuner.hpp`, `src/diff_pair_tuner.cpp`; plan item 60): leaves in-budget pairs untouched, evaluates local sparse excursions, broad trombones, and dense/remote controls against exact copper clearance, area, impedance, uncertainty, and Step D4-calibrated EM-effective skew and mode-conversion heuristics outside A*, and preserves tuned spans through native cleanup via `(locked yes)` and board metadata. |
 | `current_sizing` | Per-layer copper-weight and IPC-2152 steady-state ampacity estimator (`include/kr/current_sizing.hpp`, `src/current_sizing.cpp`; plan item 17 / Step W2): resolves layer copper thickness from `KiCadStackup` with explicit fallback flagging, evaluates the conservative IPC-2152 Universal Chart model and the item 17 empirical fit with resistive loss (`I²ρ/(w·t)`) and SES tick-ceiling width floors, and estimates via-barrel, thermal-spoke, pour-neck ampacity and plane-vs-trace preference. |
+| `length_match` | Deterministic single-ended length matching and multi-net bus/group delay matcher (`include/kr/length_match.hpp`, `src/length_match.cpp`; plan item 69): explicit/JSON groups, KiCad 10 `.kicad_pro` tuning profiles, and automatic DDR2–DDR5 / LPDDR4/5 byte-lane, clock, and command/address classification; microstrip vs stripline `--time-matching` propagation delay, stackup via-barrel delay, pad `die_length`/`die_delay`, cross-series-component chain tracing, pair-to-group matching, exact-clearance-verified multi-run spillover 45° trombone meanders with area-bounded shortfall reporting, and `(locked yes)` + lossless board-property protection through cleanup. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 
 ## DSN interpretation (observed from KiCad 10 exports)
@@ -374,7 +375,17 @@ nets in a batch really can't interact. A net that can't route inside its window 
 alone, unclipped, once the rest of the batch is stamped. The workers are one pool for the whole
 run (`src/scheduler.hpp`, plan item 27): worker 0 is the routing thread, the others are threads
 started the first time a batch is big enough to need them and parked between batches, so no
-thread is created or joined per batch. A batch's nets are dealt to the queues of the first
+thread is created or joined per batch. On multi-L3 / dual-CCD hosts (e.g. dual-96 MiB Ryzen 9
+9950X3D2), `src/ccd_domains.hpp` and `src/ccd_domains.cpp` (plan item 80, Step MC8) discover
+distinct L3 cache domains intersected with the process affinity mask (falling back cleanly to
+one unified domain on single-L3 hosts, non-Windows OSes, or `< 2` workers), map workers
+interleaved across domains pinned to each domain's full L3 mask when process affinity covers all
+domains cleanly, and spatially partition parallel waves (`M >= 4` jobs in `--wide-batch`
+negotiation, `second_chance`, `cleanup`, parallel `layer-change reroute`, and non-shuffled
+disjoint batches) by median bisection along the board's longer axis with LPT ordering inside
+each domain and local-first plus cross-domain work-stealing fallback. Every job writes only its
+own slot and the master commits in canonical `0..M-1` order, keeping sessions and expansions
+bit-identical across thread counts. A batch's nets are dealt to the queues of the first
 min(threads, nets) workers; a worker takes its own newest and, when it has none, steals another's
 oldest. Each worker has its own search state (`Ctx`), and a worker other than the routing thread
 gets its full-grid arrays the first time it routes a net, on its own thread: a board whose

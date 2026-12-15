@@ -2800,25 +2800,45 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
             const long long wave_exp0 = total_expansions();
             const long long task_budget = stage_limit - wave_exp0;
 
-            std::vector<std::size_t> disp(len);
-            std::iota(disp.begin(), disp.end(), std::size_t{0});
-            std::stable_sort(disp.begin(), disp.end(), [&](std::size_t a, std::size_t b) {
-                return tasks[base + a].est_weight > tasks[base + b].est_weight;
-            });
-
             std::vector<ViaTaskResult> results(len);
-            pool_->run(
-                len,
-                [&](std::size_t ti, std::size_t rk) {
-                    const std::size_t k = disp[rk];
-                    Ctx& wcx = worker_ctx(ti);
-                    results[k] = eval_via_task(wcx, [&](Ctx& cx, ViaTaskResult& out) {
-                        worker_fn(cx, tasks[base + k], task_budget, out);
-                    });
-                },
-                [&] { return out_of_time(); },
-                WorkerPool::Deal::Spread,
-                shuffled ? opt_.pool_shuffle + 0x9E3779B97F4A7C15ull * static_cast<std::uint64_t>(pool_->tasks_run() + 1) : 0);
+            auto eval_wave_k = [&](std::size_t ti, std::size_t k) {
+                Ctx& wcx = worker_ctx(ti);
+                results[k] = eval_via_task(wcx, [&](Ctx& cx, ViaTaskResult& out) {
+                    worker_fn(cx, tasks[base + k], task_budget, out);
+                });
+            };
+            if (!shuffled && pool_->multi_domain() && len >= detail::kSpatialMinJobs) {
+                auto dec = [&](int u, int& x, int& y) { x = node_x(u), y = node_y(u); };
+                detail::run_spatial_wave(
+                    *pool_, len, static_cast<double>(nx_), static_cast<double>(ny_),
+                    [&](std::size_t k) -> std::pair<double, double> {
+                        const auto& tk = tasks[base + k];
+                        const int n = tk.net;
+                        if (n < 0 || static_cast<std::size_t>(n) >= plans_.size())
+                            return {0.5 * static_cast<double>(nx_), 0.5 * static_cast<double>(ny_)};
+                        const std::size_t un = static_cast<std::size_t>(n);
+                        if constexpr (requires { tk.ci; }) {
+                            const auto& conns = states_[un].conns;
+                            if (tk.ci >= 0 && static_cast<std::size_t>(tk.ci) < conns.size() &&
+                                !conns[static_cast<std::size_t>(tk.ci)].nodes.empty()) {
+                                return detail::path_spatial_centroid(conns[static_cast<std::size_t>(tk.ci)].nodes, nx_, ny_, dec);
+                            }
+                        }
+                        return detail::net_spatial_centroid(net_stamped_[un] != 0, net_box_[un], plans_[un].terms, nx_, ny_, dec);
+                    },
+                    [&](std::size_t k) { return tasks[base + k].est_weight; }, eval_wave_k, [&] { return out_of_time(); });
+            } else {
+                std::vector<std::size_t> disp(len);
+                std::iota(disp.begin(), disp.end(), std::size_t{0});
+                std::stable_sort(disp.begin(), disp.end(), [&](std::size_t a, std::size_t b) {
+                    return tasks[base + a].est_weight > tasks[base + b].est_weight;
+                });
+                pool_->run(
+                    len, [&](std::size_t ti, std::size_t rk) { eval_wave_k(ti, disp[rk]); }, [&] { return out_of_time(); },
+                    WorkerPool::Deal::Spread,
+                    shuffled ? opt_.pool_shuffle + 0x9E3779B97F4A7C15ull * static_cast<std::uint64_t>(pool_->tasks_run() + 1)
+                             : 0);
+            }
 
             std::vector<uint8_t> wave_mod(states_.size(), 0);
             std::vector<uint8_t> wave_whole_mod(states_.size(), 0);
@@ -4500,29 +4520,39 @@ void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
             phase_open_.batched_nets += static_cast<int>(cand.size());
             std::vector<NetState> old_states(cand.size());
             for (std::size_t k = 0; k < cand.size(); ++k) old_states[k] = states_[cand[k]];
-            std::vector<std::size_t> cdisp(cand.size());
-            std::iota(cdisp.begin(), cdisp.end(), std::size_t{0});
-            std::stable_sort(cdisp.begin(), cdisp.end(), [&](std::size_t a, std::size_t b) {
-                return plans_[cand[a]].hpwl > plans_[cand[b]].hpwl;
-            });
             const long long e0 = cand.size() > 1 ? work_now().expansions : 0;
-            pool_->run(
-                cand.size(),
-                [&](std::size_t ti, std::size_t rk) {
-                    const std::size_t k = cdisp[rk];
-                    Ctx& wcx = worker_ctx(ti);
-                    const int n = cand[k];
-                    wcx.concurrent = cand.size() > 1;
-                    wcx.clipped = false;
-                    wcx.clip_failed = false;
-                    mark_own_stamp(wcx, n, old_states[k]);
-                    route_net(wcx, n);
-                    clear_own_stamp(wcx);
-                    maybe_recycle_scratch(wcx);
-                    wcx.concurrent = false;
-                },
-                [&] { return out_of_time(); },
-                WorkerPool::Deal::Spread, 0);
+            auto run_cleanup_net = [&](std::size_t ti, std::size_t k) {
+                Ctx& wcx = worker_ctx(ti);
+                const int n = cand[k];
+                wcx.concurrent = cand.size() > 1;
+                wcx.clipped = false;
+                wcx.clip_failed = false;
+                mark_own_stamp(wcx, n, old_states[k]);
+                route_net(wcx, n);
+                clear_own_stamp(wcx);
+                maybe_recycle_scratch(wcx);
+                wcx.concurrent = false;
+            };
+            if (pool_->multi_domain() && cand.size() >= detail::kSpatialMinJobs) {
+                auto dec = [&](int u, int& x, int& y) { x = node_x(u), y = node_y(u); };
+                detail::run_spatial_wave(
+                    *pool_, cand.size(), static_cast<double>(nx_), static_cast<double>(ny_),
+                    [&](std::size_t k) {
+                        const std::size_t n = static_cast<std::size_t>(cand[k]);
+                        return detail::net_spatial_centroid(net_stamped_[n] != 0, net_box_[n], plans_[n].terms, nx_, ny_, dec);
+                    },
+                    [&](std::size_t k) { return plans_[static_cast<std::size_t>(cand[k])].hpwl; }, run_cleanup_net,
+                    [&] { return out_of_time(); });
+            } else {
+                std::vector<std::size_t> cdisp(cand.size());
+                std::iota(cdisp.begin(), cdisp.end(), std::size_t{0});
+                std::stable_sort(cdisp.begin(), cdisp.end(), [&](std::size_t a, std::size_t b) {
+                    return plans_[cand[a]].hpwl > plans_[cand[b]].hpwl;
+                });
+                pool_->run(
+                    cand.size(), [&](std::size_t ti, std::size_t rk) { run_cleanup_net(ti, cdisp[rk]); },
+                    [&] { return out_of_time(); }, WorkerPool::Deal::Spread, 0);
+            }
             commit_search_tables();
             if (cand.size() > 1) phase_open_.parallel_expansions += work_now().expansions - e0;
             std::vector<NetState> cand_states(cand.size());
