@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+// Clean-room best-so-far checkpoint writer, signal-safe graceful stop, and progress watchdog.
+// See include/kr/checkpoint.hpp.
+#include "kr/checkpoint.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <iomanip>
+#include <random>
+#include <sstream>
+
+#include "kr/ses_writer.hpp"
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <signal.h>
+#endif
+
+namespace kr {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+std::FILE* open_exclusive_file(const fs::path& p) {
+#ifdef _WIN32
+    std::FILE* f = nullptr;
+    return _wfopen_s(&f, p.c_str(), L"wbx") == 0 ? f : nullptr;
+#else
+    return std::fopen(p.c_str(), "wbx");
+#endif
+}
+
+std::string random_tmp_tag() {
+    static std::atomic<uint64_t> seq{0};
+    std::random_device rd;
+    const uint64_t s = seq.fetch_add(1, std::memory_order_relaxed);
+    std::mt19937_64 gen((static_cast<uint64_t>(rd()) << 32) ^ rd() ^
+                        static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()) ^
+                        (s * 0x9E3779B97F4A7C15ULL));
+    std::ostringstream o;
+    o << std::hex << gen();
+    return o.str();
+}
+
+// Strictly async-signal-safe atomic signal counter.
+std::atomic<int> g_stop_signals{0};
+static_assert(std::atomic<int>::is_always_lock_free, "signal stop counter must be lock-free");
+
+std::mutex g_signal_mu;
+int g_signal_refcount = 0;
+
+#ifdef _WIN32
+using SigHandler = void (*)(int);
+SigHandler g_prev_sigint = SIG_DFL;
+SigHandler g_prev_sigterm = SIG_DFL;
+SigHandler g_prev_sigbreak = SIG_DFL;
+bool g_console_handler_installed = false;
+
+extern "C" void handle_stop_signal(int sig) {
+    // Re-arm on Windows CRT where signal disposition resets to SIG_DFL on delivery.
+    std::signal(sig, handle_stop_signal);
+    const int count = g_stop_signals.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (count >= 2) {
+        std::_Exit(128 + (sig > 0 && sig < 128 ? sig : 2));
+    }
+}
+
+BOOL WINAPI handle_console_ctrl(DWORD ctrl_type) {
+    switch (ctrl_type) {
+        case CTRL_C_EVENT:
+        case CTRL_BREAK_EVENT:
+        case CTRL_CLOSE_EVENT:
+        case CTRL_SHUTDOWN_EVENT: {
+            const int count = g_stop_signals.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (count >= 2) {
+                std::_Exit(130);
+            }
+            return TRUE;
+        }
+        default:
+            return FALSE;
+    }
+}
+#else
+struct sigaction g_prev_sigint {};
+struct sigaction g_prev_sigterm {};
+bool g_have_prev_sigint = false;
+bool g_have_prev_sigterm = false;
+
+extern "C" void handle_stop_signal(int sig) {
+    const int count = g_stop_signals.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (count >= 2) {
+        std::_Exit(128 + (sig > 0 && sig < 128 ? sig : 2));
+    }
+}
+#endif
+
+}  // namespace
+
+bool write_file_atomic(const fs::path& target, std::string_view content, std::string* error) {
+    std::error_code ec;
+    fs::path tmp;
+    std::FILE* f = nullptr;
+    for (int attempt = 0; attempt < 16 && !f; ++attempt) {
+        tmp = target;
+        tmp += ".tmp." + random_tmp_tag();
+        f = open_exclusive_file(tmp);
+    }
+    if (!f) {
+        if (error) *error = "cannot create temporary file next to '" + target.string() + "'";
+        return false;
+    }
+    bool ok = content.empty() || std::fwrite(content.data(), 1, content.size(), f) == content.size();
+    ok = (std::fclose(f) == 0) && ok;
+    if (!ok) {
+        if (error) *error = "write failed for '" + tmp.string() + "'";
+        fs::remove(tmp, ec);
+        return false;
+    }
+    fs::rename(tmp, target, ec);
+    if (ec) {
+        if (error) *error = "cannot move '" + tmp.string() + "' to '" + target.string() + "': " + ec.message();
+        fs::remove(tmp, ec);
+        return false;
+    }
+    return true;
+}
+
+bool checkpoint_better(const CheckpointScore& candidate, const CheckpointScore& best) {
+    if (!candidate.valid) return false;
+    if (!best.valid) return true;
+    if (candidate.violations != best.violations) return candidate.violations < best.violations;
+    if (candidate.routed != best.routed) return candidate.routed > best.routed;
+    if (candidate.vias != best.vias) return candidate.vias < best.vias;
+    auto quant_um = [](double mm) -> long long {
+        if (!std::isfinite(mm)) return std::numeric_limits<long long>::max();
+        return std::llround(mm * 1000.0);
+    };
+    return quant_um(candidate.track_mm) < quant_um(best.track_mm);
+}
+
+CheckpointScore score_route_result(const RouteResult& res, int violations) {
+    CheckpointScore s;
+    s.valid = true;
+    s.violations = violations;
+    s.routed = 0;
+    s.vias = 0;
+    double len_um = 0.0;
+    for (const auto& nr : res.nets) {
+        s.routed += nr.connections_routed;
+        s.vias += static_cast<int>(nr.vias.size());
+        for (const auto& w : nr.wires)
+            for (std::size_t i = 0; i + 1 < w.pts.size(); ++i) len_um += norm(w.pts[i + 1] - w.pts[i]);
+    }
+    s.track_mm = len_um / 1000.0;
+    return s;
+}
+
+CheckpointWriter::CheckpointWriter(const Board& board, fs::path output_path, std::string session_name,
+                                   std::string base_design, std::function<void(const std::string&)> log)
+    : board_(board),
+      output_path_(std::move(output_path)),
+      session_name_(std::move(session_name)),
+      base_design_(std::move(base_design)),
+      log_(std::move(log)) {}
+
+bool CheckpointWriter::consider(const RouteResult& res, const CheckpointScore& score, const std::string& stage, int pass) {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (!checkpoint_better(score, best_score_)) return false;
+
+    std::ostringstream ses;
+    try {
+        write_ses(ses, board_, res, session_name_, base_design_);
+    } catch (const std::exception& e) {
+        if (log_) log_("checkpoint: render failed at " + stage + ": " + e.what());
+        return false;
+    }
+
+    std::string err;
+    if (!write_file_atomic(output_path_, ses.str(), &err)) {
+        if (log_) log_("checkpoint: write failed at " + stage + ": " + err);
+        return false;
+    }
+
+    best_score_ = score;
+    best_stage_ = stage;
+    best_result_ = res;
+    ++writes_;
+
+    if (log_) {
+        std::ostringstream msg;
+        msg << std::fixed << std::setprecision(2) << "checkpoint #" << writes_ << " (" << stage;
+        if (pass > 0) msg << " pass " << pass;
+        msg << "): " << score.routed << "/" << res.connections << " routed, " << score.violations << " violations, "
+            << score.vias << " vias, " << score.track_mm << " mm -> " << output_path_.string();
+        log_(msg.str());
+    }
+    return true;
+}
+
+int CheckpointWriter::writes() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return writes_;
+}
+
+bool CheckpointWriter::has_best() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return best_score_.valid;
+}
+
+CheckpointScore CheckpointWriter::best_score() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return best_score_;
+}
+
+std::string CheckpointWriter::best_stage() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return best_stage_;
+}
+
+std::optional<RouteResult> CheckpointWriter::best_result() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return best_result_;
+}
+
+bool stop_requested() { return g_stop_signals.load(std::memory_order_relaxed) > 0; }
+
+int stop_signal_count() { return g_stop_signals.load(std::memory_order_relaxed); }
+
+void request_stop() { g_stop_signals.fetch_add(1, std::memory_order_relaxed); }
+
+void reset_stop_state() { g_stop_signals.store(0, std::memory_order_relaxed); }
+
+ScopedSignalStop::ScopedSignalStop() {
+    std::lock_guard<std::mutex> lk(g_signal_mu);
+    if (g_signal_refcount++ == 0) {
+#ifdef _WIN32
+        g_prev_sigint = std::signal(SIGINT, handle_stop_signal);
+        g_prev_sigterm = std::signal(SIGTERM, handle_stop_signal);
+        g_prev_sigbreak = std::signal(SIGBREAK, handle_stop_signal);
+        g_console_handler_installed = SetConsoleCtrlHandler(handle_console_ctrl, TRUE) != 0;
+#else
+        struct sigaction sa {};
+        sa.sa_handler = handle_stop_signal;
+        sigemptyset(&sa.sa_mask);
+        sa.sa_flags = 0;
+        g_have_prev_sigint = (sigaction(SIGINT, &sa, &g_prev_sigint) == 0);
+        g_have_prev_sigterm = (sigaction(SIGTERM, &sa, &g_prev_sigterm) == 0);
+#endif
+    }
+}
+
+ScopedSignalStop::~ScopedSignalStop() {
+    std::lock_guard<std::mutex> lk(g_signal_mu);
+    if (--g_signal_refcount == 0) {
+#ifdef _WIN32
+        if (g_console_handler_installed) {
+            SetConsoleCtrlHandler(handle_console_ctrl, FALSE);
+            g_console_handler_installed = false;
+        }
+        std::signal(SIGINT, g_prev_sigint);
+        std::signal(SIGTERM, g_prev_sigterm);
+        std::signal(SIGBREAK, g_prev_sigbreak);
+#else
+        if (g_have_prev_sigint) {
+            sigaction(SIGINT, &g_prev_sigint, nullptr);
+            g_have_prev_sigint = false;
+        }
+        if (g_have_prev_sigterm) {
+            sigaction(SIGTERM, &g_prev_sigterm, nullptr);
+            g_have_prev_sigterm = false;
+        }
+#endif
+        g_stop_signals.store(0, std::memory_order_relaxed);
+    }
+}
+
+std::string format_watchdog_line(const WatchdogSnapshot& snap) {
+    std::ostringstream o;
+    o << std::fixed << std::setprecision(1) << "watchdog: stage=" << (snap.stage.empty() ? "unknown" : snap.stage)
+      << " pass=" << snap.pass << " elapsed=" << snap.stage_elapsed_s << "s total=" << snap.total_elapsed_s
+      << "s last_net=" << (snap.last_net.empty() ? "<none>" : snap.last_net) << " last_conn=" << snap.last_routed
+      << "/" << snap.total_connections;
+    return o.str();
+}
+
+ProgressWatchdog::ProgressWatchdog(double interval_s, std::function<void(const std::string&)> sink)
+    : interval_s_(interval_s), sink_(std::move(sink)), run_start_(std::chrono::steady_clock::now()) {
+    stage_start_ = run_start_;
+    if (interval_s_ > 0.0 && sink_) {
+        const auto dur = std::max(
+            std::chrono::steady_clock::duration{1},
+            std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                std::chrono::duration<double>(std::min(interval_s_, 1e7))));
+        next_fire_ = stage_start_ + dur;
+        worker_ = std::thread(&ProgressWatchdog::run_loop, this);
+    }
+}
+
+ProgressWatchdog::~ProgressWatchdog() { stop(); }
+
+void ProgressWatchdog::enter_stage(std::string stage, int pass) {
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        stage_ = std::move(stage);
+        pass_ = pass;
+        ++stage_gen_;
+        stage_start_ = std::chrono::steady_clock::now();
+        if (interval_s_ > 0.0) {
+            const auto dur = std::max(
+                std::chrono::steady_clock::duration{1},
+                std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                    std::chrono::duration<double>(std::min(interval_s_, 1e7))));
+            next_fire_ = stage_start_ + dur;
+        }
+    }
+    cv_.notify_one();
+}
+
+void ProgressWatchdog::record_commit(std::string net_name, int routed_conns, int total_conns) {
+    std::lock_guard<std::mutex> lk(mu_);
+    last_net_ = std::move(net_name);
+    last_routed_ = routed_conns;
+    total_connections_ = total_conns;
+}
+
+void ProgressWatchdog::stop() {
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (stopped_) return;
+        stopped_ = true;
+    }
+    cv_.notify_all();
+    if (worker_.joinable()) worker_.join();
+}
+
+int ProgressWatchdog::emissions() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return emissions_;
+}
+
+void ProgressWatchdog::run_loop() {
+    const auto interval = std::max(
+        std::chrono::steady_clock::duration{1},
+        std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+            std::chrono::duration<double>(std::min(interval_s_, 1e7))));
+    std::unique_lock<std::mutex> lk(mu_);
+    while (!stopped_) {
+        const auto target = next_fire_;
+        const uint64_t gen = stage_gen_;
+        cv_.wait_until(lk, target, [this, gen] { return stopped_ || stage_gen_ != gen; });
+        if (stopped_) break;
+        if (stage_gen_ != gen) continue;
+        const auto now = std::chrono::steady_clock::now();
+        if (now < next_fire_) continue;
+        WatchdogSnapshot snap;
+        snap.stage = stage_;
+        snap.pass = pass_;
+        snap.stage_elapsed_s = std::chrono::duration<double>(now - stage_start_).count();
+        snap.total_elapsed_s = std::chrono::duration<double>(now - run_start_).count();
+        snap.last_net = last_net_;
+        snap.last_routed = last_routed_;
+        snap.total_connections = total_connections_;
+        ++emissions_;
+        next_fire_ = now + interval;
+        const std::string line = format_watchdog_line(snap);
+        lk.unlock();
+        sink_(line);
+        lk.lock();
+    }
+}
+
+}  // namespace kr

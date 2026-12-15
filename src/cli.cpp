@@ -11,11 +11,14 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <mutex>
 #include <sstream>
 
+#include "kr/checkpoint.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+#include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/version.hpp"
@@ -116,6 +119,10 @@ Options:
   --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
                          "nets_in_conflict": N, "seconds": S}
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
+  --checkpoint           atomically write the best routed session so far to --output after escape
+                         and whenever a negotiation/endgame/cleanup pass improves the score
+  --initial-session FILE load wires and vias from an existing .ses file as initial wiring to resume
+  --watchdog-s N         emit progress to stderr when a stage runs longer than N s (default 30, 0 = off)
   --repair-rounds N      after the endgame, passes in which incomplete nets push the nets in
                          their way aside (default 3, 0 = off)
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
@@ -982,6 +989,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             cancel_file = args[++i];
+        } else if (a == "--checkpoint") {
+            opt.checkpoint = true;
+        } else if (a == "--initial-session") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --initial-session needs a path\n";
+                return kExitUsage;
+            }
+            opt.initial_session = args[++i];
+        } else if (a == "--watchdog-s") {
+            if (!need(v, 0, kMaxSeconds)) return kExitUsage;
+            opt.watchdog_s = v;
         } else if (a == "--routed-margin-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.routed_margin_um = v;
@@ -1189,31 +1207,99 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << e.what() << "\n";
         return kExitError;
     }
+    if (!opt.initial_session.empty()) {
+        try {
+            const SesData ses = read_ses_file(opt.initial_session);
+            const InitialSessionStats stats = apply_initial_session(board, ses);
+            for (const auto& w : stats.warnings) board.warnings.push_back("initial session: " + w);
+            if (opt.verbose)
+                err << "initial session: loaded " << stats.wires_loaded << " wires, " << stats.vias_loaded
+                    << " vias from " << opt.initial_session << "\n";
+        } catch (const ParseError& e) {
+            err << "error: " << opt.initial_session << ": " << e.what() << "\n";
+            return kExitError;
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitError;
+        }
+    }
     for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
+    std::mutex err_mu;
     if (progress)
-        opt.progress = [&err](const Progress& p) {
+        opt.progress = [&err, &err_mu](const Progress& p) {
+            std::lock_guard<std::mutex> lk(err_mu);
             err << "{\"progress\": " << json_str(p.phase) << ", \"pass\": " << p.pass << ", \"nets_in_conflict\": "
                 << p.nets_in_conflict << ", \"seconds\": " << p.seconds << "}\n";
         };
-    if (!cancel_file.empty())
-        opt.cancel = [cancel_file]() {
+    ScopedSignalStop signal_guard;
+    opt.cancel = [cancel_file]() {
+        if (stop_requested()) return true;
+        if (!cancel_file.empty()) {
             std::error_code ec;
             return fs::exists(fs::path(cancel_file), ec);
+        }
+        return false;
+    };
+    if (opt.watchdog_s > 0.0) {
+        opt.watchdog_log = [&err, &err_mu](const std::string& line) {
+            std::lock_guard<std::mutex> lk(err_mu);
+            err << line << "\n";
+            err.flush();
         };
+    }
     if (opt.verbose) {
-        opt.log = [&err](const std::string& s) { err << s << "\n"; };
+        opt.log = [&err, &err_mu](const std::string& s) {
+            std::lock_guard<std::mutex> lk(err_mu);
+            err << s << "\n";
+        };
         for (const auto& w : board.warnings) err << "warning: " << w << "\n";
         err << "board: " << board.layers.size() << " layers, " << board.nets.size() << " nets, " << board.pads.size()
             << " pads\n";
     }
 
+    std::unique_ptr<CheckpointWriter> ckpt;
+    RouterOptions route_opt = opt;
+    route_opt.initial_session.clear();
+    if (opt.checkpoint) {
+        std::function<void(const std::string&)> ckpt_log;
+        if (opt.verbose) {
+            ckpt_log = [&err, &err_mu](const std::string& s) {
+                std::lock_guard<std::mutex> lk(err_mu);
+                err << s << "\n";
+            };
+        }
+        ckpt = std::make_unique<CheckpointWriter>(board, out_path, out_path.filename().string(),
+                                                  in_path.filename().string(), std::move(ckpt_log));
+        route_opt.on_checkpoint = [&board, &opt, &ckpt](const RouteResult& snap, const std::string& stage, int pass) {
+            const int viols = static_cast<int>(verify_routes(board, snap, opt).size());
+            ckpt->consider(snap, score_route_result(snap, viols), stage, pass);
+        };
+    }
+
     RouteResult res;
     detail::clear_last_page_stats();
     try {
-        res = route_board(board, opt);
+        res = route_board(board, route_opt);
     } catch (const std::exception& e) {
         err << "error: routing failed: " << e.what() << "\n";
         return kExitError;
+    }
+    if (stop_requested()) res.notes.push_back("interrupted by signal; flushed best routed session");
+    if (ckpt && ckpt->has_best() && res.stopped_early) {
+        const int final_viols = static_cast<int>(verify_routes(board, res, opt).size());
+        const CheckpointScore final_score = score_route_result(res, final_viols);
+        if (checkpoint_better(ckpt->best_score(), final_score)) {
+            if (auto best = ckpt->best_result()) {
+                res.nets = std::move(best->nets);
+                res.connections_routed = best->connections_routed;
+                res.connections_existing = best->connections_existing;
+                res.nets_complete = best->nets_complete;
+                res.fixed_wire_removed = std::move(best->fixed_wire_removed);
+                res.fixed_via_removed = std::move(best->fixed_via_removed);
+                res.fixed_wire_kept_parts = std::move(best->fixed_wire_kept_parts);
+                res.notes.push_back("checkpoint: kept better earlier checkpoint from " + ckpt->best_stage());
+            }
+        }
     }
     const detail::PageStats* page_diag = nullptr;
     if (res.large_pages.requested) {

@@ -275,6 +275,10 @@ struct RouterOptions {
     // by portfolio_better() (0 verifier violations, most routed, fewest vias, shortest track,
     // lowest attempt index). Attempt 0 is always the unmodified baseline configuration.
     int portfolio = 1;
+    // Plan item 86 (Step P6): best-so-far atomic checkpoints, initial .ses resume, and watchdog.
+    bool checkpoint = false;          // atomically write best-so-far .ses on stage improvements
+    std::string initial_session;      // existing Specctra .ses loaded as initial wiring
+    double watchdog_s = 30.0;         // emit watchdog progress when a stage exceeds N s (0 = off)
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -283,6 +287,11 @@ struct RouterOptions {
     // time limit were reached, keeping the best routing found so far.
     std::function<void(const Progress&)> progress;
     std::function<bool()> cancel;
+    // Optional checkpoint snapshot sink invoked when checkpoint == true after escape/prepare,
+    // negotiation/endgame/repair/cleanup passes, and verify.
+    std::function<void(const struct RouteResult&, const std::string&, int)> on_checkpoint;
+    // Optional sink for watchdog progress lines (must be thread-safe; falls back to log if unset).
+    std::function<void(const std::string&)> watchdog_log;
     // The least time between two calls of cancel, in milliseconds. 0 or less asks it at every
     // check, which is what a test that must not depend on the clock sets.
     int cancel_poll_ms = 100;

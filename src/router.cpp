@@ -3,11 +3,54 @@
 // The router's driver: run() and its phases, the profile, export and --explain-unrouted.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "kr/checkpoint.hpp"
+#include "kr/ses_reader.hpp"
 #ifdef KR_NATIVE_GPU
 #include <iostream>
 #endif
 
 namespace kr::grid_router {
+
+namespace {
+
+struct RunMonitor {
+    const GridRouter* owner = nullptr;
+    std::unique_ptr<ProgressWatchdog> watchdog;
+    std::function<void()> sync_watchdog;
+    std::function<void(const std::string&, int, bool)> emit_snapshot;
+    bool prepared = false;
+    bool emit_checkpoints = false;
+};
+
+thread_local RunMonitor* g_active_monitor = nullptr;
+
+struct ScopedMonitor {
+    RunMonitor* prev = nullptr;
+    explicit ScopedMonitor(RunMonitor* cur) : prev(g_active_monitor) { g_active_monitor = cur; }
+    ~ScopedMonitor() { g_active_monitor = prev; }
+    ScopedMonitor(const ScopedMonitor&) = delete;
+    ScopedMonitor& operator=(const ScopedMonitor&) = delete;
+};
+
+int parse_negotiate_pass(const std::string& phase_name) {
+    static constexpr std::string_view kPrefix = "negotiate ";
+    if (phase_name.size() <= kPrefix.size() || phase_name.compare(0, kPrefix.size(), kPrefix) != 0) return 0;
+    int pass = 0;
+    for (std::size_t i = kPrefix.size(); i < phase_name.size(); ++i) {
+        const char c = phase_name[i];
+        if (c < '0' || c > '9') return 0;
+        pass = pass * 10 + (c - '0');
+    }
+    return pass;
+}
+
+bool is_checkpoint_phase(const std::string& name) {
+    return parse_negotiate_pass(name) > 0 || name == "endgame" || name == "second chance" || name == "repair" ||
+           name == "cleanup" || name == "cleanup second chance" || name == "via pair removal" ||
+           name == "layer-change reroute";
+}
+
+}  // namespace
 
 bool GridRouter::prepare(RouteResult& res) {
     res.nets.resize(b_.nets.size());
@@ -114,11 +157,102 @@ SelfCheck GridRouter::probe_long_steps() {
 RouteResult GridRouter::run(long long test_budget) {
     auto t0 = std::chrono::steady_clock::now();
     RouteResult res;
+    RunMonitor monitor;
+    monitor.owner = this;
+    monitor.emit_checkpoints = !spec_master_ && opt_.checkpoint && static_cast<bool>(opt_.on_checkpoint);
+    if (!spec_master_ && opt_.watchdog_s > 0.0) {
+        auto sink = opt_.watchdog_log ? opt_.watchdog_log : opt_.log;
+        if (sink) monitor.watchdog = std::make_unique<ProgressWatchdog>(opt_.watchdog_s, std::move(sink));
+    }
+    if (monitor.watchdog) {
+        monitor.sync_watchdog = [this, &monitor]() {
+            int routed = 0, total = 0;
+            std::string last_net;
+            for (std::size_t ni = 0; ni < plans_.size(); ++ni) {
+                if (!plans_[ni].routable) continue;
+                const int conns = plans_[ni].fanout ? plans_[ni].fanout_count : std::max(0, plans_[ni].on_board - 1);
+                total += conns;
+                routed += states_[ni].routed;
+                if (states_[ni].routed > 0) last_net = b_.nets[ni].name;
+            }
+            monitor.watchdog->record_commit(std::move(last_net), routed, total);
+        };
+    }
+    if (monitor.emit_checkpoints) {
+        monitor.emit_snapshot = [this, &res](const std::string& stage, int pass, bool include_all_escapes) {
+            RouteResult snap;
+            snap.nets.resize(b_.nets.size());
+            snap.grid_um = res.grid_um;
+            snap.grid_nx = res.grid_nx;
+            snap.grid_ny = res.grid_ny;
+            snap.nets_to_route = res.nets_to_route;
+            snap.iterations = pass;
+            snap.fixed_wire_removed = res.fixed_wire_removed;
+            snap.fixed_via_removed = res.fixed_via_removed;
+            snap.fixed_wire_kept_parts = res.fixed_wire_kept_parts;
+            export_result(snap);
+            // Include planned escapes (all right after escape planning, or only those used by
+            // routed connections mid-run) without mutating GridRouter or work_.fixed_*.
+            if (!escapes_.empty() && work_.fixed_wires.size() > base_wires_) {
+                for (const auto& e : escapes_) {
+                    bool use_via = false, use_stub = false;
+                    if (include_all_escapes) {
+                        use_via = e.dia > 0;
+                        use_stub = !use_via;
+                    } else if (!e.nodes.empty() && states_[e.net].routed > 0) {
+                        bool used_same = false, used_other = false;
+                        auto check_hit = [&](int n) {
+                            if (node_l(n) != e.layer) used_other = true;
+                            else used_same = true;
+                        };
+                        for (const auto& c : states_[e.net].conns) {
+                            for (int n : c.nodes)
+                                if (std::find(e.nodes.begin(), e.nodes.end(), n) != e.nodes.end()) check_hit(n);
+                            if (used_other) break;
+                        }
+                        const NetPlan& p = plans_[e.net];
+                        for (std::size_t j = 0; j < p.terms.size() && !used_other; ++j) {
+                            if (static_cast<int>(j) == e.k) continue;
+                            if (p.group.size() == p.terms.size() && p.group[j] >= 0 &&
+                                p.rep[j] == p.rep[static_cast<std::size_t>(e.k)])
+                                continue;
+                            for (int n : p.terms[j])
+                                if (std::find(e.nodes.begin(), e.nodes.end(), n) != e.nodes.end()) check_hit(n);
+                        }
+                        if (e.dia > 0 && used_other) use_via = true;
+                        else if (used_same || used_other) use_stub = true;
+                    }
+                    if (use_via) {
+                        snap.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
+                        snap.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
+                    } else if (use_stub) {
+                        snap.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
+                    }
+                }
+            }
+            snap.nets_complete = 0;
+            snap.connections_routed = 0;
+            snap.connections_existing = 0;
+            for (const auto& n : snap.nets) {
+                snap.connections_routed += n.connections_routed;
+                snap.connections_existing += n.connections_existing;
+                if (n.connections > 0 && n.complete()) snap.nets_complete++;
+            }
+            opt_.on_checkpoint(snap, stage, pass);
+        };
+    }
+    ScopedMonitor mon_guard(&monitor);
     if (!prepare(res)) {
+        if (monitor.watchdog) monitor.watchdog->stop();
         finish_profile(res);
         res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         return res;
     }
+    monitor.prepared = true;
+    if (monitor.sync_watchdog) monitor.sync_watchdog();
+    if (monitor.emit_checkpoints)
+        monitor.emit_snapshot(opt_.escape_planner || !escapes_.empty() ? "escape" : "prepare", 0,
+                              /*include_all_escapes=*/true);
     negotiate(res, test_budget);
     phase("export");
     export_result(res);
@@ -219,6 +353,8 @@ RouteResult GridRouter::run(long long test_budget) {
     res.searches = total.searches;
     res.stopped_early = stopped_early_.load();
     res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    if (monitor.emit_checkpoints) opt_.on_checkpoint(res, "verify", res.iterations);
+    if (monitor.watchdog) monitor.watchdog->stop();
     progress("done");
     return res;
 }
@@ -226,7 +362,9 @@ RouteResult GridRouter::run(long long test_budget) {
 void GridRouter::phase(const std::string& next) {
     const auto now = std::chrono::steady_clock::now();
     const WorkSnap w = work_now();
+    std::string closed_name;
     if (phase_is_open_) {
+        closed_name = phase_open_.name;
 #ifdef KR_NATIVE_GPU_PROFILE
         gpu_prices_.report_phase(phase_open_.name);
 #endif
@@ -248,6 +386,12 @@ void GridRouter::phase(const std::string& next) {
                 phase_open_.worker_busy_seconds.push_back(pool_->busy_seconds(t) - phase_pool_busy0_[t]);
         }
         phases_.push_back(std::move(phase_open_));
+        if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->prepared) {
+            if (g_active_monitor->sync_watchdog) g_active_monitor->sync_watchdog();
+            if (g_active_monitor->emit_checkpoints && is_checkpoint_phase(closed_name))
+                g_active_monitor->emit_snapshot(closed_name, parse_negotiate_pass(closed_name),
+                                                /*include_all_escapes=*/false);
+        }
     }
     if (pool_) {
         phase_pool_tasks0_ = pool_->tasks_run();
@@ -257,6 +401,8 @@ void GridRouter::phase(const std::string& next) {
     phase_open_ = PhaseProfile{};
     phase_is_open_ = !next.empty();
     phase_open_.name = next;
+    if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->watchdog && !next.empty())
+        g_active_monitor->watchdog->enter_stage(next, parse_negotiate_pass(next));
     if (!spec_master_ && opt_.profile_budget && (next == "second chance" || next == "repair" || next == "cleanup second chance")) {
         phase_open_.budget_limit = extra_budget_;
         phase_open_.budget_used_before = extra_used_;
@@ -901,6 +1047,14 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
 }
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
+    if (!opt.initial_session.empty()) {
+        Board resumed = board;
+        const SesData ses = read_ses_file(opt.initial_session);
+        (void)apply_initial_session(resumed, ses);
+        RouterOptions next = opt;
+        next.initial_session.clear();
+        return route_board(resumed, next);
+    }
     if (opt.portfolio > 1) return detail::route_board_portfolio(board, opt);
     return detail::route_board_single(board, opt);
 }
