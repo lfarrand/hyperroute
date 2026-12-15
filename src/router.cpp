@@ -286,6 +286,41 @@ void GridRouter::finish_profile(RouteResult& res) {
                                               static_cast<long long>(a.large_blocks), static_cast<long long>(a.large_bytes),
                                               static_cast<long long>(a.refused)});
     }
+    {
+        ScratchTilesReport st;
+        st.scratch_mode = use_paged_scratch_ ? "paged" : "flat";
+        if (!ctx_.empty()) {
+            st.tiles_3d_total = static_cast<long long>(ctx_[0].nodes.total_tiles());
+            st.tiles_2d_total = static_cast<long long>(ctx_[0].sites.total_tiles());
+        }
+        for (const auto& c : ctx_) {
+            if (!c.ready) continue;
+            ++st.contexts_ready;
+            const long long np = static_cast<long long>(c.nodes.peak_tiles());
+            st.node_tiles_peak_sum += np;
+            if (np > st.node_tiles_peak_max) st.node_tiles_peak_max = np;
+            st.site_tiles_peak_sum += static_cast<long long>(c.sites.peak_tiles());
+            st.slab_bytes_total += static_cast<long long>(c.nodes.slab_bytes() + c.sites.slab_bytes());
+            st.dir_bytes_total += static_cast<long long>(c.nodes.dir_bytes() + c.sites.dir_bytes());
+            st.recycles += static_cast<long long>(c.nodes.recycle_count() + c.sites.recycle_count());
+            st.slab_frees += static_cast<long long>(c.nodes.slab_frees() + c.sites.slab_frees());
+            st.warm_reuses += static_cast<long long>(c.nodes.warm_reuses() + c.sites.warm_reuses());
+            for (const auto& memo : c.occ_memo) {
+                st.occ_tiles_peak_sum += static_cast<long long>(memo.peak_tiles());
+                st.slab_bytes_total += static_cast<long long>(memo.slab_bytes());
+                st.dir_bytes_total += static_cast<long long>(memo.dir_bytes());
+                st.recycles += static_cast<long long>(memo.recycle_count());
+                st.slab_frees += static_cast<long long>(memo.slab_frees());
+                st.warm_reuses += static_cast<long long>(memo.warm_reuses());
+            }
+            st.slab_bytes_total += static_cast<long long>(c.forbid.slab_bytes());
+            st.dir_bytes_total += static_cast<long long>(c.forbid.dir_bytes());
+            st.recycles += static_cast<long long>(c.forbid.recycle_count());
+            st.slab_frees += static_cast<long long>(c.forbid.slab_frees());
+            st.warm_reuses += static_cast<long long>(c.forbid.warm_reuses());
+        }
+        res.scratch_tiles = st;
+    }
     res.work.stamps = stamps_;
     res.work.stamp_seconds = stamp_seconds_;
     res.work.conflict_checks = conflict_calls_;
@@ -587,8 +622,9 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
     if (p.has_neck) mark_neck_zone(cx, net);
     std::vector<int> tree;
     auto add = [&](int n) {
-        if (cx.nodes[n].flags & kFlagTarget) return;
-        cx.nodes[n].flags |= kFlagTarget;
+        NodeRec& nr = cx.nodes.mut_idx(static_cast<std::size_t>(n));
+        if (nr.flags & kFlagTarget) return;
+        nr.flags |= kFlagTarget;
         cx.marked_targets.push_back(n);
         tree.push_back(n);
     };
@@ -606,7 +642,7 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
                 if (used[ci]) continue;
                 bool touches = false;
                 for (int n : conns[ci].nodes)
-                    if (cx.nodes[n].flags & kFlagTarget) {
+                    if (cx.nodes.get_idx(static_cast<std::size_t>(n)).flags & kFlagTarget) {
                         touches = true;
                         break;
                     }

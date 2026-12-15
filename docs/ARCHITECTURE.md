@@ -478,13 +478,32 @@ started and taken does not depend on timing, how far a cancelled unit got does. 
 change the board) are not units: batching them by disjoint boxes, as the plan's item describes,
 is still to do.
 
-**Memory for the grid's arrays** (plan item 34, `src/page_alloc.hpp`, `src/page_alloc.cpp`). The
-arrays the search reads at random, one entry per node or per cell, are vectors over one
-allocator owned by the router (`PagePool`): the static word per node (`static_cell`), the edge
-cache and its index (`edge_val`, `edge_slot`), the occupancy counts (`count`, `count_m`) and
-their 2D maps (`site_occ`, `site_m_nz`), `no_via`, `stamp_mark`, the history cost (`hist`), and
-per thread the node records (`nodes`, 16 bytes a node), the site records (`sites`) and, on the
-routing thread, the barred-cell marks (`forbid`). Without `--large-pages` (the default) every
+**Memory for the grid's arrays** (plan item 34, `src/page_alloc.hpp`, `src/page_alloc.cpp`; plan
+item 75 / Step MC3 & MC3b, `src/paged_grid.hpp`). The shared arrays the search reads at random,
+one entry per node or per cell, are vectors over one allocator owned by the router (`PagePool`):
+the static word per node (`static_cell`), the edge cache and its index (`edge_val`, `edge_slot`),
+the occupancy counts (`count`, `count_m`) and their 2D maps (`site_occ`, `site_m_nz`), `no_via`,
+`stamp_mark`, and the history cost (`hist`). Per-worker A* scratch — node records (`nodes`, 16
+bytes a node), site records (`sites`, 8 bytes a cell), padded-disk occupancy memos (`class_occ`,
+8 bytes a node), barred-cell marks (`forbid`, 4 bytes a node), and Stage-2 fine backward heuristic
+cells (`FineBackwardHeuristic`, 8 bytes a node) — uses hybrid flat / two-level `32×32` spatial
+tile containers (`PagedGrid3D`, `PagedGrid2D` in `src/paged_grid.hpp`) backed by the same
+`PagePool`. When flat whole-board scratch fits all requested workers inside `max_scratch_mb`
+(`flat_fit >= want`, which covers `--threads 1` on every board and all thread counts on small and
+medium boards), the router selects flat mode (`scratch_mode: "flat"`) and runs the `<false>`
+specialization of the inner A* and heuristic loops over contiguous `PageVec` storage with zero
+page-table indirection or tile-boundary branches. When flat scratch would clamp worker concurrency
+below `want` and paging unlocks more workers (e.g. `video` and `coldfire` at the default 2 GiB
+budget, or larger future boards), the router activates `32×32` tile-paged mode
+(`scratch_mode: "paged"`): untouched tiles stay null and allocate zero memory on read-only
+lookups; interior cells (`(x & 31)` and `(y & 31)` in `1..30`, 87.9% of cells) share one tile
+pointer with all 8 planar neighbors at 512-byte vertical stride; between independent nets when no
+overlay or own-stamp is active, `recycle_warm()` clears active directory pointers in
+`O(active_tiles)` after clearing live flag vectors, reuses warm slabs in place without `std::fill_n`
+zero-fills (relying on generation stamps), and retains warm slabs up to each worker's fair-share
+cap so overflow `::operator delete` / OS page-fault storms are avoided. The report's
+`scratch_tiles` summarizes `scratch_mode`, ready contexts, peak tile counts, retained slab bytes,
+recycle counts, slab frees, and warm tile reuses. Without `--large-pages` (the default) every
 block comes from `operator new`, as before the allocator. With it, a block of one large page or
 more is asked for in large pages: on Windows `VirtualAlloc` with `MEM_LARGE_PAGES` after
 enabling `SeLockMemoryPrivilege` (the account must hold "Lock pages in memory"), which gives

@@ -649,6 +649,24 @@ std::string work_json(const WorkProfile& w) {
     return o.str();
 }
 
+std::string scratch_tiles_json(const ScratchTilesReport& st) {
+    std::ostringstream o;
+    o << "{\"scratch_mode\": \"" << st.scratch_mode
+      << "\", \"contexts_ready\": " << st.contexts_ready
+      << ", \"tiles_3d_total\": " << st.tiles_3d_total
+      << ", \"tiles_2d_total\": " << st.tiles_2d_total
+      << ", \"node_tiles_peak_sum\": " << st.node_tiles_peak_sum
+      << ", \"node_tiles_peak_max\": " << st.node_tiles_peak_max
+      << ", \"site_tiles_peak_sum\": " << st.site_tiles_peak_sum
+      << ", \"occ_tiles_peak_sum\": " << st.occ_tiles_peak_sum
+      << ", \"slab_bytes_total\": " << st.slab_bytes_total
+      << ", \"dir_bytes_total\": " << st.dir_bytes_total
+      << ", \"recycles\": " << st.recycles
+      << ", \"slab_frees\": " << st.slab_frees
+      << ", \"warm_reuses\": " << st.warm_reuses << "}";
+    return o.str();
+}
+
 std::string searches_json(const RouteResult& res) {
     std::ostringstream o;
     o << "[";
@@ -1312,6 +1330,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"workers\": " << res.workers
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << large_pages_json(res.large_pages, page_diag)
+          << ",\n  \"scratch_tiles\": " << scratch_tiles_json(res.scratch_tiles)
           << ",\n  \"copper_audit\": " << copper_audit_json(res.audit);
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);

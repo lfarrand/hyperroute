@@ -59,8 +59,8 @@ int GridRouter::bar_locked_copper(Ctx& cx, int net, const std::vector<int>& lock
     // what the counts the search reads hold for that net. A wider class or a via conflicts
     // further out; the check after the search still catches those.
     auto bar = [&](std::size_t i, std::size_t, int, int) {
-        if (cx.forbid[i] == cx.forbid_gen || cell_owner(static_cell_[i]) == u_net) return;  // its own pads stay open
-        cx.forbid[i] = cx.forbid_gen;
+        if (cx.forbid.get_idx(i) == cx.forbid_gen || cell_owner(static_cell_[i]) == u_net) return;  // its own pads stay open
+        cx.forbid.mut_idx(i) = cx.forbid_gen;
         ++barred;
     };
     auto skip = [](std::size_t, std::size_t, int, int) {};
@@ -1673,6 +1673,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                         if (seeds[k].ok) route_net_from(wcx, n, seeds[k].conns, seeds[k].pads);
                         else route_net(wcx, n);
                         clear_own_stamp(wcx);
+                        maybe_recycle_scratch(wcx);
                         wcx.concurrent = false;
                     },
                     [&] { return out_of_time(); },
