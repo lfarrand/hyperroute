@@ -8,6 +8,7 @@ add_executable(kr_tests
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
+  test_part_data.cpp
   test_thermal_dc.cpp
   test_length_match.cpp
   test_router.cpp
@@ -154,4 +155,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_visual_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_visual_report.py)
   # Plan item 72 (PR 2): KiCad IPC plugin 8-tab headless state, settings persistence, JSON plan & preview integration.
   add_test(NAME python_plugin_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_tabs.py)
+  # Plan item 43 (Step T2 PR 1): part data lookup, provenance, deterministic cache & audit helper (mocked, no network).
+  add_test(NAME python_part_data_fetch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_part_data_fetch.py)
 endif()
