@@ -384,6 +384,33 @@ class TabSpecsAndDefaultsTest(unittest.TestCase):
         self.assertEqual(std.route.portfolio, 1)
         self.assertFalse(std.fanout.escape_planner)
 
+        # Follow-up review #3: switching back to standard clears all preset-controlled fields,
+        # including power_plane / fanout / auto toggles.
+        dirty = pt.apply_preset(base, "power_plane")
+        dirty.planes.starved_thermal_recovery = True
+        dirty.planes.stitch_spacing_mm = 5.0
+        dirty.planes.verify_refill = False
+        dirty.fanout.escape_planner = True
+        dirty.fanout.escape_lanes = True
+        dirty.auto.single_verdict = False
+        dirty.auto.improvement_gate = False
+        dirty.auto.rollback_on_regression = False
+        reset = pt.apply_preset(dirty, "standard")
+        self.assertFalse(reset.planes.auto_planes)
+        self.assertFalse(reset.planes.starved_thermal_recovery)
+        self.assertEqual(reset.planes.stitch_spacing_mm, 0.0)
+        self.assertTrue(reset.planes.verify_refill)
+        self.assertFalse(reset.fanout.escape_planner)
+        self.assertFalse(reset.fanout.escape_lanes)
+        self.assertTrue(reset.auto.single_verdict)
+        self.assertTrue(reset.auto.improvement_gate)
+        self.assertTrue(reset.auto.rollback_on_regression)
+        self.assertEqual(pt.build_cli_args(reset, "a.dsn", "a.ses"), ["--input", "a.dsn", "--output", "a.ses"])
+        reset_plan = pt.settings_to_routing_plan(reset)
+        stage_by_id = {st["id"]: st["enabled"] for st in reset_plan["stages"]}
+        self.assertFalse(stage_by_id["planes"])
+        self.assertFalse(stage_by_id["fanout"])
+
 
 class ProjectSettingsPersistenceTest(unittest.TestCase):
     def test_settings_saved_outside_kicad_pcb_and_loaded_atomically(self):
@@ -531,6 +558,50 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
         self.assertIn("--wide-batch", args)
         idx = args.index("--max-iterations")
         self.assertEqual(args[idx + 1], "40")
+
+    def test_fmt_num_preserves_full_float_precision_in_cli(self):
+        # Follow-up review #2: avoid 6-significant-digit %g truncation on CLI values.
+        for val, want in ((1000.125, "1000.125"), (1234567.5, "1234567.5"), (15.5, "15.5"), (0.0, "0"), (500.0, "500")):
+            formatted = pt._fmt_num(val)
+            self.assertEqual(formatted, want)
+            self.assertEqual(float(formatted), val)
+
+        s = pt.PluginTabSettings()
+        s.rules_advanced.neckdown_um = 1000.125
+        s.planes.auto_planes = True
+        s.planes.plane_share_um = 1234567.5
+        args = pt.build_cli_args(s, "a.dsn", "a.ses")
+        self.assertEqual(args[args.index("--neckdown-um") + 1], "1000.125")
+        self.assertEqual(args[args.index("--plane-share") + 1], "1234567.5")
+
+    def test_fanout_off_modes_emit_no_escape_planner_or_reject_partial_opt_out(self):
+        # Follow-up review #4: bga/qfn "off" must not silently produce the same CLI as default "auto".
+        real_opts = _cli_cpp_options()
+        default_args = pt.build_cli_args(pt.PluginTabSettings(), "a.dsn", "a.ses")
+        self.assertNotIn("--no-escape-planner", default_args)
+
+        s_off = pt.PluginTabSettings()
+        s_off.fanout.bga_escape_mode = "off"
+        s_off.fanout.qfn_escape_mode = "off"
+        self.assertEqual(pt.unsupported_cli_features(s_off), [])
+        off_args = pt.build_cli_args(s_off, "a.dsn", "a.ses")
+        self.assertIn("--no-escape-planner", off_args)
+        self.assertTrue(_emitted_flags(off_args) <= real_opts)
+
+        # Partial opt-out or escape_planner=True + bga="off" cannot be silently dropped.
+        s_partial = pt.PluginTabSettings()
+        s_partial.fanout.bga_escape_mode = "off"
+        self.assertIn("fanout.bga_escape", pt.unsupported_cli_features(s_partial))
+        with self.assertRaisesRegex(pt.ValidationError, "fanout.bga_escape"):
+            pt.build_cli_args(s_partial, "a.dsn", "a.ses")
+
+        s_conflict = pt.PluginTabSettings()
+        s_conflict.fanout.escape_planner = True
+        s_conflict.fanout.bga_escape_mode = "off"
+        s_conflict.fanout.qfn_escape_mode = "off"
+        self.assertIn("fanout.bga_escape", pt.unsupported_cli_features(s_conflict))
+        with self.assertRaisesRegex(pt.ValidationError, "fanout.bga_escape"):
+            pt.build_cli_args(s_conflict, "a.dsn", "a.ses")
 
     def test_selectors_with_commas_or_leading_at_use_selector_file_or_reject(self):
         # Review finding: comma-joined selectors split "A,B" and misread "@net" as a file path.
@@ -978,6 +1049,24 @@ class RoutePreviewIntegrationTest(unittest.TestCase):
             s_rep.log_plan.report_path = board
             with self.assertRaisesRegex(pt.ValidationError, "must not alias live board"):
                 pt.build_preview_request(s_rep, board, workdir=work)
+
+            # Follow-up review #1: reject every other writable tab target (save_plan_path,
+            # checkpoint, html_audit_report) and collisions with staging_copy as well.
+            for tab_key, field_name in (
+                ("log_plan", "save_plan_path"),
+                ("route", "checkpoint"),
+                ("matching_audit", "html_audit_report"),
+            ):
+                s_out = pt.PluginTabSettings()
+                setattr(getattr(s_out, tab_key), field_name, board)
+                with self.assertRaisesRegex(pt.ValidationError, "must not alias live board"):
+                    pt.build_preview_request(s_out, board, workdir=work, allow_unsupported=True)
+
+            staging_copy = os.path.join(work, "demo.kicad_pcb")
+            s_stage_alias = pt.PluginTabSettings()
+            s_stage_alias.log_plan.report_path = staging_copy
+            with self.assertRaisesRegex(pt.ValidationError, "must not alias live board"):
+                pt.build_preview_request(s_stage_alias, board, workdir=work)
 
             # Symlinked / samefile workdir aliasing board_dir is caught via realpath/samefile.
             with mock.patch("os.path.samefile", return_value=True):

@@ -93,6 +93,7 @@ SUPPORTED_CLI_OPTIONS = frozenset({
     "--input",
     "--max-iterations",
     "--neckdown-um",
+    "--no-escape-planner",
     "--no-incremental",
     "--only-nets",
     "--only-parts",
@@ -237,7 +238,7 @@ def _fmt_num(val):
         return "0"
     if f.is_integer():
         return str(int(f))
-    return "%g" % round(f, 6)
+    return repr(f)
 
 
 def _check_colon_spec(spec, path, left_label, right_label):
@@ -751,13 +752,20 @@ def apply_preset(settings, preset_name):
     out = PluginTabSettings.from_dict(settings.to_dict())
     out.auto.preset = preset_name
     if preset_name == "standard":
+        out.auto.single_verdict = True
+        out.auto.improvement_gate = True
+        out.auto.rollback_on_regression = True
         out.route.wide_batch = False
         out.route.parallel_astar = False
         out.route.global_route = False
         out.route.portfolio = 1
         out.route.max_iterations = 40
         out.planes.auto_planes = False
+        out.planes.verify_refill = True
+        out.planes.starved_thermal_recovery = False
+        out.planes.stitch_spacing_mm = 0.0
         out.fanout.escape_planner = False
+        out.fanout.escape_lanes = False
     elif preset_name == "fast_wide_batch":
         out.route.wide_batch = True
         out.route.parallel_astar = False
@@ -906,6 +914,17 @@ def _has_noncanonical_active_stage_order(settings):
     return active != canonical_order
 
 
+def _is_explicit_no_escape_planner(fanout):
+    """True when both BGA and QFN escapes are explicitly turned off (maps to --no-escape-planner)."""
+    return (
+        not fanout.escape_planner
+        and fanout.bga_escape_mode == "off"
+        and fanout.qfn_escape_mode == "off"
+        and not fanout.bga_refs
+        and not fanout.qfn_refs
+    )
+
+
 def unsupported_cli_features(settings):
     """Return a sorted list of active parity-tab settings that `src/cli.cpp` does not yet parse."""
     if not isinstance(settings, PluginTabSettings):
@@ -963,10 +982,11 @@ def unsupported_cli_features(settings):
         fanout = settings.fanout
         if fanout.escape_lanes:
             unsupported.append("fanout.escape_lanes")
-        if fanout.bga_escape_mode != "auto" or fanout.bga_refs:
-            unsupported.append("fanout.bga_escape")
-        if fanout.qfn_escape_mode != "auto" or fanout.qfn_refs:
-            unsupported.append("fanout.qfn_escape")
+        if not _is_explicit_no_escape_planner(fanout):
+            if fanout.bga_escape_mode != "auto" or fanout.bga_refs:
+                unsupported.append("fanout.bga_escape")
+            if fanout.qfn_escape_mode != "auto" or fanout.qfn_refs:
+                unsupported.append("fanout.qfn_escape")
         if fanout.via_span != "through":
             unsupported.append("fanout.via_span")
 
@@ -1159,6 +1179,8 @@ def build_cli_args(
         fanout = settings.fanout
         if fanout.escape_planner:
             args.append("--escape-planner")
+        elif _is_explicit_no_escape_planner(fanout):
+            args.append("--no-escape-planner")
 
     # Planes stage (only src/cli.cpp flags)
     if effective_stage_enabled(settings, "planes"):
@@ -1543,9 +1565,11 @@ def build_preview_request(
     needs_native_out = bool(planes_active and (effective.planes.auto_planes or effective.planes.planes))
     staging_pcb_out = os.path.join(stage_dir, board_name + ".routed.kicad_pcb") if needs_native_out else None
 
-    # Guard EVERY writable destination against aliasing the live board or its rule files.
+    # Guard EVERY writable destination against aliasing the live board, its rule files,
+    # or the staging board copy itself.
+    _reject_live_alias(staging_copy, "copy_path", protected)
+    protected_with_staging = protected + (staging_copy,)
     for dest_path, fname in (
-        (staging_copy, "copy_path"),
         (staging_dsn, "dsn_path"),
         (staging_ses, "ses_path"),
         (staging_pcb_out, "pcb_out"),
@@ -1554,7 +1578,7 @@ def build_preview_request(
         (effective.route.checkpoint, "route.checkpoint"),
         (effective.matching_audit.html_audit_report, "matching_audit.html_audit_report"),
     ):
-        _reject_live_alias(dest_path, fname, protected)
+        _reject_live_alias(dest_path, fname, protected_with_staging)
 
     cli_args = build_cli_args(
         effective,
