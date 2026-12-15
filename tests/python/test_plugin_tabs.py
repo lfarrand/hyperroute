@@ -1207,6 +1207,35 @@ class RoutePreviewIntegrationTest(unittest.TestCase):
             self.assertEqual(live_guard.saved_copies, [])
             os.remove(staged_dru)
 
+            # Review finding (#discussion_r4935538630): guard RoutePreviewController.recheck_live_state()
+            # destinations (<work>/_apply_recheck/recheck.{kicad_pcb,kicad_pro,kicad_dru}).
+            recheck_dir = os.path.join(work, "_apply_recheck")
+            os.makedirs(recheck_dir)
+            live_in_recheck = os.path.join(recheck_dir, "recheck.kicad_pcb")
+            live_in_recheck_dru = os.path.join(recheck_dir, "recheck.kicad_dru")
+            with open(live_in_recheck, "w", encoding="utf-8") as f:
+                f.write("(kicad_pcb LIVE_SENTINEL)\n")
+            with open(live_in_recheck_dru, "w", encoding="utf-8") as f:
+                f.write("(version 1)\n")
+            live_recheck_board = MockLiveBoard(live_in_recheck)
+            with self.assertRaisesRegex(pt.ValidationError, "recheck directory"):
+                pt.build_preview_request(s, live_in_recheck, workdir=work, live=live_recheck_board)
+            self.assertEqual(live_recheck_board.saved_copies, [])
+            with open(live_in_recheck, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "(kicad_pcb LIVE_SENTINEL)\n")
+            self.assertTrue(os.path.isfile(live_in_recheck_dru))
+            os.remove(live_in_recheck)
+            os.remove(live_in_recheck_dru)
+
+            # Hardlink at <work>/_apply_recheck/recheck.kicad_dru -> live .kicad_dru in another folder
+            # is also rejected before save_copy() or recheck_live_state() can delete it.
+            linked_recheck_dru = os.path.join(recheck_dir, "recheck.kicad_dru")
+            os.link(dru, linked_recheck_dru)
+            with self.assertRaisesRegex(pt.ValidationError, "_apply_recheck\\.recheck\\.kicad_dru"):
+                pt.build_preview_request(s, board, workdir=work, live=live_guard)
+            self.assertEqual(live_guard.saved_copies, [])
+            os.remove(linked_recheck_dru)
+
             # Symlinked / samefile workdir aliasing board_dir is caught via realpath/samefile.
             with mock.patch("os.path.samefile", return_value=True):
                 with self.assertRaisesRegex(pt.ValidationError, "must differ from the board"):

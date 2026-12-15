@@ -1532,6 +1532,28 @@ def _reject_live_alias(dest_path, field_name, protected_files):
             )
 
 
+def _guard_recheck_destinations(stage_dir, board_path):
+    """Guard RoutePreviewController.recheck_live_state() paths (<stage_dir>/_apply_recheck/recheck.*)
+    against aliasing the live board directory or live board/project rule files."""
+    if not stage_dir or not board_path:
+        return
+    abs_board = os.path.abspath(board_path)
+    board_dir = os.path.dirname(abs_board)
+    protected = _protected_live_files(abs_board)
+    recheck_dir = os.path.join(os.path.abspath(stage_dir), "_apply_recheck")
+    if _same_path_or_file(recheck_dir, board_dir):
+        raise ValidationError(
+            "workdir",
+            "recheck directory %r must not alias the live board's own directory" % (recheck_dir,),
+        )
+    for ext in (".kicad_pcb", ".kicad_pro", ".kicad_dru"):
+        _reject_live_alias(
+            os.path.join(recheck_dir, "recheck" + ext),
+            "workdir._apply_recheck.recheck" + ext,
+            protected,
+        )
+
+
 def build_preview_request(
     settings,
     board_path,
@@ -1628,7 +1650,9 @@ def build_preview_request(
     staging_pcb_out = os.path.join(stage_dir, board_name + ".routed.kicad_pcb") if needs_native_out else None
 
     # Guard EVERY writable destination — including staging_copy's .kicad_pro/.kicad_dru
-    # sidecars — against aliasing the live board, live rule files, or staging files.
+    # sidecars and RoutePreviewController.recheck_live_state() targets — against aliasing
+    # the live board, live rule files, or staging files.
+    _guard_recheck_destinations(stage_dir, abs_board)
     for staged_path, fname in (
         (staging_copy, "copy_path"),
         (staging_pro, "copy_path.kicad_pro"),
@@ -1745,6 +1769,7 @@ def create_preview_controller(preview_request, preview, *, live, reviewed_change
             "preview_request.initial_state",
             "baseline board state must be captured before routing (pass live to build_preview_request)",
         )
+    _guard_recheck_destinations(preview_request.get("workdir"), preview_request.get("board_path"))
 
     checked_preview = copy.deepcopy(preview)
     ver = checked_preview.setdefault("verification", {"ok": True, "errors": []})
