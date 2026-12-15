@@ -23,6 +23,7 @@
 namespace kr {
 
 inline constexpr int kMaxConflictZoneNets = 32;
+inline constexpr int kMaxCandidatesPerNet = 256;
 inline constexpr std::int64_t kDefaultConflictSatMaxDecisions = 100'000;
 inline constexpr const char* kConflictSatSchemaVersion = "conflict_sat.v1";
 
@@ -36,8 +37,10 @@ enum class ConflictSatStatus {
 const char* conflict_sat_status_name(ConflictSatStatus status);
 
 // One candidate legal route for a single net inside a local conflict zone.
+// `candidate_id` must be non-negative and unique within its net (`-1` is reserved as the
+// unrouted sentinel in `ConflictSatResult::assignment`).
 struct CandidateRoute {
-    int candidate_id = 0;            // canonical ID for tie-breaking & telemetry
+    int candidate_id = 0;            // canonical non-negative ID, unique per net
     std::vector<RoutedWire> wires;
     std::vector<RoutedVia> vias;
     int connections_routed = -1;     // < 0 => auto (net's on-board pad count - 1)
@@ -119,7 +122,8 @@ std::int64_t candidate_track_um(const CandidateRoute& cand);
 
 // Exact continuous-geometry pairwise incompatibility test between two candidates of distinct
 // nets, matching `verify_routes()`'s routed-vs-routed rules: copper clearance
-// (`routed_clearance`, `kZeroGap`, `kTol`), via hole-to-hole, and via hole-to-copper.
+// (`routed_clearance`, `kZeroGap`, `kTol`), via hole-to-hole, via hole-to-copper, and shared
+// claimable solder-mask apertures (`Keepout::claimable`).
 bool candidates_conflict(const Board& board,
                          const RouterOptions& router_opt,
                          int net_a,
@@ -155,9 +159,10 @@ struct ConflictGraph {
     bool conflicts(int net_idx_a, int cand_idx_a, int net_idx_b, int cand_idx_b) const;
 };
 
-// Validate `zone` (at most kMaxConflictZoneNets, unique valid Board::nets indices) and build
-// the exact continuous-geometry pairwise incompatibility graph.
-// Throws std::invalid_argument on out-of-range net_id, duplicate net_id, or zone size > 32.
+// Validate `zone` (at most kMaxConflictZoneNets, unique valid Board::nets indices, at most
+// kMaxCandidatesPerNet per net, non-negative unique candidate_id per net) and build the exact
+// continuous-geometry pairwise incompatibility graph (excluding explicitly incomplete candidates).
+// Throws std::invalid_argument on validation failure.
 ConflictGraph build_conflict_graph(const Board& board,
                                    const RouterOptions& router_opt,
                                    const ConflictZone& zone);

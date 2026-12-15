@@ -800,17 +800,16 @@ TEST_CASE("conflict_sat: weighted B&B via/track improvement, multi-component Max
 
     // Part A: Coupled 4-net SAT zone where a greedy/first-branch choice uses extra vias/track,
     // while weighted B&B finds the globally minimum (vias, track_um) assignment!
-    // Also includes duplicate candidate_id (both 0) to exercise source_candidate_index tie-breaking.
     ConflictZone opt_zone;
     for (int i = 0; i < 4; ++i) {
         ConflictZoneNet zn;
         zn.net_id = i;
         // Two channels on F.Cu (y = 4000, 6000, 8000, 10000) with distinct costs:
-        // Cand A (id 0, 2 vias, short): shares y=4000 across nets 0..3 -> expensive vias
-        CandidateRoute c_via = make_fcu_route(0, {{2000.0, 4000.0 + 1500.0 * i}, {10000.0, 4000.0 + 1500.0 * i}});
+        // Cand A (id 3, 2 vias, short): expensive vias
+        CandidateRoute c_via = make_fcu_route(3, {{2000.0, 4000.0 + 1500.0 * i}, {10000.0, 4000.0 + 1500.0 * i}});
         c_via.via_count = 2;
         c_via.track_um = 8000;
-        // Cand B (id 0, 0 vias, long): duplicate candidate_id=0, clean lane
+        // Cand B (id 0, 0 vias, long): clean lane
         CandidateRoute c_long = make_fcu_route(0, {{2000.0, 4000.0 + 1500.0 * i}, {12000.0, 4000.0 + 1500.0 * i}});
         c_long.via_count = 0;
         c_long.track_um = 12000;
@@ -1046,4 +1045,242 @@ TEST_CASE("conflict_sat: budget-exhausted minimization does not publish unproven
     REQUIRE(res_full.report.minimal_unsat_core_proved);
     REQUIRE(res_full.minimal_unsat_core_net_ids == std::vector<int>({1, 2, 3}));
     CHECK_THAT(res_full.report.to_json(), ContainsSubstring("\"minimal_unsat_core_proved\":true"));
+}
+
+TEST_CASE("conflict_sat: incomplete candidate filtering, candidate ID validation, and Sinz AMO bounds",
+          "[conflict_sat]") {
+    Board board = make_synthetic_board(3, 30000.0, 24000.0, 200.0, 200.0);
+    const RouterOptions opt = test_router_options();
+    add_smd_pad(board, 0, "U1", "1", 0, {2000.0, 4000.0});
+    add_smd_pad(board, 0, "U2", "1", 0, {14000.0, 4000.0});
+
+    // 1. Explicitly incomplete candidate (connections_routed = 0 on a 2-pad net) is excluded
+    //    even when cheaper than the complete candidate!
+    ConflictZone incomp_zone;
+    {
+        ConflictZoneNet n0;
+        n0.net_id = 0;
+        CandidateRoute cheap_incomplete = make_fcu_route(0, {{2000.0, 4000.0}, {4000.0, 4000.0}});
+        cheap_incomplete.connections_routed = 0;
+        cheap_incomplete.via_count = 0;
+        cheap_incomplete.track_um = 2000;
+        CandidateRoute complete = make_bcu_detour(
+            1, {2000.0, 4000.0}, {4000.0, 4000.0}, {}, {12000.0, 4000.0}, {14000.0, 4000.0});
+        complete.connections_routed = 1;
+        n0.candidates = {cheap_incomplete, complete};
+        incomp_zone.nets.push_back(std::move(n0));
+    }
+    const ConflictSatResult comp_res = solve_conflict_zone(board, opt, incomp_zone);
+    REQUIRE(comp_res.status == ConflictSatStatus::Sat);
+    REQUIRE(comp_res.assignment == std::vector<std::pair<int, int>>({{0, 1}}));
+
+    // When ONLY an explicitly incomplete candidate exists, the net has no feasible complete route -> UNSAT!
+    ConflictZone only_incomp = incomp_zone;
+    only_incomp.nets[0].candidates.pop_back();
+    const ConflictSatResult incomp_unsat = solve_conflict_zone(board, opt, only_incomp);
+    REQUIRE(incomp_unsat.status == ConflictSatStatus::Unsat);
+    REQUIRE(incomp_unsat.minimal_unsat_core_net_ids == std::vector<int>({0}));
+
+    // Synthetic certification referencing an explicitly incomplete candidate is rejected.
+    ConflictSatResult synth_incomp = comp_res;
+    synth_incomp.report.chosen_candidates[0].candidate_id = 0;
+    synth_incomp.report.chosen_candidates[0].candidate_index = 0;
+    RouteResult rr;
+    CHECK_FALSE(certify_and_apply_conflict_solution(board, opt, incomp_zone, synth_incomp, rr).committed);
+
+    // 2. Reserved candidate_id == -1 and duplicate candidate_ids are rejected!
+    ConflictZone neg_id_zone;
+    neg_id_zone.nets.push_back(ConflictZoneNet{0, {make_fcu_route(-1, {{2000.0, 4000.0}, {14000.0, 4000.0}})}});
+    CHECK_THROWS_AS(build_conflict_graph(board, opt, neg_id_zone), std::invalid_argument);
+    CHECK_FALSE(certify_and_apply_conflict_solution(board, opt, neg_id_zone, comp_res, rr).committed);
+
+    ConflictZone dup_id_zone;
+    dup_id_zone.nets.push_back(ConflictZoneNet{0, {
+        make_fcu_route(5, {{2000.0, 4000.0}, {14000.0, 4000.0}}),
+        make_fcu_route(5, {{2000.0, 4000.0}, {8000.0, 5000.0}, {14000.0, 4000.0}}),
+    }});
+    CHECK_THROWS_AS(build_conflict_graph(board, opt, dup_id_zone), std::invalid_argument);
+    CHECK_FALSE(certify_and_apply_conflict_solution(board, opt, dup_id_zone, comp_res, rr).committed);
+
+    // Unique equal-cost candidates remain input-permutation invariant when reversed!
+    ConflictZone eq_a, eq_b;
+    CandidateRoute r10 = make_fcu_route(10, {{2000.0, 4000.0}, {8000.0, 5000.0}, {14000.0, 4000.0}});
+    CandidateRoute r20 = make_fcu_route(20, {{2000.0, 4000.0}, {8000.0, 3000.0}, {14000.0, 4000.0}});
+    eq_a.nets.push_back(ConflictZoneNet{0, {r10, r20}});
+    eq_b.nets.push_back(ConflictZoneNet{0, {r20, r10}});
+    const ConflictSatResult eq_res_a = solve_conflict_zone(board, opt, eq_a);
+    const ConflictSatResult eq_res_b = solve_conflict_zone(board, opt, eq_b);
+    REQUIRE(eq_res_a.assignment == std::vector<std::pair<int, int>>({{0, 10}}));
+    REQUIRE(eq_res_b.assignment == std::vector<std::pair<int, int>>({{0, 10}}));
+
+    // 3. Linear-size Sinz sequential counter AMO (k > 4, here k = 12) + kMaxCandidatesPerNet cap!
+    ConflictZone sinz_zone;
+    for (int ni = 0; ni < 2; ++ni) {
+        ConflictZoneNet zn;
+        zn.net_id = ni;
+        for (int k = 0; k < 12; ++k) {
+            const double y = 4000.0 + 1000.0 * static_cast<double>(k);
+            CandidateRoute c = make_fcu_route(k, {{2000.0, y}, {14000.0, y}});
+            c.track_um = 12000 + 100 * k;
+            zn.candidates.push_back(std::move(c));
+        }
+        sinz_zone.nets.push_back(std::move(zn));
+    }
+    const ConflictSatResult sinz_res = solve_conflict_zone(board, opt, sinz_zone);
+    REQUIRE(sinz_res.status == ConflictSatStatus::Sat);
+    REQUIRE(sinz_res.report.routed_nets == 2);
+    REQUIRE(sinz_res.report.proved_optimal);
+    // Net 0 takes cand 0 (12000) and net 1 takes cand 1 (12100) since cand 0 conflicts across nets!
+    REQUIRE(sinz_res.assignment == std::vector<std::pair<int, int>>({{0, 0}, {1, 1}}));
+
+    // Exceeding kMaxCandidatesPerNet throws before solver construction!
+    ConflictZone over_cap;
+    ConflictZoneNet big_net;
+    big_net.net_id = 0;
+    for (int k = 0; k <= kMaxCandidatesPerNet; ++k) {
+        big_net.candidates.push_back(make_fcu_route(k, {{2000.0, 4000.0}, {14000.0, 4000.0}}));
+    }
+    over_cap.nets.push_back(std::move(big_net));
+    CHECK_THROWS_AS(build_conflict_graph(board, opt, over_cap), std::invalid_argument);
+    CHECK_FALSE(certify_and_apply_conflict_solution(board, opt, over_cap, comp_res, rr).committed);
+}
+
+TEST_CASE("conflict_sat: claimable solder-mask aperture conflicts match verify_routes", "[conflict_sat]") {
+    Board board = make_synthetic_board(2, 24000.0, 20000.0, 200.0, 200.0);
+    const RouterOptions opt = test_router_options();
+    add_smd_pad(board, 0, "M0", "1", 0, {2000.0, 6000.0});
+    add_smd_pad(board, 0, "M0", "2", 0, {20000.0, 6000.0});
+    add_smd_pad(board, 1, "M1", "1", 0, {2000.0, 10000.0});
+    add_smd_pad(board, 1, "M1", "2", 0, {20000.0, 10000.0});
+
+    // Wide claimable solder-mask aperture on F.Cu spanning y in [5800, 10200], x in [9000, 13000].
+    // Net 0 at y=6000 and Net 1 at y=10000 are 4000 um apart (way beyond copper clearance!),
+    // yet BOTH touch this single claimable mask aperture -> verify_routes() rejects both claiming it!
+    Keepout mask_ko;
+    mask_ko.kind = Keepout::Kind::Mask;
+    mask_ko.layer = 0;
+    mask_ko.shape = Shape::rect(9000.0, 5800.0, 13000.0, 10200.0);
+    mask_ko.clearance = 50.0;
+    mask_ko.via_clearance = 100.0;
+    mask_ko.claimable = true;
+    mask_ko.name = "claimable_logo";
+    board.keepouts.push_back(mask_ko);
+
+    const CandidateRoute n0_through = make_fcu_route(0, {{2000.0, 6000.0}, {20000.0, 6000.0}});
+    const CandidateRoute n1_through = make_fcu_route(0, {{2000.0, 10000.0}, {20000.0, 10000.0}});
+    const CandidateRoute n1_detour = make_fcu_route(
+        1, {{2000.0, 10000.0}, {7000.0, 10000.0}, {7000.0, 13000.0}, {15000.0, 13000.0}, {15000.0, 10000.0}, {20000.0, 10000.0}});
+
+    // Exact pairwise test detects shared claimable mask conflict even at 4000 um separation!
+    CHECK(candidates_conflict(board, opt, 0, n0_through, 1, n1_through));
+    CHECK_FALSE(candidates_conflict(board, opt, 0, n0_through, 1, n1_detour));
+
+    ConflictZone zone;
+    zone.nets.push_back(ConflictZoneNet{0, {n0_through}});
+    zone.nets.push_back(ConflictZoneNet{1, {n1_through, n1_detour}});
+
+    const ConflictSatResult sol = solve_conflict_zone(board, opt, zone);
+    REQUIRE(sol.status == ConflictSatStatus::Sat);
+    REQUIRE(sol.assignment == std::vector<std::pair<int, int>>({{0, 0}, {1, 1}}));
+
+    RouteResult rr;
+    const auto cert = certify_and_apply_conflict_solution(board, opt, zone, sol, rr);
+    REQUIRE(cert.committed);
+    REQUIRE(cert.violations.empty());
+    REQUIRE(verify_routes(board, rr, opt).empty());
+    CHECK(krtest::copper_connected(board, rr, 0));
+    CHECK(krtest::copper_connected(board, rr, 1));
+}
+
+TEST_CASE("conflict_sat: certification guards for zone coverage, regressions, stale index, and existing copper diagnostics",
+          "[conflict_sat]") {
+    Board board = make_synthetic_board(3, 24000.0, 20000.0, 200.0, 200.0);
+    const RouterOptions opt = test_router_options();
+    add_smd_pad(board, 0, "C0", "1", 0, {2000.0, 4000.0});
+    add_smd_pad(board, 0, "C0", "2", 0, {14000.0, 4000.0});
+    add_smd_pad(board, 1, "C1", "1", 0, {2000.0, 8000.0});
+    add_smd_pad(board, 1, "C1", "2", 0, {8000.0, 8000.0});
+    add_smd_pad(board, 1, "C1", "3", 0, {14000.0, 8000.0});
+    add_smd_pad(board, 2, "C2", "1", 0, {2000.0, 14000.0});
+    add_smd_pad(board, 2, "C2", "2", 0, {14000.0, 14000.0});
+
+    ConflictZone zone;
+    zone.nets.push_back(ConflictZoneNet{0, {
+        make_fcu_route(10, {{2000.0, 4000.0}, {14000.0, 4000.0}}),
+        make_fcu_route(20, {{2000.0, 4000.0}, {8000.0, 5200.0}, {14000.0, 4000.0}}),
+    }});
+    zone.nets.push_back(ConflictZoneNet{1, {
+        make_fcu_route(30, {{2000.0, 8000.0}, {14000.0, 8000.0}}),
+    }});
+
+    const ConflictSatResult full_sol = solve_conflict_zone(board, opt, zone);
+    REQUIRE(full_sol.status == ConflictSatStatus::Sat);
+    REQUIRE(full_sol.assignment == std::vector<std::pair<int, int>>({{0, 10}, {1, 30}}));
+
+    // 1. Out-of-zone net_id in solution (net 2 is not in zone) is rejected cleanly!
+    ConflictSatResult out_of_zone = full_sol;
+    out_of_zone.report.chosen_candidates.push_back(ChosenCandidate{2, 0, 0, 0, 12000});
+    RouteResult rr_clean;
+    const auto rej_ooz = certify_and_apply_conflict_solution(board, opt, zone, out_of_zone, rr_clean);
+    REQUIRE_FALSE(rej_ooz.committed);
+    REQUIRE_THAT(rej_ooz.reject_reason, ContainsSubstring("outside ConflictZone"));
+    REQUIRE(rr_clean.nets.empty());
+
+    // 2. Partial coverage with SAT status is rejected when allow_partial_commit == false!
+    ConflictSatResult stale_partial = full_sol;
+    stale_partial.report.chosen_candidates.pop_back();  // drops net 1, status still SAT
+    const auto rej_cov = certify_and_apply_conflict_solution(
+        board, opt, zone, stale_partial, rr_clean, /*allow_partial_commit=*/false);
+    REQUIRE_FALSE(rej_cov.committed);
+    REQUIRE_THAT(rej_cov.reject_reason, ContainsSubstring("incomplete zone coverage"));
+
+    // 3. Negative routed_nets_delta (partial replacement routing fewer zone nets than incumbent) is rejected!
+    RouteResult incumbent;
+    const auto init_cert = certify_and_apply_conflict_solution(board, opt, zone, full_sol, incumbent);
+    REQUIRE(init_cert.committed);
+    REQUIRE(incumbent.nets_complete == 2);
+    const auto rej_reg = certify_and_apply_conflict_solution(
+        board, opt, zone, stale_partial, incumbent, /*allow_partial_commit=*/true);
+    REQUIRE_FALSE(rej_reg.committed);
+    REQUIRE(rej_reg.objective_delta.routed_nets_delta == -1);
+    REQUIRE_THAT(rej_reg.reject_reason, ContainsSubstring("regresses routed zone nets"));
+    REQUIRE(incumbent.nets_complete == 2);  // incumbent preserved untouched!
+
+    // 4. Stale candidate_index after candidate reordering matches by unique candidate_id!
+    ConflictZone reordered = zone;
+    std::reverse(reordered.nets[0].candidates.begin(), reordered.nets[0].candidates.end());
+    // Now reordered.nets[0].candidates[0] is id=20 (bent), while full_sol chose id=10 at old index 0!
+    RouteResult rr_reordered;
+    const auto cert_reordered = certify_and_apply_conflict_solution(board, opt, reordered, full_sol, rr_reordered);
+    REQUIRE(cert_reordered.committed);
+    // Must commit straight wire (id=10, 2 points), NOT the bent wire (id=20, 3 points)!
+    REQUIRE(rr_reordered.nets[0].wires.size() == 1);
+    REQUIRE(rr_reordered.nets[0].wires[0].pts.size() == 2);
+
+    // 5. Preserving connections_existing & refreshing explain/issues on partial commit!
+    RouteResult inc_existing;
+    inc_existing.nets.resize(3);
+    // Net 0 starts unrouted with stale explain & issues (will be routed -> diagnostics cleared).
+    inc_existing.nets[0].connections = 1;
+    inc_existing.nets[0].connections_routed = 0;
+    inc_existing.nets[0].issues = {"old failure"};
+    inc_existing.nets[0].explain.push_back(UnroutedExplain{"C0-2", "old", "blocked by other nets", {}, 0, 0, 0.0, 0, 0.0, {}});
+    // Net 1 has 2 required connections, 1 already made by existing copper (will be omitted -> must keep 1!).
+    inc_existing.nets[1].connections = 2;
+    inc_existing.nets[1].connections_existing = 1;
+    inc_existing.nets[1].connections_routed = 1;
+    inc_existing.nets[1].explain.push_back(UnroutedExplain{"C1-3", "old", "blocked by other nets", {}, 0, 0, 0.0, 0, 0.0, {}});
+
+    const auto cert_ex = certify_and_apply_conflict_solution(
+        board, opt, zone, stale_partial, inc_existing, /*allow_partial_commit=*/true);
+    REQUIRE(cert_ex.committed);
+    REQUIRE(cert_ex.objective_delta.routed_nets_delta == 1);  // net 0 became complete, net 1 stayed partial
+    // Net 0: complete, stale explain & issues cleared.
+    CHECK(inc_existing.nets[0].complete());
+    CHECK(inc_existing.nets[0].issues.empty());
+    CHECK(inc_existing.nets[0].explain.empty());
+    // Net 1: omitted, retains connections_existing == 1, clears stale explain, records issues reason!
+    CHECK(inc_existing.nets[1].connections_routed == 1);
+    CHECK(inc_existing.nets[1].explain.empty());
+    CHECK_FALSE(inc_existing.nets[1].issues.empty());
 }

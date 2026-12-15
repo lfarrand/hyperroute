@@ -168,6 +168,52 @@ bool geoms_conflict(const CandidateGeom& ga,
     return false;
 }
 
+struct ClaimableMaskInfo {
+    std::size_t keepout_index = 0;
+    int layer = -1;
+    double reach = 0.0;
+    double via_reach = 0.0;
+    Box inflated_bbox;
+};
+
+std::vector<ClaimableMaskInfo> collect_claimable_masks(const Board& board, const RouterOptions& router_opt) {
+    std::vector<ClaimableMaskInfo> masks;
+    for (std::size_t ki = 0; ki < board.keepouts.size(); ++ki) {
+        const Keepout& ko = board.keepouts[ki];
+        if (ko.kind != Keepout::Kind::Mask || !ko.claimable) continue;
+        ClaimableMaskInfo info;
+        info.keepout_index = ki;
+        info.layer = ko.layer;
+        info.reach = std::max(0.0, ko.clearance) + router_opt.clearance_margin_um;
+        info.via_reach = std::max(info.reach, ko.via_clearance + router_opt.clearance_margin_um);
+        info.inflated_bbox = ko.shape.bbox().inflated(info.via_reach + 1.0);
+        masks.push_back(info);
+    }
+    return masks;
+}
+
+bool geom_touches_claimable_mask(const Board& board, const CandidateGeom& g, const ClaimableMaskInfo& m) {
+    if (g.items.empty() || !boxes_within(g.bbox, m.inflated_bbox, 0.0)) return false;
+    const Keepout& ko = board.keepouts[m.keepout_index];
+    for (const auto& it : g.items) {
+        if (!it.via && it.layer >= 0 && m.layer >= 0 && it.layer != m.layer) continue;
+        if (!boxes_within(it.bbox, m.inflated_bbox, 0.0)) continue;
+        const Shape s = it.via ? Shape::circle(it.p0, it.radius) : Shape::capsule(it.p0, it.p1, it.radius);
+        if (too_close_um(dist_shape_shape(s, ko.shape), it.via ? m.via_reach : m.reach)) return true;
+    }
+    return false;
+}
+
+bool geoms_share_claimable_mask(const Board& board,
+                                const CandidateGeom& ga,
+                                const CandidateGeom& gb,
+                                const std::vector<ClaimableMaskInfo>& masks) {
+    for (const auto& m : masks) {
+        if (geom_touches_claimable_mask(board, ga, m) && geom_touches_claimable_mask(board, gb, m)) return true;
+    }
+    return false;
+}
+
 std::int64_t luby_value(int idx) {
     if (idx <= 1) return 1;
     int k = 1;
@@ -563,7 +609,13 @@ private:
 
 CdclSolver build_cdcl_for_graph(const ConflictGraph& graph, int restart_base) {
     const int n = static_cast<int>(graph.nets.size());
-    const int num_vars = graph.total_vars + n;
+    // Linear-size Sinz sequential counter auxiliary variables for nets with k > 4 candidates.
+    int aux_vars = 0;
+    for (int i = 0; i < n; ++i) {
+        const int k = static_cast<int>(graph.nets[static_cast<std::size_t>(i)].candidates.size());
+        if (k > 4) aux_vars += (k - 1);
+    }
+    const int num_vars = graph.total_vars + n + aux_vars;
     CdclSolver solver(num_vars, restart_base);
 
     // Build deterministic cost-first canonical variable preference order.
@@ -578,8 +630,7 @@ CdclSolver build_cdcl_for_graph(const ConflictGraph& graph, int restart_base) {
             const auto& cb = cands[static_cast<std::size_t>(b)];
             if (ca.via_count != cb.via_count) return ca.via_count < cb.via_count;
             if (ca.track_um != cb.track_um) return ca.track_um < cb.track_um;
-            if (ca.candidate_id != cb.candidate_id) return ca.candidate_id < cb.candidate_id;
-            return ca.source_candidate_index < cb.source_candidate_index;
+            return ca.candidate_id < cb.candidate_id;
         });
         for (const int p : local_idx) {
             branch_order.push_back(graph.var_offset[static_cast<std::size_t>(i)] + p);
@@ -588,6 +639,7 @@ CdclSolver build_cdcl_for_graph(const ConflictGraph& graph, int restart_base) {
     solver.set_branch_order(std::move(branch_order));
 
     // Per-net clauses: conditional At-Least-One, deactivation implications, and At-Most-One.
+    int next_aux = graph.total_vars + n;
     for (int i = 0; i < n; ++i) {
         const int act_v = graph.total_vars + i;
         const int base = graph.var_offset[static_cast<std::size_t>(i)];
@@ -604,11 +656,28 @@ CdclSolver build_cdcl_for_graph(const ConflictGraph& graph, int restart_base) {
         }
         solver.add_clause(std::move(alo));
 
-        // Pairwise At-Most-One for net i.
-        for (int p = 0; p < k; ++p) {
-            for (int q = p + 1; q < k; ++q) {
-                solver.add_clause({CdclSolver::neg_lit(base + p), CdclSolver::neg_lit(base + q)});
+        if (k <= 4) {
+            // Pairwise At-Most-One for small k (at most 6 binary clauses, 0 aux vars).
+            for (int p = 0; p < k; ++p) {
+                for (int q = p + 1; q < k; ++q) {
+                    solver.add_clause({CdclSolver::neg_lit(base + p), CdclSolver::neg_lit(base + q)});
+                }
             }
+        } else {
+            // Sinz sequential counter linear-size O(k) At-Most-One encoding (arc-consistent under UP).
+            const int s_base = next_aux;
+            next_aux += (k - 1);
+            for (int p = 0; p < k - 1; ++p) {
+                // (~s_p v act_i): deactivating net i forces all aux vars false immediately.
+                solver.add_clause({CdclSolver::neg_lit(s_base + p), CdclSolver::pos_lit(act_v)});
+            }
+            solver.add_clause({CdclSolver::neg_lit(base), CdclSolver::pos_lit(s_base)});
+            for (int p = 1; p < k - 1; ++p) {
+                solver.add_clause({CdclSolver::neg_lit(base + p), CdclSolver::pos_lit(s_base + p)});
+                solver.add_clause({CdclSolver::neg_lit(s_base + p - 1), CdclSolver::pos_lit(s_base + p)});
+                solver.add_clause({CdclSolver::neg_lit(base + p), CdclSolver::neg_lit(s_base + p - 1)});
+            }
+            solver.add_clause({CdclSolver::neg_lit(base + k - 1), CdclSolver::neg_lit(s_base + k - 2)});
         }
     }
 
@@ -1445,7 +1514,9 @@ bool candidates_conflict(const Board& board,
         std::max(detail::routed_clearance(board, net_a, opt_m), detail::routed_clearance(board, net_b, opt_m));
     const CandidateGeom ga = extract_candidate_geom(board, cand_a);
     const CandidateGeom gb = extract_candidate_geom(board, cand_b);
-    return geoms_conflict(ga, gb, need, opt_m);
+    if (geoms_conflict(ga, gb, need, opt_m)) return true;
+    const auto masks = collect_claimable_masks(board, router_opt);
+    return !masks.empty() && geoms_share_claimable_mask(board, ga, gb, masks);
 }
 
 bool ConflictGraph::conflicts(int net_idx_a, int cand_idx_a, int net_idx_b, int cand_idx_b) const {
@@ -1494,12 +1565,27 @@ ConflictGraph build_conflict_graph(const Board& board,
         if (idx > 0 && zn.net_id == graph.nets.back().net_id) {
             throw std::invalid_argument("ConflictZone contains duplicate net_id: " + std::to_string(zn.net_id));
         }
+        if (static_cast<int>(zn.candidates.size()) > kMaxCandidatesPerNet) {
+            throw std::invalid_argument("ConflictZone net_id " + std::to_string(zn.net_id) +
+                                        " exceeds kMaxCandidatesPerNet (" + std::to_string(kMaxCandidatesPerNet) + ")");
+        }
+        const int req_conns = std::max(0, count_on_board_pads(board, zn.net_id) - 1);
         ConflictGraph::NormalizedNet nn;
         nn.net_id = zn.net_id;
         nn.source_net_index = src_i;
         nn.candidates.reserve(zn.candidates.size());
+        std::vector<int> seen_ids;
+        seen_ids.reserve(zn.candidates.size());
         for (std::size_t ci = 0; ci < zn.candidates.size(); ++ci) {
             const auto& c = zn.candidates[ci];
+            if (c.candidate_id < 0) {
+                throw std::invalid_argument("ConflictZone net_id " + std::to_string(zn.net_id) +
+                                            " contains reserved negative candidate_id: " +
+                                            std::to_string(c.candidate_id));
+            }
+            seen_ids.push_back(c.candidate_id);
+            // Exclude explicitly incomplete candidates so they cannot masquerade as full routes.
+            if (c.connections_routed >= 0 && c.connections_routed < req_conns) continue;
             ConflictGraph::NormalizedCandidate nc;
             nc.candidate_id = c.candidate_id;
             nc.source_candidate_index = static_cast<int>(ci);
@@ -1507,9 +1593,15 @@ ConflictGraph build_conflict_graph(const Board& board,
             nc.track_um = candidate_track_um(c);
             nn.candidates.push_back(nc);
         }
+        std::sort(seen_ids.begin(), seen_ids.end());
+        for (std::size_t k = 1; k < seen_ids.size(); ++k) {
+            if (seen_ids[k] == seen_ids[k - 1]) {
+                throw std::invalid_argument("ConflictZone net_id " + std::to_string(zn.net_id) +
+                                            " contains duplicate candidate_id: " + std::to_string(seen_ids[k]));
+            }
+        }
         std::sort(nn.candidates.begin(), nn.candidates.end(), [](const auto& a, const auto& b) {
-            if (a.candidate_id != b.candidate_id) return a.candidate_id < b.candidate_id;
-            return a.source_candidate_index < b.source_candidate_index;
+            return a.candidate_id < b.candidate_id;
         });
         graph.nets.push_back(std::move(nn));
     }
@@ -1523,9 +1615,11 @@ ConflictGraph build_conflict_graph(const Board& board,
     graph.total_vars = graph.var_offset[static_cast<std::size_t>(n)];
     graph.adj.resize(static_cast<std::size_t>(graph.total_vars));
 
-    // Pre-extract continuous geometry for every candidate once.
+    // Pre-extract continuous geometry and claimable mask touches for every candidate once.
     const RouterOptions opt_m = detail::with_margin(router_opt);
+    const auto claimable_masks = collect_claimable_masks(board, router_opt);
     std::vector<CandidateGeom> geoms(static_cast<std::size_t>(graph.total_vars));
+    std::vector<std::vector<std::size_t>> mask_claims(static_cast<std::size_t>(graph.total_vars));
     std::vector<double> net_clear(static_cast<std::size_t>(n), 0.0);
     for (int i = 0; i < n; ++i) {
         const auto& nn = graph.nets[static_cast<std::size_t>(i)];
@@ -1534,12 +1628,28 @@ ConflictGraph build_conflict_graph(const Board& board,
         const int base = graph.var_offset[static_cast<std::size_t>(i)];
         for (std::size_t p = 0; p < nn.candidates.size(); ++p) {
             const int src_p = nn.candidates[p].source_candidate_index;
-            geoms[static_cast<std::size_t>(base) + p] =
-                extract_candidate_geom(board, src_cands[static_cast<std::size_t>(src_p)]);
+            const std::size_t v = static_cast<std::size_t>(base) + p;
+            geoms[v] = extract_candidate_geom(board, src_cands[static_cast<std::size_t>(src_p)]);
+            for (std::size_t mi = 0; mi < claimable_masks.size(); ++mi) {
+                if (geom_touches_claimable_mask(board, geoms[v], claimable_masks[mi])) {
+                    mask_claims[v].push_back(mi);
+                }
+            }
         }
     }
 
-    // Build exact pairwise continuous-geometry incompatibility edges.
+    auto shares_sorted_mask = [](const std::vector<std::size_t>& a, const std::vector<std::size_t>& b) {
+        std::size_t ia = 0;
+        std::size_t ib = 0;
+        while (ia < a.size() && ib < b.size()) {
+            if (a[ia] == b[ib]) return true;
+            if (a[ia] < b[ib]) ++ia;
+            else ++ib;
+        }
+        return false;
+    };
+
+    // Build exact pairwise continuous-geometry and claimable-mask incompatibility edges.
     for (int i = 0; i < n; ++i) {
         const int base_i = graph.var_offset[static_cast<std::size_t>(i)];
         const int ki = static_cast<int>(graph.nets[static_cast<std::size_t>(i)].candidates.size());
@@ -1552,8 +1662,13 @@ ConflictGraph build_conflict_graph(const Board& board,
                 const int va = base_i + p;
                 for (int q = 0; q < kj; ++q) {
                     const int vb = base_j + q;
-                    if (geoms_conflict(geoms[static_cast<std::size_t>(va)], geoms[static_cast<std::size_t>(vb)],
-                                       copper_need, opt_m)) {
+                    const bool clash =
+                        geoms_conflict(geoms[static_cast<std::size_t>(va)], geoms[static_cast<std::size_t>(vb)],
+                                       copper_need, opt_m) ||
+                        (!claimable_masks.empty() &&
+                         shares_sorted_mask(mask_claims[static_cast<std::size_t>(va)],
+                                            mask_claims[static_cast<std::size_t>(vb)]));
+                    if (clash) {
                         graph.adj[static_cast<std::size_t>(va)].push_back(vb);
                         graph.adj[static_cast<std::size_t>(vb)].push_back(va);
                         ++graph.conflict_edges;
@@ -1821,7 +1936,7 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
         return cert;
     }
 
-    // Validate zone net_ids and detect duplicates before touching anything.
+    // Validate zone net_ids, candidate limits, and unique non-negative candidate_ids.
     std::vector<std::uint8_t> seen_net(board.nets.size(), 0);
     for (const auto& zn : zone.nets) {
         if (zn.net_id < 0 || zn.net_id >= static_cast<int>(board.nets.size())) {
@@ -1831,6 +1946,29 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
         if (seen_net[static_cast<std::size_t>(zn.net_id)]) {
             cert.reject_reason = "ConflictZone contains duplicate net_id " + std::to_string(zn.net_id);
             return cert;
+        }
+        if (static_cast<int>(zn.candidates.size()) > kMaxCandidatesPerNet) {
+            cert.reject_reason = "ConflictZone net_id " + std::to_string(zn.net_id) +
+                                 " exceeds kMaxCandidatesPerNet";
+            return cert;
+        }
+        std::vector<int> cand_ids;
+        cand_ids.reserve(zn.candidates.size());
+        for (const auto& c : zn.candidates) {
+            if (c.candidate_id < 0) {
+                cert.reject_reason = "ConflictZone net_id " + std::to_string(zn.net_id) +
+                                     " contains reserved negative candidate_id " + std::to_string(c.candidate_id);
+                return cert;
+            }
+            cand_ids.push_back(c.candidate_id);
+        }
+        std::sort(cand_ids.begin(), cand_ids.end());
+        for (std::size_t k = 1; k < cand_ids.size(); ++k) {
+            if (cand_ids[k] == cand_ids[k - 1]) {
+                cert.reject_reason = "ConflictZone net_id " + std::to_string(zn.net_id) +
+                                     " contains duplicate candidate_id " + std::to_string(cand_ids[k]);
+                return cert;
+            }
         }
         seen_net[static_cast<std::size_t>(zn.net_id)] = 1;
     }
@@ -1844,20 +1982,39 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
         return cert;
     }
 
-    RouteResult candidate = result;
-    if (candidate.nets.size() < board.nets.size()) candidate.nets.resize(board.nets.size());
-
-    const ZoneObjective before_obj = measure_zone_objective(candidate, zone);
-
-    // Build lookup from net_id -> ChosenCandidate.
+    // Build lookup from net_id -> ChosenCandidate, rejecting out-of-zone or duplicate choices.
     std::vector<const ChosenCandidate*> chosen_by_net(board.nets.size(), nullptr);
+    std::size_t matched_zone_nets = 0;
     for (const auto& cc : solution.report.chosen_candidates) {
         if (cc.net_id < 0 || cc.net_id >= static_cast<int>(board.nets.size())) {
             cert.reject_reason = "solution references out-of-range net_id " + std::to_string(cc.net_id);
             return cert;
         }
+        if (!seen_net[static_cast<std::size_t>(cc.net_id)]) {
+            cert.reject_reason = "solution references net_id " + std::to_string(cc.net_id) + " outside ConflictZone";
+            return cert;
+        }
+        if (cc.candidate_id < 0) {
+            cert.reject_reason = "solution references reserved negative candidate_id for net_id " +
+                                 std::to_string(cc.net_id);
+            return cert;
+        }
+        if (chosen_by_net[static_cast<std::size_t>(cc.net_id)] != nullptr) {
+            cert.reject_reason = "solution contains duplicate choice for net_id " + std::to_string(cc.net_id);
+            return cert;
+        }
         chosen_by_net[static_cast<std::size_t>(cc.net_id)] = &cc;
+        ++matched_zone_nets;
     }
+    if (!allow_partial_commit && matched_zone_nets != zone.nets.size()) {
+        cert.reject_reason = "incomplete zone coverage rejected because allow_partial_commit is false";
+        return cert;
+    }
+
+    RouteResult candidate = result;
+    if (candidate.nets.size() < board.nets.size()) candidate.nets.resize(board.nets.size());
+
+    const ZoneObjective before_obj = measure_zone_objective(candidate, zone);
 
     for (const auto& zn : zone.nets) {
         NetRoute& nr = candidate.nets[static_cast<std::size_t>(zn.net_id)];
@@ -1868,8 +2025,9 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
         const ChosenCandidate* cc = chosen_by_net[static_cast<std::size_t>(zn.net_id)];
         if (cc != nullptr) {
             int cidx = cc->candidate_index;
-            if (cidx < 0 || cidx >= static_cast<int>(zn.candidates.size())) {
-                // Fallback match by candidate_id if caller constructed a synthetic result.
+            if (cidx < 0 || cidx >= static_cast<int>(zn.candidates.size()) ||
+                zn.candidates[static_cast<std::size_t>(cidx)].candidate_id != cc->candidate_id) {
+                // Match by unique candidate_id when candidate_index is absent or stale.
                 cidx = -1;
                 for (std::size_t k = 0; k < zn.candidates.size(); ++k) {
                     if (zn.candidates[k].candidate_id == cc->candidate_id) {
@@ -1879,18 +2037,32 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
                 }
             }
             if (cidx < 0 || cidx >= static_cast<int>(zn.candidates.size())) {
-                cert.reject_reason = "chosen candidate index out of range for net_id " + std::to_string(zn.net_id);
+                cert.reject_reason = "chosen candidate not found for net_id " + std::to_string(zn.net_id);
                 return cert;
             }
             const CandidateRoute& cr = zn.candidates[static_cast<std::size_t>(cidx)];
+            if (cr.connections_routed >= 0 && cr.connections_routed < nr.connections) {
+                cert.reject_reason = "chosen candidate for net_id " + std::to_string(zn.net_id) +
+                                     " is explicitly incomplete";
+                return cert;
+            }
             nr.wires = cr.wires;
             nr.vias = cr.vias;
-            nr.connections_routed = cr.connections_routed >= 0 ? cr.connections_routed : nr.connections;
+            nr.explain.clear();
+            const int target_routed = cr.connections_routed >= 0 ? cr.connections_routed : nr.connections;
+            nr.connections_routed = std::max(nr.connections_existing, target_routed);
+            if (nr.connections > 0) nr.connections_routed = std::min(nr.connections_routed, nr.connections);
             if (nr.complete()) nr.issues.clear();
         } else {
             nr.wires.clear();
             nr.vias.clear();
-            nr.connections_routed = 0;
+            nr.explain.clear();
+            nr.connections_routed = std::clamp(nr.connections_existing, 0, nr.connections);
+            if (!nr.complete()) {
+                nr.issues = {"left unrouted by conflict-zone partial assignment"};
+            } else {
+                nr.issues.clear();
+            }
         }
     }
 
@@ -1918,6 +2090,14 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
     cert.objective_delta.vias_delta = after_obj.vias - before_obj.vias;
     cert.objective_delta.track_um_delta = after_obj.track_um - before_obj.track_um;
     cert.report.objective_delta = cert.objective_delta;
+
+    if (cert.objective_delta.routed_nets_delta < 0) {
+        cert.committed = false;
+        cert.report.certified = false;
+        cert.reject_reason = "solution regresses routed zone nets (routed_nets_delta=" +
+                             std::to_string(cert.objective_delta.routed_nets_delta) + "); rolled back cleanly";
+        return cert;
+    }
 
     std::vector<Violation> violations = verify_routes(board, candidate, router_opt);
     for (const auto& zn : zone.nets) {
