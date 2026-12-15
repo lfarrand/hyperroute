@@ -263,6 +263,7 @@ TEST_CASE("parallel_astar: exact path optimality vs serial A* when bend_cost == 
         long long ref_exp = -1;
         for (int t : {1, 4, 8}) {
             RouterOptions po = o;
+            po.parallel_astar = true;
             po.threads = t;
             po.force_paged_scratch = paged;
             const RouteResult r = run_with_threshold(b, po, 0);
@@ -295,6 +296,7 @@ TEST_CASE("parallel_astar: 1t == 2t == 4t == 8t bit-identical in both flat and p
         for (int t : {1, 2, 4, 8}) {
             RouterOptions o;
             o.edge_clearance_um = 250;
+            o.parallel_astar = true;
             o.threads = t;
             o.force_paged_scratch = paged;
             const RouteResult r = run_with_threshold(b, o, 0);
@@ -328,6 +330,7 @@ TEST_CASE("parallel_astar: B=4 and Stage-2 fine backward heuristic activation in
         for (int t : {1, 4, 8}) {
             RouterOptions o;
             o.edge_clearance_um = 250;
+            o.parallel_astar = true;
             o.threads = t;
             o.force_paged_scratch = paged;
             o.heuristic_trigger = 16;
@@ -350,12 +353,13 @@ TEST_CASE("parallel_astar: B=4 and Stage-2 fine backward heuristic activation in
 TEST_CASE("parallel_astar: unreachable pad, mid-search handoff, and wide_batch determinism", "[parallel_astar]") {
     const Board b = make_congested_and_unreachable_board();
 
-    // Unreachable pad + reachable crossing nets with mid-search handoff at 64 expansions.
+    // Unreachable pad + reachable crossing nets with mid-search handoff at 32 expansions.
     std::string ref_ses;
     long long ref_exp = -1;
     for (int t : {1, 4, 8}) {
         RouterOptions o;
         o.edge_clearance_um = 250;
+        o.parallel_astar = true;
         o.threads = t;
         o.heuristic_trigger = 16;
         o.heuristic_stage2_trigger = 64;
@@ -374,26 +378,53 @@ TEST_CASE("parallel_astar: unreachable pad, mid-search handoff, and wide_batch d
         }
     }
 
-    // Default settings (wide_batch = false, default threshold) remain bit-identical across threads.
-    RouterOptions def1;
-    def1.edge_clearance_um = 250;
-    def1.threads = 1;
-    RouterOptions def4 = def1;
-    def4.threads = 4;
-    const RouteResult rd1 = route_board(b, def1);
-    const RouteResult rd4 = route_board(b, def4);
-    check_sound(b, rd1);
-    CHECK(session_of(b, rd1) == session_of(b, rd4));
-    CHECK(rd1.expansions == rd4.expansions);
+    // Opt-in gating: when parallel_astar == false (default AND wide_batch without parallel_astar),
+    // the parallel A* path MUST NOT run even when the test handoff threshold is 0 — results stay
+    // bit-identical to the serial baseline.
+    for (bool wb : {false, true}) {
+        RouterOptions base;
+        base.edge_clearance_um = 250;
+        base.wide_batch = wb;
+        base.parallel_astar = false;
+        base.threads = 1;
+        const RouteResult serial_ref = route_board(b, base);
+        check_sound(b, serial_ref);
+        const std::string serial_ses = session_of(b, serial_ref);
 
-    // wide_batch = true routes deterministically across 1t and 8t.
-    RouterOptions wb1 = def1;
-    wb1.wide_batch = true;
-    RouterOptions wb8 = wb1;
-    wb8.threads = 8;
-    const RouteResult rw1 = route_board(b, wb1);
-    const RouteResult rw8 = route_board(b, wb8);
-    check_sound(b, rw1);
-    CHECK(session_of(b, rw1) == session_of(b, rw8));
-    CHECK(rw1.expansions == rw8.expansions);
+        for (int t : {1, 4, 8}) {
+            RouterOptions gated = base;
+            gated.threads = t;
+            const RouteResult r = run_with_threshold(b, gated, 0);
+            check_sound(b, r);
+            CHECK(session_of(b, r) == serial_ses);
+            CHECK(r.expansions == serial_ref.expansions);
+        }
+    }
+
+    // Opt-in enabled: both standalone parallel_astar = true (without wide_batch) AND
+    // wide_batch = true + parallel_astar = true run deterministically across 1t == 4t == 8t
+    // and pass copper_connected() + verify_routes().
+    for (bool wb : {false, true}) {
+        std::string mode_ses;
+        long long mode_exp = -1;
+        for (int t : {1, 4, 8}) {
+            RouterOptions o;
+            o.edge_clearance_um = 250;
+            o.wide_batch = wb;
+            o.parallel_astar = true;
+            o.threads = t;
+            const RouteResult r = run_with_threshold(b, o, 0);
+            CHECK(r.connections_routed == 3);
+            CHECK(r.connections == 4);
+            check_sound(b, r);
+            const std::string ses = session_of(b, r);
+            if (mode_ses.empty()) {
+                mode_ses = ses;
+                mode_exp = r.expansions;
+            } else {
+                CHECK(ses == mode_ses);
+                CHECK(r.expansions == mode_exp);
+            }
+        }
+    }
 }

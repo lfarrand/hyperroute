@@ -2086,7 +2086,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             lazy_trigger = false;
             if (!trigger_rekey(false)) return false;
         }
-        if (((test_parallel_threshold_ >= 0) || (opt_.wide_batch && !spec_master_)) &&
+        if (opt_.parallel_astar && !spec_master_ &&
             !cx.concurrent && !cx.ov && !cx.spec_record && !prof_corr && !count_dom && !self_check &&
             cx.exp_limit == 0 && single && !p.has_neck && !via_weighted && hist_nonneg &&
             opt_.astar_weight <= 1.0 + 1e-9 &&
@@ -2753,7 +2753,9 @@ bool GridRouter::search_window_parallel_impl(Ctx& cx, int net, const std::vector
     }
     if (global_min_key == UINT64_MAX) return false;
 
-    const int want_t = std::clamp(threads_, 1, detail::SingleCcdPool::kMaxThreads);
+    const int req_t =
+        opt_.threads > 0 ? opt_.threads : static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+    const int want_t = std::clamp(req_t, 1, detail::SingleCcdPool::kMaxThreads);
     detail::SingleCcdPool* pool = nullptr;
     if (want_t > 1) {
         if (!par_pool_ || par_pool_->max_threads() < want_t) {

@@ -266,13 +266,15 @@ cell. In the A* loop, a lower-bound cost test (`node_cost(nb, 0)`) runs before t
 checks (`static_ok`, `exact_ok`, `edge_blocker`) and before via checks (`via_check`,
 `recent_via_near`), skipping ~73–77% of track legality tests with identical pops and sessions.
 Default-class nets (`single && !has_neck && !count_dom`) run a specialized 8-neighbour track loop
-and pre-filter destination via layers before `via_check`. Under `--wide-batch`, solo default-class
-searches exceeding 100,000 expansions hand off to single-CCD sharded-ownership deterministic
-Epoch-KBFS (plan item 77 / Step MC5, `src/parallel_astar.hpp`), partitioning the open list and
-node ownership across `Q = 8` fixed 2D cache-line-aligned shards (`(x >> 3, y)` hash) on up to 8
-physical cores sharing one L3 cache with a two-barrier lock-free epoch loop (`K = 32` pops/shard
-within `min_f + 1.5`, canonical `0..7` shard inbox merge, admissible `global_min_key > best_goal_key`
-stopping bound, and thread-count-independent `1t == 4t == 8t == 32t` determinism). Exact segment-vs-shape queries use
+and pre-filter destination via layers before `via_check`. When `--parallel-astar`
+(`RouterOptions::parallel_astar`, opt-in, default off) is enabled — standalone or alongside
+`--wide-batch` — solo default-class searches exceeding 100,000 expansions hand off to single-CCD
+sharded-ownership deterministic Epoch-KBFS (plan item 77 / Step MC5, `src/parallel_astar.hpp`),
+partitioning the open list and node ownership across `Q = 8` fixed 2D cache-line-aligned shards
+(`(x >> 3, y)` hash) on up to 8 physical cores sharing one L3 cache with a two-barrier lock-free
+epoch loop (`K = 32` pops/shard within `min_f + 1.5`, canonical `0..7` shard inbox merge,
+admissible `global_min_key > best_goal_key` stopping bound, and thread-count-independent
+`1t == 4t == 8t == 32t` determinism). Exact segment-vs-shape queries use
 `segment_closer_than` (squared-distance fast reject/accept with a `1e-12` boundary fallback and
 early exit on polygon edges). Per-node static maps (owner, wire keepout, near, near-wide) are
 packed into one 4-byte `uint32_t` (`static_cell_`) instead of four separate arrays. `via_check`
