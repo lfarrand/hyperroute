@@ -165,8 +165,30 @@ follow-up gates on Lee's PC:
   functional/DRC check — no exclusive wall-time claim) closed **`+40` additional KiCad 10.0.8-verified
   clean connections** across 11 incomplete boards (`StickHub 226/226`, `coldfire 534/534`,
   `interf_u 199/200`, `video 1,439/1,458` `-37` vias, `+23` KRT, `0` new DRC, `1t == 8t == 16t`
-  identical, `4.0×` over `>= +10` kill bar); default `--portfolio 1` stays bit-identical. `FULL_BASELINES`
-  remains tied to default-settings `pc/0018`.
+  identical, `4.0×` over `>= +10` kill bar); default `--portfolio 1` stays bit-identical.
+- **Latest default-settings PC records `pc/0021` and `krt-boards/0014` (2026-12-15, PR `#198` Step K2 Cause #2):**
+  exclusive-slot ordinary-page records under Step M2 for `plan_no_terminal_pad_access()` + wide-class
+  neck-down propagation ([pc/0021](../bench/history/pc/0021_2026-12-15_pr-198-step-k2-cause-2-no-terminal-pad-access-on-windows_0cb3814.json),
+  [krt-boards/0014](../bench/history/krt-boards/0014_2026-12-15_pr-198-step-k2-cause-2-no-terminal-pad-access-on-krt-boards_0cb3814.json),
+  [Step K2 Cause #2 evidence](../bench/sweeps/2026-12-15_k2-cause2-no-terminal/README.md)): 8 demos
+  **`2,798 / 2,835`** (`1,309` vias, `1,332.9M` exp, `388.73 s`, exact match to `pc/0018` and
+  `FULL_BASELINES` on all 8 demos), 21 KRT **`3,951 / 4,688`** (**`+102`** vs `krt-boards/0011`,
+  `10/21` complete including `tigard 290/290`, `haasoscope +28`, `rp2350 +25`, `watchy +19`,
+  `orangecrab +7`, `no-terminal` opens cut `202 -> 41` [`-79.7%`], `1,691` vias, `918.65 s`), and
+  **`0` new KiCad 10.0.8 DRC** across all 29/29 boards. `FULL_BASELINES` is now tied to
+  default-settings `pc/0021`.
+- **Steps MC6(a) (`#199`) and MC5 (`#200`) exclusive M2 qualification (2026-12-15, PR `#201`):**
+  210-run exclusive-slot ordinary-page `--pin-main-cpu 20` qualification
+  ([evidence](../bench/sweeps/2026-12-15_mc6a-mc5-m2-qualification/README.md)): PR `#199` (Zen 5
+  AVX-512 / AVX2 SoA exact-copper clearance) passed `29/29` default + `2/2` `--wide-batch` exact
+  `.ses` SHA-256 bit-identity with `0` resolved slowdowns (`2.75×–6.35×` kernel micro-screen;
+  `-1.56%` on 8 demos, `-3.44%` resolved on `coldfire --wide-batch`), merged under Lee's relaxed
+  memory/architecture keep criterion; PR `#200` (single-CCD `Q=8` sharded-ownership deterministic
+  parallel A*, [design evidence](../bench/sweeps/2026-12-15_mc5-single-ccd-parallel-astar/README.md))
+  measured `2.57×–3.23×` pure A* on solo `>= 100K` searches and `1.26×–1.46×` faster `endgame` on
+  heavy `--wide-batch` boards with `1t == 4t == 8t == 32t` determinism and `0` new DRC, and merged
+  gated behind opt-in `--parallel-astar` (default OFF, preserving `100%` SHA-256 bit-identity on
+  default and plain `--wide-batch` `video 1,420/1,458`).
 
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test
