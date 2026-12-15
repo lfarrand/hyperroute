@@ -1509,6 +1509,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
 
     LiveViewServer live_server;
+    struct LiveFlushGuard {
+        LiveViewServer* s = nullptr;
+        ~LiveFlushGuard() {
+            if (s && s->running()) s->wait_for_final_delivery(600);
+        }
+    } live_flush{&live_server};
     if (opt.live) {
         std::string live_err;
         if (!live_server.start(board, opt.live_port, &live_err)) {

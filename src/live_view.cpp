@@ -8,11 +8,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <iomanip>
+#include <random>
 #include <sstream>
 
 #ifdef _WIN32
@@ -26,10 +29,10 @@
 #include <ws2tcpip.h>
 #else
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
-#include <sys/time.h>
 #include <unistd.h>
 #endif
 
@@ -40,7 +43,12 @@ namespace {
 constexpr std::size_t kMaxRequestBytes = 16384;
 constexpr std::size_t kMaxLogLines = 200;
 constexpr int kPollTimeoutMs = 20;
-constexpr int kClientTimeoutMs = 2000;
+
+std::int64_t steady_now_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
 
 #ifdef _WIN32
 using NativeSocket = SOCKET;
@@ -78,21 +86,37 @@ std::string socket_error_text(const std::string& op) {
     return op + " failed (WSA error " + std::to_string(WSAGetLastError()) + ")";
 }
 
-void set_client_timeouts(NativeSocket s) {
-    const DWORD ms = static_cast<DWORD>(kClientTimeoutMs);
-    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
-    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
+void configure_client_socket(NativeSocket s) {
+    u_long nonblock = 1;
+    ioctlsocket(s, FIONBIO, &nonblock);
 }
 
-bool send_all(NativeSocket s, const std::string& data) {
-    std::size_t sent = 0;
-    while (sent < data.size()) {
-        const int chunk = static_cast<int>(std::min<std::size_t>(data.size() - sent, 65536));
-        const int n = ::send(s, data.data() + sent, chunk, 0);
-        if (n <= 0) return false;
-        sent += static_cast<std::size_t>(n);
-    }
-    return true;
+int poll_socket(NativeSocket s, bool write_mode, int timeout_ms) {
+    WSAPOLLFD pfd{};
+    pfd.fd = s;
+    pfd.events = write_mode ? POLLWRNORM : POLLRDNORM;
+    const int rc = WSAPoll(&pfd, 1, timeout_ms);
+    if (rc <= 0) return rc;
+    if (pfd.revents & (POLLERR | POLLNVAL)) return -1;
+    const short want = write_mode ? POLLWRNORM : POLLRDNORM;
+    if (pfd.revents & want) return 1;
+    if (pfd.revents & POLLHUP) return write_mode ? -1 : 1;
+    return 0;
+}
+
+bool last_error_would_block() {
+    const int e = WSAGetLastError();
+    return e == WSAEWOULDBLOCK || e == WSAEINTR;
+}
+
+int raw_send_chunk(NativeSocket s, const char* data, std::size_t len) {
+    const int chunk = static_cast<int>(std::min<std::size_t>(len, 65536));
+    return ::send(s, data, chunk, 0);
+}
+
+int raw_recv_chunk(NativeSocket s, char* buf, std::size_t len) {
+    const int want = static_cast<int>(std::min<std::size_t>(len, 65536));
+    return ::recv(s, buf, want, 0);
 }
 
 #else
@@ -114,38 +138,94 @@ std::string socket_error_text(const std::string& op) {
     return op + " failed: " + std::strerror(errno);
 }
 
-void set_client_timeouts(NativeSocket s) {
-    timeval tv{};
-    tv.tv_sec = kClientTimeoutMs / 1000;
-    tv.tv_usec = (kClientTimeoutMs % 1000) * 1000;
-    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+void configure_client_socket(NativeSocket s) {
+    const int flags = ::fcntl(s, F_GETFL, 0);
+    if (flags >= 0) ::fcntl(s, F_SETFL, flags | O_NONBLOCK);
 #ifdef SO_NOSIGPIPE
     int one = 1;
     setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
 #endif
 }
 
-bool send_all(NativeSocket s, const std::string& data) {
-    std::size_t sent = 0;
+int poll_socket(NativeSocket s, bool write_mode, int timeout_ms) {
+    pollfd pfd{};
+    pfd.fd = s;
+    pfd.events = write_mode ? POLLOUT : POLLIN;
+    const int rc = ::poll(&pfd, 1, timeout_ms);
+    if (rc < 0) return errno == EINTR ? 0 : -1;
+    if (rc == 0) return 0;
+    if (pfd.revents & (POLLERR | POLLNVAL)) return -1;
+    const short want = write_mode ? POLLOUT : POLLIN;
+    if (pfd.revents & want) return 1;
+    if (pfd.revents & POLLHUP) return write_mode ? -1 : 1;
+    return 0;
+}
+
+bool last_error_would_block() {
+    return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+}
+
+ssize_t raw_send_chunk(NativeSocket s, const char* data, std::size_t len) {
 #ifdef MSG_NOSIGNAL
     constexpr int kFlags = MSG_NOSIGNAL;
 #else
     constexpr int kFlags = 0;
 #endif
+    const std::size_t chunk = std::min<std::size_t>(len, 65536);
+    return ::send(s, data, chunk, kFlags);
+}
+
+ssize_t raw_recv_chunk(NativeSocket s, char* buf, std::size_t len) {
+    const std::size_t want = std::min<std::size_t>(len, 65536);
+    return ::recv(s, buf, want, 0);
+}
+
+#endif
+
+bool send_all_bounded(NativeSocket s, const std::string& data, std::chrono::steady_clock::time_point deadline,
+                      const std::atomic<bool>& stop_flag) {
+    std::size_t sent = 0;
     while (sent < data.size()) {
-        const std::size_t chunk = std::min<std::size_t>(data.size() - sent, 65536);
-        const ssize_t n = ::send(s, data.data() + sent, chunk, kFlags);
-        if (n <= 0) {
-            if (n < 0 && errno == EINTR) continue;
-            return false;
+        if (stop_flag.load(std::memory_order_acquire)) return false;
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) return false;
+        const auto rem = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+        const int wait_ms = static_cast<int>(std::clamp<long long>(rem, 1, kPollTimeoutMs));
+        const int prc = poll_socket(s, /*write_mode=*/true, wait_ms);
+        if (prc < 0) return false;
+        if (prc == 0) continue;
+        const auto n = raw_send_chunk(s, data.data() + sent, data.size() - sent);
+        if (n > 0) {
+            sent += static_cast<std::size_t>(n);
+            continue;
         }
-        sent += static_cast<std::size_t>(n);
+        if (n < 0 && last_error_would_block()) continue;
+        return false;
     }
     return true;
 }
 
-#endif
+std::string ascii_lower(std::string s) {
+    for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return s;
+}
+
+std::string trim_ows(const std::string& s) {
+    std::size_t b = 0;
+    while (b < s.size() && (s[b] == ' ' || s[b] == '\t')) ++b;
+    std::size_t e = s.size();
+    while (e > b && (s[e - 1] == ' ' || s[e - 1] == '\t')) --e;
+    return s.substr(b, e - b);
+}
+
+bool constant_time_equal(const std::string& a, const std::string& b) {
+    if (a.empty() || a.size() != b.size()) return false;
+    unsigned char diff = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        diff |= static_cast<unsigned char>(a[i] ^ b[i]);
+    }
+    return diff == 0;
+}
 
 void write_json_str(std::ostringstream& o, const std::string& s) {
     o << '"';
@@ -195,9 +275,20 @@ std::string http_response(int status, const char* reason, const char* content_ty
 
 }  // namespace
 
-LiveViewServer::LiveViewServer() = default;
+LiveViewServer::LiveViewServer() : stop_token_(generate_token()) {}
 
 LiveViewServer::~LiveViewServer() { stop(); }
+
+std::string LiveViewServer::generate_token() {
+    std::random_device rd;
+    std::ostringstream o;
+    o << std::hex << std::setfill('0');
+    for (int i = 0; i < 4; ++i) {
+        const std::uint32_t w = rd();
+        o << std::setw(8) << w;
+    }
+    return o.str();
+}
 
 bool LiveViewServer::start(const Board& board, int port, std::string* error_out) {
     if (running_.load(std::memory_order_acquire)) {
@@ -262,6 +353,7 @@ bool LiveViewServer::start(const Board& board, int port, std::string* error_out)
         static_json_ = build_static_json(board);
         history_.clear();
         logs_.clear();
+        stop_token_ = generate_token();
         LiveSnapshot initial;
         initial.phase = "setup";
         dynamic_json_ = build_dynamic_json(initial, history_);
@@ -271,6 +363,9 @@ bool LiveViewServer::start(const Board& board, int port, std::string* error_out)
     listen_fd_ = from_native(fd);
     stop_requested_.store(false, std::memory_order_release);
     stop_thread_.store(false, std::memory_order_release);
+    done_published_.store(false, std::memory_order_release);
+    done_delivered_.store(false, std::memory_order_release);
+    last_client_poll_ms_.store(0, std::memory_order_release);
     running_.store(true, std::memory_order_release);
     worker_ = std::thread([this]() { serve_loop(); });
     return true;
@@ -278,6 +373,7 @@ bool LiveViewServer::start(const Board& board, int port, std::string* error_out)
 
 void LiveViewServer::stop() {
     stop_thread_.store(true, std::memory_order_release);
+    done_cv_.notify_all();
     if (worker_.joinable()) worker_.join();
     if (listen_fd_ >= 0) {
         close_socket(to_native(listen_fd_));
@@ -286,12 +382,37 @@ void LiveViewServer::stop() {
     running_.store(false, std::memory_order_release);
 }
 
+bool LiveViewServer::wait_for_final_delivery(int max_wait_ms, int active_client_window_ms) {
+    if (!running_.load(std::memory_order_acquire) || !done_published_.load(std::memory_order_acquire)) {
+        return true;
+    }
+    if (done_delivered_.load(std::memory_order_acquire)) return true;
+    const std::int64_t last_poll = last_client_poll_ms_.load(std::memory_order_acquire);
+    if (last_poll == 0 || (steady_now_ms() - last_poll) > active_client_window_ms) {
+        return true;  // Headless or no active browser polling: return in 0 ms.
+    }
+    if (max_wait_ms <= 0) return false;
+    std::unique_lock<std::mutex> lock(mu_);
+    return done_cv_.wait_for(lock, std::chrono::milliseconds(max_wait_ms), [this]() {
+        return done_delivered_.load(std::memory_order_acquire) || stop_thread_.load(std::memory_order_acquire);
+    });
+}
+
+void LiveViewServer::set_client_timeout_ms(int timeout_ms) {
+    client_timeout_ms_.store(std::max(25, timeout_ms), std::memory_order_release);
+}
+
 bool LiveViewServer::running() const { return running_.load(std::memory_order_acquire); }
 
 int LiveViewServer::port() const { return bound_port_; }
 
 std::string LiveViewServer::url() const {
     return "http://127.0.0.1:" + std::to_string(bound_port_) + "/";
+}
+
+std::string LiveViewServer::stop_token() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return stop_token_;
 }
 
 void LiveViewServer::request_stop() {
@@ -313,6 +434,9 @@ void LiveViewServer::publish(const LiveSnapshot& snapshot) {
     m.seconds = snapshot.seconds;
     history_.push_back(std::move(m));
     dynamic_json_ = build_dynamic_json(snapshot, history_);
+    if (snapshot.done) {
+        done_published_.store(true, std::memory_order_release);
+    }
 }
 
 void LiveViewServer::append_log(const std::string& line) {
@@ -345,6 +469,56 @@ std::string LiveViewServer::state_json() const {
     }
     o << "]}";
     return o.str();
+}
+
+bool LiveViewServer::valid_loopback_host(const std::string& raw_host) const {
+    const std::string h = ascii_lower(trim_ows(raw_host));
+    if (h.empty()) return false;
+    std::string name;
+    std::string port_part;
+    if (h[0] == '[') {
+        const std::size_t close = h.find(']');
+        if (close == std::string::npos) return false;
+        name = h.substr(0, close + 1);
+        if (close + 1 < h.size()) {
+            if (h[close + 1] != ':') return false;
+            port_part = h.substr(close + 2);
+            if (port_part.empty()) return false;
+        }
+    } else {
+        const std::size_t colon = h.find(':');
+        if (colon == std::string::npos) {
+            name = h;
+        } else {
+            if (h.find(':', colon + 1) != std::string::npos) return false;
+            name = h.substr(0, colon);
+            port_part = h.substr(colon + 1);
+            if (port_part.empty()) return false;
+        }
+    }
+    if (name != "127.0.0.1" && name != "localhost" && name != "[::1]") return false;
+    if (!port_part.empty()) {
+        if (port_part.size() > 5) return false;
+        int parsed = 0;
+        for (char c : port_part) {
+            if (c < '0' || c > '9') return false;
+            parsed = parsed * 10 + (c - '0');
+        }
+        if (parsed < 1 || parsed > 65535) return false;
+        if (bound_port_ > 0 && parsed != bound_port_) return false;
+    }
+    return true;
+}
+
+bool LiveViewServer::valid_loopback_origin(const std::string& raw_origin) const {
+    const std::string orig = ascii_lower(trim_ows(raw_origin));
+    constexpr const char* kHttpPrefix = "http://";
+    if (orig.rfind(kHttpPrefix, 0) != 0) return false;
+    const std::string authority = orig.substr(7);
+    if (authority.empty() || authority.find('/') != std::string::npos || authority.find('@') != std::string::npos) {
+        return false;
+    }
+    return valid_loopback_host(authority);
 }
 
 std::string LiveViewServer::build_static_json(const Board& board) {
@@ -518,24 +692,79 @@ std::string LiveViewServer::handle_http_request(const std::string& raw_request) 
     const std::size_t qpos = target.find('?');
     if (qpos != std::string::npos) target.resize(qpos);
 
+    // Parse headers strictly for DNS-rebinding (Host) and CSRF (Origin + X-HyperRoute-Token) defense.
+    std::string host_val;
+    int host_count = 0;
+    std::string origin_val;
+    bool has_origin = false;
+    std::string token_val;
+    if (line_end != std::string::npos) {
+        std::size_t pos = line_end + 2;
+        while (pos < raw_request.size()) {
+            const std::size_t next = raw_request.find("\r\n", pos);
+            const std::size_t end = next == std::string::npos ? raw_request.size() : next;
+            if (end == pos) break;  // end of headers
+            const std::string hdr = raw_request.substr(pos, end - pos);
+            const std::size_t colon = hdr.find(':');
+            if (colon != std::string::npos) {
+                const std::string key = ascii_lower(trim_ows(hdr.substr(0, colon)));
+                const std::string val = trim_ows(hdr.substr(colon + 1));
+                if (key == "host") {
+                    host_val = val;
+                    ++host_count;
+                } else if (key == "origin") {
+                    origin_val = val;
+                    has_origin = true;
+                } else if (key == "x-hyperroute-token") {
+                    token_val = val;
+                }
+            }
+            if (next == std::string::npos) break;
+            pos = next + 2;
+        }
+    }
+
+    if (host_count != 1 || !valid_loopback_host(host_val)) {
+        return http_response(403, "Forbidden", "application/json; charset=utf-8", "{\"error\":\"forbidden host\"}");
+    }
+    if (has_origin && !valid_loopback_origin(origin_val)) {
+        return http_response(403, "Forbidden", "application/json; charset=utf-8", "{\"error\":\"forbidden origin\"}");
+    }
+
     if (target == "/" || target == "/index.html") {
         if (method != "GET") {
             return http_response(405, "Method Not Allowed", "application/json; charset=utf-8",
                                  "{\"error\":\"method not allowed\"}", "Allow: GET\r\n");
         }
-        return http_response(200, "OK", "text/html; charset=utf-8", index_html());
+        last_client_poll_ms_.store(steady_now_ms(), std::memory_order_release);
+        return http_response(200, "OK", "text/html; charset=utf-8", index_html(stop_token()));
     }
     if (target == "/api/state") {
         if (method != "GET") {
             return http_response(405, "Method Not Allowed", "application/json; charset=utf-8",
                                  "{\"error\":\"method not allowed\"}", "Allow: GET\r\n");
         }
-        return http_response(200, "OK", "application/json; charset=utf-8", state_json());
+        last_client_poll_ms_.store(steady_now_ms(), std::memory_order_release);
+        const bool is_done = done_published_.load(std::memory_order_acquire);
+        const std::string body = state_json();
+        if (is_done) {
+            {
+                std::lock_guard<std::mutex> lock(mu_);
+                done_delivered_.store(true, std::memory_order_release);
+            }
+            done_cv_.notify_all();
+        }
+        return http_response(200, "OK", "application/json; charset=utf-8", body);
     }
     if (target == "/api/stop") {
         if (method != "POST") {
             return http_response(405, "Method Not Allowed", "application/json; charset=utf-8",
                                  "{\"error\":\"method not allowed\"}", "Allow: POST\r\n");
+        }
+        const std::string expected = stop_token();
+        if (!constant_time_equal(token_val, expected)) {
+            return http_response(403, "Forbidden", "application/json; charset=utf-8",
+                                 "{\"error\":\"invalid or missing stop token\"}");
         }
         request_stop();
         return http_response(200, "OK", "application/json; charset=utf-8", "{\"stopped\":true}");
@@ -545,20 +774,76 @@ std::string LiveViewServer::handle_http_request(const std::string& raw_request) 
 
 void LiveViewServer::handle_client(std::intptr_t client_fd) {
     NativeSocket s = to_native(client_fd);
-    set_client_timeouts(s);
+    configure_client_socket(s);
+    const int budget_ms = client_timeout_ms_.load(std::memory_order_acquire);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
+
     std::string req;
     req.reserve(1024);
     std::array<char, 2048> buf{};
+    bool complete_headers = false;
+    bool timed_out = false;
+    bool eof = false;
+
     while (req.size() < kMaxRequestBytes) {
-        const int want = static_cast<int>(std::min<std::size_t>(buf.size(), kMaxRequestBytes - req.size()));
-        const auto n = ::recv(s, buf.data(), want, 0);
-        if (n <= 0) break;
-        req.append(buf.data(), static_cast<std::size_t>(n));
-        if (req.find("\r\n\r\n") != std::string::npos) break;
+        if (stop_thread_.load(std::memory_order_acquire)) {
+            close_socket(s);
+            return;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+            timed_out = true;
+            break;
+        }
+        const auto rem = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+        const int wait_ms = static_cast<int>(std::clamp<long long>(rem, 1, kPollTimeoutMs));
+        const int prc = poll_socket(s, /*write_mode=*/false, wait_ms);
+        if (prc < 0) break;
+        if (prc == 0) continue;
+
+        const std::size_t want = std::min<std::size_t>(buf.size(), kMaxRequestBytes - req.size());
+        const auto n = raw_recv_chunk(s, buf.data(), want);
+        if (n > 0) {
+            req.append(buf.data(), static_cast<std::size_t>(n));
+            if (req.find("\r\n\r\n") != std::string::npos) {
+                complete_headers = true;
+                break;
+            }
+        } else if (n == 0) {
+            eof = true;
+            break;
+        } else if (!last_error_would_block()) {
+            break;
+        }
     }
-    if (!req.empty()) {
-        const std::string resp = handle_http_request(req);
-        (void)send_all(s, resp);
+
+    if (stop_thread_.load(std::memory_order_acquire)) {
+        close_socket(s);
+        return;
+    }
+
+    std::string resp;
+    if (complete_headers) {
+        resp = handle_http_request(req);
+    } else if (timed_out) {
+        resp = http_response(408, "Request Timeout", "application/json; charset=utf-8",
+                             "{\"error\":\"request timeout\"}");
+    } else if (!complete_headers && req.size() >= kMaxRequestBytes) {
+        resp = http_response(431, "Request Header Fields Too Large", "application/json; charset=utf-8",
+                             "{\"error\":\"headers too large\"}");
+    } else if (eof && !req.empty()) {
+        resp = handle_http_request(req);
+    }
+
+    if (!resp.empty()) {
+        const auto write_deadline = std::max(
+            deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(std::min(budget_ms, 500)));
+        (void)send_all_bounded(s, resp, write_deadline, stop_thread_);
+#ifdef _WIN32
+        ::shutdown(s, SD_SEND);
+#else
+        ::shutdown(s, SHUT_WR);
+#endif
     }
     close_socket(s);
 }
@@ -566,19 +851,8 @@ void LiveViewServer::handle_client(std::intptr_t client_fd) {
 void LiveViewServer::serve_loop() {
     const NativeSocket lfd = to_native(listen_fd_);
     while (!stop_thread_.load(std::memory_order_acquire)) {
-#ifdef _WIN32
-        WSAPOLLFD pfd{};
-        pfd.fd = lfd;
-        pfd.events = POLLRDNORM;
-        const int rc = WSAPoll(&pfd, 1, kPollTimeoutMs);
-        if (rc <= 0 || !(pfd.revents & POLLRDNORM)) continue;
-#else
-        pollfd pfd{};
-        pfd.fd = lfd;
-        pfd.events = POLLIN;
-        const int rc = ::poll(&pfd, 1, kPollTimeoutMs);
-        if (rc <= 0 || !(pfd.revents & POLLIN)) continue;
-#endif
+        const int rc = poll_socket(lfd, /*write_mode=*/false, kPollTimeoutMs);
+        if (rc <= 0) continue;
         sockaddr_in peer{};
 #ifdef _WIN32
         int peer_len = static_cast<int>(sizeof(peer));
@@ -591,10 +865,10 @@ void LiveViewServer::serve_loop() {
     }
 }
 
-std::string LiveViewServer::index_html() {
+std::string LiveViewServer::index_html(const std::string& stop_token) {
     // Split into chunks well under MSVC's 16,380-byte single string literal limit (C2026).
     std::string html;
-    html.reserve(14000);
+    html.reserve(14500);
     html += R"HR_HTML(<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -602,7 +876,7 @@ std::string LiveViewServer::index_html() {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HyperRoute Live Viewer</title>
 <style>
-:root{--bg:#111419;--panel:#181d25;--border:#293140;--text:#e6ecf5;--muted:#8d99ae;--accent:#4a9eff;--danger:#e05555;--ok:#3ec97a;}
+:root{--bg:#111419;--panel:#181d25;--border:#293140;--text:#e6ecf5;--muted:#8d99ae;--accent:#4a9eff;--danger:#e05555;--ok:#3ec97a;--warn:#f5b841;}
 *{box-sizing:border-box;margin:0;padding:0;}
 body{background:var(--bg);color:var(--text);font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden;}
 header{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap;}
@@ -610,6 +884,7 @@ header{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(
 .badge{padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;background:#243145;color:var(--accent);}
 .badge.done{background:#183728;color:var(--ok);}
 .badge.stopped{background:#3e2024;color:var(--danger);}
+.badge.disconnected{background:#3b3118;color:var(--warn);}
 .metrics{display:flex;gap:14px;color:var(--muted);font-variant-numeric:tabular-nums;}
 .metrics b{color:var(--text);font-weight:600;}
 .spacer{flex:1;}
@@ -685,10 +960,11 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     </section>
   </aside>
 </main>
-)HR_HTML";
-
-    html += R"HR_HTML(<script>
+<script>
 (() => {
+  const STOP_TOKEN = ")HR_HTML";
+    html += stop_token;
+    html += R"HR_HTML(";
   const PALETTE = ['#e05555','#4a9eff','#3ec97a','#e5b842','#b47aea','#48c9d8','#f08a4b','#d966a3'];
   const boardCanvas = document.getElementById('board');
   const ctx = boardCanvas.getContext('2d');
@@ -955,18 +1231,18 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
       updateUI();
       if (state.done && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     } catch (_) {
-      if (state) {
-        stageEl.textContent = state.stopped ? 'stopped' : 'finished';
-        stageEl.className = 'badge done';
-        stopBtn.disabled = true;
+      if (!state || !state.done) {
+        stageEl.textContent = state ? 'disconnected (unconfirmed final state)' : 'disconnected';
+        stageEl.className = 'badge disconnected';
       }
+      stopBtn.disabled = true;
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     }
   }
 
   stopBtn.onclick = async () => {
     stopBtn.disabled = true;
-    try { await fetch('/api/stop', { method: 'POST' }); } catch (_) {}
+    try { await fetch('/api/stop', { method: 'POST', headers: { 'X-HyperRoute-Token': STOP_TOKEN } }); } catch (_) {}
     poll();
   };
   document.getElementById('btn-fit').onclick = fitView;

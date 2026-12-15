@@ -7,13 +7,15 @@
 // single lightweight background thread and serves:
 //   - GET /          : self-contained single-page HTML5 Canvas UI
 //   - GET /api/state : current board geometry, routed copper, airlines, pass metrics, logs
-//   - POST /api/stop : sets an atomic stop flag checked cleanly at deterministic pass boundaries
+//   - POST /api/stop : authenticated with a per-run CSRF token and loopback Host/Origin checks;
+//                      sets an atomic stop flag checked cleanly at deterministic pass boundaries
 //
 // Determinism invariant: routing only pushes read-only snapshots at pass/phase boundaries and
 // polls stop_requested(). When Stop is never triggered, routing expansions and .ses output are
 // 100% byte-identical with or without --live.
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -72,6 +74,7 @@ struct LiveSnapshot {
 class LiveViewServer {
 public:
     static constexpr int kDefaultPort = 7878;
+    static constexpr int kDefaultClientTimeoutMs = 2000;
 
     LiveViewServer();
     ~LiveViewServer();
@@ -85,21 +88,30 @@ public:
     // Stop the background server thread and close the listening socket (idempotent).
     void stop();
 
+    // If a browser client recently polled the viewer (within active_client_window_ms),
+    // wait up to max_wait_ms for the final `done` snapshot to be fetched once before shutdown.
+    // Returns immediately (0 ms) when no client has polled or delivery already happened.
+    bool wait_for_final_delivery(int max_wait_ms = 600, int active_client_window_ms = 5000);
+
+    // Override the per-connection absolute I/O deadline in milliseconds (primarily for tests).
+    void set_client_timeout_ms(int timeout_ms);
+
     bool running() const;
     int port() const;
     std::string url() const;
+    std::string stop_token() const;
 
     // Thread-safe state publication from the routing thread at pass/phase boundaries.
     void publish(const LiveSnapshot& snapshot);
     void append_log(const std::string& line);
 
-    // Interactive stop flag (set by POST /api/stop or request_stop()).
+    // Interactive stop flag (set by authenticated POST /api/stop or request_stop()).
     bool stop_requested() const { return stop_requested_.load(std::memory_order_acquire); }
     void request_stop();
 
     // JSON snapshot and embedded HTML page (also used by HTTP handlers and tests).
     std::string state_json() const;
-    static std::string index_html();
+    static std::string index_html(const std::string& stop_token = "");
 
     // Parse and dispatch a single HTTP/1.x request string into a full HTTP/1.1 response.
     std::string handle_http_request(const std::string& raw_request);
@@ -107,18 +119,27 @@ public:
 private:
     void serve_loop();
     void handle_client(std::intptr_t client_fd);
+    bool valid_loopback_host(const std::string& host) const;
+    bool valid_loopback_origin(const std::string& origin) const;
+    static std::string generate_token();
     static std::string build_static_json(const Board& board);
     static std::string build_dynamic_json(const LiveSnapshot& snap, const std::vector<LivePassMetric>& history);
 
     mutable std::mutex mu_;
+    std::condition_variable done_cv_;
     std::string static_json_;
     std::string dynamic_json_;
     std::vector<LivePassMetric> history_;
     std::vector<std::string> logs_;
+    std::string stop_token_;
 
     std::atomic<bool> stop_requested_{false};
     std::atomic<bool> stop_thread_{false};
     std::atomic<bool> running_{false};
+    std::atomic<bool> done_published_{false};
+    std::atomic<bool> done_delivered_{false};
+    std::atomic<std::int64_t> last_client_poll_ms_{0};
+    std::atomic<int> client_timeout_ms_{kDefaultClientTimeoutMs};
     int bound_port_ = 0;
     std::intptr_t listen_fd_ = -1;
     std::thread worker_;

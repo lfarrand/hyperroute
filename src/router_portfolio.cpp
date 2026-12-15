@@ -12,6 +12,7 @@
 // Board using HyperRoute's thread-count-independent engine and winner selection compares all N
 // completed attempts in canonical index order (0..N-1), the winning RouteResult and emitted .ses
 // are 100% bit-identical across any --threads count or concurrency cap.
+#include "kr/live_view.hpp"
 #include "kr/router.hpp"
 #include "page_alloc.hpp"
 
@@ -76,6 +77,15 @@ PortfolioSpec make_portfolio_spec(const RouterOptions& base, int idx) {
     spec.opt.verbose = false;
     spec.opt.log = nullptr;
     spec.opt.progress = nullptr;
+    spec.opt.live = false;
+    if (idx > 0 && base.live_view) {
+        LiveViewServer* lv = base.live_view;
+        auto prev_cancel = spec.opt.cancel;
+        spec.opt.cancel = [lv, prev_cancel]() {
+            return lv->stop_requested() || (prev_cancel && prev_cancel());
+        };
+        spec.opt.live_view = nullptr;
+    }
 
     auto enable_wide = [&]() {
         const bool was_wide = base.wide_batch;
@@ -290,7 +300,7 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
 
     RouteResult winner = std::move(results[static_cast<std::size_t>(best_idx)]);
     winner.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    winner.stopped_early = any_stopped_early;
+    winner.stopped_early = any_stopped_early || (opt.live_view && opt.live_view->stop_requested());
     winner.workers = std::min(total_threads, max_concurrent * std::max(1, winner.workers));
     winner.portfolio.size = n;
     winner.portfolio.winner_index = best_idx;

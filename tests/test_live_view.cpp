@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -11,6 +12,8 @@
 #include <limits>
 #include <sstream>
 #include <string>
+#include <thread>
+#include <tuple>
 #include <vector>
 
 #ifdef _WIN32
@@ -25,6 +28,7 @@
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #endif
@@ -43,22 +47,35 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// Minimal cross-platform loopback TCP client for testing LiveViewServer over real sockets.
-std::string loopback_http(int port, const std::string& raw_request) {
 #ifdef _WIN32
-    SOCKET s = ::socket(AF_INET, SOCK_STREAM, 0);
-    REQUIRE(s != INVALID_SOCKET);
+using ClientSock = SOCKET;
+constexpr ClientSock kBadClientSock = INVALID_SOCKET;
+void close_client_sock(ClientSock s) {
+    if (s != kBadClientSock) closesocket(s);
+}
 #else
-    int s = ::socket(AF_INET, SOCK_STREAM, 0);
-    REQUIRE(s >= 0);
+using ClientSock = int;
+constexpr ClientSock kBadClientSock = -1;
+void close_client_sock(ClientSock s) {
+    if (s != kBadClientSock) ::close(s);
+}
 #endif
+
+ClientSock connect_loopback(int port) {
+    ClientSock s = ::socket(AF_INET, SOCK_STREAM, 0);
+    REQUIRE(s != kBadClientSock);
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     addr.sin_port = htons(static_cast<std::uint16_t>(port));
     const int rc = ::connect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr));
     REQUIRE(rc == 0);
+    return s;
+}
 
+// Minimal cross-platform loopback TCP client for testing LiveViewServer over real sockets.
+std::string loopback_http(int port, const std::string& raw_request) {
+    ClientSock s = connect_loopback(port);
     std::size_t sent = 0;
     while (sent < raw_request.size()) {
 #ifdef _WIN32
@@ -81,12 +98,16 @@ std::string loopback_http(int port, const std::string& raw_request) {
         if (n <= 0) break;
         response.append(buf, static_cast<std::size_t>(n));
     }
-#ifdef _WIN32
-    closesocket(s);
-#else
-    ::close(s);
-#endif
+    close_client_sock(s);
     return response;
+}
+
+std::string post_stop_req(int port, const std::string& token) {
+    return "POST /api/stop HTTP/1.1\r\n"
+           "Host: 127.0.0.1:" + std::to_string(port) + "\r\n"
+           "Origin: http://127.0.0.1:" + std::to_string(port) + "\r\n"
+           "X-HyperRoute-Token: " + token + "\r\n"
+           "Content-Length: 0\r\n\r\n";
 }
 
 std::string render_ses(const Board& b, const RouteResult& r) {
@@ -156,6 +177,8 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     REQUIRE(port > 0);
     REQUIRE(port <= 65535);
     CHECK(server.url() == "http://127.0.0.1:" + std::to_string(port) + "/");
+    const std::string token = server.stop_token();
+    REQUIRE(token.size() == 32);
 
     // Starting a second time while running fails cleanly.
     CHECK_FALSE(server.start(board, 0, &err));
@@ -185,18 +208,26 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     server.append_log("pass 2: quote \"test\" \\ slash\nline\rtab\t\x01end");
     for (int i = 0; i < 205; ++i) server.append_log("log line " + std::to_string(i));
 
-    // GET / returns 200 OK HTML5 Canvas UI.
-    const std::string r_root = loopback_http(port, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    // GET / returns 200 OK HTML5 Canvas UI with injected CSRF token and disconnect badge distinction.
+    const std::string r_root =
+        loopback_http(port, "GET / HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\n\r\n");
     CHECK_THAT(r_root, ContainsSubstring("HTTP/1.1 200 OK"));
     CHECK_THAT(r_root, ContainsSubstring("Content-Type: text/html; charset=utf-8"));
     CHECK_THAT(r_root, ContainsSubstring("<canvas id=\"board\">"));
     CHECK_THAT(r_root, ContainsSubstring("/api/state"));
     CHECK_THAT(r_root, ContainsSubstring("/api/stop"));
     CHECK_THAT(r_root, ContainsSubstring("Stop (keep best result)"));
+    CHECK_THAT(r_root, ContainsSubstring("const STOP_TOKEN = \"" + token + "\""));
+    CHECK_THAT(r_root, ContainsSubstring("X-HyperRoute-Token"));
+    CHECK_THAT(r_root, ContainsSubstring("disconnected (unconfirmed final state)"));
 
-    // GET /index.html also works.
-    const std::string r_idx = loopback_http(port, "GET /index.html HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    // GET /index.html also works with localhost and [::1] loopback hosts.
+    const std::string r_idx =
+        loopback_http(port, "GET /index.html HTTP/1.1\r\nHost: localhost:" + std::to_string(port) + "\r\n\r\n");
     CHECK_THAT(r_idx, ContainsSubstring("HTTP/1.1 200 OK"));
+    const std::string r_v6 =
+        loopback_http(port, "GET /api/state HTTP/1.1\r\nHost: [::1]:" + std::to_string(port) + "\r\n\r\n");
+    CHECK_THAT(r_v6, ContainsSubstring("HTTP/1.1 200 OK"));
 
     // GET /api/state (with query string) returns full JSON state.
     const std::string r_state = loopback_http(port, "GET /api/state?t=99 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
@@ -228,9 +259,9 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
                ContainsSubstring("HTTP/1.1 405 Method Not Allowed"));
     CHECK_THAT(loopback_http(port, "MALFORMED\r\n\r\n"), ContainsSubstring("HTTP/1.1 400 Bad Request"));
 
-    // POST /api/stop flips stop_requested() to true and is reflected in /api/state.
+    // Authenticated POST /api/stop flips stop_requested() to true and is reflected in /api/state.
     CHECK_FALSE(server.stop_requested());
-    const std::string r_stop = loopback_http(port, "POST /api/stop HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n");
+    const std::string r_stop = loopback_http(port, post_stop_req(port, token));
     CHECK_THAT(r_stop, ContainsSubstring("HTTP/1.1 200 OK"));
     CHECK_THAT(r_stop, ContainsSubstring("{\"stopped\":true}"));
     CHECK(server.stop_requested());
@@ -247,6 +278,205 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     Board empty_board;
     REQUIRE(server.start(empty_board, 0));
     CHECK_THAT(server.state_json(), ContainsSubstring("\"bbox\":[0,0,10000,10000]"));
+    server.stop();
+}
+
+TEST_CASE("live_view: blocks DNS rebinding Host, cross-origin Origin, and unauthenticated POST /api/stop",
+          "[live_view]") {
+    Board board = read_dsn(crossing_board_dsn());
+    LiveViewServer server;
+    REQUIRE(server.start(board, 0));
+    const int port = server.port();
+    const std::string token = server.stop_token();
+
+    // 1. DNS rebinding / unexpected Host headers are rejected on every endpoint.
+    const std::vector<std::string> bad_hosts = {
+        "evil.com",
+        "evil.com:" + std::to_string(port),
+        "127.0.0.1.evil.com:" + std::to_string(port),
+        "0.0.0.0:" + std::to_string(port),
+        "127.0.0.1:" + std::to_string(port == 1 ? 2 : 1),
+        "[::1",
+        "[::1]extra",
+        "127.0.0.1:abc",
+        "127.0.0.1:99999",
+        "127.0.0.1:1:2",
+    };
+    for (const auto& bh : bad_hosts) {
+        INFO("Host: " << bh);
+        const std::string resp = loopback_http(port, "GET /api/state HTTP/1.1\r\nHost: " + bh + "\r\n\r\n");
+        CHECK_THAT(resp, ContainsSubstring("HTTP/1.1 403 Forbidden"));
+        CHECK_THAT(resp, ContainsSubstring("forbidden host"));
+    }
+    // Missing Host or duplicate Host headers are also rejected.
+    CHECK_THAT(loopback_http(port, "GET /api/state HTTP/1.1\r\n\r\n"), ContainsSubstring("HTTP/1.1 403 Forbidden"));
+    CHECK_THAT(loopback_http(port, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\nHost: evil.com\r\n\r\n"),
+               ContainsSubstring("HTTP/1.1 403 Forbidden"));
+
+    // 2. Cross-origin Origin headers are rejected even with a valid Host and token.
+    const std::vector<std::string> bad_origins = {
+        "https://evil.com",
+        "http://evil.com:" + std::to_string(port),
+        "https://127.0.0.1:" + std::to_string(port),
+        "http://127.0.0.1:" + std::to_string(port) + "/path",
+        "http://user@127.0.0.1:" + std::to_string(port),
+        "null",
+    };
+    for (const auto& bo : bad_origins) {
+        INFO("Origin: " << bo);
+        const std::string req = "POST /api/stop HTTP/1.1\r\n"
+                                "Host: 127.0.0.1:" + std::to_string(port) + "\r\n"
+                                "Origin: " + bo + "\r\n"
+                                "X-HyperRoute-Token: " + token + "\r\n"
+                                "Content-Length: 0\r\n\r\n";
+        const std::string resp = loopback_http(port, req);
+        CHECK_THAT(resp, ContainsSubstring("HTTP/1.1 403 Forbidden"));
+        CHECK_THAT(resp, ContainsSubstring("forbidden origin"));
+        CHECK_FALSE(server.stop_requested());
+    }
+
+    // 3. POST /api/stop without token or with wrong token is rejected even from loopback Origin.
+    const std::string no_tok = "POST /api/stop HTTP/1.1\r\n"
+                               "Host: 127.0.0.1:" + std::to_string(port) + "\r\n"
+                               "Origin: http://127.0.0.1:" + std::to_string(port) + "\r\n"
+                               "Content-Length: 0\r\n\r\n";
+    CHECK_THAT(loopback_http(port, no_tok), ContainsSubstring("HTTP/1.1 403 Forbidden"));
+    CHECK_FALSE(server.stop_requested());
+
+    const std::string wrong_tok = post_stop_req(port, std::string(32, '0'));
+    CHECK_THAT(loopback_http(port, wrong_tok), ContainsSubstring("HTTP/1.1 403 Forbidden"));
+    CHECK_FALSE(server.stop_requested());
+
+    // 4. Valid Host + valid Origin + valid per-run token succeeds.
+    CHECK_THAT(loopback_http(port, post_stop_req(port, token)), ContainsSubstring("HTTP/1.1 200 OK"));
+    CHECK(server.stop_requested());
+    server.stop();
+}
+
+TEST_CASE("live_view: enforces hard Slowloris request deadline, header cap, and responsive shutdown",
+          "[live_view]") {
+    Board board = read_dsn(crossing_board_dsn());
+    LiveViewServer server;
+    server.set_client_timeout_ms(160);
+    REQUIRE(server.start(board, 0));
+    const int port = server.port();
+
+    // 1. Slowloris client trickling 1 byte every 25 ms must be terminated by the absolute deadline.
+    {
+        ClientSock s = connect_loopback(port);
+        const std::string partial = "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Slow: ";
+        const auto t0 = std::chrono::steady_clock::now();
+        for (char c : partial) {
+            fd_set rfds;
+            FD_ZERO(&rfds);
+            FD_SET(s, &rfds);
+            timeval tv{0, 25000};
+#ifdef _WIN32
+            const int ready = ::select(0, &rfds, nullptr, nullptr, &tv);
+#else
+            const int ready = ::select(s + 1, &rfds, nullptr, nullptr, &tv);
+#endif
+            if (ready > 0) break;  // Server already responded (408) or closed; read response now.
+#ifdef _WIN32
+            const int n = ::send(s, &c, 1, 0);
+#else
+            const ssize_t n = ::send(s, &c, 1, 0);
+#endif
+            if (n <= 0) break;
+            if (std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(400)) break;
+        }
+        std::string resp;
+        char buf[1024];
+        for (;;) {
+#ifdef _WIN32
+            const int n = ::recv(s, buf, static_cast<int>(sizeof(buf)), 0);
+#else
+            const ssize_t n = ::recv(s, buf, sizeof(buf), 0);
+#endif
+            if (n <= 0) break;
+            resp.append(buf, static_cast<std::size_t>(n));
+        }
+        const auto elapsed_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+        close_client_sock(s);
+        CHECK_THAT(resp, ContainsSubstring("HTTP/1.1 408 Request Timeout"));
+        CHECK(elapsed_ms < 1000);
+    }
+
+    // Server remains healthy immediately after evicting the Slowloris client.
+    CHECK_THAT(loopback_http(port, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"),
+               ContainsSubstring("HTTP/1.1 200 OK"));
+
+    // 2. Oversized header block (> 16 KiB without terminator) is rejected with 431.
+    {
+        const std::string huge = "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Pad: " + std::string(17000, 'A');
+        const std::string resp = loopback_http(port, huge);
+        CHECK_THAT(resp, ContainsSubstring("HTTP/1.1 431"));
+    }
+
+    // 3. Shutdown interrupts an idle open client promptly without hanging.
+    {
+        server.set_client_timeout_ms(5000);
+        ClientSock idle = connect_loopback(port);
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        const auto t0 = std::chrono::steady_clock::now();
+        server.stop();
+        const auto stop_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+        close_client_sock(idle);
+        CHECK(stop_ms < 500);
+    }
+}
+
+TEST_CASE("live_view: wait_for_final_delivery delivers done snapshot to active browser without slowing headless runs",
+          "[live_view]") {
+    Board board = read_dsn(crossing_board_dsn());
+    LiveViewServer server;
+    REQUIRE(server.start(board, 0));
+    const int port = server.port();
+
+    // 1. Headless (no client polled): wait_for_final_delivery returns immediately even after done=true.
+    LiveSnapshot done_snap;
+    done_snap.phase = "done";
+    done_snap.done = true;
+    server.publish(done_snap);
+    {
+        const auto t0 = std::chrono::steady_clock::now();
+        CHECK(server.wait_for_final_delivery(500));
+        const auto ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+        CHECK(ms < 100);
+    }
+    server.stop();
+
+    // 2. Active browser polled before done=true: wait_for_final_delivery holds until browser fetches done=true.
+    REQUIRE(server.start(board, 0));
+    const int port2 = server.port();
+    const std::string mid = loopback_http(port2, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    CHECK_THAT(mid, ContainsSubstring("\"done\":false"));
+
+    server.publish(done_snap);
+    std::string final_resp;
+    std::thread browser([&]() {
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        final_resp = loopback_http(port2, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    });
+    const auto t0 = std::chrono::steady_clock::now();
+    const bool delivered = server.wait_for_final_delivery(600);
+    const auto wait_ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    browser.join();
+    CHECK(delivered);
+    CHECK(wait_ms < 500);
+    CHECK_THAT(final_resp, ContainsSubstring("\"done\":true"));
+    server.stop();
+
+    // 3. Active browser disappears before fetching done: wait_for_final_delivery caps cleanly at max_wait_ms.
+    REQUIRE(server.start(board, 0));
+    const int port3 = server.port();
+    (void)loopback_http(port3, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    server.publish(done_snap);
+    CHECK_FALSE(server.wait_for_final_delivery(60));
     server.stop();
 }
 
@@ -308,7 +538,90 @@ TEST_CASE("live_view: routing with --live produces byte-identical .ses and exact
     busy.stop();
 }
 
-TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass boundary with valid copper", "[live_view]") {
+TEST_CASE("live_view: --portfolio publishes done=true only once after outer winner selection", "[live_view]") {
+    Board board = read_dsn(crossing_board_dsn());
+    RouterOptions base_opt;
+    base_opt.edge_clearance_um = 300;
+    base_opt.threads = 2;
+    base_opt.portfolio = 2;
+
+    RouteResult baseline = route_board(board, base_opt);
+    const std::string baseline_ses = render_ses(board, baseline);
+
+    LiveViewServer server;
+    REQUIRE(server.start(board, 0));
+    RouterOptions live_opt = base_opt;
+    live_opt.live_view = &server;
+    RouteResult live_res = route_board(board, live_opt);
+
+    CHECK(render_ses(board, live_res) == baseline_ses);
+    CHECK(live_res.portfolio.size == 2);
+    CHECK(live_res.portfolio.winner_index == baseline.portfolio.winner_index);
+
+    const std::string st = server.state_json();
+    CHECK_THAT(st, ContainsSubstring("\"phase\":\"done\""));
+    CHECK_THAT(st, ContainsSubstring("\"done\":true"));
+    // History must record exactly ONE terminal "done" entry (published after portfolio winner selection),
+    // never one per individual attempt.
+    std::size_t done_count = 0;
+    std::size_t pos = 0;
+    const std::string needle = "\"phase\":\"done\"";
+    while ((pos = st.find(needle, pos)) != std::string::npos) {
+        ++done_count;
+        pos += needle.size();
+    }
+    // Appears once at top-level ("phase":"done") and once in history ([...,{"phase":"done",...}]).
+    CHECK(done_count == 2);
+    server.stop();
+}
+
+TEST_CASE("live_view: straight neck-down run splits live segments at width transitions", "[live_view]") {
+    // Wide power net (600 um) routed from a flanked fine-pitch pad (0.5 mm pitch) that requires
+    // neck-down to default width (200 um) near the pad and widens to 600 um across the open span.
+    krtest::BoardSpec s;
+    s.width = 200;
+    s.clearance = 150;
+    s.extra_library =
+        "    (image FP3 (pin Fine[T]Pad 1 -500 0) (pin Fine[T]Pad 2 0 0) (pin Fine[T]Pad 3 500 0))\n"
+        "    (padstack Fine[T]Pad (shape (rect F.Cu -150 -500 150 500)) (attach off))\n";
+    s.comps = {{"FP3", "U1", 6000, 5000}, {"THT2", "J1", 14000, 5000}, {"TP1", "T1", 6000, 1500}, {"TP1", "T3", 6000, 8500}};
+    s.nets = {{"PWR", {"U1-2", "J1-1"}}, {"S1", {"U1-1", "T1-1"}}, {"S3", {"U1-3", "T3-1"}}};
+    s.classes = "    (class power PWR (rule (width 600) (clearance 200)))\n";
+    Board board = read_dsn(krtest::make_dsn(s));
+
+    LiveViewServer server;
+    REQUIRE(server.start(board, 0));
+
+    std::string live_neg_state;
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.live_view = &server;
+    opt.progress = [&](const Progress& p) {
+        if (p.phase == "endgame") live_neg_state = server.state_json();
+    };
+
+    RouteResult res = route_board(board, opt);
+    REQUIRE(res.nets[0].complete());
+    REQUIRE(verify_routes(board, res, opt).empty());
+
+    // Confirm exported PWR wires actually used both narrow (200) and wide (600) widths.
+    bool exported_narrow = false, exported_wide = false;
+    for (const auto& w : res.nets[0].wires) {
+        if (std::abs(w.width - 200.0) < 1.0) exported_narrow = true;
+        if (std::abs(w.width - 600.0) < 1.0) exported_wide = true;
+    }
+    REQUIRE(exported_narrow);
+    REQUIRE(exported_wide);
+
+    // Live pre-export snapshot (from GridRouter::live_publish) must ALSO contain both narrow [0,0,200,...]
+    // and wide [0,0,600,...] segments for net 0 (PWR), splitting cleanly at neck-down width transitions.
+    REQUIRE_FALSE(live_neg_state.empty());
+    CHECK_THAT(live_neg_state, ContainsSubstring("[0,0,200,"));
+    CHECK_THAT(live_neg_state, ContainsSubstring("[0,0,600,"));
+    server.stop();
+}
+
+TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass, repair, and cleanup boundaries", "[live_view]") {
     // Congested 1-layer board with crossing nets so negotiation cannot finish in 1 pass,
     // ensuring pass 1 triggers the stop cleanly while keeping valid verified copper.
     krtest::BoardSpec s;
@@ -328,11 +641,12 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass boundary with
     };
     Board board = read_dsn(krtest::make_dsn(s));
 
-    // A. Stop triggered via real POST /api/stop during pass 1.
+    // A. Stop triggered via authenticated real POST /api/stop during pass 1.
     {
         LiveViewServer server;
         REQUIRE(server.start(board, 0));
         const int port = server.port();
+        const std::string token = server.stop_token();
 
         RouterOptions opt;
         opt.edge_clearance_um = 300;
@@ -342,8 +656,7 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass boundary with
         opt.progress = [&](const Progress& p) {
             if (!posted && p.phase == "negotiate" && p.pass == 1) {
                 posted = true;
-                const std::string resp =
-                    loopback_http(port, "POST /api/stop HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n");
+                const std::string resp = loopback_http(port, post_stop_req(port, token));
                 CHECK_THAT(resp, ContainsSubstring("HTTP/1.1 200 OK"));
             }
         };
@@ -355,7 +668,6 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass boundary with
         CHECK(verify_routes(board, res, opt).empty());
         for (int ni = 0; ni < static_cast<int>(board.nets.size()); ++ni)
             if (res.nets[ni].complete()) CHECK(krtest::copper_connected(board, res, ni));
-        // Unrouted net produces airlines in final snapshot.
         const std::string st = server.state_json();
         CHECK_THAT(st, ContainsSubstring("\"stopped\":true"));
         CHECK_THAT(st, ContainsSubstring("\"done\":true"));
@@ -381,7 +693,7 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass boundary with
         server.stop();
     }
 
-    // C. Stop requested at repair / cleanup phase boundary.
+    // C. Stop requested at repair phase boundary.
     {
         Board multi = read_dsn(crossing_board_dsn());
         LiveViewServer server;
@@ -401,7 +713,37 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass boundary with
         server.stop();
     }
 
-    // D. Partially routed 3-pad net (one pad boxed in by keepout) emits remaining airlines cleanly.
+    // D. Stop requested during cleanup phase latches stopped_early and skips cleanup second chance & via reduction.
+    {
+        Board multi = read_dsn(crossing_board_dsn());
+        LiveViewServer server;
+        REQUIRE(server.start(multi, 0));
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.live_view = &server;
+        bool triggered = false;
+        opt.progress = [&](const Progress& p) {
+            if (p.phase == "cleanup") {
+                triggered = true;
+                server.request_stop();
+            }
+        };
+        RouteResult res = route_board(multi, opt);
+        CHECK(triggered);
+        CHECK(res.stopped_early);
+        CHECK(verify_routes(multi, res, opt).empty());
+        for (const auto& ph : res.phases) {
+            CHECK(ph.name != "cleanup second chance");
+            CHECK(ph.name != "via pair removal");
+            CHECK(ph.name != "layer-change reroute");
+        }
+        for (int ni = 0; ni < static_cast<int>(multi.nets.size()); ++ni)
+            if (res.nets[ni].complete()) CHECK(krtest::copper_connected(multi, res, ni));
+        server.stop();
+    }
+
+    // E. Partially routed 3-pad net (one pad boxed in by keepout) emits remaining airlines cleanly.
     {
         krtest::BoardSpec ps;
         ps.w = 20000;

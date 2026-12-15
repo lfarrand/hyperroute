@@ -227,7 +227,7 @@ RouteResult GridRouter::run(long long test_budget) {
     res.searches = total.searches;
     res.stopped_early = stopped_early_.load();
     res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    live_publish("done", res.iterations, 0, &res, true);
+    live_publish("verify", res.iterations, 0, &res, false);
     progress("done");
     return res;
 }
@@ -377,13 +377,14 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
                 if (sz < 2) continue;
                 std::size_t seg_start = 0;
                 int prev_dx = 0, prev_dy = 0;
+                bool prev_narrow = false;
                 bool has_dir = false;
                 auto flush_seg = [&](std::size_t end_idx) {
-                    if (end_idx <= seg_start) return;
+                    if (!has_dir || end_idx <= seg_start) return;
                     const int n0 = c.nodes[seg_start], n1 = c.nodes[end_idx];
                     const Vec2 p0 = center(node_x(n0), node_y(n0));
                     const Vec2 p1 = center(node_x(n1), node_y(n1));
-                    const double width = c.narrow[seg_start] ? w_def_ : p.w;
+                    const double width = prev_narrow ? w_def_ : p.w;
                     snap.segments.push_back({static_cast<int>(ni), node_l(n0), width, p0.x, p0.y, p1.x, p1.y});
                 };
                 for (std::size_t k = 1; k < sz; ++k) {
@@ -399,12 +400,15 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
                     }
                     const int dx = node_x(b) - node_x(a);
                     const int dy = node_y(b) - node_y(a);
-                    if (has_dir && (dx != prev_dx || dy != prev_dy)) {
+                    // Match emit_wires(): a segment is narrow when either endpoint is in a neck-down zone.
+                    const bool step_narrow = (c.narrow[k - 1] != 0) || (c.narrow[k] != 0);
+                    if (has_dir && (dx != prev_dx || dy != prev_dy || step_narrow != prev_narrow)) {
                         flush_seg(k - 1);
                         seg_start = k - 1;
                     }
                     prev_dx = dx;
                     prev_dy = dy;
+                    prev_narrow = step_narrow;
                     has_dir = true;
                 }
                 flush_seg(sz - 1);
@@ -1093,6 +1097,121 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
     return best;
 }
 
+namespace {
+void publish_final_live_snapshot(const Board& board, const RouteResult& res, LiveViewServer& server) {
+    LiveSnapshot snap;
+    snap.phase = "done";
+    snap.pass = res.iterations;
+    snap.connections_total = res.connections;
+    snap.connections_routed = res.connections_routed;
+    snap.nets_in_conflict = 0;
+    snap.expansions = res.expansions;
+    snap.seconds = res.seconds;
+    snap.done = true;
+
+    for (std::size_t ni = 0; ni < board.nets.size() && ni < res.nets.size(); ++ni) {
+        const NetRoute& nr = res.nets[ni];
+        for (const auto& wire : nr.wires) {
+            for (std::size_t k = 0; k + 1 < wire.pts.size(); ++k) {
+                snap.segments.push_back({static_cast<int>(ni), wire.layer, wire.width,
+                                         wire.pts[k].x, wire.pts[k].y, wire.pts[k + 1].x, wire.pts[k + 1].y});
+            }
+        }
+        for (const auto& v : nr.vias) {
+            const double dia = (v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < board.vias.size())
+                                   ? board.vias[static_cast<std::size_t>(v.padstack)].diameter
+                                   : 600.0;
+            snap.vias_list.push_back({static_cast<int>(ni), v.pos.x, v.pos.y, dia});
+        }
+        if (nr.connections > nr.connections_routed) {
+            const Net& bn = board.nets[ni];
+            std::vector<std::size_t> on_pads;
+            for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+                const Pad& pad = board.pads[static_cast<std::size_t>(bn.pads[k])];
+                if (board.pad_place(pad) == PadPlace::OnBoard) on_pads.push_back(k);
+            }
+            if (on_pads.size() >= 2) {
+                struct Item {
+                    int layer;
+                    Shape shape;
+                    int pad_slot;
+                };
+                std::vector<Item> items;
+                for (std::size_t i = 0; i < on_pads.size(); ++i) {
+                    const Pad& pad = board.pads[static_cast<std::size_t>(bn.pads[on_pads[i]])];
+                    for (const auto& cs : pad.copper) items.push_back({cs.layer, cs.shape, static_cast<int>(i)});
+                    if (pad.copper.empty()) items.push_back({-1, Shape::circle(pad.pos, 1.0), static_cast<int>(i)});
+                }
+                for (const auto& w : nr.wires) {
+                    for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
+                        items.push_back({w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5), -1});
+                }
+                for (const auto& v : nr.vias) {
+                    const double rad = (v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < board.vias.size())
+                                           ? board.vias[static_cast<std::size_t>(v.padstack)].diameter * 0.5
+                                           : 300.0;
+                    items.push_back({-1, Shape::circle(v.pos, rad), -1});
+                }
+                std::vector<int> up(items.size());
+                for (std::size_t i = 0; i < up.size(); ++i) up[i] = static_cast<int>(i);
+                auto find_root = [&](int x) {
+                    while (up[static_cast<std::size_t>(x)] != x) {
+                        up[static_cast<std::size_t>(x)] = up[static_cast<std::size_t>(up[static_cast<std::size_t>(x)])];
+                        x = up[static_cast<std::size_t>(x)];
+                    }
+                    return x;
+                };
+                auto unite = [&](int a, int b) {
+                    a = find_root(a);
+                    b = find_root(b);
+                    if (a != b) up[static_cast<std::size_t>(b)] = a;
+                };
+                std::vector<int> first_pad_item(on_pads.size(), -1);
+                for (std::size_t i = 0; i < items.size(); ++i) {
+                    if (items[i].pad_slot < 0) continue;
+                    const std::size_t ps = static_cast<std::size_t>(items[i].pad_slot);
+                    if (first_pad_item[ps] < 0) first_pad_item[ps] = static_cast<int>(i);
+                    else unite(first_pad_item[ps], static_cast<int>(i));
+                }
+                for (std::size_t i = 0; i < items.size(); ++i) {
+                    for (std::size_t j = i + 1; j < items.size(); ++j) {
+                        if (find_root(static_cast<int>(i)) == find_root(static_cast<int>(j))) continue;
+                        if (items[i].layer >= 0 && items[j].layer >= 0 && items[i].layer != items[j].layer) continue;
+                        if (dist_shape_shape(items[i].shape, items[j].shape) <= 1e-6)
+                            unite(static_cast<int>(i), static_cast<int>(j));
+                    }
+                }
+                const int root = find_root(first_pad_item[0]);
+                std::unordered_map<int, std::size_t> comp_rep;
+                for (std::size_t i = 1; i < on_pads.size(); ++i) {
+                    const int r = find_root(first_pad_item[i]);
+                    if (r != root) comp_rep.emplace(r, on_pads[i]);
+                }
+                for (const auto& [comp_id, k_un] : comp_rep) {
+                    (void)comp_id;
+                    const Vec2 a = board.pads[static_cast<std::size_t>(bn.pads[k_un])].pos;
+                    Vec2 best = board.pads[static_cast<std::size_t>(bn.pads[on_pads[0]])].pos;
+                    double best_d2 = std::numeric_limits<double>::infinity();
+                    for (std::size_t i = 0; i < on_pads.size(); ++i) {
+                        if (find_root(first_pad_item[i]) != root) continue;
+                        const Vec2 q = board.pads[static_cast<std::size_t>(bn.pads[on_pads[i]])].pos;
+                        const double dx = a.x - q.x, dy = a.y - q.y;
+                        const double d2 = dx * dx + dy * dy;
+                        if (d2 < best_d2) {
+                            best_d2 = d2;
+                            best = q;
+                        }
+                    }
+                    snap.airlines.push_back({static_cast<int>(ni), a.x, a.y, best.x, best.y});
+                }
+            }
+        }
+    }
+    snap.vias = static_cast<int>(snap.vias_list.size());
+    server.publish(snap);
+}
+}  // namespace
+
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
     if (opt.live && !opt.live_view) {
         LiveViewServer server;
@@ -1102,10 +1221,13 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
         RouterOptions live_opt = opt;
         live_opt.live = false;
         live_opt.live_view = &server;
-        return route_board(board, live_opt);
+        RouteResult res = route_board(board, live_opt);
+        server.wait_for_final_delivery(600);
+        return res;
     }
-    if (opt.portfolio > 1) return detail::route_board_portfolio(board, opt);
-    return detail::route_board_single(board, opt);
+    RouteResult res = opt.portfolio > 1 ? detail::route_board_portfolio(board, opt) : detail::route_board_single(board, opt);
+    if (opt.live_view) publish_final_live_snapshot(board, res, *opt.live_view);
+    return res;
 }
 
 SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt) {
