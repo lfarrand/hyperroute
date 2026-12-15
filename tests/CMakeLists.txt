@@ -47,6 +47,7 @@ add_executable(kr_tests
   test_ccd_domains.cpp
   test_via_spans.cpp
   test_existing_normalize.cpp
+  test_routing_plan.cpp
   test_via_renegotiate.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
