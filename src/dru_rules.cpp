@@ -2281,7 +2281,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 // Member UUID may refer to a footprint; include its pads on the star net.
                 for (const auto& fp : pcb.footprints) {
                     if (fp.uuid == muuid) {
-                        for (const auto& p : fp.pads) add_sense_pad(&p);
+                        for (const auto& fp_pad : fp.pads) add_sense_pad(&fp_pad);
                     }
                 }
             }
