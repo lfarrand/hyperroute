@@ -694,13 +694,51 @@ TEST_CASE("escape lanes: impossible pitch, keepout, edge clearance, and via span
         }
     }
 
-    SECTION("combined --escape-lanes and --escape-planner on mixed BGA + QFP board") {
-        BgaFixtureSpec spec;
-        spec.n = 4;
-        spec.layers = 4;
-        spec.board_w = 24000.0;
-        spec.board_h = 24000.0;
-        const Board b = read_dsn(make_bga_dsn(spec));
+    SECTION("combined --escape-lanes and --escape-planner on genuine mixed BGA + QFP board") {
+        // Genuine mixed board with BOTH a regular 4x4 BGA (handled by --escape-lanes, producing
+        // zero-via outer-ring stubs and inner dogbone lanes) AND a fine-pitch hollow 4-sided
+        // 16-pin QFP (pad gap 120 um <= w_def 150 um, handled by --escape-planner) placed
+        // close enough that QFP escape candidates exercise `escape_clear()` against directional
+        // lanes (both zero-via stubs and inner-layer lane segments).
+        krtest::BoardSpec s;
+        s.w = 34000;
+        s.h = 24000;
+        s.layers = 4;
+        s.width = 150;
+        s.clearance = 125;
+        s.with_via = false;  // supply custom 450:200 via matching BGA/QFP pitch
+        s.extra_structure = "    (via \"Via[0-3]_450:200_um\")\n";
+        std::ostringstream lib;
+        lib << "    (image BGA4X4";
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                lib << " (pin BGAPad R" << r << "C" << c << " " << ((c - 1.5) * 1000.0) << " " << ((r - 1.5) * 1000.0)
+                    << ")";
+        lib << ")\n    (image QFP16";
+        // 4 pads per side at 500 um pitch with 380x700 um pads -> 120 um pad-to-pad gap (<= 150 um w_def).
+        int qp = 1;
+        for (int i = 0; i < 4; ++i) lib << " (pin QfpV " << qp++ << " -3200 " << ((i - 1.5) * 500.0) << ")";
+        for (int i = 0; i < 4; ++i) lib << " (pin QfpV " << qp++ << " 3200 " << ((i - 1.5) * 500.0) << ")";
+        for (int i = 0; i < 4; ++i) lib << " (pin QfpH " << qp++ << " " << ((i - 1.5) * 500.0) << " -3200)";
+        for (int i = 0; i < 4; ++i) lib << " (pin QfpH " << qp++ << " " << ((i - 1.5) * 500.0) << " 3200)";
+        lib << ")\n"
+            << "    (padstack BGAPad (shape (circle F.Cu 400)) (attach off))\n"
+            << "    (padstack QfpV (shape (rect F.Cu -350 -190 350 190)) (attach off))\n"
+            << "    (padstack QfpH (shape (rect F.Cu -190 -350 190 350)) (attach off))\n"
+            << "    (padstack \"Via[0-3]_450:200_um\""
+            << " (shape (circle F.Cu 450)) (shape (circle In1.Cu 450)) (shape (circle In2.Cu 450)) (shape (circle B.Cu 450)) (attach off))\n";
+        s.extra_library = lib.str();
+        // Place U_BGA (east edge ~12.7 mm) and U_QFP (west edge ~16.5 mm) face-to-face so BGA
+        // eastbound escape lanes reach right into the corridor beside U_QFP's west pins.
+        s.comps = {{"BGA4X4", "U_BGA", 11000, 12000}, {"QFP16", "U_QFP", 20000, 12000}};
+        int nid = 0;
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                s.nets.push_back({"M_" + std::to_string(nid),
+                                  {"U_BGA-R" + std::to_string(r) + "C" + std::to_string(c),
+                                   "U_QFP-" + std::to_string(++nid)}});
+        const Board b = read_dsn(krtest::make_dsn(s));
+
         RouterOptions opt;
         opt.edge_clearance_um = 300.0;
         opt.grid_um = 100.0;
@@ -708,7 +746,18 @@ TEST_CASE("escape lanes: impossible pitch, keepout, edge clearance, and via span
         opt.escape_planner = true;
         const RouteResult r = route_board(b, opt);
         CHECK(r.escape_lanes.regions_bga == 1);
-        CHECK(r.connections_routed == r.connections);
+        CHECK(r.escape_lanes.regions_irregular_skipped == 1);  // U_QFP skipped as hollow_package by escape_lanes
+        CHECK(r.escape_lanes.pads_escaped > 0);
+        // Confirm BOTH planners produced escapes on this mixed board.
+        bool saw_lanes_note = false, saw_planner_note = false;
+        for (const auto& n : r.notes) {
+            if (n.find("escape lanes:") != std::string::npos) saw_lanes_note = true;
+            if (n.find("escape planner:") != std::string::npos && n.find("fine-pitch pins given an escape via") != std::string::npos)
+                saw_planner_note = true;
+        }
+        CHECK(saw_lanes_note);
+        CHECK(saw_planner_note);
+        CHECK(r.connections_routed == 16);
         CHECK(verify_routes(b, r, opt).empty());
         check_all_routed_connected(b, r);
     }
@@ -1049,8 +1098,10 @@ TEST_CASE("escape lanes: PR #223 review regression tests (findings #1-#8)", "[es
 
     SECTION("#6: quantized sort keys are strictly transitive on epsilon-chained coordinates") {
         // Construct a 1x6 vertical connector whose target coordinates form a 0.6 nm chain
-        // (15000.0, 15000.0006, 15000.0012) with reverse pad indices that previously violated
-        // strict weak ordering under pairwise 1e-3 um epsilon comparisons.
+        // (15000.0012, 15000.0006, 15000.0000) with reverse pad indices that previously violated
+        // strict weak ordering under pairwise 1e-3 um epsilon comparisons. Set sub-um positions
+        // directly on the Board (avoiding 6-sig-fig stream rounding in make_dsn) and assert
+        // that the exact 0.6 nm differences are present before planning.
         krtest::BoardSpec s;
         s.w = 30000;
         s.h = 30000;
@@ -1065,16 +1116,41 @@ TEST_CASE("escape lanes: PR #223 review regression tests (findings #1-#8)", "[es
         s.extra_library = lib.str();
         s.comps = {
             {"C6", "J1", 6000, 15000},
-            {"T1", "TP0", 24000, 15000.0012},
-            {"T1", "TP1", 24000, 15000.0006},
-            {"T1", "TP2", 24000, 15000.0000},
-            {"T1", "TP3", 24000, 17500.0000},
-            {"T1", "TP4", 24000, 19000.0000},
-            {"T1", "TP5", 24000, 20500.0000},
+            {"T1", "TP0", 24000, 15000},
+            {"T1", "TP1", 24000, 15000},
+            {"T1", "TP2", 24000, 15000},
+            {"T1", "TP3", 24000, 17500},
+            {"T1", "TP4", 24000, 19000},
+            {"T1", "TP5", 24000, 20500},
         };
         for (int r = 0; r < 6; ++r)
             s.nets.push_back({"E_" + std::to_string(r), {"J1-" + std::to_string(r + 1), "TP" + std::to_string(r) + "-1"}});
-        const Board b = read_dsn(krtest::make_dsn(s));
+        Board b = read_dsn(krtest::make_dsn(s));
+        auto shift_pad_y = [&](const std::string& ref, double y_exact) {
+            for (auto& p : b.pads) {
+                if (p.ref != ref) continue;
+                const double dy = y_exact - p.pos.y;
+                p.pos.y = y_exact;
+                for (auto& cs : p.copper) {
+                    cs.shape.a.y += dy;
+                    cs.shape.b.y += dy;
+                    for (auto& pt : cs.shape.pts) pt.y += dy;
+                }
+            }
+        };
+        shift_pad_y("TP0", 15000.0012);
+        shift_pad_y("TP1", 15000.0006);
+        shift_pad_y("TP2", 15000.0000);
+
+        double y0 = 0.0, y1 = 0.0, y2 = 0.0;
+        for (const auto& p : b.pads) {
+            if (p.ref == "TP0") y0 = p.pos.y;
+            if (p.ref == "TP1") y1 = p.pos.y;
+            if (p.ref == "TP2") y2 = p.pos.y;
+        }
+        REQUIRE(std::abs((y0 - y1) - 0.0006) < 1e-9);
+        REQUIRE(std::abs((y1 - y2) - 0.0006) < 1e-9);
+        REQUIRE(std::abs((y0 - y2) - 0.0012) < 1e-9);
 
         RouterOptions opt;
         opt.edge_clearance_um = 300.0;
@@ -1164,5 +1240,169 @@ TEST_CASE("escape lanes: PR #223 review regression tests (findings #1-#8)", "[es
         CHECK(r.escape_lanes.pads_escaped == 8);
         CHECK(verify_routes(b, r, opt).empty());
         for (int ni = 0; ni < 8; ++ni) CHECK(copper_connected(b, r, ni, /*existing=*/true));
+    }
+}
+
+TEST_CASE("escape lanes: PR #223 follow-up review regressions (cleanup, rect grid, dedup, verifier rollback)",
+          "[escape_lanes]") {
+    SECTION("follow-up #1: multi-pad net with cleanup/pull-tight stays physically copper_connected along trimmed lane") {
+        // 3-pad nets spanning J1 (2x6 connector with directional escape lanes), mid taps offset
+        // in Y to encourage pull-tight straightening along the reserved lanes, and J2 on the right.
+        krtest::BoardSpec s;
+        s.w = 40000;
+        s.h = 26000;
+        s.layers = 4;
+        s.width = 150;
+        s.clearance = 125;
+        s.with_via = false;
+        s.extra_structure = "    (via \"Via[0-3]_450:200_um\")\n";
+        std::ostringstream lib;
+        lib << "    (image C2X6";
+        int p = 1;
+        for (int r = 0; r < 6; ++r)
+            for (int c = 0; c < 2; ++c)
+                lib << " (pin PadS " << p++ << " " << ((c - 0.5) * 1270.0) << " " << ((r - 2.5) * 1270.0) << ")";
+        lib << ")\n    (image TAP (pin PadT 1 0 0))\n"
+            << "    (padstack PadS (shape (circle F.Cu 500)) (attach off))\n"
+            << "    (padstack PadT (shape (circle F.Cu 500)) (shape (circle In1.Cu 500)) (shape (circle In2.Cu 500)) (shape (circle B.Cu 500)) (attach off))\n"
+            << "    (padstack \"Via[0-3]_450:200_um\" (shape (circle F.Cu 450)) (shape (circle In1.Cu 450)) (shape (circle In2.Cu 450)) (shape (circle B.Cu 450)) (attach off))\n";
+        s.extra_library = lib.str();
+        s.comps = {{"C2X6", "J1", 7000, 13000}, {"C2X6", "J2", 33000, 13000}};
+        for (int i = 0; i < 12; ++i) {
+            const double ty = 5000.0 + (i % 6) * 3200.0;
+            const double tx = 14000.0 + (i / 6) * 6000.0;
+            s.comps.push_back({"TAP", "T" + std::to_string(i), tx, ty});
+            const int r = i / 2, c = i % 2;
+            const int r2 = (r % 2 == 0) ? (r + 1) : (r - 1);
+            const int p1 = r * 2 + c + 1;
+            const int p2 = r2 * 2 + (1 - c) + 1;
+            s.nets.push_back({"MP_" + std::to_string(i),
+                              {"J1-" + std::to_string(p1), "T" + std::to_string(i) + "-1", "J2-" + std::to_string(p2)}});
+        }
+        const Board b = read_dsn(krtest::make_dsn(s));
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300.0;
+        opt.grid_um = 100.0;
+        opt.cleanup = true;
+        opt.escape_lanes = true;
+
+        const RouteResult r = route_board(b, opt);
+        CHECK(r.escape_lanes.pads_escaped > 0);
+        CHECK(r.escape_lanes.pads_used > 0);
+        CHECK(r.connections_routed == r.connections);
+        CHECK(verify_routes(b, r, opt).empty());
+        check_all_routed_connected(b, r);
+    }
+
+    SECTION("follow-up #2: rectangular grid skips sides where ch_steps exceeds transverse dimension") {
+        // nx = 301, ny = 101, g = 100 um, width = 15100 um -> ch_steps = 152 (< max(301,101), > ny = 101).
+        BackplaneSpec spec;
+        spec.rows = 6;
+        spec.cols = 2;
+        spec.width_um = 15100.0;
+        spec.clearance_um = 100.0;
+        spec.layers = 2;
+        const Board b = read_dsn(make_backplane_dsn(spec));
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300.0;
+        EscapeGridSpec rect_grid;
+        rect_grid.g = 100.0;
+        rect_grid.origin = {0.0, 0.0};
+        rect_grid.nx = 301;
+        rect_grid.ny = 101;
+        const EscapeLanePlan plan =
+            detail::plan_directional_escape_lanes_raw(b, opt, rect_grid, EscapeLaneConfig{}, nullptr);
+        CHECK(plan.report.enabled);
+        CHECK(plan.lanes.empty());
+
+        // Same rectangular grid check on a BGA region.
+        BgaFixtureSpec bspec;
+        bspec.n = 4;
+        bspec.width_um = 15100.0;
+        bspec.clearance_um = 100.0;
+        const Board bb = read_dsn(make_bga_dsn(bspec));
+        const EscapeLanePlan bplan =
+            detail::plan_directional_escape_lanes_raw(bb, opt, rect_grid, EscapeLaneConfig{}, nullptr);
+        CHECK(bplan.report.enabled);
+        CHECK(bplan.lanes.empty());
+    }
+
+    SECTION("follow-up #3: fine-grid long directional escape lanes deduplicate terminals in O(N)") {
+        BackplaneSpec spec;
+        spec.rows = 6;
+        spec.cols = 2;
+        spec.layers = 4;
+        spec.tht = false;
+        spec.scramble_pairs = true;
+        spec.span_x_um = 20000.0;
+        const Board b = read_dsn(make_backplane_dsn(spec));
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300.0;
+        opt.grid_um = 50.0;  // fine grid -> long multi-hundred-cell lane terminal lists
+        opt.escape_lanes = true;
+        opt.threads = 1;
+
+        const RouteResult r1 = route_board(b, opt);
+        CHECK(r1.escape_lanes.pads_escaped > 0);
+        CHECK(r1.connections_routed == r1.connections);
+        CHECK(verify_routes(b, r1, opt).empty());
+        check_all_routed_connected(b, r1);
+
+        RouterOptions opt4 = opt;
+        opt4.threads = 4;
+        const RouteResult r4 = route_board(b, opt4);
+        CHECK(r1.expansions == r4.expansions);
+        CHECK(render_ses(b, r1) == render_ses(b, r4));
+    }
+
+    SECTION("follow-up #4: verifier rollback reconciles escape_lanes.pads_used and escape_vias_used") {
+        // 1x6 vertical connectors J1 (x=5000) and J2 (x=25000) separated by a full-height
+        // claimable solder-mask wall on F.Cu and a solid keepout wall on B.Cu. All 6 nets must
+        // cross the single claimable aperture on F.Cu, so verifier rollback drops 5 of 6 nets
+        // while keeping only 1 surviving net (2 used escape lanes total, 1 per connector).
+        krtest::BoardSpec s;
+        s.w = 30000;
+        s.h = 18000;
+        s.layers = 2;
+        s.width = 150;
+        s.clearance = 125;
+        std::ostringstream lib;
+        lib << "    (image C6";
+        for (int r = 0; r < 6; ++r) lib << " (pin P1 " << (r + 1) << " 0 " << ((r - 2.5) * 1500.0) << ")";
+        lib << ")\n    (padstack P1 (shape (circle F.Cu 500)) (attach off))\n";
+        s.extra_library = lib.str();
+        s.extra_structure =
+            "    (keepout \"kr_graphic|mask|board|F.Cu|0|claim\" (polygon F.Cu 0  14500 -100  15500 -100  15500 18100  14500 18100))\n"
+            "    (keepout \"\" (polygon B.Cu 0  14500 -100  15500 -100  15500 18100  14500 18100))\n";
+        s.comps = {{"C6", "J1", 5000, 9000}, {"C6", "J2", 25000, 9000}};
+        for (int r = 0; r < 6; ++r)
+            s.nets.push_back({"M_" + std::to_string(r), {"J1-" + std::to_string(r + 1), "J2-" + std::to_string(r + 1)}});
+        const Board b = read_dsn(krtest::make_dsn(s));
+        REQUIRE(b.keepouts.size() == 2);
+        REQUIRE(b.keepouts[0].claimable);
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300.0;
+        opt.grid_um = 100.0;
+        opt.escape_lanes = true;
+
+        const RouteResult r = route_board(b, opt);
+        REQUIRE(r.nets_dropped_by_verifier == 5);
+        CHECK(r.connections_routed == 1);
+        CHECK(r.escape_lanes.pads_escaped == 12);
+        // Only the 1 surviving net's lanes (at most 2 pads across J1 and J2) may be counted as used.
+        CHECK(r.escape_lanes.pads_used <= 2);
+        CHECK(r.escape_lanes.pads_used > 0);
+        int sum_reg_used = 0, sum_reg_vias = 0;
+        for (const auto& reg : r.escape_lanes.regions) {
+            sum_reg_used += reg.pads_used;
+            sum_reg_vias += reg.escape_vias_used;
+        }
+        CHECK(sum_reg_used == r.escape_lanes.pads_used);
+        CHECK(sum_reg_vias == r.escape_lanes.escape_vias_used);
+        CHECK(verify_routes(b, r, opt).empty());
     }
 }

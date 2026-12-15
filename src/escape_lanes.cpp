@@ -1111,6 +1111,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
             const int dir = horiz ? dx : dy;
             const int dim_l = horiz ? gr.nx : gr.ny;
             const int dim_t = horiz ? gr.ny : gr.nx;
+            if (ch64 >= static_cast<int64_t>(dim_t) - 1 || ch64 >= static_cast<int64_t>(dim_l) - 1) continue;
             const std::vector<int> pref_layers = preferred_signal_layers(board, dx, dy);
             if (pref_layers.empty()) continue;
 
@@ -1408,6 +1409,7 @@ void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const s
             const int dir = horiz ? dx : dy;
             const int dim_l = horiz ? gr.nx : gr.ny;
             const int dim_t = horiz ? gr.ny : gr.nx;
+            if (ch64 >= static_cast<int64_t>(dim_t) - 1 || ch64 >= static_cast<int64_t>(dim_l) - 1) continue;
             const std::vector<int> sig_layers = preferred_signal_layers(board, dx, dy);
             if (sig_layers.empty()) continue;
 

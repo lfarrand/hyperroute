@@ -1318,6 +1318,7 @@ private:
         std::vector<std::pair<int, int>> lane_cells;
         std::vector<int> lane_nodes;
         bool is_lane = false;
+        bool lane_used_via = false;
         std::string lane_part;
     };
     std::vector<Escape> escapes_;
@@ -1340,6 +1341,7 @@ private:
     // Keep the escapes a connection ended on, as routed copper of their nets; drop the rest
     // (they only ever kept other nets clear) and give the board back its own copper.
     void finish_escapes(RouteResult& res);
+    void finalize_escape_lanes_report(RouteResult& res);
 
     void build_terminals(RouteResult& res);
     std::string terminal_blocker(Ctx& cx, int net, const Pad& pad, double width) const;
