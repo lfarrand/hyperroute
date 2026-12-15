@@ -97,6 +97,9 @@ int add_pad(Board& b, const std::string& ref, const std::string& pin, int net, V
 TEST_CASE("normalize_existing_copper snaps sub-micron off-center trace ends to pads, vias and wires, not across gaps",
           "[existing_normalize][existing][normalize]") {
     Board b = minimal_board(2);
+    // Micro-scale fixture (0.2 um pads / traces): use matching 0.5 um clearance so the foreign
+    // pad F1 at 1.0 um (0.7 um copper gap) is legal and tests same-net filtering rather than DRC.
+    b.default_clearance = 0.5;
     const int net_a = add_net(b, "NET_A");
     const int net_b = add_net(b, "NET_B");
 
@@ -1076,4 +1079,304 @@ TEST_CASE("fixed-point dead-ring and bridge pruning removes bridge-separated dea
     }
     CHECK(ec.pad_group[0] >= 0);
     CHECK(ec.pad_group[0] == ec.pad_group[1]);
+}
+
+// ---------------------------------------------------------------- PR #217 Round-3 review regressions
+
+TEST_CASE("read_dsn partial-span via padstacks preserve top/bot span on 4-layer boards (review #3.1)",
+          "[existing_normalize][existing][normalize][dsn]") {
+    BoardSpec s;
+    s.layers = 4;
+    s.comps = {{"SMD1", "S1", 2000, 5000, "front"}, {"SMD1", "S2", 12000, 5000, "back"}};
+    s.nets = {{"N", {"S1-1", "S2-1"}}};
+    // Partial via padstack on F.Cu + In1.Cu only (top=0, bot=1; layer_from/layer_to unset).
+    s.extra_library =
+        "    (padstack ViaPartial01 (shape (circle F.Cu 600)) (shape (circle In1.Cu 600)) (attach off))\n";
+    s.wiring =
+        "    (wire (path F.Cu 250 2000 5000 7000 5000) (net N))\n"
+        "    (via ViaPartial01 7000 5000 (net N))\n"
+        "    (wire (path B.Cu 250 7000 5000 12000 5000) (net N))\n";
+    Board b = read_dsn(make_dsn(s));
+    const auto ec = detail::analyse_existing(b, {}, {});
+    // S1 (F.Cu) and S2 (B.Cu) must NOT be joined through the F.Cu..In1.Cu partial via!
+    CHECK(ec.pad_group[static_cast<std::size_t>(pad_of(b, "S1"))] !=
+          ec.pad_group[static_cast<std::size_t>(pad_of(b, "S2"))]);
+
+    // Adding an In1.Cu wire from the same partial via DOES connect to F.Cu via layers 0..1.
+    b.fixed_wires.push_back({net_of(b, "N"), 1, 250.0, {{7000, 5000}, {9000, 5000}}});
+    const auto ec2 = detail::analyse_existing(b, {}, {});
+    CHECK(ec2.seg_group[0] >= 0);
+    CHECK(ec2.seg_group[0] == ec2.seg_group[2]);  // F.Cu wire joined to In1.Cu wire
+    CHECK(ec2.seg_group[0] != ec2.seg_group[1]);  // B.Cu wire stays disconnected
+}
+
+TEST_CASE("Thompson NFA supports word-boundary \\b/\\B assertions and rejects unknown alpha escapes (review #3.2)",
+          "[existing_normalize][existing][normalize]") {
+    std::string err;
+    CHECK(NetScopeFilter::pattern_matches(R"(re:\bGND\b)", "GND", false, &err));
+    CHECK(err.empty());
+    CHECK_FALSE(NetScopeFilter::pattern_matches(R"(re:\bGND\b)", "bGNDb", false, &err));
+    CHECK(NetScopeFilter::pattern_matches(R"(re:.*\bGND\b.*)", "/PWR/GND-1", false, &err));
+    CHECK_FALSE(NetScopeFilter::pattern_matches(R"(re:.*\bGND\b.*)", "/PWR/GND_1", false, &err));
+    CHECK(NetScopeFilter::pattern_matches(R"(re:.*\BGND\B.*)", "AGNDA", false, &err));
+    CHECK_FALSE(NetScopeFilter::pattern_matches(R"(re:.*\BGND\B.*)", "GND", false, &err));
+    CHECK_FALSE(NetScopeFilter::pattern_matches(R"(re:.*\BGND\B.*)", "/PWR/GND-1", false, &err));
+
+    // Unknown ASCII letter escape is rejected rather than silently treated as a literal character.
+    CHECK_FALSE(NetScopeFilter::pattern_matches(R"(re:\q)", "q", false, &err));
+    CHECK_FALSE(err.empty());
+
+    // Protection check with \bGND\b protects GND, not bGNDb.
+    NetScopeFilter f;
+    f.protected_nets = {R"(re:\bGND\b)"};
+    CHECK(f.validate().empty());
+    CHECK(f.net_protected("GND"));
+    CHECK_FALSE(f.net_protected("bGNDb"));
+}
+
+TEST_CASE("normalize_existing_copper ignores Pad::pos lying outside offset layer copper (review #3.3)",
+          "[existing_normalize][existing][normalize]") {
+    Board b = minimal_board(2);
+    const int n = add_net(b, "SIG");
+    // Pad pin origin is (2000, 5000), while its F.Cu copper is offset to x in [2500, 3500].
+    add_pad(b, "P1", "1", n, {2000, 5000}, 0, Shape::rect(2500, 4800, 3500, 5200));
+    b.fixed_wires.push_back({n, 0, 250.0, {{2001.0, 5000}, {6000, 5000}}});
+
+    ExistingNormalizeOptions opt;
+    opt.snap_tolerance_um = 2.0;
+    const ExistingNormalizeStats st = detail::normalize_existing_copper(b, opt);
+    CHECK(st.endpoints_snapped_to_pad == 0);
+    CHECK(b.fixed_wires[0].pts.front().x == 2001.0);
+}
+
+TEST_CASE("normalize_existing_copper rejects snaps that would violate clearance to foreign copper (review #3.4)",
+          "[existing_normalize][existing][normalize]") {
+    Board b = minimal_board(2);
+    const int net_a = add_net(b, "A");
+    const int net_b = add_net(b, "B");
+    add_pad(b, "A1", "1", net_a, {2000, 5000}, 0, Shape::circle({2000, 5000}, 400));
+    add_pad(b, "A2", "1", net_a, {8000, 5001.5}, 0, Shape::circle({8000, 5001.5}, 400));
+    // Track A: (2000, 5000) -> (8000, 5000), width 250, clearance 200.
+    // Foreign track B: (2000, 5450) -> (8000, 5450), width 250 -> exact legal gap 200.0 um.
+    // Snapping A's end to (8000, 5001.5) would cut the gap to 198.5 um < 200 um -> MUST reject!
+    b.fixed_wires.push_back({net_a, 0, 250.0, {{2000, 5000}, {8000, 5000}}});
+    b.fixed_wires.push_back({net_b, 0, 250.0, {{2000, 5450}, {8000, 5450}}});
+
+    ExistingNormalizeOptions opt;
+    opt.snap_tolerance_um = 2.0;
+    const ExistingNormalizeStats blocked = detail::normalize_existing_copper(b, opt);
+    CHECK(blocked.endpoints_snapped_to_pad == 0);
+    CHECK(b.fixed_wires[0].pts.back().y == 5000.0);
+
+    // Move foreign track B 10 um further away (new gap 208.5 um >= 200 um) -> snap is safe & accepted!
+    b.fixed_wires[1].pts = {{2000, 5460}, {8000, 5460}};
+    const ExistingNormalizeStats ok = detail::normalize_existing_copper(b, opt);
+    CHECK(ok.endpoints_snapped_to_pad == 1);
+    CHECK(b.fixed_wires[0].pts.back().y == 5001.5);
+}
+
+TEST_CASE("NetScopeFilter and analyse_existing fail closed when any scope regex is invalid (review #3.5)",
+          "[existing_normalize][existing][normalize]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "T1", 2000, 5000}, {"TP1", "T2", 8000, 5000}};
+    s.nets = {{"GND", {"T1-1", "T2-1"}}};
+    s.wiring =
+        "    (wire (path F.Cu 250 2000 5000 8000 5000) (net GND))\n"
+        "    (wire (path F.Cu 250 5000 5000 5000 7000) (net GND))\n";  // dangling stub
+    Board b = read_dsn(make_dsn(s));
+    const std::vector<uint8_t> all(b.nets.size(), 1);
+
+    // Invalid protected_nets regex -> every net becomes immutable (neither rerouted nor pruned).
+    NetScopeFilter bad_prot;
+    bad_prot.protected_nets = {"re:(GND"};
+    CHECK_FALSE(bad_prot.validate().empty());
+    CHECK(bad_prot.net_protected("GND"));
+    CHECK_FALSE(bad_prot.net_routable("GND"));
+    CHECK(bad_prot.routable_mask(b) == std::vector<uint8_t>{0});
+    const auto ec1 = detail::analyse_existing(b, all, all, bad_prot);
+    for (Removal r : ec1.seg_removed) CHECK(r == Removal::Kept);
+
+    // Invalid exclude_patterns regex -> fail closed.
+    NetScopeFilter bad_excl;
+    bad_excl.exclude_patterns = {"re:[bad"};
+    CHECK_FALSE(bad_excl.net_included("GND"));
+    const auto ec2 = detail::analyse_existing(b, all, all, bad_excl);
+    for (Removal r : ec2.seg_removed) CHECK(r == Removal::Kept);
+
+    // Invalid inline exclusion regex -> fail closed.
+    NetScopeFilter bad_inline;
+    bad_inline.include_patterns = {"*", "!re:[bad"};
+    CHECK_FALSE(bad_inline.net_included("GND"));
+    const auto ec3 = detail::analyse_existing(b, all, all, bad_inline);
+    for (Removal r : ec3.seg_removed) CHECK(r == Removal::Kept);
+}
+
+TEST_CASE("locked copper counts as an anchor so unlocked tracks to a locked via survive drop_dangling (review #3.6)",
+          "[existing_normalize][existing][normalize]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "T1", 2000, 5000}, {"TP1", "T2", 14000, 5000}};
+    s.nets = {{"N", {"T1-1", "T2-1"}}};
+    // One pad T1, an unlocked track to a locked via at (8000, 5000), and no pour.
+    s.wiring =
+        "    (wire (path F.Cu 250 2000 5000 8000 5000) (net N))\n"
+        "    (via \"Via[0-1]_600:300_um\" 8000 5000 (net N))\n";
+    Board b = read_dsn(make_dsn(s));
+
+    NetScopeFilter scope;
+    scope.fixed_wire_ids = {"w-unlocked"};
+    scope.fixed_via_ids = {"v-locked"};
+    scope.locked_copper_ids = {"v-locked"};
+
+    const auto ec = detail::analyse_existing(b, {}, net_flags(b, {"N"}), scope);
+    REQUIRE(ec.segs.size() == 1);
+    REQUIRE(ec.via_removed.size() == 1);
+    CHECK(ec.seg_removed[0] == Removal::Kept);
+    CHECK(ec.via_removed[0] == Removal::Kept);
+    CHECK(ec.pad_group[static_cast<std::size_t>(pad_of(b, "T1"))] >= 0);
+    CHECK(ec.pad_group[static_cast<std::size_t>(pad_of(b, "T1"))] == ec.via_group[0]);
+}
+
+TEST_CASE("exact off-board cap containment rejects rim protrusions between discrete sample angles (review #3.7)",
+          "[existing_normalize][existing][normalize][obstacles][off_board]") {
+    Board b = minimal_board(2);
+    const int net_a = add_net(b, "A");
+    // Exact review counterexample: circular pad at (300, 5000), r = 610 (extends to x = -310).
+    add_pad(b, "P1", "1", net_a, {300, 5000}, -1, Shape::circle({300, 5000}, 610));
+
+    RouterOptions raw;
+    raw.edge_clearance_um = 500.0;
+    raw.clearance_margin_um = 10.0;
+    const RouterOptions opt = detail::with_margin(raw);
+    const auto wins = detail::edge_pad_outline_windows(b, opt.edge_clearance_um);
+    REQUIRE(wins.size() == 1);
+    const StaticChecker chk(b, opt);
+
+    // Disk at (25, 5400), r = 125: off-board rim reaches 610.412 um from (300, 5000) > 610 -> REJECTED!
+    CHECK_FALSE(chk.clear_with_edge_windows(net_a, 0, false, Shape::circle({25, 5400}, 125), 0, wins));
+    // Slightly smaller radius r = 124: farthest off-board rim is 609.412 um <= 610 -> ACCEPTED!
+    CHECK(chk.clear_with_edge_windows(net_a, 0, false, Shape::circle({25, 5400}, 124), 0, wins));
+}
+
+TEST_CASE("non-crossing edge-adjacent pad requires track copper to stay at least as far from edge as pad (review #3.8)",
+          "[existing_normalize][existing][normalize][obstacles][off_board]") {
+    Board b = minimal_board(2);
+    const int net_sig = add_net(b, "SIG");
+    // J3 fixture: capsule pad y in [250..1500], r = 100 -> pad edge distance is 150 um (does NOT cross outline).
+    add_pad(b, "J3", "1", net_sig, {12000, 875}, 0, Shape::capsule({12000, 250}, {12000, 1500}, 100));
+
+    RouterOptions raw;
+    raw.edge_clearance_um = 500.0;
+    raw.clearance_margin_um = 10.0;
+    const RouterOptions opt = detail::with_margin(raw);
+    const auto wins = detail::edge_pad_outline_windows(b, opt.edge_clearance_um);
+    REQUIRE(wins.size() == 1);
+    CHECK_FALSE(wins[0].crosses_outline);
+    const StaticChecker chk(b, opt);
+
+    // Exact review counterexample: r = 75 track from (12000, 75) to (12000, 1000) touches y = 0 < 150 -> REJECTED!
+    CHECK_FALSE(chk.clear_with_edge_windows(net_sig, 0, false, Shape::capsule({12000, 75}, {12000, 1000}, 75), 0, wins));
+    // Track ending at pad cap center (12000, 250) with r = 75 stays 175 um >= 150 um from edge -> ACCEPTED!
+    CHECK(chk.clear_with_edge_windows(net_sig, 0, false, Shape::capsule({12000, 250}, {12000, 1000}, 75), 0, wins));
+}
+
+TEST_CASE("spatially indexed T-joint splitting and snapping scale cleanly with deterministic tie-breaking (review #3.9)",
+          "[existing_normalize][existing][normalize]") {
+    Board b = minimal_board(2);
+    const int n = add_net(b, "BUS");
+    // 2000 disjoint segments spread across a large board plus one T-joint and one 1.0 um endpoint snap.
+    for (int i = 0; i < 2000; ++i) {
+        const double x = 1000.0 + i * 500.0;
+        b.fixed_wires.push_back({n, 0, 200.0, {{x, 1000.0}, {x + 200.0, 1000.0}}});
+    }
+    // Host wire and T-joint branch.
+    const std::size_t host_idx = b.fixed_wires.size();
+    b.fixed_wires.push_back({n, 0, 200.0, {{1000.0, 5000.0}, {5000.0, 5000.0}}});
+    b.fixed_wires.push_back({n, 0, 200.0, {{3000.0, 7000.0}, {3000.0, 5000.0}}});
+    // Equal-distance tie-break: two earlier wire ends at (8000, 5000) and (8002.5, 5000) (> 2.0 um
+    // apart so they don't snap to each other); new end at (8001.25, 5000) is equidistant (1.25 um)
+    // and must deterministically snap to the lower-index earlier endpoint (8000, 5000).
+    b.fixed_wires.push_back({n, 0, 200.0, {{7000.0, 5000.0}, {8000.0, 5000.0}}});
+    b.fixed_wires.push_back({n, 0, 200.0, {{9000.0, 5000.0}, {8002.5, 5000.0}}});
+    const std::size_t tie_idx = b.fixed_wires.size();
+    b.fixed_wires.push_back({n, 0, 200.0, {{8001.25, 5000.0}, {8001.25, 7000.0}}});
+
+    ExistingNormalizeOptions opt;
+    opt.snap_tolerance_um = 2.0;
+    const ExistingNormalizeStats st = detail::normalize_existing_copper(b, opt);
+    CHECK(st.t_joints_split == 1);
+    CHECK(b.fixed_wires[host_idx].pts.size() == 3);
+    CHECK(st.endpoints_snapped_to_wire == 1);
+    CHECK(b.fixed_wires[tie_idx].pts.front().x == 8000.0);
+}
+
+TEST_CASE("normalize_existing_copper is strictly idempotent when pad and via anchors overlap (review #3.10)",
+          "[existing_normalize][existing][normalize]") {
+    Board b = minimal_board(2);
+    const int n = add_net(b, "SIG");
+    // Exact review counterexample: pad at (2000, 5000), spanning via at (2001.5, 5000), wire end at (2003, 5000).
+    add_pad(b, "P1", "1", n, {2000.0, 5000.0}, 0, Shape::circle({2000.0, 5000.0}, 400.0));
+    b.fixed_vias.push_back({n, 0, {2001.5, 5000.0}});
+    b.fixed_wires.push_back({n, 0, 250.0, {{2003.0, 5000.0}, {8000.0, 5000.0}}});
+
+    ExistingNormalizeOptions opt;
+    opt.snap_tolerance_um = 2.0;
+    opt.split_t_joints = false;
+
+    const ExistingNormalizeStats first = detail::normalize_existing_copper(b, opt);
+    CHECK(first.endpoints_snapped_to_via == 1);
+    CHECK(first.endpoints_snapped_to_pad == 0);
+    CHECK(b.fixed_wires[0].pts.front().x == 2001.5);
+
+    // Second call must preserve the exact via anchor (0 snaps, no 3 um drift to pad!).
+    const ExistingNormalizeStats second = detail::normalize_existing_copper(b, opt);
+    CHECK(second.endpoints_snapped_to_via == 0);
+    CHECK(second.endpoints_snapped_to_pad == 0);
+    CHECK(b.fixed_wires[0].pts.front().x == 2001.5);
+}
+
+TEST_CASE("edge_pad_outline_windows detects pads crossing acute board corners via vertex bisector (review #3.11)",
+          "[existing_normalize][existing][normalize][obstacles][off_board]") {
+    Board b = minimal_board(2);
+    // Exact review counterexample: acute triangular outline with 5.7 deg apex at (0, 0).
+    b.boundaries = {{{0.0, 0.0}, {20000.0, 0.0}, {20000.0, 2000.0}}};
+    const int n = add_net(b, "SIG");
+    const int p_acute = add_pad(b, "P1", "1", n, {-950.0, 0.0}, -1, Shape::circle({-950.0, 0.0}, 1000.0));
+
+    const auto wins = detail::edge_pad_outline_windows(b, 500.0);
+    REQUIRE(wins.size() == 1);
+    CHECK(wins[0].pad == p_acute);
+    CHECK(wins[0].crosses_outline);
+}
+
+TEST_CASE("capsule outline checks on many-edge polygonal outlines reject distant edges via AABB fast path (review #3.12)",
+          "[existing_normalize][existing][normalize][obstacles]") {
+    Board b = minimal_board(2);
+    // 200-edge circular board outline of radius 10000 centered at (10000, 10000).
+    std::vector<Vec2> poly;
+    constexpr int kEdges = 200;
+    constexpr double kPi = 3.14159265358979323846;
+    for (int i = 0; i < kEdges; ++i) {
+        const double ang = 2.0 * kPi * i / kEdges;
+        poly.push_back({10000.0 + 10000.0 * std::cos(ang), 10000.0 + 10000.0 * std::sin(ang)});
+    }
+    b.boundaries = {std::move(poly)};
+    const int n = add_net(b, "SIG");
+    add_pad(b, "E1", "1", n, {20000.0, 10000.0}, -1, Shape::circle({20000.0, 10000.0}, 600.0));
+
+    RouterOptions raw;
+    raw.edge_clearance_um = 500.0;
+    raw.clearance_margin_um = 10.0;
+    const RouterOptions opt = detail::with_margin(raw);
+    const auto wins = detail::edge_pad_outline_windows(b, opt.edge_clearance_um);
+    REQUIRE(wins.size() == 1);
+    const StaticChecker chk(b, opt);
+
+    // Interior tracks far from all 200 edges pass quickly; entry into E1 passes; off-board fails.
+    for (int i = 0; i < 50; ++i) {
+        CHECK(chk.clear_with_edge_windows(n, 0, false,
+                                          Shape::capsule({6000.0, 6000.0 + i * 100.0}, {14000.0, 6000.0 + i * 100.0}, 125.0),
+                                          0, wins));
+    }
+    CHECK(chk.clear_with_edge_windows(n, 0, false, Shape::capsule({18000.0, 10000.0}, {19800.0, 10000.0}, 125.0), 0, wins));
+    CHECK_FALSE(chk.clear_with_edge_windows(n, 0, false, Shape::capsule({10000.0, 18000.0}, {10000.0, 20500.0}, 125.0), 0, wins));
 }
