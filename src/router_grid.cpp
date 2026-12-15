@@ -1102,6 +1102,422 @@ bool GridRouter::plan_boxed_pad_access() {
     return escapes_.size() != first;
 }
 
+// Off-grid terminal access for pads that have zero legal grid terminals on their own copper
+// (typically fine-pitch SMD pads whose legal strip sits between grid lines, or 0.4 mm pitch
+// QFN/WSON/WLCSP pads where the pad body is narrower than track_width + 2 * clearance + 2 * margin
+// while an outer/inner pad-end landing with solid semicircular-cap overlap clears all rules).
+// Every emitted stub is verified with detail::StaticChecker::clear() (full static margin) and
+// dropped by finish_escapes() unless reached by a routed path.
+bool GridRouter::plan_no_terminal_pad_access() {
+    static constexpr double kStubMarginUm = 1000.0;
+    static constexpr double kStubAreaUm2 = 1.0e6;
+    static constexpr int kMaxExtSteps = 10;
+    static constexpr double kInvSqrt2 = 1.0 / kSqrt2;
+    // Ordered around the compass (step +1 is 45 deg CCW, -1 is 45 deg CW) so cap-overlap
+    // approaches can try straight outward and +/-45 deg fan-out.
+    static constexpr std::array<Vec2, 8> kCompass = {{{1, 0}, {kInvSqrt2, kInvSqrt2}, {0, 1}, {-kInvSqrt2, kInvSqrt2},
+                                                      {-1, 0}, {-kInvSqrt2, -kInvSqrt2}, {0, -1}, {kInvSqrt2, -kInvSqrt2}}};
+    static constexpr std::array<int, 8> kCardFirst = {0, 4, 2, 6, 1, 3, 5, 7};
+
+    struct PadCand {
+        int net;
+        std::size_t k;
+        int first_layer;
+        double x, y;
+    };
+    std::vector<PadCand> pending;
+    detail::QueryScratch qs;
+
+    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        const int net = static_cast<int>(ni);
+        const NetPlan& p = plans_[ni];
+        if (!p.routable) continue;
+        const bool can_neck = opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 && b_.nets[ni].min_width <= w_def_ + 1e-9;
+        for (std::size_t k = 0; k < b_.nets[ni].pads.size(); ++k) {
+            if (p.off(k)) continue;
+            if (std::any_of(escapes_.begin(), escapes_.end(),
+                            [&](const Escape& e) { return e.net == net && e.k == static_cast<int>(k); }))
+                continue;
+            const Pad& pad = b_.pads[b_.nets[ni].pads[k]];
+            if (pad.copper.empty()) continue;
+
+            auto has_grid_term = [&](double width) {
+                for (int l = 0; l < nl_; ++l) {
+                    Box bb;
+                    for (const auto& cs : pad.copper)
+                        if (cs.layer == -1 || cs.layer == l) bb.add(cs.shape.bbox());
+                    if (bb.empty()) continue;
+                    const int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
+                    const int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
+                    for (int y = y0; y <= y1; ++y)
+                        for (int x = x0; x <= x1; ++x) {
+                            const Vec2 q = center(x, y);
+                            bool inside = false;
+                            for (const auto& cs : pad.copper)
+                                if ((cs.layer == -1 || cs.layer == l) && point_in_shape(q, cs.shape)) inside = true;
+                            if (inside && exact_ok_ro(qs, net, l, q, q, width)) return true;
+                        }
+                }
+                return false;
+            };
+            if (has_grid_term(p.w) || (can_neck && has_grid_term(w_def_))) continue;
+            const int fl = pad.copper.front().layer >= 0 ? pad.copper.front().layer : 0;
+            pending.push_back({net, k, fl, pad.pos.x, pad.pos.y});
+        }
+    }
+    if (pending.empty()) return false;
+
+    // Spatial order along each footprint so adjacent fine-pitch pads (QFNs, resistor arrays)
+    // alternate cleanly outward/inward instead of fragmenting rows by net-index order.
+    std::sort(pending.begin(), pending.end(), [&](const PadCand& a, const PadCand& b) {
+        const Pad& pa = b_.pads[b_.nets[static_cast<std::size_t>(a.net)].pads[a.k]];
+        const Pad& pb = b_.pads[b_.nets[static_cast<std::size_t>(b.net)].pads[b.k]];
+        if (pa.ref != pb.ref) return pa.ref < pb.ref;
+        if (a.first_layer != b.first_layer) return a.first_layer < b.first_layer;
+        const long long ax = std::llround(a.x * 1e3), bx = std::llround(b.x * 1e3);
+        if (ax != bx) return ax < bx;
+        const long long ay = std::llround(a.y * 1e3), by = std::llround(b.y * 1e3);
+        if (ay != by) return ay < by;
+        return std::tie(a.net, a.k) < std::tie(b.net, b.k);
+    });
+
+    const std::size_t first = escapes_.size();
+    const bool has_named_keepouts =
+        std::any_of(b_.keepouts.begin(), b_.keepouts.end(), [](const Keepout& ko) { return !ko.name.empty(); });
+    const std::size_t extra = std::max<std::size_t>(64, static_cast<std::size_t>(std::ceil(kStubAreaUm2 / (g_ * g_))));
+    std::vector<uint32_t> seen(layer_cells_, 0);
+    uint32_t gen = 0;
+    std::unique_ptr<detail::StaticChecker> checker;
+
+    for (const PadCand& pcand : pending) {
+        const int net = pcand.net;
+        const std::size_t ni = static_cast<std::size_t>(net);
+        const std::size_t k = pcand.k;
+        const NetPlan& p = plans_[ni];
+        const Pad& pad = b_.pads[b_.nets[ni].pads[k]];
+        const bool can_via = nl_ > 1 && p.via >= 0;
+        const double vreach = can_via ? via_exact_reach(p.via_dia, p.via_drill, p.c) : 0.0;
+
+        std::vector<double> widths{p.w};
+        if (opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 && b_.nets[ni].min_width <= w_def_ + 1e-9)
+            widths.push_back(w_def_);
+
+        Escape best;
+        double best_len = 1e300;
+
+        for (double w : widths) {
+            const bool is_neck = w < p.w - 1e-9;
+            // Solid semicircular-cap overlap into the pad when no interior landing fits.
+            const double min_overlap = std::min(w * 0.4, std::max(20.0, 4.0 / b_.units_per_um()));
+            const double c_stat = p.c + sx_;
+
+            for (const auto& cs : pad.copper) {
+                const Box bb = cs.shape.bbox();
+                if (bb.empty()) continue;
+                const Box neck_box = bb.inflated(opt_.neckdown_um);
+                auto in_neck = [&](Vec2 q) {
+                    if (!is_neck) return true;
+                    return q.x >= neck_box.x0 && q.x <= neck_box.x1 && q.y >= neck_box.y0 && q.y <= neck_box.y1;
+                };
+                const int l0 = cs.layer >= 0 ? cs.layer : 0;
+                const int l1 = cs.layer >= 0 ? cs.layer : nl_ - 1;
+
+                for (int layer = l0; layer <= l1; ++layer) {
+                    // Named graphic/mask keepouts are owned by plan_graphic_access(), which
+                    // enforces strict pad-inset contact intervals; do not override it here.
+                    if (has_named_keepouts) {
+                        bool near_graphic = false;
+                        const double g_reach = w * 0.5 + std::max(c_stat, max_item_clearance_);
+                        index_.query(bb.inflated(g_reach), qs, [&](int i) {
+                            const StaticItem& it = items_[static_cast<std::size_t>(i)];
+                            if ((it.layer >= 0 && it.layer != layer) || it.name.empty() || it.net == net) return true;
+                            const bool mask = it.kind == StaticItem::Kind::MaskKeepout;
+                            if (!mask && it.kind != StaticItem::Kind::Keepout &&
+                                it.kind != StaticItem::Kind::FixedCopper)
+                                return true;
+                            const double clearance = mask ? it.clearance : std::max(c_stat, it.clearance);
+                            near_graphic = dist_shape_shape(cs.shape, it.shape) < w * 0.5 + clearance;
+                            return !near_graphic;
+                        });
+                        if (near_graphic) continue;
+                    }
+
+                    auto escapable_at = [&](int vx, int vy) -> bool {
+                        std::vector<std::pair<int, int>> pocket;
+                        if (local_layer_escapes(qs, net, layer, w, can_via, /*main_via_limit=*/0, vreach,
+                                                kStubMarginUm, {{vx, vy}}, vx, vy, vx, vy, extra, seen, gen, &pocket))
+                            return true;
+                        if (p.fanout) return false;
+                        // Still allow landing in a small pocket if another on-board pad of the same
+                        // net sits inside that pocket (e.g. a short 2-pin hop).
+                        for (std::size_t j = 0; j < b_.nets[ni].pads.size(); ++j) {
+                            if (j == k || p.off(j)) continue;
+                            const Pad& op = b_.pads[b_.nets[ni].pads[j]];
+                            for (const auto& [px, py] : pocket) {
+                                const Vec2 qc = center(px, py);
+                                for (const auto& ocs : op.copper)
+                                    if ((ocs.layer == -1 || ocs.layer == layer) && point_in_shape(qc, ocs.shape))
+                                        return true;
+                            }
+                        }
+                        return false;
+                    };
+
+                    auto consider_candidate = [&](Vec2 tip, Vec2 elbow, bool has_elbow, int vx, int vy, double total_len) {
+                        if (total_len >= best_len - 1e-6) return false;
+                        const Vec2 grid = center(vx, vy);
+                        if (!in_neck(grid)) return false;
+                        if (!exact_ok_ro(qs, net, layer, grid, grid, w)) return false;
+                        if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
+                        if (has_elbow) {
+                            if (!checker->clear(net, layer, false, Shape::capsule(elbow, grid, w * 0.5), 0))
+                                return false;
+                        } else {
+                            if (!checker->clear(net, layer, false, Shape::capsule(tip, grid, w * 0.5), 0))
+                                return false;
+                        }
+                        if (!escapable_at(vx, vy)) return false;
+                        best_len = total_len;
+                        best = {};
+                        best.net = net;
+                        best.k = static_cast<int>(k);
+                        best.layer = layer;
+                        best.width = w;
+                        best.from = tip;
+                        best.to = grid;
+                        if (has_elbow) best.pts = {tip, elbow, grid};
+                        else best.pts = {tip, grid};
+                        best.cells = {{vx, vy}};
+                        return true;
+                    };
+
+                    auto search_from_tip = [&](Vec2 tip, const int* dirs, int ndirs, bool is_interior) {
+                        if (!in_neck(tip)) return;
+                        if (!b_.boundaries.empty() && !b_.inside_outline(tip)) return;
+                        if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
+                        if (!checker->clear(net, layer, false, Shape::circle(tip, w * 0.5), 0)) return;
+
+                        // 1. Short direct 1-segment snap to nearby grid cells.
+                        const int tx = to_cx(tip.x), ty = to_cy(tip.y);
+                        struct Cand {
+                            double d;
+                            int x, y;
+                        };
+                        std::vector<Cand> direct;
+                        direct.reserve(25);
+                        for (int dy = -2; dy <= 2; ++dy)
+                            for (int dx = -2; dx <= 2; ++dx) {
+                                const int vx = tx + dx, vy = ty + dy;
+                                if (vx < 0 || vx >= nx_ || vy < 0 || vy >= ny_) continue;
+                                const double d = norm(center(vx, vy) - tip);
+                                if (d >= best_len - 1e-6) continue;
+                                direct.push_back({d, vx, vy});
+                            }
+                        std::sort(direct.begin(), direct.end(), [](const Cand& a, const Cand& b) {
+                            const long long ad = std::llround(a.d * 1e6), bd = std::llround(b.d * 1e6);
+                            if (ad != bd) return ad < bd;
+                            return std::tie(a.x, a.y) < std::tie(b.x, b.y);
+                        });
+                        for (const auto& cd : direct) {
+                            if (cd.d >= best_len - 1e-6) break;
+                            if (consider_candidate(tip, tip, /*has_elbow=*/false, cd.x, cd.y, cd.d)) break;
+                        }
+
+                        // 2. Straight-out-then-snap 2-segment stubs along candidate directions.
+                        for (int di = 0; di < ndirs; ++di) {
+                            const Vec2& u = kCompass[static_cast<std::size_t>(dirs[di])];
+                            double edge_dist = 0.0;
+                            if (is_interior) {
+                                const double ex = u.x > 0 ? (bb.x1 - tip.x) / u.x : (u.x < 0 ? (bb.x0 - tip.x) / u.x : 1e300);
+                                const double ey = u.y > 0 ? (bb.y1 - tip.y) / u.y : (u.y < 0 ? (bb.y0 - tip.y) / u.y : 1e300);
+                                edge_dist = std::max(0.0, std::min(ex, ey));
+                            }
+                            bool found_dir = false;
+                            for (int step = 1; step <= kMaxExtSteps && !found_dir; ++step) {
+                                const double straight = edge_dist + step * g_;
+                                if (straight >= best_len - 1e-6) break;
+                                const Vec2 elbow{tip.x + u.x * straight, tip.y + u.y * straight};
+                                if (!in_neck(elbow)) break;
+                                if (!b_.boundaries.empty() && !b_.inside_outline(elbow)) break;
+                                if (!checker->clear(net, layer, false, Shape::capsule(tip, elbow, w * 0.5), 0)) break;
+
+                                const int cx = to_cx(elbow.x), cy = to_cy(elbow.y);
+                                std::vector<Cand> cands;
+                                cands.reserve(9);
+                                for (int dy = -1; dy <= 1; ++dy)
+                                    for (int dx = -1; dx <= 1; ++dx) {
+                                        const int vx = cx + dx, vy = cy + dy;
+                                        if (vx < 0 || vx >= nx_ || vy < 0 || vy >= ny_) continue;
+                                        cands.push_back({norm(center(vx, vy) - elbow), vx, vy});
+                                    }
+                                std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) {
+                                    const long long ad = std::llround(a.d * 1e6), bd = std::llround(b.d * 1e6);
+                                    if (ad != bd) return ad < bd;
+                                    return std::tie(a.x, a.y) < std::tie(b.x, b.y);
+                                });
+                                for (const auto& cd : cands) {
+                                    const double total_len = straight + cd.d;
+                                    if (total_len >= best_len - 1e-6) continue;
+                                    const bool has_elbow = cd.d > 1e-3;
+                                    if (consider_candidate(tip, elbow, has_elbow, cd.x, cd.y, total_len)) {
+                                        found_dir = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    };
+
+                    // Regime A: find the highest-clearance interior point inside cs.shape (covers
+                    // pads whose legal band lies between grid lines, e.g. asymmetric 0402 resistor
+                    // arrays, 0.5 mm USB-C/LGA/QFN pads).
+                    const double near_r =
+                        w * 0.5 + std::max({c_stat, opt_.edge_clearance_um, max_item_clearance_}) + g_;
+                    std::vector<int> near_items;
+                    index_.query(bb.inflated(near_r), qs, [&](int i) {
+                        const StaticItem& it = items_[static_cast<std::size_t>(i)];
+                        if (it.layer >= 0 && it.layer != layer) return;
+                        if (it.kind == StaticItem::Kind::ViaKeepout) return;
+                        if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper ||
+                             it.kind == StaticItem::Kind::MaskKeepout) &&
+                            it.net == net)
+                            return;
+                        near_items.push_back(i);
+                    });
+                    auto interior_margin = [&](Vec2 q) {
+                        double m = 1e300;
+                        for (int i : near_items) {
+                            const StaticItem& it = items_[static_cast<std::size_t>(i)];
+                            double need = c_stat;
+                            if (it.kind == StaticItem::Kind::Edge) need = opt_.edge_clearance_um;
+                            else if (it.kind == StaticItem::Kind::MaskKeepout) need = it.clearance;
+                            else if (it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper)
+                                need = std::max(c_stat, it.clearance);
+                            const double d = dist_point_shape(q, it.shape) - (w * 0.5 + need);
+                            if (d < m) m = d;
+                        }
+                        return m;
+                    };
+                    const double bw = bb.x1 - bb.x0, bh = bb.y1 - bb.y0;
+                    const double minor = std::min(bw, bh);
+                    const double inset =
+                        cs.shape.kind == Shape::Kind::Polygon
+                            ? std::min(std::max(opt_.clearance_margin_um, 2.0 / b_.units_per_um()), minor * 0.25)
+                            : 0.0;
+                    auto inside_pad = [&](Vec2 q) {
+                        if (!point_in_shape(q, cs.shape)) return false;
+                        if (inset > 0.0 && dist_point_polyline_closed(q, cs.shape.pts) < inset) return false;
+                        return true;
+                    };
+
+                    bool have_int = false;
+                    double best_margin = -1e300;
+                    Vec2 best_int{0, 0};
+                    auto sample_pt = [&](Vec2 q) {
+                        if (!inside_pad(q)) return;
+                        const double m = interior_margin(q);
+                        if (!have_int || m > best_margin + 1e-9) {
+                            have_int = true;
+                            best_margin = m;
+                            best_int = q;
+                        }
+                    };
+                    sample_pt(pad.pos);
+                    sample_pt({0.5 * (bb.x0 + bb.x1), 0.5 * (bb.y0 + bb.y1)});
+                    constexpr int kGridN = 12;
+                    for (int iy = 1; iy < kGridN; ++iy)
+                        for (int ix = 1; ix < kGridN; ++ix)
+                            sample_pt({bb.x0 + bw * ix / kGridN, bb.y0 + bh * iy / kGridN});
+                    if (have_int) {
+                        double sx_step = bw / (2.0 * kGridN), sy_step = bh / (2.0 * kGridN);
+                        for (int it = 0; it < 4; ++it) {
+                            const Vec2 base = best_int;
+                            for (int dy = -1; dy <= 1; ++dy)
+                                for (int dx = -1; dx <= 1; ++dx)
+                                    if (dx != 0 || dy != 0)
+                                        sample_pt({base.x + dx * sx_step, base.y + dy * sy_step});
+                            sx_step *= 0.5;
+                            sy_step *= 0.5;
+                        }
+                        if (best_margin >= -1e-6) {
+                            search_from_tip(best_int, kCardFirst.data(), 8, /*is_interior=*/true);
+                            if (inside_pad(pad.pos) && norm(pad.pos - best_int) > 1e-3 &&
+                                interior_margin(pad.pos) >= -1e-6)
+                                search_from_tip(pad.pos, kCardFirst.data(), 8, /*is_interior=*/true);
+                        }
+                    }
+
+                    // Regime B: pad-end semicircular-cap overlap (only when no interior landing
+                    // succeeded, and only on track-width fine-pitch pads where a butt-joined end
+                    // cap mates cleanly with the pad width). Covers 0.4 mm pitch QFN/WSON pads and
+                    // perimeter WLCSP balls where the pad body is narrower than
+                    // w + 2*(c + margin) while a track whose end cap overlaps the pad tip by
+                    // >= min_overlap clears every rule.
+                    if (best.pts.empty() && minor <= w * 1.25 + 1e-6) {
+                        const double s_max = w * 0.5 - min_overlap;
+                        const Vec2 pc = point_in_shape(pad.pos, cs.shape)
+                                            ? pad.pos
+                                            : Vec2{0.5 * (bb.x0 + bb.x1), 0.5 * (bb.y0 + bb.y1)};
+                        if (s_max > 1.0 && point_in_shape(pc, cs.shape)) {
+                            const double diag = len2(bw, bh) + 1.0;
+                            for (int di : kCardFirst) {
+                                const Vec2& u = kCompass[static_cast<std::size_t>(di)];
+                                // Find ray exit from cs.shape along u.
+                                double t_lo = 0.0, t_hi = diag;
+                                for (int it = 0; it < 28; ++it) {
+                                    const double mid = 0.5 * (t_lo + t_hi);
+                                    if (point_in_shape(pc + u * mid, cs.shape)) t_lo = mid;
+                                    else t_hi = mid;
+                                }
+                                const double t_edge = t_lo;
+                                auto tip_ok = [&](double s) {
+                                    const Vec2 q = pc + u * (t_edge + s);
+                                    if (!in_neck(q)) return false;
+                                    if (!b_.boundaries.empty() && !b_.inside_outline(q)) return false;
+                                    if (dist_point_shape(q, cs.shape) > w * 0.5 - min_overlap + 1e-6) return false;
+                                    if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
+                                    return checker->clear(net, layer, false, Shape::circle(q, w * 0.5), 0);
+                                };
+                                // Probe along [0, s_max] to find a legal landing, then bisect downward
+                                // to maximize copper overlap into the pad.
+                                const std::array<double, 4> probes = {0.0, s_max * 0.35, s_max * 0.70, s_max};
+                                double s_good = -1.0, s_prev = 0.0;
+                                for (double sp : probes) {
+                                    if (tip_ok(sp)) {
+                                        s_good = sp;
+                                        break;
+                                    }
+                                    s_prev = sp;
+                                }
+                                if (s_good < 0.0) continue;
+                                double lo = s_prev, hi = s_good;
+                                if (s_good > 0.0) {
+                                    for (int it = 0; it < 16 && hi - lo > 0.25; ++it) {
+                                        const double mid = 0.5 * (lo + hi);
+                                        if (tip_ok(mid)) hi = mid;
+                                        else lo = mid;
+                                    }
+                                }
+                                const double s_pick = std::min(s_good, hi + 1.0);
+                                const Vec2 tip = pc + u * (t_edge + (tip_ok(s_pick) ? s_pick : hi));
+                                const std::array<int, 3> fan = {di, (di + 1) & 7, (di + 7) & 7};
+                                search_from_tip(tip, fan.data(), 3, /*is_interior=*/false);
+                            }
+                        }
+                    }
+                }
+            }
+            if (!best.pts.empty()) break;  // found at preferred width; no need to neck down
+        }
+
+        if (best.pts.empty()) continue;
+        work_.fixed_wires.push_back({net, best.layer, best.width, best.pts});
+        escapes_.push_back(std::move(best));
+        checker.reset();  // the next candidate must clear this new wire too
+    }
+    return escapes_.size() != first;
+}
+
 void GridRouter::build_static() {
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
     layer_cells_ = layer_cells;
@@ -1161,6 +1577,7 @@ void GridRouter::build_static() {
     index_static();
     if (plan_graphic_access()) index_static();
     if (plan_boxed_pad_access()) index_static();
+    if (plan_no_terminal_pad_access()) index_static();
 
     // Board outline: cells outside are blocked (scanline, even-odd).
     if (!b_.boundaries.empty()) {
@@ -1585,7 +2002,13 @@ void GridRouter::build_terminals(RouteResult& res) {
                 }
             }
             for (auto& e : escapes_)
-                if (e.net == static_cast<int>(ni) && e.k == static_cast<int>(k)) add_escape_terms(cx, e, p, out);
+                if (e.net == static_cast<int>(ni) && e.k == static_cast<int>(k)) {
+                    if (out.empty() && e.width < p.w - 1e-9 && opt_.neckdown_um > 0 && net.min_width <= w_def_ + 1e-9) {
+                        p.neck_pad[k] = 1;
+                        p.has_neck = true;
+                    }
+                    add_escape_terms(cx, e, p, out);
+                }
             if (out.empty()) {
                 std::string blk;
                 if (named_obstacles) blk = terminal_blocker(cx, static_cast<int>(ni), pad, p.neck_pad[k] ? w_def_ : p.w);
