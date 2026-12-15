@@ -24,6 +24,7 @@ namespace kr {
 
 inline constexpr int kMaxConflictZoneNets = 32;
 inline constexpr int kMaxCandidatesPerNet = 256;
+inline constexpr int kMaxConflictEdges = 200'000;
 inline constexpr std::int64_t kDefaultConflictSatMaxDecisions = 100'000;
 inline constexpr const char* kConflictSatSchemaVersion = "conflict_sat.v1";
 
@@ -52,6 +53,9 @@ struct CandidateRoute {
 struct ConflictZoneNet {
     int net_id = -1;                 // index into Board::nets
     std::vector<CandidateRoute> candidates;
+    // Required connections for this net (< 0 => auto: max(0, on_board_pads - 1); set explicitly
+    // for plane fan-out nets where each pad needing a plane drop counts as one connection).
+    int required_connections = -1;
 };
 
 // A local conflict zone of 1..kMaxConflictZoneNets (target 5..20) tightly coupled nets.
@@ -61,6 +65,7 @@ struct ConflictZone {
 
 struct ConflictSatOptions {
     std::int64_t max_decisions = kDefaultConflictSatMaxDecisions;
+    int max_conflict_edges = kMaxConflictEdges;  // deterministic edge/clause cap (< 0 => unlimited)
     bool allow_partial = false;      // when UNSAT, solve MaxSAT partial fallback
     bool optimize_objective = true;  // minimize (total_vias, total_track_um) with canonical tie-break
     bool extract_unsat_core = true;  // when UNSAT, extract minimal UNSAT core (MUS)
@@ -79,6 +84,7 @@ struct ChosenCandidate {
 
 struct ConflictObjectiveDelta {
     int routed_nets_delta = 0;
+    int routed_connections_delta = 0;
     int vias_delta = 0;
     std::int64_t track_um_delta = 0;
 
@@ -152,6 +158,7 @@ struct ConflictGraph {
     std::vector<int> var_offset;      // size == nets.size() + 1; var(i, p) = var_offset[i] + p
     int total_vars = 0;
     int conflict_edges = 0;
+    bool edge_budget_exceeded = false;
     // Symmetric adjacency lists over candidate variable indices, each sorted ascending.
     std::vector<std::vector<int>> adj;
 
@@ -160,12 +167,15 @@ struct ConflictGraph {
 };
 
 // Validate `zone` (at most kMaxConflictZoneNets, unique valid Board::nets indices, at most
-// kMaxCandidatesPerNet per net, non-negative unique candidate_id per net) and build the exact
-// continuous-geometry pairwise incompatibility graph (excluding explicitly incomplete candidates).
+// kMaxCandidatesPerNet per net, non-negative unique candidate_id per net, valid wire layers and
+// SES-positive widths) and build the exact SES-quantized pairwise incompatibility graph
+// (excluding explicitly incomplete candidates). Stops early with `edge_budget_exceeded = true`
+// if pairwise conflicts exceed `max_conflict_edges` (< 0 => unlimited).
 // Throws std::invalid_argument on validation failure.
 ConflictGraph build_conflict_graph(const Board& board,
                                    const RouterOptions& router_opt,
-                                   const ConflictZone& zone);
+                                   const ConflictZone& zone,
+                                   int max_conflict_edges = kMaxConflictEdges);
 
 struct ConflictSatResult {
     ConflictSatStatus status = ConflictSatStatus::Unsat;
@@ -201,16 +211,19 @@ struct UnsatCoreResult {
 };
 
 // Extract a deterministic minimal UNSAT core (MUS) via assumption-based CDCL + deletion
-// minimization in canonical net_id order, strictly bounded by `max_decisions`.
+// minimization in canonical net_id order, strictly bounded by `max_decisions` and
+// `max_conflict_edges`.
 UnsatCoreResult extract_minimal_unsat_core(
     const ConflictGraph& graph,
-    std::int64_t max_decisions = kDefaultConflictSatMaxDecisions);
+    std::int64_t max_decisions = kDefaultConflictSatMaxDecisions,
+    int max_conflict_edges = kMaxConflictEdges);
 
 UnsatCoreResult extract_minimal_unsat_core(
     const Board& board,
     const RouterOptions& router_opt,
     const ConflictZone& zone,
-    std::int64_t max_decisions = kDefaultConflictSatMaxDecisions);
+    std::int64_t max_decisions = kDefaultConflictSatMaxDecisions,
+    int max_conflict_edges = kMaxConflictEdges);
 
 struct ConflictCertificationResult {
     bool committed = false;
