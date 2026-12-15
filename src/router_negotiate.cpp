@@ -1914,8 +1914,9 @@ void GridRouter::restore_all_states(const std::vector<NetState>& target_states) 
 }
 
 bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, long long exp_budget,
-                                       long long* exp_used) {
+                                       long long* exp_used, long long* comp_visits) {
     if (exp_used) *exp_used = 0;
+    if (comp_visits) *comp_visits = 0;
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     if (!p.routable || p.fanout) return false;
     NetState& st = states_[static_cast<std::size_t>(net)];
@@ -2027,6 +2028,10 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
     const int num_comps = static_cast<int>(unjoined_reps.size()) + 1;
     std::vector<int> uf(static_cast<std::size_t>(num_comps));
     for (int i = 0; i < num_comps; ++i) uf[static_cast<std::size_t>(i)] = i;
+    // Incremental count of nonempty component queues per UF root and distinct active UF roots,
+    // updated in O(1) on union and queue exhaustion so exhausted components are never re-scanned.
+    std::vector<int> root_nonempty(static_cast<std::size_t>(num_comps), 0);
+    int active_roots = 0;
     auto uf_find = [&](int a) {
         while (uf[static_cast<std::size_t>(a)] != a) {
             uf[static_cast<std::size_t>(a)] = uf[static_cast<std::size_t>(uf[static_cast<std::size_t>(a)])];
@@ -2037,7 +2042,14 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
     auto uf_unite = [&](int a, int b) {
         a = uf_find(a);
         b = uf_find(b);
-        if (a != b) uf[static_cast<std::size_t>(b)] = a;
+        if (a == b) return;
+        uf[static_cast<std::size_t>(b)] = a;
+        const int rb = root_nonempty[static_cast<std::size_t>(b)];
+        if (rb > 0) {
+            if (root_nonempty[static_cast<std::size_t>(a)] > 0) --active_roots;
+            root_nonempty[static_cast<std::size_t>(a)] += rb;
+            root_nonempty[static_cast<std::size_t>(b)] = 0;
+        }
     };
 
     if (++cx.search_gen == 0) {
@@ -2068,37 +2080,35 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
     for (std::size_t j = 0; j < unjoined_reps.size(); ++j)
         seed_comp(static_cast<int>(j) + 1, group_terms(unjoined_reps[j]));
 
+    // Compact round-robin list of components with nonempty queues (preserves deterministic order).
+    std::vector<int> active_comps;
+    active_comps.reserve(static_cast<std::size_t>(num_comps));
+    for (int c = 0; c < num_comps; ++c) {
+        if (q_head[static_cast<std::size_t>(c)] < queues[static_cast<std::size_t>(c)].size()) {
+            active_comps.push_back(c);
+            const std::size_t r = static_cast<std::size_t>(uf_find(c));
+            if (root_nonempty[r]++ == 0) ++active_roots;
+        }
+    }
+
     const uint32_t u_net = static_cast<uint32_t>(net);
     const bool single = disk_single(p.track_disk);
     const int layer_stride = static_cast<int>(layer_cells_);
     const int step_n[8] = {1, 1 + nx_, nx_, -1 + nx_, -1, -1 - nx_, -nx_, 1 - nx_};
 
-    std::vector<uint8_t> root_active(static_cast<std::size_t>(num_comps), 0);
-    auto count_active_roots = [&]() -> int {
-        std::fill(root_active.begin(), root_active.end(), uint8_t{0});
-        int active = 0;
-        for (int c = 0; c < num_comps; ++c) {
-            if (q_head[static_cast<std::size_t>(c)] < queues[static_cast<std::size_t>(c)].size()) {
-                const int r = uf_find(c);
-                if (!root_active[static_cast<std::size_t>(r)]) {
-                    root_active[static_cast<std::size_t>(r)] = 1;
-                    ++active;
-                }
-            }
-        }
-        return active;
-    };
-
     long long probe_exp = 0;
+    long long visits = 0;
     bool budget_exhausted = false;
-    while (count_active_roots() >= 2) {
-        for (int c = 0; c < num_comps; ++c) {
-            const std::size_t cu = static_cast<std::size_t>(c);
-            if (q_head[cu] >= queues[cu].size()) continue;
+    while (active_roots >= 2) {
+        std::size_t write = 0;
+        for (std::size_t idx = 0; idx < active_comps.size(); ++idx) {
             if (probe_exp >= exp_budget || ((probe_exp & 255) == 0 && out_of_time())) {
                 budget_exhausted = true;
                 break;
             }
+            const int c = active_comps[idx];
+            const std::size_t cu = static_cast<std::size_t>(c);
+            ++visits;
             const int n = queues[cu][q_head[cu]++];
             ++probe_exp;
             ++cx.expansions;
@@ -2165,13 +2175,12 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
                     sr.occ = via_ok ? 0 : 0xFFFF;
                 }
                 if (via_ok) {
-                    const int cur_root = uf_find(c);
                     for (int l2 = 0; l2 < nl_; ++l2) {
                         if (l2 == l) continue;
                         const int nb = n + (l2 - l) * layer_stride;
                         NodeRec* nb_ptr = cx.nodes.try_get_mut_idx(static_cast<std::size_t>(nb));
                         const bool visited = (nb_ptr != nullptr && nb_ptr->seen == gen);
-                        if (visited && uf_find(nb_ptr->parent) == cur_root) continue;
+                        if (visited && uf_find(nb_ptr->parent) == uf_find(c)) continue;
 
                         const uint8_t flags_nb = nb_ptr ? nb_ptr->flags : 0u;
                         const bool term_nb = (flags_nb & kFlagTerm) != 0;
@@ -2196,13 +2205,23 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
                     }
                 }
             }
+
+            if (q_head[cu] < queues[cu].size()) {
+                active_comps[write++] = c;
+            } else {
+                const std::size_t r = static_cast<std::size_t>(uf_find(c));
+                if (--root_nonempty[r] == 0) --active_roots;
+            }
+            if (active_roots < 2) break;
         }
-        if (budget_exhausted) break;
+        if (budget_exhausted || active_roots < 2) break;
+        active_comps.resize(write);
     }
 
     clear_flag(cx, cx.marked_terms, kFlagTerm);
     clear_flag(cx, cx.marked_necks, kFlagNeck);
     if (exp_used) *exp_used = probe_exp;
+    if (comp_visits) *comp_visits = visits;
 
     std::vector<int> comp_size(static_cast<std::size_t>(num_comps), 0);
     std::vector<uint8_t> root_exhausted(static_cast<std::size_t>(num_comps), 1);
@@ -2218,7 +2237,7 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
             break;
         }
     }
-    const bool inconclusive = budget_exhausted && count_active_roots() >= 2;
+    const bool inconclusive = budget_exhausted && active_roots >= 2;
     if (any_connected || inconclusive) {
         // Clear stale unreachable flags for EVERY unjoined pad whose component connected to
         // another component (tree or another unjoined pad) or did not exhaust within budget.
@@ -2236,7 +2255,8 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
 
 bool GridRouter::probe_solo_unroutable_for_test(RouteResult& res, int net, const std::vector<uint8_t>& init_unreach,
                                                 int& reachable_out, std::vector<uint8_t>& unreach_out,
-                                                bool route_first, long long exp_budget, long long* exp_used_out) {
+                                                bool route_first, long long exp_budget, long long* exp_used_out,
+                                                long long* comp_visits_out) {
     if (!prepare(res)) return false;
     if (net < 0 || static_cast<std::size_t>(net) >= states_.size()) return false;
     NetState& st = states_[static_cast<std::size_t>(net)];
@@ -2251,7 +2271,7 @@ bool GridRouter::probe_solo_unroutable_for_test(RouteResult& res, int net, const
     }
     if (!init_unreach.empty()) st.unreachable = init_unreach;
     reachable_out = -1;
-    const bool pruned = probe_solo_unroutable(ctx_[0], net, reachable_out, exp_budget, exp_used_out);
+    const bool pruned = probe_solo_unroutable(ctx_[0], net, reachable_out, exp_budget, exp_used_out, comp_visits_out);
     unreach_out = st.unreachable;
     return pruned;
 }

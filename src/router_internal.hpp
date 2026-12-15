@@ -2509,7 +2509,7 @@ private:
     // unrouted pads in states_[net].unreachable only when all unrouted components are proven
     // statically disconnected within budget.
     bool probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, long long exp_budget = kSoloProbePerNetBudget,
-                               long long* exp_used = nullptr);
+                               long long* exp_used = nullptr, long long* comp_visits = nullptr);
     // Per-net flag set during negotiation when --prune-unroutable caps whole-net rip-up cascades
     // on a failing/stubborn net so route_pass seeds its clean connections instead of full rip-up.
     std::vector<uint8_t> cap_whole_ripup_;
@@ -2852,7 +2852,7 @@ public:
     bool probe_solo_unroutable_for_test(RouteResult& res, int net, const std::vector<uint8_t>& init_unreach,
                                         int& reachable_out, std::vector<uint8_t>& unreach_out,
                                         bool route_first = false, long long exp_budget = kSoloProbePerNetBudget,
-                                        long long* exp_used_out = nullptr);
+                                        long long* exp_used_out = nullptr, long long* comp_visits_out = nullptr);
     // Tests only: verify soft_via_reneg_preserves_nets rejects within-net pad swaps and
     // cross-net routed-count trades while accepting connectivity-preserving improvements.
     bool probe_soft_via_reneg_gate_for_test(RouteResult& res, bool swap_pad_within_net, bool trade_across_nets);

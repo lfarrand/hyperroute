@@ -1058,6 +1058,114 @@ TEST_CASE("prune unroutable: static BFS ignores competing via arrivals, clears a
     }
 }
 
+TEST_CASE("prune unroutable: compact active_comps avoids rescanning exhausted pad components",
+          "[router][prune_unroutable]") {
+    // Round-4 Finding (#discussion_r4936586641) regression:
+    // 64 tiny isolated caged pads + 2 large open disconnected regions (66 components total).
+    // Once the 64 tiny cages exhaust, the compact round-robin active_comps list + incremental
+    // active_roots counter MUST never scan the exhausted components again: comp_visits == exp_used!
+    BoardSpec s;
+    s.w = 66000;
+    s.h = 48000;
+    s.layers = 1;
+    std::vector<std::string> pins;
+    std::ostringstream o;
+
+    // 2 large open disconnected regions on the right half (x=41000..53000 and x=54000..66000),
+    // separated from the cage array by a wall at x=40000..41000 and from each other at x=53000..54000.
+    s.comps.push_back({"SMD1", "BIG_A", 47000, 24000});
+    pins.push_back("BIG_A-1");
+    s.comps.push_back({"SMD1", "BIG_B", 60000, 24000});
+    pins.push_back("BIG_B-1");
+    o << "    (keepout \"\" (polygon F.Cu 0 40000 -100 41000 -100 41000 48100 40000 48100))\n"
+      << "    (keepout \"\" (polygon F.Cu 0 53000 -100 54000 -100 54000 48100 53000 48100))\n";
+
+    // 64 tiny isolated pads in an 8x8 grid of tight keepout cages on the left half (x=2500..37500).
+    for (int r = 0; r < 8; ++r) {
+        for (int c = 0; c < 8; ++c) {
+            const double cx = 3500.0 + c * 4600.0;
+            const double cy = 3500.0 + r * 5800.0;
+            const std::string ref = "TINY_" + std::to_string(r * 8 + c);
+            s.comps.push_back({"SMD1", ref, cx, cy});
+            pins.push_back(ref + "-1");
+            const double x0 = cx - 1600.0, x1 = cx + 1600.0, y0 = cy - 1600.0, y1 = cy + 1600.0, t = 500.0;
+            o << "    (keepout \"\" (polygon F.Cu 0 " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1 << " "
+              << (y0 + t) << " " << x0 << " " << (y0 + t) << "))\n"
+              << "    (keepout \"\" (polygon F.Cu 0 " << x0 << " " << (y1 - t) << " " << x1 << " " << (y1 - t) << " "
+              << x1 << " " << y1 << " " << x0 << " " << y1 << "))\n"
+              << "    (keepout \"\" (polygon F.Cu 0 " << x0 << " " << y0 << " " << (x0 + t) << " " << y0 << " "
+              << (x0 + t) << " " << y1 << " " << x0 << " " << y1 << "))\n"
+              << "    (keepout \"\" (polygon F.Cu 0 " << (x1 - t) << " " << y0 << " " << x1 << " " << y0 << " " << x1
+              << " " << y1 << " " << (x1 - t) << " " << y1 << "))\n";
+        }
+    }
+    s.nets.push_back({"FANOUT66", std::move(pins)});
+    s.extra_structure = o.str();
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.self_check = true;
+    opt.prune_unroutable = true;
+    opt.threads = 1;
+
+    // 1. Bounded budget run: all 64 tiny cages exhaust early while BIG_A and BIG_B remain active.
+    // Compact active_comps must do exactly 1 component visit per BFS expansion (zero rescans!).
+    std::vector<uint8_t> init_unreach(66, 1);
+    init_unreach[0] = 0;
+    long long used1 = -1, visits1 = -1;
+    std::vector<uint8_t> unreach1;
+    {
+        kr::grid_router::GridRouter router(b, opt, opt);
+        RouteResult res;
+        int reach = -1;
+        const bool pruned = router.probe_solo_unroutable_for_test(res, 0, init_unreach, reach, unreach1,
+                                                                  /*route_first=*/false, /*exp_budget=*/4000, &used1,
+                                                                  &visits1);
+        CHECK_FALSE(pruned);
+        CHECK(used1 == 4000);
+        CHECK(visits1 == used1);
+        REQUIRE(unreach1.size() == 66);
+        // BIG_B (unexhausted large region) must have its stale unreachable flag cleared.
+        CHECK(unreach1[1] == 0);
+    }
+
+    // 2. Deterministic repeatability (identical expansions, visits, and flags on a second run).
+    {
+        RouterOptions opt4 = opt;
+        opt4.threads = 4;
+        kr::grid_router::GridRouter router(b, opt4, opt4);
+        RouteResult res;
+        int reach = -1;
+        long long used2 = -1, visits2 = -1;
+        std::vector<uint8_t> unreach2;
+        const bool pruned = router.probe_solo_unroutable_for_test(res, 0, init_unreach, reach, unreach2,
+                                                                  /*route_first=*/false, /*exp_budget=*/4000, &used2,
+                                                                  &visits2);
+        CHECK_FALSE(pruned);
+        CHECK(used2 == used1);
+        CHECK(visits2 == visits1);
+        CHECK(unreach2 == unreach1);
+    }
+
+    // 3. Full per-net budget proves all 66 components statically disconnected with comp_visits == exp_used.
+    {
+        kr::grid_router::GridRouter router(b, opt, opt);
+        RouteResult res;
+        int reach = -1;
+        long long used_full = -1, visits_full = -1;
+        std::vector<uint8_t> unreach_full;
+        const bool pruned = router.probe_solo_unroutable_for_test(
+            res, 0, {}, reach, unreach_full, /*route_first=*/false,
+            kr::grid_router::GridRouter::kSoloProbePerNetBudget, &used_full, &visits_full);
+        CHECK(pruned);
+        CHECK(used_full > 4000);
+        CHECK(visits_full == used_full);
+        REQUIRE(unreach_full.size() == 66);
+        for (std::size_t k = 1; k < 66; ++k) CHECK(unreach_full[k] == 1);
+    }
+}
+
 TEST_CASE("pass rollback: explosion check runs before snapshot replacement and recomputes best_conflicts on restore",
           "[router][pass_rollback]") {
     using State = kr::grid_router::GridRouter::TestPassRollbackState;
