@@ -50,6 +50,7 @@ add_executable(kr_tests
   test_routing_plan.cpp
   test_placer.cpp
   test_rnd_tree.cpp
+  test_rnd_endgame.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)

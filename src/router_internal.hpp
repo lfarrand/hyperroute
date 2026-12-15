@@ -71,6 +71,7 @@
 #include <unordered_map>
 
 #include "kr/router.hpp"
+#include "kr/rnd_tree.hpp"
 #include "obstacles.hpp"
 #include "existing.hpp"
 #include "astar_heap.hpp"
@@ -316,6 +317,7 @@ public:
     GridRouter(const Board& b, const RouterOptions& o, const RouterOptions& raw)
         : input_(&b), work_(b), b_(work_), opt_(o), raw_opt_(raw) {
         pages_.configure(opt_.large_pages);
+        global_router_.owner = this;
     }
     GridRouter(const GridRouter&) = delete;
     GridRouter& operator=(const GridRouter&) = delete;
@@ -2298,10 +2300,51 @@ private:
     bool activate_coarse_heuristic(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1,
                                    bool fine_stage = false);
 
-    // Plan item 11: congestion-aware coarse global router state (read-only during parallel batches).
+    // Plan item 11 + plan item 81 (Step MC9): congestion-aware coarse global router state
+    // (read-only during parallel batches), with opt-in fixed-tree RND portal decomposition.
     static constexpr int kGlobalCorridorR = 1;
+    struct RndGlobalRouter {
+        detail::GlobalRouter base;
+        GridRouter* owner = nullptr;
+        std::vector<detail::GlobalNetInput> aug_nets;
+        std::vector<detail::GlobalNetRoute> rnd_routes;
+        bool use_rnd_routes = false;
+
+        RndGlobalRouter() = default;
+        RndGlobalRouter(RndGlobalRouter&&) = default;
+        RndGlobalRouter& operator=(RndGlobalRouter&& rhs) noexcept {
+            base = std::move(rhs.base);
+            aug_nets = std::move(rhs.aug_nets);
+            rnd_routes = std::move(rhs.rnd_routes);
+            use_rnd_routes = rhs.use_rnd_routes;
+            if (rhs.owner) owner = rhs.owner;
+            return *this;
+        }
+        void init(detail::GlobalGraph g) {
+            base.init(std::move(g));
+            aug_nets.clear();
+            rnd_routes.clear();
+            use_rnd_routes = false;
+        }
+        const detail::GlobalGraph& graph() const { return base.graph(); }
+        bool ready() const { return base.ready(); }
+        long long route_all(const std::vector<detail::GlobalNetInput>& nets, const std::vector<int>& order,
+                            int max_passes = 10, const std::function<bool()>& stop = {});
+        long long replan(const std::vector<detail::GlobalNetInput>& nets, const std::vector<int>& replan_indices,
+                         const std::vector<float>& base_x, const std::vector<float>& base_y,
+                         const std::vector<float>& base_v, int max_passes = 4, const std::function<bool()>& stop = {});
+        const detail::GlobalNetRoute* route_of(std::size_t idx) const {
+            if (use_rnd_routes) return idx < rnd_routes.size() ? &rnd_routes[idx] : nullptr;
+            return base.route_of(idx);
+        }
+        double total_overflow() const { return base.total_overflow(); }
+        std::vector<uint8_t> congested_cells() const { return base.congested_cells(); }
+    };
+    void ensure_rnd_decomp();
+    RndDecomposition rnd_decomp_;
+    bool rnd_decomp_ready_ = false;
     detail::GlobalGraph global_graph_;
-    detail::GlobalRouter global_router_;
+    RndGlobalRouter global_router_;
     std::vector<detail::GlobalNetInput> global_inputs_;
     std::vector<int> net_to_global_;
     std::vector<uint8_t> global_congested_;
@@ -2503,6 +2546,12 @@ private:
     // connections, then most conflicts) is ripped up and rerouted without sharing, keeping
     // whatever part of it still fits. Conflicts only ever decrease, so this terminates.
     void settle_conflicts(Ctx& cx, const std::vector<int>& order, EndgameTally& t);
+    // Plan item 81 (Step MC9): deterministic spatial/RND-wave parallel endgame and second chance
+    // using sparse per-worker RepairOverlay and canonical net-order conflict-free commit.
+    void settle_conflicts_parallel(Ctx& cx, const std::vector<int>& order, EndgameTally& t);
+    void second_chance_parallel(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t);
+    bool ov_introduced_conflicts(const Ctx& cx, int net, const std::vector<int>& base_conflicts,
+                                 const std::vector<std::pair<int, int>>& refreshed) const;
 
     // Second chance for incomplete nets now that the board has settled: first extend the
     // net's existing tree, then try routing it afresh.

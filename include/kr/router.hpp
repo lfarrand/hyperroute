@@ -304,6 +304,14 @@ struct RouterOptions {
     int cancel_poll_ms = 100;
     bool profile_endgame = false;  // time the serial route calls for each selected conflicting net
     bool profile_residual = false;  // endgame, clean-up and the existing speculation crew
+    // Plan item 81 (Step MC9): opt-in fixed-tree Region-Based Net Decomposition (RND) with
+    // exact-clearance portals guiding coarse global corridors and disjoint regional endgame waves.
+    // Off by default so default routing stays 100% byte-identical.
+    bool rnd_decompose = false;
+    // Plan item 81 (Step MC9): opt-in deterministic parallel wave execution for endgame
+    // (settle_conflicts) and second_chance using sparse per-worker RepairOverlay with canonical
+    // net-order conflict-free commit. Off by default so default routing stays 100% byte-identical.
+    bool parallel_endgame = false;
 };
 
 struct RoutedWire {
@@ -587,6 +595,12 @@ struct PhaseProfile {
     std::optional<std::vector<EndgameChoice>> endgame_attempts;
     std::optional<std::vector<CleanupChoice>> cleanup_choices;
     std::vector<ViaReduceAttempt> via_attempts;
+    // Plan item 81 (Step MC9): deterministic RND portal and parallel endgame/second_chance telemetry.
+    int rnd_regions = 0;
+    int rnd_portals_placed = 0;
+    int parallel_endgame_waves = 0;
+    int parallel_endgame_nets = 0;
+    int parallel_endgame_conflicts_deferred = 0;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

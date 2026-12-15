@@ -7,6 +7,10 @@
 namespace kr::grid_router {
 
 void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, EndgameTally& t) {
+    if ((opt_.parallel_endgame || opt_.rnd_decompose) && !spec_master_ && pool_) {
+        settle_conflicts_parallel(cx, order, t);
+        return;
+    }
     if (opt_.profile_endgame || opt_.profile_residual) phase_open_.endgame_attempts.emplace();
     net_conflicts_.assign(states_.size(), 0);
     for (int n : order)
@@ -98,6 +102,10 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
 }
 
 void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t) {
+    if ((opt_.parallel_endgame || opt_.rnd_decompose) && !spec_master_ && pool_) {
+        second_chance_parallel(cx, order, first_pass, t);
+        return;
+    }
     if (opt_.wide_batch) {
         constexpr std::size_t kPenalisedWave = 16;
         auto run_pass = [&](int pass, std::vector<int> cand) {
@@ -899,6 +907,794 @@ void GridRouter::check_maps() const {
     std::sort(exp_vias.begin(), exp_vias.end());
     std::sort(got_vias.begin(), got_vias.end());
     if (exp_tracks != got_tracks || exp_longs != got_longs || exp_vias != got_vias) ++self_.net_boxes;
+}
+
+bool GridRouter::ov_introduced_conflicts(const Ctx& cx, int net, const std::vector<int>& base_conflicts,
+                                         const std::vector<std::pair<int, int>>& refreshed) const {
+    if (state_of(cx, net).conns.empty()) return false;
+    if (conflicts_of(cx, net) > 0) return true;
+    const auto& nb = net_box_of(&cx, net);
+    int nbx[4] = {nb[0], nb[1], nb[2], nb[3]};
+    if (!widen_box(nbx)) return false;
+    for (std::size_t o = 0; o < states_.size(); ++o) {
+        const int oi = static_cast<int>(o);
+        if (oi == net || state_of(cx, oi).conns.empty()) continue;
+        if (!boxes_overlap(net_box_of(&cx, oi).data(), nbx)) continue;
+        int prev = base_conflicts[o];
+        for (const auto& [rn, rc] : refreshed) {
+            if (rn == oi) {
+                prev = rc;
+                break;
+            }
+        }
+        const int now = prev == 0 ? conflicts_in(oi, nbx, &cx) : conflicts_of(cx, oi);
+        if (now > prev) return true;
+    }
+    return false;
+}
+
+namespace {
+
+template <class Router, class Ctx, class RepairOverlay, class SpecSeen, class SearchRec, std::size_t NCounts>
+struct EndgameOverlayRun {
+    bool completed = false;
+    long long stamps = 0;
+    long long conflict_calls = 0;
+    uint32_t forbid_seq = 0;
+    std::array<long long, NCounts> counts{};
+    SearchRepeats rep;
+    LegalityCounts legality;
+    TargetFailureCounts target_failures;
+    std::vector<SpecSeen> seen;
+    std::vector<SearchRec> top;
+};
+
+}  // namespace
+
+void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& order, EndgameTally& t) {
+    constexpr std::size_t kEndgameWaveMax = 32;
+    if (opt_.profile_endgame || opt_.profile_residual) phase_open_.endgame_attempts.emplace();
+    if (opt_.rnd_decompose) {
+        ensure_rnd_decomp();
+        phase_open_.rnd_regions = rnd_decomp_.tree.leaf_count;
+        phase_open_.rnd_portals_placed = static_cast<int>(rnd_decomp_.portals.size());
+    }
+
+    net_conflicts_.assign(states_.size(), 0);
+    std::vector<int> order_pos(states_.size(), static_cast<int>(order.size()));
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        const int n = order[i];
+        order_pos[static_cast<std::size_t>(n)] = static_cast<int>(i);
+        if (!states_[static_cast<std::size_t>(n)].conns.empty())
+            net_conflicts_[static_cast<std::size_t>(n)] = conflicts(n);
+    }
+
+    std::vector<int> net_leaf(states_.size(), -1);
+    if (rnd_decomp_.activated) {
+        for (const auto& nc : rnd_decomp_.nets) {
+            if (nc.leaf_local && nc.net >= 0 && static_cast<std::size_t>(nc.net) < net_leaf.size())
+                net_leaf[static_cast<std::size_t>(nc.net)] = nc.home_leaf;
+        }
+    }
+
+    using OvStats = EndgameOverlayRun<GridRouter, Ctx, RepairOverlay, Ctx::SpecSeen, SearchRec, kSpecCountN>;
+    struct EndgameTaskResult {
+        OvStats stats;
+        bool has_seed = false;
+        uint8_t kept_kind = 3;  // 0=seeded, 1=whole, 2=trimmed, 3=removed
+        NetState candidate;
+        EndgameChoice choice;
+    };
+
+    auto eval_endgame_net = [&](Ctx& wcx, int n, bool want_profile) -> EndgameTaskResult {
+        EndgameTaskResult out;
+        if (!wcx.repair_ov) wcx.repair_ov = std::make_unique<RepairOverlay>();
+        RepairOverlay& ov = *wcx.repair_ov;
+        ov.init(states_.size(), static_cast<std::size_t>(blk_nx_) * static_cast<std::size_t>(blk_ny_));
+        ov.hard = true;
+        ov.pres = 0.0f;
+        ov.penalised = false;
+        ov.via_cost = -1.0;
+        ov.epoch = 1;
+        ov.base_total_routed = 0;
+        ov.budget_rem = 0;
+        ov.starved = false;
+        ov.aborted = false;
+        ov.inner_denials = 0;
+        ov.attempts = ov.reroutes = ov.locked_rejects = ov.many_rejects = ov.barred_searches = 0;
+        ov.stamps = ov.conflict_calls = 0;
+        ov.forbid_seq = 0;
+        ov.result_box = RepairBox{};
+        ov.my_k = 0;
+        ov.cancel_at = nullptr;
+
+        std::array<long long, kSpecCountN> before{};
+        for (std::size_t i = 0; i < kSpecCountN; ++i) {
+            before[i] = wcx.*kSpecCounts[i];
+            wcx.*kSpecCounts[i] = 0;
+        }
+        const SearchRepeats rep0 = wcx.rep;
+        const LegalityCounts leg0 = wcx.legality;
+        const TargetFailureCounts tf0 = wcx.target_failures;
+        const bool prev_spec_record = wcx.spec_record, prev_concurrent = wcx.concurrent;
+        const bool prev_clipped = wcx.clipped, prev_clip_failed = wcx.clip_failed;
+        wcx.rep = {};
+        wcx.legality = {};
+        wcx.target_failures = {};
+        wcx.spec_seen.clear();
+        wcx.spec_top.clear();
+        wcx.spec_record = true;
+        wcx.concurrent = wcx.clipped = wcx.clip_failed = wcx.hcache_valid = false;
+        wcx.occ_epoch = -1;
+        wcx.ov = &ov;
+
+        struct Guard {
+            Ctx& cx;
+            RepairOverlay& ov;
+            const std::array<long long, kSpecCountN>& before;
+            const SearchRepeats& rep0;
+            const LegalityCounts& leg0;
+            const TargetFailureCounts& tf0;
+            bool prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed;
+            ~Guard() {
+                clear_flag(cx, cx.marked_terms, kFlagTerm);
+                clear_flag(cx, cx.marked_necks, kFlagNeck);
+                clear_flag(cx, cx.marked_goals, kFlagGoal);
+                clear_flag(cx, cx.marked_targets, kFlagTarget);
+                clear_own_sites(cx);
+                cx.marks_net = -1;
+                cx.goal_hash = 0;
+                cx.forbid_on = false;
+                cx.forbid_bars = 0;
+                for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] = before[i];
+                cx.rep = rep0;
+                cx.legality = leg0;
+                cx.target_failures = tf0;
+                cx.spec_seen.clear();
+                cx.spec_top.clear();
+                cx.spec_record = prev_spec_record;
+                cx.concurrent = prev_concurrent;
+                cx.clipped = prev_clipped;
+                cx.clip_failed = prev_clip_failed;
+                ov_clear(cx, ov);
+                cx.ov = nullptr;
+                maybe_recycle_scratch(cx);
+            }
+        } guard{wcx, ov, before, rep0, leg0, tf0, prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed};
+
+        std::vector<Conn> seed;
+        std::vector<uint8_t> seed_pads;
+        const bool has_seed = clean_seed(n, seed, seed_pads, /*need_conflict=*/true, &wcx);
+        out.has_seed = has_seed;
+        out.choice.net = n;
+        out.choice.has_seed = has_seed;
+        const NetState saved = states_[static_cast<std::size_t>(n)];
+        int obx[4];
+        const bool had_box = net_widen_box(n, obx);
+        ov_stamp_net(wcx, n, -1);
+
+        std::vector<std::pair<int, int>> refreshed;
+        if (had_box) {
+            for (std::size_t o = 0; o < states_.size(); ++o) {
+                const int oi = static_cast<int>(o);
+                if (oi == n || net_conflicts_[o] == 0 || states_[o].conns.empty()) continue;
+                if (!boxes_overlap(net_box_[o].data(), obx)) continue;
+                const int now = conflicts_of(wcx, oi);
+                if (now != net_conflicts_[o]) refreshed.emplace_back(oi, now);
+            }
+        }
+
+        std::chrono::steady_clock::time_point seed_start{};
+        auto attempt = [&](auto&& build, std::optional<EndgameWork>* work) -> bool {
+            if (work) {
+                const long long e0 = wcx.expansions + wcx.coarse_expansions;
+                const auto s0 = std::chrono::steady_clock::now();
+                build();
+                const auto dt = std::chrono::steady_clock::now() - s0;
+                work->emplace(EndgameWork{std::chrono::duration_cast<std::chrono::nanoseconds>(dt).count(),
+                                          wcx.expansions + wcx.coarse_expansions - e0});
+                if (work == &out.choice.seeded) seed_start = s0;
+                else if (out.choice.seeded)
+                    out.choice.seed_to_fallback_ns =
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(s0 - seed_start).count();
+            } else {
+                build();
+            }
+            ov_stamp_net(wcx, n, +1);
+            if (!ov_introduced_conflicts(wcx, n, net_conflicts_, refreshed)) return true;
+            ov_stamp_net(wcx, n, -1);
+            return false;
+        };
+
+        bool accepted = false;
+        if (has_seed && !out_of_time() &&
+            attempt([&] { route_net_from(wcx, n, seed, seed_pads); }, want_profile ? &out.choice.seeded : nullptr)) {
+            out.kept_kind = 0;
+            out.choice.kept = "seeded";
+            out.candidate = state_of(wcx, n);
+            accepted = true;
+        }
+        if (!accepted && !out_of_time() &&
+            attempt([&] { route_net(wcx, n); }, want_profile ? &out.choice.whole : nullptr)) {
+            out.kept_kind = 1;
+            out.choice.kept = "whole";
+            out.candidate = state_of(wcx, n);
+            accepted = true;
+        }
+        if (!accepted && has_seed) {
+            auto build_trim = [&] {
+                NetState& st = state_mut(wcx, n);
+                st = saved;
+                st.conns = seed;
+                st.junctions.clear();
+                for (const auto& c : seed) {
+                    st.junctions.push_back(c.nodes.front());
+                    st.junctions.push_back(c.nodes.back());
+                }
+                st.routed = routed_count(n, seed_pads);
+                st.fate = 1;
+            };
+            if (attempt(build_trim, nullptr)) {
+                out.kept_kind = 2;
+                out.choice.kept = "trimmed";
+                out.candidate = state_of(wcx, n);
+                accepted = true;
+            }
+        }
+        if (!accepted) {
+            out.kept_kind = 3;
+            out.choice.kept = "removed";
+            out.candidate = saved;
+            out.candidate.conns.clear();
+            out.candidate.junctions.clear();
+            out.candidate.routed = routed_count(n, {});
+            out.candidate.fate = 2;
+        }
+
+        out.stats.completed = true;
+        out.stats.stamps = ov.stamps;
+        out.stats.conflict_calls = ov.conflict_calls;
+        out.stats.forbid_seq = ov.forbid_seq;
+        for (std::size_t i = 0; i < kSpecCountN; ++i) out.stats.counts[i] = wcx.*kSpecCounts[i];
+        out.stats.rep = wcx.rep;
+        out.stats.legality = wcx.legality;
+        out.stats.target_failures = wcx.target_failures;
+        out.stats.seen.swap(wcx.spec_seen);
+        out.stats.top.swap(wcx.spec_top);
+        return out;
+    };
+
+    const bool shuffled = opt_.pool_shuffle != 0;
+    const bool want_profile = phase_open_.endgame_attempts.has_value();
+
+    for (int guard = 0; guard < 4 * static_cast<int>(order.size()) + 4; ++guard) {
+        std::vector<int> cand;
+        for (int n : order)
+            if (net_conflicts_[static_cast<std::size_t>(n)] > 0) cand.push_back(n);
+        if (cand.empty() || out_of_time()) break;
+
+        std::stable_sort(cand.begin(), cand.end(), [&](int a, int b) {
+            const int ca = states_[static_cast<std::size_t>(a)].connections;
+            const int cb = states_[static_cast<std::size_t>(b)].connections;
+            if (ca != cb) return ca < cb;
+            const int na = net_conflicts_[static_cast<std::size_t>(a)];
+            const int nb = net_conflicts_[static_cast<std::size_t>(b)];
+            if (na != nb) return na > nb;
+            return order_pos[static_cast<std::size_t>(a)] < order_pos[static_cast<std::size_t>(b)];
+        });
+
+        // Deterministic thread-count-independent disjoint spatial / RND-region wave formation.
+        std::vector<std::array<int, 4>> cand_boxes(cand.size());
+        std::vector<uint8_t> cand_has_box(cand.size(), 0);
+        for (std::size_t i = 0; i < cand.size(); ++i) {
+            int bx[4] = {0, 0, -1, -1};
+            if (net_widen_box(cand[i], bx)) {
+                cand_boxes[i] = {bx[0], bx[1], bx[2], bx[3]};
+                cand_has_box[i] = 1;
+            }
+        }
+
+        std::vector<int> wave;
+        std::vector<std::array<int, 4>> wave_boxes;
+        std::vector<uint8_t> picked(cand.size(), 0);
+        auto try_add = [&](std::size_t i) -> bool {
+            if (picked[i] || wave.size() >= kEndgameWaveMax) return false;
+            if (cand_has_box[i]) {
+                for (const auto& wb : wave_boxes) {
+                    if (boxes_overlap(cand_boxes[i].data(), wb.data())) return false;
+                }
+            }
+            picked[i] = 1;
+            wave.push_back(cand[i]);
+            if (cand_has_box[i]) wave_boxes.push_back(cand_boxes[i]);
+            return true;
+        };
+
+        try_add(0);
+        if (rnd_decomp_.activated && rnd_decomp_.tree.leaf_count > 1) {
+            std::vector<uint8_t> leaf_used(static_cast<std::size_t>(rnd_decomp_.tree.leaf_count), 0);
+            const int lf0 = net_leaf[static_cast<std::size_t>(cand[0])];
+            if (lf0 >= 0) leaf_used[static_cast<std::size_t>(lf0)] = 1;
+            for (std::size_t i = 1; i < cand.size() && wave.size() < kEndgameWaveMax; ++i) {
+                const int lf = net_leaf[static_cast<std::size_t>(cand[i])];
+                if (lf >= 0 && !leaf_used[static_cast<std::size_t>(lf)] && try_add(i))
+                    leaf_used[static_cast<std::size_t>(lf)] = 1;
+            }
+        }
+        for (std::size_t i = 1; i < cand.size() && wave.size() < kEndgameWaveMax; ++i) try_add(i);
+
+        std::vector<EndgameTaskResult> results(wave.size());
+        if (wave.size() == 1) {
+            results[0] = eval_endgame_net(cx, wave[0], want_profile);
+        } else {
+            auto run_k = [&](std::size_t ti, std::size_t k) {
+                Ctx& wcx = worker_ctx(ti);
+                results[k] = eval_endgame_net(wcx, wave[k], want_profile);
+            };
+            std::vector<std::size_t> disp(wave.size());
+            std::iota(disp.begin(), disp.end(), std::size_t{0});
+            std::stable_sort(disp.begin(), disp.end(), [&](std::size_t a, std::size_t b) {
+                return plans_[static_cast<std::size_t>(wave[a])].hpwl > plans_[static_cast<std::size_t>(wave[b])].hpwl;
+            });
+            pool_->run(
+                wave.size(), [&](std::size_t ti, std::size_t rk) { run_k(ti, disp[rk]); },
+                [&] { return out_of_time(); }, WorkerPool::Deal::Spread,
+                shuffled
+                    ? opt_.pool_shuffle + 0x9E3779B97F4A7C15ull * static_cast<std::uint64_t>(pool_->tasks_run() + 1)
+                    : 0);
+        }
+
+        std::vector<std::size_t> commit_order(wave.size());
+        std::iota(commit_order.begin(), commit_order.end(), std::size_t{0});
+        std::sort(commit_order.begin(), commit_order.end(),
+                  [&](std::size_t a, std::size_t b) { return wave[a] < wave[b]; });
+
+        ++phase_open_.batches;
+        phase_open_.batched_nets += static_cast<int>(wave.size());
+        ++phase_open_.parallel_endgame_waves;
+        phase_open_.parallel_endgame_nets += static_cast<int>(wave.size());
+
+        long long wave_exp = 0;
+        for (std::size_t k : commit_order) {
+            OvStats& s = results[k].stats;
+            if (!s.completed) continue;
+            for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += s.counts[i];
+            wave_exp += s.counts[0] + s.counts[4];
+            cx.rep += s.rep;
+            cx.legality += s.legality;
+            cx.target_failures += s.target_failures;
+            for (const auto& e : s.seen) {
+                detail::SearchKey kx, kc;
+                const uint32_t fg = e.forbid_on ? (repair_forbid_base_ + e.forbid_seq) : 0;
+                key_finish(e.pre, e.net, e.forbid_on, fg, e.forbid_bars, e.win[0], e.win[1], e.win[2], e.win[3], kx, kc);
+                note_seen(cx, kx, kc, seen_exact_.find(kx), seen_content_.find(kc), e.found, e.expansions);
+            }
+            repair_forbid_base_ += s.forbid_seq;
+            if (opt_.profile_searches > 0)
+                for (const auto& rec : s.top) keep_top(cx.top, rec, static_cast<std::size_t>(opt_.profile_searches));
+            stamps_ += s.stamps;
+            conflict_calls_ += s.conflict_calls;
+        }
+        if (wave.size() > 1) phase_open_.parallel_expansions += wave_exp;
+
+        for (std::size_t k : commit_order) {
+            EndgameTaskResult& r = results[k];
+            if (!r.stats.completed) continue;
+            const int n = wave[k];
+            if (net_conflicts_[static_cast<std::size_t>(n)] == 0) continue;
+
+            const NetState saved = states_[static_cast<std::size_t>(n)];
+            int obx[4];
+            const bool had_box = net_widen_box(n, obx);
+            const int saved_self_c = net_conflicts_[static_cast<std::size_t>(n)];
+            std::vector<std::pair<int, int>> saved_c;
+            stamp_net(n, -1);
+            net_conflicts_[static_cast<std::size_t>(n)] = 0;
+            if (had_box) refresh_conflicts_near(n, obx, &saved_c);
+            check_conflicts_before(n);
+
+            states_[static_cast<std::size_t>(n)] = std::move(r.candidate);
+            stamp_net(n, +1);
+            if (!introduced_conflicts(n, net_conflicts_)) {
+                ++t.resolved;
+                if (r.kept_kind == 0) ++t.partial;
+                else if (r.kept_kind == 2) ++t.trimmed;
+                else if (r.kept_kind == 3) ++t.clashes;
+                if (phase_open_.endgame_attempts) phase_open_.endgame_attempts->push_back(std::move(r.choice));
+            } else {
+                stamp_net(n, -1);
+                states_[static_cast<std::size_t>(n)] = std::move(saved);
+                stamp_net(n, +1);
+                net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
+                for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
+                ++phase_open_.parallel_endgame_conflicts_deferred;
+            }
+        }
+    }
+
+    // Post-cancellation / deadline safety sweep: trim or remove any remaining conflicting nets
+    // with zero A* searches so the board always exits settle_conflicts 100% violation-free.
+    for (int n : order) {
+        if (net_conflicts_[static_cast<std::size_t>(n)] == 0) continue;
+        ++t.resolved;
+        std::vector<Conn> seed;
+        std::vector<uint8_t> seed_pads;
+        const bool has_seed = clean_seed(n, seed, seed_pads);
+        const NetState saved = states_[static_cast<std::size_t>(n)];
+        int obx[4];
+        const bool had_box = net_widen_box(n, obx);
+        stamp_net(n, -1);
+        net_conflicts_[static_cast<std::size_t>(n)] = 0;
+        if (had_box) refresh_conflicts_near(n, obx, nullptr);
+        if (has_seed) {
+            seed_state(n, saved, seed, seed_pads);
+            stamp_net(n, +1);
+            if (!introduced_conflicts(n, net_conflicts_)) {
+                ++t.trimmed;
+                states_[static_cast<std::size_t>(n)].fate = 1;
+                continue;
+            }
+            stamp_net(n, -1);
+        }
+        ++t.clashes;
+        states_[static_cast<std::size_t>(n)] = saved;
+        states_[static_cast<std::size_t>(n)].conns.clear();
+        states_[static_cast<std::size_t>(n)].junctions.clear();
+        states_[static_cast<std::size_t>(n)].routed = routed_count(n, {});
+        states_[static_cast<std::size_t>(n)].fate = 2;
+    }
+}
+
+void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t) {
+    constexpr std::size_t kHardWave = 32;
+    constexpr std::size_t kPenalisedWave = 16;
+
+    if (opt_.rnd_decompose) {
+        ensure_rnd_decomp();
+        phase_open_.rnd_regions = rnd_decomp_.tree.leaf_count;
+        phase_open_.rnd_portals_placed = static_cast<int>(rnd_decomp_.portals.size());
+    }
+
+    std::vector<int> net_leaf(states_.size(), -1);
+    if (rnd_decomp_.activated) {
+        for (const auto& nc : rnd_decomp_.nets) {
+            if (nc.leaf_local && nc.net >= 0 && static_cast<std::size_t>(nc.net) < net_leaf.size())
+                net_leaf[static_cast<std::size_t>(nc.net)] = nc.home_leaf;
+        }
+    }
+
+    using OvStats = EndgameOverlayRun<GridRouter, Ctx, RepairOverlay, Ctx::SpecSeen, SearchRec, kSpecCountN>;
+    struct ScTaskResult {
+        OvStats stats;
+        NetState candidate;
+    };
+
+    auto eval_sc_net = [&](Ctx& wcx, int n, bool penalised, bool from_seed, const std::vector<Conn>& seed_conns,
+                           const std::vector<uint8_t>& seed_pads) -> ScTaskResult {
+        ScTaskResult out;
+        if (!wcx.repair_ov) wcx.repair_ov = std::make_unique<RepairOverlay>();
+        RepairOverlay& ov = *wcx.repair_ov;
+        ov.init(states_.size(), static_cast<std::size_t>(blk_nx_) * static_cast<std::size_t>(blk_ny_));
+        ov.hard = !penalised;
+        ov.pres = penalised ? kPenalisedPres : 0.0f;
+        ov.penalised = penalised;
+        ov.via_cost = -1.0;
+        ov.epoch = 1;
+        ov.base_total_routed = 0;
+        ov.budget_rem = 0;
+        ov.starved = ov.aborted = false;
+        ov.inner_denials = 0;
+        ov.attempts = ov.reroutes = ov.locked_rejects = ov.many_rejects = ov.barred_searches = 0;
+        ov.stamps = ov.conflict_calls = 0;
+        ov.forbid_seq = 0;
+        ov.result_box = RepairBox{};
+        ov.my_k = 0;
+        ov.cancel_at = nullptr;
+
+        std::array<long long, kSpecCountN> before{};
+        for (std::size_t i = 0; i < kSpecCountN; ++i) {
+            before[i] = wcx.*kSpecCounts[i];
+            wcx.*kSpecCounts[i] = 0;
+        }
+        const SearchRepeats rep0 = wcx.rep;
+        const LegalityCounts leg0 = wcx.legality;
+        const TargetFailureCounts tf0 = wcx.target_failures;
+        const bool prev_spec_record = wcx.spec_record, prev_concurrent = wcx.concurrent;
+        const bool prev_clipped = wcx.clipped, prev_clip_failed = wcx.clip_failed;
+        wcx.rep = {};
+        wcx.legality = {};
+        wcx.target_failures = {};
+        wcx.spec_seen.clear();
+        wcx.spec_top.clear();
+        wcx.spec_record = true;
+        wcx.concurrent = wcx.clipped = wcx.clip_failed = wcx.hcache_valid = false;
+        wcx.occ_epoch = -1;
+        wcx.ov = &ov;
+
+        struct Guard {
+            Ctx& cx;
+            RepairOverlay& ov;
+            const std::array<long long, kSpecCountN>& before;
+            const SearchRepeats& rep0;
+            const LegalityCounts& leg0;
+            const TargetFailureCounts& tf0;
+            bool prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed;
+            ~Guard() {
+                clear_flag(cx, cx.marked_terms, kFlagTerm);
+                clear_flag(cx, cx.marked_necks, kFlagNeck);
+                clear_flag(cx, cx.marked_goals, kFlagGoal);
+                clear_flag(cx, cx.marked_targets, kFlagTarget);
+                clear_own_sites(cx);
+                cx.marks_net = -1;
+                cx.goal_hash = 0;
+                cx.forbid_on = false;
+                cx.forbid_bars = 0;
+                for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] = before[i];
+                cx.rep = rep0;
+                cx.legality = leg0;
+                cx.target_failures = tf0;
+                cx.spec_seen.clear();
+                cx.spec_top.clear();
+                cx.spec_record = prev_spec_record;
+                cx.concurrent = prev_concurrent;
+                cx.clipped = prev_clipped;
+                cx.clip_failed = prev_clip_failed;
+                ov_clear(cx, ov);
+                cx.ov = nullptr;
+                maybe_recycle_scratch(cx);
+            }
+        } guard{wcx, ov, before, rep0, leg0, tf0, prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed};
+
+        ov_stamp_net(wcx, n, -1);
+        if (from_seed) route_net_from(wcx, n, seed_conns, seed_pads);
+        else route_net(wcx, n);
+        out.candidate = state_of(wcx, n);
+        out.stats.completed = true;
+        out.stats.stamps = ov.stamps;
+        out.stats.conflict_calls = ov.conflict_calls;
+        out.stats.forbid_seq = ov.forbid_seq;
+        for (std::size_t i = 0; i < kSpecCountN; ++i) out.stats.counts[i] = wcx.*kSpecCounts[i];
+        out.stats.rep = wcx.rep;
+        out.stats.legality = wcx.legality;
+        out.stats.target_failures = wcx.target_failures;
+        out.stats.seen.swap(wcx.spec_seen);
+        out.stats.top.swap(wcx.spec_top);
+        return out;
+    };
+
+    auto replay_sc_stats = [&](OvStats& s) -> long long {
+        for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += s.counts[i];
+        cx.rep += s.rep;
+        cx.legality += s.legality;
+        cx.target_failures += s.target_failures;
+        for (const auto& e : s.seen) {
+            detail::SearchKey kx, kc;
+            const uint32_t fg = e.forbid_on ? (repair_forbid_base_ + e.forbid_seq) : 0;
+            key_finish(e.pre, e.net, e.forbid_on, fg, e.forbid_bars, e.win[0], e.win[1], e.win[2], e.win[3], kx, kc);
+            note_seen(cx, kx, kc, seen_exact_.find(kx), seen_content_.find(kc), e.found, e.expansions);
+        }
+        repair_forbid_base_ += s.forbid_seq;
+        if (opt_.profile_searches > 0)
+            for (const auto& rec : s.top) keep_top(cx.top, rec, static_cast<std::size_t>(opt_.profile_searches));
+        stamps_ += s.stamps;
+        conflict_calls_ += s.conflict_calls;
+        return s.counts[0] + s.counts[4];
+    };
+
+    auto net_approx_box = [&](int n) -> std::array<int, 4> {
+        int bx[4];
+        if (net_widen_box(n, bx)) return {bx[0], bx[1], bx[2], bx[3]};
+        int x0 = nx_, y0 = ny_, x1 = -1, y1 = -1;
+        for (const auto& ts : plans_[static_cast<std::size_t>(n)].terms)
+            for (int u : ts) {
+                x0 = std::min(x0, node_x(u));
+                y0 = std::min(y0, node_y(u));
+                x1 = std::max(x1, node_x(u));
+                y1 = std::max(y1, node_y(u));
+            }
+        int pbx[4] = {x0, y0, x1, y1};
+        if (widen_box(pbx)) return {pbx[0], pbx[1], pbx[2], pbx[3]};
+        return {0, 0, -1, -1};
+    };
+
+    const bool shuffled = opt_.pool_shuffle != 0;
+
+    auto run_sc_wave = [&](int pass, std::vector<int> cand) {
+        const bool penalised = pass >= 2;
+        const bool from_seed = (pass == 0 || pass == 2);
+        for (int retry_round = 0; retry_round < 4 && !cand.empty(); ++retry_round) {
+            if (out_of_time()) break;
+            if (penalised && !extra_left()) break;
+
+            struct CandSeed {
+                int net = -1;
+                std::vector<Conn> conns;
+                std::vector<uint8_t> pads;
+            };
+            std::vector<CandSeed> wave;
+            wave.reserve(cand.size());
+            for (int n : cand) {
+                if (states_[static_cast<std::size_t>(n)].routed >= states_[static_cast<std::size_t>(n)].connections)
+                    continue;
+                CandSeed cs;
+                cs.net = n;
+                if (from_seed && !clean_seed(n, cs.conns, cs.pads, /*need_conflict=*/false)) continue;
+                wave.push_back(std::move(cs));
+            }
+            if (wave.empty()) break;
+
+            if (penalised) {
+                hard_ = false;
+                pres_ = kPenalisedPres;
+                penalised_ = true;
+                want_clean_ = true;
+            }
+            std::vector<ScTaskResult> results(wave.size());
+            if (wave.size() == 1) {
+                results[0] = eval_sc_net(cx, wave[0].net, penalised, from_seed, wave[0].conns, wave[0].pads);
+            } else {
+                auto run_k = [&](std::size_t ti, std::size_t k) {
+                    Ctx& wcx = worker_ctx(ti);
+                    results[k] = eval_sc_net(wcx, wave[k].net, penalised, from_seed, wave[k].conns, wave[k].pads);
+                };
+                std::vector<std::size_t> disp(wave.size());
+                std::iota(disp.begin(), disp.end(), std::size_t{0});
+                std::stable_sort(disp.begin(), disp.end(), [&](std::size_t a, std::size_t b) {
+                    return plans_[static_cast<std::size_t>(wave[a].net)].hpwl >
+                           plans_[static_cast<std::size_t>(wave[b].net)].hpwl;
+                });
+                pool_->run(
+                    wave.size(), [&](std::size_t ti, std::size_t rk) { run_k(ti, disp[rk]); },
+                    [&] { return out_of_time(); }, WorkerPool::Deal::Spread,
+                    shuffled ? opt_.pool_shuffle +
+                                   0x9E3779B97F4A7C15ull * static_cast<std::uint64_t>(pool_->tasks_run() + 1)
+                             : 0);
+            }
+            if (penalised) {
+                hard_ = true;
+                pres_ = 0.0f;
+                penalised_ = false;
+                want_clean_ = false;
+            }
+
+            std::vector<std::size_t> commit_order(wave.size());
+            std::iota(commit_order.begin(), commit_order.end(), std::size_t{0});
+            std::sort(commit_order.begin(), commit_order.end(),
+                      [&](std::size_t a, std::size_t b) { return wave[a].net < wave[b].net; });
+
+            ++phase_open_.batches;
+            phase_open_.batched_nets += static_cast<int>(wave.size());
+            ++phase_open_.parallel_endgame_waves;
+            phase_open_.parallel_endgame_nets += static_cast<int>(wave.size());
+
+            long long wave_exp = 0;
+            if (penalised) extra_begin();
+            for (std::size_t k : commit_order) {
+                if (!results[k].stats.completed) continue;
+                if (penalised) budget_unit(wave[k].net, pass, PhaseProfile::BudgetUnit::admitted);
+                wave_exp += replay_sc_stats(results[k].stats);
+            }
+            if (penalised) extra_end();
+            if (wave.size() > 1) phase_open_.parallel_expansions += wave_exp;
+
+            std::vector<int> retry;
+            std::vector<std::array<int, 4>> accepted_boxes;
+            for (std::size_t k : commit_order) {
+                if (!results[k].stats.completed) continue;
+                const int n = wave[k].net;
+                NetState& st = states_[static_cast<std::size_t>(n)];
+                if (results[k].candidate.routed <= st.routed) continue;
+
+                NetState saved = st;
+                int obx[4];
+                const bool had_box = net_widen_box(n, obx);
+                stamp_net(n, -1);
+                const int saved_self_c = net_conflicts_[static_cast<std::size_t>(n)];
+                net_conflicts_[static_cast<std::size_t>(n)] = 0;
+                std::vector<std::pair<int, int>> saved_c;
+                if (had_box) refresh_conflicts_near(n, obx, &saved_c);
+                st = std::move(results[k].candidate);
+                stamp_net(n, +1);
+                if (!introduced_conflicts(n, net_conflicts_) || (penalised && keep_clean_part(n, saved))) {
+                    if (penalised) ++t.penalised_wins;
+                    if (had_box) accepted_boxes.push_back({obx[0], obx[1], obx[2], obx[3]});
+                    int nbx[4];
+                    if (net_widen_box(n, nbx)) accepted_boxes.push_back({nbx[0], nbx[1], nbx[2], nbx[3]});
+                } else {
+                    int cbx[4];
+                    const bool has_cbx = net_widen_box(n, cbx);
+                    stamp_net(n, -1);
+                    st = std::move(saved);
+                    stamp_net(n, +1);
+                    net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
+                    for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
+                    bool interfered = false;
+                    if (has_cbx) {
+                        for (const auto& abx : accepted_boxes) {
+                            if (boxes_overlap(cbx, abx.data())) {
+                                interfered = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (interfered) {
+                        ++phase_open_.parallel_endgame_conflicts_deferred;
+                        retry.push_back(n);
+                    }
+                }
+            }
+            cand.swap(retry);
+        }
+    };
+
+    std::vector<int> denied;
+    bool starved = false;
+    for (int pass = first_pass; pass < 4 && !starved; ++pass) {
+        if (out_of_time()) break;
+        const bool penalised = pass >= 2;
+        const std::size_t wave_cap = penalised ? kPenalisedWave : kHardWave;
+        std::vector<int> all_cand;
+        for (int n : order)
+            if (states_[static_cast<std::size_t>(n)].routed < states_[static_cast<std::size_t>(n)].connections)
+                all_cand.push_back(n);
+        if (all_cand.empty()) continue;
+
+        std::vector<std::array<int, 4>> cboxes(all_cand.size());
+        for (std::size_t i = 0; i < all_cand.size(); ++i) cboxes[i] = net_approx_box(all_cand[i]);
+        std::vector<uint8_t> used(all_cand.size(), 0);
+        std::size_t remaining = all_cand.size();
+
+        while (remaining > 0 && !out_of_time()) {
+            if (penalised && !extra_left()) {
+                for (std::size_t i = 0; i < all_cand.size(); ++i) {
+                    if (used[i]) continue;
+                    const int n = all_cand[i];
+                    if (states_[static_cast<std::size_t>(n)].routed < states_[static_cast<std::size_t>(n)].connections) {
+                        budget_unit(n, pass, PhaseProfile::BudgetUnit::denied);
+                        denied.push_back(n);
+                    }
+                }
+                starved = true;
+                break;
+            }
+            std::vector<int> wave;
+            std::vector<std::array<int, 4>> wboxes;
+            auto add_disjoint = [&](std::size_t i) -> bool {
+                if (used[i] || wave.size() >= wave_cap) return false;
+                if (cboxes[i][2] >= cboxes[i][0]) {
+                    for (const auto& wb : wboxes)
+                        if (boxes_overlap(cboxes[i].data(), wb.data())) return false;
+                }
+                used[i] = 1;
+                --remaining;
+                wave.push_back(all_cand[i]);
+                if (cboxes[i][2] >= cboxes[i][0]) wboxes.push_back(cboxes[i]);
+                return true;
+            };
+            if (rnd_decomp_.activated && rnd_decomp_.tree.leaf_count > 1) {
+                std::vector<uint8_t> leaf_used(static_cast<std::size_t>(rnd_decomp_.tree.leaf_count), 0);
+                for (std::size_t i = 0; i < all_cand.size() && wave.size() < wave_cap; ++i) {
+                    const int lf = net_leaf[static_cast<std::size_t>(all_cand[i])];
+                    if (lf >= 0 && !leaf_used[static_cast<std::size_t>(lf)] && add_disjoint(i))
+                        leaf_used[static_cast<std::size_t>(lf)] = 1;
+                }
+            }
+            for (std::size_t i = 0; i < all_cand.size() && wave.size() < wave_cap; ++i) add_disjoint(i);
+            if (wave.size() == 1 && remaining > 0) {
+                for (std::size_t i = 0; i < all_cand.size() && wave.size() < wave_cap; ++i) {
+                    if (used[i]) continue;
+                    used[i] = 1;
+                    --remaining;
+                    wave.push_back(all_cand[i]);
+                }
+            }
+            run_sc_wave(pass, std::move(wave));
+        }
+    }
+    if (first_pass == 2 && !denied.empty()) {
+        const long long reserve = starved_cleanup_reserve();
+        if (reserve > 0) starved_clear_pass(cx, denied, t, reserve);
+    }
 }
 
 }  // namespace kr::grid_router
