@@ -145,6 +145,7 @@ struct KiCadPad {
     double rotation_deg = 0.0;            // board-frame pad rotation in degrees
     Vec2 size_um;
     double drill_um = 0.0;
+    Vec2 drill_offset_um;                 // pad-local copper offset from (drill ... (offset ox oy))
     std::vector<std::string> copper_layers;
     std::optional<double> package_length_um;  // from (die_length <mm>)
     std::optional<double> package_delay_ps;   // from (die_delay <ps>)

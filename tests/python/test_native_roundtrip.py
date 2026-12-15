@@ -116,8 +116,13 @@ def _make_kicad6_dsn(
         f'    (component "Lib:J" (place J1 {j1_x_um:g} -20000 front 180))\n'
         '  )\n'
         '  (library\n'
-        '    (image "Lib:U" (pin "P1" 1 1000 0) (pin "P1" 2 -1000 0))\n'
-        '    (image "Lib:J" (pin "P1" 1 0 0) (pin "P1" 2 2000 0))\n'
+        '    (image "Lib:U" (pin "P_U1_1" 1 1000 0) (pin "P_U1_2" 2 -1000 0))\n'
+        '    (image "Lib:J" (pin "P_J1_1" (rotate 90) 1 0 0) (pin "P_J1_2" (rotate 225) 2 2000 0))\n'
+        '    (padstack "P_U1_1" (shape (path F.Cu 1000 -300 0 300 0)) (shape (path B.Cu 1000 -300 0 300 0)))\n'
+        '    (padstack "P_U1_2" (shape (circle F.Cu 800)) (shape (circle B.Cu 800)))\n'
+        '    (padstack "P_J1_1" (shape (rect F.Cu -500 -300 500 300)))\n'
+        '    (padstack "P_J1_2" (shape (rect F.Cu -500 -300 500 300)))\n'
+        '    (padstack "Via[0-1]_600:300_um" (shape (circle F.Cu 600)) (shape (circle B.Cu 600)))\n'
         '  )\n'
         '  (network\n'
         '    (net "SIG_A" (pins U1-1 J1-1))\n'
@@ -263,13 +268,17 @@ def _make_kicad10_dsn():
         '  )\n'
         '  (library\n'
         '    (image "USB:TypeC"\n'
-        '      (pin "P" A4 -2445 4045) (pin "P" B9 -2445 4045)\n'
-        '      (pin "P" A9 2445 4045) (pin "P" B4 2445 4045)\n'
+        '      (pin "P_USBC" A4 -2445 4045) (pin "P_USBC" B9 -2445 4045)\n'
+        '      (pin "P_USBC" A9 2445 4045) (pin "P_USBC" B4 2445 4045)\n'
         '    )\n'
-        '    (image "IC:QFN_Dup" (pin "P" 57 -1000 0) (pin "P" 57@1 1000 0) (pin "P" 1 0 -2000))\n'
-        '    (image "Reg:SOT" (pin "P" 2 0 0))\n'
-        '    (image "Ant:Meander" (pin "P" 1 0 0) (pin "P" 2 2000 0))\n'
-        '    (image "TP:TestPoint" (pin "P" 1 0 0))\n'
+        '    (image "IC:QFN_Dup" (pin "P_500" 57 -1000 0) (pin "P_500" 57@1 1000 0) (pin "P_500" 1 0 -2000))\n'
+        '    (image "Reg:SOT" (pin "P_1000" 2 0 0))\n'
+        '    (image "Ant:Meander" (pin "P_500" 1 0 0) (pin "P_500" 2 2000 0))\n'
+        '    (image "TP:TestPoint" (pin "P_CIR800" 1 0 0))\n'
+        '    (padstack "P_USBC" (shape (rect top_copper -725 -295 725 295)))\n'
+        '    (padstack "P_500" (shape (rect top_copper -250 -250 250 250)))\n'
+        '    (padstack "P_1000" (shape (rect top_copper -500 -500 500 500)))\n'
+        '    (padstack "P_CIR800" (shape (circle top_copper 800)))\n'
         '  )\n'
         '  (network\n'
         '    (net "/xVBUS" (pins "J-1"-"A4" "J-1"-B9 J-1-"A9" J-1-B4))\n'
@@ -301,8 +310,7 @@ class OfflineSyntheticSchemaAndParityTests(unittest.TestCase):
     def test_kicad6_bare_locked_and_full_wiring_dsn_parity(self):
         raw = _make_kicad6_pcb()
         pro = _make_kicad6_pro()
-        dru = '(version 1)\n(rule "tight_clearance" (constraint clearance (min 0.12mm)))\n'
-        native = nrc.extract_native_board(raw, board_name="syn6", pro_text=pro, dru_text=dru)
+        native = nrc.extract_native_board(raw, board_name="syn6", pro_text=pro)
         self.assertEqual(native["format_version"], 20211014)
         self.assertFalse(native["uses_named_nets"])
         self.assertEqual(native["copper_layers"], ["F.Cu", "B.Cu"])
@@ -311,7 +319,7 @@ class OfflineSyntheticSchemaAndParityTests(unittest.TestCase):
         self.assertEqual(native["counts"]["arcs"], 1)
         self.assertEqual(native["counts"]["vias"], 1)
         self.assertTrue(native["rules"]["project"]["has_project"])
-        self.assertEqual(native["rules"]["dru"]["rule_names"], ["tight_clearance"])
+        self.assertFalse(native["rules"]["dru"]["has_dru"])
 
         rt, restored = nrc.verify_lossless_roundtrip(raw, native)
         self.assertTrue(rt["zero_edit_byte_identical"])
@@ -322,12 +330,14 @@ class OfflineSyntheticSchemaAndParityTests(unittest.TestCase):
 
         dsn = nrc.extract_dsn_summary(_make_kicad6_dsn())
         cmp_res = nrc.compare_native_vs_dsn(native, dsn)
-        self.assertTrue(cmp_res["overall_ok"])
+        self.assertTrue(cmp_res["overall_ok"], cmp_res)
         self.assertTrue(cmp_res["copper_layer_parity_ok"])
         self.assertTrue(cmp_res["net_parity_ok"])
         self.assertTrue(cmp_res["pad_parity_ok"])
         self.assertTrue(cmp_res["pad_position_parity_checked"])
         self.assertTrue(cmp_res["pad_position_parity_ok"])
+        self.assertTrue(cmp_res["pad_geometry_parity_checked"])
+        self.assertTrue(cmp_res["pad_geometry_parity_ok"])
         self.assertAlmostEqual(cmp_res["max_pad_pos_delta_um"], 0.0)
         self.assertTrue(cmp_res["existing_copper"]["wiring_parity_checked"])
         self.assertTrue(cmp_res["existing_copper"]["wiring_parity_ok"])
@@ -512,7 +522,7 @@ class OfflineSyntheticSchemaAndParityTests(unittest.TestCase):
                 nrc.parse_kicad_sexpr(bad)
         with self.assertRaises(ValueError):
             nrc.extract_native_board("(not_a_pcb)", board_name="bad")
-        for bad_dsn in ("", "bare", "(pcb", "(pcb))", '(pcb "unterm)'):
+        for bad_dsn in ("", "bare", "(pcb", "(pcb))", '(pcb "unterm)', '(pcb "a") (pcb "b")', '(pcb "a") trailing'):
             with self.assertRaises(ValueError):
                 nrc.parse_dsn_sexpr(bad_dsn)
         with self.assertRaises(ValueError):
@@ -1016,6 +1026,275 @@ class OfflineSyntheticSchemaAndParityTests(unittest.TestCase):
             with self.assertRaises(AssertionError) as ctx:
                 live.test_all_21_krt_corpus_boards_lossless_and_structural_features()
             self.assertIn("KR_TESTS", str(ctx.exception))
+
+    def test_r3_1_quoted_locked_pad_number_not_treated_as_bare_flag(self):
+        """Regression for Round-3 #1: quoted pad number 'locked' is not a bare locked flag."""
+        pcb_text = (
+            '(kicad_pcb (version 20260206) (generator "pcbnew")\n'
+            '\t(layers (0 "F.Cu" signal) (2 "B.Cu" signal))\n'
+            '\t(footprint "Lib:U" (layer "F.Cu") (at 0 0)\n'
+            '\t\t(property "Reference" "U1")\n'
+            '\t\t(pad "locked" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "N1"))\n'
+            '\t\t(pad "locked" smd rect (locked no) (at 2 0) (size 1 1) (layers "F.Cu") (net "N2"))\n'
+            '\t\t(pad "locked" smd rect (locked yes) (at 4 0) (size 1 1) (layers "F.Cu") (net "N3"))\n'
+            '\t\t(pad "1" smd rect locked (at 6 0) (size 1 1) (layers "F.Cu") (net "N4"))\n'
+            '\t)\n'
+            ')\n'
+        )
+        native = nrc.extract_native_board(pcb_text, board_name="quoted_locked")
+        pads = native["_pads"]
+        self.assertEqual([p["locked"] for p in pads], [False, False, True, True])
+        self.assertEqual(native["counts"]["locked_bare"], 1)
+
+    def test_r3_2_cpp_crosscheck_pad_geometry_and_unchecked_features(self):
+        """Regression for Round-3 #2: C++ cross-check compares pad copper geometry & flags unchecked features."""
+        pcb_text = (
+            '(kicad_pcb (version 20260206) (generator "pcbnew")\n'
+            '\t(layers (0 "F.Cu" signal) (2 "B.Cu" signal))\n'
+            '\t(footprint "Lib:C" (layer "F.Cu") (at 10 10)\n'
+            '\t\t(property "Reference" "J1")\n'
+            '\t\t(pad "1" smd rect (at 0 0) (size 1.0 0.6) (layers "F.Cu") (net "SIG"))\n'
+            '\t\t(pad "2" smd custom (at 4 0) (size 1.0 0.5) (layers "F.Cu") (net "GND")\n'
+            '\t\t\t(options (clearance outline) (anchor rect))\n'
+            '\t\t\t(primitives (gr_poly (pts (xy -0.5 -0.75) (xy 0.5 -0.75) (xy 0.5 0.75) (xy -0.5 0.75)) (width 0) (fill yes)))\n'
+            '\t\t)\n'
+            '\t)\n'
+            '\t(arc (start 10 10) (mid 12 11) (end 14 10) (width 0.2) (layer "F.Cu") (net "SIG"))\n'
+            ')\n'
+        )
+        native = nrc.extract_native_board(pcb_text, board_name="cpp_geom")
+        with tempfile.TemporaryDirectory() as d:
+            pcb_path = os.path.join(d, "cpp_geom.kicad_pcb")
+            with open(pcb_path, "w", encoding="utf-8") as f:
+                f.write(pcb_text)
+            good_cpp = {
+                "format_version": native["format_version"],
+                "uses_named_nets": native["uses_named_nets"],
+                "zero_edit_byte_identical": True,
+                "add_remove_byte_identical": True,
+                "copper_layers": native["copper_layers"],
+                "supported_features": {"routed_arcs": False, "custom_pad_primitives": False},
+                "counts": {"footprints": 1, "segments": 0, "arcs": 0, "vias": 0, "zones": 0},
+                "pads": [
+                    {
+                        "ref": "J1", "pad": "1", "net": "SIG", "pad_shape": "rect",
+                        "x_um": 10000.0, "y_um": 10000.0, "size_x_um": 1000.0, "size_y_um": 600.0,
+                        "rotation_deg": 0.0, "copper_layers": ["F.Cu"],
+                        "copper_bbox_um": [9500.0, 9700.0, 10500.0, 10300.0], "locked": False,
+                    },
+                    {
+                        "ref": "J1", "pad": "2", "net": "GND", "pad_shape": "custom",
+                        "x_um": 14000.0, "y_um": 10000.0, "size_x_um": 1000.0, "size_y_um": 500.0,
+                        "rotation_deg": 0.0, "copper_layers": ["F.Cu"],
+                        "copper_bbox_um": [13500.0, 9750.0, 14500.0, 10250.0], "locked": False,
+                    },
+                ],
+            }
+
+            def fake_dump(payload):
+                def _run(cmd, timeout=120.0, env=None):
+                    with open(env["KR_DUMP_PCB_OUT"], "w", encoding="utf-8") as fout:
+                        json.dump(payload, fout)
+                    return mock.Mock(returncode=0, stdout="", stderr="")
+                return _run
+
+            with mock.patch.object(nrc, "_run_cmd", side_effect=fake_dump(good_cpp)):
+                res = nrc.cross_check_cpp_parser("fake_kr_tests", pcb_path, native, d, "cpp_geom")
+            self.assertTrue(res["parity_ok"])
+            self.assertTrue(res["pad_geometry_checked"])
+            self.assertFalse(res["routed_arcs_checked"])
+            self.assertFalse(res["custom_pad_primitives_checked"])
+            self.assertEqual(len(res["unchecked_production_features"]), 2)
+
+            # Corrupt C++ copper bbox -> must fail parity!
+            bad_cpp = json.loads(json.dumps(good_cpp))
+            bad_cpp["pads"][0]["copper_bbox_um"] = [9500.0, 9700.0, 11500.0, 10300.0]
+            with mock.patch.object(nrc, "_run_cmd", side_effect=fake_dump(bad_cpp)):
+                res_bad = nrc.cross_check_cpp_parser("fake_kr_tests", pcb_path, native, d, "cpp_geom")
+            self.assertFalse(res_bad["parity_ok"])
+
+    def test_r3_3_and_r3_4_and_r3_10_and_r3_11_padstack_circle_per_layer_all_missing_and_centre(self):
+        """Regressions for Round-3 #3 (45 deg circle), #4 (per-layer geometry), #10 (all missing), #11 (centre shift)."""
+        pcb_text = (
+            '(kicad_pcb (version 20260206) (generator "pcbnew")\n'
+            '\t(layers (0 "F.Cu" signal) (2 "B.Cu" signal))\n'
+            '\t(footprint "Lib:Pads" (layer "F.Cu") (at 10 10 45)\n'
+            '\t\t(property "Reference" "U1")\n'
+            '\t\t(pad "1" smd circle (at 0 0 45) (size 1.0 1.0) (layers "F.Cu") (net "N1"))\n'
+            '\t\t(pad "2" thru_hole circle (at 3 0 45) (size 1.0 1.0) (drill 0.5) (layers "*.Cu") (net "N2"))\n'
+            '\t)\n'
+            '\t(footprint "Lib:Rect" (layer "F.Cu") (at 20 10 0)\n'
+            '\t\t(property "Reference" "U2")\n'
+            '\t\t(pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu") (net "N3"))\n'
+            '\t)\n'
+            ')\n'
+        )
+        def make_dsn(*, bcu_dia=1000, rect_coords="-500 -500 500 500", omit_all_padstacks=False):
+            pstacks = "" if omit_all_padstacks else (
+                '    (padstack "P_CIR" (shape (circle F.Cu 1000)))\n'
+                f'    (padstack "P_TH" (shape (circle F.Cu 1000)) (shape (circle B.Cu {bcu_dia})))\n'
+                f'    (padstack "P_RECT" (shape (rect F.Cu {rect_coords})))\n'
+            )
+            return (
+                '(pcb "r3_ps.dsn" (parser (string_quote ")) (resolution um 10) (unit um)\n'
+                '  (structure (layer F.Cu (type signal)) (layer B.Cu (type signal)))\n'
+                '  (placement\n'
+                '    (component "Lib:Pads" (place U1 10000 -10000 front 45))\n'
+                '    (component "Lib:Rect" (place U2 20000 -10000 front 0))\n'
+                '  )\n'
+                '  (library\n'
+                '    (image "Lib:Pads" (pin "P_CIR" 1 0 0) (pin "P_TH" 2 3000 0))\n'
+                '    (image "Lib:Rect" (pin "P_RECT" 1 0 0))\n'
+                + pstacks
+                + '  )\n'
+                '  (network (net "N1" (pins U1-1)) (net "N2" (pins U1-2)) (net "N3" (pins U2-1)))\n'
+                '  (wiring)\n'
+                ')\n'
+            )
+
+        native = nrc.extract_native_board(pcb_text, board_name="r3_ps")
+        # Round-3 #3: 45-degree circular pad passes with exact 1000x1000 diameter (not 1414.2 um)!
+        ok = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn()))
+        self.assertTrue(ok["overall_ok"], ok)
+        self.assertTrue(ok["pad_geometry_parity_ok"])
+
+        # Round-3 #4: shrinking B.Cu circle to 100 um while F.Cu stays 1000 um must FAIL per-layer geometry!
+        bad_back = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(bcu_dia=100)))
+        self.assertFalse(bad_back["pad_geometry_parity_ok"])
+        self.assertFalse(bad_back["overall_ok"])
+        self.assertTrue(any("layer B.Cu" in m["reason"] for m in bad_back["pad_geometry_mismatches"]))
+
+        # Round-3 #10: omitting ALL padstacks must still enable pad_geometry_parity_checked and FAIL!
+        all_missing = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(omit_all_padstacks=True)))
+        self.assertTrue(all_missing["pad_geometry_parity_checked"])
+        self.assertFalse(all_missing["pad_geometry_parity_ok"])
+        self.assertFalse(all_missing["overall_ok"])
+
+        # Round-3 #11: translating 1 mm rect by +1 mm in X keeps size/shape/layer/pin-pos identical, but FAILS centre check!
+        shifted_rect = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(rect_coords="500 -500 1500 500")))
+        self.assertTrue(shifted_rect["pad_position_parity_ok"])
+        self.assertFalse(shifted_rect["pad_geometry_parity_ok"])
+        self.assertFalse(shifted_rect["overall_ok"])
+        self.assertTrue(any("centre delta" in m["reason"] for m in shifted_rect["pad_geometry_mismatches"]))
+
+    def test_r3_5_and_r3_6_unresolved_via_padstack_and_arc_net_straight_segments(self):
+        """Regressions for Round-3 #5 (unresolved via padstack) and #6 (straight segment & arc width on arc-bearing net)."""
+        pcb_text = (
+            '(kicad_pcb (version 20260206) (generator "pcbnew")\n'
+            '\t(layers (0 "F.Cu" signal) (2 "B.Cu" signal))\n'
+            '\t(footprint "Lib:R" (layer "F.Cu") (at 0 0)\n'
+            '\t\t(property "Reference" "R1")\n'
+            '\t\t(pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net "SIG"))\n'
+            '\t\t(pad "2" smd rect (at 20 0) (size 0.5 0.5) (layers "F.Cu") (net "SIG"))\n'
+            '\t)\n'
+            '\t(segment (start 0 0) (end 10 0) (width 0.2) (layer "F.Cu") (net "SIG"))\n'
+            '\t(arc (start 10 0) (mid 15 2) (end 20 0) (width 0.2) (layer "F.Cu") (net "SIG"))\n'
+            '\t(via (at 10 0) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "SIG"))\n'
+            ')\n'
+        )
+        def make_dsn(*, include_via_ps=True, straight_w=200, arc_w=200):
+            vps = '    (padstack "V600" (shape (circle F.Cu 600)) (shape (circle B.Cu 600)))\n' if include_via_ps else ""
+            return (
+                '(pcb "r3_w.dsn" (parser (string_quote ")) (resolution um 10) (unit um)\n'
+                '  (structure (layer F.Cu (type signal)) (layer B.Cu (type signal)))\n'
+                '  (placement (component "Lib:R" (place R1 0 0 front 0)))\n'
+                '  (library\n'
+                '    (image "Lib:R" (pin "P" 1 0 0) (pin "P" 2 20000 0))\n'
+                '    (padstack "P" (shape (rect F.Cu -250 -250 250 250)))\n'
+                + vps
+                + '  )\n'
+                '  (network (net "SIG" (pins R1-1 R1-2)))\n'
+                '  (wiring\n'
+                f'    (wire (path F.Cu {straight_w} 0 0 10000 0) (net "SIG"))\n'
+                f'    (wire (path F.Cu {arc_w} 10000 0 15000 -2000 20000 0) (net "SIG"))\n'
+                '    (via "V600" 10000 0 (net "SIG"))\n'
+                '  )\n'
+                ')\n'
+            )
+
+        native = nrc.extract_native_board(pcb_text, board_name="r3_w")
+        self.assertTrue(nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn()))["overall_ok"])
+        # Round-3 #5: missing via padstack in DSN fails wiring parity!
+        bad_via = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(include_via_ps=False)))
+        self.assertFalse(bad_via["existing_copper"]["wiring_parity_ok"])
+        self.assertFalse(bad_via["overall_ok"])
+        # Round-3 #6: changing straight segment width 200->400 um on an arc-bearing net FAILS wiring parity!
+        bad_sw = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(straight_w=400)))
+        self.assertFalse(bad_sw["existing_copper"]["wiring_parity_ok"])
+        self.assertFalse(bad_sw["overall_ok"])
+        # Round-3 #6: changing arc width 200->400 um FAILS wiring parity!
+        bad_aw = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(make_dsn(arc_w=400)))
+        self.assertFalse(bad_aw["existing_copper"]["wiring_parity_ok"])
+        self.assertFalse(bad_aw["overall_ok"])
+
+    def test_r3_7_and_r3_8_board_min_floors_and_custom_dru_rules(self):
+        """Regressions for Round-3 #7 (board min floors) and #8 (custom .kicad_dru rules)."""
+        raw = _make_kicad6_pcb()
+        pro_floor = json.dumps({
+            "board": {"design_settings": {"rules": {"min_track_width": 0.15, "min_clearance": 0.30}}},
+            "net_settings": {"classes": [{"name": "Default", "track_width": 0.2, "clearance": 0.15}]},
+        })
+        # Round-3 #7: board min_clearance 300 um > Default 150 um & DSN 150 um -> NEVER rules_parity_ok: True!
+        nat_floor = nrc.extract_native_board(raw, board_name="floor_only", pro_text=pro_floor)
+        res_unrep = nrc.compare_native_vs_dsn(nat_floor, nrc.extract_dsn_summary(_make_kicad6_dsn(clearance_um=150.0)))
+        self.assertFalse(res_unrep["rules"]["rules_parity_checked"])
+        self.assertIsNone(res_unrep["rules"]["rules_parity_ok"])
+        self.assertEqual(res_unrep["rules"]["rules_unchecked_reason"], "board_min_floor_exceeds_dsn")
+        self.assertTrue(res_unrep["rules"]["unrepresented_board_floors"])
+
+        # When DSN carries the 300 um floor, rules parity is checked and True!
+        res_floor_ok = nrc.compare_native_vs_dsn(nat_floor, nrc.extract_dsn_summary(_make_kicad6_dsn(clearance_um=300.0)))
+        self.assertTrue(res_floor_ok["rules"]["rules_parity_checked"])
+        self.assertTrue(res_floor_ok["rules"]["rules_parity_ok"])
+
+        # When DSN is below even the class clearance (100 um), rules parity FAILS!
+        res_floor_bad = nrc.compare_native_vs_dsn(nat_floor, nrc.extract_dsn_summary(_make_kicad6_dsn(clearance_um=100.0)))
+        self.assertTrue(res_floor_bad["rules"]["rules_parity_checked"])
+        self.assertFalse(res_floor_bad["rules"]["rules_parity_ok"])
+        self.assertFalse(res_floor_bad["overall_ok"])
+
+        # Round-3 #8: custom .kicad_dru 0.5 mm clearance floor against 150 um DSN -> NEVER rules_parity_ok: True!
+        dru = '(version 1)\n(rule "hv_clearance" (constraint clearance (min 0.5mm)))\n'
+        nat_dru = nrc.extract_native_board(raw, board_name="with_dru", pro_text=_make_kicad6_pro(), dru_text=dru)
+        res_dru = nrc.compare_native_vs_dsn(nat_dru, nrc.extract_dsn_summary(_make_kicad6_dsn(clearance_um=150.0)))
+        self.assertFalse(res_dru["rules"]["rules_parity_checked"])
+        self.assertIsNone(res_dru["rules"]["rules_parity_ok"])
+        self.assertFalse(res_dru["rules"]["custom_dru_parity_checked"])
+        self.assertEqual(res_dru["rules"]["rules_unchecked_reason"], "custom_dru_rules_unrepresentable_in_dsn")
+        self.assertEqual(res_dru["rules"]["custom_dru_rule_names"], ["hv_clearance"])
+
+        # Both board floor + custom DRU together
+        nat_both = nrc.extract_native_board(raw, board_name="both", pro_text=pro_floor, dru_text=dru)
+        res_both = nrc.compare_native_vs_dsn(nat_both, nrc.extract_dsn_summary(_make_kicad6_dsn(clearance_um=150.0)))
+        self.assertFalse(res_both["rules"]["rules_parity_checked"])
+        self.assertEqual(res_both["rules"]["rules_unchecked_reason"], "board_min_floor_and_custom_dru_unrepresentable_in_dsn")
+
+    def test_r3_9_genuine_native_ref_ending_in_underscore_n_preserved(self):
+        """Regression for Round-3 #9: genuine TP4_2 alongside duplicated TP4 is never rewritten to TP4."""
+        pcb_text = (
+            '(kicad_pcb (version 20260206) (generator "pcbnew")\n'
+            '\t(layers (0 "F.Cu" signal) (2 "B.Cu" signal))\n'
+            '\t(footprint "TP:P" (layer "F.Cu") (at 0 0) (property "Reference" "TP4")\n'
+            '\t\t(pad "1" smd circle (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net "GND")))\n'
+            '\t(footprint "TP:P" (layer "F.Cu") (at 2 0) (property "Reference" "TP4")\n'
+            '\t\t(pad "1" smd circle (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net "GND")))\n'
+            '\t(footprint "TP:P" (layer "F.Cu") (at 4 0) (property "Reference" "TP4_2")\n'
+            '\t\t(pad "1" smd circle (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net "GND")))\n'
+            ')\n'
+        )
+        dsn_text = (
+            '(pcb "tp.dsn" (parser (string_quote ")) (resolution um 10) (unit um)\n'
+            '  (structure (layer F.Cu (type signal)) (layer B.Cu (type signal)))\n'
+            '  (placement (component "TP:P" (place TP4 0 0 front 0) (place TP4_1 2000 0 front 0) (place TP4_2 4000 0 front 0)))\n'
+            '  (library (image "TP:P" (pin "P" 1 0 0)) (padstack "P" (shape (circle F.Cu 800))))\n'
+            '  (network (net "GND" (pins TP4-1 TP4_1-1 TP4_2-1)))\n'
+            '  (wiring)\n'
+            ')\n'
+        )
+        native = nrc.extract_native_board(pcb_text, board_name="tp_ref")
+        res = nrc.compare_native_vs_dsn(native, nrc.extract_dsn_summary(dsn_text))
+        self.assertTrue(res["overall_ok"], res)
+        self.assertEqual(res["structural_deltas"]["dsn_duplicate_ref_mangled_pins"], ["TP4_1-1"])
 
 
 class LiveCorpusAndKiCadTests(unittest.TestCase):

@@ -1007,7 +1007,7 @@ def pads_copper_overlap(pa: dict[str, Any], pb: dict[str, Any], tol_um: float = 
 
 def _node_is_locked(node: SExprNode) -> tuple[bool, str]:
     for child in node.items[1:]:
-        if not child.is_list and child.atom == "locked":
+        if not child.is_list and not child.quoted and child.atom == "locked":
             return True, "bare"
         if child.is_list and child.head() == "locked":
             if len(child.items) == 1:
@@ -1320,6 +1320,15 @@ def extract_native_board(
                 if sz is not None:
                     sx = (sz.number_at(1) or 0.0) * 1000.0
                     sy = (sz.number_at(2) or 0.0) * 1000.0
+                off_x_um, off_y_um = 0.0, 0.0
+                dr_node = padn.find("drill")
+                if dr_node is not None:
+                    off_node = dr_node.find("offset")
+                    if off_node is not None:
+                        off_x_um = (off_node.number_at(1) or 0.0) * 1000.0
+                        off_y_um = (off_node.number_at(2) or 0.0) * 1000.0
+                odx, ody = _kicad_rotate_point(off_x_um, off_y_um, prot)
+                cx_um, cy_um = wx + odx, wy + ody
                 rr_node = padn.find("roundrect_rratio")
                 rratio = (rr_node.number_at(1) if rr_node is not None and rr_node.number_at(1) is not None else 0.25)
                 cu_layers = _expand_copper_layers(padn.find("layers"), copper_layers)
@@ -1348,7 +1357,7 @@ def extract_native_board(
                                     custom_primitives.append(pg)
 
                 bbox = _pad_world_bbox_um(
-                    wx, wy, sx, sy, prot, custom_anchor if pshape == "custom" else pshape, rratio
+                    cx_um, cy_um, sx, sy, prot, custom_anchor if pshape == "custom" else pshape, rratio
                 )
                 for prim in custom_primitives:
                     bbox = _union_bbox(bbox, prim["bbox"])
@@ -1362,6 +1371,8 @@ def extract_native_board(
                     "custom_primitives": custom_primitives,
                     "x_um": round(wx, 3),
                     "y_um": round(wy, 3),
+                    "copper_x_um": round(cx_um, 3),
+                    "copper_y_um": round(cy_um, 3),
                     "rot_deg": prot,
                     "size_x_um": round(sx, 3),
                     "size_y_um": round(sy, 3),
@@ -1677,9 +1688,22 @@ def cross_check_cpp_parser(
         mismatches.append("cpp zero_edit_byte_identical=False")
     if not cpp["add_remove_byte_identical"]:
         mismatches.append("cpp add_remove_byte_identical=False")
+    supported = cpp.get("supported_features") or {}
+    routed_arcs_supported = bool(supported.get("routed_arcs", False))
+    custom_prims_supported = bool(supported.get("custom_pad_primitives", False))
+    unchecked_features: list[str] = []
+
     for k in ("footprints", "segments", "vias"):
         if cpp["counts"][k] != native["counts"][k]:
             mismatches.append(f"counts.{k}: cpp={cpp['counts'][k]} py={native['counts'][k]}")
+    native_arcs = native["counts"]["arcs"]
+    routed_arcs_checked = routed_arcs_supported or native_arcs == 0
+    if routed_arcs_supported:
+        if cpp["counts"].get("arcs", 0) != native_arcs:
+            mismatches.append(f"counts.arcs: cpp={cpp['counts'].get('arcs', 0)} py={native_arcs}")
+    elif native_arcs > 0:
+        unchecked_features.append(f"routed_arcs ({native_arcs} native)")
+
     native_zones = native["counts"]["pour_zones"] + native["counts"]["keepout_zones"]
     if cpp["counts"]["zones"] != native_zones:
         mismatches.append(f"counts.zones: cpp={cpp['counts']['zones']} py={native_zones}")
@@ -1687,6 +1711,8 @@ def cross_check_cpp_parser(
     cpp_pads = cpp["pads"]
     py_pads = native["_pads"]
     max_pad_delta_um = 0.0
+    pad_geom_checked = False
+    custom_prims_unchecked = 0
     if len(cpp_pads) != len(py_pads):
         mismatches.append(f"pad count: cpp={len(cpp_pads)} py={len(py_pads)}")
     else:
@@ -1703,12 +1729,44 @@ def cross_check_cpp_parser(
                 mismatches.append(f"pad pos mismatch on {cp['ref']}-{cp['pad']}: delta={d:.3f}um")
                 if len(mismatches) >= 10:
                     break
+                continue
+            if "copper_bbox_um" in cp:
+                pad_geom_checked = True
+                if cp.get("pad_shape") != pp["pad_shape"]:
+                    mismatches.append(f"pad shape mismatch on {cp['ref']}-{cp['pad']}: cpp={cp.get('pad_shape')} py={pp['pad_shape']}")
+                elif set(cp.get("copper_layers") or ()) != set(pp["copper_layers"]):
+                    mismatches.append(f"pad layers mismatch on {cp['ref']}-{cp['pad']}: cpp={cp.get('copper_layers')} py={pp['copper_layers']}")
+                elif abs(cp.get("size_x_um", 0.0) - pp["size_x_um"]) > 1.0 or abs(cp.get("size_y_um", 0.0) - pp["size_y_um"]) > 1.0:
+                    mismatches.append(f"pad size mismatch on {cp['ref']}-{cp['pad']}")
+                else:
+                    cb = cp["copper_bbox_um"]
+                    px_c = pp.get("copper_x_um", pp["x_um"])
+                    py_c = pp.get("copper_y_um", pp["y_um"])
+                    if pp["pad_shape"] == "custom" and pp["custom_primitives"] and not custom_prims_supported:
+                        custom_prims_unchecked += 1
+                        exp_b = _pad_world_bbox_um(px_c, py_c, pp["size_x_um"], pp["size_y_um"], pp["rot_deg"], "rect")
+                    elif pp["pad_shape"] == "roundrect":
+                        exp_b = _pad_world_bbox_um(px_c, py_c, pp["size_x_um"], pp["size_y_um"], pp["rot_deg"], "rect")
+                    else:
+                        exp_b = pp["bbox"]
+                    if max(abs(cb[i] - exp_b[i]) for i in range(4)) > 2.0:
+                        mismatches.append(f"pad copper bbox mismatch on {cp['ref']}-{cp['pad']}: cpp={cb} py={[round(v, 3) for v in exp_b]}")
+                if len(mismatches) >= 10:
+                    break
+
+    custom_prims_checked = custom_prims_supported or custom_prims_unchecked == 0
+    if custom_prims_unchecked > 0:
+        unchecked_features.append(f"custom_pad_primitives ({custom_prims_unchecked} native)")
 
     return {
         "checked": True,
         "cpp_zero_edit_byte_identical": cpp["zero_edit_byte_identical"],
         "cpp_add_remove_byte_identical": cpp["add_remove_byte_identical"],
         "pads_checked": len(cpp_pads),
+        "pad_geometry_checked": pad_geom_checked,
+        "routed_arcs_checked": routed_arcs_checked,
+        "custom_pad_primitives_checked": custom_prims_checked,
+        "unchecked_production_features": unchecked_features,
         "max_pad_delta_um": round(max_pad_delta_um, 4),
         "mismatches": mismatches,
         "parity_ok": not mismatches,
@@ -1861,6 +1919,8 @@ def parse_dsn_sexpr(text: str) -> list[Any]:
             if stack:
                 raise ValueError("unterminated list in Specctra DSN")
             break
+        if not stack and root is not None:
+            raise ValueError("unexpected trailing token after Specctra DSN root")
         c = text[pos]
         if c == "(":
             lst: list[Any] = []
@@ -1957,7 +2017,8 @@ def _parse_dsn_padstack_shape(
             cx = float(shape_node[3]) * scale_um if len(shape_node) >= 5 else 0.0
             cy = float(shape_node[4]) * scale_um if len(shape_node) >= 5 else 0.0
             r = dia * 0.5
-            return {"kind": "circle", "layer": layer, "diameter_um": dia, "local_pts": [(cx - r, cy - r), (cx + r, cy - r), (cx + r, cy + r), (cx - r, cy + r)], "pad_r_um": 0.0}
+            # Store centre + radius so rotation preserves exact circular diameter at any angle.
+            return {"kind": "circle", "layer": layer, "diameter_um": dia, "local_pts": [(cx, cy)], "pad_r_um": r}
         except ValueError:
             return None
     if kind == "rect" and len(shape_node) >= 6:
@@ -1992,30 +2053,35 @@ def _transform_padstack_world(
     pin_ly: float,
     pin_rot: float,
 ) -> dict[str, Any]:
-    """Transform a DSN padstack into KiCad Y-down world bbox, copper layers, and shape kinds."""
+    """Transform a DSN padstack into per-layer KiCad Y-down world bboxes, copper layers, and shape kinds."""
     nl = len(dsn_copper_layers)
     layer_idx = {l: i for i, l in enumerate(dsn_copper_layers)}
     layers: list[str] = []
     kinds: set[str] = set()
     xs: list[float] = []
     ys: list[float] = []
+    per_layer_kinds: dict[str, set[str]] = defaultdict(set)
+    per_layer_xs: dict[str, list[float]] = defaultdict(list)
+    per_layer_ys: dict[str, list[float]] = defaultdict(list)
 
     for sh in ps_shapes:
         l_raw = sh["layer"]
+        target_layers: list[str] = []
         if l_raw in ("signal", "pcb"):
-            for l in dsn_copper_layers:
-                if l not in layers:
-                    layers.append(l)
+            target_layers = list(dsn_copper_layers)
         elif l_raw in layer_idx:
             li = (nl - 1 - layer_idx[l_raw]) if back else layer_idx[l_raw]
-            lname = dsn_copper_layers[li]
+            target_layers = [dsn_copper_layers[li]]
+        else:
+            target_layers = [l_raw]
+        for lname in target_layers:
             if lname not in layers:
                 layers.append(lname)
-        else:
-            if l_raw not in layers:
-                layers.append(l_raw)
+            per_layer_kinds[lname].add(sh["kind"])
         kinds.add(sh["kind"])
         pr = sh["pad_r_um"]
+        sh_xs: list[float] = []
+        sh_ys: list[float] = []
         for sx, sy in sh["local_pts"]:
             rx, ry = _dsn_rotate_point(sx, sy, pin_rot)
             lx = pin_lx + rx
@@ -2024,14 +2090,29 @@ def _transform_padstack_world(
             wx, wy = _dsn_rotate_point(mx, ly, comp_rot)
             kx = px + wx
             ky = -(py + wy)
-            xs.extend((kx - pr, kx + pr))
-            ys.extend((ky - pr, ky + pr))
+            sh_xs.extend((kx - pr, kx + pr))
+            sh_ys.extend((ky - pr, ky + pr))
+        xs.extend(sh_xs)
+        ys.extend(sh_ys)
+        for lname in target_layers:
+            per_layer_xs[lname].extend(sh_xs)
+            per_layer_ys[lname].extend(sh_ys)
+
+    per_layer: dict[str, dict[str, Any]] = {}
+    for lname in layers:
+        lxs = per_layer_xs[lname]
+        lys = per_layer_ys[lname]
+        per_layer[lname] = {
+            "kinds": sorted(per_layer_kinds[lname]),
+            "bbox": (min(lxs), min(lys), max(lxs), max(lys)) if lxs else None,
+        }
 
     bbox = (min(xs), min(ys), max(xs), max(ys)) if xs else None
     return {
         "layers": layers,
         "kinds": sorted(kinds),
         "bbox": bbox,
+        "per_layer": per_layer,
     }
 
 
@@ -2364,11 +2445,17 @@ def _compare_full_board_wiring(
                 if delta > WIRE_POS_TOL_UM:
                     mismatches.append(f"via position delta on net '{nname}': {delta:.1f} um")
                     break
-                if dv["size_um"] is not None and nv["size_um"] > 0.0:
+                if nv["size_um"] > 0.0:
+                    if dv["size_um"] is None:
+                        mismatches.append(f"unresolved DSN via padstack size on net '{nname}' (padstack '{dv['padstack']}')")
+                        break
                     if abs(dv["size_um"] - nv["size_um"]) > VIA_SIZE_TOL_UM:
                         mismatches.append(f"via size mismatch on net '{nname}': native={nv['size_um']} dsn={dv['size_um']} um")
                         break
-                if dv["span_layers"] is not None and nv["span_layers"]:
+                if nv["span_layers"]:
+                    if dv["span_layers"] is None:
+                        mismatches.append(f"unresolved DSN via padstack span on net '{nname}' (padstack '{dv['padstack']}')")
+                        break
                     dsn_span = {layer_map.get(l, l) for l in dv["span_layers"]}
                     nat_span = set(nv["span_layers"])
                     if dsn_span != nat_span:
@@ -2444,27 +2531,46 @@ def _compare_full_board_wiring(
             mismatches.append(f"wire length mismatch on net '{net}' layer '{layer}': native={nat_len:.1f} dsn={dsn_len:.1f} um")
             continue
 
-        # Width set & interior segment coverage check (catches deleted interior tracks & width edits)
-        if not has_arc_on_key:
-            for ns in nsegs:
-                mx = 0.5 * (ns["x0_um"] + ns["x1_um"])
-                my = 0.5 * (ns["y0_um"] + ns["y1_um"])
-                best_d = float("inf")
-                best_d_same_w = float("inf")
-                for ds in dsegs:
-                    d = _dist_point_segment(mx, my, ds["x0_um"], ds["y0_um"], ds["x1_um"], ds["y1_um"])
-                    if d < best_d:
-                        best_d = d
-                    if abs(ns["width_um"] - ds["width_um"]) <= WIRE_WIDTH_TOL_UM and d < best_d_same_w:
-                        best_d_same_w = d
-                        if best_d_same_w <= 1.0:
-                            break
-                if best_d > WIRE_POS_TOL_UM:
-                    mismatches.append(f"missing native track on net '{net}' layer '{layer}' (nearest DSN {best_d:.1f} um)")
-                    break
-                if best_d_same_w > WIRE_POS_TOL_UM:
-                    mismatches.append(f"track width mismatch on net '{net}' layer '{layer}' (native {ns['width_um']} um)")
-                    break
+        # Straight-segment coverage & width checks remain active even on arc-bearing nets/layers.
+        for ns in nsegs:
+            mx = 0.5 * (ns["x0_um"] + ns["x1_um"])
+            my = 0.5 * (ns["y0_um"] + ns["y1_um"])
+            best_d = float("inf")
+            best_d_same_w = float("inf")
+            for ds in dsegs:
+                d = _dist_point_segment(mx, my, ds["x0_um"], ds["y0_um"], ds["x1_um"], ds["y1_um"])
+                if d < best_d:
+                    best_d = d
+                if abs(ns["width_um"] - ds["width_um"]) <= WIRE_WIDTH_TOL_UM and d < best_d_same_w:
+                    best_d_same_w = d
+                    if best_d_same_w <= 1.0:
+                        break
+            if best_d > WIRE_POS_TOL_UM:
+                mismatches.append(f"missing native track on net '{net}' layer '{layer}' (nearest DSN {best_d:.1f} um)")
+                break
+            if best_d_same_w > WIRE_POS_TOL_UM:
+                mismatches.append(f"track width mismatch on net '{net}' layer '{layer}' (native {ns['width_um']} um)")
+                break
+
+        # Arc midpoint coverage & width checks against DSN tessellation.
+        for na in narcs:
+            amx, amy = na["pts_um"][1]
+            best_d = float("inf")
+            best_d_same_w = float("inf")
+            for ds in dsegs:
+                d = _dist_point_segment(amx, amy, ds["x0_um"], ds["y0_um"], ds["x1_um"], ds["y1_um"])
+                if d < best_d:
+                    best_d = d
+                if abs(na["width_um"] - ds["width_um"]) <= WIRE_WIDTH_TOL_UM and d < best_d_same_w:
+                    best_d_same_w = d
+                    if best_d_same_w <= 1.0:
+                        break
+            if best_d > WIRE_ARC_TOL_UM:
+                mismatches.append(f"missing native arc on net '{net}' layer '{layer}' (nearest DSN {best_d:.1f} um)")
+                break
+            if best_d_same_w > WIRE_ARC_TOL_UM:
+                mismatches.append(f"arc width mismatch on net '{net}' layer '{layer}' (native {na['width_um']} um)")
+                break
 
     return {
         "wiring_mode": "full_board_dsn",
@@ -2521,27 +2627,46 @@ def _compare_effective_rules(
         return out
 
     mismatches: list[str] = []
+    unrepresented_floors: list[str] = []
     default_cls = next((c for c in pro["net_classes"] if c["name"] == "Default"), None)
     board_rules = pro["board_rules"]
     min_cl = board_rules.get("min_clearance_um")
     min_tw = board_rules.get("min_track_width_um")
-    expected_cl = default_cls.get("clearance_um") if (default_cls and "clearance_um" in default_cls) else min_cl
-    expected_tw = default_cls.get("track_width_um") if (default_cls and "track_width_um" in default_cls) else min_tw
-    board_min_exceeds_dsn = min_cl is not None and dsn_c is not None and min_cl > dsn_c + RULE_TOL_UM
+    cls_default_cl = default_cls.get("clearance_um") if (default_cls and "clearance_um" in default_cls) else None
+    cls_default_tw = default_cls.get("track_width_um") if (default_cls and "track_width_um" in default_cls) else None
+    expected_cl = cls_default_cl if cls_default_cl is not None else min_cl
+    expected_tw = cls_default_tw if cls_default_tw is not None else min_tw
+    eff_default_cl = max(v for v in (cls_default_cl, min_cl) if v is not None) if (cls_default_cl is not None or min_cl is not None) else None
+    eff_default_tw = max(v for v in (cls_default_tw, min_tw) if v is not None) if (cls_default_tw is not None or min_tw is not None) else None
+    board_min_exceeds_dsn = (
+        (min_cl is not None and dsn_c is not None and min_cl > dsn_c + RULE_TOL_UM)
+        or (min_tw is not None and dsn_w is not None and min_tw > dsn_w + RULE_TOL_UM)
+    )
 
-    # Review #4: missing expected DSN default width/clearance is a mismatch, never silently skipped.
-    if expected_cl is not None:
-        if dsn_c is None:
-            mismatches.append(f"missing DSN default clearance (expected {expected_cl} um)")
-        elif abs(dsn_c - expected_cl) > RULE_TOL_UM:
-            mismatches.append(f"default clearance mismatch: native={expected_cl} um vs dsn={dsn_c} um")
-    if expected_tw is not None:
-        if dsn_w is None:
-            mismatches.append(f"missing DSN default width (expected {expected_tw} um)")
-        elif abs(dsn_w - expected_tw) > RULE_TOL_UM:
-            mismatches.append(f"default width mismatch: native={expected_tw} um vs dsn={dsn_w} um")
+    def _check_rule_value(
+        label: str,
+        dsn_val: Optional[float],
+        cls_val: Optional[float],
+        floor_val: Optional[float],
+    ) -> None:
+        eff = max(v for v in (cls_val, floor_val) if v is not None) if (cls_val is not None or floor_val is not None) else None
+        if eff is None:
+            return
+        if dsn_val is None:
+            mismatches.append(f"missing DSN {label} (expected {eff} um)")
+            return
+        if abs(dsn_val - eff) <= RULE_TOL_UM:
+            return
+        if cls_val is not None and floor_val is not None and floor_val > cls_val + RULE_TOL_UM and abs(dsn_val - cls_val) <= RULE_TOL_UM:
+            if len(unrepresented_floors) < 20:
+                unrepresented_floors.append(f"{label}: board floor {floor_val} um > DSN/class {dsn_val} um")
+            return
+        mismatches.append(f"{label} mismatch: native={eff} um vs dsn={dsn_val} um")
 
-    # Review #3: resolve ALL `.kicad_pro` net classes against DSN `(class ...)` member nets & rules.
+    _check_rule_value("default clearance", dsn_c, cls_default_cl, min_cl)
+    _check_rule_value("default width", dsn_w, cls_default_tw, min_tw)
+
+    # Resolve ALL `.kicad_pro` net classes + board minimum floors against DSN `(class ...)` rules.
     dsn_net_rules: dict[str, tuple[Optional[float], Optional[float]]] = {}
     for cls in dsn["classes"]:
         cw = cls["width_um"] if cls["width_um"] is not None else dsn_w
@@ -2557,29 +2682,48 @@ def _compare_effective_rules(
         classes_checked += 1
         dnet = _dsn_net_name(nat_net)
         dw, dc = dsn_net_rules.get(dnet, (dsn_w, dsn_c))
-        exp_w = cls.get("track_width_um")
-        exp_c = cls.get("clearance_um")
-        if exp_w is not None:
-            if dw is None:
-                mismatches.append(f"net '{nat_net}' (class '{cls['name']}') missing DSN width (expected {exp_w} um)")
-            elif abs(dw - exp_w) > RULE_TOL_UM:
-                mismatches.append(f"net '{nat_net}' (class '{cls['name']}') width mismatch: native={exp_w} vs dsn={dw} um")
-        if exp_c is not None:
-            if dc is None:
-                mismatches.append(f"net '{nat_net}' (class '{cls['name']}') missing DSN clearance (expected {exp_c} um)")
-            elif abs(dc - exp_c) > RULE_TOL_UM:
-                mismatches.append(f"net '{nat_net}' (class '{cls['name']}') clearance mismatch: native={exp_c} vs dsn={dc} um")
+        _check_rule_value(f"net '{nat_net}' (class '{cls['name']}') width", dw, cls.get("track_width_um"), min_tw)
+        _check_rule_value(f"net '{nat_net}' (class '{cls['name']}') clearance", dc, cls.get("clearance_um"), min_cl)
         if len(mismatches) >= 20:
             break
 
+    dru_info = native["rules"]["dru"]
+    has_custom_dru = dru_info["rule_count"] > 0
+    netclass_ok = not mismatches
+    if mismatches:
+        rules_checked = True
+        rules_ok: Optional[bool] = False
+        unchecked_reason: Optional[str] = None
+    elif unrepresented_floors and has_custom_dru:
+        rules_checked = False
+        rules_ok = None
+        unchecked_reason = "board_min_floor_and_custom_dru_unrepresentable_in_dsn"
+    elif unrepresented_floors:
+        rules_checked = False
+        rules_ok = None
+        unchecked_reason = "board_min_floor_exceeds_dsn"
+    elif has_custom_dru:
+        rules_checked = False
+        rules_ok = None
+        unchecked_reason = "custom_dru_rules_unrepresentable_in_dsn"
+    else:
+        rules_checked = True
+        rules_ok = True
+        unchecked_reason = None
+
     out.update({
-        "rules_parity_checked": True,
-        "rules_parity_ok": not mismatches,
-        "rules_unchecked_reason": None,
-        "native_default_clearance_um": expected_cl,
-        "native_default_width_um": expected_tw,
+        "rules_parity_checked": rules_checked,
+        "rules_parity_ok": rules_ok,
+        "rules_unchecked_reason": unchecked_reason,
+        "netclass_rules_parity_ok": netclass_ok,
+        "custom_dru_parity_checked": not has_custom_dru,
+        "custom_dru_rule_names": dru_info["rule_names"],
+        "native_default_clearance_um": eff_default_cl,
+        "native_default_width_um": eff_default_tw,
         "board_min_clearance_um": min_cl,
+        "board_min_track_width_um": min_tw,
         "board_min_clearance_exceeds_dsn": board_min_exceeds_dsn,
+        "unrepresented_board_floors": unrepresented_floors,
         "nets_rules_checked": classes_checked,
         "rule_mismatches": mismatches[:20],
     })
@@ -2606,8 +2750,9 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
         native_pad_records[(dn, p["ref"], p["pad_number"])].append(p)
 
     sf = native["structural_features"]
+    native_refs = {p["ref"] for p in native["_pads"] if p["ref"]}
     dup_ref_bases = {d["ref"] for d in sf["duplicate_footprint_references"]}
-    # Review #8: strip `@N` ONLY when `(ref, raw_pin)` is not a literal native pad AND
+    # Strip `@N` ONLY when `(ref, raw_pin)` is not a literal native pad AND
     # `(ref, base)` is in the native duplicate-pad inventory!
     dup_pad_keys = {(d["ref"], d["pad_number"]) for d in sf["duplicate_pad_numbers"]}
     dsn_synthetic_no_nets: list[str] = []
@@ -2627,10 +2772,12 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
             raw_ref = entry["ref"]
             raw_pin = entry["raw_pin"]
             ref = raw_ref
-            m_ref = _DUP_REF_RE.match(raw_ref)
-            if m_ref and m_ref.group(1) in dup_ref_bases:
-                dsn_dup_ref_mangled_pins.append(f"{raw_ref}-{raw_pin}")
-                ref = m_ref.group(1)
+            # Preserve genuine native references ending in `_N` before duplicate-ref demangling.
+            if raw_ref not in native_refs:
+                m_ref = _DUP_REF_RE.match(raw_ref)
+                if m_ref and m_ref.group(1) in dup_ref_bases:
+                    dsn_dup_ref_mangled_pins.append(f"{raw_ref}-{raw_pin}")
+                    ref = m_ref.group(1)
 
             base_pin = raw_pin
             if (ref, raw_pin) not in nat_net_ctr:
@@ -2663,9 +2810,10 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
                 "only_dsn": [f"{r}-{p}" for r, p in only_d],
             })
 
-    # Placed pad world position + padstack size/shape/copper-layer parity (Review #1)
+    # Placed pad world position + per-layer padstack copper geometry parity
     pad_pos_checked = dsn["has_library_geometry"]
-    pad_geom_checked = dsn["has_padstack_geometry"]
+    # Always validate padstack resolution & geometry whenever placed pins exist (never skip if all fail to resolve).
+    pad_geom_checked = pad_pos_checked
     pad_pos_mismatches: list[dict[str, Any]] = []
     pad_geom_mismatches: list[dict[str, Any]] = []
     max_pad_pos_delta_um = 0.0
@@ -2699,8 +2847,18 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
                                 "reason": f"unresolved DSN padstack '{dp['padstack']}'",
                             })
                         continue
-                    # Copper layer set comparison
-                    dsn_cu = {layer_map.get(l, l) for l in dg["layers"]}
+                    # Per-layer copper geometry comparison (layers, shape kind, bounds dimensions, AND bounds centre).
+                    dsn_per_layer: dict[str, dict[str, Any]] = {}
+                    for raw_l, info in (dg.get("per_layer") or {}).items():
+                        canon = layer_map.get(raw_l, raw_l)
+                        if canon not in dsn_per_layer:
+                            dsn_per_layer[canon] = {"kinds": list(info["kinds"]), "bbox": info["bbox"]}
+                        else:
+                            dsn_per_layer[canon]["kinds"] = sorted(set(dsn_per_layer[canon]["kinds"]) | set(info["kinds"]))
+                            if info["bbox"] is not None:
+                                prev_b = dsn_per_layer[canon]["bbox"]
+                                dsn_per_layer[canon]["bbox"] = _union_bbox(prev_b, info["bbox"]) if prev_b is not None else info["bbox"]
+                    dsn_cu = set(dsn_per_layer)
                     nat_cu = set(np["copper_layers"])
                     if dsn_cu != nat_cu:
                         pad_geom_mismatches.append({
@@ -2709,26 +2867,43 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
                             "reason": f"layers native={sorted(nat_cu)} dsn={sorted(dsn_cu)}",
                         })
                         continue
-                    # Shape compatibility
-                    if not _shape_compatible(np["pad_shape"], np["size_x_um"], np["size_y_um"], dg["kinds"]):
-                        pad_geom_mismatches.append({
-                            "net": key[0],
-                            "pad": f"{key[1]}-{key[2]}",
-                            "reason": f"shape native={np['pad_shape']} dsn={dg['kinds']}",
-                        })
-                        continue
-                    # Copper bbox size comparison
-                    if dg["bbox"] is not None:
-                        nb = np["bbox"]
-                        db = dg["bbox"]
-                        nw, nh = nb[2] - nb[0], nb[3] - nb[1]
+                    nb = np["bbox"]
+                    nw, nh = nb[2] - nb[0], nb[3] - nb[1]
+                    ncx, ncy = 0.5 * (nb[0] + nb[2]), 0.5 * (nb[1] + nb[3])
+                    for cl in sorted(nat_cu):
+                        linfo = dsn_per_layer[cl]
+                        if not _shape_compatible(np["pad_shape"], np["size_x_um"], np["size_y_um"], linfo["kinds"]):
+                            pad_geom_mismatches.append({
+                                "net": key[0],
+                                "pad": f"{key[1]}-{key[2]}",
+                                "reason": f"layer {cl} shape native={np['pad_shape']} dsn={linfo['kinds']}",
+                            })
+                            break
+                        db = linfo["bbox"]
+                        if db is None:
+                            pad_geom_mismatches.append({
+                                "net": key[0],
+                                "pad": f"{key[1]}-{key[2]}",
+                                "reason": f"layer {cl} missing DSN copper bounds",
+                            })
+                            break
                         dw, dh = db[2] - db[0], db[3] - db[1]
+                        dcx, dcy = 0.5 * (db[0] + db[2]), 0.5 * (db[1] + db[3])
                         if abs(nw - dw) > PAD_SIZE_TOL_UM or abs(nh - dh) > PAD_SIZE_TOL_UM:
                             pad_geom_mismatches.append({
                                 "net": key[0],
                                 "pad": f"{key[1]}-{key[2]}",
-                                "reason": f"size native=({nw:.1f}x{nh:.1f}) dsn=({dw:.1f}x{dh:.1f}) um",
+                                "reason": f"layer {cl} size native=({nw:.1f}x{nh:.1f}) dsn=({dw:.1f}x{dh:.1f}) um",
                             })
+                            break
+                        cdelta = math.hypot(ncx - dcx, ncy - dcy)
+                        if cdelta > PAD_SIZE_TOL_UM:
+                            pad_geom_mismatches.append({
+                                "net": key[0],
+                                "pad": f"{key[1]}-{key[2]}",
+                                "reason": f"layer {cl} copper centre delta={cdelta:.1f} um",
+                            })
+                            break
 
     layer_parity_ok = (
         native["copper_layers"] == dsn["copper_layers"]

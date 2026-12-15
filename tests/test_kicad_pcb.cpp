@@ -1551,6 +1551,54 @@ TEST_CASE("Production C++ read_kicad_pcb matches read_dsn pad positions and nets
     }
 }
 
+TEST_CASE("KiCadPcb pad named \"locked\" is not treated as a bare locked flag", "[kicad_pcb]") {
+    const std::string pcb_text =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        "  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "  (footprint \"Lib:Test\" (layer \"F.Cu\") (at 0 0)\n"
+        "    (property \"Reference\" \"U1\")\n"
+        "    (pad \"locked\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"N1\"))\n"
+        "    (pad \"locked\" smd rect (locked no) (at 2 0) (size 1 1) (layers \"F.Cu\") (net \"N2\"))\n"
+        "    (pad \"locked\" smd rect (locked yes) (at 4 0) (size 1 1) (layers \"F.Cu\") (net \"N3\"))\n"
+        "    (pad \"1\" smd rect locked (at 6 0) (size 1 1) (layers \"F.Cu\") (net \"N4\"))\n"
+        "  )\n"
+        ")\n";
+    KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    REQUIRE(pcb.footprints.size() == 1);
+    REQUIRE(pcb.footprints[0].pads.size() == 4);
+    CHECK(pcb.footprints[0].pads[0].pad_number == "locked");
+    CHECK_FALSE(pcb.footprints[0].pads[0].locked);
+    CHECK(pcb.footprints[0].pads[1].pad_number == "locked");
+    CHECK_FALSE(pcb.footprints[0].pads[1].locked);
+    CHECK(pcb.footprints[0].pads[2].pad_number == "locked");
+    CHECK(pcb.footprints[0].pads[2].locked);
+    CHECK(pcb.footprints[0].pads[3].pad_number == "1");
+    CHECK(pcb.footprints[0].pads[3].locked);
+}
+
+TEST_CASE("KiCadPcb pad drill offset shifts world copper shape centre", "[kicad_pcb]") {
+    const std::string pcb_text =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        "  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "  (footprint \"Lib:U\" (layer \"F.Cu\") (at 10 20)\n"
+        "    (property \"Reference\" \"U101\")\n"
+        "    (pad \"3\" thru_hole rect (at 0 0 90) (size 1.1 1.8) (drill 0.75 (offset 0 0.4)) (layers \"*.Cu\") (net \"+12V\"))\n"
+        "  )\n"
+        ")\n";
+    KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    REQUIRE(pcb.footprints.size() == 1);
+    REQUIRE(pcb.footprints[0].pads.size() == 1);
+    const auto& p = pcb.footprints[0].pads[0];
+    CHECK(p.drill_offset_um.x == Approx(0.0).margin(0.1));
+    CHECK(p.drill_offset_um.y == Approx(400.0).margin(0.1));
+    const Box cb = p.copper_shape_world().bbox();
+    // At pad rot 90 deg, local (0, 400) shifts world copper centre by (+400, 0) from (10000, 20000).
+    CHECK(0.5 * (cb.x0 + cb.x1) == Approx(10400.0).margin(0.5));
+    CHECK(0.5 * (cb.y0 + cb.y1) == Approx(20000.0).margin(0.5));
+    CHECK((cb.x1 - cb.x0) == Approx(1800.0).margin(0.5));
+    CHECK((cb.y1 - cb.y0) == Approx(1100.0).margin(0.5));
+}
+
 TEST_CASE("Production C++ read_kicad_pcb/write_with_edits JSON cross-check helper", "[.kicad_pcb_dump]") {
     const std::string in_path = get_env_string("KR_DUMP_PCB_IN");
     const std::string out_path = get_env_string("KR_DUMP_PCB_OUT");
@@ -1608,8 +1656,10 @@ TEST_CASE("Production C++ read_kicad_pcb/write_with_edits JSON cross-check helpe
         os << escape_json_str(cu[i]);
     }
     os << "],\n";
+    os << "  \"supported_features\": {\"routed_arcs\": false, \"custom_pad_primitives\": false},\n";
     os << "  \"counts\": {\"footprints\": " << pcb.footprints.size()
        << ", \"segments\": " << pcb.segments.size()
+       << ", \"arcs\": 0"
        << ", \"vias\": " << pcb.vias.size()
        << ", \"zones\": " << pcb.zones.size() << "},\n";
     os << "  \"pads\": [\n";
@@ -1618,12 +1668,23 @@ TEST_CASE("Production C++ read_kicad_pcb/write_with_edits JSON cross-check helpe
         for (const auto& p : fp.pads) {
             if (!first_pad) os << ",\n";
             first_pad = false;
+            const Box cb = p.copper_shape_world().bbox();
             os << "    {\"ref\": " << escape_json_str(p.footprint_ref)
                << ", \"pad\": " << escape_json_str(p.pad_number)
                << ", \"net\": " << escape_json_str(p.net_name)
+               << ", \"pad_shape\": " << escape_json_str(p.pad_shape)
                << ", \"x_um\": " << p.position_um.x
                << ", \"y_um\": " << p.position_um.y
-               << ", \"locked\": " << (p.locked ? "true" : "false") << "}";
+               << ", \"size_x_um\": " << p.size_um.x
+               << ", \"size_y_um\": " << p.size_um.y
+               << ", \"rotation_deg\": " << p.rotation_deg
+               << ", \"copper_layers\": [";
+            for (std::size_t li = 0; li < p.copper_layers.size(); ++li) {
+                if (li > 0) os << ", ";
+                os << escape_json_str(p.copper_layers[li]);
+            }
+            os << "], \"copper_bbox_um\": [" << cb.x0 << ", " << cb.y0 << ", " << cb.x1 << ", " << cb.y1
+               << "], \"locked\": " << (p.locked ? "true" : "false") << "}";
         }
     }
     os << "\n  ]\n}\n";
