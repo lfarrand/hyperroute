@@ -37,6 +37,7 @@ add_library(kr_core STATIC
   src/current_sizing.cpp
   src/thermal_dc.cpp
   src/length_match.cpp
+  src/placer.cpp
   src/board_audit.cpp
   src/obstacles.cpp
   src/router.cpp
