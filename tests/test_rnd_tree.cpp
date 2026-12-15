@@ -155,7 +155,7 @@ Board permute_board_nets(const Board& src) {
 
 }  // namespace
 
-TEST_CASE("rnd_tree: fixed-tree and portal determinism across repeats and permuted net order", "[rnd]") {
+TEST_CASE("rnd_tree: fixed-tree and portal determinism across repeats and permuted net order", "[rnd][rnd_tree]") {
     Board b = make_multi_region_board(2, 2, 4, /*add_seam_obstacles=*/true, /*add_diagonal_nets=*/true);
     Board b_perm = permute_board_nets(b);
 
@@ -244,7 +244,7 @@ TEST_CASE("rnd_tree: fixed-tree and portal determinism across repeats and permut
 }
 
 TEST_CASE("rnd_tree: portals avoid seam obstacles/cutouts, honor layer alternation, and stitch into legal connected copper",
-          "[rnd]") {
+          "[rnd][rnd_tree]") {
     // 2x2 board with a keepout and cutout right on the vertical cut line, plus crossing buses.
     BoardSpec s;
     s.w = 40000.0;
@@ -385,7 +385,7 @@ TEST_CASE("rnd_tree: portals avoid seam obstacles/cutouts, honor layer alternati
     CHECK(violations.empty());
 }
 
-TEST_CASE("rnd_tree: blocked seam falls back cleanly to DirectCrossRegion with zero illegal portals", "[rnd]") {
+TEST_CASE("rnd_tree: blocked seam falls back cleanly to DirectCrossRegion with zero illegal portals", "[rnd][rnd_tree]") {
     BoardSpec s;
     s.w = 24000.0;
     s.h = 12000.0;
@@ -478,7 +478,7 @@ TEST_CASE("rnd_tree: blocked seam falls back cleanly to DirectCrossRegion with z
 }
 
 TEST_CASE("rnd_tree: incomplete portal chains drop dangling stubs, and direct routes + edge cases stitch cleanly",
-          "[rnd]") {
+          "[rnd][rnd_tree]") {
     BoardSpec s;
     s.w = 24000.0;
     s.h = 12000.0;
@@ -579,7 +579,7 @@ TEST_CASE("rnd_tree: incomplete portal chains drop dangling stubs, and direct ro
     CHECK_FALSE(errs.empty());
 }
 
-TEST_CASE("rnd_tree: adaptive size thresholds gate small boards with zero overhead", "[rnd]") {
+TEST_CASE("rnd_tree: adaptive size thresholds gate small boards with zero overhead", "[rnd][rnd_tree]") {
     Board small = make_multi_region_board(2, 2, 2, false, false);
     RouterOptions ropt;
     RndOptions def_opt;  // default min_nets_for_rnd = 500, min_spanning_conns = 16
@@ -617,7 +617,7 @@ TEST_CASE("rnd_tree: adaptive size thresholds gate small boards with zero overhe
 }
 
 TEST_CASE("rnd_tree: synthetic 4x grid stress test balances leaves with zero clearance violations or inversions",
-          "[rnd]") {
+          "[rnd][rnd_tree]") {
     // 4x4 grid of tiles (640 routable nets total: 512 local + 128 spanning buses across seams),
     // crossing the default min_nets_for_rnd = 500 and min_spanning_conns = 16 thresholds naturally!
     const int cols = 4;
@@ -709,7 +709,7 @@ TEST_CASE("rnd_tree: synthetic 4x grid stress test balances leaves with zero cle
     CHECK(json.find("\"fragments_per_leaf\":[") != std::string::npos);
 }
 
-TEST_CASE("rnd_tree: layer-spill, X-crossing ties, direct-route stitching, via-portal reach, and edge cases", "[rnd]") {
+TEST_CASE("rnd_tree: layer-spill, X-crossing ties, direct-route stitching, via-portal reach, and edge cases", "[rnd][rnd_tree]") {
     // 1. Layer-0-only keepout on vertical seam forces spill to layer 1; X-crossing nets share ideal_coord.
     BoardSpec s;
     s.w = 24000.0;
@@ -833,4 +833,626 @@ TEST_CASE("rnd_tree: layer-spill, X-crossing ties, direct-route stitching, via-p
     const RndRegionTree col_t = build_rnd_tree(col_b, col_opt);
     CHECK(col_t.leaf_count == 2);
     CHECK(col_t.nodes[0].cut_axis == RndCutAxis::Vertical);
+}
+
+TEST_CASE("rnd_tree regressions: DSN-representable cuts, seam-interval clamp safety, capsule corner clearance, and stub verification",
+          "[rnd][rnd_tree]") {
+    // Regression 1 (Thread 1): coarse DSN resolution (100 um per unit, upu = 0.01) with adjacent
+    // pads 1 DSN unit apart must never retain an unrepresentable half-unit cut coordinate.
+    {
+        BoardSpec s;
+        s.w = 10000.0;
+        s.h = 6000.0;
+        s.layers = 2;
+        s.width = 200.0;
+        s.clearance = 200.0;
+        s.extra_library = small_pad_lib(2);
+        // Pads at x = 2000, 4900, 5000, 8000 -> median gap is [4900, 5000] (1 DSN unit = 100 um!).
+        s.comps = {
+            {"P1", "A1", 2000.0, 2000.0}, {"P1", "A2", 4900.0, 2000.0},
+            {"P1", "B1", 5000.0, 4000.0}, {"P1", "B2", 8000.0, 4000.0},
+            {"P1", "C1", 2000.0, 4000.0}, {"P1", "C2", 8000.0, 2000.0},
+        };
+        s.nets = {{"N1", {"A1-1", "A2-1"}}, {"N2", {"B1-1", "B2-1"}}, {"NC", {"C1-1", "C2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        b.resolution_unit = "um";
+        b.resolution_value = 0.01;  // 100 um per DSN unit -> upu = 0.01
+        REQUIRE(std::abs(b.units_per_um() - 0.01) < 1e-12);
+
+        RouterOptions ropt;
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 1;
+        rnd_opt.cut_strategy = RndCutStrategy::Median;
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        REQUIRE(d.activated);
+        const double upu = b.units_per_um();
+        const double cut = d.tree.nodes[0].cut_coord;
+        CHECK(std::abs(std::round(cut * upu) / upu - cut) <= 1e-6);
+        REQUIRE_FALSE(d.portals.empty());
+        for (const auto& p : d.portals) {
+            CHECK(std::abs(std::round(p.pos.x * upu) / upu - p.pos.x) <= 1e-6);
+            CHECK(std::abs(std::round(p.pos.y * upu) / upu - p.pos.y) <= 1e-6);
+        }
+        std::vector<std::string> errs;
+        CHECK(verify_rnd_portals(b, d, ropt, &errs));
+        CHECK(errs.empty());
+
+        // Tampering a portal to an unrepresentable half-unit coordinate must fail verification.
+        RndDecomposition bad = d;
+        bad.portals[0].pos.y += 50.0;
+        errs.clear();
+        CHECK_FALSE(verify_rnd_portals(b, bad, ropt, &errs));
+        CHECK_FALSE(errs.empty());
+    }
+
+    // Regression 2 (Thread 9): seam face completely inside the board-edge inset (`seg_lo > seg_hi`)
+    // must validate the interval before clamping and fall back cleanly to DirectCrossRegion.
+    {
+        BoardSpec s;
+        s.w = 20000.0;
+        s.h = 20000.0;
+        s.layers = 2;
+        s.width = 200.0;
+        s.clearance = 200.0;
+        s.extra_library = small_pad_lib(2);
+        // Bottom row pads sit near y = 1200; top row near y = 18800.
+        s.comps = {
+            {"P1", "BL", 4000.0, 1200.0}, {"P1", "BR", 16000.0, 1200.0},
+            {"P1", "TL", 4000.0, 18800.0}, {"P1", "TR", 16000.0, 18800.0},
+            {"P1", "ML", 4000.0, 3000.0}, {"P1", "MR", 16000.0, 3000.0},
+        };
+        s.nets = {
+            {"BOT", {"BL-1", "BR-1"}},
+            {"TOP", {"TL-1", "TR-1"}},
+            {"MID", {"ML-1", "MR-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+        // Inset of 8000 um makes board_usable.y0 = 8010 > lower-left leaf dom_y1 (median y ~ 3000..10000).
+        RouterOptions ropt;
+        ropt.edge_clearance_um = 8000.0;
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 2;
+        rnd_opt.cut_strategy = RndCutStrategy::Median;
+        rnd_opt.min_pads_to_split = 2;
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        REQUIRE(d.activated);
+        // BOT crosses a seam face wholly inside the edge-clearance inset -> clean DirectCrossRegion fallback!
+        bool bot_direct = false;
+        for (const auto& c : d.connections) {
+            if (c.net_name == "BOT") bot_direct = (c.kind == RndConnKind::DirectCrossRegion);
+        }
+        CHECK(bot_direct);
+        std::vector<std::string> errs;
+        CHECK(verify_rnd_portals(b, d, ropt, &errs));
+        CHECK(errs.empty());
+    }
+
+    // Regression 3 (Thread 6): perpendicular seam portal capsules meeting near a corner must check
+    // exact capsule-to-capsule clearance, not only center-to-center spacing.
+    {
+        BoardSpec s;
+        s.w = 20000.0;
+        s.h = 20000.0;
+        s.layers = 1;  // single layer forces both vertical & horizontal cut portals onto layer 0!
+        s.with_via = false;
+        s.width = 200.0;
+        s.clearance = 200.0;
+        s.extra_library = small_pad_lib(1);
+        // Place two crossing connections aiming right beside the center corner (10000, 10000).
+        s.comps = {
+            {"P1", "V1", 5000.0, 10300.0}, {"P1", "V2", 15000.0, 10300.0},
+            {"P1", "H1", 10300.0, 5000.0}, {"P1", "H2", 10300.0, 15000.0},
+        };
+        s.nets = {{"CROSS_V", {"V1-1", "V2-1"}}, {"CROSS_H", {"H1-1", "H2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+
+        RouterOptions ropt;
+        ropt.clearance_margin_um = 0.0;
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 2;
+        rnd_opt.cut_strategy = RndCutStrategy::Midpoint;
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        REQUIRE(d.activated);
+        REQUIRE(d.portals.size() == 2);
+        std::vector<std::string> errs;
+        CHECK(verify_rnd_portals(b, d, ropt, &errs));
+        CHECK(errs.empty());
+
+        // Verify the exact counterexample from the review: portals at (cx, cy+300) and (cx+300, cy)
+        // pass center distance (424.3 >= 400) but fail capsule clearance (82.8 < 200)!
+        RndDecomposition bad = d;
+        const double cx = d.tree.nodes[0].cut_coord;
+        // Find the horizontal seam cut coord.
+        double cy = 10000.0;
+        for (const auto& p : bad.portals) {
+            if (p.cut_axis == RndCutAxis::Horizontal) cy = d.tree.nodes[static_cast<std::size_t>(p.seam_node)].cut_coord;
+        }
+        for (auto& p : bad.portals) {
+            if (p.cut_axis == RndCutAxis::Vertical)
+                p.pos = {cx, cy + 300.0};
+            else
+                p.pos = {cx + 300.0, cy};
+        }
+        errs.clear();
+        CHECK_FALSE(verify_rnd_portals(b, bad, ropt, &errs));
+        CHECK_FALSE(errs.empty());
+    }
+
+    // Regression 4 (Thread 12): verify_rnd_portals must honor the configured portal_stub_um stored on
+    // each portal rather than hardcoding 0.5 * width.
+    {
+        BoardSpec s;
+        s.w = 24000.0;
+        s.h = 12000.0;
+        s.layers = 2;
+        s.width = 1000.0;  // default stub = 500 um (radius 500 -> reaches 1000 um from cut line)
+        s.clearance = 200.0;
+        s.extra_library = small_pad_lib(2);
+        s.comps = {{"P1", "A1", 4000.0, 6000.0}, {"P1", "A2", 20000.0, 6000.0}};
+        s.nets = {{"WIDE", {"A1-1", "A2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        // Keepout 950 um to the right of x = 12000: blocks default stub (500 + 500 + 210 = 1210 > 950)
+        // but clears a short configured stub of 100 um (100 + 500 + 210 = 810 < 950)!
+        Keepout ko;
+        ko.kind = Keepout::Kind::All;
+        ko.layer = -1;
+        ko.shape = Shape::rect(12950.0, 0.0, 14500.0, 12000.0);
+        b.keepouts.push_back(ko);
+
+        RouterOptions ropt;
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 1;
+        rnd_opt.cut_strategy = RndCutStrategy::Midpoint;
+        rnd_opt.portal_stub_um = 100.0;
+
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        REQUIRE(d.activated);
+        REQUIRE(d.portals.size() == 1);
+        CHECK(d.portals[0].stub_um == 100.0);
+        std::vector<std::string> errs;
+        CHECK(verify_rnd_portals(b, d, ropt, &errs));
+        CHECK(errs.empty());
+    }
+}
+
+TEST_CASE("rnd_tree regressions: reachable no-via layers, subproblem region bounds, and skipped nets", "[rnd][rnd_tree]") {
+    // Regression 5 (Thread 7): no-via SMD net crossing a horizontal cut (and multi-hop diagonal cut)
+    // must only use common reachable layers (layer 0), never unreachable layer 1.
+    {
+        BoardSpec s;
+        s.w = 24000.0;
+        s.h = 24000.0;
+        s.layers = 2;
+        s.with_via = false;  // Net::via == -1 on every net!
+        s.width = 200.0;
+        s.clearance = 200.0;
+        s.extra_library =
+            "    (image SMD_F (pin PadF 1 0 0))\n"
+            "    (image SMD_B (pin PadB 1 0 0))\n"
+            "    (padstack PadF (shape (circle F.Cu 400)) (attach off))\n"
+            "    (padstack PadB (shape (circle B.Cu 400)) (attach off))\n";
+        s.comps = {
+            // Horizontal cut crossing on F.Cu only (would wrongly pick B.Cu=1 without reachability check!)
+            {"SMD_F", "HB", 6000.0, 4000.0}, {"SMD_F", "HT", 6000.0, 20000.0},
+            // Diagonal multi-hop crossing on F.Cu only (must use layer 0 on ALL hops!)
+            {"SMD_F", "DB", 5000.0, 5000.0}, {"SMD_F", "DT", 19000.0, 19000.0},
+            // Disjoint layers (F.Cu to B.Cu) with no via -> zero common layers -> DirectCrossRegion!
+            {"SMD_F", "XF", 18000.0, 4000.0}, {"SMD_B", "XB", 18000.0, 20000.0},
+        };
+        s.nets = {
+            {"HCUT_F", {"HB-1", "HT-1"}},
+            {"DIAG_F", {"DB-1", "DT-1"}},
+            {"IMPOSSIBLE", {"XF-1", "XB-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+        for (const auto& net : b.nets) REQUIRE(net.via == -1);
+
+        RouterOptions ropt;
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 2;
+        rnd_opt.cut_strategy = RndCutStrategy::Midpoint;
+
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        REQUIRE(d.activated);
+        for (const auto& p : d.portals) {
+            CHECK(p.layer == 0);
+            CHECK(p.net_name != "IMPOSSIBLE");
+        }
+        bool found_imp_direct = false;
+        for (const auto& c : d.connections) {
+            if (c.net_name == "IMPOSSIBLE") found_imp_direct = (c.kind == RndConnKind::DirectCrossRegion);
+            if (c.net_name == "DIAG_F") {
+                REQUIRE(c.kind == RndConnKind::PortalSplit);
+                REQUIRE(c.portal_ids.size() >= 2);
+                for (int pid : c.portal_ids) CHECK(d.portals[static_cast<std::size_t>(pid)].layer == 0);
+            }
+        }
+        CHECK(found_imp_direct);
+        std::vector<std::string> errs;
+        CHECK(verify_rnd_portals(b, d, ropt, &errs));
+        CHECK(errs.empty());
+
+        // Tampering a no-via portal to unreachable layer 1 must be caught by verify_rnd_portals.
+        RndDecomposition bad = d;
+        REQUIRE_FALSE(bad.portals.empty());
+        bad.portals[0].layer = 1;
+        errs.clear();
+        CHECK_FALSE(verify_rnd_portals(b, bad, ropt, &errs));
+        CHECK_FALSE(errs.empty());
+    }
+
+    // Regression 6 (Thread 11): subproblem region_box must intersect cut domains with board bounds so
+    // portals pushed outside the pad Y-band still lie inside both adjacent subproblems' region_box.
+    {
+        BoardSpec s;
+        s.w = 40000.0;
+        s.h = 20000.0;
+        s.layers = 2;
+        s.width = 200.0;
+        s.clearance = 200.0;
+        s.extra_library = small_pad_lib(2);
+        // All pads sit in y in [8500, 11500].
+        s.comps = {
+            {"P1", "L1", 5000.0, 9000.0}, {"P1", "R1", 35000.0, 9000.0},
+            {"P1", "L2", 5000.0, 11000.0}, {"P1", "R2", 35000.0, 11000.0},
+        };
+        s.nets = {{"N1", {"L1-1", "R1-1"}}, {"N2", {"L2-1", "R2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        // Block the entire pad Y-band [7500, 12500] on the vertical midline x = 20000!
+        Keepout ko;
+        ko.kind = Keepout::Kind::All;
+        ko.layer = -1;
+        ko.shape = Shape::rect(19000.0, 7500.0, 21000.0, 12500.0);
+        b.keepouts.push_back(ko);
+
+        RouterOptions ropt;
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 1;
+        rnd_opt.cut_strategy = RndCutStrategy::Midpoint;
+
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        REQUIRE(d.activated);
+        REQUIRE(d.portals.size() == 2);
+        for (const auto& p : d.portals) {
+            CHECK((p.pos.y < 7500.0 || p.pos.y > 12500.0));
+            CHECK(d.subproblems[static_cast<std::size_t>(p.left_leaf)].region_box.contains(p.pos));
+            CHECK(d.subproblems[static_cast<std::size_t>(p.right_leaf)].region_box.contains(p.pos));
+        }
+        for (const auto& sp : d.subproblems) {
+            for (int fid : sp.fragment_ids) {
+                const auto& f = d.fragments[static_cast<std::size_t>(fid)];
+                CHECK(sp.region_box.contains(f.start.pos));
+                CHECK(sp.region_box.contains(f.end.pos));
+            }
+        }
+    }
+
+    // Regression 7 (Thread 13): nets in router_opt.skip_nets must be excluded from RouteResult totals
+    // and counted in RouteResult::nets_skipped.
+    {
+        BoardSpec s;
+        s.w = 24000.0;
+        s.h = 12000.0;
+        s.layers = 2;
+        s.width = 200.0;
+        s.clearance = 200.0;
+        s.extra_library = small_pad_lib(2);
+        s.comps = {
+            {"P1", "G1", 3000.0, 3000.0}, {"P1", "G2", 21000.0, 3000.0},
+            {"P1", "S1", 3000.0, 8000.0}, {"P1", "S2", 21000.0, 8000.0},
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1"}}, {"SIG", {"S1-1", "S2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+
+        RouterOptions ropt;
+        ropt.skip_nets = {"GND"};
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 1;
+        rnd_opt.cut_strategy = RndCutStrategy::Midpoint;
+
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        REQUIRE(d.activated);
+        REQUIRE(d.skipped_nets.size() == 2);
+        CHECK(d.skipped_nets[0] == 1u);
+        CHECK(d.skipped_nets[1] == 0u);
+
+        std::vector<RndFragmentRoute> froutes;
+        for (const auto& f : d.fragments) {
+            RndFragmentRoute fr;
+            fr.fragment_id = f.id;
+            fr.net = f.net;
+            fr.routed = true;
+            fr.wires.push_back({0, 200.0, {f.start.pos, f.end.pos}});
+            froutes.push_back(std::move(fr));
+        }
+        const RndStitchResult st = stitch_rnd_fragments(b, d, froutes);
+        CHECK(st.route_result.nets_skipped == 1);
+        CHECK(st.route_result.nets_to_route == 1);
+        CHECK(st.route_result.nets_complete == 1);
+        CHECK(st.route_result.connections == 1);
+        CHECK(st.route_result.connections_routed == 1);
+        CHECK(st.route_result.nets[0].connections == 0);
+    }
+}
+
+TEST_CASE("rnd_tree regressions: stitch spur preservation, blind/buried vias, fixed copper, overlapping vias, and off-board counts",
+          "[rnd][rnd_tree]") {
+    // Regression 8 (Thread 3 - Mandatory): stitching two fragments sharing a pad and final segment
+    // (`P1 -> J -> P2` and `P2 -> J -> P3`) must preserve the spur to P2 so P2 stays connected!
+    {
+        BoardSpec s;
+        s.w = 24000.0;
+        s.h = 12000.0;
+        s.layers = 2;
+        s.width = 200.0;
+        s.clearance = 200.0;
+        s.extra_library = small_pad_lib(2);
+        // P1=(4000,6000), P2=(8000,9000), P3=(8000,3000), shared escape junction J=(8000,6000).
+        s.comps = {
+            {"P1", "P1", 4000.0, 6000.0},
+            {"P1", "P2", 8000.0, 9000.0},
+            {"P1", "P3", 8000.0, 3000.0},
+            {"P1", "R1", 18000.0, 6000.0},
+            {"P1", "R2", 20000.0, 6000.0},
+        };
+        s.nets = {{"SPUR_NET", {"P1-1", "P2-1", "P3-1"}}, {"OTHER", {"R1-1", "R2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+
+        RouterOptions ropt;
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 1;
+        rnd_opt.cut_strategy = RndCutStrategy::Midpoint;
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        REQUIRE(d.activated);
+
+        const Vec2 j{8000.0, 6000.0};
+        std::vector<RndFragmentRoute> froutes;
+        for (const auto& f : d.fragments) {
+            if (f.net_name != "SPUR_NET") continue;
+            RndFragmentRoute fr;
+            fr.fragment_id = f.id;
+            fr.net = f.net;
+            fr.routed = true;
+            // Route every SPUR_NET MST edge through shared junction J=(8000,6000) so two fragments
+            // share pad P2 and final segment J <-> P2 (merged polyline becomes P1 -> J -> P2 -> J -> P3).
+            fr.wires.push_back({0, 200.0, {f.start.pos, j, f.end.pos}});
+            froutes.push_back(std::move(fr));
+        }
+        const RndStitchResult st = stitch_rnd_fragments(b, d, froutes);
+        CHECK(st.route_result.nets[0].connections == 2);
+        CHECK(st.route_result.nets[0].connections_routed == 2);
+        CHECK(st.route_result.nets[0].complete());
+        CHECK(krtest::copper_connected(b, st.route_result, 0));
+        CHECK(verify_routes(b, st.route_result, ropt).empty());
+    }
+
+    // Regression 9 & 10 (Threads 2 & 4): blind/buried via layer spans must be checked both in
+    // fragment_reaches_portal() and in union-find copper connectivity scoring.
+    {
+        BoardSpec s;
+        s.w = 24000.0;
+        s.h = 12000.0;
+        s.layers = 4;
+        s.width = 200.0;
+        s.clearance = 200.0;
+        s.extra_library =
+            "    (image SMD_F (pin PadF 1 0 0))\n"
+            "    (image SMD_B (pin PadB 1 0 0))\n"
+            "    (padstack PadF (shape (circle F.Cu 400)) (attach off))\n"
+            "    (padstack PadB (shape (circle B.Cu 400)) (attach off))\n";
+        s.comps = {
+            {"SMD_F", "A1", 4000.0, 4000.0}, {"SMD_F", "A2", 20000.0, 4000.0},
+            {"SMD_F", "B1", 4000.0, 8000.0}, {"SMD_B", "B2", 8000.0, 8000.0},
+        };
+        s.nets = {{"PORTAL_VIA", {"A1-1", "A2-1"}}, {"BLIND_NET", {"B1-1", "B2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        // Add a buried via [1..2] and a blind via [0..1] beside the default through via [0..3] (index 0).
+        ViaPadstack buried;
+        buried.name = "Buried_1_2";
+        buried.diameter = 600.0;
+        buried.top = 1;
+        buried.bot = 2;
+        const int buried_idx = static_cast<int>(b.vias.size());
+        b.vias.push_back(buried);
+
+        ViaPadstack blind01;
+        blind01.name = "Blind_0_1";
+        blind01.diameter = 600.0;
+        blind01.top = 0;
+        blind01.bot = 1;
+        const int blind01_idx = static_cast<int>(b.vias.size());
+        b.vias.push_back(blind01);
+
+        RouterOptions ropt;
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 1;
+        rnd_opt.cut_strategy = RndCutStrategy::Midpoint;
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        REQUIRE(d.activated);
+        REQUIRE(d.portals.size() == 1);
+        REQUIRE(d.portals[0].layer == 0);
+
+        // (a) PORTAL_VIA: right fragment places ONLY a buried [1..2] via at portal (layer 0) -> must NOT reach portal!
+        // (b) BLIND_NET: wire on layer 0 + wire on layer 3 meet at a blind [0..1] via -> must score 0/1!
+        std::vector<RndFragmentRoute> froutes;
+        for (const auto& f : d.fragments) {
+            RndFragmentRoute fr;
+            fr.fragment_id = f.id;
+            fr.net = f.net;
+            fr.routed = true;
+            if (f.net_name == "PORTAL_VIA") {
+                if (f.start.kind == RndTerminal::Kind::Pad) {
+                    fr.wires.push_back({0, 200.0, {f.start.pos, f.end.pos}});
+                } else {
+                    fr.wires.push_back({1, 200.0, {f.start.pos, f.end.pos}});
+                    fr.vias.push_back({buried_idx, f.start.pos});  // [1..2] does NOT span portal layer 0!
+                }
+            } else {
+                const Vec2 mid{6000.0, 8000.0};
+                fr.wires.push_back({0, 200.0, {f.start.pos, mid}});
+                fr.wires.push_back({3, 200.0, {mid, f.end.pos}});
+                fr.vias.push_back({blind01_idx, mid});  // [0..1] does NOT span layer 3!
+            }
+            froutes.push_back(std::move(fr));
+        }
+        const RndStitchResult st_bad = stitch_rnd_fragments(b, d, froutes);
+        CHECK(st_bad.incomplete_portal_chains_dropped == 1);
+        CHECK(st_bad.portals_stitched == 0);
+        CHECK(st_bad.route_result.nets[0].wires.empty());
+        CHECK(st_bad.route_result.nets[1].connections_routed == 0);
+
+        // Switching PORTAL_VIA's via to blind [0..1] (spans layer 0) and BLIND_NET's via to through [0..3] succeeds!
+        for (auto& fr : froutes) {
+            if (!fr.vias.empty()) {
+                if (fr.net == 0)
+                    fr.vias[0].padstack = blind01_idx;
+                else
+                    fr.vias[0].padstack = 0;  // through via [0..3]
+            }
+        }
+        const RndStitchResult st_ok = stitch_rnd_fragments(b, d, froutes);
+        CHECK(st_ok.portals_stitched == 1);
+        CHECK(st_ok.route_result.nets[1].connections_routed == 1);
+    }
+
+    // Regression 11 (Thread 5): retained Board::fixed_wires and Board::fixed_vias count in connectivity scoring.
+    {
+        BoardSpec s;
+        s.w = 24000.0;
+        s.h = 12000.0;
+        s.layers = 2;
+        s.width = 200.0;
+        s.clearance = 200.0;
+        s.extra_library =
+            "    (image SMD_F (pin PadF 1 0 0))\n"
+            "    (image SMD_B (pin PadB 1 0 0))\n"
+            "    (padstack PadF (shape (circle F.Cu 400)) (attach off))\n"
+            "    (padstack PadB (shape (circle B.Cu 400)) (attach off))\n";
+        s.comps = {
+            {"SMD_F", "F1", 4000.0, 4000.0}, {"SMD_F", "F2", 20000.0, 4000.0},
+            {"SMD_F", "V1", 4000.0, 8000.0}, {"SMD_B", "V2", 8000.0, 8000.0},
+        };
+        s.nets = {{"FIXED_WIRE_NET", {"F1-1", "F2-1"}}, {"FIXED_VIA_NET", {"V1-1", "V2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        b.fixed_wires.push_back({0, 0, 200.0, {{4000.0, 4000.0}, {20000.0, 4000.0}}});
+        b.fixed_wires.push_back({1, 0, 200.0, {{4000.0, 8000.0}, {6000.0, 8000.0}}});
+        b.fixed_wires.push_back({1, 1, 200.0, {{6000.0, 8000.0}, {8000.0, 8000.0}}});
+        b.fixed_vias.push_back({1, 0, {6000.0, 8000.0}});
+
+        RouterOptions ropt;
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 1;
+        rnd_opt.cut_strategy = RndCutStrategy::Midpoint;
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        // Submit zero new routed fragments: both pre-routed nets must report 1/1 routed & existing!
+        const RndStitchResult st = stitch_rnd_fragments(b, d, {});
+        CHECK(st.route_result.connections == 2);
+        CHECK(st.route_result.connections_routed == 2);
+        CHECK(st.route_result.connections_existing == 2);
+        CHECK(st.route_result.nets_complete == 2);
+        CHECK(krtest::copper_connected(b, st.route_result, 0, /*existing=*/true));
+        CHECK(krtest::copper_connected(b, st.route_result, 1, /*existing=*/true));
+    }
+
+    // Regression 12 (Thread 8): distinct overlapping vias (1000 um diameter, 700 um apart) must NOT
+    // be silently discarded, while exact co-located duplicate vias ARE deduplicated.
+    {
+        BoardSpec s;
+        s.w = 24000.0;
+        s.h = 12000.0;
+        s.layers = 2;
+        s.width = 200.0;
+        s.clearance = 200.0;
+        s.extra_library =
+            "    (image SMD_F (pin PadF 1 0 0))\n"
+            "    (image SMD_B (pin PadB 1 0 0))\n"
+            "    (padstack PadF (shape (circle F.Cu 400)) (attach off))\n"
+            "    (padstack PadB (shape (circle B.Cu 400)) (attach off))\n";
+        s.comps = {
+            {"SMD_F", "A", 4000.0, 6000.0}, {"SMD_B", "B", 10000.0, 6000.0},
+            {"SMD_F", "C", 18000.0, 6000.0}, {"SMD_F", "D", 20000.0, 6000.0},
+        };
+        s.nets = {{"OV_VIA", {"A-1", "B-1"}}, {"OTHER", {"C-1", "D-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        b.vias[0].diameter = 1000.0;  // radius = 500 um -> two vias 700 um apart have overlapping annuli!
+
+        RouterOptions ropt;
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 1;
+        rnd_opt.cut_strategy = RndCutStrategy::Midpoint;
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        REQUIRE(d.activated);
+
+        std::vector<RndFragmentRoute> froutes;
+        for (const auto& f : d.fragments) {
+            if (f.net_name != "OV_VIA") continue;
+            RndFragmentRoute fr;
+            fr.fragment_id = f.id;
+            fr.net = f.net;
+            fr.routed = true;
+            // Track 1 (layer 0) ends at via 1 (6000, 6000); via 1 overlaps via 2 (6700, 6000) which
+            // transitions to Track 2 (layer 1) starting at (6700, 6000) (does NOT reach via 1's disk!).
+            // Also include an exact co-located duplicate of via 1 at (6000, 6000).
+            fr.wires.push_back({0, 200.0, {{4000.0, 6000.0}, {6000.0, 6000.0}}});
+            fr.wires.push_back({1, 200.0, {{6700.0, 6000.0}, {10000.0, 6000.0}}});
+            fr.vias.push_back({0, {6000.0, 6000.0}});
+            fr.vias.push_back({0, {6000.0, 6000.0}});  // exact duplicate -> removed
+            fr.vias.push_back({0, {6700.0, 6000.0}});  // distinct overlapping via -> MUST be kept!
+            froutes.push_back(std::move(fr));
+        }
+        const RndStitchResult st = stitch_rnd_fragments(b, d, froutes);
+        CHECK(st.duplicate_vias_removed == 1);
+        CHECK(st.route_result.nets[0].vias.size() == 2);
+        CHECK(st.route_result.nets[0].connections_routed == 1);
+        CHECK(krtest::copper_connected(b, st.route_result, 0));
+    }
+
+    // Regression 13 (Thread 10): connections_off_board counts omitted connections (orig - on_board),
+    // matching tests/test_off_board.cpp:311-326.
+    {
+        BoardSpec s;
+        s.w = 20000.0;
+        s.h = 10000.0;
+        s.layers = 2;
+        s.comps = {
+            {"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "C", 10000, 2000},
+            {"TP1", "X", 30000, 2000}, {"TP1", "Y", 30000, 5000},
+            {"TP1", "Z", 30000, 8000}, {"TP1", "W", 35000, 5000},
+            {"TP1", "Q", 35000, 8000},
+        };
+        s.nets = {
+            {"ALLOFF", {"X-1", "Y-1"}},          // 2 off-board -> 1 omitted connection (not 2!)
+            {"ONEON", {"C-1", "Z-1", "W-1"}},    // 1 on + 2 off -> 2 omitted connections
+            {"SINGLEOFF", {"Q-1"}},              // 1 off-board -> 0 omitted connections (not 1!)
+            {"OK", {"A-1", "B-1"}},              // 2 on-board -> 0 omitted connections
+        };
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions ropt;
+        RndOptions rnd_opt;
+        rnd_opt.force_enable = true;
+        rnd_opt.max_depth = 1;
+        rnd_opt.cut_strategy = RndCutStrategy::Midpoint;
+        const RndDecomposition d = decompose_board_rnd(b, ropt, rnd_opt);
+        const RndStitchResult st = stitch_rnd_fragments(b, d, {});
+        CHECK(st.route_result.nets[0].connections == 0);
+        CHECK(st.route_result.nets[0].connections_off_board == 1);
+        CHECK(st.route_result.nets[1].connections == 0);
+        CHECK(st.route_result.nets[1].connections_off_board == 2);
+        CHECK(st.route_result.nets[2].connections == 0);
+        CHECK(st.route_result.nets[2].connections_off_board == 0);
+        CHECK(st.route_result.nets[3].connections == 1);
+        CHECK(st.route_result.nets[3].connections_off_board == 0);
+        CHECK(st.route_result.connections_off_board == 3);
+    }
 }

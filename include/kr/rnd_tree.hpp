@@ -12,6 +12,7 @@
 // deterministically stitches routed fragments back into unified NetRoute copper.
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -125,6 +126,7 @@ struct RndPortal {
     Vec2 pos;
     double width = 0.0;
     double clearance = 0.0;    // effective clearance enforced (includes safety margin)
+    double stub_um = 0.0;      // exact perpendicular crossing-capsule half-length checked at allocation
     double ideal_coord = 0.0;  // natural crossing coordinate along the seam
 };
 
@@ -215,6 +217,8 @@ struct RndDecomposition {
     std::vector<RndSubProblem> subproblems;
     // Direct cross-region connection IDs grouped by internal tree node ID (size == tree.nodes.size()).
     std::vector<std::vector<int>> node_direct_conns;
+    // Per-net exclusion mask copied from RouterOptions::skip_nets (size == Board::nets.size()).
+    std::vector<uint8_t> skipped_nets;
     RndDecompositionStats stats;
 };
 

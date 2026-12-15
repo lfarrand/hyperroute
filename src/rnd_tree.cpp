@@ -36,6 +36,64 @@ double snap_to_dsn(double v, double upu) {
     return v;
 }
 
+bool via_spans_layer(const ViaPadstack& vp, int layer) {
+    const int lo = std::min(vp.top, vp.bot);
+    const int hi = std::max(vp.top, vp.bot);
+    return layer >= lo && layer <= hi;
+}
+
+// Compute reachable signal layers for a 2-terminal connection and whether its net can switch
+// layers between hops using `Net::via`.
+void compute_conn_layer_constraints(const Board& board, int net_idx, int pad_a_idx, int pad_b_idx,
+                                    std::vector<int>& out_allowed_layers, bool& out_can_switch) {
+    out_allowed_layers.clear();
+    out_can_switch = false;
+    const int nl = static_cast<int>(board.layers.size());
+    if (nl <= 0 || net_idx < 0 || net_idx >= static_cast<int>(board.nets.size())) return;
+
+    const Net& net = board.nets[static_cast<std::size_t>(net_idx)];
+    const Pad& pad_a = board.pads[static_cast<std::size_t>(pad_a_idx)];
+    const Pad& pad_b = board.pads[static_cast<std::size_t>(pad_b_idx)];
+
+    const bool has_via = net.via >= 0 && net.via < static_cast<int>(board.vias.size());
+    const int v_lo = has_via ? std::min(board.vias[static_cast<std::size_t>(net.via)].top,
+                                        board.vias[static_cast<std::size_t>(net.via)].bot)
+                             : 1;
+    const int v_hi = has_via ? std::max(board.vias[static_cast<std::size_t>(net.via)].top,
+                                        board.vias[static_cast<std::size_t>(net.via)].bot)
+                             : 0;
+
+    auto pad_touches_layer = [&](const Pad& pad, int l) {
+        if (pad.copper.empty()) return true;
+        return pad.on_layer(l);
+    };
+    auto build_reachable = [&](const Pad& pad, bool& out_hits_via) {
+        std::vector<uint8_t> reach(static_cast<std::size_t>(nl), 0u);
+        out_hits_via = false;
+        for (int l = 0; l < nl; ++l) {
+            if (!pad_touches_layer(pad, l)) continue;
+            reach[static_cast<std::size_t>(l)] = 1u;
+            if (has_via && l >= v_lo && l <= v_hi) out_hits_via = true;
+        }
+        if (out_hits_via) {
+            const int lo = std::clamp(v_lo, 0, nl - 1);
+            const int hi = std::clamp(v_hi, 0, nl - 1);
+            for (int l = lo; l <= hi; ++l) reach[static_cast<std::size_t>(l)] = 1u;
+        }
+        return reach;
+    };
+
+    bool a_via = false, b_via = false;
+    const auto ra = build_reachable(pad_a, a_via);
+    const auto rb = build_reachable(pad_b, b_via);
+    out_can_switch = has_via && a_via && b_via && (v_hi > v_lo);
+
+    for (int l = 0; l < nl; ++l) {
+        if (board.layers[static_cast<std::size_t>(l)].power) continue;
+        if (ra[static_cast<std::size_t>(l)] && rb[static_cast<std::size_t>(l)]) out_allowed_layers.push_back(l);
+    }
+}
+
 double effective_net_width(const Board& board, int net_idx) {
     double w = board.default_width;
     if (net_idx >= 0 && net_idx < static_cast<int>(board.nets.size()) && board.nets[static_cast<std::size_t>(net_idx)].width > 0.0)
@@ -177,8 +235,8 @@ bool compute_cut_coord(const std::vector<Vec2>& pts, const Box& bbox, RndCutAxis
     if (!(hi - lo >= min_extent)) return false;
 
     if (strategy == RndCutStrategy::Midpoint || pts.size() < 2) {
-        double c = snap_to_dsn(0.5 * (lo + hi), upu);
-        if (!(c > lo + kSeamEps && c < hi - kSeamEps)) c = 0.5 * (lo + hi);
+        const double c = snap_to_dsn(0.5 * (lo + hi), upu);
+        if (!(c > lo + kSeamEps && c < hi - kSeamEps)) return false;
         out_cut = c;
         return true;
     }
@@ -190,26 +248,52 @@ bool compute_cut_coord(const std::vector<Vec2>& pts, const Box& bbox, RndCutAxis
 
     const std::size_t n = coords.size();
     const std::size_t mid = n / 2;
-    // Find a gap closest to `mid` where coords[i - 1] < coords[i] so the cut sits cleanly
-    // between pad rows/columns whenever possible.
-    std::size_t best_i = n;
-    std::size_t best_dist = n;
+    // Prefer a DSN-representable cut strictly between two adjacent pad coordinates closest to `mid`.
+    // If no strictly interior representable gap exists (e.g. coarse resolution where adjacent pads
+    // are 1 DSN unit apart), accept a representable cut at the upper coordinate so `< cut` still
+    // separates the pads without emitting an unrepresentable half-unit coordinate.
+    std::size_t best_strict_dist = n;
+    double best_strict_cut = 0.0;
+    bool have_strict = false;
+    std::size_t best_edge_dist = n;
+    double best_edge_cut = 0.0;
+    bool have_edge = false;
+
     for (std::size_t i = 1; i < n; ++i) {
         if (coords[i] - coords[i - 1] <= kSeamEps) continue;
         const std::size_t d = (i >= mid) ? (i - mid) : (mid - i);
-        if (d < best_dist) {
-            best_dist = d;
-            best_i = i;
+        const double raw_mid = 0.5 * (coords[i - 1] + coords[i]);
+        double snapped = snap_to_dsn(raw_mid, upu);
+        if (snapped > coords[i - 1] + kSeamEps && snapped < coords[i] - kSeamEps &&
+            snapped > lo + kSeamEps && snapped < hi - kSeamEps) {
+            if (d < best_strict_dist) {
+                best_strict_dist = d;
+                best_strict_cut = snapped;
+                have_strict = true;
+            }
+            continue;
+        }
+        if (upu > 0.0 && std::isfinite(upu) && snapped <= coords[i - 1] + kSeamEps) {
+            snapped = (std::round(coords[i - 1] * upu) + 1.0) / upu;
+        }
+        if (snapped > coords[i - 1] + kSeamEps && snapped <= coords[i] + kSeamEps &&
+            snapped > lo + kSeamEps && snapped < hi - kSeamEps) {
+            if (d < best_edge_dist) {
+                best_edge_dist = d;
+                best_edge_cut = snapped;
+                have_edge = true;
+            }
         }
     }
-    if (best_i == n) return false;  // all pads share the same coordinate on this axis
-
-    double c = 0.5 * (coords[best_i - 1] + coords[best_i]);
-    const double snapped = snap_to_dsn(c, upu);
-    if (snapped > coords[best_i - 1] + kSeamEps && snapped < coords[best_i] - kSeamEps) c = snapped;
-    if (!(c > lo + kSeamEps && c < hi - kSeamEps)) return false;
-    out_cut = c;
-    return true;
+    if (have_strict) {
+        out_cut = best_strict_cut;
+        return true;
+    }
+    if (have_edge) {
+        out_cut = best_edge_cut;
+        return true;
+    }
+    return false;
 }
 
 // Descend from subtree root `start_node` to the leaf adjacent to `cur_leaf` at point `q`.
@@ -248,6 +332,8 @@ struct SeamCrossing {
     double high_side_perp = 0.0;
     double width = 0.0;
     double clearance = 0.0;
+    double stub_um = 0.0;
+    std::vector<int> allowed_layers;
     int portal_id = -1;  // filled during allocation, -1 if unallocated
 };
 
@@ -312,17 +398,18 @@ bool trace_bsp_crossings(const RndRegionTree& tree, const Box& board_usable, Vec
         if (seam.cut_axis == RndCutAxis::Vertical) {
             seg_lo = std::max({ln.dom_y0, nn.dom_y0, board_usable.y0});
             seg_hi = std::min({ln.dom_y1, nn.dom_y1, board_usable.y1});
+            if (seg_hi < seg_lo) return false;
             ideal = std::clamp(q.y, seg_lo, seg_hi);
             low_perp = cross_to_right ? p0.y : p1.y;
             high_perp = cross_to_right ? p1.y : p0.y;
         } else {
             seg_lo = std::max({ln.dom_x0, nn.dom_x0, board_usable.x0});
             seg_hi = std::min({ln.dom_x1, nn.dom_x1, board_usable.x1});
+            if (seg_hi < seg_lo) return false;
             ideal = std::clamp(q.x, seg_lo, seg_hi);
             low_perp = cross_to_right ? p0.x : p1.x;
             high_perp = cross_to_right ? p1.x : p0.x;
         }
-        if (seg_hi < seg_lo) return false;
 
         SeamCrossing hop;
         hop.hop_index = step;
@@ -369,7 +456,9 @@ bool fragment_reaches_portal(const Board& board, const RndFragmentRoute& route, 
     }
     for (const auto& v : route.vias) {
         if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) continue;
-        const double r = 0.5 * board.vias[static_cast<std::size_t>(v.padstack)].diameter;
+        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(v.padstack)];
+        if (!via_spans_layer(vp, portal.layer)) continue;
+        const double r = 0.5 * vp.diameter;
         if (norm(v.pos - portal.pos) <= r + kZeroGap) return true;
     }
     return false;
@@ -382,17 +471,14 @@ void simplify_polyline(std::vector<Vec2>& pts) {
     for (Vec2 p : pts) {
         if (clean.empty() || norm(p - clean.back()) > kZeroGap) clean.push_back(p);
     }
-    // Collapse redundant collinear interior vertices and zero-area backtracks.
+    // Collapse redundant collinear interior vertices and collinear Z-overlaps while preserving
+    // all non-collinear pad spurs (`P1 -> J -> P2 -> J -> P3`).
     std::vector<Vec2> simp;
     simp.reserve(clean.size());
     for (Vec2 p : clean) {
         while (simp.size() >= 2) {
             const Vec2 a = simp[simp.size() - 2];
             const Vec2 b = simp.back();
-            if (norm(p - a) <= kZeroGap) {
-                simp.pop_back();  // backtrack A -> B -> A collapses to A
-                continue;
-            }
             const Vec2 ab = b - a;
             const Vec2 bp = p - b;
             const double lab = norm(ab);
@@ -457,100 +543,160 @@ bool stitch_wire_pair(RoutedWire& a, const RoutedWire& b) {
     return false;
 }
 
-int count_routed_connections_exact(const Board& board, int net_idx, const NetRoute& nr, int& out_conns,
-                                   int& out_off_board) {
+int count_routed_connections_exact(const Board& board, int net_idx, const NetRoute& nr, const RouteResult& res,
+                                   int& out_conns, int& out_off_board, int& out_existing) {
     const Net& net = board.nets[static_cast<std::size_t>(net_idx)];
+    std::set<int> seen_pads;
+    std::vector<int> all_pads;
     std::vector<int> on_board_pads;
+    all_pads.reserve(net.pads.size());
     on_board_pads.reserve(net.pads.size());
     for (int pi : net.pads) {
         if (pi < 0 || pi >= static_cast<int>(board.pads.size())) continue;
+        if (!seen_pads.insert(pi).second) continue;
+        all_pads.push_back(pi);
         if (board.pad_place(board.pads[static_cast<std::size_t>(pi)]) == PadPlace::OnBoard)
             on_board_pads.push_back(pi);
     }
-    out_off_board = static_cast<int>(net.pads.size() - on_board_pads.size());
-    if (on_board_pads.size() < 2) {
-        out_conns = 0;
-        return 0;
-    }
-    out_conns = static_cast<int>(on_board_pads.size()) - 1;
+    const int orig_conns = all_pads.size() >= 2 ? static_cast<int>(all_pads.size()) - 1 : 0;
+    out_conns = on_board_pads.size() >= 2 ? static_cast<int>(on_board_pads.size()) - 1 : 0;
+    out_off_board = orig_conns - out_conns;
+    out_existing = 0;
+    if (out_conns == 0) return 0;
 
     struct CopperItem {
         int layer = -1;
         Shape shape;
         int pad_local = -1;
+        int via_group = -1;
     };
+
+    const int nl = static_cast<int>(board.layers.size());
+    auto append_via_items = [&](std::vector<CopperItem>& items, int& next_via_group, int padstack, Vec2 pos) {
+        if (padstack < 0 || padstack >= static_cast<int>(board.vias.size())) return;
+        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(padstack)];
+        const double r = 0.5 * vp.diameter;
+        int lo = std::min(vp.top, vp.bot);
+        int hi = std::max(vp.top, vp.bot);
+        if (nl > 0) {
+            lo = std::clamp(lo, 0, nl - 1);
+            hi = std::clamp(hi, 0, nl - 1);
+        }
+        const int vg = next_via_group++;
+        const Shape disk = Shape::circle(pos, r);
+        for (int l = lo; l <= hi; ++l) items.push_back({l, disk, -1, vg});
+    };
+
+    auto append_fixed_wire_items = [&](std::vector<CopperItem>& items, const FixedWire& w) {
+        if (w.net != net_idx || w.pts.empty()) return;
+        if (w.pts.size() == 1) {
+            items.push_back({w.layer, Shape::capsule(w.pts[0], w.pts[0], 0.5 * w.width), -1, -1});
+            return;
+        }
+        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
+            items.push_back({w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], 0.5 * w.width), -1, -1});
+    };
+
+    auto score_items = [&](const std::vector<CopperItem>& items, int num_via_groups) -> int {
+        if (items.empty()) return 0;
+        std::vector<int> up(items.size());
+        std::iota(up.begin(), up.end(), 0);
+        auto find = [&](int x) {
+            int r = x;
+            while (up[static_cast<std::size_t>(r)] != r) r = up[static_cast<std::size_t>(r)];
+            while (up[static_cast<std::size_t>(x)] != r) {
+                const int nxt = up[static_cast<std::size_t>(x)];
+                up[static_cast<std::size_t>(x)] = r;
+                x = nxt;
+            }
+            return r;
+        };
+        auto unite = [&](int a, int b) {
+            a = find(a);
+            b = find(b);
+            if (a != b) up[static_cast<std::size_t>(a)] = b;
+        };
+
+        // All copper shapes of one pad belong to one conductor.
+        std::vector<int> first_pad_item(on_board_pads.size(), -1);
+        // All spanned layer circles of one via belong to one conductor.
+        std::vector<int> first_via_item(static_cast<std::size_t>(num_via_groups), -1);
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            const int p = items[i].pad_local;
+            if (p >= 0) {
+                if (first_pad_item[static_cast<std::size_t>(p)] < 0)
+                    first_pad_item[static_cast<std::size_t>(p)] = static_cast<int>(i);
+                else
+                    unite(static_cast<int>(i), first_pad_item[static_cast<std::size_t>(p)]);
+            }
+            const int vg = items[i].via_group;
+            if (vg >= 0) {
+                if (first_via_item[static_cast<std::size_t>(vg)] < 0)
+                    first_via_item[static_cast<std::size_t>(vg)] = static_cast<int>(i);
+                else
+                    unite(static_cast<int>(i), first_via_item[static_cast<std::size_t>(vg)]);
+            }
+        }
+
+        // Use SpatialIndex so union-find stays fast even on high-fanout nets.
+        std::vector<Box> boxes;
+        boxes.reserve(items.size());
+        for (const auto& it : items) boxes.push_back(it.shape.bbox());
+        detail::SpatialIndex idx;
+        idx.build(boxes, 2000.0);
+        detail::QueryScratch scratch;
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            const auto& a = items[i];
+            idx.query(boxes[i].inflated(1.0), scratch, [&](int j) {
+                if (j <= static_cast<int>(i)) return;
+                const auto& b = items[static_cast<std::size_t>(j)];
+                if (a.layer >= 0 && b.layer >= 0 && a.layer != b.layer) return;
+                if (dist_shape_shape(a.shape, b.shape) <= kZeroGap) unite(static_cast<int>(i), j);
+            });
+        }
+
+        std::set<int> roots;
+        int isolated_pads = 0;
+        for (std::size_t k = 0; k < on_board_pads.size(); ++k) {
+            const int item_i = first_pad_item[k];
+            if (item_i < 0)
+                ++isolated_pads;
+            else
+                roots.insert(find(item_i));
+        }
+        const int components = static_cast<int>(roots.size()) + isolated_pads;
+        return std::max(0, static_cast<int>(on_board_pads.size()) - components);
+    };
+
     std::vector<CopperItem> items;
+    int next_via_group = 0;
     for (std::size_t k = 0; k < on_board_pads.size(); ++k) {
         const Pad& pad = board.pads[static_cast<std::size_t>(on_board_pads[k])];
-        for (const auto& cs : pad.copper) items.push_back({cs.layer, cs.shape, static_cast<int>(k)});
+        for (const auto& cs : pad.copper) items.push_back({cs.layer, cs.shape, static_cast<int>(k), -1});
     }
+
+    // Include retained same-net fixed copper (Board::fixed_wires / fixed_vias).
+    const std::size_t pad_item_count = items.size();
+    for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) {
+        if (i < res.fixed_wire_removed.size() && res.fixed_wire_removed[i]) continue;
+        append_fixed_wire_items(items, board.fixed_wires[i]);
+    }
+    for (const auto& part : res.fixed_wire_kept_parts) append_fixed_wire_items(items, part.second);
+    for (std::size_t i = 0; i < board.fixed_vias.size(); ++i) {
+        if (i < res.fixed_via_removed.size() && res.fixed_via_removed[i]) continue;
+        const FixedVia& fv = board.fixed_vias[i];
+        if (fv.net == net_idx) append_via_items(items, next_via_group, fv.padstack, fv.pos);
+    }
+    if (items.size() > pad_item_count) out_existing = score_items(items, next_via_group);
+
+    // Add newly routed wires and vias (modeled on their actual top..bot layer span).
     for (const auto& w : nr.wires) {
         for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
-            items.push_back({w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], 0.5 * w.width), -1});
+            items.push_back({w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], 0.5 * w.width), -1, -1});
     }
-    for (const auto& v : nr.vias) {
-        if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) continue;
-        items.push_back({-1, Shape::circle(v.pos, 0.5 * board.vias[static_cast<std::size_t>(v.padstack)].diameter), -1});
-    }
-    if (items.empty()) return 0;
+    for (const auto& v : nr.vias) append_via_items(items, next_via_group, v.padstack, v.pos);
 
-    std::vector<int> up(items.size());
-    std::iota(up.begin(), up.end(), 0);
-    auto find = [&](int x) {
-        int r = x;
-        while (up[static_cast<std::size_t>(r)] != r) r = up[static_cast<std::size_t>(r)];
-        while (up[static_cast<std::size_t>(x)] != r) {
-            const int nxt = up[static_cast<std::size_t>(x)];
-            up[static_cast<std::size_t>(x)] = r;
-            x = nxt;
-        }
-        return r;
-    };
-    auto unite = [&](int a, int b) {
-        a = find(a);
-        b = find(b);
-        if (a != b) up[static_cast<std::size_t>(a)] = b;
-    };
-
-    // All copper shapes of one pad belong to one conductor.
-    std::vector<int> first_pad_item(on_board_pads.size(), -1);
-    for (std::size_t i = 0; i < items.size(); ++i) {
-        const int p = items[i].pad_local;
-        if (p < 0) continue;
-        if (first_pad_item[static_cast<std::size_t>(p)] < 0)
-            first_pad_item[static_cast<std::size_t>(p)] = static_cast<int>(i);
-        else
-            unite(static_cast<int>(i), first_pad_item[static_cast<std::size_t>(p)]);
-    }
-
-    // Use SpatialIndex so union-find stays fast even on high-fanout nets.
-    std::vector<Box> boxes;
-    boxes.reserve(items.size());
-    for (const auto& it : items) boxes.push_back(it.shape.bbox());
-    detail::SpatialIndex idx;
-    idx.build(boxes, 2000.0);
-    detail::QueryScratch scratch;
-    for (std::size_t i = 0; i < items.size(); ++i) {
-        const auto& a = items[i];
-        idx.query(boxes[i].inflated(1.0), scratch, [&](int j) {
-            if (j <= static_cast<int>(i)) return;
-            const auto& b = items[static_cast<std::size_t>(j)];
-            if (a.layer >= 0 && b.layer >= 0 && a.layer != b.layer) return;
-            if (dist_shape_shape(a.shape, b.shape) <= kZeroGap) unite(static_cast<int>(i), j);
-        });
-    }
-
-    std::set<int> roots;
-    int isolated_pads = 0;
-    for (std::size_t k = 0; k < on_board_pads.size(); ++k) {
-        const int item_i = first_pad_item[k];
-        if (item_i < 0)
-            ++isolated_pads;
-        else
-            roots.insert(find(item_i));
-    }
-    const int components = static_cast<int>(roots.size()) + isolated_pads;
-    return std::max(0, static_cast<int>(on_board_pads.size()) - components);
+    return score_items(items, next_via_group);
 }
 
 }  // namespace
@@ -790,6 +936,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
 
     // Filter skip_nets and collect routable nets in canonical name order.
     std::set<std::string> skip_set(router_opt.skip_nets.begin(), router_opt.skip_nets.end());
+    out.skipped_nets.assign(board.nets.size(), 0u);
     struct NetWork {
         int net_idx = -1;
         std::string name;
@@ -798,7 +945,10 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
     std::vector<NetWork> net_works;
     for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
         const Net& net = board.nets[ni];
-        if (skip_set.count(net.name)) continue;
+        if (skip_set.count(net.name)) {
+            out.skipped_nets[ni] = 1u;
+            continue;
+        }
         auto pads = collect_onboard_net_pads(board, static_cast<int>(ni));
         if (pads.size() < 2) continue;
         net_works.push_back({static_cast<int>(ni), net.name, std::move(pads)});
@@ -909,6 +1059,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
     // Trace BSP seam crossings for every cross-region connection.
     std::vector<SeamCrossing> all_hops;
     std::vector<std::vector<int>> conn_hop_indices(conns.size());
+    std::vector<uint8_t> conn_can_switch(conns.size(), 1u);
     for (std::size_t ci = 0; ci < conns.size(); ++ci) {
         auto& c = conns[ci];
         if (c.kind == RndConnKind::LeafLocal) continue;
@@ -919,14 +1070,45 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
             c.kind = RndConnKind::DirectCrossRegion;
             continue;
         }
+        std::vector<int> allowed_layers;
+        bool can_switch = false;
+        compute_conn_layer_constraints(board, c.net, c.pad_a, c.pad_b, allowed_layers, can_switch);
+        if (allowed_layers.empty()) {
+            c.kind = RndConnKind::DirectCrossRegion;
+            continue;
+        }
+        conn_can_switch[ci] = can_switch ? 1u : 0u;
+        // For multi-hop connections that cannot switch layers (no usable via), pin all hops to one
+        // deterministic reachable layer so fragments stay electrically continuous without vias.
+        if (!can_switch && hops.size() > 1 && allowed_layers.size() > 1) {
+            int v_count = 0, h_count = 0;
+            for (const auto& h : hops) {
+                if (h.cut_axis == RndCutAxis::Vertical)
+                    ++v_count;
+                else
+                    ++h_count;
+            }
+            const bool prefer_even = v_count >= h_count;
+            int pinned = allowed_layers[0];
+            for (int l : allowed_layers) {
+                if (((l % 2) == 0) == prefer_even) {
+                    pinned = l;
+                    break;
+                }
+            }
+            allowed_layers = {pinned};
+        }
         const double w = effective_net_width(board, c.net);
         const double clr = detail::net_clearance(board, c.net, opt_m);
+        const double stub_um = rnd_opt.portal_stub_um > 0.0 ? rnd_opt.portal_stub_um : 0.5 * w;
         for (auto& h : hops) {
             h.conn_idx = static_cast<int>(ci);
             h.net = c.net;
             h.net_name = c.net_name;
             h.width = w;
             h.clearance = clr;
+            h.stub_um = stub_um;
+            h.allowed_layers = allowed_layers;
             const int hop_global_id = static_cast<int>(all_hops.size());
             conn_hop_indices[ci].push_back(hop_global_id);
             all_hops.push_back(std::move(h));
@@ -957,11 +1139,12 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
     // Per-layer list of committed portals across all seams for 2D corner clearance checks.
     std::vector<std::vector<int>> portals_by_layer(board.layers.size());
 
-    auto clear_of_committed = [&](int layer, Vec2 pos, double width, double clr) {
+    auto clear_of_committed = [&](int layer, const Shape& cap_a, double clr_a) {
         for (int pid : portals_by_layer[static_cast<std::size_t>(layer)]) {
             const RndPortal& ep = tentative_portals[static_cast<std::size_t>(pid)];
-            const double need = portal_pair_spacing(width, clr, ep.width, ep.clearance);
-            if (norm(pos - ep.pos) < need) return false;
+            const Shape cap_b = make_portal_capsule(ep.pos, ep.cut_axis, ep.width, ep.stub_um);
+            const double need_gap = std::max(clr_a, ep.clearance) + kClearanceGuardUm;
+            if (dist_shape_shape(cap_a, cap_b) < need_gap) return false;
         }
         return true;
     };
@@ -990,24 +1173,21 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
         const double seg_hi = all_hops[static_cast<std::size_t>(hop_ids[0])].seg_hi;
         const double span = std::max(0.0, seg_hi - seg_lo);
 
-        // Build deterministic sorted candidate coordinates along [seg_lo, seg_hi].
+        // Build deterministic sorted DSN-representable candidate coordinates along [seg_lo, seg_hi].
         double step = (rnd_opt.seam_step_um > 0.0) ? rnd_opt.seam_step_um : auto_step;
         if (span > 0.0 && span / step > 1200.0) step = span / 1200.0;
         std::vector<double> cands;
+        auto push_representable = [&](double raw_c) {
+            const double snapped = snap_to_dsn(raw_c, upu);
+            if (snapped >= seg_lo - kSeamEps && snapped <= seg_hi + kSeamEps) cands.push_back(snapped);
+        };
         if (step > 0.0) {
             const int n_steps = static_cast<int>(std::floor(span / step));
             cands.reserve(static_cast<std::size_t>(n_steps + 2) + hop_ids.size());
-            for (int s = 0; s <= n_steps; ++s) {
-                const double c = std::clamp(snap_to_dsn(seg_lo + s * step, upu), seg_lo, seg_hi);
-                cands.push_back(c);
-            }
-            cands.push_back(std::clamp(snap_to_dsn(seg_hi, upu), seg_lo, seg_hi));
+            for (int s = 0; s <= n_steps; ++s) push_representable(seg_lo + s * step);
+            push_representable(seg_hi);
         }
-        for (int hid : hop_ids) {
-            const double ic = std::clamp(snap_to_dsn(all_hops[static_cast<std::size_t>(hid)].ideal_coord, upu),
-                                         seg_lo, seg_hi);
-            cands.push_back(ic);
-        }
+        for (int hid : hop_ids) push_representable(all_hops[static_cast<std::size_t>(hid)].ideal_coord);
         std::sort(cands.begin(), cands.end());
         std::vector<double> uniq_cands;
         uniq_cands.reserve(cands.size());
@@ -1027,8 +1207,8 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
             };
             auto candidate_legal = [&](const SeamCrossing& h, double t) -> bool {
                 const Vec2 pos = make_pos(t);
-                if (!clear_of_committed(layer, pos, h.width, h.clearance)) return false;
-                const Shape cap = make_portal_capsule(pos, axis, h.width, rnd_opt.portal_stub_um);
+                const Shape cap = make_portal_capsule(pos, axis, h.width, h.stub_um);
+                if (!clear_of_committed(layer, cap, h.clearance)) return false;
                 return checker.clear(h.net, layer, false, cap, 0.0);
             };
 
@@ -1045,6 +1225,10 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
 
             for (int hid : remaining) {
                 const auto& h = all_hops[static_cast<std::size_t>(hid)];
+                if (!std::binary_search(h.allowed_layers.begin(), h.allowed_layers.end(), layer)) {
+                    spill.push_back(hid);
+                    continue;
+                }
                 std::size_t scan = 0;
                 if (has_prev) {
                     const double min_t = uniq_cands[prev_idx] + portal_pair_spacing(prev_w, prev_c, h.width, h.clearance);
@@ -1172,6 +1356,7 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
                 portal.pos = make_pos(uniq_cands[chosen]);
                 portal.width = h.width;
                 portal.clearance = h.clearance;
+                portal.stub_um = h.stub_um;
                 portal.ideal_coord = h.ideal_coord;
 
                 h.portal_id = portal.id;
@@ -1183,14 +1368,24 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
         }
     }
 
-    // Roll back any multi-hop connection where one or more seams had zero legal portal slots.
+    // Roll back any multi-hop connection where one or more seams had zero legal portal slots,
+    // or where a no-via connection could not keep a consistent layer across all hops.
     std::vector<uint8_t> portal_keep(tentative_portals.size(), 1u);
     for (std::size_t ci = 0; ci < conns.size(); ++ci) {
         auto& c = conns[ci];
         if (c.kind != RndConnKind::PortalSplit) continue;
         bool all_ok = !conn_hop_indices[ci].empty();
+        int first_layer = -1;
         for (int hid : conn_hop_indices[ci]) {
-            if (all_hops[static_cast<std::size_t>(hid)].portal_id < 0) {
+            const int pid = all_hops[static_cast<std::size_t>(hid)].portal_id;
+            if (pid < 0) {
+                all_ok = false;
+                break;
+            }
+            const int pl = tentative_portals[static_cast<std::size_t>(pid)].layer;
+            if (first_layer < 0)
+                first_layer = pl;
+            else if (!conn_can_switch[ci] && pl != first_layer) {
                 all_ok = false;
                 break;
             }
@@ -1243,14 +1438,27 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
     }
 
     // Build leaf sub-problems, fragments, and per-internal-node direct connections.
+    // Intersect each leaf's cut-defined domain with board bounds so every allocated seam portal
+    // and on-board pad lies inside its subproblem's `region_box`.
     out.activated = true;
     out.tree = std::move(tree);
+    Box domain_bounds = board.outline_bbox();
+    if (domain_bounds.empty())
+        domain_bounds = out.tree.root_bbox;
+    else
+        domain_bounds.add(out.tree.root_bbox);
     out.subproblems.resize(static_cast<std::size_t>(out.tree.leaf_count));
     for (int lf = 0; lf < out.tree.leaf_count; ++lf) {
         auto& sp = out.subproblems[static_cast<std::size_t>(lf)];
         sp.leaf_id = lf;
         sp.tree_node_id = out.tree.leaf_node_ids[static_cast<std::size_t>(lf)];
-        sp.region_box = out.tree.nodes[static_cast<std::size_t>(sp.tree_node_id)].bbox;
+        const RndTreeNode& ln = out.tree.nodes[static_cast<std::size_t>(sp.tree_node_id)];
+        sp.region_box = Box{
+            std::max(ln.dom_x0, domain_bounds.x0),
+            std::max(ln.dom_y0, domain_bounds.y0),
+            std::min(ln.dom_x1, domain_bounds.x1),
+            std::min(ln.dom_y1, domain_bounds.y1),
+        };
     }
     out.node_direct_conns.resize(out.tree.nodes.size());
 
@@ -1382,6 +1590,7 @@ bool verify_rnd_portals(const Board& board, const RndDecomposition& decomp, cons
     bool ok = true;
     const RouterOptions opt_m = detail::with_margin(router_opt);
     const detail::StaticChecker checker(board, opt_m);
+    const double upu = board.units_per_um();
 
     for (const auto& p : decomp.portals) {
         if (p.layer < 0 || p.layer >= static_cast<int>(board.layers.size()) ||
@@ -1401,7 +1610,23 @@ bool verify_rnd_portals(const Board& board, const RndDecomposition& decomp, cons
             record("portal " + std::to_string(p.id) + " does not lie on seam cut_coord");
             ok = false;
         }
-        const Shape cap = make_portal_capsule(p.pos, p.cut_axis, p.width, 0.0);
+        const Vec2 snapped{snap_to_dsn(p.pos.x, upu), snap_to_dsn(p.pos.y, upu)};
+        if (norm(snapped - p.pos) > kClearanceGuardUm) {
+            record("portal " + std::to_string(p.id) + " is not representable in DSN resolution units");
+            ok = false;
+        }
+        if (p.conn_id >= 0 && p.conn_id < static_cast<int>(decomp.connections.size())) {
+            const auto& conn = decomp.connections[static_cast<std::size_t>(p.conn_id)];
+            std::vector<int> allowed;
+            bool can_switch = false;
+            compute_conn_layer_constraints(board, conn.net, conn.pad_a, conn.pad_b, allowed, can_switch);
+            if (!std::binary_search(allowed.begin(), allowed.end(), p.layer)) {
+                record("portal " + std::to_string(p.id) + " (" + p.net_name + ") on unreachable layer " +
+                       std::to_string(p.layer));
+                ok = false;
+            }
+        }
+        const Shape cap = make_portal_capsule(p.pos, p.cut_axis, p.width, p.stub_um);
         std::vector<Violation> vs;
         checker.check(p.net, p.layer, false, cap, 0.0, vs);
         if (!vs.empty()) {
@@ -1410,18 +1635,22 @@ bool verify_rnd_portals(const Board& board, const RndDecomposition& decomp, cons
         }
     }
 
-    // Exact pairwise clearance check across all portals sharing a layer.
+    // Exact pairwise capsule clearance check across all portals sharing a layer (handles both
+    // same-seam parallel portals and perpendicular seam portals meeting near a corner).
     for (std::size_t i = 0; i < decomp.portals.size(); ++i) {
         const auto& a = decomp.portals[i];
+        const Shape cap_a = make_portal_capsule(a.pos, a.cut_axis, a.width, a.stub_um);
         for (std::size_t j = i + 1; j < decomp.portals.size(); ++j) {
             const auto& b = decomp.portals[j];
             if (a.layer != b.layer) continue;
-            const double need = 0.5 * a.width + 0.5 * b.width + std::max(a.clearance, b.clearance);
-            const double d = norm(a.pos - b.pos);
-            if (d < need - kClearanceGuardUm) {
+            const Shape cap_b = make_portal_capsule(b.pos, b.cut_axis, b.width, b.stub_um);
+            const double need_gap = std::max(a.clearance, b.clearance);
+            const double gap = dist_shape_shape(cap_a, cap_b);
+            if (gap < need_gap - kClearanceGuardUm || gap <= kZeroGap) {
                 std::ostringstream ss;
                 ss << "portal clearance violation between portal " << a.id << " (" << a.net_name << ") and portal "
-                   << b.id << " (" << b.net_name << ") on layer " << a.layer << ": " << d << " um < " << need << " um";
+                   << b.id << " (" << b.net_name << ") on layer " << a.layer << ": capsule gap " << gap << " um < "
+                   << need_gap << " um";
                 record(ss.str());
                 ok = false;
             }
@@ -1508,6 +1737,10 @@ RndStitchResult stitch_rnd_fragments(const Board& board, const RndDecomposition&
 
     // Per-net polyline stitching, via deduplication, canonical ordering, and connectivity scoring.
     for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
+        if (ni < decomp.skipped_nets.size() && decomp.skipped_nets[ni] != 0u) {
+            ++out.route_result.nets_skipped;
+            continue;
+        }
         NetRoute& nr = out.route_result.nets[ni];
 
         // 1. Clean individual wires and drop degenerate zero-length wires.
@@ -1561,28 +1794,47 @@ RndStitchResult stitch_rnd_fragments(const Board& board, const RndDecomposition&
         std::sort(stitched.begin(), stitched.end(), wire_less);
         nr.wires = std::move(stitched);
 
-        // 3. Sort and deduplicate co-located / overlapping same-net vias.
+        // 3. Sort and deduplicate identical co-located same-net vias only (never discard distinct
+        //    overlapping vias whose tracks might not reach the retained via).
         auto& vias = net_vias[ni];
-        std::sort(vias.begin(), vias.end(), [](const RoutedVia& a, const RoutedVia& b) {
+        auto via_span_width = [&](int padstack) {
+            if (padstack < 0 || padstack >= static_cast<int>(board.vias.size())) return 0;
+            const auto& vp = board.vias[static_cast<std::size_t>(padstack)];
+            return std::abs(vp.bot - vp.top) + 1;
+        };
+        auto via_diam = [&](int padstack) {
+            if (padstack < 0 || padstack >= static_cast<int>(board.vias.size())) return 0.0;
+            return board.vias[static_cast<std::size_t>(padstack)].diameter;
+        };
+        std::sort(vias.begin(), vias.end(), [&](const RoutedVia& a, const RoutedVia& b) {
             if (a.pos.x != b.pos.x) return a.pos.x < b.pos.x;
             if (a.pos.y != b.pos.y) return a.pos.y < b.pos.y;
+            const int sa = via_span_width(a.padstack), sb = via_span_width(b.padstack);
+            if (sa != sb) return sa > sb;
+            const double da = via_diam(a.padstack), db = via_diam(b.padstack);
+            if (da != db) return da > db;
             return a.padstack < b.padstack;
         });
         std::vector<RoutedVia> uniq_vias;
         uniq_vias.reserve(vias.size());
         for (const auto& v : vias) {
-            const double r_new = (v.padstack >= 0 && v.padstack < static_cast<int>(board.vias.size()))
-                                     ? 0.5 * board.vias[static_cast<std::size_t>(v.padstack)].diameter
-                                     : 0.0;
             bool dup = false;
             for (const auto& k : uniq_vias) {
-                const double r_old = (k.padstack >= 0 && k.padstack < static_cast<int>(board.vias.size()))
-                                         ? 0.5 * board.vias[static_cast<std::size_t>(k.padstack)].diameter
-                                         : 0.0;
-                const double overlap_tol = std::max(1e-3, r_new + r_old - 1e-3);
-                if (norm(v.pos - k.pos) <= overlap_tol) {
+                if (norm(v.pos - k.pos) > 1e-3) continue;
+                if (v.padstack == k.padstack) {
                     dup = true;
                     break;
+                }
+                if (v.padstack >= 0 && v.padstack < static_cast<int>(board.vias.size()) &&
+                    k.padstack >= 0 && k.padstack < static_cast<int>(board.vias.size())) {
+                    const auto& vp = board.vias[static_cast<std::size_t>(v.padstack)];
+                    const auto& kp = board.vias[static_cast<std::size_t>(k.padstack)];
+                    const int v_lo = std::min(vp.top, vp.bot), v_hi = std::max(vp.top, vp.bot);
+                    const int k_lo = std::min(kp.top, kp.bot), k_hi = std::max(kp.top, kp.bot);
+                    if (k_lo <= v_lo && k_hi >= v_hi && kp.diameter >= vp.diameter - kZeroGap) {
+                        dup = true;
+                        break;
+                    }
                 }
             }
             if (dup)
@@ -1592,16 +1844,19 @@ RndStitchResult stitch_rnd_fragments(const Board& board, const RndDecomposition&
         }
         nr.vias = std::move(uniq_vias);
 
-        // 4. Exact copper connectivity accounting for RouteResult totals.
-        int conns = 0, off_board = 0;
-        const int routed = count_routed_connections_exact(board, static_cast<int>(ni), nr, conns, off_board);
+        // 4. Exact copper connectivity accounting (including retained fixed copper and via spans).
+        int conns = 0, off_board = 0, existing = 0;
+        const int routed =
+            count_routed_connections_exact(board, static_cast<int>(ni), nr, out.route_result, conns, off_board, existing);
         nr.connections = conns;
         nr.connections_routed = routed;
         nr.connections_off_board = off_board;
+        nr.connections_existing = existing;
         if (conns > 0) {
             ++out.route_result.nets_to_route;
             out.route_result.connections += conns;
             out.route_result.connections_routed += routed;
+            out.route_result.connections_existing += existing;
             if (nr.complete()) ++out.route_result.nets_complete;
         }
         out.route_result.connections_off_board += off_board;
