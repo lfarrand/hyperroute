@@ -15,7 +15,9 @@
 
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
+#include "kr/power_planes.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
@@ -61,6 +63,18 @@ Options:
   --net-width-um NET=N, --net-clearance-um NET=N  the same for single nets (repeatable)
   --plane-fanout-um N    for a skipped net with a pour (DSN plane), give each pad not on a pour
                          layer a stub and via into the pour within N (default 3000, 0 = off)
+  --auto-planes          auto-detect power/GND rails on 4+ layer boards and assign whole-board,
+                         inner split-plane, or local power pour zones (default off)
+  --plane SPEC           explicit plane assignment NET:LAYER (repeatable or comma-separated,
+                         e.g. GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu); overrides --auto-planes
+  --plane-share UM       hierarchical 3-level leader/follower plane-via sharing radius in
+                         micrometres (default 0 = dedicated via per pad)
+  --plane-solid-nets NAMES  comma-separated (or @FILE, repeatable) net names emitted with solid
+                         pad connections (connect_pads yes) instead of thermal relief spokes
+  --pcb-in FILE          optional native .kicad_pcb input for stackup copper-thickness reporting
+                         and lossless zone/track/via write-back with --pcb-out
+  --pcb-out FILE         write a lossless native .kicad_pcb (requires --pcb-in) containing all
+                         generated power-plane zones plus routed tracks and vias
   --threads N            worker threads (default: all cores; output is the same for any N)
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
@@ -436,6 +450,41 @@ std::string portfolio_json(const PortfolioReport& p) {
           << ", \"stopped_early\": " << (a.stopped_early ? "true" : "false") << "}";
     }
     o << (p.attempts.empty() ? "]}" : "\n  ]}");
+    return o.str();
+}
+
+std::string power_planes_json(const PowerPlanePlanReport& pp) {
+    std::ostringstream o;
+    o << std::fixed << std::setprecision(3)
+      << "{\"enabled\": " << (pp.enabled ? "true" : "false")
+      << ", \"zones\": [";
+    for (std::size_t i = 0; i < pp.zones.size(); ++i) {
+        const auto& z = pp.zones[i];
+        o << (i ? ",\n    " : "\n    ")
+          << "{\"net\": " << json_str(z.net_name)
+          << ", \"layer\": " << json_str(z.layer_name)
+          << ", \"topology\": " << json_str(plane_topology_name(z.topology))
+          << ", \"priority\": " << z.priority
+          << ", \"connect_pads\": " << json_str(z.connect_pads_mode)
+          << ", \"clearance_um\": " << z.clearance_um
+          << ", \"min_thickness_um\": " << z.min_thickness_um
+          << ", \"thermal_gap_um\": " << z.thermal_gap_um
+          << ", \"thermal_bridge_width_um\": " << z.thermal_bridge_width_um
+          << ", \"copper_thickness_um\": " << z.copper_thickness_um
+          << ", \"copper_thickness_source\": " << json_str(z.copper_thickness_source)
+          << ", \"area_mm2\": " << z.area_mm2
+          << ", \"total_pads\": " << z.total_pads
+          << ", \"direct_pads\": " << z.direct_pads
+          << ", \"served_pads\": " << z.served_pads
+          << ", \"via_tap_count\": " << z.via_tap_count
+          << ", \"shared_via_count\": " << z.shared_via_count
+          << ", \"outside_pads\": " << z.outside_pads << "}";
+    }
+    o << (pp.zones.empty() ? "]" : "\n  ]") << ", \"notes\": [";
+    for (std::size_t i = 0; i < pp.notes.size(); ++i) {
+        o << (i ? ", " : "") << json_str(pp.notes[i]);
+    }
+    o << "]}";
     return o.str();
 }
 
@@ -858,7 +907,7 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
-    std::string input, output, report, cancel_file, inspect_diff_pair_name;
+    std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out;
     std::string match_lengths_file, length_report;
     bool time_matching = false;
     std::vector<std::string> length_group_args;
@@ -958,6 +1007,44 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--plane-fanout-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.plane_fanout_um = v;
+        } else if (a == "--auto-planes") {
+            opt.auto_planes = true;
+        } else if (a == "--plane") {
+            if (i + 1 >= args.size()) {
+                err << "error: --plane needs NET:LAYER (e.g. GND:In1.Cu,+3V3:In2.Cu)\n";
+                return kExitUsage;
+            }
+            std::vector<PlaneSpec> parsed;
+            std::string why;
+            if (!parse_plane_specs_list(args[++i], parsed, why)) {
+                err << "error: --plane: " << why << "\n";
+                return kExitUsage;
+            }
+            for (const auto& ps : parsed) opt.plane_specs.push_back(ps.net_name + ":" + ps.layer_name);
+        } else if (a == "--plane-share") {
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
+            opt.plane_share_um = v;
+        } else if (a == "--plane-solid-nets") {
+            std::vector<std::string> names;
+            std::string why;
+            if (i + 1 >= args.size() || !name_list(args[i + 1], names, why)) {
+                err << "error: --plane-solid-nets needs " << (i + 1 >= args.size() ? "a list of net names" : why) << "\n";
+                return kExitUsage;
+            }
+            ++i;
+            opt.plane_solid_nets.insert(opt.plane_solid_nets.end(), names.begin(), names.end());
+        } else if (a == "--pcb-in") {
+            if (i + 1 >= args.size()) {
+                err << "error: --pcb-in needs a .kicad_pcb path\n";
+                return kExitUsage;
+            }
+            pcb_in = args[++i];
+        } else if (a == "--pcb-out") {
+            if (i + 1 >= args.size()) {
+                err << "error: --pcb-out needs a .kicad_pcb path\n";
+                return kExitUsage;
+            }
+            pcb_out = args[++i];
         } else if (a == "--layer-direction-cost") {
             if (!need(v, 0, 10)) return kExitUsage;
             opt.layer_direction_cost = v;
@@ -1332,6 +1419,45 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: give the Specctra DSN exported from KiCad (File > Export > Specctra DSN), not the .kicad_pcb\n";
         return kExitUsage;
     }
+    if (!pcb_out.empty() && pcb_in.empty()) {
+        err << "error: --pcb-out requires --pcb-in <board.kicad_pcb>\n";
+        return kExitUsage;
+    }
+    if (!pcb_out.empty()) {
+        std::string pext = fs::path(pcb_out).extension().string();
+        for (auto& ch : pext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (pext != ".kicad_pcb") {
+            err << "error: --pcb-out must end in .kicad_pcb (refusing to write '" << pcb_out << "')\n";
+            return kExitUsage;
+        }
+        fs::path pcb_out_path(pcb_out);
+        if (same_file(pcb_out_path, in_path) || same_file(pcb_out_path, out_path) ||
+            same_file(pcb_out_path, fs::path(pcb_in)) ||
+            (!report.empty() && same_file(pcb_out_path, fs::path(report)))) {
+            err << "error: --pcb-out must not overwrite --input, --output, --report, or --pcb-in\n";
+            return kExitUsage;
+        }
+    }
+
+    std::optional<KiCadPcb> pcb_in_doc;
+    if (!pcb_in.empty()) {
+        try {
+            pcb_in_doc = read_kicad_pcb_file(pcb_in);
+            opt.layer_copper_thickness_um = extract_stackup_copper_thickness_um(pcb_in_doc->stackup);
+            // Also register user layer aliases (e.g. "Top_layer" -> F.Cu thickness) so DSNs
+            // exported with user-renamed layers still resolve stackup copper thickness.
+            for (const KiCadLayer& kl : pcb_in_doc->layers) {
+                if (!kl.is_copper || kl.user_name.empty() || kl.user_name == kl.canonical_name) continue;
+                if (const auto* scl = pcb_in_doc->stackup.find_copper(kl.canonical_name);
+                    scl && scl->thickness_um && *scl->thickness_um > 0.0) {
+                    opt.layer_copper_thickness_um.emplace_back(kl.user_name, *scl->thickness_um);
+                }
+            }
+        } catch (const std::exception& e) {
+            err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
+            return kExitError;
+        }
+    }
 
     Board board;
     try {
@@ -1418,6 +1544,102 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitError;
     }
 
+    if (!pcb_out.empty() && pcb_in_doc) {
+        // Resolve DSN layer names (which may carry KiCad user aliases like "Top_layer") back to
+        // canonical KiCad copper layer names ("F.Cu", "In1.Cu", ..., "B.Cu") required in .kicad_pcb.
+        const std::vector<std::string> pcb_copper = pcb_in_doc->copper_layer_names();
+        auto canonical_layer = [&](int board_layer_idx, const std::string& dsn_name) -> std::string {
+            if (const auto* l = pcb_in_doc->find_layer(dsn_name); l && l->is_copper) return l->canonical_name;
+            for (const auto& l : pcb_in_doc->layers) {
+                if (l.is_copper && !l.user_name.empty() && l.user_name == dsn_name) return l.canonical_name;
+            }
+            if (board_layer_idx >= 0 && static_cast<std::size_t>(board_layer_idx) < pcb_copper.size()) {
+                return pcb_copper[static_cast<std::size_t>(board_layer_idx)];
+            }
+            return dsn_name;
+        };
+
+        KiCadEditSet edits;
+        for (std::size_t ni = 0; ni < board.nets.size() && ni < res.nets.size(); ++ni) {
+            const std::string& net_name = board.nets[ni].name;
+            const NetRoute& nr = res.nets[ni];
+            for (const RoutedWire& w : nr.wires) {
+                if (w.layer < 0 || static_cast<std::size_t>(w.layer) >= board.layers.size()) continue;
+                const std::string layer_name =
+                    canonical_layer(w.layer, board.layers[static_cast<std::size_t>(w.layer)].name);
+                for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                    const Vec2 a{w.pts[k].x, -w.pts[k].y};
+                    const Vec2 b{w.pts[k + 1].x, -w.pts[k + 1].y};
+                    if (norm(b - a) < 1e-6) continue;
+                    KiCadSegment seg;
+                    seg.start_um = a;
+                    seg.end_um = b;
+                    seg.width_um = w.width;
+                    seg.layer = layer_name;
+                    seg.net_name = net_name;
+                    edits.add_segments.push_back(std::move(seg));
+                }
+            }
+            for (const RoutedVia& v : nr.vias) {
+                if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= board.vias.size()) continue;
+                const ViaPadstack& ps = board.vias[static_cast<std::size_t>(v.padstack)];
+                if (ps.top < 0 || ps.bot < 0 || static_cast<std::size_t>(ps.top) >= board.layers.size() ||
+                    static_cast<std::size_t>(ps.bot) >= board.layers.size())
+                    continue;
+                KiCadVia kv;
+                kv.position_um = {v.pos.x, -v.pos.y};
+                kv.size_um = ps.diameter;
+                kv.drill_um = ps.drill > 0.0 ? ps.drill : std::max(150.0, ps.diameter * 0.5);
+                kv.via_type = "through";
+                kv.start_layer = canonical_layer(ps.top, board.layers[static_cast<std::size_t>(ps.top)].name);
+                kv.end_layer = canonical_layer(ps.bot, board.layers[static_cast<std::size_t>(ps.bot)].name);
+                kv.net_name = net_name;
+                edits.add_vias.push_back(std::move(kv));
+            }
+        }
+        for (std::size_t zi = 0; zi < res.power_planes.zones.size(); ++zi) {
+            KiCadZone kz = planned_zone_to_kicad(res.power_planes.zones[zi], zi);
+            const auto& pz = res.power_planes.zones[zi];
+            kz.layers = {canonical_layer(pz.layer, pz.layer_name)};
+            edits.add_zones.push_back(std::move(kz));
+        }
+
+        std::string pcb_bytes;
+        try {
+            pcb_bytes = pcb_in_doc->write_with_edits(edits);
+        } catch (const std::exception& e) {
+            err << "error: cannot format native .kicad_pcb '" << pcb_out << "': " << e.what() << "\n";
+            return kExitError;
+        }
+        fs::path pcb_out_path(pcb_out);
+        fs::path pcb_tmp;
+        std::FILE* pf = nullptr;
+        for (int attempt = 0; attempt < 16 && !pf; ++attempt) {
+            pcb_tmp = pcb_out_path;
+            pcb_tmp += ".kr-tmp-" + random_tag();
+            if (same_file(pcb_tmp, fs::path(pcb_in))) continue;
+            pf = open_exclusive(pcb_tmp);
+        }
+        if (!pf) {
+            err << "error: cannot create a temporary file next to '" << pcb_out << "'\n";
+            return kExitError;
+        }
+        bool pok = std::fwrite(pcb_bytes.data(), 1, pcb_bytes.size(), pf) == pcb_bytes.size();
+        pok = (std::fclose(pf) == 0) && pok;
+        if (!pok) {
+            err << "error: write failed for '" << pcb_tmp.string() << "'\n";
+            fs::remove(pcb_tmp, ec);
+            return kExitError;
+        }
+        fs::rename(pcb_tmp, pcb_out_path, ec);
+        if (ec) {
+            err << "error: cannot move '" << pcb_tmp.string() << "' to '" << pcb_out << "': " << ec.message()
+                << " (existing output left unchanged)\n";
+            fs::remove(pcb_tmp, ec);
+            return kExitError;
+        }
+    }
+
     int unrouted = res.connections - res.connections_routed;  // pads off the board are in neither
     out << "routed " << res.connections_routed << "/" << res.connections << " connections";
     // Plan item 36: a count that left something out always says so.
@@ -1493,6 +1715,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"copper_audit\": " << copper_audit_json(res.audit);
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
+        if (res.power_planes.enabled)
+            r << ",\n  \"power_planes\": " << power_planes_json(res.power_planes);
         r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)

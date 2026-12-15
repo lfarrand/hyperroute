@@ -1,0 +1,993 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/current_sizing.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <sstream>
+
+namespace kr {
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kMinResistivityTempC = -55.0;
+constexpr double kMaxResistivityTempC = 260.0;
+constexpr double kMaxEtchFinishFactor = 2.5;
+constexpr double kMinViaDrillUm = 50.0;
+constexpr double kMaxViaDrillUm = 10000.0;
+constexpr double kMinViaPlatingUm = 5.0;
+constexpr double kMaxViaPlatingUm = 200.0;
+constexpr double kMinViaSpanUm = 50.0;
+constexpr double kMaxViaSpanUm = 20000.0;
+
+bool is_finite_pos(double v) { return std::isfinite(v) && v > 0.0; }
+bool is_finite_nonneg(double v) { return std::isfinite(v) && v >= 0.0; }
+
+SizingAssumptions init_assumptions(
+    const CurrentSizingConfig& cfg,
+    bool is_outer,
+    double nominal_thickness_um,
+    double finished_thickness_um,
+    ThicknessSource source,
+    std::string_view layer_name) {
+    SizingAssumptions a;
+    a.model_name = sizing_model_name(cfg.model);
+    if (cfg.model == SizingModel::Ipc2152Universal) {
+        a.model_version = "IPC-2152-2009 Fig 5-1 conservative envelope (k=0.0470, b=0.44, c=0.63)";
+        a.thermal_environment = "still air, 1.6 mm FR-4, no adjacent copper planes (conservative baseline)";
+        a.cooling_factor = is_outer ? cfg.outer_cooling_factor : cfg.inner_cooling_factor;
+    } else {
+        a.model_version = "Plan Item 17 empirical fit (I = K * sqrt(t_mm) * w_mm^0.64 * sqrt(delta_t_c))";
+        a.thermal_environment = "empirical fit (single-board graphic; no layer-position derating applied)";
+        a.cooling_factor = 1.0;
+        a.notes.push_back(
+            "Empirical fit applies K directly without inner/outer layer derating; compare against "
+            "IPC-2152 Universal Chart before setting routing defaults.");
+    }
+    a.layer_role = is_outer ? "outer" : "inner";
+    a.layer_name = std::string(layer_name);
+    a.ambient_temp_c = cfg.ambient_temp_c;
+    a.delta_t_c = cfg.delta_t_c;
+    a.copper_temp_c = cfg.ambient_temp_c + cfg.delta_t_c;
+    a.nominal_thickness_um = nominal_thickness_um;
+    a.finished_thickness_um = finished_thickness_um;
+    a.etch_finish_factor = cfg.etch_finish_factor;
+    a.thickness_source = source;
+    a.empirical_k = cfg.empirical_k;
+    a.valid_range = cfg.valid_range;
+    return a;
+}
+
+bool validate_thermal_and_config(
+    const CurrentSizingConfig& cfg,
+    bool is_outer,
+    double finished_thickness_um,
+    std::string& reason,
+    double& out_rho_ohm_m) {
+    if (!is_finite_pos(finished_thickness_um)) {
+        reason = "copper thickness must be finite and positive";
+        return false;
+    }
+    if (finished_thickness_um < cfg.valid_range.min_thickness_um ||
+        finished_thickness_um > cfg.valid_range.max_thickness_um) {
+        std::ostringstream os;
+        os << "finished copper thickness " << finished_thickness_um
+           << " um is outside valid range [" << cfg.valid_range.min_thickness_um
+           << ", " << cfg.valid_range.max_thickness_um << "] um";
+        reason = os.str();
+        return false;
+    }
+    if (!is_finite_pos(cfg.delta_t_c)) {
+        reason = "allowed temperature rise delta_t_c must be finite and positive";
+        return false;
+    }
+    if (cfg.delta_t_c < cfg.valid_range.min_delta_t_c ||
+        cfg.delta_t_c > cfg.valid_range.max_delta_t_c) {
+        std::ostringstream os;
+        os << "delta_t_c " << cfg.delta_t_c << " C is outside valid range ["
+           << cfg.valid_range.min_delta_t_c << ", " << cfg.valid_range.max_delta_t_c << "] C";
+        reason = os.str();
+        return false;
+    }
+    if (!std::isfinite(cfg.ambient_temp_c) ||
+        cfg.ambient_temp_c < cfg.valid_range.min_ambient_c ||
+        cfg.ambient_temp_c > cfg.valid_range.max_ambient_c) {
+        std::ostringstream os;
+        os << "ambient_temp_c " << cfg.ambient_temp_c << " C is outside valid range ["
+           << cfg.valid_range.min_ambient_c << ", " << cfg.valid_range.max_ambient_c << "] C";
+        reason = os.str();
+        return false;
+    }
+    const double copper_temp_c = cfg.ambient_temp_c + cfg.delta_t_c;
+    if (!std::isfinite(copper_temp_c) || copper_temp_c > cfg.valid_range.max_copper_temp_c) {
+        std::ostringstream os;
+        os << "operating copper temperature " << copper_temp_c
+           << " C exceeds valid maximum " << cfg.valid_range.max_copper_temp_c << " C";
+        reason = os.str();
+        return false;
+    }
+    if (cfg.model == SizingModel::Ipc2152Universal) {
+        const double cool = is_outer ? cfg.outer_cooling_factor : cfg.inner_cooling_factor;
+        if (!is_finite_pos(cool) || cool > 2.0) {
+            reason = "layer cooling factor must be finite and in (0, 2.0]";
+            return false;
+        }
+    } else {
+        if (!is_finite_pos(cfg.empirical_k)) {
+            reason = "empirical_k must be finite and positive";
+            return false;
+        }
+    }
+    const auto rho = copper_resistivity_ohm_m(copper_temp_c);
+    if (!rho) {
+        reason = "operating copper temperature is outside copper resistivity valid range";
+        return false;
+    }
+    out_rho_ohm_m = *rho;
+    return true;
+}
+
+void populate_electrical_metrics(
+    TraceSizingResult& res,
+    double current_a,
+    double width_um,
+    double finished_thickness_um,
+    double rho_ohm_m) {
+    res.current_a = current_a;
+    res.width_um = width_um;
+    const double area_um2 = width_um * finished_thickness_um;
+    res.cross_section_mm2 = area_um2 * 1e-6;
+    res.cross_section_mil2 = area_um2 / (kUmPerMil * kUmPerMil);
+    res.resistivity_ohm_m = rho_ohm_m;
+    const double area_m2 = area_um2 * 1e-12;
+    res.resistance_ohm_per_m = rho_ohm_m / area_m2;
+    res.resistive_loss_w_per_m = current_a * current_a * res.resistance_ohm_per_m;
+    res.voltage_drop_v_per_m = current_a * res.resistance_ohm_per_m;
+    res.assumptions.copper_resistivity_ohm_m = rho_ohm_m;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Enum name helpers
+// ---------------------------------------------------------------------------
+
+const char* thickness_source_name(ThicknessSource source) {
+    switch (source) {
+        case ThicknessSource::Stackup: return "stackup";
+        case ThicknessSource::DefaultFallback: return "default_fallback";
+        case ThicknessSource::ExplicitOverride: return "explicit_override";
+    }
+    return "unknown";
+}
+
+const char* sizing_model_name(SizingModel model) {
+    switch (model) {
+        case SizingModel::Ipc2152Universal: return "ipc2152_universal";
+        case SizingModel::EmpiricalFitItem17: return "empirical_fit_item17";
+    }
+    return "unknown";
+}
+
+// ---------------------------------------------------------------------------
+// Per-layer copper thickness resolution
+// ---------------------------------------------------------------------------
+
+LayerCopperThickness resolve_layer_copper_thickness_um(
+    const KiCadStackup& stackup,
+    std::string_view layer,
+    bool is_outer,
+    double etch_finish_factor) {
+    LayerCopperThickness out;
+    out.layer = std::string(layer);
+    out.is_outer = is_outer;
+    out.etch_finish_factor = etch_finish_factor;
+
+    if (!is_finite_pos(etch_finish_factor) || etch_finish_factor > kMaxEtchFinishFactor) {
+        out.valid = false;
+        out.source = ThicknessSource::DefaultFallback;
+        out.note = "invalid etch_finish_factor: must be finite and in (0, 2.5]";
+        return out;
+    }
+
+    if (stackup.has_stackup) {
+        const StackupCopperLayer* cu = stackup.find_copper(layer);
+        if (cu != nullptr && cu->thickness_um.has_value()) {
+            const double t = *cu->thickness_um;
+            out.source = ThicknessSource::Stackup;
+            if (!is_finite_pos(t)) {
+                out.valid = false;
+                out.note = "invalid non-positive or non-finite copper thickness in KiCadStackup for layer '" +
+                           out.layer + "'";
+                return out;
+            }
+            out.nominal_thickness_um = t;
+            out.finished_thickness_um = t * etch_finish_factor;
+            out.valid = true;
+            std::ostringstream os;
+            os << "exact copper thickness from KiCadStackup::find_copper('" << out.layer
+               << "'): nominal=" << out.nominal_thickness_um << " um";
+            if (etch_finish_factor != 1.0) {
+                os << ", etch_finish_factor=" << etch_finish_factor
+                   << ", finished=" << out.finished_thickness_um << " um";
+            }
+            out.note = os.str();
+            return out;
+        }
+    }
+
+    out.source = ThicknessSource::DefaultFallback;
+    out.nominal_thickness_um = is_outer ? kDefaultOuterThicknessUm : kDefaultInnerThicknessUm;
+    out.finished_thickness_um = out.nominal_thickness_um * etch_finish_factor;
+    out.valid = true;
+    std::ostringstream os;
+    os << "default fallback (" << (is_outer ? "outer 1 oz = 35.0 um" : "inner 0.5 oz = 17.5 um")
+       << "): ";
+    if (!stackup.has_stackup) {
+        os << "KiCadStackup absent";
+    } else if (stackup.find_copper(layer) == nullptr) {
+        os << "layer '" << out.layer << "' not found in KiCadStackup";
+    } else {
+        os << "thickness_um missing in KiCadStackup for layer '" << out.layer << "'";
+    }
+    if (etch_finish_factor != 1.0) {
+        os << "; etch_finish_factor=" << etch_finish_factor
+           << ", finished=" << out.finished_thickness_um << " um";
+    }
+    out.note = os.str();
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Width floors and SES tick ceiling rounding
+// ---------------------------------------------------------------------------
+
+WidthFloorResult apply_width_floors_and_ses_ceil(
+    double nominal_um,
+    double hard_floor_um,
+    double electrical_width_um,
+    double units_per_um) {
+    WidthFloorResult out;
+    out.units_per_um = units_per_um;
+
+    if (!is_finite_nonneg(nominal_um) || !is_finite_nonneg(hard_floor_um) ||
+        !is_finite_nonneg(electrical_width_um)) {
+        out.unresolved_reason = "width inputs must be finite and non-negative";
+        return out;
+    }
+    if (!is_finite_pos(units_per_um)) {
+        out.unresolved_reason = "units_per_um must be finite and positive";
+        return out;
+    }
+
+    const double required = std::max({nominal_um, hard_floor_um, electrical_width_um});
+    if (required <= 0.0) {
+        out.unresolved_reason = "at least one width input must be strictly positive";
+        return out;
+    }
+    if (required > kMaxLengthUm) {
+        out.unresolved_reason = "required width exceeds KiCad 32-bit nanometre limit";
+        return out;
+    }
+
+    const double raw_ticks = required * units_per_um;
+    if (!std::isfinite(raw_ticks) || raw_ticks > 1e15) {
+        out.unresolved_reason = "SES tick count overflows representable integer range";
+        return out;
+    }
+
+    // Ceiling to integer SES ticks without spurious +1 on exact IEEE-754 integers,
+    // then explicitly verify encoded_um >= required_um (docs/POWER_CURRENT.md).
+    std::int64_t ticks = static_cast<std::int64_t>(std::ceil(raw_ticks - 1e-12));
+    if (ticks < 1) ticks = 1;
+    double encoded = static_cast<double>(ticks) / units_per_um;
+    while (encoded < required) {
+        ++ticks;
+        encoded = static_cast<double>(ticks) / units_per_um;
+    }
+
+    if (electrical_width_um >= hard_floor_um && electrical_width_um >= nominal_um &&
+        electrical_width_um > 0.0) {
+        out.governing_source = "electrical";
+    } else if (hard_floor_um >= nominal_um && hard_floor_um > 0.0) {
+        out.governing_source = "hard_floor";
+    } else {
+        out.governing_source = "nominal";
+    }
+
+    out.required_um = required;
+    out.ses_ticks = ticks;
+    out.encoded_um = encoded;
+    out.resolved = true;
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Copper resistivity and resistive loss
+// ---------------------------------------------------------------------------
+
+std::optional<double> copper_resistivity_ohm_m(double temp_c) {
+    if (!std::isfinite(temp_c) || temp_c < kMinResistivityTempC || temp_c > kMaxResistivityTempC) {
+        return std::nullopt;
+    }
+    return kCopperResistivity20COhmM * (1.0 + kCopperTempCoeffPerC * (temp_c - 20.0));
+}
+
+ResistiveLossResult compute_resistive_loss(
+    double current_a,
+    double width_um,
+    double thickness_um,
+    double ambient_temp_c,
+    double delta_t_c) {
+    ResistiveLossResult out;
+    if (!is_finite_nonneg(current_a)) {
+        out.unresolved_reason = "current_a must be finite and non-negative";
+        return out;
+    }
+    if (!is_finite_pos(width_um) || !is_finite_pos(thickness_um)) {
+        out.unresolved_reason = "width_um and thickness_um must be finite and positive";
+        return out;
+    }
+    if (!std::isfinite(ambient_temp_c) || !is_finite_nonneg(delta_t_c)) {
+        out.unresolved_reason = "ambient_temp_c must be finite and delta_t_c must be finite and non-negative";
+        return out;
+    }
+    const double temp_c = ambient_temp_c + delta_t_c;
+    const auto rho = copper_resistivity_ohm_m(temp_c);
+    if (!rho) {
+        out.unresolved_reason = "copper temperature T_amb + delta_t_c is outside [-55, 260] C";
+        return out;
+    }
+
+    const double w_m = width_um * 1e-6;
+    const double t_m = thickness_um * 1e-6;
+    const double area_m2 = w_m * t_m;
+    const double r_per_m = *rho / area_m2;
+
+    out.resolved = true;
+    out.temp_c = temp_c;
+    out.resistivity_ohm_m = *rho;
+    out.area_m2 = area_m2;
+    out.resistance_ohm_per_m = r_per_m;
+    out.loss_w_per_m = current_a * current_a * r_per_m;
+    out.voltage_drop_v_per_m = current_a * r_per_m;
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Trace current-to-width and ampacity models
+// ---------------------------------------------------------------------------
+
+TraceSizingResult required_width_um(
+    double current_a,
+    double finished_thickness_um,
+    bool is_outer,
+    const CurrentSizingConfig& cfg) {
+    TraceSizingResult res;
+    res.current_a = current_a;
+    res.assumptions = init_assumptions(
+        cfg, is_outer, finished_thickness_um, finished_thickness_um,
+        ThicknessSource::ExplicitOverride, {});
+
+    if (!is_finite_pos(current_a)) {
+        res.unresolved_reason = "current_a must be finite and strictly positive";
+        return res;
+    }
+    if (current_a < cfg.valid_range.min_current_a || current_a > cfg.valid_range.max_current_a) {
+        std::ostringstream os;
+        os << "current_a " << current_a << " A is outside valid range ["
+           << cfg.valid_range.min_current_a << ", " << cfg.valid_range.max_current_a << "] A";
+        res.unresolved_reason = os.str();
+        return res;
+    }
+
+    double rho = 0.0;
+    if (!validate_thermal_and_config(cfg, is_outer, finished_thickness_um, res.unresolved_reason, rho)) {
+        return res;
+    }
+
+    double width_um = 0.0;
+    if (cfg.model == SizingModel::Ipc2152Universal) {
+        const double cool = is_outer ? cfg.outer_cooling_factor : cfg.inner_cooling_factor;
+        const double denom = kIpc2152UniversalK * cool * std::pow(cfg.delta_t_c, kIpc2152UniversalDeltaTExp);
+        const double area_mil2 = std::pow(current_a / denom, 1.0 / kIpc2152UniversalAreaExp);
+        if (!is_finite_pos(area_mil2) ||
+            area_mil2 < cfg.valid_range.min_area_mil2 ||
+            area_mil2 > cfg.valid_range.max_area_mil2) {
+            std::ostringstream os;
+            os << "required cross-section " << area_mil2
+               << " mil^2 is outside IPC-2152 Universal Chart valid range ["
+               << cfg.valid_range.min_area_mil2 << ", " << cfg.valid_range.max_area_mil2 << "] mil^2";
+            res.unresolved_reason = os.str();
+            return res;
+        }
+        width_um = (area_mil2 * kUmPerMil * kUmPerMil) / finished_thickness_um;
+    } else {
+        const double t_mm = finished_thickness_um / 1000.0;
+        const double denom = cfg.empirical_k * std::sqrt(t_mm) * std::sqrt(cfg.delta_t_c);
+        const double w_mm = std::pow(current_a / denom, 1.0 / kItem17EmpiricalWidthExp);
+        width_um = w_mm * 1000.0;
+    }
+
+    if (!is_finite_pos(width_um) || width_um > cfg.valid_range.max_width_um) {
+        std::ostringstream os;
+        os << "computed width " << width_um << " um exceeds valid maximum "
+           << cfg.valid_range.max_width_um << " um";
+        res.unresolved_reason = os.str();
+        return res;
+    }
+    if (width_um < cfg.valid_range.min_width_um) {
+        std::ostringstream os;
+        os << "electrical width (" << width_um << " um) is below typical fabricator minimum ("
+           << cfg.valid_range.min_width_um << " um); enforce hard floor via apply_width_floors_and_ses_ceil";
+        res.assumptions.notes.push_back(os.str());
+    }
+
+    populate_electrical_metrics(res, current_a, width_um, finished_thickness_um, rho);
+    res.resolved = true;
+    return res;
+}
+
+TraceSizingResult ampacity_a(
+    double width_um,
+    double finished_thickness_um,
+    bool is_outer,
+    const CurrentSizingConfig& cfg) {
+    TraceSizingResult res;
+    res.width_um = width_um;
+    res.assumptions = init_assumptions(
+        cfg, is_outer, finished_thickness_um, finished_thickness_um,
+        ThicknessSource::ExplicitOverride, {});
+
+    if (!is_finite_pos(width_um)) {
+        res.unresolved_reason = "width_um must be finite and strictly positive";
+        return res;
+    }
+    if (width_um < cfg.valid_range.min_width_um || width_um > cfg.valid_range.max_width_um) {
+        std::ostringstream os;
+        os << "width_um " << width_um << " um is outside valid range ["
+           << cfg.valid_range.min_width_um << ", " << cfg.valid_range.max_width_um << "] um";
+        res.unresolved_reason = os.str();
+        return res;
+    }
+
+    double rho = 0.0;
+    if (!validate_thermal_and_config(cfg, is_outer, finished_thickness_um, res.unresolved_reason, rho)) {
+        return res;
+    }
+
+    const double area_mil2 = (width_um * finished_thickness_um) / (kUmPerMil * kUmPerMil);
+    double current_a = 0.0;
+    if (cfg.model == SizingModel::Ipc2152Universal) {
+        if (area_mil2 < cfg.valid_range.min_area_mil2 || area_mil2 > cfg.valid_range.max_area_mil2) {
+            std::ostringstream os;
+            os << "conductor cross-section " << area_mil2
+               << " mil^2 is outside IPC-2152 Universal Chart valid range ["
+               << cfg.valid_range.min_area_mil2 << ", " << cfg.valid_range.max_area_mil2 << "] mil^2";
+            res.unresolved_reason = os.str();
+            return res;
+        }
+        const double cool = is_outer ? cfg.outer_cooling_factor : cfg.inner_cooling_factor;
+        current_a = kIpc2152UniversalK * cool *
+                    std::pow(cfg.delta_t_c, kIpc2152UniversalDeltaTExp) *
+                    std::pow(area_mil2, kIpc2152UniversalAreaExp);
+    } else {
+        const double t_mm = finished_thickness_um / 1000.0;
+        const double w_mm = width_um / 1000.0;
+        current_a = cfg.empirical_k * std::sqrt(t_mm) *
+                    std::pow(w_mm, kItem17EmpiricalWidthExp) * std::sqrt(cfg.delta_t_c);
+    }
+
+    if (!is_finite_pos(current_a) ||
+        current_a < cfg.valid_range.min_current_a ||
+        current_a > cfg.valid_range.max_current_a) {
+        std::ostringstream os;
+        os << "computed ampacity " << current_a << " A is outside valid range ["
+           << cfg.valid_range.min_current_a << ", " << cfg.valid_range.max_current_a << "] A";
+        res.unresolved_reason = os.str();
+        return res;
+    }
+
+    populate_electrical_metrics(res, current_a, width_um, finished_thickness_um, rho);
+    res.resolved = true;
+    return res;
+}
+
+TraceSizingResult required_width_for_layer_um(
+    double current_a,
+    const KiCadStackup& stackup,
+    std::string_view layer,
+    bool is_outer,
+    const CurrentSizingConfig& cfg) {
+    const LayerCopperThickness lt =
+        resolve_layer_copper_thickness_um(stackup, layer, is_outer, cfg.etch_finish_factor);
+    if (!lt.valid) {
+        TraceSizingResult res;
+        res.current_a = current_a;
+        res.assumptions = init_assumptions(cfg, is_outer, 0.0, 0.0, lt.source, layer);
+        res.unresolved_reason = lt.note;
+        return res;
+    }
+    TraceSizingResult res = required_width_um(current_a, lt.finished_thickness_um, is_outer, cfg);
+    res.assumptions.layer_name = lt.layer;
+    res.assumptions.nominal_thickness_um = lt.nominal_thickness_um;
+    res.assumptions.finished_thickness_um = lt.finished_thickness_um;
+    res.assumptions.etch_finish_factor = lt.etch_finish_factor;
+    res.assumptions.thickness_source = lt.source;
+    res.assumptions.notes.push_back(lt.note);
+    return res;
+}
+
+TraceSizingResult ampacity_for_layer_a(
+    double width_um,
+    const KiCadStackup& stackup,
+    std::string_view layer,
+    bool is_outer,
+    const CurrentSizingConfig& cfg) {
+    const LayerCopperThickness lt =
+        resolve_layer_copper_thickness_um(stackup, layer, is_outer, cfg.etch_finish_factor);
+    if (!lt.valid) {
+        TraceSizingResult res;
+        res.width_um = width_um;
+        res.assumptions = init_assumptions(cfg, is_outer, 0.0, 0.0, lt.source, layer);
+        res.unresolved_reason = lt.note;
+        return res;
+    }
+    TraceSizingResult res = ampacity_a(width_um, lt.finished_thickness_um, is_outer, cfg);
+    res.assumptions.layer_name = lt.layer;
+    res.assumptions.nominal_thickness_um = lt.nominal_thickness_um;
+    res.assumptions.finished_thickness_um = lt.finished_thickness_um;
+    res.assumptions.etch_finish_factor = lt.etch_finish_factor;
+    res.assumptions.thickness_source = lt.source;
+    res.assumptions.notes.push_back(lt.note);
+    return res;
+}
+
+TraceSizingResult empirical_fit_ampacity_a(
+    double width_mm,
+    double thickness_mm,
+    double delta_t_c,
+    double k,
+    double ambient_temp_c) {
+    CurrentSizingConfig cfg;
+    cfg.model = SizingModel::EmpiricalFitItem17;
+    cfg.delta_t_c = delta_t_c;
+    cfg.ambient_temp_c = ambient_temp_c;
+    cfg.empirical_k = k;
+    return ampacity_a(width_mm * 1000.0, thickness_mm * 1000.0, true, cfg);
+}
+
+TraceSizingResult empirical_fit_required_width_mm(
+    double current_a,
+    double thickness_mm,
+    double delta_t_c,
+    double k,
+    double ambient_temp_c) {
+    CurrentSizingConfig cfg;
+    cfg.model = SizingModel::EmpiricalFitItem17;
+    cfg.delta_t_c = delta_t_c;
+    cfg.ambient_temp_c = ambient_temp_c;
+    cfg.empirical_k = k;
+    return required_width_um(current_a, thickness_mm * 1000.0, true, cfg);
+}
+
+// ---------------------------------------------------------------------------
+// Via-barrel ampacity and required via count
+// ---------------------------------------------------------------------------
+
+std::optional<double> resolve_via_barrel_span_um(
+    const KiCadStackup& stackup,
+    std::string_view from_layer,
+    std::string_view to_layer) {
+    if (!stackup.has_stackup) return std::nullopt;
+    const StackupCopperLayer* ca = stackup.find_copper(from_layer);
+    const StackupCopperLayer* cb = stackup.find_copper(to_layer);
+    if (!ca || !cb || ca->stackup_index < 0 || cb->stackup_index < 0) return std::nullopt;
+    if (ca->stackup_index == cb->stackup_index) return std::nullopt;
+
+    const int lo = std::min(ca->stackup_index, cb->stackup_index);
+    const int hi = std::max(ca->stackup_index, cb->stackup_index);
+    if (!ca->thickness_um || !cb->thickness_um ||
+        !is_finite_pos(*ca->thickness_um) || !is_finite_pos(*cb->thickness_um)) {
+        return std::nullopt;
+    }
+
+    double total = 0.5 * (*ca->thickness_um + *cb->thickness_um);
+    int die_count = 0;
+    for (const auto& d : stackup.dielectrics) {
+        if (d.stackup_index > lo && d.stackup_index < hi) {
+            if (!d.thickness_um || !is_finite_pos(*d.thickness_um)) return std::nullopt;
+            total += *d.thickness_um;
+            ++die_count;
+        }
+    }
+    if (die_count == 0) return std::nullopt;
+    for (const auto& c : stackup.copper_layers) {
+        if (c.stackup_index > lo && c.stackup_index < hi) {
+            if (!c.thickness_um || !is_finite_pos(*c.thickness_um)) return std::nullopt;
+            total += *c.thickness_um;
+        }
+    }
+    return total;
+}
+
+ViaBarrelSpec make_via_barrel_spec(
+    const KiCadStackup& stackup,
+    std::string_view from_layer,
+    std::string_view to_layer,
+    double drill_um,
+    double plating_thickness_um) {
+    ViaBarrelSpec spec;
+    spec.drill_um = drill_um;
+    spec.plating_thickness_um = plating_thickness_um;
+    spec.from_layer = std::string(from_layer);
+    spec.to_layer = std::string(to_layer);
+
+    if (const auto span = resolve_via_barrel_span_um(stackup, from_layer, to_layer)) {
+        spec.barrel_span_length_um = *span;
+        spec.span_source = ThicknessSource::Stackup;
+        return spec;
+    }
+    if (stackup.board_thickness_um && is_finite_pos(*stackup.board_thickness_um)) {
+        spec.barrel_span_length_um = *stackup.board_thickness_um;
+        spec.span_source = ThicknessSource::Stackup;
+        return spec;
+    }
+    spec.barrel_span_length_um = kDefaultBoardThicknessUm;
+    spec.span_source = ThicknessSource::DefaultFallback;
+    return spec;
+}
+
+ViaBarrelAmpacityResult via_barrel_ampacity_a(
+    const ViaBarrelSpec& spec,
+    const CurrentSizingConfig& cfg) {
+    ViaBarrelAmpacityResult res;
+    res.barrel_span_length_um = spec.barrel_span_length_um;
+    res.span_source = spec.span_source;
+
+    CurrentSizingConfig via_cfg = cfg;
+    via_cfg.model = SizingModel::Ipc2152Universal;
+    res.assumptions = init_assumptions(
+        via_cfg, false, spec.plating_thickness_um, spec.plating_thickness_um,
+        spec.span_source, spec.from_layer.empty() ? "via_barrel" : (spec.from_layer + "->" + spec.to_layer));
+
+    if (!is_finite_pos(spec.drill_um) ||
+        spec.drill_um < kMinViaDrillUm || spec.drill_um > kMaxViaDrillUm) {
+        std::ostringstream os;
+        os << "via drill_um " << spec.drill_um << " um is outside valid range ["
+           << kMinViaDrillUm << ", " << kMaxViaDrillUm << "] um";
+        res.unresolved_reason = os.str();
+        return res;
+    }
+    if (!is_finite_pos(spec.plating_thickness_um) ||
+        spec.plating_thickness_um < kMinViaPlatingUm ||
+        spec.plating_thickness_um > kMaxViaPlatingUm) {
+        std::ostringstream os;
+        os << "via plating_thickness_um " << spec.plating_thickness_um
+           << " um is outside valid range [" << kMinViaPlatingUm << ", " << kMaxViaPlatingUm << "] um";
+        res.unresolved_reason = os.str();
+        return res;
+    }
+    if (!is_finite_pos(spec.barrel_span_length_um) ||
+        spec.barrel_span_length_um < kMinViaSpanUm ||
+        spec.barrel_span_length_um > kMaxViaSpanUm) {
+        std::ostringstream os;
+        os << "via barrel_span_length_um " << spec.barrel_span_length_um
+           << " um is outside valid range [" << kMinViaSpanUm << ", " << kMaxViaSpanUm << "] um";
+        res.unresolved_reason = os.str();
+        return res;
+    }
+
+    // Validate thermal config using a valid nominal copper thickness range for plating checks.
+    CurrentSizingConfig check_cfg = via_cfg;
+    check_cfg.valid_range.min_thickness_um = std::min(check_cfg.valid_range.min_thickness_um, kMinViaPlatingUm);
+    double rho = 0.0;
+    if (!validate_thermal_and_config(check_cfg, false, spec.plating_thickness_um, res.unresolved_reason, rho)) {
+        return res;
+    }
+
+    // Conservative thin-wall cylindrical copper area: A = pi * d_hole * t_plating.
+    const double area_um2 = kPi * spec.drill_um * spec.plating_thickness_um;
+    const double area_mil2 = area_um2 / (kUmPerMil * kUmPerMil);
+    if (area_mil2 < via_cfg.valid_range.min_area_mil2 ||
+        area_mil2 > via_cfg.valid_range.max_area_mil2) {
+        std::ostringstream os;
+        os << "via barrel cross-section " << area_mil2
+           << " mil^2 is outside IPC-2152 valid range ["
+           << via_cfg.valid_range.min_area_mil2 << ", " << via_cfg.valid_range.max_area_mil2 << "] mil^2";
+        res.unresolved_reason = os.str();
+        return res;
+    }
+
+    // Conservative length derating for barrels longer than the 1.6 mm IPC-2152 reference board;
+    // shorter barrels keep 1.0 (never over-credited without 3D thermal simulation).
+    const double len_factor = (spec.barrel_span_length_um > kDefaultBoardThicknessUm)
+                                  ? std::sqrt(kDefaultBoardThicknessUm / spec.barrel_span_length_um)
+                                  : 1.0;
+
+    const double base_ampacity = kIpc2152UniversalK * via_cfg.inner_cooling_factor *
+                                 std::pow(via_cfg.delta_t_c, kIpc2152UniversalDeltaTExp) *
+                                 std::pow(area_mil2, kIpc2152UniversalAreaExp);
+    const double ampacity = base_ampacity * len_factor;
+
+    const double area_m2 = area_um2 * 1e-12;
+    const double length_m = spec.barrel_span_length_um * 1e-6;
+    const double r_ohm = rho * length_m / area_m2;
+
+    res.resolved = true;
+    res.ampacity_a = ampacity;
+    res.barrel_area_mm2 = area_um2 * 1e-6;
+    res.barrel_area_mil2 = area_mil2;
+    res.length_derating_factor = len_factor;
+    res.resistivity_ohm_m = rho;
+    res.barrel_resistance_ohm = r_ohm;
+    res.barrel_loss_w = ampacity * ampacity * r_ohm;
+    res.barrel_voltage_drop_v = ampacity * r_ohm;
+    res.assumptions.copper_resistivity_ohm_m = rho;
+    res.assumptions.notes.push_back(
+        "Via barrel area uses conservative thin-wall cylinder pi * drill_um * plating_thickness_um; "
+        "internal cooling factor applied; span > 1600 um derated by sqrt(1600 / span_um).");
+    if (spec.span_source == ThicknessSource::DefaultFallback) {
+        res.assumptions.notes.push_back(
+            "Via barrel span used default fallback 1600 um because KiCadStackup omitted span/board thickness.");
+    }
+    return res;
+}
+
+ViaCountResult required_via_count(
+    double current_a,
+    const ViaBarrelSpec& spec,
+    const CurrentSizingConfig& cfg,
+    double parallel_sharing_factor) {
+    ViaCountResult out;
+    out.parallel_sharing_factor = parallel_sharing_factor;
+    out.single_via = via_barrel_ampacity_a(spec, cfg);
+
+    if (!is_finite_pos(current_a)) {
+        out.unresolved_reason = "current_a must be finite and strictly positive";
+        return out;
+    }
+    if (current_a < cfg.valid_range.min_current_a || current_a > cfg.valid_range.max_current_a) {
+        std::ostringstream os;
+        os << "current_a " << current_a << " A is outside valid range ["
+           << cfg.valid_range.min_current_a << ", " << cfg.valid_range.max_current_a << "] A";
+        out.unresolved_reason = os.str();
+        return out;
+    }
+    if (!is_finite_pos(parallel_sharing_factor) || parallel_sharing_factor > 1.0) {
+        out.unresolved_reason = "parallel_sharing_factor must be finite and in (0, 1.0]";
+        return out;
+    }
+    if (!out.single_via.resolved) {
+        out.unresolved_reason = out.single_via.unresolved_reason;
+        return out;
+    }
+
+    const double effective = out.single_via.ampacity_a * parallel_sharing_factor;
+    const double ratio = current_a / effective;
+    if (!std::isfinite(ratio) || ratio > 10000.0) {
+        out.unresolved_reason = "required via count exceeds practical bound (10000)";
+        return out;
+    }
+
+    const int n = std::max(1, static_cast<int>(std::ceil(ratio - 1e-12)));
+    out.resolved = true;
+    out.required_vias = n;
+    out.per_via_ampacity_a = out.single_via.ampacity_a;
+    out.effective_per_via_ampacity_a = effective;
+    out.total_capacity_a = static_cast<double>(n) * effective;
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Thermal-spoke, pour-neck, and plane-vs-trace preference helpers
+// ---------------------------------------------------------------------------
+
+SpokeGroupCapacityResult spoke_group_capacity_a(
+    const std::vector<double>& connected_spoke_widths_um,
+    double finished_thickness_um,
+    bool is_outer,
+    const CurrentSizingConfig& cfg,
+    double sharing_factor) {
+    SpokeGroupCapacityResult out;
+    out.sharing_factor = sharing_factor;
+    out.assumptions = init_assumptions(
+        cfg, is_outer, finished_thickness_um, finished_thickness_um,
+        ThicknessSource::ExplicitOverride, {});
+
+    if (!is_finite_pos(sharing_factor) || sharing_factor > 1.0) {
+        out.unresolved_reason = "sharing_factor must be finite and in (0, 1.0]";
+        return out;
+    }
+
+    double rho = 0.0;
+    if (!validate_thermal_and_config(cfg, is_outer, finished_thickness_um, out.unresolved_reason, rho)) {
+        return out;
+    }
+    out.assumptions.copper_resistivity_ohm_m = rho;
+
+    if (connected_spoke_widths_um.empty()) {
+        out.resolved = true;
+        out.connected_spoke_count = 0;
+        out.assumptions.notes.push_back("0 connected thermal spokes: pad is isolated from pour (0 A capacity).");
+        return out;
+    }
+
+    double total_w = 0.0;
+    double sum_indiv = 0.0;
+    double min_indiv = std::numeric_limits<double>::infinity();
+    for (double w : connected_spoke_widths_um) {
+        if (!is_finite_pos(w)) {
+            out.unresolved_reason = "every connected spoke width must be finite and strictly positive";
+            return out;
+        }
+        const TraceSizingResult single = ampacity_a(w, finished_thickness_um, is_outer, cfg);
+        if (!single.resolved) {
+            out.unresolved_reason = "spoke width check failed: " + single.unresolved_reason;
+            return out;
+        }
+        total_w += w;
+        sum_indiv += single.current_a;
+        min_indiv = std::min(min_indiv, single.current_a);
+    }
+
+    const TraceSizingResult agg = ampacity_a(total_w, finished_thickness_um, is_outer, cfg);
+    if (!agg.resolved) {
+        out.unresolved_reason = "aggregate spoke width check failed: " + agg.unresolved_reason;
+        return out;
+    }
+
+    out.resolved = true;
+    out.connected_spoke_count = static_cast<int>(connected_spoke_widths_um.size());
+    out.total_spoke_width_um = total_w;
+    out.total_cross_section_mm2 = (total_w * finished_thickness_um) * 1e-6;
+    out.single_spoke_min_capacity_a = min_indiv;
+    out.aggregate_equivalent_capacity_a = agg.current_a;
+    out.conservative_capacity_a = agg.current_a * sharing_factor;
+    out.sum_individual_upper_bound_a = sum_indiv;
+    out.assumptions.notes.push_back(
+        "conservative_capacity_a uses combined-width single-strip ampacity * sharing_factor; "
+        "sum_individual_upper_bound_a is an upper bound (demand above it establishes a shortfall).");
+    return out;
+}
+
+SpokeGroupCapacityResult spoke_group_capacity_a(
+    int connected_spoke_count,
+    double spoke_width_um,
+    double finished_thickness_um,
+    bool is_outer,
+    const CurrentSizingConfig& cfg,
+    double sharing_factor) {
+    if (connected_spoke_count < 0) {
+        SpokeGroupCapacityResult out;
+        out.sharing_factor = sharing_factor;
+        out.assumptions = init_assumptions(
+            cfg, is_outer, finished_thickness_um, finished_thickness_um,
+            ThicknessSource::ExplicitOverride, {});
+        out.unresolved_reason = "connected_spoke_count must be non-negative";
+        return out;
+    }
+    if (connected_spoke_count > 64) {
+        SpokeGroupCapacityResult out;
+        out.sharing_factor = sharing_factor;
+        out.assumptions = init_assumptions(
+            cfg, is_outer, finished_thickness_um, finished_thickness_um,
+            ThicknessSource::ExplicitOverride, {});
+        out.unresolved_reason = "connected_spoke_count exceeds supported limit (64)";
+        return out;
+    }
+    std::vector<double> widths(static_cast<std::size_t>(connected_spoke_count), spoke_width_um);
+    return spoke_group_capacity_a(widths, finished_thickness_um, is_outer, cfg, sharing_factor);
+}
+
+PourNeckCapacityResult pour_neck_capacity_a(
+    double neck_width_um,
+    double finished_thickness_um,
+    bool is_outer,
+    const CurrentSizingConfig& cfg,
+    double neck_length_um) {
+    PourNeckCapacityResult out;
+    out.neck_width_um = neck_width_um;
+    out.neck_length_um = neck_length_um;
+    out.assumptions = init_assumptions(
+        cfg, is_outer, finished_thickness_um, finished_thickness_um,
+        ThicknessSource::ExplicitOverride, {});
+
+    if (!is_finite_nonneg(neck_length_um)) {
+        out.unresolved_reason = "neck_length_um must be finite and non-negative";
+        return out;
+    }
+
+    const TraceSizingResult strip = ampacity_a(neck_width_um, finished_thickness_um, is_outer, cfg);
+    if (!strip.resolved) {
+        out.unresolved_reason = strip.unresolved_reason;
+        out.assumptions = strip.assumptions;
+        return out;
+    }
+
+    out.resolved = true;
+    out.cross_section_mm2 = strip.cross_section_mm2;
+    out.cross_section_mil2 = strip.cross_section_mil2;
+    out.capacity_a = strip.current_a;
+    out.resistance_ohm_per_m = strip.resistance_ohm_per_m;
+    out.neck_resistance_ohm = (neck_length_um > 0.0)
+                                  ? (strip.resistance_ohm_per_m * (neck_length_um * 1e-6))
+                                  : 0.0;
+    out.assumptions = strip.assumptions;
+    out.assumptions.notes.push_back(
+        "Pour neck capacity evaluates an uninterrupted single-layer strip of width neck_width_um; "
+        "multi-bridge cuts and parallel layers must be assessed separately.");
+    return out;
+}
+
+PlanePreferenceResult should_prefer_plane(
+    const PlanePreferenceInput& input,
+    const PlanePreferenceThresholds& thresholds) {
+    PlanePreferenceResult out;
+
+    if (!is_finite_nonneg(input.max_branch_current_a) ||
+        !is_finite_nonneg(input.required_trace_width_um) ||
+        !is_finite_pos(input.board_default_width_um)) {
+        out.unresolved_reason = "current/width inputs must be finite (default width strictly positive)";
+        return out;
+    }
+    if (!is_finite_pos(thresholds.width_threshold_um) ||
+        !is_finite_pos(thresholds.current_threshold_a) ||
+        !is_finite_pos(thresholds.width_ratio_threshold) ||
+        thresholds.fanout_pad_threshold < 2 ||
+        thresholds.min_pads_for_current_pour < 2) {
+        out.unresolved_reason = "plane preference thresholds must be positive and valid";
+        return out;
+    }
+    if (input.pad_count < 2) {
+        out.unresolved_reason = "pad_count must be at least 2 to evaluate trace vs plane preference";
+        return out;
+    }
+    if (input.same_layer_pad_count > input.pad_count) {
+        out.unresolved_reason = "same_layer_pad_count cannot exceed pad_count";
+        return out;
+    }
+
+    const int served_same_layer =
+        (input.same_layer_pad_count >= 0) ? input.same_layer_pad_count : input.pad_count;
+    out.estimated_joins_saved = std::max(0, served_same_layer - 1);
+
+    const bool wide_absolute = input.required_trace_width_um >= thresholds.width_threshold_um;
+    const bool wide_relative =
+        input.required_trace_width_um >= thresholds.width_ratio_threshold * input.board_default_width_um;
+    const bool high_current = input.max_branch_current_a >= thresholds.current_threshold_a;
+
+    out.triggered_by_current_width =
+        (input.pad_count >= thresholds.min_pads_for_current_pour) &&
+        (wide_absolute || wide_relative || high_current);
+    out.triggered_by_fanout = (served_same_layer >= thresholds.fanout_pad_threshold);
+    out.prefer_plane = out.triggered_by_current_width || out.triggered_by_fanout;
+    out.resolved = true;
+
+    std::ostringstream os;
+    if (out.prefer_plane) {
+        os << "prefer plane/pour (";
+        bool first = true;
+        if (out.triggered_by_current_width) {
+            os << "current=" << input.max_branch_current_a << " A, required_width="
+               << input.required_trace_width_um << " um vs default=" << input.board_default_width_um << " um";
+            first = false;
+        }
+        if (out.triggered_by_fanout) {
+            if (!first) os << "; ";
+            os << "fanout=" << served_same_layer << " same-layer pads >= "
+               << thresholds.fanout_pad_threshold << ", saves " << out.estimated_joins_saved << " trace joins";
+        }
+        os << ")";
+    } else {
+        os << "prefer trace (current=" << input.max_branch_current_a
+           << " A, required_width=" << input.required_trace_width_um
+           << " um, same_layer_pads=" << served_same_layer << ")";
+    }
+    out.reason = os.str();
+    return out;
+}
+
+}  // namespace kr
