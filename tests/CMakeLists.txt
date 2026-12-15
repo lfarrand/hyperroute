@@ -6,6 +6,7 @@ add_executable(kr_tests
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
+  test_current_sizing.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
@@ -137,4 +138,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_cheap_screens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cheap_screens.py)
   # Step MC4 (item 76): offline Read-Set TLS overlap replay screen (no KiCad required).
   add_test(NAME python_tls_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tls_replay.py)
+  # Step W2 (item 17): IPC-2152 current-to-width calibration and empirical fit underestimate audit (no KiCad required).
+  add_test(NAME python_current_sizing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_current_sizing.py)
 endif()
