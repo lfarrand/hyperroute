@@ -43,6 +43,7 @@ add_library(kr_core STATIC
   src/router.cpp
   src/router_grid.cpp
   src/global_router.cpp
+  src/rnd_tree.cpp
   src/page_alloc.cpp
   src/ccd_domains.cpp
   src/exact_copper_simd.cpp
@@ -57,6 +58,7 @@ add_library(kr_core STATIC
   src/router_portfolio.cpp
   src/power_planes.cpp
   src/routing_plan.cpp
+  src/teardrops.cpp
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
