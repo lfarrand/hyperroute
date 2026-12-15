@@ -6,7 +6,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <iomanip>
 #include <limits>
 #include <locale>
@@ -14,7 +13,9 @@
 #include <sstream>
 #include <utility>
 
+#include "existing.hpp"
 #include "kr/power_planes.hpp"
+#include "obstacles.hpp"
 
 namespace kr {
 
@@ -168,7 +169,7 @@ std::string json_double(double v) {
     if (v == 0.0) v = 0.0;  // normalize -0.0
     std::ostringstream os;
     os.imbue(std::locale::classic());
-    os << std::setprecision(15) << v;
+    os << std::setprecision(std::numeric_limits<double>::max_digits10) << v;
     std::string s = os.str();
     if (s == "-0") s = "0";
     return s;
@@ -327,7 +328,51 @@ private:
                 return false;
             }
             if (c != '\\') {
-                out.push_back(c);
+                const unsigned char b0 = static_cast<unsigned char>(c);
+                if (b0 < 0x80) {
+                    out.push_back(c);
+                    continue;
+                }
+                auto read_cont = [&](unsigned char& dst, unsigned char lo, unsigned char hi) -> bool {
+                    if (eof()) {
+                        add_error(path, "truncated UTF-8 sequence in string", errors);
+                        return false;
+                    }
+                    const unsigned char b = static_cast<unsigned char>(advance());
+                    if (b < lo || b > hi) {
+                        add_error(path, "invalid UTF-8 byte sequence in string", errors);
+                        return false;
+                    }
+                    dst = b;
+                    return true;
+                };
+                if (b0 >= 0xC2 && b0 <= 0xDF) {
+                    unsigned char b1 = 0;
+                    if (!read_cont(b1, 0x80, 0xBF)) return false;
+                    out.push_back(static_cast<char>(b0));
+                    out.push_back(static_cast<char>(b1));
+                } else if (b0 >= 0xE0 && b0 <= 0xEF) {
+                    const unsigned char lo1 = (b0 == 0xE0) ? 0xA0 : 0x80;
+                    const unsigned char hi1 = (b0 == 0xED) ? 0x9F : 0xBF;
+                    unsigned char b1 = 0, b2 = 0;
+                    if (!read_cont(b1, lo1, hi1) || !read_cont(b2, 0x80, 0xBF)) return false;
+                    out.push_back(static_cast<char>(b0));
+                    out.push_back(static_cast<char>(b1));
+                    out.push_back(static_cast<char>(b2));
+                } else if (b0 >= 0xF0 && b0 <= 0xF4) {
+                    const unsigned char lo1 = (b0 == 0xF0) ? 0x90 : 0x80;
+                    const unsigned char hi1 = (b0 == 0xF4) ? 0x8F : 0xBF;
+                    unsigned char b1 = 0, b2 = 0, b3 = 0;
+                    if (!read_cont(b1, lo1, hi1) || !read_cont(b2, 0x80, 0xBF) || !read_cont(b3, 0x80, 0xBF))
+                        return false;
+                    out.push_back(static_cast<char>(b0));
+                    out.push_back(static_cast<char>(b1));
+                    out.push_back(static_cast<char>(b2));
+                    out.push_back(static_cast<char>(b3));
+                } else {
+                    add_error(path, "invalid UTF-8 lead byte in string", errors);
+                    return false;
+                }
                 continue;
             }
             if (eof()) {
@@ -897,26 +942,11 @@ void check_positive_opt(const std::optional<double>& v, const std::string& path,
 }
 
 // ---------------------------------------------------------------------------
-// Built-in stage adapters and metrics helpers
+// Built-in stage adapters, connectivity, and existing-copper helpers
 // ---------------------------------------------------------------------------
 
-int board_on_board_connections(const Board& board) {
-    int total = 0;
-    for (const Net& net : board.nets) {
-        int on_board = 0;
-        for (int pi : net.pads) {
-            if (pi >= 0 && pi < static_cast<int>(board.pads.size()) &&
-                board.pad_place(board.pads[static_cast<std::size_t>(pi)]) == PadPlace::OnBoard) {
-                ++on_board;
-            }
-        }
-        if (on_board >= 2) total += on_board - 1;
-    }
-    return total;
-}
-
 void expand_net_patterns(const Board& board, const std::vector<std::string>& patterns,
-                         std::vector<std::string>& out) {
+                         std::vector<std::string>& out, bool include_unmatched = true) {
     std::set<std::string> seen(out.begin(), out.end());
     for (const std::string& pat : patterns) {
         bool matched_any = false;
@@ -926,114 +956,605 @@ void expand_net_patterns(const Board& board, const std::vector<std::string>& pat
                 if (seen.insert(net.name).second) out.push_back(net.name);
             }
         }
-        if (!matched_any && seen.insert(pat).second) {
+        if (include_unmatched && !matched_any && seen.insert(pat).second) {
             out.push_back(pat);
         }
     }
 }
 
+std::vector<Violation> check_retained_existing_violations(const Board& board, const RouteResult& result,
+                                                        const RouterOptions& verify_opt) {
+    Board written = detail::board_as_written(board, result);
+    if (written.fixed_wires.empty() && written.fixed_vias.empty()) return {};
+
+    RouterOptions raw = verify_opt;
+    raw.clearance_margin_um = 0.0;
+    const detail::StaticChecker chk(written, raw);
+    std::vector<Violation> out;
+    std::vector<Violation> tmp;
+    for (const FixedWire& w : written.fixed_wires) {
+        if (w.net < 0 || w.pts.empty()) continue;
+        for (std::size_t k = 0; k == 0 || k + 1 < w.pts.size(); ++k) {
+            const Vec2 a = w.pts[k];
+            const Vec2 b = (w.pts.size() > 1) ? w.pts[k + 1] : a;
+            tmp.clear();
+            chk.check(w.net, w.layer, false, Shape::capsule(a, b, w.width / 2.0), 0.0, tmp);
+            if (!tmp.empty()) out.push_back(tmp.front());
+        }
+    }
+    for (const FixedVia& fv : written.fixed_vias) {
+        if (fv.net < 0 || fv.padstack < 0 || fv.padstack >= static_cast<int>(written.vias.size())) continue;
+        tmp.clear();
+        const double rad = written.vias[static_cast<std::size_t>(fv.padstack)].diameter / 2.0;
+        chk.check(fv.net, -1, true, Shape::circle(fv.pos, rad), 0.0, tmp);
+        for (const Violation& x : tmp) {
+            if (x.net_b != fv.net) {
+                out.push_back(x);
+                break;
+            }
+        }
+    }
+    return out;
+}
+
+std::pair<int, int> measure_board_connectivity(const Board& board, const RouteResult& result,
+                                               std::vector<int>* per_net_conn = nullptr,
+                                               std::vector<int>* per_net_routed = nullptr) {
+    const Board written = detail::board_as_written(board, result);
+    const std::size_t n_nets = board.nets.size();
+    if (per_net_conn) per_net_conn->assign(n_nets, 0);
+    if (per_net_routed) per_net_routed->assign(n_nets, 0);
+
+    struct CopperItem {
+        int top = -1;  // -1 means all layers
+        int bot = -1;
+        Shape shape;
+        Box box;
+        int pad = -1;  // 0..P-1 for on-board pads of this net, else -1
+    };
+
+    auto layers_overlap = [](const CopperItem& a, const CopperItem& b) {
+        if (a.top < 0 || b.top < 0) return true;
+        return a.top <= b.bot && b.top <= a.bot;
+    };
+
+    int total_conn = 0;
+    int total_routed = 0;
+
+    for (std::size_t ni = 0; ni < n_nets; ++ni) {
+        const Net& net = board.nets[ni];
+        std::vector<int> on_board_pads;
+        on_board_pads.reserve(net.pads.size());
+        for (int pi : net.pads) {
+            if (pi >= 0 && pi < static_cast<int>(board.pads.size()) &&
+                board.pad_place(board.pads[static_cast<std::size_t>(pi)]) == PadPlace::OnBoard) {
+                on_board_pads.push_back(pi);
+            }
+        }
+        if (on_board_pads.size() < 2) continue;
+
+        const int net_conn = static_cast<int>(on_board_pads.size()) - 1;
+        std::vector<CopperItem> items;
+        auto push_item = [&](int top, int bot, Shape shape, int pad_idx) {
+            Box b = shape.bbox();
+            items.push_back({top, bot, std::move(shape), b, pad_idx});
+        };
+
+        for (std::size_t pk = 0; pk < on_board_pads.size(); ++pk) {
+            const Pad& pad = board.pads[static_cast<std::size_t>(on_board_pads[pk])];
+            for (const LayerShape& cs : pad.copper) {
+                push_item(cs.layer, cs.layer, cs.shape, static_cast<int>(pk));
+            }
+        }
+
+        if (ni < result.nets.size()) {
+            const NetRoute& nr = result.nets[ni];
+            for (const RoutedWire& w : nr.wires) {
+                for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                    push_item(w.layer, w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2.0), -1);
+                }
+            }
+            for (const RoutedVia& v : nr.vias) {
+                if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) continue;
+                const ViaPadstack& vp = board.vias[static_cast<std::size_t>(v.padstack)];
+                push_item(vp.top, vp.bot, Shape::circle(v.pos, vp.diameter / 2.0), -1);
+            }
+        }
+
+        for (const FixedWire& fw : written.fixed_wires) {
+            if (fw.net != static_cast<int>(ni) || fw.pts.empty()) continue;
+            for (std::size_t k = 0; k == 0 || k + 1 < fw.pts.size(); ++k) {
+                const Vec2 a = fw.pts[k];
+                const Vec2 b = (fw.pts.size() > 1) ? fw.pts[k + 1] : a;
+                push_item(fw.layer, fw.layer, Shape::capsule(a, b, fw.width / 2.0), -1);
+            }
+        }
+        for (const FixedVia& fv : written.fixed_vias) {
+            if (fv.net != static_cast<int>(ni) || fv.padstack < 0 ||
+                fv.padstack >= static_cast<int>(board.vias.size())) {
+                continue;
+            }
+            const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
+            push_item(vp.top, vp.bot, Shape::circle(fv.pos, vp.diameter / 2.0), -1);
+        }
+
+        for (const Plane& pl : board.planes) {
+            if (pl.net != static_cast<int>(ni) || pl.outline.size() < 3) continue;
+            Shape s = Shape::polygon(pl.outline);
+            for (const auto& win : pl.windows) {
+                if (win.size() >= 3) s.holes.push_back(Shape::polygon(win));
+            }
+            push_item(pl.layer, pl.layer, std::move(s), -1);
+        }
+        for (const PlannedPlaneZone& pz : result.power_planes.zones) {
+            if (pz.net != static_cast<int>(ni) || pz.outline_dsn.size() < 3) continue;
+            push_item(pz.layer, pz.layer, Shape::polygon(pz.outline_dsn), -1);
+        }
+
+        std::vector<int> parent(items.size());
+        for (std::size_t i = 0; i < items.size(); ++i) parent[i] = static_cast<int>(i);
+        auto find = [&](int x) {
+            int r = x;
+            while (parent[static_cast<std::size_t>(r)] != r) r = parent[static_cast<std::size_t>(r)];
+            while (parent[static_cast<std::size_t>(x)] != r) {
+                int nxt = parent[static_cast<std::size_t>(x)];
+                parent[static_cast<std::size_t>(x)] = r;
+                x = nxt;
+            }
+            return r;
+        };
+        auto unite = [&](int a, int b) {
+            int ra = find(a), rb = find(b);
+            if (ra != rb) parent[static_cast<std::size_t>(ra)] = rb;
+        };
+
+        std::vector<int> first_pad_item(on_board_pads.size(), -1);
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (items[i].pad < 0) continue;
+            const std::size_t pk = static_cast<std::size_t>(items[i].pad);
+            if (first_pad_item[pk] < 0) {
+                first_pad_item[pk] = static_cast<int>(i);
+            } else {
+                unite(static_cast<int>(i), first_pad_item[pk]);
+            }
+        }
+
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            const Box bi = items[i].box.inflated(detail::kTouchTol);
+            for (std::size_t j = i + 1; j < items.size(); ++j) {
+                if (find(static_cast<int>(i)) == find(static_cast<int>(j))) continue;
+                if (!layers_overlap(items[i], items[j])) continue;
+                const Box& bj = items[j].box;
+                if (bi.x1 < bj.x0 || bj.x1 < bi.x0 || bi.y1 < bj.y0 || bj.y1 < bi.y0) continue;
+                if (dist_shape_shape(items[i].shape, items[j].shape) <= detail::kTouchTol) {
+                    unite(static_cast<int>(i), static_cast<int>(j));
+                }
+            }
+        }
+
+        std::set<int> roots;
+        int isolated_pads = 0;
+        for (std::size_t pk = 0; pk < on_board_pads.size(); ++pk) {
+            if (first_pad_item[pk] < 0) {
+                ++isolated_pads;
+            } else {
+                roots.insert(find(first_pad_item[pk]));
+            }
+        }
+        const int components = static_cast<int>(roots.size()) + isolated_pads;
+        const int net_routed = std::max(0, static_cast<int>(on_board_pads.size()) - components);
+
+        total_conn += net_conn;
+        total_routed += net_routed;
+        if (per_net_conn) (*per_net_conn)[ni] = net_conn;
+        if (per_net_routed) (*per_net_routed)[ni] = net_routed;
+    }
+
+    return {total_conn, total_routed};
+}
+
+// Build a working board containing kept original fixed copper (recording index mappings back to
+// `original`), plus optionally promoted routed copper from `current` as additional fixed copper.
+struct WorkingBoardMap {
+    Board working;
+    // For working.fixed_wires[0 .. orig_wire_prefix - 1]: original wire index in `original.fixed_wires`
+    std::vector<int> wire_orig_idx;
+    std::vector<bool> wire_is_kept_part;
+    std::size_t orig_wire_prefix = 0;
+    // For working.fixed_vias[0 .. orig_via_prefix - 1]: original via index in `original.fixed_vias`
+    std::vector<int> via_orig_idx;
+    std::size_t orig_via_prefix = 0;
+};
+
+WorkingBoardMap build_working_board(const Board& original, const RouteResult& current,
+                                    const std::vector<uint8_t>& promote_routed_net) {
+    WorkingBoardMap map;
+    map.working = original;
+    map.working.fixed_wires.clear();
+    map.working.fixed_vias.clear();
+
+    for (std::size_t i = 0; i < original.fixed_wires.size(); ++i) {
+        const bool removed = i < current.fixed_wire_removed.size() && current.fixed_wire_removed[i] != 0;
+        if (!removed) {
+            map.working.fixed_wires.push_back(original.fixed_wires[i]);
+            map.wire_orig_idx.push_back(static_cast<int>(i));
+            map.wire_is_kept_part.push_back(false);
+            continue;
+        }
+        for (const auto& [src, part] : current.fixed_wire_kept_parts) {
+            if (src == static_cast<int>(i)) {
+                map.working.fixed_wires.push_back(part);
+                map.wire_orig_idx.push_back(static_cast<int>(i));
+                map.wire_is_kept_part.push_back(true);
+            }
+        }
+    }
+    map.orig_wire_prefix = map.working.fixed_wires.size();
+
+    for (std::size_t i = 0; i < original.fixed_vias.size(); ++i) {
+        const bool removed = i < current.fixed_via_removed.size() && current.fixed_via_removed[i] != 0;
+        if (!removed) {
+            map.working.fixed_vias.push_back(original.fixed_vias[i]);
+            map.via_orig_idx.push_back(static_cast<int>(i));
+        }
+    }
+    map.orig_via_prefix = map.working.fixed_vias.size();
+
+    for (std::size_t ni = 0; ni < current.nets.size() && ni < original.nets.size(); ++ni) {
+        if (ni < promote_routed_net.size() && !promote_routed_net[ni]) continue;
+        for (const RoutedWire& w : current.nets[ni].wires) {
+            map.working.fixed_wires.push_back({static_cast<int>(ni), w.layer, w.width, w.pts});
+        }
+        for (const RoutedVia& v : current.nets[ni].vias) {
+            map.working.fixed_vias.push_back({static_cast<int>(ni), v.padstack, v.pos});
+        }
+    }
+    return map;
+}
+
+void merge_working_removals(const Board& original, const WorkingBoardMap& map, const RouteResult& step,
+                            RouteResult& dst) {
+    bool any_wire_rem = false;
+    for (std::size_t wi = 0; wi < map.orig_wire_prefix && wi < step.fixed_wire_removed.size(); ++wi) {
+        if (step.fixed_wire_removed[wi]) {
+            any_wire_rem = true;
+            break;
+        }
+    }
+    bool any_via_rem = false;
+    for (std::size_t vi = 0; vi < map.orig_via_prefix && vi < step.fixed_via_removed.size(); ++vi) {
+        if (step.fixed_via_removed[vi]) {
+            any_via_rem = true;
+            break;
+        }
+    }
+    if (!any_wire_rem && !any_via_rem) return;
+
+    if (dst.fixed_wire_removed.empty()) dst.fixed_wire_removed.assign(original.fixed_wires.size(), 0);
+    if (dst.fixed_via_removed.empty()) dst.fixed_via_removed.assign(original.fixed_vias.size(), 0);
+
+    std::vector<std::pair<int, FixedWire>> new_kept_parts;
+    for (std::size_t wi = 0; wi < map.orig_wire_prefix; ++wi) {
+        const int orig_i = map.wire_orig_idx[wi];
+        const bool step_rem = wi < step.fixed_wire_removed.size() && step.fixed_wire_removed[wi] != 0;
+        if (!step_rem) {
+            if (map.wire_is_kept_part[wi]) {
+                new_kept_parts.push_back({orig_i, map.working.fixed_wires[wi]});
+            }
+            continue;
+        }
+        dst.fixed_wire_removed[static_cast<std::size_t>(orig_i)] = 1;
+        for (const auto& [src, part] : step.fixed_wire_kept_parts) {
+            if (src == static_cast<int>(wi)) {
+                new_kept_parts.push_back({orig_i, part});
+            }
+        }
+    }
+    dst.fixed_wire_kept_parts = std::move(new_kept_parts);
+
+    for (std::size_t vi = 0; vi < map.orig_via_prefix && vi < step.fixed_via_removed.size(); ++vi) {
+        if (step.fixed_via_removed[vi]) {
+            dst.fixed_via_removed[static_cast<std::size_t>(map.via_orig_idx[vi])] = 1;
+        }
+    }
+
+    for (const RemovedCopper& rc : step.removed_copper) {
+        bool merged = false;
+        for (RemovedCopper& existing : dst.removed_copper) {
+            if (existing.net == rc.net && existing.why == rc.why) {
+                existing.segments += rc.segments;
+                existing.vias += rc.vias;
+                existing.length_um += rc.length_um;
+                merged = true;
+                break;
+            }
+        }
+        if (!merged) dst.removed_copper.push_back(rc);
+    }
+}
+
+int prune_dangling_existing_copper(const Board& board, RouteResult& result,
+                                   const std::set<std::string>& protected_nets) {
+    if (board.fixed_wires.empty() && board.fixed_vias.empty()) return 0;
+
+    // Promote all accepted routed copper onto `working` so existing copper connected to routed
+    // tracks is preserved, while truly dangling original existing copper is pruned cleanly.
+    std::vector<uint8_t> promote_all(board.nets.size(), 1);
+    WorkingBoardMap map = build_working_board(board, result, promote_all);
+    if (map.orig_wire_prefix == 0 && map.orig_via_prefix == 0) return 0;
+
+    std::vector<uint8_t> prune(board.nets.size(), 1);
+    for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
+        if (protected_nets.count(board.nets[ni].name)) prune[ni] = 0;
+    }
+
+    detail::ExistingCopper ec = detail::analyse_existing(map.working, {}, prune);
+    // Restrict removals strictly to the original existing-copper prefix (never prune routed wires).
+    for (std::size_t s = 0; s < ec.segs.size(); ++s) {
+        if (ec.segs[s].wire >= static_cast<int>(map.orig_wire_prefix)) {
+            ec.seg_removed[s] = detail::Removal::Kept;
+        }
+    }
+    for (std::size_t v = map.orig_via_prefix; v < ec.via_removed.size(); ++v) {
+        ec.via_removed[v] = detail::Removal::Kept;
+    }
+
+    RouteResult tmp_step;
+    std::vector<FixedWire> tmp_wires;
+    std::vector<FixedVia> tmp_vias;
+    detail::apply_removals(map.working, ec, tmp_wires, tmp_vias, tmp_step);
+    merge_working_removals(board, map, tmp_step, result);
+
+    int removed_items = 0;
+    for (const RemovedCopper& rc : tmp_step.removed_copper) {
+        removed_items += rc.segments + rc.vias;
+    }
+    return removed_items;
+}
+
+void sync_result_connectivity_counts(const Board& board, RouteResult& result) {
+    result.nets.resize(board.nets.size());
+    std::vector<int> per_conn;
+    std::vector<int> per_routed;
+    const auto [tot_conn, tot_routed] = measure_board_connectivity(board, result, &per_conn, &per_routed);
+    result.connections = tot_conn;
+    result.connections_routed = tot_routed;
+    int nets_to_route = 0;
+    int nets_complete = 0;
+    for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
+        result.nets[ni].connections = per_conn[ni];
+        result.nets[ni].connections_routed = per_routed[ni];
+        if (per_conn[ni] > 0) {
+            ++nets_to_route;
+            if (per_routed[ni] >= per_conn[ni]) ++nets_complete;
+        }
+    }
+    result.nets_to_route = nets_to_route;
+    result.nets_complete = nets_complete;
+}
+
 PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx,
-                                   const RoutingPlanRunnerOptions& runner_opt) {
+                                   const RoutingPlanRunnerOptions& runner_opt,
+                                   std::set<std::string>& protected_nets) {
     PlanStageOutcome out;
     switch (stage.kind) {
         case PlanStageKind::AutoPlanes: {
             const auto& p = std::get<AutoPlanesStageParams>(stage.params);
+            std::vector<std::string> unresolved;
+            for (const std::string& raw : p.plane_specs) {
+                PlaneSpec ps;
+                std::string perr;
+                if (!parse_plane_spec(raw, ps, perr)) {
+                    unresolved.push_back(perr);
+                    continue;
+                }
+                if (ctx.board.net_index(ps.net_name) < 0) {
+                    unresolved.push_back("unresolved plane net '" + ps.net_name + "' in spec '" + raw + "'");
+                }
+                if (ctx.board.layer_index(ps.layer_name) < 0) {
+                    unresolved.push_back("unresolved plane layer '" + ps.layer_name + "' in spec '" + raw + "'");
+                }
+            }
             ctx.options.plane_specs = p.plane_specs;
             ctx.options.plane_share_um = p.plane_share_um;
             ctx.options.plane_solid_nets = p.solid_nets;
             ctx.options.auto_planes = p.auto_detect && p.plane_specs.empty();
             PowerPlanePlanReport plan_report = plan_power_planes(ctx.board, ctx.options);
-            if (!p.allow_split_planes) {
-                auto& zones = plan_report.zones;
-                zones.erase(std::remove_if(zones.begin(), zones.end(),
-                                           [](const PlannedPlaneZone& z) { return z.topology == PlaneTopology::Split; }),
-                            zones.end());
+            std::ostringstream note;
+            note << "planned " << plan_report.zones.size() << " power plane zone(s)";
+            if (!plan_report.notes.empty()) {
+                note << "; diagnostics: ";
+                for (std::size_t i = 0; i < plan_report.notes.size(); ++i) {
+                    if (i > 0) note << "; ";
+                    note << plan_report.notes[i];
+                }
             }
             ctx.result.power_planes = std::move(plan_report);
-            std::ostringstream note;
-            note << "planned " << ctx.result.power_planes.zones.size() << " power plane zone(s)";
-            if (!p.allow_split_planes) note << " (split planes disabled)";
             out.note = note.str();
+            if (!unresolved.empty()) {
+                out.ok = false;
+                for (std::size_t i = 0; i < unresolved.size(); ++i) {
+                    if (i > 0) out.error += "; ";
+                    out.error += unresolved[i];
+                }
+            }
             break;
         }
         case PlanStageKind::Escape: {
             const auto& p = std::get<EscapeStageParams>(stage.params);
             ctx.options.escape_planner = p.escape_planner;
-            std::ostringstream note;
-            note << "escape_planner=" << (p.escape_planner ? "on" : "off")
-                 << ", escape_lanes=" << (p.escape_lanes ? "on" : "off");
-            if (!p.target_refs.empty()) note << ", target_refs=" << p.target_refs.size();
-            if (!p.target_classes.empty()) note << ", target_classes=" << p.target_classes.size();
-            out.note = note.str();
+            out.note = std::string("escape_planner=") + (p.escape_planner ? "on" : "off");
             break;
         }
         case PlanStageKind::DiffPairs: {
-            const auto& p = std::get<DiffPairsStageParams>(stage.params);
-            std::ostringstream note;
-            note << "mode=" << diff_pair_stage_mode_name(p.mode)
-                 << ", pair_rules=" << p.pair_rules.size();
-            out.note = note.str();
+            out.ok = false;
+            out.error = "built-in runner has no diff_pairs adapter; register a custom stage handler";
             break;
         }
         case PlanStageKind::Route: {
             const auto& p = std::get<RouteStageParams>(stage.params);
-            ctx.options.wide_batch = p.wide_batch;
-            ctx.options.parallel_astar = p.parallel_astar;
-            ctx.options.global_route = p.global_route;
-            ctx.options.portfolio = p.portfolio;
-            ctx.options.threads = runner_opt.threads_override.value_or(p.threads);
-            ctx.options.max_iterations = p.max_iterations;
-            ctx.options.incremental =
-                (p.incremental == IncrementalMode::Auto ? -1 : (p.incremental == IncrementalMode::On ? 1 : 0));
-            ctx.options.only_nets.clear();
-            if (!p.net_patterns.empty()) {
-                expand_net_patterns(ctx.board, p.net_patterns, ctx.options.only_nets);
-            }
-            ctx.options.skip_nets = runner_opt.base_options.skip_nets;
+            // Expand and accumulate protected nets so no mutating operation touches them.
             if (!p.protect_nets.empty()) {
-                expand_net_patterns(ctx.board, p.protect_nets, ctx.options.skip_nets);
+                std::vector<std::string> expanded_prot;
+                expand_net_patterns(ctx.board, p.protect_nets, expanded_prot, /*include_unmatched=*/false);
+                protected_nets.insert(expanded_prot.begin(), expanded_prot.end());
             }
 
-            RouteResult routed = route_board(ctx.board, ctx.options);
-            out.expansions = routed.expansions;
-            out.searches = routed.searches;
-            out.escalated = (p.portfolio > 1 && routed.portfolio.winner_index > 0);
-            std::ostringstream note;
-            note << "routed " << routed.connections_routed << "/" << routed.connections
-                 << " connections (" << routed.expansions << " expansions)";
-            if (p.portfolio > 1) note << ", portfolio winner=" << routed.portfolio.winner_label;
-            out.note = note.str();
-            ctx.result = std::move(routed);
-            ctx.has_routed = true;
+            RouterOptions stage_opt = ctx.options;
+            stage_opt.wide_batch = p.wide_batch;
+            stage_opt.parallel_astar = p.parallel_astar;
+            stage_opt.global_route = p.global_route;
+            stage_opt.portfolio = p.portfolio;
+            stage_opt.threads = runner_opt.threads_override.value_or(p.threads);
+            stage_opt.max_iterations = p.max_iterations;
+            stage_opt.incremental =
+                (p.incremental == IncrementalMode::Auto ? -1 : (p.incremental == IncrementalMode::On ? 1 : 0));
+
+            // Remove protected nets from reroute_nets and plane_specs so GridRouter cannot rip up
+            // or fan out protected nets.
+            stage_opt.reroute_nets.clear();
+            for (const std::string& rn : runner_opt.base_options.reroute_nets) {
+                if (!protected_nets.count(rn)) stage_opt.reroute_nets.push_back(rn);
+            }
+            if (!protected_nets.empty() && !stage_opt.plane_specs.empty()) {
+                std::vector<std::string> kept_specs;
+                for (const std::string& raw : stage_opt.plane_specs) {
+                    PlaneSpec ps;
+                    std::string err;
+                    if (parse_plane_spec(raw, ps, err) && protected_nets.count(ps.net_name)) continue;
+                    kept_specs.push_back(raw);
+                }
+                stage_opt.plane_specs = std::move(kept_specs);
+            }
+
+            // Build explicit selection set whenever net_patterns or protect_nets is active so
+            // protected nets are marked not_selected (exempt from routing, fan-out, and pruning).
+            const bool filter_active = !p.net_patterns.empty() || !protected_nets.empty();
+            std::vector<std::string> selected_names;
+            std::vector<uint8_t> selected_mask(ctx.board.nets.size(), 0);
+            if (filter_active) {
+                if (!p.net_patterns.empty()) {
+                    expand_net_patterns(ctx.board, p.net_patterns, selected_names, /*include_unmatched=*/false);
+                } else {
+                    for (const Net& net : ctx.board.nets) selected_names.push_back(net.name);
+                }
+                selected_names.erase(
+                    std::remove_if(selected_names.begin(), selected_names.end(),
+                                   [&](const std::string& n) { return protected_nets.count(n) > 0; }),
+                    selected_names.end());
+                for (const std::string& name : selected_names) {
+                    const int idx = ctx.board.net_index(name);
+                    if (idx >= 0) selected_mask[static_cast<std::size_t>(idx)] = 1;
+                }
+                stage_opt.only_nets = selected_names;
+            } else {
+                stage_opt.only_nets = runner_opt.base_options.only_nets;
+                if (stage_opt.only_nets.empty()) {
+                    std::fill(selected_mask.begin(), selected_mask.end(), 1);
+                } else {
+                    for (const std::string& name : stage_opt.only_nets) {
+                        const int idx = ctx.board.net_index(name);
+                        if (idx >= 0) selected_mask[static_cast<std::size_t>(idx)] = 1;
+                    }
+                }
+            }
+            stage_opt.skip_nets = runner_opt.base_options.skip_nets;
+
+            if (filter_active && selected_names.empty()) {
+                ctx.result.nets.resize(ctx.board.nets.size());
+                sync_result_connectivity_counts(ctx.board, ctx.result);
+                ctx.has_routed = true;
+                out.note = "0 nets selected after net_patterns/protect_nets filtering";
+                break;
+            }
+
+            if (!ctx.has_routed) {
+                RouteResult routed = route_board(ctx.board, stage_opt);
+                out.expansions = routed.expansions;
+                out.searches = routed.searches;
+                out.escalated = (p.portfolio > 1 && routed.portfolio.winner_index > 0);
+                std::ostringstream note;
+                note << "routed " << routed.connections_routed << "/" << routed.connections
+                     << " connections (" << routed.expansions << " expansions)";
+                if (p.portfolio > 1) note << ", portfolio winner=" << routed.portfolio.winner_label;
+                out.note = note.str();
+                ctx.result = std::move(routed);
+                ctx.options = stage_opt;
+                ctx.has_routed = true;
+            } else {
+                // Subsequent route stage: promote accepted copper from prior stages onto a working
+                // board so earlier routed nets remain preserved as copper/obstacles.
+                std::set<std::string> reroute_set(stage_opt.reroute_nets.begin(), stage_opt.reroute_nets.end());
+                std::vector<uint8_t> promote_routed(ctx.board.nets.size(), 1);
+                for (std::size_t ni = 0; ni < ctx.board.nets.size(); ++ni) {
+                    if (selected_mask[ni] &&
+                        (p.incremental == IncrementalMode::Off || reroute_set.count(ctx.board.nets[ni].name))) {
+                        promote_routed[ni] = 0;
+                    }
+                }
+                WorkingBoardMap wmap = build_working_board(ctx.board, ctx.result, promote_routed);
+                RouterOptions working_opt = stage_opt;
+                working_opt.incremental = (p.incremental == IncrementalMode::Off) ? 0 : 1;
+                working_opt.drop_dangling = false;
+
+                RouteResult step = route_board(wmap.working, working_opt);
+                out.expansions = step.expansions;
+                out.searches = step.searches;
+                out.escalated = (p.portfolio > 1 && step.portfolio.winner_index > 0);
+
+                ctx.result.nets.resize(ctx.board.nets.size());
+                for (std::size_t ni = 0; ni < ctx.board.nets.size(); ++ni) {
+                    if (!selected_mask[ni] || ni >= step.nets.size()) continue;
+                    if (promote_routed[ni]) {
+                        auto& dst_nr = ctx.result.nets[ni];
+                        const auto& src_nr = step.nets[ni];
+                        dst_nr.wires.insert(dst_nr.wires.end(), src_nr.wires.begin(), src_nr.wires.end());
+                        dst_nr.vias.insert(dst_nr.vias.end(), src_nr.vias.begin(), src_nr.vias.end());
+                    } else {
+                        ctx.result.nets[ni] = step.nets[ni];
+                    }
+                }
+                if (step.power_planes.enabled && !step.power_planes.zones.empty()) {
+                    ctx.result.power_planes = step.power_planes;
+                }
+                merge_working_removals(ctx.board, wmap, step, ctx.result);
+                ctx.result.expansions += step.expansions;
+                ctx.result.searches += step.searches;
+                sync_result_connectivity_counts(ctx.board, ctx.result);
+                ctx.options = stage_opt;
+
+                std::ostringstream note;
+                note << "merged sequential route: " << ctx.result.connections_routed << "/"
+                     << ctx.result.connections << " board connections (" << step.expansions << " expansions)";
+                out.note = note.str();
+            }
             break;
         }
         case PlanStageKind::LengthMatch: {
-            const auto& p = std::get<LengthMatchStageParams>(stage.params);
-            std::ostringstream note;
-            note << "time_matching=" << (p.time_matching ? "on" : "off")
-                 << ", groups=" << p.groups.size();
-            out.note = note.str();
+            out.ok = false;
+            out.error = "built-in runner has no length_match adapter; register a custom stage handler";
             break;
         }
         case PlanStageKind::CleanupHygiene: {
             const auto& p = std::get<CleanupHygieneStageParams>(stage.params);
-            const bool already_cleaned = ctx.has_routed && ctx.options.cleanup;
             ctx.options.cleanup = p.cleanup;
             ctx.options.drop_dangling = p.drop_dangling;
-            if (ctx.has_routed && p.cleanup && !already_cleaned) {
-                RouteResult cleaned = route_board(ctx.board, ctx.options);
-                out.expansions = cleaned.expansions;
-                out.searches = cleaned.searches;
-                ctx.result = std::move(cleaned);
-                out.note = "applied cleanup pass";
-            } else {
-                std::ostringstream note;
-                note << "cleanup=" << (p.cleanup ? "on" : "off")
-                     << ", via_reduce=" << (p.via_reduce ? "on" : "off")
-                     << ", teardrops=" << (p.teardrops ? "on" : "off")
-                     << ", drop_dangling=" << (p.drop_dangling ? "on" : "off");
-                out.note = note.str();
+
+            int dangling_removed = 0;
+            if (p.drop_dangling) {
+                dangling_removed = prune_dangling_existing_copper(ctx.board, ctx.result, protected_nets);
             }
+            int wires_pulled = 0;
+            if (ctx.has_routed && p.cleanup) {
+                const Board written = detail::board_as_written(ctx.board, ctx.result);
+                wires_pulled = detail::pull_tight(written, ctx.result, detail::with_margin(ctx.options));
+            }
+            std::ostringstream note;
+            note << "cleanup=" << (p.cleanup ? "on" : "off")
+                 << ", wires_pulled=" << wires_pulled
+                 << ", drop_dangling=" << (p.drop_dangling ? "on" : "off");
+            if (p.drop_dangling) note << " (removed=" << dangling_removed << ")";
+            out.note = note.str();
             break;
         }
         case PlanStageKind::Verify: {
@@ -1063,7 +1584,6 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             std::ostringstream note;
             note << "verified: " << m.drc_violations << " DRC violations, "
                  << m.connections_routed << "/" << m.connections << " routed";
-            if (p.refill_zones) note << ", refill_zones=requested";
             out.note = note.str();
             break;
         }
@@ -1563,7 +2083,7 @@ RoutingPlan make_power_plane_autoroute_plan(std::vector<std::string> plane_specs
     VerifyStageParams vp;
     vp.require_zero_drc = true;
     vp.min_routed_ratio = 1.0;
-    vp.refill_zones = true;
+    vp.refill_zones = false;
 
     PlanStage verify;
     verify.id = "verify";
@@ -1584,16 +2104,14 @@ StageMetrics compute_stage_metrics(const Board& board, const RouteResult& result
                                    std::vector<Violation>* out_violations) {
     StageMetrics m;
     std::vector<Violation> violations = verify_routes(board, result, verify_opt);
+    std::vector<Violation> existing_viols = check_retained_existing_violations(board, result, verify_opt);
+    violations.insert(violations.end(), existing_viols.begin(), existing_viols.end());
     m.drc_violations = static_cast<int>(violations.size());
     if (out_violations) *out_violations = std::move(violations);
 
-    if (result.nets.empty()) {
-        m.connections = board_on_board_connections(board);
-        m.connections_routed = 0;
-    } else {
-        m.connections = result.connections;
-        m.connections_routed = result.connections_routed;
-    }
+    const auto [total_conn, total_routed] = measure_board_connectivity(board, result);
+    m.connections = total_conn;
+    m.connections_routed = total_routed;
     m.unrouted_connections = std::max(0, m.connections - m.connections_routed);
 
     double total_um = 0.0;
@@ -1647,18 +2165,6 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         return report;
     }
 
-    RouterOptions active_options = options_.base_options;
-    RouteResult active_result;
-    bool has_routed = false;
-    std::vector<Violation> current_violations;
-    StageMetrics current_metrics = compute_stage_metrics(board, active_result, active_options, &current_violations);
-
-    bool any_rolled_back = false;
-    bool any_escalated = false;
-    bool verify_failed = false;
-    bool halted_fast = false;
-    double required_min_routed_ratio = 1.0;
-
     auto find_handler = [&](const PlanStage& st) -> const PlanStageHandler* {
         for (const auto& [id, h] : id_handlers_) {
             if (id == st.id && h) return &h;
@@ -1668,6 +2174,92 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         }
         return nullptr;
     };
+
+    // Pre-execution capability check: reject enabled stages or options that the built-in DSN
+    // runner cannot enforce unless a custom handler is registered for that stage.
+    for (std::size_t i = 0; i < plan.stages.size(); ++i) {
+        const PlanStage& st = plan.stages[i];
+        if (!st.enabled || find_handler(st) != nullptr) continue;
+        const std::string sp = index_path("stages", i);
+        const std::string pp = join_path(sp, "params");
+        switch (st.kind) {
+            case PlanStageKind::AutoPlanes: {
+                const auto& p = std::get<AutoPlanesStageParams>(st.params);
+                if (!p.allow_split_planes) {
+                    push_err(report.validation_errors, join_path(pp, "allow_split_planes"),
+                             "allow_split_planes=false is not supported by built-in router adapter without a custom handler");
+                }
+                break;
+            }
+            case PlanStageKind::Escape: {
+                const auto& p = std::get<EscapeStageParams>(st.params);
+                if (p.escape_lanes) {
+                    push_err(report.validation_errors, join_path(pp, "escape_lanes"),
+                             "escape_lanes=true requires a registered escape stage handler");
+                }
+                if (!p.target_refs.empty()) {
+                    push_err(report.validation_errors, join_path(pp, "target_refs"),
+                             "escape target_refs requires a registered escape stage handler");
+                }
+                if (!p.target_classes.empty()) {
+                    push_err(report.validation_errors, join_path(pp, "target_classes"),
+                             "escape target_classes requires a registered escape stage handler");
+                }
+                break;
+            }
+            case PlanStageKind::DiffPairs:
+                push_err(report.validation_errors, sp,
+                         "diff_pairs stage requires a registered custom stage handler");
+                break;
+            case PlanStageKind::Route:
+                break;
+            case PlanStageKind::LengthMatch:
+                push_err(report.validation_errors, sp,
+                         "length_match stage requires a registered custom stage handler");
+                break;
+            case PlanStageKind::CleanupHygiene: {
+                const auto& p = std::get<CleanupHygieneStageParams>(st.params);
+                if (p.teardrops) {
+                    push_err(report.validation_errors, join_path(pp, "teardrops"),
+                             "teardrops=true requires a registered cleanup_hygiene stage handler");
+                }
+                if (p.via_reduce != p.cleanup) {
+                    push_err(report.validation_errors, join_path(pp, "via_reduce"),
+                             "independent via_reduce toggle requires a registered cleanup_hygiene stage handler");
+                }
+                break;
+            }
+            case PlanStageKind::Verify: {
+                const auto& p = std::get<VerifyStageParams>(st.params);
+                if (p.refill_zones) {
+                    push_err(report.validation_errors, join_path(pp, "refill_zones"),
+                             "refill_zones=true requires a registered verify stage handler");
+                }
+                break;
+            }
+        }
+    }
+    if (!report.validation_errors.empty()) {
+        report.verdict = PlanVerdict::Incomplete;
+        report.ok = false;
+        report.total_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
+        return report;
+    }
+
+    RouterOptions active_options = options_.base_options;
+    RouteResult active_result;
+    bool has_routed = false;
+    std::set<std::string> protected_nets;
+    std::vector<Violation> current_violations;
+    StageMetrics current_metrics = compute_stage_metrics(board, active_result, active_options, &current_violations);
+
+    bool any_rolled_back = false;
+    bool any_escalated = false;
+    bool any_verify_failed = false;
+    bool any_stage_failed_unrecovered = false;
+    bool aborted_early = false;
+    bool halted_fast = false;
+    double required_min_routed_ratio = 1.0;
 
     for (std::size_t i = 0; i < plan.stages.size(); ++i) {
         const PlanStage& st = plan.stages[i];
@@ -1681,11 +2273,12 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         srep.before = current_metrics;
 
         if (!st.enabled || halted_fast) {
+            if (st.enabled && halted_fast) aborted_early = true;
             srep.skipped = true;
             srep.executed = false;
             srep.after = current_metrics;
             srep.kept = current_metrics;
-            srep.note = halted_fast ? "skipped due to fail_fast" : "disabled";
+            srep.note = (st.enabled && halted_fast) ? "skipped due to fail_fast" : "disabled";
             ++report.stages_skipped;
             report.stages.push_back(std::move(srep));
             continue;
@@ -1699,6 +2292,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         RouteResult snapshot_result = active_result;
         RouterOptions snapshot_options = active_options;
         const bool snapshot_has_routed = has_routed;
+        std::set<std::string> snapshot_protected = protected_nets;
 
         PlanStageContext ctx{board, active_options, active_result, has_routed, static_cast<int>(i)};
         const auto st_start = std::chrono::steady_clock::now();
@@ -1706,7 +2300,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         if (const PlanStageHandler* handler = find_handler(st)) {
             outcome = (*handler)(st, ctx);
         } else {
-            outcome = run_builtin_stage(st, ctx, options_);
+            outcome = run_builtin_stage(st, ctx, options_, protected_nets);
         }
         const double st_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - st_start).count();
         has_routed = ctx.has_routed;
@@ -1726,6 +2320,10 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         srep.after = after_metrics;
         srep.note = outcome.note;
         srep.error = outcome.error;
+
+        if (st.kind == PlanStageKind::Verify && !outcome.ok) {
+            any_verify_failed = true;
+        }
 
         std::string rollback_reason;
         if (st.rollback_on_regression) {
@@ -1758,6 +2356,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             active_result = std::move(snapshot_result);
             active_options = std::move(snapshot_options);
             has_routed = snapshot_has_routed;
+            protected_nets = std::move(snapshot_protected);
             srep.rolled_back = true;
             srep.rollback_reason = std::move(rollback_reason);
             srep.kept = srep.before;
@@ -1769,8 +2368,10 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             current_violations = std::move(after_violations);
             srep.kept = after_metrics;
             if (outcome.escalated) any_escalated = true;
-            if (st.kind == PlanStageKind::Verify && !outcome.ok) verify_failed = true;
-            if (!outcome.ok && plan.fail_fast) halted_fast = true;
+            if (!outcome.ok) {
+                any_stage_failed_unrecovered = true;
+                if (plan.fail_fast) halted_fast = true;
+            }
         }
 
         srep.delta_drc = srep.kept.drc_violations - srep.before.drc_violations;
@@ -1795,7 +2396,8 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
 
     if (current_metrics.drc_violations > 0) {
         report.verdict = PlanVerdict::DrcFailed;
-    } else if (current_metrics.unrouted_connections > 0 || board.connections_not_attempted > 0 || verify_failed ||
+    } else if (current_metrics.unrouted_connections > 0 || board.connections_not_attempted > 0 ||
+               any_verify_failed || any_stage_failed_unrecovered || aborted_early ||
                routed_ratio + 1e-12 < required_min_routed_ratio) {
         report.verdict = PlanVerdict::Incomplete;
     } else if (any_rolled_back || any_escalated) {
