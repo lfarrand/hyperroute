@@ -212,7 +212,8 @@ struct JsonValue {
     long long int_val = 0;
     std::string str_val;
     std::vector<JsonValue> arr_val;
-    std::vector<std::pair<std::string, JsonValue>> obj_val;
+    std::vector<std::string> obj_keys;
+    std::vector<JsonValue> obj_vals;
     std::size_t line = 1;
     std::size_t col = 1;
 };
@@ -487,7 +488,8 @@ private:
                 advance();
                 JsonValue val;
                 if (!parse_value(val, child_path, depth + 1, errors)) return false;
-                out.obj_val.emplace_back(std::move(key), std::move(val));
+                out.obj_keys.push_back(std::move(key));
+                out.obj_vals.push_back(std::move(val));
                 skip_ws();
                 if (eof()) {
                     add_error(path, "unterminated JSON object", errors);
@@ -641,7 +643,9 @@ bool read_string_array(const JsonValue& v, const std::string& path, std::vector<
 
 void parse_auto_planes_params(const JsonValue& obj, const std::string& path, AutoPlanesStageParams& out,
                               std::vector<PlanValidationError>& errors) {
-    for (const auto& [k, v] : obj.obj_val) {
+    for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
+        const std::string& k = obj.obj_keys[oi];
+        const JsonValue& v = obj.obj_vals[oi];
         const std::string kp = join_path(path, k);
         if (k == "plane_specs") {
             read_string_array(v, kp, out.plane_specs, errors);
@@ -661,7 +665,9 @@ void parse_auto_planes_params(const JsonValue& obj, const std::string& path, Aut
 
 void parse_escape_params(const JsonValue& obj, const std::string& path, EscapeStageParams& out,
                          std::vector<PlanValidationError>& errors) {
-    for (const auto& [k, v] : obj.obj_val) {
+    for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
+        const std::string& k = obj.obj_keys[oi];
+        const JsonValue& v = obj.obj_vals[oi];
         const std::string kp = join_path(path, k);
         if (k == "escape_planner") {
             read_bool(v, kp, out.escape_planner, errors);
@@ -679,7 +685,9 @@ void parse_escape_params(const JsonValue& obj, const std::string& path, EscapeSt
 
 void parse_diff_pairs_params(const JsonValue& obj, const std::string& path, DiffPairsStageParams& out,
                              std::vector<PlanValidationError>& errors) {
-    for (const auto& [k, v] : obj.obj_val) {
+    for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
+        const std::string& k = obj.obj_keys[oi];
+        const JsonValue& v = obj.obj_vals[oi];
         const std::string kp = join_path(path, k);
         if (k == "mode") {
             std::string s;
@@ -705,7 +713,9 @@ void parse_diff_pairs_params(const JsonValue& obj, const std::string& path, Diff
                     continue;
                 }
                 DiffPairRuleSpec rule;
-                for (const auto& [rk, rval] : rv.obj_val) {
+                for (std::size_t ri = 0; ri < rv.obj_keys.size(); ++ri) {
+                    const std::string& rk = rv.obj_keys[ri];
+                    const JsonValue& rval = rv.obj_vals[ri];
                     const std::string rkp = join_path(rp, rk);
                     if (rk == "name") {
                         read_string(rval, rkp, rule.name, errors);
@@ -735,7 +745,9 @@ void parse_diff_pairs_params(const JsonValue& obj, const std::string& path, Diff
 
 void parse_route_params(const JsonValue& obj, const std::string& path, RouteStageParams& out,
                         std::vector<PlanValidationError>& errors) {
-    for (const auto& [k, v] : obj.obj_val) {
+    for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
+        const std::string& k = obj.obj_keys[oi];
+        const JsonValue& v = obj.obj_vals[oi];
         const std::string kp = join_path(path, k);
         if (k == "wide_batch") {
             read_bool(v, kp, out.wide_batch, errors);
@@ -771,7 +783,9 @@ void parse_route_params(const JsonValue& obj, const std::string& path, RouteStag
 
 void parse_length_match_params(const JsonValue& obj, const std::string& path, LengthMatchStageParams& out,
                                std::vector<PlanValidationError>& errors) {
-    for (const auto& [k, v] : obj.obj_val) {
+    for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
+        const std::string& k = obj.obj_keys[oi];
+        const JsonValue& v = obj.obj_vals[oi];
         const std::string kp = join_path(path, k);
         if (k == "time_matching") {
             read_bool(v, kp, out.time_matching, errors);
@@ -793,7 +807,9 @@ void parse_length_match_params(const JsonValue& obj, const std::string& path, Le
                     continue;
                 }
                 LengthMatchGroupSpec group;
-                for (const auto& [gk, gval] : gv.obj_val) {
+                for (std::size_t gi = 0; gi < gv.obj_keys.size(); ++gi) {
+                    const std::string& gk = gv.obj_keys[gi];
+                    const JsonValue& gval = gv.obj_vals[gi];
                     const std::string gkp = join_path(gp, gk);
                     if (gk == "name") {
                         read_string(gval, gkp, group.name, errors);
@@ -821,7 +837,9 @@ void parse_length_match_params(const JsonValue& obj, const std::string& path, Le
 
 void parse_cleanup_hygiene_params(const JsonValue& obj, const std::string& path, CleanupHygieneStageParams& out,
                                   std::vector<PlanValidationError>& errors) {
-    for (const auto& [k, v] : obj.obj_val) {
+    for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
+        const std::string& k = obj.obj_keys[oi];
+        const JsonValue& v = obj.obj_vals[oi];
         const std::string kp = join_path(path, k);
         if (k == "cleanup") {
             read_bool(v, kp, out.cleanup, errors);
@@ -839,7 +857,9 @@ void parse_cleanup_hygiene_params(const JsonValue& obj, const std::string& path,
 
 void parse_verify_params(const JsonValue& obj, const std::string& path, VerifyStageParams& out,
                          std::vector<PlanValidationError>& errors) {
-    for (const auto& [k, v] : obj.obj_val) {
+    for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
+        const std::string& k = obj.obj_keys[oi];
+        const JsonValue& v = obj.obj_vals[oi];
         const std::string kp = join_path(path, k);
         if (k == "require_zero_drc") {
             read_bool(v, kp, out.require_zero_drc, errors);
@@ -1219,7 +1239,9 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
     bool has_stages = false;
     const JsonValue* stages_val = nullptr;
 
-    for (const auto& [k, v] : root.obj_val) {
+    for (std::size_t oi = 0; oi < root.obj_keys.size(); ++oi) {
+        const std::string& k = root.obj_keys[oi];
+        const JsonValue& v = root.obj_vals[oi];
         if (k == "schema_version") {
             has_schema_version = true;
             read_int(v, "schema_version", res.plan.schema_version, res.errors);
@@ -1258,7 +1280,9 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             bool has_id = false;
             const JsonValue* params_val = nullptr;
 
-            for (const auto& [sk, sval] : sv.obj_val) {
+            for (std::size_t si = 0; si < sv.obj_keys.size(); ++si) {
+                const std::string& sk = sv.obj_keys[si];
+                const JsonValue& sval = sv.obj_vals[si];
                 const std::string skp = join_path(sp, sk);
                 if (sk == "stage") {
                     has_stage_kind = true;
