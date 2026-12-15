@@ -949,7 +949,7 @@ private:
         bool fheur_mono_valid = false;
         long long heur_mono_hits = 0;
         long long fheur_mono_hits = 0;
-        // Per-worker tile-recycling thresholds (populated by init_ctx / recalibrate_paged_scratch
+        // Per-worker tile-recycling thresholds (populated by allocate() / init_ctx()
         // from the router's fair-share budget; unused in flat mode).
         struct ScratchLimits {
             std::size_t node_recycle_tiles = 0;
@@ -1016,22 +1016,6 @@ private:
     // tiles and retains warm slabs up to the worker's fair-share cap to eliminate OS page faults.
     bool use_paged_scratch_ = false;
     Ctx::ScratchLimits scratch_limits_;
-    static constexpr std::size_t kMinWorkerSlabShareBytes = 64u * 1024u * 1024u;
-    static constexpr std::size_t kNodeMinRetainBytes = 40u * 1024u * 1024u;
-    static constexpr std::size_t kNodeMaxRetainBytes = 96u * 1024u * 1024u;
-    static constexpr std::size_t kSiteMinRetainBytes = 10u * 1024u * 1024u;
-    static constexpr std::size_t kSiteMaxRetainBytes = 16u * 1024u * 1024u;
-    static constexpr std::size_t kOccMinRetainBytes = 10u * 1024u * 1024u;
-    static constexpr std::size_t kOccMaxRetainBytes = 16u * 1024u * 1024u;
-    static constexpr std::size_t kForbidMinRetainBytes = 4u * 1024u * 1024u;
-    static constexpr std::size_t kForbidMaxRetainBytes = 8u * 1024u * 1024u;
-    static constexpr std::size_t kFheurMinRetainBytes = 8u * 1024u * 1024u;
-    static constexpr std::size_t kFheurMaxRetainBytes = 16u * 1024u * 1024u;
-    static constexpr std::size_t kNodeBudgetBytes = 48u * 1024u * 1024u;
-    static constexpr std::size_t kSiteBudgetBytes = 8u * 1024u * 1024u;
-    static constexpr std::size_t kOccBudgetBytes = 6u * 1024u * 1024u;
-    static constexpr std::size_t kForbidBudgetBytes = 2u * 1024u * 1024u;
-    static constexpr std::size_t kFheurBudgetBytes = 8u * 1024u * 1024u;
 
     static void maybe_recycle_scratch(Ctx& cx) {
         if (cx.nodes.is_flat() || cx.ov || cx.own_stamp_on) return;
@@ -1357,7 +1341,6 @@ private:
     void report_existing(RouteResult& res);
 
     void allocate();
-    void recalibrate_paged_scratch();
 
     void init_ctx(Ctx& cx) const;
 

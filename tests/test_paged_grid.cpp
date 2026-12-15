@@ -609,18 +609,63 @@ TEST_CASE("paged_grid: plan_paged_scratch unlocks 16 workers on 60M-cell grids a
     CHECK(p2048.use_paged);
     CHECK(p2048.workers == 16);
 
-    // Retained slab caps across ctx_[0] + all workers + fixed overhead stay within the 2 GiB budget.
-    const std::size_t ctx0_slabs = p2048.ctx0_limits.node_retain_bytes + p2048.ctx0_limits.site_retain_bytes +
-                                   p2048.ctx0_limits.occ_retain_bytes + p2048.ctx0_limits.forbid_retain_bytes;
-    const std::size_t worker_slabs = p2048.worker_limits.node_retain_bytes + p2048.worker_limits.site_retain_bytes +
-                                     p2048.worker_limits.occ_retain_bytes + p2048.worker_limits.forbid_retain_bytes;
-    const std::size_t total_planned = p2048.ctx0_fixed_bytes +
-                                      static_cast<std::size_t>(p2048.workers) *
-                                          (p2048.dir_bytes_per_ctx + p2048.coarse_bytes_per_ctx) +
-                                      ctx0_slabs + static_cast<std::size_t>(p2048.workers - 1) * worker_slabs;
-    CHECK(total_planned <= static_cast<std::size_t>(2048.0 * 1048576.0) + 16u * 1024u * 1024u);
+    auto check_aggregate_hw_within_budget = [](const PagedScratchInput& in, const PagedScratchPlan& plan) {
+        const std::size_t occ_n = static_cast<std::size_t>(std::max(0, in.occ_tables));
+        const std::size_t ctx0_hw = plan.ctx0_limits.node_high_water_bytes + plan.ctx0_limits.site_high_water_bytes +
+                                    occ_n * plan.ctx0_limits.occ_high_water_bytes +
+                                    plan.ctx0_limits.forbid_high_water_bytes;
+        const std::size_t worker_hw = plan.worker_limits.node_high_water_bytes +
+                                      plan.worker_limits.site_high_water_bytes +
+                                      occ_n * plan.worker_limits.occ_high_water_bytes +
+                                      plan.worker_limits.forbid_high_water_bytes;
+        const std::size_t total_hw = plan.ctx0_fixed_bytes +
+                                     static_cast<std::size_t>(plan.workers) * plan.worker_fixed_bytes + ctx0_hw +
+                                     static_cast<std::size_t>(std::max(0, plan.workers - 1)) * worker_hw;
+        CHECK(total_hw <= static_cast<std::size_t>(in.max_scratch_mb * 1048576.0));
+        // Hysteresis headroom stays strictly inside each pool's share.
+        CHECK(plan.ctx0_limits.node_retain_bytes < plan.ctx0_limits.node_high_water_bytes);
+        CHECK(plan.worker_limits.node_retain_bytes < plan.worker_limits.node_high_water_bytes);
+    };
 
-    // Small board where flat already fits all requested workers stays in flat mode.
+    // Aggregate HIGH-WATER slab retention + all fixed tables (including heur + fheur) must fit
+    // strictly inside the configured 2 GiB budget with zero 1.5x overshoot (#discussion_r4935541880).
+    check_aggregate_hw_within_budget(v16, p16);
+    check_aggregate_hw_within_budget(g60, p2048);
+
+    // Under --wide-batch / boxed-in via pockets (worker_heur == true), every worker context can
+    // allocate cx.heur + cx.fheur (#discussion_r4935541934): concurrency and aggregate high-water
+    // retention account for per-worker heuristic tables cleanly within the configured budget.
+    PagedScratchInput g60_wb = g60;
+    g60_wb.worker_heur = true;
+    g60_wb.max_scratch_mb = 2048.0;
+    const PagedScratchPlan p_wb_2g = plan_paged_scratch(g60_wb);
+    CHECK(p_wb_2g.use_paged);
+    CHECK(p_wb_2g.ctx0_fixed_bytes == 0);
+    CHECK(p_wb_2g.worker_fixed_bytes ==
+          p_wb_2g.dir_bytes_per_ctx + p_wb_2g.coarse_bytes_per_ctx + p_wb_2g.heur_bytes_per_ctx);
+    CHECK(p_wb_2g.workers < p2048.workers);
+    CHECK(p_wb_2g.workers >= 7);
+    check_aggregate_hw_within_budget(g60_wb, p_wb_2g);
+
+    g60_wb.max_scratch_mb = 4096.0;
+    const PagedScratchPlan p_wb_4g = plan_paged_scratch(g60_wb);
+    CHECK(p_wb_4g.use_paged);
+    CHECK(p_wb_4g.workers == 16);
+    check_aggregate_hw_within_budget(g60_wb, p_wb_4g);
+
+    // Single-worker runs (want == 1: --threads 1, --batch-size 1, or 1-net board) still select
+    // paged scratch when a single flat context would exceed max_scratch_mb (#discussion_r4935541996).
+    for (const bool wh : {false, true}) {
+        PagedScratchInput g60_1t = g60;
+        g60_1t.want = 1;
+        g60_1t.worker_heur = wh;
+        g60_1t.max_scratch_mb = 128.0;
+        const PagedScratchPlan p1t = plan_paged_scratch(g60_1t);
+        CHECK(p1t.use_paged);
+        CHECK(p1t.workers == 1);
+    }
+
+    // Small board where flat already fits all requested workers (including want == 1) stays flat.
     PagedScratchInput small;
     small.nl = 2;
     small.nx = 200;
@@ -632,6 +677,8 @@ TEST_CASE("paged_grid: plan_paged_scratch unlocks 16 workers on 60M-cell grids a
     const PagedScratchPlan ps = plan_paged_scratch(small);
     CHECK_FALSE(ps.use_paged);
     CHECK(ps.workers == 8);
+    small.want = 1;
+    CHECK_FALSE(plan_paged_scratch(small).use_paged);
 
     // Empty grid edge case stays safe.
     PagedScratchInput empty;
@@ -714,8 +761,12 @@ TEST_CASE("paged_grid: hybrid dispatch selects flat when flat fits and paged whe
         CHECK(r_tight.expansions == r_flat_1.expansions);
     }
 
-    // Fine-grid multi-class board exercising recalibrate_paged_scratch() under a constrained
-    // budget (both forced paged and auto-dispatched), preserving exact bit-identity vs 1t.
+    // Fine-grid multi-class board exercising allocate()'s direct plan_paged_scratch() dispatch:
+    // 1. Multi-worker constrained budget selects paged scratch cleanly.
+    // 2. Single-worker (threads = 1, batch_size = 1) switches to paged when a single flat context
+    //    exceeds max_scratch_mb (#discussion_r4935541996).
+    // 3. No oversized flat nodes/sites buffer is ever allocated before paged mode activates
+    //    (#discussion_r4935542071), verified via PagePool large_pages.arrays accounting.
     {
         BoardSpec fs;
         fs.w = 24000;
@@ -737,6 +788,10 @@ TEST_CASE("paged_grid: hybrid dispatch selects flat when flat fits and paged whe
         o_ref1.threads = 1;
         const RouteResult r_ref1 = route_board(fb, o_ref1);
         check_sound(fb, r_ref1);
+        CHECK(r_ref1.scratch_tiles.scratch_mode == "flat");
+        const long long flat_nodes_bytes =
+            static_cast<long long>(r_ref1.grid_nx) * static_cast<long long>(r_ref1.grid_ny) * 2LL * 16LL;
+        REQUIRE(flat_nodes_bytes > 20LL * 1024LL * 1024LL);
 
         RouterOptions o_fine = o_ref1;
         o_fine.threads = 6;
@@ -744,9 +799,28 @@ TEST_CASE("paged_grid: hybrid dispatch selects flat when flat fits and paged whe
         const RouteResult r_fine = route_board(fb, o_fine);
         check_sound(fb, r_fine);
         CHECK(r_fine.scratch_tiles.scratch_mode == "paged");
-        CHECK(r_fine.workers >= 3);
+        CHECK(r_fine.workers >= 4);
         CHECK(session_str(fb, r_fine) == session_str(fb, r_ref1));
         CHECK(r_fine.expansions == r_ref1.expansions);
+
+        // threads = 1 + tight budget below a single flat context: selects paged immediately inside
+        // allocate() BEFORE init_ctx(ctx_[0]) with zero oversized flat buffer allocation.
+        RouterOptions o_1t_tight = o_ref1;
+        o_1t_tight.threads = 1;
+        o_1t_tight.batch_size = 1;
+        o_1t_tight.max_scratch_mb = 20.0;
+        o_1t_tight.large_pages = true;
+        const RouteResult r_1t_tight = route_board(fb, o_1t_tight);
+        check_sound(fb, r_1t_tight);
+        CHECK(r_1t_tight.scratch_tiles.scratch_mode == "paged");
+        CHECK(r_1t_tight.workers == 1);
+        CHECK(session_str(fb, r_1t_tight) == session_str(fb, r_ref1));
+        CHECK(r_1t_tight.expansions == r_ref1.expansions);
+        for (const auto& arr : r_1t_tight.large_pages.arrays) {
+            if (arr.name == "nodes") {
+                CHECK(arr.bytes < flat_nodes_bytes);
+            }
+        }
     }
 
     // Paged mode with --large-pages tracks tile slabs cleanly and matches flat output.
