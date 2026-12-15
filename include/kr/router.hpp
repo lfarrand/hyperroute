@@ -19,6 +19,7 @@
 
 #include "kr/board.hpp"
 #include "kr/power_planes.hpp"
+#include "kr/escape_lanes.hpp"
 
 namespace kr {
 
@@ -148,6 +149,13 @@ struct RouterOptions {
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it.
     bool escape_planner = false;
+    // Step R6 (plan item 55, opt-in): directional escape lanes and ordered bus fan-outs for
+    // regular 2D BGA pin arrays and multi-row connector/bus headers. Default OFF so default
+    // routing and --escape-planner stay 100% bit-identical.
+    bool escape_lanes = false;
+    // Internal/test knob (no CLI option): enable topology-first monotonic channel ordering
+    // before grid embedding when escape_lanes is active (default true).
+    bool escape_lanes_topology_first = true;
     // Congestion-aware global routing (plan item 11, opt-in): before detailed negotiation, run a
     // capacity-constrained coarse global router, guide detailed searches along adaptively widened
     // corridors, and re-plan conflicting nets on real occupancy once after pass 3.
@@ -894,6 +902,7 @@ struct RouteResult {
     CopperAudit audit;
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;
+    EscapeLaneReport escape_lanes;
     std::vector<std::string> notes;
 };
 
