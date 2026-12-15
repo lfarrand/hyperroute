@@ -1,0 +1,925 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <numeric>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "kr/board.hpp"
+#include "kr/conflict_sat.hpp"
+#include "kr/router.hpp"
+#include "route_checks.hpp"
+
+using namespace kr;
+using Catch::Matchers::ContainsSubstring;
+
+namespace {
+
+// Build a clean 2-layer rectangular synthetic PCB with `num_nets` empty nets and 1 through-via padstack.
+Board make_synthetic_board(int num_nets,
+                           double width_um = 40000.0,
+                           double height_um = 30000.0,
+                           double track_w = 200.0,
+                           double clear_um = 200.0) {
+    Board b;
+    b.name = "conflict_sat_test";
+    b.resolution_unit = "um";
+    b.resolution_value = 10.0;  // 0.1 um resolution
+    b.layers = {{"F.Cu", false}, {"B.Cu", false}};
+    b.boundaries = {{{0.0, 0.0}, {width_um, 0.0}, {width_um, height_um}, {0.0, height_um}}};
+    b.default_width = track_w;
+    b.default_clearance = clear_um;
+    b.vias.push_back(ViaPadstack{"Via[0-1]_600:300_um", 600.0, 300.0, 0, 1});
+    b.nets.resize(static_cast<std::size_t>(num_nets));
+    for (int i = 0; i < num_nets; ++i) {
+        b.nets[static_cast<std::size_t>(i)].name = "N" + std::to_string(i);
+        b.nets[static_cast<std::size_t>(i)].width = track_w;
+        b.nets[static_cast<std::size_t>(i)].clearance = clear_um;
+        b.nets[static_cast<std::size_t>(i)].via = 0;
+    }
+    return b;
+}
+
+RouterOptions test_router_options() {
+    RouterOptions opt;
+    opt.edge_clearance_um = 500.0;
+    opt.hole_clearance_um = 200.0;
+    opt.hole_to_hole_um = 200.0;
+    opt.clearance_margin_um = 10.0;
+    opt.routed_margin_um = 1.0;
+    return opt;
+}
+
+int add_smd_pad(Board& b, int net_id, const std::string& ref, const std::string& pin, int layer, Vec2 pos,
+                double radius = 250.0) {
+    Pad p;
+    p.ref = ref;
+    p.pin = pin;
+    p.net = net_id;
+    p.pos = pos;
+    p.copper.push_back({layer, Shape::circle(pos, radius)});
+    const int idx = static_cast<int>(b.pads.size());
+    b.pads.push_back(std::move(p));
+    b.nets[static_cast<std::size_t>(net_id)].pads.push_back(idx);
+    return idx;
+}
+
+CandidateRoute make_fcu_route(int cand_id, std::vector<Vec2> pts, double width = 200.0) {
+    CandidateRoute c;
+    c.candidate_id = cand_id;
+    c.wires.push_back(RoutedWire{0, width, std::move(pts)});
+    return c;
+}
+
+// 2-layer detour: F.Cu from p0 -> via0 -> B.Cu polyline -> via1 -> F.Cu to p1.
+CandidateRoute make_bcu_detour(int cand_id,
+                               Vec2 p0,
+                               Vec2 via0,
+                               std::vector<Vec2> bcu_mid,
+                               Vec2 via1,
+                               Vec2 p1,
+                               double width = 200.0,
+                               int via_padstack = 0) {
+    CandidateRoute c;
+    c.candidate_id = cand_id;
+    c.wires.push_back(RoutedWire{0, width, {p0, via0}});
+    std::vector<Vec2> bpts;
+    bpts.push_back(via0);
+    for (const auto& pt : bcu_mid) bpts.push_back(pt);
+    bpts.push_back(via1);
+    c.wires.push_back(RoutedWire{1, width, std::move(bpts)});
+    c.wires.push_back(RoutedWire{0, width, {via1, p1}});
+    c.vias.push_back(RoutedVia{via_padstack, via0});
+    c.vias.push_back(RoutedVia{via_padstack, via1});
+    return c;
+}
+
+// Simulate greedy net-by-net routing in a given `order` of normalized net indices, always
+// picking each net's cheapest candidate (ascending vias, track_um, candidate_id) that does
+// not conflict with previously routed nets. Returns number of nets successfully routed.
+int greedy_route_count(const ConflictGraph& graph, const std::vector<int>& order) {
+    std::vector<int> chosen_vars;
+    chosen_vars.reserve(order.size());
+    int routed = 0;
+    for (const int ni : order) {
+        const auto& cands = graph.nets[static_cast<std::size_t>(ni)].candidates;
+        std::vector<int> idx(cands.size());
+        std::iota(idx.begin(), idx.end(), 0);
+        std::sort(idx.begin(), idx.end(), [&](int a, int b) {
+            const auto& ca = cands[static_cast<std::size_t>(a)];
+            const auto& cb = cands[static_cast<std::size_t>(b)];
+            if (ca.via_count != cb.via_count) return ca.via_count < cb.via_count;
+            if (ca.track_um != cb.track_um) return ca.track_um < cb.track_um;
+            return ca.candidate_id < cb.candidate_id;
+        });
+        const int base = graph.var_offset[static_cast<std::size_t>(ni)];
+        for (const int p : idx) {
+            const int v = base + p;
+            bool ok = true;
+            for (const int prev : chosen_vars) {
+                const auto& row = graph.adj[static_cast<std::size_t>(v)];
+                if (std::binary_search(row.begin(), row.end(), prev)) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok) {
+                chosen_vars.push_back(v);
+                ++routed;
+                break;
+            }
+        }
+    }
+    return routed;
+}
+
+// Construct an N-net greedy-defeating crossing/corridor conflict zone on a 2-layer PCB:
+// Every net i has:
+//   - Candidate 0 (strictly cheapest, 0 vias, straight F.Cu shortcut across the central
+//     via column x = 10000): whichever net is routed FIRST in ANY greedy net ordering picks
+//     Candidate 0, blocking the shared F.Cu corridor AND colliding with another net's via
+//     landing zone, leaving at least 1 net unroutable!
+//   - Candidate 1 (legal coordinated slot): routes via dedicated non-overlapping parallel
+//     corridor lanes (half on F.Cu outer lanes, half on B.Cu with staggered vias), so ALL
+//     N nets route simultaneously with 0 verify_routes() violations and copper_connected()!
+//   - Candidate 2 (decoy shared lane): shares a single central lane with its neighbour,
+//     giving realistic multi-candidate branching.
+struct GreedyTrapFixture {
+    Board board;
+    RouterOptions opt;
+    ConflictZone zone;
+};
+
+GreedyTrapFixture make_greedy_defeating_puzzle(int num_nets) {
+    GreedyTrapFixture f;
+    const double pitch = 2000.0;
+    const double col_pitch = 1200.0;
+    const double y_base = 3000.0;
+    const double board_h = y_base + pitch * static_cast<double>(num_nets) + 4000.0;
+    const double x_left = 2000.0;
+    const double x_col0 = 5000.0;
+    const double x_right = x_col0 + col_pitch * static_cast<double>(num_nets) + 3000.0;
+    const double board_w = x_right + 2000.0;
+    f.board = make_synthetic_board(num_nets, board_w, board_h, 200.0, 200.0);
+    f.opt = test_router_options();
+
+    // Classic 2-layer Manhattan bus twist:
+    //   Left pads at (x_left, y_base + 2000*i), right pads staggered by +1000 um at
+    //   (x_right, y_base + 1000 + 2000*(N-1-i)). Every F.Cu horizontal lane has a unique y
+    //   spaced >= 1000 um apart, and every B.Cu vertical jog has a unique x spaced 1200 um apart.
+    const double center_x = 0.5 * (x_left + x_right);
+    const double center_y = y_base + 0.5 * pitch * static_cast<double>(num_nets);
+
+    for (int i = 0; i < num_nets; ++i) {
+        const double y_l = y_base + pitch * static_cast<double>(i);
+        const double y_r = y_base + 1000.0 + pitch * static_cast<double>(num_nets - 1 - i);
+        const Vec2 p0{x_left, y_l};
+        const Vec2 p1{x_right, y_r};
+        add_smd_pad(f.board, i, "U1", std::to_string(i + 1), 0, p0);
+        add_smd_pad(f.board, i, "U2", std::to_string(i + 1), 0, p1);
+
+        ConflictZoneNet zn;
+        zn.net_id = i;
+
+        // Candidate 0 (GREEDY TRAP: 0 vias on F.Cu):
+        // Sweeps through the central crossing AND directly over victim=(i+1)%N's via site.
+        // Because 0 vias strictly beats 2 vias, whichever net greedy routes first picks Cand 0,
+        // knocking out victim's Candidate 0 (central crossing), Candidate 1 (via site), and
+        // Candidate 2 (shared B.Cu center), leaving victim with ZERO legal routes!
+        const int victim = (i + 1) % num_nets;
+        const double victim_x = x_col0 + col_pitch * static_cast<double>(victim);
+        const double victim_y = y_base + pitch * static_cast<double>(victim);
+        zn.candidates.push_back(
+            make_fcu_route(0, {p0, {victim_x, victim_y}, {center_x, center_y}, p1}));
+
+        // Candidate 1 (COORDINATED LEGAL SOLUTION):
+        // F.Cu horizontal -> via_l at (jog_x, y_l) -> B.Cu vertical -> via_r at (jog_x, y_r) -> F.Cu horizontal.
+        const double jog_x = x_col0 + col_pitch * static_cast<double>(i);
+        const Vec2 via_l{jog_x, y_l};
+        const Vec2 via_r{jog_x, y_r};
+        zn.candidates.push_back(make_bcu_detour(1, p0, via_l, {}, via_r, p1));
+
+        // Candidate 2 (DECOY 2-via detour): shares center_x on B.Cu with every other net's Cand 2
+        // AND still lands its left via on victim's F.Cu via site.
+        zn.candidates.push_back(
+            make_bcu_detour(2, p0, {victim_x, victim_y}, {{center_x, victim_y}, {center_x, y_r}}, via_r, p1));
+
+        f.zone.nets.push_back(std::move(zn));
+    }
+    return f;
+}
+
+}  // namespace
+
+TEST_CASE("conflict_sat: greedy-defeating 6-net coupled puzzle solved & certified", "[conflict_sat]") {
+    auto f = make_greedy_defeating_puzzle(6);
+    const ConflictGraph graph = build_conflict_graph(f.board, f.opt, f.zone);
+    REQUIRE(graph.nets.size() == 6);
+    REQUIRE(graph.conflict_edges > 0);
+
+    // Exhaustively prove greedy cheapest-first fails in EVERY single permutation (all 6! = 720)!
+    std::vector<int> perm(6);
+    std::iota(perm.begin(), perm.end(), 0);
+    int best_greedy = 0;
+    do {
+        best_greedy = std::max(best_greedy, greedy_route_count(graph, perm));
+    } while (std::next_permutation(perm.begin(), perm.end()));
+    REQUIRE(best_greedy < 6);  // Greedy leaves at least 1 net unrouted in EVERY order!
+
+    // Conflict-zone CDCL + weighted B&B finds the exact joint 6/6 legal solution!
+    ConflictSatOptions sat_opt;
+    sat_opt.max_decisions = 20000;
+    sat_opt.optimize_objective = true;
+    const ConflictSatResult sol = solve_conflict_zone(f.board, f.opt, f.zone, sat_opt);
+    REQUIRE(sol.status == ConflictSatStatus::Sat);
+    REQUIRE(sol.report.routed_nets == 6);
+    REQUIRE(sol.report.total_nets == 6);
+    REQUIRE(sol.report.proved_optimal);
+    REQUIRE(sol.minimal_unsat_core_net_ids.empty());
+    REQUIRE(sol.report.conflicts > 0);
+    REQUIRE(sol.report.learned_clauses > 0);
+
+    // Certify and commit via verify_routes() AND verify copper_connected() for every net!
+    RouteResult rr;
+    const auto cert = certify_and_apply_conflict_solution(f.board, f.opt, f.zone, sol, rr);
+    REQUIRE(cert.committed);
+    REQUIRE(cert.violations.empty());
+    REQUIRE(cert.report.certified);
+    REQUIRE(cert.objective_delta.routed_nets_delta == 6);
+
+    const auto drc = verify_routes(f.board, rr, f.opt);
+    REQUIRE(drc.empty());
+    for (int i = 0; i < 6; ++i) {
+        CHECK(rr.nets[static_cast<std::size_t>(i)].complete());
+        CHECK(krtest::copper_connected(f.board, rr, i));
+    }
+}
+
+TEST_CASE("conflict_sat: greedy-defeating 12-net coupled puzzle solved & certified", "[conflict_sat]") {
+    auto f = make_greedy_defeating_puzzle(12);
+    const ConflictGraph graph = build_conflict_graph(f.board, f.opt, f.zone);
+    REQUIRE(graph.nets.size() == 12);
+
+    // Verify greedy cheapest-first fails across forward, reverse, interleaved, and rotated orders.
+    std::vector<int> fwd(12), rev(12), rot(12), inter(12);
+    std::iota(fwd.begin(), fwd.end(), 0);
+    rev = fwd;
+    std::reverse(rev.begin(), rev.end());
+    rot = fwd;
+    std::rotate(rot.begin(), rot.begin() + 5, rot.end());
+    for (int i = 0; i < 6; ++i) {
+        inter[static_cast<std::size_t>(2 * i)] = i;
+        inter[static_cast<std::size_t>(2 * i + 1)] = 11 - i;
+    }
+    REQUIRE(greedy_route_count(graph, fwd) < 12);
+    REQUIRE(greedy_route_count(graph, rev) < 12);
+    REQUIRE(greedy_route_count(graph, rot) < 12);
+    REQUIRE(greedy_route_count(graph, inter) < 12);
+
+    const ConflictSatResult sol = solve_conflict_zone(f.board, f.opt, f.zone);
+    REQUIRE(sol.status == ConflictSatStatus::Sat);
+    REQUIRE(sol.report.routed_nets == 12);
+    REQUIRE(sol.report.proved_optimal);
+    REQUIRE(sol.minimal_unsat_core_net_ids.empty());
+
+    RouteResult rr;
+    const auto cert = certify_and_apply_conflict_solution(f.board, f.opt, f.zone, sol, rr);
+    REQUIRE(cert.committed);
+    REQUIRE(cert.violations.empty());
+    REQUIRE(verify_routes(f.board, rr, f.opt).empty());
+    for (int i = 0; i < 12; ++i) {
+        CHECK(rr.nets[static_cast<std::size_t>(i)].complete());
+        CHECK(krtest::copper_connected(f.board, rr, i));
+    }
+}
+
+TEST_CASE("conflict_sat: minimal UNSAT-core extraction and SATRoute iterative expansion on 12-net board",
+          "[conflict_sat]") {
+    // 12-net board:
+    //   - 9 independently routable nets (0,1,2, 4,5,6, 8,9,11) on well-separated F.Cu lanes
+    //   - 3 hidden bottleneck nets (3, 7, 10) competing for ONLY 2 non-crossing F.Cu channels
+    //     through a tight horizontal gap (y = 14000 and y = 15200).
+    Board board = make_synthetic_board(12, 36000.0, 32000.0, 200.0, 200.0);
+    const RouterOptions opt = test_router_options();
+    ConflictZone zone;
+
+    const std::vector<int> bottleneck = {3, 7, 10};
+    auto is_bottleneck = [&](int ni) {
+        return std::find(bottleneck.begin(), bottleneck.end(), ni) != bottleneck.end();
+    };
+
+    // Two shared F.Cu channels for the 3 bottleneck nets:
+    const double chan_y[2] = {14000.0, 15200.0};
+    int indep_slot = 0;
+    int bot_slot = 0;
+
+    for (int ni = 0; ni < 12; ++ni) {
+        ConflictZoneNet zn;
+        zn.net_id = ni;
+        if (!is_bottleneck(ni)) {
+            // Place well outside the central bottleneck band (y in 2000..11000 or 20000..29000).
+            const double y = (indep_slot < 5) ? (2000.0 + 1800.0 * static_cast<double>(indep_slot))
+                                              : (21000.0 + 1800.0 * static_cast<double>(indep_slot - 5));
+            ++indep_slot;
+            const Vec2 p0{2000.0, y};
+            const Vec2 p1{32000.0, y};
+            add_smd_pad(board, ni, "P" + std::to_string(ni), "1", 0, p0);
+            add_smd_pad(board, ni, "P" + std::to_string(ni), "2", 0, p1);
+            zn.candidates.push_back(make_fcu_route(0, {p0, p1}));
+            zn.candidates.push_back(make_fcu_route(1, {p0, {17000.0, y + 300.0}, p1}));
+        } else {
+            // Bottleneck pads sit at x = 2000 and x = 32000 at y = 13000, 14600, 16200.
+            // Both candidate routes for each bottleneck net pass through shared channel 0 or 1
+            // between x = 10000 and x = 24000, so any two nets picking the same channel collide!
+            const double y_pad = 13000.0 + 1600.0 * static_cast<double>(bot_slot);
+            // Offset entry/exit x slightly per bottleneck net so their own vertical stubs stay clear!
+            const double x_in = 6000.0 + 1200.0 * static_cast<double>(bot_slot);
+            const double x_out = 28000.0 - 1200.0 * static_cast<double>(bot_slot);
+            ++bot_slot;
+            const Vec2 p0{2000.0, y_pad};
+            const Vec2 p1{32000.0, y_pad};
+            add_smd_pad(board, ni, "B" + std::to_string(ni), "1", 0, p0);
+            add_smd_pad(board, ni, "B" + std::to_string(ni), "2", 0, p1);
+            for (int ch = 0; ch < 2; ++ch) {
+                zn.candidates.push_back(
+                    make_fcu_route(ch, {p0, {x_in, y_pad}, {x_in, chan_y[ch]}, {x_out, chan_y[ch]}, {x_out, y_pad}, p1}));
+            }
+        }
+        zone.nets.push_back(std::move(zn));
+    }
+
+    // 1. Solve must prove UNSAT and isolate EXACTLY {3, 7, 10}.
+    ConflictSatOptions sat_opt;
+    sat_opt.allow_partial = false;
+    sat_opt.extract_unsat_core = true;
+    const ConflictSatResult unsat_res = solve_conflict_zone(board, opt, zone, sat_opt);
+    REQUIRE(unsat_res.status == ConflictSatStatus::Unsat);
+    REQUIRE(unsat_res.minimal_unsat_core_net_ids == bottleneck);
+    REQUIRE(unsat_res.report.minimal_unsat_core_net_ids == bottleneck);
+    REQUIRE(unsat_res.report.routed_nets == 0);
+
+    // 2. Standalone extract_minimal_unsat_core() must match and prove minimality.
+    const UnsatCoreResult core_res = extract_minimal_unsat_core(board, opt, zone);
+    REQUIRE(core_res.status == ConflictSatStatus::Unsat);
+    REQUIRE(core_res.proved_minimal);
+    REQUIRE(core_res.core_net_ids == bottleneck);
+
+    // 3. Prove minimality: removing ANY 1 of the 3 core nets makes the remaining core SAT!
+    for (const int drop_net : bottleneck) {
+        ConflictZone sub_zone;
+        for (const auto& zn : zone.nets) {
+            if (zn.net_id != drop_net) sub_zone.nets.push_back(zn);
+        }
+        const ConflictSatResult sub_res = solve_conflict_zone(board, opt, sub_zone);
+        REQUIRE(sub_res.status == ConflictSatStatus::Sat);
+        REQUIRE(sub_res.report.routed_nets == 11);
+    }
+
+    // 4. MaxSAT partial recovery on the UNSAT 12-net board routes 11/12 nets cleanly!
+    ConflictSatOptions partial_opt;
+    partial_opt.allow_partial = true;
+    partial_opt.extract_unsat_core = true;
+    const ConflictSatResult partial_res = solve_conflict_zone(board, opt, zone, partial_opt);
+    REQUIRE(partial_res.status == ConflictSatStatus::Unsat);
+    REQUIRE(partial_res.report.partial_solution);
+    REQUIRE(partial_res.report.proved_optimal);
+    REQUIRE(partial_res.report.routed_nets == 11);
+    REQUIRE(partial_res.minimal_unsat_core_net_ids == bottleneck);
+
+    // Reject partial commit when allow_partial_commit == false.
+    RouteResult rr_partial;
+    const auto rejected_partial =
+        certify_and_apply_conflict_solution(board, opt, zone, partial_res, rr_partial, /*allow_partial_commit=*/false);
+    REQUIRE_FALSE(rejected_partial.committed);
+    REQUIRE(rr_partial.nets.empty());
+
+    // Commit partial solution when allow_partial_commit == true and verify 0 DRC violations.
+    const auto committed_partial =
+        certify_and_apply_conflict_solution(board, opt, zone, partial_res, rr_partial, /*allow_partial_commit=*/true);
+    REQUIRE(committed_partial.committed);
+    REQUIRE(committed_partial.violations.empty());
+    REQUIRE(verify_routes(board, rr_partial, opt).empty());
+    int connected_count = 0;
+    for (int ni = 0; ni < 12; ++ni) {
+        if (krtest::copper_connected(board, rr_partial, ni)) ++connected_count;
+    }
+    REQUIRE(connected_count == 11);
+
+    // 5. SATRoute iterative loop: add a B.Cu detour candidate ONLY for core net 7!
+    // Net 7 pads are at (2000, 14600) and (32000, 14600). Place vias at x = 4200 and x = 29800
+    // (well away from bottleneck vertical stubs at x >= 6000 and x <= 28000!).
+    for (auto& zn : zone.nets) {
+        if (zn.net_id == 7) {
+            const Vec2 p0{2000.0, 14600.0};
+            const Vec2 p1{32000.0, 14600.0};
+            const Vec2 v0{4200.0, 14600.0};
+            const Vec2 v1{29800.0, 14600.0};
+            zn.candidates.push_back(make_bcu_detour(2, p0, v0, {{4200.0, 17800.0}, {29800.0, 17800.0}}, v1, p1));
+        }
+    }
+
+    const ConflictSatResult repaired_res = solve_conflict_zone(board, opt, zone);
+    REQUIRE(repaired_res.status == ConflictSatStatus::Sat);
+    REQUIRE(repaired_res.report.routed_nets == 12);
+    REQUIRE(repaired_res.report.proved_optimal);
+    REQUIRE(repaired_res.minimal_unsat_core_net_ids.empty());
+
+    // Extract minimal core on SAT board returns Sat + empty core.
+    const UnsatCoreResult sat_core = extract_minimal_unsat_core(board, opt, zone);
+    REQUIRE(sat_core.status == ConflictSatStatus::Sat);
+    REQUIRE(sat_core.core_net_ids.empty());
+    REQUIRE(sat_core.proved_minimal);
+
+    // Certify and verify full 12/12 connectivity + 0 DRC violations!
+    RouteResult rr_full;
+    const auto cert_full = certify_and_apply_conflict_solution(board, opt, zone, repaired_res, rr_full);
+    REQUIRE(cert_full.committed);
+    REQUIRE(cert_full.violations.empty());
+    REQUIRE(verify_routes(board, rr_full, opt).empty());
+    for (int ni = 0; ni < 12; ++ni) {
+        CHECK(rr_full.nets[static_cast<std::size_t>(ni)].complete());
+        CHECK(krtest::copper_connected(board, rr_full, ni));
+    }
+}
+
+TEST_CASE("conflict_sat: certification rollback guard on external obstacle clash", "[conflict_sat]") {
+    Board board = make_synthetic_board(4, 24000.0, 16000.0, 200.0, 200.0);
+    const RouterOptions opt = test_router_options();
+
+    // Net 0..2 are in the conflict zone; net 3 is an external already-routed net.
+    for (int ni = 0; ni < 4; ++ni) {
+        const double y = 3000.0 + 2500.0 * static_cast<double>(ni);
+        add_smd_pad(board, ni, "R" + std::to_string(ni), "1", 0, {2000.0, y});
+        add_smd_pad(board, ni, "R" + std::to_string(ni), "2", 0, {20000.0, y});
+    }
+
+    // Add an external fixed keepout right across net 1's candidate track at (11000, 5500)!
+    Keepout ko;
+    ko.kind = Keepout::Kind::All;
+    ko.layer = 0;
+    ko.shape = Shape::rect(10500.0, 5000.0, 11500.0, 6000.0);
+    board.keepouts.push_back(ko);
+
+    ConflictZone zone;
+    for (int ni = 0; ni < 3; ++ni) {
+        const double y = 3000.0 + 2500.0 * static_cast<double>(ni);
+        ConflictZoneNet zn;
+        zn.net_id = ni;
+        zn.candidates.push_back(make_fcu_route(0, {{2000.0, y}, {20000.0, y}}));
+        zone.nets.push_back(std::move(zn));
+    }
+
+    // The 3 zone candidates don't conflict with each other, so solve_conflict_zone returns SAT.
+    const ConflictSatResult sol = solve_conflict_zone(board, opt, zone);
+    REQUIRE(sol.status == ConflictSatStatus::Sat);
+    REQUIRE(sol.report.routed_nets == 3);
+
+    // Pre-populate RouteResult with external net 3 already routed cleanly.
+    RouteResult rr;
+    rr.nets.resize(4);
+    rr.nets[3].connections = 1;
+    rr.nets[3].connections_routed = 1;
+    rr.nets[3].wires.push_back(RoutedWire{0, 200.0, {{2000.0, 10500.0}, {20000.0, 10500.0}}});
+    rr.connections = 1;
+    rr.connections_routed = 1;
+    rr.nets_to_route = 1;
+    rr.nets_complete = 1;
+    REQUIRE(verify_routes(board, rr, opt).empty());
+
+    // Certification MUST catch the external keepout clash, reject, and roll back cleanly!
+    const auto cert = certify_and_apply_conflict_solution(board, opt, zone, sol, rr);
+    REQUIRE_FALSE(cert.committed);
+    REQUIRE_FALSE(cert.violations.empty());
+    REQUIRE_FALSE(cert.report.certified);
+    REQUIRE(cert.report.certification_violations == static_cast<int>(cert.violations.size()));
+    REQUIRE_THAT(cert.reject_reason, ContainsSubstring("rolled back"));
+
+    // Verify RouteResult was left completely untouched (clean rollback!).
+    REQUIRE(rr.nets[0].wires.empty());
+    REQUIRE(rr.nets[1].wires.empty());
+    REQUIRE(rr.nets[2].wires.empty());
+    REQUIRE(rr.nets[3].wires.size() == 1);
+    REQUIRE(rr.connections_routed == 1);
+    REQUIRE(verify_routes(board, rr, opt).empty());
+}
+
+TEST_CASE("conflict_sat: CDCL learning, Luby restarts, decision budget cutoff, and determinism",
+          "[conflict_sat]") {
+    // Pigeonhole PHP(7, 6): 7 nets competing for 6 shared F.Cu channels.
+    // Forces non-trivial CDCL conflicts, 1-UIP learned clauses, backjumps, and Luby restarts!
+    Board board = make_synthetic_board(7, 26000.0, 24000.0, 200.0, 200.0);
+    const RouterOptions opt = test_router_options();
+    ConflictZone zone;
+    for (int ni = 0; ni < 7; ++ni) {
+        const double y_pad = 3000.0 + 2500.0 * static_cast<double>(ni);
+        const Vec2 p0{2000.0, y_pad};
+        const Vec2 p1{24000.0, y_pad};
+        add_smd_pad(board, ni, "P" + std::to_string(ni), "1", 0, p0);
+        add_smd_pad(board, ni, "P" + std::to_string(ni), "2", 0, p1);
+        ConflictZoneNet zn;
+        zn.net_id = ni;
+        for (int ch = 0; ch < 6; ++ch) {
+            const double yc = 5000.0 + 2000.0 * static_cast<double>(ch);
+            // Shared horizontal segment on [8000, 18000] forces exact pairwise incompatibility per channel.
+            zn.candidates.push_back(make_fcu_route(ch, {p0, {8000.0, yc}, {18000.0, yc}, p1}));
+        }
+        zone.nets.push_back(std::move(zn));
+    }
+
+    // 1. Generous budget with small restart_base exercises Luby restarts + backjumps + UNSAT core.
+    ConflictSatOptions full_opt;
+    full_opt.max_decisions = 200000;
+    full_opt.restart_base = 4;
+    full_opt.extract_unsat_core = true;
+    const ConflictSatResult r1 = solve_conflict_zone(board, opt, zone, full_opt);
+    const ConflictSatResult r2 = solve_conflict_zone(board, opt, zone, full_opt);
+    REQUIRE(r1.status == ConflictSatStatus::Unsat);
+    REQUIRE(r1 == r2);
+    REQUIRE(r1.report.to_json() == r2.report.to_json());
+    REQUIRE(r1.report.conflicts > 4);
+    REQUIRE(r1.report.learned_clauses > 0);
+    REQUIRE(r1.report.restarts > 0);
+    REQUIRE(r1.report.backjumps > 0);
+    REQUIRE(r1.minimal_unsat_core_net_ids == std::vector<int>({0, 1, 2, 3, 4, 5, 6}));
+
+    // 2. Permuting input zone.nets and candidate order gives BIT-IDENTICAL result and JSON!
+    ConflictZone shuffled = zone;
+    std::reverse(shuffled.nets.begin(), shuffled.nets.end());
+    for (auto& zn : shuffled.nets) std::reverse(zn.candidates.begin(), zn.candidates.end());
+    const ConflictSatResult r_shuf = solve_conflict_zone(board, opt, shuffled, full_opt);
+    REQUIRE(r_shuf.status == r1.status);
+    REQUIRE(r_shuf.assignment == r1.assignment);
+    REQUIRE(r_shuf.minimal_unsat_core_net_ids == r1.minimal_unsat_core_net_ids);
+    REQUIRE(r_shuf.report.decisions == r1.report.decisions);
+    REQUIRE(r_shuf.report.conflicts == r1.report.conflicts);
+    REQUIRE(r_shuf.report.learned_clauses == r1.report.learned_clauses);
+    REQUIRE(r_shuf.report.restarts == r1.report.restarts);
+
+    // 3. Hard deterministic decision budget cutoff!
+    ConflictSatOptions tight_opt = full_opt;
+    tight_opt.max_decisions = 2;
+    const ConflictSatResult b1 = solve_conflict_zone(board, opt, zone, tight_opt);
+    const ConflictSatResult b2 = solve_conflict_zone(board, opt, zone, tight_opt);
+    REQUIRE(b1.status == ConflictSatStatus::BudgetExceeded);
+    REQUIRE(b1.report.decisions == 2);
+    REQUIRE_FALSE(b1.report.proved_optimal);
+    REQUIRE(b1 == b2);
+    REQUIRE(b1.report.to_json() == b2.report.to_json());
+
+    // Standalone UNSAT core extractor also respects tight decision budget deterministically.
+    const UnsatCoreResult core_budget = extract_minimal_unsat_core(board, opt, zone, 2);
+    REQUIRE(core_budget.status == ConflictSatStatus::BudgetExceeded);
+    REQUIRE_FALSE(core_budget.proved_minimal);
+    REQUIRE(core_budget.decisions == 2);
+}
+
+TEST_CASE("conflict_sat: exact continuous clearance geometry & objective tie-breaking", "[conflict_sat]") {
+    Board board = make_synthetic_board(3, 20000.0, 20000.0, 200.0, 200.0);
+    const RouterOptions opt = test_router_options();
+
+    // 1. Same-layer parallel segments: width = 200 (r = 100 each), routed_clearance = 200 + 1 = 201 um.
+    // Center-to-center threshold = 200 + 201 = 401 um.
+    const CandidateRoute seg_a = make_fcu_route(0, {{2000.0, 5000.0}, {10000.0, 5000.0}});
+    const CandidateRoute seg_too_close = make_fcu_route(1, {{2000.0, 5400.0}, {10000.0, 5400.0}});
+    const CandidateRoute seg_clear = make_fcu_route(2, {{2000.0, 5402.0}, {10000.0, 5402.0}});
+    CHECK(candidates_conflict(board, opt, 0, seg_a, 1, seg_too_close));
+    CHECK_FALSE(candidates_conflict(board, opt, 0, seg_a, 1, seg_clear));
+    CHECK(candidates_conflict(board, opt, 0, seg_a, 0, seg_clear));  // same net_id
+
+    // 2. Different layers do not conflict (wires only).
+    CandidateRoute seg_bcu = seg_too_close;
+    seg_bcu.wires[0].layer = 1;
+    CHECK_FALSE(candidates_conflict(board, opt, 0, seg_a, 1, seg_bcu));
+
+    // 3. Single-point wire (degenerate dot) conflicts with overlapping segment.
+    CandidateRoute dot_wire = make_fcu_route(3, {{5000.0, 5100.0}});
+    CHECK(candidates_conflict(board, opt, 0, seg_a, 1, dot_wire));
+
+    // 4. Via hole-to-hole & via hole-to-copper rules.
+    // Via diameter = 600 (r = 300), drill = 300 (r = 150).
+    // hole_to_hole_um with margin = 200 + 10 = 210 -> drill centers must be >= 300 + 210 = 510 um.
+    // copper clearance for vias: 600 + 201 = 801 um.
+    // Test high hole_to_hole_um = 900 to trigger hole-to-hole specifically!
+    RouterOptions hole_opt = opt;
+    hole_opt.hole_to_hole_um = 900.0;
+    hole_opt.hole_clearance_um = 900.0;
+    CandidateRoute via_a;
+    via_a.vias.push_back(RoutedVia{0, {5000.0, 5000.0}});
+    CandidateRoute via_b;
+    via_b.vias.push_back(RoutedVia{0, {6000.0, 5000.0}});  // 1000 um < 300 + 910 = 1210 um
+    CHECK(candidates_conflict(board, hole_opt, 0, via_a, 1, via_b));
+    // Via hole-to-wire: distance from (5000,5000) to wire at y=5900 (r=100) is 800 < 150 + 910 = 1060 um!
+    CandidateRoute wire_near_hole = make_fcu_route(4, {{2000.0, 5900.0}, {10000.0, 5900.0}});
+    CHECK(candidates_conflict(board, hole_opt, 0, via_a, 1, wire_near_hole));
+    CHECK(candidates_conflict(board, hole_opt, 1, wire_near_hole, 0, via_a));
+
+    // 5. Exact optimization: minimize (vias, track_um), then canonical (net_id, candidate_id) tie-break!
+    for (int ni = 0; ni < 2; ++ni) {
+        add_smd_pad(board, ni, "T" + std::to_string(ni), "1", 0, {2000.0, 3000.0 + 4000.0 * ni});
+        add_smd_pad(board, ni, "T" + std::to_string(ni), "2", 0, {12000.0, 3000.0 + 4000.0 * ni});
+    }
+    ConflictZone opt_zone;
+    {
+        // Two coupled nets: two equally optimal solutions with same vias (0) and same total track (20000 um),
+        // differentiated ONLY by canonical (net_id, candidate_id) tie-breaking!
+        ConflictZoneNet n0;
+        n0.net_id = 0;
+        // cand 5 (len 10000) vs cand 2 (len 10000): both legal, canonical tie-break MUST pick cand 2!
+        n0.candidates.push_back(make_fcu_route(5, {{2000.0, 3000.0}, {12000.0, 3000.0}}));
+        n0.candidates.push_back(make_fcu_route(2, {{2000.0, 3000.0}, {12000.0, 3000.0}}));
+        // cand 1 has 2 vias (even if shorter length!) -> 0 vias MUST beat 2 vias!
+        CandidateRoute with_vias = make_fcu_route(1, {{2000.0, 3000.0}, {12000.0, 3000.0}});
+        with_vias.via_count = 2;
+        with_vias.track_um = 5000;
+        n0.candidates.push_back(std::move(with_vias));
+        opt_zone.nets.push_back(std::move(n0));
+
+        ConflictZoneNet n1;
+        n1.net_id = 1;
+        // Coupled with n0's cand 5 so it's a 2-net connected component exercising B&B tie-breaking!
+        n1.candidates.push_back(make_fcu_route(7, {{2000.0, 3200.0}, {12000.0, 3200.0}}));  // conflicts with n0!
+        n1.candidates.push_back(make_fcu_route(4, {{2000.0, 7000.0}, {12000.0, 7000.0}}));  // clean, len 10000
+        n1.candidates.push_back(make_fcu_route(3, {{2000.0, 7000.0}, {12000.0, 7000.0}}));  // clean, len 10000 (wins tie!)
+        opt_zone.nets.push_back(std::move(n1));
+    }
+    const ConflictSatResult opt_res = solve_conflict_zone(board, opt, opt_zone);
+    REQUIRE(opt_res.status == ConflictSatStatus::Sat);
+    REQUIRE(opt_res.report.proved_optimal);
+    REQUIRE(opt_res.report.total_vias == 0);
+    REQUIRE(opt_res.report.total_track_um == 20000);
+    REQUIRE(opt_res.assignment == std::vector<std::pair<int, int>>({{0, 2}, {1, 3}}));
+}
+
+TEST_CASE("conflict_sat: edge cases, validation, 0-candidate net, and JSON telemetry", "[conflict_sat]") {
+    Board board = make_synthetic_board(3, 20000.0, 20000.0, 200.0, 200.0);
+    const RouterOptions opt = test_router_options();
+
+    CHECK(std::string(conflict_sat_status_name(ConflictSatStatus::Sat)) == "SAT");
+    CHECK(std::string(conflict_sat_status_name(ConflictSatStatus::Unsat)) == "UNSAT");
+    CHECK(std::string(conflict_sat_status_name(ConflictSatStatus::BudgetExceeded)) == "BUDGET_EXCEEDED");
+
+    // 1. Empty conflict zone is trivially SAT.
+    ConflictZone empty_zone;
+    const ConflictSatResult empty_res = solve_conflict_zone(board, opt, empty_zone);
+    REQUIRE(empty_res.status == ConflictSatStatus::Sat);
+    REQUIRE(empty_res.report.total_nets == 0);
+    REQUIRE(empty_res.report.proved_optimal);
+    const UnsatCoreResult empty_core = extract_minimal_unsat_core(board, opt, empty_zone);
+    REQUIRE(empty_core.status == ConflictSatStatus::Sat);
+    REQUIRE(empty_core.proved_minimal);
+
+    // 2. Net with 0 candidates produces a 1-net minimal UNSAT core, and MaxSAT routes the rest!
+    ConflictZone zero_cand_zone;
+    {
+        ConflictZoneNet n0;
+        n0.net_id = 0;
+        n0.candidates.push_back(make_fcu_route(0, {{2000.0, 3000.0}, {10000.0, 3000.0}}));
+        zero_cand_zone.nets.push_back(std::move(n0));
+
+        ConflictZoneNet n1;
+        n1.net_id = 1;  // 0 candidates!
+        zero_cand_zone.nets.push_back(std::move(n1));
+    }
+    ConflictSatOptions partial_opt;
+    partial_opt.allow_partial = true;
+    partial_opt.extract_unsat_core = true;
+    const ConflictSatResult zres = solve_conflict_zone(board, opt, zero_cand_zone, partial_opt);
+    REQUIRE(zres.status == ConflictSatStatus::Unsat);
+    REQUIRE(zres.minimal_unsat_core_net_ids == std::vector<int>({1}));
+    REQUIRE(zres.report.routed_nets == 1);
+    REQUIRE(zres.assignment == std::vector<std::pair<int, int>>({{0, 0}, {1, -1}}));
+
+    // Check ConflictGraph::conflicts() bounds and same-net behavior.
+    const ConflictGraph zgraph = build_conflict_graph(board, opt, zero_cand_zone);
+    CHECK_FALSE(zgraph.conflicts(-1, 0, 0, 0));
+    CHECK_FALSE(zgraph.conflicts(0, 5, 0, 0));
+    CHECK_FALSE(zgraph.conflicts(0, 0, 0, 0));
+
+    // 3. JSON serialization includes all required structured versioned telemetry fields.
+    const std::string json = zres.report.to_json();
+    CHECK_THAT(json, ContainsSubstring("\"schema_version\":\"conflict_sat.v1\""));
+    CHECK_THAT(json, ContainsSubstring("\"status\":\"UNSAT\""));
+    CHECK_THAT(json, ContainsSubstring("\"decisions\":"));
+    CHECK_THAT(json, ContainsSubstring("\"conflicts\":"));
+    CHECK_THAT(json, ContainsSubstring("\"learned_clauses\":"));
+    CHECK_THAT(json, ContainsSubstring("\"minimal_unsat_core_net_ids\":[1]"));
+    CHECK_THAT(json, ContainsSubstring("\"chosen_candidates\":[{\"net_id\":0"));
+    CHECK_THAT(json, ContainsSubstring("\"objective_delta\":{"));
+    CHECK_THAT(json, ContainsSubstring("\"certified\":false"));
+    CHECK_THAT(json, ContainsSubstring("\"certification_violations\":0"));
+
+    // 4. Validation guards in build_conflict_graph and certify_and_apply_conflict_solution.
+    ConflictZone bad_range;
+    bad_range.nets.push_back(ConflictZoneNet{99, {}});
+    CHECK_THROWS_AS(build_conflict_graph(board, opt, bad_range), std::invalid_argument);
+    RouteResult rr;
+    CHECK_FALSE(certify_and_apply_conflict_solution(board, opt, bad_range, zres, rr).committed);
+
+    ConflictZone dup_net;
+    dup_net.nets.push_back(ConflictZoneNet{0, {}});
+    dup_net.nets.push_back(ConflictZoneNet{0, {}});
+    CHECK_THROWS_AS(build_conflict_graph(board, opt, dup_net), std::invalid_argument);
+    CHECK_FALSE(certify_and_apply_conflict_solution(board, opt, dup_net, zres, rr).committed);
+
+    ConflictZone too_many;
+    Board big_board = make_synthetic_board(kMaxConflictZoneNets + 1);
+    for (int i = 0; i <= kMaxConflictZoneNets; ++i) too_many.nets.push_back(ConflictZoneNet{i, {}});
+    CHECK_THROWS_AS(build_conflict_graph(big_board, opt, too_many), std::invalid_argument);
+    CHECK_FALSE(certify_and_apply_conflict_solution(big_board, opt, too_many, zres, rr).committed);
+
+    // Reject empty/unrouted solution commit cleanly.
+    ConflictSatResult no_choice;
+    no_choice.status = ConflictSatStatus::Unsat;
+    CHECK_FALSE(certify_and_apply_conflict_solution(board, opt, zero_cand_zone, no_choice, rr).committed);
+
+    // 5. Via-to-via copper clearance (without hole-to-hole triggering first) & ConflictGraph::conflicts().
+    CandidateRoute va, vb_close, vb_clear;
+    va.candidate_id = 0;
+    va.vias.push_back(RoutedVia{0, {5000.0, 5000.0}});
+    vb_close.candidate_id = 0;
+    vb_close.vias.push_back(RoutedVia{0, {5700.0, 5000.0}});  // 700 um: hole ok (510), copper 100 < 201!
+    vb_clear.candidate_id = 1;
+    vb_clear.vias.push_back(RoutedVia{0, {5900.0, 5000.0}});  // 900 um: copper 300 >= 201!
+    CHECK(candidates_conflict(board, opt, 0, va, 1, vb_close));
+    CHECK_FALSE(candidates_conflict(board, opt, 0, va, 1, vb_clear));
+
+    ConflictZone via_zone;
+    via_zone.nets.push_back(ConflictZoneNet{0, {va}});
+    via_zone.nets.push_back(ConflictZoneNet{1, {vb_close, vb_clear}});
+    const ConflictGraph vgraph = build_conflict_graph(board, opt, via_zone);
+    CHECK(vgraph.conflicts(0, 0, 1, 0));
+    CHECK_FALSE(vgraph.conflicts(0, 0, 1, 1));
+
+    // 6. Synthetic certification: candidate_id fallback (candidate_index = -1), out-of-range net_id, bad candidate_id.
+    add_smd_pad(board, 0, "S0", "1", 0, {2000.0, 3000.0});
+    add_smd_pad(board, 0, "S0", "2", 0, {10000.0, 3000.0});
+    ConflictZone single_zone;
+    single_zone.nets.push_back(ConflictZoneNet{0, {
+        make_fcu_route(10, {{2000.0, 3000.0}, {6000.0, 4000.0}, {10000.0, 3000.0}}),  // longer (first)
+        make_fcu_route(20, {{2000.0, 3000.0}, {10000.0, 3000.0}}),                    // shorter (second, wins!)
+    }});
+    const ConflictSatResult single_sol = solve_conflict_zone(board, opt, single_zone);
+    REQUIRE(single_sol.status == ConflictSatStatus::Sat);
+    REQUIRE(single_sol.assignment == std::vector<std::pair<int, int>>({{0, 20}}));
+
+    // Fallback by candidate_id when candidate_index == -1 commits cleanly.
+    ConflictSatResult synth_ok = single_sol;
+    synth_ok.report.chosen_candidates[0].candidate_index = -1;
+    RouteResult rr_synth;
+    const auto cert_fallback = certify_and_apply_conflict_solution(board, opt, single_zone, synth_ok, rr_synth);
+    REQUIRE(cert_fallback.committed);
+    REQUIRE(verify_routes(board, rr_synth, opt).empty());
+
+    // Reject invalid candidate_id when candidate_index == -1.
+    ConflictSatResult synth_bad_cand = synth_ok;
+    synth_bad_cand.report.chosen_candidates[0].candidate_id = 999;
+    CHECK_FALSE(certify_and_apply_conflict_solution(board, opt, single_zone, synth_bad_cand, rr_synth).committed);
+
+    // Reject out-of-range net_id inside solution.report.chosen_candidates.
+    ConflictSatResult synth_bad_net = synth_ok;
+    synth_bad_net.report.chosen_candidates[0].net_id = 77;
+    CHECK_FALSE(certify_and_apply_conflict_solution(board, opt, single_zone, synth_bad_net, rr_synth).committed);
+
+    // 7. JSON string escaping for control characters and quotes.
+    ConflictSatReport esc_rep;
+    esc_rep.schema_version = "v1\"\\\n\r\t";
+    const std::string esc_json = esc_rep.to_json();
+    CHECK_THAT(esc_json, ContainsSubstring("\\\"\\\\\\n\\r\\t"));
+}
+
+TEST_CASE("conflict_sat: weighted B&B via/track improvement, multi-component MaxSAT, and optimization budget",
+          "[conflict_sat]") {
+    Board board = make_synthetic_board(8, 30000.0, 30000.0, 200.0, 200.0);
+    const RouterOptions opt = test_router_options();
+
+    // Part A: Coupled 4-net SAT zone where a greedy/first-branch choice uses extra vias/track,
+    // while weighted B&B finds the globally minimum (vias, track_um) assignment!
+    // Also includes duplicate candidate_id (both 0) to exercise source_candidate_index tie-breaking.
+    ConflictZone opt_zone;
+    for (int i = 0; i < 4; ++i) {
+        ConflictZoneNet zn;
+        zn.net_id = i;
+        // Two channels on F.Cu (y = 4000, 6000, 8000, 10000) with distinct costs:
+        // Cand A (id 0, 2 vias, short): shares y=4000 across nets 0..3 -> expensive vias
+        CandidateRoute c_via = make_fcu_route(0, {{2000.0, 4000.0 + 1500.0 * i}, {10000.0, 4000.0 + 1500.0 * i}});
+        c_via.via_count = 2;
+        c_via.track_um = 8000;
+        // Cand B (id 0, 0 vias, long): duplicate candidate_id=0, clean lane
+        CandidateRoute c_long = make_fcu_route(0, {{2000.0, 4000.0 + 1500.0 * i}, {12000.0, 4000.0 + 1500.0 * i}});
+        c_long.via_count = 0;
+        c_long.track_um = 12000;
+        // Cand C (id 1, 0 vias, medium): conflicts with next net's Cand D on shared y=20000
+        CandidateRoute c_mid = make_fcu_route(1, {{2000.0, 20000.0}, {10000.0, 20000.0}});
+        c_mid.via_count = 0;
+        c_mid.track_um = 9000;
+        // Cand D (id 2, 1 via, short): conflicts with Cand C at y=20000
+        CandidateRoute c_one_via = make_fcu_route(2, {{2000.0, 20000.0}, {10000.0, 20000.0}});
+        c_one_via.via_count = 1;
+        c_one_via.track_um = 8500;
+        zn.candidates = {c_via, c_long, c_mid, c_one_via};
+        opt_zone.nets.push_back(std::move(zn));
+    }
+
+    // Optimal: 1 net takes c_mid (id 1, 0 vias, 9000 um) and the other 3 take c_long (id 0, 0 vias, 12000 um)
+    // -> total_vias = 0, total_track_um = 9000 + 3*12000 = 45000 um.
+    // Canonical (net_id, candidate_id) lexicographical tie-break prefers candidate_id 0 for nets 0..2 and 1 for net 3!
+    const ConflictSatResult best = solve_conflict_zone(board, opt, opt_zone);
+    REQUIRE(best.status == ConflictSatStatus::Sat);
+    REQUIRE(best.report.proved_optimal);
+    REQUIRE(best.report.total_vias == 0);
+    REQUIRE(best.report.total_track_um == 45000);
+    REQUIRE(best.assignment == std::vector<std::pair<int, int>>({{0, 0}, {1, 0}, {2, 0}, {3, 1}}));
+
+    // Tight budget right after SAT is found stops B&B optimization gracefully with proved_optimal == false.
+    ConflictSatOptions sat_only_opt;
+    sat_only_opt.optimize_objective = false;
+    const ConflictSatResult sat_only = solve_conflict_zone(board, opt, opt_zone, sat_only_opt);
+    REQUIRE(sat_only.status == ConflictSatStatus::Sat);
+    ConflictSatOptions opt_tight;
+    opt_tight.max_decisions = sat_only.report.decisions + 1;
+    opt_tight.optimize_objective = true;
+    const ConflictSatResult best_tight = solve_conflict_zone(board, opt, opt_zone, opt_tight);
+    REQUIRE(best_tight.status == ConflictSatStatus::Sat);
+    REQUIRE_FALSE(best_tight.report.proved_optimal);
+    REQUIRE(best_tight.report.decisions == opt_tight.max_decisions);
+
+    // Part B: Multi-component UNSAT zone:
+    //   Component 1 (nets 0, 1, 2): 3-net pigeonhole UNSAT core (competing for 2 channels)
+    //   Component 2 (nets 3, 4): coupled 2-net SAT component (different candidate counts -> exercises
+    //                            seed_greedy_partial ordering & core_local all_in=false!)
+    //   Component 3 (net 5): single-net component where cand 1 beats cand 0!
+    ConflictZone mc_zone;
+    for (int i = 0; i < 3; ++i) {
+        ConflictZoneNet zn;
+        zn.net_id = i;
+        zn.candidates.push_back(make_fcu_route(0, {{2000.0, 2000.0}, {10000.0, 2000.0}}));
+        zn.candidates.push_back(make_fcu_route(1, {{2000.0, 3000.0}, {10000.0, 3000.0}}));
+        mc_zone.nets.push_back(std::move(zn));
+    }
+    {
+        ConflictZoneNet n3;
+        n3.net_id = 3;
+        n3.candidates.push_back(make_fcu_route(0, {{2000.0, 8000.0}, {10000.0, 8000.0}}));
+        mc_zone.nets.push_back(std::move(n3));
+
+        ConflictZoneNet n4;
+        n4.net_id = 4;
+        n4.candidates.push_back(make_fcu_route(0, {{2000.0, 8000.0}, {10000.0, 8000.0}}));  // conflicts with n3!
+        n4.candidates.push_back(make_fcu_route(1, {{2000.0, 9500.0}, {10000.0, 9500.0}}));  // clean!
+        mc_zone.nets.push_back(std::move(n4));
+
+        ConflictZoneNet n5;
+        n5.net_id = 5;
+        n5.candidates.push_back(make_fcu_route(0, {{2000.0, 14000.0}, {14000.0, 14000.0}}));  // longer
+        n5.candidates.push_back(make_fcu_route(1, {{2000.0, 14000.0}, {10000.0, 14000.0}}));  // shorter (wins!)
+        mc_zone.nets.push_back(std::move(n5));
+    }
+
+    ConflictSatOptions mc_opt;
+    mc_opt.allow_partial = true;
+    mc_opt.extract_unsat_core = true;
+    const ConflictSatResult mc_res = solve_conflict_zone(board, opt, mc_zone, mc_opt);
+    REQUIRE(mc_res.status == ConflictSatStatus::Unsat);
+    REQUIRE(mc_res.minimal_unsat_core_net_ids == std::vector<int>({0, 1, 2}));
+    REQUIRE(mc_res.report.routed_nets == 5);  // 2 from comp1 + 2 from comp2 + 1 from comp3!
+    REQUIRE(mc_res.report.proved_optimal);
+    REQUIRE(mc_res.assignment[5] == std::pair<int, int>{5, 1});
+
+    // Tight budget on MaxSAT partial search hits dfs_partial budget cleanly.
+    // Give enough budget for initial CDCL UNSAT proof (e.g. 2) on a larger coupled UNSAT component
+    // so dfs_partial hits max_decisions mid-search!
+    ConflictZone big_php;
+    for (int i = 0; i < 6; ++i) {
+        ConflictZoneNet zn;
+        zn.net_id = i;
+        for (int ch = 0; ch < 5; ++ch) {
+            const double yc = 3000.0 + 1500.0 * static_cast<double>(ch);
+            zn.candidates.push_back(make_fcu_route(ch, {{2000.0, yc}, {10000.0, yc}}));
+        }
+        big_php.nets.push_back(std::move(zn));
+    }
+    const ConflictSatResult php_unsat = solve_conflict_zone(board, opt, big_php);
+    REQUIRE(php_unsat.status == ConflictSatStatus::Unsat);
+    // Now set max_decisions right above the initial UNSAT proof + 1 so MaxSAT B&B hits budget!
+    ConflictSatOptions php_partial_tight;
+    php_partial_tight.allow_partial = true;
+    php_partial_tight.extract_unsat_core = false;
+    php_partial_tight.max_decisions = php_unsat.report.decisions + 2;
+    const ConflictSatResult php_partial = solve_conflict_zone(board, opt, big_php, php_partial_tight);
+    REQUIRE(php_partial.status == ConflictSatStatus::Unsat);
+    REQUIRE(php_partial.report.partial_solution);
+    REQUIRE_FALSE(php_partial.report.proved_optimal);
+    REQUIRE(php_partial.report.routed_nets >= 1);
+
+    // Also test deletion minimization hitting budget mid-minimization!
+    const UnsatCoreResult core_mid_budget =
+        extract_minimal_unsat_core(board, opt, big_php, php_unsat.report.decisions);
+    REQUIRE(core_mid_budget.status == ConflictSatStatus::Unsat);
+    REQUIRE_FALSE(core_mid_budget.core_net_ids.empty());
+}

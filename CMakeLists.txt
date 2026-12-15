@@ -34,6 +34,7 @@ add_library(kr_core STATIC
   src/diff_pair_tuner.cpp
   src/current_sizing.cpp
   src/length_match.cpp
+  src/conflict_sat.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp

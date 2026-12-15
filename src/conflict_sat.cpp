@@ -1,0 +1,1803 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/conflict_sat.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <numeric>
+#include <queue>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "obstacles.hpp"
+
+namespace kr {
+
+namespace {
+
+constexpr double kVerifyTolUm = 1e-3;  // 1 nm, matching src/verify.cpp
+
+bool too_close_um(double gap_um, double need_um) {
+    return gap_um < need_um - kVerifyTolUm || gap_um <= kZeroGap;
+}
+
+double wires_length_um(const std::vector<RoutedWire>& wires) {
+    double total = 0.0;
+    for (const auto& w : wires) {
+        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+            total += norm(w.pts[k + 1] - w.pts[k]);
+        }
+    }
+    return total;
+}
+
+std::int64_t quantize_um(double v) {
+    if (!(v > 0.0)) return 0;
+    return static_cast<std::int64_t>(std::llround(v));
+}
+
+struct GeomItem {
+    int layer = -1;  // -1 = all layers (via)
+    bool via = false;
+    Vec2 p0;
+    Vec2 p1;
+    double radius = 0.0;
+    double drill = 0.0;
+    Box bbox;
+};
+
+struct CandidateGeom {
+    std::vector<GeomItem> items;
+    Box bbox;
+    double max_drill = 0.0;
+};
+
+CandidateGeom extract_candidate_geom(const Board& board, const CandidateRoute& cand) {
+    CandidateGeom g;
+    g.items.reserve(cand.wires.size() * 2 + cand.vias.size());
+    for (const auto& w : cand.wires) {
+        const double r = std::max(0.0, w.width * 0.5);
+        if (w.pts.size() == 1) {
+            GeomItem it;
+            it.layer = w.layer;
+            it.via = false;
+            it.p0 = w.pts[0];
+            it.p1 = w.pts[0];
+            it.radius = r;
+            it.bbox.add(it.p0);
+            it.bbox = it.bbox.inflated(r);
+            g.bbox.add(it.bbox);
+            g.items.push_back(it);
+        } else {
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                GeomItem it;
+                it.layer = w.layer;
+                it.via = false;
+                it.p0 = w.pts[k];
+                it.p1 = w.pts[k + 1];
+                it.radius = r;
+                it.bbox.add(it.p0);
+                it.bbox.add(it.p1);
+                it.bbox = it.bbox.inflated(r);
+                g.bbox.add(it.bbox);
+                g.items.push_back(it);
+            }
+        }
+    }
+    for (const auto& v : cand.vias) {
+        const bool known = v.padstack >= 0 && v.padstack < static_cast<int>(board.vias.size());
+        const double dia = known ? board.vias[static_cast<std::size_t>(v.padstack)].diameter : 0.0;
+        const double drill = known ? board.vias[static_cast<std::size_t>(v.padstack)].drill : 0.0;
+        GeomItem it;
+        it.layer = -1;
+        it.via = true;
+        it.p0 = v.pos;
+        it.p1 = v.pos;
+        it.radius = std::max(0.0, dia * 0.5);
+        it.drill = std::max(0.0, drill);
+        it.bbox.add(v.pos);
+        it.bbox = it.bbox.inflated(std::max(it.radius, it.drill * 0.5));
+        g.bbox.add(it.bbox);
+        g.max_drill = std::max(g.max_drill, it.drill);
+        g.items.push_back(it);
+    }
+    return g;
+}
+
+bool boxes_within(const Box& a, const Box& b, double reach) {
+    if (a.empty() || b.empty()) return false;
+    return !(a.x1 + reach < b.x0 || b.x1 + reach < a.x0 || a.y1 + reach < b.y0 || b.y1 + reach < a.y0);
+}
+
+bool geoms_conflict(const CandidateGeom& ga,
+                    const CandidateGeom& gb,
+                    double copper_need,
+                    const RouterOptions& opt_m) {
+    if (ga.items.empty() || gb.items.empty()) return false;
+    const double max_drill = std::max(ga.max_drill, gb.max_drill);
+    const double reach =
+        std::max({copper_need, opt_m.hole_clearance_um + max_drill * 0.5, opt_m.hole_to_hole_um + max_drill}) + 1.0;
+    if (!boxes_within(ga.bbox, gb.bbox, reach)) return false;
+
+    for (const auto& a : ga.items) {
+        for (const auto& b : gb.items) {
+            if (!a.via && !b.via && a.layer != b.layer) continue;
+            if (!boxes_within(a.bbox, b.bbox, reach)) continue;
+
+            // Via hole-to-hole rule (matches verify.cpp:180-184).
+            if (a.via && b.via && a.drill > 0.0 && b.drill > 0.0 &&
+                norm(a.p0 - b.p0) < (a.drill + b.drill) * 0.5 + opt_m.hole_to_hole_um - kVerifyTolUm) {
+                return true;
+            }
+
+            // Via hole-to-copper rule (matches verify.cpp:190-196).
+            if (a.via && a.drill > 0.0) {
+                const double dist_to_copper =
+                    b.via ? std::max(0.0, norm(a.p0 - b.p0) - b.radius)
+                          : std::max(0.0, dist_point_segment(a.p0, b.p0, b.p1) - b.radius);
+                if (dist_to_copper < a.drill * 0.5 + opt_m.hole_clearance_um - kVerifyTolUm) return true;
+            }
+            if (b.via && b.drill > 0.0) {
+                const double dist_to_copper =
+                    a.via ? std::max(0.0, norm(b.p0 - a.p0) - a.radius)
+                          : std::max(0.0, dist_point_segment(b.p0, a.p0, a.p1) - a.radius);
+                if (dist_to_copper < b.drill * 0.5 + opt_m.hole_clearance_um - kVerifyTolUm) return true;
+            }
+
+            // Copper-to-copper clearance rule (matches verify.cpp:197-203).
+            double center_dist = 0.0;
+            if (a.via && b.via) {
+                center_dist = norm(a.p0 - b.p0);
+            } else if (a.via) {
+                center_dist = dist_point_segment(a.p0, b.p0, b.p1);
+            } else if (b.via) {
+                center_dist = dist_point_segment(b.p0, a.p0, a.p1);
+            } else {
+                center_dist = dist_segment_segment(a.p0, a.p1, b.p0, b.p1);
+            }
+            const double gap = std::max(0.0, center_dist - (a.radius + b.radius));
+            if (too_close_um(gap, copper_need)) return true;
+        }
+    }
+    return false;
+}
+
+std::int64_t luby_value(int idx) {
+    if (idx <= 1) return 1;
+    int k = 1;
+    while (k < 30 && ((1LL << k) - 1) < static_cast<std::int64_t>(idx)) ++k;
+    const std::int64_t full = (1LL << k) - 1;
+    if (static_cast<std::int64_t>(idx) == full) return 1LL << (k - 1);
+    return luby_value(idx - static_cast<int>(1LL << (k - 1)) + 1);
+}
+
+// ---------------------------------------------------------------------------
+// Bounded Deterministic CDCL SAT Core (2WL + 1-UIP + Backjumping + Luby + Assumptions)
+// ---------------------------------------------------------------------------
+
+class CdclSolver {
+public:
+    enum class SolveOutcome {
+        Sat,
+        Unsat,
+        BudgetExceeded,
+    };
+
+    explicit CdclSolver(int num_vars, int restart_base)
+        : restart_base_(std::max(1, restart_base)),
+          watches_(static_cast<std::size_t>(num_vars) * 2),
+          assign_(static_cast<std::size_t>(num_vars), -1),
+          level_(static_cast<std::size_t>(num_vars), 0),
+          reason_(static_cast<std::size_t>(num_vars), -1),
+          saved_phase_(static_cast<std::size_t>(num_vars), 1),
+          activity_(static_cast<std::size_t>(num_vars), 0),
+          seen_(static_cast<std::size_t>(num_vars), 0) {}
+
+    static constexpr int pos_lit(int v) { return v << 1; }
+    static constexpr int neg_lit(int v) { return (v << 1) | 1; }
+    static constexpr int lit_var(int l) { return l >> 1; }
+    static constexpr bool lit_sign(int l) { return (l & 1) != 0; }
+    static constexpr int neg(int l) { return l ^ 1; }
+
+    void set_branch_order(std::vector<int> order) { branch_order_ = std::move(order); }
+
+    void add_clause(std::vector<int> lits) {
+        if (!ok_) return;
+        std::sort(lits.begin(), lits.end());
+        lits.erase(std::unique(lits.begin(), lits.end()), lits.end());
+        for (std::size_t i = 0; i + 1 < lits.size(); ++i) {
+            if (lits[i] == neg(lits[i + 1])) return;  // tautology
+        }
+        if (lits.empty()) {
+            ok_ = false;
+            return;
+        }
+        if (lits.size() == 1) {
+            const int l = lits[0];
+            if (is_false(l)) {
+                ok_ = false;
+                return;
+            }
+            if (is_undef(l)) enqueue(l, -1);
+            return;
+        }
+        const int ci = static_cast<int>(clauses_.size());
+        watches_[static_cast<std::size_t>(lits[0])].push_back(ci);
+        watches_[static_cast<std::size_t>(lits[1])].push_back(ci);
+        clauses_.push_back(Clause{std::move(lits), false});
+    }
+
+    SolveOutcome solve(const std::vector<int>& assumptions,
+                       std::int64_t max_decisions_total,
+                       std::vector<int>& out_model,
+                       std::vector<int>& out_core) {
+        out_model.clear();
+        out_core.clear();
+        backtrack_to(0);
+        if (!ok_) return SolveOutcome::Unsat;
+
+        if (propagate() != -1) {
+            ok_ = false;
+            return SolveOutcome::Unsat;
+        }
+
+        int luby_idx = 1;
+        std::int64_t conflicts_since_restart = 0;
+        std::int64_t restart_limit = luby_value(luby_idx) * static_cast<std::int64_t>(restart_base_);
+        std::vector<int> learned;
+
+        while (true) {
+            const int confl = propagate();
+            if (confl != -1) {
+                ++conflicts_;
+                ++conflicts_since_restart;
+                const int cur_lvl = current_level();
+                if (cur_lvl == 0) {
+                    ok_ = false;
+                    return SolveOutcome::Unsat;
+                }
+                int bt_level = 0;
+                analyze(confl, learned, bt_level);
+                if (bt_level < cur_lvl - 1) ++backjumps_;
+                backtrack_to(bt_level);
+                if (learned.size() == 1) {
+                    enqueue(learned[0], -1);
+                } else {
+                    const int ci = static_cast<int>(clauses_.size());
+                    watches_[static_cast<std::size_t>(learned[0])].push_back(ci);
+                    watches_[static_cast<std::size_t>(learned[1])].push_back(ci);
+                    clauses_.push_back(Clause{learned, true});
+                    ++learned_clauses_;
+                    enqueue(learned[0], ci);
+                }
+                decay_var_activity();
+                continue;
+            }
+
+            if (conflicts_since_restart >= restart_limit && current_level() > 0) {
+                backtrack_to(0);
+                ++restarts_;
+                ++luby_idx;
+                conflicts_since_restart = 0;
+                restart_limit = luby_value(luby_idx) * static_cast<std::int64_t>(restart_base_);
+            }
+
+            // Apply assumptions in canonical order before free branching.
+            bool assumption_branched = false;
+            while (static_cast<std::size_t>(current_level()) < assumptions.size()) {
+                const int a = assumptions[static_cast<std::size_t>(current_level())];
+                if (is_true(a)) {
+                    new_decision_level();  // dummy level keeps level aligned with assumption index
+                } else if (is_false(a)) {
+                    analyze_final(a, out_core);
+                    backtrack_to(0);
+                    return SolveOutcome::Unsat;
+                } else {
+                    new_decision_level();
+                    enqueue(a, -1);
+                    assumption_branched = true;
+                    break;
+                }
+            }
+            if (assumption_branched) continue;
+
+            const int next_lit = pick_branch_lit();
+            if (next_lit == -1) {
+                out_model = assign_;
+                backtrack_to(0);
+                return SolveOutcome::Sat;
+            }
+
+            if (decisions_ >= max_decisions_total) {
+                backtrack_to(0);
+                return SolveOutcome::BudgetExceeded;
+            }
+            ++decisions_;
+            new_decision_level();
+            enqueue(next_lit, -1);
+        }
+    }
+
+    std::int64_t decisions() const { return decisions_; }
+    std::int64_t propagations() const { return propagations_; }
+    std::int64_t conflicts() const { return conflicts_; }
+    std::int64_t learned_clauses() const { return learned_clauses_; }
+    std::int64_t restarts() const { return restarts_; }
+    std::int64_t backjumps() const { return backjumps_; }
+
+private:
+    struct Clause {
+        std::vector<int> lits;
+        bool learned = false;
+    };
+
+    int current_level() const { return static_cast<int>(trail_lim_.size()); }
+
+    int lit_val(int l) const {
+        const int a = assign_[static_cast<std::size_t>(lit_var(l))];
+        if (a == -1) return -1;
+        return lit_sign(l) ? (1 - a) : a;
+    }
+
+    bool is_true(int l) const { return lit_val(l) == 1; }
+    bool is_false(int l) const { return lit_val(l) == 0; }
+    bool is_undef(int l) const { return lit_val(l) == -1; }
+
+    void new_decision_level() { trail_lim_.push_back(trail_.size()); }
+
+    void enqueue(int lit, int reason_ci) {
+        const int v = lit_var(lit);
+        assign_[static_cast<std::size_t>(v)] = lit_sign(lit) ? 0 : 1;
+        level_[static_cast<std::size_t>(v)] = current_level();
+        reason_[static_cast<std::size_t>(v)] = reason_ci;
+        trail_.push_back(lit);
+    }
+
+    void backtrack_to(int target_level) {
+        if (current_level() <= target_level) return;
+        const std::size_t lim = trail_lim_[static_cast<std::size_t>(target_level)];
+        for (std::size_t i = trail_.size(); i-- > lim;) {
+            const int v = lit_var(trail_[i]);
+            saved_phase_[static_cast<std::size_t>(v)] = assign_[static_cast<std::size_t>(v)];
+            assign_[static_cast<std::size_t>(v)] = -1;
+            reason_[static_cast<std::size_t>(v)] = -1;
+            level_[static_cast<std::size_t>(v)] = 0;
+        }
+        trail_.resize(lim);
+        trail_lim_.resize(static_cast<std::size_t>(target_level));
+        qhead_ = trail_.size();
+    }
+
+    void bump_var_activity(int v) {
+        activity_[static_cast<std::size_t>(v)] += var_inc_;
+        if (activity_[static_cast<std::size_t>(v)] > (1ULL << 50)) {
+            for (auto& a : activity_) a >>= 20;
+            var_inc_ = std::max<std::uint64_t>(1ULL, var_inc_ >> 20);
+        }
+    }
+
+    void decay_var_activity() {
+        var_inc_ = var_inc_ + (var_inc_ >> 4) + 1ULL;
+        if (var_inc_ > (1ULL << 46)) {
+            for (auto& a : activity_) a >>= 20;
+            var_inc_ = std::max<std::uint64_t>(1ULL, var_inc_ >> 20);
+        }
+    }
+
+    int propagate() {
+        while (qhead_ < trail_.size()) {
+            const int p = trail_[qhead_++];
+            ++propagations_;
+            const int false_lit = neg(p);
+            auto& ws = watches_[static_cast<std::size_t>(false_lit)];
+            std::size_t i = 0;
+            std::size_t j = 0;
+            while (i < ws.size()) {
+                const int ci = ws[i++];
+                auto& lits = clauses_[static_cast<std::size_t>(ci)].lits;
+                if (lits[0] == false_lit) std::swap(lits[0], lits[1]);
+                const int first = lits[0];
+                if (is_true(first)) {
+                    ws[j++] = ci;
+                    continue;
+                }
+                bool moved = false;
+                for (std::size_t k = 2; k < lits.size(); ++k) {
+                    if (!is_false(lits[k])) {
+                        lits[1] = lits[k];
+                        lits[k] = false_lit;
+                        watches_[static_cast<std::size_t>(lits[1])].push_back(ci);
+                        moved = true;
+                        break;
+                    }
+                }
+                if (moved) continue;
+                ws[j++] = ci;
+                if (is_false(first)) {
+                    while (i < ws.size()) ws[j++] = ws[i++];
+                    ws.resize(j);
+                    qhead_ = trail_.size();
+                    return ci;
+                }
+                enqueue(first, ci);
+            }
+            ws.resize(j);
+        }
+        return -1;
+    }
+
+    void analyze(int confl_ci, std::vector<int>& out_learned, int& out_bt_level) {
+        out_learned.clear();
+        out_learned.push_back(-1);
+        const int cur_lvl = current_level();
+        int path_c = 0;
+        int p = -1;
+        int ci = confl_ci;
+        std::size_t idx = trail_.size();
+        if (++seen_stamp_ == 0) {
+            std::fill(seen_.begin(), seen_.end(), 0u);
+            seen_stamp_ = 1;
+        }
+
+        do {
+            const auto& lits = clauses_[static_cast<std::size_t>(ci)].lits;
+            for (const int q : lits) {
+                if (p != -1 && lit_var(q) == lit_var(p)) continue;
+                const int v = lit_var(q);
+                if (seen_[static_cast<std::size_t>(v)] != seen_stamp_ &&
+                    level_[static_cast<std::size_t>(v)] > 0) {
+                    bump_var_activity(v);
+                    seen_[static_cast<std::size_t>(v)] = seen_stamp_;
+                    if (level_[static_cast<std::size_t>(v)] >= cur_lvl) {
+                        ++path_c;
+                    } else {
+                        out_learned.push_back(q);
+                    }
+                }
+            }
+            while (true) {
+                --idx;
+                p = trail_[idx];
+                if (seen_[static_cast<std::size_t>(lit_var(p))] == seen_stamp_) break;
+            }
+            ci = reason_[static_cast<std::size_t>(lit_var(p))];
+            seen_[static_cast<std::size_t>(lit_var(p))] = 0;
+            --path_c;
+        } while (path_c > 0);
+
+        out_learned[0] = neg(p);
+        if (out_learned.size() == 1) {
+            out_bt_level = 0;
+        } else {
+            std::size_t max_i = 1;
+            int max_lvl = level_[static_cast<std::size_t>(lit_var(out_learned[1]))];
+            for (std::size_t k = 2; k < out_learned.size(); ++k) {
+                const int lvl = level_[static_cast<std::size_t>(lit_var(out_learned[k]))];
+                if (lvl > max_lvl) {
+                    max_lvl = lvl;
+                    max_i = k;
+                }
+            }
+            std::swap(out_learned[1], out_learned[max_i]);
+            out_bt_level = max_lvl;
+        }
+    }
+
+    void analyze_final(int false_assumption, std::vector<int>& out_core) {
+        out_core.clear();
+        out_core.push_back(false_assumption);
+        const int av = lit_var(false_assumption);
+        if (trail_lim_.empty() || level_[static_cast<std::size_t>(av)] == 0) return;
+
+        if (++seen_stamp_ == 0) {
+            std::fill(seen_.begin(), seen_.end(), 0u);
+            seen_stamp_ = 1;
+        }
+        seen_[static_cast<std::size_t>(av)] = seen_stamp_;
+        const std::size_t stop = trail_lim_[0];
+        for (std::size_t i = trail_.size(); i-- > stop;) {
+            const int lit = trail_[i];
+            const int x = lit_var(lit);
+            if (seen_[static_cast<std::size_t>(x)] == seen_stamp_) {
+                const int r = reason_[static_cast<std::size_t>(x)];
+                if (r == -1) {
+                    out_core.push_back(lit);
+                } else {
+                    for (const int q : clauses_[static_cast<std::size_t>(r)].lits) {
+                        const int qv = lit_var(q);
+                        if (qv != x && level_[static_cast<std::size_t>(qv)] > 0) {
+                            seen_[static_cast<std::size_t>(qv)] = seen_stamp_;
+                        }
+                    }
+                }
+                seen_[static_cast<std::size_t>(x)] = 0;
+            }
+        }
+    }
+
+    int pick_branch_lit() const {
+        int best_var = -1;
+        std::uint64_t best_act = 0;
+        for (const int v : branch_order_) {
+            if (assign_[static_cast<std::size_t>(v)] != -1) continue;
+            const std::uint64_t act = activity_[static_cast<std::size_t>(v)];
+            if (best_var == -1 || act > best_act) {
+                best_var = v;
+                best_act = act;
+            }
+        }
+        if (best_var == -1) return -1;
+        return saved_phase_[static_cast<std::size_t>(best_var)] ? pos_lit(best_var) : neg_lit(best_var);
+    }
+
+    int restart_base_ = 32;
+    bool ok_ = true;
+    std::vector<Clause> clauses_;
+    std::vector<std::vector<int>> watches_;
+    std::vector<int> assign_;
+    std::vector<int> level_;
+    std::vector<int> reason_;
+    std::vector<int> saved_phase_;
+    std::vector<int> trail_;
+    std::vector<std::size_t> trail_lim_;
+    std::size_t qhead_ = 0;
+    std::vector<std::uint64_t> activity_;
+    std::uint64_t var_inc_ = 1ULL << 16;
+    std::vector<std::uint32_t> seen_;
+    std::uint32_t seen_stamp_ = 0;
+    std::vector<int> branch_order_;
+
+    std::int64_t decisions_ = 0;
+    std::int64_t propagations_ = 0;
+    std::int64_t conflicts_ = 0;
+    std::int64_t learned_clauses_ = 0;
+    std::int64_t restarts_ = 0;
+    std::int64_t backjumps_ = 0;
+};
+
+CdclSolver build_cdcl_for_graph(const ConflictGraph& graph, int restart_base) {
+    const int n = static_cast<int>(graph.nets.size());
+    const int num_vars = graph.total_vars + n;
+    CdclSolver solver(num_vars, restart_base);
+
+    // Build deterministic cost-first canonical variable preference order.
+    std::vector<int> branch_order;
+    branch_order.reserve(static_cast<std::size_t>(graph.total_vars));
+    for (int i = 0; i < n; ++i) {
+        const auto& cands = graph.nets[static_cast<std::size_t>(i)].candidates;
+        std::vector<int> local_idx(cands.size());
+        std::iota(local_idx.begin(), local_idx.end(), 0);
+        std::sort(local_idx.begin(), local_idx.end(), [&](int a, int b) {
+            const auto& ca = cands[static_cast<std::size_t>(a)];
+            const auto& cb = cands[static_cast<std::size_t>(b)];
+            if (ca.via_count != cb.via_count) return ca.via_count < cb.via_count;
+            if (ca.track_um != cb.track_um) return ca.track_um < cb.track_um;
+            if (ca.candidate_id != cb.candidate_id) return ca.candidate_id < cb.candidate_id;
+            return ca.source_candidate_index < cb.source_candidate_index;
+        });
+        for (const int p : local_idx) {
+            branch_order.push_back(graph.var_offset[static_cast<std::size_t>(i)] + p);
+        }
+    }
+    solver.set_branch_order(std::move(branch_order));
+
+    // Per-net clauses: conditional At-Least-One, deactivation implications, and At-Most-One.
+    for (int i = 0; i < n; ++i) {
+        const int act_v = graph.total_vars + i;
+        const int base = graph.var_offset[static_cast<std::size_t>(i)];
+        const int k = static_cast<int>(graph.nets[static_cast<std::size_t>(i)].candidates.size());
+
+        std::vector<int> alo;
+        alo.reserve(static_cast<std::size_t>(k) + 1);
+        alo.push_back(CdclSolver::neg_lit(act_v));
+        for (int p = 0; p < k; ++p) {
+            const int v = base + p;
+            alo.push_back(CdclSolver::pos_lit(v));
+            // (~x_{i,p} v act_i): deactivating net i forces all its candidates false.
+            solver.add_clause({CdclSolver::neg_lit(v), CdclSolver::pos_lit(act_v)});
+        }
+        solver.add_clause(std::move(alo));
+
+        // Pairwise At-Most-One for net i.
+        for (int p = 0; p < k; ++p) {
+            for (int q = p + 1; q < k; ++q) {
+                solver.add_clause({CdclSolver::neg_lit(base + p), CdclSolver::neg_lit(base + q)});
+            }
+        }
+    }
+
+    // Pairwise inter-net conflict clauses (~v_a v ~v_b), each added once for v_a < v_b.
+    for (int va = 0; va < graph.total_vars; ++va) {
+        for (const int vb : graph.adj[static_cast<std::size_t>(va)]) {
+            if (va < vb) {
+                solver.add_clause({CdclSolver::neg_lit(va), CdclSolver::neg_lit(vb)});
+            }
+        }
+    }
+
+    return solver;
+}
+
+std::vector<int> core_lits_to_net_indices(const std::vector<int>& core_lits, int total_vars, int num_nets) {
+    std::vector<int> idxs;
+    idxs.reserve(core_lits.size());
+    for (const int lit : core_lits) {
+        if (CdclSolver::lit_sign(lit)) continue;  // only positive activation assumptions
+        const int v = CdclSolver::lit_var(lit);
+        if (v >= total_vars && v < total_vars + num_nets) {
+            idxs.push_back(v - total_vars);
+        }
+    }
+    std::sort(idxs.begin(), idxs.end());
+    idxs.erase(std::unique(idxs.begin(), idxs.end()), idxs.end());
+    return idxs;
+}
+
+// Extract minimal UNSAT core (in normalized net indices) using an existing CdclSolver
+// (reusing its learned clauses soundly) starting from an initial UNSAT core `initial_core`.
+bool minimize_unsat_core_indices(const ConflictGraph& graph,
+                                 CdclSolver& solver,
+                                 std::vector<int>& core_indices,
+                                 std::int64_t max_decisions_total) {
+    const int n = static_cast<int>(graph.nets.size());
+    if (core_indices.size() <= 1) return true;
+
+    std::vector<std::uint8_t> in_core(static_cast<std::size_t>(n), 0);
+    for (const int idx : core_indices) in_core[static_cast<std::size_t>(idx)] = 1;
+
+    const std::vector<int> snapshot = core_indices;  // already sorted ascending by net_id
+    std::vector<int> model;
+    std::vector<int> sub_core_lits;
+    std::vector<int> assumptions;
+    assumptions.reserve(static_cast<std::size_t>(n));
+    bool proved_minimal = true;
+
+    for (const int drop_idx : snapshot) {
+        if (!in_core[static_cast<std::size_t>(drop_idx)]) continue;
+
+        assumptions.clear();
+        for (int i = 0; i < n; ++i) {
+            if (i != drop_idx && in_core[static_cast<std::size_t>(i)]) {
+                assumptions.push_back(CdclSolver::pos_lit(graph.total_vars + i));
+            }
+        }
+        for (int i = 0; i < n; ++i) {
+            if (i == drop_idx || !in_core[static_cast<std::size_t>(i)]) {
+                assumptions.push_back(CdclSolver::neg_lit(graph.total_vars + i));
+            }
+        }
+
+        const auto outcome = solver.solve(assumptions, max_decisions_total, model, sub_core_lits);
+        if (outcome == CdclSolver::SolveOutcome::BudgetExceeded) {
+            proved_minimal = false;
+            break;
+        }
+        if (outcome == CdclSolver::SolveOutcome::Unsat) {
+            // drop_idx is redundant; shrink in_core to the even tighter returned core if non-empty.
+            in_core[static_cast<std::size_t>(drop_idx)] = 0;
+            const auto tighter = core_lits_to_net_indices(sub_core_lits, graph.total_vars, n);
+            if (!tighter.empty()) {
+                std::fill(in_core.begin(), in_core.end(), 0);
+                for (const int idx : tighter) in_core[static_cast<std::size_t>(idx)] = 1;
+            }
+        }
+        // If SAT, drop_idx is necessary; keep in_core[drop_idx] == 1.
+    }
+
+    core_indices.clear();
+    for (int i = 0; i < n; ++i) {
+        if (in_core[static_cast<std::size_t>(i)]) core_indices.push_back(i);
+    }
+    return proved_minimal;
+}
+
+// ---------------------------------------------------------------------------
+// Connected-Component Weighted Branch-and-Bound (Full Optimal & MaxSAT Partial)
+// ---------------------------------------------------------------------------
+
+std::vector<std::vector<int>> net_connected_components(const ConflictGraph& graph) {
+    const int n = static_cast<int>(graph.nets.size());
+    std::vector<int> var_to_net(static_cast<std::size_t>(graph.total_vars), -1);
+    for (int i = 0; i < n; ++i) {
+        const int b = graph.var_offset[static_cast<std::size_t>(i)];
+        const int e = graph.var_offset[static_cast<std::size_t>(i + 1)];
+        for (int v = b; v < e; ++v) var_to_net[static_cast<std::size_t>(v)] = i;
+    }
+    std::vector<std::vector<int>> net_adj(static_cast<std::size_t>(n));
+    for (int v = 0; v < graph.total_vars; ++v) {
+        const int na = var_to_net[static_cast<std::size_t>(v)];
+        for (const int u : graph.adj[static_cast<std::size_t>(v)]) {
+            const int nb = var_to_net[static_cast<std::size_t>(u)];
+            if (na != nb) net_adj[static_cast<std::size_t>(na)].push_back(nb);
+        }
+    }
+    for (auto& row : net_adj) {
+        std::sort(row.begin(), row.end());
+        row.erase(std::unique(row.begin(), row.end()), row.end());
+    }
+
+    std::vector<std::uint8_t> visited(static_cast<std::size_t>(n), 0);
+    std::vector<std::vector<int>> comps;
+    for (int i = 0; i < n; ++i) {
+        if (visited[static_cast<std::size_t>(i)]) continue;
+        std::vector<int> comp;
+        std::queue<int> q;
+        visited[static_cast<std::size_t>(i)] = 1;
+        q.push(i);
+        while (!q.empty()) {
+            const int u = q.front();
+            q.pop();
+            comp.push_back(u);
+            for (const int w : net_adj[static_cast<std::size_t>(u)]) {
+                if (!visited[static_cast<std::size_t>(w)]) {
+                    visited[static_cast<std::size_t>(w)] = 1;
+                    q.push(w);
+                }
+            }
+        }
+        std::sort(comp.begin(), comp.end());
+        comps.push_back(std::move(comp));
+    }
+    return comps;
+}
+
+struct ComponentBnB {
+    const ConflictGraph& graph;
+    const std::vector<int>& comp;  // sorted ascending normalized net indices
+    std::vector<int> net_to_local;
+    std::vector<std::vector<int>> cand_order;  // per local net: candidate indices sorted by cost
+    std::vector<int> conflict_degree;          // per local net
+    std::vector<int> var_to_local_net;
+
+    // Search state
+    std::vector<int> chosen;          // -1 = unfixed, -2 = explicitly unrouted, >= 0 = cand_idx
+    std::vector<int> avail_count;     // surviving candidates per local net
+    std::vector<int> elim_count;      // > 0 means candidate var eliminated
+    std::vector<int> elim_trail;      // trail of eliminated candidate vars (for O(touched) undo)
+    std::vector<int> core_local;      // local indices of known UNSAT core inside this component (if any)
+
+    // Best incumbent
+    int best_routed = -1;
+    int best_vias = std::numeric_limits<int>::max();
+    std::int64_t best_track = std::numeric_limits<std::int64_t>::max();
+    std::vector<int> best_choice;     // -1 = unrouted, >= 0 = cand_idx
+
+    std::int64_t& decisions;
+    std::int64_t max_decisions;
+    bool budget_hit = false;
+
+    ComponentBnB(const ConflictGraph& g,
+                 const std::vector<int>& c,
+                 const std::vector<int>& unsat_core_net_indices,
+                 std::int64_t& dec_counter,
+                 std::int64_t max_dec)
+        : graph(g),
+          comp(c),
+          net_to_local(g.nets.size(), -1),
+          cand_order(c.size()),
+          conflict_degree(c.size(), 0),
+          var_to_local_net(static_cast<std::size_t>(g.total_vars), -1),
+          chosen(c.size(), -1),
+          avail_count(c.size(), 0),
+          elim_count(static_cast<std::size_t>(g.total_vars), 0),
+          best_choice(c.size(), -1),
+          decisions(dec_counter),
+          max_decisions(max_dec) {
+        const int m = static_cast<int>(comp.size());
+        for (int li = 0; li < m; ++li) {
+            const int ni = comp[static_cast<std::size_t>(li)];
+            net_to_local[static_cast<std::size_t>(ni)] = li;
+            const auto& cands = graph.nets[static_cast<std::size_t>(ni)].candidates;
+            avail_count[static_cast<std::size_t>(li)] = static_cast<int>(cands.size());
+            cand_order[static_cast<std::size_t>(li)].resize(cands.size());
+            std::iota(cand_order[static_cast<std::size_t>(li)].begin(),
+                      cand_order[static_cast<std::size_t>(li)].end(), 0);
+            std::sort(cand_order[static_cast<std::size_t>(li)].begin(),
+                      cand_order[static_cast<std::size_t>(li)].end(), [&](int a, int b) {
+                          const auto& ca = cands[static_cast<std::size_t>(a)];
+                          const auto& cb = cands[static_cast<std::size_t>(b)];
+                          if (ca.via_count != cb.via_count) return ca.via_count < cb.via_count;
+                          if (ca.track_um != cb.track_um) return ca.track_um < cb.track_um;
+                          if (ca.candidate_id != cb.candidate_id) return ca.candidate_id < cb.candidate_id;
+                          return ca.source_candidate_index < cb.source_candidate_index;
+                      });
+            const int base = graph.var_offset[static_cast<std::size_t>(ni)];
+            for (std::size_t p = 0; p < cands.size(); ++p) {
+                const int v = base + static_cast<int>(p);
+                var_to_local_net[static_cast<std::size_t>(v)] = li;
+                conflict_degree[static_cast<std::size_t>(li)] += static_cast<int>(graph.adj[static_cast<std::size_t>(v)].size());
+            }
+        }
+        // Check if the entire known UNSAT core lies inside this component.
+        if (!unsat_core_net_indices.empty()) {
+            bool all_in = true;
+            std::vector<int> local_core;
+            for (const int ni : unsat_core_net_indices) {
+                const int li = net_to_local[static_cast<std::size_t>(ni)];
+                if (li < 0) {
+                    all_in = false;
+                    break;
+                }
+                local_core.push_back(li);
+            }
+            if (all_in) core_local = std::move(local_core);
+        }
+    }
+
+    bool canonical_better(const std::vector<int>& a, const std::vector<int>& b) const {
+        const int m = static_cast<int>(comp.size());
+        for (int li = 0; li < m; ++li) {
+            const int pa = a[static_cast<std::size_t>(li)] >= 0 ? a[static_cast<std::size_t>(li)] : -1;
+            const int pb = b[static_cast<std::size_t>(li)] >= 0 ? b[static_cast<std::size_t>(li)] : -1;
+            if (pa == pb) continue;
+            if (pa >= 0 && pb < 0) return true;
+            if (pa < 0 && pb >= 0) return false;
+            const auto& cands = graph.nets[static_cast<std::size_t>(comp[static_cast<std::size_t>(li)])].candidates;
+            const auto& ca = cands[static_cast<std::size_t>(pa)];
+            const auto& cb = cands[static_cast<std::size_t>(pb)];
+            if (ca.candidate_id != cb.candidate_id) return ca.candidate_id < cb.candidate_id;
+            return ca.source_candidate_index < cb.source_candidate_index;
+        }
+        return false;
+    }
+
+    void consider_incumbent(int routed, int vias, std::int64_t track, const std::vector<int>& cand_choice) {
+        bool better = false;
+        if (routed != best_routed) {
+            better = routed > best_routed;
+        } else if (vias != best_vias) {
+            better = vias < best_vias;
+        } else if (track != best_track) {
+            better = track < best_track;
+        } else {
+            better = canonical_better(cand_choice, best_choice);
+        }
+        if (better) {
+            best_routed = routed;
+            best_vias = vias;
+            best_track = track;
+            best_choice.resize(comp.size());
+            for (std::size_t li = 0; li < comp.size(); ++li) {
+                best_choice[li] = cand_choice[li] >= 0 ? cand_choice[li] : -1;
+            }
+        }
+    }
+
+    void apply_choice_eliminations(int li, int cand_idx) {
+        const int ni = comp[static_cast<std::size_t>(li)];
+        const int v = graph.var_offset[static_cast<std::size_t>(ni)] + cand_idx;
+        for (const int u : graph.adj[static_cast<std::size_t>(v)]) {
+            const int lj = var_to_local_net[static_cast<std::size_t>(u)];
+            if (lj < 0) continue;
+            if (elim_count[static_cast<std::size_t>(u)]++ == 0) {
+                --avail_count[static_cast<std::size_t>(lj)];
+            }
+            elim_trail.push_back(u);
+        }
+    }
+
+    void undo_eliminations(std::size_t saved_trail_size) {
+        while (elim_trail.size() > saved_trail_size) {
+            const int u = elim_trail.back();
+            elim_trail.pop_back();
+            const int lj = var_to_local_net[static_cast<std::size_t>(u)];
+            if (--elim_count[static_cast<std::size_t>(u)] == 0) {
+                ++avail_count[static_cast<std::size_t>(lj)];
+            }
+        }
+    }
+
+    // Exact full-routing branch-and-bound (all nets in `comp` must be routed).
+    void dfs_full(int fixed_count, int cur_vias, std::int64_t cur_track) {
+        if (budget_hit) return;
+        const int m = static_cast<int>(comp.size());
+        const std::size_t saved_trail = elim_trail.size();
+        std::vector<int> forced_locals;
+
+        // Unit propagation: any unfixed net with 1 surviving candidate is forced.
+        while (true) {
+            bool propagated = false;
+            for (int li = 0; li < m; ++li) {
+                if (chosen[static_cast<std::size_t>(li)] != -1) continue;
+                const int av = avail_count[static_cast<std::size_t>(li)];
+                if (av == 0) {
+                    for (const int fl : forced_locals) chosen[static_cast<std::size_t>(fl)] = -1;
+                    undo_eliminations(saved_trail);
+                    return;
+                }
+                if (av == 1) {
+                    const int ni = comp[static_cast<std::size_t>(li)];
+                    const int base = graph.var_offset[static_cast<std::size_t>(ni)];
+                    int sole_p = -1;
+                    for (const int p : cand_order[static_cast<std::size_t>(li)]) {
+                        if (elim_count[static_cast<std::size_t>(base + p)] == 0) {
+                            sole_p = p;
+                            break;
+                        }
+                    }
+                    const auto& c = graph.nets[static_cast<std::size_t>(ni)].candidates[static_cast<std::size_t>(sole_p)];
+                    chosen[static_cast<std::size_t>(li)] = sole_p;
+                    forced_locals.push_back(li);
+                    ++fixed_count;
+                    cur_vias += c.via_count;
+                    cur_track += c.track_um;
+                    apply_choice_eliminations(li, sole_p);
+                    propagated = true;
+                }
+            }
+            if (!propagated) break;
+        }
+
+        if (fixed_count == m) {
+            consider_incumbent(m, cur_vias, cur_track, chosen);
+            for (const int fl : forced_locals) chosen[static_cast<std::size_t>(fl)] = -1;
+            undo_eliminations(saved_trail);
+            return;
+        }
+
+        // Admissible lower bound over unfixed nets.
+        int lb_vias = 0;
+        std::int64_t lb_track_at_min_via = 0;
+        int pick_li = -1;
+        int pick_av = std::numeric_limits<int>::max();
+        int pick_deg = -1;
+
+        for (int li = 0; li < m; ++li) {
+            if (chosen[static_cast<std::size_t>(li)] != -1) continue;
+            const int av = avail_count[static_cast<std::size_t>(li)];
+            const int ni = comp[static_cast<std::size_t>(li)];
+            const int base = graph.var_offset[static_cast<std::size_t>(ni)];
+            const auto& cands = graph.nets[static_cast<std::size_t>(ni)].candidates;
+            // cand_order is sorted ascending by (via_count, track_um, ...), so the first
+            // surviving candidate achieves both the minimum via_count and the minimum track_um
+            // at that minimum via_count!
+            for (const int p : cand_order[static_cast<std::size_t>(li)]) {
+                if (elim_count[static_cast<std::size_t>(base + p)] == 0) {
+                    lb_vias += cands[static_cast<std::size_t>(p)].via_count;
+                    lb_track_at_min_via += cands[static_cast<std::size_t>(p)].track_um;
+                    break;
+                }
+            }
+            const int deg = conflict_degree[static_cast<std::size_t>(li)];
+            if (av < pick_av || (av == pick_av && deg > pick_deg)) {
+                pick_av = av;
+                pick_deg = deg;
+                pick_li = li;
+            }
+        }
+
+        if (cur_vias + lb_vias > best_vias ||
+            (cur_vias + lb_vias == best_vias && cur_track + lb_track_at_min_via > best_track)) {
+            for (const int fl : forced_locals) chosen[static_cast<std::size_t>(fl)] = -1;
+            undo_eliminations(saved_trail);
+            return;
+        }
+
+        const int pick_ni = comp[static_cast<std::size_t>(pick_li)];
+        const int pick_base = graph.var_offset[static_cast<std::size_t>(pick_ni)];
+        const auto& pick_cands = graph.nets[static_cast<std::size_t>(pick_ni)].candidates;
+        // Subtract pick_li's own contribution from lower bound for per-branch bound check.
+        int pick_min_vias = 0;
+        std::int64_t pick_min_track = 0;
+        for (const int p : cand_order[static_cast<std::size_t>(pick_li)]) {
+            if (elim_count[static_cast<std::size_t>(pick_base + p)] == 0) {
+                pick_min_vias = pick_cands[static_cast<std::size_t>(p)].via_count;
+                pick_min_track = pick_cands[static_cast<std::size_t>(p)].track_um;
+                break;
+            }
+        }
+        const int rest_lb_vias = lb_vias - pick_min_vias;
+        const std::int64_t rest_lb_track = lb_track_at_min_via - pick_min_track;
+
+        for (const int p : cand_order[static_cast<std::size_t>(pick_li)]) {
+            if (elim_count[static_cast<std::size_t>(pick_base + p)] != 0) continue;
+            const auto& c = pick_cands[static_cast<std::size_t>(p)];
+            const int next_vias = cur_vias + c.via_count;
+            const std::int64_t next_track = cur_track + c.track_um;
+            if (next_vias + rest_lb_vias > best_vias) break;  // cand_order is non-decreasing in via_count
+            if (next_vias + rest_lb_vias == best_vias && next_track + rest_lb_track > best_track) continue;
+
+            if (decisions >= max_decisions) {
+                budget_hit = true;
+                break;
+            }
+            ++decisions;
+            const std::size_t branch_trail = elim_trail.size();
+            chosen[static_cast<std::size_t>(pick_li)] = p;
+            apply_choice_eliminations(pick_li, p);
+            dfs_full(fixed_count + 1, next_vias, next_track);
+            chosen[static_cast<std::size_t>(pick_li)] = -1;
+            undo_eliminations(branch_trail);
+            if (budget_hit) break;
+        }
+
+        for (const int fl : forced_locals) chosen[static_cast<std::size_t>(fl)] = -1;
+        undo_eliminations(saved_trail);
+    }
+
+    void seed_greedy_partial() {
+        const int m = static_cast<int>(comp.size());
+        std::vector<int> order(static_cast<std::size_t>(m));
+        std::iota(order.begin(), order.end(), 0);
+        std::sort(order.begin(), order.end(), [&](int a, int b) {
+            if (avail_count[static_cast<std::size_t>(a)] != avail_count[static_cast<std::size_t>(b)]) {
+                return avail_count[static_cast<std::size_t>(a)] < avail_count[static_cast<std::size_t>(b)];
+            }
+            return a < b;
+        });
+
+        const std::size_t saved_trail = elim_trail.size();
+        std::vector<int> greedy_choice(static_cast<std::size_t>(m), -1);
+        int routed = 0;
+        int vias = 0;
+        std::int64_t track = 0;
+        for (const int li : order) {
+            const int ni = comp[static_cast<std::size_t>(li)];
+            const int base = graph.var_offset[static_cast<std::size_t>(ni)];
+            const auto& cands = graph.nets[static_cast<std::size_t>(ni)].candidates;
+            for (const int p : cand_order[static_cast<std::size_t>(li)]) {
+                if (elim_count[static_cast<std::size_t>(base + p)] == 0) {
+                    greedy_choice[static_cast<std::size_t>(li)] = p;
+                    ++routed;
+                    vias += cands[static_cast<std::size_t>(p)].via_count;
+                    track += cands[static_cast<std::size_t>(p)].track_um;
+                    apply_choice_eliminations(li, p);
+                    break;
+                }
+            }
+        }
+        consider_incumbent(routed, vias, track, greedy_choice);
+        undo_eliminations(saved_trail);
+    }
+
+    // Exact MaxSAT partial branch-and-bound: maximize routed nets, then minimize (vias, track_um).
+    void dfs_partial(int cur_routed, int cur_vias, std::int64_t cur_track) {
+        if (budget_hit) return;
+        const int m = static_cast<int>(comp.size());
+
+        int rem_possible = 0;
+        int lb_vias_all = 0;
+        std::int64_t lb_track_all = 0;
+        int pick_li = -1;
+        int pick_av = std::numeric_limits<int>::max();
+        int pick_deg = -1;
+
+        for (int li = 0; li < m; ++li) {
+            if (chosen[static_cast<std::size_t>(li)] != -1) continue;
+            const int av = avail_count[static_cast<std::size_t>(li)];
+            if (av == 0) continue;
+            ++rem_possible;
+            const int ni = comp[static_cast<std::size_t>(li)];
+            const int base = graph.var_offset[static_cast<std::size_t>(ni)];
+            const auto& cands = graph.nets[static_cast<std::size_t>(ni)].candidates;
+            for (const int p : cand_order[static_cast<std::size_t>(li)]) {
+                if (elim_count[static_cast<std::size_t>(base + p)] == 0) {
+                    lb_vias_all += cands[static_cast<std::size_t>(p)].via_count;
+                    lb_track_all += cands[static_cast<std::size_t>(p)].track_um;
+                    break;
+                }
+            }
+            const int deg = conflict_degree[static_cast<std::size_t>(li)];
+            if (av < pick_av || (av == pick_av && deg > pick_deg)) {
+                pick_av = av;
+                pick_deg = deg;
+                pick_li = li;
+            }
+        }
+
+        if (rem_possible == 0) {
+            consider_incumbent(cur_routed, cur_vias, cur_track, chosen);
+            return;
+        }
+
+        int ub_routed = cur_routed + rem_possible;
+        bool core_active = false;
+        if (!core_local.empty()) {
+            core_active = true;
+            for (const int cl : core_local) {
+                const int st = chosen[static_cast<std::size_t>(cl)];
+                if (st == -2 || (st == -1 && avail_count[static_cast<std::size_t>(cl)] == 0)) {
+                    core_active = false;
+                    break;
+                }
+            }
+            if (core_active) --ub_routed;
+        }
+
+        if (ub_routed < best_routed) return;
+        if (!core_active && ub_routed == best_routed) {
+            // Every remaining routable net must be routed to match best_routed.
+            if (cur_vias + lb_vias_all > best_vias ||
+                (cur_vias + lb_vias_all == best_vias && cur_track + lb_track_all > best_track)) {
+                return;
+            }
+        }
+
+        const int pick_ni = comp[static_cast<std::size_t>(pick_li)];
+        const int pick_base = graph.var_offset[static_cast<std::size_t>(pick_ni)];
+        const auto& pick_cands = graph.nets[static_cast<std::size_t>(pick_ni)].candidates;
+
+        // Branch 1..K: route pick_li using each surviving candidate in ascending cost order.
+        for (const int p : cand_order[static_cast<std::size_t>(pick_li)]) {
+            if (elim_count[static_cast<std::size_t>(pick_base + p)] != 0) continue;
+            if (decisions >= max_decisions) {
+                budget_hit = true;
+                return;
+            }
+            ++decisions;
+            const auto& c = pick_cands[static_cast<std::size_t>(p)];
+            const std::size_t saved_trail = elim_trail.size();
+            chosen[static_cast<std::size_t>(pick_li)] = p;
+            apply_choice_eliminations(pick_li, p);
+            dfs_partial(cur_routed + 1, cur_vias + c.via_count, cur_track + c.track_um);
+            chosen[static_cast<std::size_t>(pick_li)] = -1;
+            undo_eliminations(saved_trail);
+            if (budget_hit) return;
+        }
+
+        // Branch K+1: leave pick_li unrouted, only if skipping it can still match best_routed.
+        if (cur_routed + (rem_possible - 1) >= best_routed) {
+            if (decisions >= max_decisions) {
+                budget_hit = true;
+                return;
+            }
+            ++decisions;
+            chosen[static_cast<std::size_t>(pick_li)] = -2;
+            dfs_partial(cur_routed, cur_vias, cur_track);
+            chosen[static_cast<std::size_t>(pick_li)] = -1;
+        }
+    }
+};
+
+std::string json_escape(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 2);
+    out.push_back('"');
+    for (const char c : s) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default: out.push_back(c); break;
+        }
+    }
+    out.push_back('"');
+    return out;
+}
+
+int count_on_board_pads(const Board& board, int net_id) {
+    int count = 0;
+    for (const int pad_idx : board.nets[static_cast<std::size_t>(net_id)].pads) {
+        if (pad_idx >= 0 && pad_idx < static_cast<int>(board.pads.size()) &&
+            board.pad_place(board.pads[static_cast<std::size_t>(pad_idx)]) == PadPlace::OnBoard) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+struct ZoneObjective {
+    int routed_nets = 0;
+    int vias = 0;
+    std::int64_t track_um = 0;
+};
+
+ZoneObjective measure_zone_objective(const RouteResult& result, const ConflictZone& zone) {
+    ZoneObjective obj;
+    for (const auto& zn : zone.nets) {
+        if (zn.net_id < 0 || zn.net_id >= static_cast<int>(result.nets.size())) continue;
+        const NetRoute& nr = result.nets[static_cast<std::size_t>(zn.net_id)];
+        if (nr.connections > 0 && nr.complete()) ++obj.routed_nets;
+        obj.vias += static_cast<int>(nr.vias.size());
+        obj.track_um += quantize_um(wires_length_um(nr.wires));
+    }
+    return obj;
+}
+
+void populate_solution_outputs(const ConflictGraph& graph,
+                               const std::vector<int>& chosen_cand_idx,
+                               ConflictSatResult& res) {
+    const int n = static_cast<int>(graph.nets.size());
+    res.assignment.clear();
+    res.assignment.reserve(static_cast<std::size_t>(n));
+    res.report.chosen_candidates.clear();
+    res.report.routed_nets = 0;
+    res.report.total_vias = 0;
+    res.report.total_track_um = 0;
+
+    for (int i = 0; i < n; ++i) {
+        const auto& net = graph.nets[static_cast<std::size_t>(i)];
+        const int p = chosen_cand_idx[static_cast<std::size_t>(i)];
+        if (p >= 0 && p < static_cast<int>(net.candidates.size())) {
+            const auto& c = net.candidates[static_cast<std::size_t>(p)];
+            res.assignment.emplace_back(net.net_id, c.candidate_id);
+            res.report.chosen_candidates.push_back(ChosenCandidate{
+                net.net_id, c.candidate_id, c.source_candidate_index, c.via_count, c.track_um});
+            ++res.report.routed_nets;
+            res.report.total_vias += c.via_count;
+            res.report.total_track_um += c.track_um;
+        } else {
+            res.assignment.emplace_back(net.net_id, -1);
+        }
+    }
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+const char* conflict_sat_status_name(ConflictSatStatus status) {
+    switch (status) {
+        case ConflictSatStatus::Sat: return "SAT";
+        case ConflictSatStatus::Unsat: return "UNSAT";
+        case ConflictSatStatus::BudgetExceeded: return "BUDGET_EXCEEDED";
+    }
+    return "UNSAT";
+}
+
+std::string ConflictSatReport::to_json() const { return conflict_sat_report_to_json(*this); }
+
+std::string conflict_sat_report_to_json(const ConflictSatReport& r) {
+    std::ostringstream os;
+    os << "{"
+       << "\"schema_version\":" << json_escape(r.schema_version) << ","
+       << "\"status\":" << json_escape(conflict_sat_status_name(r.status)) << ","
+       << "\"proved_optimal\":" << (r.proved_optimal ? "true" : "false") << ","
+       << "\"partial_solution\":" << (r.partial_solution ? "true" : "false") << ","
+       << "\"total_nets\":" << r.total_nets << ","
+       << "\"routed_nets\":" << r.routed_nets << ","
+       << "\"total_candidates\":" << r.total_candidates << ","
+       << "\"conflict_edges\":" << r.conflict_edges << ","
+       << "\"decisions\":" << r.decisions << ","
+       << "\"propagations\":" << r.propagations << ","
+       << "\"conflicts\":" << r.conflicts << ","
+       << "\"learned_clauses\":" << r.learned_clauses << ","
+       << "\"restarts\":" << r.restarts << ","
+       << "\"backjumps\":" << r.backjumps << ","
+       << "\"max_decisions\":" << r.max_decisions << ","
+       << "\"total_vias\":" << r.total_vias << ","
+       << "\"total_track_um\":" << r.total_track_um << ","
+       << "\"minimal_unsat_core_net_ids\":[";
+    for (std::size_t i = 0; i < r.minimal_unsat_core_net_ids.size(); ++i) {
+        if (i > 0) os << ",";
+        os << r.minimal_unsat_core_net_ids[i];
+    }
+    os << "],\"chosen_candidates\":[";
+    for (std::size_t i = 0; i < r.chosen_candidates.size(); ++i) {
+        if (i > 0) os << ",";
+        const auto& c = r.chosen_candidates[i];
+        os << "{"
+           << "\"net_id\":" << c.net_id << ","
+           << "\"candidate_id\":" << c.candidate_id << ","
+           << "\"candidate_index\":" << c.candidate_index << ","
+           << "\"via_count\":" << c.via_count << ","
+           << "\"track_um\":" << c.track_um
+           << "}";
+    }
+    os << "],\"objective_delta\":{"
+       << "\"routed_nets_delta\":" << r.objective_delta.routed_nets_delta << ","
+       << "\"vias_delta\":" << r.objective_delta.vias_delta << ","
+       << "\"track_um_delta\":" << r.objective_delta.track_um_delta
+       << "},"
+       << "\"certified\":" << (r.certified ? "true" : "false") << ","
+       << "\"certification_violations\":" << r.certification_violations
+       << "}";
+    return os.str();
+}
+
+std::int64_t candidate_track_um(const CandidateRoute& cand) {
+    if (cand.track_um >= 0) return cand.track_um;
+    return quantize_um(wires_length_um(cand.wires));
+}
+
+bool candidates_conflict(const Board& board,
+                         const RouterOptions& router_opt,
+                         int net_a,
+                         const CandidateRoute& cand_a,
+                         int net_b,
+                         const CandidateRoute& cand_b) {
+    if (net_a == net_b) return true;
+    const RouterOptions opt_m = detail::with_margin(router_opt);
+    const double need =
+        std::max(detail::routed_clearance(board, net_a, opt_m), detail::routed_clearance(board, net_b, opt_m));
+    const CandidateGeom ga = extract_candidate_geom(board, cand_a);
+    const CandidateGeom gb = extract_candidate_geom(board, cand_b);
+    return geoms_conflict(ga, gb, need, opt_m);
+}
+
+bool ConflictGraph::conflicts(int net_idx_a, int cand_idx_a, int net_idx_b, int cand_idx_b) const {
+    if (net_idx_a < 0 || net_idx_a >= static_cast<int>(nets.size()) || net_idx_b < 0 ||
+        net_idx_b >= static_cast<int>(nets.size())) {
+        return false;
+    }
+    if (cand_idx_a < 0 || cand_idx_a >= static_cast<int>(nets[static_cast<std::size_t>(net_idx_a)].candidates.size()) ||
+        cand_idx_b < 0 || cand_idx_b >= static_cast<int>(nets[static_cast<std::size_t>(net_idx_b)].candidates.size())) {
+        return false;
+    }
+    if (net_idx_a == net_idx_b) return cand_idx_a != cand_idx_b;
+    const int va = var_offset[static_cast<std::size_t>(net_idx_a)] + cand_idx_a;
+    const int vb = var_offset[static_cast<std::size_t>(net_idx_b)] + cand_idx_b;
+    const auto& row = adj[static_cast<std::size_t>(va)];
+    return std::binary_search(row.begin(), row.end(), vb);
+}
+
+ConflictGraph build_conflict_graph(const Board& board,
+                                   const RouterOptions& router_opt,
+                                   const ConflictZone& zone) {
+    if (static_cast<int>(zone.nets.size()) > kMaxConflictZoneNets) {
+        throw std::invalid_argument("ConflictZone exceeds kMaxConflictZoneNets (" +
+                                    std::to_string(kMaxConflictZoneNets) + ")");
+    }
+
+    ConflictGraph graph;
+    const int n = static_cast<int>(zone.nets.size());
+    graph.nets.reserve(static_cast<std::size_t>(n));
+
+    std::vector<int> order(static_cast<std::size_t>(n));
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](int a, int b) {
+        if (zone.nets[static_cast<std::size_t>(a)].net_id != zone.nets[static_cast<std::size_t>(b)].net_id) {
+            return zone.nets[static_cast<std::size_t>(a)].net_id < zone.nets[static_cast<std::size_t>(b)].net_id;
+        }
+        return a < b;
+    });
+
+    for (std::size_t idx = 0; idx < order.size(); ++idx) {
+        const int src_i = order[idx];
+        const auto& zn = zone.nets[static_cast<std::size_t>(src_i)];
+        if (zn.net_id < 0 || zn.net_id >= static_cast<int>(board.nets.size())) {
+            throw std::invalid_argument("ConflictZone net_id out of range: " + std::to_string(zn.net_id));
+        }
+        if (idx > 0 && zn.net_id == graph.nets.back().net_id) {
+            throw std::invalid_argument("ConflictZone contains duplicate net_id: " + std::to_string(zn.net_id));
+        }
+        ConflictGraph::NormalizedNet nn;
+        nn.net_id = zn.net_id;
+        nn.source_net_index = src_i;
+        nn.candidates.reserve(zn.candidates.size());
+        for (std::size_t ci = 0; ci < zn.candidates.size(); ++ci) {
+            const auto& c = zn.candidates[ci];
+            ConflictGraph::NormalizedCandidate nc;
+            nc.candidate_id = c.candidate_id;
+            nc.source_candidate_index = static_cast<int>(ci);
+            nc.via_count = c.via_count >= 0 ? c.via_count : static_cast<int>(c.vias.size());
+            nc.track_um = candidate_track_um(c);
+            nn.candidates.push_back(nc);
+        }
+        std::sort(nn.candidates.begin(), nn.candidates.end(), [](const auto& a, const auto& b) {
+            if (a.candidate_id != b.candidate_id) return a.candidate_id < b.candidate_id;
+            return a.source_candidate_index < b.source_candidate_index;
+        });
+        graph.nets.push_back(std::move(nn));
+    }
+
+    graph.var_offset.resize(static_cast<std::size_t>(n) + 1, 0);
+    for (int i = 0; i < n; ++i) {
+        graph.var_offset[static_cast<std::size_t>(i + 1)] =
+            graph.var_offset[static_cast<std::size_t>(i)] +
+            static_cast<int>(graph.nets[static_cast<std::size_t>(i)].candidates.size());
+    }
+    graph.total_vars = graph.var_offset[static_cast<std::size_t>(n)];
+    graph.adj.resize(static_cast<std::size_t>(graph.total_vars));
+
+    // Pre-extract continuous geometry for every candidate once.
+    const RouterOptions opt_m = detail::with_margin(router_opt);
+    std::vector<CandidateGeom> geoms(static_cast<std::size_t>(graph.total_vars));
+    std::vector<double> net_clear(static_cast<std::size_t>(n), 0.0);
+    for (int i = 0; i < n; ++i) {
+        const auto& nn = graph.nets[static_cast<std::size_t>(i)];
+        net_clear[static_cast<std::size_t>(i)] = detail::routed_clearance(board, nn.net_id, opt_m);
+        const auto& src_cands = zone.nets[static_cast<std::size_t>(nn.source_net_index)].candidates;
+        const int base = graph.var_offset[static_cast<std::size_t>(i)];
+        for (std::size_t p = 0; p < nn.candidates.size(); ++p) {
+            const int src_p = nn.candidates[p].source_candidate_index;
+            geoms[static_cast<std::size_t>(base) + p] =
+                extract_candidate_geom(board, src_cands[static_cast<std::size_t>(src_p)]);
+        }
+    }
+
+    // Build exact pairwise continuous-geometry incompatibility edges.
+    for (int i = 0; i < n; ++i) {
+        const int base_i = graph.var_offset[static_cast<std::size_t>(i)];
+        const int ki = static_cast<int>(graph.nets[static_cast<std::size_t>(i)].candidates.size());
+        for (int j = i + 1; j < n; ++j) {
+            const int base_j = graph.var_offset[static_cast<std::size_t>(j)];
+            const int kj = static_cast<int>(graph.nets[static_cast<std::size_t>(j)].candidates.size());
+            const double copper_need = std::max(net_clear[static_cast<std::size_t>(i)],
+                                                net_clear[static_cast<std::size_t>(j)]);
+            for (int p = 0; p < ki; ++p) {
+                const int va = base_i + p;
+                for (int q = 0; q < kj; ++q) {
+                    const int vb = base_j + q;
+                    if (geoms_conflict(geoms[static_cast<std::size_t>(va)], geoms[static_cast<std::size_t>(vb)],
+                                       copper_need, opt_m)) {
+                        graph.adj[static_cast<std::size_t>(va)].push_back(vb);
+                        graph.adj[static_cast<std::size_t>(vb)].push_back(va);
+                        ++graph.conflict_edges;
+                    }
+                }
+            }
+        }
+    }
+
+    for (auto& row : graph.adj) std::sort(row.begin(), row.end());
+    return graph;
+}
+
+ConflictSatResult solve_conflict_graph(const ConflictGraph& graph, const ConflictSatOptions& sat_opt) {
+    ConflictSatResult res;
+    const int n = static_cast<int>(graph.nets.size());
+    const std::int64_t max_dec = std::max<std::int64_t>(0, sat_opt.max_decisions);
+
+    res.report.schema_version = kConflictSatSchemaVersion;
+    res.report.total_nets = n;
+    res.report.total_candidates = graph.total_vars;
+    res.report.conflict_edges = graph.conflict_edges;
+    res.report.max_decisions = max_dec;
+
+    if (n == 0) {
+        res.status = ConflictSatStatus::Sat;
+        res.report.status = ConflictSatStatus::Sat;
+        res.report.proved_optimal = true;
+        return res;
+    }
+
+    CdclSolver cdcl = build_cdcl_for_graph(graph, sat_opt.restart_base);
+    std::vector<int> all_active;
+    all_active.reserve(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i) all_active.push_back(CdclSolver::pos_lit(graph.total_vars + i));
+
+    std::vector<int> model;
+    std::vector<int> core_lits;
+    const auto outcome = cdcl.solve(all_active, max_dec, model, core_lits);
+
+    std::int64_t total_decisions = cdcl.decisions();
+    std::vector<int> chosen_cand_idx(static_cast<std::size_t>(n), -1);
+
+    if (outcome == CdclSolver::SolveOutcome::Sat) {
+        res.status = ConflictSatStatus::Sat;
+        res.report.status = ConflictSatStatus::Sat;
+        for (int i = 0; i < n; ++i) {
+            const int base = graph.var_offset[static_cast<std::size_t>(i)];
+            const int k = static_cast<int>(graph.nets[static_cast<std::size_t>(i)].candidates.size());
+            for (int p = 0; p < k; ++p) {
+                if (model[static_cast<std::size_t>(base + p)] == 1) {
+                    chosen_cand_idx[static_cast<std::size_t>(i)] = p;
+                    break;
+                }
+            }
+        }
+
+        if (sat_opt.optimize_objective) {
+            bool all_optimal = true;
+            const auto comps = net_connected_components(graph);
+            for (const auto& comp : comps) {
+                if (comp.size() == 1) {
+                    const int ni = comp[0];
+                    const auto& cands = graph.nets[static_cast<std::size_t>(ni)].candidates;
+                    int best_p = 0;
+                    for (int p = 1; p < static_cast<int>(cands.size()); ++p) {
+                        const auto& ca = cands[static_cast<std::size_t>(p)];
+                        const auto& cb = cands[static_cast<std::size_t>(best_p)];
+                        if (ca.via_count < cb.via_count ||
+                            (ca.via_count == cb.via_count && ca.track_um < cb.track_um) ||
+                            (ca.via_count == cb.via_count && ca.track_um == cb.track_um &&
+                             ca.candidate_id < cb.candidate_id)) {
+                            best_p = p;
+                        }
+                    }
+                    chosen_cand_idx[static_cast<std::size_t>(ni)] = best_p;
+                    continue;
+                }
+
+                ComponentBnB bnb(graph, comp, {}, total_decisions, max_dec);
+                // Seed incumbent from the CDCL SAT model.
+                std::vector<int> seed(comp.size(), -1);
+                int seed_vias = 0;
+                std::int64_t seed_track = 0;
+                for (std::size_t li = 0; li < comp.size(); ++li) {
+                    const int ni = comp[li];
+                    const int p = chosen_cand_idx[static_cast<std::size_t>(ni)];
+                    seed[li] = p;
+                    const auto& c = graph.nets[static_cast<std::size_t>(ni)].candidates[static_cast<std::size_t>(p)];
+                    seed_vias += c.via_count;
+                    seed_track += c.track_um;
+                }
+                bnb.consider_incumbent(static_cast<int>(comp.size()), seed_vias, seed_track, seed);
+
+                // Quick check if seed already hits global per-net minimum.
+                int min_vias = 0;
+                std::int64_t min_track = 0;
+                std::vector<int> ideal(comp.size(), -1);
+                for (std::size_t li = 0; li < comp.size(); ++li) {
+                    const int ni = comp[li];
+                    const int best_p = bnb.cand_order[li][0];
+                    ideal[li] = best_p;
+                    const auto& c = graph.nets[static_cast<std::size_t>(ni)].candidates[static_cast<std::size_t>(best_p)];
+                    min_vias += c.via_count;
+                    min_track += c.track_um;
+                }
+                const bool already_ideal =
+                    (seed_vias == min_vias && seed_track == min_track && !bnb.canonical_better(ideal, seed));
+
+                if (!already_ideal) {
+                    bnb.dfs_full(0, 0, 0);
+                    if (bnb.budget_hit) all_optimal = false;
+                }
+                for (std::size_t li = 0; li < comp.size(); ++li) {
+                    chosen_cand_idx[static_cast<std::size_t>(comp[li])] = bnb.best_choice[li];
+                }
+            }
+            res.report.proved_optimal = all_optimal;
+        }
+        populate_solution_outputs(graph, chosen_cand_idx, res);
+    } else if (outcome == CdclSolver::SolveOutcome::Unsat) {
+        res.status = ConflictSatStatus::Unsat;
+        res.report.status = ConflictSatStatus::Unsat;
+
+        std::vector<int> core_indices = core_lits_to_net_indices(core_lits, graph.total_vars, n);
+        if (sat_opt.extract_unsat_core) {
+            minimize_unsat_core_indices(graph, cdcl, core_indices, max_dec);
+            total_decisions = cdcl.decisions();
+            for (const int idx : core_indices) {
+                res.minimal_unsat_core_net_ids.push_back(graph.nets[static_cast<std::size_t>(idx)].net_id);
+            }
+            res.report.minimal_unsat_core_net_ids = res.minimal_unsat_core_net_ids;
+        }
+
+        if (sat_opt.allow_partial) {
+            bool all_optimal = true;
+            const auto comps = net_connected_components(graph);
+            for (const auto& comp : comps) {
+                if (comp.size() == 1) {
+                    const int ni = comp[0];
+                    const auto& cands = graph.nets[static_cast<std::size_t>(ni)].candidates;
+                    if (cands.empty()) {
+                        chosen_cand_idx[static_cast<std::size_t>(ni)] = -1;
+                        continue;
+                    }
+                    int best_p = 0;
+                    for (int p = 1; p < static_cast<int>(cands.size()); ++p) {
+                        const auto& ca = cands[static_cast<std::size_t>(p)];
+                        const auto& cb = cands[static_cast<std::size_t>(best_p)];
+                        if (ca.via_count < cb.via_count ||
+                            (ca.via_count == cb.via_count && ca.track_um < cb.track_um) ||
+                            (ca.via_count == cb.via_count && ca.track_um == cb.track_um &&
+                             ca.candidate_id < cb.candidate_id)) {
+                            best_p = p;
+                        }
+                    }
+                    chosen_cand_idx[static_cast<std::size_t>(ni)] = best_p;
+                    continue;
+                }
+
+                ComponentBnB bnb(graph, comp, core_indices, total_decisions, max_dec);
+                bnb.seed_greedy_partial();
+                bnb.dfs_partial(0, 0, 0);
+                if (bnb.budget_hit) all_optimal = false;
+                for (std::size_t li = 0; li < comp.size(); ++li) {
+                    chosen_cand_idx[static_cast<std::size_t>(comp[li])] = bnb.best_choice[li];
+                }
+            }
+            res.report.partial_solution = true;
+            res.report.proved_optimal = all_optimal;
+            populate_solution_outputs(graph, chosen_cand_idx, res);
+        } else {
+            for (int i = 0; i < n; ++i) {
+                res.assignment.emplace_back(graph.nets[static_cast<std::size_t>(i)].net_id, -1);
+            }
+        }
+    } else {
+        res.status = ConflictSatStatus::BudgetExceeded;
+        res.report.status = ConflictSatStatus::BudgetExceeded;
+        res.report.proved_optimal = false;
+        for (int i = 0; i < n; ++i) {
+            res.assignment.emplace_back(graph.nets[static_cast<std::size_t>(i)].net_id, -1);
+        }
+    }
+
+    res.report.decisions = total_decisions;
+    res.report.propagations = cdcl.propagations();
+    res.report.conflicts = cdcl.conflicts();
+    res.report.learned_clauses = cdcl.learned_clauses();
+    res.report.restarts = cdcl.restarts();
+    res.report.backjumps = cdcl.backjumps();
+    return res;
+}
+
+ConflictSatResult solve_conflict_zone(const Board& board,
+                                      const RouterOptions& router_opt,
+                                      const ConflictZone& zone,
+                                      const ConflictSatOptions& sat_opt) {
+    const ConflictGraph graph = build_conflict_graph(board, router_opt, zone);
+    return solve_conflict_graph(graph, sat_opt);
+}
+
+UnsatCoreResult extract_minimal_unsat_core(const ConflictGraph& graph, std::int64_t max_decisions) {
+    UnsatCoreResult out;
+    const int n = static_cast<int>(graph.nets.size());
+    const std::int64_t max_dec = std::max<std::int64_t>(0, max_decisions);
+    if (n == 0) {
+        out.status = ConflictSatStatus::Sat;
+        out.proved_minimal = true;
+        return out;
+    }
+
+    CdclSolver cdcl = build_cdcl_for_graph(graph, 32);
+    std::vector<int> all_active;
+    all_active.reserve(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i) all_active.push_back(CdclSolver::pos_lit(graph.total_vars + i));
+
+    std::vector<int> model;
+    std::vector<int> core_lits;
+    const auto outcome = cdcl.solve(all_active, max_dec, model, core_lits);
+    if (outcome == CdclSolver::SolveOutcome::Sat) {
+        out.status = ConflictSatStatus::Sat;
+        out.proved_minimal = true;
+    } else if (outcome == CdclSolver::SolveOutcome::BudgetExceeded) {
+        out.status = ConflictSatStatus::BudgetExceeded;
+        out.proved_minimal = false;
+    } else {
+        out.status = ConflictSatStatus::Unsat;
+        std::vector<int> core_indices = core_lits_to_net_indices(core_lits, graph.total_vars, n);
+        out.proved_minimal = minimize_unsat_core_indices(graph, cdcl, core_indices, max_dec);
+        for (const int idx : core_indices) {
+            out.core_net_ids.push_back(graph.nets[static_cast<std::size_t>(idx)].net_id);
+        }
+    }
+    out.decisions = cdcl.decisions();
+    out.conflicts = cdcl.conflicts();
+    out.learned_clauses = cdcl.learned_clauses();
+    return out;
+}
+
+UnsatCoreResult extract_minimal_unsat_core(const Board& board,
+                                           const RouterOptions& router_opt,
+                                           const ConflictZone& zone,
+                                           std::int64_t max_decisions) {
+    const ConflictGraph graph = build_conflict_graph(board, router_opt, zone);
+    return extract_minimal_unsat_core(graph, max_decisions);
+}
+
+ConflictCertificationResult certify_and_apply_conflict_solution(const Board& board,
+                                                                const RouterOptions& router_opt,
+                                                                const ConflictZone& zone,
+                                                                const ConflictSatResult& solution,
+                                                                RouteResult& result,
+                                                                bool allow_partial_commit) {
+    ConflictCertificationResult cert;
+    cert.report = solution.report;
+    cert.report.certified = false;
+    cert.report.certification_violations = 0;
+
+    if (static_cast<int>(zone.nets.size()) > kMaxConflictZoneNets) {
+        cert.reject_reason = "ConflictZone exceeds kMaxConflictZoneNets";
+        return cert;
+    }
+
+    // Validate zone net_ids and detect duplicates before touching anything.
+    std::vector<std::uint8_t> seen_net(board.nets.size(), 0);
+    for (const auto& zn : zone.nets) {
+        if (zn.net_id < 0 || zn.net_id >= static_cast<int>(board.nets.size())) {
+            cert.reject_reason = "ConflictZone contains out-of-range net_id " + std::to_string(zn.net_id);
+            return cert;
+        }
+        if (seen_net[static_cast<std::size_t>(zn.net_id)]) {
+            cert.reject_reason = "ConflictZone contains duplicate net_id " + std::to_string(zn.net_id);
+            return cert;
+        }
+        seen_net[static_cast<std::size_t>(zn.net_id)] = 1;
+    }
+
+    if (solution.report.chosen_candidates.empty()) {
+        cert.reject_reason = "no routed candidates in solution to commit";
+        return cert;
+    }
+    if (!allow_partial_commit && solution.status != ConflictSatStatus::Sat) {
+        cert.reject_reason = "non-SAT solution rejected because allow_partial_commit is false";
+        return cert;
+    }
+
+    RouteResult candidate = result;
+    if (candidate.nets.size() < board.nets.size()) candidate.nets.resize(board.nets.size());
+
+    const ZoneObjective before_obj = measure_zone_objective(candidate, zone);
+
+    // Build lookup from net_id -> ChosenCandidate.
+    std::vector<const ChosenCandidate*> chosen_by_net(board.nets.size(), nullptr);
+    for (const auto& cc : solution.report.chosen_candidates) {
+        if (cc.net_id < 0 || cc.net_id >= static_cast<int>(board.nets.size())) {
+            cert.reject_reason = "solution references out-of-range net_id " + std::to_string(cc.net_id);
+            return cert;
+        }
+        chosen_by_net[static_cast<std::size_t>(cc.net_id)] = &cc;
+    }
+
+    for (const auto& zn : zone.nets) {
+        NetRoute& nr = candidate.nets[static_cast<std::size_t>(zn.net_id)];
+        const int on_board = count_on_board_pads(board, zn.net_id);
+        const int req_conns = std::max(0, on_board - 1);
+        if (nr.connections <= 0) nr.connections = req_conns;
+
+        const ChosenCandidate* cc = chosen_by_net[static_cast<std::size_t>(zn.net_id)];
+        if (cc != nullptr) {
+            int cidx = cc->candidate_index;
+            if (cidx < 0 || cidx >= static_cast<int>(zn.candidates.size())) {
+                // Fallback match by candidate_id if caller constructed a synthetic result.
+                cidx = -1;
+                for (std::size_t k = 0; k < zn.candidates.size(); ++k) {
+                    if (zn.candidates[k].candidate_id == cc->candidate_id) {
+                        cidx = static_cast<int>(k);
+                        break;
+                    }
+                }
+            }
+            if (cidx < 0 || cidx >= static_cast<int>(zn.candidates.size())) {
+                cert.reject_reason = "chosen candidate index out of range for net_id " + std::to_string(zn.net_id);
+                return cert;
+            }
+            const CandidateRoute& cr = zn.candidates[static_cast<std::size_t>(cidx)];
+            nr.wires = cr.wires;
+            nr.vias = cr.vias;
+            nr.connections_routed = cr.connections_routed >= 0 ? cr.connections_routed : nr.connections;
+            if (nr.complete()) nr.issues.clear();
+        } else {
+            nr.wires.clear();
+            nr.vias.clear();
+            nr.connections_routed = 0;
+        }
+    }
+
+    // Recompute aggregate RouteResult summary counters from candidate.nets.
+    int total_conns = 0;
+    int total_routed = 0;
+    int nets_to_route = 0;
+    int nets_complete = 0;
+    for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
+        const NetRoute& nr = candidate.nets[ni];
+        total_conns += nr.connections;
+        total_routed += nr.connections_routed;
+        if (nr.connections > 0) {
+            ++nets_to_route;
+            if (nr.complete()) ++nets_complete;
+        }
+    }
+    candidate.connections = total_conns;
+    candidate.connections_routed = total_routed;
+    candidate.nets_to_route = nets_to_route;
+    candidate.nets_complete = nets_complete;
+
+    const ZoneObjective after_obj = measure_zone_objective(candidate, zone);
+    cert.objective_delta.routed_nets_delta = after_obj.routed_nets - before_obj.routed_nets;
+    cert.objective_delta.vias_delta = after_obj.vias - before_obj.vias;
+    cert.objective_delta.track_um_delta = after_obj.track_um - before_obj.track_um;
+    cert.report.objective_delta = cert.objective_delta;
+
+    std::vector<Violation> violations = verify_routes(board, candidate, router_opt);
+    cert.report.certification_violations = static_cast<int>(violations.size());
+    if (!violations.empty()) {
+        cert.committed = false;
+        cert.report.certified = false;
+        cert.violations = std::move(violations);
+        cert.reject_reason = "verify_routes reported " + std::to_string(cert.violations.size()) +
+                             " violation(s); rolled back cleanly";
+        return cert;
+    }
+
+    result = std::move(candidate);
+    cert.committed = true;
+    cert.report.certified = true;
+    return cert;
+}
+
+}  // namespace kr
