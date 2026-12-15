@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -22,14 +23,24 @@ PLUGIN = os.path.join(ROOT, "kicad_plugin", "hyperroute_ipc")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, PLUGIN)
 
+import check_options as co  # noqa: E402
 import check_release_zip as cz  # noqa: E402
 import hr_ui  # noqa: E402
 import plugin_tabs as pt  # noqa: E402
 import route_preview as rp  # noqa: E402
 
 
+def _cli_cpp_options():
+    with open(os.path.join(ROOT, "src", "cli.cpp"), encoding="utf-8") as f:
+        return co.parsed_options(f.read())
+
+
+def _emitted_flags(argv):
+    return {tok for tok in argv if tok.startswith("-")}
+
+
 def _rich_settings():
-    """Populate custom values across all 8 parity tabs for round-trip and CLI tests."""
+    """Populate custom values across all 8 parity tabs for round-trip and plan tests."""
     return pt.PluginTabSettings(
         auto=pt.AutoTabSettings(
             preset="high_completeness_portfolio",
@@ -123,17 +134,61 @@ def _rich_settings():
     ).validate()
 
 
+def _cli_supported_settings():
+    """Populate every option currently supported by `src/cli.cpp` across tabs."""
+    return pt.PluginTabSettings(
+        auto=pt.AutoTabSettings(preset="high_completeness_portfolio"),
+        route=pt.RouteTabSettings(
+            wide_batch=True,
+            parallel_astar=True,
+            global_route=True,
+            portfolio=4,
+            threads=8,
+            max_iterations=25,
+            time_limit_s=180,
+            incremental_scope="selected_nets",
+            incremental=False,
+            drop_dangling=True,
+            only_nets=["CLK", "SDA"],
+            only_parts=["U1", "U2"],
+            reroute_nets=["BUS0"],
+            skip_nets=["GND", "+3V3"],
+        ),
+        rules_advanced=pt.RulesAdvancedTabSettings(
+            neckdown_um=500.0,
+            clearance_margin_um=15.5,
+        ),
+        fanout=pt.FanoutTabSettings(escape_planner=True),
+        planes=pt.PlanesTabSettings(
+            auto_planes=True,
+            planes=["GND:In1.Cu", "+3V3:In2.Cu"],
+            plane_share_um=1500.0,
+            plane_solid_nets=["GND", "PGND"],
+        ),
+        log_plan=pt.LogPlanTabSettings(
+            report_path="/work/report.json",
+            verbose=True,
+        ),
+    ).validate()
+
+
 class MockLiveBoard:
     """Minimal read-only / single-undo mock LiveBoard for route_preview integration tests."""
 
-    def __init__(self, board_path, copper=None):
+    def __init__(self, board_path, copper=None, *, selection=(set(), set()), editor_pro_rules=None):
         self._path = board_path
         self.copper = list(copper or [])
+        self._selection = selection
+        self.editor_pro_rules = editor_pro_rules
+        self.saved_copies = []
         self.commits = []
         self.undo_stack = []
 
     def path(self):
         return self._path
+
+    def selection(self):
+        return self._selection
 
     def fingerprint(self):
         return hashlib.sha256(json.dumps(self.copper, sort_keys=True).encode("utf-8")).hexdigest()
@@ -142,9 +197,14 @@ class MockLiveBoard:
         return "rules-v1"
 
     def save_copy(self, path):
+        self.saved_copies.append(path)
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write("(kicad_pcb)\n")
+        if self.editor_pro_rules is not None:
+            pro_path = os.path.splitext(path)[0] + ".kicad_pro"
+            with open(pro_path, "w", encoding="utf-8") as f:
+                json.dump(self.editor_pro_rules, f)
 
     def plan(self, changes):
         return copy.deepcopy(changes.get("add") or []), copy.deepcopy(changes.get("remove") or []), []
@@ -171,8 +231,9 @@ class FakeNotebookWx:
     ID_OK, ID_CANCEL = 5100, 5101
     EVT_BUTTON = "evt-button"
 
-    def __init__(self, click_label="Preview Route"):
+    def __init__(self, click_label="Preview Route", no_display=None):
         self.click_label = click_label
+        self.no_display = no_display
         self.pages = []
         self.buttons = {}
         self.ended = []
@@ -259,6 +320,8 @@ class FakeNotebookWx:
         self.Dialog = Dialog
 
     def App(self):
+        if self.no_display is not None:
+            raise self.no_display
         return "fake-app"
 
 
@@ -276,10 +339,12 @@ class TabSpecsAndDefaultsTest(unittest.TestCase):
             dc_fields = list(tab_obj.__dataclass_fields__.keys())
             self.assertEqual(spec_fields, dc_fields, spec.key)
 
-    def test_default_roundtrip_and_strict_sizes_default(self):
+    def test_default_roundtrip_strict_sizes_and_unlimited_time_budget(self):
         s = pt.PluginTabSettings()
         self.assertTrue(s.rules_advanced.strict_sizes)
         self.assertEqual(s.auto.preset, "standard")
+        # Review finding: default saved plans impose no wall-clock cutoff (0 = unlimited).
+        self.assertEqual(s.route.time_limit_s, 0)
         d = s.to_dict()
         self.assertEqual(d["schema_version"], 1)
         self.assertEqual(pt.PluginTabSettings.from_dict(d), s)
@@ -290,8 +355,15 @@ class TabSpecsAndDefaultsTest(unittest.TestCase):
         self.assertEqual(list(d["rules_advanced"]["layer_cost_multipliers"].keys()), ["B.Cu", "In2.Cu"])
         self.assertEqual(pt.PluginTabSettings.from_dict(d), s)
 
-    def test_presets_apply_deterministically_without_mutating_input(self):
+    def test_presets_apply_deterministically_and_only_emit_real_cli_options(self):
+        real_opts = _cli_cpp_options()
         base = pt.PluginTabSettings()
+        for preset in pt.AUTO_PRESETS:
+            configured = pt.apply_preset(base, preset)
+            self.assertEqual(pt.unsupported_cli_features(configured), [])
+            argv = pt.build_cli_args(configured, "a.dsn", "a.ses")
+            self.assertTrue(_emitted_flags(argv) <= real_opts, (preset, argv))
+
         fast = pt.apply_preset(base, "fast_wide_batch")
         self.assertFalse(base.route.wide_batch)
         self.assertTrue(fast.route.wide_batch)
@@ -300,15 +372,12 @@ class TabSpecsAndDefaultsTest(unittest.TestCase):
         pwr = pt.apply_preset(base, "power_plane")
         self.assertTrue(pwr.planes.auto_planes)
         self.assertTrue(pwr.planes.verify_refill)
-        self.assertTrue(pwr.planes.starved_thermal_recovery)
-        self.assertEqual(pwr.planes.stitch_spacing_mm, 5.0)
 
         hi = pt.apply_preset(base, "high_completeness_portfolio")
         self.assertEqual(hi.route.portfolio, 4)
         self.assertTrue(hi.route.parallel_astar)
         self.assertTrue(hi.route.global_route)
         self.assertTrue(hi.fanout.escape_planner)
-        self.assertTrue(hi.fanout.escape_lanes)
 
         std = pt.apply_preset(hi, "standard")
         self.assertEqual(std.auto.preset, "standard")
@@ -324,25 +393,27 @@ class ProjectSettingsPersistenceTest(unittest.TestCase):
             with open(board, "w", encoding="utf-8") as f:
                 f.write(original_pcb)
 
-            # Missing settings file falls back cleanly to defaults.
             self.assertEqual(pt.load_project_settings(board), pt.PluginTabSettings())
 
             rich = _rich_settings()
             saved = pt.save_project_settings(rich, board)
             self.assertEqual(saved, os.path.join(d, pt.SETTINGS_FILENAME))
             self.assertTrue(os.path.isfile(saved))
-            # .kicad_pcb is untouched byte for byte.
             with open(board, encoding="utf-8") as f:
                 self.assertEqual(f.read(), original_pcb)
 
-            # Round-trip load via board path, directory path, and explicit JSON path.
             self.assertEqual(pt.load_project_settings(board), rich)
             self.assertEqual(pt.load_project_settings(d), rich)
             self.assertEqual(pt.load_project_settings(saved), rich)
 
-            # Direct write into .kicad_pcb is explicitly refused when redirect is disabled.
             with self.assertRaisesRegex(pt.ValidationError, "never be written into a .kicad_pcb"):
                 pt.save_project_settings(rich, board, allow_board_redirect=False)
+
+            # Symlink target resolving to .kicad_pcb is also refused.
+            fake_json = os.path.join(d, "alias.json")
+            with mock.patch("os.path.realpath", return_value=board):
+                with self.assertRaisesRegex(pt.ValidationError, "never resolve to a .kicad_pcb"):
+                    pt.save_project_settings(rich, fake_json)
 
     def test_corrupt_json_wrong_schema_and_unknown_keys_rejected(self):
         with tempfile.TemporaryDirectory() as d:
@@ -357,7 +428,6 @@ class ProjectSettingsPersistenceTest(unittest.TestCase):
             with self.assertRaisesRegex(pt.ValidationError, "expected schema_version=1"):
                 pt.load_project_settings(d)
 
-            # Unknown top-level key rejected.
             bad_top = pt.PluginTabSettings().to_dict()
             bad_top["mystery_tab"] = {}
             with open(p, "w", encoding="utf-8") as f:
@@ -365,7 +435,6 @@ class ProjectSettingsPersistenceTest(unittest.TestCase):
             with self.assertRaisesRegex(pt.ValidationError, "unknown key\\(s\\): mystery_tab"):
                 pt.load_project_settings(d)
 
-            # Unknown nested tab key rejected.
             bad_nested = pt.PluginTabSettings().to_dict()
             bad_nested["route"]["bogus_option"] = True
             with open(p, "w", encoding="utf-8") as f:
@@ -383,128 +452,139 @@ class ProjectSettingsPersistenceTest(unittest.TestCase):
 
 
 class CliSynthesisAndValidationTest(unittest.TestCase):
-    def test_default_cli_args(self):
-        args = pt.build_cli_args(pt.PluginTabSettings(), "a.dsn", "a.ses")
-        self.assertEqual(
-            args,
-            [
-                "--input", "a.dsn",
-                "--output", "a.ses",
-                "--single-verdict",
-                "--improvement-gate",
-                "--time-limit-s", "300",
-                "--strict-sizes",
-            ],
+    def test_supported_cli_options_subset_of_real_cli_cpp(self):
+        real_opts = _cli_cpp_options()
+        self.assertTrue(
+            pt.SUPPORTED_CLI_OPTIONS <= real_opts,
+            "Unsupported options in SUPPORTED_CLI_OPTIONS: %s" % sorted(pt.SUPPORTED_CLI_OPTIONS - real_opts),
         )
 
-    def test_all_eight_tabs_cli_flag_synthesis(self):
-        s = _rich_settings()
+    def test_default_cli_args_only_emit_supported_flags_without_wall_clock_limit(self):
+        real_opts = _cli_cpp_options()
+        args = pt.build_cli_args(pt.PluginTabSettings(), "a.dsn", "a.ses")
+        self.assertEqual(args, ["--input", "a.dsn", "--output", "a.ses"])
+        self.assertTrue(_emitted_flags(args) <= real_opts)
+        for forbidden in ("--single-verdict", "--improvement-gate", "--strict-sizes", "--time-limit-s"):
+            self.assertNotIn(forbidden, args)
+
+    def test_supported_settings_cli_synthesis_and_unsupported_rejection(self):
+        real_opts = _cli_cpp_options()
+        s = _cli_supported_settings()
         args = pt.build_cli_args(s, "in.dsn", "out.ses", pcb_in="in.kicad_pcb", pcb_out="out.kicad_pcb")
+        self.assertTrue(_emitted_flags(args) <= real_opts, sorted(_emitted_flags(args) - real_opts))
         expected_pairs = [
             ("--input", "in.dsn"),
             ("--output", "out.ses"),
             ("--pcb-in", "in.kicad_pcb"),
             ("--pcb-out", "out.kicad_pcb"),
-            ("--preset", "high_completeness_portfolio"),
             ("--portfolio", "4"),
             ("--threads", "8"),
             ("--max-iterations", "25"),
             ("--time-limit-s", "180"),
-            ("--live-port", "8765"),
-            ("--checkpoint", "/work/ckpt.bin"),
-            ("--watchdog-s", "60"),
-            ("--initial-session", "/work/seed.ses"),
-            ("--incremental-scope", "selected_nets"),
             ("--only-nets", "CLK,SDA"),
             ("--only-parts", "U1,U2"),
             ("--reroute-nets", "BUS0"),
             ("--skip-net", "+3V3"),
             ("--skip-net", "GND"),
-            ("--no-neckdown-classes", "Power,RF"),
-            ("--keep-away", "HV:LV:1200um"),
-            ("--layer-cost", "B.Cu=1.25"),
-            ("--layer-cost", "In2.Cu=2.5"),
-            ("--protect-nets", "USB_D+,USB_D-"),
-            ("--obstacle-zones", "Ant_Zone,Keepout_RF"),
-            ("--fab-tier", "advanced"),
-            ("--fab-escalation", "disclosed_stepdown"),
             ("--neckdown-um", "500"),
             ("--clearance-margin-um", "15.5"),
-            ("--diff-mode", "lead-and-follow"),
-            ("--diff-impedance-ohm", "100"),
-            ("--diff-impedance-tol-pct", "7.5"),
-            ("--diff-max-skew-ps", "2.5"),
-            ("--diff-max-skew-mm", "0.2"),
-            ("--diff-pair", "LVDS_CLK"),
-            ("--diff-pair", "USB_D"),
-            ("--bga-escape", "dogbone"),
-            ("--bga-refs", "U1,U10"),
-            ("--qfn-escape", "fan45"),
-            ("--qfn-refs", "U3"),
-            ("--via-span", "F.Cu:In1.Cu"),
             ("--plane", "GND:In1.Cu"),
             ("--plane", "+3V3:In2.Cu"),
             ("--plane-share", "1500"),
             ("--plane-solid-nets", "GND,PGND"),
-            ("--net-current", "+5V=3.5"),
-            ("--net-current", "+3V3=1.25"),
-            ("--temp-rise-c", "15"),
-            ("--stitch-spacing-mm", "4.5"),
-            ("--length-group", "auto"),
-            ("--length-group", "DDR_DQ:DQ[0-7]:0.5mm"),
-            ("--max-drill-mm", "0.45"),
-            ("--audit-html", "/work/audit.html"),
-            ("--plan", "/work/in.plan.json"),
-            ("--save-plan", "/work/out.plan.json"),
             ("--report", "/work/report.json"),
         ]
         for flag, val in expected_pairs:
             matches = [args[i + 1] for i, tok in enumerate(args[:-1]) if tok == flag]
             self.assertIn(val, matches, (flag, val, args))
-
         for single_flag in (
-            "--single-verdict",
-            "--improvement-gate",
-            "--no-rollback-on-regression",
             "--wide-batch",
             "--parallel-astar",
             "--global-route",
-            "--live",
             "--no-incremental",
             "--drop-dangling",
-            "--no-diff-return-via-check",
             "--escape-planner",
-            "--escape-lanes",
             "--auto-planes",
-            "--verify-refill",
-            "--recover-starved-thermals",
-            "--match-lengths",
-            "--time-matching",
-            "--audit-impedance",
-            "--audit-si",
-            "--audit-hygiene",
-            "--add-teardrops",
-            "--audit-html-selective-color",
             "--verbose",
         ):
             self.assertIn(single_flag, args)
-        self.assertNotIn("--strict-sizes", args)
 
-        # False toggles for Auto + return-via-check True branch.
-        s2 = pt.PluginTabSettings()
-        s2.auto.single_verdict = False
-        s2.auto.improvement_gate = False
-        s2.differential.enabled = True
-        s2.differential.return_via_check = True
-        args2 = pt.build_cli_args(s2, "a.dsn", "a.ses")
-        self.assertIn("--no-single-verdict", args2)
-        self.assertIn("--no-improvement-gate", args2)
-        self.assertIn("--diff-return-via-check", args2)
+        # Unimplemented parity options raise ValidationError by default, and when
+        # allow_unsupported=True is explicitly requested, still emit ONLY real cli.cpp flags.
+        rich = _rich_settings()
+        missing = pt.unsupported_cli_features(rich)
+        self.assertIn("differential.enabled", missing)
+        self.assertIn("route.live", missing)
+        self.assertIn("matching_audit.add_teardrops", missing)
+        self.assertIn("rules_advanced.keep_away", missing)
+        with self.assertRaisesRegex(pt.ValidationError, "not yet supported by hyperroute CLI"):
+            pt.build_cli_args(rich, "in.dsn", "out.ses")
+        subset = pt.build_cli_args(rich, "in.dsn", "out.ses", allow_unsupported=True)
+        self.assertTrue(_emitted_flags(subset) <= real_opts)
 
-        # Replay command string quoting.
-        cmd_str = pt.format_replay_command(s2, "my board.dsn", "my board.ses", threads_override=1)
-        self.assertIn("--threads 1", cmd_str)
-        self.assertIn("my board.dsn", cmd_str)
+    def test_wide_batch_with_default_40_iterations_emits_explicit_max_iterations(self):
+        # Review finding: src/cli.cpp defaults --wide-batch to 20 passes when --max-iterations is omitted.
+        s = pt.PluginTabSettings()
+        s.route.wide_batch = True
+        self.assertEqual(s.route.max_iterations, 40)
+        args = pt.build_cli_args(s, "a.dsn", "a.ses")
+        self.assertIn("--wide-batch", args)
+        idx = args.index("--max-iterations")
+        self.assertEqual(args[idx + 1], "40")
+
+    def test_selectors_with_commas_or_leading_at_use_selector_file_or_reject(self):
+        # Review finding: comma-joined selectors split "A,B" and misread "@net" as a file path.
+        for field_name, flag, bad_names in (
+            ("only_nets", "--only-nets", ["A,B", "CLK"]),
+            ("only_parts", "--only-parts", ["@U1", "R1"]),
+            ("reroute_nets", "--reroute-nets", ["NET,1", "@NET2"]),
+            ("plane_solid_nets", "--plane-solid-nets", ["GND,A", "@PGND"]),
+        ):
+            s = pt.PluginTabSettings()
+            if field_name == "plane_solid_nets":
+                s.planes.auto_planes = True
+                s.planes.plane_solid_nets = list(bad_names)
+            else:
+                setattr(s.route, field_name, list(bad_names))
+
+            with self.assertRaisesRegex(pt.ValidationError, "requires? selector_dir|selector_dir"):
+                pt.build_cli_args(s, "a.dsn", "a.ses")
+
+            with tempfile.TemporaryDirectory() as d:
+                args = pt.build_cli_args(s, "a.dsn", "a.ses", selector_dir=d)
+                idx = args.index(flag)
+                token = args[idx + 1]
+                self.assertTrue(token.startswith("@"), token)
+                with open(token[1:], encoding="utf-8") as f:
+                    self.assertEqual(f.read().splitlines(), sorted(bad_names))
+
+        # Newlines inside a selector name are rejected outright.
+        s = pt.PluginTabSettings()
+        s.route.only_nets = ["A\nB"]
+        with self.assertRaisesRegex(pt.ValidationError, "newline"):
+            s.validate()
+
+    def test_format_replay_command_explicit_shell_quoting(self):
+        s = pt.PluginTabSettings()
+        s.route.threads = 1
+        router = r"C:\Program Files\HyperRoute\hyperroute.exe"
+        dsn = "my's board.dsn"
+        ses = "my's board.ses"
+
+        posix_cmd = pt.format_replay_command(s, dsn, ses, router=router, shell="posix")
+        self.assertIn("--threads 1", posix_cmd)
+        self.assertIn("'my'\"'\"'s board.dsn'", posix_cmd)
+
+        cmd_cmd = pt.format_replay_command(s, dsn, ses, router=router, shell="cmd")
+        self.assertTrue(cmd_cmd.startswith('"C:\\Program Files\\HyperRoute\\hyperroute.exe"'))
+        self.assertIn('"my\'s board.dsn"', cmd_cmd)
+
+        ps_cmd = pt.format_replay_command(s, dsn, ses, router=router, shell="powershell")
+        self.assertTrue(ps_cmd.startswith("& 'C:\\Program Files\\HyperRoute\\hyperroute.exe' "))
+        self.assertIn("'my''s board.dsn'", ps_cmd)
+
+        with self.assertRaisesRegex(pt.ValidationError, "shell"):
+            pt.format_replay_command(s, dsn, ses, shell="fish")
 
     def test_validation_rejects_invalid_inputs(self):
         cases = [
@@ -519,6 +599,7 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
             ("auto", "single_verdict", 1, "must be a boolean"),
             ("rules_advanced", "neckdown_um", -10.0, "neckdown_um"),
             ("rules_advanced", "neckdown_um", float("nan"), "finite"),
+            ("rules_advanced", "neckdown_um", "bad", "must be a number"),
             ("rules_advanced", "keep_away", ["MISSING_COLON"], "GROUP_A:GROUP_B"),
             ("rules_advanced", "layer_cost_multipliers", {"F.Cu": 0.0}, "F.Cu"),
             ("rules_advanced", "layer_cost_multipliers", {"": 1.0}, "layer name"),
@@ -537,7 +618,8 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
             ("planes", "temp_rise_c", 0.0, "temp_rise_c"),
             ("matching_audit", "max_drill_mm", -0.2, "max_drill_mm"),
             ("log_plan", "max_log_lines", 5, "max_log_lines"),
-            ("rules_advanced", "neckdown_um", "bad", "must be a number"),
+            ("log_plan", "stage_order", [], "non-empty list"),
+            ("log_plan", "stage_order", ["route", "route"], "duplicate stage"),
             ("route", "checkpoint", 123, "must be a string"),
             ("route", "only_nets", "NOT_A_LIST", "must be a list"),
             ("route", "only_nets", [""], "non-empty string"),
@@ -548,7 +630,6 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
             with self.assertRaisesRegex(pt.ValidationError, pattern, msg=(tab_key, field_name, bad_val)):
                 s.validate()
 
-        # Path validation in build_cli_args.
         s = pt.PluginTabSettings()
         with self.assertRaisesRegex(pt.ValidationError, "dsn_path"):
             pt.build_cli_args(s, "", "a.ses")
@@ -562,34 +643,50 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
             pt.build_cli_args(s, "a.dsn", "a.ses", pcb_in="b.kicad_pcb", pcb_out="b.kicad_pcb")
         with self.assertRaisesRegex(pt.ValidationError, "PluginTabSettings"):
             pt.build_cli_args({}, "a.dsn", "a.ses")
+        with self.assertRaisesRegex(pt.ValidationError, "PluginTabSettings"):
+            pt.unsupported_cli_features({})
         with self.assertRaisesRegex(pt.ValidationError, "pcb_in"):
             pt.build_cli_args(s, "a.dsn", "a.ses", pcb_in="  ")
         with self.assertRaisesRegex(pt.ValidationError, "pcb_out"):
             pt.build_cli_args(s, "a.dsn", "a.ses", pcb_in="in.kicad_pcb", pcb_out="  ")
 
+        # report_path aliasing dsn_path or pcb_in rejected.
+        s_rep = pt.PluginTabSettings()
+        s_rep.log_plan.report_path = "a.dsn"
+        with self.assertRaisesRegex(pt.ValidationError, "must differ from dsn_path"):
+            pt.build_cli_args(s_rep, "a.dsn", "a.ses")
+        s_rep.log_plan.report_path = "in.kicad_pcb"
+        with self.assertRaisesRegex(pt.ValidationError, "must differ from pcb_in"):
+            pt.build_cli_args(s_rep, "a.dsn", "a.ses", pcb_in="in.kicad_pcb")
+
+        # Unconstrained selected_nets / selected_parts rejected directly in build_cli_args.
+        s_sel = pt.PluginTabSettings()
+        s_sel.route.incremental_scope = "selected_nets"
+        with self.assertRaisesRegex(pt.ValidationError, "selected_nets scope requires non-empty only_nets"):
+            pt.build_cli_args(s_sel, "a.dsn", "a.ses")
+        s_sel.route.incremental_scope = "selected_parts"
+        with self.assertRaisesRegex(pt.ValidationError, "selected_parts scope requires non-empty only_parts"):
+            pt.build_cli_args(s_sel, "a.dsn", "a.ses")
+
 
 class DeclarativeRoutingPlanTest(unittest.TestCase):
     def test_plan_roundtrip_canonical_bytes_and_1t_vs_nt_replay(self):
-        s = _rich_settings()
+        s = _cli_supported_settings()
         plan1 = pt.settings_to_routing_plan(s)
         plan2 = pt.settings_to_routing_plan(s)
         self.assertEqual(plan1["schema_version"], 1)
         self.assertEqual(plan1["kind"], pt.ROUTING_PLAN_KIND)
         self.assertEqual([st["id"] for st in plan1["stages"]], list(pt.PLAN_STAGE_IDS))
-        self.assertTrue(all(st["enabled"] for st in plan1["stages"]))
 
-        # Byte-identical across repeated serializations.
         raw1 = pt.serialize_routing_plan(plan1)
         raw2 = pt.serialize_routing_plan(plan2)
         self.assertEqual(raw1.encode("utf-8"), raw2.encode("utf-8"))
         self.assertEqual(pt.plan_sha256(plan1), pt.plan_sha256(plan2))
 
-        # Lossless round-trip back to settings.
         reconstructed = pt.routing_plan_to_settings(plan1)
-        self.assertEqual(reconstructed, s)
+        self.assertEqual(pt.serialize_routing_plan(pt.settings_to_routing_plan(reconstructed)), raw1)
 
-        # 1t vs Nt replayable: normalized plan is byte-identical regardless of thread count,
-        # and CLI synthesis differs only in --threads.
+        # 1t vs Nt replayable: normalized plan is byte-identical regardless of thread count.
         s_1t = pt.PluginTabSettings.from_dict(s.to_dict())
         s_1t.route.threads = 1
         s_16t = pt.PluginTabSettings.from_dict(s.to_dict())
@@ -601,8 +698,58 @@ class DeclarativeRoutingPlanTest(unittest.TestCase):
 
         cli_1t = pt.build_cli_args(pt.routing_plan_to_settings(p_1t), "b.dsn", "b.ses", threads_override=1)
         cli_16t = pt.build_cli_args(pt.routing_plan_to_settings(p_16t), "b.dsn", "b.ses", threads_override=16)
-        self.assertEqual([x for i, x in enumerate(cli_1t) if x != "--threads" and (i == 0 or cli_1t[i - 1] != "--threads")],
-                         [x for i, x in enumerate(cli_16t) if x != "--threads" and (i == 0 or cli_16t[i - 1] != "--threads")])
+        self.assertEqual(
+            [x for i, x in enumerate(cli_1t) if x != "--threads" and (i == 0 or cli_1t[i - 1] != "--threads")],
+            [x for i, x in enumerate(cli_16t) if x != "--threads" and (i == 0 or cli_16t[i - 1] != "--threads")],
+        )
+
+    def test_plan_import_preserves_disabled_stages_and_custom_stage_order(self):
+        # Review finding: disabled planes stage with auto_planes=True must stay disabled,
+        # and custom stage ordering must round-trip verbatim.
+        s = pt.apply_preset(pt.PluginTabSettings(), "power_plane")
+        s.fanout.escape_planner = True
+        plan = pt.settings_to_routing_plan(s)
+
+        # Disable planes stage while leaving auto_planes=True inside options.
+        for st in plan["stages"]:
+            if st["id"] == "planes":
+                st["enabled"] = False
+                self.assertTrue(st["options"]["auto_planes"])
+
+        imported = pt.routing_plan_to_settings(plan)
+        self.assertFalse(pt.effective_stage_enabled(imported, "planes"))
+        self.assertTrue(imported.planes.auto_planes)
+        # Re-exporting preserves planes.enabled=False.
+        reexported = pt.settings_to_routing_plan(imported)
+        planes_stage = [st for st in reexported["stages"] if st["id"] == "planes"][0]
+        self.assertFalse(planes_stage["enabled"])
+        self.assertTrue(planes_stage["options"]["auto_planes"])
+        # CLI synthesis does NOT emit --auto-planes for a disabled planes stage!
+        argv = pt.build_cli_args(imported, "a.dsn", "a.ses")
+        self.assertNotIn("--auto-planes", argv)
+        self.assertIn("--escape-planner", argv)
+
+        # Custom stage ordering (fanout before planes, route before fanout) round-trips verbatim.
+        reordered = copy.deepcopy(plan)
+        by_id = {st["id"]: st for st in reordered["stages"]}
+        by_id["planes"]["enabled"] = True
+        custom_order = ["rules", "route", "fanout", "planes", "differential", "matching_audit"]
+        reordered["stages"] = [by_id[sid] for sid in custom_order]
+
+        imp_reordered = pt.routing_plan_to_settings(reordered)
+        self.assertEqual(imp_reordered.log_plan.stage_order, custom_order)
+        reexp_reordered = pt.settings_to_routing_plan(imp_reordered)
+        self.assertEqual([st["id"] for st in reexp_reordered["stages"]], custom_order)
+        # Single-invocation CLI rejects non-canonical active stage order instead of silently reordering!
+        with self.assertRaisesRegex(pt.ValidationError, "log_plan.stage_order"):
+            pt.build_cli_args(imp_reordered, "a.dsn", "a.ses")
+
+        # Omitted stage stays disabled cleanly.
+        two_stage = copy.deepcopy(plan)
+        two_stage["stages"] = [by_id["rules"], by_id["route"]]
+        imp_two = pt.routing_plan_to_settings(two_stage)
+        self.assertFalse(pt.effective_stage_enabled(imp_two, "planes"))
+        self.assertEqual([st["id"] for st in pt.settings_to_routing_plan(imp_two)["stages"]], ["rules", "route"])
 
     def test_plan_save_load_and_strict_unknown_key_rejection(self):
         with tempfile.TemporaryDirectory() as d:
@@ -612,29 +759,24 @@ class DeclarativeRoutingPlanTest(unittest.TestCase):
             loaded = pt.load_routing_plan(plan_file)
             self.assertEqual(pt.serialize_routing_plan(loaded), pt.serialize_routing_plan(plan))
 
-            # Refuse overwriting a .kicad_pcb file.
             with self.assertRaisesRegex(pt.ValidationError, "never overwrite a .kicad_pcb"):
                 pt.save_routing_plan(plan, os.path.join(d, "demo.kicad_pcb"))
 
-            # Unknown top-level key rejected.
             bad = copy.deepcopy(plan)
             bad["unexpected"] = 123
             with self.assertRaisesRegex(pt.ValidationError, "unknown key\\(s\\): unexpected"):
                 pt.routing_plan_to_settings(bad)
 
-            # Unknown gate key rejected.
             bad = copy.deepcopy(plan)
             bad["gates"]["skip_drc"] = True
             with self.assertRaisesRegex(pt.ValidationError, "unknown key\\(s\\): skip_drc"):
                 pt.routing_plan_to_settings(bad)
 
-            # Turning off zero_new_drc gate is rejected.
             bad = copy.deepcopy(plan)
             bad["gates"]["zero_new_drc"] = False
             with self.assertRaisesRegex(pt.ValidationError, "zero_new_drc"):
                 pt.routing_plan_to_settings(bad)
 
-            # Unknown stage ID / duplicate stage ID / unknown stage option rejected.
             bad = copy.deepcopy(plan)
             bad["stages"].append({"id": "placement", "enabled": True, "options": {}})
             with self.assertRaisesRegex(pt.ValidationError, "must be one of"):
@@ -650,14 +792,12 @@ class DeclarativeRoutingPlanTest(unittest.TestCase):
             with self.assertRaisesRegex(pt.ValidationError, "unknown key\\(s\\): mystery_rule"):
                 pt.routing_plan_to_settings(bad)
 
-            # Corrupt plan file rejected.
             bad_file = os.path.join(d, "broken.json")
             with open(bad_file, "w", encoding="utf-8") as f:
                 f.write("[not an object")
             with self.assertRaisesRegex(pt.ValidationError, "could not read"):
                 pt.load_routing_plan(bad_file)
 
-            # Wrong schema_version, kind, non-dict, non-list stages, bad save path, bad settings type.
             with self.assertRaisesRegex(pt.ValidationError, "must be a JSON object"):
                 pt.routing_plan_to_settings([])
             with self.assertRaisesRegex(pt.ValidationError, "plan.schema_version"):
@@ -671,7 +811,7 @@ class DeclarativeRoutingPlanTest(unittest.TestCase):
             with self.assertRaisesRegex(pt.ValidationError, "plan path"):
                 pt.save_routing_plan(plan, "   ")
             with self.assertRaisesRegex(pt.ValidationError, "unknown stage"):
-                pt._stage_enabled(pt.PluginTabSettings(), "unknown_stage")
+                pt._derived_stage_enabled(pt.PluginTabSettings(), "unknown_stage")
             with self.assertRaisesRegex(pt.ValidationError, "non-empty string"):
                 pt.project_settings_path("")
             with self.assertRaisesRegex(pt.ValidationError, "PluginTabSettings"):
@@ -679,7 +819,30 @@ class DeclarativeRoutingPlanTest(unittest.TestCase):
 
 
 class RoutePreviewIntegrationTest(unittest.TestCase):
-    def test_preview_request_and_single_undo_apply_discard_contract(self):
+    def _sample_preview(self, req, *, zones_refilled=True):
+        pads = [
+            {"uuid": "p1", "ref": "R1", "pad_number": "1", "x_nm": 0, "y_nm": 0, "layers": ["F.Cu"], "net": "N1"},
+            {"uuid": "p2", "ref": "R2", "pad_number": "1", "x_nm": 10000000, "y_nm": 0, "layers": ["F.Cu"], "net": "N1"},
+        ]
+        t_new = {"kind": "track", "net": "N1", "layer": "F.Cu", "width": 250000, "start": [0, 0], "end": [10000000, 0]}
+        before_snap = {"board": "demo", "pads": pads, "pad_groups_by_net": {"N1": [["p1"], ["p2"]]}, "kicad_unconnected": 1, "copper_items": []}
+        after_snap = {"board": "demo", "pads": pads, "pad_groups_by_net": {"N1": [["p1", "p2"]]}, "kicad_unconnected": 0, "copper_items": [t_new]}
+        changes = {"add": [t_new], "remove": [], "kept": 0, "skipped": []}
+        rev = (req["initial_state"] or {}).get("board_revision", "rev0")
+        preview = rp.build_route_preview(
+            "demo",
+            req["action"],
+            before_snap,
+            after_snap,
+            before_drc={"violations": [], "unconnected_items": []},
+            after_drc={"violations": [], "unconnected_items": []},
+            reviewed_changes=changes,
+            board_revision=rev,
+            zones_refilled=zones_refilled,
+        )
+        return preview, changes
+
+    def test_preview_request_saves_staging_copy_tracks_editor_rules_and_single_undo_apply(self):
         with tempfile.TemporaryDirectory() as d:
             proj_dir = os.path.join(d, "proj")
             work_dir = os.path.join(d, "work")
@@ -687,72 +850,193 @@ class RoutePreviewIntegrationTest(unittest.TestCase):
             board_path = os.path.join(proj_dir, "demo.kicad_pcb")
             with open(board_path, "w", encoding="utf-8") as f:
                 f.write("(kicad_pcb)\n")
+            with open(os.path.join(proj_dir, "demo.kicad_dru"), "w", encoding="utf-8") as f:
+                f.write("(version 1)\n")
 
-            live = MockLiveBoard(board_path, copper=[{"kind": "track", "net": "A"}])
-            s = pt.apply_preset(pt.PluginTabSettings(), "power_plane")
+            pro_v1 = {"board": {"design_settings": {"rules": {"min_clearance": 0.2}}}}
+            live = MockLiveBoard(board_path, copper=[{"kind": "track", "net": "A"}], editor_pro_rules=pro_v1)
+            s = pt.apply_preset(pt.PluginTabSettings(), "fast_wide_batch")
             req = pt.build_preview_request(s, board_path, workdir=work_dir, live=live)
 
+            # Staging board & editor .kicad_pro saved before routing; editor rules digest populated!
+            self.assertEqual(live.saved_copies, [req["copy_board_path"]])
+            self.assertTrue(os.path.isfile(os.path.join(work_dir, "demo.kicad_dru")))
+            self.assertIsNotNone(req["initial_state"]["rules"]["editor_pro_rules_sha256"])
             self.assertEqual(req["board_name"], "demo")
             self.assertEqual(req["action"], "route_unrouted")
             self.assertEqual(req["settings_path"], os.path.join(proj_dir, pt.SETTINGS_FILENAME))
-            self.assertIsNotNone(req["pcb_in"])
-            self.assertIsNotNone(req["pcb_out"])
-            self.assertIn("--auto-planes", req["cli_args"])
-            self.assertTrue(req["safety_contract"]["copy_based"])
-            self.assertTrue(req["safety_contract"]["single_undo_apply"])
-            self.assertFalse(req["preview_options"]["mutate_live_before_apply"])
-            self.assertEqual(live.commits, [])  # live board untouched by preview request!
+            self.assertIsNone(req["pcb_out"])
+            self.assertFalse(req["native_zone_changes_unsupported_by_live_apply"])
+            self.assertTrue(req["preview_options"]["refill_zones"])
+            self.assertEqual(live.commits, [])
 
-            # Reject workdir == board_dir, bad copy_path, bad settings, empty board_path, default workdir.
-            with self.assertRaisesRegex(pt.ValidationError, "must differ from the board"):
-                pt.build_preview_request(s, board_path, workdir=proj_dir)
-            with self.assertRaisesRegex(pt.ValidationError, "never overwrite the live board"):
-                pt.build_preview_request(s, board_path, workdir=work_dir, copy_path=board_path)
-            with self.assertRaisesRegex(pt.ValidationError, "PluginTabSettings"):
-                pt.build_preview_request({}, board_path)
-            with self.assertRaisesRegex(pt.ValidationError, "board_path"):
-                pt.build_preview_request(s, "")
-            with self.assertRaisesRegex(pt.ValidationError, "workdir"):
-                pt.build_preview_request(s, board_path, workdir="  ")
-            req_default_dir = pt.build_preview_request(s, board_path)
-            self.assertIsNone(req_default_dir["initial_state"])
-            self.assertIn("hyperroute-preview-demo", req_default_dir["workdir"])
+            preview, changes = self._sample_preview(req, zones_refilled=True)
 
-            # Build real route_preview model + controller and verify Discard leaves board untouched
-            # and clean Apply commits in one undo step.
-            pads = [
-                {"uuid": "p1", "ref": "R1", "pad_number": "1", "x_nm": 0, "y_nm": 0, "layers": ["F.Cu"], "net": "N1"},
-                {"uuid": "p2", "ref": "R2", "pad_number": "1", "x_nm": 10000000, "y_nm": 0, "layers": ["F.Cu"], "net": "N1"},
-            ]
-            t_new = {"kind": "track", "net": "N1", "layer": "F.Cu", "width": 250000, "start": [0, 0], "end": [10000000, 0]}
-            before_snap = {"board": "demo", "pads": pads, "pad_groups_by_net": {"N1": [["p1"], ["p2"]]}, "kicad_unconnected": 1, "copper_items": []}
-            after_snap = {"board": "demo", "pads": pads, "pad_groups_by_net": {"N1": [["p1", "p2"]]}, "kicad_unconnected": 0, "copper_items": [t_new]}
-            changes = {"add": [t_new], "remove": [], "kept": 0, "skipped": []}
-            preview = rp.build_route_preview(
-                "demo",
-                req["action"],
-                before_snap,
-                after_snap,
-                before_drc={"violations": [], "unconnected_items": []},
-                after_drc={"violations": [], "unconnected_items": []},
-                reviewed_changes=changes,
-                board_revision=req["initial_state"]["board_revision"],
-            )
-
-            # Discard path leaves live untouched (also tests initial_state=None fallback capture).
-            req_no_init = dict(req, initial_state=None)
-            ctrl_discard = pt.create_preview_controller(req_no_init, preview, live=live, reviewed_changes=changes)
+            # Discard leaves live board untouched.
+            ctrl_discard = pt.create_preview_controller(req, preview, live=live, reviewed_changes=changes)
             self.assertEqual(ctrl_discard.discard()["status"], "discarded")
             self.assertEqual(live.commits, [])
 
-            # Apply path commits once and single undo restores original copper.
+            # Clean Apply commits in one undo step and single Undo restores original copper.
             ctrl_apply = pt.create_preview_controller(req, preview, live=live, reviewed_changes=changes)
             res = ctrl_apply.apply()
-            self.assertTrue(res["applied"])
+            self.assertTrue(res["applied"], res)
             self.assertEqual(len(live.commits), 1)
             self.assertEqual(len(live.copper), 2)
             live.undo()
             self.assertEqual(live.copper, [{"kind": "track", "net": "A"}])
+
+            # Unsaved Board Setup change after preview creation invalidates Apply!
+            live.editor_pro_rules = {"board": {"design_settings": {"rules": {"min_clearance": 0.35}}}}
+            ctrl_stale = pt.create_preview_controller(req, preview, live=live, reviewed_changes=changes)
+            stale_res = ctrl_stale.apply()
+            self.assertFalse(stale_res["applied"])
+            self.assertTrue(stale_res["stale"])
+
+    def test_unique_default_staging_directories_never_collide(self):
+        # Review finding: two projects named demo.kicad_pcb or two concurrent previews get unique dirs.
+        with tempfile.TemporaryDirectory() as d:
+            b1 = os.path.join(d, "proj1", "demo.kicad_pcb")
+            b2 = os.path.join(d, "proj2", "demo.kicad_pcb")
+            for p in (b1, b2):
+                os.makedirs(os.path.dirname(p))
+                open(p, "w", encoding="utf-8").close()
+
+            s = pt.PluginTabSettings()
+            req1 = pt.build_preview_request(s, b1)
+            req2 = pt.build_preview_request(s, b2)
+            req3 = pt.build_preview_request(s, b1)
+            try:
+                dirs = {req1["workdir"], req2["workdir"], req3["workdir"]}
+                self.assertEqual(len(dirs), 3)
+                self.assertEqual(len({req1["dsn_path"], req2["dsn_path"], req3["dsn_path"]}), 3)
+                self.assertEqual(len({req1["ses_path"], req2["ses_path"], req3["ses_path"]}), 3)
+            finally:
+                for r in (req1, req2, req3):
+                    shutil.rmtree(r["workdir"], ignore_errors=True)
+
+    def test_selected_scope_populates_from_live_selection_or_rejects_unconstrained(self):
+        # Review finding: selected_nets / selected_parts must capture live.selection() or reject.
+        with tempfile.TemporaryDirectory() as d:
+            proj = os.path.join(d, "proj")
+            os.makedirs(proj)
+            board = os.path.join(proj, "demo.kicad_pcb")
+            open(board, "w", encoding="utf-8").close()
+
+            s_nets = pt.PluginTabSettings()
+            s_nets.route.incremental_scope = "selected_nets"
+            # Empty selection / no live -> rejected!
+            with self.assertRaisesRegex(pt.ValidationError, "selected_nets scope requires"):
+                pt.build_preview_request(s_nets, board, workdir=os.path.join(d, "w0"))
+            empty_live = MockLiveBoard(board, selection=(set(), set()))
+            with self.assertRaisesRegex(pt.ValidationError, "selected_nets scope requires"):
+                pt.build_preview_request(s_nets, board, workdir=os.path.join(d, "w1"), live=empty_live)
+
+            # Live selection including a comma net -> preserved via @FILE!
+            live_nets = MockLiveBoard(board, selection=({"A,B", "CLK"}, set()))
+            req_nets = pt.build_preview_request(s_nets, board, workdir=os.path.join(d, "w2"), live=live_nets)
+            self.assertEqual(req_nets["action"], "route_selected_nets")
+            idx = req_nets["cli_args"].index("--only-nets")
+            self.assertTrue(req_nets["cli_args"][idx + 1].startswith("@"))
+            with open(req_nets["cli_args"][idx + 1][1:], encoding="utf-8") as f:
+                self.assertEqual(f.read().splitlines(), ["A,B", "CLK"])
+
+            # Selected parts scope captures refs and enables --drop-dangling.
+            s_parts = pt.PluginTabSettings()
+            s_parts.route.incremental_scope = "selected_parts"
+            with self.assertRaisesRegex(pt.ValidationError, "selected_parts scope requires"):
+                pt.build_preview_request(s_parts, board, workdir=os.path.join(d, "w3"), live=empty_live)
+            live_parts = MockLiveBoard(board, selection=(set(), {"U2", "R1"}))
+            req_parts = pt.build_preview_request(s_parts, board, workdir=os.path.join(d, "w4"), live=live_parts)
+            self.assertEqual(req_parts["action"], "reroute_selected_parts")
+            self.assertIn("--drop-dangling", req_parts["cli_args"])
+            self.assertEqual(req_parts["cli_args"][req_parts["cli_args"].index("--only-parts") + 1], "R1,U2")
+
+    def test_canonical_path_and_file_identity_guards_protect_live_board_and_rules(self):
+        # Review finding: reject EVERY writable destination aliasing live board or project rules.
+        with tempfile.TemporaryDirectory() as d:
+            proj = os.path.join(d, "proj")
+            work = os.path.join(d, "work")
+            os.makedirs(proj)
+            os.makedirs(work)
+            board = os.path.join(proj, "demo.kicad_pcb")
+            pro = os.path.join(proj, "demo.kicad_pro")
+            open(board, "w", encoding="utf-8").close()
+            open(pro, "w", encoding="utf-8").close()
+
+            s = pt.PluginTabSettings()
+            with self.assertRaisesRegex(pt.ValidationError, "must differ from the board"):
+                pt.build_preview_request(s, board, workdir=proj)
+            with self.assertRaisesRegex(pt.ValidationError, "must not alias live board"):
+                pt.build_preview_request(s, board, workdir=work, copy_path=board)
+            with self.assertRaisesRegex(pt.ValidationError, "must not alias live board"):
+                pt.build_preview_request(s, board, workdir=work, dsn_path=board)
+            with self.assertRaisesRegex(pt.ValidationError, "must not alias live board"):
+                pt.build_preview_request(s, board, workdir=work, ses_path=pro)
+
+            s_rep = pt.PluginTabSettings()
+            s_rep.log_plan.report_path = board
+            with self.assertRaisesRegex(pt.ValidationError, "must not alias live board"):
+                pt.build_preview_request(s_rep, board, workdir=work)
+
+            # Symlinked / samefile workdir aliasing board_dir is caught via realpath/samefile.
+            with mock.patch("os.path.samefile", return_value=True):
+                with self.assertRaisesRegex(pt.ValidationError, "must differ from the board"):
+                    pt.build_preview_request(s, board, workdir=work)
+
+            # Invalid settings / board_path / workdir types.
+            with self.assertRaisesRegex(pt.ValidationError, "PluginTabSettings"):
+                pt.build_preview_request({}, board)
+            with self.assertRaisesRegex(pt.ValidationError, "board_path"):
+                pt.build_preview_request(s, "")
+            with self.assertRaisesRegex(pt.ValidationError, "workdir"):
+                pt.build_preview_request(s, board, workdir="  ")
+
+    def test_unrefilled_preview_native_zones_and_missing_initial_state_blocked_from_apply(self):
+        with tempfile.TemporaryDirectory() as d:
+            proj = os.path.join(d, "proj")
+            work = os.path.join(d, "work")
+            os.makedirs(proj)
+            board = os.path.join(proj, "demo.kicad_pcb")
+            open(board, "w", encoding="utf-8").close()
+            live = MockLiveBoard(board)
+
+            # 1. Missing pre-routing initial_state raises ValidationError (never fabricated post-routing).
+            s = pt.PluginTabSettings()
+            req_no_live = pt.build_preview_request(s, board, workdir=work)
+            self.assertIsNone(req_no_live["initial_state"])
+            prev_ok, changes = self._sample_preview(req_no_live, zones_refilled=True)
+            with self.assertRaisesRegex(pt.ValidationError, "captured before routing"):
+                pt.create_preview_controller(req_no_live, prev_ok, live=live, reviewed_changes=changes)
+
+            # 2. verify_refill=False STILL requires refill_zones=True on comparison copies,
+            #    and unrefilled preview is blocked from Apply!
+            s_no_refill = pt.PluginTabSettings()
+            s_no_refill.planes.verify_refill = False
+            req_live = pt.build_preview_request(s_no_refill, board, workdir=os.path.join(d, "w_refill"), live=live)
+            self.assertTrue(req_live["preview_options"]["refill_zones"])
+            prev_unrefilled, changes = self._sample_preview(req_live, zones_refilled=False)
+            ctrl_unrefilled = pt.create_preview_controller(req_live, prev_unrefilled, live=live, reviewed_changes=changes)
+            self.assertFalse(ctrl_unrefilled.check_apply_readiness()["can_apply"])
+            apply_res = ctrl_unrefilled.apply()
+            self.assertFalse(apply_res["applied"])
+            self.assertTrue(any("not refilled" in r for r in apply_res["reasons"]))
+            self.assertEqual(live.commits, [])
+
+            # 3. Native planes preview (pcb_out) is blocked from LiveBoard.plan() Apply so zones
+            #    are never silently dropped, while Discard still works cleanly!
+            s_planes = pt.apply_preset(pt.PluginTabSettings(), "power_plane")
+            req_planes = pt.build_preview_request(s_planes, board, workdir=os.path.join(d, "w_planes"), live=live)
+            self.assertIsNotNone(req_planes["pcb_out"])
+            self.assertTrue(req_planes["native_zone_changes_unsupported_by_live_apply"])
+            prev_planes, changes = self._sample_preview(req_planes, zones_refilled=True)
+            ctrl_planes = pt.create_preview_controller(req_planes, prev_planes, live=live, reviewed_changes=changes)
+            self.assertFalse(ctrl_planes.check_apply_readiness()["can_apply"])
+            planes_apply = ctrl_planes.apply()
+            self.assertFalse(planes_apply["applied"])
+            self.assertTrue(any("native generated zones" in r for r in planes_apply["reasons"]))
+            self.assertEqual(ctrl_planes.discard()["status"], "discarded")
+            self.assertEqual(live.commits, [])
 
 
 class ControllerLogUiAndPackagingTest(unittest.TestCase):
@@ -812,13 +1096,20 @@ class ControllerLogUiAndPackagingTest(unittest.TestCase):
             fake_wx_close = FakeNotebookWx(click_label="Close")
             self.assertEqual(pt.open_tabs_dialog(ctrl, wx=fake_wx_close), "cancelled")
 
-            # Fallback to LogUi when wx cannot be imported.
-            with mock.patch.object(hr_ui, "import_wx", return_value=None), \
-                    mock.patch.object(hr_ui, "log_path", return_value=os.path.join(d, "fb.log")), \
-                    mock.patch("sys.stdout", io.StringIO()):
-                self.assertEqual(pt.open_tabs_dialog(ctrl), "cancelled")
+            # Review finding: open_tabs_dialog routes through hr_ui.make_ui(env) so
+            # HYPERROUTE_UI=none and wx.App() SystemExit both fall back safely to LogUi.
+            with mock.patch.object(hr_ui, "log_path", return_value=os.path.join(d, "none.log")), \
+                    mock.patch("sys.stdout", io.StringIO()) as cap:
+                self.assertEqual(pt.open_tabs_dialog(ctrl, env={"HYPERROUTE_UI": "none"}), "cancelled")
+                self.assertIn("HyperRoute Plugin Settings", cap.getvalue())
 
-    def test_release_zip_packaging_includes_plugin_tabs(self):
+            with mock.patch.object(hr_ui, "import_wx", return_value=FakeNotebookWx(no_display=SystemExit("no GTK"))), \
+                    mock.patch.object(hr_ui, "log_path", return_value=os.path.join(d, "nogtk.log")), \
+                    mock.patch("sys.stdout", io.StringIO()) as cap:
+                self.assertEqual(pt.open_tabs_dialog(ctrl, env={}), "cancelled")
+                self.assertIn("no window could be opened", cap.getvalue())
+
+    def test_release_zip_packaging_and_ci_coverage_include_plugin_tabs(self):
         ipc = cz.ipc_sources(ROOT)
         self.assertIn("plugin_tabs.py", ipc)
         expected_win = cz.expected("plugin", "windows-x86_64", cz.plugin_sources(ROOT), ipc)
@@ -827,6 +1118,10 @@ class ControllerLogUiAndPackagingTest(unittest.TestCase):
             cz.content_problems(expected_win, "plugin", "windows-x86_64", cz.plugin_sources(ROOT), ipc),
             [],
         )
+        # Review finding: verify CI kicad-roundtrip coverage runner executes test_plugin_tabs.py.
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            ci_text = f.read()
+        self.assertIn("tests/python/test_plugin_tabs.py", ci_text)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,8 @@ declarative JSON routing plan conversion, and route-preview integration (Plan it
 
 All business logic lives here with Python stdlib only and zero GUI dependency so it can be
 verified headlessly without KiCad or a display. Optional wxPython dialog binding lives in
-`hr_ui.WxUi.settings_tabs` (lazy import only when invoked interactively).
+`hr_ui.WxUi.settings_tabs` (routed through `hr_ui.make_ui()` so `HYPERROUTE_UI=none` and
+headless display failures fall back safely to `LogUi`).
 
 The eight KRT-parity tabs are:
   1. auto            Whole-board preset selector, single-verdict & improvement-gate toggles.
@@ -23,12 +24,14 @@ The eight KRT-parity tabs are:
                      unknown-key rejection), replayable CLI command, rolling log viewer.
 """
 from collections import deque
+import copy
 from dataclasses import asdict, dataclass, field
 import hashlib
 import json
 import math
 import os
 import shlex
+import subprocess
 import sys
 import tempfile
 
@@ -58,6 +61,7 @@ DIFF_ROUTING_MODES = ("joint", "lead_and_follow")
 BGA_ESCAPE_MODES = ("off", "auto", "dogbone", "channel", "via_in_pad")
 QFN_ESCAPE_MODES = ("off", "auto", "straight", "fan45", "under_pad")
 VIA_SPANS = ("through", "blind", "buried", "micro", "custom")
+REPLAY_SHELLS = ("posix", "cmd", "powershell")
 
 TAB_KEYS = (
     "auto",
@@ -78,6 +82,37 @@ PLAN_STAGE_IDS = (
     "matching_audit",
 )
 
+# Exact subset of `src/cli.cpp` options emitted by `build_cli_args()` (cross-checked in
+# `tests/python/test_plugin_tabs.py` against `tools/check_options.py`).
+SUPPORTED_CLI_OPTIONS = frozenset({
+    "--auto-planes",
+    "--clearance-margin-um",
+    "--drop-dangling",
+    "--escape-planner",
+    "--global-route",
+    "--input",
+    "--max-iterations",
+    "--neckdown-um",
+    "--no-incremental",
+    "--only-nets",
+    "--only-parts",
+    "--output",
+    "--parallel-astar",
+    "--pcb-in",
+    "--pcb-out",
+    "--plane",
+    "--plane-share",
+    "--plane-solid-nets",
+    "--portfolio",
+    "--report",
+    "--reroute-nets",
+    "--skip-net",
+    "--threads",
+    "--time-limit-s",
+    "--verbose",
+    "--wide-batch",
+})
+
 
 class ValidationError(ValueError):
     """Structured validation error with field path and human-readable reason."""
@@ -90,7 +125,7 @@ class ValidationError(ValueError):
 
 
 # ---------------------------------------------------------------------------
-# Strict primitive validators (reject bools where ints/floats are expected)
+# Strict primitive & path validators
 # ---------------------------------------------------------------------------
 
 def _check_dict(value, path):
@@ -157,6 +192,8 @@ def _check_str_list(value, path):
     for idx, item in enumerate(value):
         if not isinstance(item, str) or not item.strip():
             raise ValidationError("%s[%d]" % (path, idx), "must be a non-empty string")
+        if "\n" in item or "\r" in item:
+            raise ValidationError("%s[%d]" % (path, idx), "must not contain newline characters")
         out.append(item.strip())
     return out
 
@@ -168,6 +205,29 @@ def _check_layer_costs(value, path):
         if not isinstance(k, str) or not k.strip():
             raise ValidationError(path, "layer name must be a non-empty string")
         out[k.strip()] = _check_float(value[k], "%s.%s" % (path, k.strip()), exclusive_min=0.0)
+    return out
+
+
+def _check_stage_order(value, path):
+    if not isinstance(value, list) or not value:
+        raise ValidationError(path, "must be a non-empty list of stage IDs")
+    seen = set()
+    out = []
+    for idx, item in enumerate(value):
+        sid = _check_choice(item, "%s[%d]" % (path, idx), PLAN_STAGE_IDS)
+        if sid in seen:
+            raise ValidationError("%s[%d]" % (path, idx), "duplicate stage %r" % (sid,))
+        seen.add(sid)
+        out.append(sid)
+    return out
+
+
+def _check_stage_enabled_map(value, path):
+    _check_dict(value, path)
+    out = {}
+    for k in sorted(value.keys()):
+        sid = _check_choice(k, path, PLAN_STAGE_IDS)
+        out[sid] = _check_bool(value[k], "%s.%s" % (path, sid))
     return out
 
 
@@ -202,6 +262,22 @@ def _check_net_current_spec(spec, path):
         raise ValidationError(path, "current must be > 0 A in %r" % (spec,))
 
 
+def _canonical_path(path):
+    return os.path.normcase(os.path.realpath(os.path.abspath(path)))
+
+
+def _same_path_or_file(path_a, path_b):
+    """True if two paths resolve to the same canonical path or existing filesystem inode."""
+    if _canonical_path(path_a) == _canonical_path(path_b):
+        return True
+    if os.path.exists(path_a) and os.path.exists(path_b):
+        try:
+            return os.path.samefile(path_a, path_b)
+        except OSError:
+            return False
+    return False
+
+
 # ---------------------------------------------------------------------------
 # Eight Parity Tab Dataclasses
 # ---------------------------------------------------------------------------
@@ -228,7 +304,8 @@ class RouteTabSettings:
     portfolio: int = 1
     threads: int = 0
     max_iterations: int = 40
-    time_limit_s: int = 300
+    # Default 0 = unlimited wall-clock budget for deterministic replay across machines/threads.
+    time_limit_s: int = 0
     live: bool = False
     live_port: int = 0
     checkpoint: str = ""
@@ -421,6 +498,8 @@ class LogPlanTabSettings:
     report_path: str = ""
     verbose: bool = False
     max_log_lines: int = 500
+    stage_order: list = field(default_factory=lambda: list(PLAN_STAGE_IDS))
+    stage_enabled: dict = field(default_factory=dict)
 
     def validate(self):
         _check_str(self.plan_path, "log_plan.plan_path")
@@ -428,6 +507,8 @@ class LogPlanTabSettings:
         _check_str(self.report_path, "log_plan.report_path")
         _check_bool(self.verbose, "log_plan.verbose")
         _check_int(self.max_log_lines, "log_plan.max_log_lines", minimum=10, maximum=50000)
+        self.stage_order = _check_stage_order(self.stage_order, "log_plan.stage_order")
+        self.stage_enabled = _check_stage_enabled_map(self.stage_enabled, "log_plan.stage_enabled")
 
 
 _TAB_CLASSES = {
@@ -469,6 +550,11 @@ class PluginTabSettings:
                 tab_data["layer_cost_multipliers"] = {
                     k: tab_data["layer_cost_multipliers"][k]
                     for k in sorted(tab_data["layer_cost_multipliers"])
+                }
+            elif key == "log_plan":
+                tab_data["stage_enabled"] = {
+                    k: tab_data["stage_enabled"][k]
+                    for k in sorted(tab_data["stage_enabled"])
                 }
             payload[key] = tab_data
         return payload
@@ -537,7 +623,7 @@ TAB_SPECIFICATIONS = (
             FieldSpec("portfolio", "Deterministic portfolio size (--portfolio)", "int"),
             FieldSpec("threads", "Worker threads (0 = auto, --threads)", "int"),
             FieldSpec("max_iterations", "Max negotiation iterations (--max-iterations)", "int"),
-            FieldSpec("time_limit_s", "Time limit (0 = unlimited)", "int", unit="s"),
+            FieldSpec("time_limit_s", "Optional wall-clock limit (0 = unlimited)", "int", unit="s"),
             FieldSpec("live", "Enable live browser viewer (--live)", "bool"),
             FieldSpec("live_port", "Live viewer port (0 = auto, --live-port)", "int"),
             FieldSpec("checkpoint", "Checkpoint path (--checkpoint)", "str"),
@@ -557,16 +643,16 @@ TAB_SPECIFICATIONS = (
         title="Rules/Advanced",
         description="Design rules, neckdown control, keep-away, layer costs, and disclosed fab escalation.",
         fields=(
-            FieldSpec("strict_sizes", "Strict sizes (default on, --strict-sizes)", "bool"),
-            FieldSpec("no_neckdown_classes", "No-neckdown classes (--no-neckdown-classes)", "list"),
-            FieldSpec("keep_away", "Keep-away rules (--keep-away)", "list"),
+            FieldSpec("strict_sizes", "Strict sizes (default on)", "bool"),
+            FieldSpec("no_neckdown_classes", "No-neckdown classes", "list"),
+            FieldSpec("keep_away", "Keep-away rules", "list"),
             FieldSpec("layer_cost_multipliers", "Per-layer cost multipliers", "map"),
-            FieldSpec("protect_nets", "Protected nets (--protect-nets)", "list"),
-            FieldSpec("obstacle_zones", "Obstacle zones (--obstacle-zones)", "list"),
+            FieldSpec("protect_nets", "Protected nets", "list"),
+            FieldSpec("obstacle_zones", "Obstacle zones", "list"),
             FieldSpec("fab_tier", "Fab capability tier", "choice", FAB_TIERS),
             FieldSpec("fab_escalation", "Disclosed fab-tier escalation", "choice", FAB_ESCALATIONS),
-            FieldSpec("neckdown_um", "Neckdown zone radius", "float", unit="um"),
-            FieldSpec("clearance_margin_um", "Clearance safety margin", "float", unit="um"),
+            FieldSpec("neckdown_um", "Neckdown zone radius (--neckdown-um)", "float", unit="um"),
+            FieldSpec("clearance_margin_um", "Clearance safety margin (--clearance-margin-um)", "float", unit="um"),
         ),
     ),
     TabSpec(
@@ -590,7 +676,7 @@ TAB_SPECIFICATIONS = (
         description="BGA/QFN package escapes, directional escape lanes, and partial-span vias.",
         fields=(
             FieldSpec("escape_planner", "Fine-pitch escape planner (--escape-planner)", "bool"),
-            FieldSpec("escape_lanes", "Directional escape lanes (--escape-lanes)", "bool"),
+            FieldSpec("escape_lanes", "Directional escape lanes", "bool"),
             FieldSpec("bga_escape_mode", "BGA escape mode", "choice", BGA_ESCAPE_MODES),
             FieldSpec("qfn_escape_mode", "QFN escape mode", "choice", QFN_ESCAPE_MODES),
             FieldSpec("bga_refs", "BGA footprint references", "list"),
@@ -608,10 +694,10 @@ TAB_SPECIFICATIONS = (
             FieldSpec("planes", "Explicit NET:LAYER planes (--plane)", "list"),
             FieldSpec("plane_share_um", "Plane via sharing radius (--plane-share)", "float", unit="um"),
             FieldSpec("plane_solid_nets", "Solid-connect plane nets (--plane-solid-nets)", "list"),
-            FieldSpec("net_currents", "Per-net current specs NET=AMPS (--net-current)", "list"),
-            FieldSpec("temp_rise_c", "Allowed temperature rise (--temp-rise-c)", "float", unit="C"),
-            FieldSpec("stitch_spacing_mm", "Plane stitching via pitch (--stitch-spacing-mm)", "float", unit="mm"),
-            FieldSpec("verify_refill", "Verify KiCad zone refill (--verify-refill)", "bool"),
+            FieldSpec("net_currents", "Per-net current specs NET=AMPS", "list"),
+            FieldSpec("temp_rise_c", "Allowed temperature rise", "float", unit="C"),
+            FieldSpec("stitch_spacing_mm", "Plane stitching via pitch", "float", unit="mm"),
+            FieldSpec("verify_refill", "Verify KiCad zone refill", "bool"),
             FieldSpec("starved_thermal_recovery", "Recover starved thermal pads", "bool"),
         ),
     ),
@@ -620,14 +706,14 @@ TAB_SPECIFICATIONS = (
         title="Matching/Audit",
         description="Length/delay matching, electrical & hygiene audits, teardrops, drill limits, and HTML report.",
         fields=(
-            FieldSpec("match_lengths", "Enable length matching (--match-lengths)", "bool"),
-            FieldSpec("time_matching", "Delay/time matching (--time-matching)", "bool"),
-            FieldSpec("length_groups", "Length matching groups (--length-group)", "list"),
+            FieldSpec("match_lengths", "Enable length matching", "bool"),
+            FieldSpec("time_matching", "Delay/time matching", "bool"),
+            FieldSpec("length_groups", "Length matching groups", "list"),
             FieldSpec("impedance_audit", "Run stackup impedance audit", "bool"),
             FieldSpec("si_audit", "Run signal-integrity reference/return audit", "bool"),
             FieldSpec("hygiene_audit", "Run copper/mask/silk hygiene audit", "bool"),
-            FieldSpec("add_teardrops", "Add teardrops (--add-teardrops)", "bool"),
-            FieldSpec("max_drill_mm", "Max drill diameter (0 = off, --max-drill-mm)", "float", unit="mm"),
+            FieldSpec("add_teardrops", "Add teardrops", "bool"),
+            FieldSpec("max_drill_mm", "Max drill diameter (0 = off)", "float", unit="mm"),
             FieldSpec("html_audit_report", "Selective-color HTML audit report path", "str"),
             FieldSpec("html_selective_color", "Selective-color highlighting in HTML audit", "bool"),
         ),
@@ -637,11 +723,13 @@ TAB_SPECIFICATIONS = (
         title="Log/Plan",
         description="Declarative JSON routing plan preview/load/save, replayable CLI command, and rolling log.",
         fields=(
-            FieldSpec("plan_path", "Input routing plan JSON (--plan)", "str"),
-            FieldSpec("save_plan_path", "Save routing plan JSON (--save-plan)", "str"),
+            FieldSpec("plan_path", "Input routing plan JSON", "str"),
+            FieldSpec("save_plan_path", "Save routing plan JSON", "str"),
             FieldSpec("report_path", "JSON route report path (--report)", "str"),
             FieldSpec("verbose", "Verbose router output (--verbose)", "bool"),
             FieldSpec("max_log_lines", "Rolling log viewer capacity", "int"),
+            FieldSpec("stage_order", "Pipeline stage execution order", "list"),
+            FieldSpec("stage_enabled", "Explicit per-stage enablement overrides", "map"),
         ),
     ),
 )
@@ -654,7 +742,11 @@ TAB_SPEC_BY_KEY = {spec.key: spec for spec in TAB_SPECIFICATIONS}
 # ---------------------------------------------------------------------------
 
 def apply_preset(settings, preset_name):
-    """Return a new validated PluginTabSettings configured for `preset_name`."""
+    """Return a new validated PluginTabSettings configured for `preset_name`.
+
+    Every preset toggles only options accepted by `src/cli.cpp` today so preset
+    commands execute directly without unknown-option errors.
+    """
     _check_choice(preset_name, "auto.preset", AUTO_PRESETS)
     out = PluginTabSettings.from_dict(settings.to_dict())
     out.auto.preset = preset_name
@@ -666,7 +758,6 @@ def apply_preset(settings, preset_name):
         out.route.max_iterations = 40
         out.planes.auto_planes = False
         out.fanout.escape_planner = False
-        out.fanout.escape_lanes = False
     elif preset_name == "fast_wide_batch":
         out.route.wide_batch = True
         out.route.parallel_astar = False
@@ -676,15 +767,11 @@ def apply_preset(settings, preset_name):
     elif preset_name == "power_plane":
         out.planes.auto_planes = True
         out.planes.verify_refill = True
-        out.planes.starved_thermal_recovery = True
-        if out.planes.stitch_spacing_mm == 0.0:
-            out.planes.stitch_spacing_mm = 5.0
     elif preset_name == "high_completeness_portfolio":
         out.route.portfolio = 4
         out.route.parallel_astar = True
         out.route.global_route = True
         out.fanout.escape_planner = True
-        out.fanout.escape_lanes = True
     return out.validate()
 
 
@@ -739,9 +826,14 @@ def save_project_settings(settings, path_or_board, *, allow_board_redirect=True)
     """Atomically write per-project settings to `.hyperroute-settings.json` (never `.kicad_pcb`)."""
     if not isinstance(settings, PluginTabSettings):
         raise ValidationError("settings", "must be a PluginTabSettings instance")
-    if not allow_board_redirect and isinstance(path_or_board, str) and path_or_board.lower().endswith(".kicad_pcb"):
+    if not allow_board_redirect and isinstance(path_or_board, str) and (
+        path_or_board.lower().endswith(".kicad_pcb")
+        or os.path.realpath(os.path.abspath(path_or_board)).lower().endswith(".kicad_pcb")
+    ):
         raise ValidationError("path", "settings must never be written into a .kicad_pcb file")
     target = project_settings_path(path_or_board)
+    if os.path.realpath(os.path.abspath(target)).lower().endswith(".kicad_pcb"):
+        raise ValidationError("path", "settings path must never resolve to a .kicad_pcb file")
     payload = settings.to_dict()
     return _atomic_write_json(target, payload)
 
@@ -760,244 +852,10 @@ def load_project_settings(path_or_board):
 
 
 # ---------------------------------------------------------------------------
-# CLI Command Synthesis
+# Stage Enablement & CLI Support Accounting
 # ---------------------------------------------------------------------------
 
-def build_cli_args(
-    settings,
-    dsn_path,
-    ses_path,
-    pcb_in=None,
-    pcb_out=None,
-    *,
-    threads_override=None,
-):
-    """Synthesize a deterministic HyperRoute CLI argument vector across all 8 parity tabs."""
-    if not isinstance(settings, PluginTabSettings):
-        raise ValidationError("settings", "must be a PluginTabSettings instance")
-    settings.validate()
-
-    if not isinstance(dsn_path, str) or not dsn_path.strip():
-        raise ValidationError("dsn_path", "must be a non-empty path")
-    if not isinstance(ses_path, str) or not ses_path.strip():
-        raise ValidationError("ses_path", "must be a non-empty path")
-    if os.path.normcase(os.path.abspath(dsn_path)) == os.path.normcase(os.path.abspath(ses_path)):
-        raise ValidationError("ses_path", "must differ from dsn_path")
-
-    if pcb_in is not None and (not isinstance(pcb_in, str) or not pcb_in.strip()):
-        raise ValidationError("pcb_in", "must be a non-empty path when provided")
-    if pcb_out is not None:
-        if not isinstance(pcb_out, str) or not pcb_out.strip():
-            raise ValidationError("pcb_out", "must be a non-empty path when provided")
-        if not pcb_in:
-            raise ValidationError("pcb_out", "requires pcb_in")
-        if os.path.normcase(os.path.abspath(pcb_in)) == os.path.normcase(os.path.abspath(pcb_out)):
-            raise ValidationError("pcb_out", "must differ from pcb_in")
-
-    if threads_override is not None:
-        _check_int(threads_override, "threads_override", minimum=0, maximum=1024)
-
-    args = ["--input", dsn_path, "--output", ses_path]
-    if pcb_in:
-        args += ["--pcb-in", pcb_in]
-    if pcb_out:
-        args += ["--pcb-out", pcb_out]
-
-    # 1. Auto tab
-    auto = settings.auto
-    if auto.preset != "standard":
-        args += ["--preset", auto.preset]
-    if auto.single_verdict:
-        args.append("--single-verdict")
-    else:
-        args.append("--no-single-verdict")
-    if auto.improvement_gate:
-        args.append("--improvement-gate")
-    else:
-        args.append("--no-improvement-gate")
-    if not auto.rollback_on_regression:
-        args.append("--no-rollback-on-regression")
-
-    # 2. Route tab
-    route = settings.route
-    if route.wide_batch:
-        args.append("--wide-batch")
-    if route.parallel_astar:
-        args.append("--parallel-astar")
-    if route.global_route:
-        args.append("--global-route")
-    if route.portfolio > 1:
-        args += ["--portfolio", str(route.portfolio)]
-    eff_threads = route.threads if threads_override is None else threads_override
-    if eff_threads > 0:
-        args += ["--threads", str(eff_threads)]
-    if route.max_iterations != 40:
-        args += ["--max-iterations", str(route.max_iterations)]
-    if route.time_limit_s > 0:
-        args += ["--time-limit-s", str(route.time_limit_s)]
-    if route.live:
-        args.append("--live")
-    if route.live_port > 0:
-        args += ["--live-port", str(route.live_port)]
-    if route.checkpoint:
-        args += ["--checkpoint", route.checkpoint]
-    if route.watchdog_s > 0:
-        args += ["--watchdog-s", str(route.watchdog_s)]
-    if route.initial_session:
-        args += ["--initial-session", route.initial_session]
-    if not route.incremental:
-        args.append("--no-incremental")
-    if route.incremental_scope != "all":
-        args += ["--incremental-scope", route.incremental_scope]
-    if route.drop_dangling:
-        args.append("--drop-dangling")
-    if route.only_nets:
-        args += ["--only-nets", ",".join(sorted(route.only_nets))]
-    if route.only_parts:
-        args += ["--only-parts", ",".join(sorted(route.only_parts))]
-    if route.reroute_nets:
-        args += ["--reroute-nets", ",".join(sorted(route.reroute_nets))]
-    for net in sorted(route.skip_nets):
-        args += ["--skip-net", net]
-
-    # 3. Rules/Advanced tab
-    rules = settings.rules_advanced
-    if rules.strict_sizes:
-        args.append("--strict-sizes")
-    if rules.no_neckdown_classes:
-        args += ["--no-neckdown-classes", ",".join(sorted(rules.no_neckdown_classes))]
-    for spec in rules.keep_away:
-        args += ["--keep-away", spec]
-    for layer in sorted(rules.layer_cost_multipliers):
-        args += ["--layer-cost", "%s=%s" % (layer, _fmt_num(rules.layer_cost_multipliers[layer]))]
-    if rules.protect_nets:
-        args += ["--protect-nets", ",".join(sorted(rules.protect_nets))]
-    if rules.obstacle_zones:
-        args += ["--obstacle-zones", ",".join(sorted(rules.obstacle_zones))]
-    if rules.fab_tier != "none":
-        args += ["--fab-tier", rules.fab_tier]
-    if rules.fab_escalation != "none":
-        args += ["--fab-escalation", rules.fab_escalation]
-    if rules.neckdown_um != 1000.0:
-        args += ["--neckdown-um", _fmt_num(rules.neckdown_um)]
-    if rules.clearance_margin_um != 10.0:
-        args += ["--clearance-margin-um", _fmt_num(rules.clearance_margin_um)]
-
-    # 4. Differential tab
-    diff = settings.differential
-    if diff.enabled:
-        args += [
-            "--diff-mode", diff.routing_mode.replace("_", "-"),
-            "--diff-impedance-ohm", _fmt_num(diff.target_impedance_ohm),
-            "--diff-impedance-tol-pct", _fmt_num(diff.impedance_tolerance_pct),
-            "--diff-max-skew-ps", _fmt_num(diff.max_skew_ps),
-            "--diff-max-skew-mm", _fmt_num(diff.max_skew_mm),
-        ]
-        args.append("--diff-return-via-check" if diff.return_via_check else "--no-diff-return-via-check")
-        for pair in sorted(diff.pairs):
-            args += ["--diff-pair", pair]
-
-    # 5. Fanout tab
-    fanout = settings.fanout
-    if fanout.escape_planner:
-        args.append("--escape-planner")
-    if fanout.escape_lanes:
-        args.append("--escape-lanes")
-    if fanout.bga_escape_mode != "off" and (fanout.bga_escape_mode != "auto" or fanout.bga_refs):
-        args += ["--bga-escape", fanout.bga_escape_mode]
-        if fanout.bga_refs:
-            args += ["--bga-refs", ",".join(sorted(fanout.bga_refs))]
-    if fanout.qfn_escape_mode != "off" and (fanout.qfn_escape_mode != "auto" or fanout.qfn_refs):
-        args += ["--qfn-escape", fanout.qfn_escape_mode]
-        if fanout.qfn_refs:
-            args += ["--qfn-refs", ",".join(sorted(fanout.qfn_refs))]
-    if fanout.via_span != "through":
-        span_spec = fanout.via_span_layers.strip() or fanout.via_span
-        args += ["--via-span", span_spec]
-
-    # 6. Planes tab
-    planes = settings.planes
-    if planes.auto_planes:
-        args.append("--auto-planes")
-    for spec in planes.planes:
-        args += ["--plane", spec]
-    if planes.plane_share_um > 0.0:
-        args += ["--plane-share", _fmt_num(planes.plane_share_um)]
-    if planes.plane_solid_nets:
-        args += ["--plane-solid-nets", ",".join(sorted(planes.plane_solid_nets))]
-    for spec in planes.net_currents:
-        args += ["--net-current", spec]
-    if planes.net_currents or planes.temp_rise_c != 10.0:
-        args += ["--temp-rise-c", _fmt_num(planes.temp_rise_c)]
-    if planes.stitch_spacing_mm > 0.0:
-        args += ["--stitch-spacing-mm", _fmt_num(planes.stitch_spacing_mm)]
-    planes_active = bool(
-        planes.auto_planes or planes.planes or planes.stitch_spacing_mm > 0.0 or planes.starved_thermal_recovery
-    )
-    if planes.verify_refill and planes_active:
-        args.append("--verify-refill")
-    if planes.starved_thermal_recovery:
-        args.append("--recover-starved-thermals")
-
-    # 7. Matching/Audit tab
-    ma = settings.matching_audit
-    if ma.match_lengths:
-        args.append("--match-lengths")
-    if ma.time_matching:
-        args.append("--time-matching")
-    for grp in ma.length_groups:
-        args += ["--length-group", grp]
-    if ma.impedance_audit:
-        args.append("--audit-impedance")
-    if ma.si_audit:
-        args.append("--audit-si")
-    if ma.hygiene_audit:
-        args.append("--audit-hygiene")
-    if ma.add_teardrops:
-        args.append("--add-teardrops")
-    if ma.max_drill_mm > 0.0:
-        args += ["--max-drill-mm", _fmt_num(ma.max_drill_mm)]
-    if ma.html_audit_report:
-        args += ["--audit-html", ma.html_audit_report]
-        if ma.html_selective_color:
-            args.append("--audit-html-selective-color")
-
-    # 8. Log/Plan tab
-    lp = settings.log_plan
-    if lp.plan_path:
-        args += ["--plan", lp.plan_path]
-    if lp.save_plan_path:
-        args += ["--save-plan", lp.save_plan_path]
-    if lp.report_path:
-        args += ["--report", lp.report_path]
-    if lp.verbose:
-        args.append("--verbose")
-
-    return args
-
-
-def format_replay_command(
-    settings,
-    dsn_path,
-    ses_path,
-    *,
-    router="hyperroute",
-    pcb_in=None,
-    pcb_out=None,
-    threads_override=None,
-):
-    """Format a shell-safe replayable CLI command string for the Log/Plan tab."""
-    argv = [router] + build_cli_args(
-        settings, dsn_path, ses_path, pcb_in=pcb_in, pcb_out=pcb_out, threads_override=threads_override
-    )
-    return " ".join(shlex.quote(tok) for tok in argv)
-
-
-# ---------------------------------------------------------------------------
-# Declarative schema_version=1 JSON Routing Plan Conversion
-# ---------------------------------------------------------------------------
-
-def _stage_enabled(settings, stage_id):
+def _derived_stage_enabled(settings, stage_id):
     if stage_id in ("rules", "route"):
         return True
     if stage_id == "planes":
@@ -1032,6 +890,349 @@ def _stage_enabled(settings, stage_id):
     raise ValidationError("stage.id", "unknown stage %r" % (stage_id,))
 
 
+def effective_stage_enabled(settings, stage_id):
+    """Return whether `stage_id` is active in `settings`, honoring explicit plan overrides."""
+    if stage_id not in settings.log_plan.stage_order:
+        return False
+    overrides = settings.log_plan.stage_enabled
+    if stage_id in overrides:
+        return bool(overrides[stage_id])
+    return _derived_stage_enabled(settings, stage_id)
+
+
+def _has_noncanonical_active_stage_order(settings):
+    active = [sid for sid in settings.log_plan.stage_order if effective_stage_enabled(settings, sid)]
+    canonical_order = [sid for sid in PLAN_STAGE_IDS if sid in active]
+    return active != canonical_order
+
+
+def unsupported_cli_features(settings):
+    """Return a sorted list of active parity-tab settings that `src/cli.cpp` does not yet parse."""
+    if not isinstance(settings, PluginTabSettings):
+        raise ValidationError("settings", "must be a PluginTabSettings instance")
+    settings.validate()
+    unsupported = []
+
+    if _has_noncanonical_active_stage_order(settings):
+        unsupported.append("log_plan.stage_order")
+
+    auto = settings.auto
+    if not auto.single_verdict:
+        unsupported.append("auto.single_verdict=False")
+    if not auto.improvement_gate:
+        unsupported.append("auto.improvement_gate=False")
+    if not auto.rollback_on_regression:
+        unsupported.append("auto.rollback_on_regression=False")
+
+    if effective_stage_enabled(settings, "route"):
+        route = settings.route
+        if route.live:
+            unsupported.append("route.live")
+        if route.live_port > 0:
+            unsupported.append("route.live_port")
+        if route.checkpoint:
+            unsupported.append("route.checkpoint")
+        if route.watchdog_s > 0:
+            unsupported.append("route.watchdog_s")
+        if route.initial_session:
+            unsupported.append("route.initial_session")
+
+    if effective_stage_enabled(settings, "rules"):
+        rules = settings.rules_advanced
+        if not rules.strict_sizes:
+            unsupported.append("rules_advanced.strict_sizes=False")
+        if rules.no_neckdown_classes:
+            unsupported.append("rules_advanced.no_neckdown_classes")
+        if rules.keep_away:
+            unsupported.append("rules_advanced.keep_away")
+        if rules.layer_cost_multipliers:
+            unsupported.append("rules_advanced.layer_cost_multipliers")
+        if rules.protect_nets:
+            unsupported.append("rules_advanced.protect_nets")
+        if rules.obstacle_zones:
+            unsupported.append("rules_advanced.obstacle_zones")
+        if rules.fab_tier != "none":
+            unsupported.append("rules_advanced.fab_tier")
+        if rules.fab_escalation != "none":
+            unsupported.append("rules_advanced.fab_escalation")
+
+    if effective_stage_enabled(settings, "differential") and settings.differential.enabled:
+        unsupported.append("differential.enabled")
+
+    if effective_stage_enabled(settings, "fanout"):
+        fanout = settings.fanout
+        if fanout.escape_lanes:
+            unsupported.append("fanout.escape_lanes")
+        if fanout.bga_escape_mode != "auto" or fanout.bga_refs:
+            unsupported.append("fanout.bga_escape")
+        if fanout.qfn_escape_mode != "auto" or fanout.qfn_refs:
+            unsupported.append("fanout.qfn_escape")
+        if fanout.via_span != "through":
+            unsupported.append("fanout.via_span")
+
+    if effective_stage_enabled(settings, "planes"):
+        planes = settings.planes
+        if planes.net_currents:
+            unsupported.append("planes.net_currents")
+        if planes.temp_rise_c != 10.0:
+            unsupported.append("planes.temp_rise_c")
+        if planes.stitch_spacing_mm > 0.0:
+            unsupported.append("planes.stitch_spacing_mm")
+        if planes.starved_thermal_recovery:
+            unsupported.append("planes.starved_thermal_recovery")
+
+    if effective_stage_enabled(settings, "matching_audit"):
+        ma = settings.matching_audit
+        if ma.match_lengths:
+            unsupported.append("matching_audit.match_lengths")
+        if ma.time_matching:
+            unsupported.append("matching_audit.time_matching")
+        if ma.length_groups:
+            unsupported.append("matching_audit.length_groups")
+        if ma.impedance_audit:
+            unsupported.append("matching_audit.impedance_audit")
+        if ma.si_audit:
+            unsupported.append("matching_audit.si_audit")
+        if ma.hygiene_audit:
+            unsupported.append("matching_audit.hygiene_audit")
+        if ma.add_teardrops:
+            unsupported.append("matching_audit.add_teardrops")
+        if ma.max_drill_mm > 0.0:
+            unsupported.append("matching_audit.max_drill_mm")
+        if ma.html_audit_report:
+            unsupported.append("matching_audit.html_audit_report")
+
+    lp = settings.log_plan
+    if lp.plan_path:
+        unsupported.append("log_plan.plan_path")
+    if lp.save_plan_path:
+        unsupported.append("log_plan.save_plan_path")
+
+    return sorted(unsupported)
+
+
+# ---------------------------------------------------------------------------
+# CLI Command Synthesis (STRICTLY options parsed by src/cli.cpp)
+# ---------------------------------------------------------------------------
+
+def _encode_name_list_arg(flag, names, field_path, filename, selector_dir):
+    """Encode a `name_list` CLI selector safely without splitting `,` or misinterpreting `@`.
+
+    Matches `src/cli.cpp::name_list()` and `hr_core.router_args()`: names without `,` or a
+    leading `@` can be comma-joined; names with `,` or leading `@` are written one-per-line
+    to `@<selector_dir>/<filename>` (or rejected when no `selector_dir` is given).
+    """
+    ordered = sorted(names)
+    needs_file = any(("," in n or n.startswith("@")) for n in ordered)
+    if not needs_file:
+        return [flag, ",".join(ordered)]
+    if not selector_dir or not isinstance(selector_dir, str) or not selector_dir.strip():
+        raise ValidationError(
+            field_path,
+            "selector names containing ',' or leading '@' require selector_dir to write an @FILE safely",
+        )
+    os.makedirs(selector_dir, exist_ok=True)
+    list_path = os.path.join(os.path.abspath(selector_dir), filename)
+    with open(list_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("".join(n + "\n" for n in ordered))
+    return [flag, "@" + list_path]
+
+
+def build_cli_args(
+    settings,
+    dsn_path,
+    ses_path,
+    pcb_in=None,
+    pcb_out=None,
+    *,
+    threads_override=None,
+    selector_dir=None,
+    allow_unsupported=False,
+):
+    """Synthesize a deterministic HyperRoute CLI argument vector using ONLY options accepted
+    by `src/cli.cpp`.
+
+    Raises `ValidationError` if any requested active option is not yet parsed by `src/cli.cpp`
+    unless `allow_unsupported=True` (in which case only supported flags are emitted).
+    """
+    if not isinstance(settings, PluginTabSettings):
+        raise ValidationError("settings", "must be a PluginTabSettings instance")
+    settings.validate()
+
+    if not isinstance(dsn_path, str) or not dsn_path.strip():
+        raise ValidationError("dsn_path", "must be a non-empty path")
+    if not isinstance(ses_path, str) or not ses_path.strip():
+        raise ValidationError("ses_path", "must be a non-empty path")
+    if _same_path_or_file(dsn_path, ses_path):
+        raise ValidationError("ses_path", "must differ from dsn_path")
+
+    if pcb_in is not None and (not isinstance(pcb_in, str) or not pcb_in.strip()):
+        raise ValidationError("pcb_in", "must be a non-empty path when provided")
+    if pcb_out is not None:
+        if not isinstance(pcb_out, str) or not pcb_out.strip():
+            raise ValidationError("pcb_out", "must be a non-empty path when provided")
+        if not pcb_in:
+            raise ValidationError("pcb_out", "requires pcb_in")
+        if _same_path_or_file(pcb_in, pcb_out):
+            raise ValidationError("pcb_out", "must differ from pcb_in")
+
+    if threads_override is not None:
+        _check_int(threads_override, "threads_override", minimum=0, maximum=1024)
+
+    lp = settings.log_plan
+    if lp.report_path:
+        if _same_path_or_file(lp.report_path, dsn_path):
+            raise ValidationError("log_plan.report_path", "must differ from dsn_path")
+        if pcb_in and _same_path_or_file(lp.report_path, pcb_in):
+            raise ValidationError("log_plan.report_path", "must differ from pcb_in")
+
+    route_active = effective_stage_enabled(settings, "route")
+    if route_active:
+        if settings.route.incremental_scope == "selected_nets" and not settings.route.only_nets:
+            raise ValidationError("route.only_nets", "selected_nets scope requires non-empty only_nets")
+        if settings.route.incremental_scope == "selected_parts" and not settings.route.only_parts:
+            raise ValidationError("route.only_parts", "selected_parts scope requires non-empty only_parts")
+
+    if not allow_unsupported:
+        missing = unsupported_cli_features(settings)
+        if missing:
+            raise ValidationError(
+                "cli",
+                "setting(s) not yet supported by hyperroute CLI: %s" % ", ".join(missing),
+            )
+
+    args = ["--input", dsn_path, "--output", ses_path]
+    if pcb_in:
+        args += ["--pcb-in", pcb_in]
+    if pcb_out:
+        args += ["--pcb-out", pcb_out]
+
+    # Route stage (only src/cli.cpp flags)
+    if route_active:
+        route = settings.route
+        if route.wide_batch:
+            args.append("--wide-batch")
+        if route.parallel_astar:
+            args.append("--parallel-astar")
+        if route.global_route:
+            args.append("--global-route")
+        if route.portfolio > 1:
+            args += ["--portfolio", str(route.portfolio)]
+        eff_threads = route.threads if threads_override is None else threads_override
+        if eff_threads > 0:
+            args += ["--threads", str(eff_threads)]
+        # src/cli.cpp defaults --wide-batch to 20 passes when --max-iterations is omitted,
+        # so emit --max-iterations explicitly whenever wide_batch is enabled.
+        if route.wide_batch or route.max_iterations != 40:
+            args += ["--max-iterations", str(route.max_iterations)]
+        if route.time_limit_s > 0:
+            args += ["--time-limit-s", str(route.time_limit_s)]
+        if not route.incremental:
+            args.append("--no-incremental")
+        if route.drop_dangling or route.incremental_scope == "selected_parts":
+            args.append("--drop-dangling")
+        if route.only_nets:
+            args += _encode_name_list_arg(
+                "--only-nets", route.only_nets, "route.only_nets", "only_nets.txt", selector_dir
+            )
+        if route.only_parts:
+            args += _encode_name_list_arg(
+                "--only-parts", route.only_parts, "route.only_parts", "only_parts.txt", selector_dir
+            )
+        if route.reroute_nets:
+            args += _encode_name_list_arg(
+                "--reroute-nets", route.reroute_nets, "route.reroute_nets", "reroute_nets.txt", selector_dir
+            )
+        for net in sorted(route.skip_nets):
+            args += ["--skip-net", net]
+
+    # Rules stage (only src/cli.cpp flags)
+    if effective_stage_enabled(settings, "rules"):
+        rules = settings.rules_advanced
+        if rules.neckdown_um != 1000.0:
+            args += ["--neckdown-um", _fmt_num(rules.neckdown_um)]
+        if rules.clearance_margin_um != 10.0:
+            args += ["--clearance-margin-um", _fmt_num(rules.clearance_margin_um)]
+
+    # Fanout stage (only src/cli.cpp flags)
+    if effective_stage_enabled(settings, "fanout"):
+        fanout = settings.fanout
+        if fanout.escape_planner:
+            args.append("--escape-planner")
+
+    # Planes stage (only src/cli.cpp flags)
+    if effective_stage_enabled(settings, "planes"):
+        planes = settings.planes
+        if planes.auto_planes:
+            args.append("--auto-planes")
+        for spec in planes.planes:
+            args += ["--plane", spec]
+        if planes.plane_share_um > 0.0:
+            args += ["--plane-share", _fmt_num(planes.plane_share_um)]
+        if planes.plane_solid_nets:
+            args += _encode_name_list_arg(
+                "--plane-solid-nets",
+                planes.plane_solid_nets,
+                "planes.plane_solid_nets",
+                "plane_solid_nets.txt",
+                selector_dir,
+            )
+
+    # Log/Plan execution flags (only src/cli.cpp flags)
+    if lp.report_path:
+        args += ["--report", lp.report_path]
+    if lp.verbose:
+        args.append("--verbose")
+
+    return args
+
+
+def _quote_powershell(token):
+    return "'" + str(token).replace("'", "''") + "'"
+
+
+def format_replay_command(
+    settings,
+    dsn_path,
+    ses_path,
+    *,
+    router="hyperroute",
+    pcb_in=None,
+    pcb_out=None,
+    threads_override=None,
+    selector_dir=None,
+    allow_unsupported=False,
+    shell="posix",
+):
+    """Format a replayable CLI command string using explicit target-shell quoting rules.
+
+    Supported `shell` targets:
+      - `"posix"`:      POSIX `shlex.quote()` syntax (sh / bash / zsh).
+      - `"cmd"`:        Windows Command Prompt (`subprocess.list2cmdline()`).
+      - `"powershell"`: PowerShell `& 'exe' 'arg1' ...` single-quoted call syntax.
+    """
+    _check_choice(shell, "shell", REPLAY_SHELLS)
+    argv = [router] + build_cli_args(
+        settings,
+        dsn_path,
+        ses_path,
+        pcb_in=pcb_in,
+        pcb_out=pcb_out,
+        threads_override=threads_override,
+        selector_dir=selector_dir,
+        allow_unsupported=allow_unsupported,
+    )
+    if shell == "posix":
+        return " ".join(shlex.quote(tok) for tok in argv)
+    if shell == "cmd":
+        return subprocess.list2cmdline(argv)
+    return "& " + " ".join(_quote_powershell(tok) for tok in argv)
+
+
+# ---------------------------------------------------------------------------
+# Declarative schema_version=1 JSON Routing Plan Conversion
+# ---------------------------------------------------------------------------
+
 _STAGE_TO_TAB = {
     "rules": "rules_advanced",
     "planes": "planes",
@@ -1040,28 +1241,31 @@ _STAGE_TO_TAB = {
     "route": "route",
     "matching_audit": "matching_audit",
 }
+_PLAN_EXECUTION_KEYS = ("plan_path", "save_plan_path", "report_path", "verbose", "max_log_lines")
 
 
 def settings_to_routing_plan(settings, *, normalize_threads=False):
     """Convert PluginTabSettings to a canonical schema_version=1 declarative JSON routing plan.
 
-    When `normalize_threads=True`, sets `route.threads` to 0 in the plan so 1t and Nt runs
-    can be compared for byte-identical routing intent.
+    Preserves custom stage ordering (`log_plan.stage_order`) and explicit per-stage
+    enablement (`log_plan.stage_enabled`). When `normalize_threads=True`, sets `route.threads`
+    to 0 in the plan so 1t and Nt runs can be compared for byte-identical routing intent.
     """
     if not isinstance(settings, PluginTabSettings):
         raise ValidationError("settings", "must be a PluginTabSettings instance")
     data = settings.to_dict()
     stages = []
-    for stage_id in PLAN_STAGE_IDS:
+    for stage_id in settings.log_plan.stage_order:
         tab_key = _STAGE_TO_TAB[stage_id]
         opts = dict(data[tab_key])
         if stage_id == "route" and normalize_threads:
             opts["threads"] = 0
         stages.append({
             "id": stage_id,
-            "enabled": _stage_enabled(settings, stage_id),
+            "enabled": effective_stage_enabled(settings, stage_id),
             "options": opts,
         })
+    execution = {k: data["log_plan"][k] for k in _PLAN_EXECUTION_KEYS}
     return {
         "schema_version": SCHEMA_VERSION,
         "kind": ROUTING_PLAN_KIND,
@@ -1073,13 +1277,13 @@ def settings_to_routing_plan(settings, *, normalize_threads=False):
             "zero_new_drc": True,
         },
         "stages": stages,
-        "execution": dict(data["log_plan"]),
+        "execution": execution,
     }
 
 
 def routing_plan_to_settings(plan):
     """Validate a declarative schema_version=1 JSON routing plan (strict unknown-key rejection)
-    and reconstruct the equivalent PluginTabSettings."""
+    and reconstruct the equivalent PluginTabSettings preserving stage order and enablement."""
     _check_unknown_keys(
         plan,
         ("schema_version", "kind", "preset", "gates", "stages", "execution"),
@@ -1103,10 +1307,12 @@ def routing_plan_to_settings(plan):
         raise ValidationError("plan.gates.zero_new_drc", "zero_new_drc gate must be true")
 
     raw_stages = plan.get("stages")
-    if not isinstance(raw_stages, list):
-        raise ValidationError("plan.stages", "must be a list of stage objects")
+    if not isinstance(raw_stages, list) or not raw_stages:
+        raise ValidationError("plan.stages", "must be a non-empty list of stage objects")
 
     seen_ids = set()
+    stage_order = []
+    stage_enabled = {}
     tab_dicts = {}
     for idx, st in enumerate(raw_stages):
         st_path = "plan.stages[%d]" % idx
@@ -1115,13 +1321,17 @@ def routing_plan_to_settings(plan):
         if sid in seen_ids:
             raise ValidationError(st_path + ".id", "duplicate stage %r" % (sid,))
         seen_ids.add(sid)
-        _check_bool(st.get("enabled"), st_path + ".enabled")
+        stage_order.append(sid)
+        stage_enabled[sid] = _check_bool(st.get("enabled"), st_path + ".enabled")
         opts = _check_dict(st.get("options"), st_path + ".options")
         tab_key = _STAGE_TO_TAB[sid]
         tab_dicts[tab_key] = dict(opts)
 
     execution = plan.get("execution", {})
-    _check_dict(execution, "plan.execution")
+    _check_unknown_keys(execution, _PLAN_EXECUTION_KEYS, "plan.execution")
+    log_plan_dict = dict(execution)
+    log_plan_dict["stage_order"] = stage_order
+    log_plan_dict["stage_enabled"] = stage_enabled
 
     settings_dict = {
         "schema_version": SCHEMA_VERSION,
@@ -1131,7 +1341,7 @@ def routing_plan_to_settings(plan):
             "improvement_gate": gates.get("improvement_gate", True),
             "rollback_on_regression": gates.get("rollback_on_regression", True),
         },
-        "log_plan": dict(execution),
+        "log_plan": log_plan_dict,
     }
     for tab_key in ("route", "rules_advanced", "differential", "fanout", "planes", "matching_audit"):
         settings_dict[tab_key] = tab_dicts.get(tab_key, {})
@@ -1141,7 +1351,6 @@ def routing_plan_to_settings(plan):
 
 def serialize_routing_plan(plan):
     """Canonical deterministic JSON string (byte-identical across repeated serializations)."""
-    # Validate round-trip before serializing so invalid/unknown-key plans cannot be serialized.
     routing_plan_to_settings(plan)
     return json.dumps(plan, indent=2, sort_keys=True, ensure_ascii=True) + "\n"
 
@@ -1155,10 +1364,11 @@ def save_routing_plan(plan, path):
     """Atomically write a validated declarative JSON routing plan to `path`."""
     if not isinstance(path, str) or not path.strip():
         raise ValidationError("path", "plan path must be a non-empty string")
-    if path.lower().endswith(".kicad_pcb"):
+    abs_path = os.path.abspath(path)
+    if abs_path.lower().endswith(".kicad_pcb") or os.path.realpath(abs_path).lower().endswith(".kicad_pcb"):
         raise ValidationError("path", "routing plan must never overwrite a .kicad_pcb file")
     routing_plan_to_settings(plan)
-    return _atomic_write_json(os.path.abspath(path), plan)
+    return _atomic_write_json(abs_path, plan)
 
 
 def load_routing_plan(path):
@@ -1231,6 +1441,27 @@ _SCOPE_TO_ACTION = {
 }
 
 
+def _protected_live_files(board_path):
+    stem = os.path.splitext(board_path)[0]
+    return (
+        board_path,
+        stem + ".kicad_pro",
+        stem + ".kicad_dru",
+    )
+
+
+def _reject_live_alias(dest_path, field_name, protected_files):
+    if not dest_path:
+        return
+    for live_file in protected_files:
+        if _same_path_or_file(dest_path, live_file):
+            raise ValidationError(
+                field_name,
+                "writable destination %r must not alias live board or project rule file %r"
+                % (dest_path, live_file),
+            )
+
+
 def build_preview_request(
     settings,
     board_path,
@@ -1242,61 +1473,117 @@ def build_preview_request(
     live=None,
     copy_path=None,
     threads_override=None,
+    allow_unsupported=False,
 ):
     """Build a copy-based Preview/Apply/Discard request compatible with `route_preview.py`.
 
-    Never mutates `board_path` or `live`: all routing runs on staging copies inside `workdir`,
-    and live KiCad copper is only touched if the user explicitly clicks Apply after zero-new-DRC
-    and stale-revision verification in `route_preview.RoutePreviewController`.
+    Safety invariants enforced here:
+    - Allocates a unique per-preview staging directory (`tempfile.mkdtemp`) when `workdir` is
+      omitted so concurrent or same-named projects never collide.
+    - Rejects any writable destination (board copy, DSN, SES, native PCB output, report,
+      saved plan, checkpoint, HTML audit report) that aliases the live board or its project
+      rule files by canonical `realpath` or existing-file identity (`os.path.samefile`).
+    - Populates `only_nets` / `only_parts` from `live.selection()` for selected scopes (or
+      rejects unconstrained selected-scope previews).
+    - When `live` is provided, saves the staging board copy + editor `.kicad_pro` and brings
+      project rules before capturing `initial_state` so unsaved Board Setup edits are tracked.
+    - Always requires `refill_zones=True` on comparison copies regardless of `verify_refill`.
     """
     if not isinstance(settings, PluginTabSettings):
         raise ValidationError("settings", "must be a PluginTabSettings instance")
-    settings.validate()
+    effective = PluginTabSettings.from_dict(settings.to_dict())
+
     if not isinstance(board_path, str) or not board_path.strip():
         raise ValidationError("board_path", "must be a non-empty path")
 
     abs_board = os.path.abspath(board_path)
     board_dir = os.path.dirname(abs_board)
     board_name = os.path.splitext(os.path.basename(abs_board))[0] or "board"
+    safe_prefix = "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in board_name) or "board"
+    protected = _protected_live_files(abs_board)
 
     if workdir is None:
-        stage_dir = os.path.join(tempfile.gettempdir(), "hyperroute-preview-" + board_name)
+        stage_dir = tempfile.mkdtemp(prefix="hyperroute-preview-%s-" % safe_prefix)
     else:
         if not isinstance(workdir, str) or not workdir.strip():
             raise ValidationError("workdir", "must be a non-empty directory path")
         stage_dir = os.path.abspath(workdir)
-        if os.path.normcase(stage_dir) == os.path.normcase(board_dir):
+        if _same_path_or_file(stage_dir, board_dir):
             raise ValidationError("workdir", "must differ from the board's own directory")
 
-    resolved_action = action or _SCOPE_TO_ACTION[settings.route.incremental_scope]
+    # Populate selected targets from live KiCad selection before CLI synthesis.
+    scope = effective.route.incremental_scope
+    if scope == "selected_nets" and not effective.route.only_nets:
+        if live is not None and callable(getattr(live, "selection", None)):
+            sel_nets, _ = live.selection()
+            effective.route.only_nets = sorted({str(n).strip() for n in sel_nets if str(n).strip()})
+        if not effective.route.only_nets:
+            raise ValidationError(
+                "route.only_nets",
+                "selected_nets scope requires selected nets in KiCad or explicit route.only_nets",
+            )
+    elif scope == "selected_parts":
+        if not effective.route.only_parts:
+            if live is not None and callable(getattr(live, "selection", None)):
+                _, sel_refs = live.selection()
+                effective.route.only_parts = sorted({str(r).strip() for r in sel_refs if str(r).strip()})
+            if not effective.route.only_parts:
+                raise ValidationError(
+                    "route.only_parts",
+                    "selected_parts scope requires selected parts in KiCad or explicit route.only_parts",
+                )
+        effective.route.drop_dangling = True
+
+    resolved_action = action or _SCOPE_TO_ACTION[scope]
     staging_copy = os.path.abspath(copy_path) if copy_path else os.path.join(stage_dir, board_name + ".kicad_pcb")
-    if os.path.normcase(staging_copy) == os.path.normcase(abs_board):
-        raise ValidationError("copy_path", "staging copy must never overwrite the live board file")
     staging_dsn = os.path.abspath(dsn_path) if dsn_path else os.path.join(stage_dir, board_name + ".dsn")
     staging_ses = os.path.abspath(ses_path) if ses_path else os.path.join(stage_dir, board_name + ".ses")
 
-    needs_native_out = bool(
-        settings.planes.auto_planes
-        or settings.planes.planes
-        or settings.matching_audit.add_teardrops
-    )
+    planes_active = effective_stage_enabled(effective, "planes")
+    needs_native_out = bool(planes_active and (effective.planes.auto_planes or effective.planes.planes))
     staging_pcb_out = os.path.join(stage_dir, board_name + ".routed.kicad_pcb") if needs_native_out else None
 
+    # Guard EVERY writable destination against aliasing the live board or its rule files.
+    for dest_path, fname in (
+        (staging_copy, "copy_path"),
+        (staging_dsn, "dsn_path"),
+        (staging_ses, "ses_path"),
+        (staging_pcb_out, "pcb_out"),
+        (effective.log_plan.report_path, "log_plan.report_path"),
+        (effective.log_plan.save_plan_path, "log_plan.save_plan_path"),
+        (effective.route.checkpoint, "route.checkpoint"),
+        (effective.matching_audit.html_audit_report, "matching_audit.html_audit_report"),
+    ):
+        _reject_live_alias(dest_path, fname, protected)
+
     cli_args = build_cli_args(
-        settings,
+        effective,
         staging_dsn,
         staging_ses,
         pcb_in=staging_copy if needs_native_out else None,
         pcb_out=staging_pcb_out,
         threads_override=threads_override,
+        selector_dir=stage_dir,
+        allow_unsupported=allow_unsupported,
     )
-    plan = settings_to_routing_plan(settings)
+    plan = settings_to_routing_plan(effective)
     digest = plan_sha256(plan)
 
     initial_state = None
     if live is not None:
+        import hr_core
         import route_preview as rp
-        initial_state = rp.capture_board_state(live, original_path=abs_board, copy_path=copy_path)
+        before_fp = live.fingerprint()
+        os.makedirs(os.path.dirname(staging_copy), exist_ok=True)
+        if copy_path is None or not os.path.exists(staging_copy):
+            live.save_copy(staging_copy)
+        hr_core.bring_rules(abs_board, staging_copy)
+        initial_state = rp.capture_board_state(
+            live,
+            original_path=abs_board,
+            copy_path=staging_copy,
+            board_fingerprint=before_fp,
+        )
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -1310,11 +1597,13 @@ def build_preview_request(
         "ses_path": staging_ses,
         "pcb_in": staging_copy if needs_native_out else None,
         "pcb_out": staging_pcb_out,
+        "native_zone_changes_unsupported_by_live_apply": needs_native_out,
         "cli_args": cli_args,
         "routing_plan": plan,
         "plan_sha256": digest,
         "preview_options": {
-            "refill_zones": bool(settings.planes.verify_refill),
+            "refill_zones": True,
+            "verify_plane_refill": bool(effective.planes.verify_refill),
             "single_undo_commit": True,
             "require_zero_new_drc": True,
             "mutate_live_before_apply": False,
@@ -1325,19 +1614,55 @@ def build_preview_request(
             "discard_leaves_board_unchanged": True,
             "settings_outside_pcb": True,
             "zero_new_drc_gate": True,
+            "requires_refilled_comparison_copies": True,
         },
         "initial_state": initial_state,
     }
 
 
 def create_preview_controller(preview_request, preview, *, live, reviewed_changes, report=None):
-    """Instantiate a `route_preview.RoutePreviewController` from a preview request."""
+    """Instantiate a `route_preview.RoutePreviewController` from a pre-routing preview request.
+
+    Enforces three safety invariants:
+    1. `preview_request["initial_state"]` MUST have been captured before routing (never
+       manufactured post-routing, which would accept mid-route edits as fresh).
+    2. Comparison copies MUST be zone-refilled (`preview["comparison_copies"]["zones_refilled"]`
+       true); unrefilled previews are blocked from Apply.
+    3. Native generated zones (`pcb_out` / `native_zone_changes_unsupported_by_live_apply`)
+       are blocked from live `LiveBoard.plan()` Apply until native zone commit is supported,
+       preventing Apply from silently dropping checked zones.
+    """
     import route_preview as rp
+
     initial_state = preview_request.get("initial_state")
     if initial_state is None:
-        initial_state = rp.capture_board_state(live, original_path=preview_request["board_path"])
+        raise ValidationError(
+            "preview_request.initial_state",
+            "baseline board state must be captured before routing (pass live to build_preview_request)",
+        )
+
+    checked_preview = copy.deepcopy(preview)
+    ver = checked_preview.setdefault("verification", {"ok": True, "errors": []})
+    errors = list(ver.get("errors") or ())
+
+    comp = checked_preview.get("comparison_copies") or {}
+    if not comp.get("zones_refilled", False):
+        errors.append(
+            "comparison copies were not refilled with current project rules; refilled copies are required to Apply"
+        )
+
+    if preview_request.get("native_zone_changes_unsupported_by_live_apply") or preview_request.get("pcb_out"):
+        errors.append(
+            "preview includes native generated zones (pcb_out) that LiveBoard.plan() cannot commit in one undo step yet"
+        )
+
+    if errors != list(ver.get("errors") or ()):
+        ver["errors"] = errors
+        ver["ok"] = False
+        checked_preview["can_apply_static"] = False
+
     return rp.RoutePreviewController(
-        preview,
+        checked_preview,
         live=live,
         action=preview_request["action"],
         initial_state=initial_state,
@@ -1415,7 +1740,17 @@ class PluginTabsController:
         self.log.append("Loaded routing plan (preset=%s)" % self.settings.auto.preset)
         return self.settings
 
-    def replay_cli_args(self, dsn_path, ses_path, *, pcb_in=None, pcb_out=None, threads_override=None):
+    def replay_cli_args(
+        self,
+        dsn_path,
+        ses_path,
+        *,
+        pcb_in=None,
+        pcb_out=None,
+        threads_override=None,
+        selector_dir=None,
+        allow_unsupported=False,
+    ):
         return build_cli_args(
             self.settings,
             dsn_path,
@@ -1423,6 +1758,8 @@ class PluginTabsController:
             pcb_in=pcb_in,
             pcb_out=pcb_out,
             threads_override=threads_override,
+            selector_dir=selector_dir,
+            allow_unsupported=allow_unsupported,
         )
 
     def build_preview_request(self, board_path=None, **kwargs):
@@ -1441,12 +1778,10 @@ class PluginTabsController:
         return "\n".join(lines)
 
 
-def open_tabs_dialog(controller, *, wx=None):
-    """Thin optional wx dialog launcher; imports wx lazily only when called interactively."""
+def open_tabs_dialog(controller, *, wx=None, env=None):
+    """Thin optional dialog launcher; uses `hr_ui.make_ui(env)` when `wx` is not injected
+    so `HYPERROUTE_UI=none` and headless `wx.App()` failures fall back safely to `LogUi`."""
     import hr_ui
-    if wx is None:
-        wx = hr_ui.import_wx()
-    if wx is None:
-        ui = hr_ui.LogUi()
-        return ui.settings_tabs(controller)
-    return hr_ui.WxUi(wx).settings_tabs(controller)
+    if wx is not None:
+        return hr_ui.WxUi(wx).settings_tabs(controller)
+    return hr_ui.make_ui(env).settings_tabs(controller)
