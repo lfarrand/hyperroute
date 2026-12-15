@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "kr/geometry.hpp"
+#include "kr/via_spans.hpp"
 
 namespace kr {
 
@@ -73,6 +74,15 @@ struct ViaPadstack {
     double diameter = 0;  // copper diameter
     double drill = 0;     // drill diameter if known (parsed from KiCad's name), else 0
     int top = 0, bot = 0; // layer span (inclusive)
+    // Plan item 66: optional via classification, explicit inclusive layer span [layer_from, layer_to],
+    // via-in-pad fill/cap flag, and optional backdrill span [backdrill_from, backdrill_to].
+    // Default (-1, -1) with ViaKind::Through means full-stackup through-via (0 .. num_layers - 1).
+    ViaKind kind = ViaKind::Through;
+    int layer_from = -1;
+    int layer_to = -1;
+    bool plugged_or_capped = false;
+    int backdrill_from = -1;
+    int backdrill_to = -1;
 };
 
 // Copper already present in the DSN `wiring` section.
@@ -86,6 +96,10 @@ struct FixedVia {
     int net = -1;
     int padstack = -1;    // index into Board::vias
     Vec2 pos;
+    // Plan item 66: optional per-instance via kind and inclusive span override (-1, -1 = inherit padstack).
+    ViaKind kind = ViaKind::Through;
+    int layer_from = -1;
+    int layer_to = -1;
 };
 
 struct Net {
@@ -165,6 +179,9 @@ struct Board {
     std::vector<Plane> planes;
     double default_width = 250;
     double default_clearance = 200;
+    // Plan item 66: optional drill-pair, micro-via stack/stagger, backdrill, and via-in-pad rules.
+    // Default-constructed rules are inactive, keeping legacy through-via boards zero-overhead.
+    ViaSpanRules via_span_rules;
     std::vector<std::string> warnings;
     // Pins the network section names that were not found, and the connections the design has
     // that the router therefore never sees: one for each such pin of a net (one fewer for a net
