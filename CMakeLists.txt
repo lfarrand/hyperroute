@@ -33,11 +33,13 @@ add_library(kr_core STATIC
   src/diff_pair_inspector.cpp
   src/diff_pair_tuner.cpp
   src/current_sizing.cpp
+  src/length_match.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
   src/global_router.cpp
   src/page_alloc.cpp
+  src/ccd_domains.cpp
   src/exact_copper_simd.cpp
   src/router_search.cpp
   src/router_negotiate.cpp
