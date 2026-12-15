@@ -209,6 +209,149 @@ std::vector<Offset> disk_offsets(double r, double g, int nx, int ny) {
     return out;
 }
 
+void GridRouter::apply_power_planes(RouteResult& res) {
+    plane_plan_ = plan_power_planes(work_, raw_opt_);
+    for (const auto& msg : plane_plan_.notes) note(res, msg);
+    if (plane_plan_.zones.empty()) return;
+
+    const int nl = static_cast<int>(work_.layers.size());
+    double max_via_dia = 600.0;
+    for (const auto& v : work_.vias) max_via_dia = std::max(max_via_dia, v.diameter);
+
+    // Check which layers hold foreign single-layer pads exclusively on that layer.
+    std::vector<std::set<int>> exclusive_pad_nets(static_cast<std::size_t>(nl));
+    for (const Pad& pad : work_.pads) {
+        if (pad.net < 0 || pad.copper.empty()) continue;
+        int sole_layer = -2;
+        for (const auto& cs : pad.copper) {
+            if (cs.layer < 0) {
+                sole_layer = -1;
+                break;
+            }
+            if (sole_layer == -2) sole_layer = cs.layer;
+            else if (sole_layer != cs.layer) {
+                sole_layer = -1;
+                break;
+            }
+        }
+        if (sole_layer >= 0 && sole_layer < nl) {
+            exclusive_pad_nets[static_cast<std::size_t>(sole_layer)].insert(pad.net);
+        }
+    }
+
+    for (const auto& pz : plane_plan_.zones) {
+        // 1. Register plane geometry on work_ so existing-copper analysis, fanout routing,
+        //    and cleanup foreign-pour masks all recognise the zone automatically.
+        Plane pl;
+        pl.net = pz.net;
+        pl.layer = pz.layer;
+        pl.outline = pz.outline_dsn;
+        work_.planes.push_back(std::move(pl));
+
+        // 2. Plane-layer discipline: on inner copper layers (where no foreign single-layer pad
+        //    is stranded), bar tracks across the zone polygon using a WireKeepout while still
+        //    allowing through-vias to pass through cleanly with KiCad antipads.
+        const bool is_inner = (pz.layer > 0 && pz.layer < nl - 1);
+        bool has_foreign_sole_pad = false;
+        if (is_inner) {
+            for (int fnet : exclusive_pad_nets[static_cast<std::size_t>(pz.layer)]) {
+                if (fnet != pz.net) {
+                    has_foreign_sole_pad = true;
+                    break;
+                }
+            }
+        }
+        if (is_inner && !has_foreign_sole_pad && pz.outline_dsn.size() >= 3) {
+            Keepout ko;
+            ko.kind = Keepout::Kind::Wire;
+            ko.layer = pz.layer;
+            ko.shape = Shape::polygon(pz.outline_dsn);
+            ko.name = "power_plane_" + pz.layer_name + "_" + pz.net_name;
+            work_.keepouts.push_back(std::move(ko));
+        }
+
+        // 3. Thermal-spoke reservation: when using thermal relief (not solid connect), keep at
+        //    least two cardinal spoke avenues clear of foreign tracks (outer layers) or foreign
+        //    vias (inner layers, only where clear of nearby foreign pads so SMD escapes stay open).
+        if (pz.connect_pads_mode != "yes") {
+            const Net& bn = work_.nets[static_cast<std::size_t>(pz.net)];
+            static constexpr std::array<Vec2, 4> kSpokeDirs = {{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+            for (int pi : bn.pads) {
+                const Pad& pad = work_.pads[static_cast<std::size_t>(pi)];
+                if (work_.pad_place(pad) != PadPlace::OnBoard) continue;
+                if (!point_in_polygon(pad.pos, pz.outline_dsn)) continue;
+                Box pad_bb;
+                for (const auto& cs : pad.copper) {
+                    if (cs.layer == -1 || cs.layer == pz.layer) pad_bb.add(cs.shape.bbox());
+                }
+                if (pad_bb.empty()) continue;
+                const double hx = 0.5 * (pad_bb.x1 - pad_bb.x0);
+                const double hy = 0.5 * (pad_bb.y1 - pad_bb.y0);
+                const Vec2 pc{0.5 * (pad_bb.x0 + pad_bb.x1), 0.5 * (pad_bb.y0 + pad_bb.y1)};
+                const double spoke_w = std::max(150.0, pz.thermal_bridge_width_um);
+                const double spoke_gap = std::max(150.0, pz.thermal_gap_um);
+                int reserved = 0;
+                for (const Vec2& dir : kSpokeDirs) {
+                    if (reserved >= 2) break;
+                    const double edge_r = (dir.x != 0.0) ? hx : hy;
+                    const Vec2 p0{pc.x + dir.x * (edge_r + 0.5 * spoke_gap),
+                                  pc.y + dir.y * (edge_r + 0.5 * spoke_gap)};
+                    const Vec2 p1{pc.x + dir.x * (edge_r + spoke_gap + 0.5 * spoke_w),
+                                  pc.y + dir.y * (edge_r + spoke_gap + 0.5 * spoke_w)};
+                    if (!point_in_polygon(p0, pz.outline_dsn) || !point_in_polygon(p1, pz.outline_dsn)) continue;
+                    // Never encroach on any foreign pad's clearance or SMD escape window.
+                    const double guard_r = is_inner ? (0.5 * max_via_dia + pz.clearance_um + 150.0)
+                                                    : (0.5 * spoke_w + pz.clearance_um + 100.0);
+                    const Shape probe = Shape::capsule(p0, p1, 0.5 * spoke_w);
+                    bool hits_foreign_pad = false;
+                    for (const Pad& op : work_.pads) {
+                        if (op.net == pz.net) continue;
+                        for (const auto& ocs : op.copper) {
+                            if (!is_inner && ocs.layer >= 0 && ocs.layer != pz.layer) continue;
+                            if (dist_shape_shape(probe, ocs.shape) < guard_r) {
+                                hits_foreign_pad = true;
+                                break;
+                            }
+                        }
+                        if (hits_foreign_pad) break;
+                    }
+                    if (hits_foreign_pad) continue;
+                    Keepout sk;
+                    sk.kind = is_inner ? Keepout::Kind::Via : Keepout::Kind::Wire;
+                    sk.layer = is_inner ? -1 : pz.layer;
+                    sk.shape = is_inner ? Shape::circle(p0, 0.35 * spoke_w) : probe;
+                    sk.name = "thermal_spoke_" + pz.net_name;
+                    work_.keepouts.push_back(std::move(sk));
+                    ++reserved;
+                }
+            }
+        }
+    }
+    res.power_planes = plane_plan_;
+}
+
+void GridRouter::finalize_power_plane_report(RouteResult& res) const {
+    PowerPlanePlanReport out = plane_plan_;
+    for (auto& pz : out.zones) {
+        if (pz.net < 0 || static_cast<std::size_t>(pz.net) >= res.nets.size()) continue;
+        const NetRoute& nr = res.nets[static_cast<std::size_t>(pz.net)];
+        const NetPlan& p = plans_[static_cast<std::size_t>(pz.net)];
+        int taps = 0;
+        for (const auto& v : nr.vias) {
+            if (point_in_polygon(v.pos, pz.outline_dsn)) ++taps;
+        }
+        int existing_taps = 0;
+        for (uint8_t fe : p.fanout_existing) {
+            if (fe) ++existing_taps;
+        }
+        const int new_fanout_routed = std::max(0, nr.connections_routed - existing_taps);
+        pz.via_tap_count = taps;
+        pz.shared_via_count = std::max(0, new_fanout_routed - taps);
+        pz.served_pads = std::min(pz.total_pads, pz.direct_pads + existing_taps + new_fanout_routed);
+    }
+    res.power_planes = std::move(out);
+}
+
 void GridRouter::plan_nets() {
     nl_ = static_cast<int>(b_.layers.size());
     plans_.assign(b_.nets.size(), {});
@@ -244,8 +387,13 @@ void GridRouter::plan_nets() {
             p.not_selected = true;
             p.routable = false;
         }
-        if (!p.not_selected && named(opt_.skip_nets, n.name)) {
-            if (p.routable) ++skipped_;
+        const bool has_planned_plane =
+            plane_plan_.enabled &&
+            std::any_of(plane_plan_.zones.begin(), plane_plan_.zones.end(),
+                        [&](const PlannedPlaneZone& pz) { return pz.net == static_cast<int>(i); });
+        if (!p.not_selected && (named(opt_.skip_nets, n.name) || has_planned_plane)) {
+            if (has_planned_plane) p.planned_plane = true;
+            if (p.routable && named(opt_.skip_nets, n.name)) ++skipped_;
             p.routable = false;
             // Fan-out doesn't need two pads: one pad off the pour layer still needs a via.
             if (!n.pads.empty()) plan_fanout(static_cast<int>(i), p);
@@ -263,7 +411,7 @@ void GridRouter::plan_nets() {
         p.hpwl = bb.empty() ? 0 : (bb.x1 - bb.x0) + (bb.y1 - bb.y0);
         // What the off-board pads take out of the count: the tree's connections to them, or
         // (plan_fanout, above) their fan-out stubs. Only for a net that is routed at all.
-        if (!p.fanout && !p.not_selected && !named(opt_.skip_nets, n.name) && n.pads.size() >= 2)
+        if (!p.fanout && !p.not_selected && !named(opt_.skip_nets, n.name) && !p.planned_plane && n.pads.size() >= 2)
             p.off_board_conns = static_cast<int>(n.pads.size()) - 1 - std::max(0, p.on_board - 1);
         if (p.routable) {
             w_def_ = std::min(w_def_, p.w);
@@ -276,23 +424,41 @@ void GridRouter::plan_nets() {
 
 void GridRouter::plan_fanout(int net, NetPlan& p) const {
     const Net& n = b_.nets[net];
-    if (opt_.plane_fanout_um <= 0 || n.via < 0) return;
-    std::vector<int> plane_layers;
+    if (!p.planned_plane && opt_.plane_fanout_um <= 0) return;
+    if (n.via < 0) return;
+    std::vector<const Plane*> net_planes;
     for (const auto& pl : b_.planes)
-        if (pl.net == net) plane_layers.push_back(pl.layer);
-    if (plane_layers.empty()) return;
+        if (pl.net == net) net_planes.push_back(&pl);
+    if (net_planes.empty()) return;
     p.fanout_pad.assign(n.pads.size(), 0);
+    if (p.planned_plane) p.fanout_outside.assign(n.pads.size(), 0);
     for (std::size_t k = 0; k < n.pads.size(); ++k) {
+        const Pad& pad = b_.pads[n.pads[k]];
         bool on_plane = false;
-        for (const auto& cs : b_.pads[n.pads[k]].copper)
-            if (cs.layer == -1 || std::find(plane_layers.begin(), plane_layers.end(), cs.layer) != plane_layers.end())
-                on_plane = true;
-        if (!on_plane && !b_.pads[n.pads[k]].copper.empty()) {
+        bool inside_any_zone = false;
+        if (p.planned_plane) {
+            for (const Plane* pl : net_planes) {
+                if (!point_in_polygon(pad.pos, pl->outline)) continue;
+                bool in_hole = false;
+                for (const auto& w : pl->windows)
+                    if (point_in_polygon(pad.pos, w)) in_hole = true;
+                if (in_hole) continue;
+                inside_any_zone = true;
+                for (const auto& cs : pad.copper)
+                    if (cs.layer == -1 || cs.layer == pl->layer) on_plane = true;
+            }
+        } else {
+            for (const auto& cs : pad.copper)
+                for (const Plane* pl : net_planes)
+                    if (cs.layer == -1 || cs.layer == pl->layer) on_plane = true;
+        }
+        if (!on_plane && !pad.copper.empty()) {
             if (p.off(k)) {  // plan item 36: no stub to a pad off the board
                 ++p.off_board_conns;
                 continue;
             }
             p.fanout_pad[k] = 1;
+            if (p.planned_plane && !inside_any_zone) p.fanout_outside[k] = 1;
             ++p.fanout_count;
         }
     }
