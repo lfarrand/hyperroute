@@ -535,6 +535,49 @@ std::string LiveViewServer::build_static_json(const Board& board) {
         }
         o << ']';
     }
+    o << "],\"cutouts\":[";
+    bool first_cutout = true;
+    for (const auto& c : board.cutouts) {
+        if (c.kind == Shape::Kind::Polygon) {
+            if (c.pts.size() < 3) continue;
+            if (!first_cutout) o << ',';
+            first_cutout = false;
+            o << "{\"k\":\"poly\",\"pts\":[";
+            for (std::size_t pi = 0; pi < c.pts.size(); ++pi) {
+                if (pi) o << ',';
+                o << '[';
+                write_num(o, c.pts[pi].x);
+                o << ',';
+                write_num(o, c.pts[pi].y);
+                o << ']';
+            }
+            o << "]}";
+        } else if (c.kind == Shape::Kind::Circle) {
+            if (!first_cutout) o << ',';
+            first_cutout = false;
+            o << "{\"k\":\"circle\",\"x\":";
+            write_num(o, c.a.x);
+            o << ",\"y\":";
+            write_num(o, c.a.y);
+            o << ",\"r\":";
+            write_num(o, c.r);
+            o << '}';
+        } else if (c.kind == Shape::Kind::Capsule) {
+            if (!first_cutout) o << ',';
+            first_cutout = false;
+            o << "{\"k\":\"capsule\",\"x0\":";
+            write_num(o, c.a.x);
+            o << ",\"y0\":";
+            write_num(o, c.a.y);
+            o << ",\"x1\":";
+            write_num(o, c.b.x);
+            o << ",\"y1\":";
+            write_num(o, c.b.y);
+            o << ",\"r\":";
+            write_num(o, c.r);
+            o << '}';
+        }
+    }
     o << "]},\"layers\":[";
     for (std::size_t li = 0; li < board.layers.size(); ++li) {
         if (li) o << ',';
@@ -622,7 +665,7 @@ std::string LiveViewServer::build_dynamic_json(const LiveSnapshot& snap, const s
         write_num(o, v.y);
         o << ',';
         write_num(o, v.diameter_um);
-        o << ']';
+        o << ',' << v.layer_from << ',' << v.layer_to << ']';
     }
     o << "],\"airlines\":[";
     for (std::size_t i = 0; i < snap.airlines.size(); ++i) {
@@ -1146,19 +1189,61 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     const hi = matchedNets();
 
     ctx.save();
+    ctx.beginPath();
     for (const poly of state.board.outline) {
-      if (poly.length < 2) continue;
-      ctx.beginPath();
+      if (poly.length < 3) continue;
       for (let i = 0; i < poly.length; i++) {
         const [sx, sy] = toScreen(poly[i][0], poly[i][1]);
         if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
       }
       ctx.closePath();
-      ctx.fillStyle = '#131922';
-      ctx.fill();
-      ctx.strokeStyle = '#62728a';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+    }
+    ctx.fillStyle = '#131922';
+    ctx.fill('evenodd');
+    ctx.strokeStyle = '#62728a';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    if (state.board.cutouts && state.board.cutouts.length) {
+      for (const c of state.board.cutouts) {
+        if (c.k === 'poly' && c.pts && c.pts.length >= 3) {
+          ctx.beginPath();
+          for (let i = 0; i < c.pts.length; i++) {
+            const [sx, sy] = toScreen(c.pts[i][0], c.pts[i][1]);
+            if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+          }
+          ctx.closePath();
+          ctx.fillStyle = '#0c0f14';
+          ctx.fill('evenodd');
+          ctx.strokeStyle = '#62728a';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        } else if (c.k === 'circle') {
+          const [sx, sy] = toScreen(c.x, c.y);
+          const sr = Math.max(1, c.r * cam.scale);
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fillStyle = '#0c0f14';
+          ctx.fill();
+          ctx.strokeStyle = '#62728a';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        } else if (c.k === 'capsule') {
+          const [sx0, sy0] = toScreen(c.x0, c.y0);
+          const [sx1, sy1] = toScreen(c.x1, c.y1);
+          const sw = Math.max(2, 2 * c.r * cam.scale);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx0, sy0);
+          ctx.lineTo(sx1, sy1);
+          ctx.strokeStyle = '#62728a';
+          ctx.lineWidth = sw + 2.4;
+          ctx.stroke();
+          ctx.strokeStyle = '#0c0f14';
+          ctx.lineWidth = sw;
+          ctx.stroke();
+        }
+      }
     }
 
     if (showPads) {
@@ -1191,8 +1276,18 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     }
 
     if (showVias) {
+      const nLayers = state.layers ? state.layers.length : 0;
       for (const v of state.vias) {
-        const [net, x, y, dia] = v;
+        const [net, x, y, dia, lf, lt] = v;
+        if (nLayers > 0) {
+          const lo = (lf !== undefined && lf >= 0) ? lf : 0;
+          const hi = (lt !== undefined && lt >= 0) ? Math.min(lt, nLayers - 1) : (nLayers - 1);
+          let vis = false;
+          for (let li = lo; li <= hi; li++) {
+            if (layerVis[li] !== false) { vis = true; break; }
+          }
+          if (!vis) continue;
+        }
         const match = !hi || hi.has(net);
         const [sx, sy] = toScreen(x, y);
         const sr = Math.max(2.2, 0.5 * dia * cam.scale);
@@ -1279,24 +1374,24 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   }
 
   async function poll() {
+    if (state && state.done) return;
     const seq = ++pollSeq;
     try {
       const r = await fetch('/api/state', { cache: 'no-store' });
-      if (!r.ok) return;
+      if (!r.ok) throw new Error('HTTP ' + r.status);
       const next = await r.json();
-      if (seq < appliedSeq || (state && state.done)) return;
-      appliedSeq = seq;
+      if (state && state.done) return;
+      if (!next.done && seq < appliedSeq) return;
+      appliedSeq = Math.max(appliedSeq, seq);
       state = next;
       updateUI();
       if (state.done && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     } catch (_) {
-      if (seq < appliedSeq || (state && state.done)) return;
-      if (!state || !state.done) {
-        stageEl.textContent = state ? 'disconnected (unconfirmed final state)' : 'disconnected';
-        stageEl.className = 'badge disconnected';
-      }
-      stopBtn.disabled = true;
-      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (state && state.done) return;
+      if (seq < appliedSeq) return;
+      appliedSeq = seq;
+      stageEl.textContent = state ? 'disconnected (unconfirmed final state)' : 'disconnected';
+      stageEl.className = 'badge disconnected';
     }
   }
 

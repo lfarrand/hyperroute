@@ -7,7 +7,6 @@
 #include "kr/live_view.hpp"
 #include "kr/via_spans.hpp"
 
-#include <numeric>
 #include <unordered_set>
 #ifdef KR_NATIVE_GPU
 #include <iostream>
@@ -89,11 +88,26 @@ void append_fixed_wire_segments(const FixedWire& fw, LiveSnapshot& snap) {
     }
 }
 
+LayerSpan resolved_fixed_via_span(const Board& board, const FixedVia& fv) {
+    const bool valid_ps = fv.padstack >= 0 && static_cast<std::size_t>(fv.padstack) < board.vias.size();
+    const bool has_override = fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
+    if (has_override) return resolve_via_span(board, fv);
+    return valid_ps ? effective_via_span(board, board.vias[static_cast<std::size_t>(fv.padstack)]) : LayerSpan{-1, -1};
+}
+
+LayerSpan resolved_padstack_via_span(const Board& board, int padstack) {
+    if (padstack >= 0 && static_cast<std::size_t>(padstack) < board.vias.size()) {
+        return effective_via_span(board, board.vias[static_cast<std::size_t>(padstack)]);
+    }
+    return LayerSpan{-1, -1};
+}
+
 void append_fixed_via_item(const Board& board, const FixedVia& fv, LiveSnapshot& snap) {
     const double dia = (fv.padstack >= 0 && static_cast<std::size_t>(fv.padstack) < board.vias.size())
                            ? board.vias[static_cast<std::size_t>(fv.padstack)].diameter
                            : 600.0;
-    snap.vias_list.push_back({fv.net, fv.pos.x, fv.pos.y, dia});
+    const LayerSpan vspan = resolved_fixed_via_span(board, fv);
+    snap.vias_list.push_back({fv.net, fv.pos.x, fv.pos.y, dia, vspan.from, vspan.to});
 }
 
 }  // namespace
@@ -317,10 +331,15 @@ RouteResult GridRouter::run(long long test_budget) {
     const WorkSnap total = work_now();
     res.expansions = total.expansions;
     res.searches = total.searches;
+    if (live_stop_requested()) stopped_early_.store(true, std::memory_order_relaxed);
     res.stopped_early = stopped_early_.load();
     res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     live_publish("verify", res.iterations, 0, &res, false);
     progress("done");
+    if (live_stop_requested()) {
+        stopped_early_.store(true, std::memory_order_relaxed);
+        res.stopped_early = true;
+    }
     return res;
 }
 
@@ -536,7 +555,8 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
                 const double dia = (v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < b_.vias.size())
                                        ? b_.vias[static_cast<std::size_t>(v.padstack)].diameter
                                        : 600.0;
-                snap.vias_list.push_back({static_cast<int>(ni), v.pos.x, v.pos.y, dia});
+                const LayerSpan vspan = resolved_padstack_via_span(b_, v.padstack);
+                snap.vias_list.push_back({static_cast<int>(ni), v.pos.x, v.pos.y, dia, vspan.from, vspan.to});
             }
             if (nr.connections > nr.connections_routed) {
                 const bool kept_copper = !nr.wires.empty() || !nr.vias.empty();
@@ -553,6 +573,7 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
             snap.connections_total += net_conns;
             snap.connections_routed += st.routed;
             const double via_dia = p.via_dia > 0.0 ? p.via_dia : 600.0;
+            const LayerSpan net_via_span = resolved_padstack_via_span(b_, p.via);
             for (const auto& c : st.conns) {
                 const std::size_t sz = c.nodes.size();
                 if (sz < 2) continue;
@@ -574,7 +595,8 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
                     if (la != lb) {
                         flush_seg(k - 1);
                         const Vec2 vp = center(node_x(b), node_y(b));
-                        snap.vias_list.push_back({static_cast<int>(ni), vp.x, vp.y, via_dia});
+                        snap.vias_list.push_back(
+                            {static_cast<int>(ni), vp.x, vp.y, via_dia, net_via_span.from, net_via_span.to});
                         seg_start = k;
                         has_dir = false;
                         continue;
@@ -764,6 +786,7 @@ void GridRouter::export_result(RouteResult& res) {
         out.connections_routed = st.routed;
         out.connections_existing = p.existing;
         out.fanout = p.fanout;
+        if (p.fanout) out.fanout_pads = p.fanout_pad;
         if (st.routed < out.connections) out.issues = unrouted_reasons(static_cast<int>(ni));
         res.connections += out.connections;
         std::set<int> keep(st.junctions.begin(), st.junctions.end());
@@ -1356,7 +1379,8 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
             const double dia = (v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < board.vias.size())
                                    ? board.vias[static_cast<std::size_t>(v.padstack)].diameter
                                    : 600.0;
-            snap.vias_list.push_back({static_cast<int>(ni), v.pos.x, v.pos.y, dia});
+            const LayerSpan vspan = resolved_padstack_via_span(board, v.padstack);
+            snap.vias_list.push_back({static_cast<int>(ni), v.pos.x, v.pos.y, dia, vspan.from, vspan.to});
         }
         if (nr.connections > nr.connections_routed) {
             const Net& bn = board.nets[ni];
@@ -1398,9 +1422,7 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
                 for (const auto& v : nr.vias) {
                     const bool valid_ps = v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < board.vias.size();
                     const double rad = valid_ps ? board.vias[static_cast<std::size_t>(v.padstack)].diameter * 0.5 : 300.0;
-                    const LayerSpan vspan = valid_ps ? effective_via_span(board, board.vias[static_cast<std::size_t>(v.padstack)])
-                                                     : LayerSpan{-1, -1};
-                    add_item(vspan, Shape::circle(v.pos, rad), -1, false);
+                    add_item(resolved_padstack_via_span(board, v.padstack), Shape::circle(v.pos, rad), -1, false);
                 }
                 if (include_existing) {
                     for (const FixedWire* fw : kept_wires_by_net[ni]) {
@@ -1414,14 +1436,7 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
                             fv->padstack >= 0 && static_cast<std::size_t>(fv->padstack) < board.vias.size();
                         const double rad =
                             valid_ps ? board.vias[static_cast<std::size_t>(fv->padstack)].diameter * 0.5 : 300.0;
-                        const bool has_override =
-                            fv->layer_from >= 0 || fv->layer_to >= 0 || fv->kind != ViaKind::Through;
-                        const LayerSpan vspan =
-                            has_override
-                                ? resolve_via_span(board, *fv)
-                                : (valid_ps ? effective_via_span(board, board.vias[static_cast<std::size_t>(fv->padstack)])
-                                            : LayerSpan{-1, -1});
-                        add_item(vspan, Shape::circle(fv->pos, rad), -1, false);
+                        add_item(resolved_fixed_via_span(board, *fv), Shape::circle(fv->pos, rad), -1, false);
                     }
                 }
                 std::vector<Shape> plane_shapes;
@@ -1452,28 +1467,76 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
                     else unite(first_pad_item[ps], static_cast<int>(i));
                 }
 
-                // O(N log N) X-axis bounding-box sweep-line using kTouchTol and effective LayerSpan overlap.
-                std::vector<std::size_t> order(items.size());
-                std::iota(order.begin(), order.end(), std::size_t{0});
-                std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-                    return items[a].bbox.x0 < items[b].bbox.x0;
-                });
-                for (std::size_t oi = 0; oi < order.size(); ++oi) {
-                    const std::size_t i = order[oi];
+                // 2D anisotropic spatial hash grid using kTouchTol and effective LayerSpan overlap so
+                // both horizontal chains and vertically stacked segments sharing an X range run in O(N).
+                double sum_dx = 0.0, sum_dy = 0.0;
+                std::size_t small_cnt = 0;
+                for (const auto& it : items) {
+                    if (it.is_plane) continue;
+                    sum_dx += std::max(0.0, it.bbox.x1 - it.bbox.x0);
+                    sum_dy += std::max(0.0, it.bbox.y1 - it.bbox.y0);
+                    ++small_cnt;
+                }
+                const double cell_x =
+                    small_cnt ? std::clamp((sum_dx / static_cast<double>(small_cnt)) * 2.0, 250.0, 20000.0) : 1000.0;
+                const double cell_y =
+                    small_cnt ? std::clamp((sum_dy / static_cast<double>(small_cnt)) * 2.0, 250.0, 20000.0) : 1000.0;
+                const double inv_cx = 1.0 / cell_x;
+                const double inv_cy = 1.0 / cell_y;
+
+                auto try_unite = [&](std::size_t i, std::size_t j) {
+                    if (i == j) return;
                     const Item& a = items[i];
-                    const double ax1 = a.bbox.x1 + detail::kTouchTol;
-                    const double ay0 = a.bbox.y0 - detail::kTouchTol;
-                    const double ay1 = a.bbox.y1 + detail::kTouchTol;
-                    for (std::size_t oj = oi + 1; oj < order.size(); ++oj) {
-                        const std::size_t j = order[oj];
-                        const Item& b = items[j];
-                        if (b.bbox.x0 > ax1) break;
-                        if (b.bbox.y1 < ay0 || b.bbox.y0 > ay1) continue;
-                        if (find_root(static_cast<int>(i)) == find_root(static_cast<int>(j))) continue;
-                        if (!spans_overlap(a.span, b.span)) continue;
-                        if (dist_shape_shape(a.shape, b.shape) <= detail::kTouchTol)
-                            unite(static_cast<int>(i), static_cast<int>(j));
+                    const Item& b = items[j];
+                    if (a.bbox.x1 + detail::kTouchTol < b.bbox.x0 || b.bbox.x1 + detail::kTouchTol < a.bbox.x0 ||
+                        a.bbox.y1 + detail::kTouchTol < b.bbox.y0 || b.bbox.y1 + detail::kTouchTol < a.bbox.y0)
+                        return;
+                    if (find_root(static_cast<int>(i)) == find_root(static_cast<int>(j))) return;
+                    if (!spans_overlap(a.span, b.span)) return;
+                    if (dist_shape_shape(a.shape, b.shape) <= detail::kTouchTol)
+                        unite(static_cast<int>(i), static_cast<int>(j));
+                };
+
+                auto pack_cell = [](std::int64_t gx, std::int64_t gy) -> std::uint64_t {
+                    const std::uint64_t ux = static_cast<std::uint32_t>(static_cast<std::int32_t>(gx));
+                    const std::uint64_t uy = static_cast<std::uint32_t>(static_cast<std::int32_t>(gy));
+                    return (ux << 32) | uy;
+                };
+
+                constexpr std::int64_t kMaxCellsPerItem = 64;
+                std::unordered_map<std::uint64_t, std::vector<std::size_t>> grid;
+                grid.reserve(items.size() * 2);
+                std::vector<std::size_t> large_items;
+                for (std::size_t i = 0; i < items.size(); ++i) {
+                    const Item& it = items[i];
+                    if (it.is_plane) {
+                        large_items.push_back(i);
+                        continue;
                     }
+                    const double fx0 = std::floor((it.bbox.x0 - detail::kTouchTol) * inv_cx);
+                    const double fy0 = std::floor((it.bbox.y0 - detail::kTouchTol) * inv_cy);
+                    const double fx1 = std::floor((it.bbox.x1 + detail::kTouchTol) * inv_cx);
+                    const double fy1 = std::floor((it.bbox.y1 + detail::kTouchTol) * inv_cy);
+                    const double span_cells = (fx1 - fx0 + 1.0) * (fy1 - fy0 + 1.0);
+                    if (!std::isfinite(span_cells) || span_cells > static_cast<double>(kMaxCellsPerItem) ||
+                        fx0 < -2e9 || fx1 > 2e9 || fy0 < -2e9 || fy1 > 2e9) {
+                        large_items.push_back(i);
+                        continue;
+                    }
+                    const auto gx0 = static_cast<std::int64_t>(fx0);
+                    const auto gy0 = static_cast<std::int64_t>(fy0);
+                    const auto gx1 = static_cast<std::int64_t>(fx1);
+                    const auto gy1 = static_cast<std::int64_t>(fy1);
+                    for (std::int64_t gx = gx0; gx <= gx1; ++gx) {
+                        for (std::int64_t gy = gy0; gy <= gy1; ++gy) {
+                            auto& bucket = grid[pack_cell(gx, gy)];
+                            for (std::size_t prev : bucket) try_unite(prev, i);
+                            bucket.push_back(i);
+                        }
+                    }
+                }
+                for (std::size_t li : large_items) {
+                    for (std::size_t j = 0; j < items.size(); ++j) try_unite(li, j);
                 }
 
                 if (nr.fanout) {
@@ -1482,9 +1545,13 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
                         if (items[i].is_plane) plane_roots.insert(find_root(static_cast<int>(i)));
                     }
                     for (std::size_t i = 0; i < on_pads.size(); ++i) {
+                        const std::size_t k = on_pads[i];
+                        if (!nr.fanout_pads.empty() &&
+                            (k >= nr.fanout_pads.size() || nr.fanout_pads[k] == 0))
+                            continue;
                         if (first_pad_item[i] < 0) continue;
                         if (plane_roots.count(find_root(first_pad_item[i]))) continue;
-                        const Vec2 a = board.pads[static_cast<std::size_t>(bn.pads[on_pads[i]])].pos;
+                        const Vec2 a = board.pads[static_cast<std::size_t>(bn.pads[k])].pos;
                         Vec2 target = a;
                         nearest_point_on_planes(plane_shapes, a, target);
                         snap.airlines.push_back({static_cast<int>(ni), a.x, a.y, target.x, target.y});
@@ -1528,6 +1595,7 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
         std::string err;
         if (!server.start(board, opt.live_port, &err))
             throw std::runtime_error("live viewer failed to start on 127.0.0.1:" + std::to_string(opt.live_port) + ": " + err);
+        if (opt.log) opt.log("Live viewer: " + server.url());
         RouterOptions live_opt = opt;
         live_opt.live = false;
         live_opt.live_view = &server;

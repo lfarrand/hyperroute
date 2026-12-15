@@ -295,6 +295,7 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
     if (first_exc) std::rethrow_exception(first_exc);
 
     int best_idx = 0;
+    int best_kept_pos = 0;
     bool any_stopped_early = false;
     bool have_best = false;
     std::vector<PortfolioAttemptReport> kept_reports;
@@ -303,8 +304,10 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
         if (!completed[static_cast<std::size_t>(i)]) continue;
         const auto& rep = reports[static_cast<std::size_t>(i)];
         any_stopped_early = any_stopped_early || rep.stopped_early;
+        const int kept_pos = static_cast<int>(kept_reports.size());
         if (!have_best || portfolio_better(rep, reports[static_cast<std::size_t>(best_idx)])) {
             best_idx = i;
+            best_kept_pos = kept_pos;
             have_best = true;
         }
         kept_reports.push_back(rep);
@@ -315,7 +318,7 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
     winner.stopped_early = any_stopped_early || (stop_src && stop_src->stop_requested());
     winner.workers = std::min(total_threads, max_concurrent * std::max(1, winner.workers));
     winner.portfolio.size = n;
-    winner.portfolio.winner_index = best_idx;
+    winner.portfolio.winner_index = best_kept_pos;
     winner.portfolio.winner_label = reports[static_cast<std::size_t>(best_idx)].label;
     winner.portfolio.attempts = std::move(kept_reports);
 

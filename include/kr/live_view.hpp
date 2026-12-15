@@ -37,6 +37,8 @@ struct LiveVia {
     int net = -1;
     double x = 0, y = 0;
     double diameter_um = 0;
+    int layer_from = -1;
+    int layer_to = -1;
 };
 
 struct LiveAirline {

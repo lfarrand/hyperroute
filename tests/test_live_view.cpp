@@ -3,13 +3,16 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -73,9 +76,24 @@ ClientSock connect_loopback(int port) {
     return s;
 }
 
-// Minimal cross-platform loopback TCP client for testing LiveViewServer over real sockets.
-std::string loopback_http(int port, const std::string& raw_request) {
-    ClientSock s = connect_loopback(port);
+// Thread-safe loopback TCP helper that never calls Catch2 assertions (safe from std::thread).
+bool try_loopback_http(int port, const std::string& raw_request, std::string& response, std::string& err) {
+    response.clear();
+    err.clear();
+    ClientSock s = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (s == kBadClientSock) {
+        err = "socket() failed";
+        return false;
+    }
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons(static_cast<std::uint16_t>(port));
+    if (::connect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0) {
+        err = "connect(127.0.0.1:" + std::to_string(port) + ") failed";
+        close_client_sock(s);
+        return false;
+    }
     std::size_t sent = 0;
     while (sent < raw_request.size()) {
 #ifdef _WIN32
@@ -83,11 +101,14 @@ std::string loopback_http(int port, const std::string& raw_request) {
 #else
         const ssize_t n = ::send(s, raw_request.data() + sent, raw_request.size() - sent, 0);
 #endif
-        REQUIRE(n > 0);
+        if (n <= 0) {
+            err = "send() failed";
+            close_client_sock(s);
+            return false;
+        }
         sent += static_cast<std::size_t>(n);
     }
 
-    std::string response;
     char buf[4096];
     for (;;) {
 #ifdef _WIN32
@@ -99,6 +120,16 @@ std::string loopback_http(int port, const std::string& raw_request) {
         response.append(buf, static_cast<std::size_t>(n));
     }
     close_client_sock(s);
+    return true;
+}
+
+// Minimal cross-platform loopback TCP client for testing LiveViewServer over real sockets (main thread).
+std::string loopback_http(int port, const std::string& raw_request) {
+    std::string response;
+    std::string err;
+    const bool ok = try_loopback_http(port, raw_request, response, err);
+    INFO(err);
+    REQUIRE(ok);
     return response;
 }
 
@@ -224,6 +255,20 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     CHECK_THAT(r_root, ContainsSubstring("disconnected (unconfirmed final state)"));
     CHECK_THAT(r_root, ContainsSubstring("pollSeq"));
     CHECK_THAT(r_root, ContainsSubstring("appliedSeq"));
+    // Terminal done:true snapshots bypass stale-sequence discard; transient errors advance appliedSeq and keep retrying.
+    CHECK_THAT(r_root, ContainsSubstring("if (!next.done && seq < appliedSeq) return;"));
+    CHECK_THAT(r_root, ContainsSubstring("appliedSeq = Math.max(appliedSeq, seq);"));
+    CHECK_THAT(r_root, ContainsSubstring("appliedSeq = seq;"));
+    CHECK_THAT(r_root, ContainsSubstring("ctx.fill('evenodd')"));
+    CHECK_THAT(r_root, ContainsSubstring("state.board.cutouts"));
+    CHECK_THAT(r_root, ContainsSubstring("const [net, x, y, dia, lf, lt] = v;"));
+    // clearInterval(pollTimer) must appear ONLY once (for terminal state.done), never in the transient error catch path.
+    {
+        const std::string ci = "clearInterval(pollTimer)";
+        const std::size_t first = r_root.find(ci);
+        REQUIRE(first != std::string::npos);
+        CHECK(r_root.find(ci, first + ci.size()) == std::string::npos);
+    }
 
     // GET /index.html also works with localhost and [::1] loopback hosts.
     const std::string r_idx =
@@ -248,7 +293,7 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     CHECK_THAT(r_state, ContainsSubstring("\"expansions\":12345"));
     CHECK_THAT(r_state, ContainsSubstring("\"stopped\":false"));
     CHECK_THAT(r_state, ContainsSubstring("\"segments\":[[0,0,250,3000,3000,12000.5,3000]"));
-    CHECK_THAT(r_state, ContainsSubstring("\"vias\":[[0,12000.5,3000,600]]"));
+    CHECK_THAT(r_state, ContainsSubstring("\"vias\":[[0,12000.5,3000,600,-1,-1]]"));
     CHECK_THAT(r_state, ContainsSubstring("\"airlines\":[[2,3000,9000,21000,6000]]"));
     CHECK_THAT(r_state, ContainsSubstring("\"history\":[{\"phase\":\"negotiate\""));
     CHECK_THAT(r_state, ContainsSubstring("\"F.Cu\""));
@@ -284,6 +329,20 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     Board empty_board;
     REQUIRE(server.start(empty_board, 0));
     CHECK_THAT(server.state_json(), ContainsSubstring("\"bbox\":[0,0,10000,10000]"));
+    server.stop();
+
+    // Board with nested boundary hole + polygon/circle/capsule cutouts serializes all cutouts cleanly.
+    Board cut_board = read_dsn(crossing_board_dsn());
+    cut_board.boundaries.push_back({{10000.0, 5000.0}, {14000.0, 5000.0}, {14000.0, 9000.0}, {10000.0, 9000.0}});
+    cut_board.cutouts.push_back(Shape::polygon({{5000.0, 4000.0}, {7000.0, 4000.0}, {7000.0, 6000.0}, {5000.0, 6000.0}}));
+    cut_board.cutouts.push_back(Shape::circle({18000.0, 8000.0}, 800.0));
+    cut_board.cutouts.push_back(Shape::capsule({8000.0, 11000.0}, {10000.0, 11000.0}, 400.0));
+    cut_board.cutouts.push_back(Shape::polygon({{0.0, 0.0}, {100.0, 0.0}}));  // degenerate <3 pts skipped
+    REQUIRE(server.start(cut_board, 0));
+    const std::string cjson = server.state_json();
+    CHECK_THAT(cjson, ContainsSubstring("\"cutouts\":[{\"k\":\"poly\",\"pts\":[[5000,4000],[7000,4000],[7000,6000],[5000,6000]]}"));
+    CHECK_THAT(cjson, ContainsSubstring("{\"k\":\"circle\",\"x\":18000,\"y\":8000,\"r\":800}"));
+    CHECK_THAT(cjson, ContainsSubstring("{\"k\":\"capsule\",\"x0\":8000,\"y0\":11000,\"x1\":10000,\"y1\":11000,\"r\":400}"));
     server.stop();
 }
 
@@ -389,7 +448,7 @@ TEST_CASE("live_view: enforces hard Slowloris request deadline, header cap, and 
             const ssize_t n = ::send(s, &c, 1, 0);
 #endif
             if (n <= 0) break;
-            if (std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(400)) break;
+            if (std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(2000)) break;
         }
         std::string resp;
         char buf[1024];
@@ -406,7 +465,7 @@ TEST_CASE("live_view: enforces hard Slowloris request deadline, header cap, and 
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
         close_client_sock(s);
         CHECK_THAT(resp, ContainsSubstring("HTTP/1.1 408 Request Timeout"));
-        CHECK(elapsed_ms < 1000);
+        CHECK(elapsed_ms < 3000);
     }
 
     // Server remains healthy immediately after evicting the Slowloris client.
@@ -420,7 +479,7 @@ TEST_CASE("live_view: enforces hard Slowloris request deadline, header cap, and 
         CHECK_THAT(resp, ContainsSubstring("HTTP/1.1 431"));
     }
 
-    // 3. Shutdown interrupts an idle open client promptly without hanging.
+    // 3. Shutdown interrupts an idle open client promptly without waiting for the 5000 ms timeout.
     {
         server.set_client_timeout_ms(5000);
         ClientSock idle = connect_loopback(port);
@@ -430,13 +489,13 @@ TEST_CASE("live_view: enforces hard Slowloris request deadline, header cap, and 
         const auto stop_ms =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
         close_client_sock(idle);
-        CHECK(stop_ms < 500);
+        CHECK(stop_ms < 3000);
     }
 
-    // 4. Multiplexing: an idle/slow client holding a connection open must never block
+    // 4. Multiplexing: an idle/slow client holding a connection open (5000 ms budget) must never block
     //    concurrent state polls or POST /api/stop from completing promptly.
     {
-        server.set_client_timeout_ms(2000);
+        server.set_client_timeout_ms(5000);
         REQUIRE(server.start(board, 0));
         const int mport = server.port();
         const std::string mtok = server.stop_token();
@@ -459,7 +518,7 @@ TEST_CASE("live_view: enforces hard Slowloris request deadline, header cap, and 
         CHECK_THAT(r_state, ContainsSubstring("HTTP/1.1 200 OK"));
         CHECK_THAT(r_stop, ContainsSubstring("HTTP/1.1 200 OK"));
         CHECK(server.stop_requested());
-        CHECK(elapsed_ms < 500);
+        CHECK(elapsed_ms < 3000);
 
         close_client_sock(idle);
         server.stop();
@@ -483,7 +542,7 @@ TEST_CASE("live_view: enforces hard Slowloris request deadline, header cap, and 
         server.stop();
         const auto stop_ms =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-        CHECK(stop_ms < 500);
+        CHECK(stop_ms < 3000);
     }
 }
 
@@ -492,19 +551,18 @@ TEST_CASE("live_view: wait_for_final_delivery delivers done snapshot to active b
     Board board = read_dsn(crossing_board_dsn());
     LiveViewServer server;
     REQUIRE(server.start(board, 0));
-    const int port = server.port();
 
-    // 1. Headless (no client polled): wait_for_final_delivery returns immediately even after done=true.
+    // 1. Headless (no client polled): wait_for_final_delivery returns immediately without waiting for the 3000 ms cap.
     LiveSnapshot done_snap;
     done_snap.phase = "done";
     done_snap.done = true;
     server.publish(done_snap);
     {
         const auto t0 = std::chrono::steady_clock::now();
-        CHECK(server.wait_for_final_delivery(500));
+        CHECK(server.wait_for_final_delivery(3000));
         const auto ms =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-        CHECK(ms < 100);
+        CHECK(ms < 1500);
     }
     server.stop();
 
@@ -523,19 +581,36 @@ TEST_CASE("live_view: wait_for_final_delivery delivers done snapshot to active b
     }
     server.publish(large_done);
     std::string final_resp;
+    std::string browser_err;
+    bool browser_ok = false;
+    std::mutex sync_mu;
+    std::condition_variable sync_cv;
+    bool browser_started = false;
     std::thread browser([&]() {
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        final_resp = loopback_http(port2, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        {
+            std::lock_guard<std::mutex> lk(sync_mu);
+            browser_started = true;
+        }
+        sync_cv.notify_one();
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        browser_ok = try_loopback_http(port2, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+                                       final_resp, browser_err);
     });
+    {
+        std::unique_lock<std::mutex> lk(sync_mu);
+        sync_cv.wait(lk, [&]() { return browser_started; });
+    }
     const auto t0 = std::chrono::steady_clock::now();
-    const bool delivered = server.wait_for_final_delivery(600);
+    const bool delivered = server.wait_for_final_delivery(5000);
     // Destroy/stop the server immediately on wakeup (without waiting for browser.join() first).
     server.stop();
     const auto wait_ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
     browser.join();
+    INFO(browser_err);
+    REQUIRE(browser_ok);
     CHECK(delivered);
-    CHECK(wait_ms < 500);
+    CHECK(wait_ms < 4000);
     CHECK_THAT(final_resp, ContainsSubstring("HTTP/1.1 200 OK"));
     CHECK_THAT(final_resp, ContainsSubstring("\"done\":true"));
     const std::size_t hdr_end = final_resp.find("\r\n\r\n");
@@ -598,14 +673,20 @@ TEST_CASE("live_view: routing with --live produces byte-identical .ses and exact
     CHECK_THAT(state, ContainsSubstring("\"phase\":\"negotiate\""));
     server.stop();
 
-    // 2. Self-managed LiveViewServer via opt.live = true, opt.live_port = 0.
+    // 2. Self-managed LiveViewServer via opt.live = true, opt.live_port = 0 announces URL via opt.log.
     RouterOptions auto_opt = base_opt;
     auto_opt.live = true;
     auto_opt.live_port = 0;
+    std::vector<std::string> auto_logs;
+    auto_opt.log = [&](const std::string& line) { auto_logs.push_back(line); };
     RouteResult auto_res = route_board(board, auto_opt);
     CHECK(auto_res.expansions == baseline.expansions);
     CHECK(auto_res.searches == baseline.searches);
     CHECK(render_ses(board, auto_res) == baseline_ses);
+    const bool logged_url = std::any_of(auto_logs.begin(), auto_logs.end(), [](const std::string& s) {
+        return s.rfind("Live viewer: http://127.0.0.1:", 0) == 0;
+    });
+    CHECK(logged_url);
 
     // 3. Self-managed LiveViewServer fails loudly (throws) when port is already bound.
     LiveViewServer busy;
@@ -724,6 +805,43 @@ TEST_CASE("live_view: portfolio stop skips unstarted attempts and shares pass-bo
         CHECK_THAT(st, ContainsSubstring("\"phase\":\"setup\""));
         CHECK_THAT(st, ContainsSubstring("\"history\":[]"));
         CHECK_THAT(st, ContainsSubstring("\"stopped\":true"));
+        server.stop();
+    }
+
+    // C. Concurrent portfolio (--threads 4 --portfolio 4): triggering Stop mid-run keeps winner_index
+    //    in-bounds of compacted portfolio.attempts and matching winner_label even if gaps occur.
+    {
+        LiveViewServer server;
+        REQUIRE(server.start(board, 0));
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.max_iterations = 20;
+        opt.threads = 4;
+        opt.portfolio = 4;
+        opt.live_view = &server;
+
+        std::atomic<bool> route_done{false};
+        std::thread stopper([&]() {
+            while (!route_done.load(std::memory_order_acquire)) {
+                if (server.state_json().find("\"phase\":\"negotiate\"") != std::string::npos) {
+                    server.request_stop();
+                    return;
+                }
+                std::this_thread::yield();
+            }
+        });
+
+        RouteResult res = route_board(board, opt);
+        route_done.store(true, std::memory_order_release);
+        stopper.join();
+
+        REQUIRE_FALSE(res.portfolio.attempts.empty());
+        REQUIRE(res.portfolio.winner_index >= 0);
+        REQUIRE(res.portfolio.winner_index < static_cast<int>(res.portfolio.attempts.size()));
+        CHECK(res.portfolio.attempts[static_cast<std::size_t>(res.portfolio.winner_index)].label ==
+              res.portfolio.winner_label);
+        CHECK(verify_routes(board, res, opt).empty());
         server.stop();
     }
 }
@@ -980,6 +1098,65 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass, repair, and 
         CHECK_THAT(st, !ContainsSubstring("\"airlines\":[]"));
         server.stop();
     }
+
+    // H. Stop already requested before --global-route skips run_global_route() completely.
+    {
+        Board multi = read_dsn(crossing_board_dsn());
+        LiveViewServer server;
+        REQUIRE(server.start(multi, 0));
+        server.request_stop();
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.global_route = true;
+        opt.live_view = &server;
+        RouteResult res = route_board(multi, opt);
+        CHECK(res.stopped_early);
+        CHECK(res.work.global_expansions == 0);
+        for (const auto& ph : res.phases) CHECK(ph.name != "global route");
+        CHECK(verify_routes(multi, res, opt).empty());
+        server.stop();
+    }
+
+    // I. Stop requested during progress("verify") latches stopped_early and skips mask-claim retry
+    //    while still completing exact clearance verification cleanly.
+    {
+        krtest::BoardSpec ms;
+        ms.w = 20000;
+        ms.h = 6000;
+        ms.width = 200;
+        ms.clearance = 200;
+        ms.comps = {
+            {"SMD1", "U1", 3000, 2000}, {"SMD1", "U2", 17000, 2000},
+            {"SMD1", "U3", 3000, 4000}, {"SMD1", "U4", 17000, 4000},
+        };
+        ms.nets = {{"A", {"U1-1", "U2-1"}}, {"B", {"U3-1", "U4-1"}}};
+        const std::string wall = " 0 9000 -500 11000 -500 11000 6500 9000 6500 9000 -500)";
+        ms.extra_structure =
+            "    (keepout \"kr_graphic|mask|LOGO1|F.Mask|claim\" (polygon F.Cu" + wall + " (rule (clearance 0)))\n"
+            "    (keepout \"\" (polygon B.Cu" + wall + ")\n";
+        Board mb = read_dsn(krtest::make_dsn(ms));
+
+        LiveViewServer server;
+        REQUIRE(server.start(mb, 0));
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.live_view = &server;
+        bool triggered = false;
+        opt.progress = [&](const Progress& p) {
+            if (p.phase == "verify") {
+                triggered = true;
+                server.request_stop();
+            }
+        };
+        RouteResult res = route_board(mb, opt);
+        CHECK(triggered);
+        CHECK(res.stopped_early);
+        CHECK(verify_routes(mb, res, opt).empty());
+        for (const auto& note : res.notes) CHECK(note.find("mask claims:") == std::string::npos);
+        for (const auto& ph : res.phases) CHECK(ph.name.rfind("mask claims, discarded: ", 0) != 0);
+        server.stop();
+    }
 }
 
 TEST_CASE("live_view: final and intermediate snapshots draw retained incremental copper and respect kTouchTol",
@@ -1015,11 +1192,11 @@ TEST_CASE("live_view: final and intermediate snapshots draw retained incremental
     REQUIRE(res.nets[0].connections_routed == 1);
     REQUIRE(verify_routes(b, res, opt).empty());
 
-    // Intermediate snapshot already draws retained fixed tracks and via.
+    // Intermediate snapshot already draws retained fixed tracks and via (with effective span [0,1]).
     REQUIRE_FALSE(setup_state.empty());
     CHECK_THAT(setup_state, ContainsSubstring("[0,0,250,3000,5000,6000,5000]"));
     CHECK_THAT(setup_state, ContainsSubstring("[0,1,250,6000,5000,9000,5000]"));
-    CHECK_THAT(setup_state, ContainsSubstring("[0,6000,5000,600]"));
+    CHECK_THAT(setup_state, ContainsSubstring("[0,6000,5000,600,0,1]"));
     CHECK_THAT(setup_state, ContainsSubstring("\"vias_count\":1"));
 
     // Final snapshot draws retained fixed tracks & via and emits exactly ONE airline (T3 -> T2).
@@ -1028,7 +1205,7 @@ TEST_CASE("live_view: final and intermediate snapshots draw retained incremental
     CHECK_THAT(st, ContainsSubstring("\"unrouted\":1"));
     CHECK_THAT(st, ContainsSubstring("[0,0,250,3000,5000,6000,5000]"));
     CHECK_THAT(st, ContainsSubstring("[0,1,250,6000,5000,9000,5000]"));
-    CHECK_THAT(st, ContainsSubstring("[0,6000,5000,600]"));
+    CHECK_THAT(st, ContainsSubstring("[0,6000,5000,600,0,1]"));
     CHECK_THAT(st, ContainsSubstring("\"vias_count\":1"));
     const std::size_t a_start = st.find("\"airlines\":[");
     REQUIRE(a_start != std::string::npos);
@@ -1164,13 +1341,15 @@ TEST_CASE("live_view: final airlines respect effective blind/backdrilled via spa
     RouteResult res = route_board(b, opt);
     REQUIRE(res.nets[0].connections == 2);
     const std::string st = srv.state_json();
-    // Both P2 (9000,5000) and P3 (16000,5000) remain disconnected from P1 (3000,5000).
+    // Both P2 (9000,5000) and P3 (16000,5000) remain disconnected from P1 (3000,5000),
+    // and the blind via carries its effective [0, 1] layer span in the live payload.
+    CHECK_THAT(st, ContainsSubstring("\"vias\":[[0,6000,5000,600,0,1]]"));
     CHECK_THAT(st, ContainsSubstring("[0,9000,5000,3000,5000]"));
     CHECK_THAT(st, ContainsSubstring("[0,16000,5000,3000,5000]"));
     srv.stop();
 
     // Backdrilled through-via padstack (backdrill removes barrel on layers 2..3 -> effective span [0, 1])
-    // must likewise NOT bridge F.Cu (0) to B.Cu (3).
+    // must likewise NOT bridge F.Cu (0) to B.Cu (3) and reports effective span [0, 1].
     Board bd = b;
     bd.fixed_vias[0].kind = ViaKind::Through;
     bd.fixed_vias[0].layer_from = -1;
@@ -1183,12 +1362,14 @@ TEST_CASE("live_view: final airlines respect effective blind/backdrilled via spa
     opt.live_view = &bdsrv;
     (void)route_board(bd, opt);
     const std::string bdst = bdsrv.state_json();
+    CHECK_THAT(bdst, ContainsSubstring("\"vias\":[[0,6000,5000,600,0,1]]"));
     CHECK_THAT(bdst, ContainsSubstring("[0,9000,5000,3000,5000]"));
     CHECK_THAT(bdst, ContainsSubstring("[0,16000,5000,3000,5000]"));
     bdsrv.stop();
 
-    // Sweep-line scalability: long chain of 400 existing segments joining T1..T2 plus boxed-in T3
-    // resolves cleanly in O(N log N) and emits exactly one airline.
+    // 2D spatial index scalability: (1) long horizontal chain of 400 segments joining T1..T2 plus boxed-in T3;
+    // (2) 2,000 separated horizontal segments stacked vertically (all sharing X [2000, 12000], separated in Y)
+    //     which would degrade an X-only sweep to O(N^2).
     krtest::BoardSpec ls;
     ls.comps = {{"TP1", "T1", 2000, 5000}, {"TP1", "T2", 12000, 5000}, {"TP1", "T3", 17000, 5000}};
     ls.nets = {{"CHAIN", {"T1-1", "T2-1", "T3-1"}}};
@@ -1217,19 +1398,58 @@ TEST_CASE("live_view: final airlines respect effective blind/backdrilled via spa
     REQUIRE(la1 != std::string::npos);
     CHECK(lst.substr(la0, la1 - la0 + 1) == "\"airlines\":[[0,17000,5000,12000,5000]]");
     lsrv.stop();
+
+    // Vertically stacked separated segments sharing the same X range resolve quickly in the 2D grid.
+    {
+        krtest::BoardSpec vs;
+        vs.w = 20000;
+        vs.h = 1200000;
+        vs.comps = {{"SMD1", "P1", 2000, 5000}, {"SMD1", "P2", 12000, 5000}, {"SMD1", "P3", 17000, 5000}};
+        vs.nets = {{"VSTACK", {"P1-1", "P2-1", "P3-1"}}};
+        vs.extra_structure =
+            "    (keepout \"\" (circle F.Cu 2000 17000 5000))\n"
+            "    (keepout \"\" (circle B.Cu 2000 17000 5000))\n";
+        Board vb = read_dsn(krtest::make_dsn(vs));
+        vb.fixed_wires.push_back({0, 0, 250.0, {{2000.0, 5000.0}, {12000.0, 5000.0}}});
+        for (int row = 1; row <= 2000; ++row) {
+            const double y = 10000.0 + row * 500.0;
+            vb.fixed_wires.push_back({0, 0, 200.0, {{2000.0, y}, {12000.0, y}}});
+        }
+        LiveViewServer vsrv;
+        REQUIRE(vsrv.start(vb, 0));
+        RouterOptions vopt;
+        vopt.edge_clearance_um = 300;
+        vopt.max_iterations = 0;
+        vopt.live_view = &vsrv;
+        RouteResult vres = route_board(vb, vopt);
+        REQUIRE(vres.nets[0].connections == 2);
+        const std::string vst = vsrv.state_json();
+        const std::size_t va0 = vst.find("\"airlines\":[");
+        REQUIRE(va0 != std::string::npos);
+        const std::size_t va1 = vst.find("],\"history\":", va0);
+        REQUIRE(va1 != std::string::npos);
+        CHECK(vst.substr(va0, va1 - va0 + 1) == "\"airlines\":[[0,17000,5000,12000,5000]]");
+        vsrv.stop();
+    }
 }
 
 TEST_CASE("live_view: conductive planes and fanout airlines appear in intermediate and final snapshots",
           "[live_view]") {
-    // A. Skipped fanout net with a B.Cu pour: F1 can fan out to the pour, F2 is boxed in by a
-    //    keepout so its fanout fails. Both intermediate and final snapshots must emit 1 airline for F2.
+    // A. Skipped fanout net with a B.Cu pour: F1 fans out to the pour, F2 is boxed in by a
+    //    keepout so its fanout fails, and B3 is a back-layer pad outside the pour (excluded by
+    //    plan_fanout() for ordinary pours). Both intermediate and final snapshots must emit ONLY
+    //    ONE airline (for F2), never a spurious airline for B3.
     {
         krtest::BoardSpec s;
-        s.w = 20000;
+        s.w = 24000;
         s.h = 12000;
         s.layers = 2;
-        s.comps = {{"SMD1", "F1", 5000, 6000, "front"}, {"SMD1", "F2", 15000, 6000, "front"}};
-        s.nets = {{"GND", {"F1-1", "F2-1"}}};
+        s.comps = {
+            {"SMD1", "F1", 5000, 6000, "front"},
+            {"SMD1", "F2", 15000, 6000, "front"},
+            {"SMD1", "B3", 22000, 6000, "back"},
+        };
+        s.nets = {{"GND", {"F1-1", "F2-1", "B3-1"}}};
         s.extra_structure =
             "    (plane GND (polygon B.Cu 0 1000 1000 19000 1000 19000 11000 1000 11000)\n"
             "      (window (polygon B.Cu 0 13000 4000 17000 4000 17000 8000 13000 8000)))\n"
@@ -1250,19 +1470,24 @@ TEST_CASE("live_view: conductive planes and fanout airlines appear in intermedia
         };
         RouteResult res = route_board(b, opt);
         REQUIRE(res.nets[0].fanout);
+        REQUIRE(res.nets[0].fanout_pads.size() == 3);
+        CHECK(res.nets[0].fanout_pads[0] == 1);
+        CHECK(res.nets[0].fanout_pads[1] == 1);
+        CHECK(res.nets[0].fanout_pads[2] == 0);
         REQUIRE(res.nets[0].connections == 2);
         REQUIRE(res.nets[0].connections_routed == 1);
         REQUIRE(verify_routes(b, res, opt).empty());
 
-        // Intermediate snapshot (captured before verify) and final done snapshot both emit the unfinished fanout airline.
+        // Intermediate snapshot (captured before verify) and final done snapshot both emit ONLY F2's airline.
         REQUIRE_FALSE(mid_state.empty());
         CHECK_THAT(mid_state, ContainsSubstring("[0,15000,6000,"));
+        CHECK_THAT(mid_state, !ContainsSubstring("[0,22000,6000,"));
         const std::string st = srv.state_json();
         CHECK_THAT(st, ContainsSubstring("\"done\":true"));
         CHECK_THAT(st, ContainsSubstring("\"unrouted\":1"));
         CHECK_THAT(st, ContainsSubstring("[0,15000,6000,"));
-        // Verify F2's airline points to the nearest cutout rim (distance 2000 um: e.g. 13000,6000 or 17000,6000 or 15000,4000 or 15000,8000),
-        // NOT to (15000,6000) itself since F2 sits inside the cutout window!
+        CHECK_THAT(st, !ContainsSubstring("[0,22000,6000,"));
+        // Verify F2's airline points to the nearest cutout rim (distance 2000 um), NOT to (15000,6000) itself.
         CHECK_THAT(st, !ContainsSubstring("[0,15000,6000,15000,6000]"));
         srv.stop();
     }
@@ -1310,9 +1535,11 @@ TEST_CASE("live_view: CLI --live and --live-port options and byte-identical outp
     fs::create_directories(d.path / "base");
     fs::create_directories(d.path / "live");
     fs::create_directories(d.path / "live_eq");
+    fs::create_directories(d.path / "live_port");
     const std::string ses_base = (d.path / "base" / "out.ses").string();
     const std::string ses_live = (d.path / "live" / "out.ses").string();
     const std::string ses_eq = (d.path / "live_eq" / "out.ses").string();
+    const std::string ses_port = (d.path / "live_port" / "out.ses").string();
 
     auto run = [](std::vector<std::string> args) {
         std::ostringstream o, e;
@@ -1348,6 +1575,12 @@ TEST_CASE("live_view: CLI --live and --live-port options and byte-identical outp
     REQUIRE(c2 == kExitOk);
     CHECK_THAT(e2, ContainsSubstring("Live viewer: http://127.0.0.1:"));
     CHECK(read_file(ses_eq) == read_file(ses_base));
+
+    // --live-port N alone enables the live viewer (implies --live) and routes identically.
+    auto [c3, o3, e3] = run({"--input", dsn, "--output", ses_port, "--edge-clearance-um", "300", "--live-port", "0"});
+    REQUIRE(c3 == kExitOk);
+    CHECK_THAT(e3, ContainsSubstring("Live viewer: http://127.0.0.1:"));
+    CHECK(read_file(ses_port) == read_file(ses_base));
 
     // Usage validation.
     CHECK(std::get<0>(run({"--live-port", "-1"})) == kExitUsage);

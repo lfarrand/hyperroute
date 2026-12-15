@@ -1910,10 +1910,23 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     res.nets_to_route = static_cast<int>(order.size());
 
     std::vector<int> todo = order;
-    if (opt_.global_route && global_router_.ready() && !out_of_time()) {
+    bool live_stopped = false;
+    auto check_live_stop = [&]() -> bool {
+        if (!live_stop_requested()) return false;
+        cancelled_.store(true, std::memory_order_relaxed);
+        stopped_early_.store(true, std::memory_order_relaxed);
+        if (!live_stopped) {
+            live_stopped = true;
+            note(res, "live viewer: stop requested; keeping best routing so far");
+        }
+        return true;
+    };
+    (void)check_live_stop();
+    if (!live_stopped && opt_.global_route && global_router_.ready() && !out_of_time()) {
         phase("global route");
         run_global_route(order);
         global_on_ = !out_of_time();
+        (void)check_live_stop();
     }
     float pres = 0.5f;
     int iter = 0;
@@ -1927,19 +1940,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     std::vector<int> streak(cv.conflict_order ? plans_.size() : 0, 0);  // passes in a row in conflict
     std::size_t prev_conflicts = std::numeric_limits<std::size_t>::max();
     bool slow_phase = false;  // two_phase: conflicts have stopped falling
-    bool live_stopped = false;
-    auto check_live_stop = [&]() -> bool {
-        if (!live_stop_requested()) return false;
-        cancelled_.store(true, std::memory_order_relaxed);
-        stopped_early_.store(true, std::memory_order_relaxed);
-        if (!live_stopped) {
-            live_stopped = true;
-            note(res, "live viewer: stop requested; keeping best routing so far");
-        }
-        return true;
-    };
     std::vector<std::pair<int, std::vector<int>>> found;  // each net in conflict, with its conflicting vertices
-    (void)check_live_stop();
     for (; !live_stopped && iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
         pres_ = iter == 0 ? 0.0f : pres;
         hard_ = false;

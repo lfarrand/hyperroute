@@ -146,7 +146,7 @@ Options:
                          "nets_in_conflict": N, "seconds": S}
   --live                 start an embedded local browser viewer on 127.0.0.1 (ephemeral port by
                          default, or --live=PORT / --live-port N; routes identically unless Stop is pressed)
-  --live-port N          port for --live on 127.0.0.1 (0..65535, default 0 = ephemeral port)
+  --live-port N          start the live viewer on 127.0.0.1:N (0..65535, default 0 = ephemeral port; implies --live)
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --repair-rounds N      after the endgame, passes in which incomplete nets push the nets in
                          their way aside (default 3, 0 = off)
@@ -1188,6 +1188,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: --live-port must be an integer between 0 and 65535\n";
                 return kExitUsage;
             }
+            opt.live = true;
             opt.live_port = static_cast<int>(v);
         } else if (a == "--cancel-file") {
             if (i + 1 >= args.size()) {
