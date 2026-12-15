@@ -149,4 +149,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_current_sizing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_current_sizing.py)
   # Zero-SWIG selective-color SVG/HTML visual PCB audit & before/after copper diff report tool.
   add_test(NAME python_visual_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_visual_report.py)
+  # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
+  add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
+  set_tests_properties(python_placement_eval PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()
