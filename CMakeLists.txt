@@ -29,6 +29,7 @@ add_library(kr_core STATIC
   src/board.cpp
   src/dsn_reader.cpp
   src/kicad_pcb.cpp
+  src/placement_io.cpp
   src/diff_pair_router.cpp
   src/diff_pair_inspector.cpp
   src/diff_pair_tuner.cpp
