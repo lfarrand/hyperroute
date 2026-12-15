@@ -2492,6 +2492,16 @@ private:
     // the footprint a track of each net claims round its conflicting vertices, the vertices
     // themselves left out, each cell once.
     void spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step);
+    // Plan item 87 (Step C12): cleanly restore states_ and all occupancy maps / exact copper
+    // index to target_states (unstamping and re-stamping only nets whose copper changed).
+    void restore_all_states(const std::vector<NetState>& target_states);
+    // Plan item 87 (Step C12): check on a static-only/solo board (ignoring dynamic nets) whether
+    // every remaining unrouted pad of `net` is physically unroutable even alone; marks confirmed
+    // unroutable pads in states_[net].unreachable and returns true iff no unrouted pad can reach.
+    bool probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns);
+    // Per-net flag set during negotiation when --prune-unroutable caps whole-net rip-up cascades
+    // on a failing/stubborn net so route_pass seeds its clean connections instead of full rip-up.
+    std::vector<uint8_t> cap_whole_ripup_;
     void negotiate(RouteResult& res, long long test_budget);
 
     // ------------------------------------------------------------- endgame
@@ -2737,6 +2747,9 @@ private:
     void cleanup(RouteResult& res, const std::vector<int>& order);
     // After clean-up's second chance: via-pair removal and the elevated via-cost reroute.
     void reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
+    // Plan item 87 (Step C12): opt-in bounded post-negotiation soft high-via-cost renegotiation
+    // (2.5x via cost, falling back to 1.6x under strict routed/via/conflict acceptance).
+    void soft_via_renegotiate(RouteResult& res, const std::vector<int>& order);
     // Every on-board pad has copper on every signal layer (a through-hole-only net).
     bool through_hole_only(int net) const;
     // The next A-B-A via pair on `net` whose B-run is not shared with another connection.

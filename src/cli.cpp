@@ -141,6 +141,12 @@ Options:
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
+  --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
+                         (2.5x via cost, falling back to 1.6x on non-improvement; default off)
+  --prune-unroutable     plan item 87: skip solo-unroutable nets after 2 consecutive failures and
+                         cap whole-net rip-up cascades during negotiation (default off)
+  --pass-rollback        plan item 87: roll back negotiation passes that trigger a severe conflict
+                         or unrouted explosion while retaining accumulated history (default off)
   --incremental          existing copper (the DSN's wiring) joins the pads it touches: those
                          connections count as routed, and new ones may end on that copper; the
                          default when the DSN has wiring. --no-incremental routes every
@@ -1089,6 +1095,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.global_route = false;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
+        } else if (a == "--via-renegotiate") {
+            opt.via_renegotiate = true;
+        } else if (a == "--prune-unroutable") {
+            opt.prune_unroutable = true;
+        } else if (a == "--pass-rollback") {
+            opt.pass_rollback = true;
         } else if (a == "--incremental") {
             opt.incremental = 1;
         } else if (a == "--no-incremental") {

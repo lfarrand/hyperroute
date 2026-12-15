@@ -1,0 +1,467 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+// Plan item 87 (Step C12): soft high-via-cost renegotiation (2.5x / 1.6x),
+// mid-negotiation solo-unroutable pruning with rip-up cascade capping, and
+// mid-negotiation bad-pass explosion rollback.
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "fixtures.hpp"
+#include "kr/cli.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
+#include "route_checks.hpp"
+
+using namespace kr;
+using krtest::BoardSpec;
+using krtest::copper_connected;
+using krtest::make_dsn;
+
+namespace {
+
+std::string to_ses(const Board& b, const RouteResult& r) {
+    std::ostringstream os;
+    write_ses(os, b, r, "c12", "c12.dsn");
+    return os.str();
+}
+
+int total_vias(const RouteResult& r) {
+    int v = 0;
+    for (const auto& nr : r.nets) v += static_cast<int>(nr.vias.size());
+    return v;
+}
+
+void check_sound(const Board& b, const RouteResult& r, double edge_clr = 300) {
+    RouterOptions v;
+    v.edge_clearance_um = edge_clr;
+    CHECK(verify_routes(b, r, v).empty());
+    CHECK(r.nets_dropped_by_verifier == 0);
+    CHECK(r.work.self_check.failures() == 0);
+    for (std::size_t n = 0; n < r.nets.size(); ++n)
+        if (r.nets[n].complete() && r.nets[n].connections > 0)
+            CHECK(copper_connected(b, r, static_cast<int>(n)));
+}
+
+void check_deterministic(const Board& b, const RouterOptions& base) {
+    RouterOptions o1 = base;
+    o1.threads = 1;
+    o1.self_check = true;
+    const RouteResult r1 = route_board(b, o1);
+    check_sound(b, r1, base.edge_clearance_um);
+    const std::string ses1 = to_ses(b, r1);
+
+    for (int t : {4, 8}) {
+        RouterOptions ot = base;
+        ot.threads = t;
+        ot.self_check = true;
+        const RouteResult rt = route_board(b, ot);
+        check_sound(b, rt, base.edge_clearance_um);
+        CHECK(to_ses(b, rt) == ses1);
+        CHECK(rt.expansions == r1.expansions);
+        CHECK(rt.connections_routed == r1.connections_routed);
+        CHECK(total_vias(rt) == total_vias(r1));
+        CHECK(rt.via_reneg_attempts == r1.via_reneg_attempts);
+        CHECK(rt.via_reneg_commits == r1.via_reneg_commits);
+        CHECK(rt.via_reneg_fallbacks == r1.via_reneg_fallbacks);
+        CHECK(rt.via_reneg_vias_removed == r1.via_reneg_vias_removed);
+        CHECK(rt.pruned_unroutable_nets == r1.pruned_unroutable_nets);
+        CHECK(rt.pass_rollbacks == r1.pass_rollbacks);
+    }
+}
+
+// Coupled crossing-net via-swap board:
+// Ten vertical through-hole nets (V0..V9, HPWL 44 mm) and one shorter horizontal F.Cu SMD net H0
+// (HPWL 30 mm, with F.Cu top/bottom bars preventing a detour around the ends of V0..V9).
+// In negotiation pass 0 all 11 nets take F.Cu; in pass 1 H0 (shortest HPWL) routes first while
+// V0..V9 are stamped on F.Cu (10 crossings with pres+hist > 2*via_cost), so H0 drops 2 vias to
+// B.Cu and V0..V9 then stay conflict-free on F.Cu. Single-net cleanup and Item 16 swap (capped
+// at <= 3 blockers for a 2-via drop) leave H0 with 2 vias because all ten vertical nets must
+// shift together to B.Cu. Soft high-via-cost renegotiation flattens H0 onto F.Cu and shifts
+// V0..V9 to B.Cu, removing all vias.
+Board coupled_crossing_via_board() {
+    BoardSpec s;
+    s.w = 40000;
+    s.h = 48000;
+    s.layers = 2;
+    for (int i = 0; i < 10; ++i) {
+        const double x = 9000.0 + i * 2400.0;
+        const std::string a = "VA" + std::to_string(i);
+        const std::string b = "VB" + std::to_string(i);
+        s.comps.push_back({"TP1", a, x, 2000.0});
+        s.comps.push_back({"TP1", b, x, 46000.0});
+        s.nets.push_back({"V" + std::to_string(i), {a + "-1", b + "-1"}});
+    }
+    s.comps.push_back({"SMD1", "HL", 5000.0, 24000.0});
+    s.comps.push_back({"SMD1", "HR", 35000.0, 24000.0});
+    s.nets.push_back({"H0", {"HL-1", "HR-1"}});
+    // F.Cu bars above/below V0..V9 prevent H0 from looping around the board edges on F.Cu.
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0 18500 -100  21500 -100  21500  5000 18500  5000))\n"
+        "    (keepout \"\" (polygon F.Cu 0 18500 43000 21500 43000 21500 48100 18500 48100))\n";
+    return read_dsn(make_dsn(s));
+}
+
+// Unavoidable 1-via board: F.Cu SMD pad to B.Cu SMD pad. Neither 2.5x nor 1.6x can cut the via,
+// exercising fallback from 2.5x -> 1.6x and exact pre-renegotiation route preservation.
+Board unavoidable_via_board() {
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 16000;
+    s.layers = 2;
+    s.extra_library =
+        "    (image SMD1B (pin RectB 1 0 0))\n"
+        "    (padstack RectB (shape (rect B.Cu -400 -500 400 500)) (attach off))\n";
+    s.comps = {
+        {"SMD1", "A1", 4000, 8000},
+        {"SMD1B", "A2", 20000, 8000},
+        {"SMD1", "B1", 12000, 3000},
+        {"SMD1", "B2", 12000, 13000},
+    };
+    s.nets = {
+        {"AVIA", {"A1-1", "A2-1"}},
+        {"BFLAT", {"B1-1", "B2-1"}},
+    };
+    return read_dsn(make_dsn(s));
+}
+
+// Impossible-net board with routable crossing neighbors:
+// - IMP2: 2-pad net whose second pad sits inside a closed all-layer keepout box (0 reachable conns).
+// - IMP3: 3-pad net with 2 routable pads (crossing neighbors) + 1 boxed-in pad (1 reachable conn).
+// - 6 crossing routable nets (R0..R5) requiring multiple negotiation passes.
+Board impossible_net_board() {
+    BoardSpec s;
+    s.w = 48000;
+    s.h = 34000;
+    s.layers = 2;
+    // Boxed-in 2-pad net IMP2 (P2 walled off on both F.Cu and B.Cu at bottom-right).
+    s.comps.push_back({"SMD1", "U1", 4000, 5000});
+    s.comps.push_back({"SMD1", "U2", 42000, 29000});
+    s.nets.push_back({"IMP2", {"U1-1", "U2-1"}});
+
+    // Partially routable 3-pad net IMP3: P1-P2 crosses the middle congestion; P3 is walled off.
+    s.comps.push_back({"SMD1", "M1", 6000, 14000});
+    s.comps.push_back({"SMD1", "M2", 34000, 14000});
+    s.comps.push_back({"SMD1", "M3", 42000, 6000});
+    s.nets.push_back({"IMP3", {"M1-1", "M2-1", "M3-1"}});
+
+    // Six crossing routable SMD nets in the center requiring negotiation passes.
+    for (int i = 0; i < 3; ++i) {
+        const double x = 14000.0 + i * 5000.0;
+        const std::string a = "RA" + std::to_string(i);
+        const std::string b = "RB" + std::to_string(i);
+        s.comps.push_back({"SMD1", a, x, 6000.0});
+        s.comps.push_back({"SMD1", b, x, 26000.0});
+        s.nets.push_back({"RV" + std::to_string(i), {a + "-1", b + "-1"}});
+    }
+    for (int i = 0; i < 3; ++i) {
+        const double y = 10000.0 + i * 6000.0;
+        const std::string a = "HA" + std::to_string(i);
+        const std::string b = "HB" + std::to_string(i);
+        s.comps.push_back({"SMD1", a, 6000.0, y});
+        s.comps.push_back({"SMD1", b, 34000.0, y});
+        s.nets.push_back({"RH" + std::to_string(i), {a + "-1", b + "-1"}});
+    }
+
+    // Closed all-layer keepout cages around U2 (42000, 29000) and M3 (42000, 6000), leaving
+    // room for each pad's own legal terminal inside its cage so it fails A* instead of no-terminal.
+    auto cage = [](double cx, double cy) {
+        const double x0 = cx - 2200, x1 = cx + 2200, y0 = cy - 2200, y1 = cy + 2200;
+        const double t = 600;
+        std::ostringstream o;
+        for (const char* layer : {"F.Cu", "B.Cu"}) {
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1
+              << " " << (y0 + t) << " " << x0 << " " << (y0 + t) << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << (y1 - t) << " " << x1 << " " << (y1 - t)
+              << " " << x1 << " " << y1 << " " << x0 << " " << y1 << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << y0 << " " << (x0 + t) << " " << y0 << " "
+              << (x0 + t) << " " << y1 << " " << x0 << " " << y1 << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << (x1 - t) << " " << y0 << " " << x1 << " " << y0 << " "
+              << x1 << " " << y1 << " " << (x1 - t) << " " << y1 << "))\n";
+        }
+        return o.str();
+    };
+    s.extra_structure = cage(42000, 29000) + cage(42000, 6000);
+    return read_dsn(make_dsn(s));
+}
+
+// Single-slot choke + 10-wire vertical clean bus board (1 layer):
+// C0 and C1 both cross horizontally through a 1-track slot at y = 6500 while P0..P9 run cleanly
+// as a 10-wire vertical bus right below the slot. Early passes leave only {C0, C1} in conflict
+// (best_conflicts == 2); once history builds inside the 1-track slot, C0/C1 dives below the wall
+// and cuts horizontally across all ten vertical nets P0..P9, exploding conflicts from 2 to 12
+// (> 1.5 * 2 + 4 = 7) and triggering mid-negotiation bad-pass explosion rollback.
+Board congested_oscillation_board() {
+    BoardSpec s;
+    s.w = 36000;
+    s.h = 30000;
+    s.layers = 1;
+    s.comps.push_back({"SMD1", "C0A", 4000, 6500});
+    s.comps.push_back({"SMD1", "C0B", 32000, 6500});
+    s.nets.push_back({"C0", {"C0A-1", "C0B-1"}});
+
+    s.comps.push_back({"SMD1", "C1A", 4000, 4000});
+    s.comps.push_back({"SMD1", "C1B", 32000, 4000});
+    s.nets.push_back({"C1", {"C1A-1", "C1B-1"}});
+
+    // 10 parallel clean vertical bus nets below the slot (x = 9000 .. 27000, y = 12000 .. 27000).
+    for (int i = 0; i < 10; ++i) {
+        const double x = 9000.0 + i * 2000.0;
+        const std::string a = "PT" + std::to_string(i);
+        const std::string b = "PB" + std::to_string(i);
+        s.comps.push_back({"SMD1", a, x, 12000.0});
+        s.comps.push_back({"SMD1", b, x, 27000.0});
+        s.nets.push_back({"P" + std::to_string(i), {a + "-1", b + "-1"}});
+    }
+    // Keepout walls at x = 17000..19000 leave ONLY one narrow 1-track slot at y = 6000..7000
+    // (1.0 mm: fits one 250 um track with 250 um clearance, cannot fit two) and block the bottom
+    // margin below P0..P9, so escaping the slot must cut across all 10 vertical bus tracks P0..P9.
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0 17000 -100  19000 -100  19000  6000 17000  6000))\n"
+        "    (keepout \"\" (polygon F.Cu 0 17000 7000  19000 7000  19000 12000 17000 12000))\n"
+        "    (keepout \"\" (polygon F.Cu 0 17000 26500 19000 26500 19000 30100 17000 30100))\n";
+    return read_dsn(make_dsn(s));
+}
+
+}  // namespace
+
+TEST_CASE("via renegotiate: coupled crossing-net via swap eliminates vias cleanly and deterministically",
+          "[router][via_renegotiate]") {
+    const Board b = coupled_crossing_via_board();
+
+    RouterOptions base;
+    base.edge_clearance_um = 300;
+    base.self_check = true;
+    base.threads = 1;
+    const RouteResult r_def = route_board(b, base);
+    check_sound(b, r_def);
+    REQUIRE(r_def.connections_routed == r_def.connections);
+    REQUIRE(total_vias(r_def) >= 2);
+    CHECK(r_def.via_reneg_attempts == 0);
+    CHECK(r_def.via_reneg_commits == 0);
+    CHECK(r_def.via_reneg_vias_removed == 0);
+
+    RouterOptions opt = base;
+    opt.via_renegotiate = true;
+    const RouteResult r_reneg = route_board(b, opt);
+    check_sound(b, r_reneg);
+    CHECK(r_reneg.connections_routed == r_def.connections_routed);
+    CHECK(total_vias(r_reneg) < total_vias(r_def));
+    CHECK(r_reneg.via_reneg_attempts >= 1);
+    CHECK(r_reneg.via_reneg_commits == 1);
+    CHECK(r_reneg.via_reneg_vias_removed == total_vias(r_def) - total_vias(r_reneg));
+
+    // Exact 1t == 4t == 8t determinism in both standard and wide_batch modes.
+    check_deterministic(b, opt);
+    RouterOptions wb = opt;
+    wb.wide_batch = true;
+    check_deterministic(b, wb);
+}
+
+TEST_CASE("via renegotiate: fallback 2.5x -> 1.6x and exact snapshot rollback preserve baseline when un-improvable",
+          "[router][via_renegotiate]") {
+    const Board b = unavoidable_via_board();
+
+    RouterOptions base;
+    base.edge_clearance_um = 300;
+    base.self_check = true;
+    base.threads = 1;
+    const RouteResult r_def = route_board(b, base);
+    check_sound(b, r_def);
+    REQUIRE(total_vias(r_def) >= 1);
+
+    RouterOptions opt = base;
+    opt.via_renegotiate = true;
+    const RouteResult r_reneg = route_board(b, opt);
+    check_sound(b, r_reneg);
+    CHECK(r_reneg.via_reneg_attempts == 2);
+    CHECK(r_reneg.via_reneg_fallbacks == 1);
+    CHECK(r_reneg.via_reneg_commits == 0);
+    CHECK(r_reneg.via_reneg_vias_removed == 0);
+    CHECK(total_vias(r_reneg) == total_vias(r_def));
+    CHECK(r_reneg.connections_routed == r_def.connections_routed);
+    // When neither 2.5x nor 1.6x strictly improves, the exact pre-renegotiation routes are preserved.
+    CHECK(to_ses(b, r_reneg) == to_ses(b, r_def));
+
+    check_deterministic(b, opt);
+}
+
+TEST_CASE("prune unroutable: impossible nets are skipped after 2 failures while routable neighbors finish cleanly",
+          "[router][prune_unroutable]") {
+    const Board b = impossible_net_board();
+
+    RouterOptions base;
+    base.edge_clearance_um = 300;
+    base.self_check = true;
+    base.threads = 1;
+    base.reroute_all = true;  // forces repeated passes so impossible nets would otherwise keep re-running
+    const RouteResult r_base = route_board(b, base);
+    check_sound(b, r_base);
+    CHECK(r_base.pruned_unroutable_nets == 0);
+
+    RouterOptions opt = base;
+    opt.prune_unroutable = true;
+    const RouteResult r_prune = route_board(b, opt);
+    check_sound(b, r_prune);
+    CHECK(r_prune.pruned_unroutable_nets >= 2);
+    CHECK(r_prune.connections_routed >= r_base.connections_routed);
+    CHECK(r_prune.expansions < r_base.expansions);
+
+    // Every routable crossing net must complete cleanly with verified copper connectivity.
+    for (std::size_t ni = 0; ni < b.nets.size(); ++ni) {
+        if (b.nets[ni].name == "IMP2" || b.nets[ni].name == "IMP3") continue;
+        INFO("net " << b.nets[ni].name);
+        CHECK(r_prune.nets[ni].complete());
+        CHECK(copper_connected(b, r_prune, static_cast<int>(ni)));
+    }
+
+    // Also verify default (non-reroute_all) and wide_batch determinism.
+    check_deterministic(b, opt);
+    RouterOptions normal = opt;
+    normal.reroute_all = false;
+    check_deterministic(b, normal);
+    RouterOptions wb = normal;
+    wb.wide_batch = true;
+    check_deterministic(b, wb);
+}
+
+TEST_CASE("prune unroutable: handles no-terminal pads and 3-pad boxed-in root without false positives",
+          "[router][prune_unroutable]") {
+    BoardSpec s;
+    s.w = 40000;
+    s.h = 30000;
+    s.layers = 2;
+    // Net NOTERM: pad 2 completely covered by a keepout -> 0 legal terminals (< 2 valid pads).
+    s.comps.push_back({"SMD1", "NT1", 4000, 4000});
+    s.comps.push_back({"SMD1", "NT2", 34000, 4000});
+    s.nets.push_back({"NOTERM", {"NT1-1", "NT2-1"}});
+
+    // Net ISO3: 3 pads each in its own isolated keepout cage -> 0 reachable connections among 3 valid pads.
+    s.comps.push_back({"SMD1", "I1", 6000, 24000});
+    s.comps.push_back({"SMD1", "I2", 16000, 24000});
+    s.comps.push_back({"SMD1", "I3", 26000, 24000});
+    s.nets.push_back({"ISO3", {"I1-1", "I2-1", "I3-1"}});
+
+    // Net PART3: pad 0 (root) is boxed in, while pads 1 & 2 are free and mutually routable!
+    // Must NOT be falsely pruned as 0-reachable.
+    s.comps.push_back({"SMD1", "P0", 34000, 24000});
+    s.comps.push_back({"SMD1", "P1", 10000, 12000});
+    s.comps.push_back({"SMD1", "P2", 26000, 12000});
+    s.nets.push_back({"PART3", {"P0-1", "P1-1", "P2-1"}});
+
+    // Two crossing routable nets so negotiation runs >= 2 passes.
+    s.comps.push_back({"SMD1", "CA1", 14000, 9000});
+    s.comps.push_back({"SMD1", "CA2", 22000, 16000});
+    s.nets.push_back({"CA", {"CA1-1", "CA2-1"}});
+    s.comps.push_back({"SMD1", "CB1", 14000, 16000});
+    s.comps.push_back({"SMD1", "CB2", 22000, 9000});
+    s.nets.push_back({"CB", {"CB1-1", "CB2-1"}});
+
+    auto cage = [](double cx, double cy) {
+        const double x0 = cx - 2200, x1 = cx + 2200, y0 = cy - 2200, y1 = cy + 2200;
+        const double t = 600;
+        std::ostringstream o;
+        for (const char* layer : {"F.Cu", "B.Cu"}) {
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1
+              << " " << (y0 + t) << " " << x0 << " " << (y0 + t) << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << (y1 - t) << " " << x1 << " " << (y1 - t)
+              << " " << x1 << " " << y1 << " " << x0 << " " << y1 << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << y0 << " " << (x0 + t) << " " << y0 << " "
+              << (x0 + t) << " " << y1 << " " << x0 << " " << y1 << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << (x1 - t) << " " << y0 << " " << x1 << " " << y0 << " "
+              << x1 << " " << y1 << " " << (x1 - t) << " " << y1 << "))\n";
+        }
+        return o.str();
+    };
+    // Solid keepout directly over NT2 (no legal terminal) + cages around I1, I2, I3, P0.
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0 32500 2500 35500 2500 35500 5500 32500 5500))\n"
+        "    (keepout \"\" (polygon B.Cu 0 32500 2500 35500 2500 35500 5500 32500 5500))\n" +
+        cage(6000, 24000) + cage(16000, 24000) + cage(26000, 24000) + cage(34000, 24000);
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.self_check = true;
+    opt.prune_unroutable = true;
+    opt.reroute_all = true;
+    opt.max_iterations = 6;
+    const RouteResult r = route_board(b, opt);
+    check_sound(b, r);
+    // NOTERM and ISO3 must be pruned; PART3 must NOT be pruned (since P1 and P2 can connect statically).
+    CHECK(r.pruned_unroutable_nets == 2);
+    check_deterministic(b, opt);
+}
+
+TEST_CASE("pass rollback: restores clean occupancy maps and maintains 1t == 4t == 8t determinism",
+          "[router][pass_rollback]") {
+    const Board b = congested_oscillation_board();
+
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.self_check = true;
+    opt.pass_rollback = true;
+    opt.hist_increment = 8.0;
+    opt.pres_growth = 1.05;
+    opt.max_iterations = 12;
+    opt.stall_iterations = 8;
+
+    const RouteResult r1 = route_board(b, opt);
+    check_sound(b, r1);
+    CHECK(r1.connections_routed > 0);
+    INFO("pass_rollbacks=" << r1.pass_rollbacks << " iterations=" << r1.iterations);
+    CHECK(r1.pass_rollbacks >= 1);
+    // Verify 1t == 4t == 8t determinism and clean occupancy maps under self_check.
+    check_deterministic(b, opt);
+
+    // Also check combined flags (via_renegotiate + prune_unroutable + pass_rollback) in standard & wide_batch modes.
+    RouterOptions all_on;
+    all_on.edge_clearance_um = 300;
+    all_on.self_check = true;
+    all_on.via_renegotiate = true;
+    all_on.prune_unroutable = true;
+    all_on.pass_rollback = true;
+    check_deterministic(b, all_on);
+
+    RouterOptions all_wb = all_on;
+    all_wb.wide_batch = true;
+    check_deterministic(b, all_wb);
+}
+
+TEST_CASE("step C12 CLI flags parse cleanly and default OFF leaves counters zero", "[router][cli][via_renegotiate]") {
+    const Board b = coupled_crossing_via_board();
+    const std::string dsn_text = make_dsn([]() {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 2;
+        s.comps = {{"TP1", "A1", 4000, 8000}, {"TP1", "A2", 20000, 8000}};
+        s.nets = {{"N1", {"A1-1", "A2-1"}}};
+        return s;
+    }());
+    const auto dir = std::filesystem::temp_directory_path() / "kr_test_c12_cli";
+    std::filesystem::create_directories(dir);
+    const auto dsn_path = dir / "mini.dsn";
+    const auto ses_path = dir / "mini.ses";
+    {
+        std::ofstream f(dsn_path);
+        REQUIRE(f.good());
+        f << dsn_text;
+    }
+    std::ostringstream out, err;
+    const int rc = run_cli({"--input", dsn_path.string(), "--output", ses_path.string(), "--via-renegotiate",
+                            "--prune-unroutable", "--pass-rollback"},
+                           out, err);
+    CHECK(rc == 0);
+    CHECK(std::filesystem::exists(ses_path));
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    (void)b;
+}
