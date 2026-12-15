@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/current_sizing.hpp"
 #include "kr/power_planes.hpp"
 
 namespace kr {
@@ -101,6 +102,13 @@ struct RouterOptions {
     double plane_share_um = 0.0;                 // hierarchical leader/follower plane-via sharing radius in um (0 = off)
     std::vector<std::string> plane_solid_nets;   // nets using solid pad connections (connect_pads yes) instead of thermals
     std::vector<std::pair<std::string, double>> layer_copper_thickness_um;  // optional per-layer copper thickness from KiCadStackup
+    // IPC-2152 copper-weight current sizing, plane stitching/return vias, and foreign obstacle zones (Step W3).
+    // All off / empty by default so default routing stays 100% byte-identical.
+    std::vector<NetCurrentSpec> net_currents;    // declared net/connection currents (--net-current / --currents-file)
+    double temp_rise_c = kDefaultDeltaTC;        // default IPC-2152 temperature rise in C (--temp-rise-c, default 10 C)
+    double stitch_spacing_mm = 0.0;              // deterministic stitching via grid spacing in mm (0 = off)
+    bool obstacle_zones = false;                 // treat pre-existing foreign copper pour zones as hard copper obstacles
+    std::optional<KiCadStackup> stackup;         // optional native KiCadStackup for copper thickness & via barrel span
     // Nets not to route at all (e.g. ones a copper pour will connect). Their pads still
     // block other nets.
     std::vector<std::string> skip_nets;
@@ -903,6 +911,7 @@ struct RouteResult {
     CopperAudit audit;
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;
+    CurrentSizingReport current_sizing;
     std::vector<std::string> notes;
 };
 
