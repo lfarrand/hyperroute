@@ -426,7 +426,7 @@ public:
                                 const BoardGrade& after);
 
     // Snapshot `state`, execute `step_fn(state)`, grade via `grade_fn(state)`, and roll back
-    // `state` to the snapshot if the step regresses DRC, connectivity, or objective.
+    // `state` to the snapshot if the step regresses DRC, connectivity, or objective, or throws.
     template <typename State, typename StepFn, typename GradeFn>
     GateDecisionRecord run_step(std::string_view step_name,
                                 State& state,
@@ -434,15 +434,20 @@ public:
                                 GradeFn&& grade_fn) {
         const BoardGrade before = grade_fn(state);
         State snapshot = state;
-        step_fn(state);
-        const BoardGrade after = grade_fn(state);
-        GateDecisionRecord rec = evaluate(step_name, before, after);
-        if (!rec.accepted) {
+        try {
+            step_fn(state);
+            const BoardGrade after = grade_fn(state);
+            GateDecisionRecord rec = evaluate(step_name, before, after);
+            if (!rec.accepted) {
+                state = std::move(snapshot);
+                rec.rolled_back = true;
+                if (!history_.empty()) history_.back().rolled_back = true;
+            }
+            return rec;
+        } catch (...) {
             state = std::move(snapshot);
-            rec.rolled_back = true;
-            if (!history_.empty()) history_.back().rolled_back = true;
+            throw;
         }
-        return rec;
     }
 
     const std::vector<GateDecisionRecord>& history() const { return history_; }
