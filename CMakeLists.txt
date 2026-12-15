@@ -59,6 +59,7 @@ add_library(kr_core STATIC
   src/power_planes.cpp
   src/routing_plan.cpp
   src/teardrops.cpp
+  src/bus_guidance.cpp
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
