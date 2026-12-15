@@ -851,7 +851,7 @@ void parse_length_match_params(const JsonValue& obj, const std::string& path, Le
                     push_err(errors, gp, "expected length-match group object", &gv);
                     continue;
                 }
-                LengthMatchGroupSpec group;
+                PlanLengthMatchGroupSpec group;
                 for (std::size_t gi = 0; gi < gv.obj_keys.size(); ++gi) {
                     const std::string& gk = gv.obj_keys[gi];
                     const JsonValue& gval = gv.obj_vals[gi];
@@ -1450,7 +1450,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             } else {
                 stage_opt.only_nets = runner_opt.base_options.only_nets;
                 if (stage_opt.only_nets.empty()) {
-                    std::fill(selected_mask.begin(), selected_mask.end(), 1);
+                    std::fill(selected_mask.begin(), selected_mask.end(), uint8_t{1});
                 } else {
                     for (const std::string& name : stage_opt.only_nets) {
                         const int idx = ctx.board.net_index(name);

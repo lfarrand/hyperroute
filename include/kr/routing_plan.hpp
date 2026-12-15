@@ -130,7 +130,7 @@ struct RouteStageParams {
     bool operator==(const RouteStageParams&) const = default;
 };
 
-struct LengthMatchGroupSpec {
+struct PlanLengthMatchGroupSpec {
     std::string name;
     std::vector<std::string> net_patterns;
     std::optional<double> target_mm;
@@ -138,14 +138,14 @@ struct LengthMatchGroupSpec {
     std::optional<double> tolerance_mm;
     std::optional<double> tolerance_ps;
 
-    bool operator==(const LengthMatchGroupSpec&) const = default;
+    bool operator==(const PlanLengthMatchGroupSpec&) const = default;
 };
 
 struct LengthMatchStageParams {
     bool time_matching = false;
     std::optional<double> tolerance_mm;
     std::optional<double> tolerance_ps;
-    std::vector<LengthMatchGroupSpec> groups;
+    std::vector<PlanLengthMatchGroupSpec> groups;
 
     bool operator==(const LengthMatchStageParams&) const = default;
 };

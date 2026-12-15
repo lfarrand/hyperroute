@@ -876,7 +876,7 @@ TEST_CASE("routing_plan: review regressions for lossless doubles and strict UTF-
         LengthMatchStageParams lp;
         lp.tolerance_mm = 1.0 / 3.0;
         lp.tolerance_ps = 1e-12;
-        LengthMatchGroupSpec grp;
+        PlanLengthMatchGroupSpec grp;
         grp.name = "G0";
         grp.net_patterns = {"SIG_*"};
         grp.target_mm = 1250.1234567890123;
