@@ -14,14 +14,48 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+      - name: Setup MSVC
+        if: matrix.os == 'windows-latest'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Ensure Ninja
+        shell: bash
+        run: |
+          if ! command -v ninja >/dev/null 2>&1; then
+            if [ "${{ runner.os }}" = "Linux" ]; then
+              sudo apt-get update && sudo apt-get install -y ninja-build
+            elif [ "${{ runner.os }}" = "macOS" ]; then
+              brew install ninja
+            else
+              choco install -y ninja
+            fi
+          fi
+          ninja --version
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: build-test-${{ matrix.os }}
+          max-size: 500M
       - name: Configure
         shell: bash
         # Warnings are errors everywhere: -Wall -Wextra -Wpedantic on GCC/Clang, /W4 on MSVC.
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON \
+              -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+          else
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          fi
       - name: Build
-        run: cmake --build build --config Release --parallel 4
+        shell: bash
+        run: cmake --build build --parallel 4
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure --parallel 8
+        shell: bash
+        run: ctest --test-dir build --output-on-failure --parallel 6
   coverage:
     # Clang source-based coverage at -O1 across 4 Catch2 shards. Python tests are excluded here
     # because this job gates C++ coverage of src/ and include/ (Python coverage runs in
@@ -29,10 +63,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Ensure Ninja
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: coverage-ubuntu
+          max-size: 500M
       - name: Configure
         run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_COVERAGE=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build --parallel 4
       - name: Test
@@ -96,10 +138,18 @@ jobs:
     name: sanitizers (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v5
+      - name: Ensure Ninja
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: sanitizers-${{ matrix.name }}
+          max-size: 500M
       - name: Configure
         run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}" "-DCMAKE_EXE_LINKER_FLAGS=${{ matrix.flags }}"
       - name: Build
         run: cmake --build build --parallel 4
@@ -108,7 +158,7 @@ jobs:
           TSAN_OPTIONS: halt_on_error=1
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: print_stacktrace=1
-        run: ctest --test-dir build --output-on-failure --parallel 8 ${{ matrix.tests }} -E python
+        run: ctest --test-dir build --output-on-failure --parallel 6 ${{ matrix.tests }} -E python
   fuzz:
     # The libFuzzer harness (fuzz/fuzz_dsn.cpp), which nothing built before plan item 21: it
     # builds, replays every input that once broke something (fuzz/regressions), and then runs a
@@ -121,10 +171,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      - name: Ensure Ninja
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: fuzz-ubuntu
+          max-size: 500M
       - name: Build the harness
         run: |
-          cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_FUZZ=ON -DKR_BUILD_TESTS=OFF
+          cmake -S . -B build-fuzz -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_FUZZ=ON -DKR_BUILD_TESTS=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build-fuzz --target fuzz_dsn --parallel 4
       - name: Replay the regressions and the corpus
         run: |
@@ -171,9 +229,17 @@ jobs:
         env:
           KR_REQUIRE_LIVE: "1"
         run: python3 tests/python/test_item16_via_prep.py -v
+      - name: Ensure Ninja
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: kicad-roundtrip-ubuntu
+          max-size: 500M
       - name: Build
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --parallel 4
       - name: Route the demos and the rule-fidelity corpus
         # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
@@ -229,36 +295,72 @@ jobs:
         run: |
           sudo apt-get install -y xvfb
           python3 -m pip install --break-system-packages coverage kicad-python
+          rm -f .coverage .coverage.*
+          mkdir -p py-logs
           rc=0
-          python3 -m coverage run --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tools.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_paired_bench.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_dev_dashboard.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1
-          TILED_VIDEO_DEMO=/usr/share/kicad/demos/video python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tiled_video.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_off_board.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_krt_drc_reproduction.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_ulx3s_drc_repros.py || rc=1
-          python3 bench/sweeps/2026-11-23_per-pad-clearance-qualification/test_native_contacts.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_checks.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_incremental.py || rc=1
-          python3 tests/python/test_reverse_path_evidence.py HistoricalPaths.test_native_bottom_via_land_can_change_a_clearance_verdict || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_graphic_keepouts.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_connectivity_score.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_connectivity_diff.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_route_preview.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_meander_validation.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_heldout_corpus.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_pad_explain.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tail_pricing.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_gridless_window_replay.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_conflict_graph_replay.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_cheap_screens.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tls_replay.py || rc=1
-          python3 -m coverage run -a --source=tools,kicad_plugin tools/ipc_headless_check.py \
+          active=0
+          names=()
+          run_bg() {
+            local name="$1"; shift
+            while [ "$active" -ge 4 ]; do
+              wait -n || true
+              active=$((active - 1))
+            done
+            names+=("$name")
+            (
+              set +e
+              rc=0
+              eval "$*" || rc=1
+              echo "$rc" > "py-logs/$name.rc"
+              exit "$rc"
+            ) > "py-logs/$name.log" 2>&1 &
+            active=$((active + 1))
+          }
+          run_bg test_tools 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tools.py || rc=1'
+          run_bg test_route_preview 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_preview.py || rc=1'
+          run_bg test_pad_explain 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pad_explain.py || rc=1'
+          run_bg test_graphic_keepouts 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_graphic_keepouts.py || rc=1'
+          run_bg test_heldout_corpus 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_heldout_corpus.py || rc=1'
+          run_bg test_ulx3s_drc_repros 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ulx3s_drc_repros.py || rc=1'
+          run_bg test_krt_drc_reproduction 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_krt_drc_reproduction.py || rc=1'
+          run_bg test_tiled_video 'TILED_VIDEO_DEMO=/usr/share/kicad/demos/video python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tiled_video.py || rc=1'
+          run_bg test_plugin 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1'
+          run_bg test_incremental 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_incremental.py || rc=1'
+          run_bg test_off_board 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_off_board.py || rc=1'
+          run_bg test_reverse_path_evidence 'python3 tests/python/test_reverse_path_evidence.py HistoricalPaths.test_native_bottom_via_land_can_change_a_clearance_verdict || rc=1'
+          run_bg test_paired_bench 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_paired_bench.py || rc=1'
+          run_bg test_dev_dashboard 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_dev_dashboard.py || rc=1'
+          run_bg test_gap_report 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1'
+          run_bg test_native_contacts 'python3 bench/sweeps/2026-11-23_per-pad-clearance-qualification/test_native_contacts.py || rc=1'
+          run_bg test_checks 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_checks.py || rc=1'
+          run_bg test_ipc_plugin 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1'
+          run_bg test_connectivity_score 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_connectivity_score.py || rc=1'
+          run_bg test_connectivity_diff 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_connectivity_diff.py || rc=1'
+          run_bg test_meander_validation 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_meander_validation.py || rc=1'
+          run_bg test_tail_pricing 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tail_pricing.py || rc=1'
+          run_bg test_gridless_window_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gridless_window_replay.py || rc=1'
+          run_bg test_conflict_graph_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_conflict_graph_replay.py || rc=1'
+          run_bg test_cheap_screens 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cheap_screens.py || rc=1'
+          run_bg test_tls_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tls_replay.py || rc=1'
+          while [ "$active" -gt 0 ]; do
+            wait -n || true
+            active=$((active - 1))
+          done
+          for name in "${names[@]}"; do
+            code=$(cat "py-logs/$name.rc" 2>/dev/null || echo 1)
+            if [ "$code" != "0" ]; then
+              rc=1
+              echo "=== $name FAILED (exit $code) ==="
+              cat "py-logs/$name.log"
+            else
+              echo "=== $name OK ==="
+              tail -n 3 "py-logs/$name.log"
+            fi
+          done
+          python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tools/ipc_headless_check.py \
             --router build/hyperroute --out ipc-headless-out --json ipc-headless.json --max-seconds 10 \
             /usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb || rc=1
+          python3 -m coverage combine || rc=1
           python3 -m coverage report --fail-under=80 || rc=1
           exit $rc
       - name: Keep the results
