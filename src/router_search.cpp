@@ -70,6 +70,57 @@ int32_t GridRouter::edge_blocker(Ctx& cx, int n, int d) {
     return res;
 }
 
+int32_t GridRouter::edge_blocker_ro(detail::QueryScratch& qs, int n, int d, long long& lookups, long long& misses) {
+    ++lookups;
+    std::atomic<int32_t>* v = nullptr;
+    if (edge_slot_[n] >= 0) {
+        v = &edge_val_[static_cast<std::size_t>(edge_slot_[n]) * 8 + d];
+    } else {
+        const int nb2 = n + kDy[d] * nx_ + kDx[d];
+        if (edge_slot_[nb2] >= 0) v = &edge_val_[static_cast<std::size_t>(edge_slot_[nb2]) * 8 + ((d + 4) & 7)];
+    }
+    if (v) {
+        const int32_t cached = v->load(std::memory_order_relaxed);
+        if (cached != kUnknown) return cached;
+    }
+    ++misses;
+    const int nb = n + kDy[d] * nx_ + kDx[d];
+    const int lo = std::min(n, nb), hi = std::max(n, nb);
+    const int l = node_l(lo);
+    const Vec2 a = center(node_x(lo), node_y(lo)), b = center(node_x(hi), node_y(hi));
+    const double reach = std::max(opt_.edge_clearance_um, max_item_clearance_) + w_def_ / 2;
+    const double seg_x0 = std::min(a.x, b.x), seg_x1 = std::max(a.x, b.x);
+    const double seg_y0 = std::min(a.y, b.y), seg_y1 = std::max(a.y, b.y);
+    const Box q{seg_x0, seg_y0, seg_x1, seg_y1};
+    int32_t res = kFree;
+    index_.query(q.inflated(reach), qs, [&](int i) -> bool {
+        const StaticItem& it = items_[i];
+        if (it.layer >= 0 && it.layer != l) return true;
+        if (it.kind == StaticItem::Kind::ViaKeepout) return true;
+        const double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w_def_ / 2
+                            : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w_def_ / 2
+                            : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
+                                  ? c_def_ + sx_ + w_def_ / 2
+                                  : std::max(it.clearance, c_def_ + sx_) + w_def_ / 2;
+        const Box& ib = index_.box(i);
+        if (ib.x1 < seg_x0 - need || ib.x0 > seg_x1 + need || ib.y1 < seg_y0 - need || ib.y0 > seg_y1 + need) return true;
+        if (!segment_closer_than(a, b, it.shape, need - 1e-6)) return true;
+        const int owner = ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper ||
+                            it.kind == StaticItem::Kind::MaskKeepout) &&
+                           it.net >= 0)
+                              ? it.net
+                              : -1;
+        if (owner < 0 || (res != kFree && res != owner)) {
+            res = kBlocked;
+            return false;
+        }
+        res = owner;
+        return true;
+    });
+    if (v) v->store(res, std::memory_order_relaxed);
+    return res;
+}
+
 bool GridRouter::exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double width) const {
     ++cx.exact_checks;
     return exact_ok_ro(cx.qs, net, layer, a, b, width);
@@ -1071,6 +1122,163 @@ int GridRouter::via_check_impl(Ctx& cx, int net, int x, int y) {
     return ok ? occ : -1;
 }
 
+template <bool Paged>
+int GridRouter::via_check_ro(const Ctx& cx, int net, int x, int y, uint32_t sgen, bool& missed) const {
+    const std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
+    if constexpr (Paged) {
+        if (const SiteRec* sr = cx.sites.try_get(x, y); sr && sr->seen == sgen) {
+            missed = false;
+            return sr->occ == 0xFFFF ? -1 : sr->occ;
+        }
+    } else {
+        const SiteRec& sr = cx.sites.flat_data()[c];
+        if (sr.seen == sgen) {
+            missed = false;
+            return sr.occ == 0xFFFF ? -1 : sr.occ;
+        }
+    }
+    missed = true;
+    const NetPlan& p = plans_[net];
+    const ViaClass& vc = via_classes_[p.via_class];
+    const bool ok = via_static_ok(net, x, y);
+    int occ = 0;
+    const bool hard = is_hard(cx);
+    const float pres = cur_pres(cx);
+    if (ok && (hard || pres > 0)) {
+        const int bx0 = std::max(0, x - vc.r) >> 3;
+        const int bx1 = std::min(nx_ - 1, x + vc.r) >> 3;
+        const int by0 = std::max(0, y - vc.r) >> 3;
+        const int by1 = std::min(ny_ - 1, y + vc.r) >> 3;
+        const uint16_t* blk = use_margin(cx) ? blk_nz_m_.data() : blk_nz_.data();
+        bool any_blk = false;
+        for (int by = by0; by <= by1 && !any_blk; ++by) {
+            const uint16_t* brow = blk + static_cast<std::size_t>(by) * blk_nx_;
+            for (int bx = bx0; bx <= bx1; ++bx)
+                if (brow[bx] != 0) {
+                    any_blk = true;
+                    break;
+                }
+        }
+        if (any_blk) {
+            const auto& spans = via_spans(vc);
+            const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
+            if (!hard && soft_margin_on_) {
+                if (!cx.own_stamp_on) {
+                    occ = detail::disk_max_count(count_m_.data(), site_m_nz_.data(), spans.data(), spans.size(), nl_, nx_,
+                                                 ny_, layer_cells_, x, y);
+                } else {
+                    int m = 0;
+                    for (const auto& sp : spans) {
+                        const int yy = y + sp.dy;
+                        if (!interior && (yy < 0 || yy >= ny_)) continue;
+                        const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
+                        const int x1 = interior ? x + sp.dx1 : std::min(nx_ - 1, x + sp.dx1);
+                        const std::size_t rbase = static_cast<std::size_t>(yy) * nx_;
+                        for (int xx = x0; xx <= x1; ++xx) {
+                            const std::size_t cc = rbase + xx;
+                            if (site_m_nz_[cc] == 0) continue;
+                            for (int ll = 0; ll < nl_; ++ll) {
+                                const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + cc;
+                                const int v = cell_occ_margin_ctx_t<Paged>(cx, ii, ll, xx, yy);
+                                if (v > m) m = v;
+                            }
+                        }
+                    }
+                    occ = m;
+                }
+            } else if (hard && !is_exact_hard(cx)) {
+                if (site_occ_margin_ctx_t<Paged>(cx, c, x, y)) {
+                    occ = 1;
+                } else {
+                    for (const auto& sp : spans) {
+                        const int yy = y + sp.dy;
+                        if (!interior && (yy < 0 || yy >= ny_)) continue;
+                        const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
+                        const int x1 = interior ? x + sp.dx1 : std::min(nx_ - 1, x + sp.dx1);
+                        const std::size_t rbase = static_cast<std::size_t>(yy) * nx_;
+                        for (int xx = x0; xx <= x1; ++xx)
+                            if (site_occ_margin_ctx_t<Paged>(cx, rbase + xx, xx, yy)) {
+                                occ = 1;
+                                break;
+                            }
+                        if (occ) break;
+                    }
+                }
+                if (occ > 0 && (p.via_padded || p.via_dia < w_def_ - 1e-9)) {
+                    const bool center_hit = p.via_dia >= w_def_ - 1e-9 && site_occ_exact_ctx_t<Paged>(cx, c, x, y) > 0;
+                    if (!center_hit &&
+                        !vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, &cx))
+                        occ = 0;
+                }
+            } else {
+                int m = 0;
+                const uint16_t* base = site_occ_.data();
+                const bool own = cx.own_stamp_on;
+                for (const auto& sp : spans) {
+                    const int yy = y + sp.dy;
+                    if (!interior && (yy < 0 || yy >= ny_)) continue;
+                    const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
+                    const int x1 = interior ? x + sp.dx1 : std::min(nx_ - 1, x + sp.dx1);
+                    const std::size_t rbase = static_cast<std::size_t>(yy) * nx_;
+                    if (!own) {
+                        for (int xx = x0; xx <= x1; ++xx) {
+                            const int v = static_cast<int>(base[rbase + xx]);
+                            if (v > m) m = v;
+                        }
+                    } else if constexpr (!Paged) {
+                        const SiteRec* const sflat = cx.sites.flat_data();
+                        const NodeRec* const nflat = cx.nodes.flat_data();
+                        for (int xx = x0; xx <= x1; ++xx) {
+                            const std::size_t cc = rbase + xx;
+                            int v = static_cast<int>(base[cc]);
+                            if (v <= m) continue;
+                            if (sflat[cc].own_stamp & 1u) {
+                                v = 0;
+                                for (int ll = 0; ll < nl_; ++ll) {
+                                    const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + cc;
+                                    const int lv = static_cast<int>(count_[ii]) -
+                                                   ((nflat[ii].flags & kFlagOwnExact) ? 1 : 0);
+                                    if (lv > v) v = lv;
+                                }
+                            }
+                            if (v > m) m = v;
+                        }
+                    } else {
+                        const SiteRec* const* const sdir = cx.sites.dir_data();
+                        const std::size_t stx = static_cast<std::size_t>(cx.sites.tx());
+                        const std::size_t srow_tile = static_cast<std::size_t>(yy >> detail::kTileShift) * stx;
+                        const std::size_t sy_off = static_cast<std::size_t>(yy & detail::kTileMask) << detail::kTileShift;
+                        for (int xx = x0; xx <= x1; ++xx) {
+                            const std::size_t cc = rbase + xx;
+                            int v = static_cast<int>(base[cc]);
+                            if (v <= m) continue;
+                            const SiteRec* st = sdir[srow_tile + static_cast<std::size_t>(xx >> detail::kTileShift)];
+                            if (st && (st[sy_off | static_cast<std::size_t>(xx & detail::kTileMask)].own_stamp & 1u)) {
+                                v = 0;
+                                for (int ll = 0; ll < nl_; ++ll) {
+                                    const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + cc;
+                                    const int lv = static_cast<int>(count_[ii]) -
+                                                   ((cx.nodes.get(ll, xx, yy).flags & kFlagOwnExact) ? 1 : 0);
+                                    if (lv > v) v = lv;
+                                }
+                            }
+                            if (v > m) m = v;
+                        }
+                    }
+                }
+                if (m > 0 && (p.via_padded || p.via_dia < w_def_ - 1e-9)) {
+                    const bool center_hit = p.via_dia >= w_def_ - 1e-9 && site_occ_exact_ctx_t<Paged>(cx, c, x, y) > 0;
+                    if (!center_hit &&
+                        !vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, &cx))
+                        m = 0;
+                }
+                occ = m;
+            }
+        }
+    }
+    return ok ? occ : -1;
+}
+
 int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
     if (use_paged_scratch_) return via_check_impl<true>(cx, net, x, y);
     return via_check_impl<false>(cx, net, x, y);
@@ -1878,6 +2086,17 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             lazy_trigger = false;
             if (!trigger_rekey(false)) return false;
         }
+        if (opt_.parallel_astar && !spec_master_ &&
+            !cx.concurrent && !cx.ov && !cx.spec_record && !prof_corr && !count_dom && !self_check &&
+            cx.exp_limit == 0 && single && !p.has_neck && !via_weighted && hist_nonneg &&
+            opt_.astar_weight <= 1.0 + 1e-9 &&
+            (cx.expansions - e_start) >=
+                (test_parallel_threshold_ >= 0 ? test_parallel_threshold_ : detail::ShardedSearchState::kDefaultThreshold)) {
+            return search_window_parallel_impl<Paged>(cx, net, valid_sources, rx0, ry0, rx1, ry1, tx0, ty0, tx1, ty1,
+                                                      hw, heur_b4_active, heur_fine_active, lazy_trigger,
+                                                      active_trigger, stage2_pending, s2_trig, e_start,
+                                                      via_cache_valid, path);
+        }
         const uint64_t top = open.pop();
         const int n = detail::heap_node(top);
         const float f_pop = detail::heap_f(top);
@@ -2414,6 +2633,713 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         }
     }
     return false;
+}
+
+template <bool Paged>
+bool GridRouter::search_window_parallel_impl(Ctx& cx, int net, const std::vector<int>& valid_sources, int rx0, int ry0,
+                                             int rx1, int ry1, int tx0, int ty0, int tx1, int ty1, double hw,
+                                             bool heur_b4_active, bool heur_fine_active, bool lazy_trigger,
+                                             long long active_trigger, bool stage2_pending, long long s2_trig,
+                                             long long e_start, bool via_cache_valid, std::vector<int>& path) {
+    using State = detail::ShardedSearchState;
+    constexpr int kShards = State::kShards;
+    constexpr int kPopPerShard = State::kPopPerShard;
+    constexpr float kDeltaF = State::kDeltaF;
+
+    if (!cx.par_state) cx.par_state = std::make_unique<State>();
+    State& state = *cx.par_state;
+    state.reset();
+
+    const NetPlan& p = plans_[net];
+    const bool hard = is_hard(cx);
+    const float pres = cur_pres(cx);
+    const bool um = use_margin(cx);
+    const auto& cnt = um ? count_m_ : count_;
+    const uint32_t sgen = cx.search_gen;
+    const uint32_t u_net = static_cast<uint32_t>(net);
+    const float vc_f = static_cast<float>(cur_via_cost(cx));
+    const int via_steps = p.via >= 0 ? detail::ceil_to_cell(p.via_spacing / g_) + 2 : 0;
+    const int layer_stride = nx_ * ny_;
+    const int step_n[8] = {1, nx_ + 1, nx_, nx_ - 1, -1, -nx_ - 1, -nx_, -nx_ + 1};
+    const bool diag_exact = (!hard && !soft_margin_on_ && pres > 0.0f) || is_exact_hard(cx);
+    const bool corr_on = cx.corr_on;
+    const uint32_t corr_gen = cx.corr_gen;
+    const uint32_t* const corr_arr = corr_on ? cx.corr.data() : nullptr;
+    const bool forbid_on = cx.forbid_on;
+    const uint32_t forbid_gen = cx.forbid_gen;
+    const uint32_t* const forbid_flat = (!Paged && forbid_on) ? cx.forbid.flat_data() : nullptr;
+    const uint32_t* const* const forbid_dir = (Paged && forbid_on) ? cx.forbid.dir_data() : nullptr;
+    const uint8_t own_bit = cx.own_stamp_on ? (um ? kFlagOwnMargin : kFlagOwnExact) : 0u;
+    const uint8_t own_m_bit = cx.own_stamp_on ? kFlagOwnMargin : 0u;
+    const bool has_own_sites = !cx.marked_own_sites.empty();
+    const uint32_t* const sc_arr = static_cell_.data();
+    const uint16_t* const cnt_arr = cnt.data();
+    const uint16_t* const cnt_m_arr = count_m_.data();
+    const float* const hist_arr = hist_.data();
+
+    NodeRec* const nodes_flat = Paged ? nullptr : cx.nodes.flat_data();
+    SiteRec* const sites_flat_mut = Paged ? nullptr : cx.sites.flat_data();
+    NodeRec* const* const node_dir = Paged ? cx.nodes.dir_data() : nullptr;
+    const std::size_t node_tx = Paged ? static_cast<std::size_t>(cx.nodes.tx()) : 0;
+    const std::size_t node_tpl = Paged ? cx.nodes.tiles_per_layer() : 0;
+    const SiteRec* const* const site_dir = Paged ? cx.sites.dir_data() : nullptr;
+
+    float bend_tab[9][8];
+    for (int a = 0; a < 9; ++a) {
+        for (int d = 0; d < 8; ++d) {
+            const float bc = static_cast<float>(opt_.bend_cost);
+            int diff = std::abs(a - d);
+            diff = std::min(diff, 8 - diff);
+            bend_tab[a][d] = (a >= 8 || a == d) ? 0.0f : diff == 1 ? bc : diff == 2 ? 2 * bc : 8 * bc;
+        }
+    }
+
+    auto octile_h = [tx0, ty0, tx1, ty1, hw](int x, int y) -> float {
+        const int dx = x < tx0 ? tx0 - x : (x > tx1 ? x - tx1 : 0);
+        const int dy = y < ty0 ? ty0 - y : (y > ty1 ? y - ty1 : 0);
+        const double mn = static_cast<double>(dx < dy ? dx : dy);
+        const double mx = static_cast<double>(dx < dy ? dy : dx);
+        return static_cast<float>((mx - mn + mn * kSqrt2) * hw);
+    };
+
+    // Pre-warm CoarseHeuristic::sq_h_ over the search window on the master thread so parallel
+    // workers execute only the read-only fast path (sh.gen == gen_) with zero data races.
+    auto prewarm_heur = [&]() {
+        if (!heur_b4_active) return;
+        const int X0 = rx0 >> kHeurShift, X1 = rx1 >> kHeurShift;
+        const int Y0 = ry0 >> kHeurShift, Y1 = ry1 >> kHeurShift;
+        for (int l = 0; l < nl_; ++l)
+            for (int Y = Y0; Y <= Y1; ++Y)
+                for (int X = X0; X <= X1; ++X) (void)cx.heur.lookup(l, X << kHeurShift, Y << kHeurShift);
+    };
+
+    auto h_ro = [&]([[maybe_unused]] int node_idx, int l, int x, int y) -> float {
+        float best = octile_h(x, y);
+        if (heur_b4_active) {
+            const float h1 = cx.heur.lookup(l, x, y);
+            if (!std::isfinite(h1)) return detail::kHeurInf;
+            if (h1 > best) best = h1;
+        }
+        if (heur_fine_active) {
+            const float h2 = cx.fheur.lookup_t<Paged>(node_idx, l, x, y);
+            if (!std::isfinite(h2)) return detail::kHeurInf;
+            if (h2 > best) best = h2;
+        }
+        return best;
+    };
+
+    prewarm_heur();
+
+    // Drain serial open heap into the Q = 8 ownership shards.
+    detail::RadixHeap& open = cx.heap;
+    while (!open.empty()) {
+        const uint64_t entry = open.pop();
+        const int en = detail::heap_node(entry);
+        int el, ex, ey;
+        decode(en, el, ex, ey);
+        const uint8_t ef = [&]() {
+            if constexpr (Paged) return cx.nodes.get(el, ex, ey).flags;
+            else return nodes_flat[en].flags;
+        }();
+        if (ef & kFlagExpanded) continue;
+        const int sh = State::shard_of_2d(ex, ey);
+        state.shards[static_cast<std::size_t>(sh)].heap.push(entry);
+    }
+    uint64_t global_min_key = UINT64_MAX;
+    for (int s = 0; s < kShards; ++s) {
+        const uint64_t mk = state.shards[static_cast<std::size_t>(s)].heap.peek_min();
+        state.shards[static_cast<std::size_t>(s)].min_key = mk;
+        if (mk < global_min_key) global_min_key = mk;
+    }
+    if (global_min_key == UINT64_MAX) return false;
+
+    const int hw_threads = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+    const int req_t = opt_.threads > 0 ? opt_.threads : hw_threads;
+    const int want_t = std::clamp(std::min(req_t, hw_threads), 1, detail::SingleCcdPool::kMaxThreads);
+    detail::SingleCcdPool* pool = nullptr;
+    if (want_t > 1) {
+        if (!par_pool_ || par_pool_->max_threads() < want_t) {
+            par_pool_ = std::make_unique<detail::SingleCcdPool>(want_t);
+        }
+        pool = par_pool_.get();
+    }
+    bool pool_active = false;
+    auto activate_pool = [&]() {
+        if (pool && !pool_active) {
+            pool->enter_active(want_t);
+            pool_active = true;
+        }
+    };
+    auto park_pool = [&]() {
+        if (pool && pool_active) {
+            pool->leave_active();
+            pool_active = false;
+        }
+    };
+    struct ScopePark {
+        detail::SingleCcdPool* p;
+        bool& active;
+        ~ScopePark() {
+            if (p && active) {
+                p->leave_active();
+                active = false;
+            }
+        }
+    } scope_park{pool, pool_active};
+
+    auto par_dispatch = [&](void (*fn)(void*, int, int), void* arg) {
+        if (pool && pool_active) pool->dispatch(fn, arg);
+        else fn(arg, 0, 1);
+    };
+
+    uint64_t best_goal_key = UINT64_MAX;
+    float cutoff_f = 0.0f;
+
+    auto rekey_shards = [&](bool fine_stage) -> bool {
+        park_pool();
+        if (!activate_coarse_heuristic_impl<Paged>(cx, net, valid_sources, rx0, ry0, rx1, ry1, fine_stage)) {
+            if (opt_.heuristic_fail_test) {
+                if (fine_stage ? cx.fheur.met_window_edge() : cx.heur.met_window_edge()) cx.met_edge = true;
+                return false;
+            }
+            activate_pool();
+            return true;
+        }
+        if (fine_stage) heur_fine_active = true;
+        else {
+            heur_b4_active = true;
+            prewarm_heur();
+        }
+        global_min_key = UINT64_MAX;
+        for (int s = 0; s < kShards; ++s) {
+            auto& sh = state.shards[static_cast<std::size_t>(s)];
+            cx.rekey_buf.clear();
+            while (!sh.heap.empty()) {
+                const uint64_t entry = sh.heap.pop();
+                const int en = detail::heap_node(entry);
+                const uint8_t ef = [&]() {
+                    if constexpr (Paged) return cx.nodes.get_idx(static_cast<std::size_t>(en)).flags;
+                    else return nodes_flat[en].flags;
+                }();
+                if (ef & kFlagExpanded) continue;
+                cx.rekey_buf.push_back(en);
+            }
+            std::sort(cx.rekey_buf.begin(), cx.rekey_buf.end());
+            cx.rekey_buf.erase(std::unique(cx.rekey_buf.begin(), cx.rekey_buf.end()), cx.rekey_buf.end());
+            sh.heap.clear();
+            for (int en : cx.rekey_buf) {
+                int el, ex, ey;
+                decode(en, el, ex, ey);
+                const float hv = h_ro(en, el, ex, ey);
+                if (!std::isfinite(hv)) continue;
+                const float eg = [&]() {
+                    if constexpr (Paged) return cx.nodes.get(el, ex, ey).g;
+                    else return nodes_flat[en].g;
+                }();
+                sh.heap.push(detail::heap_key(eg + hv, en));
+            }
+            sh.min_key = sh.heap.peek_min();
+            if (sh.min_key < global_min_key) global_min_key = sh.min_key;
+        }
+        if (global_min_key == UINT64_MAX && best_goal_key == UINT64_MAX) {
+            if (fine_stage ? cx.fheur.met_window_edge() : cx.heur.met_window_edge()) cx.met_edge = true;
+            return false;
+        }
+        activate_pool();
+        return true;
+    };
+
+    // Shared epoch context captured by both static dispatch trampolines.
+    struct EpochCtx {
+        GridRouter* self;
+        Ctx* cx;
+        State* state;
+        const NetPlan* p;
+        int net, rx0, ry0, rx1, ry1;
+        bool hard, um, diag_exact, corr_on, forbid_on, has_own_sites;
+        float pres, vc_f;
+        uint32_t sgen, u_net, corr_gen, forbid_gen;
+        uint8_t own_bit, own_m_bit;
+        int via_steps, layer_stride;
+        int step_n[8];
+        float bend_tab[9][8];
+        const uint32_t* sc_arr;
+        const uint16_t* cnt_arr;
+        const uint16_t* cnt_m_arr;
+        const float* hist_arr;
+        const uint32_t* corr_arr;
+        const uint32_t* forbid_flat;
+        const uint32_t* const* forbid_dir;
+        NodeRec* nodes_flat;
+        const SiteRec* sites_flat;
+        NodeRec* const* node_dir;
+        std::size_t node_tx, node_tpl;
+        const SiteRec* const* site_dir;
+        // Per-epoch changing parameters (read-only during Phase 1+2 and Phase 3):
+        bool heur_b4_active, heur_fine_active, via_cache_valid;
+        uint64_t best_goal_key;
+        float cutoff_f;
+        decltype(h_ro)* h_fn;
+    };
+
+    EpochCtx ectx{};
+    ectx.self = this;
+    ectx.cx = &cx;
+    ectx.state = &state;
+    ectx.p = &p;
+    ectx.net = net;
+    ectx.rx0 = rx0;
+    ectx.ry0 = ry0;
+    ectx.rx1 = rx1;
+    ectx.ry1 = ry1;
+    ectx.hard = hard;
+    ectx.um = um;
+    ectx.diag_exact = diag_exact;
+    ectx.corr_on = corr_on;
+    ectx.forbid_on = forbid_on;
+    ectx.has_own_sites = has_own_sites;
+    ectx.pres = pres;
+    ectx.vc_f = vc_f;
+    ectx.sgen = sgen;
+    ectx.u_net = u_net;
+    ectx.corr_gen = corr_gen;
+    ectx.forbid_gen = forbid_gen;
+    ectx.own_bit = own_bit;
+    ectx.own_m_bit = own_m_bit;
+    ectx.via_steps = via_steps;
+    ectx.layer_stride = layer_stride;
+    for (int i = 0; i < 8; ++i) ectx.step_n[i] = step_n[i];
+    for (int a = 0; a < 9; ++a)
+        for (int d = 0; d < 8; ++d) ectx.bend_tab[a][d] = bend_tab[a][d];
+    ectx.sc_arr = sc_arr;
+    ectx.cnt_arr = cnt_arr;
+    ectx.cnt_m_arr = cnt_m_arr;
+    ectx.hist_arr = hist_arr;
+    ectx.corr_arr = corr_arr;
+    ectx.forbid_flat = forbid_flat;
+    ectx.forbid_dir = forbid_dir;
+    ectx.nodes_flat = nodes_flat;
+    ectx.sites_flat = sites_flat_mut;
+    ectx.node_dir = node_dir;
+    ectx.node_tx = node_tx;
+    ectx.node_tpl = node_tpl;
+    ectx.site_dir = site_dir;
+    ectx.h_fn = &h_ro;
+
+    auto phase12_fn = [](void* raw, int tid, int nt) {
+        auto& ec = *static_cast<EpochCtx*>(raw);
+        GridRouter& self = *ec.self;
+        const Ctx& cx_ro = *ec.cx;
+        const NetPlan& np = *ec.p;
+        const bool do_pathmax = ec.heur_b4_active || ec.heur_fine_active;
+        const uint64_t goal_lim = ec.best_goal_key;
+        const float cut_f = ec.cutoff_f;
+
+        for (int s = tid; s < kShards; s += nt) {
+            auto& sh = ec.state->shards[static_cast<std::size_t>(s)];
+            for (int d = 0; d < kShards; ++d) sh.inbox[static_cast<std::size_t>(d)].clear();
+            sh.n_popped = 0;
+            sh.cold_nodes.clear();
+            sh.site_writes.clear();
+            sh.best_goal = UINT64_MAX;
+            sh.exp_added = 0;
+            sh.exact_checks = 0;
+            sh.edge_lookups = 0;
+            sh.edge_misses = 0;
+            sh.via_checks = 0;
+            sh.met_edge = false;
+
+            while (sh.n_popped < kPopPerShard) {
+                const uint64_t pk = sh.heap.peek_min();
+                if (pk == UINT64_MAX) break;
+                if (goal_lim != UINT64_MAX && pk > goal_lim) break;
+                if (detail::heap_f(pk) > cut_f) break;
+                const uint64_t top = sh.heap.pop();
+                const int n = detail::heap_node(top);
+                const float f_pop = detail::heap_f(top);
+
+                int l, x, y;
+                self.decode(n, l, x, y);
+                int lx = 0, ly = 0;
+                std::size_t tid2d = 0, off = 0;
+                const NodeRec* cur_nr = nullptr;
+                if constexpr (Paged) {
+                    lx = x & detail::kTileMask;
+                    ly = y & detail::kTileMask;
+                    tid2d = static_cast<std::size_t>(y >> detail::kTileShift) * ec.node_tx +
+                            static_cast<std::size_t>(x >> detail::kTileShift);
+                    off = (static_cast<std::size_t>(ly) << detail::kTileShift) | static_cast<std::size_t>(lx);
+                    const NodeRec* const tptr = ec.node_dir[static_cast<std::size_t>(l) * ec.node_tpl + tid2d];
+                    assert(tptr != nullptr);
+                    cur_nr = tptr + off;
+                } else {
+                    cur_nr = ec.nodes_flat + n;
+                }
+                const NodeRec& nrec = *cur_nr;
+                if (nrec.flags & kFlagExpanded) continue;
+                bool dup = false;
+                for (int i = 0; i < sh.n_popped; ++i) {
+                    if (sh.popped[static_cast<std::size_t>(i)] == n) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (dup) continue;
+                const float hn = (*ec.h_fn)(n, l, x, y);
+                if (!std::isfinite(hn)) continue;
+
+                sh.popped[static_cast<std::size_t>(sh.n_popped++)] = n;
+                ++sh.exp_added;
+                if (x == ec.rx0 || x == ec.rx1 || y == ec.ry0 || y == ec.ry1) sh.met_edge = true;
+
+                const float gn = nrec.g;
+                if (nrec.flags & kFlagGoal) {
+                    const uint64_t gkey = detail::heap_key(gn, n);
+                    if (gkey < sh.best_goal) sh.best_goal = gkey;
+                    continue;
+                }
+
+                const uint8_t pd = nrec.dir;
+                const uint8_t n_since_via = nrec.since_via;
+                const uint8_t next_since_via = n_since_via < 255 ? static_cast<uint8_t>(n_since_via + 1) : 255;
+                const bool term_n = (nrec.flags & kFlagTerm) != 0;
+                const bool tracks_here = l >= 32 || !(cx_ro.no_track_layers & (1u << l));
+                const uint32_t sc_n = ec.sc_arr[n];
+                const float* const bend_row = ec.bend_tab[pd < 8 ? pd : 8];
+                const auto& dir_row = self.dir_step_[static_cast<std::size_t>(l)];
+                const bool tile_interior =
+                    Paged && lx > 0 && lx < detail::kTileMask && ly > 0 && ly < detail::kTileMask;
+
+                if (tracks_here) {
+                    for (int d = 0; d < 8; ++d) {
+                        const int xx = x + kDx[d], yy = y + kDy[d];
+                        if (xx < ec.rx0 || xx > ec.rx1 || yy < ec.ry0 || yy > ec.ry1) continue;
+                        if (ec.corr_on &&
+                            ec.corr_arr[static_cast<std::size_t>(self.div_cf_.div(static_cast<uint32_t>(yy))) *
+                                            self.cnx_ +
+                                        self.div_cf_.div(static_cast<uint32_t>(xx))] != ec.corr_gen)
+                            continue;
+                        const int nb = n + ec.step_n[d];
+                        if constexpr (Paged) {
+                            if (ec.forbid_on && cx_ro.forbid.get(l, xx, yy) == ec.forbid_gen) continue;
+                        } else {
+                            if (ec.forbid_flat && ec.forbid_flat[nb] == ec.forbid_gen) continue;
+                        }
+                        const NodeRec* nr_ptr = nullptr;
+                        if constexpr (Paged) {
+                            nr_ptr = cur_nr + detail::kTileStep[d];
+                            if (!tile_interior) [[unlikely]] {
+                                if ((((static_cast<unsigned>(xx) ^ static_cast<unsigned>(x)) |
+                                      (static_cast<unsigned>(yy) ^ static_cast<unsigned>(y))) &
+                                     ~static_cast<unsigned>(detail::kTileMask)) != 0u) [[unlikely]] {
+                                    nr_ptr = cx_ro.nodes.try_get(l, xx, yy);
+                                }
+                            }
+                        } else {
+                            nr_ptr = ec.nodes_flat + nb;
+                        }
+                        const float step = dir_row[static_cast<std::size_t>(d)];
+                        const float bend = bend_row[d];
+                        const bool seen = Paged ? (nr_ptr != nullptr && nr_ptr->seen == ec.sgen) : (nr_ptr->seen == ec.sgen);
+                        if (seen) {
+                            if (gn + (step + bend) >= nr_ptr->g) continue;
+                            if (gn + (step * (1.0f + ec.hist_arr[nb]) + bend) >= nr_ptr->g) continue;
+                        }
+                        const uint8_t nrf = Paged ? (nr_ptr ? nr_ptr->flags : 0u) : nr_ptr->flags;
+                        const bool term_nb = (nrf & kFlagTerm) != 0;
+                        const uint32_t sc_nb = ec.sc_arr[nb];
+                        if (!term_nb && !cell_track_ok(sc_nb, ec.u_net)) continue;
+                        if (term_n || term_nb) {
+                            ++sh.exact_checks;
+                            if (!self.exact_ok_ro(sh.qs, ec.net, l, self.center(x, y), self.center(xx, yy), np.w))
+                                continue;
+                        } else if ((sc_n | sc_nb) & kStaticNear) {
+                            const int32_t bl = self.edge_blocker_ro(sh.qs, n, d, sh.edge_lookups, sh.edge_misses);
+                            if (bl != kFree && bl != ec.net) continue;
+                        }
+                        int occ = static_cast<int>(ec.cnt_arr[nb]) - ((nrf & ec.own_bit) ? 1 : 0);
+                        if (ec.hard && occ > 0) continue;
+                        if (ec.diag_exact && (d & 1) && occ == 0) {
+                            const bool margin_hit =
+                                static_cast<int>(ec.cnt_m_arr[nb]) > ((nrf & ec.own_m_bit) ? 1 : 0);
+                            if (margin_hit) {
+                                const int d1 = (d + 7) & 7, d2 = (d + 1) & 7;
+                                const int s1 = n + ec.step_n[d1], s2 = n + ec.step_n[d2];
+                                bool side_hit;
+                                if constexpr (!Paged) {
+                                    side_hit = static_cast<int>(ec.cnt_arr[s1]) > ((ec.nodes_flat[s1].flags & ec.own_bit) ? 1 : 0) ||
+                                               static_cast<int>(ec.cnt_arr[s2]) > ((ec.nodes_flat[s2].flags & ec.own_bit) ? 1 : 0);
+                                } else {
+                                    const uint8_t f1 = ec.own_bit
+                                        ? (tile_interior ? cur_nr[detail::kTileStep[d1]].flags
+                                                         : cx_ro.nodes.get(l, x + kDx[d1], y + kDy[d1]).flags)
+                                        : 0u;
+                                    const uint8_t f2 = ec.own_bit
+                                        ? (tile_interior ? cur_nr[detail::kTileStep[d2]].flags
+                                                         : cx_ro.nodes.get(l, x + kDx[d2], y + kDy[d2]).flags)
+                                        : 0u;
+                                    side_hit = static_cast<int>(ec.cnt_arr[s1]) > ((f1 & ec.own_bit) ? 1 : 0) ||
+                                               static_cast<int>(ec.cnt_arr[s2]) > ((f2 & ec.own_bit) ? 1 : 0);
+                                }
+                                if (side_hit && self.segment_exact_conflict(ec.net, l, x, y, xx, yy, np.w, nullptr)) {
+                                    if (ec.hard) continue;
+                                    occ = 1;
+                                }
+                            }
+                        }
+                        const float h_term = 1.0f + ec.hist_arr[nb];
+                        const float nc = occ == 0 ? h_term : h_term * (1.0f + ec.pres * static_cast<float>(occ));
+                        const float ng = gn + (step * nc + bend);
+                        if (seen && ng >= nr_ptr->g) continue;
+                        const float hv = (*ec.h_fn)(nb, l, xx, yy);
+                        if (!std::isfinite(hv)) continue;
+                        if constexpr (Paged) {
+                            if (nr_ptr == nullptr) sh.cold_nodes.push_back({l, xx, yy});
+                        }
+                        const float fn = ng + hv;
+                        const float push_f = (do_pathmax && f_pop > fn) ? f_pop : fn;
+                        const int dst = State::shard_of_2d(xx, yy);
+                        sh.inbox[static_cast<std::size_t>(dst)].push_back(
+                            {nb, n, ng, push_f, static_cast<uint8_t>(d), next_since_via, 0});
+                    }
+                }
+
+                const bool own_site_blocked = [&]() {
+                    if (!ec.has_own_sites) return false;
+                    if constexpr (Paged) return ec.site_dir[tid2d] != nullptr && ec.site_dir[tid2d][off].own != 0;
+                    else return ec.sites_flat[static_cast<std::size_t>(y) * self.nx_ + x].own != 0;
+                }();
+                if (!cx_ro.forbid_vias && np.via >= 0 && self.nl_ > 1 && pd != kDirVia && !own_site_blocked) {
+                    bool any_cand = false;
+                    uint64_t cand_mask = 0;
+                    for (int l2 = 0; l2 < self.nl_; ++l2) {
+                        if (l2 == l) continue;
+                        const int nb = n + (l2 - l) * ec.layer_stride;
+                        uint8_t nrf2 = 0u;
+                        if constexpr (Paged) {
+                            const std::size_t tid2 = static_cast<std::size_t>(l2) * ec.node_tpl + tid2d;
+                            if (ec.forbid_dir) {
+                                const uint32_t* ft = ec.forbid_dir[tid2];
+                                if (ft && ft[off] == ec.forbid_gen) continue;
+                            }
+                            const NodeRec* const t2 = ec.node_dir[tid2];
+                            if (t2) {
+                                const NodeRec& nr = t2[off];
+                                if (nr.seen == ec.sgen) {
+                                    if (gn + ec.vc_f >= nr.g) continue;
+                                    if (gn + ec.vc_f * (1.0f + ec.hist_arr[nb]) >= nr.g) continue;
+                                }
+                                nrf2 = nr.flags;
+                            }
+                        } else {
+                            if (ec.forbid_flat && ec.forbid_flat[nb] == ec.forbid_gen) continue;
+                            const NodeRec& nr = ec.nodes_flat[nb];
+                            if (nr.seen == ec.sgen) {
+                                if (gn + ec.vc_f >= nr.g) continue;
+                                if (gn + ec.vc_f * (1.0f + ec.hist_arr[nb]) >= nr.g) continue;
+                            }
+                            nrf2 = nr.flags;
+                        }
+                        if (l2 < 64) {
+                            if (!(nrf2 & kFlagTerm) && !cell_track_ok(ec.sc_arr[nb], ec.u_net)) continue;
+                            if (ec.hard && self.cell_occ_ctx_t<Paged>(cx_ro, static_cast<std::size_t>(nb), l2, x, y) > 0)
+                                continue;
+                        }
+                        any_cand = true;
+                        if (l2 < 64) cand_mask |= uint64_t{1} << l2;
+                    }
+                    if (any_cand) {
+                        bool via_missed = false;
+                        const int occ = self.via_check_ro<Paged>(cx_ro, ec.net, x, y, ec.sgen, via_missed);
+                        if (via_missed) {
+                            ++sh.via_checks;
+                            sh.site_writes.push_back({x, y, occ});
+                        }
+                        if (occ >= 0 && !(ec.hard && occ > 0)) {
+                            const bool via_near =
+                                !(ec.via_cache_valid && static_cast<int>(n_since_via) >= ec.via_steps) &&
+                                self.recent_via_near(cx_ro, n, x, y, np.via_spacing);
+                            if (!via_near) {
+                                for (int l2 = 0; l2 < self.nl_; ++l2) {
+                                    if (l2 == l || (l2 < 64 && !(cand_mask & (uint64_t{1} << l2)))) continue;
+                                    const int nb = n + (l2 - l) * ec.layer_stride;
+                                    const NodeRec* nr_ptr = nullptr;
+                                    if constexpr (Paged) {
+                                        const std::size_t tid2 = static_cast<std::size_t>(l2) * ec.node_tpl + tid2d;
+                                        if (ec.forbid_dir) {
+                                            const uint32_t* ft = ec.forbid_dir[tid2];
+                                            if (ft && ft[off] == ec.forbid_gen) continue;
+                                        }
+                                        const NodeRec* const t2 = ec.node_dir[tid2];
+                                        nr_ptr = t2 ? (t2 + off) : nullptr;
+                                    } else {
+                                        if (ec.forbid_flat && ec.forbid_flat[nb] == ec.forbid_gen) continue;
+                                        nr_ptr = ec.nodes_flat + nb;
+                                    }
+                                    const uint8_t nrf = Paged ? (nr_ptr ? nr_ptr->flags : 0u) : nr_ptr->flags;
+                                    if (l2 >= 64) {
+                                        if (!(nrf & kFlagTerm) && !cell_track_ok(ec.sc_arr[nb], ec.u_net)) continue;
+                                    }
+                                    const int tocc =
+                                        self.cell_occ_ctx_t<Paged>(cx_ro, static_cast<std::size_t>(nb), l2, x, y);
+                                    if (ec.hard && tocc > 0) continue;
+                                    const int mocc = std::max(occ, tocc);
+                                    const float h_term = 1.0f + ec.hist_arr[nb];
+                                    const float nc =
+                                        mocc == 0 ? h_term : h_term * (1.0f + ec.pres * static_cast<float>(mocc));
+                                    const float ng = gn + ec.vc_f * nc;
+                                    const bool seen = Paged ? (nr_ptr != nullptr && nr_ptr->seen == ec.sgen)
+                                                            : (nr_ptr->seen == ec.sgen);
+                                    if (seen && ng >= nr_ptr->g) continue;
+                                    const float hv = (*ec.h_fn)(nb, l2, x, y);
+                                    if (!std::isfinite(hv)) continue;
+                                    if constexpr (Paged) {
+                                        if (nr_ptr == nullptr) sh.cold_nodes.push_back({l2, x, y});
+                                    }
+                                    const float fn = ng + hv;
+                                    const float push_f = (do_pathmax && f_pop > fn) ? f_pop : fn;
+                                    // All layers at (x, y) map to shard s (100% shard-local).
+                                    sh.inbox[static_cast<std::size_t>(s)].push_back(
+                                        {nb, n, ng, push_f, kDirVia, 0, 0});
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    auto phase3_fn = [](void* raw, int tid, int nt) {
+        auto& ec = *static_cast<EpochCtx*>(raw);
+        Ctx& cx_mut = *ec.cx;
+        for (int d = tid; d < kShards; d += nt) {
+            auto& dst = ec.state->shards[static_cast<std::size_t>(d)];
+            dst.via_cache_invalid = false;
+            for (int i = 0; i < dst.n_popped; ++i) {
+                const int pn = dst.popped[static_cast<std::size_t>(i)];
+                NodeRec& pr = [&]() -> NodeRec& {
+                    if constexpr (Paged) {
+                        NodeRec* ptr = cx_mut.nodes.try_get_mut_idx(static_cast<std::size_t>(pn));
+                        assert(ptr != nullptr);
+                        return *ptr;
+                    } else {
+                        return ec.nodes_flat[pn];
+                    }
+                }();
+                pr.flags |= kFlagExpanded;
+            }
+            dst.n_popped = 0;
+
+            for (int s = 0; s < kShards; ++s) {
+                const auto& box = ec.state->shards[static_cast<std::size_t>(s)].inbox[static_cast<std::size_t>(d)];
+                for (const auto& m : box) {
+                    NodeRec& nr = [&]() -> NodeRec& {
+                        if constexpr (Paged) {
+                            NodeRec* ptr = cx_mut.nodes.try_get_mut_idx(static_cast<std::size_t>(m.nb));
+                            assert(ptr != nullptr);
+                            return *ptr;
+                        } else {
+                            return ec.nodes_flat[m.nb];
+                        }
+                    }();
+                    if (nr.seen != ec.sgen) {
+                        nr.seen = ec.sgen;
+                        nr.g = m.ng;
+                        nr.parent = m.parent;
+                        nr.dir = m.dir;
+                        nr.flags &= static_cast<uint8_t>(~kFlagExpanded);
+                        nr.since_via = m.since_via;
+                        dst.heap.push(detail::heap_key(m.fn, m.nb));
+                    } else if (m.ng < nr.g) {
+                        nr.g = m.ng;
+                        nr.parent = m.parent;
+                        nr.dir = m.dir;
+                        if (nr.flags & kFlagExpanded) {
+                            if (m.since_via < nr.since_via) dst.via_cache_invalid = true;
+                            nr.flags &= static_cast<uint8_t>(~kFlagExpanded);
+                        } else {
+                            nr.since_via = m.since_via;
+                        }
+                        dst.heap.push(detail::heap_key(m.fn, m.nb));
+                    }
+                }
+            }
+            dst.min_key = dst.heap.peek_min();
+        }
+    };
+
+    activate_pool();
+
+    while (global_min_key != UINT64_MAX && (best_goal_key == UINT64_MAX || global_min_key <= best_goal_key)) {
+        if (best_goal_key == UINT64_MAX) {
+            if (lazy_trigger && (cx.expansions - e_start) >= active_trigger) {
+                lazy_trigger = false;
+                if (!rekey_shards(false)) return false;
+                if (global_min_key == UINT64_MAX) break;
+            }
+            if (stage2_pending && !lazy_trigger && (cx.expansions - e_start) >= s2_trig) {
+                stage2_pending = false;
+                if (!rekey_shards(true)) return false;
+                if (global_min_key == UINT64_MAX) break;
+            }
+        }
+
+        cutoff_f = detail::heap_f(global_min_key) + kDeltaF;
+        ectx.heur_b4_active = heur_b4_active;
+        ectx.heur_fine_active = heur_fine_active;
+        ectx.via_cache_valid = via_cache_valid;
+        ectx.best_goal_key = best_goal_key;
+        ectx.cutoff_f = cutoff_f;
+
+        par_dispatch(phase12_fn, &ectx);
+
+        // Master sync between barriers: allocate any cold paged tiles, commit via-site memos,
+        // and reduce deterministic counters & goal bound.
+        for (int s = 0; s < kShards; ++s) {
+            auto& sh = state.shards[static_cast<std::size_t>(s)];
+            cx.expansions += sh.exp_added;
+            cx.exact_checks += sh.exact_checks;
+            cx.edge_lookups += sh.edge_lookups;
+            cx.edge_misses += sh.edge_misses;
+            cx.via_checks += sh.via_checks;
+            if (sh.met_edge) cx.met_edge = true;
+            if (sh.best_goal < best_goal_key) best_goal_key = sh.best_goal;
+            if constexpr (Paged) {
+                for (const auto& cn : sh.cold_nodes) (void)cx.nodes.mut(cn.l, cn.x, cn.y);
+            }
+            for (const auto& sw : sh.site_writes) {
+                SiteRec& sr = [&]() -> SiteRec& {
+                    if constexpr (Paged) return cx.sites.mut(sw.x, sw.y);
+                    else return sites_flat_mut[static_cast<std::size_t>(sw.y) * nx_ + sw.x];
+                }();
+                sr.seen = sgen;
+                sr.occ = static_cast<uint16_t>(sw.occ < 0 ? 0xFFFF : std::min(sw.occ, 0xFFFE));
+            }
+        }
+
+        par_dispatch(phase3_fn, &ectx);
+
+        global_min_key = UINT64_MAX;
+        for (int s = 0; s < kShards; ++s) {
+            const auto& sh = state.shards[static_cast<std::size_t>(s)];
+            if (sh.min_key < global_min_key) global_min_key = sh.min_key;
+            if (sh.via_cache_invalid) via_cache_valid = false;
+        }
+    }
+
+    park_pool();
+
+    if (best_goal_key == UINT64_MAX) return false;
+    const int goal_n = detail::heap_node(best_goal_key);
+    path.clear();
+    if constexpr (Paged) {
+        for (int c = goal_n; c >= 0; c = cx.nodes.get_idx(static_cast<std::size_t>(c)).parent) path.push_back(c);
+    } else {
+        for (int c = goal_n; c >= 0; c = nodes_flat[c].parent) path.push_back(c);
+    }
+    std::reverse(path.begin(), path.end());
+    return true;
 }
 
 bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1,
@@ -3493,3 +4419,115 @@ int GridRouter::bad_via_in_path(int net, const std::vector<int>& path) const {
 }
 
 }  // namespace kr::grid_router
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
+namespace kr::detail {
+
+std::vector<int> detect_local_ccd_cpus(int max_cores) {
+    std::vector<int> cpus;
+#ifdef _WIN32
+    PROCESSOR_NUMBER pn{};
+    GetCurrentProcessorNumberEx(&pn);
+    const WORD my_group = pn.Group;
+    const KAFFINITY my_bit = KAFFINITY{1} << pn.Number;
+
+    DWORD len = 0;
+    GetLogicalProcessorInformationEx(RelationCache, nullptr, &len);
+    if (len == 0) return cpus;
+    std::vector<uint8_t> buf(len);
+    if (!GetLogicalProcessorInformationEx(RelationCache,
+                                          reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(buf.data()),
+                                          &len)) {
+        return cpus;
+    }
+    KAFFINITY l3_mask = 0;
+    for (DWORD off = 0; off < len;) {
+        auto* info = reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(buf.data() + off);
+        if (info->Relationship == RelationCache && info->Cache.Level == 3) {
+            const WORD gcount = info->Cache.GroupCount > 0 ? info->Cache.GroupCount : WORD{1};
+            for (WORD g = 0; g < gcount; ++g) {
+                const GROUP_AFFINITY& ga = info->Cache.GroupMasks[g];
+                if (ga.Group == my_group && (ga.Mask & my_bit) != 0) {
+                    l3_mask = ga.Mask;
+                    break;
+                }
+            }
+            if (l3_mask != 0) break;
+        }
+        if (info->Size == 0) break;
+        off += info->Size;
+    }
+    if (l3_mask == 0) return cpus;
+
+    DWORD clen = 0;
+    GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &clen);
+    if (clen == 0) return cpus;
+    std::vector<uint8_t> cbuf(clen);
+    if (!GetLogicalProcessorInformationEx(RelationProcessorCore,
+                                          reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(cbuf.data()),
+                                          &clen)) {
+        return cpus;
+    }
+    std::vector<int> others;
+    for (DWORD off = 0; off < clen;) {
+        auto* info = reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(cbuf.data() + off);
+        if (info->Relationship == RelationProcessorCore) {
+            for (WORD g = 0; g < info->Processor.GroupCount; ++g) {
+                const GROUP_AFFINITY& ga = info->Processor.GroupMask[g];
+                if (ga.Group != my_group) continue;
+                const KAFFINITY inter = ga.Mask & l3_mask;
+                if (inter == 0) continue;
+                if ((inter & my_bit) != 0) {
+                    cpus.push_back(static_cast<int>(pn.Number));
+                } else {
+                    const int first_cpu = static_cast<int>(std::countr_zero(static_cast<uint64_t>(inter)));
+                    others.push_back(first_cpu);
+                }
+            }
+        }
+        if (info->Size == 0) break;
+        off += info->Size;
+    }
+    std::sort(others.begin(), others.end());
+    for (int c : others) {
+        if (static_cast<int>(cpus.size()) >= max_cores) break;
+        cpus.push_back(c);
+    }
+    if (cpus.size() < 2) cpus.clear();
+#else
+    (void)max_cores;
+#endif
+    return cpus;
+}
+
+uint64_t pin_thread_to_cpu(int cpu) noexcept {
+#ifdef _WIN32
+    if (cpu >= 0 && cpu < 64) {
+        return static_cast<uint64_t>(SetThreadAffinityMask(GetCurrentThread(), DWORD_PTR{1} << cpu));
+    }
+#else
+    (void)cpu;
+#endif
+    return 0;
+}
+
+void restore_thread_affinity(uint64_t mask) noexcept {
+#ifdef _WIN32
+    if (mask != 0) {
+        SetThreadAffinityMask(GetCurrentThread(), static_cast<DWORD_PTR>(mask));
+    }
+#else
+    (void)mask;
+#endif
+}
+
+}  // namespace kr::detail

@@ -79,6 +79,9 @@ Options:
   --wide-batch           plan item 64: true Jacobi wide-batch CPU routing across negotiation,
                          second chance and clean-up (default off; changes routes, deterministic
                          independent of thread count; defaults --max-iterations to 20 unless set)
+  --parallel-astar       plan item 77: opt-in single-CCD sharded-ownership deterministic parallel
+                         A* for slow solo default-class searches (> 100,000 expansions; default
+                         off; byte-identical across any --threads count)
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -1045,6 +1048,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.first_pass_at_once = true;
         } else if (a == "--wide-batch") {
             opt.wide_batch = true;
+        } else if (a == "--parallel-astar") {
+            opt.parallel_astar = true;
         } else if (a == "--large-pages") {
             opt.large_pages = true;
         } else if (a == "--speculate") {

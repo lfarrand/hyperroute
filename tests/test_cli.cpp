@@ -1056,3 +1056,38 @@ TEST_CASE("cli: --wide-batch routes cleanly and is byte-identical across thread 
     CHECK(r4.code == kExitOk);
     CHECK(read_file(out) == ses1);
 }
+
+TEST_CASE("cli: --parallel-astar parses cleanly standalone and with --wide-batch", "[cli][parallel_astar]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.w = 20000;
+    s.h = 14000;
+    s.layers = 2;
+    for (int i = 0; i < 4; ++i) {
+        const double y = 3000 + i * 2400;
+        s.comps.push_back({"TP1", "L" + std::to_string(i), 3000, y});
+        s.comps.push_back({"TP1", "R" + std::to_string(i), 17000, y});
+        s.nets.push_back({"N" + std::to_string(i), {"L" + std::to_string(i) + "-1", "R" + std::to_string(3 - i) + "-1"}});
+    }
+    const std::string dsn = d.file("pa.dsn", krtest::make_dsn(s));
+    const std::string out = d.at("pa.ses");
+    const std::string rep = d.at("pa.json");
+
+    for (bool wb : {false, true}) {
+        std::vector<std::string> base = {"--input", dsn, "--output", out, "--report", rep, "--parallel-astar",
+                                         "--edge-clearance-um", "300"};
+        if (wb) base.push_back("--wide-batch");
+        auto args1 = base;
+        args1.insert(args1.end(), {"--threads", "1"});
+        auto args4 = base;
+        args4.insert(args4.end(), {"--threads", "4"});
+        Run r1 = cli(args1);
+        INFO(r1.err);
+        CHECK(r1.code == kExitOk);
+        const std::string ses1 = read_file(out);
+        Run r4 = cli(args4);
+        INFO(r4.err);
+        CHECK(r4.code == kExitOk);
+        CHECK(read_file(out) == ses1);
+    }
+}

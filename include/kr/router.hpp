@@ -213,6 +213,12 @@ struct RouterOptions {
     // cleanup). Opt-in; changes routes relative to sequential negotiation and stays deterministic
     // independent of thread count.
     bool wide_batch = false;
+    // Plan item 77 (Step MC5): opt-in single-CCD deterministic sharded-ownership parallel A*
+    // inside slow solo default-class searches (> 100,000 expansions). Partitions the open list
+    // and node ownership across Q = 8 fixed 2D shards on up to 8 physical cores sharing one L3
+    // cache; off by default, changes routes relative to serial A* when triggered, and stays
+    // byte-identical across any thread count (1t == 4t == 8t == 16t == 32t).
+    bool parallel_astar = false;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
