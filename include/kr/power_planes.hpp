@@ -73,13 +73,24 @@ struct PlannedPlaneZone {
     int via_tap_count = 0;
     int shared_via_count = 0;
     int outside_pads = 0;
+    // Current-aware sizing fields (Step W3).
+    double declared_current_a = 0.0;
+    int required_vias = 0;
+    int parallel_vias_added = 0;
 };
 
 struct PowerPlanePlanReport {
     bool enabled = false;
+    int stitching_vias_placed = 0;
+    int return_vias_placed = 0;
     std::vector<PlannedPlaneZone> zones;
     std::vector<std::string> notes;
 };
+
+// Build an effective KiCadStackup combining opt.stackup (when supplied) and
+// opt.layer_copper_thickness_um overrides/aliases so kr::resolve_layer_copper_thickness_um()
+// always resolves per-layer copper weight uniformly.
+KiCadStackup build_effective_stackup(const Board& board, const RouterOptions& opt);
 
 // Plan power planes deterministically for `board` under `opt`.
 // When !opt.auto_planes && opt.plane_specs.empty(), returns an empty disabled plan with zero overhead.
@@ -91,5 +102,34 @@ KiCadZone planned_zone_to_kicad(const PlannedPlaneZone& pz, std::size_t index = 
 
 // Extract per-layer copper thicknesses (um) from a parsed KiCadStackup for RouterOptions.
 std::vector<std::pair<std::string, double>> extract_stackup_copper_thickness_um(const KiCadStackup& stackup);
+
+// Match a pin identifier ("REF-PIN", "REF.PIN", or "REF:PIN") against the pads of `net_idx`.
+// Returns the pad index into `board.pads`, or -1 if not found on that net.
+int match_pad_on_net(const Board& board, int net_idx, std::string_view pin_id);
+
+struct EffectiveThermalDemand {
+    double current_a = 0.0;
+    double temp_rise_c = 10.0;
+    double ambient_temp_c = 25.0;
+    std::string from_pin;
+    std::string to_pin;
+    bool is_aggregate = false;
+};
+
+struct ReconciledNetDemands {
+    // All valid individual + shared-terminal aggregate demands to evaluate under their own thermal conditions.
+    std::vector<EffectiveThermalDemand> demands;
+    // Unresolved endpoint or concurrency diagnostics for this net.
+    std::vector<std::string> unresolved_reasons;
+    // True when >= 2 valid connection specs have no single shared terminal and no explicit net-level aggregate.
+    bool has_disjoint_multi_conn = false;
+    // Per-pad (index into board.pads) applicable thermal demands (net-level + incident connection sums).
+    std::vector<std::pair<int, std::vector<EffectiveThermalDemand>>> pad_demands;
+};
+
+// Reconcile all NetCurrentSpec declarations targeting `net_idx`: validates connection endpoints,
+// preserves every distinct thermal condition (e.g. 3 A @ 100 C vs 2 A @ 1 C), aggregates
+// simultaneous connection loads sharing a terminal/trunk, and flags disjoint unmodeled multi-connections.
+ReconciledNetDemands reconcile_net_current_demands(const Board& board, int net_idx, const RouterOptions& opt);
 
 }  // namespace kr
