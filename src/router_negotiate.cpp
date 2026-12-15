@@ -204,6 +204,7 @@ void GridRouter::allocate_exact_index() {
     net_wide_buckets_.assign(states_.size(), {});
     net_via_buckets_.assign(states_.size(), {});
     net_long_layers_.assign(states_.size(), {});
+    partial_exact_via_reset();
 }
 
 void GridRouter::build_exact_items_state(int, const NetState& st, std::vector<ExactItem>& out) const {
@@ -255,11 +256,15 @@ bool GridRouter::ov_net_exact_conflict(int net, int l, int x, int y, double widt
     auto too_near = [&](double d, double radii, double need) {
         return d <= radii + need + extra_margin + eps || d - radii <= kZeroGap;
     };
+    if (partial_vias_active_ &&
+        partial_ov_vias_vertex_conflict(net, l, x, y, width, is_via, check_track, extra_margin, other, entry.st,
+                                        entry.box.data()))
+        return true;
     return any_ov_exact_item(entry.exact_items, x - r - 1, y - r - 1, x + r + 1, y + r + 1, [&](const ExactItem& it) {
         const int ul = it.l, ux = it.x, uy = it.y;
         const bool o_via = (it.flags & kExactVia) != 0;
         const Vec2 du{static_cast<double>(ux - x) * g_, static_cast<double>(uy - y) * g_};
-        if (o_via) {
+        if (o_via && !partial_vias_active_) {
             const double d = len2(ux - x, uy - y) * g_;
             if (check_track) {
                 if (too_near(d, hw + qvd_half, need_c)) return true;
@@ -308,10 +313,13 @@ bool GridRouter::ov_segment_exact_conflict_with(int net, int l, int x0, int y0, 
     auto too_near = [&](double d, double radii, double need) {
         return d <= radii + need + eps || d - radii <= kZeroGap;
     };
+    if (partial_vias_active_ &&
+        partial_ov_vias_seg_conflict(net, l, x0, y0, x1, y1, width, other, entry.st, entry.box.data()))
+        return true;
     return any_ov_exact_item(entry.exact_items, qbx[0] - 1, qbx[1] - 1, qbx[2] + 1, qbx[3] + 1, [&](const ExactItem& it) {
         const int ul = it.l, ux = it.x, uy = it.y;
         const Vec2 du{static_cast<double>(ux - x0) * g_, static_cast<double>(uy - y0) * g_};
-        if (it.flags & kExactVia) {
+        if ((it.flags & kExactVia) && !partial_vias_active_) {
             const double d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
             if (too_near(d, hw + qvd_half, need_c)) return true;
             if (qdrill > 0 && too_near(d, hw + qdrill * 0.5, opt_.hole_clearance_um)) return true;
@@ -373,15 +381,19 @@ void GridRouter::exact_index_add(int net) {
             const bool nar = c.narrow[j] != 0 || (has_seg && c.narrow[j + 1] != 0);
             const double qhw = (nar ? w_def_ : q.w) * 0.5;
             if (o_via) {
-                const int bx = ux >> sh, by = uy >> sh;
-                const uint32_t bidx =
-                    static_cast<uint32_t>(static_cast<std::size_t>(by) * exact_bx_ + static_cast<std::size_t>(bx));
-                auto& vec = exact_via_buckets_[bidx];
-                if (vec.empty())
-                    exact_via_bits_[static_cast<std::size_t>(by) * exact_bw_ + static_cast<std::size_t>(bx >> 6)] |=
-                        (uint64_t{1} << (bx & 63));
-                vec.push_back(net, ux, uy, ul, qvd_half, qdrill, qc, qhw);
-                if (vb.empty() || vb.back() != bidx) vb.push_back(bidx);
+                if (partial_vias_active_) {
+                    partial_exact_via_add(net, c, j, ux, uy, ul, qhw);
+                } else {
+                    const int bx = ux >> sh, by = uy >> sh;
+                    const uint32_t bidx =
+                        static_cast<uint32_t>(static_cast<std::size_t>(by) * exact_bx_ + static_cast<std::size_t>(bx));
+                    auto& vec = exact_via_buckets_[bidx];
+                    if (vec.empty())
+                        exact_via_bits_[static_cast<std::size_t>(by) * exact_bw_ + static_cast<std::size_t>(bx >> 6)] |=
+                            (uint64_t{1} << (bx & 63));
+                    vec.push_back(net, ux, uy, ul, qvd_half, qdrill, qc, qhw);
+                    if (vb.empty() || vb.back() != bidx) vb.push_back(bidx);
+                }
             } else if (has_seg) {
                 int vl, x2, y2;
                 decode(c.nodes[j + 1], vl, x2, y2);
@@ -445,6 +457,7 @@ void GridRouter::exact_index_remove(int net) {
 
     for (int ul : net_long_layers_[ni]) swap_pop_net(exact_long_tracks_[static_cast<std::size_t>(ul)], net);
     net_long_layers_[ni].clear();
+    if (partial_vias_active_) partial_exact_via_remove(net);
 }
 
 double GridRouter::exact_def_max_um(const NetPlan& p, double hw, bool is_via, bool check_track,
@@ -548,6 +561,11 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
     const exact_simd::ExactCopperOps& simd = exact_simd::exact_copper_ops();
     const int32_t match_net_id = SingleOther ? static_cast<int32_t>(only_other) : static_cast<int32_t>(net);
     const int32_t* ov_slot = HasOv ? ov->slot.data() : nullptr;
+
+    if (partial_vias_active_ &&
+        partial_exact_vias_vertex_conflict(net, l, x, y, width, IsVia, CheckTrack, extra_margin,
+                                           SingleOther ? only_other : -1, HasOv ? ov : nullptr))
+        return true;
 
     // 1. Stamped through vias (2D grid with L1-resident bitmap + SIMD SoA filter).
     {
@@ -1001,6 +1019,10 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
                                exact_via_buckets_.data(), vq, on_via, &vcb))
             return true;
     }
+    if (partial_vias_active_ &&
+        partial_exact_vias_seg_conflict(net, l, x0, y0, x1, y1, width, SingleOther ? only_other : -1,
+                                        HasOv ? ov : nullptr))
+        return true;
     return false;
 }
 
@@ -1074,6 +1096,7 @@ bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k, const Ct
     const int n = c.nodes[k];
     const int l = node_l(n), x = node_x(n), y = node_y(n);
     const bool is_via = k + 1 < c.nodes.size() && node_l(c.nodes[k + 1]) != l;
+    if (partial_vias_active_ && is_via) return partial_vertex_conflict(net, c, k, cx);
     const bool narrow = c.narrow[k];
     const bool track_padded = narrow ? !p.neck_exact_edges : !p.exact_edges;
     const bool ov = cx && cx->ov;
@@ -1197,7 +1220,7 @@ void GridRouter::run_global_route(const std::vector<int>& order) {
         detail::GlobalNetInput in;
         in.net_id = net;
         in.track_demand = std::max(1.0f, static_cast<float>((p.w + p.c) / track_pitch));
-        in.allow_via = p.via >= 0 && nl_ > 1;
+        in.allow_via = net_can_via(net) && nl_ > 1;
         in.via_demand = 1.0f;
         if (p.via >= 0 && static_cast<std::size_t>(p.via) < b_.vias.size()) {
             const auto& vd = b_.vias[static_cast<std::size_t>(p.via)];

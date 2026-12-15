@@ -208,6 +208,24 @@ ViaStampClass make_via_stamp_class(double vr, double mc, double vx, int nx, int 
 // Grid cells whose centres lie within `r` (um) of the origin cell centre.
 std::vector<Offset> disk_offsets(double r, double g, int nx, int ny);
 
+// Plan item 66 (PR 2): precomputed per-net legal partial/full via padstack descriptor.
+struct PartialViaInfo {
+    int padstack = -1;
+    ViaKind kind = ViaKind::Through;
+    LayerSpan raw_span;
+    LayerSpan eff_span;
+    double diameter = 0.0;
+    double drill = 0.0;
+    bool plugged_or_capped = false;
+    double stamp_r = 0.0;
+    double via_spacing = 0.0;
+    double exact_reach = 0.0;
+    int via_disk = 0;         // index into GridRouter::clearance_disks_
+    int stamp_class = -1;     // index into GridRouter::via_stamp_classes_
+    bool padded = false;
+    float cost_mult = 1.0f;
+};
+
 struct NetPlan {
     bool routable = false;
     double w = 0, c = 0;
@@ -269,12 +287,26 @@ struct NetPlan {
     int on_board = 0;          // pads on the board
     int off_board_conns = 0;   // connections left out of the count because of off-board pads
     bool off(std::size_t k) const { return k < off_board.size() && off_board[k] != 0; }
+    // Plan item 66 (PR 2): legal via padstacks for this net when RouterOptions::allow_partial_vias is on.
+    // `partial_pair_cands[l0 * nl + l1]` (with l0 < l1) lists indices into `partial_vias` in
+    // deterministic preference order (tightest span, lowest cost_mult, smallest dia/drill, padstack index).
+    std::vector<PartialViaInfo> partial_vias;
+    std::vector<std::vector<int>> partial_pair_cands;
+    int partial_via_idx(int padstack) const {
+        for (std::size_t i = 0; i < partial_vias.size(); ++i)
+            if (partial_vias[i].padstack == padstack) return static_cast<int>(i);
+        return -1;
+    }
 };
 
 // A routed connection: grid node path from a new pad to the existing tree.
 struct Conn {
     std::vector<int> nodes;
     std::vector<uint8_t> narrow;  // per node: inside a neck-down zone (routed at the narrow width)
+    // Plan item 66 (PR 2): parallel to `nodes` when allow_partial_vias is active (empty otherwise).
+    // Entry k holds the chosen ViaPadstack index for the transition nodes[k] -> nodes[k+1] when
+    // node_l(nodes[k]) != node_l(nodes[k+1]), else -1.
+    std::vector<int> via_padstacks{};
     bool operator==(const Conn&) const = default;
 };
 
@@ -550,8 +582,80 @@ private:
     void build_exact_items_state(int net, const NetState& st, std::vector<ExactItem>& out) const;
     bool net_has_exact_items(std::size_t net) const {
         return !net_def_buckets_[net].empty() || !net_wide_buckets_[net].empty() ||
-               !net_via_buckets_[net].empty() || !net_long_layers_[net].empty();
+               !net_via_buckets_[net].empty() || !net_long_layers_[net].empty() ||
+               (net < partial_exact_vias_by_net_.size() && !partial_exact_vias_by_net_[net].empty());
     }
+    // Plan item 66 (PR 2): span-aware static items, exact routed partial vias, and helpers
+    // (populated and used ONLY when RouterOptions::allow_partial_vias is enabled).
+    bool partial_vias_active_ = false;
+    struct SpanStaticItem {
+        StaticItem::Kind kind = StaticItem::Kind::Pad;
+        LayerSpan span;
+        int net = -1;
+        double clearance = 0.0;
+        bool multilayer = false;
+        double drill = 0.0;
+        Shape shape;
+        double mask_via_clearance = 0.0;
+        double pad_floor = 0.0;
+        bool pad_hole = false;
+        int pad_index = -1;
+        bool is_fixed_via = false;
+        ViaKind via_kind = ViaKind::Through;
+    };
+    std::vector<SpanStaticItem> partial_statics_;
+    SpatialIndex partial_sidx_;
+    struct PartialExactVia {
+        int32_t net = -1;
+        int32_t x = 0, y = 0;
+        int8_t l_from = 0;
+        int8_t span_lo = 0, span_hi = 0;
+        int padstack = -1;
+        double vd_half = 0.0;
+        double drill = 0.0;
+        double qc = 0.0;
+        double qhw = 0.0;
+    };
+    std::vector<std::vector<PartialExactVia>> partial_exact_vias_by_net_;
+    bool net_can_via(int net) const {
+        const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+        return partial_vias_active_ ? !p.partial_vias.empty() : (p.via >= 0);
+    }
+    std::size_t partial_pair_index(int l0, int l1) const {
+        const int a = std::min(l0, l1), b = std::max(l0, l1);
+        return static_cast<std::size_t>(a) * static_cast<std::size_t>(nl_) + static_cast<std::size_t>(b);
+    }
+    void build_partial_via_tables();
+    void build_partial_via_stamps();
+    bool partial_via_static_ok(detail::QueryScratch& qs, int net, const PartialViaInfo& pv, Vec2 pos) const;
+    int resolve_conn_via_padstack(int net, const Conn& c, std::size_t k, int l0, int l1) const;
+    const ViaStampClass* partial_via_stamp_for_conn(int net, const Conn& c, std::size_t k, int l0, int l1, int& lo,
+                                                    int& hi) const;
+    PartialExactVia make_partial_exact_via(int net, const Conn& c, std::size_t j, int ux, int uy, int ul,
+                                           double qhw) const;
+    static bool partial_item_hits_vertex(const PartialExactVia& it, int l, int x, int y, double g, double pc,
+                                         double hw, double vd_half, double vdrill, bool is_via, bool check_track,
+                                         double extra_margin, double hole_c, double hole2_c);
+    static bool partial_item_hits_seg(const PartialExactVia& it, int l, int x0, int y0, const Vec2& seg_b, double g,
+                                      double pc, double hw, double hole_c);
+    void partial_exact_via_reset();
+    void partial_exact_via_add(int net, const Conn& c, std::size_t j, int ux, int uy, int ul, double qhw);
+    void partial_exact_via_remove(int net);
+    struct RepairOverlay;
+    struct Ctx;
+    bool partial_via_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
+                                    const Ctx* cx = nullptr) const;
+    bool partial_exact_vias_vertex_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                            double extra_margin, int only_other, const RepairOverlay* ov) const;
+    bool partial_exact_vias_seg_conflict(int net, int l, int x0, int y0, int x1, int y1, double width, int only_other,
+                                         const RepairOverlay* ov) const;
+    bool partial_ov_vias_vertex_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                         double extra_margin, int other, const NetState& st, const int box[4]) const;
+    bool partial_ov_vias_seg_conflict(int net, int l, int x0, int y0, int x1, int y1, double width, int other,
+                                      const NetState& st, const int box[4]) const;
+    bool partial_vertex_conflict(int net, const Conn& c, std::size_t k, const Ctx* cx = nullptr) const;
+    int partial_via_exact_occ(int net, int padstack, int x, int y, const Ctx* cx = nullptr) const;
+    void tally_partial_vias(RouteResult& res) const;
     template <class F>
     bool any_ov_exact_item(const std::vector<ExactItem>& v, int x0, int y0, int x1, int y1, F&& f) const {
         if (v.empty()) return false;
@@ -572,8 +676,6 @@ private:
         }
         return false;
     }
-    struct RepairOverlay;
-    struct Ctx;
     double exact_def_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
     double exact_wide_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
     double exact_via_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
@@ -780,6 +882,15 @@ private:
         std::vector<int> marked_targets;
         detail::PagedGrid2D<SiteRec> sites;     // per (x,y)
         std::vector<std::size_t> marked_own_sites;
+        // Plan item 66 (PR 2): per-worker partial-via search state (empty/unused when allow_partial_vias is off).
+        struct OwnPartialVia {
+            int x = 0, y = 0;
+            int padstack = -1;
+        };
+        std::vector<OwnPartialVia> own_partial_vias;
+        std::vector<std::pair<std::size_t, int>> bad_partial_sites;  // (2D cell, padstack) blocked in retry loop
+        std::vector<int16_t> via_ps_choice;                          // per 3D node: chosen padstack when reached via kDirVia
+        std::vector<int> last_path_vias;                             // parallel to last reconstructed `path`
         std::vector<std::size_t> marked_own_nodes;
         std::vector<std::size_t> marked_own_stamp_sites;
         bool own_stamp_on = false;
@@ -1392,7 +1503,7 @@ private:
                 }
             }
         };
-        auto apply_via = [&](const std::vector<StampRow>& rows, int x, int y, bool interior) {
+        auto apply_via_span = [&](const std::vector<StampRow>& rows, int x, int y, int lo, int hi, bool interior) {
             for (const auto& r : rows) {
                 const int yy = y + r.dy;
                 if (!interior && (yy < 0 || yy >= ny_)) continue;
@@ -1401,7 +1512,7 @@ private:
                     const int x0 = interior ? (x + dx_lo) : std::max(0, x + dx_lo);
                     const int x1 = interior ? (x + dx_hi) : std::min(nx_ - 1, x + dx_hi);
                     if (x0 > x1) return;
-                    for (int ll = 0; ll < nl_; ++ll) {
+                    for (int ll = lo; ll <= hi; ++ll) {
                         const std::size_t row_i = static_cast<std::size_t>(ll) * layer_cells_ + row_c;
                         for (int xx = x0; xx <= x1; ++xx) {
                             const std::size_t cc = row_c + static_cast<std::size_t>(xx);
@@ -1439,8 +1550,17 @@ private:
                 int l2 = l, x2 = x, y2 = y;
                 if (nn != n) decode(nn, l2, x2, y2);
                 if (l2 != l) {
-                    const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
-                    apply_via(vc->rows, x, y, interior);
+                    if (partial_vias_active_) {
+                        int lo = 0, hi = nl_ - 1;
+                        const ViaStampClass* pvc = partial_via_stamp_for_conn(net, c, k, l, l2, lo, hi);
+                        if (pvc) {
+                            const bool interior = x >= pvc->reach && x < nx_ - pvc->reach && y >= pvc->reach && y < ny_ - pvc->reach;
+                            apply_via_span(pvc->rows, x, y, lo, hi, interior);
+                        }
+                    } else if (vc) {
+                        const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
+                        apply_via_span(vc->rows, x, y, 0, nl_ - 1, interior);
+                    }
                     nn = n;
                     x2 = x;
                     y2 = y;
@@ -2053,8 +2173,22 @@ private:
             }
             cx.marked_own_sites.clear();
         }
+        cx.own_partial_vias.clear();
+        cx.bad_partial_sites.clear();
         cx.own_hash = 0;
     }
+
+    // Plan item 66 (PR 2): span-aware via occupancy and own-via conflict helpers (router_search.cpp).
+    template <bool Paged>
+    int partial_via_occ_impl(const Ctx& cx, int net, const PartialViaInfo& pv, int x, int y) const;
+    bool partial_via_pair_conflicts(int net, int x1, int y1, const PartialViaInfo& a, int x2, int y2,
+                                    const PartialViaInfo& b) const;
+    bool partial_via_own_conflict(const Ctx& cx, int net, int cur_node, int x, int y, const PartialViaInfo& pv) const;
+    void mark_own_partial_vias(Ctx& cx, int net, const std::vector<int>& path, const std::vector<int>& path_vias) const;
+    int bad_via_in_path_partial(int net, const std::vector<int>& path, const std::vector<int>& path_vias) const;
+    int resolve_path_via_padstack(const NetPlan& p, const std::vector<int>& path, const std::vector<int>& path_vias,
+                                  std::size_t k) const;
+    bool reject_bad_partial_via(Ctx& cx, int net, const std::vector<int>& path) const;
 
     // Returns occupancy (>=0) if a via of `net` may be placed at (x,y), else -1.
     template <bool Paged>

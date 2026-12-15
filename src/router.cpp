@@ -209,6 +209,7 @@ RouteResult GridRouter::run(long long test_budget) {
     }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
     if (plane_plan_.enabled) finalize_power_plane_report(res);
+    if (opt_.allow_partial_vias) tally_partial_vias(res);
     for (const auto& note : obstacle_zone_notes_) res.notes.push_back(note);
     res.nets_complete = 0;
     res.connections_routed = 0;
@@ -406,8 +407,12 @@ void GridRouter::export_result(RouteResult& res) {
             for (std::size_t k = 0; k < c.nodes.size(); ++k) {
                 int n = c.nodes[k];
                 if (!run.empty() && node_l(run.back()) != node_l(n)) {
+                    const int l_from = node_l(run.back());
                     flush();
-                    out.vias.push_back({p.via, center(node_x(n), node_y(n))});
+                    const int via_ps =
+                        partial_vias_active_ ? resolve_conn_via_padstack(static_cast<int>(ni), c, k - 1, l_from, node_l(n))
+                                             : p.via;
+                    out.vias.push_back({via_ps, center(node_x(n), node_y(n))});
                 }
                 run.push_back(n);
                 nar.push_back(c.narrow[k]);
@@ -539,6 +544,7 @@ void GridRouter::sync_smoothed_copper(const RouteResult& res,
                     Conn vc;
                     vc.nodes = {c.nodes[k], c.nodes[k + 1]};
                     vc.narrow = {c.narrow[k], c.narrow[k + 1]};
+                    if (c.via_padstacks.size() == c.nodes.size()) vc.via_padstacks = {c.via_padstacks[k], -1};
                     rebuilt.push_back(std::move(vc));
                 }
         }

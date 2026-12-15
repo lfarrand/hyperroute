@@ -195,7 +195,7 @@ struct KiCadVia {
     Vec2 position_um;
     double size_um = 0.0;
     double drill_um = 0.0;
-    std::string via_type = "through";     // "through", "blind", "micro"
+    std::string via_type = "through";     // "through", "blind", "buried" (emitted as blind), "micro"
     std::string start_layer;
     std::string end_layer;
     std::vector<std::string> span_layers; // inclusive copper layers in board order
@@ -203,6 +203,10 @@ struct KiCadVia {
     int net_id = -1;
     std::string uuid;
     bool locked = false;
+    bool free = false;                    // KiCad (free yes) — via not bound to a net
+    bool remove_unused_layers = false;    // KiCad (remove_unused_layers yes)
+    bool keep_end_layers = false;         // KiCad (keep_end_layers yes)
+    std::string padstack_raw;             // optional verbatim KiCad (padstack ...) S-expression
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
@@ -249,6 +253,12 @@ std::string deterministic_zone_uuid(std::string_view net_name, std::string_view 
 std::string format_kicad_zone(const KiCadZone& zone, std::size_t emit_index = 0,
                               bool uses_named_nets = false, int net_id = -1,
                               std::string_view indent = "\t", std::string_view newline = "\n");
+
+// Build a native KiCadVia record from a Board's ViaPadstack and position (converting DSN Y-up to
+// KiCad Y-down when `flip_y` is true). Maps Blind/Buried -> via_type="blind", Micro -> "micro",
+// Through -> "through" with exact inclusive copper layer endpoints.
+KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 pos_um,
+                        bool flip_y = true);
 
 struct KiCadBoardProperty {
     std::string key;

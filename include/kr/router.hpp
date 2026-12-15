@@ -304,6 +304,12 @@ struct RouterOptions {
     int cancel_poll_ms = 100;
     bool profile_endgame = false;  // time the serial route calls for each selected conflicting net
     bool profile_residual = false;  // endgame, clean-up and the existing speculation crew
+    // Plan item 66 (PR 2): opt-in span-aware blind, buried, micro-via and via-in-pad routing.
+    // Off by default so default through-via routing stays 100% bit-identical ([golden]).
+    bool allow_partial_vias = false;
+    double blind_via_cost_mult = 1.0;     // cost multiplier relative to via_cost for blind vias
+    double buried_via_cost_mult = 1.15;   // cost multiplier relative to via_cost for buried vias
+    double microvia_cost_mult = 0.85;     // cost multiplier relative to via_cost for micro-vias
 };
 
 struct RoutedWire {
@@ -904,6 +910,10 @@ struct RouteResult {
     PowerPlanePlanReport power_planes;
     CurrentSizingReport current_sizing;
     std::vector<std::string> notes;
+    // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.
+    int partial_vias_placed = 0;
+    int microvias_placed = 0;
+    int via_in_pad_placed = 0;
 };
 
 RouteResult route_board(const Board& board, const RouterOptions& opt);

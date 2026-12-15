@@ -19,6 +19,7 @@
 #include <tuple>
 
 #include "kr/dsn_reader.hpp"
+#include "kr/via_spans.hpp"
 
 namespace kr {
 
@@ -679,10 +680,10 @@ std::string read_uuid_from_node(const KiCadSExpr& node) {
     return {};
 }
 
-bool node_is_locked(const KiCadSExpr& node) {
+bool node_has_flag(const KiCadSExpr& node, std::string_view key) {
     for (std::size_t i = 1; i < node.size(); ++i) {
-        if (!node.items[i].is_list && node.items[i].atom == "locked") return true;
-        if (node.items[i].is_list && node.items[i].head() == "locked") {
+        if (!node.items[i].is_list && node.items[i].atom == key) return true;
+        if (node.items[i].is_list && node.items[i].head() == key) {
             if (node.items[i].size() == 1) return true;
             if (node.items[i].size() >= 2 && !node.items[i].items[1].is_list) {
                 bool b = false;
@@ -691,6 +692,10 @@ bool node_is_locked(const KiCadSExpr& node) {
         }
     }
     return false;
+}
+
+bool node_is_locked(const KiCadSExpr& node) {
+    return node_has_flag(node, "locked");
 }
 
 void resolve_net_ref(const KiCadSExpr* net_node, const KiCadSExpr* net_name_node,
@@ -791,14 +796,19 @@ std::string format_via_sexpr(const KiCadVia& via, std::size_t emit_index, const 
     std::string ind2 = ind + ind;
     std::ostringstream os;
     os << ind << "(via";
-    if (via.via_type == "blind" || via.via_type == "micro") os << " " << via.via_type;
+    if (via.via_type == "blind" || via.via_type == "buried") os << " blind";
+    else if (via.via_type == "micro") os << " micro";
     os << nl;
     os << ind2 << "(at " << format_mm(via.position_um.x) << " " << format_mm(via.position_um.y) << ")" << nl;
     os << ind2 << "(size " << format_mm(via.size_um) << ")" << nl;
     os << ind2 << "(drill " << format_mm(via.drill_um) << ")" << nl;
     os << ind2 << "(layers " << quote_kicad_string(via.start_layer) << " "
        << quote_kicad_string(via.end_layer) << ")" << nl;
+    if (via.remove_unused_layers) os << ind2 << "(remove_unused_layers yes)" << nl;
+    if (via.keep_end_layers) os << ind2 << "(keep_end_layers yes)" << nl;
+    if (via.free) os << ind2 << "(free yes)" << nl;
     if (via.locked) os << ind2 << "(locked yes)" << nl;
+    if (!via.padstack_raw.empty()) os << ind2 << via.padstack_raw << nl;
     if (uses_named_nets) {
         os << ind2 << "(net " << quote_kicad_string(via.net_name) << ")" << nl;
     } else {
@@ -1858,6 +1868,13 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             }
             via.uuid = read_uuid_from_node(item);
             via.locked = node_is_locked(item);
+            via.free = node_has_flag(item, "free");
+            via.remove_unused_layers = node_has_flag(item, "remove_unused_layers");
+            via.keep_end_layers = node_has_flag(item, "keep_end_layers");
+            if (const auto* ps = item.find("padstack");
+                ps && ps->byte_end > ps->byte_start && ps->byte_end <= pcb.raw_text.size()) {
+                via.padstack_raw = pcb.raw_text.substr(ps->byte_start, ps->byte_end - ps->byte_start);
+            }
             resolve_net_ref(item.find("net"), nullptr, id_to_name, name_to_id,
                             via.net_id, via.net_name, saw_named_only);
             ensure_net(via.net_id, via.net_name);
@@ -3861,6 +3878,42 @@ RoutedPairView inspect_routed_diff_pair_file(const std::string& pcb_path,
         return inspect_routed_diff_pair(pcb, intent, &rules);
     }
     return inspect_routed_diff_pair(pcb, intent, nullptr);
+}
+
+KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 pos_um, bool flip_y) {
+    KiCadVia v;
+    v.position_um = {pos_um.x, flip_y ? -pos_um.y : pos_um.y};
+    if (net >= 0 && static_cast<std::size_t>(net) < board.nets.size()) {
+        v.net_name = board.nets[static_cast<std::size_t>(net)].name;
+    }
+    const int nl = static_cast<int>(board.layers.size());
+    if (padstack_index >= 0 && static_cast<std::size_t>(padstack_index) < board.vias.size()) {
+        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(padstack_index)];
+        v.size_um = vp.diameter;
+        v.drill_um = vp.drill;
+        const LayerSpan sp = resolve_via_span(vp, nl);
+        if (vp.kind == ViaKind::Micro) {
+            v.via_type = "micro";
+        } else if (vp.kind == ViaKind::Blind || vp.kind == ViaKind::Buried ||
+                   (sp.valid(nl) && !sp.is_full_through(nl))) {
+            v.via_type = "blind";
+        } else {
+            v.via_type = "through";
+        }
+        if (sp.valid(nl)) {
+            v.start_layer = board.layers[static_cast<std::size_t>(sp.from)].name;
+            v.end_layer = board.layers[static_cast<std::size_t>(sp.to)].name;
+            for (int l = sp.from; l <= sp.to; ++l) {
+                v.span_layers.push_back(board.layers[static_cast<std::size_t>(l)].name);
+            }
+        }
+    }
+    if (v.start_layer.empty() && nl > 0) {
+        v.start_layer = board.layers.front().name;
+        v.end_layer = board.layers.back().name;
+        for (const auto& l : board.layers) v.span_layers.push_back(l.name);
+    }
+    return v;
 }
 
 }  // namespace kr
