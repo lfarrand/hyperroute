@@ -9,12 +9,14 @@
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <queue>
 #include <set>
 #include <sstream>
 #include <utility>
 
 #include "existing.hpp"
 #include "kr/power_planes.hpp"
+#include "kr/via_spans.hpp"
 #include "obstacles.hpp"
 
 namespace kr {
@@ -962,39 +964,258 @@ void expand_net_patterns(const Board& board, const std::vector<std::string>& pat
     }
 }
 
+LayerSpan resolved_fixed_via_span(const Board& board, const FixedVia& fv) {
+    const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
+    const bool has_override = fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
+    return has_override ? resolve_via_span(board, fv) : effective_via_span(board, vp);
+}
+
 std::vector<Violation> check_retained_existing_violations(const Board& board, const RouteResult& result,
                                                         const RouterOptions& verify_opt) {
     Board written = detail::board_as_written(board, result);
     if (written.fixed_wires.empty() && written.fixed_vias.empty()) return {};
 
+    // Check retained existing copper using the span-aware verify_routes() path by promoting
+    // retained net-owned fixed wires and fixed vias (preserving per-via span overrides) into a
+    // temporary RouteResult on a board copy without those net-owned fixed items, with zero extra
+    // safety margin so rules match KiCad DRC.
+    Board base = written;
+    base.fixed_wires.clear();
+    base.fixed_vias.clear();
+
+    RouteResult existing_as_routed;
+    existing_as_routed.nets.resize(base.nets.size());
+    bool any_item = false;
+
+    for (const FixedWire& fw : written.fixed_wires) {
+        if (fw.net < 0 || fw.net >= static_cast<int>(base.nets.size())) {
+            base.fixed_wires.push_back(fw);
+            continue;
+        }
+        if (fw.pts.empty()) continue;
+        RoutedWire rw;
+        rw.layer = fw.layer;
+        rw.width = fw.width;
+        rw.pts = fw.pts;
+        existing_as_routed.nets[static_cast<std::size_t>(fw.net)].wires.push_back(std::move(rw));
+        any_item = true;
+    }
+
+    for (const FixedVia& fv : written.fixed_vias) {
+        if (fv.net < 0 || fv.net >= static_cast<int>(base.nets.size()) || fv.padstack < 0 ||
+            fv.padstack >= static_cast<int>(written.vias.size())) {
+            base.fixed_vias.push_back(fv);
+            continue;
+        }
+        int padstack_idx = fv.padstack;
+        const bool has_override = fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
+        if (has_override) {
+            ViaPadstack vp = written.vias[static_cast<std::size_t>(fv.padstack)];
+            const LayerSpan fspan = resolve_via_span(written, fv);
+            vp.layer_from = fspan.from;
+            vp.layer_to = fspan.to;
+            vp.top = fspan.from;
+            vp.bot = fspan.to;
+            vp.kind = resolve_via_kind(written, fv);
+            padstack_idx = static_cast<int>(base.vias.size());
+            base.vias.push_back(std::move(vp));
+        }
+        existing_as_routed.nets[static_cast<std::size_t>(fv.net)].vias.push_back({padstack_idx, fv.pos});
+        any_item = true;
+    }
+
+    if (!any_item) return {};
+
     RouterOptions raw = verify_opt;
     raw.clearance_margin_um = 0.0;
-    const detail::StaticChecker chk(written, raw);
-    std::vector<Violation> out;
-    std::vector<Violation> tmp;
-    for (const FixedWire& w : written.fixed_wires) {
-        if (w.net < 0 || w.pts.empty()) continue;
-        for (std::size_t k = 0; k == 0 || k + 1 < w.pts.size(); ++k) {
-            const Vec2 a = w.pts[k];
-            const Vec2 b = (w.pts.size() > 1) ? w.pts[k + 1] : a;
-            tmp.clear();
-            chk.check(w.net, w.layer, false, Shape::capsule(a, b, w.width / 2.0), 0.0, tmp);
-            if (!tmp.empty()) out.push_back(tmp.front());
+    raw.routed_margin_um = 0.0;
+    return verify_routes(base, existing_as_routed, raw);
+}
+
+struct CopperItem {
+    LayerSpan span{-1, -1};  // {-1, -1} means all layers
+    Shape shape;
+    Box box;
+    int pad = -1;  // 0..P-1 for on-board pads of this net, else -1
+};
+
+// Flood-fill a planned unrefilled zone on `pz.layer` after subtracting board cutouts, blocking
+// copper keepouts, and foreign copper inflated by `pz.clearance_um`, uniting items of net `ni`
+// only when they touch the same connected filled copper island.
+template <typename UniteFn>
+void unite_planned_zone_components(const Board& board, const Board& written, const RouteResult& result,
+                                   std::size_t ni, const PlannedPlaneZone& pz,
+                                   const std::vector<CopperItem>& items, UniteFn&& unite) {
+    if (pz.outline_dsn.size() < 3 || pz.layer < 0 || pz.layer >= static_cast<int>(board.layers.size())) return;
+    const Shape zone_poly = Shape::polygon(pz.outline_dsn);
+    const Box zb = zone_poly.bbox();
+    if (zb.empty()) return;
+
+    const double clr = std::max(0.0, pz.clearance_um);
+    const LayerSpan zspan{pz.layer, pz.layer};
+
+    struct ZoneObs {
+        Shape shape;
+        Box bbox_inflated;
+    };
+    std::vector<ZoneObs> obs;
+    auto add_obs = [&](const Shape& s) {
+        const Box b = s.bbox().inflated(clr + 1.0);
+        if (b.x1 < zb.x0 || zb.x1 < b.x0 || b.y1 < zb.y0 || zb.y1 < b.y0) return;
+        obs.push_back({s, b});
+    };
+
+    for (const Shape& cut : board.cutouts) add_obs(cut);
+    for (const Keepout& ko : board.keepouts) {
+        if (ko.kind != Keepout::Kind::All && ko.kind != Keepout::Kind::Wire) continue;
+        if (ko.allowed_net == static_cast<int>(ni)) continue;
+        if (ko.layer >= 0 && ko.layer != pz.layer) continue;
+        add_obs(ko.shape);
+    }
+    for (const Pad& pad : board.pads) {
+        if (pad.net == static_cast<int>(ni)) continue;
+        for (const LayerShape& cs : pad.copper) {
+            if (cs.layer < 0 || cs.layer == pz.layer) add_obs(cs.shape);
+        }
+    }
+    for (const FixedWire& fw : written.fixed_wires) {
+        if (fw.net == static_cast<int>(ni) || fw.layer != pz.layer || fw.pts.empty()) continue;
+        for (std::size_t k = 0; k == 0 || k + 1 < fw.pts.size(); ++k) {
+            const Vec2 a = fw.pts[k];
+            const Vec2 b = (fw.pts.size() > 1) ? fw.pts[k + 1] : a;
+            add_obs(Shape::capsule(a, b, fw.width / 2.0));
         }
     }
     for (const FixedVia& fv : written.fixed_vias) {
-        if (fv.net < 0 || fv.padstack < 0 || fv.padstack >= static_cast<int>(written.vias.size())) continue;
-        tmp.clear();
-        const double rad = written.vias[static_cast<std::size_t>(fv.padstack)].diameter / 2.0;
-        chk.check(fv.net, -1, true, Shape::circle(fv.pos, rad), 0.0, tmp);
-        for (const Violation& x : tmp) {
-            if (x.net_b != fv.net) {
-                out.push_back(x);
-                break;
+        if (fv.net == static_cast<int>(ni) || fv.padstack < 0 ||
+            fv.padstack >= static_cast<int>(board.vias.size())) {
+            continue;
+        }
+        if (!spans_overlap(resolved_fixed_via_span(board, fv), zspan)) continue;
+        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
+        add_obs(Shape::circle(fv.pos, vp.diameter / 2.0));
+    }
+    for (std::size_t oi = 0; oi < result.nets.size() && oi < board.nets.size(); ++oi) {
+        if (oi == ni) continue;
+        for (const RoutedWire& rw : result.nets[oi].wires) {
+            if (rw.layer != pz.layer) continue;
+            for (std::size_t k = 0; k + 1 < rw.pts.size(); ++k) {
+                add_obs(Shape::capsule(rw.pts[k], rw.pts[k + 1], rw.width / 2.0));
+            }
+        }
+        for (const RoutedVia& rv : result.nets[oi].vias) {
+            if (rv.padstack < 0 || rv.padstack >= static_cast<int>(board.vias.size())) continue;
+            const ViaPadstack& vp = board.vias[static_cast<std::size_t>(rv.padstack)];
+            if (!spans_overlap(effective_via_span(board, vp), zspan)) continue;
+            add_obs(Shape::circle(rv.pos, vp.diameter / 2.0));
+        }
+    }
+
+    const double w = zb.x1 - zb.x0;
+    const double h = zb.y1 - zb.y0;
+    const double step = std::max({std::max(100.0, pz.min_thickness_um), w / 160.0, h / 160.0});
+    const int nx = std::max(1, std::min(160, static_cast<int>(std::ceil(w / step))));
+    const int ny = std::max(1, std::min(160, static_cast<int>(std::ceil(h / step))));
+    const double dx = w / nx;
+    const double dy = h / ny;
+
+    auto cell_center = [&](int ix, int iy) -> Vec2 {
+        return {zb.x0 + (ix + 0.5) * dx, zb.y0 + (iy + 0.5) * dy};
+    };
+
+    auto point_clear = [&](Vec2 p) -> bool {
+        if (dist_point_shape(p, zone_poly) > 1e-6) return false;
+        if (!board.boundaries.empty() && !board.inside_outline(p)) return false;
+        for (const ZoneObs& o : obs) {
+            if (!o.bbox_inflated.contains(p)) continue;
+            if (dist_point_shape(p, o.shape) <= clr - 1e-6) return false;
+        }
+        return true;
+    };
+
+    auto edge_clear = [&](Vec2 a, Vec2 b) -> bool {
+        const Shape seg = Shape::capsule(a, b, 0.0);
+        const Box sb = seg.bbox();
+        for (const ZoneObs& o : obs) {
+            if (o.bbox_inflated.x1 < sb.x0 || sb.x1 < o.bbox_inflated.x0 ||
+                o.bbox_inflated.y1 < sb.y0 || sb.y1 < o.bbox_inflated.y0) {
+                continue;
+            }
+            if (dist_shape_shape(seg, o.shape) <= clr - 1e-6) return false;
+        }
+        return true;
+    };
+
+    const std::size_t ncells = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
+    std::vector<uint8_t> filled(ncells, 0);
+    for (int iy = 0; iy < ny; ++iy) {
+        for (int ix = 0; ix < nx; ++ix) {
+            if (point_clear(cell_center(ix, iy))) {
+                filled[static_cast<std::size_t>(iy) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(ix)] = 1;
             }
         }
     }
-    return out;
+
+    std::vector<int> comp(ncells, -1);
+    int num_comps = 0;
+    std::queue<std::pair<int, int>> q;
+    const int dir_x[4] = {1, -1, 0, 0};
+    const int dir_y[4] = {0, 0, 1, -1};
+    for (int iy = 0; iy < ny; ++iy) {
+        for (int ix = 0; ix < nx; ++ix) {
+            const std::size_t idx =
+                static_cast<std::size_t>(iy) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(ix);
+            if (!filled[idx] || comp[idx] >= 0) continue;
+            const int cid = num_comps++;
+            comp[idx] = cid;
+            q.push({ix, iy});
+            while (!q.empty()) {
+                const auto [cx, cy] = q.front();
+                q.pop();
+                const Vec2 pc = cell_center(cx, cy);
+                for (int d = 0; d < 4; ++d) {
+                    const int tx = cx + dir_x[d];
+                    const int ty = cy + dir_y[d];
+                    if (tx < 0 || tx >= nx || ty < 0 || ty >= ny) continue;
+                    const std::size_t tidx =
+                        static_cast<std::size_t>(ty) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(tx);
+                    if (!filled[tidx] || comp[tidx] >= 0) continue;
+                    if (!edge_clear(pc, cell_center(tx, ty))) continue;
+                    comp[tidx] = cid;
+                    q.push({tx, ty});
+                }
+            }
+        }
+    }
+    if (num_comps == 0) return;
+
+    std::vector<int> comp_first_item(static_cast<std::size_t>(num_comps), -1);
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (!spans_overlap(items[i].span, zspan)) continue;
+        const Box ib = items[i].box.inflated(detail::kTouchTol);
+        if (ib.x1 < zb.x0 || zb.x1 < ib.x0 || ib.y1 < zb.y0 || zb.y1 < ib.y0) continue;
+        const int ix0 = std::max(0, static_cast<int>(std::floor((ib.x0 - zb.x0) / dx)));
+        const int ix1 = std::min(nx - 1, static_cast<int>(std::floor((ib.x1 - zb.x0) / dx)));
+        const int iy0 = std::max(0, static_cast<int>(std::floor((ib.y0 - zb.y0) / dy)));
+        const int iy1 = std::min(ny - 1, static_cast<int>(std::floor((ib.y1 - zb.y0) / dy)));
+        for (int iy = iy0; iy <= iy1; ++iy) {
+            for (int ix = ix0; ix <= ix1; ++ix) {
+                const std::size_t cidx =
+                    static_cast<std::size_t>(iy) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(ix);
+                const int cid = comp[cidx];
+                if (cid < 0) continue;
+                const Shape cell_rect =
+                    Shape::rect(zb.x0 + ix * dx, zb.y0 + iy * dy, zb.x0 + (ix + 1) * dx, zb.y0 + (iy + 1) * dy);
+                if (dist_shape_shape(cell_rect, items[i].shape) <= detail::kTouchTol) {
+                    if (comp_first_item[static_cast<std::size_t>(cid)] < 0) {
+                        comp_first_item[static_cast<std::size_t>(cid)] = static_cast<int>(i);
+                    } else {
+                        unite(static_cast<int>(i), comp_first_item[static_cast<std::size_t>(cid)]);
+                    }
+                }
+            }
+        }
+    }
 }
 
 std::pair<int, int> measure_board_connectivity(const Board& board, const RouteResult& result,
@@ -1005,17 +1226,8 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
     if (per_net_conn) per_net_conn->assign(n_nets, 0);
     if (per_net_routed) per_net_routed->assign(n_nets, 0);
 
-    struct CopperItem {
-        int top = -1;  // -1 means all layers
-        int bot = -1;
-        Shape shape;
-        Box box;
-        int pad = -1;  // 0..P-1 for on-board pads of this net, else -1
-    };
-
-    auto layers_overlap = [](const CopperItem& a, const CopperItem& b) {
-        if (a.top < 0 || b.top < 0) return true;
-        return a.top <= b.bot && b.top <= a.bot;
+    auto layer_span = [](int layer) -> LayerSpan {
+        return layer < 0 ? LayerSpan{-1, -1} : LayerSpan{layer, layer};
     };
 
     int total_conn = 0;
@@ -1035,15 +1247,15 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
 
         const int net_conn = static_cast<int>(on_board_pads.size()) - 1;
         std::vector<CopperItem> items;
-        auto push_item = [&](int top, int bot, Shape shape, int pad_idx) {
+        auto push_item = [&](LayerSpan span, Shape shape, int pad_idx) {
             Box b = shape.bbox();
-            items.push_back({top, bot, std::move(shape), b, pad_idx});
+            items.push_back({span, std::move(shape), b, pad_idx});
         };
 
         for (std::size_t pk = 0; pk < on_board_pads.size(); ++pk) {
             const Pad& pad = board.pads[static_cast<std::size_t>(on_board_pads[pk])];
             for (const LayerShape& cs : pad.copper) {
-                push_item(cs.layer, cs.layer, cs.shape, static_cast<int>(pk));
+                push_item(layer_span(cs.layer), cs.shape, static_cast<int>(pk));
             }
         }
 
@@ -1051,13 +1263,13 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
             const NetRoute& nr = result.nets[ni];
             for (const RoutedWire& w : nr.wires) {
                 for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
-                    push_item(w.layer, w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2.0), -1);
+                    push_item(layer_span(w.layer), Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2.0), -1);
                 }
             }
             for (const RoutedVia& v : nr.vias) {
                 if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) continue;
                 const ViaPadstack& vp = board.vias[static_cast<std::size_t>(v.padstack)];
-                push_item(vp.top, vp.bot, Shape::circle(v.pos, vp.diameter / 2.0), -1);
+                push_item(effective_via_span(board, vp), Shape::circle(v.pos, vp.diameter / 2.0), -1);
             }
         }
 
@@ -1066,7 +1278,7 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
             for (std::size_t k = 0; k == 0 || k + 1 < fw.pts.size(); ++k) {
                 const Vec2 a = fw.pts[k];
                 const Vec2 b = (fw.pts.size() > 1) ? fw.pts[k + 1] : a;
-                push_item(fw.layer, fw.layer, Shape::capsule(a, b, fw.width / 2.0), -1);
+                push_item(layer_span(fw.layer), Shape::capsule(a, b, fw.width / 2.0), -1);
             }
         }
         for (const FixedVia& fv : written.fixed_vias) {
@@ -1075,7 +1287,7 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
                 continue;
             }
             const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
-            push_item(vp.top, vp.bot, Shape::circle(fv.pos, vp.diameter / 2.0), -1);
+            push_item(resolved_fixed_via_span(board, fv), Shape::circle(fv.pos, vp.diameter / 2.0), -1);
         }
 
         for (const Plane& pl : board.planes) {
@@ -1084,11 +1296,7 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
             for (const auto& win : pl.windows) {
                 if (win.size() >= 3) s.holes.push_back(Shape::polygon(win));
             }
-            push_item(pl.layer, pl.layer, std::move(s), -1);
-        }
-        for (const PlannedPlaneZone& pz : result.power_planes.zones) {
-            if (pz.net != static_cast<int>(ni) || pz.outline_dsn.size() < 3) continue;
-            push_item(pz.layer, pz.layer, Shape::polygon(pz.outline_dsn), -1);
+            push_item(layer_span(pl.layer), std::move(s), -1);
         }
 
         std::vector<int> parent(items.size());
@@ -1123,13 +1331,18 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
             const Box bi = items[i].box.inflated(detail::kTouchTol);
             for (std::size_t j = i + 1; j < items.size(); ++j) {
                 if (find(static_cast<int>(i)) == find(static_cast<int>(j))) continue;
-                if (!layers_overlap(items[i], items[j])) continue;
+                if (!spans_overlap(items[i].span, items[j].span)) continue;
                 const Box& bj = items[j].box;
                 if (bi.x1 < bj.x0 || bj.x1 < bi.x0 || bi.y1 < bj.y0 || bj.y1 < bi.y0) continue;
                 if (dist_shape_shape(items[i].shape, items[j].shape) <= detail::kTouchTol) {
                     unite(static_cast<int>(i), static_cast<int>(j));
                 }
             }
+        }
+
+        for (const PlannedPlaneZone& pz : result.power_planes.zones) {
+            if (pz.net != static_cast<int>(ni) || pz.outline_dsn.size() < 3) continue;
+            unite_planned_zone_components(board, written, result, ni, pz, items, unite);
         }
 
         std::set<int> roots;
@@ -1429,12 +1642,27 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
 
             // Build explicit selection set whenever net_patterns or protect_nets is active so
             // protected nets are marked not_selected (exempt from routing, fan-out, and pruning).
+            // Clear inherited only_parts so GridRouter cannot union a protected net back in via a part ref.
             const bool filter_active = !p.net_patterns.empty() || !protected_nets.empty();
             std::vector<std::string> selected_names;
             std::vector<uint8_t> selected_mask(ctx.board.nets.size(), 0);
             if (filter_active) {
                 if (!p.net_patterns.empty()) {
                     expand_net_patterns(ctx.board, p.net_patterns, selected_names, /*include_unmatched=*/false);
+                } else if (!runner_opt.base_options.only_nets.empty() || !runner_opt.base_options.only_parts.empty()) {
+                    std::set<std::string> base_sel(runner_opt.base_options.only_nets.begin(),
+                                                   runner_opt.base_options.only_nets.end());
+                    std::set<std::string> part_refs(runner_opt.base_options.only_parts.begin(),
+                                                    runner_opt.base_options.only_parts.end());
+                    for (const Pad& pad : ctx.board.pads) {
+                        if (pad.net >= 0 && pad.net < static_cast<int>(ctx.board.nets.size()) &&
+                            part_refs.count(pad.ref) > 0) {
+                            base_sel.insert(ctx.board.nets[static_cast<std::size_t>(pad.net)].name);
+                        }
+                    }
+                    for (const Net& net : ctx.board.nets) {
+                        if (base_sel.count(net.name) > 0) selected_names.push_back(net.name);
+                    }
                 } else {
                     for (const Net& net : ctx.board.nets) selected_names.push_back(net.name);
                 }
@@ -1447,14 +1675,23 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                     if (idx >= 0) selected_mask[static_cast<std::size_t>(idx)] = 1;
                 }
                 stage_opt.only_nets = selected_names;
+                stage_opt.only_parts.clear();
             } else {
                 stage_opt.only_nets = runner_opt.base_options.only_nets;
-                if (stage_opt.only_nets.empty()) {
+                stage_opt.only_parts = runner_opt.base_options.only_parts;
+                if (stage_opt.only_nets.empty() && stage_opt.only_parts.empty()) {
                     std::fill(selected_mask.begin(), selected_mask.end(), uint8_t{1});
                 } else {
                     for (const std::string& name : stage_opt.only_nets) {
                         const int idx = ctx.board.net_index(name);
                         if (idx >= 0) selected_mask[static_cast<std::size_t>(idx)] = 1;
+                    }
+                    std::set<std::string> part_refs(stage_opt.only_parts.begin(), stage_opt.only_parts.end());
+                    for (const Pad& pad : ctx.board.pads) {
+                        if (pad.net >= 0 && pad.net < static_cast<int>(ctx.board.nets.size()) &&
+                            part_refs.count(pad.ref) > 0) {
+                            selected_mask[static_cast<std::size_t>(pad.net)] = 1;
+                        }
                     }
                 }
             }
@@ -1546,8 +1783,32 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             }
             int wires_pulled = 0;
             if (ctx.has_routed && p.cleanup) {
-                const Board written = detail::board_as_written(ctx.board, ctx.result);
-                wires_pulled = detail::pull_tight(written, ctx.result, detail::with_margin(ctx.options));
+                Board pull_board = detail::board_as_written(ctx.board, ctx.result);
+                if (protected_nets.empty()) {
+                    wires_pulled = detail::pull_tight(pull_board, ctx.result, detail::with_margin(ctx.options));
+                } else {
+                    // Promote protected nets' routed copper into pull_board's fixed obstacles so
+                    // pull_tight cannot reshape protected nets while still checking exact clearance
+                    // against their unchanged copper.
+                    RouteResult pull_res = ctx.result;
+                    for (std::size_t ni = 0; ni < ctx.board.nets.size() && ni < pull_res.nets.size(); ++ni) {
+                        if (!protected_nets.count(ctx.board.nets[ni].name)) continue;
+                        for (const RoutedWire& rw : pull_res.nets[ni].wires) {
+                            pull_board.fixed_wires.push_back({static_cast<int>(ni), rw.layer, rw.width, rw.pts});
+                        }
+                        for (const RoutedVia& rv : pull_res.nets[ni].vias) {
+                            pull_board.fixed_vias.push_back({static_cast<int>(ni), rv.padstack, rv.pos});
+                        }
+                        pull_res.nets[ni].wires.clear();
+                        pull_res.nets[ni].vias.clear();
+                    }
+                    wires_pulled = detail::pull_tight(pull_board, pull_res, detail::with_margin(ctx.options));
+                    for (std::size_t ni = 0; ni < ctx.board.nets.size() && ni < pull_res.nets.size(); ++ni) {
+                        if (protected_nets.count(ctx.board.nets[ni].name)) continue;
+                        ctx.result.nets[ni].wires = std::move(pull_res.nets[ni].wires);
+                        ctx.result.nets[ni].vias = std::move(pull_res.nets[ni].vias);
+                    }
+                }
             }
             std::ostringstream note;
             note << "cleanup=" << (p.cleanup ? "on" : "off")
@@ -2114,6 +2375,7 @@ StageMetrics compute_stage_metrics(const Board& board, const RouteResult& result
     m.connections_routed = total_routed;
     m.unrouted_connections = std::max(0, m.connections - m.connections_routed);
 
+    const Board written = detail::board_as_written(board, result);
     double total_um = 0.0;
     int total_vias = 0;
     for (const NetRoute& nr : result.nets) {
@@ -2123,6 +2385,16 @@ StageMetrics compute_stage_metrics(const Board& board, const RouteResult& result
                 total_um += norm(w.pts[k + 1] - w.pts[k]);
             }
         }
+    }
+    for (const FixedWire& fw : written.fixed_wires) {
+        if (fw.net < 0) continue;
+        for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+            total_um += norm(fw.pts[k + 1] - fw.pts[k]);
+        }
+    }
+    for (const FixedVia& fv : written.fixed_vias) {
+        if (fv.net < 0) continue;
+        ++total_vias;
     }
     m.vias = total_vias;
     m.track_mm = total_um / 1000.0;
@@ -2223,9 +2495,9 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                     push_err(report.validation_errors, join_path(pp, "teardrops"),
                              "teardrops=true requires a registered cleanup_hygiene stage handler");
                 }
-                if (p.via_reduce != p.cleanup) {
+                if (p.via_reduce) {
                     push_err(report.validation_errors, join_path(pp, "via_reduce"),
-                             "independent via_reduce toggle requires a registered cleanup_hygiene stage handler");
+                             "via_reduce=true requires a registered cleanup_hygiene stage handler");
                 }
                 break;
             }

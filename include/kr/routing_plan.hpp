@@ -152,7 +152,7 @@ struct LengthMatchStageParams {
 
 struct CleanupHygieneStageParams {
     bool cleanup = true;
-    bool via_reduce = true;
+    bool via_reduce = false;
     bool teardrops = false;
     bool drop_dangling = false;
 

@@ -618,7 +618,7 @@ TEST_CASE("routing_plan: live execution, presets, and 1t vs 4t byte-identical re
 
         PlanStage lm{"length_match", PlanStageKind::LengthMatch, true, true, false, LengthMatchStageParams{}};
         PlanStage cl{"cleanup_hygiene", PlanStageKind::CleanupHygiene, true, true, false,
-                     CleanupHygieneStageParams{true, true, false, false}};
+                     CleanupHygieneStageParams{true, false, false, false}};
         PlanStage vf{"verify", PlanStageKind::Verify, true, false, false, VerifyStageParams{true, 1.0, false}};
 
         plan.stages = {ap, esc, dp, disabled, rt, lm, cl, vf};
@@ -952,7 +952,7 @@ TEST_CASE("routing_plan: review regressions for planes, capability checks, and v
             {"esc", PlanStageKind::Escape, true, true, false, EscapeStageParams{true, true, {"U1"}, {"BGA"}}},
             {"dp", PlanStageKind::DiffPairs, true, true, false, DiffPairsStageParams{}},
             {"lm", PlanStageKind::LengthMatch, true, true, false, LengthMatchStageParams{}},
-            {"cl", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{true, false, true, false}},
+            {"cl", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{true, true, true, false}},
             {"vf", PlanStageKind::Verify, true, false, false, VerifyStageParams{true, 1.0, true}},
         };
         const PlanExecutionReport bad = RoutingPlanRunner(opt).run(board4, unsupported);
@@ -1127,7 +1127,7 @@ TEST_CASE("routing_plan: review regressions for protect_nets, sequential routes,
         plan.stages = {
             {"route", PlanStageKind::Route, true, true, false, RouteStageParams{}},
             {"custom_tweak", PlanStageKind::LengthMatch, true, true, false, LengthMatchStageParams{}},
-            {"cleanup_hygiene", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{true, true, false, false}},
+            {"cleanup_hygiene", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{true, false, false, false}},
             {"verify", PlanStageKind::Verify, true, false, false, VerifyStageParams{true, 1.0, false}},
         };
 
@@ -1232,7 +1232,7 @@ TEST_CASE("routing_plan: review regressions for protect_nets, sequential routes,
         RoutingPlan plan = make_default_autoroute_plan();
         auto& cp = std::get<CleanupHygieneStageParams>(plan.stages[1].params);
         cp.cleanup = true;
-        cp.via_reduce = true;
+        cp.via_reduce = false;
         cp.drop_dangling = true;
 
         // Default base_options has cleanup = true, drop_dangling = false.
@@ -1294,9 +1294,9 @@ TEST_CASE("routing_plan: review regressions for protect_nets, sequential routes,
         r2.incremental = IncrementalMode::Off;
         plan.stages = {
             {"route_b1", PlanStageKind::Route, true, true, false, r0},
-            {"prune_1", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{true, true, false, true}},
+            {"prune_1", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{true, false, false, true}},
             {"route_b2", PlanStageKind::Route, true, true, false, r2},
-            {"prune_2", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{true, true, false, true}},
+            {"prune_2", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{true, false, false, true}},
             {"verify", PlanStageKind::Verify, true, false, false, VerifyStageParams{true, 1.0, false}},
         };
         const PlanExecutionReport rep = RoutingPlanRunner(opt).run(board, plan);
@@ -1322,5 +1322,286 @@ TEST_CASE("routing_plan: review regressions for protect_nets, sequential routes,
         const PlanExecutionReport vrep = RoutingPlanRunner(opt).run(bv, make_default_autoroute_plan());
         CHECK(vrep.verdict == PlanVerdict::DrcFailed);
         CHECK(vrep.final_metrics.drc_violations > 0);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Regression tests for PR #220 follow-up review threads (8 threads)
+// ---------------------------------------------------------------------------
+
+TEST_CASE("routing_plan: follow-up regressions for via spans, split planned zones, protection, and cost metrics",
+          "[routing_plan]") {
+    RoutingPlanRunnerOptions opt;
+    opt.threads_override = 1;
+
+    SECTION("Threads 1 & 2: routed via effective_via_span (backdrill) and fixed via span overrides") {
+        // 4-layer board: F.Cu (0), In1.Cu (1), In2.Cu (2), B.Cu (3).
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.comps = {
+            {"SMD1", "P_TOP", 6000, 8000, "front", 0},
+            {"SMD1", "P_BOT", 14000, 8000, "back", 0},
+        };
+        s.nets = {{"SIG", {"P_TOP-1", "P_BOT-1"}}};
+        Board b = read_dsn(make_dsn(s));
+
+        // Add a backdrilled through-via padstack whose raw span is 0..3 but backdrilled from 3..2,
+        // leaving effective_via_span = {0, 1} (does NOT reach B.Cu layer 3!).
+        ViaPadstack bd = b.vias[0];
+        bd.name = "Via[0-3]_backdrill";
+        bd.layer_from = 0;
+        bd.layer_to = 3;
+        bd.top = 0;
+        bd.bot = 3;
+        bd.backdrill_from = 3;
+        bd.backdrill_to = 2;
+        const int bd_idx = static_cast<int>(b.vias.size());
+        b.vias.push_back(bd);
+
+        // Thread 1: Routed via using backdrilled padstack + F.Cu and B.Cu tracks must NOT join F.Cu to B.Cu.
+        {
+            RouteResult r;
+            r.nets.resize(b.nets.size());
+            r.nets[0].wires.push_back({0, 250.0, {{6000.0, 8000.0}, {10000.0, 8000.0}}});
+            r.nets[0].wires.push_back({3, 250.0, {{10000.0, 8000.0}, {14000.0, 8000.0}}});
+            r.nets[0].vias.push_back({bd_idx, {10000.0, 8000.0}});
+            const StageMetrics m = compute_stage_metrics(b, r, opt.base_options);
+            CHECK(m.connections == 1);
+            CHECK(m.connections_routed == 0);
+            CHECK(m.unrouted_connections == 1);
+
+            // Moving the second wire to In1.Cu (layer 1) plus a through via at P_BOT connects cleanly.
+            r.nets[0].wires[1].layer = 1;
+            r.nets[0].vias.push_back({0, {14000.0, 8000.0}});
+            const StageMetrics m_ok = compute_stage_metrics(b, r, opt.base_options);
+            CHECK(m_ok.connections_routed == 1);
+            CHECK(m_ok.unrouted_connections == 0);
+        }
+
+        // Thread 2: FixedVia referencing through padstack 0..3 but overriding layer_from=0, layer_to=1 (Blind)
+        // must NOT falsely join F.Cu to B.Cu!
+        {
+            Board bf = b;
+            bf.fixed_wires.push_back({0, 0, 250.0, {{6000.0, 8000.0}, {10000.0, 8000.0}}});
+            bf.fixed_wires.push_back({0, 3, 250.0, {{10000.0, 8000.0}, {14000.0, 8000.0}}});
+            FixedVia fv;
+            fv.net = 0;
+            fv.padstack = 0;  // through padstack 0..3
+            fv.pos = {10000.0, 8000.0};
+            fv.kind = ViaKind::Blind;
+            fv.layer_from = 0;
+            fv.layer_to = 1;
+            bf.fixed_vias.push_back(fv);
+
+            RouteResult empty_res;
+            const StageMetrics m = compute_stage_metrics(bf, empty_res, opt.base_options);
+            CHECK(m.connections == 1);
+            CHECK(m.connections_routed == 0);
+            CHECK(m.unrouted_connections == 1);
+        }
+    }
+
+    SECTION("Thread 3: planned unrefilled zone split by full-height copper keepout does not report complete-clean") {
+        BoardSpec s;
+        s.w = 36000;
+        s.h = 20000;
+        s.layers = 4;
+        s.comps = {
+            {"TP1", "G1", 6000, 10000},
+            {"TP1", "G2", 30000, 10000},
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        // Full-height copper keepout on In1.Cu splitting the planned GND plane into left & right islands.
+        s.extra_structure =
+            "    (keepout \"plane_split\" (polygon In1.Cu 0  17500 -100  18500 -100  18500 20100  17500 20100))\n";
+        const Board board = read_dsn(make_dsn(s));
+
+        const RoutingPlan plan = make_power_plane_autoroute_plan({"GND:In1.Cu"}, 0.0, {}, true);
+        const PlanExecutionReport rep = RoutingPlanRunner(opt).run(board, plan);
+        CHECK_FALSE(rep.ok);
+        CHECK(rep.verdict == PlanVerdict::Incomplete);
+        CHECK(rep.final_metrics.unrouted_connections == 1);
+    }
+
+    SECTION("Thread 4: span-aware verification allows legal blind fixed via above foreign B.Cu pad") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.comps = {
+            {"SMD1", "A1", 6000, 8000, "front", 0},
+            {"SMD1", "A2", 14000, 8000, "front", 0},
+            {"SMD1", "B1", 10000, 8000, "back", 0},
+            {"SMD1", "B2", 18000, 8000, "back", 0},
+        };
+        s.nets = {
+            {"NET_A", {"A1-1", "A2-1"}},
+            {"NET_B", {"B1-1", "B2-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+
+        // Legal F.Cu..In1.Cu blind FixedVia on NET_A directly over NET_B's B.Cu pad at (10000, 8000).
+        FixedVia blind_ok;
+        blind_ok.net = 0;
+        blind_ok.padstack = 0;
+        blind_ok.pos = {10000.0, 8000.0};
+        blind_ok.kind = ViaKind::Blind;
+        blind_ok.layer_from = 0;
+        blind_ok.layer_to = 1;
+        b.fixed_vias.push_back(blind_ok);
+
+        RouteResult empty_res;
+        const StageMetrics m_ok = compute_stage_metrics(b, empty_res, opt.base_options);
+        CHECK(m_ok.drc_violations == 0);
+
+        // Moving that blind via over a foreign F.Cu pad on NET_B MUST report a DRC violation!
+        Board b_bad = b;
+        b_bad.pads[2].copper[0].layer = 0;  // move B1 pad onto F.Cu (layer 0)
+        const StageMetrics m_bad = compute_stage_metrics(b_bad, empty_res, opt.base_options);
+        CHECK(m_bad.drc_violations > 0);
+    }
+
+    SECTION("Thread 5: base_options.only_parts does not pull protected net back into routing or pruning") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD2", "U1", 6000, 8000},
+            {"SMD2", "U2", 18000, 8000},
+        };
+        // U1 has pin 1 on PROTECTED and pin 2 on SIG_A.
+        s.nets = {
+            {"PROTECTED", {"U1-1", "U2-1"}},
+            {"SIG_A", {"U1-2", "U2-2"}},
+        };
+        // Existing wire + dangling stub on PROTECTED.
+        s.wiring =
+            "    (wire (path F.Cu 250  5000 8000  5000 12000  17000 12000  17000 8000) (net PROTECTED) (type protect))\n"
+            "    (wire (path F.Cu 250  11000 12000  11000 14000) (net PROTECTED) (type protect))\n";
+        const Board board = read_dsn(make_dsn(s));
+
+        RoutingPlan plan = make_default_autoroute_plan();
+        std::get<RouteStageParams>(plan.stages[0].params).protect_nets = {"PROTECTED"};
+
+        RoutingPlanRunnerOptions ropt = opt;
+        ropt.base_options.only_parts = {"U1"};
+        ropt.base_options.drop_dangling = true;
+        ropt.base_options.reroute_nets = {"PROTECTED"};
+
+        const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(board, plan);
+        REQUIRE(rep.ok);
+        CHECK(rep.verdict == PlanVerdict::CompleteClean);
+        const int prot_idx = board.net_index("PROTECTED");
+        const int sig_idx = board.net_index("SIG_A");
+        REQUIRE(prot_idx >= 0);
+        REQUIRE(sig_idx >= 0);
+        // PROTECTED must stay completely untouched despite U1 being in base_options.only_parts!
+        CHECK(rep.result.fixed_wire_removed.empty());
+        CHECK(rep.result.removed_copper.empty());
+        CHECK(rep.result.nets[static_cast<std::size_t>(prot_idx)].wires.empty());
+        CHECK(copper_connected(board, rep.result, prot_idx, /*existing=*/true));
+        CHECK(copper_connected(board, rep.result, sig_idx, /*existing=*/true));
+    }
+
+    SECTION("Thread 6: pull_tight during cleanup_hygiene does not reshape protected nets") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "A1", 5000, 11000},
+            {"SMD1", "A2", 19000, 11000},
+            {"SMD1", "B1", 5000, 5000},
+            {"SMD1", "B2", 19000, 5000},
+        };
+        s.nets = {
+            {"SIG_A", {"A1-1", "A2-1"}},
+            {"SIG_B", {"B1-1", "B2-1"}},
+        };
+        const Board board = read_dsn(make_dsn(s));
+
+        // Stage 0 (custom) places a legal dogleg wire on SIG_A that pull_tight would normally straighten;
+        // Stage 1 routes SIG_B while protecting SIG_A;
+        // Stage 2 runs built-in cleanup_hygiene (pull_tight) -> SIG_A's dogleg must remain untouched!
+        const std::vector<Vec2> dogleg = {{5000.0, 11000.0}, {12000.0, 13000.0}, {19000.0, 11000.0}};
+        RoutingPlan plan;
+        RouteStageParams r_b;
+        r_b.net_patterns = {"SIG_B"};
+        r_b.protect_nets = {"SIG_A"};
+        plan.stages = {
+            {"seed_a", PlanStageKind::LengthMatch, true, true, false, LengthMatchStageParams{}},
+            {"route_b", PlanStageKind::Route, true, true, false, r_b},
+            {"cleanup_hygiene", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{true, false, false, false}},
+            {"verify", PlanStageKind::Verify, true, false, false, VerifyStageParams{true, 1.0, false}},
+        };
+
+        RoutingPlanRunner runner(opt);
+        runner.set_stage_id_handler("seed_a", [&](const PlanStage&, PlanStageContext& ctx) {
+            ctx.result.nets.resize(ctx.board.nets.size());
+            ctx.result.nets[0].wires.push_back({0, 250.0, dogleg});
+            ctx.has_routed = true;
+            return PlanStageOutcome{};
+        });
+
+        const PlanExecutionReport rep = runner.run(board, plan);
+        REQUIRE(rep.ok);
+        CHECK(rep.verdict == PlanVerdict::CompleteClean);
+        REQUIRE(rep.result.nets[0].wires.size() == 1);
+        REQUIRE(rep.result.nets[0].wires[0].pts.size() == dogleg.size());
+        for (std::size_t k = 0; k < dogleg.size(); ++k) {
+            CHECK(rep.result.nets[0].wires[0].pts[k].x == dogleg[k].x);
+            CHECK(rep.result.nets[0].wires[0].pts[k].y == dogleg[k].y);
+        }
+    }
+
+    SECTION("Thread 7: cost metrics include retained existing copper so shorter replacement passes strict gate") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 2;
+        s.comps = {
+            {"SMD1", "S1", 6000, 6000},
+            {"SMD1", "S2", 16000, 6000},
+        };
+        s.nets = {{"SIG_A", {"S1-1", "S2-1"}}};
+        // Long 26 mm existing detour (10 mm straight pads, detours up to y=14000: 8 + 10 + 8 = 26 mm).
+        s.wiring = "    (wire (path F.Cu 250  6000 6000  6000 14000  16000 14000  16000 6000) (net SIG_A) (type protect))\n";
+        const Board board = read_dsn(make_dsn(s));
+
+        RoutingPlan plan = make_default_autoroute_plan();
+        plan.stages[0].strict_objective = true;
+
+        RoutingPlanRunnerOptions ropt = opt;
+        ropt.base_options.reroute_nets = {"SIG_A"};
+        const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(board, plan);
+        REQUIRE(rep.ok);
+        CHECK(rep.verdict == PlanVerdict::CompleteClean);
+        CHECK_FALSE(rep.stages[0].rolled_back);
+        CHECK(rep.stages[0].before.track_um_quantized == 26000);
+        CHECK(rep.stages[0].kept.track_um_quantized < 15000);
+        CHECK(rep.stages[0].delta_track_um < 0);
+    }
+
+    SECTION("Thread 8: cleanup_hygiene via_reduce=true rejected without handler and default preset uses via_reduce=false") {
+        const Board board = make_simple_2layer_board();
+        const RoutingPlan preset = make_default_autoroute_plan();
+        CHECK_FALSE(std::get<CleanupHygieneStageParams>(preset.stages[1].params).via_reduce);
+
+        RoutingPlan need_vr = preset;
+        std::get<CleanupHygieneStageParams>(need_vr.stages[1].params).via_reduce = true;
+        const PlanExecutionReport rej = RoutingPlanRunner(opt).run(board, need_vr);
+        CHECK_FALSE(rej.ok);
+        CHECK(has_error_at(rej.validation_errors, "stages[1].params.via_reduce", "via_reduce=true"));
+
+        RoutingPlanRunner custom(opt);
+        custom.set_stage_handler(PlanStageKind::CleanupHygiene, [](const PlanStage&, PlanStageContext&) {
+            return PlanStageOutcome{};
+        });
+        const PlanExecutionReport ok_rep = custom.run(board, need_vr);
+        CHECK(ok_rep.ok);
+        CHECK(ok_rep.verdict == PlanVerdict::CompleteClean);
     }
 }
