@@ -7,6 +7,7 @@ add_executable(kr_tests
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
+  test_thermal_dc.cpp
   test_length_match.cpp
   test_router.cpp
   test_ses_writer.cpp
