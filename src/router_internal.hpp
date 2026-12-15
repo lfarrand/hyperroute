@@ -1185,7 +1185,7 @@ private:
     void apply_power_planes(RouteResult& res);
     void apply_obstacle_zones();
     void apply_current_sizing();
-    void finalize_power_plane_report(RouteResult& res) const;
+    void finalize_power_plane_report(RouteResult& res);
     void plan_nets();
 
     // A skipped net with planes: pads with no copper on a plane layer of the net need a via

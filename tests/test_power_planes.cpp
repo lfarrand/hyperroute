@@ -2267,3 +2267,367 @@ TEST_CASE("power_planes PR3: P0-1 advanced bridge stitching (2-layer bridge, via
         CHECK(saw_scattered_note);
     }
 }
+
+TEST_CASE("power_planes PR3 review regressions: threads #1-#19 and MSVC 19.52 Box::add", "[power_planes][kicad_pcb]") {
+    // 1. Threads #1 & #2 & #19: Disambiguated physical pad (zone_connect 2) for duplicate pad numbers (MP / MP@1),
+    //    plus error on ambiguous or unmatched override.
+    {
+        const std::string pcb_text = R"((kicad_pcb
+	(version 20240108)
+	(generator "pcbnew")
+	(general (thickness 1.6))
+	(layers
+		(0 "F.Cu" signal)
+		(2 "B.Cu" signal)
+		(44 "Edge.Cuts" user)
+	)
+	(net 0 "")
+	(net 1 "GND")
+	(gr_rect (start 0 0) (end 30 20) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+	(footprint "Test:Conn"
+		(layer "F.Cu")
+		(at 0 0)
+		(property "Reference" "J1")
+		(pad "MP" thru_hole circle (at 5 5) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "GND"))
+		(pad "MP" thru_hole circle (at 15 5) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "GND"))
+	)
+	(embedded_fonts no)
+)
+)";
+        KiCadPcb pcb = read_kicad_pcb(pcb_text);
+
+        // Disambiguating by position_um with DSN alias "MP@1" patches ONLY the (15, 5) physical pad.
+        KiCadEditSet edits;
+        edits.set_pad_zone_connect.push_back({"J1", "MP@1", 2, Vec2{15000.0, 5000.0}});
+        KiCadPcb patched = read_kicad_pcb(pcb.write_with_edits(edits));
+        REQUIRE(patched.footprints.size() == 1);
+        REQUIRE(patched.footprints[0].pads.size() == 2);
+        CHECK_FALSE(patched.footprints[0].pads[0].zone_connect.has_value());
+        REQUIRE(patched.footprints[0].pads[1].zone_connect.has_value());
+        CHECK(*patched.footprints[0].pads[1].zone_connect == 2);
+
+        // Ambiguous without position_um throws instead of silently modifying every duplicate pad.
+        KiCadEditSet amb;
+        amb.set_pad_zone_connect.push_back({"J1", "MP", 2});
+        CHECK_THROWS_AS(pcb.write_with_edits(amb), std::invalid_argument);
+
+        // Unmatched pad throws instead of silently claiming repair.
+        KiCadEditSet miss;
+        miss.set_pad_zone_connect.push_back({"J1", "99", 2, Vec2{1000.0, 1000.0}});
+        CHECK_THROWS_AS(pcb.write_with_edits(miss), std::invalid_argument);
+    }
+
+    // 2. Threads #3, #4, #7, #8: Span-aware FixedVia (blind F.Cu-In1.Cu via must NOT falsely connect B.Cu
+    //    islands or act as a B.Cu anchor) and padstack span enforcement in 2-layer bridge transitions.
+    {
+        BoardSpec s;
+        s.w = 32000;
+        s.h = 18000;
+        s.layers = 4;
+        s.comps = {
+            {"TP1", "G1", 5000, 9000},
+            {"TP1", "G2", 27000, 9000},
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        // Slice B.Cu (layer 3) vertically at x=16 mm.
+        Keepout kb;
+        kb.kind = Keepout::Kind::All;
+        kb.layer = 3;
+        kb.shape = Shape::capsule({16000, 0}, {16000, 18000}, 400);
+        b.keepouts.push_back(kb);
+        // Add a fixed blind F.Cu..In1.Cu GND via (using the through padstack 0, overridden per-instance!)
+        // plus a fixed F.Cu wire connecting G1 to that blind via: it must NOT touch B.Cu!
+        FixedVia fv;
+        fv.net = b.net_index("GND");
+        fv.padstack = 0;
+        fv.pos = {25000, 9000};  // directly over G2's B.Cu island, but blind F.Cu-In1.Cu ONLY!
+        fv.kind = ViaKind::Blind;
+        fv.layer_from = 0;
+        fv.layer_to = 1;
+        b.fixed_vias.push_back(fv);
+        FixedWire fw;
+        fw.net = b.net_index("GND");
+        fw.layer = 0;
+        fw.width = 250.0;
+        fw.pts = {{5000, 9000}, {25000, 9000}};
+        b.fixed_wires.push_back(fw);
+
+        RouterOptions opt;
+        opt.plane_specs = {"GND:B.Cu"};
+        opt.threads = 1;
+        RouteResult res;
+        res.nets.resize(b.nets.size());
+        PowerPlanePlanReport rep = plan_power_planes(b, opt);
+        // With should_stop=true we observe pure verification connectivity before stitching:
+        // blind via at (25000, 9000) does NOT touch B.Cu, so G1 and G2 stay disconnected!
+        PowerPlaneVerifyContext stop_ctx;
+        stop_ctx.should_stop = []() { return true; };
+        PowerPlaneVerifyStats st = verify_and_stitch_power_planes(b, opt, opt, res, rep, stop_ctx);
+        CHECK(st.stopped_early);
+        CHECK(st.searches == 0);
+        CHECK(st.expansions == 0);
+        CHECK(rep.islands_detected >= 1);
+        CHECK(rep.islands_remaining >= 1);
+
+        // Thread #8: If the board's ONLY padstack does not span F.Cu..B.Cu (e.g. blind F.Cu-In1.Cu),
+        // bridge stitching cannot jump F.Cu <-> B.Cu with that padstack and leaves 0 illegal vias.
+        Board b_blind_only = read_dsn(make_dsn(s));
+        b_blind_only.vias[0].kind = ViaKind::Blind;
+        b_blind_only.vias[0].layer_from = 0;
+        b_blind_only.vias[0].layer_to = 1;
+        Keepout kf_wall;
+        kf_wall.kind = Keepout::Kind::All;
+        kf_wall.layer = 0;
+        kf_wall.shape = Shape::capsule({16000, 0}, {16000, 18000}, 400);
+        b_blind_only.keepouts.push_back(kf_wall);
+        b_blind_only.keepouts.push_back(kb);
+        // Also block inner layers so no single-layer bridge works either.
+        for (int il : {1, 2}) {
+            Keepout ki = kb;
+            ki.layer = il;
+            b_blind_only.keepouts.push_back(ki);
+        }
+        RouteResult r_blind;
+        r_blind.nets.resize(b_blind_only.nets.size());
+        PowerPlanePlanReport rep_blind = plan_power_planes(b_blind_only, opt);
+        verify_and_stitch_power_planes(b_blind_only, opt, opt, r_blind, rep_blind);
+        CHECK(rep_blind.bridge_vias_placed == 0);
+        CHECK(rep_blind.islands_remaining >= 1);
+    }
+
+    // 3. Thread #5: Exact copper intersection (not square bbox corner) in island DSU linking.
+    {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 2;
+        s.comps = {{"TP1", "G1", 4000, 8000}, {"SMD1", "G2", 20000, 8000}};
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        // Put a B.Cu keepout leaving a corner gap right at (12000, 8000) and a G2 via at (12000, 8000)
+        // whose copper circle (r = 300 um) does NOT reach an island across a 350 um diagonal gap.
+        b.vias[0].diameter = 600.0;
+        Keepout kb;
+        kb.kind = Keepout::Kind::All;
+        kb.layer = 1;
+        kb.shape = Shape::capsule({12000, 0}, {12000, 16000}, 400);
+        b.keepouts.push_back(kb);
+
+        RouterOptions opt;
+        opt.plane_specs = {"GND:B.Cu"};
+        opt.threads = 1;
+        RouteResult res;
+        res.nets.resize(b.nets.size());
+        const int gi = b.net_index("GND");
+        // Place a via at x=12000 (inside the cleared gap; r=300 um, while surviving B.Cu starts >= 600 um away).
+        res.nets[static_cast<std::size_t>(gi)].vias.push_back({0, {12000.0, 8000.0}});
+        PowerPlanePlanReport rep = plan_power_planes(b, opt);
+        PowerPlaneVerifyContext stop_ctx;
+        stop_ctx.should_stop = []() { return true; };
+        verify_and_stitch_power_planes(b, opt, opt, res, rep, stop_ctx);
+        CHECK(rep.islands_detected >= 1);
+        CHECK(rep.islands_remaining >= 1);
+    }
+
+    // 4. Thread #6: Thermal pad with a severed West spoke does NOT falsely union across foreign copper.
+    {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 18000;
+        s.layers = 2;
+        s.comps = {
+            {"TP1", "G1", 15000, 9000},
+            {"TP1", "G2", 6000, 9000},
+            {"TP1", "G3", 24000, 9000},
+            {"TP1", "S1", 13600, 2000},
+            {"TP1", "S2", 13600, 16000},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1", "G3-1"}},
+            {"SIG", {"S1-1", "S2-1"}},
+        };
+        s.wiring = "    (wire (path B.Cu 300 13600 2000 13600 16000) (net SIG))\n";
+        Board b = read_dsn(make_dsn(s));
+        // Close top/bottom of SIG cut at x=13600 on B.Cu: G1's West spoke (toward x=13600) is cut by SIG,
+        // while North/South/East spokes connect G1 cleanly to G3! G2 on the left MUST stay detected as disconnected.
+        Keepout kt;
+        kt.kind = Keepout::Kind::All;
+        kt.layer = 1;
+        kt.shape = Shape::capsule({13600, 0}, {13600, 2500}, 400);
+        b.keepouts.push_back(kt);
+        Keepout kb = kt;
+        kb.shape = Shape::capsule({13600, 15500}, {13600, 18000}, 400);
+        b.keepouts.push_back(kb);
+
+        RouterOptions opt;
+        opt.plane_specs = {"GND:B.Cu"};
+        opt.threads = 1;
+        RouteResult res;
+        res.nets.resize(b.nets.size());
+        PowerPlanePlanReport rep = plan_power_planes(b, opt);
+        PowerPlaneVerifyContext stop_ctx;
+        stop_ctx.should_stop = []() { return true; };
+        verify_and_stitch_power_planes(b, opt, opt, res, rep, stop_ctx);
+        CHECK(rep.islands_detected >= 1);
+        CHECK(rep.islands_remaining >= 1);
+    }
+
+    // 5. Thread #9: Auto-split usefulness floor applies pruning even when ALL automatic rails fail -> 0 slivers.
+    {
+        // Board 10 x 6 mm with 2 power rails whose pads are interlaced so neither covers >= 50% or >= 10 mm^2.
+        BoardSpec s;
+        s.w = 10000;
+        s.h = 6000;
+        s.layers = 4;
+        s.comps = {
+            {"TP1", "G1", 1500, 1500}, {"TP1", "G2", 8500, 1500},
+            {"SMD1", "A1", 2000, 4000}, {"SMD1", "B1", 3200, 4000}, {"SMD1", "A2", 4400, 4000},
+            {"SMD1", "B2", 5600, 4000}, {"SMD1", "A3", 6800, 4000}, {"SMD1", "B3", 8000, 4000},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1"}},
+            {"+3V3", {"A1-1", "A2-1", "A3-1"}},
+            {"+5V", {"B1-1", "B2-1", "B3-1"}},
+        };
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions opt;
+        opt.auto_planes = true;
+        PowerPlanePlanReport plan = plan_power_planes(b, opt);
+        int in2_zones = 0;
+        for (const auto& pz : plan.zones) {
+            if (pz.layer_name == "In2.Cu") ++in2_zones;
+        }
+        CHECK(in2_zones == 0);
+    }
+
+    // 6. Thread #10: --only-nets leaves unselected plane nets untouched (no bridge tracks/vias, no unrouted count).
+    {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 16000;
+        s.layers = 2;
+        s.comps = {
+            {"TP1", "G1", 5000, 8000}, {"TP1", "G2", 25000, 8000},
+            {"SMD1", "A1", 5000, 13000}, {"SMD1", "A2", 25000, 13000},
+        };
+        s.nets = {{"GND", {"G1-1", "G2-1"}}, {"SIG", {"A1-1", "A2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        Keepout kb;
+        kb.kind = Keepout::Kind::All;
+        kb.layer = 1;
+        kb.shape = Shape::capsule({15000, 0}, {15000, 16000}, 400);
+        b.keepouts.push_back(kb);
+
+        RouterOptions opt;
+        opt.plane_specs = {"GND:B.Cu"};
+        opt.only_nets = {"SIG"};
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        const int gi = b.net_index("GND");
+        REQUIRE(gi >= 0);
+        CHECK(res.nets[static_cast<std::size_t>(gi)].wires.empty());
+        CHECK(res.nets[static_cast<std::size_t>(gi)].vias.empty());
+        CHECK(res.power_planes.bridge_wires_placed == 0);
+        CHECK(res.power_planes.islands_remaining == 0);
+        CHECK(res.connections_routed == res.connections);
+    }
+
+    // 7. Threads #12 & #16: Successful bridge stitching reconciles previously failed fanout counts & clears stale
+    //    issues AND reports positive A* expansions & searches merged into RouteResult.
+    {
+        BoardSpec s;
+        s.w = 32000;
+        s.h = 18000;
+        s.layers = 2;
+        s.comps = {{"TP1", "G1", 6000, 9000}, {"TP1", "G2", 26000, 9000}};
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        Keepout kb;
+        kb.kind = Keepout::Kind::All;
+        kb.layer = 1;
+        kb.shape = Shape::capsule({16000, 0}, {16000, 18000}, 400);
+        b.keepouts.push_back(kb);
+        // Add overlapping F.Cu baffles so no single straight line can cross x=16 mm -> A* MUST run!
+        Keepout kf1;
+        kf1.kind = Keepout::Kind::All;
+        kf1.layer = 0;
+        kf1.shape = Shape::capsule({14500, 0}, {14500, 14000}, 400);
+        b.keepouts.push_back(kf1);
+        Keepout kf2 = kf1;
+        kf2.shape = Shape::capsule({17500, 4000}, {17500, 18000}, 400);
+        b.keepouts.push_back(kf2);
+
+        RouterOptions opt;
+        opt.plane_specs = {"GND:B.Cu"};
+        opt.threads = 1;
+        RouteResult res;
+        res.nets.resize(b.nets.size());
+        const int gi = b.net_index("GND");
+        // Seed a stale failed fanout count & issue on GND to verify Thread #12 reconciliation.
+        res.nets[static_cast<std::size_t>(gi)].connections = 1;
+        res.nets[static_cast<std::size_t>(gi)].connections_routed = 0;
+        res.nets[static_cast<std::size_t>(gi)].issues.push_back("stale fanout failure");
+        PowerPlanePlanReport rep = plan_power_planes(b, opt);
+        PowerPlaneVerifyStats st = verify_and_stitch_power_planes(b, opt, opt, res, rep);
+        CHECK(rep.islands_remaining == 0);
+        CHECK(rep.islands_stitched >= 1);
+        CHECK(st.searches >= 1);
+        CHECK(st.expansions > 0);
+        CHECK(res.nets[static_cast<std::size_t>(gi)].connections_routed == 1);
+        CHECK(res.nets[static_cast<std::size_t>(gi)].issues.empty());
+
+        // End-to-end via route_board(): GND is the only net and is plane-skipped during negotiation,
+        // so positive res.expansions/res.searches prove bridge A* counters merged into router totals!
+        RouteResult full = route_board(b, opt);
+        CHECK(verify_routes(b, full, opt).empty());
+        CHECK(full.power_planes.islands_remaining == 0);
+        CHECK(full.expansions > 0);
+        CHECK(full.searches >= 1);
+    }
+
+    // 8. Threads #13 & #15: 2-layer auto_outer_rollback fails closed when cancelled (strips unsafe zone, no
+    //    second pass) and merges discarded first-pass work & phases on normal fallback.
+    {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 18000;
+        s.layers = 2;
+        s.comps = {{"TP1", "G1", 5000, 9000}, {"TP1", "G2", 25000, 9000}};
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        Board b = read_dsn(make_dsn(s));
+        for (const std::vector<Vec2>& poly : std::vector<std::vector<Vec2>>{
+                 {{7500, 0}, {22500, 0}, {22500, 18000}, {7500, 18000}},
+                 {{0, 0}, {30000, 0}, {30000, 6500}, {0, 6500}},
+                 {{0, 11500}, {30000, 11500}, {30000, 18000}, {0, 18000}},
+             }) {
+            Keepout kb;
+            kb.kind = Keepout::Kind::All;
+            kb.layer = 1;
+            kb.shape = Shape::polygon(poly);
+            b.keepouts.push_back(kb);
+        }
+
+        // Normal rollback: preserves discarded first-pass phases and work (Thread #15).
+        RouterOptions opt;
+        opt.auto_planes = true;
+        opt.threads = 1;
+        RouteResult res = route_board(b, opt);
+        CHECK(res.power_planes.auto_outer_rollback);
+        CHECK(res.power_planes.zones.empty());
+        bool saw_discarded_phase = false;
+        for (const auto& ph : res.phases) {
+            if (ph.name.rfind("auto-planes rollback, discarded: ", 0) == 0) saw_discarded_phase = true;
+        }
+        CHECK(saw_discarded_phase);
+
+        // Cancelled run: fails closed, strips unsafe auto outer zone without running a second pass (Thread #13).
+        RouterOptions copt = opt;
+        copt.cancel = []() { return true; };
+        copt.cancel_poll_ms = 0;
+        RouteResult cres = route_board(b, copt);
+        CHECK(cres.stopped_early);
+        CHECK(cres.power_planes.auto_outer_rollback);
+        CHECK(cres.power_planes.zones.empty());
+    }
+}

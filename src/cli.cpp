@@ -1758,9 +1758,51 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             kz.layers = {canonical_layer(pz.layer, pz.layer_name)};
             edits.add_zones.push_back(std::move(kz));
         }
+        auto strip_dsn_alias = [](std::string_view s) -> std::string_view {
+            const std::size_t at = s.rfind('@');
+            if (at == std::string_view::npos || at == 0 || at + 1 >= s.size()) return s;
+            for (std::size_t i = at + 1; i < s.size(); ++i) {
+                if (s[i] < '0' || s[i] > '9') return s;
+            }
+            return s.substr(0, at);
+        };
+        std::vector<SolidConnectPadOverride> matched_overrides;
         for (const auto& sp : res.power_planes.solid_pad_overrides) {
-            edits.set_pad_zone_connect.push_back({sp.ref, sp.pin, 2});
+            const std::string_view base_num = strip_dsn_alias(sp.pin);
+            const Vec2 kicad_pos{sp.pos_dsn.x, -sp.pos_dsn.y};
+            const KiCadPad* best = nullptr;
+            double best_d = 150.0;
+            for (const auto& fp : pcb_in_doc->footprints) {
+                if (fp.reference != sp.ref) continue;
+                for (const auto& pad : fp.pads) {
+                    if (pad.pad_number != sp.pin && pad.pad_number != base_num) continue;
+                    const double d = norm(pad.position_um - kicad_pos);
+                    if (d <= best_d) {
+                        best_d = d;
+                        best = &pad;
+                    }
+                }
+            }
+            if (best) {
+                edits.set_pad_zone_connect.push_back({sp.ref, best->pad_number, 2, best->position_um});
+                matched_overrides.push_back(sp);
+            } else {
+                const std::string msg = "power planes: unmatched starved-thermal solid override for pad " + sp.ref +
+                                        "-" + sp.pin + " (net '" + sp.net_name + "' on " + sp.layer_name +
+                                        ") in native .kicad_pcb";
+                res.power_planes.notes.push_back(msg);
+                res.notes.push_back(msg);
+                if (res.power_planes.starved_thermals_upgraded > 0) --res.power_planes.starved_thermals_upgraded;
+                for (auto& pz : res.power_planes.zones) {
+                    if (pz.net_name == sp.net_name && pz.layer_name == sp.layer_name &&
+                        pz.starved_thermals_upgraded > 0) {
+                        --pz.starved_thermals_upgraded;
+                        break;
+                    }
+                }
+            }
         }
+        res.power_planes.solid_pad_overrides = std::move(matched_overrides);
 
         std::string pcb_bytes;
         try {

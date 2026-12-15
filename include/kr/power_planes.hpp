@@ -8,6 +8,8 @@
 // planned_zone_to_kicad() converts them into KiCad's native frame (um, y down).
 
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -93,6 +95,7 @@ struct SolidConnectPadOverride {
     std::string net_name;
     std::string layer_name;
     int valid_spokes = 0;
+    Vec2 pos_dsn{};  // DSN world coords (Y up) for physical-pad disambiguation
 };
 
 struct PowerPlanePlanReport {
@@ -123,13 +126,27 @@ struct RouteResult;
 // When !opt.auto_planes && opt.plane_specs.empty(), returns an empty disabled plan with zero overhead.
 PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& opt);
 
+// Optional router context passed into `verify_and_stitch_power_planes()` for net-selection
+// filtering (Thread #10), cancellation/time-limit polling (Thread #17), and A* work accounting (Thread #16).
+struct PowerPlaneVerifyContext {
+    std::vector<std::uint8_t> net_selected;  // empty = all nets selected; else 1 = selected
+    std::function<bool()> should_stop;       // optional stop/cancel predicate (e.g. GridRouter::out_of_time)
+};
+
+struct PowerPlaneVerifyStats {
+    long long expansions = 0;
+    long long searches = 0;
+    bool stopped_early = false;
+};
+
 // Post-route pour-island flood-fill verification, starved-thermal PTH pad detection/upgrade (P1-4),
 // automatic clearance-verified island-bridging stitching vias & opposite-layer jumper tracks (P0-1),
 // and safe 2-layer auto outer-pour coverage/rollback evaluation (P2-7).
 // `opt_with_margin` is the router's margin-inflated options; `raw_opt` is the un-inflated user options.
-void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt_with_margin,
-                                    const RouterOptions& raw_opt, RouteResult& res,
-                                    PowerPlanePlanReport& report);
+PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt_with_margin,
+                                                     const RouterOptions& raw_opt, RouteResult& res,
+                                                     PowerPlanePlanReport& report,
+                                                     const PowerPlaneVerifyContext& ctx = {});
 
 // Convert a planned plane zone (DSN y-up frame) to a KiCadZone (KiCad y-down frame) with
 // deterministic UUIDv5 derived from (net_name, layer_name, index).

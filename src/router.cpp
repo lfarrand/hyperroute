@@ -873,11 +873,34 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
     // P2-7: Safe 2-layer --auto-planes rollback: if automatic outer B.Cu GND pour had
     // insufficient surviving coverage or unstitchable disconnected islands, cleanly fall back
     // to normal routing so 2-layer --auto-planes never leaves silent opens.
-    if (opt.auto_planes && board.layers.size() == 2 && !first.stopped_early &&
-        first.power_planes.auto_outer_rollback) {
+    if (opt.auto_planes && board.layers.size() == 2 && first.power_planes.auto_outer_rollback) {
+        if (first.stopped_early) {
+            // Fail closed on cancellation/deadline: strip unsafe automatic outer pours without
+            // starting another full route pass.
+            auto& zones = first.power_planes.zones;
+            zones.erase(std::remove_if(zones.begin(), zones.end(),
+                                       [](const PlannedPlaneZone& pz) { return pz.auto_outer_pour; }),
+                        zones.end());
+            for (const auto& msg : first.power_planes.notes) first.notes.push_back(msg);
+            return first;
+        }
         RouterOptions fb_opt = opt;
         fb_opt.auto_planes = false;
-        RouteResult fallback = route_once(board, fb_opt);
+        // Run through the full single-board driver so contested mask-aperture retry still applies.
+        RouteResult fallback = detail::route_board_single(board, fb_opt);
+        // Preserve discarded first attempt's work, timing, and phases (matching mask-claim retry).
+        std::vector<PhaseProfile> phases;
+        phases.reserve(first.phases.size() + fallback.phases.size());
+        for (PhaseProfile ph : first.phases) {
+            ph.name = "auto-planes rollback, discarded: " + ph.name;
+            phases.push_back(std::move(ph));
+        }
+        for (PhaseProfile& ph : fallback.phases) phases.push_back(std::move(ph));
+        fallback.phases = std::move(phases);
+        fallback.expansions += first.expansions;
+        fallback.searches += first.searches;
+        fallback.seconds += first.seconds;
+        fallback.stopped_early = fallback.stopped_early || first.stopped_early;
         fallback.power_planes.enabled = true;
         fallback.power_planes.auto_outer_rollback = true;
         for (const auto& msg : first.power_planes.notes) {

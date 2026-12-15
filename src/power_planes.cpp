@@ -19,6 +19,7 @@
 
 #include "kr/current_sizing.hpp"
 #include "kr/router.hpp"
+#include "kr/via_spans.hpp"
 #include "obstacles.hpp"
 
 namespace kr {
@@ -1250,13 +1251,12 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
                         pruned = true;
                     }
                 }
-                if (pruned && !kept_nets.empty()) {
+                if (pruned) {
                     nets_on_layer = std::move(kept_nets);
-                } else {
-                    pruned = false;
                 }
             }
         }
+        if (nets_on_layer.empty()) continue;
 
         if (nets_on_layer.size() == 1) {
             const int ni = nets_on_layer[0];
@@ -1586,6 +1586,7 @@ struct ZoneRaster {
     int surviving_count = 0;
     int main_island = -1;
     std::set<int> solid_upgraded_pads;  // board pad indices upgraded to solid connect
+    std::map<int, std::array<bool, 4>> valid_pad_spokes;  // per-pad unobstructed cardinal spokes
 };
 
 void flood_fill_zone_raster(ZoneRaster& zr) {
@@ -1657,16 +1658,56 @@ void simplify_polyline(std::vector<Vec2>& pts) {
 
 }  // namespace
 
-void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt_with_margin,
-                                    const RouterOptions& raw_opt, RouteResult& res,
-                                    PowerPlanePlanReport& report) {
-    if (report.zones.empty() || board.layers.empty()) return;
+PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt_with_margin,
+                                                     const RouterOptions& raw_opt, RouteResult& res,
+                                                     PowerPlanePlanReport& report,
+                                                     const PowerPlaneVerifyContext& ctx) {
+    PowerPlaneVerifyStats stats;
+    if (report.zones.empty() || board.layers.empty()) return stats;
+
+    auto stopped = [&]() -> bool {
+        if (stats.stopped_early) return true;
+        if (ctx.should_stop && ctx.should_stop()) {
+            stats.stopped_early = true;
+            return true;
+        }
+        return false;
+    };
+    (void)stopped();
 
     const int nl = static_cast<int>(board.layers.size());
     std::unique_ptr<detail::StaticChecker> statics;
     auto ensure_statics = [&]() -> const detail::StaticChecker& {
         if (!statics) statics = std::make_unique<detail::StaticChecker>(board, opt_with_margin);
         return *statics;
+    };
+
+    struct EffectiveVia {
+        int padstack = -1;
+        Vec2 pos{};
+        double diameter = 0.0;
+        double drill = 0.0;
+        LayerSpan span{-1, -1};
+    };
+
+    auto make_effective_routed_via = [&](const RoutedVia& rv, EffectiveVia& out_ev) -> bool {
+        if (rv.padstack < 0 || static_cast<std::size_t>(rv.padstack) >= board.vias.size()) return false;
+        const ViaPadstack& vps = board.vias[static_cast<std::size_t>(rv.padstack)];
+        out_ev = {rv.padstack, rv.pos, vps.diameter, vps.drill, effective_via_span(board, vps)};
+        return true;
+    };
+
+    auto make_effective_fixed_via = [&](const FixedVia& fv, EffectiveVia& out_ev) -> bool {
+        const bool known = fv.padstack >= 0 && static_cast<std::size_t>(fv.padstack) < board.vias.size();
+        const double dia = known ? board.vias[static_cast<std::size_t>(fv.padstack)].diameter : 0.0;
+        const double drl = known ? board.vias[static_cast<std::size_t>(fv.padstack)].drill : 0.0;
+        const bool has_override = (fv.layer_from >= 0 || fv.layer_to >= 0);
+        const LayerSpan sp = has_override
+                                 ? resolve_via_span(board, fv)
+                                 : (known ? effective_via_span(board, board.vias[static_cast<std::size_t>(fv.padstack)])
+                                          : LayerSpan{0, std::max(0, nl - 1)});
+        out_ev = {fv.padstack, fv.pos, dia, drl, sp};
+        return true;
     };
 
     auto inside_inset_poly = [](Vec2 pt, const std::vector<Vec2>& poly, double inset) -> bool {
@@ -1779,12 +1820,19 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                 }
             }
             for (const RoutedVia& ov : onr.vias) {
-                const bool known = ov.padstack >= 0 && static_cast<std::size_t>(ov.padstack) < board.vias.size();
-                if (!known) continue;
-                const ViaPadstack& vps = board.vias[static_cast<std::size_t>(ov.padstack)];
-                const int lo = std::min(vps.top, vps.bot), hi = std::max(vps.top, vps.bot);
-                if (layer < lo || layer > hi) continue;
-                fvias.push_back({ov.pos, 0.5 * vps.diameter, vps.drill, need_cu});
+                EffectiveVia ev;
+                if (!make_effective_routed_via(ov, ev)) continue;
+                if (!via_touches_layer(ev.span, layer)) continue;
+                fvias.push_back({ev.pos, 0.5 * ev.diameter, ev.drill, need_cu});
+            }
+            for (std::size_t fi = 0; fi < board.fixed_vias.size(); ++fi) {
+                const FixedVia& fv = board.fixed_vias[fi];
+                if (fv.net != static_cast<int>(oi)) continue;
+                if (fi < res.fixed_via_removed.size() && res.fixed_via_removed[fi]) continue;
+                EffectiveVia ev;
+                make_effective_fixed_via(fv, ev);
+                if (ev.diameter <= 0.0 || !via_touches_layer(ev.span, layer)) continue;
+                fvias.push_back({ev.pos, 0.5 * ev.diameter, ev.drill, need_cu});
             }
         }
     };
@@ -1830,16 +1878,21 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
         return wires;
     };
 
-    auto collect_surviving_vias = [&](int ni) -> std::vector<RoutedVia> {
-        std::vector<RoutedVia> vias;
+    auto collect_surviving_vias = [&](int ni) -> std::vector<EffectiveVia> {
+        std::vector<EffectiveVia> vias;
         if (ni < 0 || static_cast<std::size_t>(ni) >= res.nets.size()) return vias;
         const NetRoute& nr = res.nets[static_cast<std::size_t>(ni)];
-        vias.insert(vias.end(), nr.vias.begin(), nr.vias.end());
+        for (const RoutedVia& rv : nr.vias) {
+            EffectiveVia ev;
+            if (make_effective_routed_via(rv, ev)) vias.push_back(ev);
+        }
         for (std::size_t fi = 0; fi < board.fixed_vias.size(); ++fi) {
             const FixedVia& fv = board.fixed_vias[fi];
             if (fv.net != ni) continue;
             if (fi < res.fixed_via_removed.size() && res.fixed_via_removed[fi]) continue;
-            vias.push_back({fv.padstack, fv.pos});
+            EffectiveVia ev;
+            make_effective_fixed_via(fv, ev);
+            vias.push_back(ev);
         }
         return vias;
     };
@@ -1922,10 +1975,8 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
         };
 
         auto clear_segment = [&](Vec2 a, Vec2 b, double r) {
-            Box bb;
-            bb.add(a);
-            bb.add(b);
-            bb = bb.inflated(r);
+            const Box bb{std::min(a.x, b.x) - r, std::min(a.y, b.y) - r,
+                         std::max(a.x, b.x) + r, std::max(a.y, b.y) + r};
             clear_box_iter(bb, [&](Vec2 c) { return dist_point_segment(c, a, b) <= r; });
         };
 
@@ -1973,14 +2024,12 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                     clear_segment(ow.pts[k], ow.pts[k + 1], rad);
                 }
             }
-            const std::vector<RoutedVia> ovias = collect_surviving_vias(static_cast<int>(oi));
-            for (const RoutedVia& ov : ovias) {
-                if (ov.padstack < 0 || static_cast<std::size_t>(ov.padstack) >= board.vias.size()) continue;
-                const ViaPadstack& vps = board.vias[static_cast<std::size_t>(ov.padstack)];
-                if (layer < std::min(vps.top, vps.bot) || layer > std::max(vps.top, vps.bot)) continue;
-                const double vr = 0.5 * vps.diameter + clr;
+            const std::vector<EffectiveVia> ovias = collect_surviving_vias(static_cast<int>(oi));
+            for (const EffectiveVia& ov : ovias) {
+                if (ov.diameter <= 0.0 || !via_touches_layer(ov.span, layer)) continue;
+                const double vr = 0.5 * ov.diameter + clr;
                 const double hr =
-                    vps.drill > 0.0 ? (0.5 * vps.drill + std::max(raw_opt.hole_clearance_um, pz.clearance_um)) : 0.0;
+                    ov.drill > 0.0 ? (0.5 * ov.drill + std::max(raw_opt.hole_clearance_um, pz.clearance_um)) : 0.0;
                 clear_disk(ov.pos, std::max(vr, hr) + half_min_w + cell_pad);
             }
         }
@@ -2058,6 +2107,11 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
     std::set<std::pair<std::string, std::string>> recorded_solid_overrides;
 
     for (const auto& [ni, zidxs] : zones_by_net) {
+        if (!ctx.net_selected.empty() &&
+            (static_cast<std::size_t>(ni) >= ctx.net_selected.size() ||
+             ctx.net_selected[static_cast<std::size_t>(ni)] == 0)) {
+            continue;
+        }
         const Net& bn = board.nets[static_cast<std::size_t>(ni)];
         std::vector<ZoneRaster> rasters(zidxs.size());
         for (std::size_t r = 0; r < zidxs.size(); ++r) {
@@ -2106,7 +2160,9 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                 const Vec2 pc{0.5 * (pbb.x0 + pbb.x1), 0.5 * (pbb.y0 + pbb.y1)};
 
                 int valid_main_spokes = 0;
-                for (const Vec2& dir : kCardDirs) {
+                std::array<bool, 4> spoke_ok = {false, false, false, false};
+                for (std::size_t d_idx = 0; d_idx < kCardDirs.size(); ++d_idx) {
+                    const Vec2& dir = kCardDirs[d_idx];
                     const double edge_r = (dir.x != 0.0) ? hx : hy;
                     const Vec2 p0{pc.x + dir.x * (edge_r + 0.25 * spoke_gap),
                                   pc.y + dir.y * (edge_r + 0.25 * spoke_gap)};
@@ -2166,6 +2222,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                         }
                     }
                     if (blocked) continue;
+                    spoke_ok[d_idx] = true;
 
                     // Verify spoke tip lands in a surviving cell on the main connected zone body
                     // (not an isolated peninsula trapped between pin-header antipads).
@@ -2185,6 +2242,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                     }
                     if (hits_main) ++valid_main_spokes;
                 }
+                zr.valid_pad_spokes[pi] = spoke_ok;
 
                 if (valid_main_spokes < 2) {
                     ++pz.starved_thermals_detected;
@@ -2193,7 +2251,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                     any_upgraded = true;
                     if (recorded_solid_overrides.insert({pad.ref, pad.pin}).second) {
                         report.solid_pad_overrides.push_back(
-                            {pad.ref, pad.pin, pz.net_name, pz.layer_name, valid_main_spokes});
+                            {pad.ref, pad.pin, pz.net_name, pz.layer_name, valid_main_spokes, pad.pos});
                         ++pz.starved_thermals_upgraded;
                         ++report.starved_thermals_upgraded;
                     }
@@ -2222,7 +2280,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
         // and surviving pour islands across all zones of net `ni`.
         struct NetConnectivity {
             std::vector<RoutedWire> wires;
-            std::vector<RoutedVia> vias;
+            std::vector<EffectiveVia> vias;
             std::vector<int> parent;
             std::vector<std::size_t> zone_isl_off;
             std::size_t wire_off = 0;
@@ -2288,11 +2346,9 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                     }
                 }
                 for (std::size_t vi = 0; vi < nc.vias.size(); ++vi) {
-                    const RoutedVia& rv = nc.vias[vi];
-                    if (rv.padstack < 0 || static_cast<std::size_t>(rv.padstack) >= board.vias.size()) continue;
-                    const ViaPadstack& vps = board.vias[static_cast<std::size_t>(rv.padstack)];
-                    if (l < std::min(vps.top, vps.bot) || l > std::max(vps.top, vps.bot)) continue;
-                    Shape s = Shape::circle(rv.pos, 0.5 * std::max(vps.diameter, 1.0));
+                    const EffectiveVia& ev = nc.vias[vi];
+                    if (ev.diameter <= 0.0 || !via_touches_layer(ev.span, l)) continue;
+                    Shape s = Shape::circle(ev.pos, 0.5 * std::max(ev.diameter, 1.0));
                     litems.push_back({s, s.bbox(), static_cast<int>(nc.via_off + vi)});
                 }
                 for (std::size_t i = 0; i < litems.size(); ++i) {
@@ -2318,32 +2374,41 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                 if (zr.island_cells.empty()) continue;
 
                 auto link_pt_radius = [&](Vec2 pos, double rad, int node) {
-                    const int gx0 = std::max(0, static_cast<int>(std::floor((pos.x - rad - pg.x0) / pg.cell_um)));
-                    const int gx1 = std::min(pg.nx - 1, static_cast<int>(std::floor((pos.x + rad - pg.x0) / pg.cell_um)));
-                    const int gy0 = std::max(0, static_cast<int>(std::floor((pos.y - rad - pg.y0) / pg.cell_um)));
-                    const int gy1 = std::min(pg.ny - 1, static_cast<int>(std::floor((pos.y + rad - pg.y0) / pg.cell_um)));
+                    const double half_c = 0.5 * pg.cell_um;
+                    const double qrad = rad + half_c;
+                    const double rad2 = rad * rad;
+                    const int gx0 = std::max(0, static_cast<int>(std::floor((pos.x - qrad - pg.x0) / pg.cell_um)));
+                    const int gx1 = std::min(pg.nx - 1, static_cast<int>(std::floor((pos.x + qrad - pg.x0) / pg.cell_um)));
+                    const int gy0 = std::max(0, static_cast<int>(std::floor((pos.y - qrad - pg.y0) / pg.cell_um)));
+                    const int gy1 = std::min(pg.ny - 1, static_cast<int>(std::floor((pos.y + qrad - pg.y0) / pg.cell_um)));
                     for (int gy = gy0; gy <= gy1; ++gy) {
                         for (int gx = gx0; gx <= gx1; ++gx) {
                             const int cid = zr.comp_id[pg.cidx(gx, gy)];
-                            if (cid >= 0) nc.uf_union(node, static_cast<int>(ioff + static_cast<std::size_t>(cid)));
+                            if (cid < 0) continue;
+                            // Exact circle-to-cell-square intersection (Thread #5): never union
+                            // bbox corners that lie outside the actual copper disk.
+                            const Vec2 cc = pg.cell_center(gx, gy);
+                            const double dx = std::max(0.0, std::abs(pos.x - cc.x) - half_c);
+                            const double dy = std::max(0.0, std::abs(pos.y - cc.y) - half_c);
+                            if (dx * dx + dy * dy <= rad2 + 1e-6) {
+                                nc.uf_union(node, static_cast<int>(ioff + static_cast<std::size_t>(cid)));
+                            }
                         }
                     }
                 };
 
                 // Vias connect solid to zones they span.
                 for (std::size_t vi = 0; vi < nc.vias.size(); ++vi) {
-                    const RoutedVia& rv = nc.vias[vi];
-                    if (rv.padstack < 0 || static_cast<std::size_t>(rv.padstack) >= board.vias.size()) continue;
-                    const ViaPadstack& vps = board.vias[static_cast<std::size_t>(rv.padstack)];
-                    if (zr.layer < std::min(vps.top, vps.bot) || zr.layer > std::max(vps.top, vps.bot)) continue;
-                    link_pt_radius(rv.pos, 0.5 * vps.diameter + 0.5 * pg.cell_um, static_cast<int>(nc.via_off + vi));
+                    const EffectiveVia& ev = nc.vias[vi];
+                    if (ev.diameter <= 0.0 || !via_touches_layer(ev.span, zr.layer)) continue;
+                    link_pt_radius(ev.pos, 0.5 * ev.diameter, static_cast<int>(nc.via_off + vi));
                 }
 
                 // Wires on zone layer connect directly to surviving islands they touch.
                 for (std::size_t wi = 0; wi < nc.wires.size(); ++wi) {
                     const RoutedWire& w = nc.wires[wi];
                     if (w.layer != zr.layer) continue;
-                    const double hw = 0.5 * w.width + 0.5 * pg.cell_um;
+                    const double hw = 0.5 * w.width;
                     for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
                         const double len = norm(w.pts[k + 1] - w.pts[k]);
                         const int steps = std::max(1, static_cast<int>(std::ceil(len / (0.5 * pg.cell_um))));
@@ -2356,7 +2421,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                     }
                 }
 
-                // Pads on zone layer connect either solid or via surviving cardinal spokes.
+                // Pads on zone layer connect either solid or via genuinely surviving cardinal spokes.
                 const double spoke_w = std::max(150.0, pz.thermal_bridge_width_um);
                 const double spoke_gap = std::max(150.0, pz.thermal_gap_um);
                 for (std::size_t pki = 0; pki < on_board_pads.size(); ++pki) {
@@ -2364,13 +2429,18 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                     const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
                     if (!point_in_polygon(pad.pos, pz.outline_dsn)) continue;
                     Box pbb;
+                    std::vector<const Shape*> lshapes;
                     for (const auto& cs : pad.copper) {
-                        if (cs.layer == -1 || cs.layer == zr.layer) pbb.add(cs.shape.bbox());
+                        if (cs.layer == -1 || cs.layer == zr.layer) {
+                            pbb.add(cs.shape.bbox());
+                            lshapes.push_back(&cs.shape);
+                        }
                     }
                     if (pbb.empty()) continue;
                     const bool is_solid = (pz.connect_pads_mode == "yes") || (zr.solid_upgraded_pads.count(pi) != 0);
                     if (is_solid) {
-                        const Box qbb = pbb.inflated(0.5 * pg.cell_um);
+                        const double half_c = 0.5 * pg.cell_um;
+                        const Box qbb = pbb.inflated(half_c);
                         const int gx0 = std::max(0, static_cast<int>(std::floor((qbb.x0 - pg.x0) / pg.cell_um)));
                         const int gx1 = std::min(pg.nx - 1, static_cast<int>(std::floor((qbb.x1 - pg.x0) / pg.cell_um)));
                         const int gy0 = std::max(0, static_cast<int>(std::floor((qbb.y0 - pg.y0) / pg.cell_um)));
@@ -2378,7 +2448,17 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                         for (int gy = gy0; gy <= gy1; ++gy) {
                             for (int gx = gx0; gx <= gx1; ++gx) {
                                 const int cid = zr.comp_id[pg.cidx(gx, gy)];
-                                if (cid >= 0) {
+                                if (cid < 0) continue;
+                                // Require actual pad-copper intersection with the cell (Thread #5).
+                                const Vec2 cc = pg.cell_center(gx, gy);
+                                bool touches = false;
+                                for (const Shape* sh : lshapes) {
+                                    if (dist_point_shape(cc, *sh) <= half_c + 1e-6) {
+                                        touches = true;
+                                        break;
+                                    }
+                                }
+                                if (touches) {
                                     nc.uf_union(static_cast<int>(pki),
                                                 static_cast<int>(ioff + static_cast<std::size_t>(cid)));
                                 }
@@ -2388,11 +2468,50 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                         const double hx = 0.5 * (pbb.x1 - pbb.x0);
                         const double hy = 0.5 * (pbb.y1 - pbb.y0);
                         const Vec2 pc{0.5 * (pbb.x0 + pbb.x1), 0.5 * (pbb.y0 + pbb.y1)};
-                        for (const Vec2& dir : kCardDirs) {
+                        const auto sp_it = zr.valid_pad_spokes.find(pi);
+                        for (std::size_t d_idx = 0; d_idx < kCardDirs.size(); ++d_idx) {
+                            // Thread #6: only union genuinely unobstructed spokes from the thermal audit,
+                            // and verify continuous surviving copper along the spoke corridor so a severed
+                            // spoke never bridges across foreign copper to an isolated island.
+                            if (sp_it != zr.valid_pad_spokes.end() && !sp_it->second[d_idx]) continue;
+                            const Vec2& dir = kCardDirs[d_idx];
                             const double edge_r = (dir.x != 0.0) ? hx : hy;
-                            const Vec2 p1{pc.x + dir.x * (edge_r + spoke_gap + 0.5 * spoke_w),
-                                          pc.y + dir.y * (edge_r + spoke_gap + 0.5 * spoke_w)};
-                            link_pt_radius(p1, 0.5 * pg.cell_um, static_cast<int>(pki));
+                            const double start_d = edge_r + 0.25 * pg.cell_um;
+                            const double end_d = edge_r + spoke_gap + 0.5 * spoke_w;
+                            const int nsteps = std::max(1, static_cast<int>(std::ceil((end_d - start_d) / (0.5 * pg.cell_um))));
+                            int landed_cid = -1;
+                            bool unbroken = true;
+                            for (int st = 0; st <= nsteps; ++st) {
+                                const double dist = start_d + (end_d - start_d) * (static_cast<double>(st) / static_cast<double>(nsteps));
+                                const Vec2 pt{pc.x + dir.x * dist, pc.y + dir.y * dist};
+                                const int gx = static_cast<int>(std::floor((pt.x - pg.x0) / pg.cell_um));
+                                const int gy = static_cast<int>(std::floor((pt.y - pg.y0) / pg.cell_um));
+                                if (gx < 0 || gx >= pg.nx || gy < 0 || gy >= pg.ny) {
+                                    unbroken = false;
+                                    break;
+                                }
+                                const int cid = zr.comp_id[pg.cidx(gx, gy)];
+                                if (cid < 0) {
+                                    // Allow the first sample if it still sits inside pad copper (d <= 0 carved).
+                                    bool inside_pad = false;
+                                    for (const Shape* sh : lshapes) {
+                                        if (dist_point_shape(pt, *sh) <= 0.5 * pg.cell_um) {
+                                            inside_pad = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!inside_pad) {
+                                        unbroken = false;
+                                        break;
+                                    }
+                                } else {
+                                    landed_cid = cid;
+                                }
+                            }
+                            if (unbroken && landed_cid >= 0) {
+                                nc.uf_union(static_cast<int>(pki),
+                                            static_cast<int>(ioff + static_cast<std::size_t>(landed_cid)));
+                            }
                         }
                     }
                 }
@@ -2417,6 +2536,18 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
         if (initial_disconnected == 0) continue;
 
         const int via_ps = bn.via >= 0 ? bn.via : (board.vias.empty() ? -1 : 0);
+        auto find_via_ps_spanning = [&](int l0, int l1) -> int {
+            auto spans_both = [&](int ps_idx) -> bool {
+                if (ps_idx < 0 || static_cast<std::size_t>(ps_idx) >= board.vias.size()) return false;
+                const LayerSpan sp = effective_via_span(board, board.vias[static_cast<std::size_t>(ps_idx)]);
+                return via_touches_layer(sp, l0) && via_touches_layer(sp, l1);
+            };
+            if (spans_both(via_ps)) return via_ps;
+            for (std::size_t i = 0; i < board.vias.size(); ++i) {
+                if (spans_both(static_cast<int>(i))) return static_cast<int>(i);
+            }
+            return -1;
+        };
         const double def_w = board.default_width > 0.0 ? board.default_width : 125.0;
         const double bridge_w = std::max({bn.width > 0.0 ? bn.width : def_w, bn.min_width, def_w});
         const double narrow_w = std::max(bn.min_width, def_w);
@@ -2472,6 +2603,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
             for (std::size_t r = 0; r < rasters.size(); ++r) {
                 const ZoneRaster& zr = rasters[r];
                 if (zr.layer == skip_layer) continue;
+                if (skip_layer >= 0 && find_via_ps_spanning(zr.layer, skip_layer) != via_ps) continue;
                 const PlannedPlaneZone& pz = report.zones[zidxs[r]];
                 const PlaneGrid& pg = zr.pg;
                 const std::size_t ioff = cur_nc.zone_isl_off[r];
@@ -2526,6 +2658,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                 double score = 0.0;
                 Vec2 pos;
                 int other_root = -1;
+                int ps_idx = -1;
             };
             std::vector<OverlapCand> cands;
             for (std::size_t r1 = 0; r1 < rasters.size(); ++r1) {
@@ -2534,6 +2667,8 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                 const std::size_t io1 = cur_nc.zone_isl_off[r1];
                 for (std::size_t r2 = 0; r2 < rasters.size(); ++r2) {
                     if (r1 == r2 || rasters[r2].layer == z1.layer) continue;
+                    const int span_ps = find_via_ps_spanning(z1.layer, rasters[r2].layer);
+                    if (span_ps < 0) continue;
                     const ZoneRaster& z2 = rasters[r2];
                     const PlannedPlaneZone& pz2 = report.zones[zidxs[r2]];
                     const std::size_t io2 = cur_nc.zone_isl_off[r2];
@@ -2571,7 +2706,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                                     }
                                 }
                             }
-                            cands.push_back({static_cast<double>(open_nbr), pos, root2});
+                            cands.push_back({static_cast<double>(open_nbr), pos, root2, span_ps});
                         }
                     }
                 }
@@ -2582,9 +2717,19 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                 for (std::size_t pki = 0; pki < on_board_pads.size(); ++pki) {
                     if (cur_nc.uf_find(static_cast<int>(pki)) != comp_root) continue;
                     const Pad& pad = board.pads[static_cast<std::size_t>(on_board_pads[pki])];
+                    int pad_l = -1;
+                    for (const auto& cs : pad.copper) {
+                        if (cs.layer >= 0) {
+                            pad_l = cs.layer;
+                            break;
+                        }
+                    }
+                    if (pad_l < 0) continue;
                     for (std::size_t r2 = 0; r2 < rasters.size(); ++r2) {
                         const ZoneRaster& z2 = rasters[r2];
                         if (pad.on_layer(z2.layer)) continue;
+                        const int span_ps = find_via_ps_spanning(pad_l, z2.layer);
+                        if (span_ps < 0) continue;
                         const PlannedPlaneZone& pz2 = report.zones[zidxs[r2]];
                         const std::size_t io2 = cur_nc.zone_isl_off[r2];
                         Box pbb;
@@ -2602,7 +2747,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                                 if (root2 == comp_root) continue;
                                 const Vec2 pos = z2.pg.cell_center(gx, gy);
                                 if (!inside_inset_poly(pos, pz2.outline_dsn, inset)) continue;
-                                cands.push_back({1.0, pos, root2});
+                                cands.push_back({1.0, pos, root2, span_ps});
                             }
                         }
                     }
@@ -2612,14 +2757,17 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                 if (a.score != b.score) return a.score > b.score;
                 const long long ya = std::llround(a.pos.y * 1e3), yb = std::llround(b.pos.y * 1e3);
                 if (ya != yb) return ya < yb;
-                return a.pos.x < b.pos.x;
+                const long long xa = std::llround(a.pos.x * 1e3), xb = std::llround(b.pos.x * 1e3);
+                if (xa != xb) return xa < xb;
+                return a.ps_idx < b.ps_idx;
             });
             int tried = 0;
             for (const OverlapCand& oc : cands) {
+                if (stopped()) return false;
                 if (tried >= 40) break;
-                if (!via_pos_legal(ni, via_ps, oc.pos, allow_same_net_smd)) continue;
+                if (!via_pos_legal(ni, oc.ps_idx, oc.pos, allow_same_net_smd)) continue;
                 ++tried;
-                if (try_commit_verified({{via_ps, oc.pos}}, {})) return true;
+                if (try_commit_verified({{oc.ps_idx, oc.pos}}, {})) return true;
             }
             return false;
         };
@@ -2660,13 +2808,11 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                 else targets.push_back({pad.pos, false, r});
             }
             for (std::size_t vi = 0; vi < cur_nc.vias.size(); ++vi) {
-                const RoutedVia& rv = cur_nc.vias[vi];
-                if (rv.padstack < 0 || static_cast<std::size_t>(rv.padstack) >= board.vias.size()) continue;
-                const ViaPadstack& vps = board.vias[static_cast<std::size_t>(rv.padstack)];
-                if (layer < std::min(vps.top, vps.bot) || layer > std::max(vps.top, vps.bot)) continue;
+                const EffectiveVia& ev = cur_nc.vias[vi];
+                if (ev.diameter <= 0.0 || !via_touches_layer(ev.span, layer)) continue;
                 const int r = cur_nc.uf_find(static_cast<int>(cur_nc.via_off + vi));
-                if (r == comp_root) sources.push_back({rv.pos, false, r});
-                else targets.push_back({rv.pos, false, r});
+                if (r == comp_root) sources.push_back({ev.pos, false, r});
+                else targets.push_back({ev.pos, false, r});
             }
             for (std::size_t wi = 0; wi < cur_nc.wires.size(); ++wi) {
                 const RoutedWire& rw = cur_nc.wires[wi];
@@ -2705,7 +2851,13 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                         const long long da = std::llround(std::get<0>(a) * 1e3);
                         const long long db = std::llround(std::get<0>(b) * 1e3);
                         if (da != db) return da < db;
-                        return std::get<1>(a).y < std::get<1>(b).y;
+                        const long long ya = std::llround(std::get<1>(a).y * 1e3);
+                        const long long yb = std::llround(std::get<1>(b).y * 1e3);
+                        if (ya != yb) return ya < yb;
+                        const long long xa = std::llround(std::get<1>(a).x * 1e3);
+                        const long long xb = std::llround(std::get<1>(b).x * 1e3);
+                        if (xa != xb) return xa < xb;
+                        return std::get<2>(a) < std::get<2>(b);
                     });
                     std::vector<Vec2> chosen;
                     for (const auto& item : vec) {
@@ -2792,10 +2944,8 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                 auto mark_seg_blk = [&](Vec2 a, Vec2 b, double r) {
                     const double rr = r - shrink;
                     if (rr <= 0.0) return;
-                    Box sbb;
-                    sbb.add(a);
-                    sbb.add(b);
-                    sbb = sbb.inflated(rr);
+                    const Box sbb{std::min(a.x, b.x) - rr, std::min(a.y, b.y) - rr,
+                                  std::max(a.x, b.x) + rr, std::max(a.y, b.y) + rr};
                     const int gx0 = std::max(0, static_cast<int>(std::floor((sbb.x0 - pg.x0) / pg.cell_um)));
                     const int gx1 = std::min(nx - 1, static_cast<int>(std::floor((sbb.x1 - pg.x0) / pg.cell_um)));
                     const int gy0 = std::max(0, static_cast<int>(std::floor((sbb.y0 - pg.y0) / pg.cell_um)));
@@ -2947,7 +3097,9 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                 int expansions = 0;
                 const int max_exp = (pass == 0) ? 16000 : 28000;
                 int found_goal = -1;
+                if (!pq.empty()) ++stats.searches;
                 while (!pq.empty() && expansions < max_exp) {
+                    if ((expansions & 63) == 0 && stopped()) break;
                     const auto [f, cur] = pq.top();
                     pq.pop();
                     (void)f;
@@ -2975,6 +3127,8 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                         pq.push({ng + heur(xx, yy), static_cast<int>(v)});
                     }
                 }
+                stats.expansions += expansions;
+                if (stopped()) return false;
 
                 if (found_goal >= 0) {
                     const Anchor& sa = sources[static_cast<std::size_t>(start_anchor[static_cast<std::size_t>(found_goal)])];
@@ -3006,7 +3160,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
         // Iteratively bridge disconnected active components until 1 component remains or no legal bridge exists.
         const int max_iters = initial_disconnected * 2 + 4;
         std::set<int> failed_roots;
-        for (int iter = 0; iter < max_iters; ++iter) {
+        for (int iter = 0; iter < max_iters && !stopped(); ++iter) {
             nc = build_connectivity();
             std::vector<int> roots = active_component_roots(nc);
             if (roots.size() <= 1) break;
@@ -3033,12 +3187,15 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
 
             bool merged_any = false;
             for (int rt : roots) {
+                if (stopped()) break;
                 if (rt == main_root || failed_roots.count(rt)) continue;
                 // Strategy 2b: 2-layer (F.Cu + B.Cu) octilinear bridge A* when single-layer
                 // bridging is blocked by crossing foreign traces on both outer layers.
                 auto try_two_layer_bridge = [&](NetConnectivity& cur_nc, int target_rt, double w) -> bool {
-                    if (nl < 2 || via_ps < 0) return false;
+                    if (nl < 2 || stopped()) return false;
                     const int lyr[2] = {0, nl - 1};
+                    const int two_via_ps = find_via_ps_spanning(lyr[0], lyr[1]);
+                    if (two_via_ps < 0) return false;
                     std::vector<ForeignSeg> fsegs2[2];
                     std::vector<ForeignVia> fvias2[2];
                     for (int b = 0; b < 2; ++b) build_foreign_layer_cache(ni, lyr[b], fsegs2[b], fvias2[b]);
@@ -3074,9 +3231,12 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                             else tgts.push_back({b, pad.pos, false, r});
                         }
                         for (std::size_t vi = 0; vi < cur_nc.vias.size(); ++vi) {
+                            // Thread #7: only add existing-via zero-via anchors on layers inside its effective span.
+                            const EffectiveVia& ev = cur_nc.vias[vi];
+                            if (ev.diameter <= 0.0 || !via_touches_layer(ev.span, l)) continue;
                             const int r = cur_nc.uf_find(static_cast<int>(cur_nc.via_off + vi));
-                            if (r == target_rt) srcs.push_back({b, cur_nc.vias[vi].pos, false, r});
-                            else tgts.push_back({b, cur_nc.vias[vi].pos, false, r});
+                            if (r == target_rt) srcs.push_back({b, ev.pos, false, r});
+                            else tgts.push_back({b, ev.pos, false, r});
                         }
                         for (std::size_t wi = 0; wi < cur_nc.wires.size(); ++wi) {
                             const RoutedWire& rw = cur_nc.wires[wi];
@@ -3113,7 +3273,13 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                                     const long long da = std::llround(std::get<0>(a) * 1e3);
                                     const long long dc = std::llround(std::get<0>(c) * 1e3);
                                     if (da != dc) return da < dc;
-                                    return std::get<1>(a).y < std::get<1>(c).y;
+                                    const long long ya = std::llround(std::get<1>(a).y * 1e3);
+                                    const long long yc = std::llround(std::get<1>(c).y * 1e3);
+                                    if (ya != yc) return ya < yc;
+                                    const long long xa = std::llround(std::get<1>(a).x * 1e3);
+                                    const long long xc = std::llround(std::get<1>(c).x * 1e3);
+                                    if (xa != xc) return xa < xc;
+                                    return std::get<2>(a) < std::get<2>(c);
                                 });
                                 std::vector<Vec2> chosen;
                                 for (const auto& item : v) {
@@ -3263,7 +3429,9 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                                                             1.0f, 1.41421356f, 1.0f, 1.41421356f};
                         int expansions = 0;
                         int found_goal = -1;
+                        if (!pq.empty()) ++stats.searches;
                         while (!pq.empty() && expansions < 32000) {
+                            if ((expansions & 63) == 0 && stopped()) break;
                             const auto [f, cur] = pq.top();
                             pq.pop();
                             (void)f;
@@ -3295,10 +3463,10 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                                 start_anc[v] = start_anc[u];
                                 pq.push({ng + heur(xx, yy), static_cast<int>(v)});
                             }
-                            // Layer transition via between F.Cu and B.Cu.
+                            // Layer transition via between F.Cu and B.Cu (Thread #8: verified spanning padstack).
                             const std::size_t v_other = static_cast<std::size_t>(1 - lb) * n2d + c2d;
                             if (!closed[v_other] && gcost[u] + 16.0f < gcost[v_other]) {
-                                if (via_ok[c2d] < 0) via_ok[c2d] = via_pos_legal(ni, via_ps, cp) ? 1 : 0;
+                                if (via_ok[c2d] < 0) via_ok[c2d] = via_pos_legal(ni, two_via_ps, cp) ? 1 : 0;
                                 if (via_ok[c2d] == 1) {
                                     gcost[v_other] = gcost[u] + 16.0f;
                                     parent[v_other] = cur;
@@ -3307,6 +3475,8 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                                 }
                             }
                         }
+                        stats.expansions += expansions;
+                        if (stopped()) return false;
 
                         if (found_goal < 0) continue;
                         const LAnchor& sa = srcs[static_cast<std::size_t>(start_anc[static_cast<std::size_t>(found_goal)])];
@@ -3316,8 +3486,8 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                         std::reverse(chain.begin(), chain.end());
 
                         std::vector<RoutedVia> nv;
-                        if (sa.need_via) nv.push_back({via_ps, sa.pos});
-                        if (ta.need_via) nv.push_back({via_ps, ta.pos});
+                        if (sa.need_via) nv.push_back({two_via_ps, sa.pos});
+                        if (ta.need_via) nv.push_back({two_via_ps, ta.pos});
                         std::vector<RoutedWire> nw;
                         int cur_lb = (static_cast<std::size_t>(chain.front()) >= n2d) ? 1 : 0;
                         std::vector<Vec2> run_pts = {sa.pos};
@@ -3330,7 +3500,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                             if (lb != cur_lb) {
                                 simplify_polyline(run_pts);
                                 if (run_pts.size() >= 2) nw.push_back({lyr[cur_lb], w, std::move(run_pts)});
-                                nv.push_back({via_ps, pt});
+                                nv.push_back({two_via_ps, pt});
                                 cur_lb = lb;
                                 run_pts = {pt};
                             } else {
@@ -3419,6 +3589,15 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
                                     " unbridged disconnected copper island(s)";
             nr.issues.push_back(msg);
             report.notes.push_back(msg);
+        } else if (stitched > 0) {
+            // Thread #12: reconcile previously failed fanout counts & stale failure reasons once
+            // bridge stitching achieves full copper connectivity across all on-board pads.
+            NetRoute& nr = res.nets[static_cast<std::size_t>(ni)];
+            if (nr.connections > 0 && nr.connections_routed < nr.connections) {
+                nr.connections_routed = nr.connections;
+                nr.issues.clear();
+                nr.explain.clear();
+            }
         }
     }
 
@@ -3435,6 +3614,7 @@ void verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt
             report.notes.push_back(ss.str());
         }
     }
+    return stats;
 }
 
 }  // namespace kr

@@ -258,11 +258,14 @@ struct KiCadBoardProperty {
     std::size_t byte_end = 0;
 };
 
-// Per-pad lossless `(zone_connect <mode>)` override (0=inherited, 1=thermal, 2=solid).
+// Per-pad lossless `(zone_connect <mode>)` override (0=none / disconnected from zones,
+// 1=thermal relief, 2=solid connect). When `position_um` (KiCad world coords, Y down) is
+// provided, disambiguates duplicate same-numbered pads on the footprint (e.g. `MP`, `MP@1`).
 struct KiCadPadZoneConnectEdit {
     std::string footprint_ref;
     std::string pad_number;
     int zone_connect = 2;
+    std::optional<Vec2> position_um;
 };
 
 // Lossless edit specification applied onto an existing KiCadPcb's raw_text.

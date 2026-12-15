@@ -668,7 +668,7 @@ void GridRouter::apply_current_sizing() {
     }
 }
 
-void GridRouter::finalize_power_plane_report(RouteResult& res) const {
+void GridRouter::finalize_power_plane_report(RouteResult& res) {
     const KiCadStackup stackup = build_effective_stackup(work_, raw_opt_);
     PowerPlanePlanReport out = plane_plan_;
     out.enabled = planes_requested_;
@@ -1168,7 +1168,19 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) const {
     // 2c. Post-route pour-island flood-fill verification, starved-thermal detection/upgrade (P1-4),
     //     automatic clearance-verified bridge stitching (P0-1), and 2-layer auto outer-pour check (P2-7).
     if (!out.zones.empty()) {
-        verify_and_stitch_power_planes(work_, opt_, raw_opt_, res, out);
+        PowerPlaneVerifyContext vctx;
+        vctx.net_selected.resize(plans_.size(), 1);
+        for (std::size_t i = 0; i < plans_.size(); ++i) {
+            if (plans_[i].not_selected) vctx.net_selected[i] = 0;
+        }
+        vctx.should_stop = [this]() { return out_of_time(); };
+        const PowerPlaneVerifyStats vstats =
+            verify_and_stitch_power_planes(work_, opt_, raw_opt_, res, out, vctx);
+        if (!ctx_.empty()) {
+            ctx_[0].expansions += vstats.expansions;
+            ctx_[0].searches += vstats.searches;
+        }
+        if (vstats.stopped_early) stopped_early_.store(true);
     }
 
     if (total_vias_added > 0 || out.bridge_vias_placed > 0 || out.bridge_wires_placed > 0) {

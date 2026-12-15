@@ -2020,24 +2020,56 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
 
     // 2b. Per-pad lossless (zone_connect <mode>) overrides (e.g. starved-thermal solid upgrade).
     if (!edits.set_pad_zone_connect.empty()) {
+        auto strip_dsn_alias = [](std::string_view s) -> std::string_view {
+            const std::size_t at = s.rfind('@');
+            if (at == std::string_view::npos || at == 0 || at + 1 >= s.size()) return s;
+            for (std::size_t i = at + 1; i < s.size(); ++i) {
+                if (s[i] < '0' || s[i] > '9') return s;
+            }
+            return s.substr(0, at);
+        };
         std::set<std::size_t> patched_pad_starts;
         for (const auto& pe : edits.set_pad_zone_connect) {
             const std::string zc_expr = "(zone_connect " + std::to_string(pe.zone_connect) + ")";
+            const std::string_view base_num = strip_dsn_alias(pe.pad_number);
+            std::vector<const KiCadPad*> cands;
             for (const auto& fp : footprints) {
                 if (fp.reference != pe.footprint_ref) continue;
                 if (touched_indices.count(fp.top_level_index)) continue;
                 for (const auto& pad : fp.pads) {
-                    if (pad.pad_number != pe.pad_number) continue;
+                    if (pad.pad_number != pe.pad_number && pad.pad_number != base_num) continue;
                     if (pad.byte_end <= pad.byte_start || pad.byte_end > raw_text.size()) continue;
-                    if (!patched_pad_starts.insert(pad.byte_start).second) continue;
-                    if (pad.zone_connect && pad.zone_connect_end > pad.zone_connect_start &&
-                        pad.zone_connect_end <= pad.byte_end) {
-                        patches.push_back({pad.zone_connect_start, pad.zone_connect_end, zc_expr});
-                    } else {
-                        const std::size_t ins = pad.byte_end - 1;  // right before closing ')'
-                        patches.push_back({ins, ins, " " + zc_expr});
+                    cands.push_back(&pad);
+                }
+            }
+            const KiCadPad* target = nullptr;
+            if (pe.position_um.has_value()) {
+                double best_d = 150.0;  // 150 um tolerance between DSN & native world pad coords
+                for (const KiCadPad* pad : cands) {
+                    const double d = norm(pad->position_um - *pe.position_um);
+                    if (d <= best_d) {
+                        best_d = d;
+                        target = pad;
                     }
                 }
+            } else if (cands.size() == 1) {
+                target = cands.front();
+            } else if (cands.size() > 1) {
+                throw std::invalid_argument("ambiguous pad zone_connect override for " + pe.footprint_ref + "-" +
+                                            pe.pad_number + " (" + std::to_string(cands.size()) +
+                                            " matching physical pads; supply position_um to disambiguate)");
+            }
+            if (!target) {
+                throw std::invalid_argument("unmatched pad zone_connect override for " + pe.footprint_ref + "-" +
+                                            pe.pad_number);
+            }
+            if (!patched_pad_starts.insert(target->byte_start).second) continue;
+            if (target->zone_connect && target->zone_connect_end > target->zone_connect_start &&
+                target->zone_connect_end <= target->byte_end) {
+                patches.push_back({target->zone_connect_start, target->zone_connect_end, zc_expr});
+            } else {
+                const std::size_t ins = target->byte_end - 1;  // right before closing ')'
+                patches.push_back({ins, ins, " " + zc_expr});
             }
         }
     }
