@@ -20,6 +20,7 @@
 #include "kr/escape_lanes.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
+#include "kr/via_spans.hpp"
 
 using namespace kr;
 using krtest::copper_connected;
@@ -677,7 +678,10 @@ TEST_CASE("escape lanes: impossible pitch, keepout, edge clearance, and via span
         spec.board_h = 24000.0;
         Board b = read_dsn(make_bga_dsn(spec));
         REQUIRE_FALSE(b.vias.empty());
-        // Restrict via padstack span to [0, 1] (top two layers only).
+        // Restrict via padstack span to [0, 1] (top two layers only, blind via).
+        b.vias[0].kind = ViaKind::Blind;
+        b.vias[0].layer_from = 0;
+        b.vias[0].layer_to = 1;
         b.vias[0].top = 0;
         b.vias[0].bot = 1;
 
@@ -1404,5 +1408,203 @@ TEST_CASE("escape lanes: PR #223 follow-up review regressions (cleanup, rect gri
         CHECK(sum_reg_used == r.escape_lanes.pads_used);
         CHECK(sum_reg_vias == r.escape_lanes.escape_vias_used);
         CHECK(verify_routes(b, r, opt).empty());
+    }
+}
+
+TEST_CASE("escape lanes: effective via spans (explicit, backdrilled, default through)", "[escape_lanes]") {
+    auto make_4l_bga_board = []() {
+        BgaFixtureSpec spec;
+        spec.n = 6;
+        spec.layers = 4;
+        spec.pitch_um = 1200.0;
+        spec.pad_dia_um = 500.0;
+        spec.width_um = 150.0;
+        spec.clearance_um = 125.0;
+        spec.via_dia_um = 400.0;
+        spec.via_drill_um = 200.0;
+        Board b = read_dsn(make_bga_dsn(spec));
+        REQUIRE(b.layers.size() == 4);
+        REQUIRE(!b.vias.empty());
+        return b;
+    };
+
+    auto make_grid_for = [](const Board& b, double g) {
+        const Box bb = b.outline_bbox();
+        EscapeGridSpec gr;
+        gr.g = g;
+        gr.origin = {bb.x0, bb.y0};
+        gr.nx = static_cast<int>(std::floor((bb.x1 - bb.x0) / g)) + 1;
+        gr.ny = static_cast<int>(std::floor((bb.y1 - bb.y0) / g)) + 1;
+        return gr;
+    };
+
+    SECTION("explicit partial span (0..1) overrides legacy top=0..bot=3 and blocks layers 2..3") {
+        Board b = make_4l_bga_board();
+        for (auto& vp : b.vias) {
+            vp.top = 0;
+            vp.bot = 3;
+            vp.kind = ViaKind::Blind;
+            vp.layer_from = 0;
+            vp.layer_to = 1;
+        }
+        REQUIRE(effective_via_span(b, b.vias[0]) == LayerSpan{0, 1});
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300.0;
+        opt.grid_um = 100.0;
+        opt.escape_lanes = true;
+
+        const EscapeLanePlan plan =
+            detail::plan_directional_escape_lanes_raw(b, opt, make_grid_for(b, opt.grid_um), EscapeLaneConfig{}, nullptr);
+        CHECK(plan.report.pads_escaped > 0);
+        int via_lanes = 0;
+        for (const auto& lane : plan.lanes) {
+            if (!lane.has_via) continue;
+            ++via_lanes;
+            CHECK(lane.pad_layer >= 0);
+            CHECK(lane.pad_layer <= 1);
+            CHECK(lane.escape_layer >= 0);
+            CHECK(lane.escape_layer <= 1);
+        }
+        CHECK(via_lanes > 0);
+
+        // Place the remote pad on unreachable layer 2 directly over an escaped via's XY, and block
+        // wires on layer 2 across the board (Kind::Wire does not block the 0..1 escape via or its
+        // layer 0/1 copper). With legacy top=0..bot=3, add_escape_terms() would expose layer 2 at
+        // the escape via and falsely connect the two pads with disconnected copper; with
+        // effective_via_span() == {0, 1}, layer 2 is not exposed and target_net cannot connect.
+        const PlannedEscapeLane* via_lane = nullptr;
+        for (const auto& lane : plan.lanes) {
+            if (lane.has_via) {
+                via_lane = &lane;
+                break;
+            }
+        }
+        REQUIRE(via_lane != nullptr);
+        Board b_unreach = b;
+        const int target_net = via_lane->net;
+        REQUIRE(target_net >= 0);
+        REQUIRE(b_unreach.nets[static_cast<std::size_t>(target_net)].pads.size() == 2);
+        const int remote_pi = (b_unreach.nets[static_cast<std::size_t>(target_net)].pads[0] == via_lane->pad_index)
+                                  ? b_unreach.nets[static_cast<std::size_t>(target_net)].pads[1]
+                                  : b_unreach.nets[static_cast<std::size_t>(target_net)].pads[0];
+        Pad& rpad = b_unreach.pads[static_cast<std::size_t>(remote_pi)];
+        rpad.pos = via_lane->via_pos;
+        rpad.copper = {{2, Shape::circle(via_lane->via_pos, 140.0)}};
+        Keepout no_wire_l2;
+        no_wire_l2.kind = Keepout::Kind::Wire;
+        no_wire_l2.layer = 2;
+        const Box bb_unreach = b_unreach.outline_bbox();
+        no_wire_l2.shape = Shape::rect(bb_unreach.x0, bb_unreach.y0, bb_unreach.x1, bb_unreach.y1);
+        b_unreach.keepouts.push_back(no_wire_l2);
+
+        const RouteResult r = route_board(b_unreach, opt);
+        CHECK(r.escape_lanes.pads_escaped > 0);
+        CHECK(verify_routes(b_unreach, r, opt).empty());
+        // The net with one F.Cu pad and one In2.Cu pad cannot connect via a 0..1 blind via.
+        CHECK_FALSE(copper_connected(b_unreach, r, target_net));
+        CHECK(r.nets[static_cast<std::size_t>(target_net)].wires.empty());
+        CHECK(r.nets[static_cast<std::size_t>(target_net)].vias.empty());
+    }
+
+    SECTION("backdrilled through via (top=0..bot=3, backdrill 2..3 -> effective 0..1) blocks layers 2..3") {
+        Board b = make_4l_bga_board();
+        for (auto& vp : b.vias) {
+            vp.top = 0;
+            vp.bot = 3;
+            vp.kind = ViaKind::Through;
+            vp.layer_from = 0;
+            vp.layer_to = 3;
+            vp.backdrill_from = 2;
+            vp.backdrill_to = 3;
+        }
+        REQUIRE(effective_via_span(b, b.vias[0]) == LayerSpan{0, 1});
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300.0;
+        opt.grid_um = 100.0;
+        opt.escape_lanes = true;
+
+        const EscapeLanePlan plan =
+            detail::plan_directional_escape_lanes_raw(b, opt, make_grid_for(b, opt.grid_um), EscapeLaneConfig{}, nullptr);
+        CHECK(plan.report.pads_escaped > 0);
+        int via_lanes = 0;
+        for (const auto& lane : plan.lanes) {
+            if (!lane.has_via) continue;
+            ++via_lanes;
+            CHECK(lane.pad_layer >= 0);
+            CHECK(lane.pad_layer <= 1);
+            CHECK(lane.escape_layer >= 0);
+            CHECK(lane.escape_layer <= 1);
+        }
+        CHECK(via_lanes > 0);
+
+        // Route the full board (remote pads are THT / reachable on layers 0..1) and verify
+        // zero DRC errors and physical copper connectivity respecting the backdrilled span.
+        const RouteResult r = route_board(b, opt);
+        CHECK(r.escape_lanes.pads_escaped > 0);
+        CHECK(r.escape_lanes.pads_used > 0);
+        CHECK(verify_routes(b, r, opt).empty());
+        check_all_routed_connected(b, r);
+    }
+
+    SECTION("default through via with uninitialized legacy top=0, bot=0 still admits all 4 layers") {
+        Board b = make_4l_bga_board();
+        for (auto& vp : b.vias) {
+            vp.top = 0;
+            vp.bot = 0;
+            vp.kind = ViaKind::Through;
+            vp.layer_from = -1;
+            vp.layer_to = -1;
+            vp.backdrill_from = -1;
+            vp.backdrill_to = -1;
+        }
+        REQUIRE(effective_via_span(b, b.vias[0]) == LayerSpan{0, 3});
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300.0;
+        opt.grid_um = 100.0;
+        opt.escape_lanes = true;
+
+        const EscapeLanePlan plan =
+            detail::plan_directional_escape_lanes_raw(b, opt, make_grid_for(b, opt.grid_um), EscapeLaneConfig{}, nullptr);
+        CHECK(plan.report.pads_escaped > 0);
+        int inner_via_lanes = 0;
+        int deep_via_lanes = 0;
+        for (const auto& lane : plan.lanes) {
+            if (!lane.has_via) continue;
+            if (lane.escape_layer >= 1) ++inner_via_lanes;
+            if (lane.escape_layer >= 2) ++deep_via_lanes;
+        }
+        CHECK(inner_via_lanes > 0);
+        CHECK(deep_via_lanes > 0);
+
+        const RouteResult r = route_board(b, opt);
+        CHECK(r.connections_routed == r.connections);
+        CHECK(verify_routes(b, r, opt).empty());
+        check_all_routed_connected(b, r);
+    }
+
+    SECTION("half-specified invalid via span is rejected even when legacy top=0..bot=3") {
+        Board b = make_4l_bga_board();
+        for (auto& vp : b.vias) {
+            vp.top = 0;
+            vp.bot = 3;
+            vp.kind = ViaKind::Blind;
+            vp.layer_from = 0;
+            vp.layer_to = -1;  // invalid half-specified span
+        }
+        REQUIRE_FALSE(effective_via_span(b, b.vias[0]).valid(static_cast<int>(b.layers.size())));
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300.0;
+        opt.grid_um = 100.0;
+        opt.escape_lanes = true;
+
+        const EscapeLanePlan plan =
+            detail::plan_directional_escape_lanes_raw(b, opt, make_grid_for(b, opt.grid_um), EscapeLaneConfig{}, nullptr);
+        for (const auto& lane : plan.lanes) {
+            CHECK_FALSE(lane.has_via);
+        }
     }
 }

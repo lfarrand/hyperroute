@@ -13,6 +13,7 @@
 #include <tuple>
 
 #include "kr/router.hpp"
+#include "kr/via_spans.hpp"
 #include "obstacles.hpp"
 
 namespace kr {
@@ -412,8 +413,9 @@ public:
         if (c.has_via) {
             if (c.via_padstack < 0 || static_cast<std::size_t>(c.via_padstack) >= b_.vias.size()) return false;
             const ViaPadstack& vp = b_.vias[static_cast<std::size_t>(c.via_padstack)];
-            if (c.pad_layer < vp.top || c.pad_layer > vp.bot) return false;
-            if (c.escape_layer < vp.top || c.escape_layer > vp.bot) return false;
+            const LayerSpan span = effective_via_span(b_, vp);
+            if (!span.valid(nl) || !via_touches_layer(span, c.pad_layer) || !via_touches_layer(span, c.escape_layer))
+                return false;
         } else {
             if (c.escape_layer != c.pad_layer) return false;
         }
@@ -863,12 +865,14 @@ bool compute_channel_pitch(const DetectedRegion& reg, const EscapeGridSpec& gr, 
     return true;
 }
 
-// Check whether a via padstack permits transitioning between `l_a` and `l_b`.
+// Check whether a via padstack's effective span permits transitioning between `l_a` and `l_b`.
 bool via_allows(const Board& board, int via_idx, int l_a, int l_b) {
-    if (l_a < 0 || l_b < 0) return false;
+    const int nl = static_cast<int>(board.layers.size());
+    if (l_a < 0 || l_a >= nl || l_b < 0 || l_b >= nl) return false;
     if (via_idx < 0 || static_cast<std::size_t>(via_idx) >= board.vias.size()) return false;
     const ViaPadstack& vp = board.vias[static_cast<std::size_t>(via_idx)];
-    return vp.top <= l_a && l_a <= vp.bot && vp.top <= l_b && l_b <= vp.bot;
+    const LayerSpan span = effective_via_span(board, vp);
+    return span.valid(nl) && via_touches_layer(span, l_a) && via_touches_layer(span, l_b);
 }
 
 // Direction vector for side 0..3 (+X, -X, +Y, -Y).

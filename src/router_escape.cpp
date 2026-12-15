@@ -4,6 +4,7 @@
 // Part of GridRouter: see router_internal.hpp.
 #include <unordered_set>
 
+#include "kr/via_spans.hpp"
 #include "router_internal.hpp"
 
 namespace kr::grid_router {
@@ -401,13 +402,19 @@ void GridRouter::add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<in
     std::vector<int> add;
     if (!e.cells.empty()) {
         const auto [vx, vy] = e.cells.back();
-        int l_lo = 0, l_hi = nl_ - 1;
-        if (e.is_lane && e.dia > 0 && p.via >= 0 && static_cast<std::size_t>(p.via) < b_.vias.size()) {
-            l_lo = std::max(0, b_.vias[static_cast<std::size_t>(p.via)].top);
-            l_hi = std::min(nl_ - 1, b_.vias[static_cast<std::size_t>(p.via)].bot);
+        LayerSpan via_span{0, nl_ - 1};
+        bool via_span_valid = true;
+        if (e.dia > 0) {
+            if (p.via >= 0 && static_cast<std::size_t>(p.via) < b_.vias.size()) {
+                via_span = effective_via_span(b_, b_.vias[static_cast<std::size_t>(p.via)]);
+                via_span_valid = via_span.valid(nl_);
+            } else if (e.is_lane) {
+                via_span_valid = false;
+            }
         }
         for (int l = 0; l < nl_; ++l) {
-            const bool layer_ok = (e.dia > 0) ? (l >= l_lo && l <= l_hi) : (l == e.layer);
+            const bool layer_ok =
+                (e.dia > 0) ? (via_span_valid && via_touches_layer(via_span, l)) : (l == e.layer);
             if (layer_ok && exact_ok(cx, e.net, l, e.to, e.to, w)) add.push_back(static_cast<int>(idx(l, vx, vy)));
         }
     }
@@ -519,10 +526,10 @@ void GridRouter::finish_escapes(RouteResult& res) {
         exp_vias[ni] = res.nets[ni].vias.size();
     }
     auto via_spans_layer = [&](int ps, int layer) -> bool {
+        if (layer < 0 || layer >= nl_) return false;
         if (ps < 0 || static_cast<std::size_t>(ps) >= b_.vias.size()) return false;
-        const auto& vp = b_.vias[static_cast<std::size_t>(ps)];
-        const int lo = std::min(vp.top, vp.bot), hi = std::max(vp.top, vp.bot);
-        return layer >= lo && layer <= hi;
+        const LayerSpan span = effective_via_span(b_, b_.vias[static_cast<std::size_t>(ps)]);
+        return span.valid(nl_) && via_touches_layer(span, layer);
     };
     // Collect contact points between final post-smoothing copper in `nr` (prior to emitting
     // escapes) and `poly` on `layer`, so trimming never cuts away a contact that pull-tight
