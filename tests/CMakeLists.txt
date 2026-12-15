@@ -41,6 +41,7 @@ add_executable(kr_tests
   test_portfolio.cpp
   test_exact_clearance_simd.cpp
   test_power_planes.cpp
+  test_ccd_domains.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -144,4 +145,6 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_power_planes PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Step W2 (item 17): IPC-2152 current-to-width calibration and empirical fit underestimate audit (no KiCad required).
   add_test(NAME python_current_sizing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_current_sizing.py)
+  # Zero-SWIG selective-color SVG/HTML visual PCB audit & before/after copper diff report tool.
+  add_test(NAME python_visual_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_visual_report.py)
 endif()
