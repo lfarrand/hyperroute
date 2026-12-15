@@ -3,10 +3,12 @@ add_executable(kr_tests
   test_geometry.cpp
   test_dsn_reader.cpp
   test_kicad_pcb.cpp
+  test_dru_rules.cpp
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
+  test_thermal_dc.cpp
   test_length_match.cpp
   test_router.cpp
   test_ses_writer.cpp
@@ -44,6 +46,9 @@ add_executable(kr_tests
   test_power_planes.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp
+  test_existing_normalize.cpp
+  test_routing_plan.cpp
+  test_placer.cpp
   test_rnd_tree.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
@@ -150,4 +155,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_current_sizing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_current_sizing.py)
   # Zero-SWIG selective-color SVG/HTML visual PCB audit & before/after copper diff report tool.
   add_test(NAME python_visual_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_visual_report.py)
+  # Plan item 72 (PR 2): KiCad IPC plugin 8-tab headless state, settings persistence, JSON plan & preview integration.
+  add_test(NAME python_plugin_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_tabs.py)
 endif()
