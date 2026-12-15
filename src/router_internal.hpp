@@ -307,6 +307,27 @@ inline bool keeps_joined_pads(const std::vector<uint8_t>& before, const std::vec
     return true;
 }
 
+// Steps C4 & C5 (plan items 14 & 53): deterministic counters for witnessed-neighbourhood
+// legal-approach repair and bounded multi-tree regional repair.
+struct WitnessedRepairStats {
+    long long targets_considered = 0;
+    long long structural_skips = 0;
+    long long approaches_generated = 0;
+    long long candidates_tried = 0;
+    long long width_floor_rejects = 0;
+    long long locked_or_static_rejects = 0;
+    long long reconnect_failures = 0;
+    long long conflict_rejects = 0;
+    long long no_gain_rejects = 0;
+    long long recoveries = 0;
+    long long rollbacks = 0;
+    long long multi_tree_reconnections = 0;
+    long long connections_gained = 0;
+    long long expansions_spent = 0;
+    long long walled_in_pins = 0;
+    bool operator==(const WitnessedRepairStats&) const = default;
+};
+
 class GridRouter {
 public:
     // The router works on its own copy of the board, so that planned escapes can sit in it as
@@ -335,6 +356,12 @@ public:
         for (const auto& c : ctx_) total += c.heur_mono_hits + c.fheur_mono_hits;
         return total;
     }
+    // Steps C4 & C5 (plan items 14 & 53): witnessed-neighbourhood legal-approach repair and
+    // bounded multi-tree regional repair guard (-1 = default on, 0 = off, 1 = on).
+    void set_witnessed_repair(int mode) { witnessed_repair_mode_ = mode; }
+    // Tests only: override the witnessed-neighbourhood repair expansion budget (-1 = default).
+    void set_test_witnessed_budget(long long limit) { test_witnessed_budget_ = limit; }
+    const WitnessedRepairStats& witnessed_repair_stats() const { return witnessed_stats_; }
 
 private:
     const Board* input_;  // the board as given: a replica is built from it (plan item 13)
@@ -2172,10 +2199,11 @@ private:
         }
     }
     void add_history(std::size_t i) { add_history(i, static_cast<float>(opt_.hist_increment)); }
-    void add_history(std::size_t i, float step) {
-        if (step < 0.0f) ++monotonic_reset_gen_;
+    void add_history(std::size_t i, float step) { set_history(i, hist_[i] + step); }
+    void set_history(std::size_t i, float now) {
         const float was = hist_[i];
-        const float now = was + step;
+        if (detail::float_bits(was) == detail::float_bits(now)) return;
+        if (now < was) ++monotonic_reset_gen_;
         hist_[i] = now;
         const std::size_t c = i % layer_cells_;
         const int x = static_cast<int>(c % nx_), y = static_cast<int>(c / nx_);
@@ -2582,6 +2610,43 @@ private:
     // Route `n` further through the nets in its way, then reroute those around it. Leaves the
     // board conflict-free: either with n improved, or exactly as it was (returns false).
     bool repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked);
+
+    // Steps C4 & C5 (plan items 14 & 53): witnessed-neighbourhood legal-approach repair and
+    // bounded multi-tree regional repair (implemented in router_repair.cpp).
+    int witnessed_repair_mode_ = -1;       // -1 = default on, 0 = off, 1 = on
+    long long test_witnessed_budget_ = -1; // -1 = default bounded share
+    int witnessed_repair_passes_ = 0;
+    WitnessedRepairStats witnessed_stats_;
+    struct WitnessApproach {
+        int pad = -1;
+        std::vector<int> nodes;
+        std::vector<uint8_t> narrow;
+        std::vector<int> blockers;
+        int vias = 0;
+    };
+    double effective_min_width(int net) const;
+    bool conn_width_floor_ok(int net, const Conn& c) const;
+    bool state_width_floor_ok(int net, const NetState& st) const;
+    std::vector<int> pad_components(int net, const NetState& st) const;
+    int routed_count_from_state(int net, const NetState& st) const;
+    bool preserves_joined_components(int net, const std::vector<int>& before_comp,
+                                     const std::vector<int>& after_comp) const;
+    void local_rip_conns(int net, const NetState& st, const int rbox[4], std::vector<Conn>& kept_conns) const;
+    bool reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>& kept_conns, const std::vector<int>& before_comp,
+                              int before_routed, bool connect_open, long long search_cap, bool allow_sharing,
+                              bool exact_hard_mode, const int* focus_box, int& merges_done);
+    void collect_path_blockers(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
+                               std::vector<int>& blockers_out, int cbox[4]) const;
+    void enumerate_legal_approaches(Ctx& cx, int net, std::size_t pad_k, std::vector<WitnessApproach>& out);
+    bool try_witnessed_approach_repair(Ctx& cx, int target, const std::vector<int>& target_before_comp,
+                                       int target_before_routed, const std::vector<std::size_t>& open_pads,
+                                       const std::vector<int>& witness_blockers, const int wbox[4],
+                                       long long budget_end);
+    bool try_regional_multitree_repair(Ctx& cx, int target, const std::vector<int>& witness_blockers,
+                                       const int conflict_box[4], const int path_box[4], long long budget_end);
+    bool try_witnessed_net(Ctx& cx, int net, long long budget_end);
+    long long count_walled_in_pins(Ctx& cx, const int bx[4], int skip_net);
+    int witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round);
 
     // ------------------------------------------------ plan item 13 (router_speculate.cpp)
     // The second chance and repair take the incomplete nets one at a time, and most attempts
