@@ -3,7 +3,33 @@
 Item 17 asks what copper a load needs before search and what copper carries it after refill.
 Decision 38 and item 44 cover the intended production source of current. This contract
 starts where a caller supplies a current for a declared operating case. The worked cases
-are public, synthetic inputs. The interface and electrical checks are proposed. [Plan](PLAN.md)
+are public, synthetic inputs. Lee settled the v1 automatic-planes and current-sizing
+contract on 2026-12-15, closing Step `W1`. [Plan](PLAN.md)
+
+## Settled contract (Lee, 2026-12-15 — closes Step W1)
+
+Lee locked four v1 decisions governing Automatic Power Planes (`Items 17, 65 [zone slice], 68`)
+and current-driven copper sizing:
+
+1. **Trigger:** Opt-in `--auto-planes` (auto-detects power/`GND` rails and high-current or
+   high-fanout nets, plus explicit `--plane NET:LAYER` overrides; writes native `.kicad_pcb`
+   zones; default 29-board DSN/SES baselines remain byte-identical).
+2. **Topologies (v1):** Whole-board planes, multi-net split planes on inner layers, and local
+   power pours (for example a solid `GND` plane on `In1.Cu` and split `3.3V`/`5V`/`12V`
+   regions on `In2.Cu`), with signal routing avoiding thermal-spoke keepouts around
+   plane-connected pads.
+3. **Sizing & Copper Weight:** Geometric/rail-driven plane selection first (rail class, fanout,
+   and width floor plus explicit overrides) paired with **IPC-2152** current sizing when
+   currents are supplied (`10 °C` default temperature rise; per-layer copper thickness read
+   from native `KiCadStackup::copper_layers[i].thickness_um` — e.g. `2 oz = 70 µm` — falling
+   back to `1 oz` outer / `0.5 oz` inner only when the stackup omits copper weight and flagging
+   the fallback explicitly; per-connection or per-net current supported).
+4. **Emission & Verification:** Native KiCad `(zone ...)` outlines with thermal reliefs (and a
+   solid-connect option for high-current pads), off-layer pad taps via short stubs and power
+   vias (with optional hierarchical shared plane-via clustering `--plane-share R` for
+   low-current pads, respecting per-pad IPC-2152 ampacity), and automated KiCad `10.0.8` zone
+   refill and DRC verification (`0` isolated or starved pads, `0` new DRC, auditing thermal
+   spokes, vias, and pour necks).
 
 ## Identify terminals before assigning current
 
@@ -230,11 +256,11 @@ Decimal('0.0175')
 
 ## Inputs still needed
 
-Lee or the board designer must establish the operating cases, concurrent loads, supply and
-return terminals, direction, timing, and treatment of unknowns. The fabricator or board
-specification must establish finished copper and hole/plating limits. Agree the governing
-width, neck-down, via, clearance and pour criteria, thermal conditions and allowable
-approaches to sharing. Candidate ranking, where a native zone is created and how the
-refilled result is retained are still design decisions. Item 17 stays open until the
-per-connection and per-net checks hold on Lee's boards after refill, with zero isolated
-pour pads and zero new DRC violations.
+Step `W1`'s v1 design choices (trigger, topologies, IPC-2152 sizing & stackup copper weight,
+and native zone emission & refill verification) are now settled above (Lee, 2026-12-15). For
+real-board qualification (`W4`/`W5`), Lee or the board designer still supplies per-board
+operating cases, concurrent loads, supply and return terminals, direction, timing, and
+treatment of unknowns, while the fabricator or board specification supplies finished copper
+and hole/plating limits wherever they tighten beyond stackup nominal thickness. Item 17 stays
+open until the per-connection and per-net checks hold on Lee's boards after refill, with zero
+isolated pour pads and zero new DRC violations.

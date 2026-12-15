@@ -1465,10 +1465,22 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
         cx.clipped = cx.clip_failed = cx.concurrent = cx.keys_later = false;
     };
     const bool shuffled = opt_.pool_shuffle != 0;
-    pool_->run(
-        entry.size(), [&](std::size_t t, std::size_t i) { one(worker_ctx(t), i); }, [&] { return out_of_time(); },
-        shuffled ? WorkerPool::Deal::FirstWorker : WorkerPool::Deal::Spread,
-        shuffled ? opt_.pool_shuffle + 0x9E3779B97F4A7C15ull * static_cast<std::uint64_t>(pool_->tasks_run() + 1) : 0);
+    if (!shuffled && pool_->multi_domain() && entry.size() >= detail::kSpatialMinJobs) {
+        auto dec = [&](int u, int& x, int& y) { x = node_x(u), y = node_y(u); };
+        detail::run_spatial_wave(
+            *pool_, entry.size(), static_cast<double>(nx_), static_cast<double>(ny_),
+            [&](std::size_t i) {
+                const std::size_t n = static_cast<std::size_t>(net_of[i]);
+                return detail::net_spatial_centroid(net_stamped_[n] != 0, net_box_[n], plans_[n].terms, nx_, ny_, dec);
+            },
+            [&](std::size_t i) { return plans_[static_cast<std::size_t>(net_of[i])].hpwl; },
+            [&](std::size_t t, std::size_t i) { one(worker_ctx(t), i); }, [&] { return out_of_time(); });
+    } else {
+        pool_->run(
+            entry.size(), [&](std::size_t t, std::size_t i) { one(worker_ctx(t), i); }, [&] { return out_of_time(); },
+            shuffled ? WorkerPool::Deal::FirstWorker : WorkerPool::Deal::Spread,
+            shuffled ? opt_.pool_shuffle + 0x9E3779B97F4A7C15ull * static_cast<std::uint64_t>(pool_->tasks_run() + 1) : 0);
+    }
     // The pool asks whether time is out before every net and drops the rest once it is. The
     // tasks are dealt across the workers, so the nets left out are not the pass's last ones:
     // a batch can be left with some of its nets routed and some not. Only a net that was
@@ -1625,29 +1637,39 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                 std::vector<NetState> old_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) old_states[k] = states_[W[k]];
                 const long long e0 = W.size() > 1 ? work_now().expansions : 0;
-                std::vector<std::size_t> disp(W.size());
-                std::iota(disp.begin(), disp.end(), std::size_t{0});
-                std::stable_sort(disp.begin(), disp.end(), [&](std::size_t a, std::size_t b) {
-                    return plans_[W[a]].hpwl > plans_[W[b]].hpwl;
-                });
-                pool_->run(
-                    W.size(),
-                    [&](std::size_t t, std::size_t rk) {
-                        const std::size_t k = disp[rk];
-                        Ctx& wcx = worker_ctx(t);
-                        const int n = W[k];
-                        wcx.concurrent = W.size() > 1;
-                        wcx.clipped = false;
-                        wcx.clip_failed = false;
-                        mark_own_stamp(wcx, n, old_states[k]);
-                        if (seeds[k].ok) route_net_from(wcx, n, seeds[k].conns, seeds[k].pads);
-                        else route_net(wcx, n);
-                        clear_own_stamp(wcx);
-                        maybe_recycle_scratch(wcx);
-                        wcx.concurrent = false;
-                    },
-                    [&] { return out_of_time(); },
-                    WorkerPool::Deal::Spread, 0);
+                auto run_wave_net = [&](std::size_t t, std::size_t k) {
+                    Ctx& wcx = worker_ctx(t);
+                    const int n = W[k];
+                    wcx.concurrent = W.size() > 1;
+                    wcx.clipped = false;
+                    wcx.clip_failed = false;
+                    mark_own_stamp(wcx, n, old_states[k]);
+                    if (seeds[k].ok) route_net_from(wcx, n, seeds[k].conns, seeds[k].pads);
+                    else route_net(wcx, n);
+                    clear_own_stamp(wcx);
+                    maybe_recycle_scratch(wcx);
+                    wcx.concurrent = false;
+                };
+                if (pool_->multi_domain() && W.size() >= detail::kSpatialMinJobs) {
+                    auto dec = [&](int u, int& x, int& y) { x = node_x(u), y = node_y(u); };
+                    detail::run_spatial_wave(
+                        *pool_, W.size(), static_cast<double>(nx_), static_cast<double>(ny_),
+                        [&](std::size_t k) {
+                            const std::size_t n = static_cast<std::size_t>(W[k]);
+                            return detail::net_spatial_centroid(net_stamped_[n] != 0, net_box_[n], plans_[n].terms, nx_, ny_, dec);
+                        },
+                        [&](std::size_t k) { return plans_[static_cast<std::size_t>(W[k])].hpwl; }, run_wave_net,
+                        [&] { return out_of_time(); });
+                } else {
+                    std::vector<std::size_t> disp(W.size());
+                    std::iota(disp.begin(), disp.end(), std::size_t{0});
+                    std::stable_sort(disp.begin(), disp.end(), [&](std::size_t a, std::size_t b) {
+                        return plans_[W[a]].hpwl > plans_[W[b]].hpwl;
+                    });
+                    pool_->run(
+                        W.size(), [&](std::size_t t, std::size_t rk) { run_wave_net(t, disp[rk]); },
+                        [&] { return out_of_time(); }, WorkerPool::Deal::Spread, 0);
+                }
                 commit_search_tables();
                 std::vector<NetState> new_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) {
@@ -1775,11 +1797,23 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
     // The run's one pool (scheduler.hpp): up to min(threads, nets) workers, none created here.
     // A net that is not started because time ran out keeps deferred 0, as before the pool.
     const bool shuffled = opt_.pool_shuffle != 0;
-    pool_->run(
-        batch.size(), [&](std::size_t t, std::size_t k) { one(worker_ctx(t), k); }, [&] { return out_of_time(); },
-        shuffled ? WorkerPool::Deal::FirstWorker : WorkerPool::Deal::Spread,
-        // A different order for every batch, and the same ones on every run.
-        shuffled ? opt_.pool_shuffle + 0x9E3779B97F4A7C15ull * static_cast<std::uint64_t>(pool_->tasks_run() + 1) : 0);
+    if (!shuffled && pool_->multi_domain() && batch.size() >= detail::kSpatialMinJobs) {
+        auto dec = [&](int u, int& x, int& y) { x = node_x(u), y = node_y(u); };
+        detail::run_spatial_wave(
+            *pool_, batch.size(), static_cast<double>(nx_), static_cast<double>(ny_),
+            [&](std::size_t k) {
+                const std::size_t n = static_cast<std::size_t>(batch[k]);
+                return detail::net_spatial_centroid(net_stamped_[n] != 0, net_box_[n], plans_[n].terms, nx_, ny_, dec);
+            },
+            [&](std::size_t k) { return plans_[static_cast<std::size_t>(batch[k])].hpwl; },
+            [&](std::size_t t, std::size_t k) { one(worker_ctx(t), k); }, [&] { return out_of_time(); });
+    } else {
+        pool_->run(
+            batch.size(), [&](std::size_t t, std::size_t k) { one(worker_ctx(t), k); }, [&] { return out_of_time(); },
+            shuffled ? WorkerPool::Deal::FirstWorker : WorkerPool::Deal::Spread,
+            // A different order for every batch, and the same ones on every run.
+            shuffled ? opt_.pool_shuffle + 0x9E3779B97F4A7C15ull * static_cast<std::uint64_t>(pool_->tasks_run() + 1) : 0);
+    }
     return deferred;
 }
 

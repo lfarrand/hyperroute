@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/power_planes.hpp"
 
 namespace kr {
 
@@ -95,6 +96,13 @@ struct RouterOptions {
     // at that width within this distance of the pad (0 = disabled).
     double neckdown_um = 1000;
     double plane_fanout_um = 3000;    // skipped nets with a pour: max reach of a pad's stub to a via into the pour (0 = off)
+    // Automatic and explicit power-plane planning (plan items 17, 65, 68). Off by default so
+    // default routing stays 100% byte-identical.
+    bool auto_planes = false;
+    std::vector<std::string> plane_specs;        // explicit NET:LAYER assignments
+    double plane_share_um = 0.0;                 // hierarchical leader/follower plane-via sharing radius in um (0 = off)
+    std::vector<std::string> plane_solid_nets;   // nets using solid pad connections (connect_pads yes) instead of thermals
+    std::vector<std::pair<std::string, double>> layer_copper_thickness_um;  // optional per-layer copper thickness from KiCadStackup
     // Nets not to route at all (e.g. ones a copper pour will connect). Their pads still
     // block other nets.
     std::vector<std::string> skip_nets;
@@ -892,6 +900,7 @@ struct RouteResult {
     ScratchTilesReport scratch_tiles;
     CopperAudit audit;
     PortfolioReport portfolio;
+    PowerPlanePlanReport power_planes;
     std::vector<std::string> notes;
 };
 

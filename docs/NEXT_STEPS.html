@@ -78,7 +78,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
 </main>
 <script id="plan" type="application/json">
 {
- "reviewed": "76149457, 15 December 2026",
+ "reviewed": "c76daf1b, 15 December 2026 (evening)",
  "lanes": [
   [
    "H",
@@ -167,8 +167,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "decision 8",
    "needs": [],
    "after": [],
-   "status": "waiting for Lee",
-   "text": "#145 archived the 54 unmerged branches' 215 unique files under bench/sweeps/2026-12-13_unmerged-branches/ and preserved the 269 commits of the 51 shared-history branches in PR #145's head (354670e); those 51 remote branches have been deleted from origin. Three separate-root remote branches remain (feature/split-router, feature/track-pcb-routing, wip/items-1-2; their unique files are archived, their separate histories are not). Lee chooses: keep as they are, tag and delete, or delete. Exit: his choice applied and decision 8 closed."
+   "status": "done",
+   "text": "Settled by Lee on 2026-12-15 (decision 8 closed): #145 archived all 54 unmerged branches and deleted the 51 shared-history remote branches; the 3 remaining separate-root branches were preserved as tags archive/feature-split-router (52ae434e), archive/feature-track-pcb-routing (6ee752ed), and archive/wip-items-1-2 (e10c8842) and deleted from origin."
   },
   {
    "id": "H4",
@@ -233,8 +233,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "M2"
    ],
    "after": [],
-   "status": "waiting for Lee",
-   "text": "Old S2 and step 04. Repeat the clang-cl instruction-set comparison on all 29 boards and the norm() change on the 21 KRT boards, with #97's arms and hashes. Both wait for Lee's word on the PC slot. Exit: a verdict naming every board (a gain, no gain or not resolved), and item 32 closed."
+   "status": "done",
+   "text": "Closed by Lee on 2026-12-15 (item 32 done): mimalloc, LTO, PGO, and MSVC vs Clang baseline results from #69 stand (not kept as defaults); remaining clang-cl ISA and #42 norm() 29-board repeat sweeps waived."
   },
   {
    "id": "M5",
@@ -348,8 +348,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "MC2"
    ],
-   "status": "waiting for Lee",
-   "text": "Ready for Lee (S5 #184, S6 #146, S7 #191, MC2 #190/#194, MC3 #193/#196 all done): at default 2 GiB scratch, video reaches 4.40x (64.43 s vs 283.39 s default), 0/29 new KiCad 10.0.8 DRC, 100% 1t==8t==16t==32t determinism, 7/8 demos at/above default (2,792/2,835, -33 vias), with signed 9-board remaining trade list (video -9, orangecrab -16, glasgow -6, haasoscope -6, fb_t2q_pairs2 -5, ulx3s -4, fb_t2q_human -3, fb_t2q_fresh -1, fb_t2q_pairs -1). Exit: baselines, golden hashes and both records updated if promoted to default, or opt-in kept with reasons; item 64 closed either way."
+   "status": "open",
+   "text": "Approved by Lee on 2026-12-15 (ready to implement in Wave 1 — S5 #184, S6 #146, S7 #191, MC2 #190/#194, MC3 #193/#196 done): promote --wide-batch to default (video 4.40x / 64.43 s at default 2 GiB, 0/29 new KiCad 10.0.8 DRC, 100% 1t==8t==16t==32t determinism, 7/8 demos at/above default, accepting the signed 9-board trade list). Exit: --wide-batch enabled by default, BASELINES, FULL_BASELINES, golden hashes and both PC records updated, and item 64 closed."
   },
   {
    "id": "S9",
@@ -397,8 +397,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S11"
    ],
    "after": [],
-   "status": "waiting for Lee",
-   "text": "Output changes, so it lands alone with both records. Exit: video back inside the expansions Lee allows, every protected floor held, zero new DRC on all 29 boards, baselines updated."
+   "status": "open",
+   "text": "Approved by Lee on 2026-12-15: apply the M = 40M sequential negotiation stop rule from S11 (#171) / M5 (#175) (0 lost connections on video). Output changes, so it lands alone with both records. Exit: M = 40M active for sequential negotiation, every protected floor held, zero new DRC on all 29 boards, baselines updated."
   },
   {
    "id": "S13",
@@ -409,8 +409,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "S12"
    ],
-   "status": "open",
-   "text": "Old step 07. Global guidance cut video's expansions by 40.9% for five lost connections against the old main, and the selective-release trial missed three floors. The default has since moved (#112). Run default against guided on all eight demos. Exit: the table, and Lee's disposition of item 11: opt-in as it is, another bounded trial, or closed."
+   "status": "done",
+   "text": "Merged in #204 (c76daf1b, item 11 done 2026-12-15): 48-run exclusive M2/M3 A/B on all 8 demos (video 1.621x faster at -6 routed, pic_programmer 1.190x, coldfire 0.505x slower / -7 routed, interf_u 0.439x slower / +1 routed due to repair blow-up, 0 new DRC, 1t==32t deterministic). Lee closed default promotion NO-GO and kept --global-route opt-in as-is."
   },
   {
    "id": "S14",
@@ -422,8 +422,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "M2"
    ],
    "after": [],
-   "status": "open",
-   "text": "Old step 34. The 2, 4, 8 and 16 times tiled video inputs are pinned (#107). Time the existing two-level router on each on Lee's PC and read the multilevel sources. Exit: work, quality and time per size, and a crossover only where the table supports one."
+   "status": "done",
+   "text": "Completed in PR #205 (2026-12-15, item 31): 21 timed runs on 1x–16x synthetic tiled video (1,458–23,328 connections) with 0 new KiCad 10.0.8 DRC on 17/17 boards and verified multilevel sources in docs/LITERATURE.md. Coarse stage stays <= 1.371% (9.40 s / 685.48 s, 2.36M coarse nodes, 99.64% hit rate at 16x), peak RAM <= 11.21 GiB, video-2x wb_global 1.492x faster (-45 routed), max_cells=60M coarsens fine grid at 4x–16x; 16x census exposed 60.8%–70.6% serial endgame+second_chance and 2 GiB cap throttling 16->7 workers at 701 MiB slabs."
   },
   {
    "id": "S15",
@@ -434,8 +434,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S14"
    ],
    "after": [],
-   "status": "open",
-   "text": "Old step 35. Only if the table warrants it, prototype a third level above the threshold. Exit: identical sessions below it and at least 25% less time on the largest board with nothing lost, or a recorded no-go with the threshold left unset."
+   "status": "done",
+   "text": "Closed NO-GO in PR #205 (2026-12-15, item 31 done): third coarse level closed NO-GO with N left unset because two levels scale cleanly through 16x (<= 1.371% coarse time, <= 11.21 GiB RAM) and max_cells=60M is a fine-grid representation cap rather than a coarse-graph limit; unblocks MC9 and GPU1."
   },
   {
    "id": "MC1",
@@ -528,7 +528,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "open",
-   "text": "Attack the measured 29.9%–34.6% CoarseHeuristic (B=4) + FineBackwardHeuristic rekey wall left after MC5 via exact direction-free (bend_cost == 0) Q=8 parallel/dual-CCD backward build (Orionet stopping bound), destination-owned AVX-512 active-tile relaxation inside 32x32 tiles, and monotonic-tightening admissible field caching across rip-up retries. Exit: >= 2.0x faster backward-heuristic build (or >= 20% total solo >= 100K search reduction on top of MC5) on video and coldfire, 1t==8t==16t bit-identical, 0 new KiCad 10.0.8 DRC."
+   "text": "Attack the measured 29.9%–34.6% CoarseHeuristic (B=4) + FineBackwardHeuristic rekey wall left after MC5 via exact direction-free (bend_cost == 0) Q=8 parallel/dual-CCD backward build (Orionet stopping bound), destination-owned AVX-512 active-tile relaxation inside 32x32 tiles (including evaluating metalrouter's segmented (min,+) horizontal prefix scan on 16-lane Zen 5 AVX-512), and monotonic-tightening admissible field caching across rip-up retries. Exit: >= 2.0x faster backward-heuristic build (or >= 20% total solo >= 100K search reduction on top of MC5) on video and coldfire, 1t==8t==16t bit-identical, 0 new KiCad 10.0.8 DRC."
   },
   {
    "id": "MC8",
@@ -554,7 +554,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "MC8"
    ],
    "status": "open",
-   "text": "Inspired by Kos/Stojilovic/Betz (ICFPT 2024), RND (FPGA 2026), and ParaDRo's fixed-tree determinism rule: split long multi-terminal and board-spanning nets across a fixed thread-count-independent region tree at exact-clearance-verified portal pads/vias so in-region fragments route concurrently across both CCDs. Exit: >= 1.5x end-to-end speedup over --wide-batch on Step S14 4x/8x tiled video (including split/portal/merge), 0 new KiCad 10.0.8 DRC, <= 0 routed loss, 1t==8t==16t bit-identical."
+   "text": "Unblocked by S14 (PR #205) and prioritized ahead of GPU1: S14 16x telemetry exposed 60.8%–70.6% serial endgame+second_chance and 2 GiB scratch throttling workers 16->7 despite 701 MiB paged slabs (53K–81K slab_frees). Split long multi-terminal/board-spanning nets across a fixed thread-count-independent region tree (Kos/Stojilovic/Betz ICFPT 2024, RND FPGA 2026, ParaDRo) at exact-clearance portals, parallelize serial endgame/second_chance, and size worker cap against actual slab working set. Exit: >= 1.5x end-to-end speedup over --wide-batch on 4x/8x/16x tiled video, 0 new KiCad 10.0.8 DRC, <= 0 routed loss, 1t==8t==16t bit-identical."
   },
   {
    "id": "MC10",
@@ -579,9 +579,11 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S14",
     "M2"
    ],
-   "after": [],
+   "after": [
+    "MC9"
+   ],
    "status": "open",
-   "text": "Strictly CPU-authoritative, GPU-advisory on RX 9070 XT (<= 2 s Windows WDDM TDR chunks, integer/fixed-point scoring, CPU canonical tie-break + exact clearance + KiCad DRC). Re-opens GPU compute only for bulk multi-net candidate batches (>= 2,048 candidates, GTA/InstantGR MIS pattern) gated on Step S14 4x–16x tiled video census — never reviving the 6 killed fine-grid GPU families of closed item 19. Exit: < 49.5 s (>= 10% below 55 s 16C CPU wide-batch) on video OR >= 1.25x end-to-end speedup on 8x/16x tiled video (all sync + DRC included), 0 new DRC, 1t==16t identical; otherwise record NO-GO."
+   "text": "Unblocked by S14 (PR #205: pass-1 concurrency crosses >= 2,048 at 8x [2,968] and 16x [5,936], 1,038–1,225 avg/batch), ordered after MC9 because 60.8%–70.6% of 16x time sits in serial endgame+second_chance. Strictly CPU-authoritative, GPU-advisory on RX 9070 XT (<= 2 s WDDM TDR chunks, fixed-point scoring, CPU canonical tie-break + exact clearance + KiCad DRC; never reviving item 19's 6 killed fine-grid families). Exit: < 49.5 s (>= 10% below 55 s 16C CPU wide-batch) on video OR >= 1.25x end-to-end speedup on 8x/16x tiled video (all sync + DRC included), 0 new DRC, 1t==16t identical; otherwise record NO-GO."
   },
   {
    "id": "GPU2",
@@ -641,8 +643,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "C1"
    ],
    "after": [],
-   "status": "waiting for Lee",
-   "text": "Old step 25. Two bounded candidates rolled back every trial (#110), and barring locked nets in repair lost two connections on 29 boards (#132). Lee chooses: fund a third candidate that reconnects several outside trees, or close item 14 short with the remaining nets and their geometry. The bars are unchanged: interf_u 200/200 and StickHub 226/226."
+   "status": "done",
+   "text": "Settled by Lee on 2026-12-15: approved funding a third bounded regional-repair candidate (moving to C5 and bounded deterministic CP-SAT / UNSAT-core repair in MC10). Target bars remain interf_u 200/200 and StickHub 226/226 with 0 new DRC."
   },
   {
    "id": "C5",
@@ -704,8 +706,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "C6"
    ],
-   "status": "waiting for Lee",
-   "text": "Ready for Lee (decision 4, C8 #192 + M2 A/B #196 done): 3 of 4 bars PASS (coldfire 534/534, 8-demo vias +10.92% <= +15%, 0 new DRC / no timeout across 8 demos + 5 key KRT); video time is 1.189x (+18.88%) in exchange for +6 video connections (1,435/1,458) and +9 demos overall (2,807/2,835). Exit: the default changed with its records, or opt-in kept with the missed speed bar."
+   "status": "open",
+   "text": "Approved by Lee on 2026-12-15 (decision 4, C8 #192 + M2 A/B #196 done): promote --escape-planner to default (coldfire 534/534, 8-demo vias +10.92% <= +15%, 0 new DRC / no timeout across 8 demos + 5 key KRT; video 1.189x accepted for +6 video / +9 demo connections). Lands one output-changing PR at a time after S8 / S12. Exit: --escape-planner enabled by default with updated baselines, golden hashes and both PC records, and item 15 planner promotion closed."
   },
   {
    "id": "C10",
@@ -735,6 +737,18 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [],
    "status": "open",
    "text": "Old step 30. Set BASELINES and FULL_BASELINES from the new PC record: the targets are 200/200, 226/226, 160/160, 534/534 and 1458/1458, or the alternates Lee accepts. Exit: a green full gate on the result, and item 41 done."
+  },
+  {
+   "id": "C12",
+   "lane": "C",
+   "title": "Soft high-via-cost renegotiation (2.5x/1.6x), unroutable pruning, and bad-pass rollback",
+   "item": "87",
+   "needs": [
+    "S8"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Clean-room enhancements audited from metalrouter and fastroute (item 87): post-negotiation multi-net soft renegotiation of via-bearing connections at 2.5x (fallback 1.6x) via cost (kept only if routed >= best, vias < best, 0 conflicts, 0 new DRC), plus solo-board unroutable early-skip after 2 failures, capped whole-net rip-up per failing connection, and per-pass explosion rollback. Exit: measured on all 29 boards on Lee's PC after S8 with 0 new KiCad 10.0.8 DRC, 1t==Nt determinism, and proven via reduction or expansion savings with no routed loss."
   },
   {
    "id": "K1",
@@ -963,14 +977,34 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "text": "Old step 36. Port export, import, DRC and scoring to the supported path. Exit: the gate and the full benchmark run with no import of pcbnew on KiCad 10 and on a current nightly, with KiCad 10 results identical to today's."
   },
   {
+   "id": "P5",
+   "lane": "P",
+   "title": "Live browser routing viewer (--live)",
+   "item": "85",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "Clean-room local UX audited from fastroute (item 85): zero-dependency 127.0.0.1 HTTP/SSE canvas viewer streaming live traces, airlines, pass charts, layer toggles, net highlight, and interactive Stop (keep best result). Exit: working viewer with loopback tests, bit-identical .ses output with or without --live on all 8 demos, and 0 new KiCad 10.0.8 DRC."
+  },
+  {
+   "id": "P6",
+   "lane": "P",
+   "title": "Best-so-far checkpoints, graceful Ctrl+C, watchdog, and --initial-session resume",
+   "item": "86",
+   "needs": [],
+   "after": [],
+   "status": "open",
+   "text": "Clean-room resilience audited from fastroute (item 86): atomic temp+rename checkpoints after escape/fanout and every improving pass, signal-safe SIGINT/SIGTERM best-board flush, 30 s active stage/net watchdog, and --initial-session resume. Exit: unit + KiCad round-trip tests passing with 0 new KiCad 10.0.8 DRC, 1t==Nt determinism, and byte-identical default runs when unused."
+  },
+  {
    "id": "W1",
    "lane": "W",
    "title": "Settle the current contract's open choices",
    "item": "17",
    "needs": [],
    "after": [],
-   "status": "waiting for Lee",
-   "text": "The contract merged in #108. Lee agrees the operating cases, the width and via rules, trace against pour, and the filled-copper checks, and confirms the qualification criteria of #49. Exit: the choices written into docs/POWER_CURRENT.md."
+   "status": "done",
+   "text": "Settled by Lee on 2026-12-15 in docs/POWER_CURRENT.md: opt-in --auto-planes + --plane NET:LAYER; whole-board + multi-net split inner planes + local pours; geometric/rail selection paired with IPC-2152 (10 C rise, native KiCadStackup thickness_um with flagged 1 oz / 0.5 oz fallback); native (zone ...) thermal reliefs / solid-connect, off-layer stubs + power vias (--plane-share R), and automated KiCad 10.0.8 refill + DRC. Unblocks W2, W3, and Wave 1 priority step W6."
   },
   {
    "id": "W2",
@@ -982,7 +1016,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "open",
-   "text": "#120 plans a width estimate for a uniform track carrying a known continuous current, and #137 a comparison with FieldCraft. Exit: independent conductor measurements that say where the estimate applies and how far it can underestimate."
+   "text": "Unblocked by W1: #120 plans a width estimate for a uniform track carrying a known continuous current, and #137 a comparison with FieldCraft. Exit: independent conductor measurements that say where the estimate applies and how far it can underestimate."
   },
   {
    "id": "W3",
@@ -995,7 +1029,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "open",
-   "text": "Old step 32. Width, via and pour decisions from supplied per-connection currents, with an explicit path for an unknown current. Exit: the per-connection report, and routes unchanged when no current is given."
+   "text": "Old step 32 (W1 settled; waits on W2). Width, via and pour decisions from supplied per-connection currents, with an explicit path for an unknown current. Exit: the per-connection report, and routes unchanged when no current is given."
   },
   {
    "id": "W4",
@@ -1019,6 +1053,18 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [],
    "status": "open",
    "text": "Old step 33. Refill in KiCad and check isolated pads, the narrowest routed copper, vias and pour bottlenecks against the given currents. Exit: zero new DRC, no connection narrower than its current needs, and item 17 done."
+  },
+  {
+   "id": "W6",
+   "lane": "W",
+   "title": "Automatic native power planes and split planes (--auto-planes / --plane-share)",
+   "item": "68",
+   "needs": [
+    "W1"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "TOP WAVE 1 PRIORITY (unblocked by W1; item 68 + item 65 zone slice): opt-in --auto-planes + --plane NET:LAYER emitting native KiCad (zone ...) whole-board planes, multi-net split inner planes, and local power pours with thermal reliefs / solid-connect, off-layer stubs + power vias (including metalrouter's 3-level --plane-share R clustering respecting IPC-2152 ampacity), direct plane targeting, rippable plane vias, fixed zone-stitching equivalence, and --obstacle-zones=NET_OR_CLASS. Exit: automated KiCad 10.0.8 zone refill + DRC passing with 0 isolated/starved pads and 0 new DRC, and default 29-board DSN/SES baselines byte-identical."
   },
   {
    "id": "D1",

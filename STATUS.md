@@ -1,26 +1,36 @@
 # HyperRoute: status
 
-**Status on 2026-12-15 (reconciled against `main` at `76149457`).** Five more pull requests merged
-on 15 December (#197 prior docs reconciliation, #198 Step K2 Cause #2 `plan_no_terminal_pad_access()`
-with exclusive PC records `pc/0021` and `krt-boards/0014`, #199 Step MC6(a) Zen 5 AVX-512 / AVX2 SoA
-exact-copper clearance, #200 Step MC5 opt-in `--parallel-astar` single-CCD `Q=8` sharded parallel
-A*, and #201 210-run exclusive Step M2 qualification of #199 and #200), bringing the 13–15 December
-sprint to **55 PRs merged** and closing all six Phase O items (`MC1`–`MC6`, items 73–78). Following
-3-track Parallel Deep Research, Lee approved **Phase P** (**items 79–84**: next-wave CPU items
-`MC7`–`MC10` and scoped RX 9070 XT GPU tracks `GPU1`–`GPU2`). The queue of work is
-[the next steps](docs/NEXT_STEPS.md), drawn as [a dependency graph](docs/NEXT_STEPS.html): **89
-steps in 14 lanes — 49 done, 1 in progress (`K2`: Cause #1 #168 and Cause #2 #198 merged,
-`no-terminal` `202 -> 41`, `fine-pitch` & `congestion` ahead), 3 non-placement open steps ready on
-needs (`MC7`, `MC8`, `S13`), 10 waiting for Lee (9 of 10 unblocked: `S8`, `C9`, `S12`, `C4`, `H3`,
-`M4`, `P1`, `W1`, `W4`, plus `V2` waiting on `V1`), 25 waiting on needs/order (including `MC9`,
-`MC10`, `GPU1`, `GPU2`, and `T1`–`T10` held by decision 40), and 1 conditional (`R7`, no-go stands
-per `R2` #176)**. The [numbered plan](docs/PLAN.md) has **84 items — 47 done, 5 in progress, 31
-open, and 1 blocked**. Default-settings PC records are now
+**Status on 2026-12-15 (evening, reconciled against `main` at `c76daf1b`).** Three more pull
+requests merged on 15 December (#202 CI speedup with ccache + Ninja, 4-shard Catch2, and parallel
+Python coverage; #203 prior docs reconciliation + Phase P; and #204 Step S13 `--global-route`
+48-run 8-demo re-measurement), bringing the 13–15 December sprint to **58 PRs merged**, while open
+PR #205 completed Step S14 (`1×–16×` tiled-`video` two-level scaling, `0` new KiCad 10.0.8 DRC on
+`17/17` boards, closing item 31 / Step S15 **NO-GO** on a 3rd coarse level). Lee settled every
+pending decision (`W1`, `S8`, `C9`, `S13`, `S12`, `C4`, `H3`, `M4`), dropped the obsolete KRT DRC
+exception in `AGENTS.md` (`0` new DRC now holds across all 29 boards), prioritized **Automatic
+Power Planes (`items 17, 65 [zone slice], 68`)** into Wave 1, and approved adding clean-room
+items **85–87** (`P5`, `P6`, `C12`) plus targeted enhancements audited from `parisxmas/fastroute`
+and `melihkarakelle/metalrouter`. The queue of work is [the next steps](docs/NEXT_STEPS.md), drawn
+as [a dependency graph](docs/NEXT_STEPS.html): **93 steps in 14 lanes — 56 done, 1 in progress
+(`K2`: Causes #1–#2 merged, `fine-pitch` & `congestion` ahead), 12 non-placement open steps ready
+on needs (`W6`, `W2`, `S8`, `C9`, `S12`, `C5`, `MC7`, `MC8`, `MC9`, `GPU1`, `P5`, `P6`), 3 waiting
+for Lee (`P1`, `W4`, plus `V2` waiting on `V1`), 20 waiting on needs/order (including `MC10`,
+`GPU2`, `C10`–`C12`, `R6`, `P4`, `W3`, `W5`, `V1`, and `T1`–`T10` held by decision 40), and 1
+conditional (`R7`, no-go stands per `R2` #176)**. The [numbered plan](docs/PLAN.md) has **87 items
+— 50 done, 3 in progress, 33 open, and 1 blocked**. Default-settings PC records remain
 [pc/0021](bench/history/pc/0021_2026-12-15_pr-198-step-k2-cause-2-no-terminal-pad-access-on-windows_0cb3814.json)
 (**2,798 / 2,835** demos, `1,309` vias, `1,333 M` exp, `388.73 s`, `0` new DRC) and
 [krt-boards/0014](bench/history/krt-boards/0014_2026-12-15_pr-198-step-k2-cause-2-no-terminal-pad-access-on-krt-boards_0cb3814.json)
 (**3,951 / 4,688** KRT, **`+102`** vs `krt-boards/0011`, `10/21` complete including `tigard 290/290`,
 `1,691` vias, `918.65 s`, `0` new DRC on all 29 boards).
+
+**Prior reconciliation, 2026-12-15 (`main` at `76149457`, PR #203).** Five pull requests merged
+earlier on 15 December (#197 prior docs reconciliation, #198 Step K2 Cause #2 `plan_no_terminal_pad_access()`
+with exclusive PC records `pc/0021` and `krt-boards/0014`, #199 Step MC6(a) Zen 5 AVX-512 / AVX2 SoA
+exact-copper clearance, #200 Step MC5 opt-in `--parallel-astar` single-CCD `Q=8` sharded parallel
+A*, and #201 210-run exclusive Step M2 qualification of #199 and #200), bringing the sprint to
+55 PRs merged, closing all six Phase O items (`MC1`–`MC6`, items 73–78), and adding Phase P
+(items 79–84).
 
 **Prior reconciliation, 2026-12-15 (`main` at `fe54818a`, PR #197).** Ten more pull requests merged
 across 14–15 December (#187 S9/S10/MC1, #188 prior reconciliation, #189 MC4 NO-GO, #190 MC2, #191
@@ -169,7 +179,8 @@ are not done.
   other sessions match byte for byte. Router and KiCad open counts agree on all eight demos.
   The default and planner gates carry the new floors.
   [Evidence](bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
-- At `76149457` (2026-12-15, after #197–#201) the plan has **84 items**: **47 done** (1, 2, 3, 4, 6, 8, 9, 10, 12, 13, 16, 19, 21–30, 33–40, 50–52, 54, 56–60, 62–63, 73–78), **5 in progress** (7, 11, 15, 32, 64), **31 open** (14, 17, 18, 20, 31, 41–49, 53, 55, 61, 65–72, 79–84) and **1 blocked** (5). Merging an experiment or partial pass leaves its acceptance work open where the item says so.
+- At `c76daf1b` (2026-12-15 evening, after #202–#204 and PR #205 Step S14) the plan has **87 items**: **50 done** (1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 16, 19, 21–40, 50–52, 54, 56–60, 62–63, 73–78), **3 in progress** (7, 15, 64), **33 open** (14, 17, 18, 20, 41–49, 53, 55, 61, 65–72, 79–87) and **1 blocked** (5). Merging an experiment or partial pass leaves its acceptance work open where the item says so.
+- **Merged 15 December afternoon (#202–#204, bringing `main` to `c76daf1b` — 58 PRs merged since 13 December; plus open PR #205 Step S14):** #202 (`5d1b3154`, CI speedup: ccache + Ninja, 4-shard Catch2, dynamic `ctest`, parallel Python coverage), #203 (`7e99333f`, docs reconciliation through #201 + Phase P items 79–84), #204 (`c76daf1b`, Step S13 / Plan item 11 48-run exclusive M2/M3 re-measurement of `--global-route` vs default on all 8 KiCad demos: `video` `1.621×` faster at `-6` routed, `coldfire` `0.505×` / `-7`, `interf_u` `0.439×` / `+1`, `0` new DRC; default promotion NO-GO, opt-in kept as-is, closing item 11), and open PR #205 (Step S14 / Plan item 31 `1×–16×` synthetic tiled `video` two-level scaling with `0` new DRC on `17/17` boards and verified multilevel literature, closing item 31 / Step S15 **NO-GO** on a 3rd coarse level with `N` left unset).
 - **Merged 15 December (#197–#201, bringing `main` to `76149457` — 55 PRs merged since 13 December):** #197 (`340bbf01`, plan/status/benchmarks/roadmap reconciliation through #196), #198 (`ab7b391f`, Step K2 Cause #2 `plan_no_terminal_pad_access()` + wide-class neck-down propagation with exclusive-slot PC records `pc/0021` [`2,798/2,835`, `1,309` vias, `388.73 s`, `0` new DRC] and `krt-boards/0014` [**`3,951/4,688`**, **`+102`** vs `krt-boards/0011`, `10/21` KRT boards complete including `tigard 290/290`, `haasoscope +28`, `rp2350 +25`, `watchy +19`, `orangecrab +7`, `no-terminal` opens cut `202 -> 41` [`-79.7%`], `0` new DRC across all 29/29 boards]), #199 (`d22b3b3d`, Step MC6(a) / Plan item 78 Zen 5 AVX-512 / AVX2 SoA exact-copper clearance in `src/exact_copper_simd*` with runtime CPUID + OS `XGETBV` dispatch, `29/29` default + `2/2` `--wide-batch` SHA-256 bit-identical, `2.75×–6.35×` kernel micro-screen, merged under Lee's relaxed memory/architecture keep criterion — completing item 78 alongside MC6(b) `#195`), #200 (`76149457`, Step MC5 / Plan item 77 single-CCD `Q=8` sharded-ownership deterministic parallel A* gated behind opt-in `--parallel-astar` [default OFF, `100%` SHA-256 bit-identical on default and plain `--wide-batch`, restoring `video --wide-batch` `1,420/1,458`], `par_spin_wait` backoff + `hardware_concurrency()` cap + safe Windows CCD pinning, `2.57×–3.23×` pure A* on solo `>= 100K` searches, `1.26×–1.46×` faster `endgame` on heavy `--wide-batch` boards, `1t == 4t == 8t == 32t` deterministic, `0` new DRC — completing item 77 and all 6 Phase O items 73–78), and #201 (`c79bdf73`, 210-run exclusive Step M2 qualification report for `#199` and `#200` under `bench/sweeps/2026-12-15_mc6a-mc5-m2-qualification/`).
 - **Merged 14–15 December (#187–#196, bringing `main` to `fe54818a` — 50 PRs merged since 13 December):** #187 (`7d131e35`, Steps S9/S10/MC1 `--wide-batch` `1t–32t` scaling on `video` and `coldfire`: `video` negotiation `5.01×` at `8w` / `5.86×` at `16w`, `-31.6%`/`-41.5%` vs `4w` PASS, `-36.57%` exp; exposed `39%–41%` serial `layer-change reroute`), #188 (`4c5cd566`, plan/status/roadmap reconciliation through #186 + Phase O items 73–78), #189 (`22f3de25`, Step MC4 / Plan item 76 offline Read-Set TLS replay screen **NO-GO** on `0/3` targets, `tools/tls_replay.py` 99% coverage archived), #190 (`59d8b892`, Step MC2 / Plan item 74 parallel `layer-change reroute` via `RepairOverlay`), #191 (`f296b042`, Step S7 / Plan item 64 cutout edge-clearance DRC fix `0/29` new DRC + `+33` `--wide-batch` routed connections recovered, `7/8` demos at/above default, signed 9-board trade list for Step S8), #192 (`9476c0f0`, Step C8 / Plan item 15 selective 4-sided hollow QFP escape planning + `gap <= w_def_` + dead-end 1-layer via omission: `coldfire 534/534`, `video 1,435/1,458` `+6` / `-320` vias / `-57.41%` exp vs C7, 8-demo vias `+10.92% <= +15%`, `haasoscope` completes, `0` new DRC), #194 (`842c6d68`, exclusive M2 PC timing qualification: MC2 **PASS** `2.56×` at `8t` on both `video` and `coldfire`; re-scored Step S10 full late `2.11×` `video` / `2.54×` `coldfire`, closed short; `video` `--wide-batch` `4.40×` / `64.43 s`; rejected initial pure-paged MC3 `+6.97%–7.41%` `1t` overhead), #195 (`924e203b`, Step MC6(b) / Plan item 78 opt-in deterministic `--portfolio N` closing `+40` additional KiCad-clean connections across 11 boards with `0` new DRC and `1t==8t==16t` SHA-256 identity — `4.0×` over kill bar), #196 (`2b50986d`, exclusive M2 PC qualification: Step M3 Step 10 separate-day `2026-12-15` check **PASS** `interf_u +16.82%` 3/3 and `coldfire +16.05%` 3/3 `0.87%` spread closing M3; Hybrid MC3b **KEEP** `<= 3%` `1t` PASS on 4/4 boards, `video` `2 GiB` `4w->16w` `1.41×` / `-29.01%` `93.01 -> 66.03 s` at `2.62×` less RAM; Step C8/C9 `video` A/B **`1.189×`** completing 3/4 Step C9 scorecard for Lee), and #193 (`fe54818a`, Step MC3 / Plan item 75 hybrid `32×32` tile-paged per-worker A* scratch with zero-overhead flat dispatch and `recycle_warm()`).
 - **Merged 14 December (#183, #164, #157, #184, #185, #186, bringing `main` to `c818e5cb`):** #183 (`7925affa`, plan/status/roadmap reconciliation through #168), #164 (`652045bc`, Step C3 / Plan item 39 clean-component retention and bounded exact-hard starved clear-path recovery, `+23` KiCad-verified connections across 29 boards [`+6` demos, `+17` KRT vs `krt-boards/0009`], `pc/0017` and `krt-boards/0010`, `0` new DRC), #157 (`73110c89`, Step C6 / Plan item 16 `#112` via-rise explanation, 4-tier via reduction `-273` vias across 29 boards, 4-stage `pull_tight`, `#144` copper audit, `pc/0018` and `krt-boards/0011`, `0` new DRC), #184 (`3ee6f87c`, Step S5 `--wide-batch` 29-board PC record `pc/0019` and `krt-boards/0012`, `29/29` `1t==8t==32t` SHA-256 PASS, interleaved `video` `2.73×`, flagged `watchy` 6-DRC blocker and 10 floor drops), #185 (`db388ae7`, Step M3 steps 7–9 78-run CCD1 pinning sweep winning 14/15 rounds per core across `interf_u`/`coldfire`/`video` [`+5.3%` to `+15.3%`], cutting `coldfire` spread `5.4×`, and deploying opt-in `tools/ab_bench.py --pin-main-cpu`), and #186 (`c818e5cb`, Step C7 / Plan item 29 `--escape-planner` 29-board record `pc/0020` and `krt-boards/0013`: `coldfire 534/534` PASS, fails `video` time `2.60×` slower, `+36.82%` demo vias, `watchy` 7 DRC and `haasoscope_pro_max_test` `1,200 s` timeout; Step C8 `pad_map.json` saved).
@@ -183,22 +194,22 @@ are not done.
 ## Order of work
 
 The plan's section 4 has the list with its reasons, the dependency graph and the lanes. Since
-the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
-In short:
+the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27),
+and on 2026-12-15 Lee prioritized **Automatic Power Planes (`17`, `65` [zone slice], `68`)** into
+Wave 1 alongside the approved `--wide-batch` default promotion (`64`) and ready Phase P CPU
+compute. In short:
 
-1. Wave 1, start at once: **32**, **64**, **79**, **80** (24, 29, 36, 37, 38, 50, 51 and Phase O items 73–78 are done).
-2. Wave 2: **14** (items 12, 13, 39, 40, 52, 54, 63, 74 and 75 are done).
-3. Wave 3: **11** (Phase O items 73–78 done 2026-12-14 to 2026-12-15; item 16 done 2026-12-14).
-4. Wave 4: **15**.
-5. Wave 5: **41** and the bounded local repair experiment **53**.
-6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
-7. Then: **18**, **20**; plus Phase P scaled-board tracks **81**, **82** and **83** (after 31 and 80).
-8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**,
+1. Wave 1, start at once: **17**, **65** (zone I/O slice first, then full native board I/O), **68** (as 17 and 65's zone slice merge), **64** (Step S8 `--wide-batch` default, approved by Lee), **79**, **80** (items 11, 12, 13, 16, 24, 28, 29, 30, 31, 32, 36–40, 50–52, 54, 63, and Phase O items 73–78 are done).
+2. Wave 2: **14** (third regional-repair candidate approved by Lee), **15** (Step C9 `--escape-planner` default, approved by Lee), **87** (soft via renegotiation + unroutable pruning & rollback), and **81** (`MC9`, unblocked by item 31 and prioritized ahead of `GPU1`).
+3. Wave 3: **41**, **53**, **85** (live browser viewer `--live`), and **86** (atomic checkpoints, graceful `Ctrl+C`, watchdog, `--initial-session`).
+4. Wave 4: **82** (`MC10`), **83** (`GPU1`), and **5** when Lee's boards arrive.
+5. Then: **18** and **20** (item 19 done 2026-11-28, no-go).
+6. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**,
    then evaluate batched GPU dense-BGA escape and multi-layer assignment in **84**
    (differential-pair items 56–60 done 2026-12-13; item 62 done 2026-12-14).
-9. KRT feature parity (decision 34 / K4, after speed, completeness, v0.2 and items 55–60, before placement): **65** first; then **66**, **67**, **68** and **69**; then **70** and **71**; and **72**.
-10. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
-    **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
+7. Remaining KRT feature parity (decision 34 / K4, with items 65 and 68 pulled into Wave 1 for Automatic Power Planes): **66**, **67** and **69**; then **70** and **71**; and **72**.
+8. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
+   **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
 flight have their pull requests raised: 36, 37, 38, 39 and 40 are done. Next are 14, 15 and 41.
@@ -207,14 +218,16 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
-- **State on 2026-12-15 (`main` at `76149457`).** Active work follows the 89-step queue across 14 lanes in [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) (49 done, 1 in progress [`K2`], 3 non-placement open steps ready on needs [`MC7`, `MC8`, `S13`], 10 waiting for Lee [9 unblocked], 25 waiting on needs/order, 1 conditional); pre-13-December roadmap history stays in [docs/NEXT_50.md](docs/NEXT_50.md).
+- **State on 2026-12-15 (evening, `main` at `c76daf1b`).** Active work follows the 93-step queue across 14 lanes in [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) (56 done, 1 in progress [`K2`], 12 non-placement open steps ready on needs [`W6`, `W2`, `S8`, `C9`, `S12`, `C5`, `MC7`, `MC8`, `MC9`, `GPU1`, `P5`, `P6`], 3 waiting for Lee [`P1`, `W4`, `V2`], 20 waiting on needs/order, 1 conditional); pre-13-December roadmap history stays in [docs/NEXT_50.md](docs/NEXT_50.md).
+- **Automatic Power Planes (Wave 1 priority — items 17, 65 [zone slice], 68; Steps `W1` done, `W6` / `W2` ready now):** Lee settled `W1` on 2026-12-15 in [docs/POWER_CURRENT.md](docs/POWER_CURRENT.md) (`--auto-planes` + `--plane NET:LAYER`, whole-board + multi-net split inner planes + local pours, geometric/rail selection + IPC-2152 at `10 °C` rise from native `KiCadStackup::copper_layers[i].thickness_um`, native `(zone ...)` thermal reliefs / solid-connect, off-layer stubs + power vias including `--plane-share R`, and KiCad `10.0.8` refill + DRC). `W6` (item 68) and `W2` (item 17) are unblocked at the top of Wave 1.
 - **Phase O / Multicore Compute Utilization (items 73–78, steps `MC1`–`MC6`, 100% done 2026-12-15):** **73 (`MC1`, done 2026-12-14 — #187)** passed `>= 25%` on `video` (`8w -31.6%` / `16w -41.5%`); **74 (`MC2`, done 2026-12-15 — #190/#194)** parallelized `layer-change reroute` (`2.56×` at `8t` on both `video` and `coldfire`, PASS `>= 2.5×`, `1t==4t==8t==16t` identical, `0` new DRC); **75 (`MC3`, done 2026-12-15 — #193/#196)** shipped hybrid `32×32` tile-paged scratch with zero-overhead flat dispatch and `recycle_warm()` (`KEEP`: `<= 3%` `1t` PASS on 4/4 boards, `video` default `2 GiB` `4w->16w` `1.41×` / `-29.01%` `93.01 -> 66.03 s` at `2.62×` less RAM, `100%` bit-identical); **76 (`MC4`, done 2026-12-14 — #189)** closed **NO-GO** on offline Read-Set TLS replay (`0/3` targets met `>= 60%` survival / `>= 1.80×`; `tools/tls_replay.py` archived); **77 (`MC5`, done 2026-12-15 — #200/#201)** merged single-CCD `Q=8` sharded-ownership deterministic parallel A* gated behind opt-in `--parallel-astar` (`2.57×–3.23×` pure A* on solo `>= 100K` searches, `1.26×–1.46×` `endgame` on heavy `--wide-batch` boards, `1t==4t==8t==32t` deterministic, `0` new DRC; default and plain `--wide-batch` `100%` bit-identical); **78 (`MC6`, done 2026-12-15 — #195/#199/#201)** merged MC6(b) opt-in `--portfolio N` (`+40` clean connections across 11 boards, `0` new DRC, `1t==8t==16t` identical) and MC6(a) Zen 5 AVX-512 / AVX2 SoA exact-copper clearance (`29/29` default + `2/2` `--wide-batch` SHA-256 bit-identical, `2.75×–6.35×` kernel micro-screen, merged under Lee's relaxed keep criterion).
-- **Phase P / Next-Wave Compute & Scoped GPU (items 79–84, steps `MC7`–`MC10` and `GPU1`–`GPU2`, approved by Lee 2026-12-15):** **79 (`MC7`, open — ready now)** attacks the measured `29.9%–34.6%` serial backward-heuristic rekey wall left after MC5 via parallel/AVX-512/cached exact direction-free builds; **80 (`MC8`, open — ready now)** adds ForkGraph-style two-CCD spatial job ownership for `--wide-batch` / LCR waves plus 8/10-lane AVX-512 neighbor candidate generation; **81 (`MC9`, open — needs `S14` / item 31)** adds fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals for `4×`/`8×` tiled `video`; **82 (`MC10`, open — needs `MC8` / item 80)** runs AMD uProf IBS miss profiling, conditional allocation-free AMAC vs 32T SMT, and bounded deterministic CP-SAT / UNSAT-core conflict-zone repair (`5–20` nets); **83 (`GPU1`, open — needs `S14` / item 31, new `GPU` lane)** evaluates CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment & scoring on RX 9070 XT (`>= 2,048` candidate batches, `<= 2 s` WDDM chunks; never reviving closed item 19's 6 killed fine-grid families); **84 (`GPU2`, open — needs `R6` / item 55 and `W4`)** evaluates CPU-authoritative batched GPU dense BGA escape (`CERT`) and multi-layer assignment (`GAP-LA`) macros for future 8–16-layer multi-BGA carrier boards.
+- **Phase P / Next-Wave Compute & Scoped GPU (items 79–84, steps `MC7`–`MC10` and `GPU1`–`GPU2`, approved by Lee 2026-12-15):** **79 (`MC7`, open — ready now)** attacks the measured `29.9%–34.6%` serial backward-heuristic rekey wall left after MC5 via parallel/AVX-512/cached exact direction-free builds (including evaluating `metalrouter`'s segmented `(min,+)` horizontal prefix scan on 16-lane AVX-512); **80 (`MC8`, open — ready now)** adds ForkGraph-style two-CCD spatial job ownership for `--wide-batch` / LCR waves plus 8/10-lane AVX-512 neighbor candidate generation; **81 (`MC9`, open — NOW READY, unblocked by closed item 31 and prioritized ahead of `GPU1`)** adds fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals plus serial `endgame + second_chance` scaling (`60.8%–70.6%` of `16×` router time) and paged-slab worker-cap sizing (`16 -> 7` at `701 MiB` slabs); **82 (`MC10`, open — needs `MC8` / item 80)** runs AMD uProf IBS miss profiling, conditional allocation-free AMAC vs 32T SMT, and bounded deterministic CP-SAT / UNSAT-core conflict-zone repair (`5–20` nets); **83 (`GPU1`, open — unblocked by item 31, ordered after `MC9`)** evaluates CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment & scoring on RX 9070 XT (`2,968` pass-1 nets at `8×`, `5,936` at `16×`); **84 (`GPU2`, open — needs `R6` / item 55 and `W4`)** evaluates CPU-authoritative batched GPU dense BGA escape (`CERT`) and multi-layer assignment (`GAP-LA`) macros for future 8–16-layer multi-BGA carrier boards.
+- **Phase Q / Clean-Room UX, Resilience & Soft Via Renegotiation (items 85–87, steps `P5`, `P6`, `C12`, audited from `fastroute` and `metalrouter` 2026-12-15):** **85 (`P5`, open — ready now)** zero-dependency local HTTP/SSE live browser routing viewer (`--live[=PORT]`, bit-identical output, interactive Stop-keep-best); **86 (`P6`, open — ready now)** atomic best-so-far checkpoints, signal-safe graceful `Ctrl+C`/`SIGTERM` flush, 30 s watchdog, and `--initial-session` resume; **87 (`C12`, open — needs `S8` / item 64)** post-negotiation soft high-via-cost renegotiation (`2.5×`/`1.6×`) + solo-board unroutable early-skip, capped whole-net rip-up, and bad-pass rollback.
 - **Step M3 (`done`, PRs #185 `db388ae7` and #196 `2b50986d`):** 78-run CCD1 pinning sweep won 14/15 rounds per core across `interf_u`, `coldfire` and `video` (`+5.3%` to `+15.3%`), deployed opt-in `tools/ab_bench.py --pin-main-cpu <N>` (normal OS scheduling remains default), and passed the separate-day `2026-12-15` Ticket Step 10 check (`interf_u +16.82%` 3/3, `coldfire +16.05%` 3/3 `0.87%` spread, `ci_regression.py` & `determinism.py` 8/8 PASS), unblocking Step `MC5`.
 - **Item 39 (`done 2026-12-14`, Step C3, PR #164 `652045bc`):** clean-component retention and bounded exact-hard starved clear-path recovery closed `+23` KiCad-verified connections across 29 boards (`+6` demos in `pc/0017`, `+17` KRT vs `krt-boards/0009` in `krt-boards/0010`, `0` new DRC).
 - **Item 16 (`done 2026-12-14`, Step C6, PR #157 `73110c89`):** explained `#112`'s `+358` via rise, cut `−273` vias across 29 boards (`pc/0018` `1,309` demo vias, `krt-boards/0011` `1,575` KRT vias), shipped 4-stage `pull_tight` and `#144` `CopperAudit` columns with `0` new DRC on all 29 boards. Remaining `interf_u` 66 vs 48 / pre-#113 denominator gap is documented in the item's closeout; parallel `layer-change reroute` landed in item 74 (`MC2`).
-- **Item 64 (`in progress`, Steps S5–S8):** Steps S5 (#184), S6 (#146), S7 (#191: cutout edge-clearance DRC fix `0/29` new DRC, `+33` routed connections recovered, `7/8` demos at/above default, signed 9-board remaining trade list), MC2 (#190/#194) and MC3 (#193/#196) are all complete; only **Step S8** (Lee's `--wide-batch` default decision: `video 4.40× / 64.43 s` at default `2 GiB`, `0/29` new DRC) remains.
-- **Item 15 (`in progress`, Steps C7–C9):** Step C7 (#186) recorded the baseline; **Step C8 (`done`, PR #192 `9476c0f0`)** added selective 4-sided hollow QFP filtering, `gap <= w_def_`, and dead-end 1-layer via omission (`coldfire 534/534`, `video 1,435/1,458` `+6` / `-320` vias / `-57.41%` exp vs C7, 8-demo vias `+10.92% <= +15%`, `haasoscope` completes, `0` new DRC); #196 measured exclusive `video` M2 A/B at **`1.189×`**, leaving **Step C9** (3/4 promotion scorecard) ready for Lee.
+- **Item 64 (`in progress`, Step S8 approved by Lee 2026-12-15):** Steps S5 (#184), S6 (#146), S7 (#191), MC2 (#190/#194), and MC3 (#193/#196) are done; Lee approved promoting `--wide-batch` to default (`video 4.40× / 64.43 s` at default `2 GiB`, `0/29` new DRC, accepting the signed 9-board trade list). Step `S8` is now `open` in Wave 1 (update baselines, golden hashes, and both PC records).
+- **Item 15 (`in progress`, Step C9 approved by Lee 2026-12-15):** Step C7 (#186), Step C8 (#192), and exclusive `video` M2 A/B (#196, `1.189×` for `+6` `video` / `+9` demo connections, `+10.92%` vias, `coldfire 534/534`, `0` new DRC) are done; Lee approved promoting `--escape-planner` to default. Step `C9` is now `open` (lands one output-changing PR at a time after `S8` / `S12`).
 - **[Issue #139](https://github.com/lfarrand/hyperroute/issues/139)** (closed by #149 H4 and #152 H5) tracked the three follow-ups to #138.
 - **Item 40** (`done 2026-12-13`; step 20 merged in #112, closeout in step C2 #161): exact rim confirmation and dropping the `+2m` bloat closed 88 demo connections (`pc/0015`: 2,792/2,835) and 118 KRT connections (`krt-boards/0008`: 3,643/4,688) with 0 new DRC on all 29 boards; Lee accepted `interf_u` at 197/200 and video's +61.3% expansions; `--explain-unrouted` now runs after `pull_tight` (`reverse-only = 0` on all 8 demos) and `self_check` passed on all 8 demos including `video` with 0 failures. Remaining post-#112 speed and tail follow-ups are tracked under step S12 (S1 #181, M5 #175 and S11 #171 merged).
 - **Hosted CI incident (2026-11-24, historical note):** Hosted CI assigned no runner from about 08:14 UTC on 2026-11-24 until some time before 17:37 UTC; any red check from that window says nothing about the pull request and should be re-run.
@@ -250,52 +263,27 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   finished). Item 42 builds on item 56's `.kicad_pcb` reader and writer (step D1).
 - **The plan to close the completeness gaps (items 36–41, 14, 15):** items 36, 37, 38, 39 (#164) and 40 (#112/#161) are done. Demo opens fell from 173 before item 36 (40 off-board excluded on `multichannel_mixer`) to 132 in `pc/0007`, 43 in `pc/0015`, and now **37 in `pc/0018`** (`video` 29, `coldfire` 3, `interf_u` 3, `StickHub` 2; `coldfire --escape-planner` is 534/534). Steps C4, C5 and C8–C11 close the remaining gaps (items 14, 15, 41, 53).
 
-- **Item 11** (`in progress`, step S13; `--global-route`, opt-in, PR #70, `pc/0004`; `bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Three hosted recovery screens on 2026-11-23 ([evidence](bench/sweeps/2026-11-23_item11-recovery/README.md)) and the 2026-11-24 [selective-release retry](bench/sweeps/2026-11-23_item11-recovery/selective-release.md) (run 45357847830, PR #93) all fell short on `interf_u`, `coldfire` and `video`. Guidance stays opt-in; step S13 re-measures `--global-route` on current `main` for Lee's disposition.
-- **Item 12** (`done 2026-12-15`, step S9, PRs #187, #191, #193, #196; earlier PRs #75, #99, #111): #187 measured `video` negotiation at `3.43×` capped at 2 GiB (`4w`) and **`5.01×`** uncapped at `8w` (**`5.86×`** at `16w`, `-36.57%` expansions); Step S7 (#191) cut the routed deficit from `-19` to `-9` (`1,420/1,458`, `-26.53%` exp) and hybrid MC3 (#193/#196) unlocked `16w` inside default `2 GiB`. Closed with measured figures; remaining `-9` trade handed to Lee in Step S8.
+- **Item 11** (`done 2026-12-15`, step S13, PR #204 `c76daf1b`, [evidence](bench/sweeps/2026-12-15_s13-global-route-8demos/README.md)): 48-run exclusive M2/M3 A/B across all 8 demos measured `video` `1.621×` faster at `-6` routed (`1,423/1,458`), `pic_programmer` `1.190×` (`125/125`), while `coldfire` regressed `0.505×` (`-7` routed) and `interf_u` regressed `0.439×` (`+1` routed) due to `repair` blow-up; `0` new DRC on all 8 demos. Default promotion closed **NO-GO**; `--global-route` stays opt-in as-is.
+- **Item 31** (`done 2026-12-15`, steps S14 & S15, PR #205): 21 timed runs on `1×–16×` synthetic tiled `video` (`1,458–23,328` connections) passed `0` new KiCad 10.0.8 DRC on `17/17` boards and verified multilevel literature in `docs/LITERATURE.md`; **third coarse level closed NO-GO (`N` left unset)** because coarse stage stays `<= 1.371%` (`9.40 s / 685.48 s` on `16×`, `99.64%` hit rate) and peak RAM stays `<= 11.21 GiB`, while `max_cells` (`60M`) coarsens the fine grid at `4×`/`8×`/`16×` (a fine-grid cap, not a coarse-graph scaling limit).
+- **Item 12** (`done 2026-12-15`, step S9, PRs #187, #191, #193, #196; earlier PRs #75, #99, #111): #187 measured `video` negotiation at `3.43×` capped at 2 GiB (`4w`) and **`5.01×`** uncapped at `8w` (**`5.86×`** at `16w`, `-36.57%` expansions); Step S7 (#191) cut the routed deficit from `-19` to `-9` (`1,420/1,458`, `-26.53%` exp) and hybrid MC3 (#193/#196) unlocked `16w` inside default `2 GiB`. Closed with measured figures; Step S8 approved by Lee.
 - **Item 13** (`done 2026-12-15`, step S10, closed short of `3.0×`; PRs #187, #190, #194; earlier PRs #73, #90): #187 measured `1.29×` `coldfire` / `1.69×` `video` full late due to serial `layer-change reroute`; after MC2 (#190) parallelized LCR (`2.56×` at `8t`), re-scoring in #194 raised full late phases (`8t` vs `1t`) to **`2.11×`** on `video` and **`2.54×`** on `coldfire` — closed short of `3.0×` due to serial `endgame`, with solo-net A* scaling tracked in item 77 (`MC5`).
-- **Item 28** (`done 2026-11-23`, PR #77; no candidate kept) and **Item 29** (`done 2026-11-23`, PR #91; re-measured in Step C7 #186 `c818e5cb` with `pc/0020`, `krt-boards/0013` and `pad_map.json`): `--escape-planner` reaches `coldfire 534/534` but stays opt-in pending Step C8/C9.
-- **Item 34** (`done 2026-11-22`, PRs #64/#65; `--large-pages`) and **Item 10** (`done 2026-11-22`, PR #66; class-net static tests remembered): both done. #134 later found Windows refused 3 of 4 large-page `nodes` blocks with error 1450 (66.60% backed); step M1 diagnoses why.
+- **Item 28** (`done 2026-11-23`, PR #77; no candidate kept) and **Item 29** (`done 2026-11-23`, PR #91; re-measured in Step C7 #186 `c818e5cb` with `pc/0020`, `krt-boards/0013` and `pad_map.json`): `--escape-planner` reaches `coldfire 534/534`; Step C9 default promotion approved by Lee on 2026-12-15.
+- **Item 34** (`done 2026-11-22`, PRs #64/#65; `--large-pages`) and **Item 10** (`done 2026-11-22`, PR #66; class-net static tests remembered): both done. Step M1 (#165) diagnosed Windows error 1450 large-page refusal.
 - **Item 7** (IPC plugin, step P1): merged as #31 and #34, rehearsal staged in #94. Outstanding is the check in KiCad's window on the PC; the steps are in the item's section of the plan.
-- **Item 17** (steps W1–W3, W5): the [design draft](docs/POWER_CURRENT.md) (#108) covers supplied and unknown currents,
-  shared copper, and evidence after refill; #120 and #137 plan the trace-heating estimate and FieldCraft comparison. Width and pour policy, implementation and board qualification remain open.
+- **Item 17** (Wave 1 priority; step `W1` done 2026-12-15, steps `W2`, `W3`, `W5` + item 68 step `W6` ahead): Lee settled the v1 contract in [docs/POWER_CURRENT.md](docs/POWER_CURRENT.md) (`--auto-planes`, `--plane NET:LAYER`, whole-board + multi-net split inner planes + local pours, geometric/rail + IPC-2152 sizing from native stackup `thickness_um`, native `(zone ...)` emission + `--plane-share R`, KiCad `10.0.8` refill + DRC); #120 and #137 plan the trace-heating estimate and FieldCraft comparison.
 - **Item 5** (step W4): the first private board has a trial record (#115). The remaining boards, corpus permission and independently known currents still wait for Lee. The tooling is ready (item 25).
-- **Item 32** (`in progress`, step M4; PRs #69, #97): mimalloc, LTO and PGO were measured and not kept as defaults ([bench/sweeps/2026-11-22_item32-build-experiments](bench/sweeps/2026-11-22_item32-build-experiments/README.md)); the remaining `clang-cl` instruction-set comparison on all 29 boards and `#42`'s `norm()` comparison on the 21 KRT boards (staged in #97) wait for Lee's PC slot.
+- **Item 32** (`done 2026-12-15`, step M4; PRs #69, #97): mimalloc, LTO and PGO were measured and not kept as defaults ([bench/sweeps/2026-11-22_item32-build-experiments](bench/sweeps/2026-11-22_item32-build-experiments/README.md)); Lee closed item 32 on 2026-12-15 without running the remaining `clang-cl` ISA / `norm()` 29-board repeats.
 
 ## Still needs Lee
 
-Each has a working assumption in the plan's section 3 unless it says otherwise here. Ten steps in
-[docs/NEXT_STEPS.md](docs/NEXT_STEPS.md#waiting-for-lee) wait directly on Lee (**9 of 10 now
-unblocked**: **S8**, **C9**, H3, M4, S12, C4, P1, W1, W4; plus V2 after V1).
+Each has a working assumption in the plan's section 3 unless it says otherwise here. **Only 3 physical/human steps in [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md#waiting-for-lee) now wait directly on Lee (`P1`, `W4`, plus `V2` waiting on `V1`)** — all 7 policy/architectural steps (`S8`, `C9`, `S12`, `C4`, `H3`, `M4`, `W1`, plus dropping the obsolete KRT DRC exception in `AGENTS.md`) were settled by Lee on 2026-12-15:
 
-- **NEWLY READY — Step S8 (`--wide-batch` default, Plan item 64):** All technical prerequisites (S5
-  #184, S6 #146, S7 #191, MC2 #190/#194, MC3 #193/#196) are done. Under default `--max-scratch-mb
-  2048` on Lee's PC (ordinary pages, exclusive M2 slot), `--wide-batch` reaches **`4.40×` on
-  `video` (`64.43 s` vs `283.39 s` default; `66.03 s` vs `93.01 s` `4w` flat in #196)**, **`0/29`
-  new KiCad 10.0.8 DRC violations**, **`100%` `1t == 8t == 16t == 32t` determinism**, and **`7/8`
-  demos at or above default** (`2,792/2,835`, `-33` vias; `StickHub 224/226`, `interf_u 198/200 +1`,
-  `coldfire 533/534 +2`; `6,599/7,523` across 29 boards, `-105` vias). Signed 9-board remaining
-  trade list ([Step S7 evidence](bench/sweeps/2026-12-14_s7-wide-batch-drc-floors/README.md)):
-  `video -9` (`1,420/1,458`), `orangecrab_ext_pll -16`, `glasgow_revC -6`,
-  `haasoscope_pro_max_test -6`, `fb_t2q_pairs2 -5`, `ulx3s -4`, `fb_t2q_human -3`,
-  `fb_t2q_fresh -1`, `fb_t2q_pairs -1`. **Lee decides:** promote `--wide-batch` to default with
-  updated baselines/records, or keep it opt-in.
-- **NEWLY READY — Step C9 (`--escape-planner` default, Decision 4 / Plan item 15):** After Step C8
-  (#192, [evidence](bench/sweeps/2026-12-14_c8-fine-pitch-pad-access/README.md)) and exclusive
-  `video` M2 A/B (#196, [evidence](bench/sweeps/2026-12-15_mc3b-m3step10-c8c9-qualification/README.md)),
-  **3 of 4 promotion bars PASS**: `coldfire 534/534` (**PASS**), 8-demo vias **`1,452` vs `1,309`
-  (`+10.92% <= +15%`, PASS)**, and **`0` new DRC / zero timeouts** across all 8 demos + 5 key KRT
-  boards (**PASS**). Bar #4 (`video` speed) measures **`1.189×`** (`+18.88%`, `283.70 -> 337.26 s`,
-  down from `2.60×` in C7) in exchange for **`+6` routed connections on `video`** (`1,435/1,458`)
-  and **`+9` across all 8 demos** (`2,807/2,835`). **Lee decides:** keep `--escape-planner` opt-in
-  under the strict `<= 1.00×` speed bar, or accept `1.189×` on `video` for `+9` clean demo
-  connections.
+- **Step `P1` (Plan item 7 — KiCad GUI edit loop):** Move a part on one of Lee's boards in the visible KiCad `10.0.8` editor on the PC, run "Re-route selected parts", confirm `< 10 s` to a reviewable board and single undo.
+- **Step `W4` (Plan item 5 — Lee's private board corpus):** Remaining private boards, corpus permission, and independently known currents to qualify item 17 (`W5`) and item 44 (`T3`).
+- **Step `V2` (Plan item 20 — tag `v0.2.0`, waits on `V1`):** Tag the verified release candidate once `V1` produces a green full gate and release dry run.
+- **Settled on 2026-12-15 (removed from waiting):** `W1` (Automatic Power Planes contract locked in `docs/POWER_CURRENT.md`; `17`, `65 [zone slice]`, `68` prioritized into Wave 1), `S8` (promote `--wide-batch` to default -> `open`), `C9` (promote `--escape-planner` to default -> `open`), `S12` (apply `M = 40M` sequential negotiation stop rule -> `open`), `C4` (fund 3rd bounded regional-repair candidate -> `done`, `C5` ready), `H3` (3 separate-root branches tagged `archive/feature-split-router` `52ae434e`, `archive/feature-track-pcb-routing` `6ee752ed`, `archive/wip-items-1-2` `e10c8842` and deleted from `origin` -> `done`), `M4` (item 32 closed -> `done`), `S13` (`--global-route` stays opt-in -> `done`), `S14`/`S15` (3rd coarse level NO-GO -> `done`), and the temporary `AGENTS.md` KRT DRC exception removed (`0` new DRC on all 29 boards).
 
-- **Can the temporary DRC exception for `esp_prog`, `watchy` and `ulx3s` in `AGENTS.md` now be
-  removed?** `AGENTS.md` ("The benchmark's boards") still says "Until they are fixed the bar on
-  those boards is 'no more than `main` has'; on every other board it is zero." Both
-  `krt-boards/0007` (#113) and `krt-boards/0008` (#112) have **zero new DRC violations on all 21
-  KRT boards**, including `esp_prog`, `watchy` and `ulx3s`. Please confirm whether that exception
-  can now be dropped so the zero-new-DRC bar applies across all 29 boards.
+Longer-term open design questions (none blocks Wave 1–4):
 - Placement (plan decisions 35 to 40, of 2026-11-23). Settled: which parts are placed (35),
   per region and per net (36), weighted wirelength with hard constraints (37), and that it
   waits until everything else in the plan is finished (40). 39 is his statement that there is
@@ -321,26 +309,9 @@ unblocked**: **S8**, **C9**, H3, M4, S12, C4, P1, W1, W4; plus V2 after V1).
   `pc/0001` (268.0 s total; video 196.7 s, coldfire 58.3 s, interf_u 8.3 s) and the 1-thread
   spread (video 202.7 s, coldfire 57.9 s); Lee to set his own figures. Each
   proposal stands beside the bar he set, which is in force until he sets another.
-- Item 17 (step W1): agree the operating cases, width and via rules, pour choice and filled-copper
-  checks, and confirm the qualification criteria added in #49. Decision 38 covers the
-  production source of current; item 44 needs board evidence to qualify its inference.
 - Decision 23: the content-keyed memo is not built, and stands unless he accepts a hash.
-- Item 31: where boards well above 1,458 connections come from.
-- Item 5 (step W4) still needs the remaining private boards, corpus permission and independently known currents to qualify inference on private designs. The 21 third-party KRT boards and two generated rule fixtures retain their separate provenance.
 - Decision 15: real widths and clearances for the stand-in. Whether the ordinary rule corpus's
   high-voltage nets move to nets with the copper gap (it moves the gate's baselines).
-- Decision 4 (step C9): how many more vias the escape planner may cost to be on by default
-  (working limit +15%). Step C8 (#192) brought 8-demo vias down to `+10.92%` (`1,452` vs `1,309`,
-  **PASS**), with `coldfire 534/534` (**PASS**) and `0` new DRC / no timeout (**PASS**); see the
-  **NEWLY READY — Step C9** item at the top of this list for the complete 3/4 scorecard (`video`
-  `1.189×` for `+6` `video` / `+9` demo connections).
-- The remaining remote branches (decision 8, step H3): on 13 December, #145 archived the 54
-  unmerged branches' 215 unique files under `bench/sweeps/2026-12-13_unmerged-branches/` and
-  preserved the 269 commits of the 51 shared-history branches in PR #145's head (`354670e`). Those
-  51 remote branches (plus six merged remote branches) have been deleted from `origin`. Three
-  separate-root branches remain on `origin` — `feature/split-router`, `feature/track-pcb-routing`
-  and `wip/items-1-2` (their unique files are archived in #145; their separate histories stay on
-  the branches until Lee chooses to keep, tag and delete, or delete them).
 - The "Claude VM" deploy key: remove it when it is no longer needed.
 - On the PC: the folder `D:\hr-sweep` (keep or delete; its `boards` folder holds the DSN files
   of all 8 demos, which a session without KiCad measures on), and the clone at
@@ -423,6 +394,8 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 
 ## Latest measurements, and where each came from
 
+- **Step S14 / S15 two-level scaling on `1×–16×` synthetic tiled `video` (PR #205, Plan item 31, 2026-12-15):** 21 timed runs on Lee's Ryzen 9 9950X3D2 (`--pin-main-cpu 20`, ordinary pages) across `1,458–23,328` connections with **`0` new KiCad 10.0.8 DRC across `17/17` checked boards**: coarse global stage stays `<= 1.371%` (`9.40 s / 685.48 s`, `2,361,248` coarse nodes, `99.64%` hit rate on `video-16x`) and peak RAM stays `<= 11.21 GiB` (`8.9%` of `126 GiB`), while `max_cells` (`60M`) coarsens the fine grid at `4×`/`8×`/`16×` (a fine-grid cap, not a coarse-graph scaling limit); 3-round M2 A/B on `video-2x` (`--wide-batch --global-route` vs `--wide-batch`) resolved `1.492×` faster (`249.85 -> 167.45 s`, `-45.66%` exp) at `-45` routed (`2,745` vs `2,790/2,916`). Third coarse level closed **NO-GO** (`N` left unset; item 31 closed `done 2026-12-15`). Phase P census at `16×` exposed `60.8%–70.6%` serial `endgame + second_chance`, `2 GiB` scratch throttling `16 -> 7` workers despite `701 MiB` paged slabs (`53K–81K` `slab_frees`), and pass-1 concurrency reaching `2,968` (`8×`) and `5,936` (`16×`).
+- **Step S13 `--global-route` vs default across all 8 KiCad demos (PR #204 `c76daf1b`, Plan item 11, 2026-12-15, [evidence](bench/sweeps/2026-12-15_s13-global-route-8demos/README.md)):** 48-run exclusive-slot interleaved M2/M3 A/B (`--pin-main-cpu 20`, ordinary pages) on `main` `76149457`: `video` **`1.621×` faster** (`305.61 -> 188.49 s`, `-45.62%` exp, `-6` routed `1,423/1,458`), `pic_programmer` `1.190×` (`125/125`), while `coldfire` regressed **`0.505×` slower** (`34.06 -> 67.43 s`, `-7` routed) and `interf_u` regressed **`0.439×` slower** (`4.62 -> 10.53 s`, `+1` routed) due to post-negotiation `repair` blow-up; `0` new KiCad 10.0.8 DRC on all 8 demos and `1t == 32t` deterministic. Default promotion closed **NO-GO**; `--global-route` stays opt-in as-is (item 11 closed `done 2026-12-15`).
 - **Exclusive M2 qualification for PR #199 (MC6a, all 29 boards) and PR #200 (MC5, 4 heavy boards) (PR #201 `c79bdf73`, 2026-12-15, [qualification report](bench/sweeps/2026-12-15_mc6a-mc5-m2-qualification/README.md), [MC5 design report](bench/sweeps/2026-12-15_mc5-single-ccd-parallel-astar/README.md)):** 210 exclusive-slot ordinary-page runs (`--pin-main-cpu 20`):
   - **PR #199 (Step MC6(a) `d22b3b3d`, Zen 5 AVX-512 / AVX2 SoA exact-copper clearance):** `29/29` default + `2/2` `--wide-batch` `100%` exact `.ses` SHA-256 and expansion equality, `0` resolved slowdowns, `2.75×–6.35×` kernel micro-screen; end-to-end 8 demos `-1.56%` (`331.97 -> 326.79 s`, `not resolved`), `coldfire --wide-batch` `-3.44%` resolved (`12.958 -> 12.513 s`) — merged under Lee's relaxed memory/architecture keep criterion to finish item 78 alongside MC6(b) (`#195`).
   - **PR #200 (Step MC5 `76149457`, opt-in `--parallel-astar` single-CCD `Q=8` sharded parallel A*):** `2.57×–3.23×` pure A* on `coldfire`/`video` solo `>= 100K` searches, `1.26×` `video` / `1.46×` `ulx3s` / `1.44×` `glasgow_revC` faster `endgame` under `--wide-batch`, `1t == 4t == 8t == 32t` bit-identical determinism, `0` new KiCad 10.0.8 DRC; gated behind opt-in `--parallel-astar` (default OFF) to preserve `100%` SHA-256 bit-identity on default and plain `--wide-batch` (`video 1,420/1,458`), with `par_spin_wait` backoff, `hardware_concurrency()` cap, and safe Windows CCD pinning — finishing item 77 and Phase O.
