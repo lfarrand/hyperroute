@@ -44,6 +44,16 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 **Multicore Compute Utilization Plan (`MC1`–`MC6`)** is added as items **73 to 78** (Phase O) in
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
+**Revised 2026-12-15 against `main` = `fe54818a`** (reconciling 10 PRs merged since `c818e5cb`: #187
+S9/S10/MC1, #188 prior reconciliation, #189 MC4 NO-GO, #190 MC2, #191 S7, #192 C8, #193 MC3 hybrid
+tile-paged scratch, #194 M2 qualification for MC2/S7/MC3, #195 MC6(b) `--portfolio N`, and #196 M2
+qualification for M3 step 10, hybrid MC3b KEEP and C8/C9 `video` A/B): items **12**, **13**, **73**,
+**74**, **75** and **76** are marked done (45 done, 6 in progress, 26 open, 1 blocked); items **15**
+(Step C8 merged, Step C9 3/4 scorecard ready for Lee) and **78** (MC6(b) `--portfolio N` merged at
+`+40` clean connections, MC6(a) AVX-512 SoA remaining) move to `in progress`; item **64** stays
+`in progress` waiting solely on Lee's Step S8 `--wide-batch` default decision (`video 4.40×` /
+`64.43 s` at default `2 GiB`, `0/29` new DRC); and item **77** (`MC5`) is now unblocked (`M3` and
+`MC3` done). Default PC records remain `pc/0018` and `krt-boards/0011`.
 
 **Item numbers are kept and are not the order.** Other documents cite items by number
 ([LITERATURE.md](LITERATURE.md), [PERFORMANCE.md](PERFORMANCE.md), the benchmark records), so no
@@ -82,19 +92,16 @@ concrete hardware bottlenecks that cap core utilization on large boards:
    `1.29×` / `1.69×` full late). Beyond `layer-change reroute`, solo single-net A* searches (`endgame`
    and power nets) and default sequential routing still execute on a single core.
 
-**Six staged items (73 to 78, Phase O, lane `MC` in [NEXT_STEPS.md](NEXT_STEPS.md)):**
-- **73 (`MC1`, in progress — PR #187):** unblock `--wide-batch` worker cap and measure `1t/4t/8t/16t/32t`
-  thread/memory scaling on `video` and `coldfire`.
-- **74 (`MC2`):** parallelize `layer-change reroute` under `--wide-batch` via sparse `RepairOverlay`
-  and DROP-LNS / checkerboard batches with canonical net-order commit (`1t == Nt` deterministic).
-- **75 (`MC3`):** replace flat per-worker scratch with lazy 2-level `32×32` spatial tile pages so
-  `8–16` workers fit inside the default `2 GiB` cap and 192 MiB dual-X3D L3 (`29/29` bit-identical).
-- **76 (`MC4`):** read-set Thread-Level Speculation (TLS) for default sequential routing, gated by an
-  offline `8×8` exact-copper bucket read/write overlap replay screen (`>= 60%` lookahead survival).
-- **77 (`MC5`):** single-CCD deterministic MultiQueue / epoch-KBFS inside one slow A* search to break
+**Six staged items (73 to 78, Phase O, lane `MC` in [NEXT_STEPS.md](NEXT_STEPS.md)) — status at `fe54818a` (2026-12-15):**
+- **73 (`MC1`, done 2026-12-14 — #187 `7d131e35`):** unblocked `--wide-batch` worker cap and measured `1t/4t/8t/16t/32t`
+  thread/memory scaling on `video` and `coldfire` (`video` `8w`/`16w` beat `4w` negotiation by `-31.6%`/`-41.5%`, PASS `>= 25%`).
+- **74 (`MC2`, done 2026-12-15 — #190 `59d8b892` + #194 `842c6d68`):** parallelized `layer-change reroute` under `--wide-batch` via sparse `RepairOverlay`
+  and canonical net-order commit (`100%` parallel LCR, `2.56×` at `8t` on both `video` and `coldfire`, PASS `>= 2.5×`, `1t==4t==8t==16t` identical, `0` new DRC).
+- **75 (`MC3`, done 2026-12-15 — #193 `fe54818a` + #196 `2b50986d`):** hybrid `32×32` tile-paged per-worker A* scratch with zero-overhead flat dispatch and `recycle_warm()` (`KEEP`: `<= 3%` `1t` PASS on all 4 boards, `video` default `2 GiB` `4w->16w` `1.41×` / `-29.01%` `93.01 -> 66.03 s`, `2.62×` less RAM vs `24 GiB` flat, `100%` bit-identical).
+- **76 (`MC4`, done 2026-12-14 — #189 `22f3de25`):** offline Read-Set TLS replay screen closed **NO-GO** (`0/3` targets met `>= 60%` survival / `>= 1.80×`; `tools/tls_replay.py` 99% coverage archived).
+- **77 (`MC5`, open — unblocked with `M3` and `MC3` done):** single-CCD deterministic MultiQueue / epoch-KBFS inside one slow A* search to break
   the solo-net Amdahl wall (`endgame` / power nets).
-- **78 (`MC6`):** Zen 5 AVX-512 `int32` SoA exact-clearance (`__mmask16`, `29/29` bit-identical) plus
-  opt-in deterministic `--portfolio N` racing `4–8` net-order/schedule variants across both CCDs.
+- **78 (`MC6`, in progress — MC6(b) merged in #195 `924e203b`):** deterministic `--portfolio N` closed `+40` additional KiCad-clean connections across 11 boards (`0` new DRC, `1t==8t==16t` identical, `4.0×` over `>= +10` kill bar); MC6(a) Zen 5 AVX-512 `int32` SoA exact-clearance (`__mmask16`, `29/29` bit-identical) remains.
 
 Each item carries an explicit quantitative kill criterion measured on Lee's PC under the Step M2 timing
 protocol, and preserves zero new KiCad 10.0.8 DRC and cross-platform thread-count determinism. They sit
@@ -767,7 +774,7 @@ kept for the record.
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
 | 2 | Where thread scaling is measured. | On Lee's PC, in a session linked to it. **Since 2026-11-20 a session can run commands on Windows itself there** (the desktop app's command tool; the device shell is still a 2-core Linux machine). Read that day: AMD Ryzen 9 9950X3D (the machine reports itself as 9950X3D2: read again 2026-11-21), 16 cores and 32 threads, 126 GB, Windows 11 Pro; KiCad 10.0.8 with its demos; Visual Studio 18 2026; the clone at `D:\github\hyperroute`. The first sweep was run there the same evening (item 22; finding H8). Later sweeps are item 27's third step. | CI and the VM have too few cores. | Lee names another machine, or the tool is not there in the implementing session: then the commands in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC", are for Lee. |
 | 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s (record 0012); item 22 measured the same routing again at 665 s and 251 s, so read either figure as within about 10%. **Proposal for the PC, not in force until Lee sets it (item 35, 2026-11-21).** Measured, one run, record `pc/0001` (`0acc613`, Clang 23.1.6, the PC in use): video 196.7 s, coldfire 58.3 s, interf_u 8.3 s. Proposed: video 60 s or less, coldfire 18 s or less, interf_u 4 s or less. The proposed figures are the implementing agent's (about 3.3x on video and coldfire and 2x on interf_u, hoped for from items 9, 27, 12 and 13); no measurement shows they can be reached. Until Lee sets figures for the PC, the bars above stand as written, for the machine they name. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
-| 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). **PC record 0008 (item 29, 2026-11-23, `9557422`):** coldfire 297 to 416 (40% more), video 707 to 1044 (48% more), the 8 demos 1192 to 1648 (38.3% more), so the limit is 1370 and the planner is 278 vias over it; for that it routes 34 more connections (2703 to 2737) with no new demo violation. | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
+| 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). **PC record 0008 (item 29, 2026-11-23, `9557422`):** coldfire 297 to 416 (40% more), video 707 to 1044 (48% more), the 8 demos 1192 to 1648 (38.3% more), so the limit is 1370 and the planner is 278 vias over it; for that it routes 34 more connections (2703 to 2737) with no new demo violation. **Step C8 (#192) + Step C9 M2 A/B (#196, 2026-12-15):** selective 4-sided hollow QFP planning and dead-end 1-layer via omission bring 8-demo vias to **1,452 vs 1,309 (`+10.92% <= +15%`, PASS)**, `coldfire 534/534` (**PASS**), and `0` new DRC / no timeout across 8 demos + 5 key KRT (**PASS**), while `video` time is **`1.189×`** (`+18.88%`) for `+6` routed connections (`1,435/1,458`, `+9` demos overall) — 3/4 Step C9 scorecard ready for Lee. | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
 | 5 | **Settled.** Incremental routing before raw speed. | Done as item 6. | | |
 | 6 | The implementing model. | Opus 5.5, named by Lee on 2026-11-20, in several sessions at once (decision 20). | Nothing in the plan depends on the model; the waves of section 4 depend on there being more than one session. | Lee names another. |
 | 7 | **Settled.** coldfire with `--escape-planner` is gated weekly, not on every pull request (item 2). | | | |
@@ -868,10 +875,10 @@ item's work can be done on a cloud machine.
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | done 2026-11-22 |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
 | 11 | Congestion-aware global routing | VM | router | 9 | in progress |
-| 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | in progress |
-| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | in progress |
+| 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | done 2026-12-15 |
+| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | done 2026-12-15 |
 | 14 | Region rip-up and re-negotiation | VM | router repair | 23, 35, 39 | open |
-| 15 | Escape planner by default; video to full completion | VM | router escape | 14, 29, 37, 40 | open |
+| 15 | Escape planner by default; video to full completion | VM | router escape | 14, 29, 37, 40 | in progress |
 | 16 | Post-route optimisation | VM | router clean-up | 13, 24 | done 2026-12-14 |
 | 17 | Pours and power nets | VM | router, harness | 25 | open |
 | 18 | KiCad 11 readiness: the harness without SWIG | VM | tools, CI | 7 | open |
@@ -929,12 +936,12 @@ item's work can be done on a cloud machine.
 | 70 | Dense BGA/QFN escape parity, bus corridors and guide polylines | VM, PC | router escape, global router, router negotiate, native I/O, CLI | 55, 57, 66 | open |
 | 71 | Post-route electrical, manufacturing and hygiene audits, impedance solver and teardrops | CI, VM, PC | router cleanup, verifier, electrical-length model, report, CLI, docs | 16, 58, 67, 68 | open |
 | 72 | Whole-board routing orchestrator, declarative routing plans and IPC plugin parity tabs | CI, VM, PC | CLI, tools, IPC plugin, docs | 7, 63, 67, 68, 69, 70, 71 | open |
-| 73 | Unblock `--wide-batch` worker cap and thread/memory scaling | PC | bench sweeps, docs, router scratch report | 64 | in progress |
-| 74 | Parallelize `layer-change reroute` via `RepairOverlay` and DROP-LNS / checkerboard | VM, PC | router cleanup, repair overlay, tests | 16, 64, 73 | open |
-| 75 | Two-level `32×32` tile-paged per-worker A* scratch | VM, PC | router grid, router search, router internal, tests | 73 | open |
-| 76 | Read-set Thread-Level Speculation (TLS) for default sequential routing | VM, PC | router negotiate, router search, repair overlay, replay tool, tests | 64, 75 | open |
+| 73 | Unblock `--wide-batch` worker cap and thread/memory scaling | PC | bench sweeps, docs, router scratch report | 64 | done 2026-12-14 |
+| 74 | Parallelize `layer-change reroute` via `RepairOverlay` and DROP-LNS / checkerboard | VM, PC | router cleanup, repair overlay, tests | 16, 64, 73 | done 2026-12-15 |
+| 75 | Two-level `32×32` tile-paged per-worker A* scratch | VM, PC | router grid, router search, router internal, tests | 73 | done 2026-12-15 |
+| 76 | Read-set Thread-Level Speculation (TLS) for default sequential routing | VM, PC | router negotiate, router search, repair overlay, replay tool, tests | 64, 75 | done 2026-12-14 |
 | 77 | Single-CCD deterministic MultiQueue / epoch-KBFS inside one slow A* search | VM, PC | router search, scheduler, heap, tests | 75 | open |
-| 78 | Zen 5 AVX-512 SoA exact-clearance and optional deterministic `--portfolio N` | VM, PC | obstacles, geometry, router search, router, CLI, tests | 74, 75 | open |
+| 78 | Zen 5 AVX-512 SoA exact-clearance and optional deterministic `--portfolio N` | VM, PC | obstacles, geometry, router search, router, CLI, tests | 74, 75 | in progress |
 
 ### Order of work
 
@@ -947,10 +954,9 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32**, **64**, **73** (items 24, 29, 36, 37, 38, 50 and 51 are done).
-2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **74** and **75** (multicore compute); then
-   **14** (items 39, 40, 52, 54 and 63 are done).
-3. **Wave 3:** **11**; **76**, **77** and **78** (multicore compute; item 16 done 2026-12-14, item 28 done 2026-11-23). Item 11's opt-in `--global-route` is merged (PR #70).
+1. **Wave 1, start at once:** **32**, **64** (items 24, 29, 36, 37, 38, 50, 51 and 73 are done).
+2. **Wave 2, as each one's dependencies merge:** **14** (items 12, 13, 39, 40, 52, 54, 63, 74 and 75 are done).
+3. **Wave 3:** **11**; **77** and **78** (multicore compute; item 76 done 2026-12-14 as no-go, item 16 done 2026-12-14, item 28 done 2026-11-23). Item 11's opt-in `--global-route` is merged (PR #70).
    The selective-release trial is a recorded no-go (run 45357847830, 2026-11-24); guidance stays opt-in.
    Item 30 was measured on Lee's PC on 2026-11-22 and recorded as not kept.
 4. **Wave 4:** **15**.
@@ -998,18 +1004,10 @@ flowchart LR
   subgraph search [Lane: search]
     i11[11 global routing]
   end
-  subgraph cores [Lane: cores and negotiation]
-    i12[12 snapshot batches]
-  end
   subgraph after [Lane: after negotiation]
-    i13[13 endgame to clean-up in parallel]
     i14[14 region rip-up]
   end
   subgraph multicore [Lane: multicore compute]
-    i73["73 Unblock --wide-batch worker cap and scaling"]
-    i74["74 Parallelize layer-change reroute"]
-    i75["75 Tile-paged 32x32 worker A* scratch"]
-    i76["76 Read-set TLS for sequential routing"]
     i77["77 Single-CCD deterministic MultiQueue / epoch-KBFS"]
     i78["78 Zen 5 AVX-512 SoA clearance and --portfolio N"]
   end
@@ -1082,26 +1080,9 @@ flowchart LR
   i69 --> i72
   i70 --> i72
   i71 --> i72
-  i64 --> i73
-  i64 --> i74
-  i73 --> i74
-  i73 --> i75
-  i64 --> i76
-  i75 --> i76
-  i75 --> i77
-  i74 --> i78
-  i75 --> i78
 ```
 
-**The multicore compute utilization items (added 2026-12-14, Phase O, steps MC1–MC6)** are 73 to 78,
-drawn in the `multicore compute` lane: they run in waves 1–3 alongside the speed items (decision 27).
-Read from the left: 64 (`--wide-batch` and parallel rip-up repair) opens 73 (`MC1`, worker-cap &
-thread/memory scaling, in progress in PR #187); 73 opens 74 (`MC2`, parallel `layer-change reroute`,
-also after 16 which is done) and 75 (`MC3`, lazy `32×32` tile-paged worker scratch); 75 opens 76
-(`MC4`, read-set TLS for sequential routing, also using 64's `RepairOverlay`), 77 (`MC5`, single-CCD
-deterministic MultiQueue / epoch-KBFS) and, with 74, 78 (`MC6`, Zen 5 AVX-512 SoA exact-clearance and
-deterministic `--portfolio N`). Items 39 (#164) and 16 (#157) were completed on 2026-12-14 and are no
-longer drawn.
+**The multicore compute utilization items (added 2026-12-14, Phase O, steps MC1–MC6):** items **73** (`MC1`, #187), **74** (`MC2`, #190/#194), **75** (`MC3`, #193/#196) and **76** (`MC4`, #189 NO-GO) are done and no longer drawn, along with items **12** (Step S9, #187/#191/#193) and **13** (Step S10, #187/#194, closed short of `3.0×`). Only **77** (`MC5`, open and unblocked with `M3` and `MC3` done) and **78** (`MC6`, in progress: MC6(b) `--portfolio N` merged in #195, MC6(a) Zen 5 AVX-512 SoA exact-clearance remaining) stay in the `multicore compute` lane. Items 39 (#164) and 16 (#157) were completed on 2026-12-14 and are no longer drawn.
 
 **The KRT feature-parity items (added 2026-12-13, Step K3 / decision K4)** are 65 to 72, drawn in
 the `KRT parity` lane: they run in step 9, after waves 1–5 clear the earlier router lanes and
@@ -1174,10 +1155,9 @@ item 27.
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32** | PC build experiments |
 | search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, connection recovery in progress; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done; item 40 done 2026-12-13) | fewer expansions and a cheaper expansion on every board |
-| cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12** (item 28 done 2026-11-23) | use of the cores |
-| after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts; items 39 and 16 done 2026-12-14) | use of the cores; interf_u, StickHub |
-| multicore compute | `src/router_negotiate.cpp`, `src/router_cleanup.cpp`, `src/router_search.cpp`, `src/router_internal.hpp`, `src/router_grid.cpp`, `src/obstacles.hpp`, `src/geometry.cpp`, `src/scheduler.hpp`, `src/cli.cpp`, `bench/sweeps/` | **73**; then **74** and **75**; then **76**, **77** and **78** | Ryzen 9 9950X3D2 multicore CPU utilization (MC1–MC6) |
-| escape | `src/router_escape.cpp` | **15** | coldfire, video |
+| after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **14** (items 13, 16 and 39 done; item 12 of the former `cores and negotiation` lane done 2026-12-15) | interf_u, StickHub |
+| multicore compute | `src/router_negotiate.cpp`, `src/router_cleanup.cpp`, `src/router_search.cpp`, `src/router_internal.hpp`, `src/router_grid.cpp`, `src/obstacles.hpp`, `src/geometry.cpp`, `src/scheduler.hpp`, `src/cli.cpp`, `bench/sweeps/` | **77** and **78** (items 73–76 done; MC6(b) `--portfolio N` merged in #195, MC6(a) AVX-512 SoA remaining) | Ryzen 9 9950X3D2 multicore CPU utilization (MC5, MC6(a)) |
+| escape | `src/router_escape.cpp` | **15** (Step C8 #192 merged; Step C9 waiting for Lee) | coldfire, video |
 | KRT parity | `include/kr/board.hpp`, `src/board.cpp`, `src/obstacles.cpp`, `src/verify.cpp`, `src/cli.cpp`, `src/router_grid.cpp`, `src/router_search.cpp`, `src/router_escape.cpp`, `src/router_cleanup.cpp`, `kicad_plugin/hyperroute_ipc/`, `docs/KRT_PARITY.md` (plus new native I/O and solver files created by items 56 and 65; runs in step 9 after waves 1–5 clear the earlier router lanes) | **65**; then **66**, **67**, **68** and **69**; then **70** and **71**; then **72** | full KRT feature parity and K1's 1,045 KRT opens |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -2255,7 +2235,22 @@ routed; interf_u, StickHub and pic_programmer route no fewer and take no more ex
 
 ### 12. Snapshot batches: negotiation that scales with cores
 
-**Status:** in progress
+**Status:** done 2026-12-15
+
+**Closeout (2026-12-15, Step S9 — #187 `7d131e35`, #191 `f296b042`, #193 `fe54818a`, #196 `2b50986d`).**
+Exclusive-PC pinned (`--pin-main-cpu 20`, ordinary pages) `--wide-batch` scaling on `video`
+([Step S9/S10/MC1 evidence](../bench/sweeps/2026-12-14_s9-s10-mc1-wide-batch-scaling/README.md))
+measured `3.43×` negotiation at default `--max-scratch-mb 2048` (`4` workers, short) and **`5.01×`**
+at `8` real workers (`83.66 -> 16.69 s`, **MET `>= 5.0×`**; **`5.86×`** at `16` workers) with
+**`-36.57%` expansions** vs sequential default (`742.3M` vs `1,170.2M`, **MET**) and exact
+`1t == 4t == 8t == 16t == 32t` determinism. Subsequent landings resolved both remaining caveats:
+Step S7 (#191, [evidence](../bench/sweeps/2026-12-14_s7-wide-batch-drc-floors/README.md)) cut `video`
+routed deficit from `-19` to **`-9`** (`1,420/1,458` at `-26.53%` expansions, `0` new DRC on 29/29
+boards), and hybrid Step MC3 (#193 / #196, [evidence](../bench/sweeps/2026-12-15_mc3b-m3step10-c8c9-qualification/README.md))
+unlocked `16` workers inside default `2 GiB` (`video` negotiation `5.54×` at `16t`, `4.43×` at `8t`
+post-S7; whole-board `4.40×` / `64.43 s` vs `283.39 s` default). Item 12 is closed with its measured
+figures; the remaining `-9` routed trade on `video` (signed 9-board list) is handed to Lee in Step S8
+(item 64).
 
 **Conflict-colouring screen (#99, 2026-11-25).** All five candidates lost connections on StickHub and interf_u. None qualified for PC timing. Lee chose to remove this prototype and retain the [screen results, scripts and source revision](../bench/sweeps/2026-11-23_item12-conflict-coloring-design/README.md). Item 12 remains open.
 
@@ -2391,7 +2386,20 @@ green.
 
 ### 13. Endgame, second chance, repair and clean-up in parallel
 
-**Status:** in progress
+**Status:** done 2026-12-15
+
+**Closeout (2026-12-15, Step S10 — closed short of `3.0×`; #187 `7d131e35`, #190 `59d8b892`, #194 `842c6d68`).**
+In Step S10 (#187, [evidence](../bench/sweeps/2026-12-14_s9-s10-mc1-wide-batch-scaling/README.md)),
+`8t` vs `1t` late phases fell short of `3.0×` on both boards (`1.66×` `coldfire` / `2.43×` `video`
+pre-C6; `1.29×` / `1.69×` full) because Step C6's `layer-change reroute` ran serially (`39%–41%` of
+`8t` time). Step MC2 (#190, `RepairOverlay` parallel `layer-change reroute`) then scaled LCR to
+**`2.56×`** at `8t` on both boards, and re-scoring Step S10 in #194
+([evidence](../bench/sweeps/2026-12-14_mc2-s7-mc3-m2-qualification/README.md)) raised full late phases
+at `8t` vs `1t` to **`2.11×`** on `video` (`84.11 -> 39.87 s`; pre-C6 `1.95×`) and **`2.54×`** on
+`coldfire` (`11.61 -> 4.57 s`; pre-C6 `2.80×`). Both boards remain short of `3.0×` due to serial
+`endgame` (`14.52 s` on `video`) and narrow late-pass tails. Per `AGENTS.md`, what is proven is merged
+(`--speculate N`, Step S6 parallel repair, Step MC2 parallel LCR) and item 13 is closed short with its
+exact figures; solo single-net A* speedup moves to item 77 (`MC5`).
 
 **Un-parked by Lee on 2026-11-22, 18:15 UTC** (with items 12, 28, 29 and 15, in parallel where possible). It had been parked that morning with nothing built.
 
@@ -2696,7 +2704,17 @@ byte-identical when the attempt fails.
 
 ### 15. Escape planner by default; video to full completion
 
-**Status:** open
+**Status:** in progress
+
+**Step C8 (#192 `9476c0f0`) and Step C9 M2 A/B (#196 `2b50986d`, 2026-12-15): 3 of 4 Step C9 bars pass — ready for Lee's decision.**
+Selective 4-sided hollow QFP filtering, `gap <= w_def_` screening, and dead-end 1-layer escape via
+omission in `src/router_escape.cpp` ([Step C8 evidence](../bench/sweeps/2026-12-14_c8-fine-pitch-pad-access/README.md))
+cleared three of the four Step C9 promotion bars:
+1. `coldfire`: **`534/534`** (`354` vias, `-19` vs C7, `PLANNER_BASELINES` PASS) — **PASS**.
+2. 8-demo vias: **`1,452`** vs `1,309` in `pc/0018` (**`+10.92% <= +15%`**, `-339` vs C7) — **PASS**.
+3. Clean DRC & zero timeouts: **`0` new KiCad 10.0.8 DRC** across all 8 demos and all 5 key KRT boards (`watchy` `0` DRC, `haasoscope_pro_max_test` completes at `318/544`) — **PASS**.
+4. `video` speed (exclusive Step M2 interleaved A/B in #196, [evidence](../bench/sweeps/2026-12-15_mc3b-m3step10-c8c9-qualification/README.md)): **`1.189×`** (`283.70 -> 337.26 s`, `+18.88%`, `1,408.4M` vs `1,170.2M` exp, down from `2.60×` in C7) in exchange for **`+6` routed connections on `video`** (`1,435/1,458`, `-320` vias / `-57.41%` exp vs C7) and **`+9` across all 8 demos** (`2,807/2,835`) — **FAIL** strict `<= 1.00×`.
+Item 15 stays `in progress` pending Lee's Step C9 default decision and remaining `video` completion.
 
 **Why.** The planner routes 15 more on coldfire and 19 more on video, but adds vias (coldfire 273 to
 406) and doubles video's time. Video is the largest gap left: 96 to 115 connections.
@@ -5886,6 +5904,20 @@ candidate then undoing it once restores the original copper.
 
 **Status:** in progress
 
+**Progress (2026-12-15): Steps S5 (#184), S6 (#146), S7 (#191), MC2 (#190/#194), and MC3 (#193/#196) are all complete — only Lee's Step S8 default decision remains.**
+With Step S7's cutout edge-clearance fix and routed-floor recovery
+([evidence](../bench/sweeps/2026-12-14_s7-wide-batch-drc-floors/README.md)), Step MC2's parallel
+`layer-change reroute` ([evidence](../bench/sweeps/2026-12-14_mc2-s7-mc3-m2-qualification/README.md)),
+and hybrid Step MC3's `32×32` tile-paged scratch
+([evidence](../bench/sweeps/2026-12-15_mc3b-m3step10-c8c9-qualification/README.md)), `--wide-batch`
+at default `--max-scratch-mb 2048` now hits **`4.40×` on `video`** (`64.43 s` at 16w vs `283.39 s`
+default; `66.03 s` vs `93.01 s` `4w` flat in #196), **`0/29` new KiCad 10.0.8 DRC violations**,
+**`100%` `1t == 8t == 16t == 32t` determinism**, and **`7/8` demos at or above default**
+(`2,792/2,835`, `-33` vias; `6,599/7,523` across all 29 boards, `-105` vias), with a signed 9-board
+remaining trade list (`video -9`, `orangecrab_ext_pll -16`, `glasgow_revC -6`,
+`haasoscope_pro_max_test -6`, `fb_t2q_pairs2 -5`, `ulx3s -4`, `fb_t2q_human -3`, `fb_t2q_fresh -1`,
+`fb_t2q_pairs -1`) ready for Lee in Step S8.
+
 **Why.** Item 19's GPU spike showed that relaxing bit-identical sequential net ordering unlocks
 60–130+ independent nets per wave while keeping thread-count-independent, cross-OS byte-identical
 determinism. On StudyPC (16-core / 32-thread Ryzen 9 9950X3D2, `--large-pages`), the wide-batch
@@ -6443,7 +6475,15 @@ sequential routing. Every item holds to the standing bars of [AGENTS.md](../AGEN
 
 ### 73. Unblock `--wide-batch` worker cap and thread/memory scaling
 
-**Status:** in progress
+**Status:** done 2026-12-14
+
+**Closeout (#187 `7d131e35`, 2026-12-14, [evidence](../bench/sweeps/2026-12-14_s9-s10-mc1-wide-batch-scaling/README.md)).**
+Exclusive-PC pinned (`--pin-main-cpu 20`, ordinary pages, 35 runs, `1t == 4t == 8t == 16t == 32t`
+bit-identical) scaling passed the `>= 25%` kill bar on `video` (`8w` beat `4w` negotiation by
+**`-31.6%`**, `5.01×` vs `1t`, `3.31×` total vs pinned default `32t`; `16w` beat `4w` by
+**`-41.5%`**, `5.86×` vs `1t`, `3.50×` total; `32w` regressed at `18.0 GiB` Peak Private Commit;
+`coldfire` missed at `-12.6%`) and exposed Step C6's `39%–41%` serial `layer-change reroute`, directly
+gating and launching MC2 (#190) and MC3 (#193).
 
 **Why.** Step S5 (#184) revealed that default `--max-scratch-mb 2048` silently caps `--wide-batch`
 to only `4` workers on `video` (`~486–637 MiB/worker` flat whole-board scratch) and `9` workers on
@@ -6478,7 +6518,15 @@ records the verdicts.
 
 ### 74. Parallelize `layer-change reroute` via `RepairOverlay` and DROP-LNS / checkerboard
 
-**Status:** open
+**Status:** done 2026-12-15
+
+**Closeout (#190 `59d8b892` + M2 qualification #194 `842c6d68`, 2026-12-15, [evidence](../bench/sweeps/2026-12-14_mc2-s7-mc3-m2-qualification/README.md)).**
+Parallelized `reroute_layer_changes()` (`100%` parallel LCR via sparse `RepairOverlay` and canonical
+net-order commit in `src/router_cleanup.cpp`, unit-tested in `tests/test_parallel_via_reduce.cpp`).
+Exclusive-PC M2 timing passed the `>= 2.5×` kill bar on **both** target boards at `8t` vs `1t`:
+**`2.56×`** on `video` (`26.90 -> 10.53 s`; `16t`: `2.61×`) and **`2.56×`** on `coldfire`
+(`7.71 -> 3.01 s`; `16t`: `2.69×`), with exact `1t == 4t == 8t == 16t` `.ses` SHA-256 determinism,
+`0` new KiCad 10.0.8 DRC, and byte-identical default routing.
 
 **Why.** PR #187 (`MC1` / Step S10) showed that Step C6's `reroute_layer_changes()` runs serially
 on `ctx_[0]` and now accounts for **`39.4%` (`28.42 s`)** of `8t` router time on `video` and
@@ -6512,7 +6560,16 @@ exclusive-PC M2 timings confirming `>= 2.5×` phase speedup on `video` and `cold
 
 ### 75. Two-level `32×32` tile-paged per-worker A* scratch
 
-**Status:** open
+**Status:** done 2026-12-15
+
+**Closeout (#193 `fe54818a` + M2 qualification #196 `2b50986d`, 2026-12-15, [implementation](../bench/sweeps/2026-12-14_mc3-tile-paged-scratch/README.md), [M2 KEEP verdict](../bench/sweeps/2026-12-15_mc3b-m3step10-c8c9-qualification/README.md)).**
+After PR #194 caught `+6.97%–7.41%` `1t` overhead and slab-free page-fault churn in the initial pure-paged
+prototype, Hybrid MC3b added zero-overhead templated flat-vs-paged dispatch (`scratch_mode: "flat"`
+when flat fits `want`, `"paged"` when paging unlocks more workers) and zero-fill `recycle_warm()`.
+Exclusive-PC M2 re-qualification (#196) returned **KEEP**:
+- **Kill Criterion A (`1t` overhead `<= 3%`):** **PASS** on all 4 boards (`coldfire +0.14%`, `ulx3s -1.14%`, `glasgow_revC +0.46%`, `video -5.12%`; `coldfire 8t -3.83%`).
+- **Kill Criterion B (default `2 GiB` net wall gain `>= 15%`):** **PASS** — `video` (`4w -> 16w`) **`1.41×` (`-29.01%`, `93.01 -> 66.03 s`)**, matching `16w` flat `24 GiB` within `+2.23%` (`64.59 -> 66.03 s`) at **`2.62×` less RAM** (`11,752 -> 4,492 MiB` Peak PF, `-36.54%` page faults).
+- **Kill Criterion C (`100%` bit-identity):** **PASS** across all boards, both modes, and all thread counts (`0` new DRC).
 
 **Why.** Each A* worker currently allocates flat whole-board `NodeRec`, `SiteRec`, and `OccMemo`
 arrays (`~486–637 MiB` per worker on `video`), so default `--max-scratch-mb 2048` caps `video` to
@@ -6547,7 +6604,15 @@ resolved `8t–16t` M2 wall-time gain recorded on Lee's PC.
 
 ### 76. Read-set Thread-Level Speculation (TLS) for default sequential routing
 
-**Status:** open
+**Status:** done 2026-12-14
+
+**Closeout (#189 `22f3de25`, 2026-12-14 — Stage 1 NO-GO, [evidence](../bench/sweeps/2026-12-14_mc4-tls-replay-screen/README.md)).**
+Offline exact `3d_8x8` read/write overlap replay via `tools/tls_replay.py` (99% test coverage in
+`tests/python/test_tls_replay.py`, `0` untraced expansions, `100%` `.ses` parity across 5 boards)
+**failed** the `>= 60%` lookahead survival / `>= 1.80×` speedup kill gate on **`0/3` target boards**
+(`video` `1.19×` / `15.8%` survival / `303%` waste at `W=8`; `coldfire` `1.25×` / `27.5%`; `ulx3s`
+`1.58×` / `23.6%`) and `0/2` controls; lockstep wave TLS was `< 1.0×` on all 5 boards. No TLS code
+was added to `GridRouter`; replay tooling is archived for future multi-thousand-net modular boards.
 
 **Why.** Default sequential routing still runs at `~1.0×` thread scaling (`~1` core active out of
 16) because net `i+1` may depend on copper stamped by net `i`. In practice, successive nets often
@@ -6584,6 +6649,8 @@ and `>= 1.8×` resolved exclusive-PC speedup on default routing.
 
 **Status:** open
 
+*Now unblocked (2026-12-15): both Step M3 (#185/#196) and Step MC3 (#193/#196) are done.*
+
 **Why.** Even when multi-net phases scale across cores, solo single-net A* searches (`endgame`,
 large stripped-pour power nets like `GND`/`+5V`, and late stragglers) remain strictly single-core
 and form an Amdahl wall. Keeping intra-search parallelism inside a single 8-core / 96 MiB 3D
@@ -6615,7 +6682,17 @@ or the prototype is recorded as a measured no-go with its PC figures.
 
 ### 78. Zen 5 AVX-512 SoA exact-clearance and optional deterministic `--portfolio N`
 
-**Status:** open
+**Status:** in progress
+
+**Part (b) merged (#195 `924e203b`, 2026-12-15 — PASS `4.0×` over kill bar, [evidence](../bench/sweeps/2026-12-14_mc6b-deterministic-portfolio/README.md)).**
+Opt-in deterministic `--portfolio N` (`src/router_portfolio.cpp`, `tests/test_portfolio.cpp`,
+default `--portfolio 1` bit-identical) closed **`+40` additional KiCad 10.0.8-verified clean
+connections** across 11 incomplete boards (`--portfolio 8`, `0` new DRC on all 11/11, `1t == 8t == 16t`
+exact `.ses` SHA-256 determinism, `4.0×` over the `>= +10` kill bar): `+17` demos (`StickHub 226/226`
+100%, `coldfire 534/534` 100% `-9` vias, `interf_u 199/200` `-6` vias, `video 1,439/1,458` `-37` vias)
+and `+23` KRT (`ulx3s +7`, `haasoscope_pro_max_test +6`, `fb_t2q_pairs2 +5`, `glasgow_revC +4`,
+`rp2350_fpga_eensy_prePlane +1`, `watchy -5` vias). **Part (a)** (Zen 5 AVX-512 `int32` SoA
+exact-clearance) remains open.
 
 **Why.** Two orthogonal high-leverage compute opportunities remain on Lee's Ryzen 9 9950X3D2
 (Zen 5 full-width 512-bit SIMD and 16 physical cores across two 96 MiB CCDs):
