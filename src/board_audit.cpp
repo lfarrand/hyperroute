@@ -1,0 +1,3076 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/board_audit.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <iomanip>
+#include <limits>
+#include <map>
+#include <numeric>
+#include <set>
+#include <sstream>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace kr {
+
+const char* impedance_topology_name(ImpedanceTopology topology) {
+    switch (topology) {
+        case ImpedanceTopology::Unknown: return "unknown";
+        case ImpedanceTopology::Microstrip: return "microstrip";
+        case ImpedanceTopology::SymmetricStripline: return "symmetric_stripline";
+        case ImpedanceTopology::AsymmetricStripline: return "asymmetric_stripline";
+        case ImpedanceTopology::CoplanarWaveguideGround: return "coplanar_waveguide_ground";
+    }
+    return "unknown";
+}
+
+const char* reference_split_kind_name(ReferenceSplitKind kind) {
+    switch (kind) {
+        case ReferenceSplitKind::PlaneVoid: return "plane_void";
+        case ReferenceSplitKind::PlaneNetSplit: return "plane_net_split";
+        case ReferenceSplitKind::NoReferenceCopper: return "no_reference_copper";
+    }
+    return "plane_void";
+}
+
+const char* hygiene_kind_name(HygieneKind kind) {
+    switch (kind) {
+        case HygieneKind::OrphanStub: return "orphan_stub";
+        case HygieneKind::RedundantLoop: return "redundant_loop";
+        case HygieneKind::AcuteAcidTrap: return "acute_acid_trap";
+        case HygieneKind::SoftSliverJoint: return "soft_sliver_joint";
+        case HygieneKind::DanglingVia: return "dangling_via";
+        case HygieneKind::LongOffGridSegment: return "long_off_grid_segment";
+        case HygieneKind::AwkwardPadEntry: return "awkward_pad_entry";
+        case HygieneKind::MountingHoleClearance: return "mounting_hole_clearance";
+        case HygieneKind::SolderMaskHazard: return "solder_mask_hazard";
+        case HygieneKind::SilkscreenHazard: return "silkscreen_hazard";
+    }
+    return "orphan_stub";
+}
+
+const char* board_verdict_name(BoardVerdict verdict) {
+    switch (verdict) {
+        case BoardVerdict::CompleteClean: return "complete-clean";
+        case BoardVerdict::CompleteEscalated: return "complete-escalated";
+        case BoardVerdict::Incomplete: return "incomplete";
+        case BoardVerdict::DrcFailed: return "drc-failed";
+    }
+    return "drc-failed";
+}
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kEulerE = 2.71828182845904523536;
+constexpr double kEta0Ohm = 376.730313668;        // Free-space wave impedance (ohm)
+constexpr double kSpeedOfLightMmPerPs = 0.299792458;  // c0 in mm/ps
+constexpr double kEpsUm = 1e-6;
+
+std::string to_lower_ascii(std::string_view s) {
+    std::string out;
+    out.reserve(s.size());
+    for (unsigned char c : s) {
+        out.push_back(static_cast<char>(std::tolower(c)));
+    }
+    return out;
+}
+
+void push_unique(std::vector<std::string>& dst, const std::string& val) {
+    if (val.empty()) return;
+    if (std::find(dst.begin(), dst.end(), val) == dst.end()) dst.push_back(val);
+}
+
+std::string format_num(double v, int decimals = 4) {
+    if (!std::isfinite(v)) return "0";
+    if (std::abs(v) < 0.5e-9) v = 0.0;
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%.*f", decimals, v);
+    std::string s(buf);
+    if (s.find('.') != std::string::npos) {
+        while (!s.empty() && s.back() == '0') s.pop_back();
+        if (!s.empty() && s.back() == '.') s.pop_back();
+    }
+    if (s == "-0") s = "0";
+    return s;
+}
+
+std::string json_escape(std::string_view s) {
+    std::ostringstream o;
+    o << '"';
+    for (unsigned char c : s) {
+        if (c == '"' || c == '\\') {
+            o << '\\' << static_cast<char>(c);
+        } else if (c == '\n') {
+            o << "\\n";
+        } else if (c == '\r') {
+            o << "\\r";
+        } else if (c == '\t') {
+            o << "\\t";
+        } else if (c < 0x20) {
+            o << "\\u" << std::hex << std::setw(4) << std::setfill('0') << static_cast<int>(c) << std::dec;
+        } else {
+            o << static_cast<char>(c);
+        }
+    }
+    o << '"';
+    return o.str();
+}
+
+std::string json_num(double v, int decimals = 4) {
+    if (!std::isfinite(v)) return "null";
+    return format_num(v, decimals);
+}
+
+std::string json_opt_num(const std::optional<double>& v, double scale = 1.0, int decimals = 4) {
+    if (!v || !std::isfinite(*v)) return "null";
+    return json_num(*v * scale, decimals);
+}
+
+// KiCad board-frame rotation (+X right, +Y down; positive angle rotates +X toward -Y).
+Vec2 kicad_rotate(Vec2 p, double deg) {
+    const double rad = deg * (kPi / 180.0);
+    const double c = std::cos(rad);
+    const double s = std::sin(rad);
+    return {p.x * c + p.y * s, -p.x * s + p.y * c};
+}
+
+// ---------------------------------------------------------------------------
+// Analytical math primitives (arithmetic-geometric mean, elliptic ratios)
+// ---------------------------------------------------------------------------
+
+double agm(double a, double b) {
+    for (int i = 0; i < 32; ++i) {
+        const double an = 0.5 * (a + b);
+        const double bn = std::sqrt(a * b);
+        if (std::abs(an - bn) < 1e-15) return an;
+        a = an;
+        b = bn;
+    }
+    return 0.5 * (a + b);
+}
+
+// K(k) / K'(k) = agm(1, k) / agm(1, k') given both k and k' = sqrt(1 - k^2).
+double elliptic_ratio_kkp(double k, double kp) {
+    const double kc = std::clamp(k, 1e-15, 1.0 - 1e-15);
+    const double kpc = std::clamp(kp, 1e-15, 1.0 - 1e-15);
+    return agm(1.0, kc) / agm(1.0, kpc);
+}
+
+// 1 - exp(-2u) with full precision for small and large u > 0.
+double one_minus_exp_m2(double u) {
+    return -std::expm1(-2.0 * u);
+}
+
+// Exact Cohn (1955) zero-thickness stripline normalized capacitance C / eps = 4 * K(k) / K'(k).
+double stripline_c_zero(double w, double b) {
+    const double x = (kPi * 0.5) * (w / b);
+    if (x > 12.0) {
+        return 4.0 * (w / b) + (8.0 / kPi) * std::log(2.0);
+    }
+    const double k = std::tanh(x);
+    const double kp = 1.0 / std::cosh(x);
+    return 4.0 * elliptic_ratio_kkp(k, kp);
+}
+
+// ---------------------------------------------------------------------------
+// 1. Stackup Impedance Solver implementation
+// ---------------------------------------------------------------------------
+
+ImpedanceValidityBounds bounds_for(ImpedanceTopology topo, bool coupled) {
+    ImpedanceValidityBounds b;
+    switch (topo) {
+        case ImpedanceTopology::Microstrip:
+            if (coupled) {
+                b.min_w_over_h = 0.1;
+                b.max_w_over_h = 10.0;
+                b.min_s_over_h = 0.05;
+                b.max_s_over_h = 100.0;
+                b.max_t_over_h = 0.20;
+                b.min_er = 1.0;
+                b.max_er = 18.0;
+            } else {
+                b.min_w_over_h = 0.01;
+                b.max_w_over_h = 100.0;
+                b.max_t_over_h = 0.25;
+                b.min_er = 1.0;
+                b.max_er = 20.0;
+            }
+            break;
+        case ImpedanceTopology::SymmetricStripline:
+        case ImpedanceTopology::AsymmetricStripline:
+            b.min_w_over_h = 0.05;
+            b.max_w_over_h = 10.0;
+            b.min_s_over_h = coupled ? 0.05 : 0.0;
+            b.max_s_over_h = coupled ? 100.0 : 0.0;
+            b.max_t_over_h = 0.25;
+            b.min_er = 1.0;
+            b.max_er = 20.0;
+            break;
+        case ImpedanceTopology::CoplanarWaveguideGround:
+            b.min_w_over_h = 0.05;
+            b.max_w_over_h = 10.0;
+            b.min_s_over_h = coupled ? 0.05 : 0.0;
+            b.max_s_over_h = coupled ? 100.0 : 0.0;
+            b.max_t_over_h = 0.25;
+            b.min_er = 1.0;
+            b.max_er = 20.0;
+            b.min_cpw_g_over_h = 0.05;
+            b.max_cpw_g_over_h = 20.0;
+            break;
+        case ImpedanceTopology::Unknown:
+            break;
+    }
+    return b;
+}
+
+struct HjSingleOut {
+    double z0_ohm = 0.0;
+    double er_eff = 1.0;
+};
+
+// Hammerstad & Jensen (1980) microstrip with finite copper thickness correction.
+HjSingleOut eval_hj_microstrip(double w, double h, double t, double er) {
+    const double u = w / h;
+    const double th = std::max(0.0, t / h);
+    double du1 = 0.0;
+    double dur = 0.0;
+    if (th > 1e-9) {
+        const double arg = std::sqrt(6.517 * u);
+        const double coth_v = (arg < 20.0) ? (1.0 / std::tanh(arg)) : 1.0;
+        du1 = (th / kPi) * std::log(1.0 + (4.0 * kEulerE) / (th * coth_v * coth_v));
+        dur = 0.5 * (1.0 + 1.0 / std::cosh(std::sqrt(std::max(0.0, er - 1.0)))) * du1;
+    }
+    const double u1 = u + du1;
+    const double ur = u + dur;
+
+    const double ur2 = ur * ur;
+    const double ur4 = ur2 * ur2;
+    const double a = 1.0 + (1.0 / 49.0) * std::log((ur4 + (ur / 52.0) * (ur / 52.0)) / (ur4 + 0.432)) +
+                     (1.0 / 18.7) * std::log(1.0 + std::pow(ur / 18.1, 3.0));
+    const double b = 0.564 * std::pow((er - 0.9) / (er + 3.0), 0.053);
+    const double er_eff_0 = 0.5 * (er + 1.0) + 0.5 * (er - 1.0) * std::pow(1.0 + 10.0 / ur, -a * b);
+
+    auto z0_air = [](double ux) {
+        const double f = 6.0 + (2.0 * kPi - 6.0) * std::exp(-std::pow(30.666 / ux, 0.7528));
+        return (kEta0Ohm / (2.0 * kPi)) * std::log(f / ux + std::sqrt(1.0 + (2.0 / ux) * (2.0 / ux)));
+    };
+    const double z_a1 = z0_air(u1);
+    const double z_ar = z0_air(ur);
+    const double er_eff = std::clamp(er_eff_0 * (z_a1 / z_ar) * (z_a1 / z_ar), 1.0, er);
+    const double z0 = z_ar / std::sqrt(er_eff);
+    return {z0, er_eff};
+}
+
+// Bounded analytical conformal solder-mask correction for outer layers.
+double apply_solder_mask_er_shift(double er_eff, double er_sub, double h,
+                                  double mask_t, double mask_er) {
+    const double delta = 0.25 * (mask_er - 1.0) * (1.0 - std::exp(-4.6 * mask_t / h));
+    return std::clamp(er_eff + delta, 1.0, std::max(er_sub, mask_er));
+}
+
+bool read_dielectric_stack(const KiCadStackup& stackup,
+                           std::string_view layer_a,
+                           std::string_view layer_b,
+                           double& h_out,
+                           double& er_out,
+                           std::vector<std::string>& missing_fields,
+                           std::string& refusal_reason) {
+    const auto dies = stackup.dielectrics_between(layer_a, layer_b);
+    if (dies.empty()) {
+        const std::string field = "dielectric(" + std::string(layer_a) + ".." + std::string(layer_b) + ")";
+        push_unique(missing_fields, field);
+        refusal_reason = "no dielectric layers found in stackup between '" + std::string(layer_a) +
+                         "' and '" + std::string(layer_b) + "'";
+        return false;
+    }
+    double h_sum = 0.0;
+    double h_over_er_sum = 0.0;
+    bool ok = true;
+    for (const auto* d : dies) {
+        if (!d->thickness_um || !std::isfinite(*d->thickness_um) || *d->thickness_um <= 0.0) {
+            push_unique(missing_fields, d->name + ".thickness");
+            refusal_reason = "dielectric '" + d->name + "' missing positive thickness";
+            ok = false;
+        }
+        if (!d->epsilon_r || !std::isfinite(*d->epsilon_r) || *d->epsilon_r < 1.0) {
+            push_unique(missing_fields, d->name + ".epsilon_r");
+            if (refusal_reason.empty()) {
+                refusal_reason = "dielectric '" + d->name + "' missing valid epsilon_r (>= 1.0)";
+            }
+            ok = false;
+        }
+        if (ok) {
+            h_sum += *d->thickness_um;
+            h_over_er_sum += (*d->thickness_um) / (*d->epsilon_r);
+        }
+    }
+    if (!ok || h_sum <= kEpsUm || h_over_er_sum <= 0.0) return false;
+    h_out = h_sum;
+    er_out = h_sum / h_over_er_sum;
+    return true;
+}
+
+}  // namespace
+
+bool extract_layer_impedance_geometry(const KiCadStackup& stackup,
+                                      std::string_view signal_layer,
+                                      ImpedanceLayerGeometry& out_geom,
+                                      std::vector<std::string>& missing_fields,
+                                      std::string& refusal_reason,
+                                      std::optional<double> coplanar_gap_um,
+                                      bool model_solder_mask) {
+    out_geom = ImpedanceLayerGeometry{};
+    out_geom.signal_layer = std::string(signal_layer);
+    out_geom.coplanar_gap_um = coplanar_gap_um;
+    out_geom.model_solder_mask = model_solder_mask;
+    missing_fields.clear();
+    refusal_reason.clear();
+
+    if (!stackup.has_stackup || stackup.copper_layers.empty()) {
+        missing_fields.push_back("stackup");
+        refusal_reason = "board stackup section is missing";
+        return false;
+    }
+
+    const auto* cu = stackup.find_copper(signal_layer);
+    if (!cu) {
+        missing_fields.push_back("copper." + std::string(signal_layer));
+        refusal_reason = "signal layer '" + std::string(signal_layer) + "' not present in stackup";
+        return false;
+    }
+    if (!cu->thickness_um || !std::isfinite(*cu->thickness_um) || *cu->thickness_um <= 0.0) {
+        missing_fields.push_back(std::string(signal_layer) + ".thickness");
+        refusal_reason = "copper thickness missing for layer '" + std::string(signal_layer) + "'";
+        return false;
+    }
+    out_geom.copper_thickness_um = *cu->thickness_um;
+
+    const auto adj = stackup.adjacent_copper_layers(signal_layer);
+    const bool has_above = !adj.first.empty();
+    const bool has_below = !adj.second.empty();
+    if (!has_above && !has_below) {
+        missing_fields.push_back("reference_layer");
+        refusal_reason = "layer '" + std::string(signal_layer) + "' has no adjacent reference copper layer";
+        return false;
+    }
+
+    if (has_above != has_below) {
+        const std::string ref_layer = has_above ? adj.first : adj.second;
+        out_geom.reference_layers.push_back(ref_layer);
+        if (!read_dielectric_stack(stackup, signal_layer, ref_layer, out_geom.dielectric_h1_um,
+                                   out_geom.dielectric_er1, missing_fields, refusal_reason)) {
+            return false;
+        }
+        const std::string mask_name = has_below ? "F.Mask" : "B.Mask";
+        for (const auto& m : stackup.solder_masks) {
+            if (m.name == mask_name) {
+                if (m.thickness_um && *m.thickness_um > 0.0) out_geom.solder_mask_thickness_um = *m.thickness_um;
+                if (m.epsilon_r && *m.epsilon_r >= 1.0) out_geom.solder_mask_er = *m.epsilon_r;
+                break;
+            }
+        }
+        if (coplanar_gap_um && *coplanar_gap_um > 0.0) {
+            out_geom.topology = ImpedanceTopology::CoplanarWaveguideGround;
+        } else {
+            out_geom.topology = ImpedanceTopology::Microstrip;
+        }
+        return true;
+    }
+
+    // Inner layer: two adjacent reference layers (stripline).
+    if (coplanar_gap_um && *coplanar_gap_um > 0.0) {
+        refusal_reason = "coplanar waveguide with ground (CPWG) applies to outer layers, not inner layer '" +
+                         std::string(signal_layer) + "'";
+        return false;
+    }
+    out_geom.reference_layers.push_back(adj.first);
+    out_geom.reference_layers.push_back(adj.second);
+    bool ok_above = read_dielectric_stack(stackup, signal_layer, adj.first, out_geom.dielectric_h1_um,
+                                          out_geom.dielectric_er1, missing_fields, refusal_reason);
+    bool ok_below = read_dielectric_stack(stackup, signal_layer, adj.second, out_geom.dielectric_h2_um,
+                                          out_geom.dielectric_er2, missing_fields, refusal_reason);
+    if (!ok_above || !ok_below) return false;
+
+    const double h_max = std::max(out_geom.dielectric_h1_um, out_geom.dielectric_h2_um);
+    if (std::abs(out_geom.dielectric_h1_um - out_geom.dielectric_h2_um) <= 1e-3 * h_max &&
+        std::abs(out_geom.dielectric_er1 - out_geom.dielectric_er2) <= 1e-3) {
+        out_geom.topology = ImpedanceTopology::SymmetricStripline;
+    } else {
+        out_geom.topology = ImpedanceTopology::AsymmetricStripline;
+    }
+    return true;
+}
+
+ImpedanceSolveResult solve_impedance(const ImpedanceLayerGeometry& geom,
+                                     double width_um,
+                                     std::optional<double> diff_gap_um) {
+    ImpedanceSolveResult res;
+    res.topology = geom.topology;
+    res.width_um = width_um;
+    res.gap_um = diff_gap_um;
+    res.coplanar_gap_um = geom.coplanar_gap_um;
+
+    const bool coupled = diff_gap_um.has_value();
+    res.bounds = bounds_for(geom.topology, coupled);
+
+    auto refuse = [&](const std::string& reason, const std::string& missing = {}) {
+        res.ok = false;
+        res.refusal_reason = reason;
+        if (!missing.empty()) push_unique(res.missing_fields, missing);
+        return res;
+    };
+
+    if (geom.topology == ImpedanceTopology::Unknown) {
+        return refuse("unsupported or unknown stackup topology", "topology");
+    }
+    if (!std::isfinite(width_um) || width_um <= 0.0) {
+        return refuse("track width must be positive", "width_um");
+    }
+    if (coupled && (!std::isfinite(*diff_gap_um) || *diff_gap_um <= 0.0)) {
+        return refuse("differential gap must be positive when specified", "diff_gap_um");
+    }
+    if (!std::isfinite(geom.copper_thickness_um) || geom.copper_thickness_um < 0.0) {
+        return refuse("copper thickness must be non-negative", "copper_thickness_um");
+    }
+    if (!std::isfinite(geom.dielectric_h1_um) || geom.dielectric_h1_um <= 0.0) {
+        return refuse("dielectric height h1 must be positive", "dielectric_h1_um");
+    }
+    if (!std::isfinite(geom.dielectric_er1) || geom.dielectric_er1 < res.bounds.min_er ||
+        geom.dielectric_er1 > res.bounds.max_er) {
+        return refuse("dielectric epsilon_r (" + format_num(geom.dielectric_er1, 3) +
+                      ") outside stated validity bounds [" + format_num(res.bounds.min_er, 2) + ", " +
+                      format_num(res.bounds.max_er, 2) + "]");
+    }
+
+    if (geom.topology == ImpedanceTopology::Microstrip) {
+        const double h = geom.dielectric_h1_um;
+        const double t = geom.copper_thickness_um;
+        const double er = geom.dielectric_er1;
+        const double u = width_um / h;
+        const double th = t / h;
+
+        if (u < res.bounds.min_w_over_h || u > res.bounds.max_w_over_h) {
+            return refuse("microstrip w/h (" + format_num(u, 4) + ") outside stated validity bounds [" +
+                          format_num(res.bounds.min_w_over_h, 3) + ", " +
+                          format_num(res.bounds.max_w_over_h, 2) + "]");
+        }
+        if (th > res.bounds.max_t_over_h) {
+            return refuse("microstrip t/h (" + format_num(th, 4) + ") exceeds stated bound " +
+                          format_num(res.bounds.max_t_over_h, 3));
+        }
+
+        const HjSingleOut hj = eval_hj_microstrip(width_um, h, t, er);
+        double er_eff = hj.er_eff;
+        double z0 = hj.z0_ohm;
+
+        bool mask_applied = false;
+        if (geom.model_solder_mask && geom.solder_mask_thickness_um && *geom.solder_mask_thickness_um > 0.0 &&
+            geom.solder_mask_er && *geom.solder_mask_er >= 1.0) {
+            if (*geom.solder_mask_thickness_um / h > 0.5) {
+                return refuse("solder mask thickness/h exceeds 0.5 model bound");
+            }
+            const double er_m = apply_solder_mask_er_shift(er_eff, er, h, *geom.solder_mask_thickness_um,
+                                                           *geom.solder_mask_er);
+            z0 *= std::sqrt(er_eff / er_m);
+            er_eff = er_m;
+            mask_applied = true;
+        }
+        res.solder_mask_applied = mask_applied;
+        res.z0_ohm = z0;
+
+        if (!coupled) {
+            res.equation_id = mask_applied ? "hammerstad_jensen_1980_microstrip_soldermask"
+                                           : "hammerstad_jensen_1980_microstrip";
+            res.epsilon_eff = er_eff;
+            res.delay_ps_per_mm = std::sqrt(er_eff) / kSpeedOfLightMmPerPs;
+            res.ok = true;
+            return res;
+        }
+
+        const double s = *diff_gap_um;
+        const double g = s / h;
+        if (g < res.bounds.min_s_over_h || g > res.bounds.max_s_over_h) {
+            return refuse("coupled microstrip s/h (" + format_num(g, 4) + ") outside stated validity bounds [" +
+                          format_num(res.bounds.min_s_over_h, 3) + ", " +
+                          format_num(res.bounds.max_s_over_h, 2) + "]");
+        }
+        if (t > 0.5 * s) {
+            return refuse("coupled microstrip copper thickness t exceeds 0.5*gap");
+        }
+
+        res.equation_id = mask_applied ? "kirschning_jansen_1984_coupled_microstrip_soldermask"
+                                       : "kirschning_jansen_1984_coupled_microstrip";
+        if (g > 10.0) {
+            res.z_even_ohm = z0;
+            res.z_odd_ohm = z0;
+            res.z_diff_ohm = 2.0 * z0;
+            res.epsilon_eff = er_eff;
+            res.delay_ps_per_mm = std::sqrt(er_eff) / kSpeedOfLightMmPerPs;
+            res.ok = true;
+            return res;
+        }
+
+        // Kirschning & Jansen (1984), IEEE Trans. MTT-32(1):83-90.
+        const double g2 = g * g;
+        const double v = u * (20.0 + g2) / (10.0 + g2) + g * std::exp(-g);
+        const double v2 = v * v;
+        const double v4 = v2 * v2;
+        const double ae = 1.0 + (1.0 / 49.0) * std::log((v4 + (v / 52.0) * (v / 52.0)) / (v4 + 0.432)) +
+                          (1.0 / 18.7) * std::log(1.0 + std::pow(v / 18.1, 3.0));
+        const double be = 0.564 * std::pow((er - 0.9) / (er + 3.0), 0.053);
+        double er_e = 0.5 * (er + 1.0) + 0.5 * (er - 1.0) * std::pow(1.0 + 10.0 / v, -ae * be);
+
+        const double ao = 0.7287 * (hj.er_eff - 0.5 * (er + 1.0)) * (1.0 - std::exp(-0.179 * u));
+        const double bo = 0.747 * er / (0.15 + er);
+        const double co = bo - (bo - 0.207) * std::exp(-0.414 * u);
+        const double d_o = 0.593 + 0.694 * std::exp(-0.562 * u);
+        double er_o = (0.5 * (er + 1.0) + ao - hj.er_eff) * std::exp(-co * std::pow(g, d_o)) + hj.er_eff;
+        er_e = std::clamp(er_e, 1.0, er);
+        er_o = std::clamp(er_o, 1.0, er);
+
+        const double q1 = 0.8695 * std::pow(u, 0.194);
+        const double q2 = 1.0 + 0.7519 * g + 0.189 * std::pow(g, 2.31);
+        const double g10 = std::pow(g, 10.0);
+        const double q3 = 0.1975 + std::pow(16.6 + std::pow(8.4 / g, 6.0), -0.387) +
+                          (1.0 / 241.0) * std::log(g10 / (1.0 + std::pow(g / 3.4, 10.0)));
+        const double eg = std::exp(-g);
+        const double q4 = (2.0 * q1 / q2) / (eg * std::pow(u, q3) + (2.0 - eg) * std::pow(u, -q3));
+        const double q5 = 1.794 + 1.14 * std::log(1.0 + 0.638 / (g + 0.517 * std::pow(g, 2.43)));
+        const double q6 = 0.2305 + (1.0 / 281.3) * std::log(g10 / (1.0 + std::pow(g / 5.8, 10.0))) +
+                          (1.0 / 5.1) * std::log(1.0 + 0.598 * std::pow(g, 1.154));
+        const double q7 = (10.0 + 190.0 * g2) / (1.0 + 82.3 * g2 * g);
+        const double q8 = std::exp(-6.5 - 0.95 * std::log(g) - std::pow(g / 0.15, 5.0));
+        const double q9 = std::log(q7) * (q8 + 1.0 / 16.5);
+        const double q10 = (1.0 / q2) * (q2 * q4 - q5 * std::exp(std::log(u) * q6 * std::pow(u, -q9)));
+
+        const double z0_s = hj.z0_ohm;
+        const double sq_er_s = std::sqrt(hj.er_eff);
+        double ze = z0_s * std::sqrt(hj.er_eff / er_e) / std::max(1e-6, 1.0 - (z0_s / kEta0Ohm) * sq_er_s * q4);
+        double zo = z0_s * std::sqrt(hj.er_eff / er_o) / std::max(1e-6, 1.0 - (z0_s / kEta0Ohm) * sq_er_s * q10);
+        if (mask_applied) {
+            const double er_o_m = apply_solder_mask_er_shift(er_o, er, h, *geom.solder_mask_thickness_um,
+                                                             *geom.solder_mask_er);
+            const double er_e_m = apply_solder_mask_er_shift(er_e, er, h, *geom.solder_mask_thickness_um,
+                                                             *geom.solder_mask_er);
+            zo *= std::sqrt(er_o / er_o_m);
+            ze *= std::sqrt(er_e / er_e_m);
+            er_o = er_o_m;
+        }
+        res.z_even_ohm = ze;
+        res.z_odd_ohm = zo;
+        res.z_diff_ohm = 2.0 * zo;
+        res.epsilon_eff = er_o;
+        res.delay_ps_per_mm = std::sqrt(er_o) / kSpeedOfLightMmPerPs;
+        res.ok = true;
+        return res;
+    }
+
+    if (geom.topology == ImpedanceTopology::SymmetricStripline ||
+        geom.topology == ImpedanceTopology::AsymmetricStripline) {
+        if (!std::isfinite(geom.dielectric_h2_um) || geom.dielectric_h2_um <= 0.0) {
+            return refuse("stripline lower dielectric height h2 must be positive", "dielectric_h2_um");
+        }
+        if (!std::isfinite(geom.dielectric_er2) || geom.dielectric_er2 < res.bounds.min_er ||
+            geom.dielectric_er2 > res.bounds.max_er) {
+            return refuse("stripline lower dielectric epsilon_r outside stated validity bounds");
+        }
+        const double h1 = geom.dielectric_h1_um;
+        const double h2 = geom.dielectric_h2_um;
+        const double t = geom.copper_thickness_um;
+        const double b = h1 + h2 + t;
+        const double wb = width_um / b;
+        const double tb = t / b;
+        const double sym_ratio = std::min(h1, h2) / std::max(h1, h2);
+
+        if (wb < res.bounds.min_w_over_h || wb > res.bounds.max_w_over_h) {
+            return refuse("stripline w/b (" + format_num(wb, 4) + ") outside stated validity bounds [" +
+                          format_num(res.bounds.min_w_over_h, 3) + ", " +
+                          format_num(res.bounds.max_w_over_h, 2) + "]");
+        }
+        if (tb > res.bounds.max_t_over_h) {
+            return refuse("stripline t/b (" + format_num(tb, 4) + ") exceeds stated bound " +
+                          format_num(res.bounds.max_t_over_h, 3));
+        }
+        if (sym_ratio < 0.1) {
+            return refuse("asymmetric stripline min(h1,h2)/max(h1,h2) (" + format_num(sym_ratio, 4) +
+                          ") below 0.1 model bound");
+        }
+
+        const double er = (h1 * geom.dielectric_er1 + h2 * geom.dielectric_er2) / (h1 + h2);
+        auto sym_c_single = [&](double bs) -> double {
+            const double x = std::min(0.95, t / bs);
+            const double cf0 = (2.0 / kPi) * std::log(2.0);
+            const double cf = (x > 1e-6)
+                                  ? ((2.0 / kPi) * std::log(1.0 / (1.0 - x) + 1.0) -
+                                     (x / kPi) * std::log(1.0 / ((1.0 - x) * (1.0 - x)) - 1.0))
+                                  : cf0;
+            const double c0 = stripline_c_zero(width_um, bs);
+            return c0 + 4.0 * (cf - cf0) + 4.0 * width_um * (1.0 / (bs - t) - 1.0 / bs);
+        };
+
+        const bool is_sym = (geom.topology == ImpedanceTopology::SymmetricStripline) ||
+                            (std::abs(h1 - h2) <= 1e-3 * std::max(h1, h2));
+        double c_single = 0.0;
+        double b_eff = b;
+        if (is_sym) {
+            c_single = sym_c_single(b);
+        } else {
+            // Wadell (1991) / Cohn offset stripline capacitance averaging.
+            c_single = 0.5 * (sym_c_single(2.0 * h1 + t) + sym_c_single(2.0 * h2 + t));
+            b_eff = 2.0 * (2.0 * h1 * h2 / (h1 + h2)) + t;
+        }
+        const double eta = kEta0Ohm / std::sqrt(er);
+        res.z0_ohm = eta / std::max(1e-9, c_single);
+        res.epsilon_eff = er;
+        res.delay_ps_per_mm = std::sqrt(er) / kSpeedOfLightMmPerPs;
+
+        if (!coupled) {
+            res.equation_id = is_sym ? "cohn_1955_symmetric_stripline" : "wadell_cohn_asymmetric_stripline";
+            res.ok = true;
+            return res;
+        }
+
+        const double s = *diff_gap_um;
+        const double sb = s / b;
+        if (sb < res.bounds.min_s_over_h || sb > res.bounds.max_s_over_h) {
+            return refuse("coupled stripline s/b (" + format_num(sb, 4) + ") outside stated validity bounds [" +
+                          format_num(res.bounds.min_s_over_h, 3) + ", " +
+                          format_num(res.bounds.max_s_over_h, 2) + "]");
+        }
+        if (t > 0.5 * s) {
+            return refuse("coupled stripline copper thickness t exceeds 0.5*gap");
+        }
+
+        res.equation_id = is_sym ? "cohn_1955_coupled_symmetric_stripline"
+                                 : "wadell_cohn_coupled_asymmetric_stripline";
+        const double xa = (kPi * 0.5) * (width_um / b_eff);
+        const double xb = (kPi * 0.5) * ((width_um + s) / b_eff);
+        const double c_single_zero = stripline_c_zero(width_um, b_eff);
+        double c_odd_zero = c_single_zero;
+        double c_even_zero = c_single_zero;
+        if (xb <= 15.0) {
+            const double ko = std::clamp(std::tanh(xa) / std::tanh(xb), 1e-12, 1.0 - 1e-12);
+            const double kpo = std::sqrt(std::max(1e-24, 1.0 - ko * ko));
+            c_odd_zero = 4.0 * elliptic_ratio_kkp(ko, kpo);
+            const double ke = std::clamp(std::tanh(xa) * std::tanh(xb), 1e-12, 1.0 - 1e-12);
+            const double kpe = std::sqrt(std::max(1e-24, 1.0 - ke * ke));
+            c_even_zero = 4.0 * elliptic_ratio_kkp(ke, kpe);
+        }
+        const double c_odd = c_single + std::max(0.0, c_odd_zero - c_single_zero) + (2.0 * t / s);
+        const double c_even = std::max(1e-6, c_single - std::max(0.0, c_single_zero - c_even_zero));
+        res.z_even_ohm = eta / c_even;
+        res.z_odd_ohm = eta / c_odd;
+        res.z_diff_ohm = 2.0 * (*res.z_odd_ohm);
+        res.ok = true;
+        return res;
+    }
+
+    // Coplanar waveguide with ground (CPWG).
+    if (!geom.coplanar_gap_um || !std::isfinite(*geom.coplanar_gap_um) || *geom.coplanar_gap_um <= 0.0) {
+        return refuse("coplanar waveguide with ground requires positive coplanar_gap_um", "coplanar_gap_um");
+    }
+    const double h = geom.dielectric_h1_um;
+    const double t = geom.copper_thickness_um;
+    const double er = geom.dielectric_er1;
+    const double g_cpw = *geom.coplanar_gap_um;
+    const double wh = width_um / h;
+    const double gh = g_cpw / h;
+    const double th = t / h;
+
+    if (wh < res.bounds.min_w_over_h || wh > res.bounds.max_w_over_h) {
+        return refuse("CPWG w/h (" + format_num(wh, 4) + ") outside stated validity bounds [" +
+                      format_num(res.bounds.min_w_over_h, 3) + ", " +
+                      format_num(res.bounds.max_w_over_h, 2) + "]");
+    }
+    if (gh < *res.bounds.min_cpw_g_over_h || gh > *res.bounds.max_cpw_g_over_h) {
+        return refuse("CPWG g/h (" + format_num(gh, 4) + ") outside stated validity bounds [" +
+                      format_num(*res.bounds.min_cpw_g_over_h, 3) + ", " +
+                      format_num(*res.bounds.max_cpw_g_over_h, 2) + "]");
+    }
+    if (th > res.bounds.max_t_over_h || t > 0.5 * g_cpw) {
+        return refuse("CPWG copper thickness exceeds stated t/h <= 0.25 or t <= 0.5*g_cpw bound");
+    }
+
+    auto eval_cpwg_single = [&](double w_in, double g_in) -> std::pair<double, double> {
+        const double k0 = w_in / (w_in + 2.0 * g_in);
+        const double k0p = std::sqrt(std::max(1e-30, 1.0 - k0 * k0));
+        const double xw = (kPi * w_in) / (4.0 * h);
+        const double xg = (kPi * (w_in + 2.0 * g_in)) / (4.0 * h);
+        const double k1 = (xg < 18.0) ? (std::tanh(xw) / std::tanh(xg)) : std::tanh(xw);
+        const double k1p = (k1 < 0.999999)
+                               ? std::sqrt(std::max(1e-30, 1.0 - k1 * k1))
+                               : (2.0 * std::exp(-xw) *
+                                  std::sqrt(std::max(1e-300, one_minus_exp_m2(xg - xw) * one_minus_exp_m2(xg + xw))) /
+                                  one_minus_exp_m2(xg));
+        const double r0 = elliptic_ratio_kkp(k0, k0p);
+        const double r1 = elliptic_ratio_kkp(k1, k1p);
+        const double er_0 = (r0 + er * r1) / (r0 + r1);
+        return {r0 + r1, er_0};
+    };
+
+    const auto [r_sum_0, er_eff_0] = eval_cpwg_single(width_um, g_cpw);
+    double er_eff = er_eff_0;
+    double z0 = (60.0 * kPi) / (std::sqrt(er_eff) * r_sum_0);
+    if (t > 1e-9) {
+        const double delta = (1.25 * t / kPi) * (1.0 + std::log(4.0 * kPi * width_um / t));
+        const double we = width_um + delta;
+        const double ge = std::max(0.1 * g_cpw, g_cpw - delta);
+        const auto [r_sum_e, er_unused] = eval_cpwg_single(we, ge);
+        (void)er_unused;
+        const double k0 = width_um / (width_um + 2.0 * g_cpw);
+        const double r0 = elliptic_ratio_kkp(k0, std::sqrt(std::max(1e-30, 1.0 - k0 * k0)));
+        er_eff = std::clamp(er_eff_0 - (er_eff_0 - 1.0) * (0.7 * t / g_cpw) / (r0 + 0.7 * t / g_cpw), 1.0, er);
+        z0 = (60.0 * kPi) / (std::sqrt(er_eff) * r_sum_e);
+    }
+    res.z0_ohm = z0;
+
+    if (!coupled) {
+        res.equation_id = "veyres_fouad_hanna_1980_cpwg";
+        res.epsilon_eff = er_eff;
+        res.delay_ps_per_mm = std::sqrt(er_eff) / kSpeedOfLightMmPerPs;
+        res.ok = true;
+        return res;
+    }
+
+    const double s = *diff_gap_um;
+    const double sh = s / h;
+    if (sh < res.bounds.min_s_over_h || sh > res.bounds.max_s_over_h) {
+        return refuse("coupled CPWG s/h (" + format_num(sh, 4) + ") outside stated validity bounds [" +
+                      format_num(res.bounds.min_s_over_h, 3) + ", " +
+                      format_num(res.bounds.max_s_over_h, 2) + "]");
+    }
+    if (t > 0.5 * s) {
+        return refuse("coupled CPWG copper thickness t exceeds 0.5*gap");
+    }
+
+    // Ghione & Naldi (1987) overflow-free conformal mapping for odd-mode coupled CPWG.
+    const double a = 0.5 * s;
+    const double b = a + width_um;
+    const double c = b + g_cpw;
+    const double k0o = std::sqrt(((b * b - a * a) * c * c) / (b * b * (c * c - a * a)));
+    const double k0op = std::sqrt((a * a * (c * c - b * b)) / (b * b * (c * c - a * a)));
+    const double xa = (kPi * a) / (2.0 * h);
+    const double xb = (kPi * b) / (2.0 * h);
+    const double xc = (kPi * c) / (2.0 * h);
+    const double m_ba = one_minus_exp_m2(xb - xa);
+    const double m_bpa = one_minus_exp_m2(xb + xa);
+    const double m_ca = one_minus_exp_m2(xc - xa);
+    const double m_cpa = one_minus_exp_m2(xc + xa);
+    const double m_cb = one_minus_exp_m2(xc - xb);
+    const double m_cpb = one_minus_exp_m2(xc + xb);
+    const double m_a = one_minus_exp_m2(xa);
+    const double m_b = one_minus_exp_m2(xb);
+    const double m_c = one_minus_exp_m2(xc);
+    const double k1o = std::sqrt((m_ba * m_bpa * m_c * m_c) / std::max(1e-300, m_ca * m_cpa * m_b * m_b));
+    const double k1op = std::exp(-(xb - xa)) *
+                        std::sqrt((m_a * m_a * m_cb * m_cpb) / std::max(1e-300, m_b * m_b * m_ca * m_cpa));
+    const double r0o = elliptic_ratio_kkp(k0o, k0op);
+    const double r1o = elliptic_ratio_kkp(k1o, k1op);
+    const double er_o = std::clamp((r0o + er * r1o) / (r0o + r1o), 1.0, er);
+    const double c_odd_air = r0o + r1o + ((t > 1e-9) ? (t / s + 0.5 * t / g_cpw) : 0.0);
+    const double z0o = kEta0Ohm / (std::sqrt(er_o) * c_odd_air);
+
+    res.equation_id = "ghione_naldi_1987_coupled_cpwg";
+    res.z_odd_ohm = z0o;
+    res.z_diff_ohm = 2.0 * z0o;
+    res.epsilon_eff = er_o;
+    res.delay_ps_per_mm = std::sqrt(er_o) / kSpeedOfLightMmPerPs;
+    res.ok = true;
+    return res;
+}
+
+namespace {
+
+double reference_height_for_bounds(const ImpedanceLayerGeometry& geom) {
+    if (geom.topology == ImpedanceTopology::SymmetricStripline ||
+        geom.topology == ImpedanceTopology::AsymmetricStripline) {
+        return geom.dielectric_h1_um + geom.dielectric_h2_um + geom.copper_thickness_um;
+    }
+    return geom.dielectric_h1_um;
+}
+
+}  // namespace
+
+ImpedanceInverseResult solve_width_for_z0(const ImpedanceLayerGeometry& geom,
+                                          double target_z0_ohm) {
+    ImpedanceInverseResult out;
+    out.topology = geom.topology;
+    out.target_ohm = target_z0_ohm;
+    out.is_differential = false;
+    out.bounds = bounds_for(geom.topology, false);
+
+    if (!std::isfinite(target_z0_ohm) || target_z0_ohm <= 0.0) {
+        out.refusal_reason = "target Z0 must be positive";
+        return out;
+    }
+    const double href = reference_height_for_bounds(geom);
+    if (!std::isfinite(href) || href <= 0.0) {
+        out.refusal_reason = "invalid dielectric reference height in stackup geometry";
+        return out;
+    }
+
+    const double w_lo = out.bounds.min_w_over_h * href * 1.0001;
+    const double w_hi = out.bounds.max_w_over_h * href * 0.9999;
+    const ImpedanceSolveResult r_lo = solve_impedance(geom, w_lo);
+    const ImpedanceSolveResult r_hi = solve_impedance(geom, w_hi);
+    if (!r_lo.ok) {
+        out.refusal_reason = r_lo.refusal_reason;
+        out.missing_fields = r_lo.missing_fields;
+        return out;
+    }
+    if (!r_hi.ok) {
+        out.refusal_reason = r_hi.refusal_reason;
+        out.missing_fields = r_hi.missing_fields;
+        return out;
+    }
+
+    out.equation_id = r_lo.equation_id;
+    out.achievable_min_ohm = r_hi.z0_ohm;
+    out.achievable_max_ohm = r_lo.z0_ohm;
+    if (target_z0_ohm < out.achievable_min_ohm || target_z0_ohm > out.achievable_max_ohm) {
+        out.refusal_reason = "target Z0 (" + format_num(target_z0_ohm, 2) +
+                             " ohm) is outside achievable range [" +
+                             format_num(out.achievable_min_ohm, 2) + ", " +
+                             format_num(out.achievable_max_ohm, 2) + "] ohm within model bounds";
+        return out;
+    }
+
+    double lo = w_lo;
+    double hi = w_hi;
+    ImpedanceSolveResult best = r_lo;
+    for (int iter = 0; iter < 80; ++iter) {
+        const double mid = 0.5 * (lo + hi);
+        best = solve_impedance(geom, mid);
+        if (!best.ok) break;
+        if (best.z0_ohm > target_z0_ohm) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+        if (std::abs(best.z0_ohm - target_z0_ohm) < 1e-6) break;
+    }
+    out.ok = best.ok;
+    out.solved_width_um = best.width_um;
+    out.achieved_ohm = best.z0_ohm;
+    out.error_ohm = best.z0_ohm - target_z0_ohm;
+    out.epsilon_eff = best.epsilon_eff;
+    out.delay_ps_per_mm = best.delay_ps_per_mm;
+    return out;
+}
+
+ImpedanceInverseResult solve_width_for_zdiff(const ImpedanceLayerGeometry& geom,
+                                             double target_zdiff_ohm,
+                                             std::optional<double> diff_gap_um,
+                                             std::optional<double> gap_to_width_ratio) {
+    ImpedanceInverseResult out;
+    out.topology = geom.topology;
+    out.target_ohm = target_zdiff_ohm;
+    out.is_differential = true;
+    out.bounds = bounds_for(geom.topology, true);
+
+    if (!std::isfinite(target_zdiff_ohm) || target_zdiff_ohm <= 0.0) {
+        out.refusal_reason = "target Zdiff must be positive";
+        return out;
+    }
+    const double href = reference_height_for_bounds(geom);
+    if (!std::isfinite(href) || href <= 0.0) {
+        out.refusal_reason = "invalid dielectric reference height in stackup geometry";
+        return out;
+    }
+
+    const bool fixed_gap = diff_gap_um.has_value();
+    const double ratio = (!fixed_gap && gap_to_width_ratio && *gap_to_width_ratio > 0.0)
+                             ? *gap_to_width_ratio
+                             : 1.0;
+
+    double w_lo = out.bounds.min_w_over_h * href * 1.0001;
+    double w_hi = out.bounds.max_w_over_h * href * 0.9999;
+    if (!fixed_gap) {
+        const double s_min = std::max(out.bounds.min_s_over_h * href, 2.01 * geom.copper_thickness_um);
+        const double s_max = out.bounds.max_s_over_h * href;
+        w_lo = std::max(w_lo, (s_min / ratio) * 1.0001);
+        w_hi = std::min(w_hi, (s_max / ratio) * 0.9999);
+        if (w_lo >= w_hi) {
+            out.refusal_reason = "no valid (width, gap) interval satisfies coupled model bounds";
+            return out;
+        }
+    }
+
+    auto gap_at = [&](double w) -> double { return fixed_gap ? *diff_gap_um : (ratio * w); };
+
+    const ImpedanceSolveResult r_lo = solve_impedance(geom, w_lo, gap_at(w_lo));
+    const ImpedanceSolveResult r_hi = solve_impedance(geom, w_hi, gap_at(w_hi));
+    if (!r_lo.ok || !r_lo.z_diff_ohm) {
+        out.refusal_reason = r_lo.refusal_reason;
+        out.missing_fields = r_lo.missing_fields;
+        return out;
+    }
+    if (!r_hi.ok || !r_hi.z_diff_ohm) {
+        out.refusal_reason = r_hi.refusal_reason;
+        out.missing_fields = r_hi.missing_fields;
+        return out;
+    }
+
+    out.equation_id = r_lo.equation_id;
+    out.achievable_min_ohm = *r_hi.z_diff_ohm;
+    out.achievable_max_ohm = *r_lo.z_diff_ohm;
+    if (target_zdiff_ohm < out.achievable_min_ohm || target_zdiff_ohm > out.achievable_max_ohm) {
+        out.refusal_reason = "target Zdiff (" + format_num(target_zdiff_ohm, 2) +
+                             " ohm) is outside achievable range [" +
+                             format_num(out.achievable_min_ohm, 2) + ", " +
+                             format_num(out.achievable_max_ohm, 2) + "] ohm within model bounds";
+        return out;
+    }
+
+    double lo = w_lo;
+    double hi = w_hi;
+    ImpedanceSolveResult best = r_lo;
+    for (int iter = 0; iter < 80; ++iter) {
+        const double mid = 0.5 * (lo + hi);
+        best = solve_impedance(geom, mid, gap_at(mid));
+        if (!best.ok || !best.z_diff_ohm) break;
+        if (*best.z_diff_ohm > target_zdiff_ohm) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+        if (std::abs(*best.z_diff_ohm - target_zdiff_ohm) < 1e-6) break;
+    }
+    out.ok = best.ok && best.z_diff_ohm.has_value();
+    out.solved_width_um = best.width_um;
+    out.solved_gap_um = best.gap_um;
+    out.achieved_ohm = best.z_diff_ohm.value_or(0.0);
+    out.error_ohm = out.achieved_ohm - target_zdiff_ohm;
+    out.epsilon_eff = best.epsilon_eff;
+    out.delay_ps_per_mm = best.delay_ps_per_mm;
+    return out;
+}
+
+std::vector<StackupLayerImpedanceSummary> solve_stackup_impedances(
+    const KiCadStackup& stackup,
+    const StackupLayerImpedanceRequest& request) {
+    std::vector<StackupLayerImpedanceSummary> results;
+    if (!stackup.has_stackup || stackup.copper_layers.empty()) {
+        StackupLayerImpedanceSummary s;
+        s.layer = request.layer.empty() ? "*" : request.layer;
+        s.stackup_ready = false;
+        s.missing_fields.push_back("stackup");
+        s.refusal_reason = "board stackup section is missing";
+        results.push_back(std::move(s));
+        return results;
+    }
+
+    std::vector<std::string> layers;
+    if (!request.layer.empty()) {
+        layers.push_back(request.layer);
+    } else {
+        for (const auto& cu : stackup.copper_layers) {
+            layers.push_back(cu.canonical_name);
+        }
+    }
+
+    for (const auto& layer : layers) {
+        StackupLayerImpedanceSummary s;
+        s.layer = layer;
+        ImpedanceLayerGeometry geom;
+        const bool is_outer = (stackup.adjacent_copper_layers(layer).first.empty() !=
+                               stackup.adjacent_copper_layers(layer).second.empty());
+        const std::optional<double> cpw = is_outer ? request.coplanar_gap_um : std::nullopt;
+        s.stackup_ready = extract_layer_impedance_geometry(stackup, layer, geom, s.missing_fields,
+                                                           s.refusal_reason, cpw,
+                                                           request.model_solder_mask);
+        s.topology = geom.topology;
+        if (s.stackup_ready) {
+            if (request.target_z0_ohm) {
+                s.single_ended = solve_width_for_z0(geom, *request.target_z0_ohm);
+            }
+            if (request.target_zdiff_ohm) {
+                s.differential = solve_width_for_zdiff(geom, *request.target_zdiff_ohm,
+                                                       request.diff_gap_um,
+                                                       request.diff_gap_to_width_ratio);
+            }
+        }
+        results.push_back(std::move(s));
+    }
+    return results;
+}
+
+// ---------------------------------------------------------------------------
+// 2. Whole-Board Signal-Integrity Audit
+// ---------------------------------------------------------------------------
+
+namespace {
+
+bool is_common_reference_net_name(std::string_view name) {
+    const std::string low = to_lower_ascii(name);
+    if (low.empty()) return false;
+    return low == "gnd" || low == "agnd" || low == "dgnd" || low == "pgnd" || low == "vss" ||
+           low == "0v" || low.find("gnd") != std::string::npos ||
+           low.find("vss") != std::string::npos || low.rfind("vcc", 0) == 0 ||
+           low.rfind("vdd", 0) == 0 || low.rfind("+3", 0) == 0 || low.rfind("+5", 0) == 0 ||
+           low.rfind("+1", 0) == 0 || low.rfind("+2", 0) == 0;
+}
+
+std::set<std::string> detect_reference_nets(const KiCadPcb& pcb, const SiAuditOptions& options) {
+    std::set<std::string> refs(options.reference_nets.begin(), options.reference_nets.end());
+    if (!refs.empty()) return refs;
+
+    std::set<std::string> power_layers;
+    for (const auto& l : pcb.layers) {
+        if (l.kind == KiCadLayerKind::Power) power_layers.insert(l.canonical_name);
+    }
+    for (const auto& z : pcb.zones) {
+        if (z.is_keepout || z.net_name.empty()) continue;
+        bool on_power = false;
+        for (const auto& l : z.layers) {
+            if (power_layers.count(l)) on_power = true;
+        }
+        if (on_power || is_common_reference_net_name(z.net_name)) {
+            refs.insert(z.net_name);
+        }
+    }
+    for (const auto& n : pcb.nets) {
+        if (is_common_reference_net_name(n.name)) refs.insert(n.name);
+    }
+    return refs;
+}
+
+std::vector<std::string> adjacent_layers_for_signal(const KiCadPcb& pcb, std::string_view sig_layer) {
+    std::pair<std::string, std::string> adj;
+    if (pcb.stackup.has_stackup && !pcb.stackup.copper_layers.empty()) {
+        adj = pcb.stackup.adjacent_copper_layers(sig_layer);
+    }
+    if (adj.first.empty() && adj.second.empty()) {
+        const auto cu = pcb.copper_layer_names();
+        for (std::size_t i = 0; i < cu.size(); ++i) {
+            if (cu[i] == sig_layer) {
+                if (i > 0) adj.first = cu[i - 1];
+                if (i + 1 < cu.size()) adj.second = cu[i + 1];
+                break;
+            }
+        }
+    }
+    std::vector<std::string> out;
+    if (!adj.first.empty()) out.push_back(adj.first);
+    if (!adj.second.empty()) out.push_back(adj.second);
+    return out;
+}
+
+// Exact parameter t in (0, 1) where segment (a, b) crosses segment (c, d).
+bool segment_crossing_t(Vec2 a, Vec2 b, Vec2 c, Vec2 d, double& t_out) {
+    const Vec2 r = b - a;
+    const Vec2 s = d - c;
+    const double denom = cross(r, s);
+    if (std::abs(denom) < 1e-12) return false;
+    const Vec2 qp = c - a;
+    const double t = cross(qp, s) / denom;
+    const double u = cross(qp, r) / denom;
+    if (t > 1e-7 && t < 1.0 - 1e-7 && u >= -1e-7 && u <= 1.0 + 1e-7) {
+        t_out = t;
+        return true;
+    }
+    return false;
+}
+
+bool point_in_filled_poly(Vec2 p, const KiCadFilledPolygon& poly) {
+    if (poly.pts_um.size() < 3) return false;
+    if (!poly.bbox_um.empty() && !poly.bbox_um.inflated(1.0).contains(p)) return false;
+    return point_in_polygon(p, poly.pts_um);
+}
+
+struct AuditedNetSpec {
+    std::string net_name;
+    bool has_impedance_target = false;
+    bool is_differential = false;
+    std::string mate_net;
+    double target_ohm = 50.0;
+    double tolerance_ohm = 5.0;
+    std::optional<double> coplanar_gap_um;
+};
+
+}  // namespace
+
+SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
+                                           const KiCadDesignRules* rules,
+                                           const SiAuditOptions& options) {
+    SiAuditReport report;
+    const std::set<std::string> ref_nets = detect_reference_nets(pcb, options);
+
+    // 1. Collect audited nets deterministically (map keyed by net_name).
+    std::map<std::string, AuditedNetSpec> audited;
+
+    if (options.auto_discover_diff_pairs) {
+        std::vector<DiffPairIntent> pairs = read_pair_intents_from_pcb(pcb);
+        std::set<std::string> seen_nets;
+        for (const auto& p : pairs) {
+            seen_nets.insert(p.net_p);
+            seen_nets.insert(p.net_n);
+        }
+        for (const auto& d : discover_diff_pairs_by_name(pcb)) {
+            if (!seen_nets.count(d.net_p) && !seen_nets.count(d.net_n)) {
+                pairs.push_back(d);
+            }
+        }
+        for (const auto& p : pairs) {
+            const std::string low_name = to_lower_ascii(p.name);
+            double default_z = options.default_diff_target_ohm;
+            if (low_name.find("usb") != std::string::npos) default_z = 90.0;
+            const double z_target = p.budgets.diff_impedance_ohm.value_or(default_z);
+            const double z_tol = p.budgets.diff_impedance_tolerance_ohm.value_or(options.default_diff_tolerance_ohm);
+            audited[p.net_p] = {p.net_p, true, true, p.net_n, z_target, z_tol, std::nullopt};
+            audited[p.net_n] = {p.net_n, true, true, p.net_p, z_target, z_tol, std::nullopt};
+        }
+    }
+
+    // Apply explicit SI targets (net pattern or net-class pattern).
+    for (const auto& tgt : options.targets) {
+        for (const auto& net : pcb.nets) {
+            if (net.name.empty()) continue;
+            bool match = false;
+            if (!tgt.pattern.empty() && glob_match(tgt.pattern, net.name)) match = true;
+            if (!match && !tgt.net_class_pattern.empty() && rules) {
+                for (const auto& cls : rules->net_classes_for_net(net.name)) {
+                    if (class_matches(tgt.net_class_pattern, cls)) {
+                        match = true;
+                        break;
+                    }
+                }
+            }
+            if (match) {
+                AuditedNetSpec spec;
+                spec.net_name = net.name;
+                spec.has_impedance_target = true;
+                spec.is_differential = tgt.is_differential;
+                spec.mate_net = tgt.mate_net;
+                spec.target_ohm = tgt.target_ohm;
+                spec.tolerance_ohm = tgt.tolerance_ohm;
+                spec.coplanar_gap_um = tgt.coplanar_gap_um;
+                audited[net.name] = std::move(spec);
+            }
+        }
+    }
+
+    if (options.audit_all_signal_nets_for_ref_and_return) {
+        for (const auto& seg : pcb.segments) {
+            if (seg.net_name.empty() || ref_nets.count(seg.net_name)) continue;
+            if (!audited.count(seg.net_name)) {
+                AuditedNetSpec spec;
+                spec.net_name = seg.net_name;
+                audited[seg.net_name] = std::move(spec);
+            }
+        }
+    }
+
+    // Index filled polygons per layer (non-keepout zones).
+    std::map<std::string, std::vector<const KiCadFilledPolygon*>> ref_polys_by_layer;
+    std::map<std::string, std::vector<const KiCadFilledPolygon*>> all_polys_by_layer;
+    for (const auto& z : pcb.zones) {
+        if (z.is_keepout) continue;
+        for (const auto& fp : z.filled_polygons) {
+            all_polys_by_layer[fp.layer].push_back(&fp);
+            if (ref_nets.empty() || ref_nets.count(fp.net_name)) {
+                ref_polys_by_layer[fp.layer].push_back(&fp);
+            }
+        }
+    }
+
+    // Index segments per net for fast lookup (including diff-pair mate coupling).
+    std::map<std::string, std::vector<const KiCadSegment*>> segs_by_net;
+    for (const auto& seg : pcb.segments) {
+        if (!seg.net_name.empty()) segs_by_net[seg.net_name].push_back(&seg);
+    }
+
+    // Collect reference-net return vias and through-hole return pins.
+    struct ReturnAnchor {
+        Vec2 pos_um;
+        std::string net_name;
+        std::vector<std::string> span_layers;
+        bool spans(std::string_view l) const {
+            return std::find(span_layers.begin(), span_layers.end(), l) != span_layers.end();
+        }
+    };
+    std::vector<ReturnAnchor> return_anchors;
+    for (const auto& v : pcb.vias) {
+        if (ref_nets.count(v.net_name)) {
+            return_anchors.push_back({v.position_um, v.net_name, v.span_layers});
+        }
+    }
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& p : fp.pads) {
+            if (p.pad_type == "thru_hole" && ref_nets.count(p.net_name) && !p.copper_layers.empty()) {
+                return_anchors.push_back({p.position_um, p.net_name, p.copper_layers});
+            }
+        }
+    }
+
+    // Cache layer geometry extraction for impedance checks.
+    struct CachedGeom {
+        bool ready = false;
+        ImpedanceLayerGeometry geom;
+        std::string refusal;
+    };
+    std::map<std::pair<std::string, int>, CachedGeom> geom_cache;
+    auto get_layer_geom = [&](const std::string& layer, std::optional<double> cpw) -> const CachedGeom& {
+        const int cpw_key = cpw ? static_cast<int>(std::llround(*cpw * 10.0)) : -1;
+        auto key = std::make_pair(layer, cpw_key);
+        auto it = geom_cache.find(key);
+        if (it != geom_cache.end()) return it->second;
+        CachedGeom cg;
+        std::vector<std::string> missing;
+        cg.ready = extract_layer_impedance_geometry(pcb.stackup, layer, cg.geom, missing, cg.refusal,
+                                                    cpw, options.model_solder_mask);
+        return geom_cache.emplace(std::move(key), std::move(cg)).first->second;
+    };
+
+    const double cos_diff_ang = std::cos(options.diff_angle_tolerance_deg * (kPi / 180.0));
+    int impedance_evaluated_segs = 0;
+    int ref_plane_evaluated_segs = 0;
+
+    for (const auto& [net_name, spec] : audited) {
+        auto sit = segs_by_net.find(net_name);
+        if (sit == segs_by_net.end() || sit->second.empty()) continue;
+        ++report.audited_net_count;
+
+        const std::vector<const KiCadSegment*>* mate_segs = nullptr;
+        if (spec.is_differential && !spec.mate_net.empty()) {
+            auto mit = segs_by_net.find(spec.mate_net);
+            if (mit != segs_by_net.end()) mate_segs = &mit->second;
+        }
+
+        for (const KiCadSegment* seg : sit->second) {
+            const double seg_len = seg->length_um();
+            if (seg_len <= kEpsUm) continue;
+            ++report.audited_segment_count;
+
+            // --- A. Per-segment impedance deviation ---
+            if (spec.has_impedance_target) {
+                const CachedGeom& cg = get_layer_geom(seg->layer, spec.coplanar_gap_um);
+                if (!cg.ready) {
+                    push_unique(report.impedance_unavailable_reasons, cg.refusal);
+                } else {
+                    std::optional<double> coupled_gap;
+                    if (spec.is_differential && mate_segs) {
+                        const Vec2 tp = (seg->end_um - seg->start_um) * (1.0 / seg_len);
+                        const Vec2 mid = (seg->start_um + seg->end_um) * 0.5;
+                        double best_gap = std::numeric_limits<double>::infinity();
+                        for (const KiCadSegment* ms : *mate_segs) {
+                            if (ms->layer != seg->layer) continue;
+                            const double mlen = ms->length_um();
+                            if (mlen <= kEpsUm) continue;
+                            const Vec2 md = ms->end_um - ms->start_um;
+                            const Vec2 tn = md * (1.0 / mlen);
+                            if (std::abs(dot(tp, tn)) < cos_diff_ang) continue;
+                            const double u = dot(mid - ms->start_um, md) / (mlen * mlen);
+                            if (u < -0.05 || u > 1.05) continue;
+                            const Vec2 proj = ms->start_um + md * std::clamp(u, 0.0, 1.0);
+                            const double eg = norm(mid - proj) - 0.5 * (seg->width_um + ms->width_um);
+                            if (eg > 0.0 && eg < best_gap) best_gap = eg;
+                        }
+                        if (std::isfinite(best_gap) &&
+                            best_gap <= std::max(1000.0, 4.0 * seg->width_um + options.diff_gap_tolerance_um)) {
+                            coupled_gap = best_gap;
+                        }
+                    }
+
+                    const ImpedanceSolveResult sr = solve_impedance(cg.geom, seg->width_um, coupled_gap);
+                    if (!sr.ok) {
+                        push_unique(report.impedance_unavailable_reasons, sr.refusal_reason);
+                    } else {
+                        ++impedance_evaluated_segs;
+                        const double measured = spec.is_differential
+                                                    ? sr.z_diff_ohm.value_or(2.0 * sr.z0_ohm)
+                                                    : sr.z0_ohm;
+                        const double dev = measured - spec.target_ohm;
+                        if (std::abs(dev) > spec.tolerance_ohm + 1e-6) {
+                            ImpedanceDeviationFinding f;
+                            f.net_name = net_name;
+                            f.mate_net = spec.mate_net;
+                            f.layer = seg->layer;
+                            f.is_differential = spec.is_differential;
+                            f.start_um = seg->start_um;
+                            f.end_um = seg->end_um;
+                            f.width_um = seg->width_um;
+                            f.gap_um = coupled_gap;
+                            f.measured_ohm = measured;
+                            f.target_ohm = spec.target_ohm;
+                            f.tolerance_ohm = spec.tolerance_ohm;
+                            f.deviation_ohm = dev;
+                            f.topology = sr.topology;
+                            f.equation_id = sr.equation_id;
+                            f.reason = (spec.is_differential ? "differential" : "single-ended") +
+                                       std::string(" impedance ") + format_num(measured, 2) +
+                                       " ohm deviates from target " + format_num(spec.target_ohm, 2) +
+                                       " +/- " + format_num(spec.tolerance_ohm, 2) + " ohm on " + seg->layer;
+                            report.impedance_deviations.push_back(std::move(f));
+                        }
+                    }
+                }
+            }
+
+            // --- B. Reference-plane continuity ---
+            const auto adj_layers = adjacent_layers_for_signal(pcb, seg->layer);
+            for (const auto& ref_layer : adj_layers) {
+                const auto* rl_info = pcb.find_layer(ref_layer);
+                const auto rpit = ref_polys_by_layer.find(ref_layer);
+                const bool has_ref_polys = (rpit != ref_polys_by_layer.end() && !rpit->second.empty());
+                const bool is_power_layer = (rl_info && rl_info->kind == KiCadLayerKind::Power);
+                if (!has_ref_polys && !is_power_layer) continue;
+
+                ++ref_plane_evaluated_segs;
+                if (!has_ref_polys) {
+                    ReferencePlaneSplitFinding f;
+                    f.net_name = net_name;
+                    f.signal_layer = seg->layer;
+                    f.reference_layer = ref_layer;
+                    f.kind = ReferenceSplitKind::NoReferenceCopper;
+                    f.start_um = seg->start_um;
+                    f.end_um = seg->end_um;
+                    f.gap_length_um = seg_len;
+                    f.reason = "no filled reference copper polygon on power layer '" + ref_layer + "'";
+                    report.reference_splits.push_back(std::move(f));
+                    continue;
+                }
+
+                // Collect exact boundary crossing parameters along segment.
+                std::vector<double> cuts = {0.0, 1.0};
+                Box seg_box;
+                seg_box.add(seg->start_um);
+                seg_box.add(seg->end_um);
+                for (const KiCadFilledPolygon* poly : rpit->second) {
+                    if (!poly->bbox_um.empty()) {
+                        if (seg_box.x1 < poly->bbox_um.x0 - 1.0 || seg_box.x0 > poly->bbox_um.x1 + 1.0 ||
+                            seg_box.y1 < poly->bbox_um.y0 - 1.0 || seg_box.y0 > poly->bbox_um.y1 + 1.0) {
+                            continue;
+                        }
+                    }
+                    const std::size_t npts = poly->pts_um.size();
+                    for (std::size_t i = 0; i < npts; ++i) {
+                        double t = 0.0;
+                        if (segment_crossing_t(seg->start_um, seg->end_um,
+                                               poly->pts_um[i], poly->pts_um[(i + 1) % npts], t)) {
+                            cuts.push_back(t);
+                        }
+                    }
+                }
+                std::sort(cuts.begin(), cuts.end());
+                std::vector<double> uniq;
+                for (double t : cuts) {
+                    if (uniq.empty() || (t - uniq.back()) * seg_len > 1.0) uniq.push_back(t);
+                }
+
+                const Vec2 d = seg->end_um - seg->start_um;
+                bool in_void = false;
+                double void_t0 = 0.0;
+                double void_t1 = 0.0;
+                std::string prev_ref_net;
+                Vec2 prev_ref_end = seg->start_um;
+
+                auto flush_void = [&]() {
+                    if (!in_void) return;
+                    const double glen = (void_t1 - void_t0) * seg_len;
+                    if (glen >= options.min_split_gap_um) {
+                        ReferencePlaneSplitFinding f;
+                        f.net_name = net_name;
+                        f.signal_layer = seg->layer;
+                        f.reference_layer = ref_layer;
+                        f.kind = ReferenceSplitKind::PlaneVoid;
+                        f.start_um = seg->start_um + d * void_t0;
+                        f.end_um = seg->start_um + d * void_t1;
+                        f.gap_length_um = glen;
+                        f.reason = "signal crosses reference-plane void (" + format_num(glen / 1000.0, 3) +
+                                   " mm) over '" + ref_layer + "'";
+                        report.reference_splits.push_back(std::move(f));
+                    }
+                    in_void = false;
+                };
+
+                for (std::size_t k = 0; k + 1 < uniq.size(); ++k) {
+                    const double t0 = uniq[k];
+                    const double t1 = uniq[k + 1];
+                    const double tm = 0.5 * (t0 + t1);
+                    const Vec2 pm = seg->start_um + d * tm;
+
+                    std::string covering_net;
+                    for (const KiCadFilledPolygon* poly : rpit->second) {
+                        if (point_in_filled_poly(pm, *poly)) {
+                            covering_net = poly->net_name;
+                            break;
+                        }
+                    }
+                    if (covering_net.empty()) {
+                        if (!in_void) {
+                            in_void = true;
+                            void_t0 = t0;
+                        }
+                        void_t1 = t1;
+                    } else {
+                        flush_void();
+                        if (!prev_ref_net.empty() && prev_ref_net != covering_net) {
+                            ReferencePlaneSplitFinding sf;
+                            sf.net_name = net_name;
+                            sf.signal_layer = seg->layer;
+                            sf.reference_layer = ref_layer;
+                            sf.kind = ReferenceSplitKind::PlaneNetSplit;
+                            sf.start_um = prev_ref_end;
+                            sf.end_um = seg->start_um + d * t0;
+                            sf.gap_length_um = norm(sf.end_um - sf.start_um);
+                            sf.ref_net_before = prev_ref_net;
+                            sf.ref_net_after = covering_net;
+                            sf.reason = "signal crosses reference split from '" + prev_ref_net + "' to '" +
+                                        covering_net + "' on '" + ref_layer + "'";
+                            report.reference_splits.push_back(std::move(sf));
+                        }
+                        prev_ref_net = covering_net;
+                        prev_ref_end = seg->start_um + d * t1;
+                    }
+                }
+                flush_void();
+            }
+        }
+
+        // --- C. Return-via proximity at signal layer transitions ---
+        for (const auto& via : pcb.vias) {
+            if (via.net_name != net_name) continue;
+            std::vector<std::string> touched_layers;
+            const double hit_r = std::max(5.0, 0.5 * via.size_um + 5.0);
+            for (const KiCadSegment* seg : sit->second) {
+                if (!via.spans_layer(seg->layer)) continue;
+                if (dist_point_segment(via.position_um, seg->start_um, seg->end_um) <= hit_r) {
+                    push_unique(touched_layers, seg->layer);
+                }
+            }
+            if (touched_layers.size() < 2) continue;
+
+            std::sort(touched_layers.begin(), touched_layers.end());
+            const std::string& from_l = touched_layers.front();
+            const std::string& to_l = touched_layers.back();
+            const auto from_adj = adjacent_layers_for_signal(pcb, from_l);
+            const auto to_adj = adjacent_layers_for_signal(pcb, to_l);
+            const std::string from_ref = from_adj.empty() ? "" : from_adj.front();
+            const std::string to_ref = to_adj.empty() ? "" : to_adj.front();
+            if (from_ref.empty() || to_ref.empty() || from_ref == to_ref) continue;
+
+            ++report.audited_transition_count;
+            std::optional<double> nearest_um;
+            for (const auto& ra : return_anchors) {
+                if (!ra.spans(from_ref) || !ra.spans(to_ref)) continue;
+                const double dist = norm(ra.pos_um - via.position_um);
+                if (!nearest_um || dist < *nearest_um) nearest_um = dist;
+            }
+            if (!nearest_um || *nearest_um > options.return_via_max_distance_um + kEpsUm) {
+                ReturnViaFinding rf;
+                rf.net_name = net_name;
+                rf.via_pos_um = via.position_um;
+                rf.from_layer = from_l;
+                rf.to_layer = to_l;
+                rf.from_ref_layer = from_ref;
+                rf.to_ref_layer = to_ref;
+                rf.nearest_return_via_um = nearest_um;
+                rf.max_allowed_um = options.return_via_max_distance_um;
+                if (nearest_um) {
+                    rf.reason = "nearest return via stitching '" + from_ref + "' and '" + to_ref +
+                                "' is " + format_num(*nearest_um / 1000.0, 3) + " mm away (limit " +
+                                format_num(options.return_via_max_distance_um / 1000.0, 3) + " mm)";
+                } else {
+                    rf.reason = "no reference-net return via found stitching '" + from_ref + "' and '" +
+                                to_ref + "' near layer transition";
+                }
+                report.return_via_findings.push_back(std::move(rf));
+            }
+        }
+    }
+
+    // Determine independent check statuses.
+    if (impedance_evaluated_segs > 0) {
+        report.check_impedance = report.impedance_deviations.empty() ? CheckStatus::Pass : CheckStatus::Fail;
+    } else if (!report.impedance_unavailable_reasons.empty()) {
+        report.check_impedance = CheckStatus::Unavailable;
+    } else {
+        report.check_impedance = CheckStatus::Unavailable;
+    }
+
+    if (ref_plane_evaluated_segs > 0) {
+        report.check_reference_planes = report.reference_splits.empty() ? CheckStatus::Pass : CheckStatus::Fail;
+    } else {
+        report.check_reference_planes = CheckStatus::Unavailable;
+    }
+
+    if (report.audited_transition_count > 0) {
+        report.check_return_vias = report.return_via_findings.empty() ? CheckStatus::Pass : CheckStatus::Fail;
+    } else {
+        report.check_return_vias = CheckStatus::Pass;
+    }
+
+    return report;
+}
+
+// ---------------------------------------------------------------------------
+// 3. Manufacturing & Hygiene Audit + Deterministic Safe Repairs
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct Dsu {
+    std::vector<int> parent;
+    explicit Dsu(std::size_t n) : parent(n) { std::iota(parent.begin(), parent.end(), 0); }
+    int find(int x) {
+        while (parent[static_cast<std::size_t>(x)] != x) {
+            parent[static_cast<std::size_t>(x)] = parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(x)])];
+            x = parent[static_cast<std::size_t>(x)];
+        }
+        return x;
+    }
+    bool unite(int a, int b) {
+        a = find(a);
+        b = find(b);
+        if (a == b) return false;
+        if (a > b) std::swap(a, b);
+        parent[static_cast<std::size_t>(b)] = a;
+        return true;
+    }
+};
+
+struct BoardGraphicShape {
+    std::string layer;
+    std::string label;
+    Shape shape;
+    Box bbox;
+};
+
+bool is_hidden_text(const KiCadSExpr& node) {
+    for (std::size_t i = 1; i < node.size(); ++i) {
+        if (!node.items[i].is_list && node.items[i].atom == "hide") return true;
+        if (node.items[i].is_list && node.items[i].head() == "hide") {
+            if (node.items[i].size() == 1) return true;
+            if (node.items[i].size() >= 2 && node.items[i].atom_at(1) == "yes") return true;
+        }
+    }
+    return false;
+}
+
+Vec2 parse_xy_mm(const KiCadSExpr* node) {
+    if (!node || node->size() < 3) return {0.0, 0.0};
+    return {node->number_at(1) * 1000.0, node->number_at(2) * 1000.0};
+}
+
+double parse_stroke_width_um(const KiCadSExpr& node, double default_um = 120.0) {
+    if (const auto* st = node.find("stroke")) {
+        if (const auto* w = st->find("width"); w && w->size() >= 2) {
+            const double val = w->number_at(1) * 1000.0;
+            if (val > 0.0) return val;
+        }
+    }
+    if (const auto* w = node.find("width"); w && w->size() >= 2) {
+        const double val = w->number_at(1) * 1000.0;
+        if (val > 0.0) return val;
+    }
+    return default_um;
+}
+
+std::string normalize_non_copper_layer(std::string_view raw) {
+    if (raw == "F.Silkscreen") return "F.SilkS";
+    if (raw == "B.Silkscreen") return "B.SilkS";
+    return std::string(raw);
+}
+
+void parse_graphic_node(const KiCadSExpr& node,
+                        bool in_footprint,
+                        Vec2 fp_pos,
+                        double fp_rot_deg,
+                        const std::string& label_prefix,
+                        std::vector<BoardGraphicShape>& out) {
+    const std::string& h = node.head();
+    const auto* layer_node = node.find("layer");
+    if (!layer_node || layer_node->size() < 2) return;
+    const std::string layer = normalize_non_copper_layer(layer_node->atom_at(1));
+    if (layer != "F.Mask" && layer != "B.Mask" && layer != "F.SilkS" && layer != "B.SilkS") {
+        return;
+    }
+
+    auto to_world = [&](Vec2 p) -> Vec2 {
+        return in_footprint ? (fp_pos + kicad_rotate(p, fp_rot_deg)) : p;
+    };
+
+    auto push_shape = [&](Shape sh, const std::string& kind_tag) {
+        BoardGraphicShape bg;
+        bg.layer = layer;
+        bg.label = label_prefix.empty() ? kind_tag : (label_prefix + ":" + kind_tag);
+        bg.bbox = sh.bbox();
+        bg.shape = std::move(sh);
+        out.push_back(std::move(bg));
+    };
+
+    if (h == "gr_line" || h == "fp_line") {
+        const auto* st = node.find("start");
+        const auto* en = node.find("end");
+        if (!st || !en) return;
+        const double r = 0.5 * parse_stroke_width_um(node);
+        push_shape(Shape::capsule(to_world(parse_xy_mm(st)), to_world(parse_xy_mm(en)), r), h);
+    } else if (h == "gr_rect" || h == "fp_rect") {
+        const auto* st = node.find("start");
+        const auto* en = node.find("end");
+        if (!st || !en) return;
+        const Vec2 a = parse_xy_mm(st);
+        const Vec2 b = parse_xy_mm(en);
+        std::vector<Vec2> corners = {
+            to_world({a.x, a.y}),
+            to_world({b.x, a.y}),
+            to_world({b.x, b.y}),
+            to_world({a.x, b.y}),
+        };
+        push_shape(Shape::polygon(std::move(corners)), h);
+    } else if (h == "gr_poly" || h == "fp_poly") {
+        const auto* pts_node = node.find("pts");
+        if (!pts_node) return;
+        std::vector<Vec2> pts;
+        for (const auto* xy : pts_node->find_all("xy")) {
+            pts.push_back(to_world(parse_xy_mm(xy)));
+        }
+        if (pts.size() >= 3) push_shape(Shape::polygon(std::move(pts)), h);
+    } else if (h == "gr_circle" || h == "fp_circle") {
+        const auto* cen = node.find("center");
+        const auto* en = node.find("end");
+        if (!cen || !en) return;
+        const Vec2 c_w = to_world(parse_xy_mm(cen));
+        const Vec2 e_w = to_world(parse_xy_mm(en));
+        const double rad = norm(e_w - c_w) + 0.5 * parse_stroke_width_um(node);
+        push_shape(Shape::circle(c_w, rad), h);
+    } else if (h == "gr_arc" || h == "fp_arc") {
+        const auto* st = node.find("start");
+        const auto* md = node.find("mid");
+        const auto* en = node.find("end");
+        if (!st || !en) return;
+        const double r = 0.5 * parse_stroke_width_um(node);
+        if (md) {
+            push_shape(Shape::capsule(to_world(parse_xy_mm(st)), to_world(parse_xy_mm(md)), r), h);
+            push_shape(Shape::capsule(to_world(parse_xy_mm(md)), to_world(parse_xy_mm(en)), r), h);
+        } else {
+            push_shape(Shape::capsule(to_world(parse_xy_mm(st)), to_world(parse_xy_mm(en)), r), h);
+        }
+    } else if (h == "gr_text" || h == "fp_text" || h == "property") {
+        if (is_hidden_text(node)) return;
+        const auto* at = node.find("at");
+        if (!at || at->size() < 3) return;
+        std::string text_val;
+        if (h == "gr_text" && node.size() >= 2) text_val = node.atom_at(1);
+        else if ((h == "fp_text" || h == "property") && node.size() >= 3) text_val = node.atom_at(2);
+        if (text_val.empty()) return;
+
+        double font_w = 1000.0;
+        double font_h = 1000.0;
+        if (const auto* eff = node.find("effects")) {
+            if (const auto* fn = eff->find("font")) {
+                if (const auto* sz = fn->find("size"); sz && sz->size() >= 3) {
+                    font_h = std::max(200.0, sz->number_at(1) * 1000.0);
+                    font_w = std::max(200.0, sz->number_at(2) * 1000.0);
+                }
+            }
+        }
+        const double half_w = 0.5 * static_cast<double>(text_val.size()) * font_w * 0.85;
+        const double half_h = 0.5 * font_h;
+        const Vec2 center = to_world(parse_xy_mm(at));
+        const double text_rot = (at->size() >= 4 ? at->number_at(3) : 0.0) + (in_footprint ? fp_rot_deg : 0.0);
+        std::vector<Vec2> corners = {
+            center + kicad_rotate({-half_w, -half_h}, text_rot),
+            center + kicad_rotate({half_w, -half_h}, text_rot),
+            center + kicad_rotate({half_w, half_h}, text_rot),
+            center + kicad_rotate({-half_w, half_h}, text_rot),
+        };
+        push_shape(Shape::polygon(std::move(corners)), h + "(" + text_val + ")");
+    }
+}
+
+std::vector<BoardGraphicShape> extract_mask_and_silk_graphics(const KiCadPcb& pcb) {
+    std::vector<BoardGraphicShape> out;
+    if (!pcb.root.is_list) return out;
+    for (std::size_t i = 1; i < pcb.root.size(); ++i) {
+        const KiCadSExpr& item = pcb.root.items[i];
+        if (!item.is_list) continue;
+        const std::string& h = item.head();
+        if (h == "gr_line" || h == "gr_rect" || h == "gr_poly" || h == "gr_circle" ||
+            h == "gr_arc" || h == "gr_text") {
+            parse_graphic_node(item, false, {0.0, 0.0}, 0.0, "board", out);
+        } else if (h == "footprint" || h == "module") {
+            const auto* at = item.find("at");
+            Vec2 fp_pos{0.0, 0.0};
+            double fp_rot = 0.0;
+            if (at && at->size() >= 3) {
+                fp_pos = {at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
+                if (at->size() >= 4) fp_rot = at->number_at(3);
+            }
+            std::string ref = "FP";
+            for (const auto* prop : item.find_all("property")) {
+                if (prop->size() >= 3 && prop->atom_at(1) == "Reference") {
+                    ref = prop->atom_at(2);
+                    break;
+                }
+            }
+            if (ref == "FP") {
+                for (const auto* ft : item.find_all("fp_text")) {
+                    if (ft->size() >= 3 && ft->atom_at(1) == "reference") {
+                        ref = ft->atom_at(2);
+                        break;
+                    }
+                }
+            }
+            for (std::size_t j = 1; j < item.size(); ++j) {
+                const KiCadSExpr& sub = item.items[j];
+                if (!sub.is_list) continue;
+                const std::string& sh = sub.head();
+                if (sh == "fp_line" || sh == "fp_rect" || sh == "fp_poly" || sh == "fp_circle" ||
+                    sh == "fp_arc" || sh == "fp_text" || sh == "property") {
+                    parse_graphic_node(sub, true, fp_pos, fp_rot, ref, out);
+                }
+            }
+        }
+    }
+    return out;
+}
+
+bool point_touches_pad_on_layer(Vec2 p, const KiCadPad& pad, std::string_view layer, double tol_um) {
+    if (!pad.on_layer(layer)) return false;
+    return dist_point_shape(p, pad.copper_shape_world()) <= tol_um;
+}
+
+bool point_touches_via_on_layer(Vec2 p, const KiCadVia& via, std::string_view layer, double tol_um) {
+    if (!via.spans_layer(layer)) return false;
+    return norm(p - via.position_um) <= 0.5 * via.size_um + tol_um;
+}
+
+bool is_mounting_hole_pad(const KiCadFootprint& fp, const KiCadPad& pad, double min_drill_um) {
+    if (pad.pad_type == "np_thru_hole") return true;
+    if (pad.pad_type != "thru_hole") return false;
+    if (pad.drill_um >= min_drill_um) return true;
+    const std::string lib_low = to_lower_ascii(fp.library_id);
+    const std::string ref_low = to_lower_ascii(fp.reference);
+    if (pad.drill_um > 0.0 &&
+        (lib_low.find("mountinghole") != std::string::npos || lib_low.find("mounting_hole") != std::string::npos ||
+         ref_low.rfind("mh", 0) == 0)) {
+        return true;
+    }
+    return false;
+}
+
+void record_finding(HygieneAuditReport& report, HygieneFinding f) {
+    switch (f.kind) {
+        case HygieneKind::OrphanStub: ++report.counts.orphan_stubs; break;
+        case HygieneKind::RedundantLoop: ++report.counts.redundant_loops; break;
+        case HygieneKind::AcuteAcidTrap: ++report.counts.acute_acid_traps; break;
+        case HygieneKind::SoftSliverJoint: ++report.counts.soft_sliver_joints; break;
+        case HygieneKind::DanglingVia: ++report.counts.dangling_vias; break;
+        case HygieneKind::LongOffGridSegment: ++report.counts.long_off_grid_segments; break;
+        case HygieneKind::AwkwardPadEntry: ++report.counts.awkward_pad_entries; break;
+        case HygieneKind::MountingHoleClearance: ++report.counts.mounting_hole_hazards; break;
+        case HygieneKind::SolderMaskHazard: ++report.counts.solder_mask_hazards; break;
+        case HygieneKind::SilkscreenHazard: ++report.counts.silkscreen_hazards; break;
+    }
+    report.findings.push_back(std::move(f));
+}
+
+}  // namespace
+
+HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
+                                       const KiCadDesignRules* rules,
+                                       const HygieneAuditOptions& options) {
+    HygieneAuditReport report;
+
+    // Index copper elements by net.
+    std::map<std::string, std::vector<std::size_t>> segs_by_net;
+    std::map<std::string, std::vector<std::size_t>> vias_by_net;
+    std::map<std::string, std::vector<const KiCadPad*>> pads_by_net;
+    std::map<std::string, std::vector<const KiCadFilledPolygon*>> zones_by_net;
+
+    for (std::size_t i = 0; i < pcb.segments.size(); ++i) {
+        segs_by_net[pcb.segments[i].net_name].push_back(i);
+    }
+    for (std::size_t i = 0; i < pcb.vias.size(); ++i) {
+        vias_by_net[pcb.vias[i].net_name].push_back(i);
+    }
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& p : fp.pads) {
+            if (!p.net_name.empty()) pads_by_net[p.net_name].push_back(&p);
+        }
+    }
+    for (const auto& z : pcb.zones) {
+        if (z.is_keepout || z.net_name.empty()) continue;
+        for (const auto& poly : z.filled_polygons) {
+            zones_by_net[z.net_name].push_back(&poly);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // A. Per-net checks: orphan stubs, redundant loops, acid traps, slivers
+    // -----------------------------------------------------------------------
+    for (const auto& [net_name, seg_indices] : segs_by_net) {
+        const auto& net_pads = pads_by_net[net_name];
+        const auto& net_via_indices = vias_by_net[net_name];
+        const auto& net_zones = zones_by_net[net_name];
+
+        // Group segments by layer.
+        std::map<std::string, std::vector<std::size_t>> by_layer;
+        for (std::size_t idx : seg_indices) {
+            by_layer[pcb.segments[idx].layer].push_back(idx);
+        }
+
+        // 1. Canonical vertices for 3D loop detection + per-layer vertex adjacency.
+        struct Node3D {
+            std::string layer;
+            Vec2 pos_um;
+        };
+        std::vector<Node3D> nodes3d;
+        auto intern_node = [&](const std::string& layer, Vec2 p) -> int {
+            for (std::size_t i = 0; i < nodes3d.size(); ++i) {
+                if (nodes3d[i].layer == layer && norm(nodes3d[i].pos_um - p) <= options.connect_tol_um) {
+                    return static_cast<int>(i);
+                }
+            }
+            nodes3d.push_back({layer, p});
+            return static_cast<int>(nodes3d.size() - 1);
+        };
+
+        std::vector<std::tuple<int, int, std::size_t>> seg_edges;
+        for (std::size_t idx : seg_indices) {
+            const auto& seg = pcb.segments[idx];
+            if (seg.length_um() <= kEpsUm) continue;
+            const int u = intern_node(seg.layer, seg.start_um);
+            const int v = intern_node(seg.layer, seg.end_um);
+            seg_edges.emplace_back(u, v, idx);
+        }
+
+        // Check per-layer endpoint topology: stubs, acid traps, micro-segments, slivers.
+        std::set<std::pair<std::size_t, std::size_t>> reported_sliver_pairs;
+
+        for (const auto& [layer, lsegs] : by_layer) {
+            // Merge endpoints on this layer into local vertices.
+            struct Vertex {
+                Vec2 pos;
+                std::vector<std::pair<std::size_t, Vec2>> outgoing;  // (seg_idx, unit_dir)
+            };
+            std::vector<Vertex> verts;
+            auto get_vert = [&](Vec2 p) -> std::size_t {
+                for (std::size_t vi = 0; vi < verts.size(); ++vi) {
+                    if (norm(verts[vi].pos - p) <= options.connect_tol_um) return vi;
+                }
+                verts.push_back({p, {}});
+                return verts.size() - 1;
+            };
+
+            for (std::size_t idx : lsegs) {
+                const auto& seg = pcb.segments[idx];
+                const double len = seg.length_um();
+                if (len <= kEpsUm) continue;
+                const Vec2 dir = (seg.end_um - seg.start_um) * (1.0 / len);
+                const std::size_t va = get_vert(seg.start_um);
+                const std::size_t vb = get_vert(seg.end_um);
+                verts[va].outgoing.emplace_back(idx, dir);
+                verts[vb].outgoing.emplace_back(idx, dir * -1.0);
+
+                // Micro-segment check.
+                if (len < options.micro_segment_um) {
+                    HygieneFinding f;
+                    f.kind = HygieneKind::SoftSliverJoint;
+                    f.severity = "warning";
+                    f.net_name = net_name;
+                    f.layer = layer;
+                    f.pos_um = (seg.start_um + seg.end_um) * 0.5;
+                    f.start_um = seg.start_um;
+                    f.end_um = seg.end_um;
+                    f.measured_value = len;
+                    f.threshold_value = options.micro_segment_um;
+                    f.element_index = idx;
+                    f.reason = "micro-segment length " + format_num(len, 1) + " um below " +
+                               format_num(options.micro_segment_um, 1) + " um";
+                    record_finding(report, std::move(f));
+                }
+            }
+
+            // Detect T-junctions (vertex touching interior of another segment) and soft/sliver misses.
+            std::vector<bool> vert_on_interior(verts.size(), false);
+            for (std::size_t vi = 0; vi < verts.size(); ++vi) {
+                const Vec2 vp = verts[vi].pos;
+                for (std::size_t idx : lsegs) {
+                    const auto& seg = pcb.segments[idx];
+                    const double len = seg.length_um();
+                    if (len <= kEpsUm) continue;
+                    // Skip if `vi` is already an endpoint of `seg`.
+                    if (norm(vp - seg.start_um) <= options.connect_tol_um ||
+                        norm(vp - seg.end_um) <= options.connect_tol_um) {
+                        continue;
+                    }
+                    const double d = dist_point_segment(vp, seg.start_um, seg.end_um);
+                    if (d <= options.connect_tol_um) {
+                        vert_on_interior[vi] = true;
+                        // Check T-junction acute angle against both directions of the host segment.
+                        const Vec2 host_dir = (seg.end_um - seg.start_um) * (1.0 / len);
+                        for (const auto& [o_idx, o_dir] : verts[vi].outgoing) {
+                            const double a1 = std::acos(std::clamp(dot(o_dir, host_dir), -1.0, 1.0)) * (180.0 / kPi);
+                            const double a2 = 180.0 - a1;
+                            const double amin = std::min(a1, a2);
+                            if (amin > 1e-3 && amin < options.acute_angle_threshold_deg) {
+                                HygieneFinding f;
+                                f.kind = HygieneKind::AcuteAcidTrap;
+                                f.severity = "warning";
+                                f.net_name = net_name;
+                                f.layer = layer;
+                                f.pos_um = vp;
+                                f.measured_value = amin;
+                                f.threshold_value = options.acute_angle_threshold_deg;
+                                f.element_index = o_idx;
+                                f.reason = "acute T-junction acid trap (" + format_num(amin, 1) + " deg < " +
+                                           format_num(options.acute_angle_threshold_deg, 1) + " deg)";
+                                record_finding(report, std::move(f));
+                            }
+                        }
+                    } else if (d <= options.sliver_gap_max_um) {
+                        // Soft/sliver near-miss between same-net segments without clean centerline junction.
+                        for (const auto& [o_idx, o_dir] : verts[vi].outgoing) {
+                            (void)o_dir;
+                            const auto pair_key = std::make_pair(std::min(o_idx, idx), std::max(o_idx, idx));
+                            const double half_sum = 0.5 * (pcb.segments[o_idx].width_um + seg.width_um);
+                            if (d <= half_sum && !reported_sliver_pairs.count(pair_key)) {
+                                reported_sliver_pairs.insert(pair_key);
+                                HygieneFinding f;
+                                f.kind = HygieneKind::SoftSliverJoint;
+                                f.severity = "warning";
+                                f.net_name = net_name;
+                                f.layer = layer;
+                                f.pos_um = vp;
+                                f.measured_value = d;
+                                f.threshold_value = options.connect_tol_um;
+                                f.element_index = o_idx;
+                                f.reason = "soft/sliver joint: same-net endpoint misses centerline by " +
+                                           format_num(d, 1) + " um";
+                                record_finding(report, std::move(f));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Evaluate each vertex for orphan stubs and acute vertex acid traps.
+            for (std::size_t vi = 0; vi < verts.size(); ++vi) {
+                const auto& v = verts[vi];
+                if (v.outgoing.size() == 1 && !vert_on_interior[vi]) {
+                    bool anchored = false;
+                    for (const KiCadPad* pad : net_pads) {
+                        if (point_touches_pad_on_layer(v.pos, *pad, layer, options.connect_tol_um)) {
+                            anchored = true;
+                            break;
+                        }
+                    }
+                    if (!anchored) {
+                        for (std::size_t v_idx : net_via_indices) {
+                            if (point_touches_via_on_layer(v.pos, pcb.vias[v_idx], layer, options.connect_tol_um)) {
+                                anchored = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!anchored) {
+                        for (const KiCadFilledPolygon* poly : net_zones) {
+                            if (poly->layer == layer && point_in_filled_poly(v.pos, *poly)) {
+                                anchored = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!anchored) {
+                        const std::size_t sidx = v.outgoing[0].first;
+                        const auto& seg = pcb.segments[sidx];
+                        HygieneFinding f;
+                        f.kind = HygieneKind::OrphanStub;
+                        f.severity = "warning";
+                        f.net_name = net_name;
+                        f.layer = layer;
+                        f.pos_um = v.pos;
+                        f.start_um = seg.start_um;
+                        f.end_um = seg.end_um;
+                        f.measured_value = seg.length_um();
+                        f.element_index = sidx;
+                        f.reason = "orphan track stub (" + format_num(seg.length_um() / 1000.0, 3) +
+                                   " mm) with unconnected end on " + layer;
+                        record_finding(report, std::move(f));
+                    }
+                } else if (v.outgoing.size() >= 2) {
+                    for (std::size_t a = 0; a < v.outgoing.size(); ++a) {
+                        for (std::size_t b = a + 1; b < v.outgoing.size(); ++b) {
+                            const double cos_a = std::clamp(dot(v.outgoing[a].second, v.outgoing[b].second), -1.0, 1.0);
+                            const double ang = std::acos(cos_a) * (180.0 / kPi);
+                            if (ang > 1e-3 && ang < options.acute_angle_threshold_deg) {
+                                HygieneFinding f;
+                                f.kind = HygieneKind::AcuteAcidTrap;
+                                f.severity = "warning";
+                                f.net_name = net_name;
+                                f.layer = layer;
+                                f.pos_um = v.pos;
+                                f.measured_value = ang;
+                                f.threshold_value = options.acute_angle_threshold_deg;
+                                f.element_index = v.outgoing[a].first;
+                                f.reason = "acute copper angle (" + format_num(ang, 1) + " deg < " +
+                                           format_num(options.acute_angle_threshold_deg, 1) + " deg) acid trap";
+                                record_finding(report, std::move(f));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Redundant copper loops via deterministic 3D DSU (vias/TH pads bridge layers first).
+        if (!nodes3d.empty() && !seg_edges.empty()) {
+            Dsu dsu(nodes3d.size());
+            // Bridge vertical connections at vias and through-hole pads.
+            for (std::size_t v_idx : net_via_indices) {
+                const auto& via = pcb.vias[v_idx];
+                int first_node = -1;
+                for (std::size_t ni = 0; ni < nodes3d.size(); ++ni) {
+                    if (point_touches_via_on_layer(nodes3d[ni].pos_um, via, nodes3d[ni].layer,
+                                                   options.connect_tol_um)) {
+                        if (first_node < 0) first_node = static_cast<int>(ni);
+                        else dsu.unite(first_node, static_cast<int>(ni));
+                    }
+                }
+            }
+            for (const KiCadPad* pad : net_pads) {
+                if (pad->copper_layers.size() < 2) continue;
+                int first_node = -1;
+                for (std::size_t ni = 0; ni < nodes3d.size(); ++ni) {
+                    if (point_touches_pad_on_layer(nodes3d[ni].pos_um, *pad, nodes3d[ni].layer,
+                                                   options.connect_tol_um)) {
+                        if (first_node < 0) first_node = static_cast<int>(ni);
+                        else dsu.unite(first_node, static_cast<int>(ni));
+                    }
+                }
+            }
+            // Bridge T-junctions where a vertex lies on a segment interior.
+            for (const auto& [u, v, sidx] : seg_edges) {
+                const auto& seg = pcb.segments[sidx];
+                for (std::size_t ni = 0; ni < nodes3d.size(); ++ni) {
+                    if (static_cast<int>(ni) == u || static_cast<int>(ni) == v) continue;
+                    if (nodes3d[ni].layer != seg.layer) continue;
+                    if (dist_point_segment(nodes3d[ni].pos_um, seg.start_um, seg.end_um) <= options.connect_tol_um) {
+                        dsu.unite(u, static_cast<int>(ni));
+                    }
+                }
+            }
+            // Any segment connecting two already-connected nodes closes a redundant loop.
+            for (const auto& [u, v, sidx] : seg_edges) {
+                if (u == v || !dsu.unite(u, v)) {
+                    const auto& seg = pcb.segments[sidx];
+                    HygieneFinding f;
+                    f.kind = HygieneKind::RedundantLoop;
+                    f.severity = "warning";
+                    f.net_name = net_name;
+                    f.layer = seg.layer;
+                    f.pos_um = (seg.start_um + seg.end_um) * 0.5;
+                    f.start_um = seg.start_um;
+                    f.end_um = seg.end_um;
+                    f.measured_value = seg.length_um();
+                    f.element_index = sidx;
+                    f.reason = "redundant copper loop closed by segment on " + seg.layer;
+                    record_finding(report, std::move(f));
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // B. Dangling vias (connected on <= 1 copper layer)
+    // -----------------------------------------------------------------------
+    for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
+        const auto& via = pcb.vias[vi];
+        const auto& net_segs = segs_by_net[via.net_name];
+        const auto& net_pads = pads_by_net[via.net_name];
+        const auto& net_zones = zones_by_net[via.net_name];
+
+        std::set<std::string> connected_layers;
+        for (const auto& layer : via.span_layers) {
+            bool hit = false;
+            for (std::size_t sidx : net_segs) {
+                const auto& seg = pcb.segments[sidx];
+                if (seg.layer != layer) continue;
+                if (dist_point_segment(via.position_um, seg.start_um, seg.end_um) <=
+                    0.5 * via.size_um + options.connect_tol_um) {
+                    hit = true;
+                    break;
+                }
+            }
+            if (!hit) {
+                for (const KiCadPad* pad : net_pads) {
+                    if (point_touches_pad_on_layer(via.position_um, *pad, layer,
+                                                   0.5 * via.size_um + options.connect_tol_um)) {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (!hit) {
+                for (const KiCadFilledPolygon* poly : net_zones) {
+                    if (poly->layer == layer && point_in_filled_poly(via.position_um, *poly)) {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (hit) connected_layers.insert(layer);
+        }
+
+        if (connected_layers.size() <= 1) {
+            HygieneFinding f;
+            f.kind = HygieneKind::DanglingVia;
+            f.severity = "warning";
+            f.net_name = via.net_name;
+            f.layer = via.start_layer + ".." + via.end_layer;
+            f.pos_um = via.position_um;
+            f.measured_value = static_cast<double>(connected_layers.size());
+            f.threshold_value = 2.0;
+            f.element_index = vi;
+            f.reason = "dangling via connected on only " + std::to_string(connected_layers.size()) +
+                       " copper layer(s)";
+            record_finding(report, std::move(f));
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // C. Long off-grid / non-octilinear segments
+    // -----------------------------------------------------------------------
+    auto on_pad_center = [&](const std::string& net_name, Vec2 p, const std::string& layer) -> bool {
+        auto it = pads_by_net.find(net_name);
+        if (it == pads_by_net.end()) return false;
+        for (const KiCadPad* pad : it->second) {
+            if (pad->on_layer(layer) && norm(p - pad->position_um) <= options.connect_tol_um + 1.0) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    auto off_grid_err = [&](Vec2 p) -> double {
+        if (options.grid_um <= 0.0) return 0.0;
+        const double ex = std::abs(p.x - std::round(p.x / options.grid_um) * options.grid_um);
+        const double ey = std::abs(p.y - std::round(p.y / options.grid_um) * options.grid_um);
+        return std::max(ex, ey);
+    };
+
+    for (std::size_t i = 0; i < pcb.segments.size(); ++i) {
+        const auto& seg = pcb.segments[i];
+        const double len = seg.length_um();
+        if (len < options.long_off_grid_min_length_um) continue;
+
+        const Vec2 d = seg.end_um - seg.start_um;
+        double ang = std::atan2(std::abs(d.y), std::abs(d.x)) * (180.0 / kPi);
+        const double rem = std::fmod(ang, 45.0);
+        const double oct_dev = std::min(rem, 45.0 - rem);
+        const bool non_octilinear = (oct_dev > options.octilinear_angle_tol_deg);
+
+        const double err_a = off_grid_err(seg.start_um);
+        const double err_b = off_grid_err(seg.end_um);
+        const bool both_off_grid = (options.grid_um > 0.0) &&
+                                   (err_a > options.grid_tolerance_um && err_b > options.grid_tolerance_um) &&
+                                   !on_pad_center(seg.net_name, seg.start_um, seg.layer) &&
+                                   !on_pad_center(seg.net_name, seg.end_um, seg.layer);
+
+        if (non_octilinear || both_off_grid) {
+            HygieneFinding f;
+            f.kind = HygieneKind::LongOffGridSegment;
+            f.severity = "warning";
+            f.net_name = seg.net_name;
+            f.layer = seg.layer;
+            f.pos_um = (seg.start_um + seg.end_um) * 0.5;
+            f.start_um = seg.start_um;
+            f.end_um = seg.end_um;
+            f.measured_value = non_octilinear ? oct_dev : std::max(err_a, err_b);
+            f.threshold_value = non_octilinear ? options.octilinear_angle_tol_deg : options.grid_tolerance_um;
+            f.element_index = i;
+            if (non_octilinear) {
+                f.reason = "long non-octilinear segment (" + format_num(len / 1000.0, 3) + " mm, " +
+                           format_num(oct_dev, 2) + " deg off 45-deg grid)";
+            } else {
+                f.reason = "long off-grid segment (" + format_num(len / 1000.0, 3) + " mm, " +
+                           format_num(std::max(err_a, err_b), 1) + " um off " +
+                           format_num(options.grid_um, 1) + " um grid)";
+            }
+            record_finding(report, std::move(f));
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // D. Awkward pad entries on fine-pitch / rectangular SMD pads
+    // -----------------------------------------------------------------------
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& pad : fp.pads) {
+            if (pad.pad_type != "smd" || pad.net_name.empty()) continue;
+            if (pad.pad_shape != "rect" && pad.pad_shape != "roundrect" && pad.pad_shape != "oval") {
+                continue;
+            }
+            const double min_dim = std::min(pad.size_um.x, pad.size_um.y);
+            const double max_dim = std::max(pad.size_um.x, pad.size_um.y);
+            if (min_dim <= kEpsUm) continue;
+            const bool check_pad = (min_dim <= options.fine_pitch_pad_width_um) || (max_dim / min_dim >= 1.25);
+            if (!check_pad) continue;
+
+            const Shape pad_sh = pad.copper_shape_world();
+            const auto sit = segs_by_net.find(pad.net_name);
+            if (sit == segs_by_net.end()) continue;
+
+            for (std::size_t sidx : sit->second) {
+                const auto& seg = pcb.segments[sidx];
+                if (!pad.on_layer(seg.layer) || seg.length_um() <= kEpsUm) continue;
+                const bool start_in = dist_point_shape(seg.start_um, pad_sh) <= options.connect_tol_um;
+                const bool end_in = dist_point_shape(seg.end_um, pad_sh) <= options.connect_tol_um;
+                if (start_in == end_in) continue;  // both inside or both outside
+
+                const Vec2 in_pt = start_in ? seg.start_um : seg.end_um;
+                const Vec2 out_pt = start_in ? seg.end_um : seg.start_um;
+                const Vec2 dir_world = (out_pt - in_pt) * (1.0 / norm(out_pt - in_pt));
+                // Undo pad rotation to inspect direction and entry point in pad-local coordinates.
+                const Vec2 dir_local = kicad_rotate(dir_world, -pad.rotation_deg);
+                const Vec2 in_local = kicad_rotate(in_pt - pad.position_um, -pad.rotation_deg);
+
+                const double ang_x = std::atan2(std::abs(dir_local.y), std::abs(dir_local.x)) * (180.0 / kPi);
+                const double axis_dev = std::min(ang_x, 90.0 - ang_x);
+                const bool off_axis = (axis_dev > options.pad_entry_angle_tol_deg);
+                const bool corner_entry = (std::abs(in_local.x) > 0.30 * pad.size_um.x &&
+                                           std::abs(in_local.y) > 0.30 * pad.size_um.y);
+
+                if (off_axis || corner_entry) {
+                    HygieneFinding f;
+                    f.kind = HygieneKind::AwkwardPadEntry;
+                    f.severity = "warning";
+                    f.net_name = pad.net_name;
+                    f.layer = seg.layer;
+                    f.pos_um = in_pt;
+                    f.start_um = seg.start_um;
+                    f.end_um = seg.end_um;
+                    f.measured_value = axis_dev;
+                    f.threshold_value = options.pad_entry_angle_tol_deg;
+                    f.reference = pad.footprint_ref + "." + pad.pad_number;
+                    f.element_index = sidx;
+                    f.reason = off_axis
+                                   ? ("off-axis pad entry (" + format_num(axis_dev, 1) +
+                                      " deg off pad axis) on SMD pad " + f.reference)
+                                   : ("off-center corner pad entry on rectangular SMD pad " + f.reference);
+                    record_finding(report, std::move(f));
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // E. Mounting-hole clearance hazards
+    // -----------------------------------------------------------------------
+    double req_mh_clr = options.mounting_hole_clearance_um;
+    if (rules && rules->board_rules.min_hole_clearance_um &&
+        *rules->board_rules.min_hole_clearance_um > req_mh_clr) {
+        req_mh_clr = *rules->board_rules.min_hole_clearance_um;
+    }
+
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& pad : fp.pads) {
+            if (!is_mounting_hole_pad(fp, pad, options.mounting_hole_min_drill_um)) continue;
+            const double r_hole = 0.5 * std::max({pad.drill_um, pad.size_um.x, pad.size_um.y});
+            if (r_hole <= kEpsUm) continue;
+            const std::string ref_label = fp.reference + "." + pad.pad_number;
+
+            for (std::size_t i = 0; i < pcb.segments.size(); ++i) {
+                const auto& seg = pcb.segments[i];
+                if (!pad.net_name.empty() && seg.net_name == pad.net_name) continue;
+                const double edge_dist = dist_point_segment(pad.position_um, seg.start_um, seg.end_um) -
+                                         r_hole - 0.5 * seg.width_um;
+                if (edge_dist < req_mh_clr - kEpsUm) {
+                    HygieneFinding f;
+                    f.kind = HygieneKind::MountingHoleClearance;
+                    f.severity = "error";
+                    f.net_name = seg.net_name;
+                    f.layer = seg.layer;
+                    f.pos_um = (seg.start_um + seg.end_um) * 0.5;
+                    f.start_um = seg.start_um;
+                    f.end_um = seg.end_um;
+                    f.measured_value = edge_dist;
+                    f.threshold_value = req_mh_clr;
+                    f.reference = ref_label;
+                    f.element_index = i;
+                    f.reason = "track clearance to mounting hole " + ref_label + " is " +
+                               format_num(edge_dist, 1) + " um (required >= " +
+                               format_num(req_mh_clr, 1) + " um)";
+                    record_finding(report, std::move(f));
+                }
+            }
+
+            for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
+                const auto& via = pcb.vias[vi];
+                if (!pad.net_name.empty() && via.net_name == pad.net_name) continue;
+                const double edge_dist = norm(via.position_um - pad.position_um) - r_hole - 0.5 * via.size_um;
+                if (edge_dist < req_mh_clr - kEpsUm) {
+                    HygieneFinding f;
+                    f.kind = HygieneKind::MountingHoleClearance;
+                    f.severity = "error";
+                    f.net_name = via.net_name;
+                    f.layer = via.start_layer;
+                    f.pos_um = via.position_um;
+                    f.measured_value = edge_dist;
+                    f.threshold_value = req_mh_clr;
+                    f.reference = ref_label;
+                    f.element_index = vi;
+                    f.reason = "via clearance to mounting hole " + ref_label + " is " +
+                               format_num(edge_dist, 1) + " um (required >= " +
+                               format_num(req_mh_clr, 1) + " um)";
+                    record_finding(report, std::move(f));
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // F. Solder-mask openings & silkscreen clearance hazards
+    // -----------------------------------------------------------------------
+    const std::vector<BoardGraphicShape> graphics = extract_mask_and_silk_graphics(pcb);
+    if (!graphics.empty()) {
+        // Precompute pad shapes per outer copper face for fast silkscreen checks.
+        struct PadFaceEntry {
+            const KiCadPad* pad = nullptr;
+            Shape shape;
+            Box bbox;
+        };
+        std::vector<PadFaceEntry> f_cu_pads;
+        std::vector<PadFaceEntry> b_cu_pads;
+        for (const auto& fp : pcb.footprints) {
+            for (const auto& p : fp.pads) {
+                if (p.pad_type == "np_thru_hole") continue;
+                const bool on_f = p.on_layer("F.Cu");
+                const bool on_b = p.on_layer("B.Cu");
+                if (!on_f && !on_b) continue;
+                Shape sh = p.copper_shape_world();
+                Box bb = sh.bbox();
+                if (on_f) f_cu_pads.push_back({&p, sh, bb});
+                if (on_b) b_cu_pads.push_back({&p, std::move(sh), bb});
+            }
+        }
+
+        for (std::size_t gi = 0; gi < graphics.size(); ++gi) {
+            const auto& g = graphics[gi];
+            if (g.layer == "F.Mask" || g.layer == "B.Mask") {
+                const std::string cu_layer = (g.layer == "F.Mask") ? "F.Cu" : "B.Cu";
+                const Box test_box = g.bbox.inflated(options.solder_mask_clearance_um + 1000.0);
+                std::set<std::string> exposed_nets;
+                std::vector<std::pair<std::size_t, double>> hits;
+
+                for (std::size_t si = 0; si < pcb.segments.size(); ++si) {
+                    const auto& seg = pcb.segments[si];
+                    if (seg.layer != cu_layer) continue;
+                    Box sb;
+                    sb.add(seg.start_um);
+                    sb.add(seg.end_um);
+                    if (sb.x1 < test_box.x0 || sb.x0 > test_box.x1 ||
+                        sb.y1 < test_box.y0 || sb.y0 > test_box.y1) {
+                        continue;
+                    }
+                    const double dist = dist_segment_shape(seg.start_um, seg.end_um, g.shape) -
+                                        0.5 * seg.width_um;
+                    if (dist < options.solder_mask_clearance_um - kEpsUm) {
+                        exposed_nets.insert(seg.net_name);
+                        hits.emplace_back(si, dist);
+                    }
+                }
+                const bool multi_net_bridge = (exposed_nets.size() >= 2);
+                for (const auto& [si, dist] : hits) {
+                    const auto& seg = pcb.segments[si];
+                    HygieneFinding f;
+                    f.kind = HygieneKind::SolderMaskHazard;
+                    f.severity = "error";
+                    f.net_name = seg.net_name;
+                    f.layer = g.layer;
+                    f.pos_um = (seg.start_um + seg.end_um) * 0.5;
+                    f.start_um = seg.start_um;
+                    f.end_um = seg.end_um;
+                    f.measured_value = dist;
+                    f.threshold_value = options.solder_mask_clearance_um;
+                    f.reference = g.label;
+                    f.element_index = si;
+                    f.reason = multi_net_bridge
+                                   ? ("solder-mask bridge hazard: opening " + g.label +
+                                      " exposes multiple nets on " + cu_layer)
+                                   : ("copper track clearance to solder-mask opening " + g.label +
+                                      " is " + format_num(dist, 1) + " um (required >= " +
+                                      format_num(options.solder_mask_clearance_um, 1) + " um)");
+                    record_finding(report, std::move(f));
+                }
+            } else if (g.layer == "F.SilkS" || g.layer == "B.SilkS") {
+                const auto& face_pads = (g.layer == "F.SilkS") ? f_cu_pads : b_cu_pads;
+                const Box test_box = g.bbox.inflated(options.silkscreen_pad_clearance_um + 10.0);
+                for (const auto& pe : face_pads) {
+                    if (pe.bbox.x1 < test_box.x0 || pe.bbox.x0 > test_box.x1 ||
+                        pe.bbox.y1 < test_box.y0 || pe.bbox.y0 > test_box.y1) {
+                        continue;
+                    }
+                    const double dist = dist_shape_shape(g.shape, pe.shape);
+                    if (dist < options.silkscreen_pad_clearance_um - kEpsUm) {
+                        HygieneFinding f;
+                        f.kind = HygieneKind::SilkscreenHazard;
+                        f.severity = "warning";
+                        f.net_name = pe.pad->net_name;
+                        f.layer = g.layer;
+                        f.pos_um = pe.pad->position_um;
+                        f.measured_value = dist;
+                        f.threshold_value = options.silkscreen_pad_clearance_um;
+                        f.reference = g.label + " vs " + pe.pad->footprint_ref + "." + pe.pad->pad_number;
+                        f.element_index = gi;
+                        f.reason = "silkscreen " + g.label + " clearance to pad " + pe.pad->footprint_ref +
+                                   "." + pe.pad->pad_number + " is " + format_num(dist, 1) +
+                                   " um (required >= " + format_num(options.silkscreen_pad_clearance_um, 1) + " um)";
+                        record_finding(report, std::move(f));
+                    }
+                }
+            }
+        }
+    }
+
+    // Sort findings deterministically.
+    std::sort(report.findings.begin(), report.findings.end(),
+              [](const HygieneFinding& a, const HygieneFinding& b) {
+                  return std::tie(a.kind, a.net_name, a.layer, a.pos_um.x, a.pos_um.y, a.element_index) <
+                         std::tie(b.kind, b.net_name, b.layer, b.pos_um.x, b.pos_um.y, b.element_index);
+              });
+
+    return report;
+}
+
+// ---------------------------------------------------------------------------
+// Deterministic Safe Hygiene Repairs (guarded by connectivity preservation)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Compute canonical pad-to-pad connected component signature per net for active segments & vias.
+std::map<std::string, std::vector<int>> compute_pad_connectivity(
+    const KiCadPcb& pcb,
+    const std::vector<bool>& seg_active,
+    const std::vector<bool>& via_active,
+    double tol_um) {
+    std::map<std::string, std::vector<const KiCadPad*>> pads_by_net;
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& p : fp.pads) {
+            if (!p.net_name.empty()) pads_by_net[p.net_name].push_back(&p);
+        }
+    }
+
+    std::map<std::string, std::vector<int>> signatures;
+    for (const auto& [net_name, pads] : pads_by_net) {
+        if (pads.size() < 2) continue;
+        std::vector<std::size_t> segs;
+        for (std::size_t i = 0; i < pcb.segments.size(); ++i) {
+            if (seg_active[i] && pcb.segments[i].net_name == net_name) segs.push_back(i);
+        }
+        std::vector<std::size_t> vias;
+        for (std::size_t i = 0; i < pcb.vias.size(); ++i) {
+            if (via_active[i] && pcb.vias[i].net_name == net_name) vias.push_back(i);
+        }
+        std::vector<const KiCadFilledPolygon*> zones;
+        for (const auto& z : pcb.zones) {
+            if (z.is_keepout || z.net_name != net_name) continue;
+            for (const auto& fp : z.filled_polygons) zones.push_back(&fp);
+        }
+
+        const std::size_t n_pads = pads.size();
+        const std::size_t n_segs = segs.size();
+        const std::size_t n_vias = vias.size();
+        const std::size_t n_zones = zones.size();
+        const std::size_t off_seg = n_pads;
+        const std::size_t off_via = off_seg + n_segs;
+        const std::size_t off_zone = off_via + n_vias;
+        Dsu dsu(off_zone + n_zones);
+
+        // Segment-segment contacts on same layer.
+        for (std::size_t a = 0; a < n_segs; ++a) {
+            const auto& sa = pcb.segments[segs[a]];
+            for (std::size_t b = a + 1; b < n_segs; ++b) {
+                const auto& sb = pcb.segments[segs[b]];
+                if (sa.layer != sb.layer) continue;
+                if (dist_segment_segment(sa.start_um, sa.end_um, sb.start_um, sb.end_um) <= tol_um) {
+                    dsu.unite(static_cast<int>(off_seg + a), static_cast<int>(off_seg + b));
+                }
+            }
+        }
+        // Pad contacts with segments, vias, zones.
+        for (std::size_t pi = 0; pi < n_pads; ++pi) {
+            const Shape psh = pads[pi]->copper_shape_world();
+            for (std::size_t a = 0; a < n_segs; ++a) {
+                const auto& sa = pcb.segments[segs[a]];
+                if (pads[pi]->on_layer(sa.layer) &&
+                    dist_segment_shape(sa.start_um, sa.end_um, psh) <= tol_um) {
+                    dsu.unite(static_cast<int>(pi), static_cast<int>(off_seg + a));
+                }
+            }
+            for (std::size_t vi = 0; vi < n_vias; ++vi) {
+                const auto& v = pcb.vias[vias[vi]];
+                for (const auto& l : v.span_layers) {
+                    if (pads[pi]->on_layer(l) &&
+                        dist_point_shape(v.position_um, psh) <= 0.5 * v.size_um + tol_um) {
+                        dsu.unite(static_cast<int>(pi), static_cast<int>(off_via + vi));
+                        break;
+                    }
+                }
+            }
+            for (std::size_t zi = 0; zi < n_zones; ++zi) {
+                if (pads[pi]->on_layer(zones[zi]->layer) &&
+                    point_in_filled_poly(pads[pi]->position_um, *zones[zi])) {
+                    dsu.unite(static_cast<int>(pi), static_cast<int>(off_zone + zi));
+                }
+            }
+        }
+        // Via contacts with segments & zones.
+        for (std::size_t vi = 0; vi < n_vias; ++vi) {
+            const auto& v = pcb.vias[vias[vi]];
+            for (std::size_t a = 0; a < n_segs; ++a) {
+                const auto& sa = pcb.segments[segs[a]];
+                if (v.spans_layer(sa.layer) &&
+                    dist_point_segment(v.position_um, sa.start_um, sa.end_um) <= 0.5 * v.size_um + tol_um) {
+                    dsu.unite(static_cast<int>(off_via + vi), static_cast<int>(off_seg + a));
+                }
+            }
+            for (std::size_t zi = 0; zi < n_zones; ++zi) {
+                if (v.spans_layer(zones[zi]->layer) && point_in_filled_poly(v.position_um, *zones[zi])) {
+                    dsu.unite(static_cast<int>(off_via + vi), static_cast<int>(off_zone + zi));
+                }
+            }
+        }
+        // Segment contacts with zones.
+        for (std::size_t a = 0; a < n_segs; ++a) {
+            const auto& sa = pcb.segments[segs[a]];
+            for (std::size_t zi = 0; zi < n_zones; ++zi) {
+                if (sa.layer == zones[zi]->layer &&
+                    (point_in_filled_poly(sa.start_um, *zones[zi]) ||
+                     point_in_filled_poly(sa.end_um, *zones[zi]))) {
+                    dsu.unite(static_cast<int>(off_seg + a), static_cast<int>(off_zone + zi));
+                }
+            }
+        }
+
+        // Canonical relabeling of pad component IDs.
+        std::vector<int> sig(n_pads, 0);
+        std::map<int, int> remap;
+        int next_id = 0;
+        for (std::size_t pi = 0; pi < n_pads; ++pi) {
+            const int r = dsu.find(static_cast<int>(pi));
+            auto it = remap.find(r);
+            if (it == remap.end()) it = remap.emplace(r, next_id++).first;
+            sig[pi] = it->second;
+        }
+        signatures[net_name] = std::move(sig);
+    }
+    return signatures;
+}
+
+}  // namespace
+
+HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
+                                               const HygieneRepairOptions& options) {
+    HygieneRepairResult result;
+    std::vector<bool> seg_active(pcb.segments.size(), true);
+    std::vector<bool> via_active(pcb.vias.size(), true);
+    const auto baseline_conn = compute_pad_connectivity(pcb, seg_active, via_active, options.connect_tol_um);
+
+    std::map<std::string, std::vector<const KiCadPad*>> pads_by_net;
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& p : fp.pads) {
+            if (!p.net_name.empty()) pads_by_net[p.net_name].push_back(&p);
+        }
+    }
+    std::map<std::string, std::vector<const KiCadFilledPolygon*>> zones_by_net;
+    for (const auto& z : pcb.zones) {
+        if (z.is_keepout || z.net_name.empty()) continue;
+        for (const auto& fp : z.filled_polygons) zones_by_net[z.net_name].push_back(&fp);
+    }
+
+    auto endpoint_is_free = [&](std::size_t seg_idx, Vec2 pt) -> bool {
+        const auto& seg = pcb.segments[seg_idx];
+        for (std::size_t j = 0; j < pcb.segments.size(); ++j) {
+            if (j == seg_idx || !seg_active[j]) continue;
+            const auto& o = pcb.segments[j];
+            if (o.net_name != seg.net_name || o.layer != seg.layer) continue;
+            if (dist_point_segment(pt, o.start_um, o.end_um) <= options.connect_tol_um) return false;
+        }
+        for (const KiCadPad* p : pads_by_net[seg.net_name]) {
+            if (point_touches_pad_on_layer(pt, *p, seg.layer, options.connect_tol_um)) return false;
+        }
+        for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
+            if (!via_active[vi]) continue;
+            const auto& v = pcb.vias[vi];
+            if (v.net_name == seg.net_name &&
+                point_touches_via_on_layer(pt, v, seg.layer, options.connect_tol_um)) {
+                return false;
+            }
+        }
+        for (const KiCadFilledPolygon* poly : zones_by_net[seg.net_name]) {
+            if (poly->layer == seg.layer && point_in_filled_poly(pt, *poly)) return false;
+        }
+        return true;
+    };
+
+    auto via_connected_layer_count = [&](std::size_t vi) -> std::size_t {
+        const auto& via = pcb.vias[vi];
+        std::set<std::string> layers;
+        for (const auto& layer : via.span_layers) {
+            bool hit = false;
+            for (std::size_t si = 0; si < pcb.segments.size(); ++si) {
+                if (!seg_active[si]) continue;
+                const auto& seg = pcb.segments[si];
+                if (seg.net_name == via.net_name && seg.layer == layer &&
+                    dist_point_segment(via.position_um, seg.start_um, seg.end_um) <=
+                        0.5 * via.size_um + options.connect_tol_um) {
+                    hit = true;
+                    break;
+                }
+            }
+            if (!hit) {
+                for (const KiCadPad* p : pads_by_net[via.net_name]) {
+                    if (point_touches_pad_on_layer(via.position_um, *p, layer,
+                                                   0.5 * via.size_um + options.connect_tol_um)) {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (!hit) {
+                for (const KiCadFilledPolygon* poly : zones_by_net[via.net_name]) {
+                    if (poly->layer == layer && point_in_filled_poly(via.position_um, *poly)) {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (hit) layers.insert(layer);
+        }
+        return layers.size();
+    };
+
+    std::set<std::size_t> skipped_locked_segs;
+    std::set<std::size_t> skipped_locked_vias;
+    bool progress = true;
+    while (progress) {
+        progress = false;
+        if (options.prune_orphan_stubs) {
+            for (std::size_t i = 0; i < pcb.segments.size(); ++i) {
+                if (!seg_active[i]) continue;
+                const auto& seg = pcb.segments[i];
+                if (!endpoint_is_free(i, seg.start_um) && !endpoint_is_free(i, seg.end_um)) continue;
+                if (options.respect_locked && seg.locked) {
+                    if (skipped_locked_segs.insert(i).second) ++result.skipped_locked_elements;
+                    continue;
+                }
+                seg_active[i] = false;
+                if (compute_pad_connectivity(pcb, seg_active, via_active, options.connect_tol_um) ==
+                    baseline_conn) {
+                    result.removed_segment_indices.push_back(i);
+                    ++result.removed_stub_segments;
+                    progress = true;
+                } else {
+                    seg_active[i] = true;
+                    ++result.rolled_back_for_connectivity;
+                }
+            }
+        }
+        if (options.prune_dangling_vias) {
+            for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
+                if (!via_active[vi]) continue;
+                if (via_connected_layer_count(vi) > 1) continue;
+                if (options.respect_locked && pcb.vias[vi].locked) {
+                    if (skipped_locked_vias.insert(vi).second) ++result.skipped_locked_elements;
+                    continue;
+                }
+                via_active[vi] = false;
+                if (compute_pad_connectivity(pcb, seg_active, via_active, options.connect_tol_um) ==
+                    baseline_conn) {
+                    result.removed_via_indices.push_back(vi);
+                    ++result.removed_dangling_vias;
+                    progress = true;
+                } else {
+                    via_active[vi] = true;
+                    ++result.rolled_back_for_connectivity;
+                }
+            }
+        }
+    }
+
+    std::sort(result.removed_segment_indices.begin(), result.removed_segment_indices.end());
+    std::sort(result.removed_via_indices.begin(), result.removed_via_indices.end());
+    for (std::size_t idx : result.removed_segment_indices) {
+        if (pcb.segments[idx].top_level_index > 0) {
+            result.edits.remove_top_level_indices.push_back(pcb.segments[idx].top_level_index);
+        }
+    }
+    for (std::size_t idx : result.removed_via_indices) {
+        if (pcb.vias[idx].top_level_index > 0) {
+            result.edits.remove_top_level_indices.push_back(pcb.vias[idx].top_level_index);
+        }
+    }
+    std::sort(result.edits.remove_top_level_indices.begin(), result.edits.remove_top_level_indices.end());
+
+    const auto final_conn = compute_pad_connectivity(pcb, seg_active, via_active, options.connect_tol_um);
+    result.connectivity_preserved = (final_conn == baseline_conn);
+
+    if (!pcb.raw_text.empty()) {
+        result.repaired_pcb_text = result.edits.empty() ? pcb.raw_text : pcb.write_with_edits(result.edits);
+    }
+    return result;
+}
+
+// ---------------------------------------------------------------------------
+// 4. Step-Level Improvement Gate & Single Designer Verdict Engine
+// ---------------------------------------------------------------------------
+
+double compute_board_objective(const KiCadPcb& pcb,
+                               const SiAuditReport* si,
+                               const HygieneAuditReport* hygiene) {
+    double total_wl_mm = 0.0;
+    for (const auto& s : pcb.segments) total_wl_mm += s.length_um() / 1000.0;
+    double score = total_wl_mm + 5.0 * static_cast<double>(pcb.vias.size());
+    if (hygiene) {
+        score += 20.0 * static_cast<double>(hygiene->counts.total());
+    }
+    if (si) {
+        score += 50.0 * static_cast<double>(si->impedance_deviations.size() +
+                                            si->reference_splits.size() +
+                                            si->return_via_findings.size());
+    }
+    return score;
+}
+
+GateDecisionRecord ImprovementGate::evaluate(std::string_view step_name,
+                                             const BoardGrade& before,
+                                             const BoardGrade& after) {
+    GateDecisionRecord rec;
+    rec.step_name = std::string(step_name);
+    rec.before = before;
+    rec.after = after;
+
+    if (after.drc_violations > before.drc_violations) {
+        rec.accepted = false;
+        rec.reason = "rejected: drc_violations increased (" + std::to_string(before.drc_violations) +
+                     " -> " + std::to_string(after.drc_violations) + ")";
+    } else if (after.drc_violations < before.drc_violations) {
+        if (after.unrouted_connections > before.unrouted_connections) {
+            rec.accepted = false;
+            rec.reason = "rejected: unrouted_connections increased (" +
+                         std::to_string(before.unrouted_connections) + " -> " +
+                         std::to_string(after.unrouted_connections) + ")";
+        } else {
+            rec.accepted = true;
+            rec.reason = "accepted: reduced drc_violations (" + std::to_string(before.drc_violations) +
+                         " -> " + std::to_string(after.drc_violations) + ")";
+        }
+    } else if (after.unrouted_connections > before.unrouted_connections) {
+        rec.accepted = false;
+        rec.reason = "rejected: unrouted_connections increased (" +
+                     std::to_string(before.unrouted_connections) + " -> " +
+                     std::to_string(after.unrouted_connections) + ")";
+    } else if (after.unrouted_connections < before.unrouted_connections) {
+        rec.accepted = true;
+        rec.reason = "accepted: reduced unrouted_connections (" +
+                     std::to_string(before.unrouted_connections) + " -> " +
+                     std::to_string(after.unrouted_connections) + ")";
+    } else if (after.objective_score < before.objective_score - policy_.objective_epsilon) {
+        rec.accepted = true;
+        rec.reason = "accepted: improved objective_score (" + format_num(before.objective_score, 3) +
+                     " -> " + format_num(after.objective_score, 3) + ")";
+    } else if (policy_.allow_equal_objective &&
+               after.objective_score <= before.objective_score + policy_.objective_epsilon) {
+        rec.accepted = true;
+        rec.reason = "accepted: equal objective_score allowed by policy";
+    } else if (after.objective_score > before.objective_score + policy_.objective_epsilon) {
+        rec.accepted = false;
+        rec.reason = "rejected: objective_score worsened (" + format_num(before.objective_score, 3) +
+                     " -> " + format_num(after.objective_score, 3) + ")";
+    } else {
+        rec.accepted = false;
+        rec.reason = "rejected: no improvement in objective_score (" +
+                     format_num(before.objective_score, 3) + ")";
+    }
+
+    history_.push_back(rec);
+    return rec;
+}
+
+BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
+    BoardVerdictReport out;
+    const int implied_unrouted = std::max(0, input.total_connections - input.routed_connections);
+    const int effective_unrouted = std::max(input.unrouted_connections, implied_unrouted);
+    const bool escalated = input.used_fab_floor_escalation || !input.escalated_nets.empty();
+
+    if (input.drc_violations > 0) {
+        out.verdict = BoardVerdict::DrcFailed;
+        out.exit_code = 2;
+        out.exit_code_policy = "drc-failed always exits 2";
+        out.summary = "DRC failed with " + std::to_string(input.drc_violations) + " violation(s)";
+        out.reasons.push_back("drc_violations=" + std::to_string(input.drc_violations));
+        if (effective_unrouted > 0) {
+            out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
+        }
+    } else if (effective_unrouted > 0 || input.connections_not_attempted > 0) {
+        out.verdict = BoardVerdict::Incomplete;
+        out.exit_code = 1;
+        out.exit_code_policy = "incomplete with 0 DRC exits 1";
+        out.summary = "routing incomplete (" + std::to_string(effective_unrouted) + " unrouted, " +
+                      std::to_string(input.connections_not_attempted) + " not attempted)";
+        if (effective_unrouted > 0) {
+            out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
+        }
+        if (input.connections_not_attempted > 0) {
+            out.reasons.push_back("connections_not_attempted=" +
+                                  std::to_string(input.connections_not_attempted));
+        }
+    } else if (escalated) {
+        out.verdict = BoardVerdict::CompleteEscalated;
+        out.exit_code = input.strict_escalation_exit ? 2 : 0;
+        out.exit_code_policy = input.strict_escalation_exit
+                                   ? "complete-escalated exits 2 under strict_escalation_exit=true"
+                                   : "complete-escalated exits 0 by default (2 when strict_escalation_exit=true)";
+        out.summary = "routing complete with 0 DRC using disclosed fab-floor escalation";
+        if (!input.escalated_nets.empty()) {
+            out.reasons.push_back("escalated_nets=" + std::to_string(input.escalated_nets.size()));
+        } else {
+            out.reasons.push_back("used_fab_floor_escalation=true");
+        }
+    } else {
+        out.verdict = BoardVerdict::CompleteClean;
+        out.exit_code = 0;
+        out.exit_code_policy = "complete-clean always exits 0";
+        out.summary = "routing complete and DRC-clean (" + std::to_string(input.routed_connections) +
+                      "/" + std::to_string(input.total_connections) + " connections)";
+    }
+
+    out.verdict_name = board_verdict_name(out.verdict);
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// 5. Consolidated Audit & Deterministic JSON Serializer
+// ---------------------------------------------------------------------------
+
+BoardAuditReport audit_board(const KiCadPcb& pcb,
+                             const KiCadDesignRules* rules,
+                             const BoardAuditOptions& options) {
+    BoardAuditReport report;
+    report.schema_version = kBoardAuditReportSchemaVersion;
+    report.read_only = true;
+    report.stackup_impedances = solve_stackup_impedances(pcb.stackup, options.impedance_request);
+    report.si = audit_board_signal_integrity(pcb, rules, options.si);
+    report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
+    if (options.verdict_input) {
+        report.verdict = classify_board_verdict(*options.verdict_input);
+    }
+    return report;
+}
+
+namespace {
+
+void write_inverse_json(std::ostringstream& o, const ImpedanceInverseResult& r) {
+    o << "{"
+      << "\"ok\":" << (r.ok ? "true" : "false") << ","
+      << "\"equation_id\":" << json_escape(r.equation_id) << ","
+      << "\"target_ohm\":" << json_num(r.target_ohm, 3) << ","
+      << "\"is_differential\":" << (r.is_differential ? "true" : "false") << ","
+      << "\"solved_width_um\":" << json_num(r.solved_width_um, 3) << ","
+      << "\"solved_gap_um\":" << json_opt_num(r.solved_gap_um, 1.0, 3) << ","
+      << "\"achieved_ohm\":" << json_num(r.achieved_ohm, 3) << ","
+      << "\"error_ohm\":" << json_num(r.error_ohm, 4) << ","
+      << "\"epsilon_eff\":" << json_num(r.epsilon_eff, 4) << ","
+      << "\"delay_ps_per_mm\":" << json_num(r.delay_ps_per_mm, 4) << ","
+      << "\"bounds\":{"
+      << "\"w_over_h\":[" << json_num(r.bounds.min_w_over_h, 3) << "," << json_num(r.bounds.max_w_over_h, 3) << "],"
+      << "\"s_over_h\":[" << json_num(r.bounds.min_s_over_h, 3) << "," << json_num(r.bounds.max_s_over_h, 3) << "],"
+      << "\"max_t_over_h\":" << json_num(r.bounds.max_t_over_h, 3) << ","
+      << "\"epsilon_r\":[" << json_num(r.bounds.min_er, 2) << "," << json_num(r.bounds.max_er, 2) << "]"
+      << "},"
+      << "\"refusal_reason\":" << (r.refusal_reason.empty() ? "null" : json_escape(r.refusal_reason))
+      << "}";
+}
+
+void write_grade_json(std::ostringstream& o, const BoardGrade& g) {
+    o << "{"
+      << "\"drc_violations\":" << g.drc_violations << ","
+      << "\"unrouted_connections\":" << g.unrouted_connections << ","
+      << "\"objective_score\":" << json_num(g.objective_score, 4) << ","
+      << "\"routed_connections\":" << g.routed_connections << ","
+      << "\"total_connections\":" << g.total_connections << ","
+      << "\"via_count\":" << g.via_count << ","
+      << "\"total_wirelength_mm\":" << json_num(g.total_wirelength_um / 1000.0, 4) << ","
+      << "\"hygiene_findings\":" << g.hygiene_findings << ","
+      << "\"si_findings\":" << g.si_findings
+      << "}";
+}
+
+}  // namespace
+
+std::string format_board_audit_json(const BoardAuditReport& report) {
+    std::ostringstream o;
+    o << "{\n";
+    o << "  \"schema_version\": " << report.schema_version << ",\n";
+    o << "  \"read_only\": " << (report.read_only ? "true" : "false") << ",\n";
+
+    // Stackup impedances.
+    o << "  \"stackup_impedances\": [\n";
+    for (std::size_t i = 0; i < report.stackup_impedances.size(); ++i) {
+        const auto& s = report.stackup_impedances[i];
+        o << "    {"
+          << "\"layer\":" << json_escape(s.layer) << ","
+          << "\"topology\":" << json_escape(impedance_topology_name(s.topology)) << ","
+          << "\"stackup_ready\":" << (s.stackup_ready ? "true" : "false") << ","
+          << "\"refusal_reason\":" << (s.refusal_reason.empty() ? "null" : json_escape(s.refusal_reason)) << ","
+          << "\"missing_fields\":[";
+        for (std::size_t j = 0; j < s.missing_fields.size(); ++j) {
+            if (j) o << ",";
+            o << json_escape(s.missing_fields[j]);
+        }
+        o << "],\"single_ended\":";
+        if (s.single_ended) write_inverse_json(o, *s.single_ended);
+        else o << "null";
+        o << ",\"differential\":";
+        if (s.differential) write_inverse_json(o, *s.differential);
+        else o << "null";
+        o << "}" << (i + 1 < report.stackup_impedances.size() ? "," : "") << "\n";
+    }
+    o << "  ],\n";
+
+    // Signal integrity audit.
+    o << "  \"signal_integrity\": {\n";
+    o << "    \"check_impedance\": " << json_escape(check_status_name(report.si.check_impedance)) << ",\n";
+    o << "    \"check_reference_planes\": " << json_escape(check_status_name(report.si.check_reference_planes)) << ",\n";
+    o << "    \"check_return_vias\": " << json_escape(check_status_name(report.si.check_return_vias)) << ",\n";
+    o << "    \"audited_net_count\": " << report.si.audited_net_count << ",\n";
+    o << "    \"audited_segment_count\": " << report.si.audited_segment_count << ",\n";
+    o << "    \"audited_transition_count\": " << report.si.audited_transition_count << ",\n";
+    o << "    \"impedance_deviations\": [\n";
+    for (std::size_t i = 0; i < report.si.impedance_deviations.size(); ++i) {
+        const auto& d = report.si.impedance_deviations[i];
+        o << "      {"
+          << "\"net\":" << json_escape(d.net_name) << ","
+          << "\"layer\":" << json_escape(d.layer) << ","
+          << "\"is_differential\":" << (d.is_differential ? "true" : "false") << ","
+          << "\"start_mm\":[" << json_num(d.start_um.x / 1000.0, 4) << "," << json_num(d.start_um.y / 1000.0, 4) << "],"
+          << "\"end_mm\":[" << json_num(d.end_um.x / 1000.0, 4) << "," << json_num(d.end_um.y / 1000.0, 4) << "],"
+          << "\"width_um\":" << json_num(d.width_um, 2) << ","
+          << "\"gap_um\":" << json_opt_num(d.gap_um, 1.0, 2) << ","
+          << "\"measured_ohm\":" << json_num(d.measured_ohm, 3) << ","
+          << "\"target_ohm\":" << json_num(d.target_ohm, 3) << ","
+          << "\"deviation_ohm\":" << json_num(d.deviation_ohm, 3) << ","
+          << "\"equation_id\":" << json_escape(d.equation_id) << ","
+          << "\"reason\":" << json_escape(d.reason)
+          << "}" << (i + 1 < report.si.impedance_deviations.size() ? "," : "") << "\n";
+    }
+    o << "    ],\n";
+    o << "    \"reference_splits\": [\n";
+    for (std::size_t i = 0; i < report.si.reference_splits.size(); ++i) {
+        const auto& s = report.si.reference_splits[i];
+        o << "      {"
+          << "\"net\":" << json_escape(s.net_name) << ","
+          << "\"signal_layer\":" << json_escape(s.signal_layer) << ","
+          << "\"reference_layer\":" << json_escape(s.reference_layer) << ","
+          << "\"kind\":" << json_escape(reference_split_kind_name(s.kind)) << ","
+          << "\"start_mm\":[" << json_num(s.start_um.x / 1000.0, 4) << "," << json_num(s.start_um.y / 1000.0, 4) << "],"
+          << "\"end_mm\":[" << json_num(s.end_um.x / 1000.0, 4) << "," << json_num(s.end_um.y / 1000.0, 4) << "],"
+          << "\"gap_length_mm\":" << json_num(s.gap_length_um / 1000.0, 4) << ","
+          << "\"reason\":" << json_escape(s.reason)
+          << "}" << (i + 1 < report.si.reference_splits.size() ? "," : "") << "\n";
+    }
+    o << "    ],\n";
+    o << "    \"return_via_findings\": [\n";
+    for (std::size_t i = 0; i < report.si.return_via_findings.size(); ++i) {
+        const auto& r = report.si.return_via_findings[i];
+        o << "      {"
+          << "\"net\":" << json_escape(r.net_name) << ","
+          << "\"pos_mm\":[" << json_num(r.via_pos_um.x / 1000.0, 4) << "," << json_num(r.via_pos_um.y / 1000.0, 4) << "],"
+          << "\"from_layer\":" << json_escape(r.from_layer) << ","
+          << "\"to_layer\":" << json_escape(r.to_layer) << ","
+          << "\"from_ref_layer\":" << json_escape(r.from_ref_layer) << ","
+          << "\"to_ref_layer\":" << json_escape(r.to_ref_layer) << ","
+          << "\"nearest_return_via_mm\":" << json_opt_num(r.nearest_return_via_um, 0.001, 4) << ","
+          << "\"max_allowed_mm\":" << json_num(r.max_allowed_um / 1000.0, 4) << ","
+          << "\"reason\":" << json_escape(r.reason)
+          << "}" << (i + 1 < report.si.return_via_findings.size() ? "," : "") << "\n";
+    }
+    o << "    ]\n";
+    o << "  },\n";
+
+    // Hygiene audit.
+    const auto& c = report.hygiene.counts;
+    o << "  \"hygiene\": {\n";
+    o << "    \"counts\": {"
+      << "\"total\":" << c.total() << ","
+      << "\"orphan_stubs\":" << c.orphan_stubs << ","
+      << "\"redundant_loops\":" << c.redundant_loops << ","
+      << "\"acute_acid_traps\":" << c.acute_acid_traps << ","
+      << "\"soft_sliver_joints\":" << c.soft_sliver_joints << ","
+      << "\"dangling_vias\":" << c.dangling_vias << ","
+      << "\"long_off_grid_segments\":" << c.long_off_grid_segments << ","
+      << "\"awkward_pad_entries\":" << c.awkward_pad_entries << ","
+      << "\"mounting_hole_hazards\":" << c.mounting_hole_hazards << ","
+      << "\"solder_mask_hazards\":" << c.solder_mask_hazards << ","
+      << "\"silkscreen_hazards\":" << c.silkscreen_hazards
+      << "},\n";
+    o << "    \"findings\": [\n";
+    for (std::size_t i = 0; i < report.hygiene.findings.size(); ++i) {
+        const auto& f = report.hygiene.findings[i];
+        o << "      {"
+          << "\"kind\":" << json_escape(hygiene_kind_name(f.kind)) << ","
+          << "\"severity\":" << json_escape(f.severity) << ","
+          << "\"net\":" << json_escape(f.net_name) << ","
+          << "\"layer\":" << json_escape(f.layer) << ","
+          << "\"pos_mm\":[" << json_num(f.pos_um.x / 1000.0, 4) << "," << json_num(f.pos_um.y / 1000.0, 4) << "],"
+          << "\"measured_value\":" << json_opt_num(f.measured_value, 1.0, 3) << ","
+          << "\"threshold_value\":" << json_opt_num(f.threshold_value, 1.0, 3) << ","
+          << "\"reference\":" << (f.reference.empty() ? "null" : json_escape(f.reference)) << ","
+          << "\"reason\":" << json_escape(f.reason)
+          << "}" << (i + 1 < report.hygiene.findings.size() ? "," : "") << "\n";
+    }
+    o << "    ]\n";
+    o << "  },\n";
+
+    // Gate history.
+    o << "  \"gate_history\": [\n";
+    for (std::size_t i = 0; i < report.gate_history.size(); ++i) {
+        const auto& g = report.gate_history[i];
+        o << "    {"
+          << "\"step_name\":" << json_escape(g.step_name) << ","
+          << "\"accepted\":" << (g.accepted ? "true" : "false") << ","
+          << "\"rolled_back\":" << (g.rolled_back ? "true" : "false") << ","
+          << "\"reason\":" << json_escape(g.reason) << ","
+          << "\"before\":";
+        write_grade_json(o, g.before);
+        o << ",\"after\":";
+        write_grade_json(o, g.after);
+        o << "}" << (i + 1 < report.gate_history.size() ? "," : "") << "\n";
+    }
+    o << "  ],\n";
+
+    // Single designer verdict.
+    o << "  \"verdict\": ";
+    if (report.verdict) {
+        const auto& v = *report.verdict;
+        o << "{"
+          << "\"verdict\":" << json_escape(v.verdict_name) << ","
+          << "\"exit_code\":" << v.exit_code << ","
+          << "\"exit_code_policy\":" << json_escape(v.exit_code_policy) << ","
+          << "\"summary\":" << json_escape(v.summary) << ","
+          << "\"reasons\":[";
+        for (std::size_t i = 0; i < v.reasons.size(); ++i) {
+            if (i) o << ",";
+            o << json_escape(v.reasons[i]);
+        }
+        o << "]}\n";
+    } else {
+        o << "null\n";
+    }
+    o << "}\n";
+    return o.str();
+}
+
+}  // namespace kr
