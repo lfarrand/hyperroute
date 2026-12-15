@@ -25,6 +25,7 @@
 namespace kr {
 
 struct InitialSessionStats;
+class LiveViewServer;
 
 // Progress report, delivered through RouterOptions::progress.
 struct Progress {
@@ -322,6 +323,12 @@ struct RouterOptions {
     int cancel_poll_ms = 100;
     bool profile_endgame = false;  // time the serial route calls for each selected conflicting net
     bool profile_residual = false;  // endgame, clean-up and the existing speculation crew
+    // Plan item 85 (Step P5): optional local browser live viewer (--live, --live-port).
+    // Binds strictly to 127.0.0.1 (port 0 = OS-assigned ephemeral port). Changes no route unless Stop is triggered.
+    bool live = false;
+    int live_port = 0;
+    LiveViewServer* live_view = nullptr;             // optional externally-owned live viewer bridge
+    const LiveViewServer* live_stop_source = nullptr;  // internal: shared pass-boundary stop signal (portfolio)
 };
 
 struct RoutedWire {
@@ -368,6 +375,8 @@ struct NetRoute {
     int connections_off_board = 0;  // left out of `connections`: they end on a pad off the board
     // Of connections_routed, those existing copper already made (incremental routing).
     int connections_existing = 0;
+    bool fanout = false;
+    std::vector<uint8_t> fanout_pads;  // per Board::nets[ni].pads: 1 iff plan_fanout() marked this pad for a fanout tap          // skipped net routed as pad-to-plane fanout stubs
     std::vector<std::string> issues;  // why the net is incomplete, one line per reason (pads listed)
     std::vector<UnroutedExplain> explain;  // per unrouted pad, with RouterOptions::explain_unrouted
     bool complete() const { return connections_routed == connections; }

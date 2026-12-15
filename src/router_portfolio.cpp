@@ -12,6 +12,7 @@
 // Board using HyperRoute's thread-count-independent engine and winner selection compares all N
 // completed attempts in canonical index order (0..N-1), the winning RouteResult and emitted .ses
 // are 100% bit-identical across any --threads count or concurrency cap.
+#include "kr/live_view.hpp"
 #include "kr/router.hpp"
 #include "kr/checkpoint.hpp"
 #include "page_alloc.hpp"
@@ -82,6 +83,13 @@ PortfolioSpec make_portfolio_spec(const RouterOptions& base, int idx) {
     spec.opt.on_checkpoint = nullptr;
     spec.opt.watchdog_log = nullptr;
     spec.opt.watchdog_s = 0.0;
+    spec.opt.live = false;
+    if (base.live_view || base.live_stop_source) {
+        // Share the pass-boundary stop signal across all attempts so every attempt uses the
+        // same boundary latch and best-pass restoration, while only attempt 0 publishes snapshots.
+        spec.opt.live_stop_source = base.live_stop_source ? base.live_stop_source : base.live_view;
+        if (idx > 0) spec.opt.live_view = nullptr;
+    }
 
     auto enable_wide = [&]() {
         const bool was_wide = base.wide_batch;
@@ -232,7 +240,8 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
 
     std::vector<RouteResult> results(static_cast<std::size_t>(n));
     std::vector<PortfolioAttemptReport> reports(static_cast<std::size_t>(n));
-    std::vector<uint8_t> completed(static_cast<std::size_t>(n), 0);
+    std::vector<std::uint8_t> completed(static_cast<std::size_t>(n), 0);
+    const LiveViewServer* stop_src = opt.live_stop_source ? opt.live_stop_source : opt.live_view;
     std::atomic<int> next_idx{0};
     std::mutex err_mu;
     std::mutex emit_mu;
@@ -305,6 +314,9 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
         while (true) {
             const int i = next_idx.fetch_add(1, std::memory_order_relaxed);
             if (i >= n) break;
+            // Always execute attempt 0 so at least one real result is produced; skip unstarted
+            // queued attempts once Stop has been requested to avoid wasted grid setup/verify work.
+            if (i > 0 && stop_src && stop_src->stop_requested()) continue;
             try {
                 run_attempt(i);
             } catch (...) {
@@ -333,24 +345,35 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
     if (first_exc) std::rethrow_exception(first_exc);
 
     int best_idx = 0;
-    bool any_stopped_early = reports[0].stopped_early;
-    for (int i = 1; i < n; ++i) {
-        any_stopped_early = any_stopped_early || reports[static_cast<std::size_t>(i)].stopped_early;
-        if (portfolio_better(reports[static_cast<std::size_t>(i)], reports[static_cast<std::size_t>(best_idx)]))
+    int best_kept_pos = 0;
+    bool any_stopped_early = false;
+    bool have_best = false;
+    std::vector<PortfolioAttemptReport> kept_reports;
+    kept_reports.reserve(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i) {
+        if (!completed[static_cast<std::size_t>(i)]) continue;
+        const auto& rep = reports[static_cast<std::size_t>(i)];
+        any_stopped_early = any_stopped_early || rep.stopped_early;
+        const int kept_pos = static_cast<int>(kept_reports.size());
+        if (!have_best || portfolio_better(rep, reports[static_cast<std::size_t>(best_idx)])) {
             best_idx = i;
+            best_kept_pos = kept_pos;
+            have_best = true;
+        }
+        kept_reports.push_back(rep);
     }
 
     RouteResult winner = std::move(results[static_cast<std::size_t>(best_idx)]);
     winner.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    winner.stopped_early = any_stopped_early;
+    winner.stopped_early = any_stopped_early || (stop_src && stop_src->stop_requested());
     winner.workers = std::min(total_threads, max_concurrent * std::max(1, winner.workers));
     winner.portfolio.size = n;
-    winner.portfolio.winner_index = best_idx;
+    winner.portfolio.winner_index = best_kept_pos;
     winner.portfolio.winner_label = reports[static_cast<std::size_t>(best_idx)].label;
-    winner.portfolio.attempts = std::move(reports);
+    winner.portfolio.attempts = std::move(kept_reports);
 
-    const auto& win_rep = winner.portfolio.attempts[static_cast<std::size_t>(best_idx)];
-    const auto& base_rep = winner.portfolio.attempts[0];
+    const auto& win_rep = reports[static_cast<std::size_t>(best_idx)];
+    const auto& base_rep = reports[0];
     std::ostringstream note;
     note << std::fixed << std::setprecision(2)
          << "portfolio: picked #" << win_rep.index << " (" << win_rep.label << ") of " << n
