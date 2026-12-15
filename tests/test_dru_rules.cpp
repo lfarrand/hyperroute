@@ -2097,23 +2097,29 @@ TEST_CASE("Round-2 review regression: drill offset, footprint override vs HV rul
     const int n_sig = eng.net_index("SIG");
     const int n_hv = eng.net_index("HV");
 
-    // Thread 5: pad at (20,20) rotated 90 deg CCW (+X -> -Y) with drill offset (2, 0) -> drill center at (20000, 18000)!
+    // KiCad 10.0.8 geometry: pad `(at 0 0 90)` + `(drill 0.8 (offset 2.0 0.0))` on footprint at (20,20):
+    // the drill hole stays at pad origin (20000, 20000) while the 1x1 mm copper pad shifts by
+    // kicad_rotate((2000, 0), 90 deg) = (0, -2000) to [19500..20500] x [17500..18500].
     REQUIRE(eng.netless_pad_obstacles().size() == 1);
     const auto& obs = eng.netless_pad_obstacles()[0];
     CHECK(obs.hole_position_um.x == Approx(20000.0));
-    CHECK(obs.hole_position_um.y == Approx(18000.0));
-    // Track at y=18.55 mm (half-width 100 um, drill radius 400 um -> gap = 50 um < 200 um) -> BLOCKED!
-    CHECK_FALSE(eng.check_netless_pad_and_hole_clearance({19000, 18550}, {21000, 18550}, 100.0, fcu, n_sig).clear);
+    CHECK(obs.hole_position_um.y == Approx(20000.0));
+    CHECK(obs.copper_bbox_um.x0 == Approx(19500.0));
+    CHECK(obs.copper_bbox_um.y0 == Approx(17500.0));
+    CHECK(obs.copper_bbox_um.x1 == Approx(20500.0));
+    CHECK(obs.copper_bbox_um.y1 == Approx(18500.0));
+    // Track at y=20.55 mm (half-width 100 um, drill radius 400 um at y=20.0 -> gap = 50 um < 200 um) -> BLOCKED!
+    CHECK_FALSE(eng.check_netless_pad_and_hole_clearance({19000, 20550}, {21000, 20550}, 100.0, fcu, n_sig).clear);
 
     // Thread 11: HV track 600 um from MH1 copper pad (which has 280 um footprint override) -> MUST FAIL 1000 um HV rule!
-    // Pad copper is [19500..20500] x [19500..20500]. Track at x=21200, hw=100 -> edge gap = 600 um < 1000 um!
-    auto hv_res = eng.check_netless_pad_and_hole_clearance({21200, 19500}, {21200, 20500}, 100.0, fcu, n_hv);
+    // Shifted pad copper is [19500..20500] x [17500..18500]. Track at x=21200, hw=100 -> edge gap = 600 um < 1000 um!
+    auto hv_res = eng.check_netless_pad_and_hole_clearance({21200, 17500}, {21200, 18500}, 100.0, fcu, n_hv);
     CHECK_FALSE(hv_res.clear);
     CHECK(hv_res.required_um == Approx(1000.0));
 
-    // Thread 12: long segment from (10, 17.1) to (25, 17.1): midpoint is (17.5, 17.1) OUTSIDE BGA [0..15],
-    // yet segment intersects BGA! Hole is at (20, 18) radius 400 um; track hw=100 -> gap = 400 um < 700 um!
-    auto seg_hole = eng.check_netless_pad_and_hole_clearance({10000, 17100}, {25000, 17100}, 100.0, fcu, n_sig);
+    // Thread 12: long segment from (10, 19.1) to (25, 19.1): midpoint is (17.5, 19.1) OUTSIDE BGA [0..15],
+    // yet segment intersects BGA! Hole is at (20, 20) radius 400 um; track hw=100 -> gap = 400 um < 700 um!
+    auto seg_hole = eng.check_netless_pad_and_hole_clearance({10000, 19100}, {25000, 19100}, 100.0, fcu, n_sig);
     CHECK_FALSE(seg_hole.clear);
     CHECK(seg_hole.required_um == Approx(700.0));
 

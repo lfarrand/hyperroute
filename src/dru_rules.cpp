@@ -2502,7 +2502,6 @@ std::vector<Shape> extract_graphic_shapes_um(const KiCadSExpr& node, bool is_fp_
 
 struct ParsedPadDrill {
     Vec2 size_um;
-    Vec2 offset_um;  // pad-local drill offset from KiCad (drill ... (offset x y))
     bool is_oval = false;
     double rotation_deg = 0.0;
 };
@@ -2519,17 +2518,9 @@ ParsedPadDrill parse_pad_drill_node(const KiCadSExpr* padn) {
     std::vector<double> nums;
     bool oval_kw = false;
     for (std::size_t k = 1; k < dr->size(); ++k) {
-        if (dr->items[k].is_list) {
-            if (dr->items[k].head() == "offset" && dr->items[k].size() >= 3 &&
-                !dr->items[k].items[1].is_list && !dr->items[k].items[2].is_list) {
-                double ox = 0.0, oy = 0.0;
-                if (parse_number(dr->items[k].items[1].atom, ox) &&
-                    parse_number(dr->items[k].items[2].atom, oy)) {
-                    res.offset_um = {ox * 1000.0, oy * 1000.0};
-                }
-            }
-            continue;
-        }
+        // KiCad `(drill ... (offset ox oy))` shifts the pad copper shape, not the drill hole;
+        // `KiCadPad::copper_shape_world()` applies the copper offset while the drill stays at `(at ...)`.
+        if (dr->items[k].is_list) continue;
         if (to_lower_ascii(dr->items[k].atom) == "oval") {
             oval_kw = true;
             continue;
@@ -2547,22 +2538,17 @@ ParsedPadDrill parse_pad_drill_node(const KiCadSExpr* padn) {
     return res;
 }
 
-Vec2 drill_center_world(Vec2 pad_pos_um, const ParsedPadDrill& dr) {
-    return pad_pos_um + kicad_rotate_point(dr.offset_um, dr.rotation_deg);
-}
-
 Shape build_drill_shape(Vec2 pad_pos_um, const ParsedPadDrill& dr) {
-    const Vec2 center_um = drill_center_world(pad_pos_um, dr);
     const double hx = std::max(0.0, dr.size_um.x * 0.5);
     const double hy = std::max(0.0, dr.size_um.y * 0.5);
     if (!dr.is_oval || std::abs(hx - hy) <= kZeroGap) {
-        return Shape::circle(center_um, std::max(hx, hy));
+        return Shape::circle(pad_pos_um, std::max(hx, hy));
     }
     const double r = std::min(hx, hy);
     const double half_span = std::max(hx, hy) - r;
     const Vec2 axis = (hx >= hy) ? Vec2{half_span, 0.0} : Vec2{0.0, half_span};
     const Vec2 d = kicad_rotate_point(axis, dr.rotation_deg);
-    return Shape::capsule(center_um - d, center_um + d, r);
+    return Shape::capsule(pad_pos_um - d, pad_pos_um + d, r);
 }
 
 // Convert a Circle, Capsule, or Polygon shape into a CCW polygon for exact geometric clipping.
@@ -3517,7 +3503,6 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 obs.drill_um = std::max(dr.size_um.x, dr.size_um.y);
                 obs.drill_size_um = dr.size_um;
                 obs.drill_is_oval = dr.is_oval;
-                obs.hole_position_um = drill_center_world(pad.position_um, dr);
                 obs.hole_shape = build_drill_shape(pad.position_um, dr);
                 obs.hole_bbox_um = obs.hole_shape.bbox();
             }
