@@ -249,7 +249,9 @@ struct NetPlan {
     // Plane fan-out: a skipped net with a copper pour only gets a short stub and a via into
     // the pour from each pad that isn't on a pour layer (fanout_pad), not a routed tree.
     bool fanout = false;
+    bool planned_plane = false;       // served by a planned power plane (--auto-planes / --plane)
     std::vector<uint8_t> fanout_pad;  // per net pad
+    std::vector<uint8_t> fanout_outside;  // per net pad: 1 = pad sits outside its net's planned zone(s)
     int fanout_count = 0;
     // Incremental: per net pad, existing copper already joins it to the pour (no new fan-out).
     std::vector<uint8_t> fanout_existing;
@@ -360,6 +362,7 @@ private:
     SpatialIndex index_;
     std::vector<NetPlan> plans_;
     std::vector<NetState> states_;
+    PowerPlanePlanReport plane_plan_;
 
     // Packed per-node static flags and owner (one 4-byte word instead of four separate maps):
     // bits 0..27: owning net index, kCellFree (0x0FFFFFFF) or kCellBlocked (0x0FFFFFFE), so a
@@ -1151,6 +1154,8 @@ private:
     }
 
     // ---------------------------------------------------------------- planning
+    void apply_power_planes(RouteResult& res);
+    void finalize_power_plane_report(RouteResult& res) const;
     void plan_nets();
 
     // A skipped net with planes: pads with no copper on a plane layer of the net need a via
