@@ -137,4 +137,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_cheap_screens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cheap_screens.py)
   # Step MC4 (item 76): offline Read-Set TLS overlap replay screen (no KiCad required).
   add_test(NAME python_tls_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tls_replay.py)
+  # Step P4 (item 18): SWIG-free harness (pure-Python + kicad-cli, no import pcbnew).
+  add_test(NAME python_no_swig_harness COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_no_swig_harness.py)
+  set_tests_properties(python_no_swig_harness PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()
