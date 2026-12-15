@@ -149,6 +149,7 @@ struct GpuMisReport {
     int max_chunk_edges_observed = 0;
     int tdr_limit_ms = kDefaultTdrBudgetMs;
     int max_chunk_estimated_ms = 0;
+    bool edge_cap_exceeded = false;
     bool tdr_guard_satisfied = true;
     int luby_rounds = 0;
     int selected_count = 0;

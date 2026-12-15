@@ -2,6 +2,8 @@
 
 **Scope & timing notice:** This Phase 1 study analyzes the pinned Step S14 (`7e99333f`) scaling telemetry ([results.json](../2026-12-15_s14-tiled-video-two-level/results.json), `SYNTHETIC: synthetic-tiled-video`, `1×`–`16×`), evaluates Item 83's mandatory `>= 2,048` simultaneous-candidate gate and Amdahl upper bounds, and probes local AMD Radeon RX 9070 XT (`gfx1201`) compute toolchain readiness. **No GPU-vs-CPU wall-clock speedups are claimed here** (Phase 1 ran alongside sibling parallel workers; per `AGENTS.md`, exclusive-slot Step M2 timing is reserved for Phase 2 only if the census gate warrants it). Every metric below is backed by sanitized telemetry in [results.json](results.json) (zero local filesystem paths).
 
+**Wave-width measurement caveat:** Pass 1 (`batches = 1`) is an **exact** single-wave net count. For Passes 2–20 (`batches = 4` under `--wide-batch`), Step S14's `results.json` records per-pass totals (`batched_nets`, `batches`) rather than individual wave cardinalities, and `route_pass()` (`src/router_negotiate.cpp`) hash-partitions nets into unequal `K = 4` buckets while pinning up to four power nets to wave 0. Consequently, Passes 2–20 figures below are **per-pass mean wave widths (`batched_nets / batches`) and mean-based `C = 2` / `C = 4` estimates**, NOT measured individual-wave maxima (exact individual-wave maxima and per-wave `>= 2,048` counts for Passes 2–20 are unavailable in S14's per-pass telemetry and require per-wave instrumentation if Phase 2 reopens). By contrast, the **Amdahl ceilings** depend solely on exact total `negotiate` phase wall seconds and are unaffected by wave-bucketing skew.
+
 **Architectural boundary (Plan Item 19 ban):** Closed plan item 19 ([docs/GPU_SPIKE.md](../../../docs/GPU_SPIKE.md)) permanently killed six fine-grid GPU families on today's corpus (wavefront A*, GAMER sweeps, rasterized clearance, Vulkan ray-query clearance, congestion warm-start, and embedded-geometry oracles). Plan item 83 is strictly limited to **CPU-authoritative, GPU-advisory bulk multi-net conflict-graph Maximum Independent Set (MIS) assignment and fixed-point candidate scoring** (`include/kr/gpu_mis.hpp`, `src/gpu_mis.cpp`).
 
 ---
@@ -12,22 +14,23 @@
 
 | Question | Answer from Step S14 (`7e99333f`) |
 |---|---|
-| **Do `>= 2,048` simultaneous nets arise per wave at `1` candidate/net (`C = 1`)?** | **Only on Pass 1 of `video-8x` (`2,968` nets) and `video-16x` (`5,936` nets).** On `video-1x` (`371`), `video-2x` (`742`), and `video-4x` (`1,484`), no wave reaches `2,048`. In Passes 2–20, `--wide-batch` splits conflicting nets into `K = 4` hash-partitioned waves (`batches = 4`), capping per-wave nets at **`690.8–695.5`** (`8×`) and **`1,385.0–1,394.8`** (`16×`). Thus Pass 1 (`1 / 77` waves) is the **only** wave crossing `2,048` at `C = 1`, representing just **`0.38%–0.43%`** (`8×`) and **`1.99%–2.51%`** (`16×`) of total router time. |
-| **When do Passes 2–20 cross `>= 2,048` simultaneous candidates?** | Only if bulk MIS either **(a)** merges `K = 4` waves into a single full-pass wave (`K = 1`: `6/20` passes on `8× wb_base`, `20/20` on `8× wb_global`, `20/20` on `16×` = `3,289–5,579` nets/pass), **OR (b)** evaluates `C >= 2–4` candidate corridors/tracks per net per wave (`C = 2`: `21/77` waves on `16× wb_base`, `77/77` on `16× wb_global`; `C = 4`: `21/77` on `8× wb_base`, `77/77` on `8× wb_global`, `77/77` on both `16×` arms). |
-| **Does non-wide-batch (`default` / `global_route`) ever cross `2,048`?** | **NO.** Disjoint-window batches average `1.29` (`1×`) to `5.96` (`16×`, max `7.4` nets/batch across `30,065` batches) — two to three orders of magnitude below `2,048`. |
+| **Do `>= 2,048` simultaneous nets arise in Pass 1 (`batches = 1`, exact single wave)?** | **YES on `video-8x` (`2,968` nets, `0.38%–0.43%` of router time) and `video-16x` (`5,936` nets, `1.99%–2.51%` of router time).** On `video-1x` (`371`), `video-2x` (`742`), and `video-4x` (`1,484`), Pass 1 stays strictly below `2,048`. |
+| **What do Passes 2–20 (`K = 4` hash waves) show from per-pass totals?** | Because S14 aggregates by pass rather than individual wave, exact individual-wave maxima are unavailable (and unequal hash bucketing + up to 4 pinned power nets in wave 0 means at least one bucket exceeds the per-pass mean). At `C = 1` candidate/net, **per-pass mean wave widths (`batched_nets / 4`)** peak at **`690.8–695.5`** (`8×`) and **`1,385.0–1,394.8`** (`16×`), well below `2,048`. |
+| **When do Passes 2–20 cross `>= 2,048` simultaneous candidates (exact pass totals / pass-mean estimates)?** | **(a) Exact full-pass totals (`K = 1` single-wave MIS):** `6/20` passes on `8× wb_base`, `20/20` on `8× wb_global`, and `20/20` on `16×` (`3,289–5,579` nets/pass). **(b) Pass-mean estimates at `C = 2` / `C = 4` candidates per net (`K = 4`):** `C = 2` puts `21/77` waves (`16× wb_base`) and `77/77` (`16× wb_global`) in passes whose mean `>= 2,048`; `C = 4` puts `21/77` (`8× wb_base`), `77/77` (`8× wb_global`), and `77/77` (`16×`) in passes whose mean `>= 2,048` (exact per-wave counts require per-wave instrumentation). |
+| **Does non-wide-batch (`default` / `global_route`) ever approach `2,048`?** | **NO.** Disjoint-window batches average `1.29` (`1×`) to `5.96` (`16×`, max pass mean `7.1` across `30,065` batches) — two to three orders of magnitude below `2,048`. |
 
 ### 2. Amdahl Upper Bound vs. Item 83 Kill Criteria (`< 49.5 s` on `1×`, `>= 1.25×` on `8×`/`16×`)
 
-Assuming an **impossible `0.00 s` oracle** that eliminates **100.0% of the entire `negotiate` phase** (including A* path generation, occupancy stamping, PCIe transfers, and CPU exact verification):
+Assuming an **impossible `0.00 s` oracle** that eliminates **100.0% of the entire `negotiate` phase** (including A* path generation, occupancy stamping, PCIe transfers, and CPU exact verification). These ceilings use exact total `negotiate` seconds and are independent of individual-wave skew:
 
-| Board & `--wide-batch` Arm | Router (s) | Negotiate Share | `endgame + 2nd chance` Share | `cleanup` Share | Amdahl Ceiling (`neg -> 0.00 s`) | Item 83 Kill Bar (`>= 1.25×`) | Passes `>= 2,048` Gate? |
+| Board & `--wide-batch` Arm | Router (s) | Negotiate Share | `endgame + 2nd chance` Share | `cleanup` Share | Amdahl Ceiling (`neg -> 0.00 s`) | Item 83 Kill Bar (`>= 1.25×`) | Pass-1 Exact `>= 2,048`? |
 |---|---:|---:|---:|---:|---:|---|---|
-| `video` (`1×`) `wb_base` | `65.69` | `40.22%` (`26.42 s`) | `37.36%` (`24.54 s`) | `4.84%` (`3.18 s`) | `1.673×` (`39.27 s`) | `< 49.5 s` (in theory) | **NO** (`371` pass-1, `54.8` avg) |
-| `video` (`1×`) `wb_global` | `58.44` | `26.20%` (`15.31 s`) | `47.38%` (`27.69 s`) | `8.53%` (`4.98 s`) | `1.355×` (`43.13 s`) | `< 49.5 s` (in theory) | **NO** (`371` pass-1, `65.3` avg) |
-| `video-8x` `wb_base` | `810.96` | `18.70%` (`151.64 s`) | **`65.90%`** (`534.46 s`) | `13.86%` (`112.39 s`) | **`1.230×`** (`659.32 s`) | **IMPOSSIBLE (`< 1.25×`)** | Pass 1 only (`C=1`) / `21/77` (`C=4`) |
-| `video-8x` `wb_global` | `432.41` | `15.28%` (`66.06 s`) | **`70.20%`** (`303.53 s`) | `10.25%` (`44.31 s`) | **`1.180×`** (`366.35 s`) | **IMPOSSIBLE (`< 1.25×`)** | Pass 1 only (`C=1`) / `77/77` (`C=4`) |
-| `video-16x` `wb_base` | `968.98` | `20.04%` (`194.15 s`) | **`60.84%`** (`589.50 s`) | `16.19%` (`156.92 s`) | **`1.251×`** (`774.83 s`) | **Effectively impossible†** | Pass 1 only (`C=1`) / `77/77` (`C=4`) |
-| `video-16x` `wb_global` | `685.48` | `12.77%` (`87.54 s`) | **`70.59%`** (`483.85 s`) | `11.61%` (`79.62 s`) | **`1.146×`** (`597.94 s`) | **IMPOSSIBLE (`< 1.25×`)** | Pass 1 only (`C=1`) / `77/77` (`C=4`) |
+| `video` (`1×`) `wb_base` | `65.69` | `40.22%` (`26.42 s`) | `37.36%` (`24.54 s`) | `4.84%` (`3.18 s`) | `1.673×` (`39.27 s`) | `< 49.5 s` (in theory) | **NO** (`371` pass-1) |
+| `video` (`1×`) `wb_global` | `58.44` | `26.20%` (`15.31 s`) | `47.38%` (`27.69 s`) | `8.53%` (`4.98 s`) | `1.355×` (`43.13 s`) | `< 49.5 s` (in theory) | **NO** (`371` pass-1) |
+| `video-8x` `wb_base` | `810.96` | `18.70%` (`151.64 s`) | **`65.90%`** (`534.46 s`) | `13.86%` (`112.39 s`) | **`1.230×`** (`659.32 s`) | **IMPOSSIBLE (`< 1.25×`)** | **YES** (`2,968` pass-1; P2+ exact wave counts N/A) |
+| `video-8x` `wb_global` | `432.41` | `15.28%` (`66.06 s`) | **`70.20%`** (`303.53 s`) | `10.25%` (`44.31 s`) | **`1.180×`** (`366.35 s`) | **IMPOSSIBLE (`< 1.25×`)** | **YES** (`2,968` pass-1; P2+ exact wave counts N/A) |
+| `video-16x` `wb_base` | `968.98` | `20.04%` (`194.15 s`) | **`60.84%`** (`589.50 s`) | `16.19%` (`156.92 s`) | **`1.251×`** (`774.83 s`) | **Effectively impossible†** | **YES** (`5,936` pass-1; P2+ exact wave counts N/A) |
+| `video-16x` `wb_global` | `685.48` | `12.77%` (`87.54 s`) | **`70.59%`** (`483.85 s`) | `11.61%` (`79.62 s`) | **`1.146×`** (`597.94 s`) | **IMPOSSIBLE (`< 1.25×`)** | **YES** (`5,936` pass-1; P2+ exact wave counts N/A) |
 
 † *On `video-16x wb_base`, the `1.2506×` ceiling requires `0.00 s` total negotiation — even `0.5 s` of residual A* path generation, stamping, PCIe transfer, or CPU verification drops end-to-end speedup to `1.2498× < 1.25×`.*
 
@@ -38,18 +41,18 @@ Assuming an **impossible `0.00 s` oracle** that eliminates **100.0% of the entir
   1. On current `main` (`S14` baseline), serial `endgame + second_chance` (`60.84%–70.59%` of router time on `8×–16×`) plus `cleanup` (`10.25%–16.19%`) leaves negotiation at only **`12.77%–20.04%`**. Amdahl's law proves **mathematically impossible** to clear Item 83's `>= 1.25×` bar on `video-8x` (`1.180×–1.230×`) and `video-16x wb_global` (`1.146×`), and practically impossible on `video-16x wb_base` (`1.251×` requires zero negotiation cost including A* path generation).
   2. Furthermore, on `8×` and `16×`, `--max-scratch-mb 2048` currently throttles CPU negotiation down to `8` and `7` workers despite MC3b tile-paged slabs using only `701–713 MiB`. Lifting that CPU cap alone (`7 -> 16` CPU workers) shrinks the negotiation share further before any GPU dispatch runs.
   3. **Post-MC9 sensitivity check:** If `MC9` (item 81) compresses `endgame + second_chance` by `6×` on `video-16x`, negotiation's share rises to `40.64%` (`1.685×` ceiling, `wb_base`) or `31.01%` (`1.450×` ceiling, `wb_global`) — *if* CPU negotiation stays at 7 workers — or drops back to `27.55%` (`1.380×`, `wb_base`) / `19.99%` (`1.250×`, `wb_global`) once CPU workers uncap to `16`.
-  4. **Exact reopening trigger for Phase 2:** Re-measure `video-8x` and `video-16x` after `MC9` + `MC10` land. Open an exclusive-slot Step M2 RX 9070 XT benchmark **only if** bulk candidate scoring + conflict-graph MIS waves (including multi-candidate `K=1` or post-negotiation bulk conflict resolution) simultaneously satisfy:
-     - `>= 2,048` simultaneous candidates per wave, AND
+  4. **Exact reopening trigger for Phase 2:** Re-measure `video-8x` and `video-16x` after `MC9` + `MC10` land (with per-wave cardinality instrumentation). Open an exclusive-slot Step M2 RX 9070 XT benchmark **only if** bulk candidate scoring + conflict-graph MIS waves simultaneously satisfy:
+     - measured individual waves of `>= 2,048` simultaneous candidates, AND
      - `>= 30%` of post-MC9 end-to-end wall time spent inside the offloadable bulk scoring/MIS stage (headroom above the `1.25×` kill bar after PCIe transfer and CPU exact-clearance verification).
      - Otherwise close Plan Item 83 cleanly as **NO-GO**.
 
 ---
 
-## 1. Full Step S14 Phase-Share & Batch-Width Census (`1×`–`16×`)
+## 1. Full Step S14 Phase-Share & Pass-Mean Batch-Width Census (`1×`–`16×`)
 
-All 17 Round-1 scale points from `bench/sweeps/2026-12-15_s14-tiled-video-two-level/results.json` (`--threads 32`, `--pin-main-cpu 20`, ordinary pages):
+All 17 Round-1 scale points from `bench/sweeps/2026-12-15_s14-tiled-video-two-level/results.json` (`--threads 32`, `--pin-main-cpu 20`, ordinary pages). Pass-1 (`batches = 1` on `wb_*`) is exact; Passes 2–20 columns report **per-pass mean wave widths** (`batched_nets / batches`) and mean-based `C = 1 / C = 2 / C = 4` wave counts (exact individual-wave maxima for Passes 2–20 are unavailable in S14 per-pass telemetry):
 
-| Board | Arm | Slot | Router (s) | Neg % | `eg+2c` % | Cleanup % | LCR % | Workers | Passes | Waves | Pass-1 Nets | P2–End Max Nets/Wave | Avg Nets/Wave | Waves `>= 2,048` (`C=1 / C=2 / C=4`) | Amdahl (`neg=0`) | Post-MC9 `6×` Ceiling |
+| Board | Arm | Slot | Router (s) | Neg % | `eg+2c` % | Cleanup % | LCR % | Workers | Passes | Waves | Pass-1 Nets | P2–End Max Pass-Mean Nets/Wave | Overall Mean Nets/Wave | Est. Waves in Passes w/ Mean `>= 2,048` (`C=1 / C=2 / C=4`) | Amdahl (`neg=0`) | Post-MC9 `6×` Ceiling |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|
 | `video` (`1×`) | `default` | `exclusive` | 288.62 | 63.27% | 17.83% | 6.51% | 11.89% | 16 | 38 | 4,904 | 371 | 1.8 | 1.29 | `0 / 0 / 0` | 2.723× | 3.893× |
 | `video` (`1×`) | `global_route` | `exclusive` | 164.10 | 37.64% | 32.89% | 11.12% | 17.34% | 16 | 27 | 4,581 | 371 | 1.8 | 1.41 | `0 / 0 / 0` | 1.604× | 2.077× |
@@ -73,10 +76,10 @@ All 17 Round-1 scale points from `bench/sweeps/2026-12-15_s14-tiled-video-two-le
 
 ### Per-Pass Width Trajectory on `video-16x` (`wb_base` vs. `wb_global`)
 
-- **Pass 1 (`batches = 1`):** `5,936` nets in one wave (`19.28 s` / `1.99%` on `wb_base`, `17.23 s` / `2.51%` on `wb_global`), leaving `5,540` / `5,579` conflicting nets.
-- **Passes 2–20 (`batches = 4`, `K = 4` hash waves):**
-  - `wb_base`: decays smoothly from `5,540` nets (`1,385.0`/wave, `10.92 s`) in Pass 2 down to `3,289` nets (`822.2`/wave, `9.38 s`) in Pass 20, ending with `3,316` conflicting nets handed to `endgame`.
-  - `wb_global`: decays from `5,579` nets (`1,394.8`/wave, `2.98 s`) in Pass 2 down to `4,365` nets (`1,091.2`/wave, `4.82 s`) in Pass 20, ending with `4,382` conflicting nets handed to `endgame`.
+- **Pass 1 (`batches = 1`, exact single wave):** `5,936` nets in one wave (`19.28 s` / `1.99%` on `wb_base`, `17.23 s` / `2.51%` on `wb_global`), leaving `5,540` / `5,579` conflicting nets.
+- **Passes 2–20 (`batches = 4`, `K = 4` unequal hash waves; per-pass means shown):**
+  - `wb_base`: decays smoothly from `5,540` nets (mean `1,385.0`/wave, `10.92 s`) in Pass 2 down to `3,289` nets (mean `822.2`/wave, `9.38 s`) in Pass 20, ending with `3,316` conflicting nets handed to `endgame`.
+  - `wb_global`: decays from `5,579` nets (mean `1,394.8`/wave, `2.98 s`) in Pass 2 down to `4,365` nets (mean `1,091.2`/wave, `4.82 s`) in Pass 20, ending with `4,382` conflicting nets handed to `endgame`.
 - Full pass-by-pass arrays for `video-1x`, `video-8x`, and `video-16x` (`wb_base` and `wb_global`) are embedded in [results.json](results.json).
 
 ---
@@ -100,6 +103,6 @@ All three GPU compute stacks are installed, healthy, and ready on Lee's PC (zero
 To establish an ironclad correctness & determinism boundary before any GPU kernel code is ever written, Phase 1 delivers `include/kr/gpu_mis.hpp`, `src/gpu_mis.cpp`, and `tests/test_gpu_mis.cpp`:
 
 1. **Pure `int64_t` fixed-point scoring (`score_candidates_fixed_point`)** with overflow-safe saturated integer arithmetic (zero floating-point drift across compilers/architectures, UBSan-clean).
-2. **WDDM TDR dispatch chunking (`plan_tdr_chunks`)** enforcing bounded `max_chunk_candidates`, `max_chunk_edges`, and `tdr_limit_ms <= 2000` in canonical `(net_id, cand_id)` order.
-3. **Deterministic Blelloch / Luby parallel-friendly MIS (`select_conflict_mis`)** with untrusted advisory score sanitization (rejecting `NaN`/`Inf`, conflicting/out-of-range GPU MIS proposals), CPU-authoritative canonical `(net_id, cand_id)` tie-breaking, exact conflict & maximality verification (`verify_mis_independent`, `verify_mis_maximal`), and `1t == 16t` bit-identical output.
-4. **CPU-authoritative exact-clearance commit gate (`commit_advisory_mis`)** validating every selected candidate against `verify_routes()` and rejecting/rolling back any illegal candidate so a malicious or buggy GPU advisory can never introduce a KiCad DRC violation.
+2. **WDDM TDR dispatch chunking (`plan_tdr_chunks`)** enforcing bounded `max_chunk_candidates`, `max_chunk_edges` (flagging `edge_cap_exceeded` and `tdr_guard_satisfied = false` on singleton edge-cap overruns), and `tdr_limit_ms <= 2000` in canonical `(net_id, cand_id)` order.
+3. **Deterministic Blelloch / Luby parallel-friendly MIS (`select_conflict_mis`)** with untrusted advisory score sanitization (rejecting `NaN`/`Inf`, preserving sign on negative overflow to `INT64_MIN`, rejecting conflicting/out-of-range GPU MIS proposals), CPU-authoritative canonical `(net_id, cand_id)` tie-breaking, exact conflict & maximality verification (`verify_mis_independent`, `verify_mis_maximal`), and `1t == 16t` bit-identical output.
+4. **CPU-authoritative exact-clearance commit gate (`commit_advisory_mis`)** enforcing mandatory `min_width` rule floors, verifying claimed `connections_routed` against physical copper connectivity, checking exact continuous clearance + via-drill-to-copper rules via `verify_routes()` with per-violation-identity tracking (never treating baseline violation count as a reusable allowance), and rolling back any illegal candidate cleanly.

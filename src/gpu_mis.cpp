@@ -8,9 +8,11 @@
 #include <cstdint>
 #include <iomanip>
 #include <limits>
+#include <map>
 #include <numeric>
 #include <sstream>
 #include <thread>
+#include <tuple>
 #include <unordered_map>
 
 #include "kr/geometry.hpp"
@@ -55,7 +57,11 @@ std::int64_t quantize_raw_score(double raw, double scale, std::int64_t fallback,
     const double eff_scale = (std::isfinite(scale) && scale > 0.0) ? scale : 1000.0;
     const double scaled = raw * eff_scale;
     constexpr double kMaxDoubleI64 = 9.0e18;
-    if (!std::isfinite(scaled) || scaled >= kMaxDoubleI64) {
+    if (!std::isfinite(scaled)) {
+        return std::signbit(scaled) ? std::numeric_limits<std::int64_t>::min()
+                                    : std::numeric_limits<std::int64_t>::max();
+    }
+    if (scaled >= kMaxDoubleI64) {
         return std::numeric_limits<std::int64_t>::max();
     }
     if (scaled <= -kMaxDoubleI64) {
@@ -265,6 +271,14 @@ bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
                 if (norm(ia.shape.a - ib.shape.a) < need_hh - 1e-3) return true;
             }
             if (ia.layer >= 0 && ib.layer >= 0 && ia.layer != ib.layer) continue;
+            auto hole_hit = [&](const CandidateGeometry::Item& v,
+                                const CandidateGeometry::Item& other) {
+                if (!v.via || v.drill <= 0.0) return false;
+                const double need_hc =
+                    v.drill * 0.5 + opt.hole_clearance_um + opt.clearance_margin_um;
+                return dist_point_shape(v.shape.a, other.shape) < need_hc - 1e-3;
+            };
+            if (hole_hit(ia, ib) || hole_hit(ib, ia)) return true;
             const double d = dist_shape_shape(ia.shape, ib.shape);
             if (d < copper_need - 1e-3 || d <= kZeroGap) return true;
         }
@@ -272,11 +286,192 @@ bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
     return false;
 }
 
-bool validate_candidate_route(const Board& board, const CandidateRoute& cand, std::string& reason) {
+double required_min_width(const Board& board, int net_id, const RouterOptions& opt) {
+    const Net& net = board.nets[static_cast<std::size_t>(net_id)];
+    const double nominal = (net.width > 0.0) ? net.width : board.default_width;
+    double floor_w = net.min_width;
+    if (opt.neckdown_um <= 0.0) {
+        floor_w = std::max(floor_w, nominal);
+    } else {
+        double w_def = board.default_width;
+        for (const auto& bn : board.nets) {
+            if (bn.width > 0.0 && bn.width < w_def) w_def = bn.width;
+        }
+        floor_w = std::max(floor_w, std::min(nominal, w_def));
+    }
+    return floor_w;
+}
+
+bool layers_overlap(int a_lo, int a_hi, int b_lo, int b_hi) {
+    if (a_lo < 0 || b_lo < 0) return true;
+    return a_lo <= b_hi && b_lo <= a_hi;
+}
+
+// Compute the actual number of pin-to-tree connections physically realized by
+// pads, candidate routed copper, and retained fixed copper for `net_id`.
+int count_physical_connections(const Board& board, const RouteResult& state, int net_id,
+                               const NetRoute& cand_route) {
+    const Net& net = board.nets[static_cast<std::size_t>(net_id)];
+    std::vector<int> on_board_pads;
+    on_board_pads.reserve(net.pads.size());
+    for (int pad_idx : net.pads) {
+        if (pad_idx < 0 || pad_idx >= static_cast<int>(board.pads.size())) continue;
+        if (board.pad_place(board.pads[static_cast<std::size_t>(pad_idx)]) == PadPlace::OnBoard) {
+            on_board_pads.push_back(pad_idx);
+        }
+    }
+    if (on_board_pads.size() < 2) return 0;
+
+    struct ConnItem {
+        int lo = -1;
+        int hi = -1;
+        Shape shape;
+        int pad_slot = -1;
+    };
+    std::vector<ConnItem> items;
+    const int max_layer = std::max(0, static_cast<int>(board.layers.size()) - 1);
+
+    for (std::size_t slot = 0; slot < on_board_pads.size(); ++slot) {
+        const Pad& pad = board.pads[static_cast<std::size_t>(on_board_pads[slot])];
+        for (const auto& cs : pad.copper) {
+            const int lo = cs.layer >= 0 ? cs.layer : -1;
+            const int hi = cs.layer >= 0 ? cs.layer : -1;
+            items.push_back({lo, hi, cs.shape, static_cast<int>(slot)});
+        }
+    }
+    for (const auto& w : cand_route.wires) {
+        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+            items.push_back(
+                {w.layer, w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5), -1});
+        }
+    }
+    for (const auto& v : cand_route.vias) {
+        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(v.padstack)];
+        const int lo = (vp.layer_from >= 0 && vp.layer_to >= vp.layer_from) ? vp.layer_from : 0;
+        const int hi = (vp.layer_from >= 0 && vp.layer_to >= vp.layer_from) ? vp.layer_to : max_layer;
+        items.push_back({lo, hi, Shape::circle(v.pos, vp.diameter * 0.5), -1});
+    }
+
+    auto add_fixed_wire = [&](const FixedWire& fw) {
+        if (fw.net != net_id || fw.pts.empty()) return;
+        for (std::size_t k = 0; k == 0 || k + 1 < fw.pts.size(); ++k) {
+            const Vec2 b = fw.pts.size() > 1 ? fw.pts[k + 1] : fw.pts[k];
+            items.push_back({fw.layer, fw.layer, Shape::capsule(fw.pts[k], b, fw.width * 0.5), -1});
+        }
+    };
+    for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) {
+        if (i >= state.fixed_wire_removed.size() || !state.fixed_wire_removed[i]) {
+            add_fixed_wire(board.fixed_wires[i]);
+        }
+    }
+    for (const auto& part : state.fixed_wire_kept_parts) {
+        add_fixed_wire(part.second);
+    }
+    for (std::size_t i = 0; i < board.fixed_vias.size(); ++i) {
+        const FixedVia& fv = board.fixed_vias[i];
+        if (fv.net != net_id) continue;
+        if (i < state.fixed_via_removed.size() && state.fixed_via_removed[i]) continue;
+        if (fv.padstack < 0 || fv.padstack >= static_cast<int>(board.vias.size())) continue;
+        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
+        const int lo = (fv.layer_from >= 0 && fv.layer_to >= fv.layer_from)
+                           ? fv.layer_from
+                           : ((vp.layer_from >= 0 && vp.layer_to >= vp.layer_from) ? vp.layer_from : 0);
+        const int hi =
+            (fv.layer_from >= 0 && fv.layer_to >= fv.layer_from)
+                ? fv.layer_to
+                : ((vp.layer_from >= 0 && vp.layer_to >= vp.layer_from) ? vp.layer_to : max_layer);
+        items.push_back({lo, hi, Shape::circle(fv.pos, vp.diameter * 0.5), -1});
+    }
+
+    std::vector<int> parent(items.size());
+    std::iota(parent.begin(), parent.end(), 0);
+    auto find_root = [&](int x) {
+        while (parent[static_cast<std::size_t>(x)] != x) {
+            parent[static_cast<std::size_t>(x)] =
+                parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(x)])];
+            x = parent[static_cast<std::size_t>(x)];
+        }
+        return x;
+    };
+    auto unite = [&](int a_idx, int b_idx) {
+        const int ra = find_root(a_idx);
+        const int rb = find_root(b_idx);
+        if (ra != rb) parent[static_cast<std::size_t>(ra)] = rb;
+    };
+
+    std::vector<int> first_pad_item(on_board_pads.size(), -1);
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        const int slot = items[i].pad_slot;
+        if (slot < 0) continue;
+        if (first_pad_item[static_cast<std::size_t>(slot)] < 0) {
+            first_pad_item[static_cast<std::size_t>(slot)] = static_cast<int>(i);
+        } else {
+            unite(static_cast<int>(i), first_pad_item[static_cast<std::size_t>(slot)]);
+        }
+    }
+
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        for (std::size_t j = i + 1; j < items.size(); ++j) {
+            if (!layers_overlap(items[i].lo, items[i].hi, items[j].lo, items[j].hi)) continue;
+            if (dist_shape_shape(items[i].shape, items[j].shape) <= kZeroGap) {
+                unite(static_cast<int>(i), static_cast<int>(j));
+            }
+        }
+    }
+
+    std::vector<int> roots;
+    roots.reserve(on_board_pads.size());
+    for (std::size_t slot = 0; slot < on_board_pads.size(); ++slot) {
+        const int idx = first_pad_item[slot];
+        if (idx >= 0) {
+            roots.push_back(find_root(idx));
+        } else {
+            // Pad without copper shapes forms its own isolated component.
+            roots.push_back(-1 - static_cast<int>(slot));
+        }
+    }
+    std::sort(roots.begin(), roots.end());
+    roots.erase(std::unique(roots.begin(), roots.end()), roots.end());
+    return static_cast<int>(on_board_pads.size()) - static_cast<int>(roots.size());
+}
+
+struct ViolationKey {
+    int net_a = -1;
+    int net_b = -1;
+    std::int64_t x_nm = 0;
+    std::int64_t y_nm = 0;
+    std::string what;
+
+    bool operator<(const ViolationKey& o) const {
+        return std::tie(net_a, net_b, x_nm, y_nm, what) <
+               std::tie(o.net_a, o.net_b, o.x_nm, o.y_nm, o.what);
+    }
+};
+
+std::map<ViolationKey, int> count_violations(const std::vector<Violation>& viols) {
+    std::map<ViolationKey, int> out;
+    for (const auto& v : viols) {
+        ViolationKey k;
+        k.net_a = v.net_a;
+        k.net_b = v.net_b;
+        k.x_nm = std::isfinite(v.where.x) ? static_cast<std::int64_t>(std::llround(v.where.x * 1000.0))
+                                          : 0;
+        k.y_nm = std::isfinite(v.where.y) ? static_cast<std::int64_t>(std::llround(v.where.y * 1000.0))
+                                          : 0;
+        k.what = v.what;
+        ++out[std::move(k)];
+    }
+    return out;
+}
+
+bool validate_candidate_route(const Board& board, const RouterOptions& opt,
+                              const RouteResult& state, const CandidateRoute& cand,
+                              std::string& reason) {
     if (cand.key.net_id < 0 || cand.key.net_id >= static_cast<int>(board.nets.size())) {
         reason = "invalid net_id";
         return false;
     }
+    const double min_w = required_min_width(board, cand.key.net_id, opt);
     const int nl = static_cast<int>(board.layers.size());
     for (const auto& w : cand.route.wires) {
         if (w.layer < 0 || w.layer >= nl) {
@@ -285,6 +480,10 @@ bool validate_candidate_route(const Board& board, const CandidateRoute& cand, st
         }
         if (!std::isfinite(w.width) || w.width <= 0.0) {
             reason = "non-positive or non-finite wire width";
+            return false;
+        }
+        if (min_w > 0.0 && w.width + 1e-6 < min_w) {
+            reason = "wire width below net min_width floor";
             return false;
         }
         if (w.pts.size() < 2) {
@@ -308,6 +507,16 @@ bool validate_candidate_route(const Board& board, const CandidateRoute& cand, st
             reason = "non-finite via coordinate";
             return false;
         }
+    }
+    if (cand.route.connections < 0 || cand.route.connections_routed < 0 ||
+        cand.route.connections_routed > cand.route.connections) {
+        reason = "invalid claimed connection counts";
+        return false;
+    }
+    const int actual_routed = count_physical_connections(board, state, cand.key.net_id, cand.route);
+    if (cand.route.connections_routed > actual_routed) {
+        reason = "claimed connections_routed exceeds physical copper connectivity";
+        return false;
     }
     return true;
 }
@@ -387,6 +596,7 @@ std::string GpuMisReport::to_json() const {
     os << "\"max_chunk_edges_observed\":" << max_chunk_edges_observed << ",";
     os << "\"tdr_limit_ms\":" << tdr_limit_ms << ",";
     os << "\"max_chunk_estimated_ms\":" << max_chunk_estimated_ms << ",";
+    os << "\"edge_cap_exceeded\":" << edge_cap_exceeded << ",";
     os << "\"tdr_guard_satisfied\":" << tdr_guard_satisfied << ",";
     os << "\"luby_rounds\":" << luby_rounds << ",";
     os << "\"selected_count\":" << selected_count << ",";
@@ -559,6 +769,7 @@ MisResult select_conflict_mis(const ConflictGraph& graph,
         result.chunks.push_back(std::move(single));
     }
 
+    const int max_edges_cap = std::max(1, opt.chunking.max_chunk_edges);
     result.report.chunk_count = static_cast<int>(result.chunks.size());
     for (const auto& ch : result.chunks) {
         result.report.max_chunk_candidates_observed =
@@ -568,6 +779,10 @@ MisResult select_conflict_mis(const ConflictGraph& graph,
             std::max(result.report.max_chunk_edges_observed, ch.incident_edge_count);
         result.report.max_chunk_estimated_ms =
             std::max(result.report.max_chunk_estimated_ms, ch.estimated_ms);
+        if (opt.use_chunked_dispatch && ch.incident_edge_count > max_edges_cap) {
+            result.report.edge_cap_exceeded = true;
+            result.report.tdr_guard_satisfied = false;
+        }
         if (ch.estimated_ms > tdr_limit_ms) {
             result.report.tdr_guard_satisfied = false;
         }
@@ -764,7 +979,7 @@ CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
     out.report.committed_count = 0;
     out.report.clearance_rejected_count = 0;
 
-    const std::size_t baseline_viols = verify_routes(board, out.committed, opt).size();
+    auto current_viols = count_violations(verify_routes(board, out.committed, opt));
     const int n_cands = static_cast<int>(candidates.size());
 
     // Canonicalize commit order by (net_id, cand_id, index) so commit order never
@@ -789,7 +1004,7 @@ CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
     auto try_commit = [&](int idx) -> bool {
         const auto& cand = candidates[static_cast<std::size_t>(idx)];
         std::string invalid_reason;
-        if (!validate_candidate_route(board, cand, invalid_reason)) {
+        if (!validate_candidate_route(board, opt, out.committed, cand, invalid_reason)) {
             out.rejected_candidates.push_back({idx, cand.key, invalid_reason, 0});
             ++out.report.clearance_rejected_count;
             return false;
@@ -798,17 +1013,28 @@ CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
         NetRoute prev = out.committed.nets[static_cast<std::size_t>(net_id)];
         out.committed.nets[static_cast<std::size_t>(net_id)] = cand.route;
 
-        const auto viols = verify_routes(board, out.committed, opt);
-        if (viols.size() > baseline_viols) {
+        auto cand_viols = count_violations(verify_routes(board, out.committed, opt));
+        int new_viol_count = 0;
+        std::string first_new_what;
+        for (const auto& [vk, cnt] : cand_viols) {
+            const auto it = current_viols.find(vk);
+            const int prev_cnt = (it != current_viols.end()) ? it->second : 0;
+            if (cnt > prev_cnt) {
+                new_viol_count += (cnt - prev_cnt);
+                if (first_new_what.empty()) first_new_what = vk.what;
+            }
+        }
+        if (new_viol_count > 0) {
             out.committed.nets[static_cast<std::size_t>(net_id)] = std::move(prev);
             out.rejected_candidates.push_back(
                 {idx, cand.key,
-                 viols.empty() ? "exact clearance violation" : viols.front().what,
-                 static_cast<int>(viols.size() - baseline_viols)});
+                 first_new_what.empty() ? "exact clearance violation" : first_new_what,
+                 new_viol_count});
             ++out.report.clearance_rejected_count;
             return false;
         }
 
+        current_viols = std::move(cand_viols);
         out.accepted_candidates.push_back(idx);
         ++out.report.committed_count;
         return true;
