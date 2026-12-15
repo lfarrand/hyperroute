@@ -578,11 +578,11 @@ TEST_CASE("board_audit: whole-board SI audit flags impedance, reference splits, 
     CHECK(saw_void);
     CHECK(saw_net_split);
 
-    // Check missing return via at (30, 20) and (30, 20.4).
+    // Check missing return via at (30, 20) and (30, 20.4) in physical stackup order (F.Cu -> B.Cu).
     REQUIRE(rep.return_via_findings.size() == 2);
     CHECK(rep.return_via_findings[0].via_pos_um.x == Approx(30000.0));
-    CHECK(rep.return_via_findings[0].from_ref_layer == "In2.Cu");
-    CHECK(rep.return_via_findings[0].to_ref_layer == "In1.Cu");
+    CHECK(rep.return_via_findings[0].from_ref_layer == "In1.Cu");
+    CHECK(rep.return_via_findings[0].to_ref_layer == "In2.Cu");
     REQUIRE(rep.return_via_findings[0].nearest_return_via_um.has_value());
     CHECK(*rep.return_via_findings[0].nearest_return_via_um > 25000.0);
 
@@ -1284,5 +1284,275 @@ TEST_CASE("board_audit: PR #216 review regressions cover all 9 findings",
 
         const std::string json = format_board_audit_json(rep);
         CHECK_THAT(json, ContainsSubstring("\"impedance_unavailable_reasons\": [\"board stackup section is missing\"]"));
+    }
+}
+
+// ===========================================================================
+// 7. PR #216 Round-2 Review Regressions (all 10 follow-up Copilot findings)
+// ===========================================================================
+
+TEST_CASE("board_audit: PR #216 round-2 review regressions cover all 10 findings",
+          "[board_audit][regression]") {
+    SECTION("1. Stacked same-net blind vias connect opposite-face pads and are not dangling") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        bb.add_smd_pad_fp("P1", 10.0, 10.0, 0.8, 0.8, "F.Cu", "STACK_NET");
+        bb.add_smd_pad_fp("P2", 10.0, 10.0, 0.8, 0.8, "B.Cu", "STACK_NET");
+        // Stacked blind vias sharing In1.Cu at (10, 10): F.Cu..In1.Cu + In1.Cu..B.Cu.
+        bb.vias.push_back(
+            "\t(via blind (at 10 10) (size 0.5) (drill 0.25) (layers \"F.Cu\" \"In1.Cu\") (net \"STACK_NET\"))\n");
+        bb.vias.push_back(
+            "\t(via blind (at 10 10) (size 0.5) (drill 0.25) (layers \"In1.Cu\" \"B.Cu\") (net \"STACK_NET\"))\n");
+
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        const HygieneAuditReport h = audit_board_hygiene(pcb);
+        CHECK(h.counts.dangling_vias == 0);
+
+        const HygieneRepairResult r = apply_safe_hygiene_repairs(pcb);
+        CHECK_FALSE(r.refused);
+        CHECK(r.connectivity_preserved);
+        CHECK(r.removed_dangling_vias == 0);
+        CHECK(r.edits.empty());
+    }
+
+    SECTION("2. Safe repairs refuse boards containing custom-shape pads") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        bb.footprints.push_back(
+            "\t(footprint \"Test:CustomPad\" (layer \"F.Cu\") (at 10 10)\n"
+            "\t\t(property \"Reference\" \"U1\" (at 0 -3) (layer \"F.SilkS\") (hide yes))\n"
+            "\t\t(pad \"1\" smd custom (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"CUST_NET\")\n"
+            "\t\t\t(primitives (gr_poly (pts (xy 0 -0.25) (xy 2.0 -0.25) (xy 2.0 0.25) (xy 0 0.25)))))\n"
+            "\t)\n");
+        bb.add_smd_pad_fp("U2", 15.0, 10.0, 0.6, 0.6, "F.Cu", "CUST_NET");
+        bb.add_seg(11.8, 10.0, 15.0, 10.0, 0.25, "F.Cu", "CUST_NET");
+
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        const HygieneRepairResult res = apply_safe_hygiene_repairs(pcb);
+        CHECK(res.refused);
+        CHECK_THAT(res.refusal_reason, ContainsSubstring("custom"));
+        CHECK(res.removed_stub_segments == 0);
+        CHECK(res.edits.empty());
+        CHECK(res.repaired_pcb_text == pcb.raw_text);
+    }
+
+    SECTION("3. Microstrip with model_solder_mask=true refuses cleanly when mask thickness or er is missing") {
+        ImpedanceLayerGeometry ms;
+        ms.topology = ImpedanceTopology::Microstrip;
+        ms.copper_thickness_um = 35.0;
+        ms.dielectric_h1_um = 200.0;
+        ms.dielectric_er1 = 4.4;
+        ms.model_solder_mask = true;
+        ms.solder_mask_thickness_um = 15.0;  // missing solder_mask_er!
+
+        const auto r_no_er = solve_impedance(ms, 350.0);
+        CHECK_FALSE(r_no_er.ok);
+        CHECK_THAT(r_no_er.refusal_reason, ContainsSubstring("solder-mask"));
+        CHECK(std::find(r_no_er.missing_fields.begin(), r_no_er.missing_fields.end(),
+                        "solder_mask.epsilon_r") != r_no_er.missing_fields.end());
+
+        ms.solder_mask_thickness_um = std::nullopt;
+        ms.solder_mask_er = 3.8;  // missing thickness!
+        const auto r_no_t = solve_impedance(ms, 350.0);
+        CHECK_FALSE(r_no_t.ok);
+        CHECK(std::find(r_no_t.missing_fields.begin(), r_no_t.missing_fields.end(),
+                        "solder_mask.thickness") != r_no_t.missing_fields.end());
+        CHECK_FALSE(solve_width_for_z0(ms, 50.0).ok);
+
+        // Also via stackup extraction when F.Mask lacks epsilon_r.
+        MiniPcbBuilder bb;
+        bb.include_solder_mask = false;
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        ImpedanceLayerGeometry g;
+        std::vector<std::string> missing;
+        std::string refusal;
+        CHECK_FALSE(extract_layer_impedance_geometry(pcb.stackup, "F.Cu", g, missing, refusal,
+                                                     std::nullopt, true));
+        CHECK_THAT(refusal, ContainsSubstring("solder-mask"));
+        CHECK(missing.size() == 2);
+    }
+
+    SECTION("4. CPWG explicitly refuses model_solder_mask=true instead of silently returning bare impedance") {
+        ImpedanceLayerGeometry cpw;
+        cpw.topology = ImpedanceTopology::CoplanarWaveguideGround;
+        cpw.copper_thickness_um = 35.0;
+        cpw.dielectric_h1_um = 200.0;
+        cpw.dielectric_er1 = 4.4;
+        cpw.coplanar_gap_um = 150.0;
+        cpw.solder_mask_thickness_um = 15.0;
+        cpw.solder_mask_er = 3.8;
+        cpw.model_solder_mask = true;
+
+        const auto fwd = solve_impedance(cpw, 250.0);
+        CHECK_FALSE(fwd.ok);
+        CHECK_THAT(fwd.refusal_reason, ContainsSubstring("CPWG"));
+        CHECK_FALSE(solve_width_for_z0(cpw, 50.0).ok);
+
+        MiniPcbBuilder bb;
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        ImpedanceLayerGeometry g;
+        std::vector<std::string> missing;
+        std::string refusal;
+        CHECK_FALSE(extract_layer_impedance_geometry(pcb.stackup, "F.Cu", g, missing, refusal,
+                                                     150.0, true));
+        CHECK_THAT(refusal, ContainsSubstring("CPWG"));
+    }
+
+    SECTION("5. Diff-pair impedance splits at mate-span projections so uncoupled tails are flagged") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        bb.h_outer_mm = 0.20;
+        bb.er_outer = 4.4;
+        // Solve exact width for 90 ohm coupled at 120 um gap -> coupled Zdiff = 90 ohm,
+        // while uncoupled 2*Z0 is ~112 ohm (far outside 90 +/- 6 ohm!).
+        ImpedanceLayerGeometry ms;
+        ms.topology = ImpedanceTopology::Microstrip;
+        ms.copper_thickness_um = 35.0;
+        ms.dielectric_h1_um = 200.0;
+        ms.dielectric_er1 = 4.4;
+        const auto inv90 = solve_width_for_zdiff(ms, 90.0, 120.0);
+        REQUIRE(inv90.ok);
+        const double w_mm = inv90.solved_width_um / 1000.0;
+        const double pitch_mm = (inv90.solved_width_um + 120.0) / 1000.0;
+
+        // Long P track [0..30 mm], short N mate only alongside the middle [10..20 mm]!
+        bb.add_seg(0.0, 10.0, 30.0, 10.0, w_mm, "F.Cu", "USB_D+");
+        bb.add_seg(10.0, 10.0 + pitch_mm, 20.0, 10.0 + pitch_mm, w_mm, "F.Cu", "USB_D-");
+        bb.add_rect_zone("In1.Cu", "GND", -5.0, 0.0, 35.0, 20.0);
+
+        SiAuditOptions opts;
+        opts.auto_discover_diff_pairs = true;
+        opts.default_diff_tolerance_ohm = 6.0;
+        const SiAuditReport rep = audit_board_signal_integrity(read_kicad_pcb(bb.build()), nullptr, opts);
+        CHECK(rep.check_impedance == CheckStatus::Fail);
+        // Both uncoupled tails [0..10 mm] and [20..30 mm] of USB_D+ must be flagged, while [10..20 mm] passes!
+        int p_tail_findings = 0;
+        for (const auto& f : rep.impedance_deviations) {
+            if (f.net_name == "USB_D+") {
+                ++p_tail_findings;
+                CHECK_FALSE(f.gap_um.has_value());
+                CHECK_THAT(f.reason, ContainsSubstring("uncoupled"));
+            }
+        }
+        CHECK(p_tail_findings == 2);
+    }
+
+    SECTION("6. Reference-plane continuity merges voids and detects splits across segment junctions") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        // Two connected F.Cu segments meeting at x=20 mm, right in the center of an 80 um GND/VCC gap
+        // [19.96..20.04 mm]. Each half is 40 um (< 50 um threshold), but merged void is 80 um + GND->VCC split!
+        bb.add_seg(10.0, 10.0, 20.0, 10.0, 0.30, "F.Cu", "JUNC_SIG");
+        bb.add_seg(20.0, 10.0, 30.0, 10.0, 0.30, "F.Cu", "JUNC_SIG");
+        bb.add_rect_zone("In1.Cu", "GND", 0.0, 0.0, 19.96, 20.0);
+        bb.add_rect_zone("In1.Cu", "VCC", 20.04, 0.0, 40.0, 20.0);
+
+        SiAuditOptions opts;
+        opts.targets.push_back({"JUNC_SIG", "", false, "", 50.0, 10.0, std::nullopt});
+        opts.min_split_gap_um = 50.0;
+        const SiAuditReport rep = audit_board_signal_integrity(read_kicad_pcb(bb.build()), nullptr, opts);
+        CHECK(rep.check_reference_planes == CheckStatus::Fail);
+
+        bool saw_merged_void = false;
+        bool saw_junc_split = false;
+        for (const auto& sp : rep.reference_splits) {
+            if (sp.kind == ReferenceSplitKind::PlaneVoid) {
+                saw_merged_void = true;
+                CHECK(sp.gap_length_um == Approx(80.0).margin(2.0));
+            }
+            if (sp.kind == ReferenceSplitKind::PlaneNetSplit) {
+                saw_junc_split = true;
+            }
+        }
+        CHECK(saw_merged_void);
+        CHECK(saw_junc_split);
+
+        // Also test a zero-gap direct GND/VCC boundary right at the segment junction x=20 mm.
+        MiniPcbBuilder bb_zero;
+        bb_zero.num_layers = 4;
+        bb_zero.add_seg(10.0, 10.0, 20.0, 10.0, 0.30, "F.Cu", "ZERO_SPLIT");
+        bb_zero.add_seg(20.0, 10.0, 30.0, 10.0, 0.30, "F.Cu", "ZERO_SPLIT");
+        bb_zero.add_rect_zone("In1.Cu", "GND", 0.0, 0.0, 20.0, 20.0);
+        bb_zero.add_rect_zone("In1.Cu", "VCC", 20.0, 0.0, 40.0, 20.0);
+        SiAuditOptions opts0;
+        opts0.targets.push_back({"ZERO_SPLIT", "", false, "", 50.0, 10.0, std::nullopt});
+        const SiAuditReport rep0 = audit_board_signal_integrity(read_kicad_pcb(bb_zero.build()), nullptr, opts0);
+        CHECK(rep0.check_reference_planes == CheckStatus::Fail);
+        REQUIRE_FALSE(rep0.reference_splits.empty());
+        CHECK(rep0.reference_splits[0].kind == ReferenceSplitKind::PlaneNetSplit);
+    }
+
+    SECTION("7. Signal layer transitions through plated through-hole (PTH) pads are audited for return vias") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        // Zero standalone signal vias: signal transitions F.Cu -> B.Cu solely via PTH pad J1.1!
+        bb.add_th_pad_fp("J1", 20.0, 10.0, 1.4, 0.8, "PTH_SIG");
+        bb.add_seg(10.0, 10.0, 20.0, 10.0, 0.37, "F.Cu", "PTH_SIG");
+        bb.add_seg(20.0, 10.0, 30.0, 10.0, 0.37, "B.Cu", "PTH_SIG");
+        bb.add_rect_zone("In1.Cu", "GND", 0.0, 0.0, 40.0, 20.0);
+        bb.add_rect_zone("In2.Cu", "GND", 0.0, 0.0, 40.0, 20.0);
+
+        SiAuditOptions opts;
+        opts.targets.push_back({"PTH_SIG", "", false, "", 50.0, 5.0, std::nullopt});
+        const SiAuditReport rep = audit_board_signal_integrity(read_kicad_pcb(bb.build()), nullptr, opts);
+        CHECK(rep.audited_transition_count == 1);
+        CHECK(rep.check_return_vias == CheckStatus::Fail);
+        REQUIRE(rep.return_via_findings.size() == 1);
+        CHECK(rep.return_via_findings[0].via_pos_um.x == Approx(20000.0));
+    }
+
+    SECTION("8. Branched 3-layer signal via audits every distinct reference-layer transition") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 6;  // F.Cu / In1(GND) / In2(GND) / In3(sig) / In4(GND) / B.Cu
+        bb.add_seg(10.0, 10.0, 20.0, 10.0, 0.37, "F.Cu", "BRANCH_SIG");
+        bb.add_seg(20.0, 10.0, 20.0, 18.0, 0.16, "In3.Cu", "BRANCH_SIG");
+        bb.add_seg(20.0, 10.0, 30.0, 10.0, 0.37, "B.Cu", "BRANCH_SIG");
+        bb.add_via(20.0, 10.0, 0.6, 0.3, "F.Cu", "B.Cu", "BRANCH_SIG");
+        bb.add_rect_zone("In1.Cu", "GND", 0.0, 0.0, 40.0, 25.0);
+        bb.add_rect_zone("In2.Cu", "GND", 0.0, 0.0, 40.0, 25.0);
+        bb.add_rect_zone("In4.Cu", "GND", 0.0, 0.0, 40.0, 25.0);
+        // Buried GND return via stitches ONLY In2.Cu..In4.Cu — leaving F.Cu's In1.Cu unstitched!
+        bb.vias.push_back(
+            "\t(via blind (at 20.5 10) (size 0.5) (drill 0.25) (layers \"In2.Cu\" \"In4.Cu\") (net \"GND\"))\n");
+
+        SiAuditOptions opts;
+        opts.targets.push_back({"BRANCH_SIG", "", false, "", 50.0, 10.0, std::nullopt});
+        const SiAuditReport rep = audit_board_signal_integrity(read_kicad_pcb(bb.build()), nullptr, opts);
+        CHECK(rep.audited_transition_count == 2);
+        CHECK(rep.check_return_vias == CheckStatus::Fail);
+        REQUIRE(rep.return_via_findings.size() == 1);
+        CHECK(rep.return_via_findings[0].from_ref_layer == "In1.Cu");
+        CHECK(rep.return_via_findings[0].to_ref_layer == "In2.Cu");
+    }
+
+    SECTION("9. Read-only orphan stub audit uses width-aware copper contacts matching repair path") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        // Two 200 um-wide tracks with ends 150 um apart (joined by overlapping end caps).
+        bb.add_smd_pad_fp("P1", 0.0, 0.0, 0.5, 0.5, "F.Cu", "CAP_JOIN");
+        bb.add_smd_pad_fp("P2", 2.0, 0.15, 0.5, 0.5, "F.Cu", "CAP_JOIN");
+        bb.add_seg(0.0, 0.0, 1.0, 0.0, 0.20, "F.Cu", "CAP_JOIN");
+        bb.add_seg(1.0, 0.15, 2.0, 0.15, 0.20, "F.Cu", "CAP_JOIN");
+
+        const HygieneAuditReport rep = audit_board_hygiene(read_kicad_pcb(bb.build()));
+        CHECK(rep.counts.orphan_stubs == 0);
+    }
+
+    SECTION("10. Read-only dangling-via audit includes track half-width (matching repair path)") {
+        MiniPcbBuilder bb;
+        bb.num_layers = 4;
+        // 600 um via at (10, 10): F.Cu track hits center, 300 um-wide B.Cu track passes 400 um from center
+        // (via_r 300 + track_half_w 150 = 450 um > 400 um => contacts both F.Cu and B.Cu!).
+        bb.add_smd_pad_fp("P1", 5.0, 10.0, 0.8, 0.8, "F.Cu", "VIA_HALF_W");
+        bb.add_smd_pad_fp("P2", 15.0, 10.4, 0.8, 0.8, "B.Cu", "VIA_HALF_W");
+        bb.add_seg(5.0, 10.0, 10.0, 10.0, 0.25, "F.Cu", "VIA_HALF_W");
+        bb.add_via(10.0, 10.0, 0.60, 0.30, "F.Cu", "B.Cu", "VIA_HALF_W");
+        bb.add_seg(10.0, 10.4, 15.0, 10.4, 0.30, "B.Cu", "VIA_HALF_W");
+
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        const HygieneAuditReport h = audit_board_hygiene(pcb);
+        CHECK(h.counts.dangling_vias == 0);
+        const HygieneRepairResult r = apply_safe_hygiene_repairs(pcb);
+        CHECK(r.removed_dangling_vias == 0);
     }
 }
