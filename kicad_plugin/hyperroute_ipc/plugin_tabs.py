@@ -36,6 +36,12 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.realpath(__file__))
+for _cand in (HERE, os.path.join(HERE, "..", "..", "tools")):
+    if os.path.exists(os.path.join(_cand, "kicad_roundtrip.py")):
+        _abs = os.path.abspath(_cand)
+        if _abs not in sys.path:
+            sys.path.insert(0, _abs)
+        break
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
@@ -62,6 +68,9 @@ BGA_ESCAPE_MODES = ("off", "auto", "dogbone", "channel", "via_in_pad")
 QFN_ESCAPE_MODES = ("off", "auto", "straight", "fan45", "under_pad")
 VIA_SPANS = ("through", "blind", "buried", "micro", "custom")
 REPLAY_SHELLS = ("posix", "cmd", "powershell")
+PREVIEW_ACTIONS = ("route_unrouted", "route_selected_nets", "reroute_selected_parts")
+# Shell metacharacters that cmd.exe interprets even inside list2cmdline output (see tools/hidden.py).
+_CMD_UNSAFE_CHARS = frozenset('"%!^&|<>()\r\n')
 
 TAB_KEYS = (
     "auto",
@@ -286,9 +295,10 @@ def _same_path_or_file(path_a, path_b):
 @dataclass
 class AutoTabSettings:
     preset: str = "standard"
-    single_verdict: bool = True
-    improvement_gate: bool = True
-    rollback_on_regression: bool = True
+    # Multi-stage orchestrator gates (opt-in; single-invocation CLI does not enforce them).
+    single_verdict: bool = False
+    improvement_gate: bool = False
+    rollback_on_regression: bool = False
 
     def validate(self):
         _check_choice(self.preset, "auto.preset", AUTO_PRESETS)
@@ -453,6 +463,12 @@ class PlanesTabSettings:
         self.planes = _check_str_list(self.planes, "planes.planes")
         for idx, spec in enumerate(self.planes):
             _check_colon_spec(spec, "planes.planes[%d]" % idx, "NET", "LAYER")
+            if "," in spec:
+                raise ValidationError(
+                    "planes.planes[%d]" % idx,
+                    "comma-containing --plane spec %r is ambiguous because hyperroute splits --plane on commas"
+                    % (spec,),
+                )
         self.plane_share_um = _check_float(self.plane_share_um, "planes.plane_share_um", minimum=0.0)
         self.plane_solid_nets = _check_str_list(self.plane_solid_nets, "planes.plane_solid_nets")
         self.net_currents = _check_str_list(self.net_currents, "planes.net_currents")
@@ -745,32 +761,34 @@ TAB_SPEC_BY_KEY = {spec.key: spec for spec in TAB_SPECIFICATIONS}
 def apply_preset(settings, preset_name):
     """Return a new validated PluginTabSettings configured for `preset_name`.
 
-    Every preset toggles only options accepted by `src/cli.cpp` today so preset
-    commands execute directly without unknown-option errors.
+    Always resets all shared preset-managed options before applying the chosen preset's
+    changes so preset results never depend on the previously selected preset. Every preset
+    toggles only options accepted by `src/cli.cpp` today.
     """
     _check_choice(preset_name, "auto.preset", AUTO_PRESETS)
     out = PluginTabSettings.from_dict(settings.to_dict())
+
+    # Reset all shared preset-managed fields before applying the chosen preset.
     out.auto.preset = preset_name
-    if preset_name == "standard":
-        out.auto.single_verdict = True
-        out.auto.improvement_gate = True
-        out.auto.rollback_on_regression = True
-        out.route.wide_batch = False
-        out.route.parallel_astar = False
-        out.route.global_route = False
-        out.route.portfolio = 1
-        out.route.max_iterations = 40
-        out.planes.auto_planes = False
-        out.planes.verify_refill = True
-        out.planes.starved_thermal_recovery = False
-        out.planes.stitch_spacing_mm = 0.0
-        out.fanout.escape_planner = False
-        out.fanout.escape_lanes = False
-    elif preset_name == "fast_wide_batch":
+    out.auto.single_verdict = False
+    out.auto.improvement_gate = False
+    out.auto.rollback_on_regression = False
+    out.route.wide_batch = False
+    out.route.parallel_astar = False
+    out.route.global_route = False
+    out.route.portfolio = 1
+    out.route.max_iterations = 40
+    out.planes.auto_planes = False
+    out.planes.verify_refill = True
+    out.planes.starved_thermal_recovery = False
+    out.planes.stitch_spacing_mm = 0.0
+    out.fanout.escape_planner = False
+    out.fanout.escape_lanes = False
+    for sid in ("route", "planes", "fanout"):
+        out.log_plan.stage_enabled.pop(sid, None)
+
+    if preset_name == "fast_wide_batch":
         out.route.wide_batch = True
-        out.route.parallel_astar = False
-        out.route.global_route = False
-        out.route.portfolio = 1
         out.route.max_iterations = 20
     elif preset_name == "power_plane":
         out.planes.auto_planes = True
@@ -787,15 +805,12 @@ def apply_preset(settings, preset_name):
 # Per-Project Settings Persistence (NEVER inside .kicad_pcb)
 # ---------------------------------------------------------------------------
 
-def _atomic_write_json(path, payload):
+def _atomic_write_text(path, text, *, prefix=".hyperroute-tmp-", suffix=".tmp"):
+    """Write `text` to a fresh temporary file and atomically replace `path` (never following
+    an existing symlink or truncating an existing hardlink target)."""
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
-    text = json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True) + "\n"
-    fd, tmp_path = tempfile.mkstemp(
-        prefix=".hyperroute-tmp-",
-        suffix=".json",
-        dir=parent,
-    )
+    fd, tmp_path = tempfile.mkstemp(prefix=prefix, suffix=suffix, dir=parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
@@ -810,6 +825,11 @@ def _atomic_write_json(path, payload):
                 pass
         raise
     return path
+
+
+def _atomic_write_json(path, payload):
+    text = json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True) + "\n"
+    return _atomic_write_text(path, text, prefix=".hyperroute-tmp-", suffix=".json")
 
 
 def project_settings_path(board_or_dir_path):
@@ -936,14 +956,16 @@ def unsupported_cli_features(settings):
         unsupported.append("log_plan.stage_order")
 
     auto = settings.auto
-    if not auto.single_verdict:
-        unsupported.append("auto.single_verdict=False")
-    if not auto.improvement_gate:
-        unsupported.append("auto.improvement_gate=False")
-    if not auto.rollback_on_regression:
-        unsupported.append("auto.rollback_on_regression=False")
+    if auto.single_verdict:
+        unsupported.append("auto.single_verdict")
+    if auto.improvement_gate:
+        unsupported.append("auto.improvement_gate")
+    if auto.rollback_on_regression:
+        unsupported.append("auto.rollback_on_regression")
 
-    if effective_stage_enabled(settings, "route"):
+    if not effective_stage_enabled(settings, "route"):
+        unsupported.append("route.disabled")
+    else:
         route = settings.route
         if route.live:
             unsupported.append("route.live")
@@ -1051,10 +1073,13 @@ def _encode_name_list_arg(flag, names, field_path, filename, selector_dir):
             field_path,
             "selector names containing ',' or leading '@' require selector_dir to write an @FILE safely",
         )
-    os.makedirs(selector_dir, exist_ok=True)
     list_path = os.path.join(os.path.abspath(selector_dir), filename)
-    with open(list_path, "w", encoding="utf-8", newline="\n") as f:
-        f.write("".join(n + "\n" for n in ordered))
+    _atomic_write_text(
+        list_path,
+        "".join(n + "\n" for n in ordered),
+        prefix=".hyperroute-sel-",
+        suffix=".tmp",
+    )
     return [flag, "@" + list_path]
 
 
@@ -1112,6 +1137,14 @@ def build_cli_args(
             raise ValidationError("route.only_nets", "selected_nets scope requires non-empty only_nets")
         if settings.route.incremental_scope == "selected_parts" and not settings.route.only_parts:
             raise ValidationError("route.only_parts", "selected_parts scope requires non-empty only_parts")
+
+    planes_active = effective_stage_enabled(settings, "planes")
+    if planes_active and (settings.planes.auto_planes or settings.planes.planes):
+        if not pcb_in or not pcb_out:
+            raise ValidationError(
+                "pcb_out",
+                "automatic or explicit plane generation requires both pcb_in and pcb_out so generated zones are not lost",
+            )
 
     if not allow_unsupported:
         missing = unsupported_cli_features(settings)
@@ -1247,6 +1280,13 @@ def format_replay_command(
     if shell == "posix":
         return " ".join(shlex.quote(tok) for tok in argv)
     if shell == "cmd":
+        for tok in argv:
+            if any(ch in _CMD_UNSAFE_CHARS for ch in str(tok)):
+                raise ValidationError(
+                    "shell",
+                    "cmd.exe replay cannot safely encode shell metacharacters in %r; use shell='powershell' or 'posix'"
+                    % (tok,),
+                )
         return subprocess.list2cmdline(argv)
     return "& " + " ".join(_quote_powershell(tok) for tok in argv)
 
@@ -1353,22 +1393,30 @@ def routing_plan_to_settings(plan):
     _check_unknown_keys(execution, _PLAN_EXECUTION_KEYS, "plan.execution")
     log_plan_dict = dict(execution)
     log_plan_dict["stage_order"] = stage_order
-    log_plan_dict["stage_enabled"] = stage_enabled
+    log_plan_dict["stage_enabled"] = {}
 
     settings_dict = {
         "schema_version": SCHEMA_VERSION,
         "auto": {
             "preset": preset,
-            "single_verdict": gates.get("single_verdict", True),
-            "improvement_gate": gates.get("improvement_gate", True),
-            "rollback_on_regression": gates.get("rollback_on_regression", True),
+            "single_verdict": gates.get("single_verdict", False),
+            "improvement_gate": gates.get("improvement_gate", False),
+            "rollback_on_regression": gates.get("rollback_on_regression", False),
         },
         "log_plan": log_plan_dict,
     }
     for tab_key in ("route", "rules_advanced", "differential", "fanout", "planes", "matching_audit"):
         settings_dict[tab_key] = tab_dicts.get(tab_key, {})
 
-    return PluginTabSettings.from_dict(settings_dict)
+    settings = PluginTabSettings.from_dict(settings_dict)
+    # Keep only overrides that differ from the imported options so default inactive stages
+    # are not pinned to False when later presets or edits enable them.
+    settings.log_plan.stage_enabled = {
+        sid: explicit_enabled
+        for sid, explicit_enabled in stage_enabled.items()
+        if explicit_enabled != _derived_stage_enabled(settings, sid)
+    }
+    return settings.validate()
 
 
 def serialize_routing_plan(plan):
@@ -1533,8 +1581,20 @@ def build_preview_request(
         if _same_path_or_file(stage_dir, board_dir):
             raise ValidationError("workdir", "must differ from the board's own directory")
 
-    # Populate selected targets from live KiCad selection before CLI synthesis.
+    # Validate action override against configured scope BEFORE selection handling.
     scope = effective.route.incremental_scope
+    scope_action = _SCOPE_TO_ACTION[scope]
+    if action is not None:
+        _check_choice(action, "action", PREVIEW_ACTIONS)
+        if action != scope_action:
+            raise ValidationError(
+                "action",
+                "action %r disagrees with route.incremental_scope=%r (expected %r)"
+                % (action, scope, scope_action),
+            )
+    resolved_action = scope_action
+
+    # Populate selected targets from live KiCad selection before CLI synthesis.
     if scope == "selected_nets" and not effective.route.only_nets:
         if live is not None and callable(getattr(live, "selection", None)):
             sel_nets, _ = live.selection()
@@ -1556,8 +1616,10 @@ def build_preview_request(
                 )
         effective.route.drop_dangling = True
 
-    resolved_action = action or _SCOPE_TO_ACTION[scope]
     staging_copy = os.path.abspath(copy_path) if copy_path else os.path.join(stage_dir, board_name + ".kicad_pcb")
+    staging_stem = os.path.splitext(staging_copy)[0]
+    staging_pro = staging_stem + ".kicad_pro"
+    staging_dru = staging_stem + ".kicad_dru"
     staging_dsn = os.path.abspath(dsn_path) if dsn_path else os.path.join(stage_dir, board_name + ".dsn")
     staging_ses = os.path.abspath(ses_path) if ses_path else os.path.join(stage_dir, board_name + ".ses")
 
@@ -1565,10 +1627,15 @@ def build_preview_request(
     needs_native_out = bool(planes_active and (effective.planes.auto_planes or effective.planes.planes))
     staging_pcb_out = os.path.join(stage_dir, board_name + ".routed.kicad_pcb") if needs_native_out else None
 
-    # Guard EVERY writable destination against aliasing the live board, its rule files,
-    # or the staging board copy itself.
-    _reject_live_alias(staging_copy, "copy_path", protected)
-    protected_with_staging = protected + (staging_copy,)
+    # Guard EVERY writable destination — including staging_copy's .kicad_pro/.kicad_dru
+    # sidecars — against aliasing the live board, live rule files, or staging files.
+    for staged_path, fname in (
+        (staging_copy, "copy_path"),
+        (staging_pro, "copy_path.kicad_pro"),
+        (staging_dru, "copy_path.kicad_dru"),
+    ):
+        _reject_live_alias(staged_path, fname, protected)
+    protected_with_staging = protected + (staging_copy, staging_pro, staging_dru)
     for dest_path, fname in (
         (staging_dsn, "dsn_path"),
         (staging_ses, "ses_path"),
@@ -1580,7 +1647,8 @@ def build_preview_request(
     ):
         _reject_live_alias(dest_path, fname, protected_with_staging)
 
-    cli_args = build_cli_args(
+    # Validate CLI args before writing staging files so invalid requests never touch disk.
+    base_cli_args = build_cli_args(
         effective,
         staging_dsn,
         staging_ses,
@@ -1593,14 +1661,20 @@ def build_preview_request(
     plan = settings_to_routing_plan(effective)
     digest = plan_sha256(plan)
 
+    import kicad_roundtrip as rt
     initial_state = None
+    rule_notes = []
     if live is not None:
         import hr_core
         import route_preview as rp
         before_fp = live.fingerprint()
         os.makedirs(os.path.dirname(staging_copy), exist_ok=True)
-        if copy_path is None or not os.path.exists(staging_copy):
-            live.save_copy(staging_copy)
+        # Always refresh the staging copy and rule sidecars when `live` is provided so
+        # a reused copy_path can never carry stale copper or stale Board Setup rules.
+        for sidecar in (staging_pro, staging_dru):
+            if os.path.lexists(sidecar):
+                os.remove(sidecar)
+        live.save_copy(staging_copy)
         hr_core.bring_rules(abs_board, staging_copy)
         initial_state = rp.capture_board_state(
             live,
@@ -1608,6 +1682,11 @@ def build_preview_request(
             copy_path=staging_copy,
             board_fingerprint=before_fp,
         )
+        project_rule_args = rt.project_rules(staging_copy, rule_notes)
+    else:
+        project_rule_args = rt.project_rules(abs_board, rule_notes)
+
+    cli_args = rt.merge_board_options(base_cli_args + project_rule_args)
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -1623,6 +1702,8 @@ def build_preview_request(
         "pcb_out": staging_pcb_out,
         "native_zone_changes_unsupported_by_live_apply": needs_native_out,
         "cli_args": cli_args,
+        "project_rule_args": project_rule_args,
+        "rule_notes": rule_notes,
         "routing_plan": plan,
         "plan_sha256": digest,
         "preview_options": {

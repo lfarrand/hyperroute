@@ -361,8 +361,16 @@ class TabSpecsAndDefaultsTest(unittest.TestCase):
         for preset in pt.AUTO_PRESETS:
             configured = pt.apply_preset(base, preset)
             self.assertEqual(pt.unsupported_cli_features(configured), [])
-            argv = pt.build_cli_args(configured, "a.dsn", "a.ses")
+            kw = {"pcb_in": "a.kicad_pcb", "pcb_out": "a.out.kicad_pcb"} if preset == "power_plane" else {}
+            argv = pt.build_cli_args(configured, "a.dsn", "a.ses", **kw)
             self.assertTrue(_emitted_flags(argv) <= real_opts, (preset, argv))
+
+        # Review finding: presets must be order-independent (switching from any preset A to B
+        # produces the exact same settings as applying B to fresh defaults).
+        for a in pt.AUTO_PRESETS:
+            after_a = pt.apply_preset(base, a)
+            for b in pt.AUTO_PRESETS:
+                self.assertEqual(pt.apply_preset(after_a, b), pt.apply_preset(base, b), (a, b))
 
         fast = pt.apply_preset(base, "fast_wide_batch")
         self.assertFalse(base.route.wide_batch)
@@ -384,17 +392,16 @@ class TabSpecsAndDefaultsTest(unittest.TestCase):
         self.assertEqual(std.route.portfolio, 1)
         self.assertFalse(std.fanout.escape_planner)
 
-        # Follow-up review #3: switching back to standard clears all preset-controlled fields,
-        # including power_plane / fanout / auto toggles.
+        # Switching back to standard clears all preset-controlled fields across tabs.
         dirty = pt.apply_preset(base, "power_plane")
         dirty.planes.starved_thermal_recovery = True
         dirty.planes.stitch_spacing_mm = 5.0
         dirty.planes.verify_refill = False
         dirty.fanout.escape_planner = True
         dirty.fanout.escape_lanes = True
-        dirty.auto.single_verdict = False
-        dirty.auto.improvement_gate = False
-        dirty.auto.rollback_on_regression = False
+        dirty.auto.single_verdict = True
+        dirty.auto.improvement_gate = True
+        dirty.auto.rollback_on_regression = True
         reset = pt.apply_preset(dirty, "standard")
         self.assertFalse(reset.planes.auto_planes)
         self.assertFalse(reset.planes.starved_thermal_recovery)
@@ -402,9 +409,9 @@ class TabSpecsAndDefaultsTest(unittest.TestCase):
         self.assertTrue(reset.planes.verify_refill)
         self.assertFalse(reset.fanout.escape_planner)
         self.assertFalse(reset.fanout.escape_lanes)
-        self.assertTrue(reset.auto.single_verdict)
-        self.assertTrue(reset.auto.improvement_gate)
-        self.assertTrue(reset.auto.rollback_on_regression)
+        self.assertFalse(reset.auto.single_verdict)
+        self.assertFalse(reset.auto.improvement_gate)
+        self.assertFalse(reset.auto.rollback_on_regression)
         self.assertEqual(pt.build_cli_args(reset, "a.dsn", "a.ses"), ["--input", "a.dsn", "--output", "a.ses"])
         reset_plan = pt.settings_to_routing_plan(reset)
         stage_by_id = {st["id"]: st["enabled"] for st in reset_plan["stages"]}
@@ -545,9 +552,44 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
         self.assertIn("matching_audit.add_teardrops", missing)
         self.assertIn("rules_advanced.keep_away", missing)
         with self.assertRaisesRegex(pt.ValidationError, "not yet supported by hyperroute CLI"):
-            pt.build_cli_args(rich, "in.dsn", "out.ses")
-        subset = pt.build_cli_args(rich, "in.dsn", "out.ses", allow_unsupported=True)
+            pt.build_cli_args(rich, "in.dsn", "out.ses", pcb_in="in.kicad_pcb", pcb_out="out.kicad_pcb")
+        subset = pt.build_cli_args(
+            rich, "in.dsn", "out.ses", pcb_in="in.kicad_pcb", pcb_out="out.kicad_pcb", allow_unsupported=True
+        )
         self.assertTrue(_emitted_flags(subset) <= real_opts)
+
+        # Review finding: enabled orchestrator gates (single_verdict, improvement_gate,
+        # rollback_on_regression) are reported as unsupported by single-command CLI.
+        for gate_field in ("single_verdict", "improvement_gate", "rollback_on_regression"):
+            s_gate = pt.PluginTabSettings()
+            setattr(s_gate.auto, gate_field, True)
+            self.assertIn("auto." + gate_field, pt.unsupported_cli_features(s_gate))
+            with self.assertRaisesRegex(pt.ValidationError, "auto\\." + gate_field):
+                pt.build_cli_args(s_gate, "a.dsn", "a.ses")
+
+        # Review finding: disabled or omitted route stage is reported as unsupported so strict
+        # CLI synthesis does not silently fall back to whole-board routing.
+        s_noroute = pt.PluginTabSettings()
+        s_noroute.log_plan.stage_enabled["route"] = False
+        self.assertIn("route.disabled", pt.unsupported_cli_features(s_noroute))
+        with self.assertRaisesRegex(pt.ValidationError, "route\\.disabled"):
+            pt.build_cli_args(s_noroute, "a.dsn", "a.ses")
+
+        s_omitted = pt.PluginTabSettings()
+        s_omitted.log_plan.stage_order = ["rules", "fanout"]
+        self.assertIn("route.disabled", pt.unsupported_cli_features(s_omitted))
+        with self.assertRaisesRegex(pt.ValidationError, "route\\.disabled"):
+            pt.build_cli_args(s_omitted, "a.dsn", "a.ses")
+
+        # Review finding: plane generation requires both pcb_in and pcb_out so zones are not lost.
+        s_planes = pt.apply_preset(pt.PluginTabSettings(), "power_plane")
+        with self.assertRaisesRegex(pt.ValidationError, "requires both pcb_in and pcb_out"):
+            pt.build_cli_args(s_planes, "a.dsn", "a.ses")
+        with self.assertRaisesRegex(pt.ValidationError, "requires both pcb_in and pcb_out"):
+            pt.build_cli_args(s_planes, "a.dsn", "a.ses", pcb_in="a.kicad_pcb")
+        p_args = pt.build_cli_args(s_planes, "a.dsn", "a.ses", pcb_in="a.kicad_pcb", pcb_out="a.out.kicad_pcb")
+        self.assertIn("--auto-planes", p_args)
+        self.assertIn("--pcb-out", p_args)
 
     def test_wide_batch_with_default_40_iterations_emits_explicit_max_iterations(self):
         # Review finding: src/cli.cpp defaults --wide-batch to 20 passes when --max-iterations is omitted.
@@ -570,7 +612,7 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
         s.rules_advanced.neckdown_um = 1000.125
         s.planes.auto_planes = True
         s.planes.plane_share_um = 1234567.5
-        args = pt.build_cli_args(s, "a.dsn", "a.ses")
+        args = pt.build_cli_args(s, "a.dsn", "a.ses", pcb_in="a.kicad_pcb", pcb_out="a.out.kicad_pcb")
         self.assertEqual(args[args.index("--neckdown-um") + 1], "1000.125")
         self.assertEqual(args[args.index("--plane-share") + 1], "1234567.5")
 
@@ -612,22 +654,42 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
             ("plane_solid_nets", "--plane-solid-nets", ["GND,A", "@PGND"]),
         ):
             s = pt.PluginTabSettings()
+            kw = {}
             if field_name == "plane_solid_nets":
                 s.planes.auto_planes = True
                 s.planes.plane_solid_nets = list(bad_names)
+                kw = {"pcb_in": "a.kicad_pcb", "pcb_out": "a.out.kicad_pcb"}
             else:
                 setattr(s.route, field_name, list(bad_names))
 
             with self.assertRaisesRegex(pt.ValidationError, "requires? selector_dir|selector_dir"):
-                pt.build_cli_args(s, "a.dsn", "a.ses")
+                pt.build_cli_args(s, "a.dsn", "a.ses", **kw)
 
             with tempfile.TemporaryDirectory() as d:
-                args = pt.build_cli_args(s, "a.dsn", "a.ses", selector_dir=d)
+                args = pt.build_cli_args(s, "a.dsn", "a.ses", selector_dir=d, **kw)
                 idx = args.index(flag)
                 token = args[idx + 1]
                 self.assertTrue(token.startswith("@"), token)
                 with open(token[1:], encoding="utf-8") as f:
                     self.assertEqual(f.read().splitlines(), sorted(bad_names))
+
+        # Review finding: selector write uses atomic temp+replace so a pre-existing hardlink
+        # in a reused workspace cannot truncate the linked live board file.
+        with tempfile.TemporaryDirectory() as d:
+            live_sentinel = os.path.join(d, "live.kicad_pcb")
+            with open(live_sentinel, "w", encoding="utf-8") as f:
+                f.write("LIVE_BOARD_SENTINEL\n")
+            sel_dir = os.path.join(d, "stage")
+            os.makedirs(sel_dir)
+            preexisting = os.path.join(sel_dir, "only_nets.txt")
+            os.link(live_sentinel, preexisting)
+            s_hl = pt.PluginTabSettings()
+            s_hl.route.only_nets = ["A,B", "CLK"]
+            pt.build_cli_args(s_hl, "a.dsn", "a.ses", selector_dir=sel_dir)
+            with open(live_sentinel, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "LIVE_BOARD_SENTINEL\n")
+            with open(preexisting, encoding="utf-8") as f:
+                self.assertEqual(f.read().splitlines(), ["A,B", "CLK"])
 
         # Newlines inside a selector name are rejected outright.
         s = pt.PluginTabSettings()
@@ -653,6 +715,13 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
         ps_cmd = pt.format_replay_command(s, dsn, ses, router=router, shell="powershell")
         self.assertTrue(ps_cmd.startswith("& 'C:\\Program Files\\HyperRoute\\hyperroute.exe' "))
         self.assertIn("'my''s board.dsn'", ps_cmd)
+
+        # Review finding: cmd.exe rejects shell metacharacters (&, %, |, <, >, ^, !, (), ").
+        for unsafe_dsn in ("A&B.dsn", "%TEMP%\\b.dsn", "a|b.dsn", "a^b.dsn"):
+            with self.assertRaisesRegex(pt.ValidationError, "cmd.exe replay cannot safely encode"):
+                pt.format_replay_command(s, unsafe_dsn, ses, shell="cmd")
+            # PowerShell and POSIX quote those tokens safely.
+            self.assertIn(unsafe_dsn, pt.format_replay_command(s, unsafe_dsn, ses, shell="powershell"))
 
         with self.assertRaisesRegex(pt.ValidationError, "shell"):
             pt.format_replay_command(s, dsn, ses, shell="fish")
@@ -682,6 +751,7 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
             ("planes", "plane_share_um", -5.0, "plane_share_um"),
             ("planes", "planes", ["GND_NO_LAYER"], "NET:LAYER"),
             ("planes", "planes", ["GND:"], "non-empty"),
+            ("planes", "planes", ["A,B:In1.Cu"], "comma-containing --plane"),
             ("planes", "net_currents", ["+5V"], "NET=AMPS"),
             ("planes", "net_currents", ["=2.0"], "net name"),
             ("planes", "net_currents", ["+5V=abc"], "positive number"),
@@ -767,8 +837,22 @@ class DeclarativeRoutingPlanTest(unittest.TestCase):
         self.assertEqual(pt.serialize_routing_plan(p_1t), pt.serialize_routing_plan(p_16t))
         self.assertEqual(pt.plan_sha256(p_1t), pt.plan_sha256(p_16t))
 
-        cli_1t = pt.build_cli_args(pt.routing_plan_to_settings(p_1t), "b.dsn", "b.ses", threads_override=1)
-        cli_16t = pt.build_cli_args(pt.routing_plan_to_settings(p_16t), "b.dsn", "b.ses", threads_override=16)
+        cli_1t = pt.build_cli_args(
+            pt.routing_plan_to_settings(p_1t),
+            "b.dsn",
+            "b.ses",
+            pcb_in="b.kicad_pcb",
+            pcb_out="b.out.kicad_pcb",
+            threads_override=1,
+        )
+        cli_16t = pt.build_cli_args(
+            pt.routing_plan_to_settings(p_16t),
+            "b.dsn",
+            "b.ses",
+            pcb_in="b.kicad_pcb",
+            pcb_out="b.out.kicad_pcb",
+            threads_override=16,
+        )
         self.assertEqual(
             [x for i, x in enumerate(cli_1t) if x != "--threads" and (i == 0 or cli_1t[i - 1] != "--threads")],
             [x for i, x in enumerate(cli_16t) if x != "--threads" and (i == 0 or cli_16t[i - 1] != "--threads")],
@@ -813,7 +897,7 @@ class DeclarativeRoutingPlanTest(unittest.TestCase):
         self.assertEqual([st["id"] for st in reexp_reordered["stages"]], custom_order)
         # Single-invocation CLI rejects non-canonical active stage order instead of silently reordering!
         with self.assertRaisesRegex(pt.ValidationError, "log_plan.stage_order"):
-            pt.build_cli_args(imp_reordered, "a.dsn", "a.ses")
+            pt.build_cli_args(imp_reordered, "a.dsn", "a.ses", pcb_in="a.kicad_pcb", pcb_out="a.out.kicad_pcb")
 
         # Omitted stage stays disabled cleanly.
         two_stage = copy.deepcopy(plan)
@@ -821,6 +905,22 @@ class DeclarativeRoutingPlanTest(unittest.TestCase):
         imp_two = pt.routing_plan_to_settings(two_stage)
         self.assertFalse(pt.effective_stage_enabled(imp_two, "planes"))
         self.assertEqual([st["id"] for st in pt.settings_to_routing_plan(imp_two)["stages"]], ["rules", "route"])
+
+        # Review finding: importing a default plan must NOT pin inactive stages to False,
+        # so later edits or presets can enable planes/fanout and emit their CLI flags.
+        default_plan = pt.settings_to_routing_plan(pt.PluginTabSettings())
+        imp_default = pt.routing_plan_to_settings(default_plan)
+        self.assertEqual(imp_default.log_plan.stage_enabled, {})
+        imp_default.planes.auto_planes = True
+        self.assertTrue(pt.effective_stage_enabled(imp_default, "planes"))
+        self.assertIn(
+            "--auto-planes",
+            pt.build_cli_args(imp_default, "a.dsn", "a.ses", pcb_in="a.kicad_pcb", pcb_out="a.out.kicad_pcb"),
+        )
+        imp_default2 = pt.routing_plan_to_settings(default_plan)
+        imp_default2.fanout.escape_planner = True
+        self.assertTrue(pt.effective_stage_enabled(imp_default2, "fanout"))
+        self.assertIn("--escape-planner", pt.build_cli_args(imp_default2, "a.dsn", "a.ses"))
 
     def test_plan_save_load_and_strict_unknown_key_rejection(self):
         with tempfile.TemporaryDirectory() as d:
@@ -922,7 +1022,7 @@ class RoutePreviewIntegrationTest(unittest.TestCase):
             with open(board_path, "w", encoding="utf-8") as f:
                 f.write("(kicad_pcb)\n")
             with open(os.path.join(proj_dir, "demo.kicad_dru"), "w", encoding="utf-8") as f:
-                f.write("(version 1)\n")
+                f.write('(version 1)\n(rule "hv"\n  (constraint clearance (min 0.4mm)))\n')
 
             pro_v1 = {"board": {"design_settings": {"rules": {"min_clearance": 0.2}}}}
             live = MockLiveBoard(board_path, copper=[{"kind": "track", "net": "A"}], editor_pro_rules=pro_v1)
@@ -933,6 +1033,23 @@ class RoutePreviewIntegrationTest(unittest.TestCase):
             self.assertEqual(live.saved_copies, [req["copy_board_path"]])
             self.assertTrue(os.path.isfile(os.path.join(work_dir, "demo.kicad_dru")))
             self.assertIsNotNone(req["initial_state"]["rules"]["editor_pro_rules_sha256"])
+            # Review finding: staged project rules (.kicad_pro + .kicad_dru) are extracted & merged!
+            self.assertIn("--min-clearance-um", req["cli_args"])
+            self.assertEqual(
+                float(req["cli_args"][req["cli_args"].index("--min-clearance-um") + 1]),
+                400.0,
+            )
+            self.assertTrue(_emitted_flags(req["cli_args"]) <= _cli_cpp_options())
+
+            # Review finding: reusing an existing copy_path with `live` ALWAYS refreshes the copy!
+            with open(req["copy_board_path"], "w", encoding="utf-8") as f:
+                f.write("STALE_COPY_CONTENT\n")
+            req_refreshed = pt.build_preview_request(
+                s, board_path, workdir=work_dir, copy_path=req["copy_board_path"], live=live
+            )
+            self.assertEqual(len(live.saved_copies), 2)
+            with open(req_refreshed["copy_board_path"], encoding="utf-8") as f:
+                self.assertEqual(f.read(), "(kicad_pcb)\n")
             self.assertEqual(req["board_name"], "demo")
             self.assertEqual(req["action"], "route_unrouted")
             self.assertEqual(req["settings_path"], os.path.join(proj_dir, pt.SETTINGS_FILENAME))
@@ -1023,6 +1140,16 @@ class RoutePreviewIntegrationTest(unittest.TestCase):
             self.assertIn("--drop-dangling", req_parts["cli_args"])
             self.assertEqual(req_parts["cli_args"][req_parts["cli_args"].index("--only-parts") + 1], "R1,U2")
 
+            # Review finding: action override disagreeing with incremental_scope is rejected.
+            with self.assertRaisesRegex(pt.ValidationError, "disagrees with route.incremental_scope"):
+                pt.build_preview_request(
+                    pt.PluginTabSettings(), board, workdir=os.path.join(d, "w5"), action="route_selected_nets"
+                )
+            with self.assertRaisesRegex(pt.ValidationError, "must be one of"):
+                pt.build_preview_request(
+                    pt.PluginTabSettings(), board, workdir=os.path.join(d, "w6"), action="unknown_action"
+                )
+
     def test_canonical_path_and_file_identity_guards_protect_live_board_and_rules(self):
         # Review finding: reject EVERY writable destination aliasing live board or project rules.
         with tempfile.TemporaryDirectory() as d:
@@ -1067,6 +1194,18 @@ class RoutePreviewIntegrationTest(unittest.TestCase):
             s_stage_alias.log_plan.report_path = staging_copy
             with self.assertRaisesRegex(pt.ValidationError, "must not alias live board"):
                 pt.build_preview_request(s_stage_alias, board, workdir=work)
+
+            # Review finding: staging copy's .kicad_dru / .kicad_pro sidecars are guarded
+            # against aliasing live files BEFORE save_copy() or bring_rules() runs.
+            dru = os.path.join(proj, "demo.kicad_dru")
+            open(dru, "w", encoding="utf-8").close()
+            staged_dru = os.path.join(work, "demo.kicad_dru")
+            os.link(dru, staged_dru)
+            live_guard = MockLiveBoard(board)
+            with self.assertRaisesRegex(pt.ValidationError, "copy_path\\.kicad_dru"):
+                pt.build_preview_request(s, board, workdir=work, live=live_guard)
+            self.assertEqual(live_guard.saved_copies, [])
+            os.remove(staged_dru)
 
             # Symlinked / samefile workdir aliasing board_dir is caught via realpath/samefile.
             with mock.patch("os.path.samefile", return_value=True):
