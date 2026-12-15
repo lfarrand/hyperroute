@@ -16,6 +16,7 @@
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/length_match.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -35,6 +36,8 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 Usage:
   hyperroute --input board.dsn --output board.ses [options]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
+  hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
+             [--length-group SPEC]... [--length-report out.json]
 
 Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
@@ -175,6 +178,14 @@ Options:
                          .kicad_pcb (--input): writes versioned JSON with lengths, signed
                          skew, peak mismatch, uncoupled runs, delay, impedance, reference gaps
                          and return vias to stdout or --report (plan item 58)
+  --match-lengths FILE   single-ended length matching and bus/group delay matching on a native
+                         .kicad_pcb (plan item 69): writes tuned copper with locked meanders to
+                         --output (optional) and structured JSON to --length-report or stdout
+  --time-matching        with --match-lengths: match propagation delay in picoseconds (outer
+                         microstrip vs inner stripline, via barrel, and pad die_length/die_delay)
+  --length-group SPEC    with --match-lengths: matching group (repeatable): auto, profiles,
+                         NAME:PAT1,PAT2[;tol=Nmm|Nps][;target=Nmm|Nps][;pair=P], or @FILE.json
+  --length-report FILE   with --match-lengths: write structured versioned JSON matching report
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -897,6 +908,9 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
     std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out;
+    std::string match_lengths_file, length_report;
+    bool time_matching = false;
+    std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
     std::vector<RuleFloor> floors;
@@ -1168,6 +1182,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             inspect_diff_pair_name = args[++i];
+        } else if (a == "--match-lengths") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --match-lengths needs a .kicad_pcb path\n";
+                return kExitUsage;
+            }
+            match_lengths_file = args[++i];
+        } else if (a == "--time-matching") {
+            time_matching = true;
+        } else if (a == "--length-group") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --length-group needs a group specification\n";
+                return kExitUsage;
+            }
+            length_group_args.push_back(args[++i]);
+        } else if (a == "--length-report") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --length-report needs a path\n";
+                return kExitUsage;
+            }
+            length_report = args[++i];
         } else if (a == "-v" || a == "--verbose") {
             opt.verbose = true;
         } else {
@@ -1240,6 +1274,126 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             out << json;
         }
         return kExitOk;
+    }
+    if (match_lengths_file.empty() && (time_matching || !length_group_args.empty() || !length_report.empty())) {
+        err << "error: --time-matching, --length-group, and --length-report require --match-lengths <file.kicad_pcb>\n";
+        return kExitUsage;
+    }
+    if (!match_lengths_file.empty()) {
+        fs::path in_path(match_lengths_file);
+        std::string in_ext = in_path.extension().string();
+        for (auto& ch : in_ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (in_ext != ".kicad_pcb") {
+            err << "error: --match-lengths requires a .kicad_pcb input file\n";
+            return kExitUsage;
+        }
+        const std::string effective_report = !length_report.empty() ? length_report : report;
+        if (!output.empty()) {
+            fs::path out_path(output);
+            std::string out_ext = out_path.extension().string();
+            for (auto& ch : out_ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (out_ext != ".kicad_pcb") {
+                err << "error: with --match-lengths, --output must end in .kicad_pcb\n";
+                return kExitUsage;
+            }
+            if (same_file(in_path, out_path)) {
+                err << "error: output would overwrite the input file\n";
+                return kExitUsage;
+            }
+            if (!effective_report.empty() && same_file(effective_report, out_path)) {
+                err << "error: --length-report must not be the output file\n";
+                return kExitUsage;
+            }
+        }
+        if (!effective_report.empty() && same_file(effective_report, in_path)) {
+            err << "error: --length-report must not be the input file\n";
+            return kExitUsage;
+        }
+
+        LengthMatchOptions lm_opts;
+        lm_opts.mode = time_matching ? LengthMatchMode::Time : LengthMatchMode::Length;
+        for (const auto& spec_arg : length_group_args) {
+            if (!spec_arg.empty() && spec_arg[0] == '@') {
+                std::ifstream jf(fs::path(spec_arg.substr(1)), std::ios::binary);
+                if (!jf) {
+                    err << "error: --length-group: cannot read '" << spec_arg.substr(1) << "'\n";
+                    return kExitUsage;
+                }
+                const std::string jtext((std::istreambuf_iterator<char>(jf)), {});
+                std::vector<LengthMatchGroupSpec> parsed;
+                std::string perr;
+                if (!parse_length_groups_json(jtext, parsed, &perr)) {
+                    err << "error: --length-group: " << perr << "\n";
+                    return kExitUsage;
+                }
+                for (auto& g : parsed) lm_opts.groups.push_back(std::move(g));
+            } else {
+                LengthMatchGroupSpec g;
+                std::string perr;
+                if (!parse_length_group_spec(spec_arg, g, &perr)) {
+                    err << "error: --length-group: " << perr << "\n";
+                    return kExitUsage;
+                }
+                lm_opts.groups.push_back(std::move(g));
+            }
+        }
+
+        LengthMatchResult lm_res;
+        try {
+            lm_res = match_board_lengths_file(match_lengths_file, lm_opts);
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitError;
+        }
+
+        auto write_atomic = [&](const fs::path& dst, const std::string& content, const char* label) -> bool {
+            std::error_code wec;
+            fs::path tmp;
+            std::FILE* f = nullptr;
+            for (int attempt = 0; attempt < 16 && !f; ++attempt) {
+                tmp = dst;
+                tmp += ".kr-tmp-" + random_tag();
+                if (same_file(tmp, in_path)) continue;
+                f = open_exclusive(tmp);
+            }
+            if (!f) {
+                err << "error: cannot create a temporary file next to '" << dst.string() << "'\n";
+                return false;
+            }
+            bool ok = std::fwrite(content.data(), 1, content.size(), f) == content.size();
+            ok = (std::fclose(f) == 0) && ok;
+            if (!ok) {
+                err << "error: write failed for '" << tmp.string() << "'\n";
+                fs::remove(tmp, wec);
+                return false;
+            }
+            fs::rename(tmp, dst, wec);
+            if (wec) {
+                err << "error: cannot move '" << tmp.string() << "' to '" << dst.string() << "': " << wec.message()
+                    << " (existing " << label << " left unchanged)\n";
+                fs::remove(tmp, wec);
+                return false;
+            }
+            return true;
+        };
+
+        if (!output.empty()) {
+            if (!write_atomic(fs::path(output), lm_res.tuned_pcb_text, "output")) return kExitError;
+        }
+        const std::string json = format_length_match_report_json(lm_res);
+        if (!effective_report.empty()) {
+            if (!write_atomic(fs::path(effective_report), json, "report")) return kExitError;
+            out << "matched " << lm_res.groups.size() << " group(s): all_matched="
+                << (lm_res.all_matched ? "true" : "false") << ", modified="
+                << (lm_res.modified ? "true" : "false") << " (report written to " << effective_report << ")\n";
+        } else if (output.empty()) {
+            out << json;
+        } else {
+            out << "matched " << lm_res.groups.size() << " group(s): all_matched="
+                << (lm_res.all_matched ? "true" : "false") << ", modified="
+                << (lm_res.modified ? "true" : "false") << " (board written to " << output << ")\n";
+        }
+        return lm_res.ok ? kExitOk : kExitError;
     }
     if (input.empty() || output.empty()) {
         err << "error: --input and --output are required\n\n" << kUsage;
