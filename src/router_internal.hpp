@@ -2808,6 +2808,10 @@ public:
     // Tests only: run spread_history on a prepared router and copy out hist_.
     bool probe_spread_history(RouteResult& res, const std::vector<std::pair<int, std::vector<int>>>& found, float step,
                               std::vector<float>& hist_out);
+    // Tests only: run probe_solo_unroutable on a prepared router (after optional initial
+    // unreachable flags) and return the probe outcome, reachable_conns, and resulting flags.
+    bool probe_solo_unroutable_for_test(RouteResult& res, int net, const std::vector<uint8_t>& init_unreach,
+                                        int& reachable_out, std::vector<uint8_t>& unreach_out);
 private:
     // run()'s setup, up to the point where routing starts. False when there is no grid.
     bool prepare(RouteResult& res);

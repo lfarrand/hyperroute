@@ -1757,7 +1757,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
               << ", \"pin\": " << json_str(board.pins_not_found[i].pin) << "}";
         r << "],\n  \"notes\": [";
         for (std::size_t i = 0; i < res.notes.size(); ++i) r << (i ? ", " : "") << json_str(res.notes[i]);
-        r << "]\n}\n";
+        r << "],\n  \"via_reneg_attempts\": " << res.via_reneg_attempts
+          << ",\n  \"via_reneg_commits\": " << res.via_reneg_commits
+          << ",\n  \"via_reneg_fallbacks\": " << res.via_reneg_fallbacks
+          << ",\n  \"via_reneg_vias_removed\": " << res.via_reneg_vias_removed
+          << ",\n  \"pruned_unroutable_nets\": " << res.pruned_unroutable_nets
+          << ",\n  \"pass_rollbacks\": " << res.pass_rollbacks << "\n}\n";
     }
     // A pin that was not found leaves the board short of a connection however the routing went.
     return unrouted > 0 || !board.pins_not_found.empty() ? kExitPartial : kExitOk;

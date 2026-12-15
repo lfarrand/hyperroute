@@ -19,6 +19,7 @@
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
+#include "router_internal.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -302,6 +303,8 @@ TEST_CASE("prune unroutable: impossible nets are skipped after 2 failures while 
     base.self_check = true;
     base.threads = 1;
     base.reroute_all = true;  // forces repeated passes so impossible nets would otherwise keep re-running
+    base.pres_growth = 1.25;
+    base.max_iterations = 10;
     const RouteResult r_base = route_board(b, base);
     check_sound(b, r_base);
     CHECK(r_base.pruned_unroutable_nets == 0);
@@ -397,6 +400,184 @@ TEST_CASE("prune unroutable: handles no-terminal pads and 3-pad boxed-in root wi
     check_sound(b, r);
     // NOTERM and ISO3 must be pruned; PART3 must NOT be pruned (since P1 and P2 can connect statically).
     CHECK(r.pruned_unroutable_nets == 2);
+    check_deterministic(b, opt);
+
+    // Direct Finding 1 & Finding 2 regressions on probe_solo_unroutable():
+    // - PART3 with stale unreachable flags [0, 1, 1] (as left by route_net_work from boxed root P0)
+    //   must reject pruning AND clear unreachable flags on mutually reachable pads P1 and P2.
+    // - CA (statically reachable 2-pad net) with a stale retry-cap flag [0, 1] must reject pruning
+    //   AND clear the stale flag.
+    int part3_idx = -1, ca_idx = -1;
+    for (std::size_t i = 0; i < b.nets.size(); ++i) {
+        if (b.nets[i].name == "PART3") part3_idx = static_cast<int>(i);
+        if (b.nets[i].name == "CA") ca_idx = static_cast<int>(i);
+    }
+    REQUIRE(part3_idx >= 0);
+    REQUIRE(ca_idx >= 0);
+    {
+        RouterOptions raw = opt;
+        grid_router::GridRouter gr(b, detail::with_margin(raw), raw);
+        RouteResult pr;
+        int reach = -1;
+        std::vector<uint8_t> unreach;
+        CHECK_FALSE(gr.probe_solo_unroutable_for_test(pr, part3_idx, {0, 1, 1}, reach, unreach));
+        REQUIRE(unreach.size() == 3);
+        CHECK(unreach[1] == 0);
+        CHECK(unreach[2] == 0);
+    }
+    {
+        RouterOptions raw = opt;
+        grid_router::GridRouter gr(b, detail::with_margin(raw), raw);
+        RouteResult pr;
+        int reach = -1;
+        std::vector<uint8_t> unreach;
+        CHECK_FALSE(gr.probe_solo_unroutable_for_test(pr, ca_idx, {0, 1}, reach, unreach));
+        REQUIRE(unreach.size() == 2);
+        CHECK(unreach[1] == 0);
+    }
+}
+
+TEST_CASE("prune unroutable: incremental existing-copper caged root does not falsely prune reachable outside pads",
+          "[router][prune_unroutable]") {
+    // Finding 3 regression: under incremental routing, st.routed counts existing copper connections.
+    // - INC_OPEN: P0 & P1 are joined by existing copper inside a closed cage (st.routed == 1,
+    //   st.conns.empty() == true), while P2 & P3 sit outside and are mutually reachable -> MUST NOT prune.
+    // - INC_ISO: Q0 & Q1 joined by existing copper inside cage A, Q2 & Q3 joined inside cage B
+    //   (p.existing == 2, 0 cross-group paths possible) -> MUST prune.
+    BoardSpec s;
+    s.w = 46000;
+    s.h = 34000;
+    s.layers = 2;
+    s.comps = {
+        {"SMD1", "P0", 5000, 6000},  {"SMD1", "P1", 7000, 6000},
+        {"SMD1", "P2", 18000, 6000}, {"SMD1", "P3", 28000, 6000},
+        {"SMD1", "Q0", 5000, 26000}, {"SMD1", "Q1", 7000, 26000},
+        {"SMD1", "Q2", 37000, 26000}, {"SMD1", "Q3", 39000, 26000},
+        {"SMD1", "CA1", 16000, 14000}, {"SMD1", "CA2", 26000, 20000},
+        {"SMD1", "CB1", 16000, 20000}, {"SMD1", "CB2", 26000, 14000},
+    };
+    s.nets = {
+        {"INC_OPEN", {"P0-1", "P1-1", "P2-1", "P3-1"}},
+        {"INC_ISO", {"Q0-1", "Q1-1", "Q2-1", "Q3-1"}},
+        {"CA", {"CA1-1", "CA2-1"}},
+        {"CB", {"CB1-1", "CB2-1"}},
+    };
+    auto rect_cage = [](double x0, double y0, double x1, double y1) {
+        const double t = 600;
+        std::ostringstream o;
+        for (const char* layer : {"F.Cu", "B.Cu"}) {
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1
+              << " " << (y0 + t) << " " << x0 << " " << (y0 + t) << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << (y1 - t) << " " << x1 << " " << (y1 - t)
+              << " " << x1 << " " << y1 << " " << x0 << " " << y1 << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << x0 << " " << y0 << " " << (x0 + t) << " " << y0 << " "
+              << (x0 + t) << " " << y1 << " " << x0 << " " << y1 << "))\n";
+            o << "    (keepout \"\" (polygon " << layer << " 0 " << (x1 - t) << " " << y0 << " " << x1 << " " << y0 << " "
+              << x1 << " " << y1 << " " << (x1 - t) << " " << y1 << "))\n";
+        }
+        return o.str();
+    };
+    s.extra_structure = rect_cage(2500, 3500, 9500, 8500) + rect_cage(2500, 23500, 9500, 28500) +
+                        rect_cage(34500, 23500, 41500, 28500);
+    s.wiring =
+        "    (wire (path F.Cu 250 5000 6000 7000 6000) (net INC_OPEN))\n"
+        "    (wire (path F.Cu 250 5000 26000 7000 26000) (net INC_ISO))\n"
+        "    (wire (path F.Cu 250 37000 26000 39000 26000) (net INC_ISO))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.incremental = 1;
+    opt.self_check = true;
+    opt.prune_unroutable = true;
+    opt.reroute_all = true;
+    opt.max_iterations = 6;
+    opt.threads = 1;
+    const RouteResult r = route_board(b, opt);
+    check_sound(b, r);
+    // Only INC_ISO is pruned (1 net); INC_OPEN must NOT be pruned because P2 & P3 are mutually reachable.
+    CHECK(r.pruned_unroutable_nets == 1);
+    check_deterministic(b, opt);
+
+    // Direct Finding 3 regression on probe_solo_unroutable():
+    // INC_OPEN has st.routed == 1 (from caged existing copper P0-P1) and st.conns.empty(), so the
+    // boxed-root guard must still run, reject pruning, and clear unreachable flags on P2 and P3.
+    // INC_ISO has two caged existing-copper groups (p.existing == 2) with 0 cross-group paths -> pruned.
+    int open_idx = -1, iso_idx = -1;
+    for (std::size_t i = 0; i < b.nets.size(); ++i) {
+        if (b.nets[i].name == "INC_OPEN") open_idx = static_cast<int>(i);
+        if (b.nets[i].name == "INC_ISO") iso_idx = static_cast<int>(i);
+    }
+    REQUIRE(open_idx >= 0);
+    REQUIRE(iso_idx >= 0);
+    {
+        RouterOptions raw = opt;
+        grid_router::GridRouter gr(b, detail::with_margin(raw), raw);
+        RouteResult pr;
+        int reach = -1;
+        std::vector<uint8_t> unreach;
+        CHECK_FALSE(gr.probe_solo_unroutable_for_test(pr, open_idx, {0, 0, 1, 1}, reach, unreach));
+        REQUIRE(unreach.size() == 4);
+        CHECK(unreach[2] == 0);
+        CHECK(unreach[3] == 0);
+    }
+    {
+        RouterOptions raw = opt;
+        grid_router::GridRouter gr(b, detail::with_margin(raw), raw);
+        RouteResult pr;
+        int reach = -1;
+        std::vector<uint8_t> unreach;
+        CHECK(gr.probe_solo_unroutable_for_test(pr, iso_idx, {0, 0, 0, 0}, reach, unreach));
+        CHECK(reach == 2);
+    }
+}
+
+TEST_CASE("prune unroutable: pruned net with still-conflicting reachable leg still reaches rip-up cap",
+          "[router][prune_unroutable]") {
+    // Finding 6 regression: PRUNED_CONF has 2 clean pads (A-B), 1 pad (C) crossing the 1-track
+    // choke slot so it keeps conflicting after being pruned on pass 2, and 1 boxed-in pad (D).
+    // Even after pruning, its whole-net rip-up counter must continue advancing so it hits the
+    // rip-up cap without waiting for the 4-pass conflict guard.
+    BoardSpec s;
+    s.w = 38000;
+    s.h = 30000;
+    s.layers = 1;
+    s.comps = {
+        {"SMD1", "PA", 4000, 14000}, {"SMD1", "PB", 12000, 14000},
+        {"SMD1", "PC", 32000, 6500}, {"SMD1", "PD", 33000, 24000},
+        {"SMD1", "C0A", 4000, 6500}, {"SMD1", "C0B", 32000, 9000},
+        {"SMD1", "C1A", 4000, 4000}, {"SMD1", "C1B", 32000, 4000},
+    };
+    s.nets = {
+        {"PRUNED_CONF", {"PA-1", "PB-1", "PC-1", "PD-1"}},
+        {"C0", {"C0A-1", "C0B-1"}},
+        {"C1", {"C1A-1", "C1B-1"}},
+    };
+    // 1-track slot at y = 6000..7000 + closed cage around PD (33000, 24000).
+    const double cx = 33000, cy = 24000, x0 = cx - 2200, x1 = cx + 2200, y0 = cy - 2200, y1 = cy + 2200, t = 600;
+    std::ostringstream o;
+    o << "    (keepout \"\" (polygon F.Cu 0 17000 -100  19000 -100  19000  6000 17000  6000))\n"
+      << "    (keepout \"\" (polygon F.Cu 0 17000 7000  19000 7000  19000 30100 17000 30100))\n"
+      << "    (keepout \"\" (polygon F.Cu 0 " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1 << " " << (y0 + t)
+      << " " << x0 << " " << (y0 + t) << "))\n"
+      << "    (keepout \"\" (polygon F.Cu 0 " << x0 << " " << (y1 - t) << " " << x1 << " " << (y1 - t) << " " << x1 << " "
+      << y1 << " " << x0 << " " << y1 << "))\n"
+      << "    (keepout \"\" (polygon F.Cu 0 " << x0 << " " << y0 << " " << (x0 + t) << " " << y0 << " " << (x0 + t) << " "
+      << y1 << " " << x0 << " " << y1 << "))\n"
+      << "    (keepout \"\" (polygon F.Cu 0 " << (x1 - t) << " " << y0 << " " << x1 << " " << y0 << " " << x1 << " " << y1
+      << " " << (x1 - t) << " " << y1 << "))\n";
+    s.extra_structure = o.str();
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.self_check = true;
+    opt.prune_unroutable = true;
+    opt.max_iterations = 8;
+    opt.threads = 1;
+    const RouteResult r = route_board(b, opt);
+    check_sound(b, r);
+    CHECK(r.pruned_unroutable_nets == 1);
     check_deterministic(b, opt);
 }
 
@@ -561,6 +742,69 @@ TEST_CASE("pass rollback: wide_batch + pass_rollback keeps rollback snapshot own
     CHECK(r_wb_rb.connections_routed >= r_wb_only.connections_routed);
 }
 
+TEST_CASE("pass rollback: conflict-free final pass is preserved over conflicted rollback snapshot",
+          "[router][pass_rollback]") {
+    // Finding 4 regression: on a board that converges to a conflict-free negotiation finish,
+    // --pass-rollback must preserve the clean candidate through settlement and never end up with
+    // fewer legal routed connections than the conflict-free pass.
+    const Board b = coupled_crossing_via_board();
+    RouterOptions def;
+    def.edge_clearance_um = 300;
+    def.self_check = true;
+    def.threads = 1;
+    const RouteResult r_def = route_board(b, def);
+    check_sound(b, r_def);
+    REQUIRE(r_def.connections_routed == r_def.connections);
+
+    RouterOptions rb = def;
+    rb.pass_rollback = true;
+    const RouteResult r_rb = route_board(b, rb);
+    check_sound(b, r_rb);
+    CHECK(r_rb.connections_routed == r_def.connections_routed);
+    check_deterministic(b, rb);
+}
+
+TEST_CASE("prune unroutable: static exhaustion probe never falsely prunes multi-via routable net",
+          "[router][prune_unroutable]") {
+    // Finding 1 regression: a 2-pad net navigating alternating F.Cu/B.Cu keepout baffles (multiple
+    // layer changes required) alongside crossing nets must never be pruned by the static probe.
+    BoardSpec s;
+    s.w = 42000;
+    s.h = 26000;
+    s.layers = 2;
+    s.comps = {
+        {"SMD1", "SL", 3500, 13000}, {"SMD1", "SR", 38500, 13000},
+        {"SMD1", "CA1", 10000, 4000}, {"SMD1", "CA2", 30000, 22000},
+        {"SMD1", "CB1", 10000, 22000}, {"SMD1", "CB2", 30000, 4000},
+    };
+    s.nets = {
+        {"ZIGZAG", {"SL-1", "SR-1"}},
+        {"CA", {"CA1-1", "CA2-1"}},
+        {"CB", {"CB1-1", "CB2-1"}},
+    };
+    // Alternating full-height F.Cu and B.Cu keepout walls force >= 4 vias across the board.
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0 10000 -100 12000 -100 12000 26100 10000 26100))\n"
+        "    (keepout \"\" (polygon B.Cu 0 16000 -100 18000 -100 18000 26100 16000 26100))\n"
+        "    (keepout \"\" (polygon F.Cu 0 22000 -100 24000 -100 24000 26100 22000 26100))\n"
+        "    (keepout \"\" (polygon B.Cu 0 28000 -100 30000 -100 30000 26100 28000 26100))\n"
+        "    (keepout \"\" (polygon F.Cu 0 33000 -100 35000 -100 35000 26100 33000 26100))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions opt;
+    opt.edge_clearance_um = 300;
+    opt.self_check = true;
+    opt.prune_unroutable = true;
+    opt.reroute_all = true;
+    opt.max_iterations = 6;
+    opt.threads = 1;
+    const RouteResult r = route_board(b, opt);
+    check_sound(b, r);
+    CHECK(r.pruned_unroutable_nets == 0);
+    CHECK(r.connections_routed == r.connections);
+    check_deterministic(b, opt);
+}
+
 TEST_CASE("step C12 CLI flags parse cleanly and default OFF leaves counters zero", "[router][cli][via_renegotiate]") {
     // 1. Default options (all three flags OFF) must leave all six C12 telemetry counters at 0.
     const Board b = coupled_crossing_via_board();
@@ -588,31 +832,94 @@ TEST_CASE("step C12 CLI flags parse cleanly and default OFF leaves counters zero
         CHECK(help.find("recovery/repair") != std::string::npos);
     }
 
-    // 3. CLI accepts all three flags and writes a valid session.
-    const std::string dsn_text = make_dsn([]() {
-        BoardSpec s;
-        s.w = 24000;
-        s.h = 16000;
-        s.layers = 2;
-        s.comps = {{"TP1", "A1", 4000, 8000}, {"TP1", "A2", 20000, 8000}};
-        s.nets = {{"N1", {"A1-1", "A2-1"}}};
-        return s;
-    }());
+    // 3. CLI accepts all three flags, writes a valid session, and emits all 6 C12 counters in --report JSON.
     const auto dir = std::filesystem::temp_directory_path() / "kr_test_c12_cli";
     std::filesystem::create_directories(dir);
-    const auto dsn_path = dir / "mini.dsn";
-    const auto ses_path = dir / "mini.ses";
+    // 3a. Default OFF report has all 6 counters present and equal to 0.
     {
-        std::ofstream f(dsn_path);
-        REQUIRE(f.good());
-        f << dsn_text;
+        const std::string mini_dsn = make_dsn([]() {
+            BoardSpec s;
+            s.w = 24000;
+            s.h = 16000;
+            s.layers = 2;
+            s.comps = {{"TP1", "A1", 4000, 8000}, {"TP1", "A2", 20000, 8000}};
+            s.nets = {{"N1", {"A1-1", "A2-1"}}};
+            return s;
+        }());
+        const auto dsn_path = dir / "mini.dsn";
+        const auto ses_path = dir / "mini.ses";
+        const auto rep_path = dir / "mini.json";
+        {
+            std::ofstream f(dsn_path);
+            REQUIRE(f.good());
+            f << mini_dsn;
+        }
+        std::ostringstream out, err;
+        const int rc =
+            run_cli({"--input", dsn_path.string(), "--output", ses_path.string(), "--report", rep_path.string()}, out, err);
+        CHECK(rc == 0);
+        CHECK(std::filesystem::exists(ses_path));
+        std::ifstream rf(rep_path);
+        REQUIRE(rf.good());
+        std::ostringstream rbuf;
+        rbuf << rf.rdbuf();
+        const std::string json = rbuf.str();
+        CHECK(json.find("\"via_reneg_attempts\": 0") != std::string::npos);
+        CHECK(json.find("\"via_reneg_commits\": 0") != std::string::npos);
+        CHECK(json.find("\"via_reneg_fallbacks\": 0") != std::string::npos);
+        CHECK(json.find("\"via_reneg_vias_removed\": 0") != std::string::npos);
+        CHECK(json.find("\"pruned_unroutable_nets\": 0") != std::string::npos);
+        CHECK(json.find("\"pass_rollbacks\": 0") != std::string::npos);
     }
-    std::ostringstream out, err;
-    const int rc = run_cli({"--input", dsn_path.string(), "--output", ses_path.string(), "--via-renegotiate",
-                            "--prune-unroutable", "--pass-rollback"},
-                           out, err);
-    CHECK(rc == 0);
-    CHECK(std::filesystem::exists(ses_path));
+    // 3b. Opt-in flags report non-zero C12 counters accurately in --report JSON.
+    {
+        BoardSpec s;
+        s.w = 40000;
+        s.h = 48000;
+        s.layers = 2;
+        for (int i = 0; i < 10; ++i) {
+            const double x = 9000.0 + i * 2400.0;
+            const std::string a = "VA" + std::to_string(i);
+            const std::string b_ref = "VB" + std::to_string(i);
+            s.comps.push_back({"TP1", a, x, 2000.0});
+            s.comps.push_back({"TP1", b_ref, x, 46000.0});
+            s.nets.push_back({"V" + std::to_string(i), {a + "-1", b_ref + "-1"}});
+        }
+        s.comps.push_back({"SMD1", "HL", 5000.0, 24000.0});
+        s.comps.push_back({"SMD1", "HR", 35000.0, 24000.0});
+        s.nets.push_back({"H0", {"HL-1", "HR-1"}});
+        s.extra_structure =
+            "    (keepout \"\" (polygon F.Cu 0 18500 -100  21500 -100  21500  5000 18500  5000))\n"
+            "    (keepout \"\" (polygon F.Cu 0 18500 43000 21500 43000 21500 48100 18500 48100))\n";
+        const auto dsn_path = dir / "coupled.dsn";
+        const auto ses_path = dir / "coupled.ses";
+        const auto rep_path = dir / "coupled.json";
+        {
+            std::ofstream f(dsn_path);
+            REQUIRE(f.good());
+            f << make_dsn(s);
+        }
+        std::ostringstream out, err;
+        const int rc = run_cli({"--input", dsn_path.string(), "--output", ses_path.string(), "--report", rep_path.string(),
+                                "--edge-clearance-um", "300", "--threads", "1", "--via-renegotiate", "--prune-unroutable",
+                                "--pass-rollback"},
+                               out, err);
+        CHECK(rc == 0);
+        std::ifstream rf(rep_path);
+        REQUIRE(rf.good());
+        std::ostringstream rbuf;
+        rbuf << rf.rdbuf();
+        const std::string json = rbuf.str();
+        CHECK(json.find("\"via_reneg_attempts\": 1") != std::string::npos);
+        CHECK(json.find("\"via_reneg_commits\": 1") != std::string::npos);
+        CHECK(json.find("\"via_reneg_fallbacks\": 0") != std::string::npos);
+        const auto pos = json.find("\"via_reneg_vias_removed\": ");
+        REQUIRE(pos != std::string::npos);
+        const int removed = std::stoi(json.substr(pos + 26));
+        CHECK(removed >= 2);
+        CHECK(json.find("\"pruned_unroutable_nets\": 0") != std::string::npos);
+        CHECK(json.find("\"pass_rollbacks\": 0") != std::string::npos);
+    }
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
 }
