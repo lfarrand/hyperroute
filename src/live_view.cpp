@@ -38,6 +38,10 @@
 
 namespace kr {
 
+namespace detail {
+const char* live_view_3d_js();
+}  // namespace detail
+
 namespace {
 
 constexpr std::size_t kMaxRequestBytes = 16384;
@@ -233,6 +237,78 @@ void write_num(std::ostringstream& o, double v) {
     } else {
         o << std::fixed << std::setprecision(1) << rounded;
     }
+}
+
+bool write_shape_json(std::ostringstream& o, const Shape& c, int layer_tag, bool with_layer) {
+    if (c.kind == Shape::Kind::Polygon) {
+        if (c.pts.size() < 3) return false;
+        o << '{';
+        if (with_layer) o << "\"l\":" << layer_tag << ',';
+        o << "\"k\":\"poly\",\"pts\":[";
+        for (std::size_t pi = 0; pi < c.pts.size(); ++pi) {
+            if (pi) o << ',';
+            o << '[';
+            write_num(o, c.pts[pi].x);
+            o << ',';
+            write_num(o, c.pts[pi].y);
+            o << ']';
+        }
+        o << ']';
+        if (!c.holes.empty()) {
+            bool any_hole = false;
+            for (const auto& h : c.holes) {
+                if (h.kind != Shape::Kind::Polygon || h.pts.size() < 3) continue;
+                if (!any_hole) {
+                    o << ",\"holes\":[";
+                    any_hole = true;
+                } else {
+                    o << ',';
+                }
+                o << '[';
+                for (std::size_t hi = 0; hi < h.pts.size(); ++hi) {
+                    if (hi) o << ',';
+                    o << '[';
+                    write_num(o, h.pts[hi].x);
+                    o << ',';
+                    write_num(o, h.pts[hi].y);
+                    o << ']';
+                }
+                o << ']';
+            }
+            if (any_hole) o << ']';
+        }
+        o << '}';
+        return true;
+    }
+    if (c.kind == Shape::Kind::Circle) {
+        o << '{';
+        if (with_layer) o << "\"l\":" << layer_tag << ',';
+        o << "\"k\":\"circle\",\"x\":";
+        write_num(o, c.a.x);
+        o << ",\"y\":";
+        write_num(o, c.a.y);
+        o << ",\"r\":";
+        write_num(o, c.r);
+        o << '}';
+        return true;
+    }
+    if (c.kind == Shape::Kind::Capsule) {
+        o << '{';
+        if (with_layer) o << "\"l\":" << layer_tag << ',';
+        o << "\"k\":\"capsule\",\"x0\":";
+        write_num(o, c.a.x);
+        o << ",\"y0\":";
+        write_num(o, c.a.y);
+        o << ",\"x1\":";
+        write_num(o, c.b.x);
+        o << ",\"y1\":";
+        write_num(o, c.b.y);
+        o << ",\"r\":";
+        write_num(o, c.r);
+        o << '}';
+        return true;
+    }
+    return false;
 }
 
 std::string http_response(int status, const char* reason, const char* content_type, const std::string& body,
@@ -538,44 +614,21 @@ std::string LiveViewServer::build_static_json(const Board& board) {
     o << "],\"cutouts\":[";
     bool first_cutout = true;
     for (const auto& c : board.cutouts) {
-        if (c.kind == Shape::Kind::Polygon) {
-            if (c.pts.size() < 3) continue;
-            if (!first_cutout) o << ',';
-            first_cutout = false;
-            o << "{\"k\":\"poly\",\"pts\":[";
-            for (std::size_t pi = 0; pi < c.pts.size(); ++pi) {
-                if (pi) o << ',';
-                o << '[';
-                write_num(o, c.pts[pi].x);
-                o << ',';
-                write_num(o, c.pts[pi].y);
-                o << ']';
-            }
-            o << "]}";
-        } else if (c.kind == Shape::Kind::Circle) {
-            if (!first_cutout) o << ',';
-            first_cutout = false;
-            o << "{\"k\":\"circle\",\"x\":";
-            write_num(o, c.a.x);
-            o << ",\"y\":";
-            write_num(o, c.a.y);
-            o << ",\"r\":";
-            write_num(o, c.r);
-            o << '}';
-        } else if (c.kind == Shape::Kind::Capsule) {
-            if (!first_cutout) o << ',';
-            first_cutout = false;
-            o << "{\"k\":\"capsule\",\"x0\":";
-            write_num(o, c.a.x);
-            o << ",\"y0\":";
-            write_num(o, c.a.y);
-            o << ",\"x1\":";
-            write_num(o, c.b.x);
-            o << ",\"y1\":";
-            write_num(o, c.b.y);
-            o << ",\"r\":";
-            write_num(o, c.r);
-            o << '}';
+        std::ostringstream tmp;
+        if (!write_shape_json(tmp, c, -1, false)) continue;
+        if (!first_cutout) o << ',';
+        first_cutout = false;
+        o << tmp.str();
+    }
+    o << "],\"holes\":[";
+    bool first_hole = true;
+    for (const auto& pc : board.pad_clearances) {
+        for (const auto& h : pc.holes) {
+            std::ostringstream tmp;
+            if (!write_shape_json(tmp, h, -1, false)) continue;
+            if (!first_hole) o << ',';
+            first_hole = false;
+            o << tmp.str();
         }
     }
     o << "]},\"layers\":[";
@@ -618,6 +671,15 @@ std::string LiveViewServer::build_static_json(const Board& board) {
                 o << li;
                 first_layer = false;
             }
+        }
+        o << "],\"shapes\":[";
+        bool first_shape = true;
+        for (const auto& cs : pad.copper) {
+            std::ostringstream tmp;
+            if (!write_shape_json(tmp, cs.shape, cs.layer, true)) continue;
+            if (!first_shape) o << ',';
+            first_shape = false;
+            o << tmp.str();
         }
         o << "]}";
     }
@@ -965,7 +1027,7 @@ void LiveViewServer::serve_loop() {
 std::string LiveViewServer::index_html(const std::string& stop_token) {
     // Split into chunks well under MSVC's 16,380-byte single string literal limit (C2026).
     std::string html;
-    html.reserve(14500);
+    html.reserve(46000);
     html += R"HR_HTML(<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -976,7 +1038,7 @@ std::string LiveViewServer::index_html(const std::string& stop_token) {
 :root{--bg:#111419;--panel:#181d25;--border:#293140;--text:#e6ecf5;--muted:#8d99ae;--accent:#4a9eff;--danger:#e05555;--ok:#3ec97a;--warn:#f5b841;}
 *{box-sizing:border-box;margin:0;padding:0;}
 body{background:var(--bg);color:var(--text);font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden;}
-header{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap;}
+header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap;}
 .brand{font-weight:700;font-size:15px;letter-spacing:.3px;}
 .badge{padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;background:#243145;color:var(--accent);}
 .badge.done{background:#183728;color:var(--ok);}
@@ -990,10 +1052,21 @@ button:hover:not(:disabled){background:#303a4c;}
 button.stop{background:#662127;border-color:#94323a;color:#ffd6d9;font-weight:600;}
 button.stop:hover:not(:disabled){background:#842a32;}
 button:disabled{opacity:.45;cursor:default;}
+.mode-toggle{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:#10141b;}
+.mode-toggle button{border:none;border-radius:0;background:transparent;padding:5px 11px;font-weight:600;color:var(--muted);}
+.mode-toggle button.active{background:#243854;color:var(--text);}
+.mode-toggle button:hover:not(:disabled):not(.active){background:#1c2330;color:var(--text);}
 main{flex:1;display:flex;min-height:0;}
 #viewport{flex:1;position:relative;background:#0c0f14;overflow:hidden;}
-#board{width:100%;height:100%;display:block;cursor:grab;}
-#board.dragging{cursor:grabbing;}
+#board,#board3d{width:100%;height:100%;display:block;cursor:grab;}
+#board.dragging,#board3d.dragging{cursor:grabbing;}
+#board3d{display:none;}
+#bar3d{position:absolute;left:10px;top:10px;display:none;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(20,25,34,.88);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:7px;padding:6px 10px;font-size:12px;z-index:5;}
+#bar3d.show{display:flex;}
+#bar3d button{padding:3px 8px;font-size:12px;}
+#bar3d select{background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:inherit;}
+#bar3d label{display:flex;align-items:center;gap:5px;color:var(--muted);}
+#bar3d input[type=range]{width:82px;accent-color:var(--accent);}
 #coords{position:absolute;left:10px;bottom:8px;background:rgba(17,20,25,.82);padding:3px 8px;border-radius:4px;font:11px ui-monospace,Consolas,monospace;color:var(--muted);pointer-events:none;}
 aside{width:310px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
 section{padding:10px 12px;border-bottom:1px solid var(--border);}
@@ -1003,6 +1076,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
 .swatch{width:10px;height:10px;border-radius:2px;display:inline-block;}
 .search-row{display:flex;gap:6px;}
 .search-row input{flex:1;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font:inherit;}
+.net-select{width:100%;margin-top:6px;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font:inherit;}
 #net-info{margin-top:5px;font-size:11px;color:var(--muted);min-height:15px;}
 #chart{width:100%;height:110px;display:block;background:#10141b;border:1px solid var(--border);border-radius:4px;}
 .chart-legend{display:flex;gap:12px;font-size:11px;color:var(--muted);margin-top:4px;}
@@ -1022,12 +1096,31 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     <span>Time: <b id="m-sec">0.0s</b></span>
   </div>
   <div class="spacer"></div>
+  <div class="mode-toggle" id="mode-toggle">
+    <button id="btn-mode-2d" class="active" type="button">2D</button>
+    <button id="btn-mode-3d" type="button">3D Ray-Traced</button>
+  </div>
   <button id="btn-fit" type="button">Fit View</button>
   <button id="btn-stop" class="stop" type="button">Stop (keep best result)</button>
 </header>
 <main>
   <div id="viewport">
     <canvas id="board"></canvas>
+    <canvas id="board3d"></canvas>
+    <div id="bar3d">
+      <button id="btn-3d-top" type="button">Top</button>
+      <button id="btn-3d-hero" type="button">3/4 Hero</button>
+      <button id="btn-3d-bot" type="button">Bottom (B.Cu)</button>
+      <button id="btn-3d-reset" type="button">Reset</button>
+      <label>Mask <select id="sel-mask">
+        <option value="0">Emerald Green</option>
+        <option value="1">Matte Black</option>
+        <option value="2">Royal Blue</option>
+        <option value="3">Bare FR-4</option>
+      </select></label>
+      <label>X-Ray <input id="rng-xray" type="range" min="0" max="85" value="0"><span id="xray-val">0%</span></label>
+      <span id="spp-badge" class="badge">0/64 spp</span>
+    </div>
     <div id="coords">x: 0.00 mm, y: 0.00 mm</div>
   </div>
   <aside>
@@ -1041,6 +1134,9 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
         <input id="net-search" type="text" placeholder="Filter net name...">
         <button id="btn-clear-net" type="button">Clear</button>
       </div>
+      <select id="netSelect" class="net-select" aria-label="Select net to highlight">
+        <option value="">All nets (none)</option>
+      </select>
       <div id="net-info"></div>
     </section>
     <section>
@@ -1058,34 +1154,92 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   </aside>
 </main>
 <script>
+)HR_HTML";
+    html += detail::live_view_3d_js();
+    html += R"HR_HTML(
 (() => {
   const STOP_TOKEN = ")HR_HTML";
     html += stop_token;
     html += R"HR_HTML(";
   const PALETTE = ['#e05555','#4a9eff','#3ec97a','#e5b842','#b47aea','#48c9d8','#f08a4b','#d966a3'];
   const boardCanvas = document.getElementById('board');
+  const board3dCanvas = document.getElementById('board3d');
   const ctx = boardCanvas.getContext('2d');
   const chartCanvas = document.getElementById('chart');
   const cctx = chartCanvas.getContext('2d');
   const stageEl = document.getElementById('stage');
   const layersEl = document.getElementById('layers');
   const netInput = document.getElementById('net-search');
+  const netSelect = document.getElementById('netSelect');
   const netInfo = document.getElementById('net-info');
   const logsEl = document.getElementById('logs');
   const coordsEl = document.getElementById('coords');
   const stopBtn = document.getElementById('btn-stop');
+  const btnMode2d = document.getElementById('btn-mode-2d');
+  const btnMode3d = document.getElementById('btn-mode-3d');
+  const bar3d = document.getElementById('bar3d');
+  const sppBadge = document.getElementById('spp-badge');
+  const selMask = document.getElementById('sel-mask');
+  const rngXray = document.getElementById('rng-xray');
+  const xrayVal = document.getElementById('xray-val');
 
   let state = null;
   let layerVis = {};
   let showPads = true, showVias = true, showAirlines = true;
   let layersBuilt = false;
+  let netsPopulatedKey = '';
   let fitted = false;
+  let viewMode = '2d';
   let cam = { cx: 0, cy: 0, scale: 0.05 };
   let dragging = false, dragX = 0, dragY = 0;
   let pollTimer = null;
   let pollSeq = 0, appliedSeq = 0;
 
+  const r3d = (typeof window.__createHR3D === 'function')
+    ? window.__createHR3D({
+        canvas: board3dCanvas,
+        onSpp: (cur, max) => { sppBadge.textContent = cur + '/' + max + ' spp'; }
+      })
+    : null;
+  if (!r3d) {
+    btnMode3d.disabled = true;
+    btnMode3d.title = 'WebGL2 unavailable in this browser';
+  }
+
   function layerColor(i) { return PALETTE[i % PALETTE.length]; }
+
+  function sync3D(force) {
+    if (viewMode === '3d' && r3d && state) {
+      r3d.syncState(state, { layerVis, showPads, showVias, showAirlines, hi: matchedNets() }, !!force);
+    }
+  }
+
+  function renderActiveView(force3d) {
+    if (viewMode === '3d') sync3D(force3d);
+    else renderBoard();
+  }
+
+  function setViewMode(mode) {
+    if (mode === '3d' && !r3d) return;
+    viewMode = mode;
+    const is3d = (mode === '3d');
+    btnMode2d.classList.toggle('active', !is3d);
+    btnMode3d.classList.toggle('active', is3d);
+    boardCanvas.style.display = is3d ? 'none' : 'block';
+    board3dCanvas.style.display = is3d ? 'block' : 'none';
+    bar3d.classList.toggle('show', is3d);
+    if (is3d) {
+      coordsEl.textContent = 'Drag: orbit | Shift/Right-drag: pan | Wheel: zoom';
+      if (r3d) {
+        r3d.setActive(true);
+        sync3D(true);
+      }
+    } else {
+      if (r3d) r3d.setActive(false);
+      coordsEl.textContent = 'x: 0.00 mm, y: 0.00 mm';
+      resize();
+    }
+  }
 
   function resize() {
     const r = boardCanvas.parentElement.getBoundingClientRect();
@@ -1094,10 +1248,12 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     boardCanvas.height = Math.max(1, Math.floor(r.height * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (state && !fitted) fitView();
-    renderBoard();
+    else renderActiveView(false);
+    if (viewMode === '3d' && r3d) r3d.resize();
   }
 
   function fitView() {
+    if (viewMode === '3d' && r3d) { r3d.setView('hero'); return; }
     if (!state || !state.board) return;
     const b = state.board.bbox;
     const bw = Math.max(100, b[2] - b[0]);
@@ -1123,13 +1279,53 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     return [cam.cx + (sx - w * 0.5) / cam.scale, cam.cy - (sy - h * 0.5) / cam.scale];
   }
 
-  function matchedNets() {
+  function populateNetDropdown(force) {
+    if (!state || !state.nets) return;
     const q = netInput.value.trim().toLowerCase();
-    if (!q || !state) { netInfo.textContent = ''; return null; }
+    const key = state.nets.length + '|' + q;
+    if (!force && key === netsPopulatedKey) return;
+    netsPopulatedKey = key;
+    const prev = netSelect.value;
+    const matching = [];
+    for (let i = 0; i < state.nets.length; i++) {
+      const name = state.nets[i];
+      if (!name) continue;
+      if (!q || name.toLowerCase().includes(q)) matching.push(name);
+    }
+    matching.sort((a, b) => a.localeCompare(b));
+    while (netSelect.firstChild) netSelect.removeChild(netSelect.firstChild);
+    const allOpt = document.createElement('option');
+    allOpt.value = '';
+    allOpt.textContent = q ? ('All matching nets (' + matching.length + ')') : ('All nets (' + matching.length + ')');
+    netSelect.appendChild(allOpt);
+    let keptPrev = false;
+    for (const name of matching) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      netSelect.appendChild(opt);
+      if (name === prev) keptPrev = true;
+    }
+    netSelect.value = keptPrev ? prev : '';
+  }
+
+  function matchedNets() {
+    if (!state) { netInfo.textContent = ''; return null; }
+    const picked = netSelect.value;
+    if (picked) {
+      const set = new Set();
+      for (let i = 0; i < state.nets.length; i++) {
+        if (state.nets[i] === picked) set.add(i);
+      }
+      netInfo.textContent = set.size ? ('Selected: ' + picked) : '';
+      return set.size ? set : null;
+    }
+    const q = netInput.value.trim().toLowerCase();
+    if (!q) { netInfo.textContent = ''; return null; }
     const set = new Set();
     const names = [];
     for (let i = 0; i < state.nets.length; i++) {
-      if (state.nets[i].toLowerCase().includes(q)) {
+      if (state.nets[i] && state.nets[i].toLowerCase().includes(q)) {
         set.add(i);
         if (names.length < 4) names.push(state.nets[i]);
       }
@@ -1149,7 +1345,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = true;
-      cb.onchange = () => { layerVis[l.index] = cb.checked; renderBoard(); };
+      cb.onchange = () => { layerVis[l.index] = cb.checked; renderActiveView(false); };
       const sw = document.createElement('span');
       sw.className = 'swatch';
       sw.style.background = layerColor(l.index);
@@ -1167,7 +1363,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = true;
-      cb.onchange = () => { setter(cb.checked); renderBoard(); };
+      cb.onchange = () => { setter(cb.checked); renderActiveView(false); };
       const sw = document.createElement('span');
       sw.className = 'swatch';
       sw.style.background = col;
@@ -1178,6 +1374,62 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
 )HR_HTML";
 
     html += R"HR_HTML(
+  function drawShape2D(sh, fillCol, strokeCol, strokeW) {
+    if (sh.k === 'poly' && sh.pts && sh.pts.length >= 3) {
+      ctx.beginPath();
+      for (let i = 0; i < sh.pts.length; i++) {
+        const [sx, sy] = toScreen(sh.pts[i][0], sh.pts[i][1]);
+        if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      if (sh.holes && sh.holes.length) {
+        for (const hole of sh.holes) {
+          if (hole.length < 3) continue;
+          for (let i = 0; i < hole.length; i++) {
+            const [sx, sy] = toScreen(hole[i][0], hole[i][1]);
+            if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+          }
+          ctx.closePath();
+        }
+      }
+      ctx.fillStyle = fillCol;
+      ctx.fill('evenodd');
+      if (strokeCol && strokeW > 0) {
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = strokeW;
+        ctx.stroke();
+      }
+    } else if (sh.k === 'capsule') {
+      const [sx0, sy0] = toScreen(sh.x0, sh.y0);
+      const [sx1, sy1] = toScreen(sh.x1, sh.y1);
+      const sw = Math.max(1.5, 2 * sh.r * cam.scale);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sx0, sy0);
+      ctx.lineTo(sx1, sy1);
+      if (strokeCol && strokeW > 0) {
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = sw + strokeW * 2;
+        ctx.stroke();
+      }
+      ctx.strokeStyle = fillCol;
+      ctx.lineWidth = sw;
+      ctx.stroke();
+    } else if (sh.k === 'circle') {
+      const [sx, sy] = toScreen(sh.x, sh.y);
+      const sr = Math.max(1.5, sh.r * cam.scale);
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+      if (strokeCol && strokeW > 0) {
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = strokeW;
+        ctx.stroke();
+      }
+    }
+  }
+
   function renderBoard() {
     const w = boardCanvas.clientWidth || 800;
     const h = boardCanvas.clientHeight || 600;
@@ -1187,6 +1439,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     if (!state) return;
 
     const hi = matchedNets();
+    const anyLayerVis = !state.layers.length || state.layers.some(l => layerVis[l.index] !== false);
 
     ctx.save();
     ctx.beginPath();
@@ -1205,59 +1458,35 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     ctx.stroke();
 
     if (state.board.cutouts && state.board.cutouts.length) {
-      for (const c of state.board.cutouts) {
-        if (c.k === 'poly' && c.pts && c.pts.length >= 3) {
-          ctx.beginPath();
-          for (let i = 0; i < c.pts.length; i++) {
-            const [sx, sy] = toScreen(c.pts[i][0], c.pts[i][1]);
-            if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      for (const c of state.board.cutouts) drawShape2D(c, '#0c0f14', '#62728a', 1.2);
+    }
+
+    if (showPads) {
+      const rimW = cam.scale > 0.03 ? Math.max(0.5, Math.min(1.1, 18 * cam.scale)) : 0;
+      for (const p of state.pads) {
+        const match = !hi || hi.has(p.net);
+        const fillCol = match ? (hi ? '#ffd166' : '#c9a64c') : 'rgba(120,115,95,0.22)';
+        const rimCol = match ? (hi ? '#ffe699' : '#e3c36b') : '';
+        if (p.shapes && p.shapes.length) {
+          for (const sh of p.shapes) {
+            if (sh.l < 0 ? !anyLayerVis : layerVis[sh.l] === false) continue;
+            drawShape2D(sh, fillCol, sh.k === 'poly' ? rimCol : '', sh.k === 'poly' ? rimW : 0);
           }
-          ctx.closePath();
-          ctx.fillStyle = '#0c0f14';
-          ctx.fill('evenodd');
-          ctx.strokeStyle = '#62728a';
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-        } else if (c.k === 'circle') {
-          const [sx, sy] = toScreen(c.x, c.y);
-          const sr = Math.max(1, c.r * cam.scale);
+        } else {
+          const vis = !p.layers.length || p.layers.some(li => layerVis[li] !== false);
+          if (!vis) continue;
+          const [sx, sy] = toScreen(p.x, p.y);
+          const sr = Math.max(2, p.r * cam.scale);
           ctx.beginPath();
           ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-          ctx.fillStyle = '#0c0f14';
+          ctx.fillStyle = fillCol;
           ctx.fill();
-          ctx.strokeStyle = '#62728a';
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-        } else if (c.k === 'capsule') {
-          const [sx0, sy0] = toScreen(c.x0, c.y0);
-          const [sx1, sy1] = toScreen(c.x1, c.y1);
-          const sw = Math.max(2, 2 * c.r * cam.scale);
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(sx0, sy0);
-          ctx.lineTo(sx1, sy1);
-          ctx.strokeStyle = '#62728a';
-          ctx.lineWidth = sw + 2.4;
-          ctx.stroke();
-          ctx.strokeStyle = '#0c0f14';
-          ctx.lineWidth = sw;
-          ctx.stroke();
         }
       }
     }
 
-    if (showPads) {
-      for (const p of state.pads) {
-        const vis = !p.layers.length || p.layers.some(li => layerVis[li] !== false);
-        if (!vis) continue;
-        const [sx, sy] = toScreen(p.x, p.y);
-        const sr = Math.max(2, p.r * cam.scale);
-        const match = !hi || hi.has(p.net);
-        ctx.beginPath();
-        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-        ctx.fillStyle = match ? (hi ? '#ffd166' : '#b8974b') : 'rgba(120,115,95,0.22)';
-        ctx.fill();
-      }
+    if (state.board.holes && state.board.holes.length) {
+      for (const hole of state.board.holes) drawShape2D(hole, '#0c0f14', '', 0);
     }
 
     ctx.lineCap = 'round';
@@ -1281,9 +1510,9 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
         const [net, x, y, dia, lf, lt] = v;
         if (nLayers > 0) {
           const lo = (lf !== undefined && lf >= 0) ? lf : 0;
-          const hi = (lt !== undefined && lt >= 0) ? Math.min(lt, nLayers - 1) : (nLayers - 1);
+          const hiL = (lt !== undefined && lt >= 0) ? Math.min(lt, nLayers - 1) : (nLayers - 1);
           let vis = false;
-          for (let li = lo; li <= hi; li++) {
+          for (let li = lo; li <= hiL; li++) {
             if (layerVis[li] !== false) { vis = true; break; }
           }
           if (!vis) continue;
@@ -1320,7 +1549,9 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     }
     ctx.restore();
   }
+)HR_HTML";
 
+    html += R"HR_HTML(
   function renderChart() {
     const w = chartCanvas.width, h = chartCanvas.height;
     cctx.clearRect(0, 0, w, h);
@@ -1357,6 +1588,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   function updateUI() {
     if (!state) return;
     buildLayerControls();
+    populateNetDropdown(false);
     const label = state.phase + (state.pass > 0 ? (' pass ' + state.pass) : '') + (state.stopped ? ' (stopped)' : '');
     stageEl.textContent = label;
     stageEl.className = 'badge' + (state.done ? ' done' : '') + (state.stopped ? ' stopped' : '');
@@ -1369,7 +1601,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     const atBottom = logsEl.scrollHeight - logsEl.scrollTop - logsEl.clientHeight < 24;
     logsEl.textContent = state.logs.join('\n');
     if (atBottom) logsEl.scrollTop = logsEl.scrollHeight;
-    if (!fitted) fitView(); else renderBoard();
+    if (!fitted) fitView(); else renderActiveView(false);
     renderChart();
   }
 
@@ -1400,9 +1632,31 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     try { await fetch('/api/stop', { method: 'POST', headers: { 'X-HyperRoute-Token': STOP_TOKEN } }); } catch (_) {}
     poll();
   };
+  btnMode2d.onclick = () => setViewMode('2d');
+  btnMode3d.onclick = () => setViewMode('3d');
+  document.getElementById('btn-3d-top').onclick = () => { if (r3d) r3d.setView('top'); };
+  document.getElementById('btn-3d-hero').onclick = () => { if (r3d) r3d.setView('hero'); };
+  document.getElementById('btn-3d-bot').onclick = () => { if (r3d) r3d.setView('bottom'); };
+  document.getElementById('btn-3d-reset').onclick = () => { if (r3d) r3d.setView('hero'); };
+  selMask.onchange = () => { if (r3d) r3d.setMaskPreset(Number(selMask.value)); };
+  rngXray.oninput = () => {
+    const pct = Number(rngXray.value);
+    xrayVal.textContent = pct + '%';
+    if (r3d) r3d.setXray(pct / 100);
+  };
   document.getElementById('btn-fit').onclick = fitView;
-  document.getElementById('btn-clear-net').onclick = () => { netInput.value = ''; renderBoard(); };
-  netInput.oninput = renderBoard;
+  document.getElementById('btn-clear-net').onclick = () => {
+    netInput.value = '';
+    netSelect.value = '';
+    populateNetDropdown(true);
+    renderActiveView(false);
+  };
+  netInput.oninput = () => {
+    netSelect.value = '';
+    populateNetDropdown(true);
+    renderActiveView(false);
+  };
+  netSelect.onchange = () => renderActiveView(false);
 
   boardCanvas.addEventListener('wheel', e => {
     e.preventDefault();
@@ -1426,6 +1680,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     boardCanvas.classList.remove('dragging');
   });
   window.addEventListener('mousemove', e => {
+    if (viewMode !== '2d') return;
     const r = boardCanvas.getBoundingClientRect();
     if (dragging) {
       cam.cx -= (e.clientX - dragX) / cam.scale;

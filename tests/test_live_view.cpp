@@ -262,6 +262,26 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     CHECK_THAT(r_root, ContainsSubstring("ctx.fill('evenodd')"));
     CHECK_THAT(r_root, ContainsSubstring("state.board.cutouts"));
     CHECK_THAT(r_root, ContainsSubstring("const [net, x, y, dia, lf, lt] = v;"));
+    // WebGL2 3D Ray-Traced PCB UI & controls, plus XSS-safe alphabetical netSelect dropdown.
+    CHECK_THAT(r_root, ContainsSubstring("#version 300 es"));
+    CHECK_THAT(r_root, ContainsSubstring("evalBRDF"));
+    CHECK_THAT(r_root, ContainsSubstring("traceShadow"));
+    CHECK_THAT(r_root, ContainsSubstring("sampleHemisphereCosine"));
+    CHECK_THAT(r_root, ContainsSubstring("3D Ray-Traced"));
+    CHECK_THAT(r_root, ContainsSubstring("Emerald Green"));
+    CHECK_THAT(r_root, ContainsSubstring("Matte Black"));
+    CHECK_THAT(r_root, ContainsSubstring("Royal Blue"));
+    CHECK_THAT(r_root, ContainsSubstring("Bare FR-4"));
+    CHECK_THAT(r_root, ContainsSubstring("rng-xray"));
+    CHECK_THAT(r_root, ContainsSubstring("id=\"netSelect\""));
+    CHECK_THAT(r_root, ContainsSubstring("document.createElement('option')"));
+    // Exactly one </script> closing tag so no embedded JS/GLSL string prematurely terminates the script block.
+    {
+        const std::string close_tag = "</script>";
+        const std::size_t first = r_root.find(close_tag);
+        REQUIRE(first != std::string::npos);
+        CHECK(r_root.find(close_tag, first + close_tag.size()) == std::string::npos);
+    }
     // clearInterval(pollTimer) must appear ONLY once (for terminal state.done), never in the transient error catch path.
     {
         const std::string ci = "clearInterval(pollTimer)";
@@ -343,6 +363,69 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     CHECK_THAT(cjson, ContainsSubstring("\"cutouts\":[{\"k\":\"poly\",\"pts\":[[5000,4000],[7000,4000],[7000,6000],[5000,6000]]}"));
     CHECK_THAT(cjson, ContainsSubstring("{\"k\":\"circle\",\"x\":18000,\"y\":8000,\"r\":800}"));
     CHECK_THAT(cjson, ContainsSubstring("{\"k\":\"capsule\",\"x0\":8000,\"y0\":11000,\"x1\":10000,\"y1\":11000,\"r\":400}"));
+    server.stop();
+}
+
+TEST_CASE("live_view: serializes exact per-layer pad shapes (PCI gold fingers, capsules, circles) and real drill holes",
+          "[live_view]") {
+    Board b;
+    b.name = "pci_fingers.dsn";
+    b.layers = {{"F.Cu", false}, {"B.Cu", false}};
+    b.boundaries = {{{0.0, 0.0}, {20000.0, 0.0}, {20000.0, 14000.0}, {0.0, 14000.0}}};
+    b.nets.push_back({"PCI_D0", {0, 1, 2}});
+
+    // 1. Dual-sided 1016 x 6000 um PCI edge gold-finger pad (F.Cu + B.Cu rectangles, NO drill hole).
+    Pad finger;
+    finger.ref = "J1";
+    finger.pin = "A1";
+    finger.net = 0;
+    finger.pos = {2000.0, 3000.0};
+    Shape finger_rect = Shape::rect(2000.0 - 508.0, 0.0, 2000.0 + 508.0, 6000.0);
+    finger.copper.push_back({0, finger_rect});
+    finger.copper.push_back({1, finger_rect});
+    b.pads.push_back(finger);
+
+    // 2. Oblong capsule pad on F.Cu + polygon with cutout hole on B.Cu.
+    Pad oval;
+    oval.ref = "U1";
+    oval.pin = "1";
+    oval.net = 0;
+    oval.pos = {8000.0, 7000.0};
+    oval.copper.push_back({0, Shape::capsule({7500.0, 7000.0}, {8500.0, 7000.0}, 150.0)});
+    Shape poly_hole = Shape::rect(7000.0, 6000.0, 9000.0, 8000.0);
+    poly_hole.holes.push_back(Shape::rect(7600.0, 6600.0, 8400.0, 7400.0));
+    oval.copper.push_back({1, poly_hole});
+    b.pads.push_back(oval);
+
+    // 3. Round through-hole pad (all layers, circle) with a real drill hole recorded in pad_clearances.
+    Pad tht;
+    tht.ref = "P1";
+    tht.pin = "1";
+    tht.net = 0;
+    tht.pos = {15000.0, 7000.0};
+    tht.copper.push_back({-1, Shape::circle({15000.0, 7000.0}, 850.0)});
+    b.pads.push_back(tht);
+
+    PadClearance pc;
+    pc.uuid = "tht-1";
+    pc.net = 0;
+    pc.holes.push_back(Shape::circle({15000.0, 7000.0}, 450.0));
+    b.pad_clearances.push_back(pc);
+
+    LiveViewServer server;
+    REQUIRE(server.start(b, 0));
+    const std::string st = server.state_json();
+
+    // Exact PCI gold-finger polygon vertices on BOTH layer 0 and layer 1 (never collapsed to a circle!).
+    CHECK_THAT(st, ContainsSubstring("{\"l\":0,\"k\":\"poly\",\"pts\":[[1492,0],[2508,0],[2508,6000],[1492,6000]]}"));
+    CHECK_THAT(st, ContainsSubstring("{\"l\":1,\"k\":\"poly\",\"pts\":[[1492,0],[2508,0],[2508,6000],[1492,6000]]}"));
+    // Exact capsule pad and polygon-with-hole pad.
+    CHECK_THAT(st, ContainsSubstring("{\"l\":0,\"k\":\"capsule\",\"x0\":7500,\"y0\":7000,\"x1\":8500,\"y1\":7000,\"r\":150}"));
+    CHECK_THAT(st, ContainsSubstring("\"holes\":[[[7600,6600],[8400,6600],[8400,7400],[7600,7400]]]"));
+    // Exact circle pad on all layers (-1).
+    CHECK_THAT(st, ContainsSubstring("{\"l\":-1,\"k\":\"circle\",\"x\":15000,\"y\":7000,\"r\":850}"));
+    // Real drill hole from pad_clearances is present, while the dual-sided PCI gold finger has NO invented hole!
+    CHECK_THAT(st, ContainsSubstring("\"holes\":[{\"k\":\"circle\",\"x\":15000,\"y\":7000,\"r\":450}]"));
     server.stop();
 }
 
