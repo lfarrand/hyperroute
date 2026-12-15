@@ -33,6 +33,7 @@ struct StaticItem {
     std::string name{};      // optional obstacle label (e.g. graphic source) for terminal diagnostics
     double pad_floor = 0;  // local floor including static margin, zero when absent
     bool pad_hole = false; // shape is the bore of an overridden pad, possibly a slot
+    bool is_cutout = false; // true when Kind::Edge comes from Board::cutouts (never relaxed by edge-pad windows)
 };
 
 // Effective clearance of a net: the board-wide floor, plus the safety margin.
@@ -88,6 +89,29 @@ std::vector<Violation> verify_routes_raw(const Board& b, const RouteResult& r, c
 
 class SpatialIndex;
 
+// Local outline-clearance window for a pad deliberately placed at or straddling the board
+// outline (edge-connector finger or castellated half-hole pad). Relaxes edge_clearance_um
+// strictly against outer board boundaries (never board cutouts), strictly for the pad's own
+// net and compatible layer, and strictly for track copper inside the pad's local entry window.
+struct EdgePadOutlineWindow {
+    int pad = -1;                  // index into Board::pads
+    int net = -1;                  // owning net (>= 0)
+    int layer = -1;                // copper layer (-1 = all layers)
+    Shape pad_shape;               // pad copper shape touching/near the outer boundary
+    Box window;                    // local entry window (pad bbox extended inward up to edge_clearance_um)
+    bool crosses_outline = false;  // true if pad copper touches or crosses the outer outline
+};
+
+// Recognize edge-connector fingers and castellated half-hole pads whose copper touches,
+// crosses, or lies within edge_clearance_um of Board::boundaries while still having on-board
+// copper (excluding pads in board cutouts or wholly outside the board).
+std::vector<EdgePadOutlineWindow> edge_pad_outline_windows(const Board& b, double edge_clearance_um);
+
+// True when a non-via track `shape` of `(net, layer)` is exempted from `edge_clearance_um`
+// against outer boundary edge `[edge_a, edge_b]` by one of `windows`.
+bool edge_window_exempts(const std::vector<EdgePadOutlineWindow>& windows, int net, int layer, bool via,
+                         const Shape& shape, Vec2 edge_a, Vec2 edge_b, double edge_clearance_um);
+
 // Exact check of one piece of routed copper against a board's static items (pads, keepouts,
 // existing copper, the edge, holes) and its outline: the verifier's own rules, built once
 // and queried per item. `opt` must already include the margin (with_margin).
@@ -102,6 +126,18 @@ public:
     bool clear(int net, int layer, bool via, const Shape& shape, double drill) const {
         std::vector<Violation> v;
         check(net, layer, via, shape, drill, v);
+        return v.empty();
+    }
+    // Opt-in outline-window check: enforces all StaticChecker rules (including strict cutout
+    // edge_clearance_um and foreign-net edge_clearance_um), relaxing outer-boundary
+    // edge_clearance_um and outline containment ONLY inside matching EdgePadOutlineWindows.
+    void check_with_edge_windows(int net, int layer, bool via, const Shape& shape, double drill,
+                                 const std::vector<EdgePadOutlineWindow>& windows,
+                                 std::vector<Violation>& out) const;
+    bool clear_with_edge_windows(int net, int layer, bool via, const Shape& shape, double drill,
+                                 const std::vector<EdgePadOutlineWindow>& windows) const {
+        std::vector<Violation> v;
+        check_with_edge_windows(net, layer, via, shape, drill, windows, v);
         return v.empty();
     }
 
