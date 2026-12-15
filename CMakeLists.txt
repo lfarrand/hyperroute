@@ -48,6 +48,7 @@ add_library(kr_core STATIC
   src/router_incremental.cpp
   src/router_portfolio.cpp
   src/power_planes.cpp
+  src/routing_plan.cpp
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
