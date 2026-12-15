@@ -1296,6 +1296,7 @@ private:
     void plan_escapes(RouteResult& res);
     bool plan_graphic_access();
     bool plan_boxed_pad_access();
+    bool plan_no_terminal_pad_access();
 
     // The escape's via (every layer) and stub (its pad's layer) as extra terminals of its pad.
     void add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<int>& out);
