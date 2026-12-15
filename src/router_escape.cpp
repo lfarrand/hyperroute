@@ -299,8 +299,10 @@ void GridRouter::add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<in
         }
 }
 
-void GridRouter::finish_escapes(RouteResult& res) {
+void GridRouter::collect_used_escapes(RouteResult& res, int* via_escapes_out, int* used_vias_out, int* used_stubs_out,
+                                      int* pad_stubs_out, std::vector<uint8_t>* used_flags) const {
     int used_vias = 0, used_stubs = 0, via_escapes = 0, pad_stubs = 0;
+    if (used_flags) used_flags->assign(escapes_.size(), 0);
     auto trim_same_layer_stub = [&](const Escape& e, const std::vector<Vec2>& hits) -> std::vector<Vec2> {
         if (e.pts.size() < 2 || hits.empty()) return e.pts;
         std::size_t max_seg = 0;
@@ -340,7 +342,8 @@ void GridRouter::finish_escapes(RouteResult& res) {
         }
         return trimmed;
     };
-    for (auto& e : escapes_) {
+    for (std::size_t ei = 0; ei < escapes_.size(); ++ei) {
+        const auto& e = escapes_[ei];
         if (e.dia > 0) ++via_escapes;
         if (e.nodes.empty() || states_[e.net].routed == 0) continue;
         bool used_same = false, used_other = false;
@@ -373,8 +376,9 @@ void GridRouter::finish_escapes(RouteResult& res) {
             for (int n : terms[j])
                 if (std::find(e.nodes.begin(), e.nodes.end(), n) != e.nodes.end()) mark_hit(n);
         }
-        e.used = used_same || used_other;
-        if (!e.used) continue;
+        const bool used = used_same || used_other;
+        if (used_flags) (*used_flags)[ei] = used ? 1 : 0;
+        if (!used) continue;
         if (e.dia > 0 && used_other) {
             ++used_vias;
             res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
@@ -389,6 +393,17 @@ void GridRouter::finish_escapes(RouteResult& res) {
             res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
         }
     }
+    if (via_escapes_out) *via_escapes_out = via_escapes;
+    if (used_vias_out) *used_vias_out = used_vias;
+    if (used_stubs_out) *used_stubs_out = used_stubs;
+    if (pad_stubs_out) *pad_stubs_out = pad_stubs;
+}
+
+void GridRouter::finish_escapes(RouteResult& res) {
+    int via_escapes = 0, used_vias = 0, used_stubs = 0, pad_stubs = 0;
+    std::vector<uint8_t> used_flags;
+    collect_used_escapes(res, &via_escapes, &used_vias, &used_stubs, &pad_stubs, &used_flags);
+    for (std::size_t i = 0; i < escapes_.size(); ++i) escapes_[i].used = used_flags[i] != 0;
     work_.fixed_wires.resize(base_wires_);
     work_.fixed_vias.resize(base_vias_);
     if (via_escapes) {

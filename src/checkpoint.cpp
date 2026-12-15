@@ -20,9 +20,12 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <io.h>
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <signal.h>
+#include <unistd.h>
 #endif
 
 namespace kr {
@@ -37,6 +40,32 @@ std::FILE* open_exclusive_file(const fs::path& p) {
     return _wfopen_s(&f, p.c_str(), L"wbx") == 0 ? f : nullptr;
 #else
     return std::fopen(p.c_str(), "wbx");
+#endif
+}
+
+bool sync_file_handle(std::FILE* f) {
+    if (std::fflush(f) != 0) return false;
+#ifdef _WIN32
+    const int fd = _fileno(f);
+    return fd >= 0 && _commit(fd) == 0;
+#else
+    const int fd = ::fileno(f);
+    return fd >= 0 && ::fsync(fd) == 0;
+#endif
+}
+
+void sync_parent_dir(const fs::path& target) {
+#ifndef _WIN32
+    fs::path parent = target.parent_path();
+    if (parent.empty()) parent = ".";
+    int fd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY);
+    if (fd < 0) fd = ::open(parent.c_str(), O_RDONLY);
+    if (fd >= 0) {
+        (void)::fsync(fd);
+        ::close(fd);
+    }
+#else
+    (void)target;
 #endif
 }
 
@@ -113,7 +142,7 @@ bool write_file_atomic(const fs::path& target, std::string_view content, std::st
     std::FILE* f = nullptr;
     for (int attempt = 0; attempt < 16 && !f; ++attempt) {
         tmp = target;
-        tmp += ".tmp." + random_tmp_tag();
+        tmp += ".kr-tmp-" + random_tmp_tag();
         f = open_exclusive_file(tmp);
     }
     if (!f) {
@@ -121,18 +150,34 @@ bool write_file_atomic(const fs::path& target, std::string_view content, std::st
         return false;
     }
     bool ok = content.empty() || std::fwrite(content.data(), 1, content.size(), f) == content.size();
+    ok = ok && sync_file_handle(f);
     ok = (std::fclose(f) == 0) && ok;
     if (!ok) {
-        if (error) *error = "write failed for '" + tmp.string() + "'";
+        if (error) *error = "write or sync failed for '" + tmp.string() + "'";
         fs::remove(tmp, ec);
         return false;
     }
-    fs::rename(tmp, target, ec);
+#ifdef _WIN32
+    constexpr int kRenameAttempts = 5;
+#else
+    constexpr int kRenameAttempts = 1;
+#endif
+    for (int attempt = 0; attempt < kRenameAttempts; ++attempt) {
+        ec.clear();
+        fs::rename(tmp, target, ec);
+        if (!ec) break;
+        if (attempt + 1 < kRenameAttempts && ec == std::errc::permission_denied) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10 * (attempt + 1)));
+            continue;
+        }
+        break;
+    }
     if (ec) {
         if (error) *error = "cannot move '" + tmp.string() + "' to '" + target.string() + "': " + ec.message();
         fs::remove(tmp, ec);
         return false;
     }
+    sync_parent_dir(target);
     return true;
 }
 
@@ -167,43 +212,53 @@ CheckpointScore score_route_result(const RouteResult& res, int violations) {
 }
 
 CheckpointWriter::CheckpointWriter(const Board& board, fs::path output_path, std::string session_name,
-                                   std::string base_design, std::function<void(const std::string&)> log)
+                                   std::string base_design, std::function<void(const std::string&)> info_log,
+                                   std::function<void(const std::string&)> error_log, bool write_to_disk)
     : board_(board),
       output_path_(std::move(output_path)),
       session_name_(std::move(session_name)),
       base_design_(std::move(base_design)),
-      log_(std::move(log)) {}
+      info_log_(std::move(info_log)),
+      error_log_(std::move(error_log)),
+      write_to_disk_(write_to_disk) {}
 
 bool CheckpointWriter::consider(const RouteResult& res, const CheckpointScore& score, const std::string& stage, int pass) {
     std::lock_guard<std::mutex> lk(mu_);
     if (!checkpoint_better(score, best_score_)) return false;
 
-    std::ostringstream ses;
-    try {
-        write_ses(ses, board_, res, session_name_, base_design_);
-    } catch (const std::exception& e) {
-        if (log_) log_("checkpoint: render failed at " + stage + ": " + e.what());
-        return false;
-    }
+    auto report_error = [&](const std::string& msg) {
+        if (error_log_) error_log_(msg);
+        else if (info_log_) info_log_(msg);
+    };
 
-    std::string err;
-    if (!write_file_atomic(output_path_, ses.str(), &err)) {
-        if (log_) log_("checkpoint: write failed at " + stage + ": " + err);
-        return false;
+    if (write_to_disk_) {
+        std::ostringstream ses;
+        try {
+            write_ses(ses, board_, res, session_name_, base_design_);
+        } catch (const std::exception& e) {
+            report_error("checkpoint: render failed at " + stage + ": " + e.what());
+            return false;
+        }
+
+        std::string err;
+        if (!write_file_atomic(output_path_, ses.str(), &err)) {
+            report_error("checkpoint: write failed at " + stage + ": " + err);
+            return false;
+        }
+        ++writes_;
     }
 
     best_score_ = score;
     best_stage_ = stage;
     best_result_ = res;
-    ++writes_;
 
-    if (log_) {
+    if (write_to_disk_ && info_log_) {
         std::ostringstream msg;
         msg << std::fixed << std::setprecision(2) << "checkpoint #" << writes_ << " (" << stage;
         if (pass > 0) msg << " pass " << pass;
         msg << "): " << score.routed << "/" << res.connections << " routed, " << score.violations << " violations, "
             << score.vias << " vias, " << score.track_mm << " mm -> " << output_path_.string();
-        log_(msg.str());
+        info_log_(msg.str());
     }
     return true;
 }
@@ -294,35 +349,36 @@ std::string format_watchdog_line(const WatchdogSnapshot& snap) {
     return o.str();
 }
 
-ProgressWatchdog::ProgressWatchdog(double interval_s, std::function<void(const std::string&)> sink)
-    : interval_s_(interval_s), sink_(std::move(sink)), run_start_(std::chrono::steady_clock::now()) {
-    stage_start_ = run_start_;
+ProgressWatchdog::Clock::duration ProgressWatchdog::clamp_interval(double interval_s) {
+    return std::max(Clock::duration{1},
+                    std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(std::min(interval_s, 1e7))));
+}
+
+ProgressWatchdog::ProgressWatchdog(double interval_s, std::function<void(const std::string&)> sink, bool start_thread,
+                                   TimePoint start_time, std::string initial_stage, int initial_pass)
+    : interval_s_(interval_s),
+      interval_(interval_s > 0.0 ? clamp_interval(interval_s) : Clock::duration{0}),
+      sink_(std::move(sink)),
+      run_start_(start_time),
+      stage_(std::move(initial_stage)),
+      pass_(initial_pass),
+      stage_start_(start_time) {
     if (interval_s_ > 0.0 && sink_) {
-        const auto dur = std::max(
-            std::chrono::steady_clock::duration{1},
-            std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                std::chrono::duration<double>(std::min(interval_s_, 1e7))));
-        next_fire_ = stage_start_ + dur;
-        worker_ = std::thread(&ProgressWatchdog::run_loop, this);
+        next_fire_ = stage_start_ + interval_;
+        if (start_thread) worker_ = std::thread(&ProgressWatchdog::run_loop, this);
     }
 }
 
 ProgressWatchdog::~ProgressWatchdog() { stop(); }
 
-void ProgressWatchdog::enter_stage(std::string stage, int pass) {
+void ProgressWatchdog::enter_stage(std::string stage, int pass, TimePoint now) {
     {
         std::lock_guard<std::mutex> lk(mu_);
         stage_ = std::move(stage);
         pass_ = pass;
         ++stage_gen_;
-        stage_start_ = std::chrono::steady_clock::now();
-        if (interval_s_ > 0.0) {
-            const auto dur = std::max(
-                std::chrono::steady_clock::duration{1},
-                std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                    std::chrono::duration<double>(std::min(interval_s_, 1e7))));
-            next_fire_ = stage_start_ + dur;
-        }
+        stage_start_ = now;
+        if (interval_s_ > 0.0) next_fire_ = stage_start_ + interval_;
     }
     cv_.notify_one();
 }
@@ -332,6 +388,27 @@ void ProgressWatchdog::record_commit(std::string net_name, int routed_conns, int
     last_net_ = std::move(net_name);
     last_routed_ = routed_conns;
     total_connections_ = total_conns;
+}
+
+bool ProgressWatchdog::poll_at(TimePoint now) {
+    std::string line;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (stopped_ || !(interval_s_ > 0.0) || !sink_ || now < next_fire_) return false;
+        WatchdogSnapshot snap;
+        snap.stage = stage_;
+        snap.pass = pass_;
+        snap.stage_elapsed_s = std::chrono::duration<double>(now - stage_start_).count();
+        snap.total_elapsed_s = std::chrono::duration<double>(now - run_start_).count();
+        snap.last_net = last_net_;
+        snap.last_routed = last_routed_;
+        snap.total_connections = total_connections_;
+        ++emissions_;
+        next_fire_ = now + interval_;
+        line = format_watchdog_line(snap);
+    }
+    sink_(line);
+    return true;
 }
 
 void ProgressWatchdog::stop() {
@@ -350,32 +427,17 @@ int ProgressWatchdog::emissions() const {
 }
 
 void ProgressWatchdog::run_loop() {
-    const auto interval = std::max(
-        std::chrono::steady_clock::duration{1},
-        std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-            std::chrono::duration<double>(std::min(interval_s_, 1e7))));
     std::unique_lock<std::mutex> lk(mu_);
     while (!stopped_) {
-        const auto target = next_fire_;
+        const TimePoint target = next_fire_;
         const uint64_t gen = stage_gen_;
         cv_.wait_until(lk, target, [this, gen] { return stopped_ || stage_gen_ != gen; });
         if (stopped_) break;
         if (stage_gen_ != gen) continue;
-        const auto now = std::chrono::steady_clock::now();
+        const TimePoint now = Clock::now();
         if (now < next_fire_) continue;
-        WatchdogSnapshot snap;
-        snap.stage = stage_;
-        snap.pass = pass_;
-        snap.stage_elapsed_s = std::chrono::duration<double>(now - stage_start_).count();
-        snap.total_elapsed_s = std::chrono::duration<double>(now - run_start_).count();
-        snap.last_net = last_net_;
-        snap.last_routed = last_routed_;
-        snap.total_connections = total_connections_;
-        ++emissions_;
-        next_fire_ = now + interval;
-        const std::string line = format_watchdog_line(snap);
         lk.unlock();
-        sink_(line);
+        (void)poll_at(now);
         lk.lock();
     }
 }

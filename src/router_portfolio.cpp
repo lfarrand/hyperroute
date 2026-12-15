@@ -13,6 +13,7 @@
 // completed attempts in canonical index order (0..N-1), the winning RouteResult and emitted .ses
 // are 100% bit-identical across any --threads count or concurrency cap.
 #include "kr/router.hpp"
+#include "kr/checkpoint.hpp"
 #include "page_alloc.hpp"
 
 #include <algorithm>
@@ -72,10 +73,15 @@ PortfolioSpec make_portfolio_spec(const RouterOptions& base, int idx) {
     PortfolioSpec spec;
     spec.opt = base;
     spec.opt.portfolio = 1;  // never recurse
-    // Worker attempts run silently; the orchestrator emits one deterministic summary after join.
+    // Worker attempts run silently; the orchestrator owns logging, watchdog, and serialized
+    // deterministic checkpoint delivery.
     spec.opt.verbose = false;
     spec.opt.log = nullptr;
     spec.opt.progress = nullptr;
+    spec.opt.checkpoint = false;
+    spec.opt.on_checkpoint = nullptr;
+    spec.opt.watchdog_log = nullptr;
+    spec.opt.watchdog_s = 0.0;
 
     auto enable_wide = [&]() {
         const bool was_wide = base.wide_batch;
@@ -226,9 +232,21 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
 
     std::vector<RouteResult> results(static_cast<std::size_t>(n));
     std::vector<PortfolioAttemptReport> reports(static_cast<std::size_t>(n));
+    std::vector<uint8_t> completed(static_cast<std::size_t>(n), 0);
     std::atomic<int> next_idx{0};
     std::mutex err_mu;
+    std::mutex emit_mu;
+    int next_emit = 0;
+    int running_best = -1;
+    int completed_count = 0;
     std::exception_ptr first_exc;
+
+    std::unique_ptr<ProgressWatchdog> watchdog;
+    if (opt.watchdog_s > 0.0 && opt.watchdog_log) {
+        watchdog = std::make_unique<ProgressWatchdog>(opt.watchdog_s, opt.watchdog_log, /*start_thread=*/true,
+                                                      ProgressWatchdog::Clock::now(), "portfolio", 0);
+        watchdog->record_commit("", 0, n);
+    }
 
     auto run_attempt = [&](int i) {
         const auto& spec = specs[static_cast<std::size_t>(i)];
@@ -248,6 +266,24 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
         rep.stopped_early = r.stopped_early;
         results[static_cast<std::size_t>(i)] = std::move(r);
         reports[static_cast<std::size_t>(i)] = std::move(rep);
+        // Serialize checkpoint delivery in canonical attempt order (0..n-1) so ties always
+        // resolve deterministically by lower attempt index regardless of completion order.
+        std::lock_guard<std::mutex> lk(emit_mu);
+        completed[static_cast<std::size_t>(i)] = 1;
+        ++completed_count;
+        if (watchdog) watchdog->record_commit(spec.label, completed_count, n);
+        if (opt.on_checkpoint) {
+            while (next_emit < n && completed[static_cast<std::size_t>(next_emit)]) {
+                const int idx = next_emit++;
+                if (running_best < 0 ||
+                    portfolio_better(reports[static_cast<std::size_t>(idx)],
+                                     reports[static_cast<std::size_t>(running_best)])) {
+                    running_best = idx;
+                    opt.on_checkpoint(results[static_cast<std::size_t>(idx)],
+                                      "portfolio:" + reports[static_cast<std::size_t>(idx)].label, idx + 1);
+                }
+            }
+        }
     };
 
     auto worker = [&]() {
@@ -278,6 +314,7 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
         for (int t = 1; t < max_concurrent; ++t) joiner.threads.emplace_back(worker);
         worker();
     }
+    if (watchdog) watchdog->stop();
     if (first_exc) std::rethrow_exception(first_exc);
 
     int best_idx = 0;

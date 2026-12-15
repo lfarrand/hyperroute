@@ -21,9 +21,10 @@
 
 namespace kr {
 
-// Atomic file write: creates a uniquely named sibling temp file exclusively, writes and closes
-// it, then atomically renames it over `target`. Removes the temp file if writing or renaming
-// fails, leaving any existing `target` untouched.
+// Durable atomic file write: creates a uniquely named sibling temp file exclusively, writes,
+// flushes, fsyncs/_commits it to storage, closes it, atomically renames it over `target`, and
+// syncs the parent directory on POSIX. Removes the temp file on failure, leaving any existing
+// `target` untouched.
 bool write_file_atomic(const std::filesystem::path& target, std::string_view content, std::string* error = nullptr);
 
 // Lexicographic quality score for best-so-far checkpoint selection:
@@ -42,15 +43,19 @@ bool checkpoint_better(const CheckpointScore& candidate, const CheckpointScore& 
 // Compute a CheckpointScore from a RouteResult and its verified violation count.
 CheckpointScore score_route_result(const RouteResult& res, int violations);
 
-// Thread-safe best-so-far checkpoint writer. Atomically writes `<output>` only when a new
-// candidate strictly improves upon the best score recorded so far.
+// Thread-safe best-so-far checkpoint tracker and optional atomic disk writer.
+// When `write_to_disk` is true, atomically writes `<output>` only when a new candidate strictly
+// improves upon the best score recorded so far. When `write_to_disk` is false, retains the best
+// candidate purely in memory (zero disk I/O) for graceful-stop / best-of-run flushing.
 class CheckpointWriter {
 public:
     CheckpointWriter(const Board& board, std::filesystem::path output_path, std::string session_name,
-                     std::string base_design, std::function<void(const std::string&)> log = nullptr);
+                     std::string base_design, std::function<void(const std::string&)> info_log = nullptr,
+                     std::function<void(const std::string&)> error_log = nullptr, bool write_to_disk = true);
 
-    // Evaluate `res` at `score`. If strictly better than best so far, atomically write `.ses`
-    // to `output_path` and return true; otherwise leave `output_path` untouched and return false.
+    // Evaluate `res` at `score`. If strictly better than best so far, update the retained best
+    // (and atomically write `.ses` to `output_path` when `write_to_disk` is true) and return true;
+    // otherwise leave `output_path` untouched and return false.
     bool consider(const RouteResult& res, const CheckpointScore& score, const std::string& stage, int pass = 0);
 
     int writes() const;
@@ -64,7 +69,9 @@ private:
     std::filesystem::path output_path_;
     std::string session_name_;
     std::string base_design_;
-    std::function<void(const std::string&)> log_;
+    std::function<void(const std::string&)> info_log_;
+    std::function<void(const std::string&)> error_log_;
+    bool write_to_disk_ = true;
 
     mutable std::mutex mu_;
     CheckpointScore best_score_{};
@@ -105,26 +112,39 @@ struct WatchdogSnapshot {
 
 std::string format_watchdog_line(const WatchdogSnapshot& snap);
 
-// Background watchdog that emits periodic diagnostic lines whenever a routing stage runs
-// longer than `interval_s` seconds (0 disables completely with no thread started).
+// Watchdog that emits periodic diagnostic lines whenever a routing stage runs longer than
+// `interval_s` seconds (0 disables completely with no thread started). Supports both a
+// background timer thread (`start_thread = true`) and deterministic clock-injected polling via
+// `poll_at(now)` (`start_thread = false`) for unit testing without wall-clock races.
 class ProgressWatchdog {
 public:
-    ProgressWatchdog(double interval_s, std::function<void(const std::string&)> sink);
+    using Clock = std::chrono::steady_clock;
+    using TimePoint = Clock::time_point;
+
+    ProgressWatchdog(double interval_s, std::function<void(const std::string&)> sink, bool start_thread = true,
+                     TimePoint start_time = Clock::now(), std::string initial_stage = "setup", int initial_pass = 0);
     ~ProgressWatchdog();
     ProgressWatchdog(const ProgressWatchdog&) = delete;
     ProgressWatchdog& operator=(const ProgressWatchdog&) = delete;
 
-    void enter_stage(std::string stage, int pass = 0);
+    void enter_stage(std::string stage, int pass = 0, TimePoint now = Clock::now());
     void record_commit(std::string net_name, int routed_conns, int total_conns);
+
+    // Deterministic step: if `now >= next_fire_` and watchdog is active, advances `next_fire_`,
+    // increments `emissions_`, invokes `sink_` with the formatted line, and returns true.
+    bool poll_at(TimePoint now);
+
     void stop();
     int emissions() const;
 
 private:
+    static Clock::duration clamp_interval(double interval_s);
     void run_loop();
 
     double interval_s_ = 0.0;
+    Clock::duration interval_{};
     std::function<void(const std::string&)> sink_;
-    std::chrono::steady_clock::time_point run_start_{};
+    TimePoint run_start_{};
 
     mutable std::mutex mu_;
     std::condition_variable cv_;
@@ -134,8 +154,8 @@ private:
     std::string last_net_;
     int last_routed_ = 0;
     int total_connections_ = 0;
-    std::chrono::steady_clock::time_point stage_start_{};
-    std::chrono::steady_clock::time_point next_fire_{};
+    TimePoint stage_start_{};
+    TimePoint next_fire_{};
     uint64_t stage_gen_ = 0;
     int emissions_ = 0;
     std::thread worker_;

@@ -45,6 +45,7 @@ void GridRouter::stamp_net(int net, int delta) {
     for (std::size_t i : stamp_touched_) stamp_mark_[i] = 0;
     stamp_touched_.clear();
     grid_stamp_.flush();
+    if (delta > 0) notify_watchdog_commit(net);
 }
 
 int GridRouter::bar_locked_copper(Ctx& cx, int net, const std::vector<int>& locked) const {
@@ -2084,6 +2085,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             std::to_string(repair_locked_rejects_) + " crossed a locked net, " + std::to_string(repair_many_rejects_) +
             " too many blockers, " + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count()) + " s");
         if (gained == 0) break;
+        maybe_checkpoint("repair", round + 1);
     }
     if (!extra_left() && opt_.repair_rounds > 0) note(res, "rip-up repair stopped at its work budget");
     if (repair_locked_rejects_ > 0 || repair_many_rejects_ > 0)

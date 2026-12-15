@@ -303,10 +303,13 @@ struct RouterOptions {
     // time limit were reached, keeping the best routing found so far.
     std::function<void(const Progress&)> progress;
     std::function<bool()> cancel;
-    // Optional checkpoint snapshot sink invoked when checkpoint == true after escape/prepare,
-    // negotiation/endgame/repair/cleanup passes, and verify.
+    // Optional checkpoint snapshot sink invoked on the routing thread (or serialized by the
+    // portfolio orchestrator) when on_checkpoint is set. When checkpoint == true, fires after
+    // escape/prepare, every negotiation pass, endgame, repair/cleanup passes, and verify; when
+    // checkpoint == false, fires only at settled conflict-free boundaries for in-memory retention.
     std::function<void(const struct RouteResult&, const std::string&, int)> on_checkpoint;
-    // Optional sink for watchdog progress lines (must be thread-safe; falls back to log if unset).
+    // Optional sink for watchdog progress lines (must be thread-safe; required for watchdog
+    // output so the background timer thread never invokes a non-thread-safe `log` sink).
     std::function<void(const std::string&)> watchdog_log;
     // The least time between two calls of cancel, in milliseconds. 0 or less asks it at every
     // check, which is what a test that must not depend on the clock sets.
@@ -915,7 +918,15 @@ struct RouteResult {
     std::vector<std::string> notes;
 };
 
+// Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`
+// via apply_initial_session() or use route_board_with_session() so the augmented Board is
+// preserved for write_ses() and verify_routes()); throws std::invalid_argument otherwise.
 RouteResult route_board(const Board& board, const RouterOptions& opt);
+
+// Load `opt.initial_session` (when non-empty) into `board` via apply_initial_session(),
+// mutating `board` in place so callers retain all resumed copper and padstacks for write_ses()
+// and verify_routes(), then route `board`.
+RouteResult route_board_with_session(Board& board, const RouterOptions& opt);
 
 // Exact clearance check of routed copper against pads, keepouts, the board edge
 // and other nets' routed copper. Pre-existing pad-to-pad issues are not reported.
