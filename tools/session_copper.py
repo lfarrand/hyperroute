@@ -272,15 +272,32 @@ def _board_items(net, item, to_nm, padstacks):
              "layers": list(layers)}]
 
 
+def _canonical_item(item):
+    """Order-independent key for a wire/via/shape item (matches _wire(..., canonicalize=True))."""
+    if item[0] == "wire":
+        pts = item[3]
+        return ("wire", item[1], item[2], min(pts, pts[::-1]))
+    return item
+
+
+def _segment_key(board_item):
+    """Order-independent key for one KiCad 2-point track segment (or None for a via)."""
+    if board_item["kind"] != "track":
+        return None
+    a, b = tuple(board_item["start"]), tuple(board_item["end"])
+    return (board_item["layer"], board_item["width"], min((a, b), (b, a)))
+
+
 def changes(dsn_text, ses_text):
     """What the session adds to and removes from the DSN's board:
     {"add": [item], "remove": [item], "kept": N, "skipped": [text]}.
 
     An item is {"kind": "track", "net", "layer", "width", "start": [x, y], "end": [x, y]} or
     {"kind": "via", "net", "pos": [x, y], "padstack", "diameter", "drill", "layers"}, in nm with
-    KiCad's Y. "kept" counts the DSN's wires and vias the session repeats, and those it cannot
-    repeat (no net, or a net the DSN's network does not list), which are never removed. "skipped" names
-    what could not be turned into a track: a wire that is not a path."""
+    KiCad's Y. "kept" counts the DSN's wires and vias the session repeats (plus surviving
+    segments of a trimmed polyline), and those it cannot repeat (no net, or a net the DSN's
+    network does not list), which are never removed. "skipped" names what could not be turned into
+    a track: a wire that is not a path."""
     unit, value = resolution(ses_text)
     dsn_unit, dsn_value = resolution(dsn_text)
     if (unit, value) != (dsn_unit, dsn_value):
@@ -291,24 +308,67 @@ def changes(dsn_text, ses_text):
         return round(v * nm)
 
     before = dsn_items(dsn_text)
-    after, padstacks = session_items(ses_text)
+    # Read session wires without reversing endpoint order so newly created tracks keep the
+    # orientation written in the .ses (matching KiCad ImportSpecctraSES), while still comparing
+    # against DSN wiring canonically.
+    after_raw, padstacks = session_items(ses_text, canonicalize=False)
     nets = dsn_nets(dsn_text)
     result = {"add": [], "remove": [], "kept": 0, "skipped": []}
-    for net in sorted(set(before) | set(after)):
+    for net in sorted(set(before) | set(after_raw)):
         old = collections.Counter(before.get(net, []))
-        new = collections.Counter(after.get(net, []))
+        raw_by_canon = {}
+        new = collections.Counter()
+        for raw_item in after_raw.get(net, []):
+            citem = _canonical_item(raw_item)
+            new[citem] += 1
+            raw_by_canon.setdefault(citem, []).append(raw_item)
         result["kept"] += sum((old & new).values())
         if net not in nets:
             # Copper with no net, or a net the network does not list: the router keeps it as an
             # obstacle but its session cannot repeat it, so its absence there removes nothing.
             result["kept"] += sum((old - new).values())
             old = new & old
-        for key, side in (("add", new - old), ("remove", old - new)):
-            for item in sorted(side.elements(), key=lambda i: (_ORDER[i[0]], repr(i))):
-                if item[0] == "shape":
-                    result["skipped"].append("%s: a wire of net %s that is not a path: %s" % (key, net, item[1][:80]))
+        net_add = []
+        for citem in sorted((new - old).elements(), key=lambda i: (_ORDER[i[0]], repr(i))):
+            raw_item = raw_by_canon[citem].pop(0)
+            if raw_item[0] == "shape":
+                result["skipped"].append("add: a wire of net %s that is not a path: %s" % (net, raw_item[1][:80]))
+                continue
+            net_add.extend(_board_items(net, raw_item, to_nm, padstacks))
+        net_remove = []
+        for citem in sorted((old - new).elements(), key=lambda i: (_ORDER[i[0]], repr(i))):
+            if citem[0] == "shape":
+                result["skipped"].append("remove: a wire of net %s that is not a path: %s" % (net, citem[1][:80]))
+                continue
+            net_remove.extend(_board_items(net, citem, to_nm, padstacks))
+        # KiCad stores 2-point tracks, not polylines: when --drop-dangling trims a segment off a
+        # multi-segment DSN polyline, cancel surviving segments that appear in both add and remove
+        # so unchanged tracks stay untouched on the board with their original UUID and orientation.
+        add_segs = collections.Counter(k for t in net_add if (k := _segment_key(t)) is not None)
+        rem_segs = collections.Counter(k for t in net_remove if (k := _segment_key(t)) is not None)
+        common = add_segs & rem_segs
+        if common:
+            result["kept"] += sum(common.values())
+            drop_add = collections.Counter(common)
+            filtered_add = []
+            for item in net_add:
+                k = _segment_key(item)
+                if k is not None and drop_add[k] > 0:
+                    drop_add[k] -= 1
                     continue
-                result[key].extend(_board_items(net, item, to_nm, padstacks))
+                filtered_add.append(item)
+            net_add = filtered_add
+            drop_rem = collections.Counter(common)
+            filtered_rem = []
+            for item in net_remove:
+                k = _segment_key(item)
+                if k is not None and drop_rem[k] > 0:
+                    drop_rem[k] -= 1
+                    continue
+                filtered_rem.append(item)
+            net_remove = filtered_rem
+        result["add"].extend(net_add)
+        result["remove"].extend(net_remove)
     return result
 
 

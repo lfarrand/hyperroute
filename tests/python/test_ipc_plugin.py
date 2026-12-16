@@ -261,6 +261,44 @@ class SessionCopper(unittest.TestCase):
         self.assertIn("remove: a wire of net A that is not a path", c["skipped"][0])
         self.assertEqual([(i["kind"], i["net"]) for i in c["remove"]], [("via", "A")])  # the via of no net stays
 
+    def test_trimmed_polyline_keeps_surviving_segments_and_preserves_ses_orientation(self):
+        # Regression (Step S8 ipc_headless_check on pic_programmer Q1 move):
+        # 1) When --drop-dangling trims 1 segment off a 3-segment DSN polyline, surviving segments
+        #    must cancel between add and remove so unchanged tracks keep their UUIDs and orientation.
+        # 2) Newly added .ses wires with end < start in DSN coords keep their .ses (start, end)
+        #    order (matching KiCad ImportSpecctraSES), while non-path session wires are still skipped.
+        dsn = (
+            '(pcb x (resolution um 10) (network (net "Net-(Q1-B)" (pins Q1-2 R8-2)) (net C (pins R1-1)))\n'
+            ' (wiring\n'
+            '  (wire (path F.Cu 500 147320 -69215 147320 -70485 145256 -72548.8 145256 -86677.5)(net "Net-(Q1-B)"))\n'
+            ' ))'
+        )
+        ses = (
+            '(session s (routes (resolution um 10) (network_out\n'
+            '  (net "Net-(Q1-B)"\n'
+            '    (wire (path F.Cu 5000 1473200 -704850 1452560 -725488 1452560 -866775))\n'
+            '  )\n'
+            '  (net C\n'
+            '    (wire (path F.Cu 2500 30000 -10000 10000 -20000))\n'
+            '    (wire (qarc F.Cu 2500 0 0 100 100 50 50))\n'
+            '  )\n'
+            ')))'
+        )
+        c = sc.changes(dsn, ses)
+        # Only the 1 dangling segment of Net-(Q1-B) is removed; the 2 surviving segments stay untouched.
+        self.assertEqual(c["kept"], 2)
+        self.assertEqual(c["remove"], [{
+            "kind": "track", "net": "Net-(Q1-B)", "layer": "F.Cu", "width": 500000,
+            "start": [147320000, 70485000], "end": [147320000, 69215000],
+        }])
+        # Net C's added wire keeps its original .ses direction (start 30mm -> end 10mm), not reversed.
+        self.assertEqual(c["add"], [{
+            "kind": "track", "net": "C", "layer": "F.Cu", "width": 250000,
+            "start": [3000000, 1000000], "end": [1000000, 2000000],
+        }])
+        self.assertEqual(len(c["skipped"]), 1)
+        self.assertIn("add: a wire of net C that is not a path", c["skipped"][0])
+
     def test_resolutions_must_agree(self):
         with self.assertRaises(ValueError):
             sc.changes("(resolution um 10)", "(resolution um 100)")
