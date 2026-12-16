@@ -430,6 +430,28 @@ TEST_CASE("Thermal placement: Lee's synthetic inductor + derating capacitors ben
     const std::string sweep_json = sweep.to_json();
     CHECK(sweep_json.find("\"simulated\": true") != std::string::npos);
     CHECK(sweep_json.find(kThermalDcDisclaimer) != std::string::npos);
+
+    // Regression test: verify monotone trade-off curve holds across different placer seeds
+    // (different initial legal basins, matching cross-platform baseline variations).
+    for (std::uint64_t alt_seed : {std::uint64_t{1}, std::uint64_t{42}}) {
+        PlacerOptions alt_popt = bm.placer_opt;
+        alt_popt.seed = alt_seed;
+        const ThermalTradeoffSweepResult alt_sw = sweep_thermal_weight_tradeoff(
+            bm.board, bm.specs, weights, {}, alt_popt, bm.copper, on_opt);
+        REQUIRE(alt_sw.ok);
+        REQUIRE(alt_sw.points.size() == weights.size());
+        for (std::size_t i = 0; i < alt_sw.points.size(); ++i) {
+            REQUIRE(alt_sw.points[i].ok);
+            REQUIRE(alt_sw.points[i].legal);
+            if (i > 0) {
+                CHECK(alt_sw.points[i].peak_limited_rise_c <=
+                      alt_sw.points[i - 1].peak_limited_rise_c);
+            }
+        }
+        CHECK(alt_sw.points.front().peak_limited_rise_c -
+                  alt_sw.points.back().peak_limited_rise_c >
+              2.0);
+    }
 }
 
 TEST_CASE("Thermal placement: 20-candidate kernel vs full-solver Spearman rho >= 0.90 & edge correction",

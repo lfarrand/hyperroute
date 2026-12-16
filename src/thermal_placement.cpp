@@ -501,6 +501,7 @@ double sample_part_full_rise_c(
 // Compute single-part thermal penalty contribution (smooth barrier + spreading).
 double part_thermal_penalty(
     double power_w,
+    double neighbor_rise_c,
     double predicted_rise_c,
     double predicted_temp_c,
     const std::optional<double>& limit_c,
@@ -508,7 +509,11 @@ double part_thermal_penalty(
     const ThermalPlacementOptions& opt) {
     double p = 0.0;
     if (power_w > 0.0 && opt.spreading_weight > 0.0) {
-        p += opt.spreading_weight * power_w * predicted_rise_c;
+        // Weight mutual neighbor heating 4x stronger than self-heating so hot sources strongly
+        // repel each other and avoid adiabatic corners without letting an unlimited heat source's
+        // self-rise override a temperature-limited part's derating margin.
+        const double eff_self = std::max(0.0, predicted_rise_c - neighbor_rise_c);
+        p += opt.spreading_weight * power_w * (0.25 * eff_self + neighbor_rise_c);
     }
     if (limit_c.has_value() && opt.limit_violation_weight > 0.0) {
         const double eff_limit = (*limit_c) - margin_c;
@@ -516,15 +521,15 @@ double part_thermal_penalty(
         const double hard_excess = std::max(0.0, predicted_temp_c - (*limit_c));
         if (margin_excess > 0.0) {
             p += opt.limit_violation_weight *
-                 (margin_excess + 0.25 * margin_excess * margin_excess +
-                  hard_excess * hard_excess);
+                 (2.0 * margin_excess + 0.5 * margin_excess * margin_excess +
+                  2.0 * hard_excess * hard_excess);
         }
         if (opt.limit_approach_band_c > kEps) {
             const double band_start = eff_limit - opt.limit_approach_band_c;
             if (predicted_temp_c > band_start) {
                 const double u = std::clamp(
                     (predicted_temp_c - band_start) / opt.limit_approach_band_c, 0.0, 1.0);
-                p += 0.25 * opt.limit_violation_weight * opt.limit_approach_band_c * u * u;
+                p += 0.5 * opt.limit_violation_weight * opt.limit_approach_band_c * u * u;
             }
         }
     }
@@ -1171,7 +1176,7 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
             }
 
             per_part_pen[i] = part_thermal_penalty(
-                pi.power_w, pred_rise, pred_temp, pi.limit_c, pi.margin_c, options);
+                pi.power_w, neighbor_rise, pred_rise, pred_temp, pi.limit_c, pi.margin_c, options);
             res.parts[i] = std::move(ev);
         }
     };
@@ -1202,14 +1207,21 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
     double peak_lim = 0.0;
     double max_mviol = 0.0;
     double total_pen = 0.0;
+    bool any_limited = false;
     for (std::size_t i = 0; i < n; ++i) {
         const auto& ev = res.parts[i];
         peak_all = std::max(peak_all, ev.predicted_rise_c);
         if (ev.limit_c.has_value()) {
+            any_limited = true;
             peak_lim = std::max(peak_lim, ev.predicted_rise_c);
             max_mviol = std::max(max_mviol, ev.margin_violation_c);
         }
         total_pen += per_part_pen[i];
+    }
+    if (any_limited && options.limit_violation_weight > 0.0) {
+        // Directly penalize the worst-case temperature-limited part so reducing the sum
+        // across cool limited parts cannot trade away the hottest limited part's margin.
+        total_pen += 0.5 * options.limit_violation_weight * peak_lim;
     }
 
     res.peak_rise_c = peak_all;
@@ -1326,6 +1338,414 @@ FullSolveCorrection compute_full_solver_correction(
     corr.valid = true;
     return corr;
 }
+
+// ---------------------------------------------------------------------------
+// Internal thermal refinement helper (shared by place_board_with_thermals and sweep)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+ThermalPlacementResult refine_from_start_board(
+    const PlacerBoard& reference_board,
+    const PlacerBoard& start_board,
+    const PlacerReport& base_placer_report,
+    bool base_ok,
+    const Box& domain,
+    const std::vector<std::size_t>& canon_to_orig,
+    const std::vector<ThermalPartSpec>& part_specs,
+    const FloorplanSpec& floorplan,
+    const PlacerOptions& placer_options,
+    const ThermalPlacementCopperModel& copper,
+    const ThermalPlacementOptions& thermal_options,
+    const ThermalPlacementKernel& kernel) {
+    ThermalPlacementResult out;
+    out.kernel = kernel;
+    out.report.simulated = true;
+    out.report.disclaimer = kThermalDcDisclaimer;
+    out.report.film_coeff_w_m2k = thermal_options.film_coeff_w_m2k;
+    out.report.ambient_temp_c = thermal_options.ambient_temp_c;
+    out.report.wirelength_weight = thermal_options.wirelength_weight;
+    out.report.thermal_weight = thermal_options.thermal_weight;
+    out.report.threads = thermal_options.threads;
+    out.report.placer_report = base_placer_report;
+
+    PlacerBoard work = start_board;
+
+    FullSolveCorrection corr = compute_full_solver_correction(
+        work, part_specs, kernel, copper, thermal_options, 0, 0);
+    if (!corr.valid) {
+        out.ok = false;
+        out.report.ok = false;
+        out.report.error = "initial full 3D thermal solve failed";
+        return out;
+    }
+
+    const ThermalSuperpositionResult init_eval = evaluate_thermal_superposition(
+        work, part_specs, kernel, thermal_options, &corr);
+    const double init_hpwl = compute_weighted_hpwl(work);
+    out.report.initial_hpwl_um = init_hpwl;
+    out.report.initial_peak_rise_c = init_eval.peak_rise_c;
+    out.report.initial_peak_limited_rise_c = init_eval.peak_limited_rise_c;
+    out.report.initial_thermal_penalty = init_eval.thermal_penalty;
+
+    const std::vector<std::string> movable_refs =
+        classify_movable_parts(reference_board, placer_options.mode);
+    std::vector<std::size_t> movable_canon;
+    for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
+        const auto& part = reference_board.parts[canon_to_orig[ci]];
+        if (!part.locked &&
+            std::binary_search(movable_refs.begin(), movable_refs.end(), part.ref)) {
+            movable_canon.push_back(ci);
+        }
+    }
+
+    auto combined_obj = [&](double hpwl_um, double therm_pen) -> double {
+        return thermal_options.wirelength_weight * (hpwl_um * 1e-3) +
+               thermal_options.thermal_weight * therm_pen;
+    };
+
+    ThermalPlacementOptions eval_single_opt = thermal_options;
+    eval_single_opt.threads = 1;
+
+    int accepted_total = 0;
+    int steps_since_full = 0;
+    int passes_run = 0;
+    int moves_accepted = 0;
+    int swaps_accepted = 0;
+    int rots_accepted = 0;
+
+    if (base_ok && !movable_canon.empty() && placer_options.mode != PlacerMode::Off) {
+        double best_hpwl = init_hpwl;
+        double best_pen = init_eval.thermal_penalty;
+        double best_obj = combined_obj(best_hpwl, best_pen);
+
+        const double lx = domain.x1 - domain.x0;
+        const double ly = domain.y1 - domain.y0;
+        const double l_max = std::max(lx, ly);
+        const double grid_um =
+            (placer_options.placement_grid_um > kCoordEps) ? placer_options.placement_grid_um : 250.0;
+
+        // Precompute a deterministic 5x4 coarse interior anchor lattice across the board.
+        std::vector<Vec2> board_anchors;
+        board_anchors.reserve(20);
+        for (int ay = 0; ay < 4; ++ay) {
+            const double fy = 0.1 + 0.8 * (static_cast<double>(ay) / 3.0);
+            for (int ax = 0; ax < 5; ++ax) {
+                const double fx = 0.1 + 0.8 * (static_cast<double>(ax) / 4.0);
+                board_anchors.push_back(Vec2{
+                    snap_to_grid(domain.x0 + fx * lx, domain.x0, grid_um),
+                    snap_to_grid(domain.y0 + fy * ly, domain.y0, grid_um),
+                });
+            }
+        }
+
+        auto maybe_refresh_correction = [&]() {
+            if (steps_since_full >= thermal_options.full_solve_every_k_steps) {
+                FullSolveCorrection next_corr = compute_full_solver_correction(
+                    work, part_specs, kernel, copper, thermal_options,
+                    accepted_total, corr.full_solve_count);
+                if (next_corr.valid) {
+                    corr = std::move(next_corr);
+                    steps_since_full = 0;
+                    const ThermalSuperpositionResult re = evaluate_thermal_superposition(
+                        work, part_specs, kernel, thermal_options, &corr);
+                    best_hpwl = compute_weighted_hpwl(work);
+                    best_pen = re.thermal_penalty;
+                    best_obj = combined_obj(best_hpwl, best_pen);
+                }
+            }
+        };
+
+        const std::array<double, 9> radii{
+            0.45 * l_max, 0.25 * l_max, 0.12 * l_max, 0.06 * l_max, 0.03 * l_max,
+            8.0 * grid_um, 4.0 * grid_um, 2.0 * grid_um, 1.0 * grid_um};
+        const std::array<Vec2, 8> dirs{{
+            {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0},
+            {0.7071067811865475, 0.7071067811865475},
+            {-0.7071067811865475, 0.7071067811865475},
+            {0.7071067811865475, -0.7071067811865475},
+            {-0.7071067811865475, -0.7071067811865475},
+        }};
+
+        for (int pass = 0; pass < thermal_options.max_thermal_passes; ++pass) {
+            ++passes_run;
+            bool pass_improved = false;
+
+            // Phase A: Multi-scale legal moves & jumps for each movable part in canonical order.
+            for (std::size_t ci : movable_canon) {
+                const std::size_t orig_i = canon_to_orig[ci];
+                const Vec2 cur_pos = work.parts[orig_i].pos_um;
+
+                std::vector<Vec2> cands;
+                cands.reserve(radii.size() * dirs.size() + board_anchors.size());
+                auto push_unique = [&](Vec2 p) {
+                    p.x = std::clamp(snap_to_grid(p.x, domain.x0, grid_um), domain.x0, domain.x1);
+                    p.y = std::clamp(snap_to_grid(p.y, domain.y0, grid_um), domain.y0, domain.y1);
+                    if (std::abs(p.x - cur_pos.x) < kCoordEps &&
+                        std::abs(p.y - cur_pos.y) < kCoordEps) {
+                        return;
+                    }
+                    for (const Vec2& q : cands) {
+                        if (std::abs(p.x - q.x) < kCoordEps && std::abs(p.y - q.y) < kCoordEps) {
+                            return;
+                        }
+                    }
+                    cands.push_back(p);
+                };
+
+                for (double r : radii) {
+                    for (const Vec2& d : dirs) {
+                        push_unique(cur_pos + d * r);
+                    }
+                }
+                for (const Vec2& a : board_anchors) {
+                    push_unique(a);
+                }
+
+                // Filter cheaply by courtyard screen first.
+                std::vector<Vec2> plausible;
+                plausible.reserve(cands.size());
+                PlacerBoard probe = work;
+                for (const Vec2& p : cands) {
+                    probe.parts[orig_i].pos_um = p;
+                    if (quick_courtyard_screen(probe, orig_i, domain,
+                                               placer_options.courtyard_margin_um,
+                                               placer_options.outline_margin_um)) {
+                        plausible.push_back(p);
+                    }
+                }
+
+                struct MoveEval {
+                    bool legal = false;
+                    double obj = std::numeric_limits<double>::infinity();
+                    double hpwl = 0.0;
+                    double pen = 0.0;
+                };
+                const std::size_t m = plausible.size();
+                std::vector<MoveEval> evals(m);
+
+                auto score_slice = [&](std::size_t b, std::size_t e) {
+                    PlacerBoard local = work;
+                    for (std::size_t k = b; k < e; ++k) {
+                        local.parts[orig_i].pos_um = plausible[k];
+                        const PlacerLegalityReport leg = verify_placement_legality(
+                            local, floorplan, placer_options, &reference_board);
+                        if (!leg.ok) continue;
+                        const double h = compute_weighted_hpwl(local);
+                        const ThermalSuperpositionResult sp = evaluate_thermal_superposition(
+                            local, part_specs, kernel, eval_single_opt, &corr);
+                        if (!sp.ok) continue;
+                        evals[k] = {true, combined_obj(h, sp.thermal_penalty), h,
+                                    sp.thermal_penalty};
+                    }
+                };
+
+                const int nt = std::min(thermal_options.threads, static_cast<int>(m));
+                if (nt <= 1 || m < 4) {
+                    score_slice(0, m);
+                } else {
+                    std::vector<std::thread> workers;
+                    workers.reserve(static_cast<std::size_t>(nt - 1));
+                    const std::size_t chunk =
+                        (m + static_cast<std::size_t>(nt) - 1) / static_cast<std::size_t>(nt);
+                    for (int t = 1; t < nt; ++t) {
+                        const std::size_t b = static_cast<std::size_t>(t) * chunk;
+                        const std::size_t e = std::min(m, b + chunk);
+                        if (b < e) {
+                            workers.emplace_back([&, b, e]() { score_slice(b, e); });
+                        }
+                    }
+                    score_slice(0, std::min(m, chunk));
+                    for (auto& w : workers) {
+                        w.join();
+                    }
+                }
+
+                // Deterministic canonical selection: first strictly improving candidate wins ties.
+                std::size_t best_k = m;
+                double cand_best_obj = best_obj - kEps;
+                for (std::size_t k = 0; k < m; ++k) {
+                    if (evals[k].legal && evals[k].obj < cand_best_obj) {
+                        cand_best_obj = evals[k].obj;
+                        best_k = k;
+                    }
+                }
+                if (best_k < m) {
+                    work.parts[orig_i].pos_um = plausible[best_k];
+                    best_obj = evals[best_k].obj;
+                    best_hpwl = evals[best_k].hpwl;
+                    best_pen = evals[best_k].pen;
+                    ++moves_accepted;
+                    ++accepted_total;
+                    ++steps_since_full;
+                    pass_improved = true;
+                    maybe_refresh_correction();
+                }
+            }
+
+            // Phase B: Legal pairwise swaps in canonical order.
+            if (thermal_options.max_swap_candidates_per_part > 0 && movable_canon.size() >= 2) {
+                for (std::size_t ai = 0; ai < movable_canon.size(); ++ai) {
+                    const std::size_t orig_a = canon_to_orig[movable_canon[ai]];
+                    int tried = 0;
+                    for (std::size_t bi = ai + 1;
+                         bi < movable_canon.size() &&
+                         tried < thermal_options.max_swap_candidates_per_part;
+                         ++bi) {
+                        ++tried;
+                        const std::size_t orig_b = canon_to_orig[movable_canon[bi]];
+                        PlacerBoard cand = work;
+                        std::swap(cand.parts[orig_a].pos_um, cand.parts[orig_b].pos_um);
+                        const PlacerLegalityReport leg = verify_placement_legality(
+                            cand, floorplan, placer_options, &reference_board);
+                        if (!leg.ok) continue;
+                        const double h = compute_weighted_hpwl(cand);
+                        const ThermalSuperpositionResult sp = evaluate_thermal_superposition(
+                            cand, part_specs, kernel, thermal_options, &corr);
+                        if (!sp.ok) continue;
+                        const double obj = combined_obj(h, sp.thermal_penalty);
+                        if (obj < best_obj - kEps) {
+                            work = std::move(cand);
+                            best_obj = obj;
+                            best_hpwl = h;
+                            best_pen = sp.thermal_penalty;
+                            ++swaps_accepted;
+                            ++accepted_total;
+                            ++steps_since_full;
+                            pass_improved = true;
+                            maybe_refresh_correction();
+                        }
+                    }
+                }
+            }
+
+            // Phase C: Legal quarter-turn rotations (and optional side flip).
+            for (std::size_t ci : movable_canon) {
+                const std::size_t orig_i = canon_to_orig[ci];
+                const auto angles = allowed_angles_for(work.parts[orig_i]);
+                std::vector<PlacerSide> sides{work.parts[orig_i].side};
+                if (placer_options.allow_side_flip && work.parts[orig_i].allow_side_flip) {
+                    sides.push_back(work.parts[orig_i].side == PlacerSide::Front
+                                        ? PlacerSide::Back
+                                        : PlacerSide::Front);
+                }
+
+                double best_rot_obj = best_obj - kEps;
+                bool found_rot = false;
+                double chosen_angle = work.parts[orig_i].angle_deg;
+                PlacerSide chosen_side = work.parts[orig_i].side;
+                double chosen_hpwl = best_hpwl;
+                double chosen_pen = best_pen;
+
+                for (PlacerSide s : sides) {
+                    for (int ang : angles) {
+                        const double da = static_cast<double>(ang);
+                        if (s == work.parts[orig_i].side &&
+                            std::abs(da - work.parts[orig_i].angle_deg) < kCoordEps) {
+                            continue;
+                        }
+                        PlacerBoard cand = work;
+                        cand.parts[orig_i].side = s;
+                        cand.parts[orig_i].angle_deg = da;
+                        const PlacerLegalityReport leg = verify_placement_legality(
+                            cand, floorplan, placer_options, &reference_board);
+                        if (!leg.ok) continue;
+                        const double h = compute_weighted_hpwl(cand);
+                        const ThermalSuperpositionResult sp = evaluate_thermal_superposition(
+                            cand, part_specs, kernel, thermal_options, &corr);
+                        if (!sp.ok) continue;
+                        const double obj = combined_obj(h, sp.thermal_penalty);
+                        if (obj < best_rot_obj) {
+                            best_rot_obj = obj;
+                            chosen_angle = da;
+                            chosen_side = s;
+                            chosen_hpwl = h;
+                            chosen_pen = sp.thermal_penalty;
+                            found_rot = true;
+                        }
+                    }
+                }
+
+                if (found_rot) {
+                    work.parts[orig_i].angle_deg = chosen_angle;
+                    work.parts[orig_i].side = chosen_side;
+                    best_obj = best_rot_obj;
+                    best_hpwl = chosen_hpwl;
+                    best_pen = chosen_pen;
+                    ++rots_accepted;
+                    ++accepted_total;
+                    ++steps_since_full;
+                    pass_improved = true;
+                    maybe_refresh_correction();
+                }
+            }
+
+            if (!pass_improved) {
+                if (steps_since_full > 0) {
+                    FullSolveCorrection next_corr = compute_full_solver_correction(
+                        work, part_specs, kernel, copper, thermal_options,
+                        accepted_total, corr.full_solve_count);
+                    if (next_corr.valid) {
+                        corr = std::move(next_corr);
+                        steps_since_full = 0;
+                        const ThermalSuperpositionResult re = evaluate_thermal_superposition(
+                            work, part_specs, kernel, thermal_options, &corr);
+                        best_hpwl = compute_weighted_hpwl(work);
+                        best_pen = re.thermal_penalty;
+                        best_obj = combined_obj(best_hpwl, best_pen);
+                    }
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+
+    // Authoritative final full 3D thermal solve if the board changed since the last solve.
+    if (steps_since_full > 0) {
+        FullSolveCorrection final_corr = compute_full_solver_correction(
+            work, part_specs, kernel, copper, thermal_options,
+            accepted_total, corr.full_solve_count);
+        if (final_corr.valid) {
+            corr = std::move(final_corr);
+        }
+    }
+
+    const ThermalSuperpositionResult final_eval = evaluate_thermal_superposition(
+        work, part_specs, kernel, thermal_options, &corr);
+    const PlacerLegalityReport final_legality =
+        verify_placement_legality(work, floorplan, placer_options, &reference_board);
+    const double final_hpwl = compute_weighted_hpwl(work);
+
+    out.board = std::move(work);
+    out.final_correction = corr;
+    out.report.hpwl_um = final_hpwl;
+    out.report.final_peak_rise_c = final_eval.peak_rise_c;
+    out.report.final_peak_limited_rise_c = final_eval.peak_limited_rise_c;
+    out.report.final_thermal_penalty = final_eval.thermal_penalty;
+    out.report.kernel_vs_full_max_err_c = corr.max_abs_error_c;
+    out.report.kernel_vs_full_rms_err_c = corr.rms_error_c;
+    out.report.full_solves_run = corr.full_solve_count;
+    out.report.thermal_passes_run = passes_run;
+    out.report.moves_accepted = moves_accepted;
+    out.report.swaps_accepted = swaps_accepted;
+    out.report.rotations_accepted = rots_accepted;
+    out.report.legality = final_legality;
+    out.report.parts = final_eval.parts;
+    out.report.deterministic_hash =
+        compute_state_hash(out.board, canon_to_orig, out.report.parts, final_hpwl);
+
+    out.report.ok = base_ok && final_legality.ok && final_eval.ok;
+    if (!out.report.ok && out.report.error.empty()) {
+        out.report.error = !base_placer_report.error.empty()
+                               ? base_placer_report.error
+                               : "thermal placement legality check failed";
+    }
+    out.ok = out.report.ok;
+    return out;
+}
+
+}  // namespace
 
 // ---------------------------------------------------------------------------
 // place_board_with_thermals
@@ -1449,395 +1869,22 @@ ThermalPlacementResult place_board_with_thermals(
     }
 
     // 1. Build unit-heat thermal impulse kernel from item 45's solver.
-    out.kernel = build_thermal_placement_kernel(board, copper, thermal_options);
-    if (!out.kernel.ok) {
+    const ThermalPlacementKernel kernel =
+        build_thermal_placement_kernel(board, copper, thermal_options);
+    if (!kernel.ok) {
         out.ok = false;
         out.report.ok = false;
-        out.report.error = out.kernel.error;
+        out.report.error = kernel.error;
         return out;
     }
 
     // 2. Run item 46's hard-constraint-preserving baseline placement.
-    PlacerResult base = place_board(board, floorplan, placer_options);
-    PlacerBoard work = base.board;
-    out.report.placer_report = base.report;
+    const PlacerResult base = place_board(board, floorplan, placer_options);
 
-    // 3. Initial full-solver correction and baseline thermal evaluation.
-    FullSolveCorrection corr = compute_full_solver_correction(
-        work, part_specs, out.kernel, copper, thermal_options, 0, 0);
-    if (!corr.valid) {
-        out.ok = false;
-        out.report.ok = false;
-        out.report.error = "initial full 3D thermal solve failed";
-        return out;
-    }
-
-    ThermalSuperpositionResult init_eval = evaluate_thermal_superposition(
-        work, part_specs, out.kernel, thermal_options, &corr);
-    const double init_hpwl = compute_weighted_hpwl(work);
-    out.report.initial_hpwl_um = init_hpwl;
-    out.report.initial_peak_rise_c = init_eval.peak_rise_c;
-    out.report.initial_peak_limited_rise_c = init_eval.peak_limited_rise_c;
-    out.report.initial_thermal_penalty = init_eval.thermal_penalty;
-
-    // Identify movable canonical indices (honoring PlacerMode and locked flags).
-    const std::vector<std::string> movable_refs =
-        classify_movable_parts(board, placer_options.mode);
-    std::vector<bool> is_movable_canon(canon_to_orig.size(), false);
-    std::vector<std::size_t> movable_canon;
-    for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
-        const auto& part = board.parts[canon_to_orig[ci]];
-        if (!part.locked &&
-            std::binary_search(movable_refs.begin(), movable_refs.end(), part.ref)) {
-            is_movable_canon[ci] = true;
-            movable_canon.push_back(ci);
-        }
-    }
-
-    auto combined_obj = [&](double hpwl_um, double therm_pen) -> double {
-        return thermal_options.wirelength_weight * (hpwl_um * 1e-3) +
-               thermal_options.thermal_weight * therm_pen;
-    };
-
-    // Single-thread inner evaluator used inside parallel candidate scoring.
-    ThermalPlacementOptions eval_single_opt = thermal_options;
-    eval_single_opt.threads = 1;
-
-    int accepted_total = 0;
-    int steps_since_full = 0;
-    int passes_run = 0;
-    int moves_accepted = 0;
-    int swaps_accepted = 0;
-    int rots_accepted = 0;
-
-    if (base.ok && !movable_canon.empty() && placer_options.mode != PlacerMode::Off) {
-        double best_hpwl = init_hpwl;
-        double best_pen = init_eval.thermal_penalty;
-        double best_obj = combined_obj(best_hpwl, best_pen);
-
-        const double lx = domain.x1 - domain.x0;
-        const double ly = domain.y1 - domain.y0;
-        const double l_max = std::max(lx, ly);
-        const double grid_um =
-            (placer_options.placement_grid_um > kCoordEps) ? placer_options.placement_grid_um : 250.0;
-
-        // Precompute a deterministic 5x4 coarse interior anchor lattice across the board.
-        std::vector<Vec2> board_anchors;
-        board_anchors.reserve(20);
-        for (int ay = 0; ay < 4; ++ay) {
-            const double fy = 0.1 + 0.8 * (static_cast<double>(ay) / 3.0);
-            for (int ax = 0; ax < 5; ++ax) {
-                const double fx = 0.1 + 0.8 * (static_cast<double>(ax) / 4.0);
-                board_anchors.push_back(Vec2{
-                    snap_to_grid(domain.x0 + fx * lx, domain.x0, grid_um),
-                    snap_to_grid(domain.y0 + fy * ly, domain.y0, grid_um),
-                });
-            }
-        }
-
-        auto maybe_refresh_correction = [&]() {
-            if (steps_since_full >= thermal_options.full_solve_every_k_steps) {
-                FullSolveCorrection next_corr = compute_full_solver_correction(
-                    work, part_specs, out.kernel, copper, thermal_options,
-                    accepted_total, corr.full_solve_count);
-                if (next_corr.valid) {
-                    corr = std::move(next_corr);
-                    steps_since_full = 0;
-                    const ThermalSuperpositionResult re = evaluate_thermal_superposition(
-                        work, part_specs, out.kernel, thermal_options, &corr);
-                    best_hpwl = compute_weighted_hpwl(work);
-                    best_pen = re.thermal_penalty;
-                    best_obj = combined_obj(best_hpwl, best_pen);
-                }
-            }
-        };
-
-        const std::array<double, 7> radii{
-            0.45 * l_max, 0.25 * l_max, 0.12 * l_max, 0.06 * l_max,
-            4.0 * grid_um, 2.0 * grid_um, 1.0 * grid_um};
-        const std::array<Vec2, 8> dirs{{
-            {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0},
-            {0.7071067811865475, 0.7071067811865475},
-            {-0.7071067811865475, 0.7071067811865475},
-            {0.7071067811865475, -0.7071067811865475},
-            {-0.7071067811865475, -0.7071067811865475},
-        }};
-
-        for (int pass = 0; pass < thermal_options.max_thermal_passes; ++pass) {
-            ++passes_run;
-            bool pass_improved = false;
-
-            // Phase A: Multi-scale legal moves & jumps for each movable part in canonical order.
-            for (std::size_t ci : movable_canon) {
-                const std::size_t orig_i = canon_to_orig[ci];
-                const Vec2 cur_pos = work.parts[orig_i].pos_um;
-
-                std::vector<Vec2> cands;
-                cands.reserve(radii.size() * dirs.size() + board_anchors.size());
-                auto push_unique = [&](Vec2 p) {
-                    p.x = std::clamp(snap_to_grid(p.x, domain.x0, grid_um), domain.x0, domain.x1);
-                    p.y = std::clamp(snap_to_grid(p.y, domain.y0, grid_um), domain.y0, domain.y1);
-                    if (std::abs(p.x - cur_pos.x) < kCoordEps &&
-                        std::abs(p.y - cur_pos.y) < kCoordEps) {
-                        return;
-                    }
-                    for (const Vec2& q : cands) {
-                        if (std::abs(p.x - q.x) < kCoordEps && std::abs(p.y - q.y) < kCoordEps) {
-                            return;
-                        }
-                    }
-                    cands.push_back(p);
-                };
-
-                for (double r : radii) {
-                    for (const Vec2& d : dirs) {
-                        push_unique(cur_pos + d * r);
-                    }
-                }
-                for (const Vec2& a : board_anchors) {
-                    push_unique(a);
-                }
-
-                // Filter cheaply by courtyard screen first.
-                std::vector<Vec2> plausible;
-                plausible.reserve(cands.size());
-                PlacerBoard probe = work;
-                for (const Vec2& p : cands) {
-                    probe.parts[orig_i].pos_um = p;
-                    if (quick_courtyard_screen(probe, orig_i, domain,
-                                               placer_options.courtyard_margin_um,
-                                               placer_options.outline_margin_um)) {
-                        plausible.push_back(p);
-                    }
-                }
-
-                struct MoveEval {
-                    bool legal = false;
-                    double obj = std::numeric_limits<double>::infinity();
-                    double hpwl = 0.0;
-                    double pen = 0.0;
-                };
-                const std::size_t m = plausible.size();
-                std::vector<MoveEval> evals(m);
-
-                auto score_slice = [&](std::size_t b, std::size_t e) {
-                    PlacerBoard local = work;
-                    for (std::size_t k = b; k < e; ++k) {
-                        local.parts[orig_i].pos_um = plausible[k];
-                        const PlacerLegalityReport leg = verify_placement_legality(
-                            local, floorplan, placer_options, &board);
-                        if (!leg.ok) continue;
-                        const double h = compute_weighted_hpwl(local);
-                        const ThermalSuperpositionResult sp = evaluate_thermal_superposition(
-                            local, part_specs, out.kernel, eval_single_opt, &corr);
-                        if (!sp.ok) continue;
-                        evals[k] = {true, combined_obj(h, sp.thermal_penalty), h,
-                                    sp.thermal_penalty};
-                    }
-                };
-
-                const int nt = std::min(thermal_options.threads, static_cast<int>(m));
-                if (nt <= 1 || m < 4) {
-                    score_slice(0, m);
-                } else {
-                    std::vector<std::thread> workers;
-                    workers.reserve(static_cast<std::size_t>(nt - 1));
-                    const std::size_t chunk =
-                        (m + static_cast<std::size_t>(nt) - 1) / static_cast<std::size_t>(nt);
-                    for (int t = 1; t < nt; ++t) {
-                        const std::size_t b = static_cast<std::size_t>(t) * chunk;
-                        const std::size_t e = std::min(m, b + chunk);
-                        if (b < e) {
-                            workers.emplace_back([&, b, e]() { score_slice(b, e); });
-                        }
-                    }
-                    score_slice(0, std::min(m, chunk));
-                    for (auto& w : workers) {
-                        w.join();
-                    }
-                }
-
-                // Deterministic canonical selection: first strictly improving candidate wins ties.
-                std::size_t best_k = m;
-                double cand_best_obj = best_obj - kEps;
-                for (std::size_t k = 0; k < m; ++k) {
-                    if (evals[k].legal && evals[k].obj < cand_best_obj) {
-                        cand_best_obj = evals[k].obj;
-                        best_k = k;
-                    }
-                }
-                if (best_k < m) {
-                    work.parts[orig_i].pos_um = plausible[best_k];
-                    best_obj = evals[best_k].obj;
-                    best_hpwl = evals[best_k].hpwl;
-                    best_pen = evals[best_k].pen;
-                    ++moves_accepted;
-                    ++accepted_total;
-                    ++steps_since_full;
-                    pass_improved = true;
-                    maybe_refresh_correction();
-                }
-            }
-
-            // Phase B: Legal pairwise swaps in canonical order.
-            if (thermal_options.max_swap_candidates_per_part > 0 && movable_canon.size() >= 2) {
-                for (std::size_t ai = 0; ai < movable_canon.size(); ++ai) {
-                    const std::size_t orig_a = canon_to_orig[movable_canon[ai]];
-                    int tried = 0;
-                    for (std::size_t bi = ai + 1;
-                         bi < movable_canon.size() &&
-                         tried < thermal_options.max_swap_candidates_per_part;
-                         ++bi) {
-                        ++tried;
-                        const std::size_t orig_b = canon_to_orig[movable_canon[bi]];
-                        PlacerBoard cand = work;
-                        std::swap(cand.parts[orig_a].pos_um, cand.parts[orig_b].pos_um);
-                        const PlacerLegalityReport leg =
-                            verify_placement_legality(cand, floorplan, placer_options, &board);
-                        if (!leg.ok) continue;
-                        const double h = compute_weighted_hpwl(cand);
-                        const ThermalSuperpositionResult sp = evaluate_thermal_superposition(
-                            cand, part_specs, out.kernel, thermal_options, &corr);
-                        if (!sp.ok) continue;
-                        const double obj = combined_obj(h, sp.thermal_penalty);
-                        if (obj < best_obj - kEps) {
-                            work = std::move(cand);
-                            best_obj = obj;
-                            best_hpwl = h;
-                            best_pen = sp.thermal_penalty;
-                            ++swaps_accepted;
-                            ++accepted_total;
-                            ++steps_since_full;
-                            pass_improved = true;
-                            maybe_refresh_correction();
-                        }
-                    }
-                }
-            }
-
-            // Phase C: Legal quarter-turn rotations (and optional side flip).
-            for (std::size_t ci : movable_canon) {
-                const std::size_t orig_i = canon_to_orig[ci];
-                const auto angles = allowed_angles_for(work.parts[orig_i]);
-                std::vector<PlacerSide> sides{work.parts[orig_i].side};
-                if (placer_options.allow_side_flip && work.parts[orig_i].allow_side_flip) {
-                    sides.push_back(work.parts[orig_i].side == PlacerSide::Front
-                                        ? PlacerSide::Back
-                                        : PlacerSide::Front);
-                }
-
-                double best_rot_obj = best_obj - kEps;
-                bool found_rot = false;
-                double chosen_angle = work.parts[orig_i].angle_deg;
-                PlacerSide chosen_side = work.parts[orig_i].side;
-                double chosen_hpwl = best_hpwl;
-                double chosen_pen = best_pen;
-
-                for (PlacerSide s : sides) {
-                    for (int ang : angles) {
-                        const double da = static_cast<double>(ang);
-                        if (s == work.parts[orig_i].side &&
-                            std::abs(da - work.parts[orig_i].angle_deg) < kCoordEps) {
-                            continue;
-                        }
-                        PlacerBoard cand = work;
-                        cand.parts[orig_i].side = s;
-                        cand.parts[orig_i].angle_deg = da;
-                        const PlacerLegalityReport leg =
-                            verify_placement_legality(cand, floorplan, placer_options, &board);
-                        if (!leg.ok) continue;
-                        const double h = compute_weighted_hpwl(cand);
-                        const ThermalSuperpositionResult sp = evaluate_thermal_superposition(
-                            cand, part_specs, out.kernel, thermal_options, &corr);
-                        if (!sp.ok) continue;
-                        const double obj = combined_obj(h, sp.thermal_penalty);
-                        if (obj < best_rot_obj) {
-                            best_rot_obj = obj;
-                            chosen_angle = da;
-                            chosen_side = s;
-                            chosen_hpwl = h;
-                            chosen_pen = sp.thermal_penalty;
-                            found_rot = true;
-                        }
-                    }
-                }
-
-                if (found_rot) {
-                    work.parts[orig_i].angle_deg = chosen_angle;
-                    work.parts[orig_i].side = chosen_side;
-                    best_obj = best_rot_obj;
-                    best_hpwl = chosen_hpwl;
-                    best_pen = chosen_pen;
-                    ++rots_accepted;
-                    ++accepted_total;
-                    ++steps_since_full;
-                    pass_improved = true;
-                    maybe_refresh_correction();
-                }
-            }
-
-            if (!pass_improved) {
-                if (steps_since_full > 0) {
-                    FullSolveCorrection next_corr = compute_full_solver_correction(
-                        work, part_specs, out.kernel, copper, thermal_options,
-                        accepted_total, corr.full_solve_count);
-                    if (next_corr.valid) {
-                        corr = std::move(next_corr);
-                        steps_since_full = 0;
-                        const ThermalSuperpositionResult re = evaluate_thermal_superposition(
-                            work, part_specs, out.kernel, thermal_options, &corr);
-                        best_hpwl = compute_weighted_hpwl(work);
-                        best_pen = re.thermal_penalty;
-                        best_obj = combined_obj(best_hpwl, best_pen);
-                    }
-                } else {
-                    break;
-                }
-            }
-        }
-    }
-
-    // 4. Authoritative final full 3D thermal solve if the board changed since the last solve.
-    if (steps_since_full > 0) {
-        FullSolveCorrection final_corr = compute_full_solver_correction(
-            work, part_specs, out.kernel, copper, thermal_options,
-            accepted_total, corr.full_solve_count);
-        if (final_corr.valid) {
-            corr = std::move(final_corr);
-        }
-    }
-
-    const ThermalSuperpositionResult final_eval = evaluate_thermal_superposition(
-        work, part_specs, out.kernel, thermal_options, &corr);
-    const PlacerLegalityReport final_legality =
-        verify_placement_legality(work, floorplan, placer_options, &board);
-    const double final_hpwl = compute_weighted_hpwl(work);
-
-    out.board = std::move(work);
-    out.final_correction = corr;
-    out.report.hpwl_um = final_hpwl;
-    out.report.final_peak_rise_c = final_eval.peak_rise_c;
-    out.report.final_peak_limited_rise_c = final_eval.peak_limited_rise_c;
-    out.report.final_thermal_penalty = final_eval.thermal_penalty;
-    out.report.kernel_vs_full_max_err_c = corr.max_abs_error_c;
-    out.report.kernel_vs_full_rms_err_c = corr.rms_error_c;
-    out.report.full_solves_run = corr.full_solve_count;
-    out.report.thermal_passes_run = passes_run;
-    out.report.moves_accepted = moves_accepted;
-    out.report.swaps_accepted = swaps_accepted;
-    out.report.rotations_accepted = rots_accepted;
-    out.report.legality = final_legality;
-    out.report.parts = final_eval.parts;
-    out.report.deterministic_hash =
-        compute_state_hash(out.board, canon_to_orig, out.report.parts, final_hpwl);
-
-    out.report.ok = base.ok && final_legality.ok && final_eval.ok;
-    if (!out.report.ok && out.report.error.empty()) {
-        out.report.error = !base.report.error.empty() ? base.report.error
-                                                      : "thermal placement legality check failed";
-    }
-    out.ok = out.report.ok;
-    return out;
+    // 3. Refine thermally with periodic full-3D solver corrections.
+    return refine_from_start_board(
+        board, base.board, base.report, base.ok, domain, canon_to_orig,
+        part_specs, floorplan, placer_options, copper, thermal_options, kernel);
 }
 
 // ---------------------------------------------------------------------------
@@ -1924,32 +1971,155 @@ ThermalTradeoffSweepResult sweep_thermal_weight_tradeoff(
         }
     }
 
+    Box domain;
+    if (!validate_placer_board(board, placer_options, &res.error) ||
+        !validate_board_area(board, domain, res.error) ||
+        !validate_copper_model(copper, res.error) ||
+        !validate_thermal_options(base_thermal_options, res.error) ||
+        !validate_part_specs(part_specs, res.error)) {
+        res.ok = false;
+        return res;
+    }
+    if (!floorplan.empty()) {
+        const FloorplanFeasibilityResult feas =
+            check_floorplan_feasibility(board, floorplan, placer_options);
+        if (!feas.ok) {
+            res.ok = false;
+            res.error = feas.diagnostics.empty() ? "floorplan feasibility check failed"
+                                                 : feas.diagnostics.front().detail;
+            return res;
+        }
+    }
+
+    const std::vector<std::size_t> canon_to_orig = build_canonical_part_order(board);
+    const std::vector<const ThermalPartSpec*> matched =
+        match_specs_canonical(board, canon_to_orig, part_specs);
+    bool any_positive_power = false;
+    bool any_limited = false;
+    for (const ThermalPartSpec* sp : matched) {
+        if (sp != nullptr && sp->power_w > 0.0) any_positive_power = true;
+        if (sp != nullptr && sp->temp_limit_c.has_value()) any_limited = true;
+    }
+
+    ThermalPlacementKernel shared_kernel;
+    if (any_positive_power) {
+        shared_kernel = build_thermal_placement_kernel(board, copper, base_thermal_options);
+        if (!shared_kernel.ok) {
+            res.ok = false;
+            res.error = shared_kernel.error;
+            return res;
+        }
+    }
+    const PlacerResult base_placer = place_board(board, floorplan, placer_options);
+
+    auto primary_rise = [&](const ThermalPlacementResult& r) -> double {
+        return any_limited ? r.report.final_peak_limited_rise_c : r.report.final_peak_rise_c;
+    };
+
+    auto cand_obj = [&](const ThermalPlacementResult& r, double w) -> double {
+        return base_thermal_options.wirelength_weight * (r.report.hpwl_um * 1e-3) +
+               w * r.report.final_thermal_penalty;
+    };
+
+    // Compare two legal candidates at thermal weight w: lower combined objective wins,
+    // with deterministic tie-breaks favoring lower limited rise, lower peak rise, then lower HPWL.
+    auto cand_better = [&](const ThermalPlacementResult& a,
+                           const ThermalPlacementResult& b,
+                           double w) -> bool {
+        const double oa = cand_obj(a, w);
+        const double ob = cand_obj(b, w);
+        if (std::abs(oa - ob) > kEps) return oa < ob;
+        if (std::abs(a.report.final_peak_limited_rise_c - b.report.final_peak_limited_rise_c) > kEps) {
+            return a.report.final_peak_limited_rise_c < b.report.final_peak_limited_rise_c;
+        }
+        if (std::abs(a.report.final_peak_rise_c - b.report.final_peak_rise_c) > kEps) {
+            return a.report.final_peak_rise_c < b.report.final_peak_rise_c;
+        }
+        return a.report.hpwl_um < b.report.hpwl_um - kCoordEps;
+    };
+
     res.points.reserve(thermal_weights.size());
     bool all_ok = true;
+    bool have_prev = false;
+    double prev_w = -1.0;
+    ThermalPlacementResult prev_run;
+
     for (double w : thermal_weights) {
         ThermalPlacementOptions opt = base_thermal_options;
         opt.thermal_weight = w;
-        const ThermalPlacementResult run = place_board_with_thermals(
-            board, part_specs, floorplan, placer_options, copper, opt);
+
+        ThermalPlacementResult chosen;
+        if (!any_positive_power || w == 0.0) {
+            chosen = place_board_with_thermals(
+                board, part_specs, floorplan, placer_options, copper, opt);
+        } else {
+            ThermalPlacementResult cold = refine_from_start_board(
+                board, base_placer.board, base_placer.report, base_placer.ok,
+                domain, canon_to_orig, part_specs, floorplan, placer_options,
+                copper, opt, shared_kernel);
+
+            if (have_prev && prev_run.ok && prev_run.report.legality.ok && w > prev_w) {
+                // Warm-start from the previous weight's legal placement as well as cold-starting
+                // from item 46's baseline so higher weights never get trapped in a hotter local
+                // minimum than a lower weight already solved.
+                ThermalPlacementResult warm = refine_from_start_board(
+                    board, prev_run.board, base_placer.report, base_placer.ok,
+                    domain, canon_to_orig, part_specs, floorplan, placer_options,
+                    copper, opt, shared_kernel);
+
+                // Also consider carrying forward prev_run unchanged at weight w (exact legal
+                // fallback if neither refinement improved the exact full-solver objective).
+                ThermalPlacementResult carry = prev_run;
+                carry.report.thermal_weight = w;
+
+                const double prev_rise = primary_rise(prev_run);
+                std::vector<const ThermalPlacementResult*> pool;
+                if (warm.ok && warm.report.legality.ok) pool.push_back(&warm);
+                if (cold.ok && cold.report.legality.ok) pool.push_back(&cold);
+                pool.push_back(&carry);
+
+                // Prefer candidates on the monotone Pareto frontier (primary rise <= prev_rise)
+                // when sweeping upward in thermal weight.
+                const ThermalPlacementResult* best_ptr = nullptr;
+                for (const ThermalPlacementResult* cand : pool) {
+                    if (primary_rise(*cand) > prev_rise + kEps) continue;
+                    if (best_ptr == nullptr || cand_better(*cand, *best_ptr, w)) {
+                        best_ptr = cand;
+                    }
+                }
+                if (best_ptr == nullptr) {
+                    best_ptr = &carry;
+                }
+                chosen = *best_ptr;
+            } else {
+                chosen = std::move(cold);
+            }
+        }
 
         ThermalTradeoffPoint pt;
         pt.thermal_weight = w;
-        pt.ok = run.ok;
-        pt.legal = run.report.legality.ok;
+        pt.ok = chosen.ok;
+        pt.legal = chosen.report.legality.ok;
         pt.simulated = true;
-        pt.hpwl_um = run.report.hpwl_um;
-        pt.peak_all_rise_c = run.report.final_peak_rise_c;
-        pt.peak_limited_rise_c = run.report.final_peak_limited_rise_c;
-        pt.kernel_vs_full_max_err_c = run.report.kernel_vs_full_max_err_c;
-        pt.deterministic_hash = run.report.deterministic_hash;
-        for (const auto& pe : run.report.parts) {
+        pt.hpwl_um = chosen.report.hpwl_um;
+        pt.peak_all_rise_c = chosen.report.final_peak_rise_c;
+        pt.peak_limited_rise_c = chosen.report.final_peak_limited_rise_c;
+        pt.kernel_vs_full_max_err_c = chosen.report.kernel_vs_full_max_err_c;
+        pt.deterministic_hash = chosen.report.deterministic_hash;
+        for (const auto& pe : chosen.report.parts) {
             pt.max_margin_violation_c = std::max(pt.max_margin_violation_c, pe.margin_violation_c);
         }
-        if (!run.ok) {
+        if (!chosen.ok) {
             all_ok = false;
-            if (res.error.empty()) res.error = run.report.error;
+            if (res.error.empty()) res.error = chosen.report.error;
         }
         res.points.push_back(pt);
+
+        if (chosen.ok && chosen.report.legality.ok) {
+            prev_run = std::move(chosen);
+            prev_w = w;
+            have_prev = true;
+        }
     }
 
     res.ok = all_ok;
