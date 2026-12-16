@@ -359,6 +359,7 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
         bool starved = false;
         for (int pass = first_pass; pass < 4 && !starved; ++pass) {
             if (out_of_time()) break;
+            const long long before_routed = total_routed();
             const bool penalised = pass >= 2;
             std::vector<int> all_cand;
             for (int n : order)
@@ -377,6 +378,7 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                                        all_cand.begin() + static_cast<std::ptrdiff_t>(end));
                 run_pass(pass, std::move(chunk));
             }
+            if (total_routed() > before_routed) maybe_checkpoint("second chance", pass + 1);
         }
         if (first_pass == 2 && !denied.empty()) {
             const long long reserve = starved_cleanup_reserve();
