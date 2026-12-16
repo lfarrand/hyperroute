@@ -3,7 +3,6 @@
 #include "kr/audit_report.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -15,6 +14,7 @@
 #include <tuple>
 #include <utility>
 
+#include "kr/cli.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/geometry.hpp"
 
@@ -108,128 +108,253 @@ bool boxes_overlap(const Box& a, const Box& b, double tol) {
              a.y1 + tol < b.y0 || b.y1 + tol < a.y0);
 }
 
-// ---------------------------------------------------------------------------
-// Routed copper `(arc ...)` extraction (matches src/board_audit.cpp)
-// ---------------------------------------------------------------------------
-
-Vec2 parse_xy_mm(const KiCadSExpr* node) {
-    if (!node || node->size() < 3) return {0.0, 0.0};
-    return {node->number_at(1) * 1000.0, node->number_at(2) * 1000.0};
+// KiCad Y-down rotation: positive angle is CCW on screen (+X -> -Y).
+Vec2 kicad_rotate_um(Vec2 p, double deg) {
+    if (std::abs(deg) <= 1e-9) return p;
+    const double rad = deg * (kPi / 180.0);
+    const double c = std::cos(rad);
+    const double s = std::sin(rad);
+    return {p.x * c + p.y * s, -p.x * s + p.y * c};
 }
 
-std::vector<Vec2> sample_arc_points(Vec2 p0, Vec2 pm, Vec2 p1, double max_sagitta_um) {
-    const double d = 2.0 * (p0.x * (pm.y - p1.y) + pm.x * (p1.y - p0.y) + p1.x * (p0.y - pm.y));
-    if (std::abs(d) < 1e-9) return {p0, p1};
-    const double p0_2 = p0.x * p0.x + p0.y * p0.y;
-    const double pm_2 = pm.x * pm.x + pm.y * pm.y;
-    const double p1_2 = p1.x * p1.x + p1.y * p1.y;
-    const Vec2 center{
-        (p0_2 * (pm.y - p1.y) + pm_2 * (p1.y - p0.y) + p1_2 * (p0.y - pm.y)) / d,
-        (p0_2 * (p1.x - pm.x) + pm_2 * (p0.x - p1.x) + p1_2 * (pm.x - p0.x)) / d,
-    };
-    const double rad = norm(p0 - center);
-    if (!std::isfinite(rad) || rad <= kConnectTolUm || rad > 1e7) return {p0, p1};
+// ---------------------------------------------------------------------------
+// Exact pad copper geometry (circle, oval, rect, roundrect, trapezoid, custom)
+// ---------------------------------------------------------------------------
 
-    auto norm_pos_angle = [](double a) {
-        double r = std::fmod(a, 2.0 * kPi);
-        if (r < 0.0) r += 2.0 * kPi;
-        return r;
-    };
-    const double a0 = std::atan2(p0.y - center.y, p0.x - center.x);
-    const double am = std::atan2(pm.y - center.y, pm.x - center.x);
-    const double a1 = std::atan2(p1.y - center.y, p1.x - center.x);
-    const double dm_ccw = norm_pos_angle(am - a0);
-    const double d1_ccw = norm_pos_angle(a1 - a0);
-    const double sweep = (dm_ccw <= d1_ccw) ? d1_ccw : -(2.0 * kPi - d1_ccw);
-    const double abs_sweep = std::abs(sweep);
-    if (abs_sweep <= 1e-9) return {p0, p1};
+struct ExactPadGeom {
+    const KiCadPad* pad = nullptr;
+    std::vector<Shape> shapes;
+    Box bbox;
+    bool unverified = false;
+};
 
-    const double cos_half = std::clamp(1.0 - max_sagitta_um / rad, -1.0, 1.0);
-    const double max_step = std::max(1e-3, 2.0 * std::acos(cos_half));
-    const int n_steps = std::clamp(static_cast<int>(std::ceil(abs_sweep / max_step)), 2, 128);
-    const double step = sweep / static_cast<double>(n_steps);
-
-    std::vector<Vec2> pts;
-    pts.reserve(static_cast<std::size_t>(n_steps) + 1);
-    pts.push_back(p0);
-    for (int i = 1; i <= n_steps; ++i) {
-        pts.push_back((i == n_steps)
-                          ? p1
-                          : Vec2{center.x + rad * std::cos(a0 + step * static_cast<double>(i)),
-                                 center.y + rad * std::sin(a0 + step * static_cast<double>(i))});
+double read_prim_stroke_width_um(const KiCadSExpr& node) {
+    if (const auto* st = node.find("stroke")) {
+        if (const auto* w = st->find("width"); w && w->size() >= 2) {
+            return std::max(0.0, w->number_at(1) * 1000.0);
+        }
     }
-    return pts;
+    if (const auto* w = node.find("width"); w && w->size() >= 2) {
+        return std::max(0.0, w->number_at(1) * 1000.0);
+    }
+    return 0.0;
 }
 
-std::vector<KiCadSegment> extract_routed_arc_segments(const KiCadPcb& pcb) {
-    std::vector<KiCadSegment> out;
-    if (!pcb.root.is_list) return out;
+bool prim_is_filled(const KiCadSExpr& node) {
+    if (const auto* fl = node.find("fill"); fl && fl->size() >= 2 && !fl->items[1].is_list) {
+        const std::string& v = fl->items[1].atom;
+        return v != "no" && v != "none";
+    }
+    return true;
+}
 
-    std::map<int, std::string> net_by_id;
-    for (const auto& n : pcb.nets) {
-        net_by_id[n.id] = n.name;
+void build_exact_pad_shapes(const KiCadPad& pad,
+                            const KiCadSExpr* pad_node,
+                            std::vector<Shape>& out_shapes,
+                            bool& out_unverified) {
+    out_shapes.clear();
+    out_unverified = false;
+    const Vec2 center = pad.position_um + kicad_rotate_um(pad.drill_offset_um, pad.rotation_deg);
+    const double hx = std::max(0.0, pad.size_um.x * 0.5);
+    const double hy = std::max(0.0, pad.size_um.y * 0.5);
+
+    if (pad.pad_shape == "circle" || pad.pad_shape == "oval" || pad.pad_shape == "rect") {
+        out_shapes.push_back(pad.copper_shape_world());
+        return;
     }
 
-    for (std::size_t i = 1; i < pcb.root.size(); ++i) {
-        const KiCadSExpr& item = pcb.root.items[i];
-        if (!item.is_list || item.head() != "arc") continue;
-        const auto* st = item.find("start");
-        const auto* md = item.find("mid");
-        const auto* en = item.find("end");
-        const auto* wnode = item.find("width");
-        const auto* lnode = item.find("layer");
-        if (!st || !en || !wnode || !lnode || wnode->size() < 2 || lnode->size() < 2) continue;
-
-        const double width_um = wnode->number_at(1) * 1000.0;
-        if (!std::isfinite(width_um) || width_um <= 0.0) continue;
-        const std::string layer = lnode->atom_at(1);
-
-        int net_id = 0;
-        std::string net_name;
-        if (const auto* nnode = item.find("net"); nnode && nnode->size() >= 2) {
-            const std::string raw = nnode->atom_at(1);
-            if (!raw.empty()) {
-                int parsed_id = 0;
-                const auto [ptr, ec] = std::from_chars(raw.data(), raw.data() + raw.size(), parsed_id);
-                if (ec == std::errc{} && ptr == raw.data() + raw.size()) {
-                    net_id = parsed_id;
-                    auto it = net_by_id.find(parsed_id);
-                    if (it != net_by_id.end()) net_name = it->second;
-                } else {
-                    net_name = raw;
-                }
+    if (pad.pad_shape == "roundrect") {
+        double rratio = 0.25;
+        if (pad_node) {
+            if (const auto* rr = pad_node->find("roundrect_rratio"); rr && rr->size() >= 2) {
+                const double parsed = rr->number_at(1);
+                if (std::isfinite(parsed)) rratio = std::clamp(parsed, 0.0, 0.5);
             }
         }
-        std::string uuid;
-        if (const auto* unode = item.find("uuid"); unode && unode->size() >= 2) {
-            uuid = unode->atom_at(1);
-        } else if (const auto* tnode = item.find("tstamp"); tnode && tnode->size() >= 2) {
-            uuid = tnode->atom_at(1);
+        const double r = rratio * std::min(pad.size_um.x, pad.size_um.y);
+        if (r <= 1e-6) {
+            out_shapes.push_back(pad.copper_shape_world());
+            return;
         }
+        const double ix = std::max(0.0, hx - r);
+        const double iy = std::max(0.0, hy - r);
+        if (ix <= 1e-6 && iy <= 1e-6) {
+            out_shapes.push_back(Shape::circle(center, r));
+            return;
+        }
+        // Sample exact circular arcs at the 4 corners (8 segments per quadrant = 32 vertices).
+        constexpr int kCornerSteps = 8;
+        const Vec2 corner_centers[4] = {{ix, iy}, {-ix, iy}, {-ix, -iy}, {ix, -iy}};
+        const double start_angles[4] = {0.0, 0.5 * kPi, kPi, 1.5 * kPi};
+        std::vector<Vec2> pts;
+        pts.reserve(4 * (kCornerSteps + 1));
+        for (int q = 0; q < 4; ++q) {
+            for (int k = 0; k <= kCornerSteps; ++k) {
+                const double ang = start_angles[q] + (0.5 * kPi * static_cast<double>(k)) / kCornerSteps;
+                const Vec2 local{corner_centers[q].x + r * std::cos(ang),
+                                 corner_centers[q].y + r * std::sin(ang)};
+                pts.push_back(center + kicad_rotate_um(local, pad.rotation_deg));
+            }
+        }
+        out_shapes.push_back(Shape::polygon(std::move(pts)));
+        return;
+    }
 
-        const Vec2 p0 = parse_xy_mm(st);
-        const Vec2 p1 = parse_xy_mm(en);
-        const std::vector<Vec2> pts = md ? sample_arc_points(p0, parse_xy_mm(md), p1, 2.0)
-                                         : std::vector<Vec2>{p0, p1};
-        for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
-            if (norm(pts[k + 1] - pts[k]) <= kConnectTolUm) continue;
-            KiCadSegment seg;
-            seg.start_um = pts[k];
-            seg.end_um = pts[k + 1];
-            seg.width_um = width_um;
-            seg.layer = layer;
-            seg.net_id = net_id;
-            seg.net_name = net_name;
-            seg.uuid = uuid;
-            seg.top_level_index = i;
-            out.push_back(std::move(seg));
+    if (pad.pad_shape == "trapezoid") {
+        double dx = 0.0;
+        double dy = 0.0;
+        if (pad_node) {
+            if (const auto* rd = pad_node->find("rect_delta"); rd && rd->size() >= 3) {
+                dx = rd->number_at(1) * 1000.0;
+                dy = rd->number_at(2) * 1000.0;
+            }
+        }
+        std::vector<Vec2> corners = {
+            center + kicad_rotate_um({-hx - 0.5 * dy, -hy - 0.5 * dx}, pad.rotation_deg),
+            center + kicad_rotate_um({hx + 0.5 * dy, -hy + 0.5 * dx}, pad.rotation_deg),
+            center + kicad_rotate_um({hx - 0.5 * dy, hy - 0.5 * dx}, pad.rotation_deg),
+            center + kicad_rotate_um({-hx + 0.5 * dy, hy + 0.5 * dx}, pad.rotation_deg),
+        };
+        out_shapes.push_back(Shape::polygon(std::move(corners)));
+        return;
+    }
+
+    if (pad.pad_shape == "custom") {
+        // Include anchor copper shape + exact custom primitives from AST.
+        if (pad.size_um.x > 0.0 && pad.size_um.y > 0.0) {
+            out_shapes.push_back(pad.copper_shape_world());
+        }
+        const KiCadSExpr* prims = pad_node ? pad_node->find("primitives") : nullptr;
+        if (!prims) {
+            out_unverified = true;
+            if (out_shapes.empty()) out_shapes.push_back(pad.copper_shape_world());
+            return;
+        }
+        auto xform = [&](Vec2 p_local) -> Vec2 {
+            return pad.position_um + kicad_rotate_um(p_local, pad.rotation_deg);
+        };
+        auto append_edges = [&](const std::vector<Vec2>& pts, bool closed, double r) {
+            if (pts.size() < 2) return;
+            const std::size_t n = closed ? pts.size() : pts.size() - 1;
+            for (std::size_t i = 0; i < n; ++i) {
+                out_shapes.push_back(Shape::capsule(pts[i], pts[(i + 1) % pts.size()], r));
+            }
+        };
+        for (std::size_t i = 1; i < prims->size(); ++i) {
+            const auto& item = prims->items[i];
+            if (!item.is_list) continue;
+            const std::string& h = item.head();
+            const double sr = 0.5 * read_prim_stroke_width_um(item);
+            if (h == "gr_poly") {
+                const auto* pts_node = item.find("pts");
+                if (!pts_node) continue;
+                std::vector<Vec2> pts;
+                for (std::size_t k = 1; k < pts_node->size(); ++k) {
+                    const auto& pt = pts_node->items[k];
+                    if (pt.is_list && pt.head() == "xy" && pt.size() >= 3) {
+                        pts.push_back(xform({pt.number_at(1) * 1000.0, pt.number_at(2) * 1000.0}));
+                    }
+                }
+                if (pts.size() >= 3) {
+                    if (prim_is_filled(item)) out_shapes.push_back(Shape::polygon(pts));
+                    if (sr > 0.0 || !prim_is_filled(item)) append_edges(pts, true, sr);
+                }
+            } else if (h == "gr_rect") {
+                const auto* st = item.find("start");
+                const auto* en = item.find("end");
+                if (st && en && st->size() >= 3 && en->size() >= 3) {
+                    const double x0 = st->number_at(1) * 1000.0;
+                    const double y0 = st->number_at(2) * 1000.0;
+                    const double x1 = en->number_at(1) * 1000.0;
+                    const double y1 = en->number_at(2) * 1000.0;
+                    std::vector<Vec2> corners = {xform({x0, y0}), xform({x1, y0}), xform({x1, y1}), xform({x0, y1})};
+                    if (prim_is_filled(item)) out_shapes.push_back(Shape::polygon(corners));
+                    if (sr > 0.0 || !prim_is_filled(item)) append_edges(corners, true, sr);
+                }
+            } else if (h == "gr_line") {
+                const auto* st = item.find("start");
+                const auto* en = item.find("end");
+                if (st && en && st->size() >= 3 && en->size() >= 3) {
+                    out_shapes.push_back(Shape::capsule(
+                        xform({st->number_at(1) * 1000.0, st->number_at(2) * 1000.0}),
+                        xform({en->number_at(1) * 1000.0, en->number_at(2) * 1000.0}), sr));
+                }
+            } else if (h == "gr_circle") {
+                const auto* ct = item.find("center");
+                const auto* en = item.find("end");
+                if (ct && en && ct->size() >= 3 && en->size() >= 3) {
+                    const Vec2 c = xform({ct->number_at(1) * 1000.0, ct->number_at(2) * 1000.0});
+                    const Vec2 e = xform({en->number_at(1) * 1000.0, en->number_at(2) * 1000.0});
+                    const double r = norm(e - c);
+                    if (r > 1e-6) out_shapes.push_back(Shape::circle(c, r + sr));
+                }
+            } else {
+                out_unverified = true;
+            }
+        }
+        if (out_shapes.empty()) out_shapes.push_back(pad.copper_shape_world());
+        return;
+    }
+
+    // Unknown pad shape: fall back to bounding shape and flag unverified.
+    out_unverified = true;
+    out_shapes.push_back(pad.copper_shape_world());
+}
+
+std::map<const KiCadPad*, ExactPadGeom> build_exact_pad_geom_map(const KiCadPcb& pcb,
+                                                                 bool* out_any_unverified = nullptr) {
+    std::map<const KiCadPad*, ExactPadGeom> geom_map;
+    bool any_unverified = false;
+    for (const auto& fp : pcb.footprints) {
+        std::vector<const KiCadSExpr*> pad_nodes;
+        if (fp.top_level_index > 0 && fp.top_level_index < pcb.root.size()) {
+            pad_nodes = pcb.root.items[fp.top_level_index].find_all("pad");
+        }
+        for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
+            const KiCadPad& pad = fp.pads[pi];
+            const KiCadSExpr* pn = (pi < pad_nodes.size()) ? pad_nodes[pi] : nullptr;
+            ExactPadGeom eg;
+            eg.pad = &pad;
+            build_exact_pad_shapes(pad, pn, eg.shapes, eg.unverified);
+            if (eg.unverified) any_unverified = true;
+            for (const auto& sh : eg.shapes) eg.bbox.add(sh.bbox());
+            geom_map.emplace(&pad, std::move(eg));
         }
     }
-    return out;
+    if (out_any_unverified) *out_any_unverified = any_unverified;
+    return geom_map;
+}
+
+double dist_point_pad_shapes(Vec2 p, const ExactPadGeom& eg) {
+    double best = 1e300;
+    for (const auto& sh : eg.shapes) best = std::min(best, dist_point_shape(p, sh));
+    return best;
+}
+
+double dist_segment_pad_shapes(Vec2 a, Vec2 b, const ExactPadGeom& eg) {
+    double best = 1e300;
+    for (const auto& sh : eg.shapes) best = std::min(best, dist_segment_shape(a, b, sh));
+    return best;
+}
+
+double dist_shape_pad_shapes(const Shape& s, const ExactPadGeom& eg) {
+    double best = 1e300;
+    for (const auto& sh : eg.shapes) best = std::min(best, dist_shape_shape(s, sh));
+    return best;
+}
+
+double dist_pad_pad_shapes(const ExactPadGeom& a, const ExactPadGeom& b) {
+    double best = 1e300;
+    for (const auto& sa : a.shapes) {
+        for (const auto& sb : b.shapes) {
+            best = std::min(best, dist_shape_shape(sa, sb));
+        }
+    }
+    return best;
 }
 
 // ---------------------------------------------------------------------------
-// Candidate-specific DRU & copper violation checks for ImprovementGate
+// Candidate-specific DRU, rule-area, teardrop, & native copper clearance checks
 // ---------------------------------------------------------------------------
 
 bool zone_is_teardrop(const KiCadPcb& pcb, const KiCadZone& z) {
@@ -290,11 +415,13 @@ std::string stable_entity_key(const std::string& uuid, std::size_t idx) {
     return uuid.empty() ? ("idx#" + std::to_string(idx)) : uuid;
 }
 
-void evaluate_candidate_dru_violations(const KiCadPcb& pcb,
-                                       const KiCadDesignRules* rules,
-                                       const UnifiedAuditOptions& opt,
-                                       const std::vector<KiCadSegment>& arc_segs,
-                                       BoardGrade& grade) {
+void evaluate_candidate_dru_and_copper_violations(
+    const KiCadPcb& pcb,
+    const KiCadDesignRules* rules,
+    const UnifiedAuditOptions& opt,
+    const std::vector<KiCadSegment>& arc_segs,
+    const std::map<const KiCadPad*, ExactPadGeom>& pad_geoms,
+    BoardGrade& grade) {
     const KiCadDesignRules empty_rules;
     const KiCadDesignRules& eff_rules = rules ? *rules : empty_rules;
     DruEngineConfig cfg;
@@ -310,133 +437,393 @@ void evaluate_candidate_dru_violations(const KiCadPcb& pcb,
         }
     }
 
-    // 1. Check non-keepout zones (including generated teardrop zones) against DRU disallow
-    //    rules, keepouts, and (for teardrop zones) foreign copper clearance.
+    // Pre-collect rule areas (keepouts and named rule areas) for full polygon containment checks.
+    struct RuleAreaCache {
+        std::vector<std::string> layers;
+        const std::vector<Vec2>* outline = nullptr;
+        Box bbox;
+        Vec2 centroid;
+    };
+    std::vector<RuleAreaCache> rule_areas;
+    for (const auto& rz : pcb.zones) {
+        if ((!rz.is_keepout && rz.name.empty()) || rz.outline_um.size() < 3) continue;
+        RuleAreaCache rac;
+        rac.layers = expand_zone_layers(pcb, rz.layers);
+        rac.outline = &rz.outline_um;
+        Vec2 c{0.0, 0.0};
+        for (const auto& p : rz.outline_um) {
+            rac.bbox.add(p);
+            c = c + p;
+        }
+        rac.centroid = c * (1.0 / static_cast<double>(rz.outline_um.size()));
+        rule_areas.push_back(std::move(rac));
+    }
+
+    // Pre-extract non-keepout zone polygons (both pre-existing zones and newly generated teardrops)
+    // so Zone-to-Zone checks (including same-pass teardrop-to-teardrop!) run cleanly.
+    struct ZonePolyInfo {
+        std::size_t zone_idx = 0;
+        std::string zkey;
+        std::string net_name;
+        int net_idx = -1;
+        std::string layer;
+        int layer_idx = -1;
+        bool is_teardrop = false;
+        const std::vector<Vec2>* pts = nullptr;
+        Shape shape;
+        Box bbox;
+        Vec2 centroid;
+    };
+    std::vector<ZonePolyInfo> zone_polys;
     for (std::size_t zi = 0; zi < pcb.zones.size(); ++zi) {
         const KiCadZone& z = pcb.zones[zi];
         if (z.is_keepout) continue;
         const std::string zkey = stable_entity_key(z.uuid, zi);
         const int ni = eng.net_index(z.net_name);
         const bool is_td = zone_is_teardrop(pcb, z);
-
-        struct ZonePolyRef {
-            std::string layer;
-            const std::vector<Vec2>* pts = nullptr;
+        auto push_poly = [&](const std::string& layer, const std::vector<Vec2>& pts) {
+            if (pts.size() < 3) return;
+            ZonePolyInfo info;
+            info.zone_idx = zi;
+            info.zkey = zkey;
+            info.net_name = z.net_name;
+            info.net_idx = ni;
+            info.layer = layer;
+            info.layer_idx = eng.layer_index(layer);
+            info.is_teardrop = is_td;
+            info.pts = &pts;
+            info.shape = Shape::polygon(pts);
+            info.bbox = info.shape.bbox();
+            Vec2 c{0.0, 0.0};
+            for (const auto& p : pts) c = c + p;
+            info.centroid = c * (1.0 / static_cast<double>(pts.size()));
+            zone_polys.push_back(std::move(info));
         };
-        std::vector<ZonePolyRef> polys;
         if (!z.filled_polygons.empty()) {
-            for (const auto& fp : z.filled_polygons) {
-                if (fp.pts_um.size() >= 3) polys.push_back({fp.layer, &fp.pts_um});
-            }
+            for (const auto& fp : z.filled_polygons) push_poly(fp.layer, fp.pts_um);
         } else if (z.outline_um.size() >= 3) {
-            for (const auto& l : expand_zone_layers(pcb, z.layers)) {
-                polys.push_back({l, &z.outline_um});
+            for (const auto& l : expand_zone_layers(pcb, z.layers)) push_poly(l, z.outline_um);
+        }
+    }
+
+    // 1. Check non-keepout zones against DRU disallow rules (full polygon: centroid, edges, AND
+    //    contained rule areas!), keepouts, and (for teardrops) foreign pads, tracks/arcs, vias, & zones.
+    for (std::size_t zp_i = 0; zp_i < zone_polys.size(); ++zp_i) {
+        const auto& zp = zone_polys[zp_i];
+        const auto& pts = *zp.pts;
+
+        auto check_zone_point = [&](Vec2 pt) {
+            if (const DisallowCheck dc = eng.query_disallow(DruItemType::Zone, zp.net_idx, zp.layer_idx, pt);
+                dc.disallowed) {
+                add_viol("dru:disallow:zone:" + dc.rule_name + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
+            }
+            std::string blocking;
+            if (eng.is_segment_blocked_by_keepout(pt, pt, 0.0, 0.0, zp.layer_idx,
+                                                  KeepoutQueryKind::CopperPour, zp.net_idx, &blocking)) {
+                add_viol("dru:keepout:zone:" + blocking + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
+            }
+        };
+
+        check_zone_point(zp.centroid);
+        for (std::size_t k = 0; k < pts.size(); ++k) {
+            const Vec2 a = pts[k];
+            const Vec2 b = pts[(k + 1) % pts.size()];
+            if (const DisallowCheck dc = eng.query_disallow(DruItemType::Zone, zp.net_idx, zp.layer_idx,
+                                                            a, std::make_pair(a, b));
+                dc.disallowed) {
+                add_viol("dru:disallow:zone:" + dc.rule_name + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
+            }
+            std::string blocking;
+            if (eng.is_segment_blocked_by_keepout(a, b, 0.0, 0.0, zp.layer_idx,
+                                                  KeepoutQueryKind::CopperPour, zp.net_idx, &blocking)) {
+                add_viol("dru:keepout:zone:" + blocking + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
+            }
+        }
+        // Full containment check: catch rule areas lying wholly inside the zone polygon away from its centroid.
+        for (const auto& rac : rule_areas) {
+            if (!boxes_overlap(zp.bbox, rac.bbox, kConnectTolUm)) continue;
+            if (!rac.layers.empty() &&
+                std::find(rac.layers.begin(), rac.layers.end(), zp.layer) == rac.layers.end()) {
+                continue;
+            }
+            if (point_in_shape(rac.centroid, zp.shape)) {
+                check_zone_point(rac.centroid);
+            }
+            for (const Vec2& rv : *rac.outline) {
+                if (point_in_shape(rv, zp.shape)) {
+                    check_zone_point(rv);
+                    break;
+                }
             }
         }
 
-        for (const auto& zp : polys) {
-            const int li = eng.layer_index(zp.layer);
-            const auto& pts = *zp.pts;
-            Vec2 centroid{0.0, 0.0};
-            for (const auto& p : pts) centroid = centroid + p;
-            centroid = centroid * (1.0 / static_cast<double>(pts.size()));
+        if (!zp.is_teardrop) continue;
 
-            if (const DisallowCheck dc = eng.query_disallow(DruItemType::Zone, ni, li, centroid);
-                dc.disallowed) {
-                add_viol("dru:disallow:zone:" + dc.rule_name + ":" + z.net_name + ":" + zp.layer + ":" + zkey);
-            }
-            for (std::size_t k = 0; k < pts.size(); ++k) {
-                const Vec2 a = pts[k];
-                const Vec2 b = pts[(k + 1) % pts.size()];
-                if (const DisallowCheck dc = eng.query_disallow(DruItemType::Zone, ni, li, a, std::make_pair(a, b));
-                    dc.disallowed) {
-                    add_viol("dru:disallow:zone:" + dc.rule_name + ":" + z.net_name + ":" + zp.layer + ":" + zkey);
+        // 1a. Teardrop vs foreign pads on same layer (using exact pad geometry).
+        for (const auto& fp : pcb.footprints) {
+            for (const auto& pad : fp.pads) {
+                if (pad.pad_type == "np_thru_hole" || !pad.on_layer(zp.layer)) continue;
+                if (!zp.net_name.empty() && pad.net_name == zp.net_name) continue;
+                ClearanceQuery cq;
+                cq.net_a = zp.net_idx;
+                cq.net_b = eng.net_index(pad.net_name);
+                cq.layer_idx = zp.layer_idx;
+                cq.type_a = DruItemType::Zone;
+                cq.type_b = DruItemType::Pad;
+                cq.point_um = zp.centroid;
+                cq.point_b_um = pad.position_um;
+                cq.pad_uuid_b = pad.uuid;
+                cq.footprint_ref_b = fp.reference;
+                const double req = eng.query_clearance(cq).effective_um;
+                const auto& eg = pad_geoms.at(&pad);
+                if (!boxes_overlap(zp.bbox, eg.bbox, std::max(req, 0.0))) continue;
+                const double gap = dist_shape_pad_shapes(zp.shape, eg);
+                if (gap + kConnectTolUm < req || (req <= 0.0 && gap < -kConnectTolUm)) {
+                    add_viol("dru:clearance:teardrop_pad:" + zp.zkey + ":" + fp.reference + ":" + pad.pad_number);
                 }
-                std::string blocking;
-                if (eng.is_segment_blocked_by_keepout(a, b, 0.0, 0.0, li, KeepoutQueryKind::CopperPour, ni,
-                                                      &blocking)) {
-                    add_viol("dru:keepout:zone:" + blocking + ":" + z.net_name + ":" + zp.layer + ":" + zkey);
-                }
             }
+        }
 
-            // Clearance guard for teardrop zones against foreign pads/tracks/vias on the same layer.
-            if (is_td) {
-                const Shape zshape = Shape::polygon(pts);
-                const Box zbox = zshape.bbox();
-                for (const auto& fp : pcb.footprints) {
-                    for (const auto& pad : fp.pads) {
-                        if (pad.pad_type == "np_thru_hole" || !pad.on_layer(zp.layer)) continue;
-                        if (!z.net_name.empty() && pad.net_name == z.net_name) continue;
-                        ClearanceQuery cq;
-                        cq.net_a = ni;
-                        cq.net_b = eng.net_index(pad.net_name);
-                        cq.layer_idx = li;
-                        cq.type_a = DruItemType::Zone;
-                        cq.type_b = DruItemType::Pad;
-                        cq.point_um = centroid;
-                        cq.point_b_um = pad.position_um;
-                        cq.pad_uuid_b = pad.uuid;
-                        cq.footprint_ref_b = fp.reference;
-                        const double req = eng.query_clearance(cq).effective_um;
-                        if (req <= 0.0) continue;
-                        const Shape psh = pad.copper_shape_world();
-                        if (!boxes_overlap(zbox, psh.bbox(), req)) continue;
-                        if (dist_shape_shape(zshape, psh) + kConnectTolUm < req) {
-                            add_viol("dru:clearance:teardrop_pad:" + zkey + ":" + fp.reference + ":" + pad.pad_number);
-                        }
-                    }
-                }
-                auto check_foreign_seg = [&](const KiCadSegment& seg, std::size_t si) {
-                    if (seg.layer != zp.layer) return;
-                    if (!z.net_name.empty() && seg.net_name == z.net_name) return;
-                    ClearanceQuery cq;
-                    cq.net_a = ni;
-                    cq.net_b = eng.net_index(seg.net_name);
-                    cq.layer_idx = li;
-                    cq.type_a = DruItemType::Zone;
-                    cq.type_b = DruItemType::Track;
-                    cq.point_um = centroid;
-                    cq.segment_b_um = std::make_pair(seg.start_um, seg.end_um);
-                    const double req = eng.query_clearance(cq).effective_um;
-                    if (req <= 0.0) return;
-                    Box sb;
-                    sb.add(seg.start_um);
-                    sb.add(seg.end_um);
-                    if (!boxes_overlap(zbox, sb.inflated(0.5 * seg.width_um), req)) return;
-                    const double gap = dist_segment_shape(seg.start_um, seg.end_um, zshape) - 0.5 * seg.width_um;
-                    if (gap + kConnectTolUm < req) {
-                        add_viol("dru:clearance:teardrop_track:" + zkey + ":" + stable_entity_key(seg.uuid, si));
-                    }
-                };
-                for (std::size_t si = 0; si < pcb.segments.size(); ++si) check_foreign_seg(pcb.segments[si], si);
-                for (std::size_t si = 0; si < arc_segs.size(); ++si) check_foreign_seg(arc_segs[si], si);
+        // 1b. Teardrop vs foreign tracks and routed arcs on same layer.
+        auto check_td_seg = [&](const KiCadSegment& seg, std::size_t si) {
+            if (seg.layer != zp.layer) return;
+            if (!zp.net_name.empty() && seg.net_name == zp.net_name) return;
+            ClearanceQuery cq;
+            cq.net_a = zp.net_idx;
+            cq.net_b = eng.net_index(seg.net_name);
+            cq.layer_idx = zp.layer_idx;
+            cq.type_a = DruItemType::Zone;
+            cq.type_b = DruItemType::Track;
+            cq.point_um = zp.centroid;
+            cq.segment_b_um = std::make_pair(seg.start_um, seg.end_um);
+            const double req = eng.query_clearance(cq).effective_um;
+            Box sb;
+            sb.add(seg.start_um);
+            sb.add(seg.end_um);
+            if (!boxes_overlap(zp.bbox, sb.inflated(0.5 * seg.width_um), std::max(req, 0.0))) return;
+            const double gap = dist_segment_shape(seg.start_um, seg.end_um, zp.shape) - 0.5 * seg.width_um;
+            if (gap + kConnectTolUm < req || (req <= 0.0 && gap < -kConnectTolUm)) {
+                add_viol("dru:clearance:teardrop_track:" + zp.zkey + ":" + stable_entity_key(seg.uuid, si));
+            }
+        };
+        for (std::size_t si = 0; si < pcb.segments.size(); ++si) check_td_seg(pcb.segments[si], si);
+        for (std::size_t si = 0; si < arc_segs.size(); ++si) check_td_seg(arc_segs[si], si);
+
+        // 1c. Teardrop vs foreign vias (span-aware!).
+        for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
+            const KiCadVia& via = pcb.vias[vi];
+            if (!via.spans_layer(zp.layer)) continue;
+            if (!zp.net_name.empty() && via.net_name == zp.net_name) continue;
+            ClearanceQuery cq;
+            cq.net_a = zp.net_idx;
+            cq.net_b = eng.net_index(via.net_name);
+            cq.layer_idx = zp.layer_idx;
+            cq.type_a = DruItemType::Zone;
+            cq.type_b = DruItemType::Via;
+            cq.point_um = zp.centroid;
+            cq.point_b_um = via.position_um;
+            const double req = eng.query_clearance(cq).effective_um;
+            Box vb;
+            vb.add(via.position_um);
+            if (!boxes_overlap(zp.bbox, vb.inflated(0.5 * via.size_um), std::max(req, 0.0))) continue;
+            const double gap = dist_point_shape(via.position_um, zp.shape) - 0.5 * via.size_um;
+            if (gap + kConnectTolUm < req || (req <= 0.0 && gap < -kConnectTolUm)) {
+                add_viol("dru:clearance:teardrop_via:" + zp.zkey + ":" + stable_entity_key(via.uuid, vi));
+            }
+        }
+
+        // 1d. Teardrop vs foreign zones on same layer (including same-pass teardrops!).
+        for (std::size_t oj = 0; oj < zone_polys.size(); ++oj) {
+            const auto& oz = zone_polys[oj];
+            if (oz.zone_idx == zp.zone_idx || oz.layer != zp.layer) continue;
+            if (!zp.net_name.empty() && oz.net_name == zp.net_name) continue;
+            ClearanceQuery cq;
+            cq.net_a = zp.net_idx;
+            cq.net_b = oz.net_idx;
+            cq.layer_idx = zp.layer_idx;
+            cq.type_a = DruItemType::Zone;
+            cq.type_b = DruItemType::Zone;
+            cq.point_um = zp.centroid;
+            cq.point_b_um = oz.centroid;
+            const double req = eng.query_clearance(cq).effective_um;
+            if (!boxes_overlap(zp.bbox, oz.bbox, std::max(req, 0.0))) continue;
+            const double gap = dist_shape_shape(zp.shape, oz.shape);
+            if (gap + kConnectTolUm < req || (req <= 0.0 && gap < -kConnectTolUm)) {
+                const std::string& k1 = std::min(zp.zkey, oz.zkey);
+                const std::string& k2 = std::max(zp.zkey, oz.zkey);
+                add_viol("dru:clearance:teardrop_zone:" + zp.layer + ":" + k1 + ":" + k2);
             }
         }
     }
 
-    // 2. Check tracks (segments + routed arcs) against DRU disallow rules and keepouts.
-    auto check_track_dru = [&](const KiCadSegment& s, std::size_t idx, const char* tag) {
+    // 2. Tracks (segments + routed arcs): DRU disallow, keepouts, AND native foreign-copper
+    //    short/clearance checks (track-track, track-pad, track-via).
+    struct TrackEntry {
+        const KiCadSegment* seg = nullptr;
+        std::string key;
+        const char* tag = "track";
+        int net_idx = -1;
+        int layer_idx = -1;
+        Box bbox;
+    };
+    std::map<std::string, std::vector<TrackEntry>> tracks_by_layer;
+    auto register_track = [&](const KiCadSegment& s, std::size_t idx, const char* tag) {
         const int li = eng.layer_index(s.layer);
         const int ni = eng.net_index(s.net_name);
         const Vec2 mid = (s.start_um + s.end_um) * 0.5;
-        const std::string skey = stable_entity_key(s.uuid, idx);
+        const std::string skey = std::string(tag) + ":" + stable_entity_key(s.uuid, idx);
         if (const DisallowCheck dc = eng.query_disallow(DruItemType::Track, ni, li, mid,
                                                         std::make_pair(s.start_um, s.end_um));
             dc.disallowed) {
             add_viol(std::string("dru:disallow:") + tag + ":" + dc.rule_name + ":" + s.net_name + ":" + s.layer + ":" +
-                     skey);
+                     stable_entity_key(s.uuid, idx));
         }
         std::string blocking;
         if (eng.is_segment_blocked_by_keepout(s.start_um, s.end_um, 0.5 * s.width_um, 0.0, li,
                                               KeepoutQueryKind::Track, ni, &blocking)) {
             add_viol(std::string("dru:keepout:") + tag + ":" + blocking + ":" + s.net_name + ":" + s.layer + ":" +
-                     skey);
+                     stable_entity_key(s.uuid, idx));
+        }
+        Box b;
+        b.add(s.start_um);
+        b.add(s.end_um);
+        tracks_by_layer[s.layer].push_back({&s, skey, tag, ni, li, b.inflated(0.5 * s.width_um)});
+    };
+    for (std::size_t i = 0; i < pcb.segments.size(); ++i) register_track(pcb.segments[i], i, "track");
+    for (std::size_t i = 0; i < arc_segs.size(); ++i) register_track(arc_segs[i], i, "arc");
+
+    // Pre-index pads by layer for fast sweep-line checks.
+    struct PadEntry {
+        const KiCadPad* pad = nullptr;
+        const ExactPadGeom* geom = nullptr;
+        int net_idx = -1;
+        std::string key;
+    };
+    std::map<std::string, std::vector<PadEntry>> pads_by_layer;
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& pad : fp.pads) {
+            if (pad.pad_type == "np_thru_hole") continue;
+            const auto& eg = pad_geoms.at(&pad);
+            const int ni = eng.net_index(pad.net_name);
+            const std::string pkey = fp.reference + ":" + pad.pad_number;
+            for (const auto& l : pad.copper_layers) {
+                pads_by_layer[l].push_back({&pad, &eg, ni, pkey});
+            }
+        }
+    }
+
+    // Determine conservative sweep padding so bbox sweep never misses a wide clearance rule.
+    double sweep_pad_um = std::max(eff_rules.board_rules.min_clearance_um.value_or(0.0), 500.0);
+    for (const auto& nc : eff_rules.net_classes) {
+        if (nc.clearance_um) sweep_pad_um = std::max(sweep_pad_um, *nc.clearance_um);
+    }
+    for (const auto& lc : eff_rules.layer_constraints) {
+        if (lc.min_clearance_um) sweep_pad_um = std::max(sweep_pad_um, *lc.min_clearance_um);
+    }
+    auto scan_dru_clearances = [&](const std::vector<KiCadDruRule>& dru_rules) {
+        for (const auto& r : dru_rules) {
+            for (const auto& c : r.constraints) {
+                if (c.kind == "clearance") {
+                    if (c.min_um) sweep_pad_um = std::max(sweep_pad_um, *c.min_um);
+                    if (c.opt_um) sweep_pad_um = std::max(sweep_pad_um, *c.opt_um);
+                }
+            }
         }
     };
-    for (std::size_t i = 0; i < pcb.segments.size(); ++i) check_track_dru(pcb.segments[i], i, "track");
-    for (std::size_t i = 0; i < arc_segs.size(); ++i) check_track_dru(arc_segs[i], i, "arc");
+    scan_dru_clearances(eff_rules.custom_rules);
+    if (!opt.raw_dru_text.empty()) {
+        scan_dru_clearances(parse_kicad_dru_rules(opt.raw_dru_text));
+    }
 
-    // 3. Check vias against DRU disallow rules and keepouts.
+    // Track-vs-Track (sorted X-sweep per layer) + Track-vs-Pad + Track-vs-Via.
+    for (auto& [layer, tvec] : tracks_by_layer) {
+        std::sort(tvec.begin(), tvec.end(), [](const TrackEntry& a, const TrackEntry& b) {
+            return std::tie(a.bbox.x0, a.bbox.y0, a.key) < std::tie(b.bbox.x0, b.bbox.y0, b.key);
+        });
+        for (std::size_t i = 0; i < tvec.size(); ++i) {
+            const auto& ta = tvec[i];
+            for (std::size_t j = i + 1; j < tvec.size(); ++j) {
+                const auto& tb = tvec[j];
+                if (tb.bbox.x0 > ta.bbox.x1 + sweep_pad_um) break;
+                if (!ta.seg->net_name.empty() && ta.seg->net_name == tb.seg->net_name) continue;
+                if (tb.bbox.y0 > ta.bbox.y1 + sweep_pad_um || ta.bbox.y0 > tb.bbox.y1 + sweep_pad_um) continue;
+                ClearanceQuery cq;
+                cq.net_a = ta.net_idx;
+                cq.net_b = tb.net_idx;
+                cq.layer_idx = ta.layer_idx;
+                cq.type_a = DruItemType::Track;
+                cq.type_b = DruItemType::Track;
+                cq.segment_um = std::make_pair(ta.seg->start_um, ta.seg->end_um);
+                cq.segment_b_um = std::make_pair(tb.seg->start_um, tb.seg->end_um);
+                const double req = eng.query_clearance(cq).effective_um;
+                const double d = dist_segment_segment(ta.seg->start_um, ta.seg->end_um,
+                                                      tb.seg->start_um, tb.seg->end_um);
+                const double gap = d - 0.5 * (ta.seg->width_um + tb.seg->width_um);
+                if (gap + kConnectTolUm < req || (req <= 0.0 && gap < -kConnectTolUm)) {
+                    const std::string& k1 = std::min(ta.key, tb.key);
+                    const std::string& k2 = std::max(ta.key, tb.key);
+                    add_viol("drc:clearance:track_track:" + layer + ":" + k1 + ":" + k2);
+                }
+            }
+        }
+
+        // Track vs foreign pads on same layer.
+        if (auto pit = pads_by_layer.find(layer); pit != pads_by_layer.end()) {
+            for (const auto& ta : tvec) {
+                for (const auto& pe : pit->second) {
+                    if (!ta.seg->net_name.empty() && ta.seg->net_name == pe.pad->net_name) continue;
+                    if (!boxes_overlap(ta.bbox, pe.geom->bbox, sweep_pad_um)) continue;
+                    ClearanceQuery cq;
+                    cq.net_a = ta.net_idx;
+                    cq.net_b = pe.net_idx;
+                    cq.layer_idx = ta.layer_idx;
+                    cq.type_a = DruItemType::Track;
+                    cq.type_b = DruItemType::Pad;
+                    cq.segment_um = std::make_pair(ta.seg->start_um, ta.seg->end_um);
+                    cq.point_b_um = pe.pad->position_um;
+                    cq.pad_uuid_b = pe.pad->uuid;
+                    cq.footprint_ref_b = pe.pad->footprint_ref;
+                    const double req = eng.query_clearance(cq).effective_um;
+                    const double gap =
+                        dist_segment_pad_shapes(ta.seg->start_um, ta.seg->end_um, *pe.geom) - 0.5 * ta.seg->width_um;
+                    if (gap + kConnectTolUm < req || (req <= 0.0 && gap < -kConnectTolUm)) {
+                        add_viol("drc:clearance:track_pad:" + layer + ":" + ta.key + ":" + pe.key);
+                    }
+                }
+            }
+        }
+
+        // Track vs foreign vias spanning this layer.
+        for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
+            const KiCadVia& via = pcb.vias[vi];
+            if (!via.spans_layer(layer)) continue;
+            const int vni = eng.net_index(via.net_name);
+            const std::string vkey = stable_entity_key(via.uuid, vi);
+            Box vb;
+            vb.add(via.position_um);
+            vb = vb.inflated(0.5 * via.size_um);
+            for (const auto& ta : tvec) {
+                if (!ta.seg->net_name.empty() && ta.seg->net_name == via.net_name) continue;
+                if (!boxes_overlap(ta.bbox, vb, sweep_pad_um)) continue;
+                ClearanceQuery cq;
+                cq.net_a = ta.net_idx;
+                cq.net_b = vni;
+                cq.layer_idx = ta.layer_idx;
+                cq.type_a = DruItemType::Track;
+                cq.type_b = DruItemType::Via;
+                cq.segment_um = std::make_pair(ta.seg->start_um, ta.seg->end_um);
+                cq.point_b_um = via.position_um;
+                const double req = eng.query_clearance(cq).effective_um;
+                const double gap = dist_point_segment(via.position_um, ta.seg->start_um, ta.seg->end_um) -
+                                   0.5 * (ta.seg->width_um + via.size_um);
+                if (gap + kConnectTolUm < req || (req <= 0.0 && gap < -kConnectTolUm)) {
+                    add_viol("drc:clearance:track_via:" + layer + ":" + ta.key + ":" + vkey);
+                }
+            }
+        }
+    }
+
+    // 3. Vias: DRU disallow, keepouts, Via-vs-Via, and Via-vs-Pad foreign clearances.
     for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
         const KiCadVia& v = pcb.vias[vi];
         const int ni = eng.net_index(v.net_name);
@@ -459,6 +846,59 @@ void evaluate_candidate_dru_violations(const KiCadPcb& pcb,
         if (eng.is_via_blocked_by_keepout(v.position_um, 0.5 * v.size_um, 0.0, span_mask, ni, &blocking)) {
             add_viol("dru:keepout:via:" + blocking + ":" + v.net_name + ":" + vkey);
         }
+
+        // Via vs foreign Via on any shared layer.
+        for (std::size_t vj = vi + 1; vj < pcb.vias.size(); ++vj) {
+            const KiCadVia& ov = pcb.vias[vj];
+            if (!v.net_name.empty() && v.net_name == ov.net_name) continue;
+            const double gap = norm(v.position_um - ov.position_um) - 0.5 * (v.size_um + ov.size_um);
+            if (gap > sweep_pad_um) continue;
+            for (const auto& l : v.span_layers) {
+                if (!ov.spans_layer(l)) continue;
+                ClearanceQuery cq;
+                cq.net_a = ni;
+                cq.net_b = eng.net_index(ov.net_name);
+                cq.layer_idx = eng.layer_index(l);
+                cq.type_a = DruItemType::Via;
+                cq.type_b = DruItemType::Via;
+                cq.point_um = v.position_um;
+                cq.point_b_um = ov.position_um;
+                const double req = eng.query_clearance(cq).effective_um;
+                if (gap + kConnectTolUm < req || (req <= 0.0 && gap < -kConnectTolUm)) {
+                    const std::string ovkey = stable_entity_key(ov.uuid, vj);
+                    add_viol("drc:clearance:via_via:" + l + ":" + std::min(vkey, ovkey) + ":" + std::max(vkey, ovkey));
+                }
+            }
+        }
+
+        // Via vs foreign Pad on any shared layer.
+        Box vb;
+        vb.add(v.position_um);
+        vb = vb.inflated(0.5 * v.size_um);
+        for (const auto& l : v.span_layers) {
+            auto pit = pads_by_layer.find(l);
+            if (pit == pads_by_layer.end()) continue;
+            const int li = eng.layer_index(l);
+            for (const auto& pe : pit->second) {
+                if (!v.net_name.empty() && v.net_name == pe.pad->net_name) continue;
+                if (!boxes_overlap(vb, pe.geom->bbox, sweep_pad_um)) continue;
+                ClearanceQuery cq;
+                cq.net_a = ni;
+                cq.net_b = pe.net_idx;
+                cq.layer_idx = li;
+                cq.type_a = DruItemType::Via;
+                cq.type_b = DruItemType::Pad;
+                cq.point_um = v.position_um;
+                cq.point_b_um = pe.pad->position_um;
+                cq.pad_uuid_b = pe.pad->uuid;
+                cq.footprint_ref_b = pe.pad->footprint_ref;
+                const double req = eng.query_clearance(cq).effective_um;
+                const double gap = dist_point_pad_shapes(v.position_um, *pe.geom) - 0.5 * v.size_um;
+                if (gap + kConnectTolUm < req || (req <= 0.0 && gap < -kConnectTolUm)) {
+                    add_viol("drc:clearance:via_pad:" + l + ":" + vkey + ":" + pe.key);
+                }
+            }
+        }
     }
 
     for (const auto& vid : viol_set) {
@@ -468,7 +908,7 @@ void evaluate_candidate_dru_violations(const KiCadPcb& pcb,
 }
 
 // ---------------------------------------------------------------------------
-// Disjoint-set union for pad-to-pad connectivity grading
+// Disjoint-set union & exact pad-to-pad connectivity partition
 // ---------------------------------------------------------------------------
 
 struct Dsu {
@@ -511,11 +951,14 @@ std::string canonical_pad_id(const KiCadPad& p, std::size_t ordinal) {
     return o.str();
 }
 
-void accumulate_net_connectivity(const std::string& net_name,
-                                 const NetCopperGroup& grp,
-                                 BoardGrade& grade) {
+NetConnectivityPartition compute_net_connectivity_partition(
+    const std::string& net_name,
+    const NetCopperGroup& grp,
+    const std::map<const KiCadPad*, ExactPadGeom>& pad_geoms,
+    BoardGrade* grade_out) {
+    NetConnectivityPartition part;
     const std::size_t n_pads = grp.pads.size();
-    if (n_pads < 2) return;
+    if (n_pads < 2) return part;
 
     std::vector<const KiCadPad*> pads = grp.pads;
     std::sort(pads.begin(), pads.end(), [](const KiCadPad* a, const KiCadPad* b) {
@@ -530,15 +973,9 @@ void accumulate_net_connectivity(const std::string& net_name,
     const std::size_t off_via = off_seg + n_segs;
     const std::size_t off_zone = off_via + n_vias;
 
-    std::vector<Shape> pad_shapes;
-    std::vector<Box> pad_boxes;
-    pad_shapes.reserve(n_pads);
-    pad_boxes.reserve(n_pads);
-    for (const KiCadPad* p : pads) {
-        Shape sh = p->copper_shape_world();
-        pad_boxes.push_back(sh.bbox());
-        pad_shapes.push_back(std::move(sh));
-    }
+    std::vector<const ExactPadGeom*> pad_g;
+    pad_g.reserve(n_pads);
+    for (const KiCadPad* p : pads) pad_g.push_back(&pad_geoms.at(p));
 
     std::vector<Box> seg_boxes;
     seg_boxes.reserve(n_segs);
@@ -561,12 +998,12 @@ void accumulate_net_connectivity(const std::string& net_name,
 
     Dsu dsu(n_pads + n_segs + n_vias + n_zones);
 
-    // Pad <-> Pad
+    // Pad <-> Pad (using exact pad geometry)
     for (std::size_t i = 0; i < n_pads; ++i) {
         for (std::size_t j = i + 1; j < n_pads; ++j) {
-            if (!boxes_overlap(pad_boxes[i], pad_boxes[j], kConnectTolUm)) continue;
+            if (!boxes_overlap(pad_g[i]->bbox, pad_g[j]->bbox, kConnectTolUm)) continue;
             if (!pads_share_copper_layer(*pads[i], *pads[j])) continue;
-            if (dist_shape_shape(pad_shapes[i], pad_shapes[j]) <= kConnectTolUm) {
+            if (dist_pad_pad_shapes(*pad_g[i], *pad_g[j]) <= kConnectTolUm) {
                 dsu.unite(static_cast<int>(i), static_cast<int>(j));
             }
         }
@@ -589,11 +1026,12 @@ void accumulate_net_connectivity(const std::string& net_name,
     // Pad <-> Segment / Via / Zone
     for (std::size_t pi = 0; pi < n_pads; ++pi) {
         const KiCadPad* p = pads[pi];
+        const ExactPadGeom& eg = *pad_g[pi];
         for (std::size_t si = 0; si < n_segs; ++si) {
             const KiCadSegment* s = grp.segs[si];
             if (!p->on_layer(s->layer)) continue;
-            if (!boxes_overlap(pad_boxes[pi], seg_boxes[si], kConnectTolUm)) continue;
-            if (dist_segment_shape(s->start_um, s->end_um, pad_shapes[pi]) <=
+            if (!boxes_overlap(eg.bbox, seg_boxes[si], kConnectTolUm)) continue;
+            if (dist_segment_pad_shapes(s->start_um, s->end_um, eg) <=
                 0.5 * s->width_um + kConnectTolUm) {
                 dsu.unite(static_cast<int>(pi), static_cast<int>(off_seg + si));
             }
@@ -603,7 +1041,7 @@ void accumulate_net_connectivity(const std::string& net_name,
             const double vr = 0.5 * v->size_um;
             Box vb;
             vb.add(v->position_um);
-            if (!boxes_overlap(pad_boxes[pi], vb.inflated(vr), kConnectTolUm)) continue;
+            if (!boxes_overlap(eg.bbox, vb.inflated(vr), kConnectTolUm)) continue;
             bool shared = false;
             for (const auto& l : v->span_layers) {
                 if (p->on_layer(l)) {
@@ -611,14 +1049,14 @@ void accumulate_net_connectivity(const std::string& net_name,
                     break;
                 }
             }
-            if (shared && dist_point_shape(v->position_um, pad_shapes[pi]) <= vr + kConnectTolUm) {
+            if (shared && dist_point_pad_shapes(v->position_um, eg) <= vr + kConnectTolUm) {
                 dsu.unite(static_cast<int>(pi), static_cast<int>(off_via + vi));
             }
         }
         for (std::size_t zi = 0; zi < n_zones; ++zi) {
             if (!p->on_layer(grp.zones[zi]->layer)) continue;
-            if (!boxes_overlap(pad_boxes[pi], zone_boxes[zi], kConnectTolUm)) continue;
-            if (dist_shape_shape(pad_shapes[pi], zone_shapes[zi]) <= kConnectTolUm) {
+            if (!boxes_overlap(eg.bbox, zone_boxes[zi], kConnectTolUm)) continue;
+            if (dist_shape_pad_shapes(zone_shapes[zi], eg) <= kConnectTolUm) {
                 dsu.unite(static_cast<int>(pi), static_cast<int>(off_zone + zi));
             }
         }
@@ -686,50 +1124,83 @@ void accumulate_net_connectivity(const std::string& net_name,
         }
     }
 
-    std::vector<int> pad_roots(n_pads);
-    std::set<int> unique_roots;
+    // Canonical component relabeling: first pad in each component defines its deterministic ID.
+    part.pad_ids.reserve(n_pads);
+    part.component_ids.resize(n_pads);
+    std::map<int, int> root_remap;
+    int next_comp = 0;
     for (std::size_t pi = 0; pi < n_pads; ++pi) {
-        pad_roots[pi] = dsu.find(static_cast<int>(pi));
-        unique_roots.insert(pad_roots[pi]);
+        part.pad_ids.push_back(canonical_pad_id(*pads[pi], pi));
+        const int r = dsu.find(static_cast<int>(pi));
+        auto it = root_remap.find(r);
+        if (it == root_remap.end()) it = root_remap.emplace(r, next_comp++).first;
+        part.component_ids[pi] = it->second;
     }
-    const int net_total = static_cast<int>(n_pads - 1);
-    const int net_unrouted = static_cast<int>(unique_roots.size() - 1);
-    grade.total_connections += net_total;
-    grade.unrouted_connections += net_unrouted;
-    grade.routed_connections += (net_total - net_unrouted);
 
-    // Strictly monotonic connected-pair identities: the candidate pair set E(G)
-    // depends ONLY on the invariant pad count `n_pads` (never on component sizes),
-    // so merging or growing any component (e.g., 16 -> 17 pads) can only ADD pair
-    // identities and NEVER drop existing ones.
-    //  * For n_pads <= 256: complete graph K_N (exact partition refinement check).
-    //  * For n_pads > 256: deterministic O(N log N) power-of-two stride + star graph.
-    std::vector<std::string> pad_ids(n_pads);
-    for (std::size_t pi = 0; pi < n_pads; ++pi) {
-        pad_ids[pi] = canonical_pad_id(*pads[pi], pi);
-    }
-    if (n_pads <= 256) {
-        for (std::size_t i = 0; i < n_pads; ++i) {
-            for (std::size_t j = i + 1; j < n_pads; ++j) {
-                if (pad_roots[i] == pad_roots[j]) {
-                    grade.connected_pair_ids.push_back(net_name + ":" + pad_ids[i] + "<->" + pad_ids[j]);
-                }
+    if (grade_out) {
+        const int net_total = static_cast<int>(n_pads - 1);
+        const int net_unrouted = next_comp - 1;
+        grade_out->total_connections += net_total;
+        grade_out->unrouted_connections += net_unrouted;
+        grade_out->routed_connections += (net_total - net_unrouted);
+
+        // Emit exact K_N connected-pair identities for nets up to 512 pads (covers >256 pads
+        // statelessly when ImprovementGate::evaluate() is called directly!). Additionally,
+        // run_unified_board_audit() enforces O(N) exact partition refinement for ANY net size.
+        if (n_pads <= 512) {
+            std::map<int, std::vector<std::size_t>> comp_members;
+            for (std::size_t pi = 0; pi < n_pads; ++pi) {
+                comp_members[part.component_ids[pi]].push_back(pi);
             }
-        }
-    } else {
-        for (std::size_t i = 0; i < n_pads; ++i) {
-            if (i > 0 && pad_roots[0] == pad_roots[i]) {
-                grade.connected_pair_ids.push_back(net_name + ":" + pad_ids[0] + "<->" + pad_ids[i]);
-            }
-            for (std::size_t stride = 1; i + stride < n_pads; stride <<= 1) {
-                const std::size_t j = i + stride;
-                if (i == 0 && j > 0) continue;  // already emitted by star above
-                if (pad_roots[i] == pad_roots[j]) {
-                    grade.connected_pair_ids.push_back(net_name + ":" + pad_ids[i] + "<->" + pad_ids[j]);
+            for (const auto& [cid, members] : comp_members) {
+                (void)cid;
+                if (members.size() < 2) continue;
+                for (std::size_t i = 0; i < members.size(); ++i) {
+                    const std::string& id_a = part.pad_ids[members[i]];
+                    for (std::size_t j = i + 1; j < members.size(); ++j) {
+                        grade_out->connected_pair_ids.push_back(net_name + ":" + id_a + "<->" + part.pad_ids[members[j]]);
+                    }
                 }
             }
         }
     }
+    return part;
+}
+
+ConnectivityPartition extract_connectivity_partition_with_geoms(
+    const KiCadPcb& pcb,
+    const std::vector<KiCadSegment>& arc_segs,
+    const std::map<const KiCadPad*, ExactPadGeom>& pad_geoms,
+    BoardGrade* grade_out) {
+    std::map<std::string, NetCopperGroup> by_net;
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& p : fp.pads) {
+            if (p.net_name.empty() || p.pad_type == "np_thru_hole") continue;
+            by_net[p.net_name].pads.push_back(&p);
+        }
+    }
+    for (const auto& s : pcb.segments) {
+        if (!s.net_name.empty()) by_net[s.net_name].segs.push_back(&s);
+    }
+    for (const auto& s : arc_segs) {
+        if (!s.net_name.empty()) by_net[s.net_name].segs.push_back(&s);
+    }
+    for (const auto& v : pcb.vias) {
+        if (!v.net_name.empty()) by_net[v.net_name].vias.push_back(&v);
+    }
+    for (const auto& z : pcb.zones) {
+        if (z.is_keepout || z.net_name.empty()) continue;
+        for (const auto& fp : z.filled_polygons) {
+            if (fp.pts_um.size() >= 3) by_net[z.net_name].zones.push_back(&fp);
+        }
+    }
+
+    ConnectivityPartition all_parts;
+    for (const auto& [net_name, grp] : by_net) {
+        if (grp.pads.size() < 2) continue;
+        all_parts.emplace(net_name, compute_net_connectivity_partition(net_name, grp, pad_geoms, grade_out));
+    }
+    return all_parts;
 }
 
 // ---------------------------------------------------------------------------
@@ -902,8 +1373,65 @@ const char* verdict_badge_class(BoardVerdict v) {
 }  // namespace
 
 // ---------------------------------------------------------------------------
-// Public API: Grading & Unified Pipeline
+// Public API: Connectivity Partitions, Exit Codes, Grading & Unified Pipeline
 // ---------------------------------------------------------------------------
+
+ConnectivityPartition extract_connectivity_partition(const KiCadPcb& pcb,
+                                                     bool* out_unverified_pad_shapes) {
+    const std::vector<KiCadSegment> arc_segs = extract_routed_copper_arc_segments(pcb);
+    const auto pad_geoms = build_exact_pad_geom_map(pcb, out_unverified_pad_shapes);
+    return extract_connectivity_partition_with_geoms(pcb, arc_segs, pad_geoms, nullptr);
+}
+
+std::optional<std::string> find_broken_connectivity_pair(const ConnectivityPartition& before,
+                                                         const ConnectivityPartition& after) {
+    for (const auto& [net_name, bpart] : before) {
+        auto ait = after.find(net_name);
+        if (ait == after.end()) {
+            // Net disappeared or lost all multi-pad connectivity
+            std::map<int, std::size_t> first_in_comp;
+            for (std::size_t i = 0; i < bpart.pad_ids.size(); ++i) {
+                auto [it, ins] = first_in_comp.emplace(bpart.component_ids[i], i);
+                if (!ins) {
+                    return net_name + ":" + bpart.pad_ids[it->second] + "<->" + bpart.pad_ids[i];
+                }
+            }
+            continue;
+        }
+        const auto& apart = ait->second;
+        std::map<std::string, int> after_comp_by_pad;
+        for (std::size_t i = 0; i < apart.pad_ids.size(); ++i) {
+            after_comp_by_pad.emplace(apart.pad_ids[i], apart.component_ids[i]);
+        }
+        // O(N) exact partition-refinement check: every before-component must map to one
+        // single after-component.
+        std::map<int, std::pair<int, std::size_t>> mapped_after;
+        for (std::size_t i = 0; i < bpart.pad_ids.size(); ++i) {
+            const int bc = bpart.component_ids[i];
+            auto ac_it = after_comp_by_pad.find(bpart.pad_ids[i]);
+            const int ac = (ac_it == after_comp_by_pad.end()) ? (-1 - static_cast<int>(i)) : ac_it->second;
+            auto [mit, ins] = mapped_after.emplace(bc, std::make_pair(ac, i));
+            if (!ins && mit->second.first != ac) {
+                return net_name + ":" + bpart.pad_ids[mit->second.second] + "<->" + bpart.pad_ids[i];
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+int cli_exit_code_for_verdict(const BoardVerdictReport& verdict) {
+    switch (verdict.verdict) {
+        case BoardVerdict::CompleteClean:
+            return kExitOk;
+        case BoardVerdict::CompleteEscalated:
+            return verdict.exit_code == 0 ? kExitOk : kExitDrcFailed;
+        case BoardVerdict::Incomplete:
+            return kExitPartial;
+        case BoardVerdict::DrcFailed:
+            return kExitDrcFailed;
+    }
+    return kExitDrcFailed;
+}
 
 BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
                            const KiCadDesignRules* rules,
@@ -913,7 +1441,8 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
                                  ? audit_board_signal_integrity(pcb_without_teardrop_zones(pcb), rules, opt.board_audit.si)
                                  : audit_board_signal_integrity(pcb, rules, opt.board_audit.si);
     const HygieneAuditReport hy = audit_board_hygiene(pcb, rules, opt.board_audit.hygiene);
-    const std::vector<KiCadSegment> arc_segs = extract_routed_arc_segments(pcb);
+    const std::vector<KiCadSegment> arc_segs = extract_routed_copper_arc_segments(pcb);
+    const auto pad_geoms = build_exact_pad_geom_map(pcb);
 
     g.via_count = static_cast<int>(pcb.vias.size());
     double wl_um = 0.0;
@@ -929,8 +1458,7 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
     if (opt.board_audit.verdict_input) {
         g.drc_violations += std::max(0, opt.board_audit.verdict_input->drc_violations);
     }
-    // Evaluate candidate-specific DRU / keepout / teardrop-clearance violations with stable IDs.
-    evaluate_candidate_dru_violations(pcb, rules, opt, arc_segs, g);
+    evaluate_candidate_dru_and_copper_violations(pcb, rules, opt, arc_segs, pad_geoms, g);
 
     if (opt.strict_fab_drills) {
         const FabDrillAuditReport fd = audit_fab_drills(pcb, opt.fab_drills);
@@ -947,32 +1475,7 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
         }
     }
 
-    // Group pads, segments, routed arcs, vias, and filled zones by net for connectivity grading.
-    std::map<std::string, NetCopperGroup> by_net;
-    for (const auto& fp : pcb.footprints) {
-        for (const auto& p : fp.pads) {
-            if (p.net_name.empty() || p.pad_type == "np_thru_hole") continue;
-            by_net[p.net_name].pads.push_back(&p);
-        }
-    }
-    for (const auto& s : pcb.segments) {
-        if (!s.net_name.empty()) by_net[s.net_name].segs.push_back(&s);
-    }
-    for (const auto& s : arc_segs) {
-        if (!s.net_name.empty()) by_net[s.net_name].segs.push_back(&s);
-    }
-    for (const auto& v : pcb.vias) {
-        if (!v.net_name.empty()) by_net[v.net_name].vias.push_back(&v);
-    }
-    for (const auto& z : pcb.zones) {
-        if (z.is_keepout || z.net_name.empty()) continue;
-        for (const auto& fp : z.filled_polygons) {
-            if (fp.pts_um.size() >= 3) by_net[z.net_name].zones.push_back(&fp);
-        }
-    }
-    for (const auto& [net_name, grp] : by_net) {
-        accumulate_net_connectivity(net_name, grp, g);
-    }
+    (void)extract_connectivity_partition_with_geoms(pcb, arc_segs, pad_geoms, &g);
     std::sort(g.violation_ids.begin(), g.violation_ids.end());
     std::sort(g.connected_pair_ids.begin(), g.connected_pair_ids.end());
     return g;
@@ -992,74 +1495,141 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     };
 
     AuditPcbState state{pcb, pcb.serialize(), false};
+
+    // Pre-check DRU compilation when any mutating step is requested: refuse mutations if
+    // ruleset compilation fails so uncompiled disallow/clearance rules are never bypassed.
+    std::string dru_compile_refusal;
+    if (opt.apply_hygiene_repairs || opt.apply_teardrops) {
+        const KiCadDesignRules empty_rules;
+        const KiCadDesignRules& eff_rules = rules ? *rules : empty_rules;
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = opt.raw_dru_text;
+        const DruRuleEngine eng = DruRuleEngine::compile(state.pcb, eff_rules, cfg);
+        if (!eng.ok()) {
+            dru_compile_refusal = "cannot verify candidate copper because .kicad_dru compilation failed: " +
+                                  (eng.errors().empty() ? std::string("unknown rule error") : eng.errors().front());
+        }
+    }
+
+    // Exact O(N) partition-refinement guard attached to every gated mutation step so even
+    // nets with >512 pads never lose pair-level protection across component merges or splits.
+    ConnectivityPartition step_baseline_partition;
+    bool checking_after_partition = false;
     auto grade_fn = [&](const AuditPcbState& st) {
-        return grade_kicad_pcb(st.pcb, rules, opt);
+        BoardGrade g = grade_kicad_pcb(st.pcb, rules, opt);
+        if (checking_after_partition) {
+            const ConnectivityPartition after_part = extract_connectivity_partition(st.pcb);
+            if (const auto broken = find_broken_connectivity_pair(step_baseline_partition, after_part)) {
+                ++g.drc_violations;
+                g.violation_ids.push_back("connectivity:broken_pair:" + *broken);
+                std::sort(g.violation_ids.begin(), g.violation_ids.end());
+            }
+        }
+        return g;
     };
 
     if (opt.apply_hygiene_repairs) {
-        ImprovementGate gate(opt.gate_policy);
-        HygieneRepairResult candidate_hr;
-        bool step_had_edits = false;
+        if (!dru_compile_refusal.empty()) {
+            HygieneRepairResult hr;
+            hr.refused = true;
+            hr.refusal_reason = dru_compile_refusal;
+            hr.notes.push_back(dru_compile_refusal);
+            hr.repaired_pcb_text = state.pcb_text;
+            GateDecisionRecord rec;
+            rec.step_name = "hygiene_repair";
+            rec.before = grade_kicad_pcb(state.pcb, rules, opt);
+            rec.after = rec.before;
+            rec.accepted = false;
+            rec.rolled_back = false;
+            rec.reason = "refused: " + dru_compile_refusal;
+            res.hygiene_repair = std::move(hr);
+            res.gate_history.push_back(std::move(rec));
+        } else {
+            ImprovementGate gate(opt.gate_policy);
+            HygieneRepairResult candidate_hr;
+            bool step_had_edits = false;
+            step_baseline_partition = extract_connectivity_partition(state.pcb);
+            checking_after_partition = false;
 
-        GateDecisionRecord rec = gate.run_step(
-            "hygiene_repair",
-            state,
-            [&](AuditPcbState& st) {
-                candidate_hr = apply_safe_hygiene_repairs(st.pcb, opt.hygiene_repair);
-                step_had_edits = !candidate_hr.refused && !candidate_hr.edits.empty() &&
-                                 !candidate_hr.repaired_pcb_text.empty() &&
-                                 candidate_hr.repaired_pcb_text != st.pcb_text;
-                if (step_had_edits) {
-                    st.pcb = read_kicad_pcb(candidate_hr.repaired_pcb_text);
-                    st.pcb_text = candidate_hr.repaired_pcb_text;
-                    st.modified = true;
-                }
-            },
-            grade_fn);
+            GateDecisionRecord rec = gate.run_step(
+                "hygiene_repair",
+                state,
+                [&](AuditPcbState& st) {
+                    candidate_hr = apply_safe_hygiene_repairs(st.pcb, opt.hygiene_repair);
+                    step_had_edits = !candidate_hr.refused && !candidate_hr.edits.empty() &&
+                                     !candidate_hr.repaired_pcb_text.empty() &&
+                                     candidate_hr.repaired_pcb_text != st.pcb_text;
+                    if (step_had_edits) {
+                        st.pcb = read_kicad_pcb(candidate_hr.repaired_pcb_text);
+                        st.pcb_text = candidate_hr.repaired_pcb_text;
+                        st.modified = true;
+                    }
+                    checking_after_partition = true;
+                },
+                grade_fn);
+            checking_after_partition = false;
 
-        if (candidate_hr.refused) {
-            rec.reason = "refused: " + candidate_hr.refusal_reason;
-            res.hygiene_repair = std::move(candidate_hr);
-        } else if (!step_had_edits && !rec.accepted) {
-            rec.reason = "no-op: no safe hygiene repairs required";
-            res.hygiene_repair = std::move(candidate_hr);
-        } else if (rec.accepted && !rec.rolled_back) {
-            res.hygiene_repair = std::move(candidate_hr);
+            if (candidate_hr.refused) {
+                rec.rolled_back = false;
+                rec.reason = "refused: " + candidate_hr.refusal_reason;
+                res.hygiene_repair = std::move(candidate_hr);
+            } else if (!step_had_edits && !rec.accepted) {
+                rec.rolled_back = false;
+                rec.reason = "no-op: no safe hygiene repairs required";
+                res.hygiene_repair = std::move(candidate_hr);
+            } else if (rec.accepted && !rec.rolled_back) {
+                res.hygiene_repair = std::move(candidate_hr);
+            }
+            res.gate_history.push_back(std::move(rec));
         }
-        res.gate_history.push_back(std::move(rec));
     }
 
     if (opt.apply_teardrops) {
-        // Teardrops are clearance-verified additive copper enhancements that do not
-        // shorten wirelength or remove vias; their gate invariant is non-regression
-        // (zero new DRU/clearance violations, zero lost connections, non-worsening objective).
-        GatePolicy td_policy = opt.gate_policy;
-        td_policy.allow_equal_objective = true;
-        ImprovementGate gate(td_policy);
-        TeardropPlanResult candidate_td;
-        bool step_had_edits = false;
+        if (!dru_compile_refusal.empty()) {
+            GateDecisionRecord rec;
+            rec.step_name = "add_teardrops";
+            rec.before = grade_kicad_pcb(state.pcb, rules, opt);
+            rec.after = rec.before;
+            rec.accepted = false;
+            rec.rolled_back = false;
+            rec.reason = "refused: " + dru_compile_refusal;
+            res.gate_history.push_back(std::move(rec));
+        } else {
+            // Teardrops are clearance-verified additive copper enhancements that do not
+            // shorten wirelength or remove vias; their gate invariant is non-regression
+            // (zero new DRU/clearance violations, zero lost connections, non-worsening objective).
+            GatePolicy td_policy = opt.gate_policy;
+            td_policy.allow_equal_objective = true;
+            ImprovementGate gate(td_policy);
+            TeardropPlanResult candidate_td;
+            bool step_had_edits = false;
+            step_baseline_partition = extract_connectivity_partition(state.pcb);
+            checking_after_partition = false;
 
-        GateDecisionRecord rec = gate.run_step(
-            "add_teardrops",
-            state,
-            [&](AuditPcbState& st) {
-                std::string next_text = apply_teardrops_to_pcb_text(st.pcb, opt.teardrops, rules, &candidate_td);
-                step_had_edits = !next_text.empty() && next_text != st.pcb_text;
-                if (step_had_edits) {
-                    st.pcb = read_kicad_pcb(next_text);
-                    st.pcb_text = std::move(next_text);
-                    st.modified = true;
+            GateDecisionRecord rec = gate.run_step(
+                "add_teardrops",
+                state,
+                [&](AuditPcbState& st) {
+                    std::string next_text = apply_teardrops_to_pcb_text(st.pcb, opt.teardrops, rules, &candidate_td);
+                    step_had_edits = !next_text.empty() && next_text != st.pcb_text;
+                    if (step_had_edits) {
+                        st.pcb = read_kicad_pcb(next_text);
+                        st.pcb_text = std::move(next_text);
+                        st.modified = true;
+                    }
+                    checking_after_partition = true;
+                },
+                grade_fn);
+            checking_after_partition = false;
+
+            if (rec.accepted && !rec.rolled_back) {
+                if (!step_had_edits) {
+                    rec.reason = "no-op: no teardrop edits applied";
                 }
-            },
-            grade_fn);
-
-        if (rec.accepted && !rec.rolled_back) {
-            if (!step_had_edits) {
-                rec.reason = "no-op: no teardrop edits applied";
+                res.teardrops = std::move(candidate_td);
             }
-            res.teardrops = std::move(candidate_td);
+            res.gate_history.push_back(std::move(rec));
         }
-        res.gate_history.push_back(std::move(rec));
     }
 
     // Re-run all read-only audits on the exact winning PCB so every report field
@@ -1073,12 +1643,22 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     res.fab_drills = audit_fab_drills(state.pcb, opt.fab_drills);
     res.decoupling = audit_decoupling_proximity(state.pcb, opt.decoupling);
 
+    bool any_unverified_pads = false;
+    (void)extract_connectivity_partition(state.pcb, &any_unverified_pads);
+    res.unverified_pad_shapes = any_unverified_pads;
     const BoardGrade final_grade = grade_kicad_pcb(state.pcb, rules, opt);
 
     BoardVerdictInput vi;
     if (opt.board_audit.verdict_input.has_value()) {
         vi = *opt.board_audit.verdict_input;
-        // Include any candidate-specific DRU/strict violations beyond caller baseline.
+        // Reconcile caller-supplied router counts with the winning PCB's real connectivity & DRC
+        // so router counts can never hide an extra disconnected net or candidate violation.
+        vi.unrouted_connections = std::max(vi.unrouted_connections, final_grade.unrouted_connections);
+        vi.total_connections = std::max(vi.total_connections, final_grade.total_connections);
+        if (vi.total_connections > 0) {
+            vi.routed_connections =
+                std::min(vi.routed_connections, std::max(0, vi.total_connections - vi.unrouted_connections));
+        }
         vi.drc_violations = std::max(vi.drc_violations, final_grade.drc_violations);
     } else {
         vi.total_connections = final_grade.total_connections;
@@ -1087,7 +1667,17 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         vi.drc_violations = final_grade.drc_violations;
     }
     res.verdict = classify_board_verdict(vi);
+    // Align unified audit exit codes with HyperRoute's non-overlapping CLI contract:
+    // 0 = clean, 2 = incomplete (outputs written), 3 = drc-failed (outputs written),
+    // leaving 1 strictly reserved for hard errors where nothing was written.
+    res.verdict.exit_code = cli_exit_code_for_verdict(res.verdict);
+    res.verdict.exit_code_policy =
+        "0=complete-clean (or non-strict escalated), 2=incomplete (outputs written), "
+        "3=drc-failed (outputs written); 1 reserved for hard error (nothing written)";
 
+    if (res.unverified_pad_shapes) {
+        res.verdict.reasons.push_back("unverified_pad_shapes=true");
+    }
     if (!res.fab_drills.violations.empty()) {
         res.verdict.reasons.push_back("fab_drill_violations=" +
                                       std::to_string(res.fab_drills.violations.size()));
@@ -1457,6 +2047,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "    \"via_teardrops_generated\": " << td.via_teardrops_generated << "\n";
         o << "  },\n";
     }
+
+    o << "  \"unverified_pad_shapes\": " << (res.unverified_pad_shapes ? "true" : "false") << ",\n";
 
     // verdict
     const auto& v = res.verdict;

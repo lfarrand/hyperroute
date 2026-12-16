@@ -523,4 +523,8 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
 // Deterministic, versioned JSON serialization (schema_version = 1).
 std::string format_board_audit_json(const BoardAuditReport& report);
 
+// Shared helper: parse top-level routed copper `(arc ...)` tracks from `pcb.root`
+// into chord segments (with `uuid` preserved when present) for read-only audits and grading.
+std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb);
+
 }  // namespace kr

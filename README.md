@@ -185,8 +185,9 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `-h`, `--help` | | Print the options and exit. |
 | `--version` | | Print the version and exit. |
 
-Exit codes: `0` everything routed, `2` session written but some connections unrouted or a pin
-the DSN names was not found (see below), `1` error (nothing written), `64` bad command line.
+Exit codes: `0` everything routed (or audit clean), `2` outputs written but some connections
+unrouted, a pin the DSN names was not found (see below), or audit incomplete, `3` outputs written
+but audit/DRC check failed, `1` error (nothing written), `64` bad command line.
 
 A pad that is not wholly inside the board outline is **off the board**: outside it, across it
 (a pad that touches or crosses the outline could not be manufactured), or in a cut-out. Nothing

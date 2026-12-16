@@ -4,20 +4,22 @@
 // Unified post-route & standalone whole-board audit pipeline, step-level
 // ImprovementGate driver for safe hygiene repairs and native KiCad 8/9/10
 // teardrops, deterministic schema_version=1 JSON report serializer, and
-// self-contained single-file HTML5 report renderer (plan item 71, PR 3 of 3).
+// self-contained single-file HTML5 report renderer (plan item 71).
 //
 // Conventions:
 //  * Read-only by default (`!apply_hygiene_repairs && !apply_teardrops`):
 //    never mutates the input KiCadPcb or files on disk.
 //  * When mutations are enabled, each mutating pass executes on a cloned/
 //    re-parsed KiCadPcb inside `ImprovementGate::run_step(...)` and rolls
-//    back automatically on any violation increase, lost connection, or
-//    worsened `compute_board_objective(...)`.
+//    back automatically on any violation increase, lost connection (exact
+//    partition-refinement guard for any net size), or worsened
+//    `compute_board_objective(...)`.
 //  * Final read-only audits always run on the winning PCB so every number
 //    in JSON and HTML matches the exact written copper.
 //  * All JSON keys/lists and HTML tables are deterministically ordered,
 //    locale-independent, NaN/Inf-safe, and strictly escaped.
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -42,7 +44,7 @@ struct UnifiedAuditOptions {
     bool apply_teardrops = false;
 
     // Optional strict escalations: when true, findings in those audits
-    // escalate the final verdict to DrcFailed (exit code 2).
+    // escalate the final verdict to DrcFailed.
     bool strict_fab_drills = false;
     bool strict_decoupling = false;
 
@@ -57,6 +59,7 @@ struct UnifiedAuditResult {
     int schema_version = kUnifiedAuditReportSchemaVersion;
     std::string board_name;
     bool read_only = true;
+    bool unverified_pad_shapes = false;
 
     BoardAuditReport board_audit;
     FabDrillAuditReport fab_drills;
@@ -72,8 +75,34 @@ struct UnifiedAuditResult {
     bool pcb_modified = false;
 };
 
+// Exact per-net pad connectivity partition (canonical sorted pad IDs + DSU component IDs).
+struct NetConnectivityPartition {
+    std::vector<std::string> pad_ids;
+    std::vector<int> component_ids;
+};
+
+using ConnectivityPartition = std::map<std::string, NetConnectivityPartition>;
+
+// Extract exact pad connectivity partitions across all multi-pad nets in `pcb` in O(N)
+// component IDs (independent of net size).
+ConnectivityPartition extract_connectivity_partition(const KiCadPcb& pcb,
+                                                     bool* out_unverified_pad_shapes = nullptr);
+
+// O(N) exact partition-refinement check: returns std::nullopt iff every pair of pads
+// sharing a component in `before` still shares a component in `after`; otherwise returns
+// a canonical description of the first broken pair (`net:padA<->padB`).
+std::optional<std::string> find_broken_connectivity_pair(const ConnectivityPartition& before,
+                                                         const ConnectivityPartition& after);
+
+// Map a BoardVerdictReport to HyperRoute's non-overlapping CLI exit codes:
+//   0 = complete-clean (or non-strict complete-escalated)
+//   2 = incomplete (outputs written, unrouted connections or missing pins)
+//   3 = drc-failed (outputs written, DRC/audit check failed or strict escalation)
+// (Exit code 1 is strictly reserved for hard errors where nothing was written.)
+int cli_exit_code_for_verdict(const BoardVerdictReport& verdict);
+
 // Compute a deterministic BoardGrade (pad-to-pad connectivity, copper metrics,
-// hygiene/SI counts, strict violation counts, and scalar objective) for `pcb`.
+// hygiene/SI counts, candidate DRU/clearance violations, and scalar objective) for `pcb`.
 BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
                            const KiCadDesignRules* rules = nullptr,
                            const UnifiedAuditOptions& opt = {});

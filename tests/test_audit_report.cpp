@@ -148,10 +148,14 @@ std::string make_synthetic_audit_pcb(bool include_stub_and_dangling_via = true,
       << "\t(segment (start 19 13) (end 25 13) (width 0.25) (layer \"B.Cu\") (net 4) (uuid \"55555555-5555-4555-8555-555555555503\"))\n";
 
     if (connect_power_rails) {
-        // Connect GND pads across the split on In1.Cu via a B.Cu bridge, and connect +3V3 on F.Cu
-        o << "\t(segment (start 13 10) (end 25 17) (width 0.3) (layer \"B.Cu\") (net 1) (uuid \"55555555-5555-4555-8555-555555555510\"))\n";
+        // Connect GND pads across the split on In1.Cu via a clean B.Cu route avoiding U1:4 (13,13)
+        // and SIG_A's via (19,13), and connect +3V3 on F.Cu.
+        o << "\t(segment (start 13 10) (end 16 10) (width 0.3) (layer \"B.Cu\") (net 1) (uuid \"55555555-5555-4555-8555-555555555510\"))\n"
+          << "\t(segment (start 16 10) (end 16 17) (width 0.3) (layer \"B.Cu\") (net 1) (uuid \"55555555-5555-4555-8555-555555555515\"))\n"
+          << "\t(segment (start 16 17) (end 25 17) (width 0.3) (layer \"B.Cu\") (net 1) (uuid \"55555555-5555-4555-8555-555555555517\"))\n";
         if (include_far_cap) {
-            o << "\t(segment (start 25 17) (end 32 13) (width 0.3) (layer \"B.Cu\") (net 1) (uuid \"55555555-5555-4555-8555-555555555511\"))\n"
+            o << "\t(segment (start 25 17) (end 32 17) (width 0.3) (layer \"B.Cu\") (net 1) (uuid \"55555555-5555-4555-8555-555555555511\"))\n"
+              << "\t(segment (start 32 17) (end 32 13) (width 0.3) (layer \"B.Cu\") (net 1) (uuid \"55555555-5555-4555-8555-555555555516\"))\n"
               << "\t(segment (start 10 10) (end 10 6) (width 0.3) (layer \"F.Cu\") (net 2) (uuid \"55555555-5555-4555-8555-555555555512\"))\n"
               << "\t(segment (start 10 6) (end 32 6) (width 0.3) (layer \"F.Cu\") (net 2) (uuid \"55555555-5555-4555-8555-555555555513\"))\n"
               << "\t(segment (start 32 6) (end 32 10) (width 0.3) (layer \"F.Cu\") (net 2) (uuid \"55555555-5555-4555-8555-555555555514\"))\n";
@@ -263,16 +267,16 @@ TEST_CASE("audit_report: read-only unified audit, strict escalations, and real c
         CHECK_THAT(reasons_joined, ContainsSubstring("decoupling_findings="));
         CHECK_THAT(reasons_joined, ContainsSubstring("hygiene_findings="));
 
-        // Strict fab drills and strict decoupling escalate to DrcFailed (exit 2)
+        // Strict fab drills and strict decoupling escalate to DrcFailed (exit 3)
         opt.strict_fab_drills = true;
         opt.strict_decoupling = true;
         const UnifiedAuditResult strict_res = run_unified_board_audit(pcb, nullptr, opt);
         CHECK(strict_res.verdict.verdict == BoardVerdict::DrcFailed);
-        CHECK(strict_res.verdict.exit_code == 2);
+        CHECK(strict_res.verdict.exit_code == kExitDrcFailed);
     }
 
-    // Regression for PR #247 finding #2: standalone disconnected PCB must report Incomplete (exit 1)
-    SECTION("disconnected standalone PCB reports incomplete (exit 1) instead of 0/0 complete-clean") {
+    // Regression for PR #247 finding #2: standalone disconnected PCB must report Incomplete (exit 2)
+    SECTION("disconnected standalone PCB reports incomplete (exit 2) instead of 0/0 complete-clean") {
         const std::string disconnected_pcb =
             "(kicad_pcb\n"
             "\t(version 20240108)\n"
@@ -289,7 +293,7 @@ TEST_CASE("audit_report: read-only unified audit, strict escalations, and real c
         opt.board_name = "disconnected";
         const UnifiedAuditResult res = run_unified_board_audit(pcb, nullptr, opt);
         CHECK(res.verdict.verdict == BoardVerdict::Incomplete);
-        CHECK(res.verdict.exit_code == 1);
+        CHECK(res.verdict.exit_code == kExitPartial);
         CHECK_THAT(res.verdict.summary, ContainsSubstring("1 unrouted"));
     }
 }
@@ -444,10 +448,17 @@ TEST_CASE("audit_report: gated hygiene repair acceptance, no-op, refusal, and ro
         CHECK_FALSE(res.pcb_modified);
         CHECK(res.updated_pcb_text.empty());
         REQUIRE(res.gate_history.size() == 1);
+        CHECK_FALSE(res.gate_history[0].accepted);
+        CHECK_FALSE(res.gate_history[0].rolled_back);
         CHECK_THAT(res.gate_history[0].reason, ContainsSubstring("no-op"));
+        const std::string noop_json = format_unified_audit_json(res);
+        const std::string noop_html = render_unified_audit_html(res);
+        CHECK_THAT(noop_json, ContainsSubstring("\"rolled_back\":false"));
+        CHECK_THAT(noop_html, ContainsSubstring("REJECTED"));
+        CHECK_THAT(noop_html, !ContainsSubstring("ROLLED BACK"));
     }
 
-    SECTION("refusal on unsupported pad shape keeps PCB unmodified") {
+    SECTION("refusal on unsupported pad shape keeps PCB unmodified and reports REJECTED (not ROLLED BACK)") {
         const KiCadPcb pcb = read_kicad_pcb(make_synthetic_audit_pcb(true, true, 3.0, true, true));
         UnifiedAuditOptions opt;
         opt.board_name = "hygiene_refuse";
@@ -459,7 +470,14 @@ TEST_CASE("audit_report: gated hygiene repair acceptance, no-op, refusal, and ro
         CHECK_FALSE(res.pcb_modified);
         CHECK(res.updated_pcb_text.empty());
         REQUIRE(res.gate_history.size() == 1);
+        CHECK_FALSE(res.gate_history[0].accepted);
+        CHECK_FALSE(res.gate_history[0].rolled_back);
         CHECK_THAT(res.gate_history[0].reason, ContainsSubstring("refused:"));
+        const std::string ref_json = format_unified_audit_json(res);
+        const std::string ref_html = render_unified_audit_html(res);
+        CHECK_THAT(ref_json, ContainsSubstring("\"rolled_back\":false"));
+        CHECK_THAT(ref_html, ContainsSubstring("REJECTED"));
+        CHECK_THAT(ref_html, !ContainsSubstring("ROLLED BACK"));
     }
 
     SECTION("ImprovementGate rolls back a regressing mutation that breaks connectivity") {
@@ -890,9 +908,9 @@ TEST_CASE("audit_report: CLI validation, companion-file protection, standalone &
         CHECK_THAT(read_text(json_ro), ContainsSubstring("\"read_only\": true"));
     }
 
-    // Regression for PR #247 finding #11: incomplete post-route run returns verdict exit code 1
-    // when audit is active (matching JSON/HTML), while preserving legacy kExitPartial (2) without audit.
-    SECTION("incomplete post-route run returns unified verdict exit 1 with audit and legacy exit 2 without") {
+    // Regression for PR #247 findings #11 & #14: incomplete post-route run returns non-overlapping
+    // kExitPartial (2) in BOTH audit and legacy modes, matching JSON/HTML verdict.exit_code!
+    SECTION("incomplete post-route run returns unified verdict exit 2 (kExitPartial) matching JSON") {
         std::string blocked_pcb_text;
         const std::string wall =
             "    (keepout (rect F.Cu 9500 0 10500 10000))\n"
@@ -901,7 +919,7 @@ TEST_CASE("audit_report: CLI validation, companion-file protection, standalone &
         const std::string blocked_pcb_path = d.write("blocked.kicad_pcb", blocked_pcb_text);
 
         const CliRun r_legacy = run_cli_capture({"--input", dsn_path, "--output", d.at("blocked_legacy.ses")});
-        CHECK(r_legacy.code == kExitPartial);  // legacy exit 2
+        CHECK(r_legacy.code == kExitPartial);  // exit 2
 
         const std::string json_inc = d.at("blocked_audit.json");
         const CliRun r_audit = run_cli_capture({
@@ -909,13 +927,13 @@ TEST_CASE("audit_report: CLI validation, companion-file protection, standalone &
             "--pcb-in", blocked_pcb_path, "--audit-board", "--audit-json", json_inc,
         });
         INFO(r_audit.err);
-        CHECK(r_audit.code == 1);  // unified Incomplete exit 1, matching JSON!
+        CHECK(r_audit.code == kExitPartial);  // exit 2 (never collides with kExitError = 1)
         CHECK_THAT(read_text(json_inc), ContainsSubstring("\"verdict\": \"incomplete\""));
-        CHECK_THAT(read_text(json_inc), ContainsSubstring("\"exit_code\": 1"));
+        CHECK_THAT(read_text(json_inc), ContainsSubstring("\"exit_code\": 2"));
     }
 
-    // Regression for PR #247 finding #4: existing clearance violations propagate into BoardVerdictInput
-    SECTION("post-route existing_violations escalate verdict to drc-failed (exit 2)") {
+    // Regression for PR #247 findings #4 & #14: existing clearance violations escalate verdict to drc-failed (exit 3)
+    SECTION("post-route existing_violations escalate verdict to drc-failed (exit 3)") {
         krtest::BoardSpec s;
         s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
         s.nets = {{"A", {"R1-2", "R2-1"}}, {"B", {"R1-1", "R2-2"}}};
@@ -935,8 +953,523 @@ TEST_CASE("audit_report: CLI validation, companion-file protection, standalone &
             "--pcb-in", pcb_viol, "--audit-board", "--audit-json", json_viol,
         });
         INFO(r.err);
-        CHECK(r.code == 2);
+        CHECK(r.code == kExitDrcFailed);
         CHECK_THAT(read_text(json_viol), ContainsSubstring("\"verdict\": \"drc-failed\""));
-        CHECK_THAT(read_text(json_viol), ContainsSubstring("\"exit_code\": 2"));
+        CHECK_THAT(read_text(json_viol), ContainsSubstring("\"exit_code\": 3"));
+    }
+}
+
+TEST_CASE("audit_report: Round-2 DRU, geometry, partition, native DRC, and CLI regressions",
+          "[audit_report][cli]") {
+    // Round-2 Finding #1: malformed .kicad_dru MUST refuse mutating steps cleanly (no silent bypass)
+    SECTION("malformed .kicad_dru refuses add_teardrops and hygiene_repair with rolled_back=false") {
+        const KiCadPcb pcb = read_kicad_pcb(make_synthetic_audit_pcb(true, false, 3.0, false, true));
+        UnifiedAuditOptions opt;
+        opt.board_name = "bad_dru_refuse";
+        opt.apply_hygiene_repairs = true;
+        opt.apply_teardrops = true;
+        opt.raw_dru_text =
+            "(version 1)\n"
+            "(rule \"broken_rule\"\n"
+            "  (condition \"A.UnsupportedFunc(1, 2) == true\")\n"
+            "  (constraint disallow zone)\n"
+            ")\n";
+
+        const UnifiedAuditResult res = run_unified_board_audit(pcb, nullptr, opt);
+        CHECK_FALSE(res.pcb_modified);
+        CHECK(res.read_only);
+        CHECK(res.updated_pcb_text.empty());
+        REQUIRE(res.hygiene_repair.has_value());
+        CHECK(res.hygiene_repair->refused);
+        CHECK(res.hygiene_repair->removed_stub_segments == 0);
+        CHECK(res.hygiene_repair->removed_dangling_vias == 0);
+        CHECK_FALSE(res.teardrops.has_value());
+        REQUIRE(res.gate_history.size() == 2);
+        for (const auto& rec : res.gate_history) {
+            CHECK_FALSE(rec.accepted);
+            CHECK_FALSE(rec.rolled_back);
+            CHECK_THAT(rec.reason, ContainsSubstring("refused:"));
+            CHECK_THAT(rec.reason, ContainsSubstring(".kicad_dru compilation failed"));
+        }
+        CHECK(res.verdict.verdict == BoardVerdict::DrcFailed);
+        CHECK(res.verdict.exit_code == kExitDrcFailed);
+    }
+
+    // Round-2 Finding #2: small named rule area wholly inside a teardrop polygon away from its centroid
+    SECTION("rule area wholly contained inside teardrop away from centroid triggers disallow rollback") {
+        // Pad center at (10, 10) mm, size 1.6x1.6 mm, track east to (20, 10) mm, width 0.25 mm.
+        // Teardrop extends from pad center (10, 10) toward (10.8, 10) with base ~1.6 mm.
+        // Put a tiny 0.08x0.08 mm named rule area at (10.30..10.38, 10.22..10.30) — wholly inside
+        // the teardrop flank, away from the teardrop centroid (which sits on y = 10.0)!
+        // Use a non-keepout named zone so plan_teardrops() emits the teardrop, proving grade_kicad_pcb()'s
+        // full-polygon containment check catches A.intersectsArea('NO_ZONE_TINY') + disallow zone!
+        const std::string pcb_text =
+            "(kicad_pcb\n"
+            "\t(version 20240108)\n"
+            "\t(layers (0 \"F.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"SIG\")\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"R1\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1.6 1.6) (layers \"F.Cu\") (net 1 \"SIG\") (uuid \"p1\")))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 20 10) (property \"Reference\" \"R2\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1.6 1.6) (layers \"F.Cu\") (net 1 \"SIG\") (uuid \"p2\")))\n"
+            "\t(segment (start 10 10) (end 20 10) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"s1\"))\n"
+            "\t(zone (net 0) (net_name \"\") (layer \"F.Cu\") (uuid \"ra-1\") (name \"NO_ZONE_TINY\")\n"
+            "\t\t(polygon (pts (xy 10.30 10.22) (xy 10.38 10.22) (xy 10.38 10.30) (xy 10.30 10.30)))\n"
+            "\t)\n"
+            ")\n";
+        const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+        UnifiedAuditOptions opt;
+        opt.board_name = "contained_rule_area";
+        opt.apply_teardrops = true;
+        opt.raw_dru_text =
+            "(version 1)\n"
+            "(rule \"no_zone_in_tiny_area\"\n"
+            "  (condition \"A.intersectsArea('NO_ZONE_TINY')\")\n"
+            "  (constraint disallow zone)\n"
+            ")\n";
+
+        const UnifiedAuditResult res = run_unified_board_audit(pcb, nullptr, opt);
+        CHECK_FALSE(res.pcb_modified);
+        REQUIRE(res.gate_history.size() == 1);
+        CHECK_FALSE(res.gate_history[0].accepted);
+        CHECK(res.gate_history[0].rolled_back);
+        CHECK_THAT(res.gate_history[0].reason, ContainsSubstring("introduced new DRC violation"));
+
+        // Also verify direct grade_kicad_pcb() catches a keepout-style named rule area wholly inside
+        // an existing teardrop polygon away from its centroid!
+        const std::string direct_pcb_text =
+            "(kicad_pcb\n"
+            "\t(version 20240108)\n"
+            "\t(layers (0 \"F.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"SIG\")\n"
+            "\t(zone (net 1) (net_name \"SIG\") (layer \"F.Cu\") (uuid \"td-direct\") (name \"$teardrop_padvia$\")\n"
+            "\t\t(attr (teardrop (type padvia)))\n"
+            "\t\t(polygon (pts (xy 10 9) (xy 12 9) (xy 12 11) (xy 10 11)))\n"
+            "\t\t(filled_polygon (layer \"F.Cu\") (pts (xy 10 9) (xy 12 9) (xy 12 11) (xy 10 11)))\n"
+            "\t)\n"
+            "\t(zone (net 0) (net_name \"\") (layer \"F.Cu\") (uuid \"ra-ko\") (name \"NO_ZONE_TINY\")\n"
+            "\t\t(keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed))\n"
+            "\t\t(polygon (pts (xy 10.2 10.4) (xy 10.4 10.4) (xy 10.4 10.6) (xy 10.2 10.6)))\n"
+            "\t)\n"
+            ")\n";
+        const BoardGrade dg = grade_kicad_pcb(read_kicad_pcb(direct_pcb_text), nullptr, opt);
+        CHECK(dg.drc_violations >= 1);
+    }
+
+    // Round-2 Finding #3: two foreign-net teardrops in same pass violating Zone-to-Zone clearance rule
+    SECTION("same-pass foreign teardrops violating Zone-to-Zone DRU clearance are rolled back") {
+        // Two parallel nets A (y=10) and B (y=12.4) mm -> tracks 2.4 mm apart (clear of 0.2 mm track-track),
+        // pads 1.4 mm dia -> 1.0 mm apart, teardrop flanks extend ~0.7 mm toward each other -> ~1.0 mm gap.
+        // Add a DRU rule requiring 1.5 mm Zone-to-Zone clearance! Tracks/pads are clear (1.0 mm > 0.2 mm),
+        // but the two newly generated teardrops on A and B are ~1.0 mm apart < 1.5 mm -> MUST roll back!
+        const std::string pcb_text =
+            "(kicad_pcb\n"
+            "\t(version 20240108)\n"
+            "\t(layers (0 \"F.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"A\") (net 2 \"B\")\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"R1\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1.4 1.4) (layers \"F.Cu\") (net 1 \"A\") (uuid \"pa1\")))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 20 10) (property \"Reference\" \"R2\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1.4 1.4) (layers \"F.Cu\") (net 1 \"A\") (uuid \"pa2\")))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 10 12.4) (property \"Reference\" \"R3\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1.4 1.4) (layers \"F.Cu\") (net 2 \"B\") (uuid \"pb1\")))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 20 12.4) (property \"Reference\" \"R4\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1.4 1.4) (layers \"F.Cu\") (net 2 \"B\") (uuid \"pb2\")))\n"
+            "\t(segment (start 10 10) (end 20 10) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"sa\"))\n"
+            "\t(segment (start 10 12.4) (end 20 12.4) (width 0.25) (layer \"F.Cu\") (net 2) (uuid \"sb\"))\n"
+            ")\n";
+        const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+        UnifiedAuditOptions opt;
+        opt.board_name = "td_vs_td_zone_clearance";
+        opt.apply_teardrops = true;
+        opt.raw_dru_text =
+            "(version 1)\n"
+            "(rule \"wide_zone_to_zone\"\n"
+            "  (condition \"A.Type == 'Zone' && B.Type == 'Zone'\")\n"
+            "  (constraint clearance (min 1.5mm))\n"
+            ")\n";
+
+        const UnifiedAuditResult res = run_unified_board_audit(pcb, nullptr, opt);
+        CHECK_FALSE(res.pcb_modified);
+        REQUIRE(res.gate_history.size() == 1);
+        CHECK_FALSE(res.gate_history[0].accepted);
+        CHECK(res.gate_history[0].rolled_back);
+        CHECK(res.gate_history[0].after.drc_violations > res.gate_history[0].before.drc_violations);
+    }
+
+    // Round-2 Finding #4: candidate teardrop crowding foreign via (span-aware) and foreign filled zone
+    SECTION("candidate teardrop crowding foreign via (span-aware) and foreign filled zone caught by grade_kicad_pcb") {
+        // Teardrop zone on F.Cu for net A at (10..11, 9.5..10.5).
+        // Foreign blind via on net B spanning (In1.Cu..B.Cu) at (11.1, 10) -> does NOT span F.Cu -> no violation!
+        // Foreign through via on net B spanning (F.Cu..B.Cu) at (11.1, 10) -> spans F.Cu -> violation!
+        // Foreign filled zone on net B on F.Cu at (11.1..13.0, 9.5..10.5) -> violation!
+        auto make_td_pcb = [](const std::string& via_layers, bool add_foreign_zone) {
+            std::ostringstream o;
+            o << "(kicad_pcb\n"
+              << "\t(version 20240108)\n"
+              << "\t(layers (0 \"F.Cu\" signal) (1 \"In1.Cu\" signal) (31 \"B.Cu\" signal))\n"
+              << "\t(net 0 \"\") (net 1 \"A\") (net 2 \"B\")\n"
+              << "\t(zone (net 1) (net_name \"A\") (layer \"F.Cu\") (uuid \"td-1\") (name \"$teardrop_padvia$\")\n"
+              << "\t\t(attr (teardrop (type padvia)))\n"
+              << "\t\t(polygon (pts (xy 10 9.5) (xy 11 9.5) (xy 11 10.5) (xy 10 10.5)))\n"
+              << "\t\t(filled_polygon (layer \"F.Cu\") (pts (xy 10 9.5) (xy 11 9.5) (xy 11 10.5) (xy 10 10.5)))\n"
+              << "\t)\n";
+            if (!via_layers.empty()) {
+                o << "\t(via (at 11.15 10) (size 0.5) (drill 0.25) (layers " << via_layers
+                  << ") (net 2) (uuid \"v-foreign\"))\n";
+            }
+            if (add_foreign_zone) {
+                o << "\t(zone (net 2) (net_name \"B\") (layer \"F.Cu\") (uuid \"fz-1\")\n"
+                  << "\t\t(polygon (pts (xy 11.1 9.5) (xy 13 9.5) (xy 13 10.5) (xy 11.1 10.5)))\n"
+                  << "\t\t(filled_polygon (layer \"F.Cu\") (pts (xy 11.1 9.5) (xy 13 9.5) (xy 13 10.5) (xy 11.1 10.5)))\n"
+                  << "\t)\n";
+            }
+            o << ")\n";
+            return o.str();
+        };
+        KiCadDesignRules rules;
+        rules.board_rules.min_clearance_um = 250.0;
+        UnifiedAuditOptions opt;
+
+        // Blind via on In1.Cu..B.Cu does NOT share F.Cu with the teardrop -> 0 violations
+        const BoardGrade g_blind = grade_kicad_pcb(read_kicad_pcb(make_td_pcb("\"In1.Cu\" \"B.Cu\"", false)), &rules, opt);
+        CHECK(g_blind.drc_violations == 0);
+
+        // Through via on F.Cu..B.Cu crowds teardrop (distance = 150 - 250 = -100 um < 250 um) -> caught!
+        const BoardGrade g_thru = grade_kicad_pcb(read_kicad_pcb(make_td_pcb("\"F.Cu\" \"B.Cu\"", false)), &rules, opt);
+        CHECK(g_thru.drc_violations >= 1);
+        bool saw_via_viol = false;
+        for (const auto& vid : g_thru.violation_ids) {
+            if (vid.find("dru:clearance:teardrop_via:") != std::string::npos) saw_via_viol = true;
+        }
+        CHECK(saw_via_viol);
+
+        // Foreign filled zone on F.Cu at 100 um < 250 um -> caught!
+        const BoardGrade g_zone = grade_kicad_pcb(read_kicad_pcb(make_td_pcb("", true)), &rules, opt);
+        CHECK(g_zone.drc_violations >= 1);
+        bool saw_zone_viol = false;
+        for (const auto& vid : g_zone.violation_ids) {
+            if (vid.find("dru:clearance:teardrop_zone:") != std::string::npos) saw_zone_viol = true;
+        }
+        CHECK(saw_zone_viol);
+    }
+
+    // Round-2 Finding #5: exact roundrect, trapezoid, and custom pad geometry + unverified flag
+    SECTION("roundrect corner non-contact vs contact, trapezoid, custom primitives, and unverified flag") {
+        // roundrect 2x2 mm with roundrect_rratio 0.5 is a circle of radius 1 mm!
+        // Corner (10+0.9, 10+0.9) is at distance sqrt(0.9^2 + 0.9^2) = 1.2728 mm > 1.0 mm -> NOT touching!
+        // A bounding rect would falsely claim (10.9, 10.9) is inside [9..11, 9..11]!
+        auto make_rr_pcb = [](double seg_x, double seg_y) {
+            std::ostringstream o;
+            o << "(kicad_pcb\n"
+              << "\t(version 20240108)\n"
+              << "\t(layers (0 \"F.Cu\" signal))\n"
+              << "\t(net 0 \"\") (net 1 \"RR\")\n"
+              << "\t(footprint \"T:P\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"U1\")\n"
+              << "\t\t(pad \"1\" smd roundrect (at 0 0) (size 2 2) (layers \"F.Cu\") (roundrect_rratio 0.5) (net 1 \"RR\")))\n"
+              << "\t(footprint \"T:P\" (layer \"F.Cu\") (at 20 10) (property \"Reference\" \"U2\")\n"
+              << "\t\t(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"RR\")))\n"
+              << "\t(segment (start " << seg_x << " " << seg_y
+              << ") (end 20 10) (width 0.1) (layer \"F.Cu\") (net 1))\n"
+              << ")\n";
+            return o.str();
+        };
+        // Corner (10.9, 10.9) with track radius 0.05 mm -> gap ~0.22 mm outside rounded corner -> disconnected!
+        const BoardGrade g_miss = grade_kicad_pcb(read_kicad_pcb(make_rr_pcb(10.9, 10.9)));
+        CHECK(g_miss.routed_connections == 0);
+        CHECK(g_miss.unrouted_connections == 1);
+        // Point (10.65, 10.65) -> distance 0.919 mm <= 1.0 mm -> connected!
+        const BoardGrade g_hit = grade_kicad_pcb(read_kicad_pcb(make_rr_pcb(10.65, 10.65)));
+        CHECK(g_hit.routed_connections == 1);
+        CHECK(g_hit.unrouted_connections == 0);
+
+        // Trapezoid pad with KiCad (rect_delta 1 0): right edge shrinks from [-1, +1] to [-0.5, +0.5]
+        const std::string trap_pcb =
+            "(kicad_pcb\n"
+            "\t(version 20240108)\n"
+            "\t(layers (0 \"F.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"TR\")\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"U1\")\n"
+            "\t\t(pad \"1\" smd trapezoid (at 0 0) (size 2 2) (rect_delta 1 0) (layers \"F.Cu\") (net 1 \"TR\")))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 20 10) (property \"Reference\" \"U2\")\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"TR\")))\n"
+            "\t(segment (start 10.95 10.85) (end 20 10) (width 0.1) (layer \"F.Cu\") (net 1))\n"
+            ")\n";
+        // At x=10.95 (near right edge where half-height is ~0.51 mm), y=10.85 is outside the trapezoid!
+        const BoardGrade g_trap = grade_kicad_pcb(read_kicad_pcb(trap_pcb));
+        CHECK(g_trap.unrouted_connections == 1);
+
+        // Custom pad with gr_poly primitive extending to (12, 10) connects cleanly;
+        // custom pad with unsupported gr_arc primitive sets unverified_pad_shapes = true!
+        const std::string custom_ok_pcb =
+            "(kicad_pcb\n"
+            "\t(version 20240108)\n"
+            "\t(layers (0 \"F.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"CP\")\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"U1\")\n"
+            "\t\t(pad \"1\" smd custom (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"CP\")\n"
+            "\t\t\t(primitives (gr_poly (pts (xy 0 -0.25) (xy 2.0 -0.25) (xy 2.0 0.25) (xy 0 0.25))))))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 20 10) (property \"Reference\" \"U2\")\n"
+            "\t\t(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"CP\")))\n"
+            "\t(segment (start 11.9 10) (end 20 10) (width 0.2) (layer \"F.Cu\") (net 1))\n"
+            ")\n";
+        const UnifiedAuditResult res_cok = run_unified_board_audit(read_kicad_pcb(custom_ok_pcb));
+        CHECK_FALSE(res_cok.unverified_pad_shapes);
+        CHECK(res_cok.verdict.verdict == BoardVerdict::CompleteClean);
+
+        const std::string custom_unver_pcb =
+            "(kicad_pcb\n"
+            "\t(version 20240108)\n"
+            "\t(layers (0 \"F.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"CU\")\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"U1\")\n"
+            "\t\t(pad \"1\" smd custom (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"CU\")\n"
+            "\t\t\t(primitives (gr_arc (start 0 0) (mid 0.5 0.5) (end 1 0)))))\n"
+            ")\n";
+        const UnifiedAuditResult res_cunv = run_unified_board_audit(read_kicad_pcb(custom_unver_pcb));
+        CHECK(res_cunv.unverified_pad_shapes);
+        CHECK_THAT(format_unified_audit_json(res_cunv), ContainsSubstring("\"unverified_pad_shapes\": true"));
+
+        // Custom pad with gr_rect, gr_line, and gr_circle primitives + direct same-net pad overlap
+        const std::string custom_all_prims_pcb =
+            "(kicad_pcb\n"
+            "\t(version 20240108)\n"
+            "\t(layers (0 \"F.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"CP2\")\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"U1\")\n"
+            "\t\t(pad \"1\" smd custom (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net 1 \"CP2\")\n"
+            "\t\t\t(primitives\n"
+            "\t\t\t\t(gr_rect (start 0 -0.2) (end 1.0 0.2) (stroke (width 0.05)) (fill yes))\n"
+            "\t\t\t\t(gr_line (start 1.0 0) (end 2.0 0) (stroke (width 0.2)))\n"
+            "\t\t\t\t(gr_circle (center 2.0 0) (end 2.4 0) (stroke (width 0.05)) (fill yes))\n"
+            "\t\t\t))\n"
+            "\t\t(pad \"2\" smd circle (at 2.3 0) (size 0.6 0.6) (layers \"F.Cu\") (net 1 \"CP2\")))\n"
+            ")\n";
+        const UnifiedAuditResult res_call = run_unified_board_audit(read_kicad_pcb(custom_all_prims_pcb));
+        CHECK_FALSE(res_call.unverified_pad_shapes);
+        CHECK(res_call.verdict.verdict == BoardVerdict::CompleteClean);
+    }
+
+    // Round-2 Finding #6: 257-pad net splitting {1, 4} while joining {2, 3} is ALWAYS caught!
+    SECTION("257-pad net split of pads {1, 4} while joining {2, 3} is rejected deterministically") {
+        auto make_257_pcb = [](bool split_1_4_and_join_2_3) {
+            std::ostringstream o;
+            o << "(kicad_pcb\n"
+              << "\t(version 20240108)\n"
+              << "\t(layers (0 \"F.Cu\" signal))\n"
+              << "\t(net 0 \"\") (net 1 \"BIG_GND\")\n"
+              << "\t(footprint \"T:H257\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"J1\")\n";
+            for (int i = 0; i < 257; ++i) {
+                o << "\t\t(pad \"" << (i + 1) << "\" smd circle (at " << (i * 2)
+                  << " 0) (size 0.6 0.6) (layers \"F.Cu\") (net 1 \"BIG_GND\"))\n";
+            }
+            o << "\t)\n";
+            // Before: pad 1 (x=0) connected to pad 4 (x=6); pads 2 (x=2) and 3 (x=4) isolated.
+            // After: pad 1 and pad 4 disconnected; pad 2 and pad 3 connected!
+            // Same aggregate unrouted_connections (255), but previously connected pair {1, 4} broke!
+            if (!split_1_4_and_join_2_3) {
+                o << "\t(segment (start 0 0) (end 0 3) (width 0.2) (layer \"F.Cu\") (net 1))\n"
+                  << "\t(segment (start 0 3) (end 6 3) (width 0.2) (layer \"F.Cu\") (net 1))\n"
+                  << "\t(segment (start 6 3) (end 6 0) (width 0.2) (layer \"F.Cu\") (net 1))\n";
+            } else {
+                o << "\t(segment (start 2 0) (end 4 0) (width 0.2) (layer \"F.Cu\") (net 1))\n";
+            }
+            o << ")\n";
+            return o.str();
+        };
+        KiCadPcb before_pcb = read_kicad_pcb(make_257_pcb(false));
+        const KiCadPcb after_pcb = read_kicad_pcb(make_257_pcb(true));
+
+        // 1. Direct ImprovementGate check (stateless grade_kicad_pcb emits exact K_N pairs up to 512 pads)
+        ImprovementGate gate(GatePolicy{});
+        const GateDecisionRecord rec = gate.run_step(
+            "split_257_pad_net",
+            before_pcb,
+            [&](KiCadPcb& p) { p = after_pcb; },
+            [](const KiCadPcb& p) { return grade_kicad_pcb(p); });
+        CHECK_FALSE(rec.accepted);
+        CHECK(rec.rolled_back);
+        CHECK_THAT(rec.reason, ContainsSubstring("broke previously connected pair"));
+
+        // 2. O(N) exact partition-refinement check catches the exact broken pair for ANY net size
+        const ConnectivityPartition p_before = extract_connectivity_partition(before_pcb);
+        const ConnectivityPartition p_after = extract_connectivity_partition(after_pcb);
+        const auto broken = find_broken_connectivity_pair(p_before, p_after);
+        REQUIRE(broken.has_value());
+        CHECK_THAT(*broken, ContainsSubstring("BIG_GND:"));
+    }
+
+    // Round-2 Finding #7: standalone native copper short/clearance check catches crossing foreign tracks
+    SECTION("standalone audit detects crossing foreign straight tracks as drc-failed (exit 3)") {
+        const std::string short_pcb =
+            "(kicad_pcb\n"
+            "\t(version 20240108)\n"
+            "\t(layers (0 \"F.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"NET_A\") (net 2 \"NET_B\")\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 5 10) (property \"Reference\" \"R1\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"NET_A\")))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 15 10) (property \"Reference\" \"R2\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"NET_A\")))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 10 5) (property \"Reference\" \"R3\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\") (net 2 \"NET_B\")))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 10 15) (property \"Reference\" \"R4\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\") (net 2 \"NET_B\")))\n"
+            "\t(segment (start 5 10) (end 15 10) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"s-a\"))\n"
+            "\t(segment (start 10 5) (end 10 15) (width 0.25) (layer \"F.Cu\") (net 2) (uuid \"s-b\"))\n"
+            ")\n";
+        const UnifiedAuditResult res = run_unified_board_audit(read_kicad_pcb(short_pcb));
+        CHECK(res.verdict.verdict == BoardVerdict::DrcFailed);
+        CHECK(res.verdict.exit_code == kExitDrcFailed);
+        CHECK_THAT(res.verdict.summary, ContainsSubstring("DRC failed"));
+    }
+
+    // Round-2 Finding #8: caller-supplied complete router counts cannot mask extra disconnected net on PCB
+    SECTION("reconciles caller router counts with native PCB final_grade so extra disconnected net is Incomplete") {
+        const std::string pcb_with_extra_open_net =
+            "(kicad_pcb\n"
+            "\t(version 20240108)\n"
+            "\t(layers (0 \"F.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"ROUTED\") (net 2 \"EXTRA_OPEN\")\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 5 5) (property \"Reference\" \"R1\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"ROUTED\")))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 15 5) (property \"Reference\" \"R2\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"ROUTED\")))\n"
+            "\t(segment (start 5 5) (end 15 5) (width 0.25) (layer \"F.Cu\") (net 1))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 5 15) (property \"Reference\" \"R3\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\") (net 2 \"EXTRA_OPEN\")))\n"
+            "\t(footprint \"T:P\" (layer \"F.Cu\") (at 15 15) (property \"Reference\" \"R4\")\n"
+            "\t\t(pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\") (net 2 \"EXTRA_OPEN\")))\n"
+            ")\n";
+        UnifiedAuditOptions opt;
+        opt.board_name = "reconcile_extra_open";
+        BoardVerdictInput vi;
+        vi.total_connections = 1;
+        vi.routed_connections = 1;
+        vi.unrouted_connections = 0;
+        vi.drc_violations = 0;
+        opt.board_audit.verdict_input = vi;
+
+        const UnifiedAuditResult res = run_unified_board_audit(read_kicad_pcb(pcb_with_extra_open_net), nullptr, opt);
+        CHECK(res.verdict.verdict == BoardVerdict::Incomplete);
+        CHECK(res.verdict.exit_code == kExitPartial);
+        CHECK_THAT(res.verdict.summary, ContainsSubstring("1 unrouted"));
+    }
+
+    // Round-2 Findings #9 & #10: --report and @FILE list inputs cannot be overwritten by outputs
+    SECTION("rejects --report aliasing .kicad_pcb/.kicad_pro/.kicad_dru and outputs aliasing @FILE list inputs") {
+        TempDir d("r2_alias");
+        std::string match_pcb_text;
+        const std::string dsn_path = d.write("b.dsn", make_matching_dsn_and_pcb(match_pcb_text));
+        const std::string pcb_path = d.write("b.kicad_pcb", match_pcb_text);
+        const std::string pro_path = d.write("b.kicad_pro", "{\"board\": {}}");
+        const std::string dru_path = d.write("b.kicad_dru", "(version 1)\n");
+        const std::string nets_f = d.write("nets.txt", "N1\n");
+        const std::string parts_f = d.write("parts.txt", "R1\n");
+        const std::string reroute_f = d.write("reroute.txt", "N1\n");
+
+        // Finding #9: --report aliasing .kicad_pcb / .kicad_pro / .kicad_dru
+        CHECK(run_cli_capture({"--input", dsn_path, "--output", d.at("o1.ses"), "--pcb-in", pcb_path,
+                               "--report", pcb_path}).code == kExitUsage);
+        CHECK(run_cli_capture({"--input", dsn_path, "--output", d.at("o2.ses"), "--pcb-in", pcb_path,
+                               "--report", pro_path}).code == kExitUsage);
+        CHECK(run_cli_capture({"--input", dsn_path, "--output", d.at("o3.ses"), "--pcb-in", pcb_path,
+                               "--report", dru_path}).code == kExitUsage);
+
+        // Finding #10: @FILE list inputs for --only-nets, --only-parts, --reroute-nets
+        CHECK(run_cli_capture({"--input", dsn_path, "--output", d.at("o4.ses"), "--pcb-in", pcb_path,
+                               "--only-nets", "@" + nets_f, "--audit-json", nets_f}).code == kExitUsage);
+        CHECK(run_cli_capture({"--input", dsn_path, "--output", d.at("o5.ses"), "--pcb-in", pcb_path,
+                               "--only-parts", "@" + parts_f, "--report-html", parts_f}).code == kExitUsage);
+        CHECK(run_cli_capture({"--input", dsn_path, "--output", d.at("o6.ses"), "--pcb-in", pcb_path,
+                               "--reroute-nets", "@" + reroute_f, "--report", reroute_f}).code == kExitUsage);
+
+        CHECK(read_text(pro_path) == "{\"board\": {}}");
+        CHECK(read_text(dru_path) == "(version 1)\n");
+        CHECK(read_text(nets_f) == "N1\n");
+        CHECK(read_text(parts_f) == "R1\n");
+        CHECK(read_text(reroute_f) == "N1\n");
+    }
+
+    // Round-2 Finding #11: CLI --edge-clearance-um propagates to post-route teardrops & grading
+    SECTION("post-route CLI --edge-clearance-um floor propagates into teardrops") {
+        TempDir d("r2_floors");
+        std::string match_pcb_text;
+        const std::string dsn_path = d.write("f.dsn", make_matching_dsn_and_pcb(match_pcb_text));
+        // Add an Edge.Cuts outline ~1.5 mm away from pads (KiCad Y is negated: pads at y = -4.8857 mm).
+        // With --edge-clearance-um 2500 (2.5 mm), teardrops MUST be skipped due to edge clearance!
+        const auto close_pos = match_pcb_text.rfind(')');
+        REQUIRE(close_pos != std::string::npos);
+        const std::string edged_pcb =
+            match_pcb_text.substr(0, close_pos) +
+            "\t(gr_rect (start 2.0 -6.5) (end 18.0 -3.2) (layer \"Edge.Cuts\") (stroke (width 0.1)))\n)\n";
+        const std::string pcb_in = d.write("f.kicad_pcb", edged_pcb);
+        const std::string pcb_out = d.at("f_out.kicad_pcb");
+        const std::string json_out = d.at("f_out.json");
+
+        const CliRun r = run_cli_capture({
+            "--input", dsn_path, "--output", d.at("f.ses"),
+            "--pcb-in", pcb_in, "--pcb-out", pcb_out,
+            "--edge-clearance-um", "2500",
+            "--min-clearance-um", "200",
+            "--hole-clearance-um", "250",
+            "--hole-to-hole-um", "250",
+            "--clearance-margin-um", "10",
+            "--class-clearance-um", "Default=200",
+            "--net-clearance-um", "A=200",
+            "--add-teardrops", "--audit-json", json_out,
+        });
+        INFO(r.err);
+        CHECK(r.code == kExitOk);
+        const std::string j = read_text(json_out);
+        CHECK_THAT(j, ContainsSubstring("\"teardrops_generated\": 0"));
+        CHECK_THAT(j, ContainsSubstring("clearance_board_edge"));
+    }
+
+    // Round-2 Finding #12: missing singleton pin in DSN preserves Incomplete (exit 2) & pins_not_found reason
+    SECTION("post-route missing singleton pin produces Incomplete verdict (exit 2) with pins_not_found reason") {
+        TempDir d("r2_pin_not_found");
+        krtest::BoardSpec s;
+        s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
+        s.nets = {{"A", {"R1-2", "R2-1"}}, {"SOLO_MISSING", {"NOPE-1"}}};
+        const std::string dsn_path = d.write("pnf.dsn", krtest::make_dsn(s));
+
+        std::string match_pcb_text;
+        make_matching_dsn_and_pcb(match_pcb_text);
+        const std::string pcb_in = d.write("pnf.kicad_pcb", match_pcb_text);
+        const std::string json_out = d.at("pnf.json");
+
+        const CliRun r = run_cli_capture({
+            "--input", dsn_path, "--output", d.at("pnf.ses"),
+            "--pcb-in", pcb_in, "--audit-board", "--audit-json", json_out,
+        });
+        INFO(r.err);
+        CHECK(r.code == kExitPartial);  // exit 2
+        const std::string j = read_text(json_out);
+        CHECK_THAT(j, ContainsSubstring("\"verdict\": \"incomplete\""));
+        CHECK_THAT(j, ContainsSubstring("\"exit_code\": 2"));
+        CHECK_THAT(j, ContainsSubstring("pins_not_found=1"));
+    }
+
+    // Round-2 Finding #16: shared extract_routed_copper_arc_segments preserves arc UUID
+    SECTION("shared extract_routed_copper_arc_segments preserves UUID and collinearity handling") {
+        const std::string arc_pcb =
+            "(kicad_pcb\n"
+            "\t(version 20240108)\n"
+            "\t(layers (0 \"F.Cu\" signal))\n"
+            "\t(net 0 \"\") (net 1 \"ARC\")\n"
+            "\t(arc (start 0 0) (mid 5 5) (end 10 0) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"arc-uuid-42\"))\n"
+            "\t(arc (start 0 10) (mid 5 10) (end 10 10) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"arc-collinear\"))\n"
+            ")\n";
+        const KiCadPcb pcb = read_kicad_pcb(arc_pcb);
+        const auto segs = extract_routed_copper_arc_segments(pcb);
+        REQUIRE(segs.size() >= 2);
+        bool saw_curved = false;
+        bool saw_collinear = false;
+        for (const auto& s : segs) {
+            if (s.uuid == "arc-uuid-42") saw_curved = true;
+            if (s.uuid == "arc-collinear") saw_collinear = true;
+        }
+        CHECK(saw_curved);
+        CHECK(saw_collinear);
     }
 }

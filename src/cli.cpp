@@ -228,8 +228,9 @@ Options:
 
 In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Specctra Session.
 
-Exit codes: 0 all routed, 2 session written but some connections unrouted, or a pin
-            the DSN names was not found, 1 error (nothing written), 64 bad command line.
+Exit codes: 0 all routed (or audit clean), 2 outputs written but some connections unrouted,
+            a pin the DSN names was not found, or audit incomplete, 3 outputs written but
+            audit/DRC check failed, 1 error (nothing written), 64 bad command line.
 A pad that is not wholly inside the board outline is off the board: nothing is routed to it
 and its connections are not counted, so a board with every pad on the board joined exits 0.
 The summary line and the report (connections_off_board, off_board_pads) say what was left out.
@@ -1106,8 +1107,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool progress = false;
     RouterOptions opt;
     std::vector<RuleFloor> floors;
+    std::vector<fs::path> list_file_inputs;
     bool max_iterations_set = false;
     bool temp_rise_set = false;
+    bool edge_clearance_set = false;
+    bool min_clearance_set = false;
+    bool hole_clearance_set = false;
+    bool hole_to_hole_set = false;
+    bool clearance_margin_set = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
@@ -1166,18 +1173,23 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--edge-clearance-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.edge_clearance_um = v;
+            edge_clearance_set = true;
         } else if (a == "--min-clearance-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.min_clearance_um = v;
+            min_clearance_set = true;
         } else if (a == "--hole-clearance-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.hole_clearance_um = v;
+            hole_clearance_set = true;
         } else if (a == "--hole-to-hole-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.hole_to_hole_um = v;
+            hole_to_hole_set = true;
         } else if (a == "--clearance-margin-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.clearance_margin_um = v;
+            clearance_margin_set = true;
         } else if (a == "--neckdown-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.neckdown_um = v;
@@ -1224,7 +1236,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: --plane-solid-nets needs " << (i + 1 >= args.size() ? "a list of net names" : why) << "\n";
                 return kExitUsage;
             }
-            ++i;
+            const std::string& raw_list = args[++i];
+            if (!raw_list.empty() && raw_list[0] == '@') list_file_inputs.emplace_back(raw_list.substr(1));
             opt.plane_solid_nets.insert(opt.plane_solid_nets.end(), names.begin(), names.end());
         } else if (a == "--net-current") {
             if (i + 1 >= args.size()) {
@@ -1389,7 +1402,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: " << a << " needs " << (i + 1 >= args.size() ? "a list of names" : why) << "\n";
                 return kExitUsage;
             }
-            ++i;
+            const std::string& raw_list = args[++i];
+            if (!raw_list.empty() && raw_list[0] == '@') list_file_inputs.emplace_back(raw_list.substr(1));
             auto& dst = a == "--only-nets" ? opt.only_nets : a == "--only-parts" ? opt.only_parts : opt.reroute_nets;
             dst.insert(dst.end(), names.begin(), names.end());
         } else if (a == "--drop-dangling") {
@@ -1671,6 +1685,68 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return lm_res.ok ? kExitOk : kExitError;
     }
 
+    auto aliases_any_list_input = [&](const fs::path& p) -> bool {
+        for (const auto& lf : list_file_inputs) {
+            if (!lf.empty() && same_file(p, lf)) return true;
+        }
+        return false;
+    };
+    auto apply_cli_rule_floors_to_audit = [&](bool include_router_defaults,
+                                              KiCadDesignRules& dr,
+                                              UnifiedAuditOptions& uopt) {
+        auto raise_opt = [](std::optional<double>& dst, double val) {
+            if (val > 0.0) dst = dst ? std::max(*dst, val) : val;
+        };
+        if (include_router_defaults || min_clearance_set) {
+            raise_opt(dr.board_rules.min_clearance_um, opt.min_clearance_um);
+            if (opt.min_clearance_um > 0.0) {
+                uopt.teardrops.min_clearance_um = std::max(uopt.teardrops.min_clearance_um, opt.min_clearance_um);
+            }
+        }
+        if (include_router_defaults || edge_clearance_set) {
+            raise_opt(dr.board_rules.min_copper_edge_clearance_um, opt.edge_clearance_um);
+            if (opt.edge_clearance_um > 0.0) {
+                uopt.teardrops.min_edge_clearance_um =
+                    std::max(uopt.teardrops.min_edge_clearance_um, opt.edge_clearance_um);
+            }
+        }
+        if (include_router_defaults || hole_clearance_set) {
+            raise_opt(dr.board_rules.min_hole_clearance_um, opt.hole_clearance_um);
+            if (opt.hole_clearance_um > 0.0) {
+                uopt.teardrops.min_hole_clearance_um =
+                    std::max(uopt.teardrops.min_hole_clearance_um, opt.hole_clearance_um);
+            }
+        }
+        if (include_router_defaults || hole_to_hole_set) {
+            raise_opt(dr.board_rules.min_hole_to_hole_um, opt.hole_to_hole_um);
+        }
+        if (clearance_margin_set) {
+            uopt.teardrops.clearance_margin_um = opt.clearance_margin_um;
+        } else if (include_router_defaults) {
+            uopt.teardrops.clearance_margin_um =
+                std::max(uopt.teardrops.clearance_margin_um, opt.clearance_margin_um);
+        }
+        for (const auto& f : floors) {
+            KiCadLayerConstraint lc;
+            lc.name = "cli_floor:" + f.pattern;
+            lc.layer_pattern = "*";
+            if (f.target == RuleFloor::Target::Class) {
+                lc.net_class_pattern = f.pattern;
+                for (auto& nc : dr.net_classes) {
+                    if (nc.name == f.pattern) {
+                        if (f.clearance > 0.0) raise_opt(nc.clearance_um, f.clearance);
+                        if (f.width > 0.0) raise_opt(nc.track_width_um, f.width);
+                    }
+                }
+            } else {
+                lc.net_pattern = f.pattern;
+            }
+            if (f.clearance > 0.0) lc.min_clearance_um = f.clearance;
+            if (f.width > 0.0) lc.min_width_um = f.width;
+            dr.layer_constraints.push_back(std::move(lc));
+        }
+    };
+
     const bool audit_or_mutate = audit_board_flag || !audit_json_path.empty() ||
                                  !report_html_path.empty() || add_teardrops || repair_hygiene;
     if ((add_teardrops || repair_hygiene) && (pcb_in.empty() || pcb_out.empty())) {
@@ -1700,7 +1776,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             if (same_file(pcb_out_path, pcb_in_path) || same_file(pcb_out_path, companion_pro) ||
                 same_file(pcb_out_path, companion_dru) ||
-                (!currents_file.empty() && same_file(pcb_out_path, fs::path(currents_file)))) {
+                (!currents_file.empty() && same_file(pcb_out_path, fs::path(currents_file))) ||
+                aliases_any_list_input(pcb_out_path)) {
                 err << "error: --pcb-out must not overwrite an input or companion project file\n";
                 return kExitUsage;
             }
@@ -1710,6 +1787,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             const fs::path rp(p);
             if (same_file(rp, pcb_in_path) || same_file(rp, companion_pro) || same_file(rp, companion_dru) ||
                 (!currents_file.empty() && same_file(rp, fs::path(currents_file))) ||
+                aliases_any_list_input(rp) ||
                 (!pcb_out.empty() && same_file(rp, fs::path(pcb_out))) ||
                 (!input.empty() && same_file(rp, fs::path(input))) ||
                 (!output.empty() && same_file(rp, fs::path(output))) ||
@@ -1757,6 +1835,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
         uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
         uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
+        apply_cli_rule_floors_to_audit(false, design_rules, uopt);
 
         UnifiedAuditResult ures;
         try {
@@ -1772,6 +1851,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         cdru.replace_extension(".kicad_dru");
         std::vector<fs::path> protected_inputs = {fs::path(pcb_in), cpro, cdru};
         if (!currents_file.empty()) protected_inputs.emplace_back(currents_file);
+        for (const auto& lf : list_file_inputs) protected_inputs.push_back(lf);
         if (!pcb_out.empty()) {
             const std::string& out_bytes = ures.pcb_modified ? ures.updated_pcb_text : pcb_doc.serialize();
             if (!write_atomic_bytes(fs::path(pcb_out), out_bytes, protected_inputs, "output", err)) {
@@ -1806,13 +1886,29 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --output must end in .ses (refusing to write '" << output << "')\n";
         return kExitUsage;
     }
-    if (same_file(in_path, out_path)) {
+    if (same_file(in_path, out_path) || aliases_any_list_input(out_path)) {
         err << "error: output would overwrite the input file\n";
         return kExitUsage;
     }
-    if (!report.empty() && (same_file(report, in_path) || same_file(report, out_path))) {
-        err << "error: --report must not be the input or the output file\n";
-        return kExitUsage;
+    if (!report.empty()) {
+        const fs::path report_path(report);
+        bool report_aliases = same_file(report_path, in_path) || same_file(report_path, out_path) ||
+                              aliases_any_list_input(report_path) ||
+                              (!currents_file.empty() && same_file(report_path, fs::path(currents_file)));
+        if (!pcb_in.empty()) {
+            const fs::path pcb_in_path(pcb_in);
+            fs::path cpro = pcb_in_path;
+            cpro.replace_extension(".kicad_pro");
+            fs::path cdru = pcb_in_path;
+            cdru.replace_extension(".kicad_dru");
+            if (same_file(report_path, pcb_in_path) || same_file(report_path, cpro) || same_file(report_path, cdru)) {
+                report_aliases = true;
+            }
+        }
+        if (report_aliases) {
+            err << "error: --report must not be an input, companion project, or output file\n";
+            return kExitUsage;
+        }
     }
     if (in_path.extension() == ".kicad_pcb") {
         err << "error: give the Specctra DSN exported from KiCad (File > Export > Specctra DSN), not the .kicad_pcb\n";
@@ -1829,11 +1925,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --pcb-out must end in .kicad_pcb (refusing to write '" << pcb_out << "')\n";
             return kExitUsage;
         }
-        fs::path pcb_out_path(pcb_out);
+        const fs::path pcb_out_path(pcb_out);
+        const fs::path pcb_in_path(pcb_in);
+        fs::path cpro = pcb_in_path;
+        cpro.replace_extension(".kicad_pro");
+        fs::path cdru = pcb_in_path;
+        cdru.replace_extension(".kicad_dru");
         if (same_file(pcb_out_path, in_path) || same_file(pcb_out_path, out_path) ||
-            same_file(pcb_out_path, fs::path(pcb_in)) ||
+            same_file(pcb_out_path, pcb_in_path) || same_file(pcb_out_path, cpro) ||
+            same_file(pcb_out_path, cdru) || aliases_any_list_input(pcb_out_path) ||
+            (!currents_file.empty() && same_file(pcb_out_path, fs::path(currents_file))) ||
             (!report.empty() && same_file(pcb_out_path, fs::path(report)))) {
-            err << "error: --pcb-out must not overwrite --input, --output, --report, or --pcb-in\n";
+            err << "error: --pcb-out must not overwrite --input, --output, --report, --pcb-in, or a companion input file\n";
             return kExitUsage;
         }
     }
@@ -2119,6 +2222,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         cdru.replace_extension(".kicad_dru");
         std::vector<fs::path> protected_inputs = {in_path, fs::path(pcb_in), cpro, cdru};
         if (!currents_file.empty()) protected_inputs.emplace_back(currents_file);
+        for (const auto& lf : list_file_inputs) protected_inputs.push_back(lf);
         if (audit_or_mutate) {
             try {
                 KiCadPcb routed_pcb = read_kicad_pcb(pcb_bytes);
@@ -2132,15 +2236,29 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
                 uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
                 uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
+                apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 BoardVerdictInput vi;
                 vi.total_connections = res.connections;
                 vi.routed_connections = res.connections_routed;
                 vi.unrouted_connections = std::max(0, res.connections - res.connections_routed);
-                vi.connections_not_attempted = board.connections_not_attempted;
+                vi.connections_not_attempted =
+                    std::max(board.connections_not_attempted, static_cast<int>(board.pins_not_found.size()));
                 vi.drc_violations = static_cast<int>(res.existing_violations.size());
                 uopt.board_audit.verdict_input = vi;
 
                 UnifiedAuditResult ures = run_unified_board_audit(routed_pcb, &design_rules, uopt);
+                if (!board.pins_not_found.empty()) {
+                    const std::string pnf_reason = "pins_not_found=" + std::to_string(board.pins_not_found.size());
+                    if (std::find(ures.verdict.reasons.begin(), ures.verdict.reasons.end(), pnf_reason) ==
+                        ures.verdict.reasons.end()) {
+                        ures.verdict.reasons.push_back(pnf_reason);
+                    }
+                    if (ures.board_audit.verdict &&
+                        std::find(ures.board_audit.verdict->reasons.begin(), ures.board_audit.verdict->reasons.end(),
+                                  pnf_reason) == ures.board_audit.verdict->reasons.end()) {
+                        ures.board_audit.verdict->reasons.push_back(pnf_reason);
+                    }
+                }
                 if (ures.pcb_modified) {
                     pcb_bytes = ures.updated_pcb_text;
                 }
