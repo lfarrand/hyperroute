@@ -544,9 +544,12 @@ void GridRouter::add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<in
     }
 }
 
-void GridRouter::finish_escapes(RouteResult& res) {
-    if (opt_.escape_lanes && !opt_.escape_planner) phase("finish escapes");
+void GridRouter::collect_used_escapes(RouteResult& res, int* via_escapes_out, int* used_vias_out, int* used_stubs_out,
+                                      int* pad_stubs_out, std::vector<uint8_t>* used_flags,
+                                      std::vector<uint8_t>* lane_via_flags) const {
     int used_vias = 0, used_stubs = 0, via_escapes = 0, pad_stubs = 0;
+    if (used_flags) used_flags->assign(escapes_.size(), 0);
+    if (lane_via_flags) lane_via_flags->assign(escapes_.size(), 0);
     auto trim_polyline = [&](const std::vector<Vec2>& pts, double width,
                              const std::vector<Vec2>& hits) -> std::vector<Vec2> {
         if (pts.size() < 2 || hits.empty()) return pts;
@@ -720,9 +723,8 @@ void GridRouter::finish_escapes(RouteResult& res) {
         }
         return trimmed;
     };
-    for (auto& e : escapes_) {
-        e.used = false;
-        e.lane_used_via = false;
+    for (std::size_t ei = 0; ei < escapes_.size(); ++ei) {
+        const auto& e = escapes_[ei];
         if (!e.is_lane && e.dia > 0) ++via_escapes;
         if (e.nodes.empty() || states_[e.net].routed == 0) continue;
         bool used_same = false, used_other = false, used_lane = false;
@@ -799,8 +801,9 @@ void GridRouter::finish_escapes(RouteResult& res) {
                 }
             }
         }
-        e.used = used_same || used_other || used_lane;
-        if (!e.used) continue;
+        bool used = used_same || used_other || used_lane;
+        bool lane_used_via = false;
+        if (!used) continue;
         if (e.is_lane) {
             if (used_lane && e.lane_layer >= 0 && e.lane_pts.size() >= 2) {
                 if (e.dia > 0) {
@@ -812,7 +815,7 @@ void GridRouter::finish_escapes(RouteResult& res) {
                                 safe_trim_for_copper(nr_now, nw, nv, e.layer, e.pts, e.width, same_hits);
                             res.nets[e.net].wires.push_back({e.layer, e.width, trimmed});
                         } else {
-                            e.used = false;
+                            used = false;
                         }
                     } else {
                         const std::vector<Vec2> trimmed =
@@ -820,7 +823,7 @@ void GridRouter::finish_escapes(RouteResult& res) {
                         res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
                         res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
                         res.nets[e.net].wires.push_back({e.lane_layer, e.width, trimmed});
-                        e.lane_used_via = true;
+                        lane_used_via = true;
                     }
                 } else {
                     const std::vector<Vec2> trimmed =
@@ -835,32 +838,52 @@ void GridRouter::finish_escapes(RouteResult& res) {
                 if (via_stub_limits_ok(b_, e.net, plans_[e.net].via, cmin, cmax)) {
                     res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
                     res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
-                    e.lane_used_via = true;
+                    lane_used_via = true;
                 } else if (used_same) {
                     const std::vector<Vec2> trimmed =
                         safe_trim_for_copper(nr_now, nw, nv, e.layer, e.pts, e.width, same_hits);
                     res.nets[e.net].wires.push_back({e.layer, e.width, trimmed});
                 } else {
-                    e.used = false;
+                    used = false;
                 }
             } else {
                 const std::vector<Vec2> trimmed =
                     safe_trim_for_copper(nr_now, nw, nv, e.layer, e.pts, e.width, same_hits);
                 res.nets[e.net].wires.push_back({e.layer, e.width, trimmed});
             }
-        } else if (e.dia > 0 && used_other) {
-            ++used_vias;
-            res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
-            res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
-        } else if (e.dia > 0) {
-            // Only the pad's own layer touched this escape: emit the (trimmed) copper stub
-            // without a dead-end via.
-            ++used_stubs;
-            res.nets[e.net].wires.push_back({e.layer, e.width, trim_polyline(e.pts, e.width, same_hits)});
+            if (used_flags) (*used_flags)[ei] = used ? 1 : 0;
+            if (lane_via_flags) (*lane_via_flags)[ei] = lane_used_via ? 1 : 0;
         } else {
-            ++pad_stubs;
-            res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
+            if (used_flags) (*used_flags)[ei] = 1;
+            if (e.dia > 0 && used_other) {
+                ++used_vias;
+                res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
+                res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
+            } else if (e.dia > 0) {
+                // Only the pad's own layer touched this escape: emit the (trimmed) copper stub
+                // without a dead-end via.
+                ++used_stubs;
+                res.nets[e.net].wires.push_back({e.layer, e.width, trim_polyline(e.pts, e.width, same_hits)});
+            } else {
+                ++pad_stubs;
+                res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
+            }
         }
+    }
+    if (via_escapes_out) *via_escapes_out = via_escapes;
+    if (used_vias_out) *used_vias_out = used_vias;
+    if (used_stubs_out) *used_stubs_out = used_stubs;
+    if (pad_stubs_out) *pad_stubs_out = pad_stubs;
+}
+
+void GridRouter::finish_escapes(RouteResult& res) {
+    if (opt_.escape_lanes && !opt_.escape_planner) phase("finish escapes");
+    int via_escapes = 0, used_vias = 0, used_stubs = 0, pad_stubs = 0;
+    std::vector<uint8_t> used_flags, lane_via_flags;
+    collect_used_escapes(res, &via_escapes, &used_vias, &used_stubs, &pad_stubs, &used_flags, &lane_via_flags);
+    for (std::size_t i = 0; i < escapes_.size(); ++i) {
+        escapes_[i].used = used_flags[i] != 0;
+        escapes_[i].lane_used_via = lane_via_flags[i] != 0;
     }
     work_.fixed_wires.resize(base_wires_);
     work_.fixed_vias.resize(base_vias_);

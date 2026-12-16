@@ -69,7 +69,9 @@ add_library(kr_core STATIC
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
+  src/ses_reader.cpp
   src/ses_writer.cpp
+  src/checkpoint.cpp
   src/live_view.cpp
   src/live_view_3d.cpp
   src/cli.cpp

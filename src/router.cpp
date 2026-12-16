@@ -4,7 +4,9 @@
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
 #include "existing.hpp"
+#include "kr/checkpoint.hpp"
 #include "kr/live_view.hpp"
+#include "kr/ses_reader.hpp"
 #include "kr/via_spans.hpp"
 
 #include <unordered_set>
@@ -114,6 +116,53 @@ void append_fixed_via_item(const Board& board, const FixedVia& fv, LiveSnapshot&
 }  // namespace kr
 
 namespace kr::grid_router {
+
+namespace {
+
+struct RunMonitor {
+    const GridRouter* owner = nullptr;
+    std::unique_ptr<ProgressWatchdog> watchdog;
+    std::function<void(const std::string&, int)> emit_snapshot;
+    std::vector<int> net_routed;
+    int committed_routed = 0;
+    int total_conns = 0;
+    bool prepared = false;
+    bool emit_all_checkpoints = false;
+    bool emit_settled_checkpoints = false;
+};
+
+thread_local RunMonitor* g_active_monitor = nullptr;
+
+struct ScopedMonitor {
+    RunMonitor* prev = nullptr;
+    explicit ScopedMonitor(RunMonitor* cur) : prev(g_active_monitor) { g_active_monitor = cur; }
+    ~ScopedMonitor() { g_active_monitor = prev; }
+    ScopedMonitor(const ScopedMonitor&) = delete;
+    ScopedMonitor& operator=(const ScopedMonitor&) = delete;
+};
+
+int parse_negotiate_pass(const std::string& phase_name) {
+    static constexpr std::string_view kPrefix = "negotiate ";
+    if (phase_name.size() <= kPrefix.size() || phase_name.compare(0, kPrefix.size(), kPrefix) != 0) return 0;
+    int pass = 0;
+    for (std::size_t i = kPrefix.size(); i < phase_name.size(); ++i) {
+        const char c = phase_name[i];
+        if (c < '0' || c > '9') return 0;
+        pass = pass * 10 + (c - '0');
+    }
+    return pass;
+}
+
+bool is_settled_checkpoint_phase(const std::string& name) {
+    return name == "endgame" || name == "second chance" || name == "repair" || name == "cleanup" ||
+           name == "cleanup second chance" || name == "via pair removal" || name == "layer-change reroute";
+}
+
+bool is_checkpoint_phase(const std::string& name) {
+    return parse_negotiate_pass(name) > 0 || is_settled_checkpoint_phase(name);
+}
+
+}  // namespace
 
 bool GridRouter::prepare(RouteResult& res) {
     res.nets.resize(b_.nets.size());
@@ -225,11 +274,62 @@ SelfCheck GridRouter::probe_long_steps() {
 RouteResult GridRouter::run(long long test_budget) {
     auto t0 = std::chrono::steady_clock::now();
     RouteResult res;
+    RunMonitor monitor;
+    monitor.owner = this;
+    monitor.emit_all_checkpoints = !spec_master_ && opt_.checkpoint && static_cast<bool>(opt_.on_checkpoint);
+    monitor.emit_settled_checkpoints = !spec_master_ && !opt_.checkpoint && static_cast<bool>(opt_.on_checkpoint);
+    // Require an explicitly provided thread-safe watchdog_log sink; never fall back to opt_.log
+    // because the background timer thread runs concurrently with routing-thread logging.
+    if (!spec_master_ && opt_.watchdog_s > 0.0 && opt_.watchdog_log) {
+        monitor.watchdog = std::make_unique<ProgressWatchdog>(opt_.watchdog_s, opt_.watchdog_log);
+    }
+    if (monitor.emit_all_checkpoints || monitor.emit_settled_checkpoints) {
+        monitor.emit_snapshot = [this, &res](const std::string& stage, int pass) {
+            RouteResult snap;
+            snap.nets.resize(b_.nets.size());
+            snap.grid_um = res.grid_um;
+            snap.grid_nx = res.grid_nx;
+            snap.grid_ny = res.grid_ny;
+            snap.nets_to_route = res.nets_to_route;
+            snap.iterations = pass;
+            snap.fixed_wire_removed = res.fixed_wire_removed;
+            snap.fixed_via_removed = res.fixed_via_removed;
+            snap.fixed_wire_kept_parts = res.fixed_wire_kept_parts;
+            export_result(snap);
+            // Share finish_escapes()'s const escape exporter so mid-run checkpoints emit only
+            // used escapes with identical same-layer stub trimming (never dangling unused escapes).
+            if (!escapes_.empty() && work_.fixed_wires.size() > base_wires_) collect_used_escapes(snap);
+            snap.nets_complete = 0;
+            snap.connections_routed = 0;
+            snap.connections_existing = 0;
+            for (const auto& n : snap.nets) {
+                snap.connections_routed += n.connections_routed;
+                snap.connections_existing += n.connections_existing;
+                if (n.connections > 0 && n.complete()) snap.nets_complete++;
+            }
+            opt_.on_checkpoint(snap, stage, pass);
+        };
+    }
+    ScopedMonitor mon_guard(&monitor);
     if (!prepare(res)) {
+        if (monitor.watchdog) monitor.watchdog->stop();
         finish_profile(res);
         res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         return res;
     }
+    monitor.prepared = true;
+    monitor.net_routed.resize(states_.size(), 0);
+    int existing_routed = 0;
+    for (std::size_t ni = 0; ni < plans_.size(); ++ni) {
+        monitor.net_routed[ni] = states_[ni].routed;
+        if (!plans_[ni].routable) continue;
+        monitor.total_conns += plans_[ni].fanout ? plans_[ni].fanout_count : std::max(0, plans_[ni].on_board - 1);
+        existing_routed += states_[ni].routed;
+    }
+    monitor.committed_routed = existing_routed;
+    if (monitor.watchdog) monitor.watchdog->record_commit("", existing_routed, monitor.total_conns);
+    if (monitor.emit_all_checkpoints)
+        maybe_checkpoint(opt_.escape_planner || !escapes_.empty() ? "escape" : "prepare", 0);
     live_publish("setup");
     negotiate(res, test_budget);
     phase("export");
@@ -335,6 +435,9 @@ RouteResult GridRouter::run(long long test_budget) {
     if (live_stop_requested()) stopped_early_.store(true, std::memory_order_relaxed);
     res.stopped_early = stopped_early_.load();
     res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    if ((monitor.emit_all_checkpoints || monitor.emit_settled_checkpoints) && !res.power_planes.auto_outer_rollback)
+        opt_.on_checkpoint(res, "verify", res.iterations);
+    if (monitor.watchdog) monitor.watchdog->stop();
     live_publish("verify", res.iterations, 0, &res, false);
     progress("done");
     if (live_stop_requested()) {
@@ -342,6 +445,33 @@ RouteResult GridRouter::run(long long test_budget) {
         res.stopped_early = true;
     }
     return res;
+}
+
+void GridRouter::notify_watchdog_commit(int net) const {
+    if (!g_active_monitor || g_active_monitor->owner != this || !g_active_monitor->prepared ||
+        !g_active_monitor->watchdog)
+        return;
+    if (net < 0 || static_cast<std::size_t>(net) >= b_.nets.size()) return;
+    const std::size_t idx = static_cast<std::size_t>(net);
+    if (idx < states_.size() && idx < g_active_monitor->net_routed.size()) {
+        const int cur = states_[idx].routed;
+        g_active_monitor->committed_routed += (cur - g_active_monitor->net_routed[idx]);
+        g_active_monitor->net_routed[idx] = cur;
+    }
+    g_active_monitor->watchdog->record_commit(b_.nets[idx].name, g_active_monitor->committed_routed,
+                                              g_active_monitor->total_conns);
+}
+
+void GridRouter::maybe_checkpoint(const std::string& stage, int pass) {
+    if (!g_active_monitor || g_active_monitor->owner != this || !g_active_monitor->prepared ||
+        !g_active_monitor->emit_snapshot)
+        return;
+    const auto t_before = profile_now();
+    g_active_monitor->emit_snapshot(stage, pass);
+    if (phase_is_open_) {
+        const auto elapsed = profile_now() - t_before;
+        if (elapsed.count() > 0) phase_t0_ += elapsed;
+    }
 }
 
 void GridRouter::live_log(const std::string& s) const {
@@ -625,14 +755,18 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
 }
 
 void GridRouter::phase(const std::string& next) {
-    const auto now = std::chrono::steady_clock::now();
+    const auto close_now = profile_now();
     const WorkSnap w = work_now();
+    std::string closed_name;
+    int closed_conflicts = -1;
     if (phase_is_open_) {
+        closed_name = phase_open_.name;
+        closed_conflicts = phase_open_.conflict_nets;
 #ifdef KR_NATIVE_GPU_PROFILE
         gpu_prices_.report_phase(phase_open_.name);
 #endif
         if (phase_open_.budget_limit >= 0) phase_open_.budget_used_after = extra_used_;
-        phase_open_.seconds = std::chrono::duration<double>(now - phase_t0_).count();
+        phase_open_.seconds = std::chrono::duration<double>(close_now - phase_t0_).count();
         phase_open_.expansions = w.expansions - phase_w0_.expansions;
         phase_open_.searches = w.searches - phase_w0_.searches;
         phase_open_.coarse_expansions = w.coarse - phase_w0_.coarse;
@@ -649,6 +783,23 @@ void GridRouter::phase(const std::string& next) {
                 phase_open_.worker_busy_seconds.push_back(pool_->busy_seconds(t) - phase_pool_busy0_[t]);
         }
         phases_.push_back(std::move(phase_open_));
+        if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->prepared) {
+            if (g_active_monitor->watchdog && g_active_monitor->net_routed.size() == states_.size()) {
+                int sum = 0;
+                for (std::size_t ni = 0; ni < states_.size(); ++ni) {
+                    g_active_monitor->net_routed[ni] = states_[ni].routed;
+                    sum += states_[ni].routed;
+                }
+                g_active_monitor->committed_routed = sum;
+            }
+            const bool want_all = g_active_monitor->emit_all_checkpoints && is_checkpoint_phase(closed_name);
+            const bool want_settled =
+                g_active_monitor->emit_settled_checkpoints &&
+                (is_settled_checkpoint_phase(closed_name) ||
+                 (parse_negotiate_pass(closed_name) > 0 && closed_conflicts == 0));
+            if (want_all || want_settled)
+                g_active_monitor->emit_snapshot(closed_name, parse_negotiate_pass(closed_name));
+        }
     }
     if (pool_) {
         phase_pool_tasks0_ = pool_->tasks_run();
@@ -658,12 +809,16 @@ void GridRouter::phase(const std::string& next) {
     phase_open_ = PhaseProfile{};
     phase_is_open_ = !next.empty();
     phase_open_.name = next;
+    if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->watchdog && !next.empty())
+        g_active_monitor->watchdog->enter_stage(next, parse_negotiate_pass(next));
     if (!spec_master_ && opt_.profile_budget && (next == "second chance" || next == "repair" || next == "cleanup second chance")) {
         phase_open_.budget_limit = extra_budget_;
         phase_open_.budget_used_before = extra_used_;
     }
     phase_w0_ = w;
-    phase_t0_ = now;
+    // Start the next phase timer after checkpoint work finishes so checkpoint I/O and
+    // verification are not charged to the next routing phase's duration.
+    phase_t0_ = profile_now();
     phase_index_ = static_cast<int>(phases_.size());
 }
 
@@ -1270,6 +1425,9 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
     // insufficient surviving coverage or unstitchable disconnected islands, cleanly fall back
     // to normal routing so 2-layer --auto-planes never leaves silent opens.
     if (opt.auto_planes && board.layers.size() == 2 && first.power_planes.auto_outer_rollback) {
+        // Invalidate any checkpoints captured during the rejected 2-layer auto-outer-pour attempt
+        // so neither early stop nor fallback completion can restore the unsafe pour.
+        if (opt.on_checkpoint) opt.on_checkpoint(RouteResult{}, "invalidate", 0);
         if (first.stopped_early) {
             // Fail closed on cancellation/deadline: strip unsafe automatic outer pours without
             // starting another full route pass.
@@ -1305,7 +1463,10 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
         }
         return fallback;
     }
-    if (first.contested_mask_apertures.empty() || first.stopped_early) return first;
+    if (first.contested_mask_apertures.empty() || first.stopped_early) {
+        if (opt.on_checkpoint && !first.stopped_early) opt.on_checkpoint(first, "final", first.iterations);
+        return first;
+    }
     // KiCad lets one net claim a solder-mask aperture that exposes no net. Two nets reached
     // some, and the verifier rolled back every net but the one kept. Route again with each
     // such aperture given to that net, closed to the others, and keep the pass that routes
@@ -1339,6 +1500,7 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
     best.seconds += other.seconds;
     best.stopped_early = best.stopped_early || other.stopped_early;
     best.phases = std::move(phases);
+    if (opt.on_checkpoint && !best.stopped_early) opt.on_checkpoint(best, "final", best.iterations);
     return best;
 }
 
@@ -1630,6 +1792,12 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
 }  // namespace
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
+    if (!opt.initial_session.empty()) {
+        throw std::invalid_argument(
+            "RouterOptions::initial_session cannot be used with const Board route_board(): apply it to Board via "
+            "apply_initial_session() or call route_board_with_session(Board&, const RouterOptions&) so resumed copper "
+            "is preserved");
+    }
     if (opt.live && !opt.live_view) {
         LiveViewServer server;
         std::string err;
@@ -1645,6 +1813,27 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
     }
     RouteResult res = opt.portfolio > 1 ? detail::route_board_portfolio(board, opt) : detail::route_board_single(board, opt);
     if (opt.live_view) publish_final_live_snapshot(board, res, *opt.live_view, opt.incremental != 0);
+    return res;
+}
+
+RouteResult route_board_with_session(Board& board, const RouterOptions& opt, InitialSessionStats* stats_out) {
+    RouterOptions next = opt;
+    std::vector<std::string> session_warnings;
+    if (!opt.initial_session.empty()) {
+        const SesData ses = read_ses_file(opt.initial_session);
+        const InitialSessionStats st = apply_initial_session(board, ses, opt);
+        for (const auto& w : st.warnings) {
+            board.warnings.push_back("initial session: " + w);
+            session_warnings.push_back("initial session: " + w);
+            if (opt.log) opt.log("warning: initial session: " + w);
+        }
+        if (stats_out) *stats_out = st;
+        next.initial_session.clear();
+    } else if (stats_out) {
+        *stats_out = InitialSessionStats{};
+    }
+    RouteResult res = route_board(board, next);
+    for (auto& w : session_warnings) res.notes.push_back(std::move(w));
     return res;
 }
 

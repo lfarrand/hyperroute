@@ -1137,6 +1137,11 @@ private:
     int phase_index_ = 0;  // index phases_ will give the open phase (SearchRec::phase)
 
     void phase(const std::string& next);
+    std::chrono::steady_clock::time_point profile_now() const {
+        return opt_.profile_clock ? opt_.profile_clock() : std::chrono::steady_clock::now();
+    }
+    void notify_watchdog_commit(int net) const;
+    void maybe_checkpoint(const std::string& stage, int pass);
 
     // Close the last phase and copy the profile into the result.
     void finish_profile(RouteResult& res);
@@ -1340,6 +1345,10 @@ private:
 
     // Keep the escapes a connection ended on, as routed copper of their nets; drop the rest
     // (they only ever kept other nets clear) and give the board back its own copper.
+    void collect_used_escapes(RouteResult& res, int* via_escapes_out = nullptr, int* used_vias_out = nullptr,
+                              int* used_stubs_out = nullptr, int* pad_stubs_out = nullptr,
+                              std::vector<uint8_t>* used_flags = nullptr,
+                              std::vector<uint8_t>* lane_via_flags = nullptr) const;
     void finish_escapes(RouteResult& res);
     void finalize_escape_lanes_report(RouteResult& res);
 

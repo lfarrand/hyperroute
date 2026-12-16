@@ -10,6 +10,7 @@
 // reported as unrouted rather than emitted.
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -24,6 +25,7 @@
 
 namespace kr {
 
+struct InitialSessionStats;
 class LiveViewServer;
 
 // Progress report, delivered through RouterOptions::progress.
@@ -308,6 +310,10 @@ struct RouterOptions {
     // by portfolio_better() (0 verifier violations, most routed, fewest vias, shortest track,
     // lowest attempt index). Attempt 0 is always the unmodified baseline configuration.
     int portfolio = 1;
+    // Plan item 86 (Step P6): best-so-far atomic checkpoints, initial .ses resume, and watchdog.
+    bool checkpoint = false;          // atomically write best-so-far .ses on stage improvements
+    std::string initial_session;      // existing Specctra .ses loaded as initial wiring
+    double watchdog_s = 30.0;         // emit watchdog progress when a stage exceeds N s (0 = off)
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -316,6 +322,17 @@ struct RouterOptions {
     // time limit were reached, keeping the best routing found so far.
     std::function<void(const Progress&)> progress;
     std::function<bool()> cancel;
+    // Optional checkpoint snapshot sink invoked on the routing thread (or serialized by the
+    // portfolio orchestrator) when on_checkpoint is set. When checkpoint == true, fires after
+    // escape/prepare, every negotiation pass, endgame, repair/cleanup passes, and verify; when
+    // checkpoint == false, fires only at settled conflict-free boundaries for in-memory retention.
+    std::function<void(const struct RouteResult&, const std::string&, int)> on_checkpoint;
+    // Optional sink for watchdog progress lines (must be thread-safe; required for watchdog
+    // output so the background timer thread never invokes a non-thread-safe `log` sink).
+    std::function<void(const std::string&)> watchdog_log;
+    // Optional monotonic clock for phase timing profiling (default: std::chrono::steady_clock::now).
+    // Primarily for deterministic unit tests verifying phase-timing isolation around checkpoints.
+    std::function<std::chrono::steady_clock::time_point()> profile_clock;
     // The least time between two calls of cancel, in milliseconds. 0 or less asks it at every
     // check, which is what a test that must not depend on the clock sets.
     int cancel_poll_ms = 100;
@@ -939,7 +956,17 @@ struct RouteResult {
     std::vector<std::string> notes;
 };
 
+// Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`
+// via apply_initial_session() or use route_board_with_session() so the augmented Board is
+// preserved for write_ses() and verify_routes()); throws std::invalid_argument otherwise.
 RouteResult route_board(const Board& board, const RouterOptions& opt);
+
+// Load `opt.initial_session` (when non-empty) into `board` via apply_initial_session(),
+// mutating `board` in place so callers retain all resumed copper and padstacks for write_ses()
+// and verify_routes(), then route `board`. Any import warnings are appended to `board.warnings`
+// and `RouteResult::notes`, forwarded to `opt.log` when set, and optionally returned via `stats_out`.
+RouteResult route_board_with_session(Board& board, const RouterOptions& opt,
+                                     InitialSessionStats* stats_out = nullptr);
 
 // Exact clearance check of routed copper against pads, keepouts, the board edge
 // and other nets' routed copper. Pre-existing pad-to-pad issues are not reported.

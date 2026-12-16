@@ -61,6 +61,7 @@ add_executable(kr_tests
   test_region_infer.cpp
   test_escape_lanes.cpp
   test_gpu_mis.cpp
+  test_checkpoint.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
