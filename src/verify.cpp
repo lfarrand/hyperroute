@@ -217,16 +217,50 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
     return items;
 }
 
-std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResult& r, const RouterOptions& opt) {
+std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResult& r, const RouterOptions& opt,
+                                                const detail::PolicyContext* ext_policy = nullptr) {
     constexpr double kTol = 1e-3;  // 1 nm
     const int nl = static_cast<int>(b.layers.size());
     const LayerSpan all_layers{0, std::max(0, nl - 1)};
     std::vector<Violation> out;
+    detail::PolicyContext local_pol;
+    const detail::PolicyContext* pol = ext_policy;
+    if (!pol && (opt.dru_engine || !opt.layer_cost_multipliers.empty() || !opt.net_layer_restrictions.empty() ||
+                 !opt.keep_away_rules.empty() || !opt.no_neckdown_classes.empty())) {
+        local_pol = detail::PolicyContext::build(b, opt);
+        pol = &local_pol;
+    }
+    const bool pol_on = pol && pol->active;
+    const double rm = detail::routed_margin(b, opt);
     std::vector<SpanRItem> items;
 
     for (std::size_t ni = 0; ni < r.nets.size() && ni < b.nets.size(); ++ni) {
         const NetRoute& nr = r.nets[ni];
+        const Net& bn = b.nets[ni];
         for (const auto& w : nr.wires) {
+            if (pol_on && !pol->is_layer_allowed(static_cast<int>(ni), w.layer)) {
+                out.push_back({describe(b, "wire on forbidden layer", static_cast<int>(ni), -1),
+                               static_cast<int>(ni), -1, w.pts.empty() ? Vec2{} : w.pts.front()});
+            }
+            if (pol_on && pol->is_neckdown_forbidden(static_cast<int>(ni))) {
+                const double base_w = bn.width > 0.0 ? bn.width : b.default_width;
+                const double req_w = pol->layer_width(static_cast<int>(ni), w.layer, base_w);
+                if (w.width + kTol < req_w) {
+                    std::ostringstream ss;
+                    ss << "neckdown forbidden on class: width " << w.width << " um < " << req_w << " um";
+                    out.push_back({describe(b, ss.str(), static_cast<int>(ni), -1), static_cast<int>(ni), -1,
+                                   w.pts.empty() ? Vec2{} : w.pts.front()});
+                }
+            } else if (r.used_fab_floor_escalation && opt.escalation.mode == EscalationMode::StrictSizes) {
+                const double base_w = bn.width > 0.0 ? bn.width : b.default_width;
+                const double strict_min = bn.min_width > 0.0 ? bn.min_width : std::min(base_w, b.default_width);
+                if (strict_min > 0.0 && w.width + kTol < strict_min) {
+                    std::ostringstream ss;
+                    ss << "track width " << w.width << " um < strict size floor " << strict_min << " um";
+                    out.push_back({describe(b, ss.str(), static_cast<int>(ni), -1), static_cast<int>(ni), -1,
+                                   w.pts.empty() ? Vec2{} : w.pts.front()});
+                }
+            }
             const LayerSpan wsp{w.layer, w.layer};
             if (w.pts.size() == 1)
                 items.push_back({static_cast<int>(ni), wsp, wsp, false, ViaKind::Through, -1,
@@ -245,6 +279,10 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
             const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
             const LayerSpan raw_sp = resolve_via_span(vp, nl);
             const LayerSpan eff_sp = effective_via_span(vp, nl);
+            if (pol_on && pol->net_layers_active && pol->allowed_layer_count(static_cast<int>(ni)) < 2) {
+                out.push_back({describe(b, "via on net restricted to a single layer", static_cast<int>(ni), -1),
+                               static_cast<int>(ni), -1, v.pos});
+            }
             items.push_back({static_cast<int>(ni), eff_sp.valid(nl) ? eff_sp : all_layers,
                              raw_sp.valid(nl) ? raw_sp : all_layers, true, vp.kind, v.padstack,
                              Shape::circle(v.pos, vp.diameter / 2), vp.drill, vp.plugged_or_capped});
@@ -274,6 +312,10 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
         max_c = std::max({max_c, opt.hole_clearance_um + max_drill / 2, opt.hole_to_hole_um + max_drill, max_stagger});
         for (const auto& s : statics)
             if (s.pad_floor > 0) max_c = std::max(max_c, s.clearance + max_drill / 2);
+        if (pol_on) {
+            max_c = std::max(max_c, std::max(pol->global_max_hard_ka, pol->global_max_dru_clearance) +
+                                        opt.clearance_margin_um);
+        }
 
         // 1. Routed vs Static (span-aware copper, drill-span, stacked/staggered micro-via, via-in-pad).
         for (const auto& it : items) {
@@ -283,6 +325,20 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 if (!b.inside_outline(probe) ||
                     (it.shape.kind == Shape::Kind::Capsule && !b.inside_outline(it.shape.b)))
                     out.push_back({describe(b, "copper outside board outline", it.net, -1), it.net, -1, probe});
+            }
+            if (pol_on && pol->dru_active) {
+                std::string dru_reason;
+                if (it.via) {
+                    if (!pol->check_dru_via(it.net, it.shape.a, it.shape.r * 2.0, it.drill, it.drill_span.from,
+                                            it.drill_span.to, it.kind, opt.clearance_margin_um, &dru_reason)) {
+                        out.push_back({describe(b, dru_reason, it.net, -1), it.net, -1, it.shape.a});
+                    }
+                } else {
+                    if (!pol->check_dru_segment(it.net, it.span.from, it.shape.a, it.shape.b, it.shape.r * 2.0,
+                                                opt.clearance_margin_um, &dru_reason)) {
+                        out.push_back({describe(b, dru_reason, it.net, -1), it.net, -1, it.shape.a});
+                    }
+                }
             }
             std::set<int> checked_pads;
             const Box q = it.shape.bbox().inflated(max_c + 1);
@@ -375,6 +431,12 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                             return;
                         }
                         need = std::max(c, s.clearance);
+                        if (pol_on) {
+                            const int l_lo = std::max(it.span.from, s.span.from);
+                            const int l_hi = std::min(it.span.to, s.span.to);
+                            need = pol->effective_pair_clearance_span(it.net, s.net, l_lo, l_hi, it.shape, s.shape,
+                                                                      need, opt.clearance_margin_um);
+                        }
                         break;
                 }
                 const bool check_copper =
@@ -456,7 +518,12 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                     return;
                 }
                 if (!copper_hit) return;
-                const double need = std::max(ca, detail::routed_clearance(b, o.net, opt));
+                double need = std::max(ca, detail::routed_clearance(b, o.net, opt));
+                if (pol_on) {
+                    const int l_lo = std::max(a.span.from, o.span.from);
+                    const int l_hi = std::min(a.span.to, o.span.to);
+                    need = pol->effective_pair_clearance_span(a.net, o.net, l_lo, l_hi, a.shape, o.shape, need, rm);
+                }
                 const double d = dist_shape_shape(a.shape, o.shape);
                 if (too_close(d, need, kTol)) {
                     std::ostringstream ss;
@@ -479,6 +546,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
     }
 
     detail::check_mask_claims(b, r, opt, out);
+    if (pol_on && pol->kelvin_active) detail::audit_kelvin_routes(b, r, *pol, &out);
     return out;
 }
 }  // namespace
@@ -490,8 +558,15 @@ std::vector<Violation> verify_routes(const Board& b, const RouteResult& r, const
     return detail::verify_routes_raw(b, r, detail::with_margin(opt));
 }
 
-detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt)
+detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt, const PolicyContext* policy)
     : b_(b), opt_(opt), statics_(build_static_items(b, opt)), sidx_(new SpatialIndex) {
+    if (policy) {
+        policy_ptr_ = policy;
+    } else if (opt.dru_engine || !opt.layer_cost_multipliers.empty() || !opt.net_layer_restrictions.empty() ||
+               !opt.keep_away_rules.empty() || !opt.no_neckdown_classes.empty()) {
+        owned_policy_ = std::make_unique<PolicyContext>(PolicyContext::build(b, opt));
+        policy_ptr_ = owned_policy_.get();
+    }
     std::vector<Box> boxes;
     for (const auto& s : statics_) boxes.push_back(s.shape.bbox());
     sidx_->build(boxes, 2000);
@@ -505,6 +580,10 @@ detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt)
     max_c_ = std::max({max_c_, opt.hole_clearance_um + max_drill / 2, opt.hole_to_hole_um + max_drill});
     for (const auto& s : statics_)
         if (s.pad_floor > 0) max_c_ = std::max(max_c_, s.clearance + max_drill / 2);
+    if (policy_ptr_ && policy_ptr_->active) {
+        max_c_ = std::max(max_c_, std::max(policy_ptr_->global_max_hard_ka, policy_ptr_->global_max_dru_clearance) +
+                                      opt.clearance_margin_um);
+    }
 }
 
 detail::StaticChecker::~StaticChecker() { delete sidx_; }
@@ -514,6 +593,8 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
     constexpr double kTol = 1e-3;  // 1 nm
     const Board& b = b_;
     const RouterOptions& opt = opt_;
+    const PolicyContext* pol = policy_ptr_;
+    const bool pol_on = pol && pol->active;
     double c = net_clearance(b, net, opt);
     Box q = shape.bbox().inflated(max_c_ + 1);
     // outline containment
@@ -521,6 +602,31 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
         Vec2 probe = shape.a;
         if (!b.inside_outline(probe) || (shape.kind == Shape::Kind::Capsule && !b.inside_outline(shape.b)))
             out.push_back({describe(b, "copper outside board outline", net, -1), net, -1, probe});
+    }
+    if (pol_on) {
+        if (!via && layer >= 0 && !pol->is_layer_allowed(net, layer)) {
+            out.push_back({describe(b, "wire on forbidden layer", net, -1), net, -1, shape.a});
+        }
+        if (via && pol->net_layers_active && pol->allowed_layer_count(net) < 2) {
+            out.push_back({describe(b, "via on net restricted to a single layer", net, -1), net, -1, shape.a});
+        }
+        if (pol->dru_active) {
+            std::string dru_reason;
+            if (via) {
+                const int l0 = layer >= 0 ? layer : 0;
+                const int l1 = layer >= 0 ? layer : std::max(0, static_cast<int>(b.layers.size()) - 1);
+                if (!pol->check_dru_via(net, shape.a, shape.r * 2.0, drill, l0, l1, ViaKind::Through,
+                                        opt.clearance_margin_um, &dru_reason)) {
+                    out.push_back({describe(b, dru_reason, net, -1), net, -1, shape.a});
+                }
+            } else if (layer >= 0) {
+                const Vec2 sa = shape.a;
+                const Vec2 sb = shape.kind == Shape::Kind::Capsule ? shape.b : shape.a;
+                if (!pol->check_dru_segment(net, layer, sa, sb, shape.r * 2.0, opt.clearance_margin_um, &dru_reason)) {
+                    out.push_back({describe(b, dru_reason, net, -1), net, -1, sa});
+                }
+            }
+        }
     }
     sidx_->query(q, [&](int si) {
         const StaticItem& s = statics_[si];
@@ -546,14 +652,19 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                 need = via ? std::max(s.clearance, s.mask_via_clearance) : s.clearance;
                 break;
             case StaticItem::Kind::Pad:
-            case StaticItem::Kind::FixedCopper:
+            case StaticItem::Kind::FixedCopper: {
+                const int eff_l = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
+                const double eff_h2h = pol_on
+                                           ? pol->dru_hole_to_hole(eff_l, shape.a, s.shape.a, opt.hole_to_hole_um,
+                                                                   opt.clearance_margin_um)
+                                           : opt.hole_to_hole_um;
                 // new via hole vs an existing via hole: hole-to-hole applies to any nets
-                if (via && drill > 0 && s.drill > 0 && norm(shape.a - s.shape.a) < (drill + s.drill) / 2 + opt.hole_to_hole_um - kTol) {
+                if (via && drill > 0 && s.drill > 0 && norm(shape.a - s.shape.a) < (drill + s.drill) / 2 + eff_h2h - kTol) {
                     out.push_back({describe(b, "via holes too close", net, s.net), net, s.net, shape.a});
                     return;
                 }
                 if (s.pad_hole && via && drill > 0 &&
-                    dist_point_shape(shape.a, s.shape) < drill / 2 + opt.hole_to_hole_um - kTol) {
+                    dist_point_shape(shape.a, s.shape) < drill / 2 + eff_h2h - kTol) {
                     out.push_back({describe(b, "via hole too close to pad hole", net, s.net), net, s.net, shape.a});
                     return;
                 }
@@ -564,7 +675,15 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                     return;
                 }
                 need = std::max(c, s.clearance);
+                if (pol_on) {
+                    const int nl = static_cast<int>(b.layers.size());
+                    const int l_lo = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
+                    const int l_hi = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : std::max(0, nl - 1));
+                    need = pol->effective_pair_clearance_span(net, s.net, l_lo, l_hi, shape, s.shape, need,
+                                                              opt.clearance_margin_um);
+                }
                 break;
+            }
         }
         double d = dist_shape_shape(shape, s.shape);
         if (too_close(d, need, kTol)) {
@@ -572,24 +691,53 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
             ss << "clearance " << d << " um < " << need << " um";
             out.push_back({describe(b, ss.str(), net, s.net), net, s.net, shape.a});
         } else if (via && drill > 0 && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
-                   s.kind != StaticItem::Kind::WireKeepout && s.kind != StaticItem::Kind::MaskKeepout &&
-                   dist_point_shape(shape.a, s.shape) < drill / 2 + std::max(opt.hole_clearance_um, s.pad_floor) - kTol) {
-            out.push_back({describe(b, "via hole too close to copper", net, s.net), net, s.net, shape.a});
+                   s.kind != StaticItem::Kind::WireKeepout && s.kind != StaticItem::Kind::MaskKeepout) {
+            const int eff_l = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
+            const double eff_hc = pol_on
+                                      ? pol->dru_hole_clearance(net, eff_l, shape.a,
+                                                                std::max(opt.hole_clearance_um, s.pad_floor),
+                                                                opt.clearance_margin_um)
+                                      : std::max(opt.hole_clearance_um, s.pad_floor);
+            if (dist_point_shape(shape.a, s.shape) < drill / 2 + eff_hc - kTol) {
+                out.push_back({describe(b, "via hole too close to copper", net, s.net), net, s.net, shape.a});
+            }
         }
     });
 }
 
-std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt) {
-    // Fast path: when all vias are default full-stackup through vias and no ViaSpanRules are
-    // enabled, run the original through-via verifier untouched (zero overhead, 100% identical).
-    if (!is_through_only_board(b)) return verify_routes_span_aware(b, r, opt);
+namespace {
+
+std::vector<Violation> verify_routes_through_impl(const Board& b, const RouteResult& r, const RouterOptions& opt,
+                                                  const detail::PolicyContext& pol) {
+    const bool pol_on = pol.active;
+    const double rm = detail::routed_margin(b, opt);
 
     constexpr double kTol = 1e-3;  // 1 nm
     std::vector<Violation> out;
     std::vector<RItem> items;
     for (std::size_t ni = 0; ni < r.nets.size() && ni < b.nets.size(); ++ni) {
         const NetRoute& nr = r.nets[ni];
+        const Net& bn = b.nets[ni];
         for (const auto& w : nr.wires) {
+            if (pol_on && pol.is_neckdown_forbidden(static_cast<int>(ni))) {
+                const double base_w = bn.width > 0.0 ? bn.width : b.default_width;
+                const double req_w = pol.layer_width(static_cast<int>(ni), w.layer, base_w);
+                if (w.width + kTol < req_w) {
+                    std::ostringstream ss;
+                    ss << "neckdown forbidden on class: width " << w.width << " um < " << req_w << " um";
+                    out.push_back({describe(b, ss.str(), static_cast<int>(ni), -1), static_cast<int>(ni), -1,
+                                   w.pts.empty() ? Vec2{} : w.pts.front()});
+                }
+            } else if (r.used_fab_floor_escalation && opt.escalation.mode == EscalationMode::StrictSizes) {
+                const double base_w = bn.width > 0.0 ? bn.width : b.default_width;
+                const double strict_min = bn.min_width > 0.0 ? bn.min_width : std::min(base_w, b.default_width);
+                if (strict_min > 0.0 && w.width + kTol < strict_min) {
+                    std::ostringstream ss;
+                    ss << "track width " << w.width << " um < strict size floor " << strict_min << " um";
+                    out.push_back({describe(b, ss.str(), static_cast<int>(ni), -1), static_cast<int>(ni), -1,
+                                   w.pts.empty() ? Vec2{} : w.pts.front()});
+                }
+            }
             if (w.pts.size() == 1) items.push_back({int(ni), w.layer, false, Shape::capsule(w.pts[0], w.pts[0], w.width / 2)});
             for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
                 items.push_back({int(ni), w.layer, false, Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2)});
@@ -603,7 +751,7 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
     }
     if (items.empty()) return out;
 
-    const StaticChecker statics(b, opt);
+    const detail::StaticChecker statics(b, opt, pol_on ? &pol : nullptr);
     for (const auto& it : items) statics.check(it.net, it.layer, it.via, it.shape, it.drill, out);
     double max_c = opt.edge_clearance_um;
     for (std::size_t i = 0; i < b.nets.size(); ++i) max_c = std::max(max_c, detail::net_clearance(b, int(i), opt));
@@ -611,6 +759,9 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
     double max_drill = 0;
     for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
     max_c = std::max({max_c, opt.hole_clearance_um + max_drill / 2, opt.hole_to_hole_um + max_drill});
+    if (pol_on) {
+        max_c = std::max(max_c, std::max(pol.global_max_hard_ka, pol.global_max_dru_clearance) + opt.clearance_margin_um);
+    }
 
     // routed vs routed
     SpatialIndex ridx;
@@ -626,10 +777,14 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
             if (j <= static_cast<int>(i)) return;
             const RItem& o = items[j];
             if (a.layer >= 0 && o.layer >= 0 && a.layer != o.layer) return;
-            if (a.via && o.via && a.drill > 0 && o.drill > 0 &&
-                norm(a.shape.a - o.shape.a) < (a.drill + o.drill) / 2 + opt.hole_to_hole_um - kTol) {
-                out.push_back({describe(b, "via holes too close", a.net, o.net), a.net, o.net, a.shape.a});
-                return;
+            if (a.via && o.via && a.drill > 0 && o.drill > 0) {
+                const int eff_l = a.layer >= 0 ? a.layer : (o.layer >= 0 ? o.layer : 0);
+                const double h2h = pol_on ? pol.dru_hole_to_hole(eff_l, a.shape.a, o.shape.a, opt.hole_to_hole_um, rm)
+                                          : opt.hole_to_hole_um;
+                if (norm(a.shape.a - o.shape.a) < (a.drill + o.drill) / 2 + h2h - kTol) {
+                    out.push_back({describe(b, "via holes too close", a.net, o.net), a.net, o.net, a.shape.a});
+                    return;
+                }
             }
             if (a.net == o.net) {
                 if (a.via && o.via && norm(a.shape.a - o.shape.a) < a.shape.r + o.shape.r - kTol)
@@ -637,13 +792,23 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
                 return;
             }
             auto hole_hit = [&](const RItem& v, const RItem& other) {
-                return v.via && v.drill > 0 && dist_point_shape(v.shape.a, other.shape) < v.drill / 2 + opt.hole_clearance_um - kTol;
+                if (!v.via || v.drill <= 0) return false;
+                const int eff_l = other.layer >= 0 ? other.layer : 0;
+                const double hc = pol_on ? pol.dru_hole_clearance(v.net, eff_l, v.shape.a, opt.hole_clearance_um, rm)
+                                         : opt.hole_clearance_um;
+                return dist_point_shape(v.shape.a, other.shape) < v.drill / 2 + hc - kTol;
             };
             if (hole_hit(a, o) || hole_hit(o, a)) {
                 out.push_back({describe(b, "via hole too close to copper", a.net, o.net), a.net, o.net, a.shape.a});
                 return;
             }
             double need = std::max(ca, detail::routed_clearance(b, o.net, opt));
+            if (pol_on) {
+                const int nl = static_cast<int>(b.layers.size());
+                const int l_lo = a.layer >= 0 ? a.layer : (o.layer >= 0 ? o.layer : 0);
+                const int l_hi = a.layer >= 0 ? a.layer : (o.layer >= 0 ? o.layer : std::max(0, nl - 1));
+                need = pol.effective_pair_clearance_span(a.net, o.net, l_lo, l_hi, a.shape, o.shape, need, rm);
+            }
             double d = dist_shape_shape(a.shape, o.shape);
             if (too_close(d, need, kTol)) {
                 std::ostringstream ss;
@@ -652,8 +817,53 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
             }
         });
     }
-    check_mask_claims(b, r, opt, out);
+    detail::check_mask_claims(b, r, opt, out);
+    if (pol_on && pol.kelvin_active) detail::audit_kelvin_routes(b, r, pol, &out);
     return out;
+}
+
+}  // namespace
+
+std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt) {
+    // Disclosed recovery ladder: if this result used disclosed fab-floor escalation and caller
+    // opted into Disclosed mode, verify escalated nets against their disclosed fab floors while
+    // keeping non-escalated nets strictly at original board/DRU rules.
+    const EscalatedNetFloorMap esc_floors = build_escalated_floors_from_result(b, r, opt);
+    if (!esc_floors.empty()) {
+        Board eb = b;
+        RouterOptions eopt = opt;
+        double min_esc_c = eopt.min_clearance_um;
+        for (auto& bn : eb.nets) {
+            auto it = esc_floors.find(bn.name);
+            if (it == esc_floors.end()) {
+                bn.clearance = std::max(bn.clearance > 0.0 ? bn.clearance : eb.default_clearance, opt.min_clearance_um);
+            } else {
+                if (it->second.width_um > 0.0) {
+                    bn.width = std::min(bn.width > 0.0 ? bn.width : eb.default_width, it->second.width_um);
+                    bn.min_width = std::min(bn.min_width > 0.0 ? bn.min_width : bn.width, bn.width);
+                }
+                if (it->second.clearance_um > 0.0) {
+                    bn.clearance = std::min(bn.clearance > 0.0 ? bn.clearance : eb.default_clearance,
+                                            it->second.clearance_um);
+                    min_esc_c = std::min(min_esc_c, bn.clearance);
+                }
+            }
+        }
+        eopt.min_clearance_um = min_esc_c;
+        const PolicyContext epol = PolicyContext::build(eb, eopt, &esc_floors);
+        if (!is_through_only_board(eb)) return verify_routes_span_aware(eb, r, eopt, &epol);
+        RouteResult r_view = r;
+        r_view.used_fab_floor_escalation = false;
+        r_view.escalated_nets.clear();
+        return verify_routes_through_impl(eb, r_view, eopt, epol);
+    }
+
+    // Fast path: when all vias are default full-stackup through vias and no ViaSpanRules are
+    // enabled, run the original through-via verifier untouched (zero overhead, 100% identical).
+    if (!is_through_only_board(b)) return verify_routes_span_aware(b, r, opt);
+
+    const PolicyContext pol = PolicyContext::build(b, opt);
+    return verify_routes_through_impl(b, r, opt, pol);
 }
 
 std::vector<detail::MaskClaim> detail::contested_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt) {

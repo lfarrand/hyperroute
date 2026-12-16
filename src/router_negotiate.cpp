@@ -184,12 +184,14 @@ void GridRouter::allocate_exact_index() {
     exact_layer_words_ = static_cast<std::size_t>(exact_by_) * static_cast<std::size_t>(exact_bw_);
     exact_def_buckets_.assign(static_cast<std::size_t>(nl_) * exact_layer_buckets_, {});
     exact_def_bits_.assign(static_cast<std::size_t>(nl_) * exact_layer_words_, 0);
-    exact_has_wide_class_ = false;
-    for (const auto& p : plans_)
-        if (p.routable && (p.w != w_def_ || p.c != c_def_)) {
-            exact_has_wide_class_ = true;
-            break;
-        }
+    exact_has_wide_class_ = policy_.keep_away_hard_active || policy_.dru_active;
+    if (!exact_has_wide_class_) {
+        for (const auto& p : plans_)
+            if (p.routable && (p.w != w_def_ || p.c != c_def_)) {
+                exact_has_wide_class_ = true;
+                break;
+            }
+    }
     if (exact_has_wide_class_) {
         exact_wide_buckets_.assign(static_cast<std::size_t>(nl_) * exact_layer_buckets_, {});
         exact_wide_bits_.assign(static_cast<std::size_t>(nl_) * exact_layer_words_, 0);
@@ -250,7 +252,8 @@ bool GridRouter::ov_net_exact_conflict(int net, int l, int x, int y, double widt
     const double hw = width * 0.5;
     const double vd_half = is_via ? p.via_dia * 0.5 : 0.0;
     const double vdrill = is_via ? p.via_drill : 0.0;
-    const double need_c = std::max(p.c, q.c);
+    const Vec2 qpt = center(x, y);
+    const double need_c = pair_routed_clearance(net, other, l >= 0 ? l : 0, qpt, qpt, std::max(p.c, q.c));
     const double qvd_half = q.via_dia * 0.5;
     const double qdrill = q.via_drill;
     const double eps = 1e-9 * g_;
@@ -306,7 +309,8 @@ bool GridRouter::ov_segment_exact_conflict_with(int net, int l, int x0, int y0, 
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     const NetPlan& q = plans_[static_cast<std::size_t>(other)];
     const double hw = width * 0.5;
-    const double need_c = std::max(p.c, q.c);
+    const double need_c =
+        pair_routed_clearance(net, other, l, center(x0, y0), center(x1, y1), std::max(p.c, q.c));
     const double qvd_half = q.via_dia * 0.5;
     const double qdrill = q.via_drill;
     const double eps = 1e-9 * g_;
@@ -351,6 +355,7 @@ void GridRouter::exact_index_add(int net) {
     auto& vb = net_via_buckets_[ni];
     auto& ll_list = net_long_layers_[ni];
     const int sh = exact_shift_;
+    const bool force_wide = policy_.keep_away_hard_active || policy_.dru_active;
     auto push_track = [&](int ul, int ux, int uy, int8_t dx, int8_t dy, uint8_t fl, double qhw) {
         const int bx = ux >> sh, by = uy >> sh;
         const uint32_t bidx = static_cast<uint32_t>(static_cast<std::size_t>(ul) * exact_layer_buckets_ +
@@ -359,7 +364,7 @@ void GridRouter::exact_index_add(int net) {
         const std::size_t widx = static_cast<std::size_t>(ul) * exact_layer_words_ +
                                  static_cast<std::size_t>(by) * exact_bw_ + static_cast<std::size_t>(bx >> 6);
         const uint64_t mask = uint64_t{1} << (bx & 63);
-        if (qhw == def_hw && qc == c_def_) {
+        if (!force_wide && qhw == def_hw && qc == c_def_) {
             auto& vec = exact_def_buckets_[bidx];
             if (vec.empty()) exact_def_bits_[widx] |= mask;
             vec.push_back(net, ux, uy, dx, dy, fl);
@@ -380,7 +385,7 @@ void GridRouter::exact_index_add(int net) {
             const bool o_via = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
             const bool has_seg = !o_via && j + 1 < sz;
             const bool nar = c.narrow[j] != 0 || (has_seg && c.narrow[j + 1] != 0);
-            const double qhw = (nar ? w_def_ : q.w) * 0.5;
+            const double qhw = net_layer_width(net, ul, nar) * 0.5;
             if (o_via) {
                 if (partial_vias_active_) {
                     partial_exact_via_add(net, c, j, ux, uy, ul, is_stack_mid(c, j) ? 0.0 : qhw);
@@ -580,15 +585,21 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
         struct ViaCb {
             const exact_simd::ExactViaBucket* buckets;
             const NetPlan* p;
+            const GridRouter* self;
             double hw, vd_half, vdrill, extra_margin, eps, inv_g, g, hole_c, hole2_c;
-            int l, x, y;
-            bool fast;
-        } vcb{exact_via_buckets_.data(), &p, hw, vd_half, vdrill, extra_margin, eps, inv_g, g_,
-              opt_.hole_clearance_um, opt_.hole_to_hole_um, l, x, y, max_b.fast};
+            int net, l, x, y;
+            bool fast, pol_pair;
+        } vcb{exact_via_buckets_.data(), &p, this, hw, vd_half, vdrill, extra_margin, eps, inv_g, g_,
+              opt_.hole_clearance_um, opt_.hole_to_hole_um, net, l, x, y, max_b.fast,
+              policy_.keep_away_hard_active || policy_.dru_active};
         auto on_via = +[](void* raw, std::size_t bi, uint32_t i, int64_t d2) -> bool {
             const auto& c = *static_cast<const ViaCb*>(raw);
             const auto it = c.buckets[bi].at(i);
-            const double need_c = std::max(c.p->c, it.qc);
+            const double base_need = std::max(c.p->c, it.qc);
+            const double need_c =
+                c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.l >= 0 ? c.l : it.l,
+                                                           c.self->center(c.x, c.y), c.self->center(c.x, c.y), base_need)
+                           : base_need;
             if (c.fast) {
                 double thr = 0.0;
                 if constexpr (CheckTrack) {
@@ -660,7 +671,8 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
                     const Vec2 du{static_cast<double>(it.x - x) * g_, static_cast<double>(it.y - y) * g_};
                     const Vec2 dv{static_cast<double>(it.x2 - x) * g_, static_cast<double>(it.y2 - y) * g_};
                     const double d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
-                    const double need_c = std::max(p.c, it.qc);
+                    const Vec2 qpt = center(x, y);
+                    const double need_c = pair_routed_clearance(net, it.net, ll, qpt, qpt, std::max(p.c, it.qc));
                     if constexpr (CheckTrack) {
                         if (ll == l && too_near(d, hw + it.qhw, need_c)) return true;
                     }
@@ -726,17 +738,23 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
             struct WideCb {
                 const exact_simd::ExactWideBucket* buckets;
                 const NetPlan* p;
+                const GridRouter* self;
                 double hw, vd_half, vdrill, extra_margin, eps, inv_g, g, hole_c;
-                int l, ll, x, y;
-                bool fast;
-            } wcb{exact_wide_buckets_.data() + lbuck, &p, hw, vd_half, vdrill, extra_margin, eps, inv_g, g_,
-                  opt_.hole_clearance_um, l, ll, x, y, max_b.fast};
+                int net, l, ll, x, y;
+                bool fast, pol_pair;
+            } wcb{exact_wide_buckets_.data() + lbuck, &p, this, hw, vd_half, vdrill, extra_margin, eps, inv_g, g_,
+                  opt_.hole_clearance_um, net, l, ll, x, y, max_b.fast,
+                  policy_.keep_away_hard_active || policy_.dru_active};
             auto on_wide = +[](void* raw, std::size_t bi, uint32_t i, int64_t box_d2) -> bool {
                 const auto& c = *static_cast<const WideCb*>(raw);
                 const auto it = c.buckets[bi].at(i);
                 const int64_t ax = static_cast<int64_t>(it.x) - c.x;
                 const int64_t ay = static_cast<int64_t>(it.y) - c.y;
-                const double need_c = std::max(c.p->c, it.qc);
+                const double base_need = std::max(c.p->c, it.qc);
+                const double need_c =
+                    c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.ll, c.self->center(c.x, c.y),
+                                                               c.self->center(c.x, c.y), base_need)
+                               : base_need;
                 if (c.fast) {
                     double thr = 0.0;
                     if constexpr (CheckTrack) {
@@ -870,7 +888,9 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
             const Vec2 du{static_cast<double>(it.x - x0) * g_, static_cast<double>(it.y - y0) * g_};
             const Vec2 dv{static_cast<double>(it.x2 - x0) * g_, static_cast<double>(it.y2 - y0) * g_};
             const double d = dist_segment_segment(Vec2{0.0, 0.0}, seg_b, du, dv);
-            if (too_near(d, hw + it.qhw, std::max(p.c, it.qc))) return true;
+            const double need_c =
+                pair_routed_clearance(net, it.net, l, center(x0, y0), center(x1, y1), std::max(p.c, it.qc));
+            if (too_near(d, hw + it.qhw, need_c)) return true;
         }
     }
 
@@ -930,18 +950,24 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
         struct SegWideCb {
             const exact_simd::ExactWideBucket* buckets;
             const NetPlan* p;
+            const GridRouter* self;
             Vec2 seg_b;
             double hw, eps, inv_g, g;
             int64_t sdx, sdy;
-            int x0, y0;
-            bool fast;
-        } wcb{exact_wide_buckets_.data() + lbuck, &p, seg_b, hw, eps, inv_g, g_, sdx, sdy, x0, y0, max_b.fast};
+            int net, l, x0, y0, x1, y1;
+            bool fast, pol_pair;
+        } wcb{exact_wide_buckets_.data() + lbuck, &p, this, seg_b, hw, eps, inv_g, g_, sdx, sdy, net, l, x0, y0, x1,
+              y1, max_b.fast, policy_.keep_away_hard_active || policy_.dru_active};
         auto on_wide = +[](void* raw, std::size_t bi, uint32_t i, int64_t box_d2) -> bool {
             const auto& c = *static_cast<const SegWideCb*>(raw);
             const auto it = c.buckets[bi].at(i);
             const int64_t ax = static_cast<int64_t>(it.x) - c.x0;
             const int64_t ay = static_cast<int64_t>(it.y) - c.y0;
-            const double need_c = std::max(c.p->c, it.qc);
+            const double base_need = std::max(c.p->c, it.qc);
+            const double need_c =
+                c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.l, c.self->center(c.x0, c.y0),
+                                                           c.self->center(c.x1, c.y1), base_need)
+                           : base_need;
             if (c.fast) {
                 const double thr = exact_thr(c.hw + it.qhw, need_c, 0.0, c.eps);
                 const IntBounds ib = make_int_bounds(thr, c.inv_g, true);
@@ -986,19 +1012,24 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
         struct SegViaCb {
             const exact_simd::ExactViaBucket* buckets;
             const NetPlan* p;
+            const GridRouter* self;
             Vec2 seg_b;
             double hw, eps, inv_g, g, hole_c;
             int64_t sdx, sdy;
-            int l, x0, y0;
-            bool fast;
-        } vcb{exact_via_buckets_.data(), &p, seg_b, hw, eps, inv_g, g_, opt_.hole_clearance_um, sdx, sdy, l, x0, y0,
-              max_b.fast};
+            int net, l, x0, y0, x1, y1;
+            bool fast, pol_pair;
+        } vcb{exact_via_buckets_.data(), &p, this, seg_b, hw, eps, inv_g, g_, opt_.hole_clearance_um, sdx, sdy, net, l,
+              x0, y0, x1, y1, max_b.fast, policy_.keep_away_hard_active || policy_.dru_active};
         auto on_via = +[](void* raw, std::size_t bi, uint32_t i, int64_t) -> bool {
             const auto& c = *static_cast<const SegViaCb*>(raw);
             const auto it = c.buckets[bi].at(i);
             const int64_t ax = static_cast<int64_t>(it.x) - c.x0;
             const int64_t ay = static_cast<int64_t>(it.y) - c.y0;
-            const double need_c = std::max(c.p->c, it.qc);
+            const double base_need = std::max(c.p->c, it.qc);
+            const double need_c =
+                c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.l, c.self->center(c.x0, c.y0),
+                                                           c.self->center(c.x1, c.y1), base_need)
+                           : base_need;
             if (c.fast) {
                 double thr = exact_thr(c.hw + it.qvd_half, need_c, 0.0, c.eps);
                 if (it.qdrill > 0.0) thr = std::max(thr, exact_thr(c.hw + it.qdrill * 0.5, c.hole_c, 0.0, c.eps));
@@ -1075,7 +1106,6 @@ int GridRouter::via_exact_occ(int net, int x, int y, const Ctx* cx) const {
 }
 
 bool GridRouter::conn_forward_clean(int net, const Conn& c) const {
-    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     const std::size_t sz = c.nodes.size();
     for (std::size_t k = 0; k < sz; ++k) {
         if (vertex_conflict(net, c, k)) return false;
@@ -1083,9 +1113,10 @@ bool GridRouter::conn_forward_clean(int net, const Conn& c) const {
             int l0, x0, y0, l1, x1, y1;
             decode(c.nodes[k], l0, x0, y0);
             decode(c.nodes[k + 1], l1, x1, y1);
-            if (l0 == l1 && x0 != x1 && y0 != y1) {
+            const bool check_seg = (l0 == l1) && ((x0 != x1 && y0 != y1) || policy_.dru_active || policy_.net_has_hard_keep_away(net));
+            if (check_seg) {
                 const bool seg_nar = c.narrow[k] || c.narrow[k + 1];
-                if (segment_exact_conflict(net, l0, x0, y0, x1, y1, seg_nar ? w_def_ : p.w)) return false;
+                if (segment_exact_conflict(net, l0, x0, y0, x1, y1, net_layer_width(net, l0, seg_nar))) return false;
             }
         }
     }
@@ -1137,10 +1168,16 @@ bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k, const Ct
             padded_hit = true;
         }
     }
-    if (!padded_hit) return false;
+    if (!padded_hit) {
+        if (policy_.dru_active || policy_.net_has_hard_keep_away(net)) {
+            return vertex_exact_conflict(net, l, x, y, net_layer_width(net, l, narrow), is_via, /*check_track=*/true,
+                                         0.0, cx);
+        }
+        return false;
+    }
     // Plan item 40: confirm padded-disk rim hits against exact routed copper geometry so legal
     // tracks in the +2m disk pad do not trigger false reverse conflicts.
-    return vertex_exact_conflict(net, l, x, y, narrow ? w_def_ : p.w, is_via, /*check_track=*/true, 0.0, cx);
+    return vertex_exact_conflict(net, l, x, y, net_layer_width(net, l, narrow), is_via, /*check_track=*/true, 0.0, cx);
 }
 
 int GridRouter::conflicts_in(int net, const int bx[4], const Ctx* cx) const {
@@ -1171,6 +1208,13 @@ Box GridRouter::net_window(int net) const {
     if (b.empty()) return b;
     double span = std::max(b.x1 - b.x0, b.y1 - b.y0);
     double reach = std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_;
+    if (policy_.keep_away_active) {
+        const double ka_r =
+            std::max(policy_.net_max_hard_ka[static_cast<std::size_t>(net)],
+                     policy_.net_max_soft_dist[static_cast<std::size_t>(net)]) /
+            g_;
+        reach = std::max(reach, ka_r);
+    }
     Box w = b.inflated(std::max(30.0, 0.5 * span) + reach + 2);
     // Widen net_window only for parallel batch overlap checks and batch_clip (its only two callers;
     // route_connection computes its own per-connection window and detailed fallback from pad/tree
@@ -1681,6 +1725,14 @@ bool GridRouter::form_batch(const std::vector<int>& todo, std::vector<char>& tak
                     break;
                 }
         }
+        if (clear && policy_.keep_away_active) {
+            for (int bn : b.nets) {
+                if (policy_.are_keep_away_partners(todo[k], bn)) {
+                    clear = false;
+                    break;
+                }
+            }
+        }
         if (clear && opt_.bus_corridors && pass_index_ == 0 && !net_bus_ref_.empty()) {
             const int cid = net_bus_ref_[static_cast<std::size_t>(todo[k])].first;
             if (cid >= 0) {
@@ -1739,7 +1791,9 @@ bool GridRouter::pass_is_free(const std::vector<int>& todo, bool partial) const 
     // experiment's groups (snapshot_apart forms them from routes the pass itself lays); a pass
     // that starts with copper to rip up, which the ordinary pass does batch by batch; and a
     // run guided by the global router (plan item 11), with which this has not been checked.
-    if (!opt_.first_pass_at_once || partial || hard_ || pres_ != 0.0f || snapshot_group() != 0 || global_on_) return false;
+    if (!opt_.first_pass_at_once || partial || hard_ || pres_ != 0.0f || snapshot_group() != 0 || global_on_ ||
+        policy_.keep_away_active)
+        return false;
     for (int n : todo)
         if (!states_[n].conns.empty()) return false;
     return true;
@@ -2247,7 +2301,7 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
     if (comp_visits) *comp_visits = 0;
     // Plan item 66: static BFS probe uses through-via-only via_static_ok(); treat partial-via
     // boards as inconclusive so blind/buried/micro-via pads are never falsely pruned.
-    if (partial_vias_active_) return false;
+    if (partial_vias_active_ || policy_.active) return false;
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     if (!p.routable || p.fanout) return false;
     NetState& st = states_[static_cast<std::size_t>(net)];
