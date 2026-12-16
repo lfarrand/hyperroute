@@ -1152,6 +1152,11 @@ private:
     int phase_index_ = 0;  // index phases_ will give the open phase (SearchRec::phase)
 
     void phase(const std::string& next);
+    std::chrono::steady_clock::time_point profile_now() const {
+        return opt_.profile_clock ? opt_.profile_clock() : std::chrono::steady_clock::now();
+    }
+    void notify_watchdog_commit(int net) const;
+    void maybe_checkpoint(const std::string& stage, int pass);
 
     // Close the last phase and copy the profile into the result.
     void finish_profile(RouteResult& res);
@@ -1326,6 +1331,15 @@ private:
         int px = 0, py = 0;          // the pad's grid cell
         std::vector<int> nodes;      // terminal nodes added for it (not the pad's own)
         bool used = false;
+        // Step R6 (plan item 55, --escape-lanes): optional directional escape lane segment on
+        // a target signal layer beyond the dogbone via, plus region attribution.
+        int lane_layer = -1;
+        std::vector<Vec2> lane_pts;
+        std::vector<std::pair<int, int>> lane_cells;
+        std::vector<int> lane_nodes;
+        bool is_lane = false;
+        bool lane_used_via = false;
+        std::string lane_part;
     };
     std::vector<Escape> escapes_;
     std::size_t base_wires_ = 0, base_vias_ = 0;
@@ -1336,6 +1350,7 @@ private:
     bool escape_clear(const Escape& c) const;
 
     void plan_escapes(RouteResult& res);
+    void plan_directional_escapes(RouteResult& res);
     bool plan_graphic_access();
     bool plan_boxed_pad_access();
     bool plan_no_terminal_pad_access();
@@ -1345,7 +1360,12 @@ private:
 
     // Keep the escapes a connection ended on, as routed copper of their nets; drop the rest
     // (they only ever kept other nets clear) and give the board back its own copper.
+    void collect_used_escapes(RouteResult& res, int* via_escapes_out = nullptr, int* used_vias_out = nullptr,
+                              int* used_stubs_out = nullptr, int* pad_stubs_out = nullptr,
+                              std::vector<uint8_t>* used_flags = nullptr,
+                              std::vector<uint8_t>* lane_via_flags = nullptr) const;
     void finish_escapes(RouteResult& res);
+    void finalize_escape_lanes_report(RouteResult& res);
 
     void build_terminals(RouteResult& res);
     std::string terminal_blocker(Ctx& cx, int net, const Pad& pad, double width) const;

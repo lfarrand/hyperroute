@@ -57,9 +57,11 @@ add_library(kr_core STATIC
   src/router_repair.cpp
   src/router_speculate.cpp
   src/router_escape.cpp
+  src/escape_lanes.cpp
   src/router_cleanup.cpp
   src/router_incremental.cpp
   src/router_portfolio.cpp
+  src/gpu_mis.cpp
   src/power_planes.cpp
   src/routing_plan.cpp
   src/teardrops.cpp
@@ -67,7 +69,9 @@ add_library(kr_core STATIC
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
+  src/ses_reader.cpp
   src/ses_writer.cpp
+  src/checkpoint.cpp
   src/live_view.cpp
   src/live_view_3d.cpp
   src/cli.cpp
