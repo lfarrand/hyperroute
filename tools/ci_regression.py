@@ -65,8 +65,11 @@ import sys
 # Updated at Step S8 (plan item 64, pc/0023, 2026-12-16: promote --wide-batch to default with
 # max_iterations=20 and add --no-wide-batch on KiCad 10.0.9; interf_u 197 -> 198/200 (+1),
 # StickHub-rules 214 -> 217/226 (+3), pic_programmer 6.25M -> 3.25M exp (-48.0%), 0 new DRC on
-# every board). Cloud seconds stay the 2-core cloud VM's (scaled conservatively where wide-batch
-# expands more nodes on 2 cores).
+# every board). Verified unchanged on all 8 default-gate boards at Step C9 (plan item 15, pc/0024,
+# 2026-12-16: promote --escape-planner to default + 1.0 um RoundRect quantization tolerance for
+# KiCad 10.0.9; exact 0-delta parity across the 5 small demos and 3 rule boards with 0 new DRC).
+# Cloud seconds stay the 2-core cloud VM's (scaled conservatively where wide-batch expands more
+# nodes on 2 cores).
 BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                   # (20)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1029658, "seconds": 1.9},      # (112)
@@ -87,10 +90,11 @@ BASELINES = {
 # the clipped target box and 65M extra-work floor). Cloud seconds kept from the 2-core VM.
 PLANNER_BASELINES = {
     # After #98 removed duplicate pad memberships, the router counts the same 534 connections
-    # as KiCad. Updated at Step S8 (--wide-batch default, KiCad 10.0.9, 2026-12-16): 530/534
-    # routed with 0 new DRC, 232 vias, and 177,353,247 expansions. Cloud seconds scaled
-    # conservatively for the 2-core VM.
-    "kit-dev-coldfire-xilinx_5213": {"routed": 530, "kicad": 530, "expansions": 177353247, "seconds": 360.0},  # (534)
+    # as KiCad. Updated at Step C9 (--escape-planner default + 1.0 um KiCad 10.0.9 RoundRect
+    # quantization tolerance, pc/0024, 2026-12-16): 534/534 (100.0%, +4 vs pc/0023) routed with
+    # 0 new DRC, 359 vias, 175/183 fine-pitch pins planned (153 used), and 251,654,514 expansions.
+    # Cloud seconds scaled conservatively (+44% vs pc/0023) for the 2-core VM.
+    "kit-dev-coldfire-xilinx_5213": {"routed": 534, "kicad": 534, "expansions": 251654514, "seconds": 520.0},  # (534)
 }
 # All 8 KiCad demos at default settings, gated weekly, by hand, and before a release by
 # .github/workflows/full-gate.yml (docs/PLAN.md item 26, decision 13). Set at plan item 26 with
@@ -103,11 +107,12 @@ PLANNER_BASELINES = {
 # newest one at default settings in the PC's series, bench/history/pc/ (baseline_record below):
 # KiCad's counts and the expansions are the same on every machine. The seconds here stay the
 # 2-core cloud runner's, because the gate that reads them (full-gate.yml) runs there; a PC
-# record's seconds are never copied into these lines. Updated from `pc/0023` (Step S8 / plan
-# item 64, 2026-12-16: promote --wide-batch to default with max_iterations=20 on KiCad 10.0.9;
-# total 8 demos 2,783/2,835 with 0 new DRC, 1,307 vias, 1,096,867,491 expansions, 104.30 s PC
-# router time vs 256.27 s in pc/0022). Cloud seconds stay the 2-core cloud VM's (scaled
-# conservatively where wide-batch expands more nodes on 2 cores).
+# record's seconds are never copied into these lines. Updated from `pc/0024` (Step C9 / plan
+# item 15, 2026-12-16: promote --escape-planner to default + 1.0 um KiCad 10.0.9 RoundRect
+# quantization tolerance; total 8 demos 2,803/2,835 (+20 vs pc/0023, 5/8 complete including
+# coldfire 534/534, video 1,432/1,458 +16) with 0 new DRC, 1,461 vias, 1,300,823,611 expansions,
+# 117.06 s PC router time). Cloud seconds stay the 2-core cloud VM's (scaled conservatively where
+# escape planning expands more nodes on 2 cores).
 FULL_BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                         # (20)
     "interf_u": {"routed": 198, "kicad": 198, "expansions": 31995304, "seconds": 32.0},                   # (200)
@@ -116,11 +121,11 @@ FULL_BASELINES = {
     # Plan item 36 (pc/0006): 40 off-board pads not counted. Updated at Step S8 (pc/0023).
     "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 4342918, "seconds": 5.0},  # (160; 40 off the board are not counted: plan item 36. pc/0005 and earlier counted 200)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1029658, "seconds": 1.1},            # (112)
-    # Step S8 / KiCad 10.0.9 (pc/0023): 530/534 routed, 232 vias, 177.35M exp. Cloud seconds scaled conservatively.
-    "kit-dev-coldfire-xilinx_5213": {"routed": 530, "kicad": 530, "expansions": 177353247, "seconds": 360.0},  # (534)
-    # Step S8 (plan item 64, --wide-batch default) on KiCad 10.0.9 (pc/0023): 1,416/1,458 routed,
-    # 896 vias, 870.09M exp, 67.61 s PC router time. Cloud seconds scaled conservatively.
-    "video": {"routed": 1416, "kicad": 1416, "expansions": 870094617, "seconds": 780.0},                  # (1458)
+    # Step C9 / KiCad 10.0.9 (pc/0024): 534/534 routed (100.0%, +4), 359 vias, 251.65M exp. Cloud seconds scaled conservatively.
+    "kit-dev-coldfire-xilinx_5213": {"routed": 534, "kicad": 534, "expansions": 251654514, "seconds": 520.0},  # (534)
+    # Step C9 (plan item 15, --escape-planner default) on KiCad 10.0.9 (pc/0024): 1,432/1,458 routed (+16),
+    # 923 vias, 999.75M exp, 80.45 s PC router time. Cloud seconds scaled conservatively.
+    "video": {"routed": 1432, "kicad": 1432, "expansions": 999749470, "seconds": 920.0},                  # (1458)
 }
 BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
@@ -235,8 +240,8 @@ SAME_ROUTES_OPTIONS = ("--large-pages", "--speculate")
 def default_settings(record, column="hyperroute"):
     """Whether a benchmark record measured the router's default routing: it has per-board
     expansions for the column, and its settings line names no option that changes the routes
-    or the work (as "--escape-planner" or "--time-limit-s" would). Options in
-    SAME_ROUTES_OPTIONS do not count."""
+    or the work (as "--no-escape-planner", "--no-wide-batch", "--escape-planner", or
+    "--time-limit-s" would). Options in SAME_ROUTES_OPTIONS do not count."""
     rows = record.get("routers", {}).get(column, [])
     settings = record.get("settings", "")
     for option in SAME_ROUTES_OPTIONS:

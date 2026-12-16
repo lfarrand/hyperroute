@@ -168,8 +168,9 @@ struct RouterOptions {
     bool repair_bar_locked = false;
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
-    // inward; kept only where a connection uses it.
-    bool escape_planner = false;
+    // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
+    // --no-escape-planner turns it off.
+    bool escape_planner = true;
     // Step R6 (plan item 55, opt-in): directional escape lanes and ordered bus fan-outs for
     // regular 2D BGA pin arrays and multi-row connector/bus headers. Default OFF so default
     // routing and --escape-planner stay 100% bit-identical.

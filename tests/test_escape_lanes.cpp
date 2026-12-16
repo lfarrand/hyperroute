@@ -511,6 +511,7 @@ TEST_CASE("escape lanes: large parameterized 4x12 6-layer backplane fixture", "[
     base.edge_clearance_um = 300.0;
     base.grid_um = 125.0;
     base.threads = 1;
+    base.escape_planner = false;
 
     RouterOptions opt_lanes = base;
     opt_lanes.escape_lanes = true;

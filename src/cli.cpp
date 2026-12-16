@@ -202,7 +202,7 @@ Options:
   --explain-unrouted     for each pad left unrouted, list the nets blocking its cheapest path, the
                          congestion there and the stage that lost it (stderr and --report)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
-                         routing (kept only where used); --no-escape-planner turns it off
+                         routing (kept only where used; default on; --no-escape-planner turns it off)
   --escape-lanes         plan directional escape lanes and ordered bus fan-outs for regular
                          BGA arrays and multi-row connectors (plan item 55, default off);
                          --no-escape-lanes turns it off

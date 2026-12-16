@@ -506,7 +506,7 @@ TEST_CASE("speculation: with repair off, the escape planner, wider clearance, no
         Board b = crowded_board(2 + variant);
         RouterOptions o = opts();
         if (variant == 0) o.repair_rounds = 0;
-        if (variant == 1) o.escape_planner = true;
+        if (variant == 1) o.escape_planner = false;
         if (variant == 2) o.min_clearance_um = 260;
         if (variant == 3) o.cleanup = false;
         // A replica keeps the option (it sets the coarse grid) and skips the global graph. The

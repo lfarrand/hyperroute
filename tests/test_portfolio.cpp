@@ -328,7 +328,7 @@ TEST_CASE("cli: --portfolio validation and JSON report telemetry", "[portfolio][
         CHECK_THAT(txt, ContainsSubstring("\"winner_index\":"));
         CHECK_THAT(txt, ContainsSubstring("\"winner_label\":"));
         CHECK_THAT(txt, ContainsSubstring("\"label\": \"baseline\""));
-        CHECK_THAT(txt, ContainsSubstring("\"label\": \"escape-planner\""));
+        CHECK_THAT(txt, ContainsSubstring("\"label\": \"no-escape-planner\""));
         CHECK_THAT(txt, ContainsSubstring("\"label\": \"soft-margin\""));
         CHECK_THAT(txt, ContainsSubstring("\"label\": \"sequential\""));
     }
@@ -336,11 +336,12 @@ TEST_CASE("cli: --portfolio validation and JSON report telemetry", "[portfolio][
     const std::string ses4s = d.at("out4s.ses");
     const std::string rep4s = d.at("rep4s.json");
     auto [c4s, o4s, e4s] = run({"--input", dsn, "--output", ses4s, "--report", rep4s, "--no-wide-batch",
-                                "--portfolio", "4", "--threads", "4"});
+                                "--no-escape-planner", "--portfolio", "4", "--threads", "4"});
     REQUIRE(c4s == kExitOk);
     {
         std::ifstream f(rep4s);
         std::string txt((std::istreambuf_iterator<char>(f)), {});
+        CHECK_THAT(txt, ContainsSubstring("\"label\": \"escape-planner\""));
         CHECK_THAT(txt, ContainsSubstring("\"label\": \"wide-batch\""));
     }
 }
