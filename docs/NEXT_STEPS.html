@@ -78,7 +78,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
 </main>
 <script id="plan" type="application/json">
 {
- "reviewed": "c76daf1b, 15 December 2026 (evening)",
+ "reviewed": "713f881e, 16 December 2026 (sprint closeout)",
  "lanes": [
   [
    "H",
@@ -270,7 +270,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "done",
-   "text": "Completed and evaluated in S4 (#182, candidate PR #179 closed): cut dist_to_pad by 92.4% with 29/29 SHA-256 identity, but rejected under S4 Criterion 6 due to a resolved +3.89% slowdown on video (branch step-s2-tree-scans retained for reference)."
+   "text": "Reopened and merged in #179 (e11bff3e) per Lee's 2026-12-16 approval: cut tree visits by 89.7%, dist_to_pad by 92.4%, FastDiv by 94.6%, and reallocations by 99.95% with 29/29 SHA-256 byte-identical output."
   },
   {
    "id": "S3",
@@ -348,8 +348,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "MC2"
    ],
-   "status": "open",
-   "text": "Approved by Lee on 2026-12-15 (ready to implement in Wave 1 — S5 #184, S6 #146, S7 #191, MC2 #190/#194, MC3 #193/#196 done): promote --wide-batch to default (video 4.40x / 64.43 s at default 2 GiB, 0/29 new KiCad 10.0.8 DRC, 100% 1t==8t==16t==32t determinism, 7/8 demos at/above default, accepting the signed 9-board trade list). Exit: --wide-batch enabled by default, BASELINES, FULL_BASELINES, golden hashes and both PC records updated, and item 64 closed."
+   "status": "done",
+   "text": "Merged in #254 (70dd1357, item 64 done 2026-12-16): promoted --wide-batch to default, added --no-wide-batch, updated BASELINES/FULL_BASELINES/golden hashes, and recorded pc/0023 (2,783/2,835 in 104.30 s, 2.46x vs pc/0022) and krt-boards/0016 (3,892/4,688 in 221.32 s, 2.55x vs krt-boards/0015) with 0/29 new KiCad 10.0.9 DRC."
   },
   {
    "id": "S9",
@@ -397,8 +397,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S11"
    ],
    "after": [],
-   "status": "open",
-   "text": "Approved by Lee on 2026-12-15: apply the M = 40M sequential negotiation stop rule from S11 (#171) / M5 (#175) (0 lost connections on video). Output changes, so it lands alone with both records. Exit: M = 40M active for sequential negotiation, every protected floor held, zero new DRC on all 29 boards, baselines updated."
+   "status": "done",
+   "text": "Merged in #252 (8d88aa04, 2026-12-16): applied M = 40M sequential negotiation marginal-yield stop rule (yield_w4_m40M_p10) with KiCad 10.0.9 alignment and recorded pc/0022 (2,792/2,835, 879.0M exp, 256.27 s) and krt-boards/0015 (3,935/4,688, 2,402.5M exp, 564.26 s) at 0/29 new DRC."
   },
   {
    "id": "S13",
@@ -527,8 +527,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "MC5"
    ],
    "after": [],
-   "status": "open",
-   "text": "Attack the measured 29.9%–34.6% CoarseHeuristic (B=4) + FineBackwardHeuristic rekey wall left after MC5 via exact direction-free (bend_cost == 0) Q=8 parallel/dual-CCD backward build (Orionet stopping bound), destination-owned AVX-512 active-tile relaxation inside 32x32 tiles (including evaluating metalrouter's segmented (min,+) horizontal prefix scan on 16-lane Zen 5 AVX-512), and monotonic-tightening admissible field caching across rip-up retries. Exit: >= 2.0x faster backward-heuristic build (or >= 20% total solo >= 100K search reduction on top of MC5) on video and coldfire, 1t==8t==16t bit-identical, 0 new KiCad 10.0.8 DRC."
+   "status": "done",
+   "text": "Merged in #211 (c88f3d31) and qualified on Lee's PC in #258 (713f881e, item 79 closed short of kill bar 2026-12-16): 2/2 .ses SHA-256 bit-identical, coldfire +8.57% not resolved, video -5.11% not resolved (endgame+second_chance -8.48% vs >= 20% bar); retained as harmless opt-in infrastructure behind --parallel-astar."
   },
   {
    "id": "MC8",
@@ -539,8 +539,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "MC3"
    ],
    "after": [],
-   "status": "open",
-   "text": "Discover symmetric dual-96 MiB CCD masks via GetLogicalProcessorInformationEx(RelationCache), spatially partition --wide-batch and layer-change reroute waves into two CCD-local job domains (ForkGraph pattern) while keeping logical wave boundaries and canonical commits unchanged (29/29 SHA-256 bit-identical), plus screen single-pop 8/10-lane AVX-512 neighbor candidate generation inside the shipped inline-min RadixHeap. Exit: >= 8% resolved Step M2 interleaved speedup on video/ulx3s --wide-batch (and 4x tiled video), 29/29 SHA-256 bit-identical, 0 new DRC."
+   "status": "done",
+   "text": "Merged in #213 (4b9bb85c) and qualified across all 8 demos on Lee's PC in #258 (713f881e, item 80 closed short of >= 8% kill bar 2026-12-16): 8/8 .ses SHA-256 & exp bit-identical, 0/8 resolved faster (video -2.72%, coldfire -6.59%, 8-demo median sum -3.72%)."
   },
   {
    "id": "MC9",
@@ -553,8 +553,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "MC8"
    ],
-   "status": "open",
-   "text": "Unblocked by S14 (PR #205) and prioritized ahead of GPU1: S14 16x telemetry exposed 60.8%–70.6% serial endgame+second_chance and 2 GiB scratch throttling workers 16->7 despite 701 MiB paged slabs (53K–81K slab_frees). Split long multi-terminal/board-spanning nets across a fixed thread-count-independent region tree (Kos/Stojilovic/Betz ICFPT 2024, RND FPGA 2026, ParaDRo) at exact-clearance portals, parallelize serial endgame/second_chance, and size worker cap against actual slab working set. Exit: >= 1.5x end-to-end speedup over --wide-batch on 4x/8x/16x tiled video, 0 new KiCad 10.0.8 DRC, <= 0 routed loss, 1t==8t==16t bit-identical."
+   "status": "in progress",
+   "text": "In progress (item 81): fixed-tree RND spatial decomposition & portals (#228, 13e3c5ff), paged-scratch worker-count cap & hysteresis churn fix (#232, 59f4e238), and RND portal wiring into global router + deterministic parallel endgame waves (#245, 9f347dd3) are merged. Remaining: exclusive Step M2 4x–16x tiled-video PC timing qualification."
   },
   {
    "id": "MC10",
@@ -567,8 +567,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "S14"
    ],
-   "status": "open",
-   "text": "Profile L2/L3/DRAM stalls on Ryzen 9 9950X3D2 (video and 4x/8x tiled video) with AMD uProf IBS; if DRAM stalls > 25%, benchmark an allocation-free manual AMAC state machine (GastCoCo-style prefetch + 2–4 contexts/core) head-to-head against 32T SMT; separately evaluate minimal UNSAT-core (SATRoute) + deterministic interleave_search CP-SAT local conflict-zone repair (5–20 nets) certified by HyperRoute's exact continuous clearance verifier for Step C4/C5. Exit: AMAC beats sequential and 32T SMT with 29/29 bit-identity (or closes NO-GO if L3 absorbs misses); CP-SAT closes stubborn coupled opens with 0 new DRC and 1t==Nt determinism."
+   "status": "in progress",
+   "text": "In progress (item 82): Track B bounded deterministic conflict-zone CDCL solver & minimal UNSAT core merged in #229 (8567a786). Remaining: Track A AMD uProf IBS miss profile on Ryzen 9 9950X3D2 and conditional AMAC vs 32T SMT verdict."
   },
   {
    "id": "GPU1",
@@ -582,8 +582,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "MC9"
    ],
-   "status": "open",
-   "text": "Unblocked by S14 (PR #205: pass-1 concurrency crosses >= 2,048 at 8x [2,968] and 16x [5,936], 1,038–1,225 avg/batch), ordered after MC9 because 60.8%–70.6% of 16x time sits in serial endgame+second_chance. Strictly CPU-authoritative, GPU-advisory on RX 9070 XT (<= 2 s WDDM TDR chunks, fixed-point scoring, CPU canonical tie-break + exact clearance + KiCad DRC; never reviving item 19's 6 killed fine-grid families). Exit: < 49.5 s (>= 10% below 55 s 16C CPU wide-batch) on video OR >= 1.25x end-to-end speedup on 8x/16x tiled video (all sync + DRC included), 0 new DRC, 1t==16t identical; otherwise record NO-GO."
+   "status": "in progress",
+   "text": "In progress (item 83): Phase 1 S14 batch census & CPU-authoritative MIS engine merged in #230 (48965497). Remaining: Phase 2 RX 9070 XT advisory kernel prototype and exclusive Step M2 evaluation after MC9 4x–16x timing."
   },
   {
    "id": "GPU2",
@@ -595,8 +595,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "W4"
    ],
    "after": [],
-   "status": "open",
-   "text": "CPU-authoritative, GPU-advisory batching on RX 9070 XT of dense multi-BGA escape candidates (CERT GLSVLSI 2026 pattern) and performance-driven multi-layer assignment (GAP-LA) for future 8–16-layer multi-BGA server/FPGA carrier boards (>= 5,000 nets). Exit: >= 1.5x end-to-end speedup over multi-threaded CPU escape/layer assignment on multi-BGA boards with >= escape completion, 0 new DRC, deterministic output; otherwise record NO-GO."
+   "status": "in progress",
+   "text": "In progress (item 84): Phase 1 CPU-authoritative batched BGA escape (CERT) & multi-layer assignment (GAP-LA) library merged in #243 (6dce7a0a). Remaining: Phase 2 RX 9070 XT advisory kernel evaluation awaiting Lee's multi-BGA boards (W4)."
   },
   {
    "id": "C1",
@@ -656,8 +656,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "E3"
    ],
    "after": [],
-   "status": "open",
-   "text": "Try a small fixed set of legal approaches around the affected pads before a whole-net search, with frozen copper as an obstacle during the search. Check the width floor on every moved or inserted segment: Waffle's shove gained 19 connections on OrangeCrab and added 23 width errors. Exit: the native-verified StickHub repair, its blocked companion rejected, and both arms compared on all 29 boards."
+   "status": "done",
+   "text": "Merged in #239 (90aaee99, items 14 and 53 done 2026-12-16): witnessed-neighbourhood legal-approach & bounded multi-tree regional repair with exclusive PC records pc/0026 (2,803/2,835, 1,461 vias, 111.99 s) and krt-boards/0019 (3,932/4,688, 1,711 vias, 251.61 s) at 0/29 new KiCad 10.0.9 DRC."
   },
   {
    "id": "C6",
@@ -706,8 +706,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "after": [
     "C6"
    ],
-   "status": "open",
-   "text": "Approved by Lee on 2026-12-15 (decision 4, C8 #192 + M2 A/B #196 done): promote --escape-planner to default (coldfire 534/534, 8-demo vias +10.92% <= +15%, 0 new DRC / no timeout across 8 demos + 5 key KRT; video 1.189x accepted for +6 video / +9 demo connections). Lands one output-changing PR at a time after S8 / S12. Exit: --escape-planner enabled by default with updated baselines, golden hashes and both PC records, and item 15 planner promotion closed."
+   "status": "done",
+   "text": "Merged in #255 (664f6df4, item 15 done 2026-12-16): promoted --escape-planner to default with KiCad 10.0.9 1 nm RoundRect QFP fix (eb6850dd), recording pc/0024 (2,803/2,835, 5/8 demos complete incl. coldfire 534/534, video 1,432/1,458, 1,461 vias, 117.07 s) and krt-boards/0017 (3,892/4,688, 226.46 s) at 0/29 new KiCad 10.0.9 DRC."
   },
   {
    "id": "C10",
@@ -747,8 +747,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S8"
    ],
    "after": [],
-   "status": "open",
-   "text": "Clean-room enhancements audited from metalrouter and fastroute (item 87): post-negotiation multi-net soft renegotiation of via-bearing connections at 2.5x (fallback 1.6x) via cost (kept only if routed >= best, vias < best, 0 conflicts, 0 new DRC), plus solo-board unroutable early-skip after 2 failures, capped whole-net rip-up per failing connection, and per-pass explosion rollback. Exit: measured on all 29 boards on Lee's PC after S8 with 0 new KiCad 10.0.8 DRC, 1t==Nt determinism, and proven via reduction or expansion savings with no routed loss."
+   "status": "done",
+   "text": "Merged in #226 (405da094) and qualified across all 29 boards x 4 configs = 116 KiCad 10.0.9 round-trips in #258 (713f881e, item 87 done 2026-12-16): 0/116 new DRC, 6/6 1t==32t PASS — --via-renegotiate DROP (0/41 commits, +3.08% exp), --pass-rollback PROMOTE CANDIDATE (+7 on haasoscope_pro_max_test, 0/29 regressions, +0.14% exp), --prune-unroutable KEEP as opt-in (+12 net, orangecrab -8, +8.01% exp), combined DO NOT BUNDLE."
   },
   {
    "id": "K1",
@@ -770,7 +770,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "in progress",
-   "text": "In progress: Cause #1 (boxed-in SMD/BGA pad access) merged in #168 (33ab055b) with pc/0016 and krt-boards/0009 (3,833/4,688, +190 KRT routed, boxed-in 666->247, 0 new DRC); Cause #2 (no-terminal off-grid access + wide-class neck-down) merged in #198 (ab7b391f) with pc/0021 (2,798/2,835, 1,309 vias, 388.73 s) and krt-boards/0014 (3,951/4,688, +102 vs krt-boards/0011, 10/21 complete including tigard 290/290, no-terminal 202->41 [-79.7%], 0 new DRC across all 29/29 boards). Remaining: fine-pitch and congestion, one PR per cause."
+   "text": "In progress: Cause #1 (boxed-in SMD/BGA pad access) merged in #168 (33ab055b, +190 KRT); Cause #2 (no-terminal off-grid access + wide-class neck-down) merged in #198 (ab7b391f, +102 KRT, tigard 290/290); Cause #3 (fine-pitch pad access) merged in #235 (bea368c7, +40 KRT to 3,932/4,688, pc/0025 & krt-boards/0018, 0/29 new KiCad 10.0.9 DRC). Remaining: congestion (largely fb_t2q_*)."
   },
   {
    "id": "K3",
@@ -911,8 +911,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "E4"
    ],
    "after": [],
-   "status": "open",
-   "text": "On a regular BGA or connector region, generate lanes with directional layers, explicit via sites and ordered exits, and ask also whether the exit order fits the next channel. Include an irregular control and a large backplane. Exit: escaped pads, inversions, vias, DRC, length and expansions against the planner on all 29 boards and both stress cases."
+   "status": "done",
+   "text": "Merged in #223 (5a6b2f42, item 55 done 2026-12-16): opt-in directional escape lanes and ordered bus fan-outs (--escape-lanes) with BGA/connector/backplane tests and unchanged default routing."
   },
   {
    "id": "R7",
@@ -973,8 +973,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "P1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Old step 36. Port export, import, DRC and scoring to the supported path. Exit: the gate and the full benchmark run with no import of pcbnew on KiCad 10 and on a current nightly, with KiCad 10 results identical to today's."
+   "status": "done",
+   "text": "Merged in #212 (8a723a95, item 18 done 2026-12-16): SWIG-free pure-Python + kicad-cli harness backend (tools/kicad_noswig.py) with round-trip parity tests; remaining compare_routes/connectivity_score migration tracked in item 89."
   },
   {
    "id": "P5",
@@ -983,8 +983,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "85",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "Clean-room local UX audited from fastroute (item 85): zero-dependency 127.0.0.1 HTTP/SSE canvas viewer streaming live traces, airlines, pass charts, layer toggles, net highlight, and interactive Stop (keep best result). Exit: working viewer with loopback tests, bit-identical .ses output with or without --live on all 8 demos, and 0 new KiCad 10.0.8 DRC."
+   "status": "done",
+   "text": "Merged in #207 (6014c36e, item 85 done 2026-12-16): embedded zero-dependency 127.0.0.1 HTTP/SSE canvas viewer (--live[=PORT]) with live traces/airlines, pass charts, layer toggles, net highlight, interactive Stop-keep-best, loopback tests, and bit-identical .ses output."
   },
   {
    "id": "P6",
@@ -993,8 +993,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    "item": "86",
    "needs": [],
    "after": [],
-   "status": "open",
-   "text": "Clean-room resilience audited from fastroute (item 86): atomic temp+rename checkpoints after escape/fanout and every improving pass, signal-safe SIGINT/SIGTERM best-board flush, 30 s active stage/net watchdog, and --initial-session resume. Exit: unit + KiCad round-trip tests passing with 0 new KiCad 10.0.8 DRC, 1t==Nt determinism, and byte-identical default runs when unused."
+   "status": "done",
+   "text": "Merged in #209 (06a74542, item 86 done 2026-12-16): atomic best-so-far checkpoints, signal-safe SIGINT/SIGTERM flush, 30 s active stage/net watchdog, and --initial-session resume with unit + KiCad round-trip tests and byte-identical defaults."
   },
   {
    "id": "W1",
@@ -1015,8 +1015,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "W1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Unblocked by W1: #120 plans a width estimate for a uniform track carrying a known continuous current, and #137 a comparison with FieldCraft. Exit: independent conductor measurements that say where the estimate applies and how far it can underestimate."
+   "status": "done",
+   "text": "Merged in #208 (a7a70aef, 2026-12-16): IPC-2152 per-layer copper-weight ampacity estimator and calibration in src/current_sizing.cpp with explicit assumptions and hard width-floor preservation."
   },
   {
    "id": "W3",
@@ -1028,8 +1028,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "W2"
    ],
    "after": [],
-   "status": "open",
-   "text": "Old step 32 (W1 settled; waits on W2). Width, via and pour decisions from supplied per-connection currents, with an explicit path for an unknown current. Exit: the per-connection report, and routes unchanged when no current is given."
+   "status": "done",
+   "text": "Merged across #210 (c1a0c8af), #225 (ab1284d6), and #240 (c72a115f, 2026-12-16): IPC-2152 copper-weight sizing, multi-via taps, automatic power/split planes, --obstacle-zones, post-refill thermal auditor, and production hardening with unchanged defaults when no current is supplied."
   },
   {
    "id": "W4",
@@ -1063,8 +1063,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "W1"
    ],
    "after": [],
-   "status": "open",
-   "text": "TOP WAVE 1 PRIORITY (unblocked by W1; item 68 + item 65 zone slice): opt-in --auto-planes + --plane NET:LAYER emitting native KiCad (zone ...) whole-board planes, multi-net split inner planes, and local power pours with thermal reliefs / solid-connect, off-layer stubs + power vias (including metalrouter's 3-level --plane-share R clustering respecting IPC-2152 ampacity), direct plane targeting, rippable plane vias, fixed zone-stitching equivalence, and --obstacle-zones=NET_OR_CLASS. Exit: automated KiCad 10.0.8 zone refill + DRC passing with 0 isolated/starved pads and 0 new DRC, and default 29-board DSN/SES baselines byte-identical."
+   "status": "done",
+   "text": "Merged across #210 (c1a0c8af), #222 (bf3faddc), #225 (ab1284d6), and #240 (c72a115f, item 68 done 2026-12-16): opt-in --auto-planes, --plane NET:LAYER, split planes, --plane-share R, native KiCad 10 zone I/O, pico-ice & ESP32-C3-DevKit-Lipo validation, stitching/return vias, --obstacle-zones, and P0-1..P2-7 production hardening."
   },
   {
    "id": "D1",
@@ -1171,8 +1171,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "W5",
     "S15"
    ],
-   "status": "open",
-   "text": "Decision 40 holds placement until the rest of the plan is finished. Extend D1's reader and writer to parts, groups and sheet paths. Exit: on all eight demos KiCad opens the output with unchanged DRC and unconnected counts, and --place off gives identical sessions."
+   "status": "done",
+   "text": "Merged in #233 (a246bffe, item 42 done 2026-12-16): placement board I/O, part classification, KiCad group/sheet preservation, and lossless write-back in src/placement_io.cpp with unchanged --place off sessions."
   },
   {
    "id": "T2",
@@ -1183,8 +1183,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "T1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Read both services' terms and limits first, then query pcbparts.dev and Zenode inside the run and record provenance. Exit: every demo's second run reproduces the first with zero calls; of 50 audited values, more than two wrong holds T3."
+   "status": "done",
+   "text": "Merged in #241 (984a41a6, item 43 done 2026-12-16): part data lookup, provenance tracking, and deterministic local cache in src/part_data.cpp with offline tests and zero network calls when placement is off."
   },
   {
    "id": "T3",
@@ -1195,8 +1195,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "T2"
    ],
    "after": [],
-   "status": "open",
-   "text": "Attach a derivation and an uncertainty to every inferred figure. Exit: compared with independent currents on at least three boards, every underestimate listed, and routes unchanged when the data is absent."
+   "status": "done",
+   "text": "Merged in #242 (b6caad66, item 44 done 2026-12-16): circuit-inferred per-connection design current & per-part power model with derivation chains and overrides in src/current_infer.cpp."
   },
   {
    "id": "T4",
@@ -1207,8 +1207,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "T1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Compare with closed-form solutions and an independent solver. Exit: at most 2% error on the finest grid and 0.1% heat imbalance, with every difference above 5% explained and all temperatures labelled simulated."
+   "status": "done",
+   "text": "Merged in #234 (21298e68, item 45 done 2026-12-16): coupled steady-state DC IR-drop, multi-layer thermal solver, closed-form verification, and min-cut bottleneck analyzer in src/thermal_dc.cpp with simulated labels."
   },
   {
    "id": "T5",
@@ -1219,8 +1219,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "T1"
    ],
    "after": [],
-   "status": "open",
-   "text": "Missing and all modes, scored by routing. Compare an analytical placer with a phased search of gaps (#122), and check block constraints before placing (#127). Exit: the mixer's 19 parts placed legally in missing mode; on eight synthetic cases at least 98% of the designer's routability and length within 15%."
+   "status": "done",
+   "text": "Merged in #237 (0575ea92) and #251 (cc77bd42, item 46 done 2026-12-16): deterministic analytical global placer, legalizer (incl. PlacerMode::Missing fix), refiner, floorplan schema, and unified CLI wiring."
   },
   {
    "id": "T6",
@@ -1232,8 +1232,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "T5"
    ],
    "after": [],
-   "status": "open",
-   "text": "Preview named blocks and regions in a deterministic SVG. Exit: inferred classes agree with independent labels on at least 90%; loop area, decoupling distance and routed count against uniform weights per board; uniform weights kept wherever the change fails."
+   "status": "done",
+   "text": "Merged in #236 (23ab36c1, item 47 done 2026-12-16): functional-region & net classification, placement rule synthesis, and deterministic SVG floorplan preview in src/region_infer.cpp."
   },
   {
    "id": "T7",
@@ -1246,8 +1246,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "T5"
    ],
    "after": [],
-   "status": "open",
-   "text": "Compare 20 candidate placements per board with the full solver. Exit: rank correlation at least 0.9, and the ordinary placer reproduced when every power is zero."
+   "status": "done",
+   "text": "Merged in #244 (8f22ce48, item 48 done 2026-12-16): superposed thermal kernel, full-solver correction, and inductor/capacitor derating benchmark in src/thermal_placement.cpp."
   },
   {
    "id": "T8",
@@ -1260,8 +1260,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "E4"
    ],
    "after": [],
-   "status": "open",
-   "text": "Start with the LED matrix that has one open data connection: try each allowed orientation of one unlocked LED. Then compare block-guided with flat placement without reading the original coordinates. Exit: per placement, the moved parts, clean scores, vias, lengths and work, and the cases where the proxy ranks them wrongly."
+   "status": "done",
+   "text": "Merged in #238 (cd9c75dd, item 61 done 2026-12-16): zero-SWIG route-scored placement evaluator in tools/placement_eval.py with LED orientation and reference-free block-vs-flat evaluation."
   },
   {
    "id": "T9",
@@ -1274,8 +1274,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "T7"
    ],
    "after": [],
-   "status": "open",
-   "text": "Re-route placed parts, solve on the routed copper, and feed current and heat back through a bounded deterministic iteration. Exit: a change of copper thickness changes the required widths, and every accepted iteration keeps the hard constraints."
+   "status": "done",
+   "text": "Merged in #250 (92513140) and #251 (cc77bd42, item 49 done 2026-12-16): closed-loop place-route-solve-verify over real copper in src/place_route_loop.cpp with unified CLI wiring."
   },
   {
    "id": "T10",
@@ -1286,8 +1286,8 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "T9"
    ],
    "after": [],
-   "status": "open",
-   "text": "Run the mixer in missing mode and one power board with independent currents, against the designer and the placer without heat. Exit: clean DRC, current capacity checked by the solver, every temperature reported as simulated, and the limits recorded."
+   "status": "done",
+   "text": "Merged in #250 (92513140) and #251 (cc77bd42, item 49 done 2026-12-16): integrated workflow tests, copper-weight width feedback, simulated thermal labeling, and unified CLI qualification."
   }
  ]
 }

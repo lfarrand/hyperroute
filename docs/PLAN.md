@@ -44,6 +44,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 **Multicore Compute Utilization Plan (`MC1`–`MC6`)** is added as items **73 to 78** (Phase O) in
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
+**Consolidated sprint closeout reconciliation on 2026-12-16 against `main` = `713f881e`** (55 pull requests merged since `c76daf1b`, 113 PRs merged across the 13–16 December sprint through PR `#258`): **28 items closed `done 2026-12-16`** (`14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, 85–87`), **5 items moved to `in progress`** (`17, 81, 82, 83, 84`, joining `7`), and default-settings PC records advanced to `pc/0026` (`2,803/2,835`, `5/8` complete including `coldfire 534/534`, `111.99 s` router) and `krt-boards/0019` (`3,932/4,688`, `10/21` complete, `251.61 s` router) — **`6,735/7,523` (89.5%) in `363.6 s` (`3.60×` vs `pc/0021 + krt-boards/0014`) with `0/29` new KiCad `10.0.9` DRC**. The plan now stands at **126 items: 78 done, 6 in progress (`7, 17, 81, 82, 83, 84`), 41 open (`20, 41, 88–126`), and 1 blocked (`5`)** (section 1, "2026-12-16: consolidated sprint closeout reconciliation").
 **Revised 2026-12-16 against `main` = `b95aeeaf`** (`hminhphi/kicad-pcb-workflow` `7d457ccd` and `hminhphi/kicad-power` `12bd2987` trawl via Parallel CLI and GitHub API): eleven new workflow feature-parity items (**116 to 126**, Phase T: 10 new candidates plus 19 grouped gaps on existing items `42, 45, 46, 47, 49, 52, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115`) are added in a new `workflow parity` lane in step 11, bringing the plan to **126 items: 50 done, 3 in progress, 72 open, 1 blocked**. No existing item (1 to 115) is renumbered, reordered or closed in this PR; sprint closeouts for items 1–87 wait for the consolidated post-benchmark reconciliation pass.
 **Revised 2026-12-16 against `main` = `e11bff3e`** (Copperhead trawl via Parallel CLI on `github.com/copperheadhq/copperhead` `main` `f6a29b36` [`v0.15.1`], `pcb-placement` `313cc2a6`, `issue-141-layout-quality`, `copperbench`, `PCBGolf`, `copperhead.sh` and `docs.copperhead.sh`): eighteen new Copperhead feature-parity items (**98 to 115**, Phase S: `N1`–`N17` plus 13 grouped gaps on existing items `43, 46, 47, 54, 61, 67, 68, 71, 72, 93`) are added in a new `Copperhead parity` lane in step 10, bringing the plan to **115 items: 50 done, 3 in progress, 61 open, 1 blocked**. No existing item (1 to 97) is renumbered, reordered or closed in this PR; sprint closeouts for items 1–87 wait for the consolidated post-benchmark reconciliation pass.
 **Revised 2026-12-16 against `main` = `8d88aa04`** (audit of every open and closed pull request `#1`–`#252` for remaining undone "What I would fix before shipping" items): ten grouped pre-ship hardening, packaging, harness, CLI/plugin, recovery, scaling and test-hygiene items (**88 to 97**, Phase R) are added in a new `pre-ship hardening` lane (with **88** placed ahead of **20**'s `v0.2` release tag and **89 to 97** queued in step 9), bringing the plan to **97 items: 50 done, 3 in progress, 43 open, 1 blocked**. No existing item (1 to 87) is renumbered, reordered, or closed in this PR; sprint closeouts for items 1–87 wait for the consolidated post-benchmark reconciliation pass.
@@ -69,6 +70,18 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-16: consolidated sprint closeout reconciliation (`main` = `713f881e`, PRs `#205`–`#258` + `#179`)
+
+**Reconciled against `main` = `713f881e` (2026-12-16; 55 pull requests merged since `c76daf1b`, 113 PRs merged in the 13–16 December sprint).** All 126 numbered items, the Section 4 summary table, `Order of work`, Mermaid `Dependency graph`, and `Lanes` table are brought into full agreement with live `main`:
+- **Plan totals (126 items):** **`78` done**, **`6` in progress (`7, 17, 81, 82, 83, 84`)**, **`41` open (`20, 41, 88–126`)**, **`1` blocked (`5`)**.
+- **28 items closed `done 2026-12-16`:** `14` (`#239`), `15` (`#255`), `18` (`#212`), `42` (`#233`), `43` (`#241`), `44` (`#242`), `45` (`#234`), `46` (`#237`+`#251`), `47` (`#236`), `48` (`#244`), `49` (`#250`+`#251`), `53` (`#239`), `55` (`#223`), `61` (`#238`), `64` (`#254`), `65` (`#210`+`#217`+`#231`), `66` (`#218`+`#246`+`#251`), `67` (`#214`+`#249`), `68` (`#210`+`#222`+`#225`+`#240`), `69` (`#215`), `70` (`#224`+`#248`+`#251`), `71` (`#216`+`#227`+`#247`+`#219`), `72` (`#220`+`#221`+`#251`), `79` (`#211`+`#258`, closed short of kill bar), `80` (`#213`+`#258`, closed short of kill bar), `85` (`#207`), `86` (`#209`), and `87` (`#226`+`#258`). Item `40`'s closeout also records Step `S12` (`#252` `8d88aa04`, `M = 40M` sequential stop rule) and Step `S2` (`#179` `e11bff3e`, reopened & merged per Lee's 2026-12-16 approval).
+- **5 items moved to `in progress` (joining `7`):** `17` (`W1` settled, `W2` `#208` + `W3` `#210`/`#225`/`#240` merged; `W5` awaits Lee's boards `W4`), `81` (`#228`+`#232`+`#245` merged; `4×–16×` tiled-`video` M2 timing remains), `82` (`#229` Track B CDCL/UNSAT-core merged; Track A uProf IBS/AMAC remains), `83` (`#230` Phase 1 MIS engine merged; Phase 2 RX 9070 XT kernel remains), and `84` (`#243` Phase 1 `CERT`/`GAP-LA` library merged; Phase 2 RX 9070 XT kernel awaits `W4`).
+- **Latest exclusive-slot default PC records (`KiCad 10.0.9`, ordinary pages, AMD Clang `24.0.0git`):**
+  - [pc/0026](../bench/history/pc/0026_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-windows_69c26b7.json) (`69c26b7`, PR `#239`): **`2,803 / 2,835`** (98.9%, `32` open, **`5/8` demos complete**: `ecc83-pp 20/20`, `complex_hierarchy 112/112`, `pic_programmer 125/125`, `multichannel_mixer 160/160` [40 off-board], `kit-dev-coldfire-xilinx_5213 534/534` [`359` vias, `251.7M` exp, `31.32 s`]; remaining opens: `video 1,432/1,458` [`26` open, `923` vias, `999.7M` exp, `75.20 s`], `StickHub 222/226` [`4` open], `interf_u 198/200` [`2` open]), **`1,461` vias**, **`1,301.8M` exp**, **`111.99 s` router time** (`113.65 s` wall), **`0/8` new KiCad `10.0.9` DRC**.
+  - [krt-boards/0019](../bench/history/krt-boards/0019_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-krt-boards_69c26b7.json) (`69c26b7`, PR `#239`): **`3,932 / 4,688`** (83.9%, `756` open, **`10/21` complete** incl. `tigard 290/290`), **`1,711` vias**, **`3,799.4M` exp**, **`251.61 s` router time** (`257.26 s` wall), **`0/21` new KiCad `10.0.9` DRC**.
+  - **Combined 29 boards:** **`6,735 / 7,523`** (89.5%, `15/29` complete, **`363.6 s` total router time** vs `1,307.4 s` in `pc/0021 + krt-boards/0014` = **`3.60×` faster**, **`0/29` new KiCad `10.0.9` DRC**), progressing through `pc/0022`/`krt-boards/0015` (`#252` `S12`), `pc/0023`/`krt-boards/0016` (`#254` `S8` `--wide-batch` default), `pc/0024`/`krt-boards/0017` (`#255` `C9` `--escape-planner` default + KiCad `10.0.9` 1 nm RoundRect QFP fix), `pc/0025`/`krt-boards/0018` (`#235` `K2` Cause #3 `+40` KRT), and `pc/0026`/`krt-boards/0019` (`#239` `C4`/`C5`).
+- **Exclusive Step M2 PC qualification (PR `#258` `713f881e`, [evidence](../bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/README.md)):** `MC7` (item `79`) and `MC8` (item `80`) both missed their speed kill bars with bit-identical `.ses` output and are closed short; `main` (`90aaee99`) `--parallel-astar` earned **KEEP AS OPT-IN** (resolving **`video` `-7.52%` / `1.081×` faster** [`80.417 -> 74.369 s`, `3/3` wins; `endgame 1.42×`, `second chance 1.10×`] with `2,803/2,835` `+0` routed delta and `0/8` new DRC); and Step `C12` (item `87`, `116` KiCad `10.0.9` round-trips, `0/116` DRC, `6/6` `1t==32t` PASS) yielded `--via-renegotiate` **DROP** (`0/41` commits, `+3.08%` exp), `--pass-rollback` **PROMOTE CANDIDATE** (`+7` on `haasoscope_pro_max_test`, `0/29` regressions, `+0.14%` exp), `--prune-unroutable` **KEEP as opt-in** (`+12` net, `orangecrab -8`, `+8.01%` exp), and combined **DO NOT BUNDLE**.
 
 ### 2026-12-16: `kicad-pcb-workflow` feature-parity trawl (Phase T, items 116–126)
 
@@ -933,11 +946,11 @@ item's work can be done on a cloud machine.
 | 11 | Congestion-aware global routing | VM | router | 9 | done 2026-12-15 |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | done 2026-12-15 |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | done 2026-12-15 |
-| 14 | Region rip-up and re-negotiation | VM | router repair | 23, 35, 39 | open |
-| 15 | Escape planner by default; video to full completion | VM | router escape | 14, 29, 37, 40 | in progress |
+| 14 | Region rip-up and re-negotiation | VM | router repair | 23, 35, 39 | done 2026-12-16 |
+| 15 | Escape planner by default; video to full completion | VM | router escape | 14, 29, 37, 40 | done 2026-12-16 |
 | 16 | Post-route optimisation | VM | router clean-up | 13, 24 | done 2026-12-14 |
-| 17 | Pours and power nets | VM | router, harness | 25 | open |
-| 18 | KiCad 11 readiness: the harness without SWIG | VM | tools, CI | 7 | open |
+| 17 | Pours and power nets | VM | router, harness | 25 | in progress |
+| 18 | KiCad 11 readiness: the harness without SWIG | VM | tools, CI | 7 | done 2026-12-16 |
 | 19 | GPU backend spike, with a go/no-go | PC | new backend | 13 | done 2026-11-28 |
 | 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
@@ -961,52 +974,52 @@ item's work can be done on a cloud machine.
 | 39 | The last passes run out of budget: connections with a clear path left open | VM, PC | router endgame, repair, report, gate baselines | | done 2026-12-14 |
 | 40 | Paths the search accepts and the conflict count refuses | VM, PC | router search, grid, diagnostics, gate baselines | | done 2026-12-13 |
 | 41 | Every demo complete, or each open connection accounted for; then held by the gate | VM, PC | router, gate baselines, docs | 14, 15, 38 | open |
-| 42 | Parts in and out: what placement reads from the board and writes back | CI, VM | new board reader and writer, CLI, docs | 36 | open |
-| 43 | Part data: looked up in the run from pcbparts.dev and Zenode, and cached | VM, Lee | new lookup, part-data cache, CLI, docs | 42 | open |
-| 44 | Design current per connection and power per part, inferred from the circuit | VM | new inference, report, docs | 43 | open |
-| 45 | A thermal and DC solver on the board's copper, verified without hardware | VM, PC | new solver, report, CLI, docs | 42 | open |
-| 46 | The placer: weighted wirelength, hard constraints, scored by routing | VM, PC | new placer, CLI, corpus tools, docs | 42 | open |
-| 47 | Regions and nets: power or digital inferred, and the weights and constraints of each | VM, PC | placer, new inference, corpus labels, docs | 44, 46 | open |
-| 48 | The thermal term in placement: each part's heat superposed, corrected by the solver | VM, PC | placer, solver, docs | 44, 45, 46 | open |
-| 49 | Place, route, verify: the loop over real copper, and width from current and copper weight | VM, PC | placer, router, solver, CLI, docs | 17, 47, 48 | open |
+| 42 | Parts in and out: what placement reads from the board and writes back | CI, VM | new board reader and writer, CLI, docs | 36 | done 2026-12-16 |
+| 43 | Part data: looked up in the run from pcbparts.dev and Zenode, and cached | VM, Lee | new lookup, part-data cache, CLI, docs | 42 | done 2026-12-16 |
+| 44 | Design current per connection and power per part, inferred from the circuit | VM | new inference, report, docs | 43 | done 2026-12-16 |
+| 45 | A thermal and DC solver on the board's copper, verified without hardware | VM, PC | new solver, report, CLI, docs | 42 | done 2026-12-16 |
+| 46 | The placer: weighted wirelength, hard constraints, scored by routing | VM, PC | new placer, CLI, corpus tools, docs | 42 | done 2026-12-16 |
+| 47 | Regions and nets: power or digital inferred, and the weights and constraints of each | VM, PC | placer, new inference, corpus labels, docs | 44, 46 | done 2026-12-16 |
+| 48 | The thermal term in placement: each part's heat superposed, corrected by the solver | VM, PC | placer, solver, docs | 44, 45, 46 | done 2026-12-16 |
+| 49 | Place, route, verify: the loop over real copper, and width from current and copper weight | VM, PC | placer, router, solver, CLI, docs | 17, 47, 48 | done 2026-12-16 |
 | 50 | Score whole nets and independent pad connections | CI | KiCad scorer, regression tests |  | done 2026-12-13 |
 | 51 | Resume interrupted paired benchmark runs | CI, PC | benchmark harness, artifact receipts |  | done 2026-12-13 |
 | 52 | Explain changed connectivity at the affected pads | CI, VM | diagnostics, native comparison, visual reports | 50 | done 2026-12-13 |
-| 53 | Repair an open connection inside a witnessed neighbourhood | VM, PC | repair, candidate generation, tests | 14, 52 | open |
+| 53 | Repair an open connection inside a witnessed neighbourhood | VM, PC | repair, candidate generation, tests | 14, 52 | done 2026-12-16 |
 | 54 | Test on a held-out native KiCad corpus | CI, VM, PC | corpus manifests, benchmark tools | 50 | done 2026-12-13 |
-| 55 | Test directional escape lanes and ordered bus fan-outs | VM, PC | escape planner, stress fixtures | 15, 54 | open |
+| 55 | Test directional escape lanes and ordered bus fan-outs | VM, PC | escape planner, stress fixtures | 15, 54 | done 2026-12-16 |
 | 56 | Carry pair and stackup intent through native KiCad I/O | CI, VM | board model, native KiCad I/O, report |  | done 2026-12-13 |
 | 57 | Route coupled differential pairs and paired vias | VM, PC | pair routing, native geometry, verifier | 56 | done 2026-12-13 |
 | 58 | Report differential delay and signed skew | CI, VM | electrical-length model, pair report | 57 | done 2026-12-13 |
 | 59 | Validate meander geometries with offline field solutions | VM | signal-integrity fixtures and reference data | 56 | done 2026-12-13 |
 | 60 | Tune skew locally against impedance and area budgets | VM, PC | pair tuning, cleanup, verifier | 58, 59 | done 2026-12-13 |
-| 61 | Score placement alternatives by actually routing them | VM, PC | placement evaluation, corpus tooling | 46, 50, 54 | open |
+| 61 | Score placement alternatives by actually routing them | VM, PC | placement evaluation, corpus tooling | 46, 50, 54 | done 2026-12-16 |
 | 62 | Verify board explanations and schematic intent against native facts | CI, VM | importer, diagnostics, IPC plugin | 50, 52, 56, 63 | done 2026-12-14 |
 | 63 | Preview a route in KiCad before applying it | CI, VM, PC | IPC plugin, native comparison | 52 | done 2026-12-13 |
-| 64 | Wide-batch CPU routing and parallel rip-up repair | PC, VM | router negotiation, endgame, repair, cleanup, CLI | | in progress |
-| 65 | Full native `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` board I/O | CI, VM | native board I/O, board model, CLI, docs | 56 | open |
-| 66 | Blind, buried and micro-via spans, via-in-pad and drill-pair rules | VM, PC | board model, router grid, router search, verifier, native I/O, CLI | 65 | open |
-| 67 | Full KiCad `.kicad_dru` custom rules, rule areas, keepouts and recovery ladder | VM, PC | rules resolver, obstacles, router grid, router search, verifier, CLI | 65 | open |
-| 68 | Native copper pours, plane connections, thermal reliefs and stitching vias | VM, PC | router, native I/O, verifier, CLI, docs | 17, 65 | open |
-| 69 | Single-ended length matching and bus/group delay matching | VM, PC | electrical-length model, router cleanup, native I/O, verifier, CLI | 60, 65 | open |
-| 70 | Dense BGA/QFN escape parity, bus corridors and guide polylines | VM, PC | router escape, global router, router negotiate, native I/O, CLI | 55, 57, 66 | open |
-| 71 | Post-route electrical, manufacturing and hygiene audits, impedance solver and teardrops | CI, VM, PC | router cleanup, verifier, electrical-length model, report, CLI, docs | 16, 58, 67, 68 | open |
-| 72 | Whole-board routing orchestrator, declarative routing plans and IPC plugin parity tabs | CI, VM, PC | CLI, tools, IPC plugin, docs | 7, 63, 67, 68, 69, 70, 71 | open |
+| 64 | Wide-batch CPU routing and parallel rip-up repair | PC, VM | router negotiation, endgame, repair, cleanup, CLI | | done 2026-12-16 |
+| 65 | Full native `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` board I/O | CI, VM | native board I/O, board model, CLI, docs | 56 | done 2026-12-16 |
+| 66 | Blind, buried and micro-via spans, via-in-pad and drill-pair rules | VM, PC | board model, router grid, router search, verifier, native I/O, CLI | 65 | done 2026-12-16 |
+| 67 | Full KiCad `.kicad_dru` custom rules, rule areas, keepouts and recovery ladder | VM, PC | rules resolver, obstacles, router grid, router search, verifier, CLI | 65 | done 2026-12-16 |
+| 68 | Native copper pours, plane connections, thermal reliefs and stitching vias | VM, PC | router, native I/O, verifier, CLI, docs | 17, 65 | done 2026-12-16 |
+| 69 | Single-ended length matching and bus/group delay matching | VM, PC | electrical-length model, router cleanup, native I/O, verifier, CLI | 60, 65 | done 2026-12-16 |
+| 70 | Dense BGA/QFN escape parity, bus corridors and guide polylines | VM, PC | router escape, global router, router negotiate, native I/O, CLI | 55, 57, 66 | done 2026-12-16 |
+| 71 | Post-route electrical, manufacturing and hygiene audits, impedance solver and teardrops | CI, VM, PC | router cleanup, verifier, electrical-length model, report, CLI, docs | 16, 58, 67, 68 | done 2026-12-16 |
+| 72 | Whole-board routing orchestrator, declarative routing plans and IPC plugin parity tabs | CI, VM, PC | CLI, tools, IPC plugin, docs | 7, 63, 67, 68, 69, 70, 71 | done 2026-12-16 |
 | 73 | Unblock `--wide-batch` worker cap and thread/memory scaling | PC | bench sweeps, docs, router scratch report | 64 | done 2026-12-14 |
 | 74 | Parallelize `layer-change reroute` via `RepairOverlay` and DROP-LNS / checkerboard | VM, PC | router cleanup, repair overlay, tests | 16, 64, 73 | done 2026-12-15 |
 | 75 | Two-level `32×32` tile-paged per-worker A* scratch | VM, PC | router grid, router search, router internal, tests | 73 | done 2026-12-15 |
 | 76 | Read-set Thread-Level Speculation (TLS) for default sequential routing | VM, PC | router negotiate, router search, repair overlay, replay tool, tests | 64, 75 | done 2026-12-14 |
 | 77 | Single-CCD deterministic MultiQueue / epoch-KBFS inside one slow A* search | VM, PC | router search, scheduler, heap, tests | 75 | done 2026-12-15 |
 | 78 | Zen 5 AVX-512 SoA exact-clearance and optional deterministic `--portfolio N` | VM, PC | obstacles, geometry, router search, router, CLI, tests | 74, 75 | done 2026-12-15 |
-| 79 | Parallel, AVX-512, and cached backward-heuristic rekey | VM, PC | heuristic, router search, parallel A*, tests | 77 | open |
-| 80 | Two-CCD spatial job ownership (ForkGraph pattern) and 8/10-lane AVX-512 neighbor generation | VM, PC | router negotiation, router cleanup, router search, tests | 75 | open |
-| 81 | Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals | VM, PC | global router, router negotiation, router search, tests | 31 | open |
-| 82 | uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair | PC, VM | router search, router repair, bench sweeps, tests | 80 | open |
-| 83 | CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT) | PC, VM | build files, router negotiation, bench sweeps, tests | 31 | open |
-| 84 | Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT) | PC, VM | router escape, build files, bench sweeps, tests | 55 | open |
-| 85 | Live browser routing viewer (`--live[=PORT]`) | CI, VM, PC | CLI, router, live viewer, tests | | open |
-| 86 | Best-so-far checkpoints, signal-safe graceful stop (`Ctrl+C`/`SIGTERM`), long-pass watchdog, and `--initial-session` resume | CI, VM, PC | CLI, SES writer, router, tests | | open |
-| 87 | Soft high-via-cost renegotiation (`2.5×`/`1.6×`), mid-negotiation unroutable pruning, and bad-pass rollback | VM, PC | router negotiation, router cleanup, tests | 64 | open |
+| 79 | Parallel, AVX-512, and cached backward-heuristic rekey | VM, PC | heuristic, router search, parallel A*, tests | 77 | done 2026-12-16 |
+| 80 | Two-CCD spatial job ownership (ForkGraph pattern) and 8/10-lane AVX-512 neighbor generation | VM, PC | router negotiation, router cleanup, router search, tests | 75 | done 2026-12-16 |
+| 81 | Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals | VM, PC | global router, router negotiation, router search, tests | 31 | in progress |
+| 82 | uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair | PC, VM | router search, router repair, bench sweeps, tests | 80 | in progress |
+| 83 | CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT) | PC, VM | build files, router negotiation, bench sweeps, tests | 31 | in progress |
+| 84 | Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT) | PC, VM | router escape, build files, bench sweeps, tests | 55 | in progress |
+| 85 | Live browser routing viewer (`--live[=PORT]`) | CI, VM, PC | CLI, router, live viewer, tests | | done 2026-12-16 |
+| 86 | Best-so-far checkpoints, signal-safe graceful stop (`Ctrl+C`/`SIGTERM`), long-pass watchdog, and `--initial-session` resume | CI, VM, PC | CLI, SES writer, router, tests | | done 2026-12-16 |
+| 87 | Soft high-via-cost renegotiation (`2.5×`/`1.6×`), mid-negotiation unroutable pruning, and bad-pass rollback | VM, PC | router negotiation, router cleanup, tests | 64 | done 2026-12-16 |
 | 88 | Release packaging, CI guardrails and deterministic fuzzing | CI, VM | release workflow, release check, fuzz harness, bench history, dashboard doc | | open |
 | 89 | Harness and timing-protocol hardening | CI, VM, PC | ab_bench, compare_routes, connectivity_score, paired_bench, placement_eval, tests | 18, 61 | open |
 | 90 | Native KiCad arc copper parsing and differential-pair geometry/EM fidelity | CI, VM | kicad_pcb, diff_pair_router, diff_pair_inspector, diff_pair_tuner, length_match, board_audit, tests | | open |
@@ -1060,43 +1073,35 @@ prioritized **Automatic Power Planes (`17`, `65` [zone slice], `68`)** into Wave
 approved `--wide-batch` default promotion (`64`) and Phase P CPU compute. Where fewer sessions run
 than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once (Automatic Power Planes + Lee-approved `--wide-batch` default + ready Phase P CPU compute):**
-   **17**, **65** (zone I/O slice first, then full native board I/O), **68** (as 17 and 65's zone slice merge),
-   **64** (Step S8 `--wide-batch` default promotion, approved by Lee 2026-12-15), **79**, **80**
-   (items 11, 12, 13, 16, 24, 28, 29, 30, 31, 32, 36–40, 50–52, 54, 63, and Phase O items 73–78 are done).
-2. **Wave 2, as each one's dependencies merge (Lee-approved completion & default promotions + post-wide-batch optimization):**
-   **14** (third bounded regional-repair candidate approved by Lee, Step C4 -> C5),
-   **15** (Step C9 `--escape-planner` default promotion, approved by Lee 2026-12-15; lands one output-changing PR after 64 / S12),
-   **87** (soft high-via-cost renegotiation + unroutable pruning & bad-pass rollback, after 64), and
-   **81** (`MC9` RND + serial `endgame`/`second_chance` scaling, unblocked by item 31 and prioritized ahead of `GPU1`).
-3. **Wave 3 (completion closeout, local repair, and live UX / resilience):** **41**, **53**, **85** (live browser routing viewer), and **86** (atomic checkpoints, graceful `Ctrl+C`/`SIGTERM`, watchdog, and `--initial-session` resume).
-4. **Wave 4 (scaled-board compute follow-ups and Lee's corpus):** **82** (`MC10` IBS/AMAC/CP-SAT, after 80), **83** (`GPU1` bulk GPU MIS scoring, after 81), and **5** when Lee's boards arrive (it may reorder what is left).
-5. **Then (v0.2 release, packaging guardrails and KiCad 11 readiness):** **18**, **88** (release-zip IPC preview files, deterministic fuzzing and CI guardrails — before tagging item 20), and **20** (item 19 done 2026-11-28, no-go).
-6. **After the current speed and completion work:** test directional lanes and ordered fan-outs in **55**,
-   then evaluate batched GPU dense-BGA escape and multi-layer assignment macros in **84**
-   (differential-pair items 56–60 done 2026-12-13; item 62 done 2026-12-14).
-7. **Remaining KRT feature parity** (decision 34 / K4, with items 65 and 68 pulled forward into Wave 1 for Automatic Power Planes):
-   **66**, **67** and **69** side by side as their dependencies merge; then **70** and **71**; and
-   **72**, which brings them into the whole-board orchestrator, declarative routing plans and IPC plugin tabs.
-8. **A later phase, placement with thermals** (Lee, 2026-11-23; decision 40): **42** first; then
-   **43**, **45** and **46** side by side; **44** after 43; **47** and **48**; and **49**, which
-   closes it. Evaluate the placement alternatives in **61**.
-9. **Pre-ship hardening, harness, CLI/plugin and scaling follow-ups (Phase R, audited from PRs #1–#252):**
-   **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96** and **97** (items 90 and 97 have no
-   open dependencies and may be taken in parallel at any time; item 88 sits in step 5 ahead of item 20's release tag).
-10. **Copperhead feature-parity additions and existing-item follow-ups (Phase S, audited 2026-12-16):**
-    **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**,
-    **109**, **110**, **111**, **112**, **113**, **114** and **115** (items 105, 108, 110, 111, 112,
-    113 and 114 have no open dependencies and may be taken in parallel at any time).
-11. **`kicad-pcb-workflow` feature-parity additions and existing-item follow-ups (Phase T, audited 2026-12-16):**
-    **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125** and
-    **126** (items 119, 120 and 123 have no open dependencies and may be taken in parallel at any time).
+1. **Wave 1 (active in-progress compute & demo completion closeout):**
+   **17** (`W1`–`W3` merged; `W5` post-refill verification awaits item 5),
+   **41** (account for remaining 32 demo opens and lock final proven floors, Steps `C10`/`C11`),
+   **81** (`MC9` RND portals & parallel endgame merged; `4×–16×` tiled-`video` M2 timing remains), and
+   **82** (`MC10` Track B CDCL/UNSAT-core merged; Track A uProf IBS/AMAC remains).
+   (Items 14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, and 85–87 closed `done 2026-12-16`.)
+2. **Wave 2 (scoped GPU Phase 2 & Lee's corpus):**
+   **83** (`GPU1` Phase 1 MIS engine merged; Phase 2 RX 9070 XT kernel after 81),
+   **84** (`GPU2` Phase 1 `CERT`/`GAP-LA` library merged; Phase 2 RX 9070 XT kernel awaiting 5), and
+   **5** when Lee's boards arrive (unblocking 17's `W5` and 84's Phase 2).
+3. **Wave 3 (`v0.2` release gate):**
+   **88** (release-zip IPC preview modules, deterministic fuzzing, and CI guardrails — before tagging item 20) and
+   **20** (`v0.2.0` release once 88, 7, and a green full gate / release dry run are complete; item 19 done 2026-11-28, no-go).
+4. **Wave 4 (Phase R pre-ship hardening, harness, CLI/plugin, recovery and scaling follow-ups, audited from PRs #1–#252):**
+   **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96** and **97** (items 89, 90, 91, 94, 96 and 97 have no
+   open dependencies and may be taken in parallel at any time; 92 follows 7, 93 follows 17, and 95 follows 81).
+5. **Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
+   **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**,
+   **109**, **110**, **111**, **112**, **113**, **114** and **115** (only item 115 has an open dependency — item 93
+   in step 4; all other Phase S items have no open dependencies and may be taken in parallel at any time).
+6. **Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
+   **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125** and
+   **126** (item 118 follows 17 in step 1, item 124 follows 102 in step 5, and item 126 follows 92, 93, 98, 102, 104,
+   108, 112 and 115 in steps 4–5; all other Phase T items have no open dependencies and may be taken in parallel at any time).
 
-**The completeness items, in the order to take them** (Lee, 2026-11-22: start once the speed
-items in flight have their pull requests raised, with the first that makes sense, then through
-the graph): 36, 37, 38, 39 and 40 are done. Next are 14, 15 and 41. Each changes the
-routes of some demo except 36 and 38, so they land one at a time (`AGENTS.md`, "Working side by
-side"), each with its PC record.
+**The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
+40 and 53 are done (`pc/0026`: `2,803/2,835`, `5/8` demos complete including `coldfire 534/534`,
+`0/8` new KiCad `10.0.9` DRC). Only 41 remains to account for the last 32 demo opens and lock final
+proven floors.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
 against a PCB editor with no screen; outstanding is the check in KiCad's window on the PC (moving
@@ -1116,36 +1121,13 @@ table's dependencies among the items not done.
 
 ```mermaid
 flowchart LR
-  subgraph after [Lane: after negotiation]
-    i14[14 region rip-up]
-    i87["87 Soft via renegotiation, unroutable pruning and rollback"]
-  end
   subgraph multicore [Lane: multicore compute]
-    i79["79 Parallel, AVX-512, and cached backward heuristic"]
-    i80["80 Two-CCD spatial ownership and AVX-512 neighbors"]
     i81["81 Fixed-tree Region-Based Net Decomposition (RND)"]
     i82["82 uProf IBS, AMAC vs SMT, and CP-SAT conflict repair"]
   end
   subgraph gpu [Lane: scoped GPU]
     i83["83 Bulk GPU corridor/track MIS scoring (RX 9070 XT)"]
     i84["84 Batched GPU dense BGA escape and layer assignment"]
-  end
-  subgraph escape [Lane: escape]
-    i15[15 planner by default, video complete]
-  end
-  subgraph krt_parity [Lane: KRT parity]
-    i65["65 Full native KiCad board I/O"]
-    i66["66 Blind, buried and micro-via spans"]
-    i67["67 Full .kicad_dru rules, keepouts and recovery"]
-    i68["68 Native pours, planes and stitching vias"]
-    i69["69 Single-ended and bus delay matching"]
-    i70["70 BGA/QFN escape parity and bus corridors"]
-    i71["71 Post-route electrical, hygiene and impedance audits"]
-    i72["72 Whole-board orchestrator, plans and plugin tabs"]
-  end
-  subgraph ux [Lane: live UX and resilience]
-    i85["85 Live browser routing viewer (--live)"]
-    i86["86 Checkpoints, graceful Ctrl+C, watchdog and --initial-session"]
   end
   subgraph hardening [Lane: pre-ship hardening]
     i88["88 Release packaging, CI guardrails and deterministic fuzzing"]
@@ -1196,122 +1178,15 @@ flowchart LR
     i5["5 Lee's boards"]
     i7[7 IPC plugin]
     i17[17 pours and power nets]
-    i18[18 KiCad 11 readiness]
     i20[20 v0.2 release]
     i41[41 every demo complete, held by the gate]
-    i42[42 placement: parts in and out]
-    i43[43 part data from datasheets]
-    i44[44 current and power inferred]
-    i45[45 thermal and DC solver]
-    i46[46 the placer]
-    i47[47 regions: power or digital]
-    i48[48 thermal term in placement]
-    i49[49 place, route, verify]
-    i53["53 Repair an open connection inside a witnessed neighbourhood"]
-    i55["55 Test directional escape lanes and ordered bus fan-outs"]
-    i61["61 Score placement alternatives by actually routing them"]
-    i64["64 Wide-batch CPU routing and parallel repair"]
   end
-  i14 --> i15
-  i14 --> i41
-  i15 --> i41
-  i7 --> i18
-  i42 --> i43
-  i43 --> i44
-  i42 --> i45
-  i42 --> i46
-  i44 --> i47
-  i46 --> i47
-  i44 --> i48
-  i45 --> i48
-  i46 --> i48
-  i17 --> i49
-  i47 --> i49
-  i48 --> i49
-  i14 --> i53
-  i15 --> i55
-  i46 --> i61
-  i65 --> i66
-  i65 --> i67
-  i17 --> i68
-  i65 --> i68
-  i65 --> i69
-  i55 --> i70
-  i66 --> i70
-  i67 --> i71
-  i68 --> i71
-  i7 --> i72
-  i67 --> i72
-  i68 --> i72
-  i69 --> i72
-  i70 --> i72
-  i71 --> i72
-  i80 --> i82
-  i55 --> i84
-  i64 --> i87
-  i18 --> i89
-  i61 --> i89
-  i43 --> i91
-  i66 --> i91
-  i70 --> i91
-  i72 --> i91
   i7 --> i92
-  i72 --> i92
   i17 --> i93
-  i49 --> i93
-  i68 --> i93
-  i14 --> i94
-  i15 --> i94
-  i53 --> i94
-  i55 --> i94
   i81 --> i95
-  i45 --> i96
-  i46 --> i96
-  i47 --> i96
-  i48 --> i96
-  i65 --> i98
-  i67 --> i98
-  i68 --> i98
-  i72 --> i99
-  i71 --> i100
-  i46 --> i101
-  i47 --> i102
-  i71 --> i102
-  i46 --> i103
-  i65 --> i104
-  i67 --> i104
-  i71 --> i106
-  i65 --> i107
-  i65 --> i109
-  i43 --> i115
-  i46 --> i115
-  i47 --> i115
-  i61 --> i115
-  i67 --> i115
-  i68 --> i115
-  i71 --> i115
-  i72 --> i115
   i93 --> i115
-  i68 --> i116
-  i71 --> i116
-  i45 --> i117
   i17 --> i118
-  i71 --> i118
-  i47 --> i121
-  i72 --> i122
   i102 --> i124
-  i46 --> i125
-  i61 --> i125
-  i70 --> i125
-  i42 --> i126
-  i45 --> i126
-  i46 --> i126
-  i47 --> i126
-  i49 --> i126
-  i65 --> i126
-  i67 --> i126
-  i68 --> i126
-  i71 --> i126
   i92 --> i126
   i93 --> i126
   i98 --> i126
@@ -1321,6 +1196,8 @@ flowchart LR
   i112 --> i126
   i115 --> i126
 ```
+
+**2026-12-16 consolidated sprint closeout (`main` = `713f881e`):** 28 items closed `done 2026-12-16` (`14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, 85–87`) and are removed from the graph, leaving 48 non-done items (`6` in progress [`7, 17, 81–84`], `41` open [`20, 41, 88–126`], `1` blocked [`5`]) and 14 remaining dependency arrows across five active lanes plus `Later`. The `after negotiation`, `escape`, `KRT parity`, and `live UX and resilience` lanes are 100% complete.
 
 **2026-12-16 Phase T added (items 116–126, `kicad-pcb-workflow` feature-parity trawl):** eleven items (**116–126**) are added in the `workflow parity` lane in step 11. **119**, **120** and **123** have no open dependencies; **116–118**, **121–122** and **124–126** follow their parent modules.
 
@@ -1402,12 +1279,8 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/router_negotiate.cpp` | **14**, **87** (items 11, 12, 13, 16, 31, 32 and 39 done) | interf_u, StickHub, soft via renegotiation & pruning |
-| multicore compute | `src/heuristic.hpp`, `src/parallel_astar.hpp`, `src/global_router.cpp`, `src/router_negotiate.cpp`, `src/router_cleanup.cpp`, `src/router_search.cpp`, `src/router_repair.cpp`, `src/router_internal.hpp`, `src/cli.cpp`, `bench/sweeps/` | **79**, **80**, **81**, **82** (Phase O items 73–78 all done 2026-12-14 to 2026-12-15) | Next-wave Ryzen 9 9950X3D2 dual-CCD, AVX-512, RND, AMAC/CP-SAT compute (MC7–MC10) |
-| scoped GPU | `CMakeLists.txt`, `src/router_negotiate.cpp`, `src/router_escape.cpp`, `bench/sweeps/` | **83**, **84** | CPU-authoritative bulk GPU corridor/track MIS and dense BGA escape macros (RX 9070 XT) |
-| escape | `src/router_escape.cpp` | **15** (Step C8 #192 merged; Step C9 default promotion approved by Lee 2026-12-15) | coldfire, video |
-| KRT parity | `include/kr/board.hpp`, `src/board.cpp`, `src/obstacles.cpp`, `src/verify.cpp`, `src/cli.cpp`, `src/router_grid.cpp`, `src/router_search.cpp`, `src/router_escape.cpp`, `src/router_cleanup.cpp`, `kicad_plugin/hyperroute_ipc/`, `docs/KRT_PARITY.md` (plus new native I/O and solver files created by items 56 and 65; 65 zone slice & 68 pulled into Wave 1 for Automatic Power Planes) | **65**; then **66**, **67**, **68** and **69**; then **70** and **71**; then **72** | Automatic Power Planes (Wave 1), full KRT feature parity and K1's KRT opens |
-| live UX and resilience | `src/cli.cpp`, `src/router.cpp`, `src/ses_writer.cpp` | **85**, **86** | Live browser routing viewer (`--live`), atomic checkpoints, graceful `Ctrl+C`, watchdog, `--initial-session` |
+| multicore compute | `src/heuristic.hpp`, `src/parallel_astar.hpp`, `src/global_router.cpp`, `src/router_negotiate.cpp`, `src/router_cleanup.cpp`, `src/router_search.cpp`, `src/router_repair.cpp`, `src/router_internal.hpp`, `src/cli.cpp`, `bench/sweeps/` | **81**, **82** (Phase O items 73–78 done 2026-12-14 to 2026-12-15; items 79–80 closed 2026-12-16) | Remaining Ryzen 9 9950X3D2 RND M2 timing and uProf IBS/AMAC (MC9–MC10) |
+| scoped GPU | `CMakeLists.txt`, `src/router_negotiate.cpp`, `src/router_escape.cpp`, `bench/sweeps/` | **83**, **84** | Phase 2 RX 9070 XT MIS & dense BGA escape kernels (Phase 1 CPU engines merged) |
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **88**, **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96**, **97** | Pre-ship follow-ups audited from PRs #1–#252 (packaging, harness, arcs/diff-pairs, CLI/plugin, planes, recovery, scaling, hygiene) |
 | Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114**, **115** | Copperhead routing guardrails, placement reuse/audits, pre-flight, test corpus, CLI tools and designer-parity survey |
 | workflow parity | `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125**, **126** | Power-pour intrusion, named DC load maps, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
@@ -2883,7 +2756,9 @@ record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/
 
 ### 14. Region rip-up and re-negotiation
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#239` `90aaee99`, Steps `C4`/`C5`):** Witnessed-neighbourhood legal-approach and bounded multi-tree regional repair landed in `src/router_repair.cpp` with exclusive-slot PC records [pc/0026](../bench/history/pc/0026_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-windows_69c26b7.json) (`2,803/2,835`, `5/8` complete, `1,461` vias, `1,301.8M` exp, `111.99 s` router) and [krt-boards/0019](../bench/history/krt-boards/0019_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-krt-boards_69c26b7.json) (`3,932/4,688`, `10/21` complete, `1,711` vias, `3,799.4M` exp, `251.61 s` router) at **`0/29` new KiCad `10.0.9` DRC**. Remaining `StickHub` (`222/226`) and `interf_u` (`198/200`) `B.Cu` `GND` co-negotiation follow-ups are tracked in item 94 (and bounded deterministic CDCL/UNSAT-core repair in item 82 Track B `#229`), and final demo-gap closeout sits in item 41.
 
 **Decision (Lee, 2026-12-15 — Step C4 closed):** Lee approved funding a third bounded regional-repair candidate (moving Step `C4` -> `C5`, alongside bounded deterministic CP-SAT / UNSAT-core conflict-zone repair in item 82 Track B). Target bars stay `interf_u 200/200` and `StickHub 226/226` with `0` new DRC.
 
@@ -2962,7 +2837,9 @@ byte-identical when the attempt fails.
 
 ### 15. Escape planner by default; video to full completion
 
-**Status:** in progress
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#255` `664f6df4`, Step `C9`):** Promoted `--escape-planner` to default on `main` (with KiCad `10.0.9` 1 nm RoundRect QFP fix `eb6850dd`) and recorded [pc/0024](../bench/history/pc/0024_2026-12-16_step-c9-promote-escape-planner-to-default-on-windows_eb6850d.json) (**`2,803/2,835`**, **`5/8` demos complete** including **`coldfire 534/534`**, `video 1,432/1,458`, `1,461` vias, `1,300.8M` exp, `117.07 s` router) and [krt-boards/0017](../bench/history/krt-boards/0017_2026-12-16_step-c9-promote-escape-planner-to-default-on-krt-boards_eb6850d.json) (`3,892/4,688`, `1,696` vias, `226.46 s` router) with **`0/29` new KiCad `10.0.9` DRC**. Remaining `video` (`26` open) and demo-floor accounting sits in item 41 (`C10`/`C11`).
 
 **Step C8 (#192 `9476c0f0`) and Step C9 M2 A/B (#196 `2b50986d`, 2026-12-15): 3 of 4 Step C9 bars pass — ready for Lee's decision.**
 Selective 4-sided hollow QFP filtering, `gap <= w_def_` screening, and dead-end 1-layer escape via
@@ -3169,7 +3046,9 @@ across junctions, parallel segment spacing, same-layer power daisy-chaining and 
 
 ### 17. Pours and power nets
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-16):** `W1` settled in [POWER_CURRENT.md](POWER_CURRENT.md#settled-contract-lee-2026-12-15--closes-step-w1); `W2` merged in PR `#208` (`a7a70aef`, IPC-2152 per-layer copper-weight ampacity estimator & calibration in `src/current_sizing.cpp`); and `W3` merged across PRs `#210` (`c1a0c8af`), `#225` (`ab1284d6`), and `#240` (`c72a115f`) (automatic power planes, split planes, IPC-2152 copper-weight sizing, multi-via taps, stitching/return vias, `--obstacle-zones`, post-refill thermal auditor, and production hardening). Only `W5` (post-refill power copper verification on Lee's private boards) remains, waiting on item 5 (`W4`).
 
 **Prioritized into Wave 1 & Step `W1` closed (Lee, 2026-12-15):** Lee prioritized **Automatic Power Planes (`17`, `65` [zone slice], `68`)** into Wave 1 and locked the v1 contract in [POWER_CURRENT.md](POWER_CURRENT.md#settled-contract-lee-2026-12-15--closes-step-w1) (opt-in `--auto-planes` + `--plane NET:LAYER`, whole-board + multi-net split inner planes + local pours, geometric/rail selection + IPC-2152 at `10 °C` rise using native `KiCadStackup::copper_layers[i].thickness_um` with flagged `1 oz`/`0.5 oz` fallback, native `(zone ...)` thermal reliefs / solid-connect, off-layer stubs + power vias, and automated KiCad `10.0.8` refill + DRC). Steps `W2`, `W3`, and `W6` are now unblocked; qualification on Lee's private boards (`W4`/`W5`) follows when those boards arrive. Clean-room plane-fanout additions audited on 2026-12-15: `metalrouter`'s hierarchical 3-level shared plane-via clustering (`--plane-share R`, respecting per-pad IPC-2152 ampacity so high-current pads keep dedicated vias) and `fastroute`'s direct plane targeting, rippable plane vias, fixed zone-stitching via equivalence, and `--obstacle-zones=NET_OR_CLASS` fill-polygon keepouts.
 
@@ -3273,7 +3152,9 @@ these: they need the reports.
 
 ### 18. KiCad 11 readiness: the harness without SWIG
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#212` `8a723a95`, Step `P4`):** Added SWIG-free pure-Python + `kicad-cli` harness backend (`tools/kicad_noswig.py`) with unit and round-trip tests (`tests/python/test_no_swig_harness.py`) so export, import, DRC and scoring run without `import pcbnew`. Remaining migration of `tools/compare_routes.py` and `tools/connectivity_score.py` is tracked in item 89.
 
 **Why.** Finding 5 and F2. When KiCad 11 ships, the harness, the gate and the SWIG plugin stop
 working.
@@ -5214,7 +5095,7 @@ to Lee (decision 32).
 
 **Status:** done 2026-12-13
 
-**Follow-up decision (Lee, 2026-12-15 — Step S12 approved):** From Step S11 (#171) and Step M5 (#175)'s pricing menu, Lee approved applying the **`M = 40M` sequential negotiation stop rule** (`0` lost connections on `video`, cutting sequential tail work); Step `S12` moves from `waiting for Lee` to `open` implementation and lands as its own output-changing PR with updated baselines and PC records.
+**Follow-up closeout (2026-12-16 — Steps `S12` & `S2`):** Step `S12` merged in PR `#252` (`8d88aa04`, `M = 40M` sequential negotiation marginal-yield stop rule `yield_w4_m40M_p10` + KiCad `10.0.9` alignment, recording [pc/0022](../bench/history/pc/0022_2026-12-16_step-s12-m-40m-sequential-negotiation-stop-rule-on-windows_d12821e.json) [`2,792/2,835`, `879.0M` exp, `256.27 s` router] and [krt-boards/0015](../bench/history/krt-boards/0015_2026-12-16_step-s12-m-40m-sequential-negotiation-stop-rule-on-krt-boards_d12821e.json) [`3,935/4,688`, `2,402.5M` exp, `564.26 s` router], `0/29` new DRC). Separately, Step `S2` (PR `#179` `e11bff3e`) was reopened and merged per Lee's 2026-12-16 approval for `-89.7%` tree visits / `-92.4%` `dist_to_pad` / `-94.6%` FastDiv / `-99.95%` reallocs with byte-identical output across all 29 boards.
 
 The [historical case ledger](../bench/sweeps/2026-11-23_item40-reverse-paths/README.md) identifies the 35 default explanations in PR #76 and records the independent KiCad 10.0.8 native DRC audit of all 35 diagnostic-matched reconstructions (8 clean, 27 refused; original historical vertices unavailable; counts recorded in [PERFORMANCE.md](PERFORMANCE.md)). Item 38 owns the fresh classification on current main. Step 20 ([evidence](../bench/sweeps/2026-11-24_item40-check-agreement/README.md), PR #112, merged with `main` `d65d7b4` on 2026-12-13): the 8 clean paths are all in the 2m rim of a padded via disk, and all 93 errors of the 27 refused are against copper pull-tight moved after the diagnostic search. With rim hits confirmed against exact copper geometry in both directions and the +2m bloat dropped from `count_m_`, no demo has a reverse-only connection, and all 29 benchmark boards have 0 new KiCad 10.0.8 DRC violations: 8 demos (`pc/0015`) route 2,792/2,835 (+88 vs `pc/0014`: coldfire 518 → 530/534 at −39.0% expansions and 534/534 with `--escape-planner`, video 1,347 → 1,424/1,458 at +61.3% expansions, interf_u 198 → 197/200 at −51.3% expansions), and the 21 KRT boards (`krt-boards/0008`) route 3,643/4,688 (+118 vs `krt-boards/0007`, zero losses on any board, −7.2% total expansions). Lee accepted both missed bars as trades (2026-11-24 and 2026-11-30: video's +61.3% expansions for +77 connections, and interf_u at 197/200); see the [independent review](../bench/sweeps/2026-11-24_item40-check-agreement/review.md). Step C2 closeout ([evidence](../bench/sweeps/2026-12-13_c2-item40-closeout/README.md), 2026-12-13): moved `--explain-unrouted` to run after `pull_tight` in its own `explain` phase against re-stamped post-smoothing copper (default routing byte-identical to `pc/0015` on all 8 demos, `reverse-only = 0` confirmed on all 8 demos post-`pull_tight`), resolved both video follow-up pads (`/DQ6` `U10-99` is blocked `fine-pitch` against `/DQ7` and `/TVG5` moved by `pull_tight`; `/TVI1` `U24-107` remains `no-blocker` due to video's late-phase budget exhaustion under item 39), and ran `RouterOptions::self_check` across all 8 demos including `video` with `0` failures (`forward_reverse = 0`, all other counters `0`, byte-identical sessions).
 
@@ -5335,7 +5216,9 @@ flowchart LR
 
 ### 42. Parts in and out: what placement reads from the board and writes back
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#233` `a246bffe`, Step `T1`):** Placement board I/O, part classification (`on-board`/`off-board`/`locked`), KiCad group/sheet metadata preservation, and lossless `.kicad_pcb` write-back merged in `src/placement_io.cpp` with Catch2 round-trip tests and unchanged `--place off` sessions.
 
 **Why.** The router reads a Specctra DSN and writes a session. The DSN gives each part's place,
 its pads and the board's outline, and `dsn_reader` reads them today. Placement needs more than
@@ -5405,7 +5288,9 @@ the other 7 demos. With `--place off` every session is byte-identical to `main`'
 
 ### 43. Part data: looked up in the run from pcbparts.dev and Zenode, and cached
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#241` `984a41a6`, Step `T2`):** Part-data lookup, provenance tracking, typical-vs-maximum separation, and deterministic local caching merged in `src/part_data.cpp` with offline recorded-response tests and zero network calls when placement is off. Standalone CLI exposure is tracked in item 91.
 
 **Why.** Decision 38, Lee's words: "you would need to look up the datasheet attributes for the
 absolute values", and then: "lookup inside every run, using https://pcbparts.dev/ and
@@ -5526,7 +5411,9 @@ what a run that fetches depends on.
 
 ### 44. Design current per connection and power per part, inferred from the circuit
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#242` `b6caad66`, Step `T3`):** Circuit-inferred per-connection design current and per-part power model with derivation chains, overrides, and unchanged routes when part data is absent merged in `src/current_infer.cpp`. Standalone CLI exposure is tracked in item 91; real-board calibration with independently known currents awaits Lee's boards (`W4`, item 5).
 
 **Why.** Decision 38, Lee's words: "infer the likely run-time current and power based on the
 arrangement of the parts". It is also what item 17 waits for: its first "not decided" is where
@@ -5586,7 +5473,9 @@ per-connection design notes for its owner to apply.
 
 ### 45. A thermal and DC solver on the board's copper, verified without hardware
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#234` `21298e68`, Step `T4`):** Coupled steady-state DC IR-drop, multi-layer thermal solver, closed-form verification tests, and min-cut copper cross-section bottleneck analyzer merged in `src/thermal_dc.cpp` with all temperatures explicitly labelled simulated. Large-board solver scaling follow-ups sit in item 96.
 
 **Why.** Lee asked for thermal modelling of components and of traces, and whether the finite
 element method can be used. Section 1 has the answer in full: yes for the physics. He has no
@@ -5664,7 +5553,9 @@ it validated.
 
 ### 46. The placer: weighted wirelength, hard constraints, scored by routing
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#237` `0575ea92` + `#251` `cc77bd42`, Step `T5`):** Deterministic analytical global placer, legalizer (including `PlacerMode::Missing` legalization fix in `#251`), local-search refiner, and optional declarative block-floorplan schema merged in `src/placer.cpp` and wired into unified CLI (`--place`). Scaling follow-ups sit in item 96.
 
 **Why.** Decisions 35 and 37. The method proposed is analytical placement: one smooth
 objective of weighted wirelength and density, lowered step by step, then made legal, then
@@ -5785,7 +5676,9 @@ reference hash and the corresponding whole-board control result. Times are from 
 
 ### 47. Regions and nets: power or digital inferred, and the weights and constraints of each
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#236` `23ab36c1`, Step `T6`):** Functional-region and net classification (`power`/`digital`/domain blocks), placement rule synthesis, and deterministic SVG block-floorplan preview merged in `src/region_infer.cpp`. Scaling and parity follow-ups sit in items 96, 102, and 115.
 
 **Why.** Decision 36: one placer for power stages and for dense digital boards, the character
 inferred at run time, per region and per net. The two paths are two sets of weights and
@@ -5858,7 +5751,9 @@ and uniform weights stay the default there.
 
 ### 48. The thermal term in placement: each part's heat superposed, corrected by the solver
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#244` `8f22ce48`, Step `T7`):** Superposed thermal kernel, periodic full-solver correction, and inductor/capacitor derating benchmark merged in `src/thermal_placement.cpp` (reproducing item 46 identically when every power is zero). Large-board scaling follow-ups sit in item 96.
 
 **Why.** Lee's example: an inductor heats the capacitors beside it and they derate. The placer
 has to see that while it is still choosing, and a full solve for each candidate is too slow.
@@ -5898,7 +5793,9 @@ power zero the output is item 46's. Nothing is reported as a measured temperatur
 
 ### 49. Place, route, verify: the loop over real copper, and width from current and copper weight
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#250` `92513140` + `#251` `cc77bd42`, Steps `T9`/`T10`):** Closed-loop place-route-solve-verify over real copper (including copper-weight-dependent width feedback and bounded deterministic convergence) merged in `src/place_route_loop.cpp` and wired into unified CLI in `#251`. Single-via parallel-stitching escalation follow-up sits in item 93.
 
 **Why.** Copper is not known when parts are placed, and copper is where the heat goes. So the
 placement-stage estimate has to be checked against the routed board and corrected. This is
@@ -5975,7 +5872,9 @@ Report newly split and joined native pad groups by net, layer and location. Link
 
 ### 53. Repair an open connection inside a witnessed neighbourhood
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#239` `90aaee99`, Step `C5`):** Witnessed-neighbourhood legal-approach and bounded multi-tree regional repair merged alongside item 14 in `src/router_repair.cpp`, with exclusive PC records [pc/0026](../bench/history/pc/0026_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-windows_69c26b7.json) and [krt-boards/0019](../bench/history/krt-boards/0019_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-krt-boards_69c26b7.json) at `0/29` new KiCad `10.0.9` DRC. Targeted `B.Cu` `GND` co-negotiation follow-up sits in item 94.
 
 **Added 2026-11-29** ([LITERATURE.md, "TraceMaker, read as a source"](LITERATURE.md#tracemaker-read-as-a-source-2026-11-29)). Frozen and locked copper is an obstacle during the candidate's search, not a reason to discard it after. Skip a connection whose cause is structural (no path on the bare board, or a pin that fixed copper walls in) before generating candidates. Report the pins a kept candidate walls in.
 
@@ -6003,7 +5902,9 @@ Select licensed PCBWorld samples stratified by density, layer count and pad acce
 
 ### 55. Test directional escape lanes and ordered bus fan-outs
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#223` `5a6b2f42`, Step `R6`):** Opt-in directional escape lanes and ordered bus fan-outs (`--escape-lanes`) merged in `src/router_escape.cpp` with synthetic BGA/connector/backplane tests and unchanged default routing. Pairing with partial-span/micro-vias and negotiable escape corridors sits in item 94.
 
 On a regular BGA or connector region, generate candidate lanes with directional layers, explicit via sites and ordered bus exits. Include an irregular control and a large parameterized backplane. Respect permitted via spans and return-plane information. Leave ordinary routing available outside the region.
 
@@ -6096,7 +5997,9 @@ Try no change, local sparse excursions and a broad trombone on the earlier-arriv
 
 ### 61. Score placement alternatives by actually routing them
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#238` `cd9c75dd`, Step `T8`):** Zero-SWIG route-scored placement evaluator merged in `tools/placement_eval.py` (with LED orientation and reference-free block-vs-flat evaluation). Zone/keepout polygon forwarding follow-up sits in item 89.
 
 Use licensed OmniLayout-style placement cases to compare proxy wire length and congestion with achieved routing. Freeze schematic, outline, rules and allowed component moves. Keep fixed-placement router trials as controls.
 
@@ -6173,7 +6076,9 @@ candidate then undoing it once restores the original copper.
 
 ### 64. Wide-batch CPU routing and parallel rip-up repair
 
-**Status:** in progress
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#254` `70dd1357`, Step `S8`):** Promoted `--wide-batch` to default and added `--no-wide-batch` fallback, recording exclusive-slot PC baselines [pc/0023](../bench/history/pc/0023_2026-12-16_step-s8-promote-wide-batch-to-default-on-windows_9e2ee24.json) (**`2,783/2,835` in `104.30 s`**, `2.46×` faster than `pc/0022`) and [krt-boards/0016](../bench/history/krt-boards/0016_2026-12-16_step-s8-promote-wide-batch-to-default-on-krt-boards_9e2ee24.json) (**`3,892/4,688` in `221.32 s`**, `2.55×` faster than `krt-boards/0015`) with **`0/29` new KiCad `10.0.9` DRC**, `100%` `1t == Nt` determinism, and updated `BASELINES`, `FULL_BASELINES`, and golden hashes.
 
 **Progress (2026-12-15): Steps S5 (#184), S6 (#146), S7 (#191), MC2 (#190/#194), and MC3 (#193/#196) are all complete, and Lee approved Step S8 (`--wide-batch` default promotion) on 2026-12-15!**
 With Step S7's cutout edge-clearance fix and routed-floor recovery
@@ -6251,7 +6156,9 @@ Every item in Phase N holds to the same standing bars, written once here and not
 
 ### 65. Full native `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` board I/O
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#210` `c1a0c8af`, `#217` `134dafe5`, and `#231` `2bbd17b9`):** Shipped native KiCad 10 `(zone ...)` I/O (`#210`), existing-copper load normalization, `NetScopeFilter`, and edge-pad outline keepout windows (`#217`), and 29-board lossless `.kicad_pcb` round-trip verification with KiCad DRC parity and native-vs-DSN diagnostic (`#231`). Follow-ups for native `(arc ...)` copper parsing and `--protect-nets` CLI wiring sit in items 90 and 91.
 
 **Priority update (2026-12-15):** The native `(zone ...)` read/write slice of item 65 is pulled forward into **Wave 1** to unblock Automatic Power Planes (items `17` and `68`, Step `W6`). Clean-room enhancements audited from `parisxmas/fastroute` folded into **Do**: existing-copper load normalization (sub-micron off-center trace-end snapping, hand-drawn T-joint splitting, and closed-ring walk guard) and edge-connector / castellated-pad outline keepout windows.
 
@@ -6323,7 +6230,9 @@ vs DSN pad/net parity verified (accounting for `glasgow_revC`'s overlapping `J1`
 
 ### 66. Blind, buried and micro-via spans, via-in-pad and drill-pair rules
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#218` `da91e283`, `#246` `f14cf8ed`, and `#251` `cc77bd42`):** Shipped blind, buried, micro-via and via-in-pad span model, rules, and span-aware verifier (`#218`), span-aware routing and native KiCad write-back (`#246`), and unified CLI plumbing (`#251`), keeping default through-via sessions bit-identical. Standalone `--via-span` CLI exposure sits in item 91.
 
 **Why.** HyperRoute supports through vias only ([KRT_PARITY.md](KRT_PARITY.md), "Routing engine").
 In Step K1's cause ledger (PR #154), **`boxed-in` static escape failure is the #1 KRT cause:
@@ -6377,7 +6286,9 @@ all 29 boards stay byte-identical with no resolved PC slowdown.
 
 ### 67. Full KiCad `.kicad_dru` custom rules, rule areas, keepouts and recovery ladder
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#214` `3ba1acdc` and `#249` `6d706696`):** Shipped unified KiCad `.kicad_dru` precedence resolver, spatial keepouts, per-layer/net policies, Kelvin star-point routing, and opt-in disclosed fab-tier escalation ladder (`src/dru_rules.cpp`) integrated into router and CLI (`#249`), keeping strict-sizes default runs bit-identical.
 
 **Why.** Today `.kicad_dru` custom rules enter only as global tightening floors, per-layer
 widths/clearances and rule-area-scoped rules are missing, solder-mask openings rely on bounding
@@ -6447,7 +6358,9 @@ strict-mode runs on all 29 boards remain byte-identical with zero new DRC.
 
 ### 68. Native copper pours, plane connections, thermal reliefs and stitching vias
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#210` `c1a0c8af`, `#222` `bf3faddc`, `#225` `ab1284d6`, and `#240` `c72a115f`, Step `W6`):** Shipped opt-in `--auto-planes`, `--plane NET:LAYER`, split planes, `--plane-share R`, native KiCad 10 zone I/O (`#210`), real-board validation on `pico-ice` and `ESP32-C3-DevKit-Lipo` (`#222`), IPC-2152 copper-weight sizing, multi-via taps, stitching/return vias, `--obstacle-zones`, and post-refill thermal auditor (`#225`), plus production hardening P0-1..P2-7 (`#240`). Concave split-plane / thermal-island hardening follow-ups sit in item 93.
 
 **Prioritized into Wave 1 (Lee, 2026-12-15 — Step `W6` ready now, `W1` settled):** Pulled forward from KRT parity into **Wave 1** alongside items `17` and `65` (zone slice) under Lee's settled `W1` contract in [POWER_CURRENT.md](POWER_CURRENT.md#settled-contract-lee-2026-12-15--closes-step-w1): opt-in `--auto-planes` + `--plane NET:LAYER`, whole-board + multi-net split inner planes + local pours, geometric/rail selection paired with IPC-2152 (`10 °C` rise, native stackup `thickness_um`), native KiCad `(zone ...)` emission with thermal reliefs / solid-connect, and automated KiCad `10.0.8` zone refill + DRC (`0` isolated/starved pads, `0` new DRC). Clean-room additions audited from `melihkarakelle/metalrouter` and `parisxmas/fastroute` (2026-12-15) are folded into **Do** below.
 
@@ -6517,7 +6430,9 @@ routing on all 29 boards stays byte-identical.
 
 ### 69. Single-ended length matching and bus/group delay matching
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#215` `d95ddd92`):** Implemented single-ended length and bus/group delay matching (including DDR/byte-lane grouping, microstrip/stripline ps/layer delay, via-barrel + `die_length`, cross-series-component chains, multi-run 45° meanders, and matched-net protection) in `src/length_match.cpp`. Shared native `(arc ...)` copper parsing follow-up sits in item 90.
 
 **Why.** Items 58–60 cover differential-pair delay/skew inspection, offline meander validation and
 intra-pair skew tuning, leaving single-ended length matching and multi-net bus/group delay
@@ -6572,7 +6487,9 @@ byte-identical.
 
 ### 70. Dense BGA/QFN escape parity, bus corridors and guide polylines
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#224` `cbfd5814`, `#248` `2ac4c37c`, and `#251` `cc77bd42`):** Shipped deterministic bus corridors, `User.*` guide polylines, allow-listed Hungarian pin swapping with ECO report (`#224`), BGA/QFN escape parity and pin-swap orchestration (`#248`), and unified CLI wiring (`#251`). Standalone `--pin-swap` CLI flag sits in item 91.
 
 **Why.** Item 55 tests directional escape lanes and ordered bus fan-outs on regular arrays, while
 KRT also provides full BGA/QFN fanout utilities, endpoint-clustered bus corridors, user-layer
@@ -6635,7 +6552,9 @@ polylines and allow-listed pin swaps pass native round-trip and ECO verification
 
 ### 71. Post-route electrical, manufacturing and hygiene audits, impedance solver and teardrops
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#216` `360f8714`, `#227` `883eb01e`, `#247` `0c16be22`, and `#219` `10426192`):** Shipped stackup impedance solver, whole-board SI/hygiene audit, improvement gate, and verdict engine (`#216`), native KiCad 8/9/10 teardrops, fab max-drill & decoupling PI audits (`#227`), unified post-route audit pipeline, HTML/JSON reports, gated teardrops & CLI (`#247`), plus zero-SWIG selective-color SVG/HTML visual PCB audit & diff report tool (`#219`). Per-netclass decoupling override follow-up sits in item 91.
 
 **Why.** HyperRoute verifies copper clearances and item 16 defines six final-copper clean-up audit
 counts (right-angle corners, acute corners, stubs, vias in SMD pads, width changes, close-run
@@ -6700,7 +6619,9 @@ routing remains byte-identical.
 
 ### 72. Whole-board routing orchestrator, declarative routing plans and IPC plugin parity tabs
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#220` `e0118061`, `#221` `b8b6a21b`, and `#251` `cc77bd42`):** Shipped declarative versioned JSON routing plan schema and deterministic multi-stage orchestrator (`#220`), KiCad IPC plugin 8-tab parity model, settings persistence, and JSON plan builder (`#221`), and unified CLI/IPC parity wiring (`#251`). Interactive wx live-editor wiring and native zone commit sit in item 92.
 
 **Why.** Once items 55–60 and 65–71 exist, a designer still needs one command and one plugin UI to
 run them together in order — matching KRT's `autoroute.py` whole-board pipeline, replayable JSON
@@ -7039,7 +6960,9 @@ Python line coverage.
 
 ### 79. Parallel, AVX-512, and cached backward-heuristic rekey
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#211` `c88f3d31` and `#258` `713f881e`, Step `MC7` — closed short of kill bar):** Parallel `Q=8` `FineBackwardHeuristic`, monotonic B=4 cache, and SIMD tile relaxation merged behind opt-in `--parallel-astar` in `#211` and qualified under exclusive Step M2 timing on Lee's PC in `#258` ([evidence](../bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/README.md)): **`MISSES KILL BAR`** (`2/2` `.ses` SHA-256 bit-identical; `coldfire +8.57%` not resolved; `video -5.11%` not resolved, `endgame + second_chance` `-8.48%` vs `>= 20%`). Retained as harmless opt-in infrastructure behind `--parallel-astar` with zero default-mode impact.
 
 **Why.** Step MC5 (`#200`, item 77) accelerated pure single-net A* by `2.57×–3.23×` inside one CCD
 on solo `>= 100K`-expansion searches, exposing the remaining serial Amdahl wall: `CoarseHeuristic
@@ -7075,7 +6998,9 @@ M2 PC measurements recorded (or is closed as a measured no-go with its PC data).
 
 ### 80. Two-CCD spatial job ownership (ForkGraph pattern) and 8/10-lane AVX-512 neighbor generation
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#213` `4b9bb85c` and `#258` `713f881e`, Step `MC8` — closed short of kill bar):** Two-CCD spatial job ownership (`ForkGraph` pattern via `GetLogicalProcessorInformationEx(RelationCache)`) merged in `#213` and qualified across all 8 KiCad demos under exclusive Step M2 timing on Lee's PC in `#258` ([evidence](../bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/README.md)): **`MISSES >= 8% KILL BAR`** (`8/8` `.ses` SHA-256 and expansion bit-identical; `0/8` resolved faster; `video -2.72%`, `coldfire -6.59%`, 8-demo median sum `-3.72%`). Reconciling `tools/ab_bench.py --pin-main-cpu` with MC8's `ScopeMainPin` / CCD worker masks sits in item 89.
 
 **Why.** On the Ryzen 9 9950X3D2 (two symmetric 8-core / 96 MiB 3D V-Cache CCDs), `--wide-batch`
 negotiation and `layer-change reroute` currently schedule jobs from a flat queue across all 32
@@ -7109,7 +7034,9 @@ no-go with exclusive M2 PC figures recorded.
 
 ### 81. Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-16, PRs `#228` `13e3c5ff`, `#232` `59f4e238`, and `#245` `9f347dd3`, Step `MC9`):** Fixed-tree RND spatial decomposition and exact-clearance portals (`#228`), paged-scratch worker-count cap and hysteresis soft-page-fault churn fix (`#232`), and RND portal wiring into `global_router` + deterministic parallel endgame waves (`#245`) are all merged. Remaining: exclusive Step M2 `4×–16×` tiled-`video` PC timing qualification against the `>= 1.5×` kill bar.
 
 **Why.** As boards scale to `4×`/`8×`/`16×` tiled `video` (Step S14, item 31 — now closed `done 2026-12-15`), long board-spanning and multi-terminal nets cross multiple regions and serialize `--wide-batch` waves because their bounding boxes overlap too many regional nets to run concurrently. Step S14's `video-16x` (`23,328` connections) telemetry (PR #205) makes `MC9` the highest-leverage scaled-board target — prioritized ahead of item 83 (`GPU1`): **serial `endgame + second_chance` accounts for `60.8%–70.6%` of `16×` router time**, and the `2 GiB` `--max-scratch-mb` heuristic throttles workers **`16 -> 7`** even though MC3b paged slabs use only `701 MiB` (`53K–81K` `slab_frees`). Alongside fixed-tree RND, item 81 therefore also attacks serial `endgame + second_chance` concurrency and fixes the paged-scratch worker cap to size against actual slab working set rather than flat per-worker estimates.
 
@@ -7138,7 +7065,9 @@ routed loss, `0` new DRC, and `1t == 8t == 16t` determinism (or closes with reco
 
 ### 82. uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-16, PR `#229` `8567a786`, Step `MC10`):** Track B (bounded deterministic conflict-zone CDCL solver & minimal UNSAT core in `src/conflict_sat.cpp` / `src/router_repair.cpp`) is merged. Remaining: Track A (AMD uProf IBS L2/L3/DRAM miss profiling on Lee's Ryzen 9 9950X3D2 and conditional manual AMAC vs 32T SMT verdict).
 
 **Why.** Two distinct frontiers remain once dual-CCD locality (`MC8`, item 80) is in place:
 (1) on large boards whose working sets exceed the 96 MiB per-CCD 3D V-Cache, DRAM latency stalls
@@ -7176,7 +7105,9 @@ repair or recorded NO-GO) are verified on Lee's PC with full evidence filed unde
 
 ### 83. CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT)
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-16, PR `#230` `48965497`, Step `GPU1`):** Phase 1 (S14 batch census & CPU-authoritative bulk conflict-graph MIS engine) is merged. Remaining: Phase 2 RX 9070 XT advisory kernel prototype and exclusive Step M2 evaluation after item 81 (`MC9`) `4×–16×` timing completes.
 
 **Why.** Plan item 19 (`#118`, `#133`, [GPU_SPIKE.md](GPU_SPIKE.md)) proved and permanently killed
 six fine-grid GPU routing families on today's boards (wavefront A*, GAMER, rasterized clearance,
@@ -7221,7 +7152,9 @@ the census/prototype is recorded cleanly as **NO-GO** with exclusive PC evidence
 
 ### 84. Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT)
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-16, PR `#243` `6dce7a0a`, Step `GPU2`):** Phase 1 (CPU-authoritative batched BGA escape `CERT` & multi-layer assignment `GAP-LA` library) is merged. Remaining: Phase 2 RX 9070 XT advisory kernel evaluation on multi-BGA carrier boards awaiting item 5 (`W4`).
 
 **Why.** Future 8–16-layer multi-BGA server and FPGA carrier boards (`>= 5,000` nets, after item 55's
 directional escape lanes and Lee's larger boards in item 5) spend large macro-level combinatorial
@@ -7258,7 +7191,9 @@ line coverage).
 
 ### 85. Live browser routing viewer (`--live[=PORT]`)
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#207` `6014c36e`, Step `P5`):** Embedded zero-dependency `127.0.0.1` HTTP/SSE live browser routing viewer (`--live[=PORT]`) merged with live traces/airlines, pass charts, layer toggles, net highlight, interactive Stop-keep-best, loopback tests, and bit-identical `.ses` output. Intermittent Windows Slowloris test-deadline flake tracked in item 97.
 
 **Why.** On multi-minute boards (`video`, `haasoscope_pro_max_test`, tiled `video`), CLI users
 currently see only periodic text counters until routing finishes. A zero-dependency local browser
@@ -7289,7 +7224,9 @@ with bit-identical `.ses` output vs non-`--live` runs on all 8 demos and `0` new
 
 ### 86. Best-so-far checkpoints, signal-safe graceful stop (`Ctrl+C`/`SIGTERM`), long-pass watchdog, and `--initial-session` resume
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PR `#209` `06a74542`, Step `P6`):** Atomic best-so-far `.ses` checkpoints, signal-safe `SIGINT`/`SIGTERM` flush, 30 s active stage/net progress watchdog, and `--initial-session` resume merged with full unit and KiCad round-trip tests and byte-identical default runs when unused.
 
 **Why.** Long runs that are interrupted by `Ctrl+C`, `SIGTERM`, a power event, or a timeout should
 never lose an already-converged best board, and designers iterating on hard boards benefit from
@@ -7318,7 +7255,9 @@ stage/net watchdog, and `--initial-session` resume merge with full unit + KiCad 
 
 ### 87. Soft high-via-cost renegotiation (`2.5×`/`1.6×`), mid-negotiation unroutable pruning, and bad-pass rollback
 
-**Status:** open
+**Status:** done 2026-12-16
+
+**Closeout (2026-12-16, PRs `#226` `405da094` and `#258` `713f881e`, Step `C12`):** Opt-in `--via-renegotiate`, `--prune-unroutable`, and `--pass-rollback` merged in `#226` and qualified across all 29 boards × 4 configs (`116` KiCad `10.0.9` round-trips, `0/116` DRC, `6/6` `1t == 32t` PASS) plus interleaved M2 timing on `coldfire` and `video` in `#258` ([evidence](../bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/README.md)): `--via-renegotiate` **DROP** (`0/41` commits, `+3.08%` exp); `--pass-rollback` **PROMOTE CANDIDATE** (`+7` on `haasoscope_pro_max_test`, `0/29` regressions, `+0.14%` exp via end-of-negotiation best-snapshot settlement); `--prune-unroutable` **KEEP as opt-in** (`+12` net, `orangecrab_ext_pll -8`, `+8.01%` exp); combined **DO NOT BUNDLE**. Cleanup/promotion follow-ups sit in item 94.
 
 **Why.** Two clean-room improvements from `metalrouter` and `fastroute` address post-negotiation
 via count and mid-negotiation wasted expansions on dense/impossible boards:
@@ -7408,6 +7347,8 @@ and a green release dry run confirming the IPC plugin zip imports `connectivity_
 ### 89. Harness and timing-protocol hardening
 
 **Status:** open
+
+**Added 2026-12-16 (PR `#258`):** Reconcile `tools/ab_bench.py --pin-main-cpu` strict main/worker affinity auditing with MC8's intentional two-CCD masks (`ScopeMainPin` switching main between `0x100000` and `0xffff` and workers to `0xffff`/`0xffff0000`).
 
 **Why.** Five benchmark and evaluation tooling follow-ups were flagged in PRs `#151`, `#153`,
 `#174`, `#212` and `#238`:
@@ -7609,6 +7550,8 @@ and single-via ampacity test cases.
 
 **Status:** open
 
+**Update (2026-12-16, PRs `#255` & `#258`):** Sub-item 1 (`coldfire` KiCad `10.0.9` `534/534`) is already resolved by PR `#255` (`eb6850dd`, 1 nm RoundRect QFP fix). Added from PR `#258` Step `C12` qualification: drop `--via-renegotiate` (`0/41` commits, `+3.08%` wasted exp), audit `orangecrab_ext_pll -8` under `--prune-unroutable`, and evaluate promoting `--pass-rollback`'s best-snapshot dual-settlement (`+7` on `haasoscope_pro_max_test`, `0/29` regressions, `+0.14%` exp).
+
 **Why.** Four concrete completion and escape follow-ups were documented in PRs `#164`, `#223`,
 `#239` and `#252`:
 1. Under KiCad `10.0.9` (which changed RoundRect corner export radii from `250.951` to
@@ -7724,6 +7667,8 @@ macOS with deterministic output and `>= 90%` changed-line coverage.
 ### 97. Geometry and core test-hygiene cleanups
 
 **Status:** open
+
+**Added 2026-12-16 (PRs `#255`, `#258`):** Fix intermittent Windows CI wall-clock flake in the `live_view` Slowloris deadline test observed on `#255` and `#258`.
 
 **Why.** Five small correctness, proof and test-hygiene loose ends flagged in PRs `#22`, `#42`,
 `#52`, `#57`, `#59` and `#66` remain open on `main`:
@@ -8232,6 +8177,8 @@ coverage, and `check_options.py` parity for every new CLI switch.
   bring it forward: a real board with a far-off item, or item 5's corpus.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Written on 2026-12-16 (consolidated sprint closeout reconciliation; `main` = `713f881e`, post-PR `#258`):** by inspecting `git log --oneline c76daf1b..HEAD` (55 merged PRs since `c76daf1b`, 113 PRs across the 13–16 December sprint), verifying `pc/0022`–`pc/0026`, `krt-boards/0015`–`krt-boards/0019`, and `bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/README.md`, reconciling all 126 plan items (`78 done`, `6 in progress`, `41 open`, `1 blocked`), rebuilding `Order of work`, `Dependency graph`, and `Lanes` across `docs/PLAN.md` and `STATUS.md`, updating `docs/NEXT_STEPS.md`, `docs/NEXT_STEPS.html`, `docs/BENCHMARKS.md`, and `docs/KRT_PARITY.md`, and running `tests/python/test_briefs.py`, `tests/python/test_dev_dashboard.py`, `tests/python/test_tools.py`, `tools/check_options.py`, and `tools/check_version.py --sources`. **No C++ code was compiled or changed and no board was routed or timed in this pure docs/dashboard reconciliation PR.**
 
 **Written on 2026-12-16 (Phase T, items 116 to 126 — `kicad-pcb-workflow` feature-parity trawl;
 `main` = `b95aeeaf`):** by trawling `https://github.com/hminhphi/kicad-pcb-workflow` (`7d457ccd`,
