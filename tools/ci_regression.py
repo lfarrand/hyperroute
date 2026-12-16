@@ -65,24 +65,25 @@ import sys
 # Updated at Step S8 (plan item 64, pc/0023, 2026-12-16: promote --wide-batch to default with
 # max_iterations=20 and add --no-wide-batch on KiCad 10.0.9; interf_u 197 -> 198/200 (+1),
 # StickHub-rules 214 -> 217/226 (+3), pic_programmer 6.25M -> 3.25M exp (-48.0%), 0 new DRC on
-# every board). Verified unchanged on all 8 default-gate boards at Step C9 (plan item 15, pc/0024,
-# 2026-12-16: promote --escape-planner to default + 1.0 um RoundRect quantization tolerance for
-# KiCad 10.0.9; exact 0-delta parity across the 5 small demos and 3 rule boards with 0 new DRC).
+# every board). Verified unchanged at Step C9 (plan item 15, pc/0024, 2026-12-16) and updated at
+# PR #239 (Steps C4 & C5, plan items 14 & 53, pc/0026, 2026-12-16: witnessed-neighbourhood
+# legal-approach & bounded multi-tree regional repair; 0 new DRC on every board, exact routed-count
+# parity, StickHub +1.01% exp, interf_u +2.79% exp, StickHub-rules +0.66% exp).
 # Cloud seconds stay the 2-core cloud VM's (scaled conservatively where wide-batch expands more
 # nodes on 2 cores).
 BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                   # (20)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1029658, "seconds": 1.9},      # (112)
     "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 3247439, "seconds": 5.9},         # (125)
-    "StickHub": {"routed": 222, "kicad": 222, "expansions": 8752353, "seconds": 18.0},              # (226)
-    "interf_u": {"routed": 198, "kicad": 198, "expansions": 31995304, "seconds": 32.0},             # (200)
+    "StickHub": {"routed": 222, "kicad": 222, "expansions": 8840897, "seconds": 18.0},              # (226)
+    "interf_u": {"routed": 198, "kicad": 198, "expansions": 32889047, "seconds": 32.0},             # (200)
     # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
     # PR #104 preserves the exact copper glyphs on pic_programmer and its rule variant.
     "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5326201, "seconds": 5.2},   # (125)
     "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1095336, "seconds": 4.8}, # (112)
     # Joined at plan item 10 (2026-11-22), once its high-clearance class no longer cost minutes:
     # the 2-core VM, KiCad 10.0.8, the router of that item on top of item 9's heuristic.
-    "StickHub-rules": {"routed": 217, "kicad": 217, "expansions": 7530292, "seconds": 8.3},         # (226)
+    "StickHub-rules": {"routed": 217, "kicad": 217, "expansions": 7580273, "seconds": 8.3},         # (226)
 }
 # The boards gated with --escape-planner, weekly, by .github/workflows/planner-gate.yml (docs/PLAN.md
 # decision 7): coldfire, the dense 4-layer QFP board the planner was built for. Updated at plan
@@ -107,17 +108,17 @@ PLANNER_BASELINES = {
 # newest one at default settings in the PC's series, bench/history/pc/ (baseline_record below):
 # KiCad's counts and the expansions are the same on every machine. The seconds here stay the
 # 2-core cloud runner's, because the gate that reads them (full-gate.yml) runs there; a PC
-# record's seconds are never copied into these lines. Updated from `pc/0024` (Step C9 / plan
-# item 15, 2026-12-16: promote --escape-planner to default + 1.0 um KiCad 10.0.9 RoundRect
-# quantization tolerance; total 8 demos 2,803/2,835 (+20 vs pc/0023, 5/8 complete including
-# coldfire 534/534, video 1,432/1,458 +16) with 0 new DRC, 1,461 vias, 1,300,823,611 expansions,
-# 117.06 s PC router time). Cloud seconds stay the 2-core cloud VM's (scaled conservatively where
-# escape planning expands more nodes on 2 cores).
+# record's seconds are never copied into these lines. Updated from `pc/0026` (PR #239, Steps C4 &
+# C5 / plan items 14 & 53, 2026-12-16: witnessed-neighbourhood legal-approach & bounded multi-tree
+# regional repair on top of Step C9 + K2 Cause #3; total 8 demos 2,803/2,835 (+0 vs pc/0025, 5/8
+# complete including coldfire 534/534, video 1,432/1,458) with 0 new DRC, 1,461 vias,
+# 1,301,805,898 expansions (+0.076%), 112.01 s PC router time). Cloud seconds stay the 2-core
+# cloud VM's (scaled conservatively where escape planning expands more nodes on 2 cores).
 FULL_BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                         # (20)
-    "interf_u": {"routed": 198, "kicad": 198, "expansions": 31995304, "seconds": 32.0},                   # (200)
+    "interf_u": {"routed": 198, "kicad": 198, "expansions": 32889047, "seconds": 32.0},                   # (200)
     "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 3247439, "seconds": 3.5},               # (125)
-    "StickHub": {"routed": 222, "kicad": 222, "expansions": 8752353, "seconds": 18.0},                    # (226)
+    "StickHub": {"routed": 222, "kicad": 222, "expansions": 8840897, "seconds": 18.0},                    # (226)
     # Plan item 36 (pc/0006): 40 off-board pads not counted. Updated at Step S8 (pc/0023).
     "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 4342918, "seconds": 5.0},  # (160; 40 off the board are not counted: plan item 36. pc/0005 and earlier counted 200)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1029658, "seconds": 1.1},            # (112)
