@@ -8,6 +8,7 @@ add_executable(kr_tests
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
+  test_current_infer.cpp
   test_thermal_dc.cpp
   test_length_match.cpp
   test_board_audit.cpp
