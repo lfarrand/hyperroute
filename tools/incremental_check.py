@@ -229,8 +229,8 @@ def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, rout
     # Retained pours must be refilled around the moved part and the new copper before they can be
     # judged: stale fills would report clearance errors, or hide missing connections, that the
     # filled board does not have. Every board is refilled alike (a no-op without zones).
-    baseline = kr.drc(moved, os.path.join(outdir, name + ".moved.drc.json"), refill=True)
-    after = kr.drc(rerouted, refill=True)
+    baseline = kr.drc(moved, os.path.join(outdir, name + ".moved.drc.json"), refill=True, all_track_errors=True)
+    after = kr.drc(rerouted, refill=True, all_track_errors=True)
     new = new_violations_by_place(after["report"], baseline["report"])
     result["new_violations"] = new
     if new:

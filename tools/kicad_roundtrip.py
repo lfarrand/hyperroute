@@ -1416,12 +1416,14 @@ def open_not_reported(open_by_kicad, report, left_alone=()):
     return sorted(n for n in open_by_kicad if n not in told)
 
 
-def drc(board_path, report=None, refill=False):
+def drc(board_path, report=None, refill=False, all_track_errors=False):
     report = report or os.path.splitext(board_path)[0] + ".drc.json"
     _remove(report)  # never read a previous run's report
-    # Report every error per track (--all-track-errors) so a track shorting two pads cannot
-    # non-deterministically pick one pad in the baseline and the other after SES re-import.
-    cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--all-track-errors", "--output", report]
+    cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--output", report]
+    if all_track_errors:
+        # Moved-part incremental checks pass all_track_errors=True so a pre-existing track
+        # shorting two pads reports both deterministically before and after SES import.
+        cmd.append("--all-track-errors")
     if refill:  # pours must be refilled around the new copper before they can be judged
         cmd.append("--refill-zones")
     proc = run_hidden(cmd + [board_path], check=False, capture_output=True, text=True)

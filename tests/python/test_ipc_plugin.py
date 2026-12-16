@@ -1793,7 +1793,10 @@ class HeadlessCheck(unittest.TestCase):
             ed.act(action)
             return exits.get(action, 0), seconds, "the action's output"
 
-        def fake_drc(path, report=None, refill=False):
+        drc_calls = []
+
+        def fake_drc(path, report=None, refill=False, all_track_errors=False):
+            drc_calls.append((path, all_track_errors))
             return {"unconnected": counts[path], "signatures": ["new"] if path in ("bad",) else [], "report": path}
         def like_import(path):
             return {"Z": [("via", "", 1, 1, 1, 1, 600)]} if "unlike import" in ed.faults else ed.copper()
@@ -1803,6 +1806,7 @@ class HeadlessCheck(unittest.TestCase):
                 mock.patch.object(hc.kr, "new_violations", lambda after, base: ["v"] if "drc route" in ed.faults else []), \
                 mock.patch.object(hc.ic, "new_violations_by_place",
                                   lambda a, b: ["v"] if "drc reroute" in ed.faults else []):
+            ed.drc_calls = drc_calls
             return hc.check(ed, "router", "python", "out", "Q1", 0.0, 3.0, max_seconds), ed
 
     def test_a_clean_run(self):
@@ -1815,6 +1819,13 @@ class HeadlessCheck(unittest.TestCase):
         self.assertEqual(result["reroute_selected_parts"]["untouched_nets_changed"], [])
         self.assertEqual(result["route_unrouted"]["tracks_and_vias"], 2)
         self.assertFalse(result["explain_unrouted"]["changed_the_board"])
+        self.assertEqual(ed.drc_calls, [
+            ("stripped.kicad_pcb", False),
+            ("routed.kicad_pcb", False),
+            ("ref", False),
+            ("moved.kicad_pcb", True),
+            ("rerouted.kicad_pcb", True),
+        ])
 
     def test_each_fault_fails_its_check(self):
         for faults, kw, text in (
