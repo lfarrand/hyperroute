@@ -1,5 +1,15 @@
 # HyperRoute: status
 
+**Plan update on 2026-12-16 (against `main` at `8d88aa04`, PR #1–#252 shipping-fix audit).** All
+251 open and closed pull requests (`#1`–`#252`) were audited for remaining undone "What I would fix
+before shipping" items and verified against live `main` (`8d88aa04`). Ten grouped pre-ship
+hardening, packaging, harness, CLI/plugin, recovery, scaling and test-hygiene items (**88 to 97**,
+[Phase R](docs/PLAN.md#phase-r-added-on-2026-12-16-pre-ship-hardening-packaging-and-follow-ups-from-prs-1252-items-88-to-97))
+were added to [docs/PLAN.md](docs/PLAN.md) (with **88** placed in step 5 ahead of **20**'s `v0.2`
+release tag and **89 to 97** queued in step 9), bringing the numbered plan to **97 items — 50 done,
+3 in progress, 43 open, and 1 blocked**. Status closeouts for items 1–87 merged since `c76daf1b`
+stay deferred to the consolidated post-benchmark reconciliation pass.
+
 **Status on 2026-12-15 (evening, reconciled against `main` at `c76daf1b`).** Three more pull
 requests merged on 15 December (#202 CI speedup with ccache + Ninja, 4-shard Catch2, and parallel
 Python coverage; #203 prior docs reconciliation + Phase P; and #204 Step S13 `--global-route`
@@ -203,13 +213,14 @@ compute. In short:
 2. Wave 2: **14** (third regional-repair candidate approved by Lee), **15** (Step C9 `--escape-planner` default, approved by Lee), **87** (soft via renegotiation + unroutable pruning & rollback), and **81** (`MC9`, unblocked by item 31 and prioritized ahead of `GPU1`).
 3. Wave 3: **41**, **53**, **85** (live browser viewer `--live`), and **86** (atomic checkpoints, graceful `Ctrl+C`, watchdog, `--initial-session`).
 4. Wave 4: **82** (`MC10`), **83** (`GPU1`), and **5** when Lee's boards arrive.
-5. Then: **18** and **20** (item 19 done 2026-11-28, no-go).
+5. Then: **18**, **88** (before tagging item 20), and **20** (item 19 done 2026-11-28, no-go).
 6. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**,
    then evaluate batched GPU dense-BGA escape and multi-layer assignment in **84**
    (differential-pair items 56–60 done 2026-12-13; item 62 done 2026-12-14).
 7. Remaining KRT feature parity (decision 34 / K4, with items 65 and 68 pulled into Wave 1 for Automatic Power Planes): **66**, **67** and **69**; then **70** and **71**; and **72**.
 8. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
+9. Pre-ship hardening, harness, CLI/plugin and scaling follow-ups (Phase R, audited from PRs #1–#252): **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96** and **97** (items 90 and 97 have no open dependencies; item 88 sits in step 5 ahead of item 20).
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
 flight have their pull requests raised: 36, 37, 38, 39 and 40 are done. Next are 14, 15 and 41.
