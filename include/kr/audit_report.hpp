@@ -46,6 +46,10 @@ struct UnifiedAuditOptions {
     bool strict_fab_drills = false;
     bool strict_decoupling = false;
 
+    // Optional raw .kicad_dru text (preserves full priority/disallow/via_span
+    // constraints for DruRuleEngine candidate verification inside ImprovementGate).
+    std::string raw_dru_text;
+
     std::string board_name;
 };
 

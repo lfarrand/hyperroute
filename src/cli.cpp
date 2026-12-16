@@ -15,6 +15,7 @@
 
 #include "kr/audit_report.hpp"
 #include "kr/current_sizing.hpp"
+#include "kr/dru_rules.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -1673,21 +1674,29 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --pcb-in must end in .kicad_pcb for audit/teardrop operations\n";
             return kExitUsage;
         }
+        fs::path companion_pro = pcb_in_path;
+        companion_pro.replace_extension(".kicad_pro");
+        fs::path companion_dru = pcb_in_path;
+        companion_dru.replace_extension(".kicad_dru");
+
         if (!pcb_out.empty()) {
             const fs::path pcb_out_path(pcb_out);
             if (lower_extension(pcb_out_path) != ".kicad_pcb") {
                 err << "error: --pcb-out must end in .kicad_pcb (refusing to write '" << pcb_out << "')\n";
                 return kExitUsage;
             }
-            if (same_file(pcb_out_path, pcb_in_path)) {
-                err << "error: --pcb-out must not overwrite --pcb-in\n";
+            if (same_file(pcb_out_path, pcb_in_path) || same_file(pcb_out_path, companion_pro) ||
+                same_file(pcb_out_path, companion_dru) ||
+                (!currents_file.empty() && same_file(pcb_out_path, fs::path(currents_file)))) {
+                err << "error: --pcb-out must not overwrite an input or companion project file\n";
                 return kExitUsage;
             }
         }
         auto check_report_alias = [&](const std::string& p, const char* flag) -> bool {
             if (p.empty()) return true;
             const fs::path rp(p);
-            if (same_file(rp, pcb_in_path) ||
+            if (same_file(rp, pcb_in_path) || same_file(rp, companion_pro) || same_file(rp, companion_dru) ||
+                (!currents_file.empty() && same_file(rp, fs::path(currents_file))) ||
                 (!pcb_out.empty() && same_file(rp, fs::path(pcb_out))) ||
                 (!input.empty() && same_file(rp, fs::path(input))) ||
                 (!output.empty() && same_file(rp, fs::path(output))) ||
@@ -1716,9 +1725,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         KiCadPcb pcb_doc;
         KiCadDesignRules design_rules;
+        std::string raw_dru_text;
         try {
             pcb_doc = read_kicad_pcb_file(pcb_in);
             design_rules = load_kicad_design_rules(pcb_in);
+            raw_dru_text = load_companion_dru_text(pcb_in);
         } catch (const std::exception& e) {
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
             return kExitError;
@@ -1729,8 +1740,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
         uopt.apply_hygiene_repairs = repair_hygiene;
         uopt.apply_teardrops = add_teardrops;
+        uopt.raw_dru_text = std::move(raw_dru_text);
         uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
         uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
+        uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
 
         UnifiedAuditResult ures;
         try {
@@ -1740,7 +1753,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitError;
         }
 
-        const std::vector<fs::path> protected_inputs = {fs::path(pcb_in)};
+        fs::path cpro(pcb_in);
+        cpro.replace_extension(".kicad_pro");
+        fs::path cdru(pcb_in);
+        cdru.replace_extension(".kicad_dru");
+        std::vector<fs::path> protected_inputs = {fs::path(pcb_in), cpro, cdru};
+        if (!currents_file.empty()) protected_inputs.emplace_back(currents_file);
         if (!pcb_out.empty()) {
             const std::string& out_bytes = ures.pcb_modified ? ures.updated_pcb_text : pcb_doc.serialize();
             if (!write_atomic_bytes(fs::path(pcb_out), out_bytes, protected_inputs, "output", err)) {
@@ -2082,7 +2100,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: cannot format native .kicad_pcb '" << pcb_out << "': " << e.what() << "\n";
             return kExitError;
         }
-        const std::vector<fs::path> protected_inputs = {in_path, fs::path(pcb_in)};
+        fs::path cpro(pcb_in);
+        cpro.replace_extension(".kicad_pro");
+        fs::path cdru(pcb_in);
+        cdru.replace_extension(".kicad_dru");
+        std::vector<fs::path> protected_inputs = {in_path, fs::path(pcb_in), cpro, cdru};
+        if (!currents_file.empty()) protected_inputs.emplace_back(currents_file);
         if (audit_or_mutate) {
             try {
                 KiCadPcb routed_pcb = read_kicad_pcb(pcb_bytes);
@@ -2092,14 +2115,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
                 uopt.apply_hygiene_repairs = repair_hygiene;
                 uopt.apply_teardrops = add_teardrops;
+                uopt.raw_dru_text = load_companion_dru_text(pcb_in);
                 uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
                 uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
+                uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
                 BoardVerdictInput vi;
                 vi.total_connections = res.connections;
                 vi.routed_connections = res.connections_routed;
                 vi.unrouted_connections = std::max(0, res.connections - res.connections_routed);
                 vi.connections_not_attempted = board.connections_not_attempted;
-                vi.drc_violations = 0;
+                vi.drc_violations = static_cast<int>(res.existing_violations.size());
                 uopt.board_audit.verdict_input = vi;
 
                 UnifiedAuditResult ures = run_unified_board_audit(routed_pcb, &design_rules, uopt);
@@ -2241,6 +2266,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         r << "],\n  \"notes\": [";
         for (std::size_t i = 0; i < res.notes.size(); ++i) r << (i ? ", " : "") << json_str(res.notes[i]);
         r << "]\n}\n";
+    }
+    // When an audit flag was active in post-route mode, return the unified verdict exit code
+    // so CLI exit status matches the emitted JSON/HTML verdict. Legacy runs without audit flags
+    // preserve kExitPartial (2) / kExitOk (0).
+    if (post_route_audit && (audit_board_flag || !audit_json_path.empty() || !report_html_path.empty())) {
+        return post_route_audit->verdict.exit_code;
     }
     // A pin that was not found leaves the board short of a connection however the routing went.
     return unrouted > 0 || !board.pins_not_found.empty() ? kExitPartial : kExitOk;
