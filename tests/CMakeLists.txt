@@ -4,10 +4,12 @@ add_executable(kr_tests
   test_dsn_reader.cpp
   test_kicad_pcb.cpp
   test_dru_rules.cpp
+  test_placement_io.cpp
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
+  test_current_infer.cpp
   test_thermal_dc.cpp
   test_length_match.cpp
   test_board_audit.cpp
@@ -56,6 +58,8 @@ add_executable(kr_tests
   test_bus_guidance.cpp
   test_conflict_sat.cpp
   test_rnd_endgame.cpp
+  test_via_renegotiate.cpp
+  test_region_infer.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)

@@ -31,15 +31,18 @@ add_library(kr_core STATIC
   src/dsn_reader.cpp
   src/kicad_pcb.cpp
   src/dru_rules.cpp
+  src/placement_io.cpp
   src/diff_pair_router.cpp
   src/diff_pair_inspector.cpp
   src/diff_pair_tuner.cpp
   src/current_sizing.cpp
+  src/current_infer.cpp
   src/thermal_dc.cpp
   src/length_match.cpp
   src/placer.cpp
   src/board_audit.cpp
   src/conflict_sat.cpp
+  src/region_infer.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
