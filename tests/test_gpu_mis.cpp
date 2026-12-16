@@ -13,9 +13,11 @@
 #include <numeric>
 #include <random>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "fixtures.hpp"
+#include "kr/conflict_sat.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/gpu_mis.hpp"
 #include "kr/router.hpp"
@@ -71,8 +73,8 @@ NetRoute make_poly_route(int layer, double width, std::vector<Vec2> pts) {
     return nr;
 }
 
-ConflictGraph build_bulk_graph(int num_nets, int cands_per_net, int target_edges, std::uint32_t seed) {
-    ConflictGraph g;
+MisConflictGraph build_bulk_graph(int num_nets, int cands_per_net, int target_edges, std::uint32_t seed) {
+    MisConflictGraph g;
     g.enforce_one_per_net = true;
     const int n = num_nets * cands_per_net;
     g.keys.reserve(static_cast<std::size_t>(n));
@@ -185,10 +187,10 @@ TEST_CASE("gpu_mis: fixed-point integer scoring is exact and overflow-safe", "[g
 }
 
 TEST_CASE("gpu_mis: WDDM TDR chunking bounds candidates, edges, and <= 2s guard", "[gpu_mis]") {
-    ConflictGraph empty;
+    MisConflictGraph empty;
     CHECK(plan_tdr_chunks(empty).empty());
 
-    ConflictGraph g = build_bulk_graph(120, 2, 500, 12345u);
+    MisConflictGraph g = build_bulk_graph(120, 2, 500, 12345u);
     TdrChunkConfig cfg;
     cfg.max_chunk_candidates = 40;
     cfg.max_chunk_edges = 200;
@@ -223,7 +225,7 @@ TEST_CASE("gpu_mis: WDDM TDR chunking bounds candidates, edges, and <= 2s guard"
         MisOptions mo;
         mo.chunking = tight;
         mo.chunking.estimated_ns_per_candidate = 5'000'000;  // 5 ms for 1 candidate > 1 ms
-        ConflictGraph small;
+        MisConflictGraph small;
         small.keys = {{0, 0}, {1, 0}};
         const auto res = select_conflict_mis(small, {10, 20}, {}, mo);
         CHECK_FALSE(res.report.tdr_guard_satisfied);
@@ -244,7 +246,7 @@ TEST_CASE("gpu_mis: WDDM TDR chunking bounds candidates, edges, and <= 2s guard"
 }
 
 TEST_CASE("gpu_mis: adversarial, corrupted, and permuted GPU advisory invariants", "[gpu_mis]") {
-    ConflictGraph g = build_bulk_graph(128, 3, 900, 8301u);
+    MisConflictGraph g = build_bulk_graph(128, 3, 900, 8301u);
     const int n = static_cast<int>(g.keys.size());
     std::vector<std::int64_t> cpu_scores(static_cast<std::size_t>(n));
     for (int i = 0; i < n; ++i) cpu_scores[static_cast<std::size_t>(i)] = 1000 - (i % 17) * 50;
@@ -372,7 +374,7 @@ TEST_CASE("gpu_mis: adversarial, corrupted, and permuted GPU advisory invariants
         std::vector<int> inv(static_cast<std::size_t>(n));
         for (int i = 0; i < n; ++i) inv[static_cast<std::size_t>(perm[static_cast<std::size_t>(i)])] = i;
 
-        ConflictGraph pg;
+        MisConflictGraph pg;
         pg.enforce_one_per_net = g.enforce_one_per_net;
         pg.keys.resize(static_cast<std::size_t>(n));
         std::vector<std::int64_t> pscores(static_cast<std::size_t>(n));
@@ -401,7 +403,7 @@ TEST_CASE("gpu_mis: adversarial, corrupted, and permuted GPU advisory invariants
     }
 
     SECTION("verify_mis_independent and verify_mis_maximal diagnose every failure mode") {
-        ConflictGraph sg;
+        MisConflictGraph sg;
         sg.keys = {{0, 0}, {0, 1}, {1, 0}, {2, 0}};
         sg.edges = {{0, 2}};
         sg.enforce_one_per_net = true;
@@ -439,34 +441,34 @@ TEST_CASE("gpu_mis: CPU-authoritative exact-clearance commit gate rejects DRC-vi
 
     // Build candidate routes:
     // Candidate 0: Net 0 legal straight wire along y = 4000
-    CandidateRoute n0_legal;
+    MisCandidateRoute n0_legal;
     n0_legal.key = {0, 0};
     n0_legal.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
 
     // Candidate 1: Net 1 ILLEGAL DRC-violating route that shorts straight across Net 0's pad A1 (3000, 4000)!
-    CandidateRoute n1_illegal;
+    MisCandidateRoute n1_illegal;
     n1_illegal.key = {1, 0};
     n1_illegal.route = make_poly_route(0, 250.0, {{3000, 8000}, {3000, 4000}, {21000, 4000}, {21000, 8000}});
 
     // Candidate 2: Net 1 LEGAL route along y = 8000 (higher score)
-    CandidateRoute n1_legal;
+    MisCandidateRoute n1_legal;
     n1_legal.key = {1, 1};
     n1_legal.route = make_straight_route(0, 250.0, {3000, 8000}, {21000, 8000});
 
     // Candidate 3: Net 1 LEGAL detour route along y = 9000 (lower score fallback alternative)
-    CandidateRoute n1_detour;
+    MisCandidateRoute n1_detour;
     n1_detour.key = {1, 2};
     n1_detour.route = make_poly_route(0, 250.0, {{3000, 8000}, {3000, 9000}, {21000, 9000}, {21000, 8000}});
 
     // Candidate 4: Net 2 LEGAL route along y = 12000
-    CandidateRoute n2_legal;
+    MisCandidateRoute n2_legal;
     n2_legal.key = {2, 0};
     n2_legal.route = make_straight_route(0, 250.0, {3000, 12000}, {21000, 12000});
 
-    const std::vector<CandidateRoute> candidates = {n0_legal, n1_illegal, n1_legal, n1_detour, n2_legal};
+    const std::vector<MisCandidateRoute> candidates = {n0_legal, n1_illegal, n1_legal, n1_detour, n2_legal};
 
     // Build conflict graph from candidate geometry: n1_illegal conflicts with n0_legal!
-    const ConflictGraph cg = build_conflict_graph_from_candidates(board, candidates, opt, true);
+    const MisConflictGraph cg = build_conflict_graph_from_candidates(board, candidates, opt, true);
     CHECK(cg.keys.size() == 5);
     CHECK_FALSE(cg.edges.empty());
 
@@ -476,7 +478,7 @@ TEST_CASE("gpu_mis: CPU-authoritative exact-clearance commit gate rejects DRC-vi
 
     // Simulate a graph where the GPU also omitted the edge against Net 0's static pad
     // (static-pad clearance violations cannot be seen from candidate-vs-candidate edges alone!).
-    ConflictGraph sparse_cg;
+    MisConflictGraph sparse_cg;
     sparse_cg.keys = {{0, 0}, {1, 0}, {1, 1}, {1, 2}, {2, 0}};
     sparse_cg.enforce_one_per_net = true;
 
@@ -521,37 +523,37 @@ TEST_CASE("gpu_mis: CPU-authoritative exact-clearance commit gate rejects DRC-vi
     }
 
     SECTION("malformed candidate payloads and crafted MisResult indices are safely rejected") {
-        std::vector<CandidateRoute> bad_cands;
+        std::vector<MisCandidateRoute> bad_cands;
         // 0: invalid net_id
         bad_cands.push_back({{99, 0}, n0_legal.route, {}});
         // 1: invalid wire layer
-        CandidateRoute bad_layer = n0_legal;
+        MisCandidateRoute bad_layer = n0_legal;
         bad_layer.route.wires[0].layer = 9;
         bad_cands.push_back(bad_layer);
         // 2: non-positive width
-        CandidateRoute bad_width = n0_legal;
+        MisCandidateRoute bad_width = n0_legal;
         bad_width.route.wires[0].width = 0.0;
         bad_cands.push_back(bad_width);
         // 3: wire with < 2 points
-        CandidateRoute bad_pts = n0_legal;
+        MisCandidateRoute bad_pts = n0_legal;
         bad_pts.route.wires[0].pts = {{3000, 4000}};
         bad_cands.push_back(bad_pts);
         // 4: NaN coordinate
-        CandidateRoute bad_nan = n0_legal;
+        MisCandidateRoute bad_nan = n0_legal;
         bad_nan.route.wires[0].pts[1].x = std::numeric_limits<double>::quiet_NaN();
         bad_cands.push_back(bad_nan);
         // 5: invalid via padstack
-        CandidateRoute bad_via_ps = n0_legal;
+        MisCandidateRoute bad_via_ps = n0_legal;
         bad_via_ps.route.vias.push_back({99, {5000, 4000}});
         bad_cands.push_back(bad_via_ps);
         // 6: NaN via coordinate
-        CandidateRoute bad_via_pos = n0_legal;
+        MisCandidateRoute bad_via_pos = n0_legal;
         bad_via_pos.route.vias.push_back({0, {std::numeric_limits<double>::quiet_NaN(), 4000}});
         bad_cands.push_back(bad_via_pos);
         // 7 & 8: two legal candidates for net 0 -> second rejected as duplicate net in crafted MisResult
-        CandidateRoute dup_a = n0_legal;
+        MisCandidateRoute dup_a = n0_legal;
         dup_a.key = {0, 0};
-        CandidateRoute dup_b = n0_legal;
+        MisCandidateRoute dup_b = n0_legal;
         dup_b.key = {0, 1};
         bad_cands.push_back(dup_a);
         bad_cands.push_back(dup_b);
@@ -567,23 +569,23 @@ TEST_CASE("gpu_mis: CPU-authoritative exact-clearance commit gate rejects DRC-vi
     }
 
     SECTION("geometric conflict graph handles different layers and via hole-to-hole spacing") {
-        CandidateRoute top_wire;
+        MisCandidateRoute top_wire;
         top_wire.key = {0, 0};
         top_wire.route = make_straight_route(0, 250.0, {3000, 4000}, {10000, 4000});
 
-        CandidateRoute bot_wire;
+        MisCandidateRoute bot_wire;
         bot_wire.key = {1, 0};
         bot_wire.route = make_straight_route(1, 250.0, {3000, 4000}, {10000, 4000});
 
-        CandidateRoute via_a;
+        MisCandidateRoute via_a;
         via_a.key = {0, 1};
         via_a.route.vias.push_back({0, {6000, 6000}});
 
-        CandidateRoute via_b;
+        MisCandidateRoute via_b;
         via_b.key = {2, 0};
         via_b.route.vias.push_back({0, {6100, 6000}});  // 100 um apart -> violates via & hole-to-hole
 
-        const ConflictGraph g2 =
+        const MisConflictGraph g2 =
             build_conflict_graph_from_candidates(board, {top_wire, bot_wire, via_a, via_b}, opt);
         // top_wire (0) and bot_wire (1) on different layers do NOT conflict.
         bool has_0_1 = false;
@@ -599,7 +601,7 @@ TEST_CASE("gpu_mis: CPU-authoritative exact-clearance commit gate rejects DRC-vi
 
 TEST_CASE("gpu_mis: bulk 4,096-candidate >= 10,000-edge chunked MIS is deterministic (1t == 16t) with telemetry JSON",
           "[gpu_mis][scale]") {
-    const ConflictGraph g = build_bulk_graph(1024, 4, 14000, 20261215u);
+    const MisConflictGraph g = build_bulk_graph(1024, 4, 14000, 20261215u);
     REQUIRE(g.keys.size() == 4096);
 
     std::vector<CandidateMetrics> metrics;
@@ -674,11 +676,11 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
         base.connections = 3;
         for (auto& nr : base.nets) nr.connections = 1;
 
-        CandidateRoute too_narrow;
+        MisCandidateRoute too_narrow;
         too_narrow.key = {0, 0};
         too_narrow.route = make_straight_route(0, 100.0, {3000, 4000}, {21000, 4000});
 
-        CandidateRoute compliant;
+        MisCandidateRoute compliant;
         compliant.key = {0, 1};
         compliant.route = make_straight_route(0, 500.0, {3000, 4000}, {21000, 4000});
 
@@ -704,7 +706,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
         no_neck.neckdown_um = 0.0;
         Board b2 = make_three_net_board();
         b2.nets[1].width = 400.0;
-        CandidateRoute narrow_n1;
+        MisCandidateRoute narrow_n1;
         narrow_n1.key = {1, 0};
         narrow_n1.route = make_straight_route(0, 250.0, {3000, 8000}, {21000, 8000});
         MisResult mis_n1;
@@ -729,25 +731,25 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
         REQUIRE(copper_connected(board, base, 0));
 
         // 0: empty candidate falsely claiming complete!
-        CandidateRoute empty_liar;
+        MisCandidateRoute empty_liar;
         empty_liar.key = {0, 0};
         empty_liar.route.connections = 1;
         empty_liar.route.connections_routed = 1;
 
         // 1: disconnected stub stopping 1000 um short of pad A2 (21000, 4000)
-        CandidateRoute disconnected;
+        MisCandidateRoute disconnected;
         disconnected.key = {0, 1};
         disconnected.route = make_straight_route(0, 250.0, {3000, 4000}, {19000, 4000});
 
         // 2: invalid claimed counts (routed > connections)
-        CandidateRoute bad_counts;
+        MisCandidateRoute bad_counts;
         bad_counts.key = {0, 2};
         bad_counts.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
         bad_counts.route.connections = 1;
         bad_counts.route.connections_routed = 2;
 
         // 3: genuinely connected 2-layer route using a via for Net 1
-        CandidateRoute via_route;
+        MisCandidateRoute via_route;
         via_route.key = {1, 0};
         via_route.route.connections = 1;
         via_route.route.connections_routed = 1;
@@ -782,7 +784,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
         // Also exercise retained FixedWire + FixedVia incremental connectivity for Net 2.
         board.fixed_wires.push_back({2, 0, 250.0, {{3000, 12000}, {12000, 12000}}});
         board.fixed_vias.push_back({2, 0, {12000, 12000}});
-        CandidateRoute inc_n2;
+        MisCandidateRoute inc_n2;
         inc_n2.key = {2, 0};
         inc_n2.route = make_straight_route(0, 250.0, {12000, 12000}, {21000, 12000});
         MisResult m_inc;
@@ -809,7 +811,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
 
         // Case A: replacing Net 0 with a DIFFERENT 1-violation route (via moved to (12000, 100),
         // exact same violation count 1 == 1!) must be REJECTED.
-        CandidateRoute n0_diff_illegal;
+        MisCandidateRoute n0_diff_illegal;
         n0_diff_illegal.key = {0, 0};
         n0_diff_illegal.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
         n0_diff_illegal.route.vias.push_back({0, {12000, 100}});
@@ -828,11 +830,11 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
         // Case B: Net 0 commits a LEGAL route (fixing its 1 violation -> 0 violations), while Net 1
         // proposes a 1-violation route (via at (12000, 15900), exact same count 1 == 1 as original base!).
         // The freed baseline count MUST NOT act as an allowance for Net 1!
-        CandidateRoute n0_legal;
+        MisCandidateRoute n0_legal;
         n0_legal.key = {0, 0};
         n0_legal.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
 
-        CandidateRoute n1_illegal;
+        MisCandidateRoute n1_illegal;
         n1_illegal.key = {1, 0};
         n1_illegal.route = make_straight_route(0, 250.0, {3000, 8000}, {21000, 8000});
         n1_illegal.route.vias.push_back({0, {12000, 15900}});
@@ -864,7 +866,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
         const auto pair_base_v = verify_routes(board, base_pair, opt);
         REQUIRE(pair_base_v.size() == 1);
 
-        CandidateRoute n1_moved_via;
+        MisCandidateRoute n1_moved_via;
         n1_moved_via.key = {1, 0};
         n1_moved_via.route = make_straight_route(0, 250.0, {3000, 8000}, {21000, 8000});
         n1_moved_via.route.vias.push_back({0, {10200, 6000}});
@@ -885,7 +887,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
     }
 
     SECTION("Finding 4: negative finite raw score overflow (-1e308 * 1000 -> -Inf) saturates to INT64_MIN") {
-        ConflictGraph g;
+        MisConflictGraph g;
         g.keys = {{0, 0}, {1, 0}, {2, 0}};
         g.edges = {{0, 1}};  // vertex 0 (-1e308) competes directly with vertex 1 (+1.0)
 
@@ -918,30 +920,30 @@ TEST_CASE("gpu_mis: regression tests for PR #230 review findings 1-6", "[gpu_mis
         // 600 um via (300 um drill) at (6000, 6000); 250 um track at y = 6700 (700 um center distance).
         // Copper gap = 700 - 300 - 125 = 275 um >= 201 um (copper OK),
         // but drill-to-copper = 700 - 125 = 575 um < 150 + 500 + 10 = 660 um (hole clearance VIOLATED!).
-        CandidateRoute via_cand;
+        MisCandidateRoute via_cand;
         via_cand.key = {0, 0};
         via_cand.route.vias.push_back({0, {6000.0, 6000.0}});
 
-        CandidateRoute track_cand;
+        MisCandidateRoute track_cand;
         track_cand.key = {1, 0};
         track_cand.route = make_straight_route(0, 250.0, {3000.0, 6700.0}, {10000.0, 6700.0});
 
-        const ConflictGraph g_vt = build_conflict_graph_from_candidates(board, {via_cand, track_cand}, opt);
+        const MisConflictGraph g_vt = build_conflict_graph_from_candidates(board, {via_cand, track_cand}, opt);
         CHECK(g_vt.edges.size() == 1);
 
         // Symmetric order: track first, via second.
-        const ConflictGraph g_tv = build_conflict_graph_from_candidates(board, {track_cand, via_cand}, opt);
+        const MisConflictGraph g_tv = build_conflict_graph_from_candidates(board, {track_cand, via_cand}, opt);
         CHECK(g_tv.edges.size() == 1);
 
         // Relaxing hole_clearance_um to 200 um (need = 150 + 200 + 10 = 360 <= 575) clears the conflict.
         opt.hole_clearance_um = 200.0;
-        const ConflictGraph g_ok = build_conflict_graph_from_candidates(board, {via_cand, track_cand}, opt);
+        const MisConflictGraph g_ok = build_conflict_graph_from_candidates(board, {via_cand, track_cand}, opt);
         CHECK(g_ok.edges.empty());
     }
 
     SECTION("Finding 6: singleton chunk exceeding max_chunk_edges flags edge_cap_exceeded and unsafe TDR guard") {
         // 4-edge star: center vertex 0 connected to leaves 1, 2, 3, 4.
-        ConflictGraph star;
+        MisConflictGraph star;
         star.keys = {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}};
         star.edges = {{0, 1}, {0, 2}, {0, 3}, {0, 4}};
 
@@ -976,7 +978,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
         for (auto& nr : base.nets) nr.connections = 1;
 
         // Full 18 mm track at 250 um width extends far outside the 1000 um pad neckdown zones -> REJECTED!
-        CandidateRoute full_narrow;
+        MisCandidateRoute full_narrow;
         full_narrow.key = {0, 0};
         full_narrow.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
 
@@ -989,7 +991,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
         CHECK(cr_bad.rejected_candidates[0].reason.find("neckdown") != std::string::npos);
 
         // Legal neckdown: 250 um stubs within 1000 um of pads A1 & A2, 500 um trunk across the middle -> ACCEPTED!
-        CandidateRoute zoned_neck;
+        MisCandidateRoute zoned_neck;
         zoned_neck.key = {0, 1};
         zoned_neck.route.connections = 1;
         zoned_neck.route.connections_routed = 1;
@@ -1039,7 +1041,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
         for (auto& nr : base.nets) nr.connections = 1;
 
         // Round-2 #2a: L0 wire -> L0-L1 blind via -> L3 wire CANNOT bridge L0 to L3!
-        CandidateRoute false_bridge;
+        MisCandidateRoute false_bridge;
         false_bridge.key = {0, 0};
         false_bridge.route.connections = 1;
         false_bridge.route.connections_routed = 1;
@@ -1056,7 +1058,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
         // Round-2 #2b: Retained FixedVia with L0-L1 instance override also cannot bridge to L3.
         Board board_fv = board;
         board_fv.fixed_vias.push_back({0, 0, {12000, 4000}, ViaKind::Blind, 0, 1});
-        CandidateRoute fv_bridge;
+        MisCandidateRoute fv_bridge;
         fv_bridge.key = {0, 1};
         fv_bridge.route.connections = 1;
         fv_bridge.route.connections_routed = 1;
@@ -1070,7 +1072,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
         Board board_l1 = board;
         board_l1.pads[1].copper.clear();
         board_l1.pads[1].copper.push_back({1, Shape::circle({21000, 4000}, 400.0)});
-        CandidateRoute true_bridge;
+        MisCandidateRoute true_bridge;
         true_bridge.key = {0, 2};
         true_bridge.route.connections = 1;
         true_bridge.route.connections_routed = 1;
@@ -1083,23 +1085,23 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
         CHECK(copper_connected(board_l1, cr_true.committed, 0));
 
         // Round-2 #5: L0-L1 blind via on Net 0 directly over Net 1's L3 track has NO conflict edge!
-        CandidateRoute blind_cand;
+        MisCandidateRoute blind_cand;
         blind_cand.key = {0, 0};
         blind_cand.route.vias.push_back({blind_ps, {10000, 6000}});
 
-        CandidateRoute l3_track;
+        MisCandidateRoute l3_track;
         l3_track.key = {1, 0};
         l3_track.route = make_straight_route(3, 250.0, {3000, 6000}, {18000, 6000});
 
-        CandidateRoute l1_track;
+        MisCandidateRoute l1_track;
         l1_track.key = {1, 1};
         l1_track.route = make_straight_route(1, 250.0, {3000, 6000}, {18000, 6000});
 
-        const ConflictGraph g_disjoint =
+        const MisConflictGraph g_disjoint =
             build_conflict_graph_from_candidates(board, {blind_cand, l3_track}, opt);
         CHECK(g_disjoint.edges.empty());
 
-        const ConflictGraph g_overlap =
+        const MisConflictGraph g_overlap =
             build_conflict_graph_from_candidates(board, {blind_cand, l1_track}, opt);
         CHECK(g_overlap.edges.size() == 1);
     }
@@ -1122,14 +1124,14 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
         base.connections = 2;
 
         // Candidate joins only P1-P2 and lowers connections from 2 to 1 to appear complete -> REJECTED!
-        CandidateRoute lowered;
+        MisCandidateRoute lowered;
         lowered.key = {0, 0};
         lowered.route = make_straight_route(0, 250.0, {3000, 6000}, {12000, 6000});
         lowered.route.connections = 1;
         lowered.route.connections_routed = 1;
 
         // Candidate honestly reports connections=2, routed=2 while joining all 3 pads -> ACCEPTED!
-        CandidateRoute full_tri;
+        MisCandidateRoute full_tri;
         full_tri.key = {0, 1};
         full_tri.route = make_straight_route(0, 250.0, {3000, 6000}, {21000, 6000});
         full_tri.route.connections = 2;
@@ -1168,24 +1170,24 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
 
         // Two 250 um tracks (radius 125 um each):
         // Center separation 453 um -> copper gap = 203 um < 205.08 um (MUST conflict!).
-        CandidateRoute t0;
+        MisCandidateRoute t0;
         t0.key = {0, 0};
         t0.route = make_straight_route(0, 250.0, {3000, 5000}, {18000, 5000});
 
-        CandidateRoute t1_too_close;
+        MisCandidateRoute t1_too_close;
         t1_too_close.key = {1, 0};
         t1_too_close.route = make_straight_route(0, 250.0, {3000, 5453}, {18000, 5453});
 
         // Center separation 456 um -> copper gap = 206 um >= 205.08 um (legal, NO conflict).
-        CandidateRoute t1_legal;
+        MisCandidateRoute t1_legal;
         t1_legal.key = {1, 1};
         t1_legal.route = make_straight_route(0, 250.0, {3000, 5456}, {18000, 5456});
 
-        const ConflictGraph g_close =
+        const MisConflictGraph g_close =
             build_conflict_graph_from_candidates(board, {t0, t1_too_close}, opt);
         CHECK(g_close.edges.size() == 1);
 
-        const ConflictGraph g_ok =
+        const MisConflictGraph g_ok =
             build_conflict_graph_from_candidates(board, {t0, t1_legal}, opt);
         CHECK(g_ok.edges.empty());
     }
@@ -1212,7 +1214,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
         base.nets.resize(board.nets.size());
 
         // 1. Single-pad legal fan-out: F.Cu stub from U1 (5000,5000) to (7000,5000) + via into B.Cu pour.
-        CandidateRoute gnd_ok;
+        MisCandidateRoute gnd_ok;
         gnd_ok.key = {gnd, 0};
         gnd_ok.route.connections = 1;
         gnd_ok.route.connections_routed = 1;
@@ -1227,7 +1229,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
         CHECK(cr_gnd_ok.committed.nets[static_cast<std::size_t>(gnd)].complete());
 
         // 2. Single-pad illegal fan-out: via placed INSIDE the plane window at (5500, 5000) -> REJECTED!
-        CandidateRoute gnd_in_window;
+        MisCandidateRoute gnd_in_window;
         gnd_in_window.key = {gnd, 1};
         gnd_in_window.route.connections = 1;
         gnd_in_window.route.connections_routed = 1;
@@ -1254,7 +1256,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
         pz.outline_dsn = {{500, 500}, {19500, 500}, {19500, 9500}, {500, 9500}};
         base_planned.power_planes.zones.push_back(pz);
 
-        CandidateRoute vcc_fanout;
+        MisCandidateRoute vcc_fanout;
         vcc_fanout.key = {0, 0};
         vcc_fanout.route.connections = 2;
         vcc_fanout.route.connections_routed = 2;
@@ -1294,7 +1296,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
 
     SECTION("Round-2 #9: chunked MIS matches unchunked global MIS exactly across split edges") {
         // Direct Copilot split-adjacent-pair regression:
-        ConflictGraph pair;
+        MisConflictGraph pair;
         pair.keys = {{0, 0}, {1, 0}};
         pair.edges = {{0, 1}};
         const std::vector<std::int64_t> pair_scores = {0, 1000};
@@ -1312,7 +1314,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-2 review findings", "[gpu
         CHECK(r_chunk1.report.selection_hash == r_global.report.selection_hash);
 
         // General invariance on a larger multi-chunk graph with cross-chunk edges:
-        const ConflictGraph g = build_bulk_graph(64, 3, 500, 99123u);
+        const MisConflictGraph g = build_bulk_graph(64, 3, 500, 99123u);
         std::vector<std::int64_t> sc(g.keys.size());
         for (std::size_t i = 0; i < sc.size(); ++i) {
             sc[i] = static_cast<std::int64_t>((i * 48271u) % 10000u);
@@ -1355,7 +1357,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
 
         RouteResult base;
         base.nets.resize(board.nets.size());
-        CandidateRoute empty_claim;
+        MisCandidateRoute empty_claim;
         empty_claim.key = {0, 0};
         empty_claim.route.connections = 1;
         empty_claim.route.connections_routed = 1;
@@ -1383,7 +1385,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
 
         // 2a: Contact gap after SES rounding: width 250.102 um -> 250.1 um (r=125.05 um),
         // start 3525.051 um -> 3525.1 um (offset 525.1 um -> gap 0.05 um > kZeroGap -> REJECTED!).
-        CandidateRoute pre_ses_touch;
+        MisCandidateRoute pre_ses_touch;
         pre_ses_touch.key = {0, 0};
         pre_ses_touch.route =
             make_straight_route(0, 250.102, {3525.051, 4000.0}, {21000.0, 4000.0});
@@ -1396,7 +1398,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
         // rounds to 250.0 um < 250.04 um -> REJECTED!
         Board board_wf = board;
         board_wf.nets[0].min_width = 250.04;
-        CandidateRoute pre_ses_width;
+        MisCandidateRoute pre_ses_width;
         pre_ses_width.key = {0, 1};
         pre_ses_width.route = make_straight_route(0, 250.04, {3000.0, 4000.0}, {21000.0, 4000.0});
         const CommitResult cr_wf =
@@ -1407,7 +1409,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
         CHECK(cr_wf.rejected_candidates[0].reason.find("min_width") != std::string::npos);
 
         // 2c: Valid candidate commits the SES-quantized width/coordinates.
-        CandidateRoute ok_round;
+        MisCandidateRoute ok_round;
         ok_round.key = {0, 2};
         ok_round.route = make_straight_route(0, 250.102, {3000.04, 4000.0}, {21000.0, 4000.0});
         const CommitResult cr_ok = commit_advisory_mis(board, test_opts(), base, {ok_round}, m0);
@@ -1424,7 +1426,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
 
         RouteResult base;
         base.nets.resize(board.nets.size());
-        CandidateRoute illegal_via;
+        MisCandidateRoute illegal_via;
         illegal_via.key = {0, 0};
         illegal_via.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
         illegal_via.route.vias.push_back({0, {12000, 4000}});
@@ -1466,20 +1468,20 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
         board.vias.push_back(bd);
 
         // Conflict graph MUST emit an edge against Net 1's L3 track (matching verify_routes raw span!).
-        CandidateRoute bd_cand;
+        MisCandidateRoute bd_cand;
         bd_cand.key = {0, 0};
         bd_cand.route.vias.push_back({bd_ps, {12000, 6000}});
-        CandidateRoute l3_track;
+        MisCandidateRoute l3_track;
         l3_track.key = {1, 0};
         l3_track.route = make_straight_route(3, 250.0, {3000, 6000}, {21000, 6000});
 
-        const ConflictGraph g =
+        const MisConflictGraph g =
             build_conflict_graph_from_candidates(board, {bd_cand, l3_track}, test_opts());
         CHECK(g.edges.size() == 1);
 
         // Connectivity MUST still use effective span (L0-L1) and reject L0 -> backdrilled via -> L3!
         board.pads[1].copper = {{3, Shape::circle({21000, 4000}, 400.0)}};
-        CandidateRoute bd_bridge;
+        MisCandidateRoute bd_bridge;
         bd_bridge.key = {0, 0};
         bd_bridge.route.connections = 1;
         bd_bridge.route.connections_routed = 1;
@@ -1510,7 +1512,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
 
         RouteResult base;
         base.nets.resize(1);
-        CandidateRoute zero_needed;
+        MisCandidateRoute zero_needed;
         zero_needed.key = {0, 0};
         zero_needed.route.connections = 0;
         zero_needed.route.connections_routed = 0;
@@ -1540,7 +1542,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
 
         RouteResult base;
         base.nets.resize(1);
-        CandidateRoute no_via_fanout;
+        MisCandidateRoute no_via_fanout;
         no_via_fanout.key = {0, 0};
         no_via_fanout.route.connections = 1;
         no_via_fanout.route.connections_routed = 1;
@@ -1575,7 +1577,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
         base.nets.resize(1);
         // Via outside the strip at x=6000; B.Cu wire goes from x=6000 to x=15000 (BOTH endpoints outside strip!),
         // crossing straight across [8000, 12000].
-        CandidateRoute cross_plane;
+        MisCandidateRoute cross_plane;
         cross_plane.key = {0, 0};
         cross_plane.route.connections = 1;
         cross_plane.route.connections_routed = 1;
@@ -1597,7 +1599,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
         RouteResult base;
         base.nets.resize(board.nets.size());
 
-        CandidateRoute inflated;
+        MisCandidateRoute inflated;
         inflated.key = {0, 0};
         inflated.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
         inflated.route.connections = 1000;
@@ -1636,26 +1638,26 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
         const RouterOptions opt = test_opts();
 
         // Two same-net candidates with overlapping vias on Net 0 -> MUST conflict!
-        CandidateRoute v_a;
+        MisCandidateRoute v_a;
         v_a.key = {0, 0};
         v_a.route.vias.push_back({0, {10000, 6000}});
-        CandidateRoute v_b;
+        MisCandidateRoute v_b;
         v_b.key = {0, 1};
         v_b.route.vias.push_back({0, {10100, 6000}});
 
         // Two same-net candidates with crossing wires only -> legal, NO conflict!
-        CandidateRoute w_a;
+        MisCandidateRoute w_a;
         w_a.key = {0, 2};
         w_a.route = make_straight_route(0, 250.0, {3000, 4000}, {12000, 4000});
-        CandidateRoute w_b;
+        MisCandidateRoute w_b;
         w_b.key = {0, 3};
         w_b.route = make_straight_route(0, 250.0, {12000, 4000}, {21000, 4000});
 
-        const ConflictGraph g_vias = build_conflict_graph_from_candidates(
+        const MisConflictGraph g_vias = build_conflict_graph_from_candidates(
             board, {v_a, v_b}, opt, /*enforce_one_per_net=*/false);
         CHECK(g_vias.edges.size() == 1);
 
-        const ConflictGraph g_wires = build_conflict_graph_from_candidates(
+        const MisConflictGraph g_wires = build_conflict_graph_from_candidates(
             board, {w_a, w_b}, opt, /*enforce_one_per_net=*/false);
         CHECK(g_wires.edges.empty());
     }
@@ -1681,10 +1683,10 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
         base.connections = 0;
         base.nets_to_route = 0;
 
-        CandidateRoute n0_ok;
+        MisCandidateRoute n0_ok;
         n0_ok.key = {0, 0};
         n0_ok.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
-        CandidateRoute n2_existing;
+        MisCandidateRoute n2_existing;
         n2_existing.key = {2, 0};
         n2_existing.route.connections = 1;
         n2_existing.route.connections_routed = 1;
@@ -1701,4 +1703,32 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-3 review findings", "[gpu
         CHECK(cr.committed.nets_to_route == 3);
         CHECK(cr.committed.nets_complete == 2);
     }
+}
+
+TEST_CASE("gpu_mis: ODR guard coexists cleanly with conflict_sat types in one TU",
+          "[gpu_mis][conflict_sat][odr]") {
+    static_assert(!std::is_same_v<MisCandidateRoute, CandidateRoute>,
+                  "gpu_mis::MisCandidateRoute must remain distinct from conflict_sat::CandidateRoute");
+    static_assert(!std::is_same_v<MisConflictGraph, ConflictGraph>,
+                  "gpu_mis::MisConflictGraph must remain distinct from conflict_sat::ConflictGraph");
+
+    const Board board = make_three_net_board();
+    const RouterOptions opt = test_opts();
+
+    // Instantiate and exercise gpu_mis types alongside conflict_sat types in the same TU.
+    MisCandidateRoute mis_cand;
+    mis_cand.key = {0, 0};
+    mis_cand.route = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
+    const MisConflictGraph mis_graph = build_conflict_graph_from_candidates(board, {mis_cand}, opt);
+    CHECK(mis_graph.keys.size() == 1);
+    CHECK(mis_graph.edges.empty());
+
+    CandidateRoute sat_cand;
+    sat_cand.candidate_id = 0;
+    sat_cand.wires.push_back({0, 250.0, {{3000, 4000}, {21000, 4000}}});
+    ConflictZone zone;
+    zone.nets.push_back({0, {sat_cand}, 1});
+    const ConflictGraph sat_graph = build_conflict_graph(board, opt, zone);
+    CHECK(sat_graph.total_vars == 1);
+    CHECK(sat_graph.conflict_edges == 0);
 }

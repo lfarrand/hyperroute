@@ -83,7 +83,7 @@ struct CanonicalGraph {
     int edge_count = 0;
 };
 
-CanonicalGraph canonicalize_graph(const ConflictGraph& graph) {
+CanonicalGraph canonicalize_graph(const MisConflictGraph& graph) {
     CanonicalGraph cg;
     cg.n = static_cast<int>(graph.keys.size());
     cg.canon_to_orig.resize(static_cast<std::size_t>(cg.n));
@@ -218,7 +218,7 @@ struct CandidateGeometry {
     double max_via_radius = 0.0;
 };
 
-CandidateGeometry extract_candidate_geometry(const Board& board, const CandidateRoute& cand,
+CandidateGeometry extract_candidate_geometry(const Board& board, const MisCandidateRoute& cand,
                                              const RouterOptions& opt) {
     CandidateGeometry geom;
     geom.routed_clearance = detail::routed_clearance(board, cand.key.net_id, opt);
@@ -815,7 +815,7 @@ CandidateMetrics candidate_metrics_from_route(int net_id, int cand_id, const Net
     return m;
 }
 
-std::vector<DispatchChunk> plan_tdr_chunks(const ConflictGraph& graph, const TdrChunkConfig& cfg) {
+std::vector<DispatchChunk> plan_tdr_chunks(const MisConflictGraph& graph, const TdrChunkConfig& cfg) {
     const CanonicalGraph cg = canonicalize_graph(graph);
     return build_chunks_from_canonical(cg, cfg);
 }
@@ -851,7 +851,7 @@ std::string GpuMisReport::to_json() const {
     return os.str();
 }
 
-bool verify_mis_independent(const ConflictGraph& graph, const std::vector<int>& selected_indices,
+bool verify_mis_independent(const MisConflictGraph& graph, const std::vector<int>& selected_indices,
                             std::string* reason) {
     const int n = static_cast<int>(graph.keys.size());
     std::vector<std::uint8_t> picked(static_cast<std::size_t>(n), 0);
@@ -889,7 +889,7 @@ bool verify_mis_independent(const ConflictGraph& graph, const std::vector<int>& 
     return true;
 }
 
-bool verify_mis_maximal(const ConflictGraph& graph, const std::vector<int>& selected_indices,
+bool verify_mis_maximal(const MisConflictGraph& graph, const std::vector<int>& selected_indices,
                         std::string* reason) {
     if (!verify_mis_independent(graph, selected_indices, reason)) return false;
 
@@ -923,7 +923,7 @@ bool verify_mis_maximal(const ConflictGraph& graph, const std::vector<int>& sele
     return true;
 }
 
-MisResult select_conflict_mis(const ConflictGraph& graph,
+MisResult select_conflict_mis(const MisConflictGraph& graph,
                               const std::vector<std::int64_t>& cpu_baseline_scores,
                               const GpuAdvisory& advisory, const MisOptions& opt) {
     MisResult result;
@@ -1186,11 +1186,11 @@ MisResult select_conflict_mis(const ConflictGraph& graph,
     return result;
 }
 
-ConflictGraph build_conflict_graph_from_candidates(const Board& board,
-                                                   const std::vector<CandidateRoute>& candidates,
+MisConflictGraph build_conflict_graph_from_candidates(const Board& board,
+                                                   const std::vector<MisCandidateRoute>& candidates,
                                                    const RouterOptions& opt,
                                                    bool enforce_one_per_net) {
-    ConflictGraph g;
+    MisConflictGraph g;
     g.enforce_one_per_net = enforce_one_per_net;
     g.keys.reserve(candidates.size());
     std::vector<CandidateGeometry> geoms;
@@ -1218,7 +1218,7 @@ ConflictGraph build_conflict_graph_from_candidates(const Board& board,
 
 CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
                                  const RouteResult& base_result,
-                                 const std::vector<CandidateRoute>& candidates,
+                                 const std::vector<MisCandidateRoute>& candidates,
                                  const MisResult& mis, const CommitOptions& commit_opt) {
     CommitResult out;
     out.committed = base_result;

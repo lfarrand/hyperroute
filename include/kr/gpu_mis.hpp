@@ -86,7 +86,7 @@ CandidateMetrics candidate_metrics_from_route(int net_id, int cand_id, const Net
                                               std::int32_t priority_bonus_fp = 0);
 
 // Bulk undirected conflict graph over candidate tracks/corridors.
-struct ConflictGraph {
+struct MisConflictGraph {
     std::vector<CandidateKey> keys;
     std::vector<std::pair<int, int>> edges;
     // When true, candidates sharing the same non-negative net_id are mutually
@@ -105,7 +105,7 @@ struct TdrChunkConfig {
 
 struct DispatchChunk {
     int chunk_index = 0;
-    std::vector<int> candidate_indices;  // original indices into ConflictGraph::keys
+    std::vector<int> candidate_indices;  // original indices into MisConflictGraph::keys
     int internal_edge_count = 0;         // undirected edges with both endpoints in this chunk
     int incident_edge_count = 0;         // sum of degrees (counted once per endpoint in chunk)
     int estimated_ms = 0;
@@ -113,11 +113,11 @@ struct DispatchChunk {
 
 // Deterministically partition `graph` into WDDM-TDR-bounded dispatch chunks in
 // canonical (net_id, cand_id) order.
-std::vector<DispatchChunk> plan_tdr_chunks(const ConflictGraph& graph, const TdrChunkConfig& cfg = {});
+std::vector<DispatchChunk> plan_tdr_chunks(const MisConflictGraph& graph, const TdrChunkConfig& cfg = {});
 
 // Untrusted advisory payload that may come from a GPU kernel.
 struct GpuAdvisory {
-    // Optional fixed-point advisory scores parallel to ConflictGraph::keys.
+    // Optional fixed-point advisory scores parallel to MisConflictGraph::keys.
     std::vector<std::int64_t> fixed_scores;
     // Optional raw floating-point advisory scores (used only when fixed_scores
     // is empty); non-finite values (NaN/+Inf/-Inf) are deterministically
@@ -170,7 +170,7 @@ struct GpuMisReport {
 struct MisResult {
     std::vector<int> selected_indices;       // original indices, sorted by canonical CandidateKey
     std::vector<CandidateKey> selected_keys; // parallel to selected_indices
-    std::vector<std::int64_t> effective_scores;  // sanitized scores parallel to ConflictGraph::keys
+    std::vector<std::int64_t> effective_scores;  // sanitized scores parallel to MisConflictGraph::keys
     std::vector<DispatchChunk> chunks;
     GpuMisReport report;
 };
@@ -178,24 +178,24 @@ struct MisResult {
 // Exact CPU conflict verifier: returns true iff every selected index is valid,
 // unique, has no explicit conflict edge to another selected index, and (when
 // graph.enforce_one_per_net is true) has a unique non-negative net_id.
-bool verify_mis_independent(const ConflictGraph& graph, const std::vector<int>& selected_indices,
+bool verify_mis_independent(const MisConflictGraph& graph, const std::vector<int>& selected_indices,
                             std::string* reason = nullptr);
 
 // Exact CPU maximality verifier: returns true iff the set is independent AND
 // every unselected candidate conflicts with at least one selected candidate
 // (by explicit edge or same-net mutual exclusion).
-bool verify_mis_maximal(const ConflictGraph& graph, const std::vector<int>& selected_indices,
+bool verify_mis_maximal(const MisConflictGraph& graph, const std::vector<int>& selected_indices,
                         std::string* reason = nullptr);
 
 // Deterministic Blelloch/Luby parallel-friendly MIS over `graph` using
 // CPU-authoritative canonical (net_id, cand_id) tie-breaking and untrusted
 // `advisory` sanitization.
-MisResult select_conflict_mis(const ConflictGraph& graph,
+MisResult select_conflict_mis(const MisConflictGraph& graph,
                               const std::vector<std::int64_t>& cpu_baseline_scores,
                               const GpuAdvisory& advisory = {}, const MisOptions& opt = {});
 
 // Candidate route payload for exact continuous clearance commit gating.
-struct CandidateRoute {
+struct MisCandidateRoute {
     CandidateKey key;
     NetRoute route;
     CandidateMetrics metrics;
@@ -203,8 +203,8 @@ struct CandidateRoute {
 
 // Build a geometric conflict graph over candidate routes using exact copper
 // bounding-box + clearance overlap checks (with optional same-net exclusion).
-ConflictGraph build_conflict_graph_from_candidates(const Board& board,
-                                                   const std::vector<CandidateRoute>& candidates,
+MisConflictGraph build_conflict_graph_from_candidates(const Board& board,
+                                                   const std::vector<MisCandidateRoute>& candidates,
                                                    const RouterOptions& opt,
                                                    bool enforce_one_per_net = true);
 
@@ -235,7 +235,7 @@ struct CommitResult {
 // introduce a KiCad DRC violation or break thread-count determinism.
 CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
                                  const RouteResult& base_result,
-                                 const std::vector<CandidateRoute>& candidates,
+                                 const std::vector<MisCandidateRoute>& candidates,
                                  const MisResult& mis, const CommitOptions& commit_opt = {});
 
 }  // namespace kr
