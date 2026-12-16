@@ -3061,6 +3061,11 @@ void GridRouter::mark_fine_pitch_via_sites() {
     if (nl_ < 4) return;
 
     static constexpr std::size_t kFinePitchMinPads = 8;
+    // Compact fine-pitch SMD packages (<= 0.8 mm BGAs, WLCSPs, QFNs, TSOPs; pad length <= 1.3 mm);
+    // excludes 1.27 mm SOICs/edge-connector fingers and long gull-wing PQFP leads (> 1.4 mm) that
+    // already have open pad-tip escape space on F.Cu.
+    static constexpr double kFinePitchMaxCenterUm = 850.0;
+    static constexpr double kFinePitchMaxPadSpanUm = 1300.0;
     const double pass = w_def_ + 2.0 * (c_def_ + sx_);
 
     std::unordered_map<std::string, std::size_t> part_smd_count;
@@ -3068,6 +3073,15 @@ void GridRouter::mark_fine_pitch_via_sites() {
         if (pad_place_[pi] != PadPlace::OnBoard) continue;
         const Pad& pad = b_.pads[pi];
         if (!pad.ref.empty() && pad.copper.size() == 1 && pad.copper.front().layer >= 0) ++part_smd_count[pad.ref];
+    }
+    // Footprints already given an ordered via fanout by the escape planner keep their dedicated
+    // escape corridors rather than unlocking ad-hoc exact-static via sites around their pads.
+    for (const Escape& e : escapes_) {
+        if (e.dia <= 0.0 || e.net < 0 || e.k < 0) continue;
+        const std::size_t ni = static_cast<std::size_t>(e.net);
+        const std::size_t k = static_cast<std::size_t>(e.k);
+        if (ni < b_.nets.size() && k < b_.nets[ni].pads.size())
+            part_smd_count.erase(b_.pads[static_cast<std::size_t>(b_.nets[ni].pads[k])].ref);
     }
 
     struct ViaSpec {
@@ -3105,12 +3119,17 @@ void GridRouter::mark_fine_pitch_via_sites() {
             if (it_cnt == part_smd_count.end() || it_cnt->second < kFinePitchMinPads) continue;
 
             const Box bb = cs.shape.bbox();
+            if (std::max(bb.x1 - bb.x0, bb.y1 - bb.y0) > kFinePitchMaxPadSpanUm) continue;
+            const Vec2 pmid{0.5 * (bb.x0 + bb.x1), 0.5 * (bb.y0 + bb.y1)};
             bool is_fine = false;
             index_.query(bb.inflated(pass + 1.0), qs, [&](int i) -> bool {
                 const StaticItem& it = items_[static_cast<std::size_t>(i)];
                 if (it.kind != StaticItem::Kind::Pad || it.net == net) return true;
                 if (it.layer >= 0 && it.layer != cs.layer) return true;
-                if (dist_shape_shape(cs.shape, it.shape) < pass - 1e-6) {
+                const Box ibb = it.shape.bbox();
+                const Vec2 imid{0.5 * (ibb.x0 + ibb.x1), 0.5 * (ibb.y0 + ibb.y1)};
+                if (norm(pmid - imid) <= kFinePitchMaxCenterUm &&
+                    dist_shape_shape(cs.shape, it.shape) < pass - 1e-6) {
                     is_fine = true;
                     return false;
                 }

@@ -402,3 +402,103 @@ TEST_CASE("fine-pitch access: impossible 0.5 mm BGA and tight 0.4 mm single-side
             if (r.nets[static_cast<std::size_t>(ni)].complete()) CHECK(copper_connected(b, r, ni));
     }
 }
+
+TEST_CASE("fine-pitch access: coarse 1.27 mm pitch and long >1.3 mm pads stay on padded via disk",
+          "[fine_pitch_access]") {
+    // Mirrors video's BUSPCI (1.27 mm pitch, 1016x6000 um) / SOIC (1.27 mm pitch) and PQFP-160
+    // (0.65 mm pitch, 300x1475 um leads): even on 4 layers, mark_fine_pitch_via_sites() excludes
+    // pads with center pitch > 850 um or pad length > 1300 um so open-lead packages stay on
+    // main's padded via disk.
+    auto run_excluded = [](double pitch, double pad_w, double pad_h) {
+        BoardSpec s;
+        s.w = 28000;
+        s.h = 18000;
+        s.layers = 4;
+        s.width = 200;
+        s.clearance = 200;
+
+        std::ostringstream lib;
+        lib << "    (image Row8";
+        for (int i = 0; i < 8; ++i) lib << " (pin LPad " << (i + 1) << " " << (i * pitch) << " 0)";
+        lib << ")\n";
+        lib << "    (padstack LPad (shape (rect F.Cu " << (-pad_w * 0.5) << " " << (-pad_h * 0.5) << " "
+            << (pad_w * 0.5) << " " << (pad_h * 0.5) << ")) (attach off))\n";
+        lib << "    (image BackSMD (pin BPad 1 0 0))\n";
+        lib << "    (padstack BPad (shape (circle B.Cu 500)) (attach off))\n";
+        s.extra_library = lib.str();
+
+        // Bottom edge of pads at y = 8520, bottom keepout at y <= 7580 (520 um from y = 8100:
+        // legal exact via, blocked by no_via_ on main's padded disk); top keepout 60 um above
+        // pad top edge; dead-end channel extends rightward to x = 24500 (> 10 mm pocket margin).
+        const double yc = 8520.0 + pad_h * 0.5;
+        const double ytop = 8520.0 + pad_h + 60.0;
+        const double xend = 6000.0 + 7.0 * pitch + pad_w * 0.5 + 200.0;
+        std::ostringstream ko;
+        ko << "    (keepout \"\" (polygon F.Cu 0  400 " << ytop << "  27600 " << ytop << "  27600 17600  400 17600))\n";
+        ko << "    (keepout \"\" (polygon F.Cu 0  " << xend << " 8520  27600 8520  27600 " << ytop << "  " << xend
+           << " " << ytop << "))\n";
+        ko << "    (keepout \"\" (polygon F.Cu 0  400 400  27600 400  27600 7580  400 7580))\n";
+        ko << "    (keepout \"\" (polygon F.Cu 0  400 7580  5400 7580  5400 " << ytop << "  400 " << ytop << "))\n";
+        ko << "    (keepout \"\" (polygon F.Cu 0  24500 7580  27600 7580  27600 " << ytop << "  24500 " << ytop
+           << "))\n";
+        s.extra_structure = ko.str();
+
+        s.comps = {{"Row8", "U1", 6000, yc}, {"BackSMD", "P1", 10000, 3000}};
+        s.nets = {{"SIG1", {"U1-3", "P1-1"}}};
+        for (int p = 1; p <= 8; ++p)
+            if (p != 3) s.nets.push_back({"F" + std::to_string(p), {"U1-" + std::to_string(p)}});
+
+        const Board b = read_dsn(make_dsn(s));
+        const RouterOptions opt = fp_opts(1);
+        const RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections == 1);
+        CHECK(r.connections_routed == 0);
+        CHECK(verify_routes(b, r, opt).empty());
+    };
+
+    SECTION("long 1475 um gull-wing leads at 0.65 mm pitch stay excluded") { run_excluded(650.0, 450.0, 1475.0); }
+    SECTION("coarse 1.27 mm center pitch with 850 um pads stays excluded") { run_excluded(1270.0, 850.0, 200.0); }
+}
+
+TEST_CASE("fine-pitch access: escape-planned 0.5 mm hollow QFP keeps dedicated fanout corridors",
+          "[fine_pitch_access]") {
+    // 4-layer 32-pin 0.5 mm hollow QFP (8 pins per side, 300x1000 um pads -> 200 um gap == w_def):
+    // escape_planner emits ordered escape vias (e.dia > 0), and mark_fine_pitch_via_sites() skips
+    // the escape-planned footprint so ad-hoc exact-static vias do not disrupt its fanout.
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 24000;
+    s.layers = 4;
+    s.width = 200;
+    s.clearance = 150;
+
+    std::ostringstream lib;
+    lib << "    (image QFP32";
+    int pin = 1;
+    const double ring = 3500.0;
+    for (int i = 0; i < 8; ++i) lib << " (pin VPad " << pin++ << " " << ((i - 3.5) * 500.0) << " " << (-ring) << ")";
+    for (int i = 0; i < 8; ++i) lib << " (pin HPad " << pin++ << " " << ring << " " << ((i - 3.5) * 500.0) << ")";
+    for (int i = 0; i < 8; ++i) lib << " (pin VPad " << pin++ << " " << ((3.5 - i) * 500.0) << " " << ring << ")";
+    for (int i = 0; i < 8; ++i) lib << " (pin HPad " << pin++ << " " << (-ring) << " " << ((3.5 - i) * 500.0) << ")";
+    lib << ")\n";
+    lib << "    (padstack VPad (shape (rect F.Cu -150 -500 150 500)) (attach off))\n";
+    lib << "    (padstack HPad (shape (rect F.Cu -500 -150 500 150)) (attach off))\n";
+    s.extra_library = lib.str();
+
+    s.comps = {{"QFP32", "U10", 12000, 12000}};
+    for (int i = 1; i <= 8; ++i) {
+        const std::string tp = "P" + std::to_string(i);
+        s.comps.push_back({"SMD1", tp, 4000.0 + (i - 1) * 2200.0, 2000.0});
+        s.nets.push_back({"N" + std::to_string(i), {"U10-" + std::to_string(i), tp + "-1"}});
+    }
+    for (int i = 9; i <= 32; ++i) s.nets.push_back({"F" + std::to_string(i), {"U10-" + std::to_string(i)}});
+
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions opt = fp_opts(1);
+    opt.escape_planner = true;
+    const RouteResult r = route_board(b, opt);
+    REQUIRE(r.connections == 8);
+    CHECK(r.connections_routed == 8);
+    CHECK(verify_routes(b, r, opt).empty());
+    for (int ni = 0; ni < 8; ++ni) CHECK(copper_connected(b, r, ni));
+}
