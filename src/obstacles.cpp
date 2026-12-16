@@ -3,6 +3,9 @@
 #include "obstacles.hpp"
 
 #include <cmath>
+#include <cctype>
+#include <numeric>
+#include <set>
 #include <sstream>
 
 #include "kr/via_spans.hpp"
@@ -992,10 +995,36 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
     const Board& b = b_;
     const RouterOptions& opt = opt_;
     const double c = net_clearance(b, net, opt);
-    const Box q = shape.bbox().inflated(max_c_ + 1);
+    const PolicyContext* pol = policy_ptr_;
+    const double pol_extra = (pol && pol->active)
+                                 ? std::max(pol->global_max_hard_ka, pol->global_max_dru_clearance) + opt.clearance_margin_um
+                                 : 0.0;
+    const Box q = shape.bbox().inflated(std::max(max_c_, pol_extra) + 1);
     if (!b.boundaries.empty() && !shape_outline_ok_with_windows(b, windows, net, layer, via, shape)) {
         const Vec2 probe = shape.kind == Shape::Kind::Polygon && !shape.pts.empty() ? shape.pts[0] : shape.a;
         out.push_back({describe_static(b, "copper outside board outline", net, -1), net, -1, probe});
+    }
+    if (pol && pol->active) {
+        if (!via && layer >= 0 && !pol->is_layer_allowed(net, layer)) {
+            out.push_back({describe_static(b, "wire on forbidden layer", net, -1), net, -1, shape.a});
+        }
+        if (pol->dru_active) {
+            std::string dru_reason;
+            if (via) {
+                const int l0 = layer >= 0 ? layer : 0;
+                const int l1 = layer >= 0 ? layer : std::max(0, static_cast<int>(b.layers.size()) - 1);
+                if (!pol->check_dru_via(net, shape.a, shape.r * 2.0, drill, l0, l1, ViaKind::Through,
+                                        opt.clearance_margin_um, &dru_reason)) {
+                    out.push_back({describe_static(b, dru_reason, net, -1), net, -1, shape.a});
+                }
+            } else if (layer >= 0) {
+                const Vec2 sa = shape.kind == Shape::Kind::Capsule ? shape.a : shape.a;
+                const Vec2 sb = shape.kind == Shape::Kind::Capsule ? shape.b : shape.a;
+                if (!pol->check_dru_segment(net, layer, sa, sb, shape.r * 2.0, opt.clearance_margin_um, &dru_reason)) {
+                    out.push_back({describe_static(b, dru_reason, net, -1), net, -1, sa});
+                }
+            }
+        }
     }
     sidx_->query(q, [&](int si) {
         const StaticItem& s = statics_[si];
@@ -1039,6 +1068,12 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
                     return;
                 }
                 need = std::max(c, s.clearance);
+                if (pol && pol->active) {
+                    const Vec2 sa = shape.kind == Shape::Kind::Capsule ? shape.a : shape.a;
+                    const Vec2 sb = shape.kind == Shape::Kind::Capsule ? shape.b : shape.a;
+                    const int eff_l = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
+                    need = pol->effective_pair_clearance(net, s.net, eff_l, sa, sb, need, opt.clearance_margin_um);
+                }
                 break;
         }
         const double d = dist_shape_shape(shape, s.shape);
@@ -1200,6 +1235,913 @@ void build_obstacle_zone_keepouts(const Board& board, std::size_t plane_count,
         }
         out_keepouts.push_back(std::move(ko));
     }
+}
+
+namespace {
+
+bool ci_eq(std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
+            return false;
+    }
+    return true;
+}
+
+bool glob_match_ci(std::string_view pat, std::string_view text) {
+    std::size_t pi = 0, ti = 0, star_p = std::string_view::npos, star_t = 0;
+    while (ti < text.size()) {
+        if (pi < pat.size() &&
+            (pat[pi] == '?' ||
+             std::tolower(static_cast<unsigned char>(pat[pi])) == std::tolower(static_cast<unsigned char>(text[ti])))) {
+            ++pi;
+            ++ti;
+        } else if (pi < pat.size() && pat[pi] == '*') {
+            star_p = pi++;
+            star_t = ti;
+        } else if (star_p != std::string_view::npos) {
+            pi = star_p + 1;
+            ti = ++star_t;
+        } else {
+            return false;
+        }
+    }
+    while (pi < pat.size() && pat[pi] == '*') ++pi;
+    return pi == pat.size();
+}
+
+std::vector<std::string> net_classes_of(const Board& b, int ni, const DruRuleEngine* dru, int dru_net) {
+    std::vector<std::string> out;
+    auto push_unique = [&](std::string_view tok) {
+        while (!tok.empty() && std::isspace(static_cast<unsigned char>(tok.front()))) tok.remove_prefix(1);
+        while (!tok.empty() && std::isspace(static_cast<unsigned char>(tok.back()))) tok.remove_suffix(1);
+        if (tok.empty()) return;
+        for (const auto& e : out)
+            if (ci_eq(e, tok)) return;
+        out.emplace_back(tok);
+    };
+    if (dru && dru_net >= 0) {
+        for (const auto& c : dru->net_classes_for(dru_net)) push_unique(c);
+    }
+    if (ni >= 0 && static_cast<std::size_t>(ni) < b.nets.size()) {
+        const std::string& cn = b.nets[static_cast<std::size_t>(ni)].class_name;
+        std::size_t pos = 0;
+        while (pos < cn.size()) {
+            std::size_t comma = cn.find(',', pos);
+            if (comma == std::string::npos) comma = cn.size();
+            push_unique(std::string_view(cn).substr(pos, comma - pos));
+            pos = comma + 1;
+        }
+    }
+    if (out.empty()) out.push_back("Default");
+    return out;
+}
+
+bool class_matches_pattern(const std::vector<std::string>& classes, std::string_view pat) {
+    const bool pat_is_default = ci_eq(pat, "Default") || ci_eq(pat, "kicad_default");
+    for (const auto& c : classes) {
+        if (glob_match_ci(pat, c)) return true;
+        if (pat_is_default && (ci_eq(c, "Default") || ci_eq(c, "kicad_default"))) return true;
+    }
+    return false;
+}
+
+bool selector_matches_net(const Board& b, int ni, const std::vector<std::string>& classes,
+                          const KeepAwaySelector& sel) {
+    if (ni < 0 || static_cast<std::size_t>(ni) >= b.nets.size()) return false;
+    if (sel.kind == KeepAwaySelector::Kind::Net) {
+        return glob_match_ci(sel.pattern, b.nets[static_cast<std::size_t>(ni)].name);
+    }
+    return class_matches_pattern(classes, sel.pattern);
+}
+
+uint64_t match_board_layers(const Board& b, const DruRuleEngine* dru, const std::vector<int>& b2d_layer,
+                            std::string_view spec) {
+    const int nl = static_cast<int>(b.layers.size());
+    uint64_t mask = 0;
+    if (ci_eq(spec, "*") || ci_eq(spec, "*.Cu")) {
+        return nl >= 64 ? ~uint64_t{0} : (nl > 0 ? ((uint64_t{1} << nl) - 1) : 0ULL);
+    }
+    if (ci_eq(spec, "outer")) {
+        if (nl >= 1) mask |= uint64_t{1} << 0;
+        if (nl >= 2 && nl - 1 < 64) mask |= uint64_t{1} << (nl - 1);
+        return mask;
+    }
+    if (ci_eq(spec, "inner")) {
+        for (int l = 1; l + 1 < nl && l < 64; ++l) mask |= uint64_t{1} << l;
+        return mask;
+    }
+    for (int l = 0; l < nl && l < 64; ++l) {
+        if (glob_match_ci(spec, b.layers[static_cast<std::size_t>(l)].name)) {
+            mask |= uint64_t{1} << l;
+            continue;
+        }
+        if (dru && static_cast<std::size_t>(l) < b2d_layer.size()) {
+            const int dl = b2d_layer[static_cast<std::size_t>(l)];
+            if (dl >= 0 && glob_match_ci(spec, dru->layer_name(dl))) mask |= uint64_t{1} << l;
+        }
+    }
+    return mask;
+}
+
+}  // namespace
+
+PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, const EscalatedNetFloorMap* escalated) {
+    PolicyContext ctx;
+    const bool has_esc = escalated != nullptr && !escalated->empty();
+    if (!opt.dru_engine && opt.layer_cost_multipliers.empty() && opt.net_layer_restrictions.empty() &&
+        opt.keep_away_rules.empty() && opt.no_neckdown_classes.empty() && !has_esc) {
+        return ctx;
+    }
+
+    ctx.nl = static_cast<int>(b.layers.size());
+    ctx.nn = static_cast<int>(b.nets.size());
+    ctx.dru = opt.dru_engine;
+    ctx.dru_active = (opt.dru_engine != nullptr);
+
+    // Map Board layers and nets to DruRuleEngine indices.
+    ctx.board_to_dru_layer.assign(static_cast<std::size_t>(ctx.nl), -1);
+    ctx.board_to_dru_net.assign(static_cast<std::size_t>(ctx.nn), -1);
+    if (ctx.dru_active) {
+        for (int l = 0; l < ctx.nl; ++l) {
+            int dl = ctx.dru->layer_index(b.layers[static_cast<std::size_t>(l)].name);
+            if (dl < 0 && ctx.dru->num_layers() == ctx.nl) dl = l;
+            ctx.board_to_dru_layer[static_cast<std::size_t>(l)] = dl;
+        }
+        for (int ni = 0; ni < ctx.nn; ++ni) {
+            ctx.board_to_dru_net[static_cast<std::size_t>(ni)] =
+                ctx.dru->net_index(b.nets[static_cast<std::size_t>(ni)].name);
+        }
+    }
+
+    // Cache net classes per net once (for rule matching).
+    std::vector<std::vector<std::string>> all_classes(static_cast<std::size_t>(ctx.nn));
+    for (int ni = 0; ni < ctx.nn; ++ni) {
+        all_classes[static_cast<std::size_t>(ni)] =
+            net_classes_of(b, ni, ctx.dru, ctx.board_to_dru_net[static_cast<std::size_t>(ni)]);
+    }
+
+    // 1. Per-layer routing cost multipliers.
+    ctx.layer_cost_scale.assign(static_cast<std::size_t>(ctx.nl), 1.0);
+    if (ctx.dru_active) {
+        for (int l = 0; l < ctx.nl; ++l) {
+            const int dl = ctx.board_to_dru_layer[static_cast<std::size_t>(l)];
+            if (dl >= 0) {
+                const double m = ctx.dru->layer_cost_multiplier(dl);
+                if (std::isfinite(m) && m > 0.0) ctx.layer_cost_scale[static_cast<std::size_t>(l)] = m;
+            }
+        }
+    }
+    for (const LayerCostOverride& ov : opt.layer_cost_multipliers) {
+        if (!std::isfinite(ov.multiplier) || ov.multiplier <= 0.0) {
+            ctx.errors.push_back("layer-cost: multiplier for '" + ov.layer_name + "' must be finite and > 0");
+            continue;
+        }
+        const uint64_t lm = match_board_layers(b, ctx.dru, ctx.board_to_dru_layer, ov.layer_name);
+        if (lm == 0) {
+            ctx.warnings.push_back("layer-cost: layer '" + ov.layer_name + "' matched no copper layer");
+            continue;
+        }
+        for (int l = 0; l < ctx.nl && l < 64; ++l) {
+            if (lm & (uint64_t{1} << l)) ctx.layer_cost_scale[static_cast<std::size_t>(l)] = ov.multiplier;
+        }
+    }
+    for (double s : ctx.layer_cost_scale) {
+        if (std::abs(s - 1.0) > 1e-9) {
+            ctx.layer_cost_active = true;
+            break;
+        }
+    }
+
+    // 2. Per-net allowed-layer restrictions.
+    const uint64_t all_m = ctx.all_layers_mask();
+    ctx.net_allowed_layers.assign(static_cast<std::size_t>(ctx.nn), all_m);
+    if (ctx.dru_active) {
+        for (int ni = 0; ni < ctx.nn; ++ni) {
+            const int dn = ctx.board_to_dru_net[static_cast<std::size_t>(ni)];
+            if (dn < 0) continue;
+            const uint64_t dm = ctx.dru->allowed_layers_mask(dn);
+            uint64_t bm = 0;
+            for (int l = 0; l < ctx.nl && l < 64; ++l) {
+                const int dl = ctx.board_to_dru_layer[static_cast<std::size_t>(l)];
+                if (dl < 0 || (dl < 64 && (dm & (uint64_t{1} << dl)) != 0)) bm |= (uint64_t{1} << l);
+            }
+            ctx.net_allowed_layers[static_cast<std::size_t>(ni)] &= bm;
+        }
+    }
+    for (const NetLayerRestriction& r : opt.net_layer_restrictions) {
+        uint64_t rmask = 0;
+        for (const std::string& lname : r.allowed_layers) {
+            const uint64_t m = match_board_layers(b, ctx.dru, ctx.board_to_dru_layer, lname);
+            if (m == 0) ctx.warnings.push_back("net-layers: unknown layer '" + lname + "'");
+            rmask |= m;
+        }
+        for (int ni = 0; ni < ctx.nn; ++ni) {
+            const bool match = (r.target == NetLayerRestriction::Target::Net)
+                                   ? glob_match_ci(r.pattern, b.nets[static_cast<std::size_t>(ni)].name)
+                                   : class_matches_pattern(all_classes[static_cast<std::size_t>(ni)], r.pattern);
+            if (match) ctx.net_allowed_layers[static_cast<std::size_t>(ni)] &= rmask;
+        }
+    }
+    for (int ni = 0; ni < ctx.nn; ++ni) {
+        const uint64_t m = ctx.net_allowed_layers[static_cast<std::size_t>(ni)];
+        if (m != all_m) ctx.net_layers_active = true;
+        const Net& bn = b.nets[static_cast<std::size_t>(ni)];
+        if (bn.pads.size() < 2) continue;
+        if (m == 0) {
+            ctx.errors.push_back("net '" + bn.name + "': allowed-layer restrictions exclude all copper layers");
+        } else if (m != all_m) {
+            for (int pi : bn.pads) {
+                const Pad& pad = b.pads[static_cast<std::size_t>(pi)];
+                if (b.pad_place(pad) != PadPlace::OnBoard || pad.copper.empty()) continue;
+                bool touches_allowed = false;
+                for (const auto& cs : pad.copper) {
+                    if (cs.layer < 0) {
+                        touches_allowed = true;
+                        break;
+                    }
+                    if (cs.layer < 64 && (m & (uint64_t{1} << cs.layer)) != 0) {
+                        touches_allowed = true;
+                        break;
+                    }
+                }
+                if (!touches_allowed) {
+                    ctx.warnings.push_back("net '" + bn.name + "': pad " + pad.ref + "-" + pad.pin +
+                                           " has no copper on any allowed layer");
+                }
+            }
+        }
+    }
+
+    // 3. --no-neckdown-classes.
+    ctx.net_no_neckdown.assign(static_cast<std::size_t>(ctx.nn), 0);
+    for (int ni = 0; ni < ctx.nn; ++ni) {
+        bool forbid = false;
+        if (ctx.dru_active) {
+            const int dn = ctx.board_to_dru_net[static_cast<std::size_t>(ni)];
+            if (dn >= 0 && ctx.dru->is_neckdown_forbidden(dn)) forbid = true;
+        }
+        if (!forbid) {
+            for (const std::string& pat : opt.no_neckdown_classes) {
+                if (class_matches_pattern(all_classes[static_cast<std::size_t>(ni)], pat)) {
+                    forbid = true;
+                    break;
+                }
+            }
+        }
+        if (forbid) {
+            ctx.net_no_neckdown[static_cast<std::size_t>(ni)] = 1;
+            ctx.no_neckdown_active = true;
+        }
+    }
+
+    // 4. Disclosed escalation net floors (optional).
+    ctx.net_escalated.assign(static_cast<std::size_t>(ctx.nn), 0);
+    ctx.net_esc_width.assign(static_cast<std::size_t>(ctx.nn), 0.0);
+    ctx.net_esc_clearance.assign(static_cast<std::size_t>(ctx.nn), 0.0);
+    if (has_esc) {
+        for (int ni = 0; ni < ctx.nn; ++ni) {
+            auto it = escalated->find(b.nets[static_cast<std::size_t>(ni)].name);
+            if (it == escalated->end()) continue;
+            ctx.net_escalated[static_cast<std::size_t>(ni)] = 1;
+            ctx.net_esc_width[static_cast<std::size_t>(ni)] = it->second.width_um;
+            ctx.net_esc_clearance[static_cast<std::size_t>(ni)] = it->second.clearance_um;
+        }
+    }
+
+    // 5. Pairwise keep-away (hard + soft), symmetric and deterministic.
+    ctx.keep_away_adj.assign(static_cast<std::size_t>(ctx.nn), {});
+    ctx.net_max_hard_ka.assign(static_cast<std::size_t>(ctx.nn), 0.0);
+    ctx.net_max_soft_dist.assign(static_cast<std::size_t>(ctx.nn), 0.0);
+    const bool check_ka = !opt.keep_away_rules.empty() || ctx.dru_active;
+    if (check_ka && ctx.nn > 1) {
+        // Precompute rule membership bitsets for opt.keep_away_rules to stay O(R * N + pairs).
+        std::vector<std::vector<uint8_t>> r_in_a(opt.keep_away_rules.size());
+        std::vector<std::vector<uint8_t>> r_in_b(opt.keep_away_rules.size());
+        for (std::size_t ri = 0; ri < opt.keep_away_rules.size(); ++ri) {
+            const KeepAwayRule& kr = opt.keep_away_rules[ri];
+            r_in_a[ri].assign(static_cast<std::size_t>(ctx.nn), 0);
+            r_in_b[ri].assign(static_cast<std::size_t>(ctx.nn), 0);
+            for (int ni = 0; ni < ctx.nn; ++ni) {
+                if (selector_matches_net(b, ni, all_classes[static_cast<std::size_t>(ni)], kr.group_a))
+                    r_in_a[ri][static_cast<std::size_t>(ni)] = 1;
+                if (selector_matches_net(b, ni, all_classes[static_cast<std::size_t>(ni)], kr.group_b))
+                    r_in_b[ri][static_cast<std::size_t>(ni)] = 1;
+            }
+        }
+        for (int a = 0; a < ctx.nn; ++a) {
+            const int dna = ctx.board_to_dru_net[static_cast<std::size_t>(a)];
+            for (int nb = a + 1; nb < ctx.nn; ++nb) {
+                double hard_um = 0.0, soft_d = 0.0, soft_p = 0.0;
+                if (ctx.dru_active && dna >= 0) {
+                    const int dnb = ctx.board_to_dru_net[static_cast<std::size_t>(nb)];
+                    if (dnb >= 0) {
+                        const KeepAwayQuery kaq = ctx.dru->query_keep_away(dna, dnb);
+                        hard_um = std::max(hard_um, kaq.hard_clearance_um);
+                        if (kaq.soft_distance_um > 0.0 && kaq.soft_cost_penalty > 0.0) {
+                            soft_d = std::max(soft_d, kaq.soft_distance_um);
+                            soft_p = std::max(soft_p, kaq.soft_cost_penalty);
+                        }
+                    }
+                }
+                for (std::size_t ri = 0; ri < opt.keep_away_rules.size(); ++ri) {
+                    const bool match =
+                        (r_in_a[ri][static_cast<std::size_t>(a)] && r_in_b[ri][static_cast<std::size_t>(nb)]) ||
+                        (r_in_a[ri][static_cast<std::size_t>(nb)] && r_in_b[ri][static_cast<std::size_t>(a)]);
+                    if (!match) continue;
+                    const KeepAwayRule& rule = opt.keep_away_rules[ri];
+                    if (std::isfinite(rule.min_clearance_um) && rule.min_clearance_um > 0.0)
+                        hard_um = std::max(hard_um, rule.min_clearance_um);
+                    if (std::isfinite(rule.soft_distance_um) && rule.soft_distance_um > 0.0 &&
+                        std::isfinite(rule.soft_cost_penalty) && rule.soft_cost_penalty > 0.0) {
+                        soft_d = std::max(soft_d, rule.soft_distance_um);
+                        soft_p = std::max(soft_p, rule.soft_cost_penalty);
+                    }
+                }
+                if (hard_um > 0.0 || (soft_d > 0.0 && soft_p > 0.0)) {
+                    ctx.keep_away_adj[static_cast<std::size_t>(a)].push_back({nb, hard_um, soft_d, soft_p});
+                    ctx.keep_away_adj[static_cast<std::size_t>(nb)].push_back({a, hard_um, soft_d, soft_p});
+                    ctx.keep_away_active = true;
+                    if (hard_um > 0.0) {
+                        ctx.keep_away_hard_active = true;
+                        ctx.net_max_hard_ka[static_cast<std::size_t>(a)] =
+                            std::max(ctx.net_max_hard_ka[static_cast<std::size_t>(a)], hard_um);
+                        ctx.net_max_hard_ka[static_cast<std::size_t>(nb)] =
+                            std::max(ctx.net_max_hard_ka[static_cast<std::size_t>(nb)], hard_um);
+                        ctx.global_max_hard_ka = std::max(ctx.global_max_hard_ka, hard_um);
+                    }
+                    if (soft_d > 0.0 && soft_p > 0.0) {
+                        ctx.keep_away_soft_active = true;
+                        ctx.net_max_soft_dist[static_cast<std::size_t>(a)] =
+                            std::max(ctx.net_max_soft_dist[static_cast<std::size_t>(a)], soft_d);
+                        ctx.net_max_soft_dist[static_cast<std::size_t>(nb)] =
+                            std::max(ctx.net_max_soft_dist[static_cast<std::size_t>(nb)], soft_d);
+                        ctx.global_max_soft_dist = std::max(ctx.global_max_soft_dist, soft_d);
+                    }
+                }
+            }
+        }
+    }
+
+    // 6. Per-(net, layer) DRU track width & clearance tables.
+    if (ctx.dru_active && ctx.nl > 0 && ctx.nn > 0) {
+        ctx.net_layer_width.assign(static_cast<std::size_t>(ctx.nn) * static_cast<std::size_t>(ctx.nl), 0.0);
+        ctx.net_layer_clearance.assign(static_cast<std::size_t>(ctx.nn) * static_cast<std::size_t>(ctx.nl), 0.0);
+        ctx.net_max_width.assign(static_cast<std::size_t>(ctx.nn), 0.0);
+        ctx.net_max_clearance.assign(static_cast<std::size_t>(ctx.nn), 0.0);
+        for (int ni = 0; ni < ctx.nn; ++ni) {
+            const Net& bn = b.nets[static_cast<std::size_t>(ni)];
+            const int dn = ctx.board_to_dru_net[static_cast<std::size_t>(ni)];
+            const double base_w = bn.width > 0.0 ? bn.width : b.default_width;
+            const double base_c = bn.clearance > 0.0 ? bn.clearance : b.default_clearance;
+            double first_w = -1.0;
+            for (int l = 0; l < ctx.nl; ++l) {
+                const int dl = ctx.board_to_dru_layer[static_cast<std::size_t>(l)];
+                double w = base_w;
+                double c = base_c;
+                if (dn >= 0 && dl >= 0) {
+                    WidthQuery wq;
+                    wq.net_idx = dn;
+                    wq.layer_idx = dl;
+                    const ResolvedScalarRule tw = ctx.dru->query_track_width(wq);
+                    if (tw.source_kind == RuleSourceKind::CustomDruRule && tw.effective_um > 0.0) {
+                        w = tw.effective_um;
+                    } else if (tw.min_um && *tw.min_um > w) {
+                        w = *tw.min_um;
+                    }
+                    ClearanceQuery cq;
+                    cq.net_a = dn;
+                    cq.net_b = -1;
+                    cq.layer_idx = dl;
+                    const ResolvedScalarRule cl = ctx.dru->query_clearance(cq);
+                    if (cl.source_kind == RuleSourceKind::CustomDruRule && cl.effective_um > 0.0) {
+                        c = cl.effective_um;
+                    } else if (cl.effective_um > c) {
+                        c = cl.effective_um;
+                    }
+                }
+                if (ctx.is_net_escalated(ni)) {
+                    if (!ctx.is_neckdown_forbidden(ni) && ctx.net_esc_width[static_cast<std::size_t>(ni)] > 0.0)
+                        w = std::min(w, ctx.net_esc_width[static_cast<std::size_t>(ni)]);
+                    if (ctx.net_esc_clearance[static_cast<std::size_t>(ni)] > 0.0)
+                        c = std::min(c, ctx.net_esc_clearance[static_cast<std::size_t>(ni)]);
+                }
+                const std::size_t idx =
+                    static_cast<std::size_t>(ni) * static_cast<std::size_t>(ctx.nl) + static_cast<std::size_t>(l);
+                ctx.net_layer_width[idx] = w;
+                ctx.net_layer_clearance[idx] = c;
+                if (ctx.is_layer_allowed(ni, l)) {
+                    ctx.net_max_width[static_cast<std::size_t>(ni)] =
+                        std::max(ctx.net_max_width[static_cast<std::size_t>(ni)], w);
+                    ctx.net_max_clearance[static_cast<std::size_t>(ni)] =
+                        std::max(ctx.net_max_clearance[static_cast<std::size_t>(ni)], c);
+                    ctx.global_max_dru_clearance = std::max(ctx.global_max_dru_clearance, c);
+                    if (first_w < 0.0) first_w = w;
+                    else if (std::abs(w - first_w) > 1e-6) ctx.has_layer_width_variation = true;
+                }
+            }
+        }
+        // Account for netless-pad / mounting-hole clearances in conservative reach.
+        for (const auto& obs : ctx.dru->netless_pad_obstacles()) {
+            ctx.global_max_dru_clearance =
+                std::max({ctx.global_max_dru_clearance, obs.copper_clearance_um, obs.hole_clearance_um});
+        }
+    }
+
+    // 7. Kelvin sense star-point rules (from compiled DruRuleEngine).
+    if (ctx.dru_active && !ctx.dru->kelvin_sense_rules().empty()) {
+        ctx.kelvin_by_net.resize(static_cast<std::size_t>(ctx.nn));
+        const auto& krules = ctx.dru->kelvin_sense_rules();
+        for (std::size_t ri = 0; ri < krules.size(); ++ri) {
+            const KelvinSenseRule& kr = krules[ri];
+            const int ni = b.net_index(kr.net_name);
+            if (ni < 0 || ni >= ctx.nn) continue;
+            const Net& bn = b.nets[static_cast<std::size_t>(ni)];
+            KelvinNetInfo info;
+            info.rule_idx = static_cast<int>(ri);
+            info.is_sense_pad.assign(bn.pads.size(), 0);
+
+            for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+                const Pad& pad = b.pads[static_cast<std::size_t>(bn.pads[k])];
+                if (pad.ref == kr.star_footprint_ref && pad.pin == kr.star_pad_number) {
+                    info.star_pad_k = static_cast<int>(k);
+                }
+                for (const auto& [sref, spin] : kr.sense_ref_pads) {
+                    if (pad.ref == sref && pad.pin == spin) {
+                        info.is_sense_pad[k] = 1;
+                        info.sense_pad_ks.push_back(static_cast<int>(k));
+                        break;
+                    }
+                }
+            }
+            if (info.star_pad_k < 0 || info.sense_pad_ks.empty()) continue;
+
+            for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+                if (static_cast<int>(k) == info.star_pad_k || info.is_sense_pad[k]) continue;
+                const Pad& pad = b.pads[static_cast<std::size_t>(bn.pads[k])];
+                if (b.pad_place(pad) == PadPlace::OnBoard) info.power_pad_ks.push_back(static_cast<int>(k));
+            }
+
+            // Map Dru star_layer_mask -> Board layer mask.
+            uint64_t bmask = 0;
+            for (int l = 0; l < ctx.nl && l < 64; ++l) {
+                const int dl = ctx.board_to_dru_layer[static_cast<std::size_t>(l)];
+                if (dl >= 0 && dl < 64 && (kr.star_layer_mask & (uint64_t{1} << dl)) != 0) bmask |= (uint64_t{1} << l);
+            }
+            const Pad& star_pad = b.pads[static_cast<std::size_t>(bn.pads[static_cast<std::size_t>(info.star_pad_k)])];
+            if (bmask == 0) {
+                for (const auto& cs : star_pad.copper) {
+                    if (cs.layer < 0) bmask |= all_m;
+                    else if (cs.layer < 64) bmask |= (uint64_t{1} << cs.layer);
+                }
+            }
+            info.star_layer_mask = bmask;
+            if (!star_pad.copper.empty()) info.star_shape_board = star_pad.copper.front().shape;
+            else info.star_shape_board = Shape::circle(star_pad.pos, 100.0);
+
+            ctx.kelvin_by_net[static_cast<std::size_t>(ni)].push_back(std::move(info));
+            ctx.kelvin_active = true;
+        }
+    }
+
+    ctx.active = ctx.dru_active || ctx.layer_cost_active || ctx.net_layers_active || ctx.keep_away_active ||
+                 ctx.no_neckdown_active || ctx.kelvin_active || has_esc;
+    return ctx;
+}
+
+double PolicyContext::effective_pair_clearance(int net_a, int net_b, int layer, Vec2 a, Vec2 b, double base_need_um,
+                                               double margin_um) const {
+    double need = base_need_um;
+    const double ka = pair_hard_clearance(net_a, net_b);
+    if (ka > 0.0) need = std::max(need, ka + margin_um);
+    if (!dru_active || !dru) return need;
+
+    const int dna = (net_a >= 0 && net_a < nn) ? board_to_dru_net[static_cast<std::size_t>(net_a)] : -1;
+    const int dnb = (net_b >= 0 && net_b < nn) ? board_to_dru_net[static_cast<std::size_t>(net_b)] : -1;
+    const int dl = (layer >= 0 && layer < nl) ? board_to_dru_layer[static_cast<std::size_t>(layer)] : -1;
+    if (dna < 0 && dnb < 0) return need;
+
+    ClearanceQuery cq;
+    cq.net_a = dna;
+    cq.net_b = dnb;
+    cq.layer_idx = dl;
+    const Vec2 k_a = to_kicad(a);
+    const Vec2 k_b = to_kicad(b);
+    if (norm(k_b - k_a) > kZeroGap) cq.segment_um = std::make_pair(k_a, k_b);
+    else cq.point_um = k_a;
+
+    const ResolvedScalarRule cl = dru->query_clearance(cq);
+    if (cl.effective_um <= 0.0) return need;
+
+    // Respect disclosed fab-floor escalation on escalated nets (while preserving hard keep-away).
+    double dru_eff = cl.effective_um;
+    const bool esc_a = is_net_escalated(net_a);
+    const bool esc_b = is_net_escalated(net_b);
+    if ((esc_a || esc_b) && cl.source_kind != RuleSourceKind::KeepAwayHard) {
+        double esc_cap = 0.0;
+        if (esc_a && net_esc_clearance[static_cast<std::size_t>(net_a)] > 0.0)
+            esc_cap = std::max(esc_cap, net_esc_clearance[static_cast<std::size_t>(net_a)]);
+        if (esc_b && net_esc_clearance[static_cast<std::size_t>(net_b)] > 0.0)
+            esc_cap = std::max(esc_cap, net_esc_clearance[static_cast<std::size_t>(net_b)]);
+        if (esc_cap > 0.0) dru_eff = std::min(dru_eff, esc_cap);
+    }
+
+    if (cl.source_kind == RuleSourceKind::CustomDruRule && !esc_a && !esc_b) {
+        // An area/layer/pair custom rule overrides the default net-class clearance (e.g. tighter BGA rule area
+        // or wider HV/layer rule), while never dropping below a hard keep-away floor.
+        need = std::max(dru_eff + margin_um, ka > 0.0 ? ka + margin_um : 0.0);
+    } else {
+        need = std::max(need, dru_eff + margin_um);
+    }
+    return need;
+}
+
+bool PolicyContext::check_dru_segment(int net, int layer, Vec2 a, Vec2 b, double width_um, double margin_um,
+                                      std::string* reason) const {
+    if (!dru_active || !dru) return true;
+    const int dn = (net >= 0 && net < nn) ? board_to_dru_net[static_cast<std::size_t>(net)] : -1;
+    const int dl = (layer >= 0 && layer < nl) ? board_to_dru_layer[static_cast<std::size_t>(layer)] : -1;
+    const Vec2 ka = to_kicad(a);
+    const Vec2 kb = to_kicad(b);
+    const double hw = width_um * 0.5;
+
+    // 1. Keepout zones & custom (constraint disallow ...) rules.
+    std::string blk;
+    if (dru->is_segment_blocked_by_keepout(ka, kb, hw, margin_um, dl, KeepoutQueryKind::Track, dn, &blk)) {
+        if (reason) *reason = "DRU keepout/disallow: " + blk;
+        return false;
+    }
+
+    // 2. Area/layer-scoped track width minimum.
+    if (!is_net_escalated(net) && dn >= 0 && dl >= 0) {
+        WidthQuery wq;
+        wq.net_idx = dn;
+        wq.layer_idx = dl;
+        wq.item_type = DruItemType::Track;
+        if (norm(kb - ka) > kZeroGap) wq.segment_um = std::make_pair(ka, kb);
+        else wq.point_um = ka;
+        const ResolvedScalarRule tw = dru->query_track_width(wq);
+        if (tw.source_kind == RuleSourceKind::CustomDruRule && tw.min_um && width_um + 1e-3 < *tw.min_um) {
+            if (reason) {
+                std::ostringstream ss;
+                ss << "DRU track_width " << width_um << " um < min " << *tw.min_um << " um (" << tw.source_name << ")";
+                *reason = ss.str();
+            }
+            return false;
+        }
+    }
+
+    // 3. Exact-shape solder-mask opening clearance (handles concave/L-shaped F.Mask/B.Mask openings).
+    if (dru->solder_mask_opening_count() > 0) {
+        const MaskClearanceResult mr = dru->check_solder_mask_clearance(ka, kb, hw, dl, dn, margin_um);
+        if (!mr.clear) {
+            if (reason) *reason = "DRU solder-mask clearance: " + mr.blocking_name;
+            return false;
+        }
+    }
+
+    // 4. Netless-pad copper & mounting-hole / drill-hole clearances.
+    if (!dru->netless_pad_obstacles().empty()) {
+        const HoleClearanceCheck hr = dru->check_netless_pad_and_hole_clearance(ka, kb, hw + margin_um, dl, dn);
+        if (!hr.clear) {
+            if (reason) *reason = "DRU netless/hole clearance: " + hr.obstacle_label;
+            return false;
+        }
+    }
+    return true;
+}
+
+bool PolicyContext::check_dru_via(int net, Vec2 pos, double diameter_um, double drill_um, int l_from, int l_to,
+                                  ViaKind kind, double margin_um, std::string* reason) const {
+    if (!dru_active || !dru) return true;
+    const int dn = (net >= 0 && net < nn) ? board_to_dru_net[static_cast<std::size_t>(net)] : -1;
+    const int lo = std::max(0, std::min(l_from, l_to));
+    const int hi = std::min(nl - 1, std::max(l_from, l_to));
+    const int dl0 = (lo < nl) ? board_to_dru_layer[static_cast<std::size_t>(lo)] : -1;
+    const int dl1 = (hi < nl) ? board_to_dru_layer[static_cast<std::size_t>(hi)] : -1;
+    const uint64_t dru_mask = board_span_to_dru_mask(lo, hi);
+    const Vec2 kpos = to_kicad(pos);
+    const double vr = diameter_um * 0.5;
+
+    // 1. Keepout zones & custom (constraint disallow via|through_via|...) rules.
+    std::string blk;
+    if (dru->is_via_blocked_by_keepout(kpos, vr, margin_um, dru_mask, dn, &blk)) {
+        if (reason) *reason = "DRU via keepout/disallow: " + blk;
+        return false;
+    }
+
+    // 2. Area/condition-aware via rules (disallow blind/micro/through, allowed spans, custom min dia/drill).
+    if (dn >= 0 && dl0 >= 0 && dl1 >= 0) {
+        const ViaRuleResolution vrr = dru->query_via_rules(dn, dl0, dl1, kpos);
+        if ((kind == ViaKind::Through && !vrr.allow_through) ||
+            ((kind == ViaKind::Blind || kind == ViaKind::Buried) && !vrr.allow_blind) ||
+            (kind == ViaKind::Micro && !vrr.allow_micro)) {
+            if (reason) *reason = "DRU via kind disallowed at location";
+            return false;
+        }
+        if (!vrr.allowed_spans.empty()) {
+            const uint64_t b0 = (dl0 >= 0 && dl0 < 64) ? (uint64_t{1} << dl0) : 0;
+            const uint64_t b1 = (dl1 >= 0 && dl1 < 64) ? (uint64_t{1} << dl1) : 0;
+            bool span_ok = false;
+            for (const auto& [ma, mb] : vrr.allowed_spans) {
+                if (((ma & b0) != 0 && (mb & b1) != 0) || ((ma & b1) != 0 && (mb & b0) != 0)) {
+                    span_ok = true;
+                    break;
+                }
+            }
+            if (!span_ok) {
+                if (reason) *reason = "DRU via span disallowed at location";
+                return false;
+            }
+        }
+        if (!is_net_escalated(net)) {
+            if (vrr.diameter.source_kind == RuleSourceKind::CustomDruRule && vrr.diameter.min_um &&
+                diameter_um > 0.0 && diameter_um + 1e-3 < *vrr.diameter.min_um) {
+                if (reason) *reason = "DRU via diameter below custom rule min (" + vrr.diameter.source_name + ")";
+                return false;
+            }
+            if (vrr.drill.source_kind == RuleSourceKind::CustomDruRule && vrr.drill.min_um &&
+                drill_um > 0.0 && drill_um + 1e-3 < *vrr.drill.min_um) {
+                if (reason) *reason = "DRU via drill below custom rule min (" + vrr.drill.source_name + ")";
+                return false;
+            }
+        }
+    }
+
+    // 3. Exact-shape solder-mask opening clearance on every spanned layer.
+    if (dru->solder_mask_opening_count() > 0) {
+        for (int l = lo; l <= hi; ++l) {
+            const int dl = board_to_dru_layer[static_cast<std::size_t>(l)];
+            if (dl < 0) continue;
+            const MaskClearanceResult mr = dru->check_solder_mask_clearance(kpos, kpos, vr, dl, dn, margin_um);
+            if (!mr.clear) {
+                if (reason) *reason = "DRU via solder-mask clearance: " + mr.blocking_name;
+                return false;
+            }
+        }
+    }
+
+    // 4. Netless-pad copper & mounting-hole / drill-hole clearances & hole-to-hole spacing.
+    if (!dru->netless_pad_obstacles().empty()) {
+        for (int l = lo; l <= hi; ++l) {
+            const int dl = board_to_dru_layer[static_cast<std::size_t>(l)];
+            if (dl < 0) continue;
+            const HoleClearanceCheck hr = dru->check_netless_pad_and_hole_clearance(kpos, kpos, vr + margin_um, dl, dn);
+            if (!hr.clear) {
+                if (reason) *reason = "DRU via netless/hole clearance: " + hr.obstacle_label;
+                return false;
+            }
+        }
+        if (drill_um > 0.0) {
+            for (const auto& obs : dru->netless_pad_obstacles()) {
+                if (obs.drill_um <= 0.0) continue;
+                const HoleClearanceCheck h2h =
+                    dru->check_hole_to_hole_spacing(kpos, drill_um + 2.0 * margin_um, obs.hole_position_um,
+                                                    obs.drill_um, dl0);
+                if (!h2h.clear) {
+                    if (reason) *reason = "DRU via hole-to-hole clearance: " + obs.footprint_ref + "." + obs.pad_number;
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+double PolicyContext::dru_hole_clearance(int net, int layer, Vec2 pos, double base_hole_um, double margin_um) const {
+    if (!dru_active || !dru) return base_hole_um;
+    const int dn = (net >= 0 && net < nn) ? board_to_dru_net[static_cast<std::size_t>(net)] : -1;
+    const int dl = (layer >= 0 && layer < nl) ? board_to_dru_layer[static_cast<std::size_t>(layer)] : -1;
+    if (dn < 0) return base_hole_um;
+    const ResolvedScalarRule hr = dru->query_hole_clearance(dn, dl, to_kicad(pos));
+    return std::max(base_hole_um, hr.effective_um + margin_um);
+}
+
+double PolicyContext::dru_hole_to_hole(int layer, Vec2 pos_a, Vec2 pos_b, double base_h2h_um, double margin_um) const {
+    if (!dru_active || !dru) return base_h2h_um;
+    const int dl = (layer >= 0 && layer < nl) ? board_to_dru_layer[static_cast<std::size_t>(layer)] : -1;
+    const ResolvedScalarRule h2h = dru->query_hole_to_hole(dl, to_kicad(pos_a), to_kicad(pos_b));
+    return std::max(base_h2h_um, h2h.effective_um + margin_um);
+}
+
+EscalatedNetFloorMap build_escalated_floors_from_result(const Board& b, const RouteResult& r,
+                                                        const RouterOptions& opt) {
+    EscalatedNetFloorMap out;
+    if (!r.used_fab_floor_escalation || r.escalated_nets.empty() ||
+        opt.escalation.mode != EscalationMode::Disclosed) {
+        return out;
+    }
+    FabFloorSpec floor =
+        (opt.dru_engine && opt.dru_engine->escalation_policy().fab_tier != FabTier::None)
+            ? opt.dru_engine->active_fab_floor()
+            : fab_tier_preset(opt.escalation.fab_tier);
+    if (opt.escalation.overrides.min_track_width_um) floor.min_track_width_um = *opt.escalation.overrides.min_track_width_um;
+    if (opt.escalation.overrides.min_clearance_um) floor.min_clearance_um = *opt.escalation.overrides.min_clearance_um;
+    if (opt.escalation.overrides.min_via_diameter_um)
+        floor.min_via_diameter_um = *opt.escalation.overrides.min_via_diameter_um;
+    if (opt.escalation.overrides.min_via_drill_um) floor.min_via_drill_um = *opt.escalation.overrides.min_via_drill_um;
+
+    const PolicyContext base_pol = PolicyContext::build(b, opt);
+    for (const std::string& nname : r.escalated_nets) {
+        const int ni = b.net_index(nname);
+        if (ni < 0) continue;
+        const Net& bn = b.nets[static_cast<std::size_t>(ni)];
+        const double orig_w = bn.width > 0.0 ? bn.width : b.default_width;
+        const double orig_c = bn.clearance > 0.0 ? bn.clearance : b.default_clearance;
+        const bool no_neck = base_pol.is_neckdown_forbidden(ni);
+        const double eff_w = (!no_neck && floor.min_track_width_um > 0.0) ? std::min(orig_w, floor.min_track_width_um)
+                                                                          : orig_w;
+        const double eff_c = (floor.min_clearance_um > 0.0) ? std::min(orig_c, floor.min_clearance_um) : orig_c;
+        out[nname] = EscalatedNetFloor{eff_w, eff_c};
+    }
+    return out;
+}
+
+int audit_kelvin_routes(const Board& b, const RouteResult& r, const PolicyContext& policy,
+                        std::vector<Violation>* out_violations) {
+    if (!policy.kelvin_active || !policy.dru) return 0;
+    int total_violations = 0;
+    const int nl = static_cast<int>(b.layers.size());
+    constexpr double kTouchTol = 2.0;
+
+    auto shape_touch_point = [](const Shape& a, const Shape& b_sh) -> Vec2 {
+        if (a.kind == Shape::Kind::Circle) return a.a;
+        if (b_sh.kind == Shape::Kind::Circle) return b_sh.a;
+        if (a.kind == Shape::Kind::Capsule && b_sh.kind == Shape::Kind::Capsule) {
+            // Find closest endpoint pair or segment intersection midpoint.
+            if (segments_intersect(a.a, a.b, b_sh.a, b_sh.b)) {
+                const Vec2 d = a.b - a.a, e = b_sh.b - b_sh.a;
+                const double denom = cross(d, e);
+                if (std::fabs(denom) > 1e-9) {
+                    const double t = std::clamp(cross(b_sh.a - a.a, e) / denom, 0.0, 1.0);
+                    return a.a + d * t;
+                }
+            }
+            const std::array<Vec2, 4> pts = {a.a, a.b, b_sh.a, b_sh.b};
+            double best_d = 1e300;
+            Vec2 best_p = a.a;
+            for (int i = 0; i < 2; ++i) {
+                const double d = dist_point_segment(pts[static_cast<std::size_t>(i)], b_sh.a, b_sh.b);
+                if (d < best_d) {
+                    best_d = d;
+                    best_p = pts[static_cast<std::size_t>(i)];
+                }
+            }
+            for (int i = 2; i < 4; ++i) {
+                const double d = dist_point_segment(pts[static_cast<std::size_t>(i)], a.a, a.b);
+                if (d < best_d) {
+                    best_d = d;
+                    best_p = pts[static_cast<std::size_t>(i)];
+                }
+            }
+            return best_p;
+        }
+        return a.a;
+    };
+
+    for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni) {
+        if (!policy.is_kelvin_net(ni) || static_cast<std::size_t>(ni) >= r.nets.size()) continue;
+        const Net& bn = b.nets[static_cast<std::size_t>(ni)];
+        const NetRoute& nr = r.nets[static_cast<std::size_t>(ni)];
+        const int dn = policy.board_to_dru_net[static_cast<std::size_t>(ni)];
+
+        for (const auto& kinfo : policy.kelvin_by_net[static_cast<std::size_t>(ni)]) {
+            if (kinfo.star_pad_k < 0 || kinfo.sense_pad_ks.empty() || kinfo.power_pad_ks.empty()) continue;
+
+            // Build non-star copper connectivity graph: every non-star pad, routed wire segment,
+            // retained fixed wire segment, routed via, and retained fixed via.
+            // Two items connect in this graph ONLY when they touch outside an accepted star-pad join.
+            struct Item {
+                int layer_lo = 0;
+                int layer_hi = 0;
+                Shape shape;
+                int pad_k = -1;
+            };
+            std::vector<Item> items;
+            std::vector<int> pad_first_item(bn.pads.size(), -1);
+
+            for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+                if (static_cast<int>(k) == kinfo.star_pad_k) continue;  // star pad is the legal join boundary
+                const Pad& pad = b.pads[static_cast<std::size_t>(bn.pads[k])];
+                for (const auto& cs : pad.copper) {
+                    const int lo = cs.layer < 0 ? 0 : cs.layer;
+                    const int hi = cs.layer < 0 ? std::max(0, nl - 1) : cs.layer;
+                    if (pad_first_item[k] < 0) pad_first_item[k] = static_cast<int>(items.size());
+                    items.push_back({lo, hi, cs.shape, static_cast<int>(k)});
+                }
+            }
+            auto add_wire = [&](int layer, double width, const std::vector<Vec2>& pts) {
+                for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
+                    items.push_back({layer, layer, Shape::capsule(pts[i], pts[i + 1], std::max(width * 0.5, 1.0)), -1});
+                }
+            };
+            auto add_via = [&](int padstack, Vec2 pos) {
+                double rad = 100.0;
+                int lo = 0, hi = std::max(0, nl - 1);
+                if (padstack >= 0 && static_cast<std::size_t>(padstack) < b.vias.size()) {
+                    const ViaPadstack& vp = b.vias[static_cast<std::size_t>(padstack)];
+                    rad = std::max(vp.diameter * 0.5, 1.0);
+                    const LayerSpan sp = effective_via_span(b, vp);
+                    if (sp.valid(nl)) {
+                        lo = sp.from;
+                        hi = sp.to;
+                    }
+                }
+                items.push_back({lo, hi, Shape::circle(pos, rad), -1});
+            };
+            for (const RoutedWire& w : nr.wires) add_wire(w.layer, w.width, w.pts);
+            for (const RoutedVia& v : nr.vias) add_via(v.padstack, v.pos);
+            for (std::size_t fi = 0; fi < b.fixed_wires.size(); ++fi) {
+                if (b.fixed_wires[fi].net != ni) continue;
+                if (fi < r.fixed_wire_removed.size() && r.fixed_wire_removed[fi]) continue;
+                add_wire(b.fixed_wires[fi].layer, b.fixed_wires[fi].width, b.fixed_wires[fi].pts);
+            }
+            for (const auto& [src, part] : r.fixed_wire_kept_parts) {
+                (void)src;
+                if (part.net == ni) add_wire(part.layer, part.width, part.pts);
+            }
+            for (std::size_t fi = 0; fi < b.fixed_vias.size(); ++fi) {
+                if (b.fixed_vias[fi].net != ni) continue;
+                if (fi < r.fixed_via_removed.size() && r.fixed_via_removed[fi]) continue;
+                add_via(b.fixed_vias[fi].padstack, b.fixed_vias[fi].pos);
+            }
+
+            std::vector<int> up(items.size());
+            std::iota(up.begin(), up.end(), 0);
+            auto uf_find = [&](int x) {
+                while (up[static_cast<std::size_t>(x)] != x) {
+                    up[static_cast<std::size_t>(x)] = up[static_cast<std::size_t>(up[static_cast<std::size_t>(x)])];
+                    x = up[static_cast<std::size_t>(x)];
+                }
+                return x;
+            };
+            auto uf_unite = [&](int a_idx, int b_idx) {
+                a_idx = uf_find(a_idx);
+                b_idx = uf_find(b_idx);
+                if (a_idx != b_idx) up[static_cast<std::size_t>(b_idx)] = a_idx;
+            };
+            // Unite multiple copper shapes belonging to the same non-star pad.
+            for (std::size_t i = 0; i < items.size(); ++i) {
+                if (items[i].pad_k >= 0) uf_unite(pad_first_item[static_cast<std::size_t>(items[i].pad_k)],
+                                                  static_cast<int>(i));
+            }
+            std::vector<Box> bbs(items.size());
+            for (std::size_t i = 0; i < items.size(); ++i) bbs[i] = items[i].shape.bbox();
+
+            auto is_accepted_star_join = [&](Vec2 pt, int overlap_lo, int overlap_hi) -> bool {
+                for (int l = overlap_lo; l <= overlap_hi; ++l) {
+                    const int dl = (l >= 0 && l < policy.nl) ? policy.board_to_dru_layer[static_cast<std::size_t>(l)] : -1;
+                    if (dn >= 0 && dl >= 0) {
+                        const KelvinJoinCheck kc = policy.dru->check_kelvin_join(dn, PolicyContext::to_kicad(pt), dl);
+                        if (kc.verdict == KelvinJoinVerdict::AcceptedAtStarPad) return true;
+                    } else if (l >= 0 && l < 64 && (kinfo.star_layer_mask & (uint64_t{1} << l)) != 0 &&
+                               dist_point_shape(pt, kinfo.star_shape_board) <= kTouchTol) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+
+            for (std::size_t i = 0; i < items.size(); ++i) {
+                for (std::size_t j = i + 1; j < items.size(); ++j) {
+                    const int ov_lo = std::max(items[i].layer_lo, items[j].layer_lo);
+                    const int ov_hi = std::min(items[i].layer_hi, items[j].layer_hi);
+                    if (ov_lo > ov_hi) continue;
+                    if (bbs[i].x1 + kTouchTol < bbs[j].x0 || bbs[j].x1 + kTouchTol < bbs[i].x0 ||
+                        bbs[i].y1 + kTouchTol < bbs[j].y0 || bbs[j].y1 + kTouchTol < bbs[i].y0)
+                        continue;
+                    if (dist_shape_shape(items[i].shape, items[j].shape) > kTouchTol) continue;
+                    const Vec2 tpt = shape_touch_point(items[i].shape, items[j].shape);
+                    if (is_accepted_star_join(tpt, ov_lo, ov_hi)) continue;
+                    uf_unite(static_cast<int>(i), static_cast<int>(j));
+                }
+            }
+
+            const auto& krule = policy.dru->kelvin_sense_rules()[static_cast<std::size_t>(kinfo.rule_idx)];
+            for (int sk : kinfo.sense_pad_ks) {
+                const int s_it = pad_first_item[static_cast<std::size_t>(sk)];
+                if (s_it < 0) continue;
+                const int s_root = uf_find(s_it);
+                for (int pk : kinfo.power_pad_ks) {
+                    const int p_it = pad_first_item[static_cast<std::size_t>(pk)];
+                    if (p_it < 0) continue;
+                    if (uf_find(p_it) == s_root) {
+                        ++total_violations;
+                        if (out_violations) {
+                            const Pad& spad = b.pads[static_cast<std::size_t>(bn.pads[static_cast<std::size_t>(sk)])];
+                            out_violations->push_back(
+                                {"Kelvin star-point violation on net '" + bn.name + "': sense pad " + spad.ref + "." +
+                                     spad.pin + " joins power branch outside star pad " + krule.star_footprint_ref +
+                                     "." + krule.star_pad_number,
+                                 ni, ni, spad.pos});
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return total_violations;
 }
 
 }  // namespace kr::detail

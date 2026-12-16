@@ -1433,6 +1433,7 @@ void GridRouter::plan_nets() {
     nl_ = static_cast<int>(b_.layers.size());
     if (!planes_requested_) preexisting_plane_count_ = work_.planes.size();
     if (opt_.obstacle_zones && preexisting_plane_count_ > 0) apply_obstacle_zones();
+    policy_ = detail::PolicyContext::build(b_, raw_opt_, escalated_floors_.empty() ? nullptr : &escalated_floors_);
     plans_.assign(b_.nets.size(), {});
     states_.assign(b_.nets.size(), {});
     w_def_ = 1e300;
@@ -1480,6 +1481,13 @@ void GridRouter::plan_nets() {
         p.w = n.width > 0 ? n.width : b_.default_width;
         // Routed-to-routed clearance; static obstacles add sx_ back (see routed_margin_um).
         p.c = detail::routed_clearance(b_, static_cast<int>(i), opt_);
+        if (policy_.dru_active) {
+            if (policy_.net_max_width[i] > 0.0) p.w = policy_.net_max_width[i];
+            if (policy_.net_max_clearance[i] > 0.0) p.c = std::max(p.c, policy_.net_max_clearance[i] + rm_);
+        }
+        if (policy_.is_neckdown_forbidden(static_cast<int>(i))) {
+            work_.nets[i].min_width = std::max(work_.nets[i].min_width, p.w);
+        }
         p.via = n.via;
         // The order nets are routed in (shortest first) is by the box of every pad, those off
         // the board included, as before plan item 36: by the pads on the board alone
@@ -2002,7 +2010,7 @@ bool GridRouter::plan_graphic_access() {
                             const Vec2 tip{grid.x + kDx[dir] * delta, grid.y + kDy[dir] * delta};
                             if (!point_in_shape(tip, cs.shape) || dist_point_polyline_closed(tip, cs.shape.pts) < inset) continue;
                             const Shape wire = Shape::capsule(grid, tip, p.w / 2);
-                            if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
+                            if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_, policy_.active ? &policy_ : nullptr);
                             if (!checker->clear(net, cs.layer, false, wire, 0)) continue;
                             access.net = net;
                             access.k = static_cast<int>(k);
@@ -2171,6 +2179,7 @@ bool GridRouter::find_boxed_pad_pocket(detail::QueryScratch& qs, int net, std::s
     if (pad.copper.size() != 1) return false;
     const auto& cs = pad.copper.front();
     if (cs.layer < 0) return false;
+    if (policy_.net_layers_active && !policy_.is_layer_allowed(net, cs.layer)) return false;
     if (std::any_of(escapes_.begin(), escapes_.end(),
                     [&](const Escape& e) { return e.net == net && e.k == static_cast<int>(k); }))
         return false;
@@ -2202,9 +2211,10 @@ bool GridRouter::find_boxed_pad_pocket(detail::QueryScratch& qs, int net, std::s
                 if (point_in_shape(c, cs.shape) && exact_ok_ro(qs, net, cs.layer, c, c, tw)) terms.push_back({x, y});
             }
     };
-    double w = p.w;
+    double w = net_layer_width(net, cs.layer, false);
     collect_terms(w);
-    if (terms.empty() && opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 && b_.nets[ni].min_width <= w_def_ + 1e-9) {
+    if (terms.empty() && !policy_.is_neckdown_forbidden(net) && opt_.neckdown_um > 0 && w > w_def_ + 1e-9 &&
+        b_.nets[ni].min_width <= w_def_ + 1e-9) {
         w = w_def_;
         collect_terms(w);
     }
@@ -2301,7 +2311,7 @@ bool GridRouter::plan_boxed_pad_access() {
                     if (straight >= best_len) break;
                     const Vec2 elbow{tip.x + u.x * straight, tip.y + u.y * straight};
                     if (!b_.boundaries.empty() && !b_.inside_outline(elbow)) break;
-                    if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
+                    if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_, policy_.active ? &policy_ : nullptr);
                     if (!checker->clear(net, cs.layer, false, Shape::capsule(tip, elbow, w / 2), 0)) break;
 
                     const int cx = to_cx(elbow.x), cy = to_cy(elbow.y);
@@ -2388,7 +2398,8 @@ bool GridRouter::plan_no_terminal_pad_access() {
         const int net = static_cast<int>(ni);
         const NetPlan& p = plans_[ni];
         if (!p.routable) continue;
-        const bool can_neck = opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 && b_.nets[ni].min_width <= w_def_ + 1e-9;
+        const bool can_neck = !policy_.is_neckdown_forbidden(net) && opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 &&
+                              b_.nets[ni].min_width <= w_def_ + 1e-9;
         for (std::size_t k = 0; k < b_.nets[ni].pads.size(); ++k) {
             if (p.off(k)) continue;
             if (std::any_of(escapes_.begin(), escapes_.end(),
@@ -2399,6 +2410,8 @@ bool GridRouter::plan_no_terminal_pad_access() {
 
             auto has_grid_term = [&](double width) {
                 for (int l = 0; l < nl_; ++l) {
+                    if (policy_.net_layers_active && !policy_.is_layer_allowed(net, l)) continue;
+                    const double lw = width > 0.0 ? width : net_layer_width(net, l, false);
                     Box bb;
                     for (const auto& cs : pad.copper)
                         if (cs.layer == -1 || cs.layer == l) bb.add(cs.shape.bbox());
@@ -2411,12 +2424,12 @@ bool GridRouter::plan_no_terminal_pad_access() {
                             bool inside = false;
                             for (const auto& cs : pad.copper)
                                 if ((cs.layer == -1 || cs.layer == l) && point_in_shape(q, cs.shape)) inside = true;
-                            if (inside && exact_ok_ro(qs, net, l, q, q, width)) return true;
+                            if (inside && exact_ok_ro(qs, net, l, q, q, lw)) return true;
                         }
                 }
                 return false;
             };
-            if (has_grid_term(p.w) || (can_neck && has_grid_term(w_def_))) continue;
+            if (has_grid_term(policy_.dru_active ? -1.0 : p.w) || (can_neck && has_grid_term(w_def_))) continue;
             const int fl = pad.copper.front().layer >= 0 ? pad.copper.front().layer : 0;
             pending.push_back({net, k, fl, pad.pos.x, pad.pos.y});
         }
@@ -2455,7 +2468,8 @@ bool GridRouter::plan_no_terminal_pad_access() {
         const double vreach = can_via ? via_exact_reach(p.via_dia, p.via_drill, p.c) : 0.0;
 
         std::vector<double> widths{p.w};
-        if (opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 && b_.nets[ni].min_width <= w_def_ + 1e-9)
+        if (!policy_.is_neckdown_forbidden(net) && opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 &&
+            b_.nets[ni].min_width <= w_def_ + 1e-9)
             widths.push_back(w_def_);
 
         Escape best;
@@ -2479,6 +2493,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
                 const int l1 = cs.layer >= 0 ? cs.layer : nl_ - 1;
 
                 for (int layer = l0; layer <= l1; ++layer) {
+                    if (policy_.net_layers_active && !policy_.is_layer_allowed(net, layer)) continue;
                     // Named graphic/mask keepouts are owned by plan_graphic_access(), which
                     // enforces strict pad-inset contact intervals; do not override it here.
                     if (has_named_keepouts) {
@@ -2524,7 +2539,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
                         const Vec2 grid = center(vx, vy);
                         if (!in_neck(grid)) return false;
                         if (!exact_ok_ro(qs, net, layer, grid, grid, w)) return false;
-                        if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
+                        if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_, policy_.active ? &policy_ : nullptr);
                         if (has_elbow) {
                             if (!checker->clear(net, layer, false, Shape::capsule(elbow, grid, w * 0.5), 0))
                                 return false;
@@ -2550,7 +2565,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
                     auto search_from_tip = [&](Vec2 tip, const int* dirs, int ndirs, bool is_interior) {
                         if (!in_neck(tip)) return;
                         if (!b_.boundaries.empty() && !b_.inside_outline(tip)) return;
-                        if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
+                        if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_, policy_.active ? &policy_ : nullptr);
                         if (!checker->clear(net, layer, false, Shape::circle(tip, w * 0.5), 0)) return;
 
                         // 1. Short direct 1-segment snap to nearby grid cells.
@@ -3011,6 +3026,12 @@ void GridRouter::compute_reach() {
             }
         }
     }
+    if (policy_.keep_away_hard_active || policy_.dru_active) {
+        const double extra_c = std::max(policy_.global_max_hard_ka, policy_.global_max_dru_clearance) + rm_;
+        max_c = std::max(max_c, extra_c);
+        exact_max_qhw_c_ = std::max(exact_max_qhw_c_, exact_max_qhw_ + extra_c);
+        exact_max_qvd_c_ = std::max(exact_max_qvd_c_, exact_max_qvd_ + extra_c);
+    }
     const double max_sep = std::max({
         max_w + max_c,
         max_dv + max_c,
@@ -3246,6 +3267,8 @@ void GridRouter::build_terminals(RouteResult& res) {
             auto collect = [&](double width) {
                 out.clear();
                 for (int l = 0; l < nl_; ++l) {
+                    if (policy_.net_layers_active && !policy_.is_layer_allowed(static_cast<int>(ni), l)) continue;
+                    const double lw = width > 0.0 ? width : net_layer_width(static_cast<int>(ni), l, false);
                     Box bb;
                     for (const auto& c : pad.copper)
                         if (c.layer == -1 || c.layer == l) bb.add(c.shape.bbox());
@@ -3259,14 +3282,15 @@ void GridRouter::build_terminals(RouteResult& res) {
                             for (const auto& cs : pad.copper)
                                 if ((cs.layer == -1 || cs.layer == l) && point_in_shape(c, cs.shape)) inside = true;
                             if (!inside) continue;
-                            if (!exact_ok(cx, static_cast<int>(ni), l, c, c, width)) continue;
+                            if (!exact_ok(cx, static_cast<int>(ni), l, c, c, lw)) continue;
                             out.push_back(static_cast<int>(idx(l, x, y)));
                         }
                 }
             };
-            collect(p.w);
-            // Never below the net's own rule floor (RuleFloor): neck-down is only a way in.
-            if (out.empty() && opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 && net.min_width <= w_def_ + 1e-9) {
+            collect(policy_.dru_active ? -1.0 : p.w);
+            // Never below the net's own rule floor (RuleFloor) or --no-neckdown-classes: neck-down is only a way in.
+            if (out.empty() && !policy_.is_neckdown_forbidden(static_cast<int>(ni)) && opt_.neckdown_um > 0 &&
+                p.w > w_def_ + 1e-9 && net.min_width <= w_def_ + 1e-9) {
                 collect(w_def_);
                 if (!out.empty()) {
                     p.neck_pad[k] = 1;
@@ -3275,7 +3299,8 @@ void GridRouter::build_terminals(RouteResult& res) {
             }
             for (auto& e : escapes_)
                 if (e.net == static_cast<int>(ni) && e.k == static_cast<int>(k)) {
-                    if (out.empty() && e.width < p.w - 1e-9 && opt_.neckdown_um > 0 && net.min_width <= w_def_ + 1e-9) {
+                    if (out.empty() && !policy_.is_neckdown_forbidden(static_cast<int>(ni)) &&
+                        e.width < p.w - 1e-9 && opt_.neckdown_um > 0 && net.min_width <= w_def_ + 1e-9) {
                         p.neck_pad[k] = 1;
                         p.has_neck = true;
                     }
@@ -3283,7 +3308,22 @@ void GridRouter::build_terminals(RouteResult& res) {
                 }
             if (out.empty()) {
                 std::string blk;
-                if (named_obstacles) blk = terminal_blocker(cx, static_cast<int>(ni), pad, p.neck_pad[k] ? w_def_ : p.w);
+                if (policy_.net_layers_active) {
+                    if (policy_.allowed_layers(static_cast<int>(ni)) == 0) {
+                        blk = "allowed-layer restrictions exclude all copper layers";
+                    } else {
+                        bool touches_allowed = false;
+                        for (const auto& cs : pad.copper) {
+                            if (cs.layer < 0 || policy_.is_layer_allowed(static_cast<int>(ni), cs.layer)) {
+                                touches_allowed = true;
+                                break;
+                            }
+                        }
+                        if (!touches_allowed) blk = "layer restriction (pad has no copper on allowed layers)";
+                    }
+                }
+                if (blk.empty() && named_obstacles)
+                    blk = terminal_blocker(cx, static_cast<int>(ni), pad, p.neck_pad[k] ? w_def_ : p.w);
                 if (!blk.empty()) {
                     if (p.term_blocker.empty()) p.term_blocker.resize(net.pads.size());
                     p.term_blocker[k] = blk;
@@ -3360,12 +3400,14 @@ void GridRouter::build_dir_steps() {
             (static_cast<std::size_t>(l) < soft_plane_layer_.size() && soft_plane_layer_[static_cast<std::size_t>(l)])
                 ? kSoftSplitPlanePenalty
                 : 0.0f;
+        const float lscale = policy_.layer_cost_active ? static_cast<float>(policy_.layer_cost_scale[static_cast<std::size_t>(l)])
+                                                       : 1.0f;
         for (int d = 0; d < 8; ++d) {
             float len = (d & 1) ? static_cast<float>(kSqrt2) : 1.0f;
             bool horizontal = kDy[d] == 0, vertical = kDx[d] == 0;
             bool against = (l % 2 == 0) ? vertical : horizontal;
             float pen = (d & 1) ? k / 2 : (against ? k : 0.0f);
-            dir_step_[static_cast<std::size_t>(l)][static_cast<std::size_t>(d)] = len * (1.0f + pen + split_pen);
+            dir_step_[static_cast<std::size_t>(l)][static_cast<std::size_t>(d)] = len * (1.0f + pen + split_pen) * lscale;
         }
     }
 }
@@ -3400,6 +3442,7 @@ void GridRouter::build_global_graph() {
     // consult the global routes: it keeps the option (the coarse grid's size follows it) and
     // skips the graph.
     if (spec_master_) return;
+    if (policy_.active) return;
     if (!opt_.global_route || cf_ == 0 || cnx_ <= 0 || cny_ <= 0 || nl_ <= 0) return;
 
     const auto t0 = std::chrono::steady_clock::now();
@@ -4063,6 +4106,9 @@ void GridRouter::build_partial_via_stamps() {
 
 bool GridRouter::partial_via_static_ok(detail::QueryScratch& qs, int net, const PartialViaInfo& pv, Vec2 pos) const {
     if (!b_.boundaries.empty() && !b_.inside_outline(pos)) return false;
+    if ((policy_.dru_active || policy_.keep_away_hard_active) &&
+        !via_policy_static_ok(qs, net, pos, pv.diameter, pv.drill, pv.raw_span.from, pv.raw_span.to, pv.kind))
+        return false;
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     const double r_via = pv.diameter * 0.5;
     const double drill = pv.drill;

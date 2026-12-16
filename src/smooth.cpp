@@ -218,6 +218,9 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
         for (const auto& v : nr.vias) area.add(v.pos);
     }
     if (area.empty()) return 0;
+    const PolicyContext pol = PolicyContext::build(b, opt);
+    const bool pol_on = pol.active;
+    const double rm = routed_margin(b, opt);
     double max_c = opt.edge_clearance_um;
     for (const auto& s : statics)
         if (s.pad_floor > 0) max_c = std::max(max_c, s.clearance);
@@ -226,6 +229,9 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
     double max_drill = 0;
     for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
     max_c = std::max({max_c, opt.hole_clearance_um + max_drill / 2});
+    if (pol_on) {
+        max_c = std::max(max_c, std::max(pol.global_max_hard_ka, pol.global_max_dru_clearance) + opt.clearance_margin_um);
+    }
     double max_w = 0;
     for (const auto& nr : r.nets)
         for (const auto& w : nr.wires) max_w = std::max(max_w, w.width);
@@ -252,6 +258,12 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
 
     // Exact clearance of one new segment of net `net` on `layer`.
     auto clear = [&](int net, int layer, const Shape& seg) {
+        if (pol_on) {
+            if (!pol.is_layer_allowed(net, layer)) return false;
+            if (pol.dru_active &&
+                !pol.check_dru_segment(net, layer, seg.a, seg.b, seg.r * 2.0, opt.clearance_margin_um))
+                return false;
+        }
         const double c = net_clearance(b, net, opt);
         Box q = seg.bbox().inflated(reach);
         bool ok = true;
@@ -277,6 +289,9 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
                 case StaticItem::Kind::FixedCopper:
                     if (s.net == net && net >= 0) return;
                     need = std::max(c, s.clearance);
+                    if (pol_on) {
+                        need = pol.effective_pair_clearance(net, s.net, layer, seg.a, seg.b, need, opt.clearance_margin_um);
+                    }
                     if (s.drill > 0 && dist_point_shape(s.shape.a, seg) < s.drill / 2 + opt.hole_clearance_um) ok = false;
                     break;
             }
@@ -288,6 +303,9 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
             if (!ok || o.net == net) return;
             if (o.layer >= 0 && o.layer != layer) return;
             double need = std::max(routed_clearance(b, net, opt), routed_clearance(b, o.net, opt));
+            if (pol_on) {
+                need = pol.effective_pair_clearance(net, o.net, layer, seg.a, seg.b, need, rm);
+            }
             double d = dist_shape_shape(seg, o.shape);
             if (d < need || d <= kZeroGap) ok = false;
             if (o.drill > 0 && dist_point_shape(o.shape.a, seg) < o.drill / 2 + opt.hole_clearance_um) ok = false;
@@ -329,6 +347,8 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
     for (std::size_t ni = 0; ni < r.nets.size(); ++ni) {
         NetRoute& nr = r.nets[ni];
         const int net = static_cast<int>(ni);
+        // Preserve Kelvin star-point branch isolation and soft keep-away detours untouched.
+        if (pol_on && (pol.is_kelvin_net(net) || pol.net_has_soft_keep_away(net))) continue;
         // Same-net attachment points: wire ends on each layer, and vias on every layer.
         std::set<PtKey> via_pts;
         for (const auto& v : nr.vias) via_pts.insert(key(v.pos));
@@ -565,6 +585,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
     for (std::size_t ni = 0; ni < r.nets.size(); ++ni) {
         NetRoute& nr = r.nets[ni];
         const int net = static_cast<int>(ni);
+        if (pol_on && (pol.is_kelvin_net(net) || pol.net_has_soft_keep_away(net))) continue;
         std::set<PtKey> via_pts;
         for (const auto& v : nr.vias) via_pts.insert(key(v.pos));
         std::vector<const LayerShape*> pads;

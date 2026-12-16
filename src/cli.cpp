@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <random>
 #include <filesystem>
 #include <fstream>
@@ -107,6 +108,18 @@ Options:
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
                          writing --pcb-out (requires --pcb-in and --pcb-out)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
+  --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
+                         e.g. In1.Cu:4.0)
+  --net-layers SPEC      per-net/class allowed copper layers PATTERN:L1,L2,... (repeatable,
+                         e.g. CLK*:F.Cu,B.Cu or class:RF:F.Cu)
+  --keep-away SPEC       symmetric pairwise keep-away GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]
+                         (repeatable, e.g. class:HV:class:LV:1.5 or net:SW:net:FB:0.8)
+  --no-neckdown-classes LIST  comma-separated net-class globs forbidden from track neckdown/narrowing
+                         (repeatable, e.g. RF*,HV)
+  --fab-tier TIER        opt-in disclosed fab-tier recovery ladder for incomplete nets:
+                         standard, advanced, or hdi (default off; conflicts with --strict-sizes)
+  --strict-sizes         explicitly enforce strict board/DRU sizes with zero fab-floor escalation
+                         (default; conflicts with --fab-tier)
   --threads N            worker threads (default: all cores; output is the same for any N)
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
@@ -1176,6 +1189,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool hole_clearance_set = false;
     bool hole_to_hole_set = false;
     bool clearance_margin_set = false;
+    bool strict_sizes_set = false;
+    bool fab_tier_set = false;
+    bool policy_flag_set = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
@@ -1567,12 +1583,215 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             length_report = args[++i];
+        } else if (a == "--layer-cost") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --layer-cost needs LAYER:MULT\n";
+                return kExitUsage;
+            }
+            const std::string spec = args[++i];
+            const std::size_t col = spec.rfind(':');
+            double mult = 0.0;
+            if (col == std::string::npos || col == 0 || col + 1 >= spec.size() ||
+                !to_double(spec.substr(col + 1), mult) || !(mult > 0.0) || !std::isfinite(mult)) {
+                err << "error: --layer-cost needs LAYER:MULT with finite MULT > 0\n";
+                return kExitUsage;
+            }
+            opt.layer_cost_multipliers.push_back({spec.substr(0, col), mult});
+            policy_flag_set = true;
+        } else if (a == "--net-layers") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --net-layers needs PATTERN:L1,L2,...\n";
+                return kExitUsage;
+            }
+            const std::string spec = args[++i];
+            const std::size_t col = spec.rfind(':');
+            if (col == std::string::npos || col == 0 || col + 1 >= spec.size()) {
+                err << "error: --net-layers needs PATTERN:L1,L2,... (e.g. CLK*:F.Cu,B.Cu or class:RF:F.Cu)\n";
+                return kExitUsage;
+            }
+            std::string lhs = spec.substr(0, col);
+            const std::string rhs = spec.substr(col + 1);
+            NetLayerRestriction nlr;
+            auto starts_ci = [](const std::string& s, const char* pref) {
+                const std::size_t n = std::strlen(pref);
+                if (s.size() < n) return false;
+                for (std::size_t k = 0; k < n; ++k) {
+                    if (std::tolower(static_cast<unsigned char>(s[k])) !=
+                        std::tolower(static_cast<unsigned char>(pref[k])))
+                        return false;
+                }
+                return true;
+            };
+            if (starts_ci(lhs, "class:")) {
+                nlr.target = NetLayerRestriction::Target::Class;
+                nlr.pattern = lhs.substr(6);
+            } else if (starts_ci(lhs, "net:")) {
+                nlr.target = NetLayerRestriction::Target::Net;
+                nlr.pattern = lhs.substr(4);
+            } else {
+                nlr.target = NetLayerRestriction::Target::Net;
+                nlr.pattern = lhs;
+            }
+            if (nlr.pattern.empty()) {
+                err << "error: --net-layers pattern must not be empty\n";
+                return kExitUsage;
+            }
+            std::size_t pos = 0;
+            while (pos < rhs.size()) {
+                std::size_t comma = rhs.find(',', pos);
+                if (comma == std::string::npos) comma = rhs.size();
+                std::string tok = rhs.substr(pos, comma - pos);
+                if (!tok.empty()) nlr.allowed_layers.push_back(std::move(tok));
+                pos = comma + 1;
+            }
+            if (nlr.allowed_layers.empty()) {
+                err << "error: --net-layers needs at least one layer name\n";
+                return kExitUsage;
+            }
+            opt.net_layer_restrictions.push_back(std::move(nlr));
+            policy_flag_set = true;
+        } else if (a == "--keep-away") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --keep-away needs GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]\n";
+                return kExitUsage;
+            }
+            const std::string spec = args[++i];
+            std::vector<std::string> parts;
+            {
+                std::size_t pos = 0;
+                while (pos <= spec.size()) {
+                    std::size_t col = spec.find(':', pos);
+                    if (col == std::string::npos) col = spec.size();
+                    parts.push_back(spec.substr(pos, col - pos));
+                    if (col == spec.size()) break;
+                    pos = col + 1;
+                }
+            }
+            auto is_ci = [](const std::string& s, const char* lit) {
+                const std::size_t n = std::strlen(lit);
+                if (s.size() != n) return false;
+                for (std::size_t k = 0; k < n; ++k) {
+                    if (std::tolower(static_cast<unsigned char>(s[k])) !=
+                        std::tolower(static_cast<unsigned char>(lit[k])))
+                        return false;
+                }
+                return true;
+            };
+            std::size_t idx = 0;
+            auto parse_sel = [&](KeepAwaySelector& sel) -> bool {
+                if (idx >= parts.size()) return false;
+                if (is_ci(parts[idx], "class")) {
+                    if (idx + 1 >= parts.size() || parts[idx + 1].empty()) return false;
+                    sel.kind = KeepAwaySelector::Kind::Class;
+                    sel.pattern = parts[idx + 1];
+                    idx += 2;
+                    return true;
+                }
+                if (is_ci(parts[idx], "net")) {
+                    if (idx + 1 >= parts.size() || parts[idx + 1].empty()) return false;
+                    sel.kind = KeepAwaySelector::Kind::Net;
+                    sel.pattern = parts[idx + 1];
+                    idx += 2;
+                    return true;
+                }
+                if (parts[idx].empty()) return false;
+                sel.kind = KeepAwaySelector::Kind::Net;
+                sel.pattern = parts[idx];
+                idx += 1;
+                return true;
+            };
+            KeepAwayRule rule;
+            rule.name = "cli:" + spec;
+            if (!parse_sel(rule.group_a) || !parse_sel(rule.group_b)) {
+                err << "error: --keep-away needs GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]\n";
+                return kExitUsage;
+            }
+            const std::size_t rem = parts.size() - idx;
+            double hard_mm = 0.0, soft_mm = 0.0, pen = 0.0;
+            if (rem != 1 && rem != 3) {
+                err << "error: --keep-away needs MM or MM:SOFT_MM:PENALTY after groups\n";
+                return kExitUsage;
+            }
+            if (!to_double(parts[idx], hard_mm) || hard_mm < 0.0 || !std::isfinite(hard_mm)) {
+                err << "error: --keep-away MM must be finite >= 0\n";
+                return kExitUsage;
+            }
+            if (rem == 3) {
+                if (!to_double(parts[idx + 1], soft_mm) || soft_mm < 0.0 || !std::isfinite(soft_mm) ||
+                    !to_double(parts[idx + 2], pen) || pen < 0.0 || !std::isfinite(pen)) {
+                    err << "error: --keep-away SOFT_MM and PENALTY must be finite >= 0\n";
+                    return kExitUsage;
+                }
+            }
+            if (hard_mm <= 0.0 && (soft_mm <= 0.0 || pen <= 0.0)) {
+                err << "error: --keep-away needs positive MM or positive SOFT_MM and PENALTY\n";
+                return kExitUsage;
+            }
+            rule.min_clearance_um = hard_mm * 1000.0;
+            rule.soft_distance_um = soft_mm * 1000.0;
+            rule.soft_cost_penalty = pen;
+            opt.keep_away_rules.push_back(std::move(rule));
+            policy_flag_set = true;
+        } else if (a == "--no-neckdown-classes") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --no-neckdown-classes needs a comma-separated list of net classes\n";
+                return kExitUsage;
+            }
+            const std::string spec = args[++i];
+            std::size_t added = 0;
+            std::size_t pos = 0;
+            while (pos < spec.size()) {
+                std::size_t comma = spec.find(',', pos);
+                if (comma == std::string::npos) comma = spec.size();
+                std::string tok = spec.substr(pos, comma - pos);
+                if (!tok.empty()) {
+                    opt.no_neckdown_classes.push_back(std::move(tok));
+                    ++added;
+                }
+                pos = comma + 1;
+            }
+            if (added == 0) {
+                err << "error: --no-neckdown-classes needs at least one class name\n";
+                return kExitUsage;
+            }
+            policy_flag_set = true;
+        } else if (a == "--fab-tier") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --fab-tier needs standard, advanced, or hdi\n";
+                return kExitUsage;
+            }
+            std::string tier = args[++i];
+            for (auto& ch : tier) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (tier == "standard") {
+                opt.escalation.fab_tier = FabTier::Standard;
+            } else if (tier == "advanced") {
+                opt.escalation.fab_tier = FabTier::Advanced;
+            } else if (tier == "hdi") {
+                opt.escalation.fab_tier = FabTier::Hdi;
+            } else {
+                err << "error: --fab-tier must be standard, advanced, or hdi (got '" << tier << "')\n";
+                return kExitUsage;
+            }
+            opt.escalation.mode = EscalationMode::Disclosed;
+            opt.escalation.max_step = EscalationStep::FabFloorStepDown;
+            fab_tier_set = true;
+            policy_flag_set = true;
+        } else if (a == "--strict-sizes") {
+            opt.escalation.mode = EscalationMode::StrictSizes;
+            opt.escalation.fab_tier = FabTier::None;
+            opt.escalation.max_step = EscalationStep::None;
+            strict_sizes_set = true;
+            policy_flag_set = true;
         } else if (a == "-v" || a == "--verbose") {
             opt.verbose = true;
         } else {
             err << "error: unknown option '" << a << "'\n\n" << kUsage;
             return kExitUsage;
         }
+    }
+    if (strict_sizes_set && fab_tier_set) {
+        err << "error: --strict-sizes cannot be combined with --fab-tier\n";
+        return kExitUsage;
     }
     if (opt.wide_batch && !max_iterations_set) opt.max_iterations = 20;
     if (!inspect_diff_pair_name.empty()) {
@@ -2167,6 +2386,43 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         opt.live_view = &live_server;
     }
 
+    std::unique_ptr<DruRuleEngine> compiled_dru;
+    if (pcb_in_doc) {
+        const std::string raw_dru = load_companion_dru_text(pcb_in);
+        bool has_kelvin_group = false;
+        for (const auto& ch : pcb_in_doc->root.items) {
+            if (ch.is_list && ch.head() == "group" && ch.items.size() >= 2 && !ch.items[1].is_list) {
+                std::string kref, kpad;
+                if (parse_kelvin_group_name(ch.items[1].atom, kref, kpad)) {
+                    has_kelvin_group = true;
+                    break;
+                }
+            }
+        }
+        if (!raw_dru.empty() || has_kelvin_group || policy_flag_set) {
+            DruEngineConfig dcfg;
+            dcfg.raw_dru_text = raw_dru;
+            dcfg.layer_cost_multipliers = opt.layer_cost_multipliers;
+            dcfg.net_layer_restrictions = opt.net_layer_restrictions;
+            dcfg.keep_away_rules = opt.keep_away_rules;
+            dcfg.no_neckdown_classes = opt.no_neckdown_classes;
+            dcfg.escalation = opt.escalation;
+            try {
+                KiCadDesignRules design_rules = load_kicad_design_rules(pcb_in);
+                compiled_dru = std::make_unique<DruRuleEngine>(DruRuleEngine::compile(*pcb_in_doc, design_rules, dcfg));
+                for (const auto& w : compiled_dru->warnings()) err << "warning: dru: " << w << "\n";
+                if (!compiled_dru->ok()) {
+                    for (const auto& e : compiled_dru->errors()) err << "error: dru: " << e << "\n";
+                    return kExitError;
+                }
+                opt.dru_engine = compiled_dru.get();
+            } catch (const std::exception& e) {
+                err << "error: failed to compile DRU rules for '" << pcb_in << "': " << e.what() << "\n";
+                return kExitError;
+            }
+        }
+    }
+
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
     route_opt.initial_session.clear();
@@ -2648,6 +2904,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 vi.connections_not_attempted =
                     std::max(board.connections_not_attempted, static_cast<int>(board.pins_not_found.size()));
                 vi.drc_violations = static_cast<int>(res.existing_violations.size());
+                vi.used_fab_floor_escalation = res.used_fab_floor_escalation;
+                vi.escalated_nets = res.escalated_nets;
                 uopt.board_audit.verdict_input = vi;
 
                 UnifiedAuditResult ures = run_unified_board_audit(routed_pcb, &design_rules, uopt);
@@ -2807,7 +3065,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"via_reneg_fallbacks\": " << res.via_reneg_fallbacks
           << ",\n  \"via_reneg_vias_removed\": " << res.via_reneg_vias_removed
           << ",\n  \"pruned_unroutable_nets\": " << res.pruned_unroutable_nets
-          << ",\n  \"pass_rollbacks\": " << res.pass_rollbacks << "\n}\n";
+          << ",\n  \"pass_rollbacks\": " << res.pass_rollbacks
+          << ",\n  \"used_fab_floor_escalation\": " << (res.used_fab_floor_escalation ? "true" : "false")
+          << ",\n  \"escalated_nets\": [";
+        for (std::size_t i = 0; i < res.escalated_nets.size(); ++i)
+            r << (i ? ", " : "") << json_str(res.escalated_nets[i]);
+        r << "],\n  \"kelvin_violations\": " << res.kelvin_violations;
+        if (!res.escalation_report_json.empty()) r << ",\n  \"escalation_report\": " << res.escalation_report_json;
+        r << "\n}\n";
     }
     // Wake any waiting Windows CTRL_CLOSE_EVENT / CTRL_SHUTDOWN_EVENT handler now that
     // all outputs and reports have been flushed to disk.

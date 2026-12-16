@@ -20,6 +20,7 @@
 
 #include "kr/board.hpp"
 #include "kr/current_sizing.hpp"
+#include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
 
@@ -350,6 +351,15 @@ struct RouterOptions {
     double blind_via_cost_mult = 1.0;     // cost multiplier relative to via_cost for blind vias
     double buried_via_cost_mult = 1.15;   // cost multiplier relative to via_cost for buried vias
     double microvia_cost_mult = 0.85;     // cost multiplier relative to via_cost for micro-vias
+    // Plan item 67 (PR 2): opt-in .kicad_dru custom rules, rule areas, keepouts, routing
+    // policies, Kelvin star-point routing, and disclosed fab-tier recovery ladder.
+    // All off/empty by default so default routing stays 100% bit-identical ([golden]).
+    const DruRuleEngine* dru_engine = nullptr;               // non-owning compiled DRU engine
+    std::vector<LayerCostOverride> layer_cost_multipliers;   // per-layer routing cost multipliers (finite > 0)
+    std::vector<NetLayerRestriction> net_layer_restrictions; // per-net/class allowed copper layer restrictions
+    std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
+    std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing
+    EscalationPolicy escalation;                             // StrictSizes (default) vs Disclosed fab-tier ladder
 };
 
 struct RoutedWire {
@@ -964,6 +974,11 @@ struct RouteResult {
     int partial_vias_placed = 0;
     int microvias_placed = 0;
     int via_in_pad_placed = 0;
+    // Plan item 67 (PR 2): disclosed fab-tier recovery ladder and Kelvin star-point audit telemetry.
+    bool used_fab_floor_escalation = false;
+    std::vector<std::string> escalated_nets;
+    std::string escalation_report_json;
+    int kelvin_violations = 0;
 };
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`
