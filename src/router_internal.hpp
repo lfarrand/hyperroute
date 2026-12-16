@@ -2505,6 +2505,48 @@ private:
     // the footprint a track of each net claims round its conflicting vertices, the vertices
     // themselves left out, each cell once.
     void spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step);
+    // Plan item 87 (Step C12): cleanly restore states_ and all occupancy maps / exact copper
+    // index to target_states (unstamping and re-stamping only nets whose copper changed).
+    void restore_all_states(const std::vector<NetState>& target_states);
+    // Plan item 87 (Step C12): bounded static-only multi-component BFS (ignoring dynamic nets
+    // and path-dependent via spacing) checking whether any unrouted pad component of `net` can
+    // still connect to the current tree or to another unrouted component. Clears stale
+    // unreachable flags for reachable/inconclusive components and marks confirmed isolated
+    // unrouted pads in states_[net].unreachable only when all unrouted components are proven
+    // statically disconnected within budget.
+    bool probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, long long exp_budget = kSoloProbePerNetBudget,
+                               long long* exp_used = nullptr, long long* comp_visits = nullptr);
+    // Per-net flag set during negotiation when --prune-unroutable caps whole-net rip-up cascades
+    // on a failing/stubborn net so route_pass seeds its clean connections instead of full rip-up.
+    std::vector<uint8_t> cap_whole_ripup_;
+    // 1-based negotiation pass index when cap_whole_ripup_[u] first triggered (0 if never).
+    std::vector<int> cap_whole_ripup_iter_;
+    // Plan item 87 (Step C12): per-net solo-probe cache validated against routed count, tree
+    // geometry hash, and unreachable flags (invalidated whenever pass rollback restores states).
+    struct SoloProbeCache {
+        bool valid = false;
+        int routed = -1;
+        uint64_t tree_hash = 0;
+        std::vector<uint8_t> unreachable;
+    };
+    static uint64_t hash_net_tree(const NetState& st);
+    static bool solo_probe_cache_matches(const SoloProbeCache& cache, const NetState& st);
+    static void solo_probe_cache_record(SoloProbeCache& cache, const NetState& st);
+    // Plan item 87 (Step C12): pass-rollback evaluation state machine shared by negotiate() and tests.
+    struct PassRollbackState {
+        long long rb_routed = -1;
+        std::size_t rb_conflicts = std::numeric_limits<std::size_t>::max();
+        long long rb_vertices = std::numeric_limits<long long>::max();
+        bool has_snapshot = false;
+        std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
+        long long best_vertices = std::numeric_limits<long long>::max();
+        int since_best = 0;
+        int consecutive_rollbacks = 0;
+        int no_progress_streak = 0;
+    };
+    enum class PassRollbackAction { Keep, SaveSnapshot, Rollback };
+    static PassRollbackAction eval_pass_rollback(PassRollbackState& s, int iter, long long cur_routed,
+                                                 std::size_t cur_conflicts, long long cur_vertices);
     void negotiate(RouteResult& res, long long test_budget);
 
     // ------------------------------------------------------------- endgame
@@ -2518,6 +2560,12 @@ private:
     // connections, then most conflicts) is ripped up and rerouted without sharing, keeping
     // whatever part of it still fits. Conflicts only ever decrease, so this terminates.
     void settle_conflicts(Ctx& cx, const std::vector<int>& order, EndgameTally& t);
+    // Plan item 87 (Step C12): post-negotiation rollback + settle_conflicts preserving a
+    // conflict-free final pass whenever settling a higher-routed conflicted snapshot loses
+    // connections. Returns true iff the clean fallback was restored.
+    bool settle_with_rollback_fallback(Ctx& cx, const std::vector<int>& order, const std::vector<NetState>& rb_states,
+                                       long long rb_routed, std::size_t rb_conflicts, std::size_t last_conflicts,
+                                       EndgameTally& t);
 
     // Second chance for incomplete nets now that the board has settled: first extend the
     // net's existing tree, then try routing it afresh.
@@ -2750,6 +2798,25 @@ private:
     void cleanup(RouteResult& res, const std::vector<int>& order);
     // After clean-up's second chance: via-pair removal and the elevated via-cost reroute.
     void reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
+    // RAII guard that temporarily saves and clears all non-zero negotiation history entries
+    // via blk_nz_h_ and restores them on exit (shared by reduce_layer_changes and soft_via_renegotiate).
+    struct ScopedHistoryClear {
+        GridRouter* self = nullptr;
+        std::vector<std::pair<std::size_t, float>> saved;
+        explicit ScopedHistoryClear(GridRouter* r);
+        ~ScopedHistoryClear();
+        ScopedHistoryClear(const ScopedHistoryClear&) = delete;
+        ScopedHistoryClear& operator=(const ScopedHistoryClear&) = delete;
+        void clear_touched(std::vector<std::size_t>& touched);
+    };
+    // Plan item 87 (Step C12): opt-in bounded post-negotiation soft high-via-cost renegotiation
+    // (2.5x via cost, falling back to 1.6x under strict routed/via/conflict acceptance).
+    std::size_t test_via_reneg_cluster_cap_ = 0;
+    void soft_via_renegotiate(RouteResult& res, const std::vector<int>& order);
+    // Verify every net preserved its pre-pass routed count and joined pads (no pad swaps or
+    // cross-net losses offsetting another net's gain).
+    bool soft_via_reneg_preserves_nets(const std::vector<int>& order, const std::vector<NetState>& saved_states,
+                                       const std::vector<std::vector<uint8_t>>& saved_joined) const;
     // Every on-board pad has copper on every signal layer (a through-hole-only net).
     bool through_hole_only(int net) const;
     // The next A-B-A via pair on `net` whose B-run is not shared with another connection.
@@ -2797,6 +2864,43 @@ public:
     // Tests only: run spread_history on a prepared router and copy out hist_.
     bool probe_spread_history(RouteResult& res, const std::vector<std::pair<int, std::vector<int>>>& found, float step,
                               std::vector<float>& hist_out);
+    static constexpr long long kSoloProbePerNetBudget = 200000;
+    static constexpr long long kSoloProbeTotalBudget = 2000000;
+    // Tests only: run probe_solo_unroutable on a prepared router (optionally routing `net`
+    // solo first and/or seeding initial unreachable flags) and return the probe outcome,
+    // reachable_conns, resulting flags, and probe expansions used.
+    bool probe_solo_unroutable_for_test(RouteResult& res, int net, const std::vector<uint8_t>& init_unreach,
+                                        int& reachable_out, std::vector<uint8_t>& unreach_out,
+                                        bool route_first = false, long long exp_budget = kSoloProbePerNetBudget,
+                                        long long* exp_used_out = nullptr, long long* comp_visits_out = nullptr);
+    // Tests only: verify soft_via_reneg_preserves_nets rejects within-net pad swaps and
+    // cross-net routed-count trades while accepting connectivity-preserving improvements.
+    bool probe_soft_via_reneg_gate_for_test(RouteResult& res, bool swap_pad_within_net, bool trade_across_nets);
+    // Tests only: run full route with a custom soft_via_renegotiate cluster cap.
+    void run_with_via_reneg_cluster_cap_for_test(RouteResult& res, std::size_t cluster_cap);
+    // Tests only: run negotiation and copy out cap_whole_ripup_iter_ (1-based pass per net).
+    bool probe_prune_ripup_cap_for_test(RouteResult& res, std::vector<int>& cap_pass_out);
+    // Tests only: exercise settle_with_rollback_fallback on a prepared router with a clean or
+    // low-conflict final state (clean_nets routed) vs a higher-routed conflicted snapshot.
+    bool probe_clean_fallback_for_test(RouteResult& res, const std::vector<int>& clean_nets,
+                                       const std::vector<int>& conflicted_nets, long long& settled_routed_out,
+                                       bool& fallback_restored_out, bool allow_conflicted_final = false,
+                                       std::size_t* last_conflicts_out = nullptr);
+    // Tests only: expose SoloProbeCache helpers for cache-validation / rollback-invalidation tests.
+    using TestSoloProbeCache = SoloProbeCache;
+    static bool solo_probe_cache_matches_for_test(const SoloProbeCache& cache, const NetState& st) {
+        return solo_probe_cache_matches(cache, st);
+    }
+    static void solo_probe_cache_record_for_test(SoloProbeCache& cache, const NetState& st) {
+        solo_probe_cache_record(cache, st);
+    }
+    // Tests only: expose PassRollbackState / PassRollbackAction evaluation for unit testing.
+    using TestPassRollbackState = PassRollbackState;
+    using TestPassRollbackAction = PassRollbackAction;
+    static PassRollbackAction eval_pass_rollback_for_test(PassRollbackState& s, int iter, long long cur_routed,
+                                                          std::size_t cur_conflicts, long long cur_vertices) {
+        return eval_pass_rollback(s, iter, cur_routed, cur_conflicts, cur_vertices);
+    }
 private:
     // run()'s setup, up to the point where routing starts. False when there is no grid.
     bool prepare(RouteResult& res);
