@@ -1553,9 +1553,14 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
     };
 
     auto net_approx_box = [&](int n) -> std::array<int, 4> {
-        int bx[4];
-        if (net_widen_box(n, bx)) return {bx[0], bx[1], bx[2], bx[3]};
         int x0 = nx_, y0 = ny_, x1 = -1, y1 = -1;
+        const auto& nb = net_box_[static_cast<std::size_t>(n)];
+        if (nb[2] >= nb[0]) {
+            x0 = nb[0];
+            y0 = nb[1];
+            x1 = nb[2];
+            y1 = nb[3];
+        }
         for (const auto& ts : plans_[static_cast<std::size_t>(n)].terms)
             for (int u : ts) {
                 x0 = std::min(x0, node_x(u));
@@ -1563,29 +1568,31 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
                 x1 = std::max(x1, node_x(u));
                 y1 = std::max(y1, node_y(u));
             }
-        int pbx[4] = {x0, y0, x1, y1};
-        if (widen_box(pbx)) return {pbx[0], pbx[1], pbx[2], pbx[3]};
+        int ubx[4] = {x0, y0, x1, y1};
+        if (widen_box(ubx)) return {ubx[0], ubx[1], ubx[2], ubx[3]};
         return {0, 0, -1, -1};
     };
 
     const bool shuffled = opt_.pool_shuffle != 0;
 
     std::vector<int> denied;
+    std::vector<uint8_t> denied_seen(states_.size(), 0);
+    auto record_denied = [&](int n, int unit_pass) {
+        if (states_[static_cast<std::size_t>(n)].routed >= states_[static_cast<std::size_t>(n)].connections) return;
+        if (denied_seen[static_cast<std::size_t>(n)]) return;
+        denied_seen[static_cast<std::size_t>(n)] = 1;
+        budget_unit(n, unit_pass, PhaseProfile::BudgetUnit::denied);
+        denied.push_back(n);
+    };
     bool starved = false;
 
     auto run_sc_wave = [&](int pass, std::vector<int> cand) {
         const bool penalised = pass >= 2;
         const bool from_seed = (pass == 0 || pass == 2);
-        for (int retry_round = 0; retry_round < 4 && !cand.empty(); ++retry_round) {
+        while (!cand.empty()) {
             if (out_of_time()) break;
             if (penalised && !extra_left()) {
-                for (int n : cand) {
-                    if (states_[static_cast<std::size_t>(n)].routed <
-                        states_[static_cast<std::size_t>(n)].connections) {
-                        budget_unit(n, pass, PhaseProfile::BudgetUnit::denied);
-                        denied.push_back(n);
-                    }
-                }
+                for (int n : cand) record_denied(n, pass);
                 starved = true;
                 break;
             }
@@ -1667,6 +1674,7 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
 
             std::vector<int> retry;
             std::vector<std::array<int, 4>> accepted_boxes;
+            bool any_progress = false;
             for (std::size_t k : commit_order) {
                 if (!results[k].stats.completed) continue;
                 const int n = wave[k].net;
@@ -1687,32 +1695,38 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
                 // with its old clean seed, so interference with earlier committed nets is never missed.
                 int cbx[4];
                 const bool has_cbx = net_widen_box(n, cbx);
-                if (!introduced_conflicts(n, net_conflicts_) || (penalised && keep_clean_part(n, saved))) {
+                auto overlaps_accepted = [&] {
+                    if (!has_cbx) return false;
+                    for (const auto& abx : accepted_boxes)
+                        if (boxes_overlap(cbx, abx.data())) return true;
+                    return false;
+                };
+                const bool full_clean = !introduced_conflicts(n, net_conflicts_);
+                const bool partial_clean = !full_clean && penalised && keep_clean_part(n, saved);
+                if (full_clean || partial_clean) {
+                    const bool partial_interfered = partial_clean && st.routed < st.connections && overlaps_accepted();
                     if (penalised) ++t.penalised_wins;
+                    any_progress = true;
                     if (had_box) accepted_boxes.push_back({obx[0], obx[1], obx[2], obx[3]});
                     int nbx[4];
                     if (net_widen_box(n, nbx)) accepted_boxes.push_back({nbx[0], nbx[1], nbx[2], nbx[3]});
+                    if (partial_interfered) {
+                        ++phase_open_.parallel_endgame_conflicts_deferred;
+                        retry.push_back(n);
+                    }
                 } else {
                     stamp_net(n, -1);
                     st = std::move(saved);
                     stamp_net(n, +1);
                     net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
                     for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
-                    bool interfered = false;
-                    if (has_cbx) {
-                        for (const auto& abx : accepted_boxes) {
-                            if (boxes_overlap(cbx, abx.data())) {
-                                interfered = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (interfered) {
+                    if (overlaps_accepted()) {
                         ++phase_open_.parallel_endgame_conflicts_deferred;
                         retry.push_back(n);
                     }
                 }
             }
+            if (!any_progress) break;
             cand.swap(retry);
         }
     };
@@ -1732,20 +1746,21 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
         std::vector<uint8_t> used(all_cand.size(), 0);
         std::size_t remaining = all_cand.size();
 
-        auto deny_unused = [&] {
+        auto deny_remaining = [&] {
             for (std::size_t i = 0; i < all_cand.size(); ++i) {
-                if (used[i]) continue;
-                const int n = all_cand[i];
-                if (states_[static_cast<std::size_t>(n)].routed < states_[static_cast<std::size_t>(n)].connections) {
-                    budget_unit(n, pass, PhaseProfile::BudgetUnit::denied);
-                    denied.push_back(n);
-                }
+                // In seeded pass 2, `starved` also cuts off pass 3 (whole-net penalised), so any
+                // incomplete net — including ones skipped for lacking a clean seed or still
+                // incomplete after their seeded wave — must enter reserve recovery (deduplicated
+                // against deferred retries already recorded by run_sc_wave).
+                if (pass == 3 && used[i]) continue;
+                const int unit_pass = (pass == 2 && used[i]) ? 3 : pass;
+                record_denied(all_cand[i], unit_pass);
             }
         };
 
         while (remaining > 0 && !out_of_time()) {
             if (penalised && !extra_left()) {
-                deny_unused();
+                deny_remaining();
                 starved = true;
                 break;
             }
@@ -1774,7 +1789,7 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
             for (std::size_t i = 0; i < all_cand.size() && wave.size() < wave_cap; ++i) add_disjoint(i);
             run_sc_wave(pass, std::move(wave));
             if (starved) {
-                deny_unused();
+                deny_remaining();
                 break;
             }
         }

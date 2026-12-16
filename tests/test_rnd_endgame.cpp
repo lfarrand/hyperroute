@@ -380,33 +380,74 @@ TEST_CASE("parallel endgame: mid-wave cancellation triggered from worker search-
           "[rnd_endgame][router]") {
     const Board b = make_multi_region_contested_board(/*layers=*/1, /*add_wide_class=*/false);
 
-    std::atomic<bool> work_started{false};
+    // Part 1 (1t): deterministically interrupts active overlay A* search mid-net inside route_net()
+    // after connection 1 expands A* nodes, proving search-time cancellation with eg->expansions > 0.
+    {
+        std::atomic<bool> work_started{false};
+        std::atomic<int> endgame_polls{0};
 
-    RouterOptions o;
-    o.edge_clearance_um = 300;
-    o.grid_um = 200;
-    o.max_iterations = 1;
-    o.parallel_endgame = true;
-    o.rnd_decompose = true;
-    o.rnd_force_enable = true;
-    o.threads = 4;
-    o.cancel_poll_ms = 0;
-    o.cancel = [&]() { return work_started.load(std::memory_order_acquire); };
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        o.grid_um = 200;
+        o.max_iterations = 1;
+        o.parallel_endgame = true;
+        o.rnd_decompose = true;
+        o.rnd_force_enable = true;
+        o.threads = 1;
+        o.cancel_poll_ms = 0;
+        // Wait until the worker hook signals entry into eval_endgame_net, let the pre-search
+        // guard (L1158) and first loop-entry guard (L3760) pass so active A* search expands
+        // nodes on connection 1, then cancel on the next out_of_time() poll mid-net.
+        o.cancel = [&]() {
+            if (!work_started.load(std::memory_order_acquire)) return false;
+            return endgame_polls.fetch_add(1, std::memory_order_relaxed) >= 2;
+        };
 
-    const RouterOptions om = detail::with_margin(o);
-    grid_router::GridRouter gr(b, om, o);
-    gr.set_test_endgame_worker_hook([&](int) { work_started.store(true, std::memory_order_release); });
-    const RouteResult r = gr.run();
+        const RouterOptions om = detail::with_margin(o);
+        grid_router::GridRouter gr(b, om, o);
+        gr.set_test_endgame_worker_hook([&](int) { work_started.store(true, std::memory_order_release); });
+        const RouteResult r = gr.run();
 
-    CHECK(work_started.load(std::memory_order_acquire));
-    CHECK(r.stopped_early);
-    RouterOptions vo;
-    vo.edge_clearance_um = 300;
-    CHECK(verify_routes(b, r, vo).empty());
-    CHECK(r.nets_dropped_by_verifier == 0);
-    for (std::size_t n = 0; n < r.nets.size(); ++n) {
-        if (r.nets[n].complete() && r.nets[n].connections > 0)
-            CHECK(krtest::copper_connected(b, r, static_cast<int>(n)));
+        CHECK(work_started.load(std::memory_order_acquire));
+        CHECK(r.stopped_early);
+        const PhaseProfile* eg = find_phase(r, "endgame");
+        REQUIRE(eg != nullptr);
+        CHECK(eg->expansions > 0);
+        RouterOptions vo;
+        vo.edge_clearance_um = 300;
+        CHECK(verify_routes(b, r, vo).empty());
+        CHECK(r.nets_dropped_by_verifier == 0);
+        for (std::size_t n = 0; n < r.nets.size(); ++n) {
+            if (r.nets[n].complete() && r.nets[n].connections > 0)
+                CHECK(krtest::copper_connected(b, r, static_cast<int>(n)));
+        }
+    }
+
+    // Part 2 (4t): multi-threaded mid-wave cancellation after worker activity stops cleanly with 0 violations.
+    {
+        std::atomic<int> hooks_hit{0};
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        o.grid_um = 200;
+        o.max_iterations = 1;
+        o.parallel_endgame = true;
+        o.rnd_decompose = true;
+        o.rnd_force_enable = true;
+        o.threads = 4;
+        o.cancel_poll_ms = 0;
+        o.cancel = [&]() { return hooks_hit.load(std::memory_order_acquire) >= 4; };
+
+        const RouterOptions om = detail::with_margin(o);
+        grid_router::GridRouter gr(b, om, o);
+        gr.set_test_endgame_worker_hook([&](int) { hooks_hit.fetch_add(1, std::memory_order_release); });
+        const RouteResult r = gr.run();
+
+        CHECK(hooks_hit.load(std::memory_order_acquire) >= 1);
+        CHECK(r.stopped_early);
+        RouterOptions vo;
+        vo.edge_clearance_um = 300;
+        CHECK(verify_routes(b, r, vo).empty());
+        CHECK(r.nets_dropped_by_verifier == 0);
     }
 }
 
@@ -675,19 +716,41 @@ TEST_CASE("rnd_decompose: displaced seam portal is traversed by reconstructed gl
     }
 }
 
-// Regression (PR #245 thread #2): PagedScratchInput::worker_heur must be set when
-// parallel_endgame or rnd_decompose is active so the worker cap budgets per-worker heuristic tables.
+// Regression (PR #245 thread #2 & round-2 thread #6): PagedScratchInput::worker_heur must be set
+// when parallel_endgame or rnd_decompose is active so the worker cap budgets per-worker heuristic
+// tables. Verified against a no-option control where worker_heur=true genuinely changes the plan.
 TEST_CASE("parallel_endgame and rnd_decompose: scratch planner charges worker_heur in worker cap",
           "[rnd_endgame][router]") {
-    const Board b = make_multi_region_contested_board(/*layers=*/2, /*add_wide_class=*/false);
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 20000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 200;
+    s.extra_library = small_pad_lib(2);
+    // >= 16 routable nets so `want == threads == 16` and paged_fit is not capped by net count.
+    for (int i = 0; i < 18; ++i) {
+        const double y = 1200.0 + i * 1000.0;
+        const std::string a = "A" + std::to_string(i + 1);
+        const std::string c = "B" + std::to_string(i + 1);
+        s.comps.push_back({"P1", a, 3000.0, y});
+        s.comps.push_back({"P1", c, 21000.0, y});
+        s.nets.push_back({"N" + std::to_string(i), {a + "-1", c + "-1"}});
+    }
+    const Board b = read_dsn(make_dsn(s));
 
+    // At grid_um=40 (600x500x2 = 600k nodes) with paged scratch and max_scratch_mb=120,
+    // worker_heur=true charges heur+fheur per worker and strictly lowers the planned worker cap
+    // compared to the default no-option control.
     RouterOptions base;
     base.edge_clearance_um = 300;
-    base.grid_um = 200;
+    base.grid_um = 40;
     base.threads = 16;
     base.max_iterations = 1;
-    // Small budget so worker_heur=true vs worker_heur=false differentiates the flat/paged plan.
-    base.max_scratch_mb = 4.0;
+    base.max_scratch_mb = 120.0;
+    base.force_paged_scratch = true;
+
+    const RouteResult r_ctrl = route_board(b, base);
 
     RouterOptions wb = base;
     wb.wide_batch = true;
@@ -700,6 +763,11 @@ TEST_CASE("parallel_endgame and rnd_decompose: scratch planner charges worker_he
     RouterOptions rd = base;
     rd.rnd_decompose = true;
     const RouteResult r_rd = route_board(b, rd);
+
+    // Control check: worker_heur=true (wide_batch) must genuinely change the planned workers or mode.
+    INFO("ctrl workers=" << r_ctrl.workers << " mode=" << r_ctrl.scratch_tiles.scratch_mode
+                         << " wb workers=" << r_wb.workers << " mode=" << r_wb.scratch_tiles.scratch_mode);
+    REQUIRE((r_wb.workers != r_ctrl.workers || r_wb.scratch_tiles.scratch_mode != r_ctrl.scratch_tiles.scratch_mode));
 
     // Both new options must produce the exact same worker_heur-budgeted worker cap & scratch mode as wide_batch.
     CHECK(r_pe.workers == r_wb.workers);
@@ -763,6 +831,44 @@ TEST_CASE("rnd_decompose: build_rnd_tree and decompose_board_rnd honor stop pred
     CHECK_FALSE(cut_decomp.activated);
     CHECK(cut_decomp.stats.deactivation_reason == "cancelled");
 
+    // Stop mid-canonical-MST inside build_canonical_mst() on a large multi-pad net (round-2 thread #3).
+    {
+        BoardSpec sm;
+        sm.w = 24000;
+        sm.h = 16000;
+        sm.layers = 2;
+        sm.width = 200;
+        sm.clearance = 200;
+        sm.extra_library = small_pad_lib(2);
+        std::vector<std::string> big_pads;
+        for (int i = 0; i < 48; ++i) {
+            const std::string ref = "M" + std::to_string(i + 1);
+            const double x = 2000.0 + (i % 12) * 1800.0;
+            const double y = 2500.0 + (i / 12) * 3500.0;
+            sm.comps.push_back({"P1", ref, x, y});
+            big_pads.push_back(ref + "-1");
+        }
+        sm.nets.push_back({"BIG_BUS", std::move(big_pads)});
+        const Board bm = read_dsn(make_dsn(sm));
+
+        int tree_only_polls = 0;
+        const RndRegionTree t_full = build_rnd_tree(bm, rnd_opt, [&] {
+            ++tree_only_polls;
+            return false;
+        });
+        REQUIRE(t_full.leaf_count >= 2);
+
+        // Trigger cancellation 5 polls after build_rnd_tree finishes -> inside build_canonical_mst().
+        int mst_polls = 0;
+        const int stop_at = tree_only_polls + 5;
+        const RndDecomposition cut_mst =
+            decompose_board_rnd(bm, ro, rnd_opt, [&] { return ++mst_polls >= stop_at; });
+        CHECK_FALSE(cut_mst.activated);
+        CHECK(cut_mst.stats.deactivation_reason == "cancelled");
+        // Must have stopped promptly inside Prim MST rather than finishing all 47 steps.
+        CHECK(mst_polls < tree_only_polls + 12);
+    }
+
     // End-to-end cancellation inside decompose_board_rnd() during "global route" stops promptly
     // with 0 violations and leaves RND inactive.
     std::atomic<int> gpolls{0};
@@ -787,45 +893,111 @@ TEST_CASE("rnd_decompose: build_rnd_tree and decompose_board_rnd honor stop pred
     CHECK(r.nets_dropped_by_verifier == 0);
 }
 
-// Regression (PR #245 thread #7): penalised second_chance_parallel retries narrow nets rejected
-// by a wider net's reverse clearance with those cells forbidden inside the overlay.
+// Builds a board that deterministically triggers ov_bar_reverse_conflicts() + run_forbid_rounds()
+// inside penalised second_chance_parallel():
+//   - At grid_um=100, NARROW (default 200/200) is forced around WIDE's corner/via at (18000, 8200).
+//   - Inner pinch between W3=(18000,8200) (exact radius 639 um) and keepout corner K=(18750,8850)
+//     permits ONLY the 45-deg diagonal (18500,8600)-(18400,8700): both endpoints sit at 640.31 um
+//     (> 639 um -> conflicts(NARROW) == 0), while its midpoint sits at 636.39 um (<= 639 um ->
+//     conflicts_in(WIDE) > 0).
+//   - Outer serpentine bypass is ~1,680 cells long (> kPenalisedPres = 1000) so round 0 picks the
+//     inner diagonal, triggers ov_bar_reverse_conflicts() (and h.via=true in the 2-layer case where
+//     WIDE's F.Cu via hit bars NARROW's B.Cu cells), bars those cells, and retries cleanly!
+Board make_diagonal_reverse_conflict_board(bool two_layer) {
+    BoardSpec s;
+    s.w = 41000;
+    s.h = 14000;
+    s.layers = two_layer ? 2 : 1;
+    s.with_via = two_layer;
+    s.width = 200;
+    s.clearance = 200;
+    if (!two_layer) {
+        s.extra_library =
+            "    (image P1 (pin Small 1 0 0))\n"
+            "    (padstack Small (shape (circle F.Cu 250)) (attach off))\n"
+            "    (image PW (pin Tiny 1 0 0))\n"
+            "    (padstack Tiny (shape (circle F.Cu 60)) (attach off))\n";
+        s.comps = {
+            {"P1", "N1", 2000, 5000},  {"P1", "N2", 2000, 9000},
+            {"PW", "W1", 18000, 5800}, {"PW", "W2", 18000, 7000}, {"PW", "W3", 18000, 8200},
+        };
+        s.classes = "    (class hv WIDE (rule (width 200) (clearance 438)))\n";
+    } else {
+        s.extra_library =
+            "    (image P1B (pin SmallB 1 0 0))\n"
+            "    (padstack SmallB (shape (circle B.Cu 250)) (attach off))\n"
+            "    (image PWF (pin TinyF 1 0 0))\n"
+            "    (padstack TinyF (shape (circle F.Cu 60)) (attach off))\n"
+            "    (image PWB (pin TinyB 1 0 0))\n"
+            "    (padstack TinyB (shape (circle B.Cu 500)) (attach off))\n";
+        s.comps = {
+            {"P1B", "N1", 2000, 5000},  {"P1B", "N2", 2000, 9000},
+            {"PWF", "W1", 18000, 5800}, {"PWF", "W2", 18000, 7000}, {"PWB", "W3", 17900, 8200},
+        };
+        // Via diameter 600 (r=300) + NARROW half-width 100 + clr 238 (+1 margin) = 639 um.
+        s.classes = "    (class hv WIDE (rule (width 200) (clearance 238)))\n";
+    }
+    s.nets = {
+        {"NARROW", {"N1-1", "N2-1"}},
+        {"WIDE", {"W1-1", "W2-1", "W3-1"}},
+    };
+    const char* nlay = two_layer ? "B.Cu" : "F.Cu";
+    std::ostringstream ko;
+    auto rect = [&](const char* lay, double x0, double y0, double x1, double y1) {
+        ko << "    (keepout \"\" (polygon " << lay << " 0 " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1
+           << " " << y1 << " " << x0 << " " << y1 << "))\n";
+    };
+    if (two_layer) {
+        // Keep NARROW strictly on B.Cu (no vias on NARROW), and pin WIDE's through via to the
+        // unique legal site (18000, 8100): each wall sits 615 um from (18000, 8100) (> 608.71 um
+        // via radius + clearance + grid margin, < 708.71 um so +/-100 um neighbors are blocked).
+        rect("F.Cu", -10, -10, 17385, 14010);
+        rect("F.Cu", 18615, -10, 41010, 14010);
+        rect("F.Cu", 17385, -10, 18615, 5200);
+        rect("F.Cu", 17385, 8715, 18615, 14010);
+        rect("B.Cu", 17000, 4000, 18050, 7485);
+    }
+    // Horizontal divider wall from left edge up to 800 um left of WIDE.
+    rect(nlay, -10, 6400, 17200, 7600);
+    // Keepout corner K placed (+750, +650) from the active corner/via ((18000,8200) in 1L,
+    // (18000,8100) in 2L): blocks the orthogonal outer cells while leaving the two 640.31 um
+    // endpoints open so ONLY the 45-deg diagonal (midpoint 636.39 um <= 638 um) fits inside.
+    const double kx = 18750.0;
+    const double ky = two_layer ? 8750.0 : 8850.0;
+    rect(nlay, kx, ky, kx + 300.0, 12600);
+    // Serpentine clean bypass on the right (18 vertical legs x ~100 cells = ~1,800 cells:
+    // strictly longer than the 1,416-cost 45-deg diagonal), exiting past x=37800 into y in
+    // [12950..13650] back to N2.
+    rect(nlay, kx + 300.0, -10, 41010, 800);  // top roof over serpentine
+    rect(nlay, kx, 12400, 37800, 12650);      // floor separating serpentine from bottom return channel
+    for (int i = 0; i < 18; ++i) {
+        const double bx = 19850.0 + i * 1000.0;
+        if (i % 2 == 0) rect(nlay, bx, 800, bx + 200, 11400);   // hanging from top roof
+        else rect(nlay, bx, 1800, bx + 200, 12400);             // rising from floor
+    }
+    s.extra_structure = ko.str();
+    return read_dsn(make_dsn(s));
+}
+
+// Regression (PR #245 thread #7 & round-2 thread #7): penalised second_chance_parallel retries
+// a narrow net whose 45-degree diagonal passes outside a wider net's stamped vertices yet inside
+// its exact reverse clearance, barring those cells inside the overlay and re-searching cleanly.
 TEST_CASE("parallel endgame: second_chance_parallel retries reverse-clearance conflicts with forbid rounds",
           "[rnd_endgame][router]") {
-    BoardSpec s;
-    s.w = 18000;
-    s.h = 12000;
-    s.layers = 1;
-    s.with_via = false;
-    s.width = 160;
-    s.clearance = 160;
-    s.extra_library = small_pad_lib(1);
-
-    int cid = 0;
-    auto add_pad = [&](double x, double y) -> std::string {
-        const std::string ref = "R" + std::to_string(++cid);
-        s.comps.push_back({"P1", ref, x, y});
-        return ref + "-1";
+    auto has_forbid_retry_note = [](const RouteResult& r) {
+        for (const auto& n : r.notes)
+            if (n.find("re-searches after barring cells inside a wider net's clearance") != std::string::npos)
+                return true;
+        return false;
     };
 
-    // Wide high-clearance net forming a horizontal fence at y=6000 with a gap next to a keepout
-    // that passes the narrow net's forward clearance yet falls inside the wide net's reverse
-    // clearance; a clean detour exists further to the right.
-    s.nets.push_back({"WIDE", {add_pad(3000, 6000), add_pad(8600, 6000)}});
-    // Narrow net crossing vertically through y=6000: direct path near x=9400 enters WIDE's
-    // reverse clearance disk, while x >= 11000 is completely clear.
-    s.nets.push_back({"NARROW", {add_pad(8000, 2600), add_pad(8000, 9400)}});
-    s.classes = "    (class hv WIDE (rule (width 400) (clearance 700)))\n";
-    // Keepout on the left so NARROW cannot bypass to the left of WIDE, and a narrow keepout
-    // post on the right creating a tempting reverse-clearance trap right beside WIDE's right end.
-    s.extra_structure =
-        "    (keepout \"\" (polygon F.Cu 0 0 5400 2200 5400 2200 6600 0 6600))\n"
-        "    (keepout \"\" (polygon F.Cu 0 10000 5400 12000 5400 12000 6600 10000 6600))\n";
-    const Board b = read_dsn(make_dsn(s));
+    const Board b = make_diagonal_reverse_conflict_board(/*two_layer=*/false);
 
     RouterOptions o;
     o.edge_clearance_um = 300;
-    o.grid_um = 200;
+    o.grid_um = 100;
     o.max_iterations = 1;
+    o.repair_rounds = 0;
     o.parallel_endgame = true;
     o.self_check = true;
     o.threads = 1;
@@ -833,10 +1005,12 @@ TEST_CASE("parallel endgame: second_chance_parallel retries reverse-clearance co
     const RouteResult r1 = route_board(b, o);
     check_clean_and_connected(b, r1);
     CHECK(r1.connections_routed == r1.connections);
+    CHECK(has_forbid_retry_note(r1));
 
     o.threads = 4;
     const RouteResult r4 = route_board(b, o);
     check_clean_and_connected(b, r4);
+    CHECK(has_forbid_retry_note(r4));
     check_bit_identical(b, r1, r4);
 }
 
@@ -985,7 +1159,9 @@ TEST_CASE("GlobalRouter: waypoint_conns forward, pad_rep group, cut-bridge, and 
     const int wp_fwd = node(2, 4);
     n0.waypoint_conns.push_back({/*pad_a=*/1, /*pad_b=*/2, {wp_fwd}});
 
-    // Net 1: 3-pad cut-bridge fallback (pad 1 is nearest to pad 0, while waypoint connects pad 2 to pad 0).
+    // Net 1: 3-pad deferred-match test (round-2 thread #1): pad 1 is nearest to pad 0, while the
+    // waypoint chain connects pad 2 to pad 0. Pad 1 must NOT steal pad 2's chain; the unmatched
+    // chain stays unused until pad 2 is routed, so pad_paths[2] traverses wp_bridge.
     detail::GlobalNetInput n1;
     n1.net_id = 1;
     n1.allow_via = false;
@@ -1014,7 +1190,9 @@ TEST_CASE("GlobalRouter: waypoint_conns forward, pad_rep group, cut-bridge, and 
 
     const detail::GlobalNetRoute* r1 = gr.route_of(1);
     REQUIRE(r1 != nullptr);
-    CHECK(std::find(r1->all_cells.begin(), r1->all_cells.end(), wp_bridge) != r1->all_cells.end());
+    REQUIRE(r1->pad_paths.size() == 3);
+    CHECK(std::find(r1->pad_paths[1].begin(), r1->pad_paths[1].end(), wp_bridge) == r1->pad_paths[1].end());
+    CHECK(std::find(r1->pad_paths[2].begin(), r1->pad_paths[2].end(), wp_bridge) != r1->pad_paths[2].end());
 
     const detail::GlobalNetRoute* r2 = gr.route_of(2);
     REQUIRE(r2 != nullptr);
@@ -1068,34 +1246,35 @@ TEST_CASE("parallel endgame: reverse_conflict_board exercises ov_bar_reverse_con
     check_clean_and_connected(b1, rs4);
     check_bit_identical(b1, rs1, rs4);
 
-    // 2-layer variant where wide net W drops a via right beside the detour seam so
-    // ov_bar_reverse_conflicts() also exercises its via-hit detection path.
+    // 2-layer via-hit variant (round-2 thread #7): wide net W runs on F.Cu and drops a through
+    // via at (18000, 8200). NARROW routes strictly on B.Cu (no vias of its own) and round 0 picks
+    // the inner 45-deg diagonal (18500,8600)-(18400,8700) past W's F.Cu via vertex (cheaper than
+    // the ~1,540-cell serpentine). Because h.node is on F.Cu (l=0) while NARROW is on B.Cu
+    // (l=1, !via), bar_near_hits ONLY bars NARROW's cells when ov_bar_reverse_conflicts() sets
+    // h.via = true, retrying cleanly through the serpentine!
     {
-        BoardSpec s = krtest::reverse_conflict_board(4000.0);
-        s.layers = 2;
-        s.with_via = true;
-        s.extra_library =
-            "    (image TPs (pin Small 1 0 0))\n    (padstack Small (shape (circle F.Cu 250)) (attach off))\n"
-            "    (image TPwF (pin TinyF 1 0 0))\n    (padstack TinyF (shape (circle F.Cu 60)) (attach off))\n"
-            "    (image TPwB (pin TinyB 1 0 0))\n    (padstack TinyB (shape (circle B.Cu 60)) (attach off))\n";
-        s.comps = {{"TPwF", "W1", 36000, 5000},
-                   {"TPwB", "W2", 36000, 9000},
-                   {"TPwF", "W3", 36000, 7000},
-                   {"TPs", "T1", 5000, 5000},
-                   {"TPs", "T2", 5000, 9000}};
-        // Block B.Cu across the board so T must stay on F.Cu and detour beside W's F.Cu+via copper.
-        s.extra_structure +=
-            "    (keepout \"\" (polygon B.Cu 0 -10 -10 34500 -10 34500 14010 -10 14010))\n"
-            "    (keepout \"\" (polygon B.Cu 0 37500 -10 40010 -10 40010 14010 37500 14010))\n";
-        const Board b2 = read_dsn(make_dsn(s));
+        auto has_forbid_retry_note = [](const RouteResult& r) {
+            for (const auto& n : r.notes)
+                if (n.find("re-searches after barring cells inside a wider net's clearance") != std::string::npos)
+                    return true;
+            return false;
+        };
+        const Board b2 = make_diagonal_reverse_conflict_board(/*two_layer=*/true);
         RouterOptions o2 = o;
         o2.grid_um = 100;
+        o2.max_iterations = 1;
         o2.threads = 1;
         const RouteResult r2a = route_board(b2, o2);
         check_clean_and_connected(b2, r2a);
+        CHECK(r2a.connections_routed == r2a.connections);
+        REQUIRE(r2a.nets.size() == 2);
+        CHECK(r2a.nets[0].vias.empty());      // NARROW stays strictly on B.Cu
+        CHECK(r2a.nets[1].vias.size() >= 1);  // WIDE drops a through via hit by ov_bar_reverse_conflicts
+        CHECK(has_forbid_retry_note(r2a));
         o2.threads = 4;
         const RouteResult r2b = route_board(b2, o2);
         check_clean_and_connected(b2, r2b);
+        CHECK(has_forbid_retry_note(r2b));
         check_bit_identical(b2, r2a, r2b);
     }
 }
@@ -1247,4 +1426,385 @@ TEST_CASE("parallel endgame: eval_endgame_net trims partially blocked 3-pad net 
     vo.edge_clearance_um = 300;
     CHECK(verify_routes(b, rc, vo).empty());
     CHECK(rc.nets_dropped_by_verifier == 0);
+}
+
+// Regression (PR #245 round-2 thread #2): only_nets / only_parts excludes unselected nets from
+// RND portal allocation while keeping their pads/copper on the board as physical obstacles.
+TEST_CASE("rnd_decompose: only_nets allocates portals strictly for selected nets",
+          "[rnd_endgame][router]") {
+    const Board b = make_multi_region_contested_board(/*layers=*/2, /*add_wide_class=*/false);
+    const int sel_net = b.net_index("HSPAN_0");
+    REQUIRE(sel_net >= 0);
+
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    o.grid_um = 200;
+    o.global_route = true;
+    o.global_min_cells = 100;
+    o.rnd_decompose = true;
+    o.rnd_force_enable = true;
+    o.only_nets = {"HSPAN_0"};
+    o.self_check = true;
+    o.threads = 1;
+
+    const RouterOptions om = detail::with_margin(o);
+    grid_router::GridRouter gr(b, om, o);
+    const RouteResult r1 = gr.run();
+    check_clean_and_connected(b, r1);
+    CHECK(r1.nets[static_cast<std::size_t>(sel_net)].complete());
+
+    const RndDecomposition& decomp = gr.test_rnd_decomp();
+    REQUIRE(decomp.activated);
+    REQUIRE_FALSE(decomp.portals.empty());
+    for (const auto& pt : decomp.portals) CHECK(pt.net == sel_net);
+    for (const auto& c : decomp.connections) CHECK(c.net == sel_net);
+    REQUIRE(decomp.skipped_nets.size() == b.nets.size());
+    CHECK(decomp.skipped_nets[static_cast<std::size_t>(sel_net)] == 0);
+    int skipped_unselected = 0;
+    for (std::size_t i = 0; i < decomp.skipped_nets.size(); ++i)
+        if (static_cast<int>(i) != sel_net && decomp.skipped_nets[i] != 0) ++skipped_unselected;
+    CHECK(skipped_unselected == static_cast<int>(b.nets.size()) - 1);
+
+    o.threads = 4;
+    const RouteResult r4 = route_board(b, o);
+    check_clean_and_connected(b, r4);
+    check_bit_identical(b, r1, r4);
+}
+
+// Regression (PR #245 round-2 thread #4): when seeded pass 2 starves in second_chance_parallel(),
+// incomplete nets skipped for lacking a clean seed (and nets left incomplete by pass 2) must be
+// enqueued for reserve-funded starved_clear_pass recovery without duplicating deferred retries.
+TEST_CASE("parallel endgame: pass-2 starvation enqueues seedless and incomplete nets for reserve recovery",
+          "[rnd_endgame][router]") {
+    BoardSpec s;
+    s.w = 34000;
+    s.h = 12000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.clearance = 200;
+    s.extra_library = small_pad_lib(1);
+    int cid = 0;
+    auto add_pad = [&](double x, double y) -> std::string {
+        const std::string ref = "S" + std::to_string(++cid);
+        s.comps.push_back({"P1", ref, x, y});
+        return ref + "-1";
+    };
+
+    // SC0 (x=800..2000), SC1 (x=30800..32000), and NO_SEED (x=4200, 2-pad seedless, disjoint from
+    // SC0 and SC1 so all three enter Wave 1 together with used==1!) are all > 120 cells from the
+    // two 1-track slots at x=17000 and x=19200. In pass 2 Wave 1, NO_SEED is marked `used=1` and
+    // skipped for lacking a clean seed while SC0+SC1 collide and exhaust the tiny budget; when
+    // pass 2 starves, NO_SEED (despite used==1) MUST be recorded as denied and recovered by
+    // starved_clear_pass without duplicating deferred retries.
+    s.nets.push_back({"SC0", {add_pad(2000, 3500), add_pad(800, 3500), add_pad(2000, 8500)}});
+    s.nets.push_back({"SC1", {add_pad(32000, 3500), add_pad(30800, 3500), add_pad(32000, 8500)}});
+    s.nets.push_back({"NO_SEED", {add_pad(4200, 3500), add_pad(4200, 8500)}});
+    s.nets.push_back({"BL0", {add_pad(400, 6000), add_pad(1800, 6000), add_pad(3200, 6000), add_pad(4600, 6000)}});
+    s.nets.push_back({"BL1", {add_pad(29800, 6000), add_pad(31200, 6000), add_pad(32400, 6000), add_pad(33600, 6000)}});
+    // Three 1-track slots across y=6000: x=17000 (SC0), x=19200 (SC1), and x=21400 (NO_SEED!).
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0 5000 5400 16550 5400 16550 6600 5000 6600))\n"
+        "    (keepout \"\" (polygon F.Cu 0 17450 5400 18750 5400 18750 6600 17450 6600))\n"
+        "    (keepout \"\" (polygon F.Cu 0 19650 5400 20950 5400 20950 6600 19650 6600))\n"
+        "    (keepout \"\" (polygon F.Cu 0 21850 5400 29400 5400 29400 6600 21850 6600))\n";
+    const Board b = read_dsn(make_dsn(s));
+    const int no_seed_idx = b.net_index("NO_SEED");
+    REQUIRE(no_seed_idx >= 0);
+
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    o.grid_um = 100;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.parallel_endgame = true;
+    o.profile_budget = true;
+    o.self_check = true;
+    o.threads = 1;
+
+    // Shared budget = 1 lets pass 2 wave 1 run and exhaust budget -> starves pass 2!
+    // Positive starved_reserve allows cleanup second chance's starved_clear_pass to recover NO_SEED!
+    const RouteResult r1 = run_with_budget(b, o, 1, 500000);
+    check_clean_and_connected(b, r1);
+    CHECK(r1.nets[static_cast<std::size_t>(no_seed_idx)].complete());
+
+    // Confirm NO_SEED was recorded as denied in second chance AND no net was duplicated in denied units.
+    for (const char* pname : {"second chance", "cleanup second chance"}) {
+        const PhaseProfile* ph = find_phase(r1, pname);
+        REQUIRE(ph != nullptr);
+        std::set<int> denied_nets;
+        for (const auto& u : ph->budget_units) {
+            if (u.state == PhaseProfile::BudgetUnit::denied) {
+                CHECK(denied_nets.insert(u.net).second);  // no duplicate denied entries per net
+            }
+        }
+        if (std::string(pname) == "second chance") CHECK(denied_nets.count(no_seed_idx) == 1);
+    }
+
+    o.threads = 4;
+    const RouteResult r4 = run_with_budget(b, o, 1, 500000);
+    check_clean_and_connected(b, r4);
+    check_bit_identical(b, r1, r4);
+}
+
+// Regression (PR #245 round-2b thread #8): backtracking waypoint chains must NOT double-count
+// retraced planar edges or via sites in GlobalRouter::add_route_usage() (zero false overflow).
+TEST_CASE("GlobalRouter: backtracking waypoint stem counts retraced edges and vias once without false overflow",
+          "[rnd_endgame][global]") {
+    detail::GlobalGraph g;
+    g.nl = 2;
+    g.nx = 5;
+    g.ny = 4;
+    g.cell_um = 1000.0;
+    const std::size_t n = g.node_count();
+    g.cap_x.assign(n, 1.0f);
+    g.cap_y.assign(n, 1.0f);
+    g.cap_v.assign(g.plane_cells(), 1.0f);
+    g.layer_h_cost.assign(2, 1.0f);
+    g.layer_v_cost.assign(2, 1.0f);
+
+    // Seal cul-de-sac pocket around (2, 3) on both layers so the ONLY entrance/exit to waypoint
+    // (1, 2, 3) is the single vertical edge (2, 2)-(2, 3) + via at (2, 3): leg 1 enters and drops
+    // a via to (1, 2, 3), and leg 2 MUST retrace the exact same via and vertical stem back out!
+    for (int l = 0; l < 2; ++l) {
+        g.cap_x[g.nidx(l, 1, 3)] = -1.0f;
+        g.cap_x[g.nidx(l, 2, 3)] = -1.0f;
+    }
+    // Block via everywhere except (2, 3) so leg 1 & leg 2 retrace the same via site too.
+    std::fill(g.cap_v.begin(), g.cap_v.end(), 0.0f);
+    g.cap_v[g.cidx(2, 3)] = 1.0f;
+
+    detail::GlobalNetInput net;
+    net.net_id = 0;
+    net.track_demand = 1.0f;
+    net.via_demand = 1.0f;
+    net.allow_via = true;
+    net.pad_cells = {{static_cast<int>(g.nidx(0, 0, 1))}, {static_cast<int>(g.nidx(0, 4, 1))}};
+    net.pad_pos = {{0.0, 1000.0}, {4000.0, 1000.0}};
+    const int wp_culdesac = static_cast<int>(g.nidx(1, 2, 3));
+    net.waypoint_conns.push_back({/*pad_a=*/0, /*pad_b=*/1, {wp_culdesac}});
+
+    detail::GlobalRouter gr;
+    gr.init(g);
+    const std::vector<detail::GlobalNetInput> nets{net};
+    const long long exp = gr.route_all(nets, {0}, /*max_passes=*/3);
+    CHECK(exp > 0);
+
+    const detail::GlobalNetRoute* rt = gr.route_of(0);
+    REQUIRE(rt != nullptr);
+    REQUIRE(rt->pad_paths.size() == 2);
+    CHECK(std::find(rt->pad_paths[1].begin(), rt->pad_paths[1].end(), wp_culdesac) != rt->pad_paths[1].end());
+    // Capacity is 1.0 and demand is 1.0: deduplicated usage must produce EXACTLY 0.0 overflow!
+    CHECK(gr.total_overflow() == 0.0);
+    const auto hot = gr.congested_cells();
+    CHECK(std::all_of(hot.begin(), hot.end(), [](uint8_t v) { return v == 0; }));
+
+    // Replan with zero base load also rips up and re-adds cleanly with 0.0 overflow.
+    const std::vector<float> zero_e(n, 0.0f), zero_v(g.plane_cells(), 0.0f);
+    gr.replan(nets, {0}, zero_e, zero_e, zero_v, /*max_passes=*/2);
+    CHECK(gr.total_overflow() == 0.0);
+}
+
+// Regression (PR #245 round-2b thread #9): wave bounding boxes for partially routed nets must
+// union existing copper AND unrouted terminals so two nets with disjoint local seeds yet
+// overlapping unrouted target pads are scheduled in separate waves.
+TEST_CASE("parallel endgame: partially routed nets union copper and unrouted terminals in wave boxes",
+          "[rnd_endgame][router]") {
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 12000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.clearance = 200;
+    s.extra_library = small_pad_lib(1);
+    int cid = 0;
+    auto add_pad = [&](double x, double y) -> std::string {
+        const std::string ref = "U" + std::to_string(++cid);
+        s.comps.push_back({"P1", ref, x, y});
+        return ref + "-1";
+    };
+
+    // Two 3-pad nets whose local seeds (pads 0-1) sit far apart at x=1200..2400 and x=21600..22800
+    // (completely disjoint copper boxes!), while their unrouted 3rd pads sit side-by-side at
+    // (11600, 9000) and (12400, 9000) behind a solid horizontal wall sealing them off.
+    // Because net_approx_box unions existing copper with all terminals, their boxes overlap at x=12000
+    // and second_chance_parallel must keep them in separate singleton waves (waves == nets)!
+    s.nets.push_back({"U0", {add_pad(1200, 3000), add_pad(2400, 3000), add_pad(11600, 9000)}});
+    s.nets.push_back({"U1", {add_pad(22800, 3000), add_pad(21600, 3000), add_pad(12400, 9000)}});
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0 -10 5400 24010 5400 24010 6600 -10 6600))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    o.grid_um = 200;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.parallel_endgame = true;
+    o.self_check = true;
+    o.threads = 1;
+
+    const RouteResult r1 = route_board(b, o);
+    check_clean_and_connected(b, r1);
+    const PhaseProfile* sc = find_phase(r1, "second chance");
+    REQUIRE(sc != nullptr);
+    CHECK(sc->parallel_endgame_waves >= 2);
+    CHECK(sc->parallel_endgame_waves == sc->parallel_endgame_nets);
+
+    o.threads = 4;
+    const RouteResult r4 = route_board(b, o);
+    check_clean_and_connected(b, r4);
+    check_bit_identical(b, r1, r4);
+}
+
+// Regression (PR #245 round-2b thread #10): run_sc_wave must not drop deferred nets after 4 retry
+// rounds; 6 spatially disjoint nets colliding sequentially on 6 distinct 1-track slots need 5
+// retry rounds (6 total rounds) and all 6 must route cleanly in one pass with 1t == 4t bit-identity.
+TEST_CASE("parallel endgame: second_chance_parallel retries past 4 collision rounds without dropping nets",
+          "[rnd_endgame][router]") {
+    BoardSpec s;
+    s.w = 38000;
+    s.h = 18000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.clearance = 200;
+    s.extra_library = small_pad_lib(1);
+    int cid = 0;
+    auto add_pad = [&](double x, double y) -> std::string {
+        const std::string ref = "R" + std::to_string(++cid);
+        s.comps.push_back({"P1", ref, x, y});
+        return ref + "-1";
+    };
+
+    // 6 spatially disjoint 2-pad nets ordered INNERMOST to OUTERMOST on the left side (x=15000
+    // down to x=1000, spaced 2.8 mm apart > widen_box, staggered vertically so outer nets wrap
+    // cleanly outside inner loops with zero 1-layer planar crossings!). All 6 enter penalised
+    // pass 3 Wave 1 TOGETHER! Each round commits the lowest-index (innermost) net in the leftmost
+    // free slot and defers all remaining nets (5 + 4 + 3 + 2 + 1 = 15 deferrals across 6 rounds >
+    // old cap of 4) until all 6 route 100% cleanly!
+    for (int i = 0; i < 6; ++i) {
+        const double x = 15000.0 - i * 2800.0;  // D0=15000 (innermost) .. D5=1000 (outermost)
+        const double dy = 1400.0 + i * 700.0;   // staggered y so D1..D5 wrap outside D0 cleanly
+        s.nets.push_back({"D" + std::to_string(i), {add_pad(x, 9000.0 - dy), add_pad(x, 9000.0 + dy)}});
+    }
+    // Multi-pin blocker spanning y=9000 across all 6 left pad columns.
+    std::vector<std::string> bl_pins;
+    for (int i = 0; i < 8; ++i) bl_pins.push_back(add_pad(600.0 + i * 2200.0, 9000.0));
+    s.nets.push_back({"BLL", std::move(bl_pins)});
+
+    std::ostringstream ko;
+    auto rect = [&](double x0, double y0, double x1, double y1) {
+        ko << "    (keepout \"\" (polygon F.Cu 0 " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1 << " "
+           << y1 << " " << x0 << " " << y1 << "))\n";
+    };
+    rect(-10.0, 8400.0, 350.0, 9600.0);
+    // Wall with 6 1-track slots at x = 27600, 28800, 30000, 31200, 32400, 33600 (900 um each).
+    double prev = 16400.0;
+    for (int i = 0; i < 6; ++i) {
+        const double cx = 27600.0 + i * 1200.0;
+        rect(prev, 8400.0, cx - 450.0, 9600.0);
+        prev = cx + 450.0;
+    }
+    rect(prev, 8400.0, 38010.0, 9600.0);
+    s.extra_structure = ko.str();
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    o.grid_um = 100;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.parallel_endgame = true;
+    o.self_check = true;
+    o.threads = 1;
+
+    // Give generous post-negotiation budget so all 6 collision rounds run to completion.
+    const RouteResult r1 = run_with_budget(b, o, 20'000'000, 0);
+    check_clean_and_connected(b, r1);
+    CHECK(r1.connections_routed == r1.connections);
+    const PhaseProfile* sc = find_phase(r1, "second chance");
+    REQUIRE(sc != nullptr);
+    CHECK(sc->parallel_endgame_conflicts_deferred >= 5);
+
+    o.threads = 4;
+    const RouteResult r4 = run_with_budget(b, o, 20'000'000, 0);
+    check_clean_and_connected(b, r4);
+    check_bit_identical(b, r1, r4);
+}
+
+// Regression (PR #245 round-2b thread #11): when a penalised candidate gains partial clean
+// connections via keep_clean_part() while its conflicting portion overlapped an earlier commit
+// in the same wave, keep the clean gain AND requeue the still-incomplete net into retry.
+TEST_CASE("parallel endgame: partial keep_clean_part gain still requeues conflicted net into retry",
+          "[rnd_endgame][router]") {
+    BoardSpec s;
+    s.w = 34000;
+    s.h = 12000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.clearance = 200;
+    s.extra_library = small_pad_lib(1);
+    int cid = 0;
+    auto add_pad = [&](double x, double y) -> std::string {
+        const std::string ref = "K" + std::to_string(++cid);
+        s.comps.push_back({"P1", ref, x, y});
+        return ref + "-1";
+    };
+
+    // K0 (inner loop at x=4000, y=4500..7500) and K1 (outer loop at x=1200, y=2000 / 8000 / 10500,
+    // 2.8 mm apart -> disjoint wave boxes!) both sit to the left of slot A (x=17200) and slot B
+    // (x=21200), so slot A is strictly closer for BOTH K0 and K1 while K1 can wrap cleanly outside
+    // K0 on 1 layer with zero planar crossing!
+    // Blocker BL2 at y=9200 (plus keepout x=2600..17200) causes K1's bottom leg (pad 1 <-> pad 2)
+    // to cross BL2 during negotiate() so settle_conflicts drops BOTH K0 (0/1) and K1 (0/2) cleanly
+    // (no clean seed -> both skip pass 2 and enter penalised pass 3 Wave 1 TOGETHER!).
+    // In penalised pass 3 wave 1:
+    //   - K0 commits cleanly through slot A (x=17200).
+    //   - K1 connects BOTH its clean bottom leg (pad 1 <-> pad 2 around x=17200 below K0) AND
+    //     its cross-wall leg (pad 0 <-> pad 1 through slot A, colliding with K0).
+    //   - keep_clean_part() retains K1's clean bottom leg (0 -> 1, still < 2) AND partial_interfered
+    //     requeues K1 into retry -> retry round 1 wraps K1's cross-wall leg via slot B (x=21200)!
+    // Place BL0 and BL2 BEFORE K0 and K1 with >= 1.2 mm pad spacing (leaving soft tracks between
+    // pads that K0/K1 cross during negotiate() iter 0!) so settle_conflicts drops BOTH K0 (0/1)
+    // and K1 (0/2) cleanly -> both skip pass 2 and enter penalised pass 3 Wave 1 TOGETHER!
+    s.nets.push_back({"BL0", {add_pad(600, 6000), add_pad(2000, 6000), add_pad(3400, 6000), add_pad(4800, 6000)}});
+    s.nets.push_back({"BL2", {add_pad(600, 9200), add_pad(2000, 9200), add_pad(3400, 9200), add_pad(4800, 9200)}});
+    s.nets.push_back({"K0", {add_pad(4000, 4500), add_pad(4000, 7500)}});
+    // Order K1's clean bottom pair (pad 0 <-> pad 1) first so Prim routes it cleanly around
+    // x=15000 (> 12.0 mm hard window from x=1200, clear of K0's slot A at x=17200), while pad 2
+    // crosses through slot A and collides with K0 -> keep_clean_part() keeps 0 -> 1 and
+    // partial_interfered requeues K1 into retry to finish pad 2 via slot B (x=21200)!
+    s.nets.push_back({"K1", {add_pad(1200, 10500), add_pad(1200, 8000), add_pad(1200, 2000)}});
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0 -10 5400 350 5400 350 6600 -10 6600))\n"
+        "    (keepout \"\" (polygon F.Cu 0 5200 5400 16750 5400 16750 6600 5200 6600))\n"
+        "    (keepout \"\" (polygon F.Cu 0 17650 5400 20750 5400 20750 6600 17650 6600))\n"
+        "    (keepout \"\" (polygon F.Cu 0 21650 5400 34010 5400 34010 6600 21650 6600))\n"
+        "    (keepout \"\" (polygon F.Cu 0 -10 8800 350 8800 350 9600 -10 9600))\n"
+        "    (keepout \"\" (polygon F.Cu 0 5200 8800 14600 8800 14600 9600 5200 9600))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    o.grid_um = 100;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.parallel_endgame = true;
+    o.self_check = true;
+    o.threads = 1;
+
+    const RouteResult r1 = route_board(b, o);
+    const PhaseProfile* sc = find_phase(r1, "second chance");
+    REQUIRE(sc != nullptr);
+    check_clean_and_connected(b, r1);
+    CHECK(r1.connections_routed == r1.connections);
+    CHECK(sc->parallel_endgame_conflicts_deferred >= 1);
+
+    o.threads = 4;
+    const RouteResult r4 = route_board(b, o);
+    check_clean_and_connected(b, r4);
+    check_bit_identical(b, r1, r4);
 }

@@ -181,7 +181,10 @@ std::string json_escape(const std::string& s) {
 
 // Compute deterministic Prim MST edges over canonically sorted pads.
 // Returns pairs of indices into `pads` oriented canonically (smaller index first).
-std::vector<std::pair<int, int>> build_canonical_mst(const std::vector<CanonicalPad>& pads) {
+// Polls `stop` during construction and sets `*cancelled = true` if stopped early.
+std::vector<std::pair<int, int>> build_canonical_mst(const std::vector<CanonicalPad>& pads,
+                                                     const std::function<bool()>& stop = {},
+                                                     bool* cancelled = nullptr) {
     const int n = static_cast<int>(pads.size());
     std::vector<std::pair<int, int>> edges;
     if (n < 2) return edges;
@@ -195,6 +198,10 @@ std::vector<std::pair<int, int>> build_canonical_mst(const std::vector<Canonical
         best_u[static_cast<std::size_t>(v)] = 0;
     }
     for (int step = 1; step < n; ++step) {
+        if (stop && stop()) {
+            if (cancelled) *cancelled = true;
+            return {};
+        }
         int pick_v = -1;
         double pick_d = std::numeric_limits<double>::infinity();
         int pick_u = -1;
@@ -1023,7 +1030,9 @@ RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& ro
         nc.home_leaf = all_same ? first_leaf : -1;
         nc.lca_node = net_lca;
 
-        const auto mst = build_canonical_mst(nw.pads);
+        bool mst_cancelled = false;
+        const auto mst = build_canonical_mst(nw.pads, stop, &mst_cancelled);
+        if (mst_cancelled || stopped()) return cancelled_out();
         for (const auto& [ua, ub] : mst) {
             RndConnection c;
             c.id = static_cast<int>(conns.size());
