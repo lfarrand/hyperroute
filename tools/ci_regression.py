@@ -65,8 +65,10 @@ import sys
 # Updated at Step S8 (plan item 64, pc/0023, 2026-12-16: promote --wide-batch to default with
 # max_iterations=20 and add --no-wide-batch on KiCad 10.0.9; interf_u 197 -> 198/200 (+1),
 # StickHub-rules 214 -> 217/226 (+3), pic_programmer 6.25M -> 3.25M exp (-48.0%), 0 new DRC on
-# every board). Cloud seconds stay the 2-core cloud VM's (scaled conservatively where wide-batch
-# expands more nodes on 2 cores).
+# every board). Verified unchanged at Step C9 (plan item 15, pc/0024, 2026-12-16: promote
+# --escape-planner to default; exact 0-delta routed/via/expansion parity across all 8 default-gate
+# boards with 0 new DRC). Cloud seconds stay the 2-core cloud VM's (scaled conservatively where
+# wide-batch expands more nodes on 2 cores).
 BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                   # (20)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1029658, "seconds": 1.9},      # (112)
@@ -87,9 +89,10 @@ BASELINES = {
 # the clipped target box and 65M extra-work floor). Cloud seconds kept from the 2-core VM.
 PLANNER_BASELINES = {
     # After #98 removed duplicate pad memberships, the router counts the same 534 connections
-    # as KiCad. Updated at Step S8 (--wide-batch default, KiCad 10.0.9, 2026-12-16): 530/534
-    # routed with 0 new DRC, 232 vias, and 177,353,247 expansions. Cloud seconds scaled
-    # conservatively for the 2-core VM.
+    # as KiCad. Updated at Step S8 (--wide-batch default, KiCad 10.0.9, 2026-12-16) and verified
+    # unchanged at Step C9 (--escape-planner default, pc/0024, 2026-12-16): 530/534 routed with
+    # 0 new DRC, 232 vias, and 177,353,247 expansions. Cloud seconds scaled conservatively for the
+    # 2-core VM.
     "kit-dev-coldfire-xilinx_5213": {"routed": 530, "kicad": 530, "expansions": 177353247, "seconds": 360.0},  # (534)
 }
 # All 8 KiCad demos at default settings, gated weekly, by hand, and before a release by
@@ -103,11 +106,11 @@ PLANNER_BASELINES = {
 # newest one at default settings in the PC's series, bench/history/pc/ (baseline_record below):
 # KiCad's counts and the expansions are the same on every machine. The seconds here stay the
 # 2-core cloud runner's, because the gate that reads them (full-gate.yml) runs there; a PC
-# record's seconds are never copied into these lines. Updated from `pc/0023` (Step S8 / plan
-# item 64, 2026-12-16: promote --wide-batch to default with max_iterations=20 on KiCad 10.0.9;
-# total 8 demos 2,783/2,835 with 0 new DRC, 1,307 vias, 1,096,867,491 expansions, 104.30 s PC
-# router time vs 256.27 s in pc/0022). Cloud seconds stay the 2-core cloud VM's (scaled
-# conservatively where wide-batch expands more nodes on 2 cores).
+# record's seconds are never copied into these lines. Verified against `pc/0024` (Step C9 / plan
+# item 15, 2026-12-16: promote --escape-planner to default on KiCad 10.0.9; exact 0-delta parity
+# with `pc/0023` on all 8 demos: 2,783/2,835 with 0 new DRC, 1,307 vias, 1,096,867,491 expansions,
+# 105.60 s PC router time). Cloud seconds stay the 2-core cloud VM's (scaled conservatively where
+# wide-batch expands more nodes on 2 cores).
 FULL_BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                         # (20)
     "interf_u": {"routed": 198, "kicad": 198, "expansions": 31995304, "seconds": 32.0},                   # (200)
@@ -235,8 +238,8 @@ SAME_ROUTES_OPTIONS = ("--large-pages", "--speculate")
 def default_settings(record, column="hyperroute"):
     """Whether a benchmark record measured the router's default routing: it has per-board
     expansions for the column, and its settings line names no option that changes the routes
-    or the work (as "--escape-planner" or "--time-limit-s" would). Options in
-    SAME_ROUTES_OPTIONS do not count."""
+    or the work (as "--no-escape-planner", "--no-wide-batch", "--escape-planner", or
+    "--time-limit-s" would). Options in SAME_ROUTES_OPTIONS do not count."""
     rows = record.get("routers", {}).get(column, [])
     settings = record.get("settings", "")
     for option in SAME_ROUTES_OPTIONS:
