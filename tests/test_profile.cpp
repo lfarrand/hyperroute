@@ -191,6 +191,8 @@ TEST_CASE("profile: counts are the same for 1 and N threads", "[profile]") {
 TEST_CASE("profile: negotiation passes account for their batches", "[profile]") {
     Board b = grid_board();
     RouterOptions o = opts();
+    o.wide_batch = false;
+    o.max_iterations = 40;
     RouteResult r = route_board(b, o);
     const PhaseProfile* p1 = find_phase(r, "negotiate 1");
     REQUIRE(p1);
@@ -229,6 +231,8 @@ TEST_CASE("profile: a net deferred from its batch is counted as rerouted alone",
     s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 16000 9500 16000))\n";
     Board b = read_dsn(make_dsn(s));
     RouterOptions o = opts();
+    o.wide_batch = false;
+    o.max_iterations = 40;
     o.threads = 2;
     RouteResult r = route_board(b, o);
     check_sums(r);
@@ -758,6 +762,8 @@ TEST_CASE("profile: --profile-corridors leaves routes identical, partitions nego
     Board b = read_dsn(make_dsn(s));
 
     RouterOptions base = opts();
+    base.wide_batch = false;
+    base.max_iterations = 40;
     base.grid_um = 40;  // ~1000 x 500 = 500k cells/layer -> coarse corridors active
     base.threads = 1;
     RouteResult r_off = route_board(b, base);
@@ -838,6 +844,8 @@ TEST_CASE("profile: --profile-corridors leaves routes identical, partitions nego
     Board b2 = read_dsn(make_dsn(s2));
 
     RouterOptions so_off = opts();
+    so_off.wide_batch = false;
+    so_off.max_iterations = 40;
     so_off.grid_um = 40;
     so_off.threads = 2;
     RouteResult rs_off = route_board(b2, so_off);

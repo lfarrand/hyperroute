@@ -600,7 +600,9 @@ TEST_CASE("cli: the optional endgame trace distinguishes no choices from profili
     CHECK_THAT(plain, !ContainsSubstring("endgame_attempts"));
     CHECK_THAT(plain, !ContainsSubstring("cleanup_choices"));
     CHECK_THAT(plain, !ContainsSubstring("crew_profile"));
-    REQUIRE(cli({"--input", input, "--output", d.at("out.ses"), "--report", d.at("out.json"), "--profile-residual"}).code == kExitOk);
+    REQUIRE(cli({"--input", input, "--output", d.at("out.ses"), "--report", d.at("out.json"), "--no-wide-batch",
+                 "--profile-residual"})
+                .code == kExitOk);
     const auto residual = read_file(d.at("out.json"));
     CHECK_THAT(residual, ContainsSubstring("\"endgame_attempts\": []"));
     CHECK_THAT(residual, ContainsSubstring("\"cleanup_choices\": ["));
@@ -708,7 +710,8 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());
     std::string plain = d.at("plain.json"), nets = d.at("nets.json");
-    Run r0 = cli({"--input", dsn, "--output", d.at("plain.ses"), "--report", plain, "--edge-clearance-um", "300"});
+    Run r0 = cli({"--input", dsn, "--output", d.at("plain.ses"), "--report", plain, "--edge-clearance-um", "300",
+                  "--no-wide-batch"});
     REQUIRE(r0.code == kExitOk);
     const std::string report0 = read_file(plain);
     // Plan item 27: tasks, steals and each worker's busy time, per phase, always.
@@ -720,10 +723,10 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     CHECK_THAT(report0, !ContainsSubstring("\"budget\":"));
     const auto budget = d.at("budget.json");
     CHECK(cli({"--input", dsn, "--output", d.at("budget.ses"), "--report", budget, "--edge-clearance-um", "300",
-               "--profile-budget"}).code == kExitOk);
+               "--no-wide-batch", "--profile-budget"}).code == kExitOk);
     CHECK_THAT(read_file(budget), ContainsSubstring("\"budget\": {\"limit\": 65000000, \"used_before\": 0, \"used_after\": 0, \"units\": []}"));
     Run r = cli({"--input", dsn, "--output", d.at("nets.ses"), "--report", nets, "--edge-clearance-um", "300",
-                 "--profile-nets"});
+                 "--no-wide-batch", "--profile-nets"});
     REQUIRE(r.code == kExitOk);
     const std::string report = read_file(nets);
     CHECK_THAT(report, ContainsSubstring("\"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
@@ -756,7 +759,7 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     CHECK_THAT(report0, !ContainsSubstring("\"at_once_nets\": 1"));
     {
         Run once = cli({"--input", dsn, "--output", d.at("once.ses"), "--report", d.at("once.json"), "--edge-clearance-um", "300",
-                        "--first-pass-at-once"});
+                        "--no-wide-batch", "--first-pass-at-once"});
         CHECK(once.code == kExitOk);
         CHECK_THAT(read_file(d.at("once.json")), ContainsSubstring("\"at_once_nets\": 1"));
         std::string ses = read_file(d.at("once.ses"));
@@ -781,7 +784,7 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     CHECK_THAT(report0, ContainsSubstring("\"large_pages\": {\"requested\": false, \"status\": \"off\", \"page_bytes\": 0, "
                                           "\"bytes\": 0, \"large_bytes\": 0, \"arrays\": []}"));
     Run lp = cli({"--input", dsn, "--output", d.at("large.ses"), "--report", d.at("lp.json"), "--edge-clearance-um", "300",
-                  "--large-pages"});
+                  "--no-wide-batch", "--large-pages"});
     CHECK(lp.code == kExitOk);
     CHECK_THAT(lp.err, ContainsSubstring("note: large pages: "));
     CHECK_THAT(lp.err, ContainsSubstring(" MiB of the grid's arrays ("));
@@ -799,7 +802,7 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
                                           "\"wasted_expansions\": 0, \"mismatches\": 0}"));
     CHECK_THAT(report0, ContainsSubstring("\"spec_replicas\": 0, \"spec_replica_seconds\": 0"));
     {
-        Run sp = cli({"--input", dsn, "--output", d.at("large.ses"), "--edge-clearance-um", "300", "--speculate", "3"});
+        Run sp = cli({"--input", dsn, "--output", d.at("large.ses"), "--edge-clearance-um", "300", "--no-wide-batch", "--speculate", "3"});
         CHECK(sp.code == kExitOk);
         std::string same = read_file(d.at("large.ses"));
         for (std::string::size_type at; (at = same.find("large")) != std::string::npos;) same.replace(at, 5, "plain");
@@ -808,7 +811,7 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     // 0 asks for the automatic width (the thread count, within the memory set aside); it is
     // accepted and changes no route. The run-ahead is off unless asked for.
     {
-        Run automatic = cli({"--input", dsn, "--output", d.at("auto.ses"), "--edge-clearance-um", "300", "--speculate", "0"});
+        Run automatic = cli({"--input", dsn, "--output", d.at("auto.ses"), "--edge-clearance-um", "300", "--no-wide-batch", "--speculate", "0"});
         CHECK(automatic.code == kExitOk);
         std::string same = read_file(d.at("auto.ses"));
         for (std::string::size_type at; (at = same.find("auto")) != std::string::npos;) same.replace(at, 4, "plain");
@@ -879,8 +882,8 @@ TEST_CASE("cli: the search list says when a search found no path", "[cli][profil
     s.with_via = false;
     s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 10100 9500 10100))\n";
     std::string dsn = d.file("wall.dsn", krtest::make_dsn(s));
-    Run r = cli({"--input", dsn, "--output", d.at("w.ses"), "--edge-clearance-um", "300", "--profile-searches", "3",
-                 "--profile-budget", "--report", d.at("w.json")});
+    Run r = cli({"--input", dsn, "--output", d.at("w.ses"), "--edge-clearance-um", "300", "--no-wide-batch",
+                 "--profile-searches", "3", "--profile-budget", "--report", d.at("w.json")});
     INFO(r.err);
     CHECK(r.code == kExitPartial);
     CHECK_THAT(r.err, ContainsSubstring("no path"));
@@ -1055,6 +1058,39 @@ TEST_CASE("cli: --wide-batch routes cleanly and is byte-identical across thread 
     Run r4 = cli({"--input", dsn, "--output", out, "--report", rep, "--wide-batch", "--threads", "4", "--edge-clearance-um", "300"});
     CHECK(r4.code == kExitOk);
     CHECK(read_file(out) == ses1);
+
+    // Step S8: --wide-batch is the default, --no-wide-batch disables it, and --no-wide-batch
+    // followed by --wide-batch re-enables it byte-identically.
+    Run r_def = cli({"--input", dsn, "--output", out, "--report", rep, "--threads", "2", "--edge-clearance-um", "300"});
+    CHECK(r_def.code == kExitOk);
+    CHECK(read_file(out) == ses1);
+    Run r_ovr = cli({"--input", dsn, "--output", out, "--report", rep, "--no-wide-batch", "--wide-batch",
+                     "--threads", "2", "--edge-clearance-um", "300"});
+    CHECK(r_ovr.code == kExitOk);
+    CHECK(read_file(out) == ses1);
+    Run r_seq = cli({"--input", dsn, "--output", out, "--report", rep, "--no-wide-batch",
+                     "--threads", "1", "--edge-clearance-um", "300"});
+    CHECK(r_seq.code == kExitOk);
+    const std::string ses_seq = read_file(out);
+    Run r_seq4 = cli({"--input", dsn, "--output", out, "--report", rep, "--no-wide-batch",
+                      "--threads", "4", "--edge-clearance-um", "300"});
+    CHECK(r_seq4.code == kExitOk);
+    CHECK(read_file(out) == ses_seq);
+
+    // Default max_iterations is 20 under wide-batch and 40 under --no-wide-batch (verified via
+    // --save-plan serialization of the route stage).
+    const std::string plan_def = d.at("plan_def.json");
+    const std::string plan_seq = d.at("plan_seq.json");
+    const std::string plan_ovr = d.at("plan_ovr.json");
+    CHECK(cli({"--save-plan", plan_def}).code == kExitOk);
+    CHECK_THAT(read_file(plan_def), ContainsSubstring("\"wide_batch\": true"));
+    CHECK_THAT(read_file(plan_def), ContainsSubstring("\"max_iterations\": 20"));
+    CHECK(cli({"--save-plan", plan_seq, "--no-wide-batch"}).code == kExitOk);
+    CHECK_THAT(read_file(plan_seq), ContainsSubstring("\"wide_batch\": false"));
+    CHECK_THAT(read_file(plan_seq), ContainsSubstring("\"max_iterations\": 40"));
+    CHECK(cli({"--save-plan", plan_ovr, "--no-wide-batch", "--wide-batch"}).code == kExitOk);
+    CHECK_THAT(read_file(plan_ovr), ContainsSubstring("\"wide_batch\": true"));
+    CHECK_THAT(read_file(plan_ovr), ContainsSubstring("\"max_iterations\": 20"));
 }
 
 TEST_CASE("cli: --parallel-astar parses cleanly standalone and with --wide-batch", "[cli][parallel_astar]") {
@@ -1076,7 +1112,7 @@ TEST_CASE("cli: --parallel-astar parses cleanly standalone and with --wide-batch
     for (bool wb : {false, true}) {
         std::vector<std::string> base = {"--input", dsn, "--output", out, "--report", rep, "--parallel-astar",
                                          "--edge-clearance-um", "300"};
-        if (wb) base.push_back("--wide-batch");
+        base.push_back(wb ? "--wide-batch" : "--no-wide-batch");
         auto args1 = base;
         args1.insert(args1.end(), {"--threads", "1"});
         auto args4 = base;

@@ -204,9 +204,11 @@ class Pipeline(unittest.TestCase):
         kr.run_tree = run_tree
         kr.import_ses = lambda b, s, o: o
         self.refills = []
+        self.drc_all_track_errors = []
 
-        def drc(p, report=None, refill=False):
+        def drc(p, report=None, refill=False, all_track_errors=False):
             self.refills.append(("drc", kind(p), refill))
+            self.drc_all_track_errors.append((kind(p), all_track_errors))
             return {"report": report or p + ".drc.json"}
 
         def unconnected_count(p, refill=False):
@@ -302,6 +304,25 @@ class Pipeline(unittest.TestCase):
             code = ic.main(["--router", "hr", "--part", "Q1", "--routed", "r.kicad_pcb", "--out", self.d, "b.kicad_pcb"])
         self.assertEqual(code, 1)
         self.assertIn("FAIL: 1 new DRC violations", buf.getvalue())
+        self.assertEqual(self.drc_all_track_errors[-2:], [("moved", True), ("rerouted", True)])
+
+
+class DrcFlags(unittest.TestCase):
+    def test_drc_passes_all_track_errors(self):
+        from unittest import mock
+        seen = []
+        with tempfile.TemporaryDirectory() as d:
+            rep = os.path.join(d, "b.drc.json")
+            def fake_run(cmd, **kw):
+                seen.append(list(cmd))
+                drc_json(rep)
+                return mock.Mock(returncode=0, stderr="")
+            with mock.patch.object(kr, "run_hidden", side_effect=fake_run):
+                kr.drc(os.path.join(d, "b.kicad_pcb"), rep, refill=True)
+                kr.drc(os.path.join(d, "b.kicad_pcb"), rep, refill=True, all_track_errors=True)
+        self.assertEqual(len(seen), 2)
+        self.assertNotIn("--all-track-errors", seen[0])
+        self.assertIn("--all-track-errors", seen[1])
 
 
 def live_missing():

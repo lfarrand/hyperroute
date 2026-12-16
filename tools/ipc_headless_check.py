@@ -338,7 +338,7 @@ def check(ed, router, python, out, part, dx_mm, dy_mm, max_seconds=None):
     if not same_copper(moved, routed):
         fail("moving %s changed the copper" % part)
     moved_file = ed.save_copy("moved.kicad_pcb")
-    moved_drc = kr.drc(moved_file, os.path.join(out, "moved.drc.json"), refill=True)
+    moved_drc = kr.drc(moved_file, os.path.join(out, "moved.drc.json"), refill=True, all_track_errors=True)
     code, seconds, text = run_action("reroute_selected_parts", ed.socket, router, python, out)
     rerouted = ed.copper()
     step = {"part": part, "nets": nets, "exit": code, "seconds": seconds, "unconnected_moved": moved_drc["unconnected"],
@@ -349,7 +349,7 @@ def check(ed, router, python, out, part, dx_mm, dy_mm, max_seconds=None):
         return result
     if max_seconds is not None and seconds > max_seconds:
         fail("Re-route selected parts took %.1f s, over %s s" % (seconds, max_seconds))
-    after = kr.drc(ed.save_copy("rerouted.kicad_pcb"), refill=True)
+    after = kr.drc(ed.save_copy("rerouted.kicad_pcb"), refill=True, all_track_errors=True)
     new = ic.new_violations_by_place(after["report"], moved_drc["report"])
     step.update(new_violations=len(new), unconnected=after["unconnected"])
     if new:

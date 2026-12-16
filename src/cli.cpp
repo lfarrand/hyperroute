@@ -74,7 +74,7 @@ Options:
                          --clearance-margin-um (default 1; capped at it)
   --neckdown-um N        let wide nets narrow to the thinnest class width within N of pads
                          they can't otherwise reach (default 1000, 0 = off)
-  --max-iterations N     negotiation passes (default 40)
+  --max-iterations N     negotiation passes (default 20; 40 with --no-wide-batch)
   --stall-iterations N   stop after N passes without progress (default 6, 0 = never)
   --via-cost N           via cost in grid steps (default: automatic)
   --time-limit-s N       stop negotiating after N seconds (default: unlimited)
@@ -148,8 +148,9 @@ Options:
                          routes and the same work either way: sharing is free in that pass, so no
                          net's search can see another's route
   --wide-batch           plan item 64: true Jacobi wide-batch CPU routing across negotiation,
-                         second chance and clean-up (default off; changes routes, deterministic
-                         independent of thread count; defaults --max-iterations to 20 unless set)
+                         second chance and clean-up (default on; deterministic independent of
+                         thread count; defaults --max-iterations to 20 unless set);
+                         --no-wide-batch turns it off (40 passes + marginal-yield stop)
   --parallel-astar       plan item 77: opt-in single-CCD sharded-ownership deterministic parallel
                          A* for slow solo default-class searches (> 100,000 expansions; default
                          off; byte-identical across any --threads count)
@@ -1815,6 +1816,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.first_pass_at_once = true;
         } else if (a == "--wide-batch") {
             opt.wide_batch = true;
+        } else if (a == "--no-wide-batch") {
+            opt.wide_batch = false;
         } else if (a == "--parallel-astar") {
             opt.parallel_astar = true;
         } else if (a == "--large-pages") {
@@ -2078,7 +2081,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --strict-sizes cannot be combined with --fab-tier\n";
         return kExitUsage;
     }
-    if (opt.wide_batch && !max_iterations_set) opt.max_iterations = 20;
+    if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
     if (!inspect_diff_pair_name.empty()) {
         if (input.empty()) {
             err << "error: --inspect-diff-pair requires --input <board.kicad_pcb>\n\n" << kUsage;

@@ -2189,7 +2189,9 @@ def import_ses_text(board_text, ses_text, board_path=None):
     board = parse_board(board_text, board_path=board_path)
     unit, value = sc.resolution(ses_text)
     nm_per_unit = sc.UNIT_NM[unit] / value
-    net_items, padstacks = sc.session_items(ses_text)
+    # Preserve .ses wire endpoint order so re-imported existing segments keep their original
+    # (start)/(end) orientation (matching KiCad ImportSpecctraSES and DRC item positions).
+    net_items, padstacks = sc.session_items(ses_text, canonicalize=False)
     dsn_to_canon = board["dsn_to_canonical"]
     cu_canonical = board["copper_canonical"]
     default_via_layers = [cu_canonical[0], cu_canonical[-1]] if cu_canonical else ["F.Cu", "B.Cu"]

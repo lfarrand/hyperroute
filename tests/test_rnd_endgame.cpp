@@ -744,6 +744,7 @@ TEST_CASE("parallel_endgame and rnd_decompose: scratch planner charges worker_he
     // compared to the default no-option control.
     RouterOptions base;
     base.edge_clearance_um = 300;
+    base.wide_batch = false;
     base.grid_um = 40;
     base.threads = 16;
     base.max_iterations = 1;

@@ -31,6 +31,8 @@ const auto never = [] { return false; };
 RouterOptions opts() {
     RouterOptions o;
     o.edge_clearance_um = 300;
+    o.wide_batch = false;
+    o.max_iterations = 40;
     return o;
 }
 

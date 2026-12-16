@@ -30,6 +30,8 @@ namespace {
 RouterOptions opts() {
     RouterOptions o;
     o.edge_clearance_um = 300;
+    o.wide_batch = false;
+    o.max_iterations = 40;
     o.self_check = true;
     o.speculate_after = 0;  // a crew from the first unit, however little the phases cost
     return o;

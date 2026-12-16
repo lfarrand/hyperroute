@@ -261,6 +261,44 @@ class SessionCopper(unittest.TestCase):
         self.assertIn("remove: a wire of net A that is not a path", c["skipped"][0])
         self.assertEqual([(i["kind"], i["net"]) for i in c["remove"]], [("via", "A")])  # the via of no net stays
 
+    def test_trimmed_polyline_keeps_surviving_segments_and_preserves_ses_orientation(self):
+        # Regression (Step S8 ipc_headless_check on pic_programmer Q1 move):
+        # 1) When --drop-dangling trims 1 segment off a 3-segment DSN polyline, surviving segments
+        #    must cancel between add and remove so unchanged tracks keep their UUIDs and orientation.
+        # 2) Newly added .ses wires with end < start in DSN coords keep their .ses (start, end)
+        #    order (matching KiCad ImportSpecctraSES), while non-path session wires are still skipped.
+        dsn = (
+            '(pcb x (resolution um 10) (network (net "Net-(Q1-B)" (pins Q1-2 R8-2)) (net C (pins R1-1)))\n'
+            ' (wiring\n'
+            '  (wire (path F.Cu 500 147320 -69215 147320 -70485 145256 -72548.8 145256 -86677.5)(net "Net-(Q1-B)"))\n'
+            ' ))'
+        )
+        ses = (
+            '(session s (routes (resolution um 10) (network_out\n'
+            '  (net "Net-(Q1-B)"\n'
+            '    (wire (path F.Cu 5000 1473200 -704850 1452560 -725488 1452560 -866775))\n'
+            '  )\n'
+            '  (net C\n'
+            '    (wire (path F.Cu 2500 30000 -10000 10000 -20000))\n'
+            '    (wire (qarc F.Cu 2500 0 0 100 100 50 50))\n'
+            '  )\n'
+            ')))'
+        )
+        c = sc.changes(dsn, ses)
+        # Only the 1 dangling segment of Net-(Q1-B) is removed; the 2 surviving segments stay untouched.
+        self.assertEqual(c["kept"], 2)
+        self.assertEqual(c["remove"], [{
+            "kind": "track", "net": "Net-(Q1-B)", "layer": "F.Cu", "width": 500000,
+            "start": [147320000, 70485000], "end": [147320000, 69215000],
+        }])
+        # Net C's added wire keeps its original .ses direction (start 30mm -> end 10mm), not reversed.
+        self.assertEqual(c["add"], [{
+            "kind": "track", "net": "C", "layer": "F.Cu", "width": 250000,
+            "start": [3000000, 1000000], "end": [1000000, 2000000],
+        }])
+        self.assertEqual(len(c["skipped"]), 1)
+        self.assertIn("add: a wire of net C that is not a path", c["skipped"][0])
+
     def test_resolutions_must_agree(self):
         with self.assertRaises(ValueError):
             sc.changes("(resolution um 10)", "(resolution um 100)")
@@ -1755,7 +1793,10 @@ class HeadlessCheck(unittest.TestCase):
             ed.act(action)
             return exits.get(action, 0), seconds, "the action's output"
 
-        def fake_drc(path, report=None, refill=False):
+        drc_calls = []
+
+        def fake_drc(path, report=None, refill=False, all_track_errors=False):
+            drc_calls.append((path, all_track_errors))
             return {"unconnected": counts[path], "signatures": ["new"] if path in ("bad",) else [], "report": path}
         def like_import(path):
             return {"Z": [("via", "", 1, 1, 1, 1, 600)]} if "unlike import" in ed.faults else ed.copper()
@@ -1765,6 +1806,7 @@ class HeadlessCheck(unittest.TestCase):
                 mock.patch.object(hc.kr, "new_violations", lambda after, base: ["v"] if "drc route" in ed.faults else []), \
                 mock.patch.object(hc.ic, "new_violations_by_place",
                                   lambda a, b: ["v"] if "drc reroute" in ed.faults else []):
+            ed.drc_calls = drc_calls
             return hc.check(ed, "router", "python", "out", "Q1", 0.0, 3.0, max_seconds), ed
 
     def test_a_clean_run(self):
@@ -1777,6 +1819,13 @@ class HeadlessCheck(unittest.TestCase):
         self.assertEqual(result["reroute_selected_parts"]["untouched_nets_changed"], [])
         self.assertEqual(result["route_unrouted"]["tracks_and_vias"], 2)
         self.assertFalse(result["explain_unrouted"]["changed_the_board"])
+        self.assertEqual(ed.drc_calls, [
+            ("stripped.kicad_pcb", False),
+            ("routed.kicad_pcb", False),
+            ("ref", False),
+            ("moved.kicad_pcb", True),
+            ("rerouted.kicad_pcb", True),
+        ])
 
     def test_each_fault_fails_its_check(self):
         for faults, kw, text in (

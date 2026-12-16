@@ -129,6 +129,7 @@ SUPPORTED_CLI_OPTIONS = frozenset({
     "--no-escape-planner",
     "--no-incremental",
     "--no-neckdown-classes",
+    "--no-wide-batch",
     "--obstacle-zones",
     "--only-nets",
     "--only-parts",
