@@ -31,6 +31,7 @@ add_library(kr_core STATIC
   src/dsn_reader.cpp
   src/kicad_pcb.cpp
   src/dru_rules.cpp
+  src/placement_io.cpp
   src/diff_pair_router.cpp
   src/diff_pair_inspector.cpp
   src/diff_pair_tuner.cpp
@@ -42,6 +43,7 @@ add_library(kr_core STATIC
   src/board_audit.cpp
   src/audit_report.cpp
   src/conflict_sat.cpp
+  src/region_infer.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
