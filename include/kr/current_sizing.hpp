@@ -413,4 +413,70 @@ PlanePreferenceResult should_prefer_plane(
     const PlanePreferenceInput& input,
     const PlanePreferenceThresholds& thresholds = {});
 
+// ---------------------------------------------------------------------------
+// CLI / file current specifications and routing-integrated sizing report (Step W3)
+// ---------------------------------------------------------------------------
+
+struct NetCurrentSpec {
+    std::string net;
+    double current_a = 0.0;
+    double temp_rise_c = 0.0;  // 0 => inherit RouterOptions::temp_rise_c (default 10.0 C)
+    double ambient_temp_c = kDefaultAmbientTC;
+    std::string from_pin;      // optional "REF-PIN" for per-connection current
+    std::string to_pin;        // optional "REF-PIN" for per-connection current
+};
+
+// Parse one "--net-current" specification: "NET:3.0A" or "NET:5.0A@20C" (split at last ':').
+// Returns false and populates `error` on malformed or non-positive values.
+bool parse_net_current_spec(
+    std::string_view spec,
+    NetCurrentSpec& out,
+    std::string& error);
+
+struct CurrentsFileResult {
+    bool ok = false;
+    std::optional<double> default_temp_rise_c;
+    std::optional<double> ambient_temp_c;
+    std::vector<NetCurrentSpec> specs;
+    std::string error;
+};
+
+// Parse a JSON --currents-file document supporting both flat {"NET": 3.0} / {"NET": "3.0A@20C"}
+// maps and structured {"temp_rise_c", "ambient_temp_c", "nets": {...}, "connections": [...]}.
+CurrentsFileResult parse_currents_json(std::string_view json_text);
+
+struct NetCurrentSizingEntry {
+    std::string net;
+    std::string from_pin;
+    std::string to_pin;
+    std::string status = "unresolved";  // "pass", "warn", "fail", or "unresolved"
+    bool has_declared_current = false;
+    double declared_current_a = 0.0;
+    double temp_rise_c = kDefaultDeltaTC;
+    double ambient_temp_c = kDefaultAmbientTC;
+    std::string governing_layer;
+    double copper_thickness_um = 0.0;
+    std::string thickness_source = "default";  // "stackup" or "default"
+    double required_width_um = 0.0;
+    double effective_width_um = 0.0;
+    int required_vias = 0;
+    int placed_vias = 0;
+    int parallel_vias_added = 0;
+    double effective_ampacity_a = 0.0;
+    double ampacity_margin = 0.0;
+    std::string routing_choice = "trace";  // "plane" or "trace"
+    bool prefer_plane = false;
+    std::string plane_recommendation;
+    std::string unresolved_reason;
+};
+
+struct CurrentSizingReport {
+    bool enabled = false;
+    double default_temp_rise_c = kDefaultDeltaTC;
+    int stitching_vias_placed = 0;
+    int return_vias_placed = 0;
+    std::vector<NetCurrentSizingEntry> entries;
+    std::vector<std::string> notes;
+};
+
 }  // namespace kr

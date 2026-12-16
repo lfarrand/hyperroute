@@ -4,9 +4,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 #include <string>
 
@@ -20,6 +23,45 @@ using Catch::Matchers::ContainsSubstring;
 namespace {
 
 std::string repo_path(const std::string& rel) { return std::string(KR_SOURCE_DIR) + "/" + rel; }
+
+std::string get_env_string(const char* name) {
+#ifdef _MSC_VER
+    char* buf = nullptr;
+    std::size_t len = 0;
+    if (_dupenv_s(&buf, &len, name) != 0 || !buf) return {};
+    std::string out(buf);
+    std::free(buf);
+    return out;
+#else
+    const char* v = std::getenv(name);
+    return v ? std::string(v) : std::string{};
+#endif
+}
+
+std::string escape_json_str(std::string_view s) {
+    std::string out;
+    out.reserve(s.size() + 2);
+    out.push_back('"');
+    for (unsigned char c : s) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+                    out += buf;
+                } else {
+                    out.push_back(static_cast<char>(c));
+                }
+        }
+    }
+    out.push_back('"');
+    return out;
+}
 
 // Build a synthetic 4-layer KiCad 10 hand-routed differential pair board.
 //  * Layers: F.Cu, In1.Cu, In2.Cu, B.Cu
@@ -1243,4 +1285,410 @@ TEST_CASE("Discovery, endpoint errors, property decode errors, file I/O, stripli
     CHECK(saw_no_cu_th);
     CHECK(saw_no_ref_cu);
     CHECK(saw_inv_die);
+}
+
+TEST_CASE("All 21 KRT corpus boards and installed KiCad demos round-trip losslessly across KiCad 6-10 schemas",
+          "[kicad_pcb]") {
+    namespace fs = std::filesystem;
+
+    auto verify_board = [](const std::string& path) {
+        INFO("board: " << path);
+        const std::string raw = read_file(path);
+        REQUIRE_FALSE(raw.empty());
+
+        KiCadPcb pcb = read_kicad_pcb(raw);
+        CHECK(pcb.format_version >= 20210000);
+        CHECK(pcb.copper_layer_names().size() >= 2);
+        CHECK_FALSE(pcb.footprints.empty());
+        std::size_t total_pads = 0;
+        std::size_t net_pads = 0;
+        for (const auto& fp : pcb.footprints) {
+            CHECK(std::isfinite(fp.position_um.x));
+            CHECK(std::isfinite(fp.position_um.y));
+            for (const auto& pad : fp.pads) {
+                ++total_pads;
+                if (!pad.net_name.empty()) ++net_pads;
+                CHECK(std::isfinite(pad.position_um.x));
+                CHECK(std::isfinite(pad.position_um.y));
+            }
+        }
+        CHECK(total_pads > 0);
+        CHECK(net_pads > 0);
+        CHECK(pcb.serialize() == raw);
+        CHECK(pcb.write_with_edits({}) == raw);
+
+        // Synthetic harmless segment add -> re-parse -> remove restores exact original bytes!
+        const std::string layer = pcb.copper_layer_names().front();
+        std::string target_net;
+        int target_net_id = 0;
+        for (const auto& n : pcb.nets) {
+            if (!n.name.empty()) {
+                target_net = n.name;
+                target_net_id = n.id;
+                break;
+            }
+        }
+        KiCadEditSet add_edits;
+        KiCadSegment synth;
+        synth.start_um = {-1000000.0, -1000000.0};
+        synth.end_um = {-999000.0, -1000000.0};
+        synth.width_um = 200.0;
+        synth.layer = layer;
+        synth.net_name = target_net;
+        synth.net_id = pcb.uses_named_nets ? -1 : target_net_id;
+        synth.uuid = "00000000-0000-4000-8000-000000006565";
+        add_edits.add_segments.push_back(synth);
+
+        const std::string with_synth = pcb.write_with_edits(add_edits);
+        CHECK(with_synth != raw);
+        KiCadPcb reparsed = read_kicad_pcb(with_synth);
+        REQUIRE(reparsed.segments.size() == pcb.segments.size() + 1);
+        const KiCadSegment* found_synth = nullptr;
+        for (const auto& seg : reparsed.segments) {
+            if (seg.uuid == synth.uuid) {
+                found_synth = &seg;
+                break;
+            }
+        }
+        REQUIRE(found_synth != nullptr);
+        CHECK(found_synth->layer == layer);
+        CHECK(found_synth->net_name == target_net);
+
+        KiCadEditSet rem_edits;
+        rem_edits.remove_top_level_indices.push_back(found_synth->top_level_index);
+        const std::string restored = reparsed.write_with_edits(rem_edits);
+        CHECK(restored == raw);
+
+        // Companion .kicad_pro / .kicad_dru (when present) must parse cleanly.
+        KiCadDesignRules rules = load_kicad_design_rules(path);
+        (void)rules;
+        return pcb;
+    };
+
+    // 1. All 21 KRT corpus boards (always present in the repository).
+    const fs::path krt_dir = repo_path("bench/corpus/krt");
+    std::vector<std::string> krt_files;
+    for (const auto& entry : fs::directory_iterator(krt_dir)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".kicad_pcb") {
+            krt_files.push_back(entry.path().string());
+        }
+    }
+    std::sort(krt_files.begin(), krt_files.end());
+    REQUIRE(krt_files.size() == 21);
+
+    int saw_2021 = 0, saw_2024 = 0, saw_2026 = 0;
+    for (const auto& path : krt_files) {
+        KiCadPcb pcb = verify_board(path);
+        if (pcb.format_version == 20211014) ++saw_2021;
+        else if (pcb.format_version == 20241229) ++saw_2024;
+        else if (pcb.format_version == 20260206) ++saw_2026;
+
+        const std::string stem = fs::path(path).stem().string();
+        if (stem == "fb_t2q_human") {
+            // KiCad 6 bare `locked` token parsed on pads/segments/vias/footprints
+            int locked_total = 0;
+            for (const auto& fp : pcb.footprints) {
+                locked_total += fp.locked ? 1 : 0;
+                for (const auto& p : fp.pads) locked_total += p.locked ? 1 : 0;
+            }
+            for (const auto& s : pcb.segments) locked_total += s.locked ? 1 : 0;
+            for (const auto& v : pcb.vias) locked_total += v.locked ? 1 : 0;
+            CHECK(locked_total > 0);
+            CHECK_FALSE(pcb.uses_named_nets);
+        } else if (stem == "glasgow_revC") {
+            // KiCad 10 `(locked yes)`, rule area keepout, and physically overlapping J1 USB-C pads
+            int locked_total = 0;
+            for (const auto& fp : pcb.footprints) locked_total += fp.locked ? 1 : 0;
+            for (const auto& s : pcb.segments) locked_total += s.locked ? 1 : 0;
+            for (const auto& v : pcb.vias) locked_total += v.locked ? 1 : 0;
+            CHECK(locked_total > 0);
+            bool has_keepout = false;
+            for (const auto& z : pcb.zones) has_keepout = has_keepout || z.is_keepout;
+            CHECK(has_keepout);
+            const auto* a4 = pcb.find_pad("J1", "A4");
+            const auto* b9 = pcb.find_pad("J1", "B9");
+            const auto* a9 = pcb.find_pad("J1", "A9");
+            const auto* b4 = pcb.find_pad("J1", "B4");
+            REQUIRE(a4 != nullptr);
+            REQUIRE(b9 != nullptr);
+            REQUIRE(a9 != nullptr);
+            REQUIRE(b4 != nullptr);
+            CHECK(a4->net_name == b9->net_name);
+            CHECK(norm(a4->position_um - b9->position_um) < 1.0);
+            CHECK(a9->net_name == b4->net_name);
+            CHECK(norm(a9->position_um - b4->position_um) < 1.0);
+        } else if (stem == "haasoscope_pro_max_test") {
+            CHECK(pcb.copper_layer_names().size() == 10);
+            CHECK(pcb.stackup.has_stackup);
+        } else if (stem == "ulx3s") {
+            CHECK(pcb.copper_layer_names().size() == 4);
+            CHECK(pcb.stackup.has_stackup);
+            bool has_keepout = false;
+            for (const auto& z : pcb.zones) has_keepout = has_keepout || z.is_keepout;
+            CHECK(has_keepout);
+        }
+    }
+    CHECK(saw_2021 == 1);
+    CHECK(saw_2024 == 3);
+    CHECK(saw_2026 == 17);
+
+    // 2. All 8 KiCad demos when installed on this machine (Linux / Windows / macOS).
+    const char* demo_roots[] = {
+        "/usr/share/kicad/demos",
+        "/usr/local/share/kicad/demos",
+        "C:/Program Files/KiCad/10.0/share/kicad/demos",
+        "/Applications/KiCad/KiCad.app/Contents/SharedSupport/demos",
+    };
+    const char* demo_rels[] = {
+        "ecc83/ecc83-pp.kicad_pcb",
+        "interf_u/interf_u.kicad_pcb",
+        "pic_programmer/pic_programmer.kicad_pcb",
+        "stickhub/StickHub.kicad_pcb",
+        "multichannel/multichannel_mixer-unrouted.kicad_pcb",
+        "complex_hierarchy/complex_hierarchy.kicad_pcb",
+        "kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+        "video/video.kicad_pcb",
+    };
+    for (const char* root : demo_roots) {
+        if (!fs::is_directory(root)) continue;
+        int checked_demos = 0;
+        for (const char* rel : demo_rels) {
+            const fs::path p = fs::path(root) / rel;
+            if (!fs::is_regular_file(p)) continue;
+            KiCadPcb pcb = verify_board(p.string());
+            if (std::string(rel).find("multichannel_mixer-unrouted") != std::string::npos) {
+                // multichannel declares User.1..User.9 with raw type `signal`; they must stay non-copper.
+                CHECK(pcb.copper_layer_names() == std::vector<std::string>{"F.Cu", "B.Cu"});
+                CHECK(pcb.is_outer_copper_layer("F.Cu"));
+                CHECK(pcb.is_outer_copper_layer("B.Cu"));
+            }
+            ++checked_demos;
+        }
+        CHECK(checked_demos == 8);
+        break;
+    }
+}
+
+TEST_CASE("KiCad 6 bare locked pad and User.* layers with signal type parse accurately", "[kicad_pcb]") {
+    const std::string raw =
+        "(kicad_pcb (version 20241030) (generator \"pcbnew\")\n"
+        "\t(layers\n"
+        "\t\t(0 \"F.Cu\" signal \"top_copper\")\n"
+        "\t\t(2 \"B.Cu\" signal \"bottom_copper\")\n"
+        "\t\t(39 \"User.1\" signal)\n"
+        "\t\t(41 \"User.2\" signal)\n"
+        "\t)\n"
+        "\t(net 0 \"\")\n"
+        "\t(net 1 \"SIG\")\n"
+        "\t(footprint \"T\" (layer \"F.Cu\") (at 5 5)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd circle locked (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"SIG\"))\n"
+        "\t\t(pad \"2\" smd circle (locked yes) (at 1 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"SIG\"))\n"
+        "\t\t(pad \"3\" smd circle (locked no) (at 2 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"SIG\"))\n"
+        "\t)\n"
+        ")\n";
+    KiCadPcb pcb = read_kicad_pcb(raw);
+    CHECK(pcb.serialize() == raw);
+    CHECK(pcb.copper_layer_names() == std::vector<std::string>{"F.Cu", "B.Cu"});
+    CHECK(pcb.is_outer_copper_layer("F.Cu"));
+    CHECK(pcb.is_outer_copper_layer("B.Cu"));
+    const auto* u1_layer = pcb.find_layer("User.1");
+    REQUIRE(u1_layer != nullptr);
+    CHECK_FALSE(u1_layer->is_copper);
+    CHECK(u1_layer->kind == KiCadLayerKind::User);
+    REQUIRE(pcb.find_pad("U1", "1") != nullptr);
+    REQUIRE(pcb.find_pad("U1", "2") != nullptr);
+    REQUIRE(pcb.find_pad("U1", "3") != nullptr);
+    CHECK(pcb.find_pad("U1", "1")->locked);
+    CHECK(pcb.find_pad("U1", "2")->locked);
+    CHECK_FALSE(pcb.find_pad("U1", "3")->locked);
+}
+
+TEST_CASE("Production C++ read_kicad_pcb matches read_dsn pad positions and nets", "[kicad_pcb]") {
+    const std::string pcb_text =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        "\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "\t(footprint \"Lib:U\" (layer \"F.Cu\") (at 10 20 90)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at 2 1 90) (size 0.8 0.5) (layers \"F.Cu\") (net \"SIG_A\"))\n"
+        "\t\t(pad \"2\" smd rect (at -2 1 90) (size 0.8 0.5) (layers \"F.Cu\") (net \"GND\"))\n"
+        "\t)\n"
+        "\t(footprint \"Lib:J\" (layer \"B.Cu\") (at 30 15 180)\n"
+        "\t\t(property \"Reference\" \"J1\")\n"
+        "\t\t(pad \"1\" smd rect (at 1.5 -0.5 180) (size 0.8 0.5) (layers \"B.Cu\") (net \"SIG_A\"))\n"
+        "\t\t(pad \"2\" smd rect (at -1.5 -0.5 180) (size 0.8 0.5) (layers \"B.Cu\") (net \"GND\"))\n"
+        "\t)\n"
+        ")\n";
+    // Equivalent KiCad Specctra DSN (Y-up; back-side placement mirrors X in DSN image coordinates).
+    const std::string dsn_text =
+        "(pcb \"cross.dsn\"\n"
+        "  (parser (string_quote \"))\n"
+        "  (resolution um 10)\n"
+        "  (unit um)\n"
+        "  (structure (layer F.Cu (type signal)) (layer B.Cu (type signal)) (rule (width 200) (clearance 150)))\n"
+        "  (placement\n"
+        "    (component \"Lib:U\" (place U1 10000 -20000 front 90))\n"
+        "    (component \"Lib:J\" (place J1 30000 -15000 back 180))\n"
+        "  )\n"
+        "  (library\n"
+        "    (image \"Lib:U\" (pin \"P1\" 1 2000 -1000) (pin \"P1\" 2 -2000 -1000))\n"
+        "    (image \"Lib:J\" (pin \"P1\" 1 -1500 500) (pin \"P1\" 2 1500 500))\n"
+        "    (padstack \"P1\" (shape (rect F.Cu -400 -250 400 250)))\n"
+        "  )\n"
+        "  (network (net \"SIG_A\" (pins U1-1 J1-1)) (net \"GND\" (pins U1-2 J1-2)))\n"
+        ")\n";
+
+    KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    Board dsn_board = read_dsn(dsn_text);
+    REQUIRE(dsn_board.pads.size() == 4);
+    for (const auto& dpad : dsn_board.pads) {
+        const auto* kpad = pcb.find_pad(dpad.ref, dpad.pin);
+        REQUIRE(kpad != nullptr);
+        CHECK(kpad->position_um.x == Approx(dpad.pos.x).margin(0.5));
+        CHECK(kpad->position_um.y == Approx(-dpad.pos.y).margin(0.5));
+        REQUIRE(dpad.net >= 0);
+        CHECK(kpad->net_name == dsn_board.nets[static_cast<std::size_t>(dpad.net)].name);
+    }
+}
+
+TEST_CASE("KiCadPcb pad named \"locked\" is not treated as a bare locked flag", "[kicad_pcb]") {
+    const std::string pcb_text =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        "  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "  (footprint \"Lib:Test\" (layer \"F.Cu\") (at 0 0)\n"
+        "    (property \"Reference\" \"U1\")\n"
+        "    (pad \"locked\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"N1\"))\n"
+        "    (pad \"locked\" smd rect (locked no) (at 2 0) (size 1 1) (layers \"F.Cu\") (net \"N2\"))\n"
+        "    (pad \"locked\" smd rect (locked yes) (at 4 0) (size 1 1) (layers \"F.Cu\") (net \"N3\"))\n"
+        "    (pad \"1\" smd rect locked (at 6 0) (size 1 1) (layers \"F.Cu\") (net \"N4\"))\n"
+        "  )\n"
+        ")\n";
+    KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    REQUIRE(pcb.footprints.size() == 1);
+    REQUIRE(pcb.footprints[0].pads.size() == 4);
+    CHECK(pcb.footprints[0].pads[0].pad_number == "locked");
+    CHECK_FALSE(pcb.footprints[0].pads[0].locked);
+    CHECK(pcb.footprints[0].pads[1].pad_number == "locked");
+    CHECK_FALSE(pcb.footprints[0].pads[1].locked);
+    CHECK(pcb.footprints[0].pads[2].pad_number == "locked");
+    CHECK(pcb.footprints[0].pads[2].locked);
+    CHECK(pcb.footprints[0].pads[3].pad_number == "1");
+    CHECK(pcb.footprints[0].pads[3].locked);
+}
+
+TEST_CASE("KiCadPcb pad drill offset shifts world copper shape centre", "[kicad_pcb]") {
+    const std::string pcb_text =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        "  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "  (footprint \"Lib:U\" (layer \"F.Cu\") (at 10 20)\n"
+        "    (property \"Reference\" \"U101\")\n"
+        "    (pad \"3\" thru_hole rect (at 0 0 90) (size 1.1 1.8) (drill 0.75 (offset 0 0.4)) (layers \"*.Cu\") (net \"+12V\"))\n"
+        "  )\n"
+        ")\n";
+    KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    REQUIRE(pcb.footprints.size() == 1);
+    REQUIRE(pcb.footprints[0].pads.size() == 1);
+    const auto& p = pcb.footprints[0].pads[0];
+    CHECK(p.drill_offset_um.x == Approx(0.0).margin(0.1));
+    CHECK(p.drill_offset_um.y == Approx(400.0).margin(0.1));
+    const Box cb = p.copper_shape_world().bbox();
+    // At pad rot 90 deg, local (0, 400) shifts world copper centre by (+400, 0) from (10000, 20000).
+    CHECK(0.5 * (cb.x0 + cb.x1) == Approx(10400.0).margin(0.5));
+    CHECK(0.5 * (cb.y0 + cb.y1) == Approx(20000.0).margin(0.5));
+    CHECK((cb.x1 - cb.x0) == Approx(1800.0).margin(0.5));
+    CHECK((cb.y1 - cb.y0) == Approx(1100.0).margin(0.5));
+}
+
+TEST_CASE("Production C++ read_kicad_pcb/write_with_edits JSON cross-check helper", "[.kicad_pcb_dump]") {
+    const std::string in_path = get_env_string("KR_DUMP_PCB_IN");
+    const std::string out_path = get_env_string("KR_DUMP_PCB_OUT");
+    REQUIRE_FALSE(in_path.empty());
+    REQUIRE_FALSE(out_path.empty());
+
+    const std::string raw = read_file(in_path);
+    KiCadPcb pcb = read_kicad_pcb(raw);
+    const bool zero_ok = (pcb.serialize() == raw) && (pcb.write_with_edits({}) == raw);
+
+    // Synthetic add + remove round-trip through production C++ write_with_edits()
+    const std::string layer = pcb.copper_layer_names().empty() ? "F.Cu" : pcb.copper_layer_names().front();
+    std::string target_net;
+    int target_net_id = 0;
+    for (const auto& n : pcb.nets) {
+        if (!n.name.empty()) {
+            target_net = n.name;
+            target_net_id = n.id;
+            break;
+        }
+    }
+    KiCadEditSet add_ed;
+    KiCadSegment seg;
+    seg.start_um = {-1000000.0, -1000000.0};
+    seg.end_um = {-999000.0, -1000000.0};
+    seg.width_um = 200.0;
+    seg.layer = layer;
+    seg.net_name = target_net;
+    seg.net_id = pcb.uses_named_nets ? -1 : target_net_id;
+    seg.uuid = "00000000-0000-4000-8000-000000006565";
+    add_ed.add_segments.push_back(seg);
+    const std::string with_synth = pcb.write_with_edits(add_ed);
+    KiCadPcb reparsed = read_kicad_pcb(with_synth);
+    bool add_remove_ok = false;
+    for (const auto& s : reparsed.segments) {
+        if (s.uuid == seg.uuid) {
+            KiCadEditSet rem_ed;
+            rem_ed.remove_top_level_indices.push_back(s.top_level_index);
+            add_remove_ok = (reparsed.write_with_edits(rem_ed) == raw);
+            break;
+        }
+    }
+
+    std::ostringstream os;
+    os << std::fixed << std::setprecision(3);
+    os << "{\n";
+    os << "  \"format_version\": " << pcb.format_version << ",\n";
+    os << "  \"uses_named_nets\": " << (pcb.uses_named_nets ? "true" : "false") << ",\n";
+    os << "  \"zero_edit_byte_identical\": " << (zero_ok ? "true" : "false") << ",\n";
+    os << "  \"add_remove_byte_identical\": " << (add_remove_ok ? "true" : "false") << ",\n";
+    os << "  \"copper_layers\": [";
+    const auto cu = pcb.copper_layer_names();
+    for (std::size_t i = 0; i < cu.size(); ++i) {
+        if (i > 0) os << ", ";
+        os << escape_json_str(cu[i]);
+    }
+    os << "],\n";
+    os << "  \"supported_features\": {\"routed_arcs\": false, \"custom_pad_primitives\": false},\n";
+    os << "  \"counts\": {\"footprints\": " << pcb.footprints.size()
+       << ", \"segments\": " << pcb.segments.size()
+       << ", \"arcs\": 0"
+       << ", \"vias\": " << pcb.vias.size()
+       << ", \"zones\": " << pcb.zones.size() << "},\n";
+    os << "  \"pads\": [\n";
+    bool first_pad = true;
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& p : fp.pads) {
+            if (!first_pad) os << ",\n";
+            first_pad = false;
+            const Box cb = p.copper_shape_world().bbox();
+            os << "    {\"ref\": " << escape_json_str(p.footprint_ref)
+               << ", \"pad\": " << escape_json_str(p.pad_number)
+               << ", \"net\": " << escape_json_str(p.net_name)
+               << ", \"pad_shape\": " << escape_json_str(p.pad_shape)
+               << ", \"x_um\": " << p.position_um.x
+               << ", \"y_um\": " << p.position_um.y
+               << ", \"size_x_um\": " << p.size_um.x
+               << ", \"size_y_um\": " << p.size_um.y
+               << ", \"rotation_deg\": " << p.rotation_deg
+               << ", \"copper_layers\": [";
+            for (std::size_t li = 0; li < p.copper_layers.size(); ++li) {
+                if (li > 0) os << ", ";
+                os << escape_json_str(p.copper_layers[li]);
+            }
+            os << "], \"copper_bbox_um\": [" << cb.x0 << ", " << cb.y0 << ", " << cb.x1 << ", " << cb.y1
+               << "], \"locked\": " << (p.locked ? "true" : "false") << "}";
+        }
+    }
+    os << "\n  ]\n}\n";
+    std::ofstream f(out_path, std::ios::binary | std::ios::trunc);
+    REQUIRE(f.good());
+    f << os.str();
 }
