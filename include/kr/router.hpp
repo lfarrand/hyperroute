@@ -167,6 +167,13 @@ struct RouterOptions {
     // on small grids without slowing down coverage builds.
     std::size_t global_min_cells = 0;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
+    // Plan item 87 (Step C12): opt-in post-negotiation soft high-via-cost renegotiation
+    // (2.5x via cost, falling back to 1.6x on non-improvement), mid-negotiation solo-unroutable
+    // pruning with rip-up cascade capping, and mid-negotiation bad-pass explosion rollback.
+    // All off by default so default routing stays 100% byte-identical.
+    bool via_renegotiate = false;
+    bool prune_unroutable = false;
+    bool pass_rollback = false;
     // Incremental routing. Existing copper (the DSN's wiring) joins the pads it touches: those
     // connections count as routed (NetRoute::connections_existing), and a new connection may
     // end anywhere on that copper. -1 = on when the DSN has wiring, 0 = off (existing copper is
@@ -913,6 +920,13 @@ struct RouteResult {
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;
     CurrentSizingReport current_sizing;
+    // Plan item 87 (Step C12): opt-in telemetry counters (all 0 when flags are off).
+    int via_reneg_attempts = 0;
+    int via_reneg_commits = 0;
+    int via_reneg_fallbacks = 0;
+    int via_reneg_vias_removed = 0;
+    int pruned_unroutable_nets = 0;
+    int pass_rollbacks = 0;
     std::vector<std::string> notes;
 };
 
