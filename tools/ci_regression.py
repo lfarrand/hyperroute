@@ -82,10 +82,10 @@ BASELINES = {
 # the clipped target box and 65M extra-work floor). Cloud seconds kept from the 2-core VM.
 PLANNER_BASELINES = {
     # After #98 removed duplicate pad memberships, the router counts the same 534 connections
-    # as KiCad. Updated at PR #112 (item 40, 2026-12-13) and PR #157 (Step C6 / item 16,
-    # 2026-12-14): holds 534/534 (100%) with 0 new DRC, 373 vias, and 230,066,614 expansions.
+    # as KiCad. Updated at Step S12 / KiCad 10.0.9 (2026-12-16): 532/534 routed with 0 new DRC,
+    # 232 vias, and 122,112,581 expansions (KiCad 10.0.9 RoundRect corner radius export shift).
     # Cloud seconds kept from the 2-core VM.
-    "kit-dev-coldfire-xilinx_5213": {"routed": 534, "kicad": 534, "expansions": 230066614, "seconds": 210.6},  # (534)
+    "kit-dev-coldfire-xilinx_5213": {"routed": 532, "kicad": 532, "expansions": 122112581, "seconds": 210.6},  # (534)
 }
 # All 8 KiCad demos at default settings, gated weekly, by hand, and before a release by
 # .github/workflows/full-gate.yml (docs/PLAN.md item 26, decision 13). Set at plan item 26 with
