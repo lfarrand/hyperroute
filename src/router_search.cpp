@@ -891,7 +891,7 @@ void GridRouter::allocate() {
     ps_in.max_scratch_mb = opt_.max_scratch_mb;
     ps_in.force_paged = opt_.force_paged_scratch;
     ps_in.global_route = opt_.global_route;
-    ps_in.worker_heur = opt_.wide_batch || !boxed_via_cells_.empty();
+    ps_in.worker_heur = opt_.wide_batch || opt_.parallel_endgame || opt_.rnd_decompose || !boxed_via_cells_.empty();
     ps_in.node_sizeof = sizeof(NodeRec) + (partial_vias_active_ ? sizeof(Ctx::PartialViaMeta) : 0u);
     ps_in.site_sizeof = sizeof(SiteRec);
     ps_in.occ_sizeof = sizeof(Ctx::OccMemo);

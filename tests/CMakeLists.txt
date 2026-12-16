@@ -11,6 +11,7 @@ add_executable(kr_tests
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
   test_current_infer.cpp
+  test_part_data.cpp
   test_thermal_dc.cpp
   test_length_match.cpp
   test_board_audit.cpp
@@ -59,10 +60,12 @@ add_executable(kr_tests
   test_live_view.cpp
   test_bus_guidance.cpp
   test_conflict_sat.cpp
+  test_rnd_endgame.cpp
   test_via_renegotiate.cpp
   test_region_infer.cpp
   test_escape_lanes.cpp
   test_gpu_mis.cpp
+  test_gpu_bga_escape.cpp
   test_checkpoint.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
@@ -177,4 +180,6 @@ if(Python3_Interpreter_FOUND)
   # under KR_REQUIRE_LIVE=1 in `.github/workflows/ci.yml`'s `kicad-roundtrip` job).
   add_test(NAME python_native_roundtrip COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_roundtrip.py)
   set_tests_properties(python_native_roundtrip PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
+  # Plan item 43 (Step T2 PR 1): part data lookup, provenance, deterministic cache & audit helper (mocked, no network).
+  add_test(NAME python_part_data_fetch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_part_data_fetch.py)
 endif()

@@ -345,6 +345,17 @@ struct RouterOptions {
     int live_port = 0;
     LiveViewServer* live_view = nullptr;             // optional externally-owned live viewer bridge
     const LiveViewServer* live_stop_source = nullptr;  // internal: shared pass-boundary stop signal (portfolio)
+    // Plan item 81 (Step MC9): opt-in fixed-tree Region-Based Net Decomposition (RND) with
+    // exact-clearance portals guiding coarse global corridors and disjoint regional endgame waves.
+    // Off by default so default routing stays 100% byte-identical.
+    bool rnd_decompose = false;
+    // Plan item 81 (Step MC9): opt-in deterministic parallel wave execution for endgame
+    // (settle_conflicts) and second_chance using sparse per-worker RepairOverlay with canonical
+    // net-order conflict-free commit. Off by default so default routing stays 100% byte-identical.
+    bool parallel_endgame = false;
+    // Tests only (no command-line option): bypass calibrated RND size gates (`min_nets_for_rnd`,
+    // `min_spanning_conns`) so small synthetic unit tests exercise RND portal decomposition.
+    bool rnd_force_enable = false;
     // Plan item 66 (PR 2): opt-in span-aware blind, buried, micro-via and via-in-pad routing.
     // Off by default so default through-via routing stays 100% bit-identical ([golden]).
     bool allow_partial_vias = false;
@@ -645,6 +656,12 @@ struct PhaseProfile {
     std::optional<std::vector<EndgameChoice>> endgame_attempts;
     std::optional<std::vector<CleanupChoice>> cleanup_choices;
     std::vector<ViaReduceAttempt> via_attempts;
+    // Plan item 81 (Step MC9): deterministic RND portal and parallel endgame/second_chance telemetry.
+    int rnd_regions = 0;
+    int rnd_portals_placed = 0;
+    int parallel_endgame_waves = 0;
+    int parallel_endgame_nets = 0;
+    int parallel_endgame_conflicts_deferred = 0;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

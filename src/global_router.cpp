@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <unordered_map>
 
+#include "router_internal.hpp"
 #include "search_memo.hpp"
 
 namespace kr::detail {
@@ -142,25 +144,31 @@ void GlobalRouter::add_route_usage(const GlobalNetRoute& r, float track_demand, 
     const int cl = g_.nx * g_.ny;
     const float td = track_demand * sign;
     const float vd = via_demand * sign;
+    // Deduplicate undirected planar edges and via sites per net so retraced stems from
+    // independently searched waypoint legs are counted once on both add and rip-up.
+    std::vector<std::size_t> ex, ey, ev;
     for (const auto& path : r.pad_paths) {
         for (std::size_t k = 0; k + 1 < path.size(); ++k) {
             const int u = path[k], v = path[k + 1];
             const int lu = u / cl, yu = (u % cl) / g_.nx, xu = u % g_.nx;
             const int lv = v / cl, yv = (v % cl) / g_.nx, xv = v % g_.nx;
             if (lu != lv) {
-                const std::size_t ci = g_.cidx(xu, yu);
-                usage_v_[ci] = std::max(0.0f, usage_v_[ci] + vd);
+                ev.push_back(g_.cidx(xu, yu));
             } else if (xu != xv) {
-                const int xm = std::min(xu, xv);
-                const std::size_t ei = g_.nidx(lu, xm, yu);
-                usage_x_[ei] = std::max(0.0f, usage_x_[ei] + td);
+                ex.push_back(g_.nidx(lu, std::min(xu, xv), yu));
             } else if (yu != yv) {
-                const int ym = std::min(yu, yv);
-                const std::size_t ei = g_.nidx(lu, xu, ym);
-                usage_y_[ei] = std::max(0.0f, usage_y_[ei] + td);
+                ey.push_back(g_.nidx(lu, xu, std::min(yu, yv)));
             }
         }
     }
+    auto apply = [](std::vector<std::size_t>& ids, std::vector<float>& arr, float delta) {
+        std::sort(ids.begin(), ids.end());
+        ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+        for (std::size_t idx : ids) arr[idx] = std::max(0.0f, arr[idx] + delta);
+    };
+    apply(ex, usage_x_, td);
+    apply(ey, usage_y_, td);
+    apply(ev, usage_v_, vd);
 }
 
 bool GlobalRouter::route_has_overflow(const GlobalNetRoute& r) const {
@@ -506,6 +514,17 @@ long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& 
     join(first);
 
     long long expansions = 0;
+    std::vector<uint8_t> wp_used(in.waypoint_conns.size(), 0);
+    auto same_group = [&](int a, int b) {
+        if (a < 0 || b < 0 || static_cast<std::size_t>(a) >= np || static_cast<std::size_t>(b) >= np) return false;
+        if (a == b) return true;
+        return groups && in.pad_rep[static_cast<std::size_t>(a)] >= 0 &&
+               in.pad_rep[static_cast<std::size_t>(a)] == in.pad_rep[static_cast<std::size_t>(b)];
+    };
+    auto pad_in_tree = [&](int p) {
+        return p >= 0 && static_cast<std::size_t>(p) < np && in_tree[static_cast<std::size_t>(p)] != 0;
+    };
+
     for (;;) {
         if (stop && stop()) break;
         std::size_t best = np;
@@ -523,9 +542,73 @@ long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& 
             in_tree[best] = 1;
             continue;
         }
+
+        // If an ordered RND waypoint chain connects `best` to the current tree, route sequentially
+        // through its ordered portal cells so displaced portals act as true intermediate waypoints
+        // rather than optional spurs. Unmatched chains remain unused until their own endpoint is
+        // routed.
+        int match_wi = -1;
+        bool orient_forward = true;
+        const int best_i = static_cast<int>(best);
+        for (std::size_t wi = 0; wi < in.waypoint_conns.size(); ++wi) {
+            if (wp_used[wi] || in.waypoint_conns[wi].portal_cells.empty()) continue;
+            const auto& wc = in.waypoint_conns[wi];
+            if (same_group(wc.pad_a, best_i) && pad_in_tree(wc.pad_b)) {
+                match_wi = static_cast<int>(wi);
+                orient_forward = true;
+                break;
+            }
+            if (same_group(wc.pad_b, best_i) && pad_in_tree(wc.pad_a)) {
+                match_wi = static_cast<int>(wi);
+                orient_forward = false;
+                break;
+            }
+        }
+
         std::vector<int> path;
-        const bool ok =
-            search_coarse(src, tree_cells, in.track_demand, in.via_demand, in.allow_via, pres, path, expansions, stop);
+        bool ok = false;
+        if (match_wi >= 0) {
+            wp_used[static_cast<std::size_t>(match_wi)] = 1;
+            std::vector<int> wps = in.waypoint_conns[static_cast<std::size_t>(match_wi)].portal_cells;
+            if (!orient_forward) std::reverse(wps.begin(), wps.end());
+            std::vector<int> cur_src = src;
+            std::vector<int> stitched;
+            bool chain_ok = true;
+            auto append_leg = [&](const std::vector<int>& leg) {
+                const std::size_t start = (!stitched.empty() && !leg.empty() && stitched.back() == leg.front()) ? 1 : 0;
+                stitched.insert(stitched.end(), leg.begin() + static_cast<std::ptrdiff_t>(start), leg.end());
+            };
+            for (int wp : wps) {
+                std::vector<int> leg;
+                const std::vector<int> wp_goal{wp};
+                if (!search_coarse(cur_src, wp_goal, in.track_demand, in.via_demand, in.allow_via, pres, leg,
+                                   expansions, stop) ||
+                    leg.empty()) {
+                    chain_ok = false;
+                    break;
+                }
+                append_leg(leg);
+                cur_src = wp_goal;
+            }
+            if (chain_ok) {
+                std::vector<int> leg;
+                if (!search_coarse(cur_src, tree_cells, in.track_demand, in.via_demand, in.allow_via, pres, leg,
+                                   expansions, stop) ||
+                    leg.empty()) {
+                    chain_ok = false;
+                } else {
+                    append_leg(leg);
+                }
+            }
+            if (chain_ok && !stitched.empty()) {
+                path = std::move(stitched);
+                ok = true;
+            }
+        }
+        if (!ok && (!stop || !stop())) {
+            ok = search_coarse(src, tree_cells, in.track_demand, in.via_demand, in.allow_via, pres, path, expansions,
+                               stop);
+        }
         if (ok && !path.empty()) {
             for (int c : path) tree_cells.push_back(c);
             out.pad_paths[best] = std::move(path);
@@ -763,3 +846,94 @@ std::vector<int> GlobalRouter::lower_cells(const GlobalGraph& g, const std::vect
 }
 
 }  // namespace kr::detail
+
+namespace kr::grid_router {
+
+void GridRouter::ensure_rnd_decomp() {
+    if (rnd_decomp_ready_) return;
+    rnd_decomp_ready_ = true;
+    if (!opt_.rnd_decompose || spec_master_ || out_of_time()) return;
+    RndOptions ropt;
+    ropt.force_enable = opt_.rnd_force_enable;
+    RouterOptions rnd_ro = raw_opt_;
+    std::set<std::string> skip_seen(rnd_ro.skip_nets.begin(), rnd_ro.skip_nets.end());
+    for (std::size_t i = 0; i < plans_.size() && i < b_.nets.size(); ++i) {
+        if (plans_[i].not_selected && skip_seen.insert(b_.nets[i].name).second)
+            rnd_ro.skip_nets.push_back(b_.nets[i].name);
+    }
+    rnd_decomp_ = decompose_board_rnd(b_, rnd_ro, ropt, [this]() { return out_of_time(); });
+}
+
+long long GridRouter::RndGlobalRouter::route_all(const std::vector<detail::GlobalNetInput>& nets,
+                                                 const std::vector<int>& order, int max_passes,
+                                                 const std::function<bool()>& stop) {
+    if (!owner || !owner->opt_.rnd_decompose) {
+        use_rnd_inputs = false;
+        return base.route_all(nets, order, max_passes, stop);
+    }
+    owner->ensure_rnd_decomp();
+    owner->phase_open_.rnd_regions = owner->rnd_decomp_.tree.leaf_count;
+    owner->phase_open_.rnd_portals_placed = static_cast<int>(owner->rnd_decomp_.portals.size());
+    if (!owner->rnd_decomp_.activated || owner->rnd_decomp_.portals.empty() || owner->cf_ <= 0 || !base.ready() ||
+        (stop && stop())) {
+        use_rnd_inputs = false;
+        return base.route_all(nets, order, max_passes, stop);
+    }
+
+    const detail::GlobalGraph& g = base.graph();
+    std::vector<std::vector<const RndConnection*>> net_conns(owner->b_.nets.size());
+    for (const auto& conn : owner->rnd_decomp_.connections) {
+        if (conn.kind == RndConnKind::PortalSplit && !conn.portal_ids.empty() && conn.net >= 0 &&
+            static_cast<std::size_t>(conn.net) < net_conns.size()) {
+            net_conns[static_cast<std::size_t>(conn.net)].push_back(&conn);
+        }
+    }
+
+    rnd_inputs = nets;
+    for (std::size_t ui = 0; ui < nets.size(); ++ui) {
+        const int nid = nets[ui].net_id;
+        if (nid < 0 || static_cast<std::size_t>(nid) >= net_conns.size()) continue;
+        const auto& conns = net_conns[static_cast<std::size_t>(nid)];
+        if (conns.empty()) continue;
+
+        const auto& net_pads = owner->b_.nets[static_cast<std::size_t>(nid)].pads;
+        std::unordered_map<int, int> pad_to_local;
+        pad_to_local.reserve(net_pads.size());
+        for (std::size_t k = 0; k < net_pads.size(); ++k) pad_to_local[net_pads[k]] = static_cast<int>(k);
+
+        for (const RndConnection* rc : conns) {
+            auto ita = pad_to_local.find(rc->pad_a);
+            auto itb = pad_to_local.find(rc->pad_b);
+            if (ita == pad_to_local.end() || itb == pad_to_local.end()) continue;
+            detail::GlobalWaypointConn wc;
+            wc.pad_a = ita->second;
+            wc.pad_b = itb->second;
+            for (int pid : rc->portal_ids) {
+                if (pid < 0 || static_cast<std::size_t>(pid) >= owner->rnd_decomp_.portals.size()) continue;
+                const RndPortal& pt = owner->rnd_decomp_.portals[static_cast<std::size_t>(pid)];
+                const int px = std::clamp(owner->to_cx(pt.pos.x) / owner->cf_, 0, g.nx - 1);
+                const int py = std::clamp(owner->to_cy(pt.pos.y) / owner->cf_, 0, g.ny - 1);
+                const int pl = std::clamp(pt.layer, 0, g.nl - 1);
+                const int pnode = static_cast<int>(g.nidx(pl, px, py));
+                if (wc.portal_cells.empty() || wc.portal_cells.back() != pnode) wc.portal_cells.push_back(pnode);
+            }
+            if (!wc.portal_cells.empty()) rnd_inputs[ui].waypoint_conns.push_back(std::move(wc));
+        }
+    }
+
+    use_rnd_inputs = true;
+    return base.route_all(rnd_inputs, order, max_passes, stop);
+}
+
+long long GridRouter::RndGlobalRouter::replan(const std::vector<detail::GlobalNetInput>& nets,
+                                              const std::vector<int>& replan_indices,
+                                              const std::vector<float>& base_x, const std::vector<float>& base_y,
+                                              const std::vector<float>& base_v, int max_passes,
+                                              const std::function<bool()>& stop) {
+    if (!use_rnd_inputs || rnd_inputs.size() != nets.size()) {
+        return base.replan(nets, replan_indices, base_x, base_y, base_v, max_passes, stop);
+    }
+    return base.replan(rnd_inputs, replan_indices, base_x, base_y, base_v, max_passes, stop);
+}
+
+}  // namespace kr::grid_router
