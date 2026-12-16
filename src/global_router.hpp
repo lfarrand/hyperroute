@@ -60,6 +60,13 @@ struct GlobalGraph {
     static GlobalGraph coarsen(const GlobalGraph& lower, int fx, int fy);
 };
 
+// Ordered intermediate waypoint chain for one connection (plan item 81 / Step MC9 RND portals).
+struct GlobalWaypointConn {
+    int pad_a = -1;                 // local pad index in [0, pad_cells.size())
+    int pad_b = -1;                 // local pad index in [0, pad_cells.size())
+    std::vector<int> portal_cells;  // ordered coarse node indices from pad_a to pad_b
+};
+
 // One net presented to the global router.
 struct GlobalNetInput {
     int net_id = -1;
@@ -73,6 +80,8 @@ struct GlobalNetInput {
     // Optional existing-copper group rep per pad (empty if none; pads with the same rep >= 0 are
     // already connected and join the coarse tree together).
     std::vector<int> pad_rep;
+    // Optional ordered portal waypoints for cross-region MST connections (empty unless RND is active).
+    std::vector<GlobalWaypointConn> waypoint_conns;
 };
 
 // Output global route for one net.
