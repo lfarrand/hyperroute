@@ -2902,6 +2902,12 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     PassRollbackState rb_state;
     std::vector<NetState> rb_states;
     std::vector<int> rb_next;
+    // Step S12 (plan item 40, decision 32): per-pass cumulative negotiation expansions and best
+    // conflict counts for the sequential marginal-yield stop rule.
+    long long neg_start_exp = 0;
+    for (const auto& w : ctx_) neg_start_exp += w.expansions;
+    std::vector<long long> cum_neg_exp;
+    std::vector<std::size_t> best_history;
     for (; !live_stopped && iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
         pres_ = (iter == 0) ? ((opt_.bus_corridors && res.bus_clusters_planned > 0) ? 0.5f : 0.0f) : pres;
         hard_ = false;
@@ -3095,6 +3101,27 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 saved_best_routed = pass_routed;
                 saved_best_conflicts = next.size();
                 saved_best_vertices = conflict_vertices;
+            }
+        }
+        // Step S12 (plan item 40, decision 32): sequential negotiation marginal-yield stop rule
+        // (yield_w4_m40M_p10). Applies to sequential negotiation only (!opt_.wide_batch) so
+        // wide-batch mode keeps its own convergence envelope.
+        if (!opt_.wide_batch) {
+            const long long cur_neg_exp = expansions - neg_start_exp;
+            cum_neg_exp.push_back(cur_neg_exp);
+            best_history.push_back(best_conflicts);
+            const int W = opt_.yield_stop_window;
+            const int P_min = opt_.yield_stop_min_pass;
+            const long long M = opt_.yield_stop_exp_per_cleared;
+            if (M > 0 && W > 0 && iter + 1 >= P_min && iter >= W && !next.empty() && !pass_interrupted) {
+                const long long window_exp =
+                    cum_neg_exp[static_cast<std::size_t>(iter)] - cum_neg_exp[static_cast<std::size_t>(iter - W)];
+                const std::size_t prev_best = best_history[static_cast<std::size_t>(iter - W)];
+                if (detail::marginal_yield_exceeded(window_exp, prev_best, best_conflicts, M)) {
+                    note(res, "negotiation stopped after " + std::to_string(iter + 1) + " passes on marginal yield");
+                    ++iter;
+                    break;
+                }
             }
         }
         if (cv.endgame_handoff > 0 && !next.empty() && next.size() <= static_cast<std::size_t>(cv.endgame_handoff)) {

@@ -56,21 +56,25 @@ import sys
 # Updated at PR #157 (Step C6 / item 16, pc/0018, 2026-12-14: 4-tier via reduction, 4-stage
 # pull-tight, #144 final-copper audit; routed counts hold at 2,798/2,835 with 0 new DRC, demo vias
 # drop 1,423 -> 1,309 (-8.01%; interf_u 88 -> 66, coldfire 287 -> 251, video 951 -> 902,
-# pic_programmer 5 -> 1), expansions +0.00% to +3.16% within the 5% gate). Cloud seconds stay the
-# 2-core cloud VM's.
+# pic_programmer 5 -> 1), expansions +0.00% to +3.16% within the 5% gate).
+# Updated at Step S12 (item 40 / decision 32, pc/0022, 2026-12-16: M=40M sequential negotiation
+# marginal-yield stop rule yield_w4_m40M_p10 on KiCad 10.0.9, aligned with ci.yml / full-gate.yml
+# version "10.0.9"; KiCad 10.0.9 RoundRect pad corner radius export shifts pic_programmer,
+# complex_hierarchy, StickHub, and rule-corpus variants while ecc83-pp and interf_u hold exact,
+# all with 0 new DRC). Cloud seconds stay the 2-core cloud VM's.
 BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                   # (20)
-    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1026405, "seconds": 1.9},      # (112)
-    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 6681417, "seconds": 5.9},         # (125)
-    "StickHub": {"routed": 224, "kicad": 224, "expansions": 3355339, "seconds": 8.2},               # (226)
+    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1025011, "seconds": 1.9},      # (112)
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 6247232, "seconds": 5.9},         # (125)
+    "StickHub": {"routed": 223, "kicad": 223, "expansions": 3687289, "seconds": 8.2},               # (226)
     "interf_u": {"routed": 197, "kicad": 197, "expansions": 28873633, "seconds": 25.9},             # (200)
     # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
     # PR #104 preserves the exact copper glyphs on pic_programmer and its rule variant.
-    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 6283959, "seconds": 5.2},   # (125)
-    "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1085769, "seconds": 4.8}, # (112)
+    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 6283494, "seconds": 5.2},   # (125)
+    "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1084722, "seconds": 4.8}, # (112)
     # Joined at plan item 10 (2026-11-22), once its high-clearance class no longer cost minutes:
     # the 2-core VM, KiCad 10.0.8, the router of that item on top of item 9's heuristic.
-    "StickHub-rules": {"routed": 216, "kicad": 216, "expansions": 11465625, "seconds": 8.3},        # (226)
+    "StickHub-rules": {"routed": 214, "kicad": 214, "expansions": 12097312, "seconds": 8.3},        # (226)
 }
 # The boards gated with --escape-planner, weekly, by .github/workflows/planner-gate.yml (docs/PLAN.md
 # decision 7): coldfire, the dense 4-layer QFP board the planner was built for. Updated at plan
@@ -78,10 +82,10 @@ BASELINES = {
 # the clipped target box and 65M extra-work floor). Cloud seconds kept from the 2-core VM.
 PLANNER_BASELINES = {
     # After #98 removed duplicate pad memberships, the router counts the same 534 connections
-    # as KiCad. Updated at PR #112 (item 40, 2026-12-13) and PR #157 (Step C6 / item 16,
-    # 2026-12-14): holds 534/534 (100%) with 0 new DRC, 373 vias, and 230,066,614 expansions.
+    # as KiCad. Updated at Step S12 / KiCad 10.0.9 (2026-12-16): 532/534 routed with 0 new DRC,
+    # 232 vias, and 122,112,581 expansions (KiCad 10.0.9 RoundRect corner radius export shift).
     # Cloud seconds kept from the 2-core VM.
-    "kit-dev-coldfire-xilinx_5213": {"routed": 534, "kicad": 534, "expansions": 230066614, "seconds": 210.6},  # (534)
+    "kit-dev-coldfire-xilinx_5213": {"routed": 532, "kicad": 532, "expansions": 122112581, "seconds": 210.6},  # (534)
 }
 # All 8 KiCad demos at default settings, gated weekly, by hand, and before a release by
 # .github/workflows/full-gate.yml (docs/PLAN.md item 26, decision 13). Set at plan item 26 with
@@ -94,25 +98,25 @@ PLANNER_BASELINES = {
 # newest one at default settings in the PC's series, bench/history/pc/ (baseline_record below):
 # KiCad's counts and the expansions are the same on every machine. The seconds here stay the
 # 2-core cloud runner's, because the gate that reads them (full-gate.yml) runs there; a PC
-# record's seconds are never copied into these lines. Updated from `pc/0018` (PR #157, Step C6 /
-# item 16, 2026-12-14: 4-tier via reduction, 4-stage pull-tight and #144 final-copper audit on top
-# of `pc/0017` / Step C3 #164; routed counts hold at 2,798/2,835 with 0 new DRC on all 8 demos,
-# vias drop 1,423 -> 1,309 (-114, -8.01%), expansions +0.706% total and +0.00% to +3.16% per board).
+# record's seconds are never copied into these lines. Updated from `pc/0022` (Step S12 / item 40 /
+# decision 32, 2026-12-16: M=40M sequential negotiation marginal-yield stop rule yield_w4_m40M_p10
+# on KiCad 10.0.9; video stops after 16 passes on marginal yield with -456.46M expansions (-39.0%)
+# and -70 vias, coldfire +1 routed to 532/534 and -19 vias, total 8 demos 2,792/2,835 with 0 new
+# DRC, 1,216 vias (-93), 879,006,767 expansions (-34.1% vs pc/0021)).
 FULL_BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                         # (20)
     "interf_u": {"routed": 197, "kicad": 197, "expansions": 28873633, "seconds": 25.7},                   # (200)
-    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 6681417, "seconds": 3.5},               # (125)
-    "StickHub": {"routed": 224, "kicad": 224, "expansions": 3355339, "seconds": 7.7},                     # (226)
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 6247232, "seconds": 3.5},               # (125)
+    "StickHub": {"routed": 223, "kicad": 223, "expansions": 3687289, "seconds": 7.7},                     # (226)
     # Plan item 36 (pc/0006): the session is unchanged; 5,026,043 -> 4,414,300 expansions because
     # the two second-chance phases no longer run on a board that is complete.
-    "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 3242262, "seconds": 2.6},  # (160; 40 off the board are not counted: plan item 36. pc/0005 and earlier counted 200)
-    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1026405, "seconds": 1.1},            # (112)
-    # Plan item 39 (Step C3, pc/0017) + item 16 (Step C6, pc/0018): 531/534 routed, 287 -> 251 vias.
-    # Cloud seconds stay 240.2.
-    "kit-dev-coldfire-xilinx_5213": {"routed": 531, "kicad": 531, "expansions": 119400347, "seconds": 240.2},  # (534)
-    # Plan item 39 (Step C3, pc/0017) + item 16 (Step C6, pc/0018): 1,429/1,458 routed, 951 -> 902 vias.
-    # Cloud seconds stay 631.2.
-    "video": {"routed": 1429, "kicad": 1429, "expansions": 1170228205, "seconds": 631.2},                 # (1458)
+    "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 3241004, "seconds": 2.6},  # (160; 40 off the board are not counted: plan item 36. pc/0005 and earlier counted 200)
+    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1025011, "seconds": 1.1},            # (112)
+    # Step S12 / KiCad 10.0.9 (pc/0022): 532/534 routed (+1), 232 vias (-19). Cloud seconds stay 240.2.
+    "kit-dev-coldfire-xilinx_5213": {"routed": 532, "kicad": 532, "expansions": 122112581, "seconds": 240.2},  # (534)
+    # Step S12 (item 40 / decision 32, yield_w4_m40M_p10) on KiCad 10.0.9 (pc/0022): stops at pass 16,
+    # 1,423/1,458 routed, 832 vias (-70), 713.77M expansions (-39.0%). Cloud seconds stay 631.2.
+    "video": {"routed": 1423, "kicad": 1423, "expansions": 713768062, "seconds": 631.2},                 # (1458)
 }
 BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)

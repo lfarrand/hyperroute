@@ -93,7 +93,7 @@ jobs:
         # From the package store, as in ci.yml and full-gate.yml (see there).
         uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
-          version: "10.0.8"
+          version: "10.0.9"
           packages: kicad kicad-demos
       - name: KiCad's Python module
         run: /usr/bin/python3 -c "import pcbnew; print(pcbnew.Version())"
