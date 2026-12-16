@@ -46,6 +46,7 @@ add_library(kr_core STATIC
   src/conflict_sat.cpp
   src/region_infer.cpp
   src/thermal_placement.cpp
+  src/place_route_loop.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp

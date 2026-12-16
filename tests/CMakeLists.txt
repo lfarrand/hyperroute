@@ -69,6 +69,7 @@ add_executable(kr_tests
   test_gpu_bga_escape.cpp
   test_checkpoint.cpp
   test_thermal_placement.cpp
+  test_place_route_loop.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
