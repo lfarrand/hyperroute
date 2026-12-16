@@ -1246,3 +1246,51 @@ TEST_CASE("Programmatic FloorplanSpec validation, JSON syntax errors, and failur
     CHECK_THAT(r_tight.report.to_json(), ContainsSubstring("unable to legally place"));
 }
 
+TEST_CASE("PlacerMode::Missing legalize_placement separates overlapping post-global parts", "[placer]") {
+    PlacerBoard staged_ref;
+    staged_ref.name = "missing_overlap_regression";
+    staged_ref.outline_um = rect_outline(0.0, 0.0, 30000.0, 20000.0);
+
+    // Fixed on-board anchor (not explicitly locked, but initially on-board).
+    staged_ref.parts.push_back(make_two_pin_part("U1", 4000.0, 3000.0, "N1", "GND", {6000.0, 10000.0}, false));
+    // Two initially off-board parts to be placed under PlacerMode::Missing.
+    staged_ref.parts.push_back(make_two_pin_part("R1", 3000.0, 2000.0, "N1", "N2", {40000.0, 10000.0}, false));
+    staged_ref.parts.push_back(make_two_pin_part("R2", 3000.0, 2000.0, "N2", "GND", {45000.0, 10000.0}, false));
+
+    // Simulate post-global-placement state where both off-board parts landed inside the outline
+    // at identical overlapping coordinates.
+    PlacerBoard post_global = staged_ref;
+    post_global.parts[1].pos_um = {18000.0, 10000.0};
+    post_global.parts[2].pos_um = {18000.0, 10000.0};
+
+    PlacerOptions opts;
+    opts.mode = PlacerMode::Missing;
+    opts.courtyard_margin_um = 500.0;
+    opts.placement_grid_um = 500.0;
+
+    std::vector<std::string> unplaced;
+    int relocs = 0;
+    std::string err;
+    REQUIRE(legalize_placement(post_global, {}, opts, staged_ref, &unplaced, &relocs, &err));
+    CHECK(unplaced.empty());
+    CHECK(err.empty());
+
+    // U1 stayed at its reference pose; R1 and R2 were legally separated without overlap.
+    CHECK(post_global.parts[0].pos_um.x == Approx(6000.0));
+    CHECK(post_global.parts[0].pos_um.y == Approx(10000.0));
+    const PlacerLegalityReport leg = verify_placement_legality(post_global, {}, opts, &staged_ref);
+    CHECK(leg.ok);
+    CHECK(leg.courtyard_overlap_count == 0);
+    CHECK(leg.locked_part_moved_count == 0);
+
+    // Full place_board() in Missing mode also succeeds cleanly and keeps U1 untouched.
+    const PlacerResult full = place_board(staged_ref, {}, opts);
+    CHECK(full.ok);
+    CHECK(full.report.movable_parts == 2);
+    CHECK(full.report.placed_parts == 2);
+    CHECK(full.report.unplaced_parts.empty());
+    CHECK(full.report.legality.ok);
+    CHECK(full.board.parts[0].pos_um.x == Approx(6000.0));
+    CHECK(full.board.parts[0].pos_um.y == Approx(10000.0));
+}
+

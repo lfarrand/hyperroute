@@ -1091,3 +1091,360 @@ TEST_CASE("cli: --parallel-astar parses cleanly standalone and with --wide-batch
         CHECK(read_file(out) == ses1);
     }
 }
+
+namespace {
+
+std::string make_cli_place_pcb(bool with_outline = true, bool unplaceable_huge = false) {
+    std::string s =
+        "(kicad_pcb\n"
+        "  (version 20241229)\n"
+        "  (generator \"pcbnew\")\n"
+        "  (generator_version \"10.0\")\n"
+        "  (general (thickness 1.6) (legacy_teardrops no))\n"
+        "  (paper \"A4\")\n"
+        "  (layers\n"
+        "    (0 \"F.Cu\" signal)\n"
+        "    (31 \"B.Cu\" signal)\n"
+        "    (36 \"B.SilkS\" user \"B.Silkscreen\")\n"
+        "    (37 \"F.SilkS\" user \"F.Silkscreen\")\n"
+        "    (38 \"B.Mask\" user)\n"
+        "    (39 \"F.Mask\" user)\n"
+        "    (40 \"Dwgs.User\" user \"User.Drawings\")\n"
+        "    (44 \"Edge.Cuts\" user)\n"
+        "    (46 \"B.CrtYd\" user \"B.Courtyard\")\n"
+        "    (47 \"F.CrtYd\" user \"F.Courtyard\")\n"
+        "    (48 \"B.Fab\" user)\n"
+        "    (49 \"F.Fab\" user)\n"
+        "  )\n"
+        "  (setup\n"
+        "    (stackup\n"
+        "      (layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "      (layer \"dielectric 1\" (type \"core\") (thickness 1.51) (material \"FR4\") (epsilon_r 4.5))\n"
+        "      (layer \"B.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "    )\n"
+        "    (pad_to_mask_clearance 0)\n"
+        "  )\n"
+        "  (net 0 \"\")\n"
+        "  (net 1 \"N1\")\n"
+        "  (net 2 \"GND\")\n";
+    if (with_outline) {
+        s +=
+            "  (gr_rect (start 0 0) (end 40 30)\n"
+            "    (stroke (width 0.1) (type solid)) (fill none) (layer \"Edge.Cuts\")\n"
+            "    (uuid \"10000000-0000-4000-8000-000000000001\"))\n";
+    }
+    // Locked on-board anchor R1 at (10, 15).
+    s +=
+        "  (footprint \"Resistor_SMD:R_1206_3216Metric\"\n"
+        "    (locked yes)\n"
+        "    (layer \"F.Cu\")\n"
+        "    (uuid \"10000000-0000-4000-8000-000000000010\")\n"
+        "    (at 10 15 0)\n"
+        "    (property \"Reference\" \"R1\" (at 0 -2 0) (layer \"F.Fab\") (uuid \"10000000-0000-4000-8000-000000000011\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "    (property \"Value\" \"1k\" (at 0 2 0) (layer \"F.Fab\") (uuid \"10000000-0000-4000-8000-000000000012\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "    (fp_rect (start -2.6 -1.4) (end 2.6 1.4) (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\") (uuid \"10000000-0000-4000-8000-000000000013\"))\n"
+        "    (pad \"1\" smd rect (at -1.6 0 0) (size 1.2 1.6) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 1 \"N1\") (uuid \"10000000-0000-4000-8000-000000000014\"))\n"
+        "    (pad \"2\" smd rect (at 1.6 0 0) (size 1.2 1.6) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 2 \"GND\") (uuid \"10000000-0000-4000-8000-000000000015\"))\n"
+        "  )\n";
+    // Off-board part R2 at (60, 15): either normal 1206 or impossibly huge (60x50 mm) for Uncorrectable test.
+    const char* crtyd = unplaceable_huge ? "(start -30 -25) (end 30 25)" : "(start -2.6 -1.4) (end 2.6 1.4)";
+    s +=
+        "  (footprint \"Resistor_SMD:R_1206_3216Metric\"\n"
+        "    (layer \"F.Cu\")\n"
+        "    (uuid \"10000000-0000-4000-8000-000000000020\")\n"
+        "    (at 60 15 0)\n"
+        "    (property \"Reference\" \"R2\" (at 0 -2 0) (layer \"F.Fab\") (uuid \"10000000-0000-4000-8000-000000000021\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "    (property \"Value\" \"1k\" (at 0 2 0) (layer \"F.Fab\") (uuid \"10000000-0000-4000-8000-000000000022\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "    (fp_rect " +
+        std::string(crtyd) +
+        " (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\") (uuid \"10000000-0000-4000-8000-000000000023\"))\n"
+        "    (pad \"1\" smd rect (at -1.6 0 0) (size 1.2 1.6) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 1 \"N1\") (uuid \"10000000-0000-4000-8000-000000000024\"))\n"
+        "    (pad \"2\" smd rect (at 1.6 0 0) (size 1.2 1.6) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 2 \"GND\") (uuid \"10000000-0000-4000-8000-000000000025\"))\n"
+        "  )\n"
+        ")\n";
+    return s;
+}
+
+std::string make_cli_bus_guide_pcb() {
+    // 4-net bus D0..D3 from x=3mm to x=17mm at y=-2.5..-7.0 (KiCad Y-down matches DSN Y-up via flip_y).
+    std::string s =
+        "(kicad_pcb\n"
+        "  (version 20241229)\n"
+        "  (generator \"pcbnew\")\n"
+        "  (layers\n"
+        "    (0 \"F.Cu\" signal)\n"
+        "    (31 \"B.Cu\" signal)\n"
+        "    (40 \"Dwgs.User\" user \"User.Drawings\")\n"
+        "    (44 \"Edge.Cuts\" user)\n"
+        "  )\n"
+        "  (net 0 \"\")\n"
+        "  (net 1 \"D0\")\n"
+        "  (net 2 \"D1\")\n"
+        "  (net 3 \"D2\")\n"
+        "  (net 4 \"D3\")\n"
+        "  (gr_rect (start 0 -14) (end 20 0) (stroke (width 0.1) (type solid)) (fill none) (layer \"Edge.Cuts\"))\n"
+        "  (gr_line (start 3 -3) (end 10 -3) (stroke (width 0.15) (type solid)) (layer \"User.Drawings\"))\n"
+        "  (gr_line (start 10 -3) (end 17 -3) (stroke (width 0.15) (type solid)) (layer \"User.Drawings\"))\n"
+        "  (gr_text \"D0\" (at 10 -3 0) (layer \"User.Drawings\") (effects (font (size 1 1) (thickness 0.15))))\n";
+    for (int i = 0; i < 4; ++i) {
+        const double y_kicad = -(3.0 + i * 2.4);
+        const std::string net = "D" + std::to_string(i);
+        const std::string nid = std::to_string(i + 1);
+        s += "  (footprint \"TP\" (layer \"F.Cu\") (at 3 " + std::to_string(y_kicad) + ")\n"
+             "    (property \"Reference\" \"L" + std::to_string(i) + "\" (at 0 0) (layer \"F.Fab\"))\n"
+             "    (pad \"1\" thru_hole circle (at 0 0) (size 1.0 1.0) (drill 0.5) (layers \"*.Cu\") (net " + nid +
+             " \"" + net + "\")))\n";
+        s += "  (footprint \"TP\" (layer \"F.Cu\") (at 17 " + std::to_string(y_kicad) + ")\n"
+             "    (property \"Reference\" \"R" + std::to_string(i) + "\" (at 0 0) (layer \"F.Fab\"))\n"
+             "    (pad \"1\" thru_hole circle (at 0 0) (size 1.0 1.0) (drill 0.5) (layers \"*.Cu\") (net " + nid +
+             " \"" + net + "\")))\n";
+    }
+    s += ")\n";
+    return s;
+}
+
+}  // namespace
+
+TEST_CASE("cli: item 49 --place, --floorplan, --place-rounds, --place-report", "[cli][place]") {
+    TempDir d;
+    const std::string pcb = d.file("board.kicad_pcb", make_cli_place_pcb(true, false));
+    const std::string pcb_out = d.at("placed.kicad_pcb");
+    const std::string rep = d.at("place_report.json");
+    const std::string rep2 = d.at("report2.json");
+    const std::string fp = d.file(
+        "fp.json",
+        R"({"schema_version": 1, "blocks": [{"name": "passives", "domain": "digital", "refs": ["R2"], "target_box_um": {"x0": 16000, "y0": -24000, "x1": 34000, "y1": -6000}}]})");
+    const std::string cur = d.file("currents.json", R"({"nets": {"N1": 0.5}})");
+
+    // 1. Converging --place missing run.
+    Run r = cli({"--pcb-in", pcb, "--place", "missing", "--place-rounds", "2", "--pcb-out", pcb_out, "--place-report",
+                 rep, "--threads", "1"});
+    INFO(r.out);
+    INFO(r.err);
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("verdict=converged"));
+    CHECK_THAT(r.out, ContainsSubstring("simulated"));
+    REQUIRE(fs::exists(pcb_out));
+    REQUIRE(fs::exists(rep));
+    CHECK_THAT(read_file(pcb_out), ContainsSubstring("(segment"));
+    const std::string rep_text = read_file(rep);
+    CHECK_THAT(rep_text, ContainsSubstring("\"verdict\":\"converged\""));
+    CHECK_THAT(rep_text, ContainsSubstring("\"temperatures_are_simulated\":true"));
+
+    // 2. --floorplan implies --place missing, with --currents-file, --net-current, --auto-planes, and --report.
+    const std::string pcb_out2 = d.at("placed_fp.kicad_pcb");
+    Run r_fp = cli({"--pcb-in", pcb, "--floorplan", fp, "--currents-file", cur, "--net-current", "GND:0.5A",
+                    "--auto-planes", "--pcb-out", pcb_out2, "--place-report", rep, "--report", rep2, "--threads", "1"});
+    INFO(r_fp.out);
+    INFO(r_fp.err);
+    CHECK(r_fp.code == kExitOk);
+    CHECK(fs::exists(pcb_out2));
+    CHECK(fs::exists(rep2));
+    CHECK_THAT(read_file(rep2), ContainsSubstring("\"verdict\":\"converged\""));
+
+    // 3. --place all succeeds on the same board.
+    const std::string pcb_out_all = d.at("placed_all.kicad_pcb");
+    Run r_all = cli({"--pcb-in", pcb, "--place", "all", "--pcb-out", pcb_out_all, "--threads", "1"});
+    INFO(r_all.err);
+    CHECK(r_all.code == kExitOk);
+
+    // 4. Uncorrectable huge off-board part exits kExitDrcFailed (3) and writes report.
+    const std::string huge_pcb = d.file("huge.kicad_pcb", make_cli_place_pcb(true, true));
+    const std::string huge_out = d.at("huge_out.kicad_pcb");
+    const std::string huge_rep = d.at("huge_rep.json");
+    Run r_unc = cli({"--pcb-in", huge_pcb, "--place", "missing", "--place-rounds", "1", "--pcb-out", huge_out,
+                     "--place-report", huge_rep, "--threads", "1"});
+    INFO(r_unc.out);
+    INFO(r_unc.err);
+    CHECK(r_unc.code == kExitDrcFailed);
+    CHECK_THAT(r_unc.out, ContainsSubstring("verdict=uncorrectable"));
+    REQUIRE(fs::exists(huge_rep));
+    CHECK_THAT(read_file(huge_rep), ContainsSubstring("\"verdict\":\"uncorrectable\""));
+
+    // 5. InvalidInput (missing outline) exits kExitError (1) without writing --pcb-out.
+    const std::string no_ol_pcb = d.file("no_outline.kicad_pcb", make_cli_place_pcb(false, false));
+    const std::string no_ol_out = d.at("no_outline_out.kicad_pcb");
+    Run r_inv = cli({"--pcb-in", no_ol_pcb, "--place", "missing", "--pcb-out", no_ol_out});
+    CHECK(r_inv.code == kExitError);
+    CHECK_FALSE(fs::exists(no_ol_out));
+
+    // 6. Usage errors and input/output alias guards.
+    CHECK(cli({"--place"}).code == kExitUsage);
+    CHECK(cli({"--place", "bogus"}).code == kExitUsage);
+    CHECK(cli({"--floorplan"}).code == kExitUsage);
+    CHECK(cli({"--place-rounds", "0"}).code == kExitUsage);
+    CHECK(cli({"--place-rounds", "21"}).code == kExitUsage);
+    CHECK(cli({"--place-rounds", "2.5"}).code == kExitUsage);
+    CHECK(cli({"--place-report"}).code == kExitUsage);
+    CHECK(cli({"--place", "off", "--floorplan", fp}).code == kExitUsage);
+    CHECK(cli({"--place-rounds", "2"}).code == kExitUsage);
+    CHECK(cli({"--place-report", rep}).code == kExitUsage);
+    CHECK(cli({"--place", "missing"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--place", "missing", "--output", d.at("x.ses")}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", d.at("not_pcb.dsn"), "--place", "missing"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--place", "missing", "--pcb-out", d.at("bad.ses")}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--place", "missing", "--pcb-out", pcb}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--place", "missing", "--place-report", pcb}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--place", "missing", "--pcb-out", pcb_out, "--place-report", pcb_out}).code ==
+          kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--place", "missing", "--pcb-out", pcb_out, "--report", pcb_out}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--place", "missing", "--place-report", rep, "--report", rep}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--floorplan", fp, "--place-report", fp}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--place", "missing", "--currents-file", cur, "--place-report", cur}).code ==
+          kExitUsage);
+    const std::string cpro = d.file("board.kicad_pro", "{}");
+    CHECK(cli({"--pcb-in", pcb, "--place", "missing", "--place-report", cpro}).code == kExitUsage);
+    const std::string bad_fp = d.file("bad_fp.json", R"({"schema_version": 1, "unknown_key": true})");
+    CHECK(cli({"--pcb-in", pcb, "--floorplan", bad_fp}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--floorplan", d.at("missing_fp.json")}).code == kExitError);
+    CHECK(cli({"--pcb-in", d.at("missing.kicad_pcb"), "--place", "missing"}).code == kExitError);
+}
+
+TEST_CASE("cli: item 72 --autoroute, --plan, --save-plan, --plan-report", "[cli][plan]") {
+    TempDir d;
+    const std::string dsn = d.file("board.dsn", good_dsn());
+    const std::string ses = d.at("board.ses");
+    const std::string tpl = d.at("template.plan.json");
+    const std::string tpl_copy = d.at("copy.plan.json");
+    const std::string prep = d.at("plan_report.json");
+
+    // 1. Standalone --save-plan without --input exports a schema_version=1 template plan.
+    Run r_save = cli({"--save-plan", tpl, "--auto-planes", "--escape-planner", "--wide-batch", "--no-incremental",
+                      "--drop-dangling", "--threads", "2", "--max-iterations", "15"});
+    INFO(r_save.err);
+    CHECK(r_save.code == kExitOk);
+    CHECK_THAT(r_save.out, ContainsSubstring("saved routing plan"));
+    REQUIRE(fs::exists(tpl));
+    const std::string tpl_text = read_file(tpl);
+    CHECK_THAT(tpl_text, ContainsSubstring("\"schema_version\": 1"));
+    CHECK_THAT(tpl_text, ContainsSubstring("\"stage\": \"auto_planes\""));
+    CHECK_THAT(tpl_text, ContainsSubstring("\"stage\": \"route\""));
+    CHECK_THAT(tpl_text, ContainsSubstring("\"stage\": \"verify\""));
+
+    // 2. Standalone --plan IN --save-plan OUT validates and re-serializes atomically.
+    Run r_resave = cli({"--plan", tpl, "--save-plan", tpl_copy});
+    INFO(r_resave.err);
+    CHECK(r_resave.code == kExitOk);
+    CHECK(read_file(tpl_copy) == tpl_text);
+
+    // 3. --autoroute + --plan-report + --save-plan during routing.
+    const std::string active_saved = d.at("active.plan.json");
+    Run r_auto = cli({"--input", dsn, "--output", ses, "--autoroute", "--plan-report", prep, "--save-plan",
+                      active_saved, "--threads", "1"});
+    INFO(r_auto.out);
+    INFO(r_auto.err);
+    CHECK(r_auto.code == kExitOk);
+    CHECK_THAT(r_auto.out, ContainsSubstring("verdict=complete-clean"));
+    REQUIRE(fs::exists(ses));
+    REQUIRE(fs::exists(prep));
+    REQUIRE(fs::exists(active_saved));
+    CHECK_THAT(read_file(prep), ContainsSubstring("\"verdict\": \"complete-clean\""));
+
+    // 4. Replay saved plan via --plan FILE.
+    const std::string ses_first = read_file(ses);
+    const std::string prep2 = d.at("plan_report2.json");
+    Run r_replay = cli({"--input", dsn, "--output", ses, "--plan", active_saved, "--plan-report", prep2, "--threads",
+                        "2"});
+    INFO(r_replay.err);
+    CHECK(r_replay.code == kExitOk);
+    CHECK_THAT(read_file(prep2), ContainsSubstring("\"verdict\": \"complete-clean\""));
+    CHECK(read_file(ses) == ses_first);
+
+    // 5. Incomplete board under --autoroute exits kExitPartial (2).
+    krtest::BoardSpec inc;
+    inc.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+    inc.nets = {{"N", {"A-1", "B-1"}}};
+    inc.extra_structure =
+        "    (keepout \"\" (circle F.Cu 2400 17000 5000))\n    (keepout \"\" (circle B.Cu 2400 17000 5000))\n";
+    const std::string inc_dsn = d.file("inc.dsn", krtest::make_dsn(inc));
+    const std::string inc_prep = d.at("inc_prep.json");
+    Run r_inc = cli({"--input", inc_dsn, "--output", d.at("inc.ses"), "--autoroute", "--plan-report", inc_prep,
+                     "--edge-clearance-um", "300"});
+    CHECK(r_inc.code == kExitPartial);
+    CHECK_THAT(read_file(inc_prep), ContainsSubstring("\"verdict\": \"incomplete\""));
+
+    // 6. Strict unknown-key rejection reports exact JSON path and fails non-zero without writing.
+    const std::string bad_plan = d.file(
+        "bad.plan.json",
+        R"({"schema_version": 1, "stages": [{"id": "route", "stage": "route", "params": {"unknown_opt": 1}}]})");
+    const std::string never_ses = d.at("never.ses");
+    Run r_bad = cli({"--input", dsn, "--output", never_ses, "--plan", bad_plan});
+    CHECK(r_bad.code == kExitUsage);
+    CHECK_THAT(r_bad.err, ContainsSubstring("stages[0].params.unknown_opt"));
+    CHECK_FALSE(fs::exists(never_ses));
+    Run r_bad_save = cli({"--plan", bad_plan, "--save-plan", d.at("never.json")});
+    CHECK(r_bad_save.code == kExitUsage);
+    CHECK_THAT(r_bad_save.err, ContainsSubstring("stages[0].params.unknown_opt"));
+
+    // Unsupported enabled stage (diff_pairs without custom handler) fails cleanly before writing.
+    const std::string uncap_plan = d.file(
+        "uncap.plan.json", R"({"schema_version": 1, "stages": [{"id": "dp", "stage": "diff_pairs", "enabled": true}]})");
+    Run r_uncap = cli({"--input", dsn, "--output", never_ses, "--plan", uncap_plan});
+    CHECK(r_uncap.code == kExitUsage);
+    CHECK_THAT(r_uncap.err, ContainsSubstring("plan validation"));
+    CHECK_FALSE(fs::exists(never_ses));
+
+    // 7. Usage errors and alias guards.
+    CHECK(cli({"--plan"}).code == kExitUsage);
+    CHECK(cli({"--save-plan"}).code == kExitUsage);
+    CHECK(cli({"--plan-report"}).code == kExitUsage);
+    CHECK(cli({"--save-plan", tpl, "--plan-report", prep}).code == kExitUsage);
+    CHECK(cli({"--plan", tpl, "--save-plan", tpl}).code == kExitUsage);
+    CHECK(cli({"--plan", d.at("missing.plan.json"), "--save-plan", d.at("o.json")}).code == kExitError);
+    CHECK(cli({"--input", dsn, "--output", ses, "--plan", d.at("missing.plan.json")}).code == kExitError);
+    CHECK(cli({"--input", dsn, "--output", ses, "--plan-report", prep}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", ses, "--autoroute", "--plan-report", dsn}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", ses, "--autoroute", "--plan-report", ses}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", ses, "--autoroute", "--save-plan", dsn}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", ses, "--autoroute", "--save-plan", prep, "--plan-report", prep}).code ==
+          kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", active_saved, "--plan", active_saved}).code == kExitUsage);
+    const std::string ses_plan = d.file("alias.ses", tpl_text);
+    CHECK(cli({"--input", dsn, "--output", ses_plan, "--plan", ses_plan}).code == kExitUsage);
+}
+
+TEST_CASE("cli: item 70 --bus-corridors, --guide-layer, --guide-mode, --qfn-escape and --allow-partial-vias",
+          "[cli][bus]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.w = 20000;
+    s.h = 14000;
+    s.layers = 2;
+    for (int i = 0; i < 4; ++i) {
+        const double y = 3000 + i * 2400;
+        s.comps.push_back({"TP1", "L" + std::to_string(i), 3000, y});
+        s.comps.push_back({"TP1", "R" + std::to_string(i), 17000, y});
+        s.nets.push_back({"D" + std::to_string(i), {"L" + std::to_string(i) + "-1", "R" + std::to_string(i) + "-1"}});
+    }
+    const std::string dsn = d.file("bus.dsn", krtest::make_dsn(s));
+    const std::string pcb = d.file("bus.kicad_pcb", make_cli_bus_guide_pcb());
+    const std::string ses = d.at("bus.ses");
+    const std::string rep = d.at("bus_report.json");
+
+    // 1. --bus-corridors + --guide-layer + --guide-mode soft + --qfn-escape + --allow-partial-vias.
+    Run r_soft = cli({"--input", dsn, "--output", ses, "--pcb-in", pcb, "--bus-corridors", "--guide-layer",
+                      "User.Drawings", "--guide-mode", "soft", "--qfn-escape", "--allow-partial-vias", "--report", rep,
+                      "--edge-clearance-um", "300"});
+    INFO(r_soft.err);
+    CHECK(r_soft.code == kExitOk);
+    const std::string report_text = read_file(rep);
+    CHECK_THAT(report_text, ContainsSubstring("\"bus_clusters_planned\": 1"));
+    CHECK_THAT(report_text, ContainsSubstring("\"bus_nets_guided\": 4"));
+    CHECK_THAT(report_text, ContainsSubstring("\"guide_polylines_applied\": 1"));
+    CHECK_THAT(report_text, ContainsSubstring("\"bus_stub_layer_swaps\": "));
+
+    // 2. --guide-mode hard works cleanly.
+    Run r_hard = cli({"--input", dsn, "--output", d.at("bus_hard.ses"), "--pcb-in", pcb, "--bus-corridors",
+                      "--guide-layer", "Dwgs.User", "--guide-mode", "hard", "--edge-clearance-um", "300"});
+    INFO(r_hard.err);
+    CHECK(r_hard.code == kExitOk);
+
+    // 3. Usage errors.
+    CHECK(cli({"--guide-layer"}).code == kExitUsage);
+    CHECK(cli({"--guide-layer", "F.Cu"}).code == kExitUsage);
+    CHECK(cli({"--guide-mode"}).code == kExitUsage);
+    CHECK(cli({"--guide-mode", "strict"}).code == kExitUsage);
+    Run r_no_pcb = cli({"--input", dsn, "--output", ses, "--guide-layer", "User.Drawings"});
+    CHECK(r_no_pcb.code == kExitUsage);
+    CHECK_THAT(r_no_pcb.err, ContainsSubstring("--guide-layer requires --pcb-in"));
+}

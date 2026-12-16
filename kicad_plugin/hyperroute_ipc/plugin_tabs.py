@@ -91,35 +91,76 @@ PLAN_STAGE_IDS = (
     "matching_audit",
 )
 
-# Exact subset of `src/cli.cpp` options emitted by `build_cli_args()` (cross-checked in
-# `tests/python/test_plugin_tabs.py` against `tools/check_options.py`).
+# Exact subset of `src/cli.cpp` options emitted by `build_cli_args()` and standalone
+# mode builders (cross-checked in `tests/python/test_plugin_tabs.py` against
+# `tools/check_options.py`).
 SUPPORTED_CLI_OPTIONS = frozenset({
+    "--add-teardrops",
+    "--allow-partial-vias",
+    "--audit-board",
+    "--audit-json",
     "--auto-planes",
+    "--autoroute",
+    "--bus-corridors",
+    "--checkpoint",
     "--clearance-margin-um",
     "--drop-dangling",
+    "--escape-lanes",
     "--escape-planner",
+    "--fab-tier",
+    "--floorplan",
     "--global-route",
+    "--guide-layer",
+    "--guide-mode",
+    "--initial-session",
     "--input",
+    "--keep-away",
+    "--layer-cost",
+    "--length-group",
+    "--length-report",
+    "--live",
+    "--live-port",
+    "--match-lengths",
+    "--max-drill-mm",
     "--max-iterations",
     "--neckdown-um",
+    "--net-current",
+    "--net-layers",
     "--no-escape-planner",
     "--no-incremental",
+    "--no-neckdown-classes",
+    "--obstacle-zones",
     "--only-nets",
     "--only-parts",
     "--output",
     "--parallel-astar",
     "--pcb-in",
     "--pcb-out",
+    "--place",
+    "--place-report",
+    "--place-rounds",
+    "--plan",
+    "--plan-report",
     "--plane",
     "--plane-share",
     "--plane-solid-nets",
     "--portfolio",
+    "--qfn-escape",
+    "--repair-hygiene",
     "--report",
+    "--report-html",
     "--reroute-nets",
+    "--save-plan",
     "--skip-net",
+    "--stitch-spacing-mm",
+    "--strict-sizes",
+    "--temp-rise-c",
     "--threads",
     "--time-limit-s",
+    "--time-matching",
     "--verbose",
+    "--via-renegotiate",
+    "--watchdog-s",
     "--wide-batch",
 })
 
@@ -945,6 +986,70 @@ def _is_explicit_no_escape_planner(fanout):
     )
 
 
+def _parse_distance_mm_token(tok, path):
+    s = tok.strip()
+    low = s.lower()
+    scale = 1.0
+    if low.endswith("um"):
+        s = s[:-2].strip()
+        scale = 0.001
+    elif low.endswith("mm"):
+        s = s[:-2].strip()
+    try:
+        val = float(s) * scale
+    except ValueError as exc:
+        raise ValidationError(path, "invalid distance token %r" % (tok,)) from exc
+    if not math.isfinite(val) or val < 0.0:
+        raise ValidationError(path, "distance must be finite >= 0 in %r" % (tok,))
+    return val
+
+
+def _format_keep_away_cli(spec, path):
+    """Normalize a keep-away rule spec to `src/cli.cpp` GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]."""
+    parts = [p.strip() for p in spec.split(":")]
+    idx = 0
+
+    def _consume_group():
+        nonlocal idx
+        if idx >= len(parts) or not parts[idx]:
+            raise ValidationError(path, "invalid keep-away group in %r" % (spec,))
+        if parts[idx].lower() in ("class", "net"):
+            if idx + 1 >= len(parts) or not parts[idx + 1]:
+                raise ValidationError(path, "incomplete keep-away selector in %r" % (spec,))
+            sel = parts[idx].lower() + ":" + parts[idx + 1]
+            idx += 2
+            return sel
+        sel = parts[idx]
+        idx += 1
+        return sel
+
+    grp_a = _consume_group()
+    grp_b = _consume_group()
+    rem = parts[idx:]
+    if len(rem) not in (1, 3):
+        raise ValidationError(path, "keep-away must end with MM or MM:SOFT_MM:PENALTY in %r" % (spec,))
+    hard_mm = _parse_distance_mm_token(rem[0], path)
+    if len(rem) == 1:
+        if hard_mm <= 0.0:
+            raise ValidationError(path, "keep-away distance must be > 0 in %r" % (spec,))
+        return "%s:%s:%s" % (grp_a, grp_b, _fmt_num(hard_mm))
+    soft_mm = _parse_distance_mm_token(rem[1], path)
+    try:
+        penalty = float(rem[2])
+    except ValueError as exc:
+        raise ValidationError(path, "invalid keep-away penalty %r" % (rem[2],)) from exc
+    if not math.isfinite(penalty) or penalty < 0.0:
+        raise ValidationError(path, "keep-away penalty must be finite >= 0 in %r" % (spec,))
+    if hard_mm <= 0.0 and (soft_mm <= 0.0 or penalty <= 0.0):
+        raise ValidationError(path, "keep-away needs positive MM or positive SOFT_MM and PENALTY in %r" % (spec,))
+    return "%s:%s:%s:%s:%s" % (grp_a, grp_b, _fmt_num(hard_mm), _fmt_num(soft_mm), _fmt_num(penalty))
+
+
+def _format_net_current_cli(spec):
+    net, amps_s = spec.split("=", 1)
+    return "%s:%sA" % (net.strip(), _fmt_num(float(amps_s.strip())))
+
+
 def unsupported_cli_features(settings):
     """Return a sorted list of active parity-tab settings that `src/cli.cpp` does not yet parse."""
     if not isinstance(settings, PluginTabSettings):
@@ -955,70 +1060,40 @@ def unsupported_cli_features(settings):
     if _has_noncanonical_active_stage_order(settings):
         unsupported.append("log_plan.stage_order")
 
-    auto = settings.auto
-    if auto.single_verdict:
-        unsupported.append("auto.single_verdict")
-    if auto.improvement_gate:
-        unsupported.append("auto.improvement_gate")
-    if auto.rollback_on_regression:
-        unsupported.append("auto.rollback_on_regression")
-
     if not effective_stage_enabled(settings, "route"):
         unsupported.append("route.disabled")
-    else:
-        route = settings.route
-        if route.live:
-            unsupported.append("route.live")
-        if route.live_port > 0:
-            unsupported.append("route.live_port")
-        if route.checkpoint:
-            unsupported.append("route.checkpoint")
-        if route.watchdog_s > 0:
-            unsupported.append("route.watchdog_s")
-        if route.initial_session:
-            unsupported.append("route.initial_session")
 
     if effective_stage_enabled(settings, "rules"):
         rules = settings.rules_advanced
-        if not rules.strict_sizes:
-            unsupported.append("rules_advanced.strict_sizes=False")
-        if rules.no_neckdown_classes:
-            unsupported.append("rules_advanced.no_neckdown_classes")
-        if rules.keep_away:
-            unsupported.append("rules_advanced.keep_away")
-        if rules.layer_cost_multipliers:
-            unsupported.append("rules_advanced.layer_cost_multipliers")
         if rules.protect_nets:
             unsupported.append("rules_advanced.protect_nets")
-        if rules.obstacle_zones:
-            unsupported.append("rules_advanced.obstacle_zones")
-        if rules.fab_tier != "none":
-            unsupported.append("rules_advanced.fab_tier")
-        if rules.fab_escalation != "none":
+        if rules.fab_escalation == "disclosed_with_pro_writeback":
             unsupported.append("rules_advanced.fab_escalation")
+        if rules.fab_tier == "auto":
+            unsupported.append("rules_advanced.fab_tier")
+        elif rules.strict_sizes and rules.fab_tier != "none":
+            unsupported.append("rules_advanced.fab_tier")
+        elif not rules.strict_sizes and rules.fab_tier == "none":
+            unsupported.append("rules_advanced.strict_sizes=False")
 
     if effective_stage_enabled(settings, "differential") and settings.differential.enabled:
         unsupported.append("differential.enabled")
 
     if effective_stage_enabled(settings, "fanout"):
         fanout = settings.fanout
-        if fanout.escape_lanes:
-            unsupported.append("fanout.escape_lanes")
         if not _is_explicit_no_escape_planner(fanout):
             if fanout.bga_escape_mode != "auto" or fanout.bga_refs:
                 unsupported.append("fanout.bga_escape")
-            if fanout.qfn_escape_mode != "auto" or fanout.qfn_refs:
+            if fanout.qfn_escape_mode not in ("auto", "under_pad") or fanout.qfn_refs:
                 unsupported.append("fanout.qfn_escape")
-        if fanout.via_span != "through":
+        if fanout.via_span == "custom":
             unsupported.append("fanout.via_span")
 
     if effective_stage_enabled(settings, "planes"):
         planes = settings.planes
-        if planes.net_currents:
-            unsupported.append("planes.net_currents")
-        if planes.temp_rise_c != 10.0:
+        if planes.temp_rise_c != 10.0 and not (1.0 <= planes.temp_rise_c <= 100.0):
             unsupported.append("planes.temp_rise_c")
-        if planes.stitch_spacing_mm > 0.0:
+        if planes.stitch_spacing_mm > 0.0 and not (0.5 <= planes.stitch_spacing_mm <= 1000.0):
             unsupported.append("planes.stitch_spacing_mm")
         if planes.starved_thermal_recovery:
             unsupported.append("planes.starved_thermal_recovery")
@@ -1031,24 +1106,6 @@ def unsupported_cli_features(settings):
             unsupported.append("matching_audit.time_matching")
         if ma.length_groups:
             unsupported.append("matching_audit.length_groups")
-        if ma.impedance_audit:
-            unsupported.append("matching_audit.impedance_audit")
-        if ma.si_audit:
-            unsupported.append("matching_audit.si_audit")
-        if ma.hygiene_audit:
-            unsupported.append("matching_audit.hygiene_audit")
-        if ma.add_teardrops:
-            unsupported.append("matching_audit.add_teardrops")
-        if ma.max_drill_mm > 0.0:
-            unsupported.append("matching_audit.max_drill_mm")
-        if ma.html_audit_report:
-            unsupported.append("matching_audit.html_audit_report")
-
-    lp = settings.log_plan
-    if lp.plan_path:
-        unsupported.append("log_plan.plan_path")
-    if lp.save_plan_path:
-        unsupported.append("log_plan.save_plan_path")
 
     return sorted(unsupported)
 
@@ -1093,6 +1150,15 @@ def build_cli_args(
     threads_override=None,
     selector_dir=None,
     allow_unsupported=False,
+    via_renegotiate=False,
+    net_layers=None,
+    bus_corridors=False,
+    guide_layers=None,
+    guide_mode=None,
+    audit_json=None,
+    repair_hygiene=False,
+    plan_report=None,
+    strict_sizes_explicit=False,
 ):
     """Synthesize a deterministic HyperRoute CLI argument vector using ONLY options accepted
     by `src/cli.cpp`.
@@ -1130,6 +1196,13 @@ def build_cli_args(
             raise ValidationError("log_plan.report_path", "must differ from dsn_path")
         if pcb_in and _same_path_or_file(lp.report_path, pcb_in):
             raise ValidationError("log_plan.report_path", "must differ from pcb_in")
+    if lp.save_plan_path:
+        if _same_path_or_file(lp.save_plan_path, dsn_path):
+            raise ValidationError("log_plan.save_plan_path", "must differ from dsn_path")
+        if pcb_in and _same_path_or_file(lp.save_plan_path, pcb_in):
+            raise ValidationError("log_plan.save_plan_path", "must differ from pcb_in")
+        if lp.plan_path and _same_path_or_file(lp.save_plan_path, lp.plan_path):
+            raise ValidationError("log_plan.save_plan_path", "must differ from log_plan.plan_path")
 
     route_active = effective_stage_enabled(settings, "route")
     if route_active:
@@ -1146,6 +1219,42 @@ def build_cli_args(
                 "automatic or explicit plane generation requires both pcb_in and pcb_out so generated zones are not lost",
             )
 
+    matching_active = effective_stage_enabled(settings, "matching_audit")
+    ma = settings.matching_audit
+    needs_audit = bool(
+        (matching_active and (ma.impedance_audit or ma.si_audit or ma.hygiene_audit or ma.html_audit_report))
+        or audit_json
+    )
+    needs_pcb_mutate = bool((matching_active and ma.add_teardrops) or repair_hygiene)
+    if needs_pcb_mutate and (not pcb_in or not pcb_out):
+        raise ValidationError("pcb_out", "--add-teardrops and --repair-hygiene require both pcb_in and pcb_out")
+    if needs_audit and not pcb_in:
+        raise ValidationError("pcb_in", "board audit and HTML/JSON audit reports require pcb_in")
+    if guide_layers:
+        guide_layers = _check_str_list(list(guide_layers), "guide_layers")
+        if not pcb_in:
+            raise ValidationError("pcb_in", "--guide-layer requires pcb_in")
+    if guide_mode is not None:
+        _check_choice(guide_mode, "guide_mode", ("soft", "hard"))
+    if net_layers:
+        net_layers = _check_str_list(list(net_layers), "net_layers")
+    for out_path_val, out_field in (
+        (ma.html_audit_report if matching_active else "", "matching_audit.html_audit_report"),
+        (audit_json or "", "audit_json"),
+        (plan_report or "", "plan_report"),
+    ):
+        if out_path_val:
+            if _same_path_or_file(out_path_val, dsn_path):
+                raise ValidationError(out_field, "must differ from dsn_path")
+            if pcb_in and _same_path_or_file(out_path_val, pcb_in):
+                raise ValidationError(out_field, "must differ from pcb_in")
+
+    auto_orchestrate = bool(
+        settings.auto.single_verdict or settings.auto.improvement_gate or settings.auto.rollback_on_regression
+    )
+    if plan_report and not (auto_orchestrate or lp.plan_path):
+        raise ValidationError("plan_report", "--plan-report requires --autoroute or log_plan.plan_path")
+
     if not allow_unsupported:
         missing = unsupported_cli_features(settings)
         if missing:
@@ -1159,6 +1268,16 @@ def build_cli_args(
         args += ["--pcb-in", pcb_in]
     if pcb_out:
         args += ["--pcb-out", pcb_out]
+
+    # Multi-stage orchestrator / declarative plan flags (Item 72)
+    if lp.plan_path:
+        args += ["--plan", lp.plan_path]
+    elif auto_orchestrate:
+        args.append("--autoroute")
+    if lp.save_plan_path:
+        args += ["--save-plan", lp.save_plan_path]
+    if plan_report:
+        args += ["--plan-report", plan_report]
 
     # Route stage (only src/cli.cpp flags)
     if route_active:
@@ -1180,6 +1299,24 @@ def build_cli_args(
             args += ["--max-iterations", str(route.max_iterations)]
         if route.time_limit_s > 0:
             args += ["--time-limit-s", str(route.time_limit_s)]
+        if route.live_port > 0:
+            args += ["--live-port", str(route.live_port)]
+        elif route.live:
+            args.append("--live")
+        if route.checkpoint:
+            args.append("--checkpoint")
+        if route.watchdog_s > 0:
+            args += ["--watchdog-s", str(route.watchdog_s)]
+        if route.initial_session:
+            args += ["--initial-session", route.initial_session]
+        if via_renegotiate:
+            args.append("--via-renegotiate")
+        if bus_corridors:
+            args.append("--bus-corridors")
+        for gl in (guide_layers or ()):
+            args += ["--guide-layer", gl]
+        if guide_mode is not None:
+            args += ["--guide-mode", guide_mode]
         if not route.incremental:
             args.append("--no-incremental")
         if route.drop_dangling or route.incremental_scope == "selected_parts":
@@ -1202,6 +1339,21 @@ def build_cli_args(
     # Rules stage (only src/cli.cpp flags)
     if effective_stage_enabled(settings, "rules"):
         rules = settings.rules_advanced
+        if rules.strict_sizes:
+            if strict_sizes_explicit:
+                args.append("--strict-sizes")
+        elif rules.fab_tier in ("standard", "advanced") and rules.fab_escalation != "disclosed_with_pro_writeback":
+            args += ["--fab-tier", rules.fab_tier]
+        if rules.no_neckdown_classes:
+            args += ["--no-neckdown-classes", ",".join(sorted(rules.no_neckdown_classes))]
+        for idx, spec in enumerate(rules.keep_away):
+            args += ["--keep-away", _format_keep_away_cli(spec, "rules_advanced.keep_away[%d]" % idx)]
+        for layer_name in sorted(rules.layer_cost_multipliers):
+            args += ["--layer-cost", "%s:%s" % (layer_name, _fmt_num(rules.layer_cost_multipliers[layer_name]))]
+        for nl_spec in (net_layers or ()):
+            args += ["--net-layers", nl_spec]
+        if rules.obstacle_zones:
+            args.append("--obstacle-zones")
         if rules.neckdown_um != 1000.0:
             args += ["--neckdown-um", _fmt_num(rules.neckdown_um)]
         if rules.clearance_margin_um != 10.0:
@@ -1214,6 +1366,12 @@ def build_cli_args(
             args.append("--escape-planner")
         elif _is_explicit_no_escape_planner(fanout):
             args.append("--no-escape-planner")
+        if fanout.escape_lanes:
+            args.append("--escape-lanes")
+        if fanout.qfn_escape_mode == "under_pad" and not fanout.qfn_refs:
+            args.append("--qfn-escape")
+        if fanout.via_span in ("blind", "buried", "micro"):
+            args.append("--allow-partial-vias")
 
     # Planes stage (only src/cli.cpp flags)
     if effective_stage_enabled(settings, "planes"):
@@ -1232,6 +1390,27 @@ def build_cli_args(
                 "plane_solid_nets.txt",
                 selector_dir,
             )
+        for nc_spec in planes.net_currents:
+            args += ["--net-current", _format_net_current_cli(nc_spec)]
+        if planes.temp_rise_c != 10.0 and 1.0 <= planes.temp_rise_c <= 100.0:
+            args += ["--temp-rise-c", _fmt_num(planes.temp_rise_c)]
+        if 0.5 <= planes.stitch_spacing_mm <= 1000.0:
+            args += ["--stitch-spacing-mm", _fmt_num(planes.stitch_spacing_mm)]
+
+    # Matching / Audit stage (only src/cli.cpp flags)
+    if matching_active or audit_json or repair_hygiene:
+        if matching_active and (ma.impedance_audit or ma.si_audit or ma.hygiene_audit):
+            args.append("--audit-board")
+        if audit_json:
+            args += ["--audit-json", audit_json]
+        if matching_active and ma.html_audit_report:
+            args += ["--report-html", ma.html_audit_report]
+        if matching_active and ma.add_teardrops:
+            args.append("--add-teardrops")
+        if repair_hygiene:
+            args.append("--repair-hygiene")
+        if matching_active and ma.max_drill_mm > 0.0:
+            args += ["--max-drill-mm", _fmt_num(ma.max_drill_mm)]
 
     # Log/Plan execution flags (only src/cli.cpp flags)
     if lp.report_path:
@@ -1239,6 +1418,80 @@ def build_cli_args(
     if lp.verbose:
         args.append("--verbose")
 
+    return args
+
+
+def build_place_cli_args(
+    pcb_in,
+    *,
+    mode="missing",
+    pcb_out=None,
+    floorplan=None,
+    place_rounds=None,
+    place_report=None,
+    threads=None,
+    auto_planes=False,
+):
+    """Build CLI args for standalone closed-loop placement (--place / --floorplan)."""
+    if not isinstance(pcb_in, str) or not pcb_in.strip():
+        raise ValidationError("pcb_in", "must be a non-empty .kicad_pcb path")
+    _check_choice(mode, "mode", ("off", "missing", "all"))
+    if mode == "off" and floorplan:
+        raise ValidationError("floorplan", "cannot combine floorplan with mode='off'")
+    args = ["--pcb-in", pcb_in, "--place", mode]
+    if floorplan:
+        args += ["--floorplan", floorplan]
+    if place_rounds is not None:
+        _check_int(place_rounds, "place_rounds", minimum=1, maximum=20)
+        args += ["--place-rounds", str(place_rounds)]
+    if pcb_out:
+        if _same_path_or_file(pcb_in, pcb_out):
+            raise ValidationError("pcb_out", "must differ from pcb_in")
+        if floorplan and _same_path_or_file(floorplan, pcb_out):
+            raise ValidationError("pcb_out", "must differ from floorplan")
+        args += ["--pcb-out", pcb_out]
+    if place_report:
+        if _same_path_or_file(pcb_in, place_report):
+            raise ValidationError("place_report", "must differ from pcb_in")
+        if floorplan and _same_path_or_file(floorplan, place_report):
+            raise ValidationError("place_report", "must differ from floorplan")
+        if pcb_out and _same_path_or_file(pcb_out, place_report):
+            raise ValidationError("place_report", "must differ from pcb_out")
+        args += ["--place-report", place_report]
+    if threads is not None and threads > 0:
+        _check_int(threads, "threads", minimum=1, maximum=1024)
+        args += ["--threads", str(threads)]
+    if auto_planes:
+        args.append("--auto-planes")
+    return args
+
+
+def build_match_lengths_cli_args(
+    pcb_in,
+    *,
+    output=None,
+    time_matching=False,
+    length_groups=None,
+    length_report=None,
+):
+    """Build CLI args for standalone native .kicad_pcb length/delay matching."""
+    if not isinstance(pcb_in, str) or not pcb_in.strip():
+        raise ValidationError("pcb_in", "must be a non-empty .kicad_pcb path")
+    args = ["--match-lengths", pcb_in]
+    if output:
+        if _same_path_or_file(pcb_in, output):
+            raise ValidationError("output", "must differ from pcb_in")
+        args += ["--output", output]
+    if time_matching:
+        args.append("--time-matching")
+    for grp in _check_str_list(list(length_groups or ()), "length_groups"):
+        args += ["--length-group", grp]
+    if length_report:
+        if _same_path_or_file(pcb_in, length_report):
+            raise ValidationError("length_report", "must differ from pcb_in")
+        if output and _same_path_or_file(output, length_report):
+            raise ValidationError("length_report", "must differ from output")
+        args += ["--length-report", length_report]
     return args
 
 
@@ -1646,7 +1899,23 @@ def build_preview_request(
     staging_ses = os.path.abspath(ses_path) if ses_path else os.path.join(stage_dir, board_name + ".ses")
 
     planes_active = effective_stage_enabled(effective, "planes")
-    needs_native_out = bool(planes_active and (effective.planes.auto_planes or effective.planes.planes))
+    matching_active = effective_stage_enabled(effective, "matching_audit")
+    needs_native_out = bool(
+        (planes_active and (effective.planes.auto_planes or effective.planes.planes))
+        or (matching_active and effective.matching_audit.add_teardrops)
+    )
+    needs_native_in = bool(
+        needs_native_out
+        or (
+            matching_active
+            and (
+                effective.matching_audit.impedance_audit
+                or effective.matching_audit.si_audit
+                or effective.matching_audit.hygiene_audit
+                or effective.matching_audit.html_audit_report
+            )
+        )
+    )
     staging_pcb_out = os.path.join(stage_dir, board_name + ".routed.kicad_pcb") if needs_native_out else None
 
     # Guard EVERY writable destination — including staging_copy's .kicad_pro/.kicad_dru
@@ -1676,7 +1945,7 @@ def build_preview_request(
         effective,
         staging_dsn,
         staging_ses,
-        pcb_in=staging_copy if needs_native_out else None,
+        pcb_in=staging_copy if needs_native_in else None,
         pcb_out=staging_pcb_out,
         threads_override=threads_override,
         selector_dir=stage_dir,
@@ -1722,7 +1991,7 @@ def build_preview_request(
         "copy_board_path": staging_copy,
         "dsn_path": staging_dsn,
         "ses_path": staging_ses,
-        "pcb_in": staging_copy if needs_native_out else None,
+        "pcb_in": staging_copy if needs_native_in else None,
         "pcb_out": staging_pcb_out,
         "native_zone_changes_unsupported_by_live_apply": needs_native_out,
         "cli_args": cli_args,
