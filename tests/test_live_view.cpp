@@ -1404,6 +1404,9 @@ TEST_CASE("live_view: final airlines respect effective blind/backdrilled via spa
         "    (keepout \"\" (circle F.Cu 2000 16000 5000))\n"
         "    (keepout \"\" (circle B.Cu 2000 16000 5000))\n";
     Board b = read_dsn(krtest::make_dsn(s));
+    // Prevent the router from dropping a new through-via to bridge P1's F.Cu stub and P2's B.Cu stub
+    // (the test verifies that only the existing blind/backdrilled fixed via cannot bridge F.Cu to B.Cu).
+    b.nets[0].via = -1;
     b.fixed_wires.push_back({0, 0, 250.0, {{3000.0, 5000.0}, {6000.0, 5000.0}}});
     b.fixed_wires.push_back({0, 3, 250.0, {{6000.0, 5000.0}, {9000.0, 5000.0}}});
     FixedVia blind;

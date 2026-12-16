@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "obstacles.hpp"
-#include "kr/via_spans.hpp"
 
 #include <cmath>
 #include <sstream>
+
+#include "kr/via_spans.hpp"
 
 namespace kr::detail {
 
@@ -206,9 +207,26 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
     for (const auto& v : b.fixed_vias) {
         if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= b.vias.size()) continue;
         const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
-        const LayerSpan fspan = opt.allow_partial_vias ? resolve_via_span(b, v) : LayerSpan{-1, -1};
-        const bool partial_fixed = opt.allow_partial_vias && fspan.valid(nl) && !fspan.is_full_through(nl);
-        auto push_fixed_via = [&](int layer) {
+        LayerSpan raw_span{-1, -1};
+        LayerSpan eff_span{-1, -1};
+        if (v.layer_from >= 0 || v.layer_to >= 0) {
+            raw_span = resolve_via_span(b, v);
+            eff_span = raw_span;
+        } else {
+            const bool has_explicit = vp.layer_from >= 0 || vp.layer_to >= 0 || vp.backdrill_from >= 0 ||
+                                      vp.backdrill_to >= 0 || vp.kind != ViaKind::Through;
+            if (has_explicit) {
+                raw_span = resolve_via_span(b, vp);
+                eff_span = effective_via_span(b, vp);
+            } else if (vp.top >= 0 && vp.bot >= 0 && vp.top != vp.bot) {
+                raw_span = normalize_span(vp.top, vp.bot);
+                eff_span = raw_span;
+            } else {
+                raw_span = resolve_via_span(b, vp);
+                eff_span = effective_via_span(b, vp);
+            }
+        }
+        auto emit_copper = [&](int layer) {
             StaticItem it;
             it.kind = StaticItem::Kind::FixedCopper;
             it.layer = layer;
@@ -216,21 +234,31 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.clearance = net_clearance(b, v.net, opt);
             it.multilayer = true;
             it.shape = Shape::circle(v.pos, vp.diameter / 2);
-            items.push_back(it);
-            // Its hole, with hole clearance: keeps other nets' copper (and new vias' holes)
-            // away from the drill as well as from the annular ring.
-            const double drill = vp.drill;
-            if (drill > 0) {
-                it.shape = Shape::circle(v.pos, drill / 2);
-                it.clearance = opt.hole_clearance_um;
-                it.drill = drill;
-                items.push_back(it);
-            }
+            items.push_back(std::move(it));
         };
-        if (partial_fixed) {
-            for (int l = fspan.from; l <= fspan.to; ++l) push_fixed_via(l);
+        auto emit_drill = [&](int layer) {
+            if (vp.drill <= 0) return;
+            StaticItem it;
+            it.kind = StaticItem::Kind::FixedCopper;
+            it.layer = layer;
+            it.net = v.net;
+            it.clearance = opt.hole_clearance_um;
+            it.multilayer = true;
+            it.drill = vp.drill;
+            it.shape = Shape::circle(v.pos, vp.drill / 2);
+            items.push_back(std::move(it));
+        };
+        const bool eff_partial = eff_span.valid(nl) && !eff_span.is_full_through(nl);
+        const bool raw_partial = raw_span.valid(nl) && !raw_span.is_full_through(nl);
+        if (!eff_partial) {
+            emit_copper(-1);
         } else {
-            push_fixed_via(-1);
+            for (int l = eff_span.from; l <= eff_span.to; ++l) emit_copper(l);
+        }
+        if (!raw_partial) {
+            emit_drill(-1);
+        } else {
+            for (int l = raw_span.from; l <= raw_span.to; ++l) emit_drill(l);
         }
     }
     const std::vector<uint8_t> boundary_holes = classify_boundary_holes(b);
