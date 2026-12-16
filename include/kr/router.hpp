@@ -18,9 +18,12 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/current_sizing.hpp"
 #include "kr/power_planes.hpp"
 
 namespace kr {
+
+class LiveViewServer;
 
 // Progress report, delivered through RouterOptions::progress.
 struct Progress {
@@ -101,6 +104,13 @@ struct RouterOptions {
     double plane_share_um = 0.0;                 // hierarchical leader/follower plane-via sharing radius in um (0 = off)
     std::vector<std::string> plane_solid_nets;   // nets using solid pad connections (connect_pads yes) instead of thermals
     std::vector<std::pair<std::string, double>> layer_copper_thickness_um;  // optional per-layer copper thickness from KiCadStackup
+    // IPC-2152 copper-weight current sizing, plane stitching/return vias, and foreign obstacle zones (Step W3).
+    // All off / empty by default so default routing stays 100% byte-identical.
+    std::vector<NetCurrentSpec> net_currents;    // declared net/connection currents (--net-current / --currents-file)
+    double temp_rise_c = kDefaultDeltaTC;        // default IPC-2152 temperature rise in C (--temp-rise-c, default 10 C)
+    double stitch_spacing_mm = 0.0;              // deterministic stitching via grid spacing in mm (0 = off)
+    bool obstacle_zones = false;                 // treat pre-existing foreign copper pour zones as hard copper obstacles
+    std::optional<KiCadStackup> stackup;         // optional native KiCadStackup for copper thickness & via barrel span
     // Nets not to route at all (e.g. ones a copper pour will connect). Their pads still
     // block other nets.
     std::vector<std::string> skip_nets;
@@ -157,6 +167,13 @@ struct RouterOptions {
     // on small grids without slowing down coverage builds.
     std::size_t global_min_cells = 0;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
+    // Plan item 87 (Step C12): opt-in post-negotiation soft high-via-cost renegotiation
+    // (2.5x via cost, falling back to 1.6x on non-improvement), mid-negotiation solo-unroutable
+    // pruning with rip-up cascade capping, and mid-negotiation bad-pass explosion rollback.
+    // All off by default so default routing stays 100% byte-identical.
+    bool via_renegotiate = false;
+    bool prune_unroutable = false;
+    bool pass_rollback = false;
     // Incremental routing. Existing copper (the DSN's wiring) joins the pads it touches: those
     // connections count as routed (NetRoute::connections_existing), and a new connection may
     // end anywhere on that copper. -1 = on when the DSN has wiring, 0 = off (existing copper is
@@ -296,6 +313,12 @@ struct RouterOptions {
     int cancel_poll_ms = 100;
     bool profile_endgame = false;  // time the serial route calls for each selected conflicting net
     bool profile_residual = false;  // endgame, clean-up and the existing speculation crew
+    // Plan item 85 (Step P5): optional local browser live viewer (--live, --live-port).
+    // Binds strictly to 127.0.0.1 (port 0 = OS-assigned ephemeral port). Changes no route unless Stop is triggered.
+    bool live = false;
+    int live_port = 0;
+    LiveViewServer* live_view = nullptr;             // optional externally-owned live viewer bridge
+    const LiveViewServer* live_stop_source = nullptr;  // internal: shared pass-boundary stop signal (portfolio)
 };
 
 struct RoutedWire {
@@ -342,6 +365,8 @@ struct NetRoute {
     int connections_off_board = 0;  // left out of `connections`: they end on a pad off the board
     // Of connections_routed, those existing copper already made (incremental routing).
     int connections_existing = 0;
+    bool fanout = false;
+    std::vector<uint8_t> fanout_pads;  // per Board::nets[ni].pads: 1 iff plan_fanout() marked this pad for a fanout tap          // skipped net routed as pad-to-plane fanout stubs
     std::vector<std::string> issues;  // why the net is incomplete, one line per reason (pads listed)
     std::vector<UnroutedExplain> explain;  // per unrouted pad, with RouterOptions::explain_unrouted
     bool complete() const { return connections_routed == connections; }
@@ -894,6 +919,14 @@ struct RouteResult {
     CopperAudit audit;
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;
+    CurrentSizingReport current_sizing;
+    // Plan item 87 (Step C12): opt-in telemetry counters (all 0 when flags are off).
+    int via_reneg_attempts = 0;
+    int via_reneg_commits = 0;
+    int via_reneg_fallbacks = 0;
+    int via_reneg_vias_removed = 0;
+    int pruned_unroutable_nets = 0;
+    int pass_rollbacks = 0;
     std::vector<std::string> notes;
 };
 
