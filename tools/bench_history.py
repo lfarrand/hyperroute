@@ -53,7 +53,7 @@ PC_SERIES = "pc"
 SCHEMA = 2
 # Phase groups of the profile table: (column, phase name test).
 PHASE_GROUPS = [
-    ("setup", lambda n: n in ("setup", "static build", "escape planning")),
+    ("setup", lambda n: n in ("setup", "static build", "escape planning", "escape lanes")),
     ("negotiation", lambda n: n.startswith("negotiate ") or n in ("global route", "global replan")),
     ("endgame", lambda n: n == "endgame"),
     ("second chance", lambda n: n in ("second chance", "cleanup second chance")),

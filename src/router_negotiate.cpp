@@ -45,6 +45,7 @@ void GridRouter::stamp_net(int net, int delta) {
     for (std::size_t i : stamp_touched_) stamp_mark_[i] = 0;
     stamp_touched_.clear();
     grid_stamp_.flush();
+    if (delta > 0) notify_watchdog_commit(net);
 }
 
 int GridRouter::bar_locked_copper(Ctx& cx, int net, const std::vector<int>& locked) const {
@@ -2486,6 +2487,10 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
     std::size_t last_conflicts = std::numeric_limits<std::size_t>::max();
     long long best_vertices = std::numeric_limits<long long>::max();
+    long long saved_best_routed = -1;
+    std::size_t saved_best_conflicts = std::numeric_limits<std::size_t>::max();
+    long long saved_best_vertices = std::numeric_limits<long long>::max();
+    long long last_routed = 0;
     std::vector<NetState> best_states;
     int since_best = 0;
     // Plan item 28's experiments (ConvergenceOptions; all off by default).
@@ -2519,6 +2524,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         const bool tail = cv.tail_partial > 0 && iter > 0 && todo.size() <= static_cast<std::size_t>(cv.tail_partial);
         pass_corr_prof_ = opt_.profile_corridors;
         route_pass(todo, (opt_.partial_negotiation || tail) && iter > 0);
+        const bool pass_interrupted = out_of_time() || live_stop_requested();
         if (pass_corr_prof_) {
             finish_corridor_pass();
             pass_corr_prof_ = false;
@@ -2618,27 +2624,35 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         progress("negotiate", iter + 1, static_cast<int>(next.size()));
         live_publish("negotiate", iter + 1, static_cast<int>(next.size()));
         last_conflicts = next.size();
+        long long pass_routed = total_routed();
+        // Retain the best completed pass whenever cooperative cancellation (SIGINT/SIGTERM/--cancel-file),
+        // checkpointing, time-limit, or live-viewing is active. Copies only occur when a completed pass
+        // strictly improves (routed -> conflicts -> conflict_vertices) — O(log passes) (~2-6 times total,
+        // < 1 ms) — while route_net_work()'s O(1) move-restore protects mid-pass interruptions.
+        const bool track_stop_best =
+            opt_.checkpoint || has_deadline_ || opt_.cancel || ((opt_.live_view || opt_.live_stop_source) && !spec_master_);
         bool rolled_back_this_pass = false;
         if (opt_.pass_rollback) {
-            const long long cur_routed = total_routed();
             const PassRollbackAction act =
-                eval_pass_rollback(rb_state, iter, cur_routed, next.size(), conflict_vertices);
+                eval_pass_rollback(rb_state, iter, pass_routed, next.size(), conflict_vertices);
             if (act == PassRollbackAction::Rollback) {
                 restore_all_states(rb_states);
                 check_maps();
                 for (auto& sc : solo_probe_cache) sc.valid = false;
                 next = rb_next;
                 last_conflicts = next.size();
+                pass_routed = rb_state.rb_routed;
                 conflict_vertices = rb_state.rb_vertices;
                 ++res.pass_rollbacks;
                 rolled_back_this_pass = true;
                 log("pass rollback at iteration " + std::to_string(iter + 1) + ": restored best pass (" +
                     std::to_string(rb_state.rb_conflicts) + " nets in conflict, " +
                     std::to_string(rb_state.rb_routed) + " routed; kept accumulated history)");
-            } else if (act == PassRollbackAction::SaveSnapshot) {
+            } else if (act == PassRollbackAction::SaveSnapshot && !pass_interrupted) {
                 rb_states = states_;
                 rb_next = next;
             }
+            last_routed = pass_routed;
             best_conflicts = rb_state.best_conflicts;
             best_vertices = rb_state.best_vertices;
             since_best = rb_state.since_best;
@@ -2649,14 +2663,25 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 break;
             }
         } else {
+            last_routed = pass_routed;
             if (next.size() < best_conflicts) {
                 best_conflicts = next.size();
                 best_vertices = conflict_vertices;
                 since_best = 0;
-                if (opt_.wide_batch || ((opt_.live_view || opt_.live_stop_source) && !spec_master_)) best_states = states_;
+                if (opt_.wide_batch && !pass_interrupted) {
+                    best_states = states_;
+                    saved_best_routed = pass_routed;
+                    saved_best_conflicts = next.size();
+                    saved_best_vertices = conflict_vertices;
+                }
             } else if (opt_.wide_batch && next.size() == best_conflicts && conflict_vertices < best_vertices) {
                 best_vertices = conflict_vertices;
-                best_states = states_;
+                if (!pass_interrupted) {
+                    best_states = states_;
+                    saved_best_routed = pass_routed;
+                    saved_best_conflicts = next.size();
+                    saved_best_vertices = conflict_vertices;
+                }
                 if (++since_best >= opt_.stall_iterations && opt_.stall_iterations > 0) {
                     note(res, "negotiation stopped after " + std::to_string(iter + 1) + " passes without progress");
                     ++iter;
@@ -2666,6 +2691,23 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 note(res, "negotiation stopped after " + std::to_string(iter + 1) + " passes without progress");
                 ++iter;
                 break;
+            }
+        }
+        // For cooperative cancellation or live-viewer Stop (without --pass-rollback, which owns
+        // snapshot selection via rb_states/settle_with_rollback_fallback), retain the best COMPLETED
+        // pass by (most routed connections -> fewest conflicting nets -> fewest conflict vertices)
+        // so a mid-pass cancellation that cleared nets can never overwrite a better completed pass.
+        if (!opt_.pass_rollback && !opt_.wide_batch && track_stop_best && !pass_interrupted) {
+            const bool better_stop =
+                best_states.empty() || pass_routed > saved_best_routed ||
+                (pass_routed == saved_best_routed && next.size() < saved_best_conflicts) ||
+                (pass_routed == saved_best_routed && next.size() == saved_best_conflicts &&
+                 conflict_vertices < saved_best_vertices);
+            if (better_stop) {
+                best_states = states_;
+                saved_best_routed = pass_routed;
+                saved_best_conflicts = next.size();
+                saved_best_vertices = conflict_vertices;
             }
         }
         if (cv.endgame_handoff > 0 && !next.empty() && next.size() <= static_cast<std::size_t>(cv.endgame_handoff)) {
@@ -2735,11 +2777,20 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                       " exploding negotiation passes to best prior snapshot");
     // Latch any Stop that arrived on a stall or endgame-handoff exit pass before restoring best_states.
     (void)check_live_stop();
-    // Under --wide-batch (or live Stop, without --pass-rollback), restore the lowest-conflict pass
-    // before settle_conflicts; when --pass-rollback is active, settle_with_rollback_fallback owns
-    // snapshot selection and preserves a better legal result if settling rb_states loses connections.
-    if (!opt_.pass_rollback && (opt_.wide_batch || live_stopped) && !best_states.empty() &&
-        last_conflicts > best_conflicts) {
+    // Under --wide-batch (without --pass-rollback), Jacobi passes can drift into more conflicting
+    // nets during the stall tail; restore the lowest-conflict pass before settle_conflicts so late
+    // Jacobi oscillation cannot lose connections already separated earlier. On an early cancel/signal
+    // stop or live-viewer Stop (without --pass-rollback), restore the saved completed pass whenever
+    // it routed more connections (or tied routed connections with fewer conflicts). When
+    // --pass-rollback is active, settle_with_rollback_fallback owns snapshot selection and preserves
+    // a better legal result if settling rb_states loses connections.
+    const bool stopped_now = stopped_early_.load() || live_stopped;
+    const bool restore_for_stop =
+        !opt_.pass_rollback && stopped_now && !best_states.empty() &&
+        (saved_best_routed > last_routed || (saved_best_routed == last_routed && last_conflicts > saved_best_conflicts));
+    const bool restore_for_wide =
+        !opt_.pass_rollback && opt_.wide_batch && !stopped_now && !best_states.empty() && last_conflicts > best_conflicts;
+    if (restore_for_stop || restore_for_wide) {
         restore_all_states(best_states);
     }
     soft_margin_on_ = false;
@@ -2801,6 +2852,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             std::to_string(repair_locked_rejects_) + " crossed a locked net, " + std::to_string(repair_many_rejects_) +
             " too many blockers, " + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count()) + " s");
         live_publish("repair", round + 1);
+        if (gained > 0) maybe_checkpoint("repair", round + 1);
         if (check_live_stop() || gained == 0) break;
     }
     if (!extra_left() && opt_.repair_rounds > 0) note(res, "rip-up repair stopped at its work budget");

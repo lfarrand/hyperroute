@@ -333,6 +333,47 @@ class Live(unittest.TestCase):
             nets = ic.board_copper(os.path.join(d, "pic_programmer.rerouted.kicad_pcb"))
             self.assertTrue(nets)
 
+    def test_checkpoint_and_initial_session_resume(self):
+        board = glob.glob("/usr/share/kicad/demos/**/pic_programmer.kicad_pcb", recursive=True)[0]
+        routed_nets = sorted(n for n in ic.board_copper(board) if n)
+        self.assertGreaterEqual(len(routed_nets), 4)
+        subset = routed_nets[: len(routed_nets) // 2]
+        with tempfile.TemporaryDirectory() as d:
+            stripped, dsn = kr.prepare(board, d)
+            rules = kr.project_rules(stripped)
+            partial_ses = os.path.join(d, "partial.ses")
+            partial_rep = os.path.join(d, "partial.route.json")
+            resumed_ses = os.path.join(d, "resumed.ses")
+            resumed_rep = os.path.join(d, "resumed.route.json")
+            resumed_pcb = os.path.join(d, "resumed.kicad_pcb")
+
+            code1, _, err1 = kr.run_tree(
+                [ROUTER, "--input", dsn, "--output", partial_ses, "--report", partial_rep,
+                 "--only-nets", ",".join(subset), "--checkpoint", "--watchdog-s", "0"] + rules, None)
+            self.assertIn(code1, (0, 2), err1)
+            self.assertTrue(os.path.exists(partial_ses))
+            with open(partial_rep) as f:
+                rep1 = json.load(f)
+            self.assertGreater(rep1["connections_routed"], 0)
+
+            code2, _, err2 = kr.run_tree(
+                [ROUTER, "--input", dsn, "--output", resumed_ses, "--report", resumed_rep,
+                 "--initial-session", partial_ses, "--checkpoint", "--watchdog-s", "0"] + rules, None)
+            self.assertIn(code2, (0, 2), err2)
+            self.assertTrue(os.path.exists(resumed_ses))
+            with open(resumed_rep) as f:
+                rep2 = json.load(f)
+            self.assertGreater(rep2["connections_existing"], 0)
+            self.assertGreater(rep2["connections_routed"], rep1["connections_routed"])
+
+            kr.import_ses(stripped, resumed_ses, resumed_pcb)
+            baseline = kr.drc(stripped, os.path.join(d, "stripped.drc.json"), refill=True)
+            after = kr.drc(resumed_pcb, os.path.join(d, "resumed.drc.json"), refill=True)
+            self.assertEqual(ic.new_violations_by_place(after["report"], baseline["report"]), [])
+            self.assertLess(kr.unconnected_count(resumed_pcb, refill=True),
+                            kr.unconnected_count(stripped, refill=True))
+            self.assertTrue(ic.board_copper(resumed_pcb))
+
 
 if __name__ == "__main__":
     unittest.main()
