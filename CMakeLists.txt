@@ -40,6 +40,7 @@ add_library(kr_core STATIC
   src/placer.cpp
   src/board_audit.cpp
   src/audit_report.cpp
+  src/conflict_sat.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
@@ -60,6 +61,7 @@ add_library(kr_core STATIC
   src/power_planes.cpp
   src/routing_plan.cpp
   src/teardrops.cpp
+  src/bus_guidance.cpp
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
