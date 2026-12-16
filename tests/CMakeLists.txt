@@ -55,6 +55,7 @@ add_executable(kr_tests
   test_live_view.cpp
   test_bus_guidance.cpp
   test_conflict_sat.cpp
+  test_via_renegotiate.cpp
   test_escape_lanes.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
