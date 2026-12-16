@@ -44,6 +44,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 **Multicore Compute Utilization Plan (`MC1`–`MC6`)** is added as items **73 to 78** (Phase O) in
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
+**Revised 2026-12-16 against `main` = `e11bff3e`** (Copperhead trawl via Parallel CLI on `github.com/copperheadhq/copperhead` `main` `f6a29b36` [`v0.15.1`], `pcb-placement` `313cc2a6`, `issue-141-layout-quality`, `copperbench`, `PCBGolf`, `copperhead.sh` and `docs.copperhead.sh`): eighteen new Copperhead feature-parity items (**98 to 115**, Phase S: `N1`–`N17` plus 13 grouped gaps on existing items `43, 46, 47, 54, 61, 67, 68, 71, 72, 93`) are added in a new `Copperhead parity` lane in step 10, bringing the plan to **115 items: 50 done, 3 in progress, 61 open, 1 blocked**. No existing item (1 to 97) is renumbered, reordered or closed in this PR; sprint closeouts for items 1–87 wait for the consolidated post-benchmark reconciliation pass.
 **Revised 2026-12-16 against `main` = `8d88aa04`** (audit of every open and closed pull request `#1`–`#252` for remaining undone "What I would fix before shipping" items): ten grouped pre-ship hardening, packaging, harness, CLI/plugin, recovery, scaling and test-hygiene items (**88 to 97**, Phase R) are added in a new `pre-ship hardening` lane (with **88** placed ahead of **20**'s `v0.2` release tag and **89 to 97** queued in step 9), bringing the plan to **97 items: 50 done, 3 in progress, 43 open, 1 blocked**. No existing item (1 to 87) is renumbered, reordered, or closed in this PR; sprint closeouts for items 1–87 wait for the consolidated post-benchmark reconciliation pass.
 **Revised 2026-12-15 (evening) against `main` = `c76daf1b`** (reconciling #202 CI speedup, #203 prior docs reconciliation, #204 Step S13 `--global-route` 8-demo re-measurement, PR #205 Step S14 `1×–16×` tiled-`video` two-level scaling, Lee's settled decisions `W1`, `S8`, `C9`, `S13`, `S12`, `C4`, `H3`, `M4`, dropping the old `AGENTS.md` KRT DRC exception, prioritizing Automatic Power Planes into Wave 1, and clean-room items audited from `parisxmas/fastroute` and `melihkarakelle/metalrouter`): items **11** (`S13`), **31** (`S14`/`S15` NO-GO on 3rd coarse level), and **32** (`M4`) are marked `done 2026-12-15`; **Automatic Power Planes (`17`, `65` [zone slice], `68`)** are pulled forward into Wave 1 alongside Lee-approved default promotions (`64` Step `S8`, `15` Step `C9`); and three clean-room items (**85 to 87**, Phase Q) are added, bringing the plan to **87 items: 50 done, 3 in progress, 33 open, 1 blocked**.
 **Prior revision, 2026-12-15 against `main` = `76149457`** (reconciling PRs #197–#201 — **55 PRs merged** in the 13–15 December sprint: #197 prior docs reconciliation, #198 Step K2 Cause #2 `plan_no_terminal_pad_access()` + wide-class neck-down with exclusive PC records `pc/0021` and `krt-boards/0014` [`3,951/4,688`, `+102` KRT, `10/21` complete, `no-terminal` `202 -> 41`, `0` new DRC], #199 Step MC6(a) Zen 5 AVX-512 / AVX2 SoA exact-copper clearance, #200 Step MC5 opt-in `--parallel-astar` single-CCD `Q=8` sharded parallel A*, and #201 210-run exclusive Step M2 qualification of #199 and #200): items **77** (`MC5`) and **78** (`MC6`) were marked `done 2026-12-15`, completing all 6 Phase O items (73–78). Following 3-track Parallel Deep Research, Lee approved **Phase P** (**items 79 to 84**: next-wave CPU items `MC7`–`MC10` in the `multicore compute` lane and scoped RX 9070 XT GPU tracks `GPU1`–`GPU2` in a new `scoped GPU` lane), bringing the plan to 84 items. Default-settings PC records remain `pc/0021` and `krt-boards/0014`.
@@ -67,6 +68,12 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-16: Copperhead feature-parity trawl (Phase S, items 98–115)
+
+**Audited against `main` = `e11bff3e` (2026-12-16; Copperhead `main` `f6a29b36` / `v0.15.1`, branch `pcb-placement` `313cc2a6` [unmerged], branch `issue-141-layout-quality` [unmerged], `copperheadhq/copperbench`, `copperheadhq/PCBGolf`, `https://copperhead.sh/`, and `https://docs.copperhead.sh/`).** Every feature in Copperhead was checked against HyperRoute's shipped modules (`docs/ARCHITECTURE.md`, `README.md`) and plan items `1`–`97`:
+- Already-built capabilities (diff pairs, length/skew matching, meander `.s4p` validation, blind/buried/micro-vias, DRU keepouts, decoupling/reference-plane audits, thermal-spoke reservation, dangling-copper removal, live view, checkpoints, IPC preview, Louvain/sheet clustering) and out-of-scope features (LLM agent loops, pure schematic drafting/SPICE, BOM/Gerber project release gates, MCP/agent skills per decision K3) were filtered out.
+- **17 new candidates (`N1`–`N17`)** become items **98 to 114** and **13 specific gaps** on existing items (`43, 46, 47, 54, 61, 67, 68, 71, 72, 93`) become item **115** under [Phase S](#phase-s-added-on-2026-12-16-copperhead-feature-parity-candidates-items-98-to-115) in a new `Copperhead parity` lane (step 10; zero-dependency items `105, 108, 110, 111, 112, 113, 114` can run in parallel at any time). Highest-value items identified in the trawl: **98** (poured inner-layer cost), **101** (layout reuse from a reference board), **102** (measured placement intent audit), **103** (connector edge and mating-face rules), and **112** (designer-parity route survey).
 
 ### 2026-12-16: Pre-ship follow-ups audited from PRs #1–#252 (Phase R, items 88–97)
 
@@ -1003,6 +1010,24 @@ item's work can be done on a cloud machine.
 | 95 | Large-board compute and memory scaling follow-ups | VM, PC | heuristic, router_portfolio, router_endgame, router_repair, tests | 81 | open |
 | 96 | Thermal/DC solver and analytical placer scaling for large and complex boards | CI, VM, PC | thermal_dc, placer, region_infer, thermal_placement, tests | 45, 46, 47, 48 | open |
 | 97 | Geometry and core test-hygiene cleanups | CI, VM | geometry, router_grid, router_internal, test_router, test_geometry, test_tools | | open |
+| 98 | Automatic track cost on poured inner layers | VM, PC | router_grid, dru_rules, CLI, README | 65, 67, 68 | open |
+| 99 | Clearance-margin metrics and spacious-first routing stage | VM, PC | router report, routing_plan, bench | 72 | open |
+| 100 | Net assertions from datasheet bounds | CI, VM | board_audit, audit_report, CLI, tests | 71 | open |
+| 101 | Layout reuse from a reference board | VM, PC | placer, placement_io, CLI, placement_eval | 46 | open |
+| 102 | Placement intent audit with measured values | CI, VM | region_infer, board_audit, audit_report, tests | 47, 71 | open |
+| 103 | Connector edge and mating-face placement rules | VM | placer, placement_io, floorplan schema, tests | 46 | open |
+| 104 | Input pre-flight check with stable refusal codes | CI | CLI, kicad_pcb, placement_io, dru_rules, tests | 65, 67 | open |
+| 105 | Copperhead golden microboards as a third test corpus | CI | bench corpus, corpus tools, Python tests | | open |
+| 106 | Metamorphic degradation tests for post-route audits | CI | test_board_audit, test_audit_report | 71 | open |
+| 107 | IPC-D-356 pad oracle for native `.kicad_pcb` reader | VM | native_roundtrip_check, Python tests | 65 | open |
+| 108 | Checker disagreement ledger between verifier and KiCad DRC | VM | kicad_roundtrip, bench_history, BENCHMARK_HISTORY | | open |
+| 109 | Canonical board-facts text view for `git diff` | CI | kicad_pcb, CLI, README, tests | 65 | open |
+| 110 | Environment diagnostic report with `--doctor` | CI, PC | CLI, page_alloc, kicad_plugin, tests | | open |
+| 111 | Copperhead out-of-process engine adapter for HyperRoute | VM | tools, OTHER_ROUTERS | | open |
+| 112 | Designer-parity route survey across all 29 boards | VM, PC | bench, compare_routes, bench_history | | open |
+| 113 | Harness self-test with empty, designer and offline rescore modes | CI, VM | connectivity_score, paired_bench, Python tests | | open |
+| 114 | Input-order DSN permutation variance test | VM, PC | determinism, bench sweeps | | open |
+| 115 | Copperhead parity gaps on existing placement, plane, audit, plan and corpus modules | CI, VM, PC | part_data, placer, region_infer, placement_eval, dru_rules, power_planes, board_audit, audit_report, routing_plan, cli | 43, 46, 47, 61, 67, 68, 71, 72, 93 | open |
 
 ### Order of work
 
@@ -1041,6 +1066,10 @@ than a wave has items, take them in the order the wave lists them.
 9. **Pre-ship hardening, harness, CLI/plugin and scaling follow-ups (Phase R, audited from PRs #1–#252):**
    **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96** and **97** (items 90 and 97 have no
    open dependencies and may be taken in parallel at any time; item 88 sits in step 5 ahead of item 20's release tag).
+10. **Copperhead feature-parity additions and existing-item follow-ups (Phase S, audited 2026-12-16):**
+    **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**,
+    **109**, **110**, **111**, **112**, **113**, **114** and **115** (items 105, 108, 110, 111, 112,
+    113 and 114 have no open dependencies and may be taken in parallel at any time).
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22: start once the speed
 items in flight have their pull requests raised, with the first that makes sense, then through
@@ -1108,6 +1137,26 @@ flowchart LR
     i95["95 Large-board compute and memory scaling follow-ups"]
     i96["96 Thermal/DC solver and analytical placer scaling"]
     i97["97 Geometry and core test-hygiene cleanups"]
+  end
+  subgraph copperhead [Lane: Copperhead parity]
+    i98["98 Automatic track cost on poured inner layers"]
+    i99["99 Clearance-margin metrics and spacious-first stage"]
+    i100["100 Net assertions from datasheet bounds"]
+    i101["101 Layout reuse from a reference board"]
+    i102["102 Placement intent audit with measured values"]
+    i103["103 Connector edge and mating-face rules"]
+    i104["104 Input pre-flight with stable refusal codes"]
+    i105["105 Copperhead golden microboards corpus"]
+    i106["106 Metamorphic degradation tests for audits"]
+    i107["107 IPC-D-356 pad oracle for native reader"]
+    i108["108 Checker disagreement ledger"]
+    i109["109 Canonical board-facts text view for git diff"]
+    i110["110 Environment diagnostic report with --doctor"]
+    i111["111 Copperhead engine adapter for HyperRoute"]
+    i112["112 Designer-parity route survey"]
+    i113["113 Harness self-test with noop, gold and rescore"]
+    i114["114 Input-order DSN permutation variance test"]
+    i115["115 Copperhead parity gaps on existing modules"]
   end
   subgraph later [Later]
     i5["5 Lee's boards"]
@@ -1186,7 +1235,32 @@ flowchart LR
   i46 --> i96
   i47 --> i96
   i48 --> i96
+  i65 --> i98
+  i67 --> i98
+  i68 --> i98
+  i72 --> i99
+  i71 --> i100
+  i46 --> i101
+  i47 --> i102
+  i71 --> i102
+  i46 --> i103
+  i65 --> i104
+  i67 --> i104
+  i71 --> i106
+  i65 --> i107
+  i65 --> i109
+  i43 --> i115
+  i46 --> i115
+  i47 --> i115
+  i61 --> i115
+  i67 --> i115
+  i68 --> i115
+  i71 --> i115
+  i72 --> i115
+  i93 --> i115
 ```
+
+**2026-12-16 Phase S added (items 98–115, Copperhead feature-parity trawl):** eighteen items (**98–115**) are added in the `Copperhead parity` lane in step 10. **105**, **108**, **110**, **111**, **112**, **113** and **114** have no open dependencies; **98–104**, **106–107**, **109** and **115** follow their parent modules.
 
 **2026-12-16 Phase R added (items 88–97, PR #1–#252 shipping-fix audit):** ten grouped pre-ship hardening items (**88–97**) are added in the `pre-ship hardening` lane. **88**, **90** and **97** have no open dependencies (**88** sits in step 5 before **20**'s release tag); **89** and **91–96** follow their parent feature items in step 9.
 
@@ -1271,6 +1345,7 @@ item 27.
 | KRT parity | `include/kr/board.hpp`, `src/board.cpp`, `src/obstacles.cpp`, `src/verify.cpp`, `src/cli.cpp`, `src/router_grid.cpp`, `src/router_search.cpp`, `src/router_escape.cpp`, `src/router_cleanup.cpp`, `kicad_plugin/hyperroute_ipc/`, `docs/KRT_PARITY.md` (plus new native I/O and solver files created by items 56 and 65; 65 zone slice & 68 pulled into Wave 1 for Automatic Power Planes) | **65**; then **66**, **67**, **68** and **69**; then **70** and **71**; then **72** | Automatic Power Planes (Wave 1), full KRT feature parity and K1's KRT opens |
 | live UX and resilience | `src/cli.cpp`, `src/router.cpp`, `src/ses_writer.cpp` | **85**, **86** | Live browser routing viewer (`--live`), atomic checkpoints, graceful `Ctrl+C`, watchdog, `--initial-session` |
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **88**, **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96**, **97** | Pre-ship follow-ups audited from PRs #1–#252 (packaging, harness, arcs/diff-pairs, CLI/plugin, planes, recovery, scaling, hygiene) |
+| Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114**, **115** | Copperhead routing guardrails, placement reuse/audits, pre-flight, test corpus, CLI tools and designer-parity survey |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
 exactly the items the graph draws in its subgraphs other than "Later", grouped as the graph groups
@@ -7619,6 +7694,269 @@ touched.
 sleeps left in those tests, `>= 90%` C++ / `>= 80%` Python coverage on changed lines, and `0` new
 KiCad DRC.
 
+### Phase S: added on 2026-12-16: Copperhead feature-parity candidates (items 98 to 115)
+
+Eighteen items (**98 to 115**) from the 2026-12-16 trawl of Copperhead (`main` `f6a29b36` /
+`v0.15.1`, unmerged branch `pcb-placement` `313cc2a6`, unmerged branch `issue-141-layout-quality`,
+`copperheadhq/copperbench`, `copperheadhq/PCBGolf`, `https://copperhead.sh/`, and
+`https://docs.copperhead.sh/`). Every candidate is verified not to duplicate features already built
+on `main` (`e11bff3e`) or already planned in items `1`–`97`. All standing gates of
+[AGENTS.md](../AGENTS.md) hold on every item: `0` new KiCad DRC violations across all 29 boards,
+`1t == Nt` determinism, `>= 90%` C++ / `>= 80%` Python changed-line coverage, and `check_options.py`
+parity for every new CLI switch.
+
+### 98. Automatic track cost on poured inner layers
+
+**Status:** open
+
+**Why.** Copperhead measures the pour cover of each inner layer (`src/routing-engine/specctra-helper.py`: `poured_inner_layers`, `add_layer_costs` at `f6a29b36`; `docs/src/content/docs/reference/routing-survey.md`). A layer with `>= 80%` pour cover gets a track cost of `3`, cutting HackRF One's inner-layer route share from `64%` to `1%`. HyperRoute applies plane discipline only to planes created by `--auto-planes` or `--plane`; `--layer-cost` is manual and `--obstacle-zones` is a hard block.
+
+**Do.**
+- Add an opt-in option that derives per-layer track cost from existing copper pours on inner layers and records each layer and its pour cover in `--report`.
+- Let any manual `--layer-cost` value override the derived cost.
+- Keep output 100% byte-identical when the option is off.
+
+**Tests.** Unit tests for pour-cover calculation, `>= 80%` threshold behavior, manual override precedence, and `--report` JSON fields; 29-board regression confirming `0` lost connections and `0` new KiCad DRC violations.
+
+**Done when.** The opt-in option derives inner-layer cost from existing pours, manual `--layer-cost` overrides it, `--report` records each layer's pour cover and before/after inner-layer route share, 29/29 boards lose `0` connections with `0` new DRC, and default output stays byte-identical.
+
+### 99. Clearance-margin metrics and spacious-first routing stage
+
+**Status:** open
+
+**Why.** Copperhead (`pcb-placement` `313cc2a6`: `docs/src/content/docs/concepts/routing.md`, `src/pcb/verify/metrics.ts` `clearanceMargin`) routes every stage before the last at `1.5×` the clearance rule (capped at `0.5 mm`), then routes the final stage at the rule, and reports `clearance_min_ratio` and `tight_segment_share` (the share of segments within `10%` of the rule). HyperRoute's `--clearance-margin-um` is a single fixed value and `--report` has no clearance-margin metrics.
+
+**Do.**
+- Add `clearance_min_ratio` and `tight_segment_share` to `--report` (and `tools/bench.py` records).
+- Extend item 72's declarative routing plan (`src/routing_plan.cpp`) so a stage accepts an optional clearance scale (while continuing to reject unknown keys).
+- Keep output 100% byte-identical when the stage key is absent.
+
+**Tests.** Catch2 unit tests for `clearance_min_ratio`, `tight_segment_share`, stage-scale parsing and unknown-key rejection; 29-board A/B confirming `0` lost connections and `0` new KiCad DRC violations.
+
+**Done when.** `--report` emits both metrics for every board, routing-plan stages accept a clearance scale while rejecting unknown keys, a 29-board A/B shows `0` lost connections and `0` new DRC, and output stays byte-identical when the key is absent.
+
+### 100. Net assertions from datasheet bounds
+
+**Status:** open
+
+**Why.** `copperbench` (`tasks/do-tps5430-route-power-stage/README.md`, `scripts/lib/layout.ts`) converts datasheet layout guidance into measured per-net bounds: maximum routed copper area excluding pad copper, maximum conductor length against a pad-gap spanning tree, and minimum track width along the widest copper path. HyperRoute has `--keep-away`, `--net-current`, and min-cut analysis, but no declarative per-net bounds file checked by `board_audit`.
+
+**Do.**
+- Define a strict JSON per-net bounds schema (maximum routed copper area excluding pads, maximum length, and minimum widest-path width) and load it in a read-only post-route check (`src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`).
+- Emit measured vs permitted values for every bound in `--audit-json` and `--report-html`.
+
+**Tests.** Catch2 tests covering valid/invalid schemas, pad-copper exclusion, widest-path width, and synthetic good vs bad TPS5430-style power-stage fixtures; byte-identity test proving routed copper never changes with or without the bounds file.
+
+**Done when.** The strict JSON bounds file checks area, length and minimum path width per named net, `--audit-json` reports measured and permitted values, a reference route passes while bad routes fail each bound, and routed copper stays byte-identical.
+
+### 101. Layout reuse from a reference board
+
+**Status:** open
+
+**Why.** Copperhead (`pcb-placement` `313cc2a6`: `docs/src/content/docs/concepts/placement.md`, `src/pcb/engines/reuse/{match.ts,transfer.ts,delta.ts,variants.ts}`) supports revision layout reuse: 6-tier component matching (strongest first), a single rigid transform (translation plus quarter turn, no scale, no mirror) fitted on fixed anchors or outline center, a delta report (added, removed, changed footprints, changed nets), and three variants (keep legal reference poses, repack with pull toward reference, or ignore reference). HyperRoute item 46 is strictly reference-free for evaluation and provides no revision-reuse mode.
+
+**Do.**
+- Add a standalone opt-in layout-reuse mode in `src/placer.cpp`, `src/placement_io.cpp`, and `src/cli.cpp` (strictly isolated from item 46/61's reference-free evaluation path) with 6-tier matching, single rigid transform fitting, delta JSON emission, and the three reuse variants.
+
+**Tests.** Catch2 tests for a board revision pair (matched legal poses preserved, added parts placed legally, unfittable parts named, delta JSON verified, `1t == Nt` determinism) and proof that item 46's reference-free outputs remain byte-identical.
+
+**Done when.** Revision pairs preserve legal matched relative poses, added parts legalize cleanly or report exact fit failures, delta JSON lists added/removed/changed parts, output is `1t == Nt` deterministic, and item 46's reference-free inputs stay byte-identical.
+
+### 102. Placement intent audit with measured values
+
+**Status:** open
+
+**Why.** Copperhead (`pcb-placement` `313cc2a6`: `src/pcb/intent/critical.ts`, `src/pcb/verify/checkers/placement-intent.ts`; `copperbench` `scripts/lib/layout.ts` `loopArea`) classifies 14 electrical placement relations (including decoupling, bootstrap, crystal, hot loop and output chain), identifies unnamed switch nodes from topology, and audits measured vs permitted values for hot-loop area through loop pads, chain order and detour, crystal-to-edge distance, radio-module edge placement, and foreign-block hull intrusion. HyperRoute's `region_infer` provides weights and decoupling distance but lacks bootstrap classification and these measured placement-intent checks.
+
+**Do.**
+- Extend `src/region_infer.cpp` with bootstrap and topology-inferred unnamed switch-node classification.
+- Add read-only measured placement-intent checks (hot-loop area, chain order/detour, crystal edge distance, radio edge placement, and foreign-block hull intrusion) to `src/board_audit.cpp` and `src/audit_report.cpp`.
+
+**Tests.** One synthetic failing fixture per check, exact/bounded loop-area pad-choice tests, unnamed-pin buck-converter switch-node topology test, and label agreement against the item 47 corpus.
+
+**Done when.** Each synthetic breaking fixture triggers its exact audit finding with measured and permitted values, loop-area evaluation is exact or explicitly skipped, unnamed buck switch nodes infer from topology, and inferred classes match independent labels on the item 47 corpus.
+
+### 103. Connector edge and mating-face placement rules
+
+**Status:** open
+
+**Why.** Copperhead (`pcb-placement` `313cc2a6`: `openspec/changes/add-pcb-layout-framework/adr/0013-connector-edges.md`, `src/pcb/engines/legalize.ts` `matingFace`, `placeMechanical`) derives a board edge for each connector from its block region, detects the mating face from asymmetric footprint body overhang (e.g. USB-C receptacle), rotates that face outward, and places the part at `copper-to-edge + 250 µm` while leaving vertical pin headers unrotated, excluding push-buttons with connector-style references, and preserving locked parts and stated intent. HyperRoute's floorplan currently has block keys only.
+
+**Do.**
+- Extend the floorplan schema and legalizer (`src/placer.cpp`, `src/placement_io.cpp`) with connector edge derivation, overhang mating-face outward rotation, and edge clearance placement, scoped strictly to `--place all` or off-board parts per decision 35.
+- Record each derived edge and its reason (including vertical pin header skips) in the placement report.
+
+**Tests.** Catch2 tests covering derived connector edges, asymmetric overhang outward rotation, vertical pin header preservation, push-button exclusion, stated-intent priority, and exact bit-level preservation of locked connectors.
+
+**Done when.** Unspecified connectors derive an edge with provenance in the place report, asymmetric overhangs face outward, vertical headers and push-buttons behave as specified, and locked connectors stay unchanged to the last digit.
+
+### 104. Input pre-flight check with stable refusal codes
+
+**Status:** open
+
+**Why.** Copperhead (`pcb-placement` `313cc2a6`: `src/pcb/verify/checkers/preflight.ts`, `specs/pcb-verification/spec.md`) runs one read-only input check before any engine starts, reporting stable refusal codes (`preflight.courtyard`, `preflight.annular`, `preflight.pad-count`, `preflight.unconnected-pin`, `preflight.outline`, `preflight.parity`, `preflight.stack`, `preflight.utilisation`) naming the offending part or net. HyperRoute holds these facts across separate readers without a single pre-route verdict.
+
+**Do.**
+- Add a read-only CLI pre-flight option (`src/cli.cpp`) over the existing `kicad_pcb`, `placement_io` and `dru_rules` readers that prints all input faults with stable codes and exits with a fixed non-zero code before routing starts.
+
+**Tests.** One targeted fixture per refusal code proving exact single-code isolation, plus clean-board verification confirming zero faults and byte-identical routing.
+
+**Done when.** The pre-flight option emits all faults with stable codes and exits cleanly, every code has an isolated regression fixture, and clean boards route byte-identically.
+
+### 105. Copperhead golden microboards as a third test corpus
+
+**Status:** open
+
+**Why.** Copperhead (`pcb-placement` `313cc2a6`: `test/fixtures/microboards/README.md`) and `copperbench` ship 18 small Apache-2.0 golden microboards with `expected.json` ground truth covering shorts, opens, overlaps, keepouts, clearance, via spans, 4-layer and 6-layer boards. HyperRoute does not currently test against these fixtures.
+
+**Do.**
+- Import the 18 Apache-2.0 microboards under `bench/corpus/` with a checked manifest recording source commit, licence and SHA-256 of every file (following `AGENTS.md`'s corpus rules).
+- Wire automated verifier and router tests in `tests/python/`.
+
+**Tests.** Manifest integrity test, verifier fault-matching test (each seeded short/open/clearance fault reported with zero false positives), and router completion + `0` new KiCad DRC check on `completion`, `four-layer` and `six-layer`.
+
+**Done when.** The corpus manifest tracks commit, licence and SHA-256, HyperRoute's verifier matches every seeded fault with no spurious faults, and the router completes `completion`, `four-layer` and `six-layer` with `0` new KiCad DRC violations.
+
+### 106. Metamorphic degradation tests for post-route audits
+
+**Status:** open
+
+**Why.** Copperhead (`issue-141-layout-quality`: `docs/src/content/docs/reference/layout-rules.md`) verifies audit monotonicity by degrading a reference board in four systematic ways (moving decoupling capacitors `15 mm`, narrowing a power net, shuffling placement, deleting the ground zone) and asserting that each change worsens the named metric and that deleting a checked component never improves the verdict. HyperRoute's item 71 tests one fixture per hazard but has no metamorphic monotonicity suite.
+
+**Do.**
+- Add metamorphic degradation tests in `tests/test_board_audit.cpp` and `tests/test_audit_report.cpp` covering all four degradations plus the deletion-must-not-improve invariant.
+
+**Tests.** Catch2 assertions verifying strictly worse audit findings on each degraded board and ensuring deleting decoupling capacitors never produces a better verdict than misplaced capacitors.
+
+**Done when.** All four degraded boards produce strictly worse audit findings on the named metrics and deleting checked parts never improves the audit verdict.
+
+### 107. IPC-D-356 pad oracle for native `.kicad_pcb` reader
+
+**Status:** open
+
+**Why.** `copperbench` (`scripts/lib/ipcd356.ts`) reads the IPC-D-356 netlist exported by `kicad-cli`, which states KiCad's authoritative absolute center, size, rotation, side and net of every pad. HyperRoute's native `.kicad_pcb` reader computes pad transforms itself without an independent KiCad oracle check.
+
+**Do.**
+- Extend `tools/native_roundtrip_check.py` (and `tests/python/`) to export IPC-D-356 via `kicad-cli` and cross-check every pad center from HyperRoute's native reader across all 29 boards, reporting the first disagreeing pad.
+
+**Tests.** Unit tests for IPC-D-356 parsing (rotated footprints, back-side parts, slotted holes) and a live 29-board KiCad verification run.
+
+**Done when.** Across all 29 boards (including rotated, back-side and slotted pads), every native-reader pad center agrees with KiCad's IPC-D-356 record within `1 µm`, and any mismatch names the first disagreeing pad.
+
+### 108. Checker disagreement ledger between verifier and KiCad DRC
+
+**Status:** open
+
+**Why.** Copperhead (`pcb-placement` `313cc2a6`: `specs/pcb-verification/spec.md`, `docs/src/content/docs/concepts/routing.md`) assigns one authority per rule domain and records a `checker_disagreement` event whenever two checkers disagree (finding `0.8 µm` to `30 µm` clearance discrepancies on Freerouting). HyperRoute counts new KiCad DRC violations but does not record copper where `verify_routes()` and KiCad DRC disagree.
+
+**Do.**
+- Record `verify` vs KiCad DRC disagreements (listing the copper item and both measured values) in `tools/kicad_roundtrip.py` and `tools/bench_history.py`, and surface per-board disagreement counts in `docs/BENCHMARK_HISTORY.md`.
+
+**Tests.** Python unit tests including a fixture with a known `5 µm` arc clearance discrepancy producing exactly one ledger entry, plus `test_tools.py` updates.
+
+**Done when.** Benchmark records log every `verify` vs KiCad DRC disagreement with both measured values, `docs/BENCHMARK_HISTORY.md` displays per-board counts, and the `5 µm` arc fixture emits one ledger entry.
+
+### 109. Canonical board-facts text view for `git diff`
+
+**Status:** open
+
+**Why.** Copperhead (`main` `f6a29b36`: `docs/src/content/docs/reference/cli.md` `pcb textconv`, `src/pcb-ir/textconv.ts`) prints one deterministic board fact per line in fixed canonical order (outline, copper layers, one line per footprint, copper digest per net, one line per zone) so a moved footprint changes one line and S-expression reordering changes zero lines. HyperRoute has no `textconv` view for `.kicad_pcb` diffs.
+
+**Do.**
+- Add a read-only CLI mode (`src/cli.cpp`, `src/kicad_pcb.cpp`, documented in `README.md`) that emits canonical per-line board facts and documents the two `git` settings to register it as a `diff` `textconv` driver.
+
+**Tests.** Catch2 tests proving a reordered `.kicad_pcb` produces an identical text view and a single moved via changes only its net's digest line, plus `tools/check_options.py`.
+
+**Done when.** Reordered `.kicad_pcb` files produce identical output, moving one via changes only its net line, `README.md` documents the `git` diff driver setup, and `check_options.py` passes.
+
+### 110. Environment diagnostic report with `--doctor`
+
+**Status:** open
+
+**Why.** Copperhead (`main` `f6a29b36`: `docs/src/content/docs/reference/cli.md` `doctor`, release `v0.15.1`) checks every tool and KiCad function required before a command starts so users do not get a false "ready" report followed by a routing failure. HyperRoute has host-dependent capabilities (large pages, AVX-512 dispatch, GPU backend, KiCad CLI/IPC server) with no single diagnostic command.
+
+**Do.**
+- Add `--doctor` to `src/cli.cpp` (reading `page_alloc`, SIMD dispatch, GPU availability, and KiCad CLI/IPC readiness) that prints one `ok` / `info` / `fail` line with reason per capability, performs zero network requests and writes zero files, and returns non-zero only when a required item fails.
+
+**Tests.** Catch2 CLI tests verifying output format, exit codes on required vs optional failures, zero file writes, and `tools/check_options.py`.
+
+**Done when.** `--doctor` reports every host capability with status and reason, makes no network call and writes no file, returns non-zero only on required failures, and passes `check_options.py`.
+
+### 111. Copperhead out-of-process engine adapter for HyperRoute
+
+**Status:** open
+
+**Why.** Copperhead (`pcb-placement` `313cc2a6`: `schemas/pcb/EngineManifest.schema.json`, `src/pcb/engines/routers/freerouting/adapter.ts`, `adr/0010-more-routers.md`) wraps external routers behind a manifest contract and runs copyleft engines as separate processes via DSN/SES. Because HyperRoute reads DSN and writes SES under AGPL-3.0-or-later, a thin adapter lets Copperhead and `copperbench` benchmark HyperRoute head-to-head against Freerouting without touching router code.
+
+**Do.**
+- Add a HyperRoute `EngineManifest` and thin out-of-process adapter script under `tools/` plus registration instructions in `docs/OTHER_ROUTERS.md`.
+
+**Tests.** Schema validation test against `EngineManifest` fields and end-to-end check routing Copperhead's `completion` microboard cleanly.
+
+**Done when.** The manifest declares HyperRoute as deterministic with its layer and via limits, the adapter routes the `completion` microboard cleanly for Copperhead's verifier, and `docs/OTHER_ROUTERS.md` gives the registration steps.
+
+### 112. Designer-parity route survey across all 29 boards
+
+**Status:** open
+
+**Why.** Copperhead (`main` `f6a29b36`: `docs/src/content/docs/reference/routing-survey.md`, `scripts/routing-survey/{compare.py,measure.py,prep.py}`) strips published boards (including teardrops, copper shapes on nets, and pour fills), routes them again, and compares five route-quality metrics against the human designer's board: minimum/median/maximum track width, share of length `>= 0.4 mm`, count of nets routed narrower than the designer, inner-layer length share, and via ratio. HyperRoute benchmarks vias, length, segments and acute angles, but does not measure designer width or layer parity.
+
+**Do.**
+- Extend `tools/compare_routes.py`, `tools/bench.py`, and `tools/bench_history.py` to strip teardrops/net copper shapes/pour fills cleanly, compute all five designer-parity metrics for both designer and HyperRoute boards, and display them in `docs/BENCHMARK_HISTORY.md` across all 29 boards.
+
+**Tests.** Unit tests in `tests/python/test_tools.py` for metric computation and enhanced strip completeness, plus a 29-board PC benchmark check.
+
+**Done when.** Benchmark records emit all five metrics for designer and HyperRoute boards, stripping removes teardrops/net copper shapes/pour fills, and `docs/BENCHMARK_HISTORY.md` shows all 29 boards.
+
+### 113. Harness self-test with empty, designer and offline rescore modes
+
+**Status:** open
+
+**Why.** `copperbench` (`README.md`: `--mode noop`, `--mode gold`, `--rescore`) validates its scoring harness without invoking any router: an empty (`noop`) run must fail every discriminating check, a designer (`gold`) run must pass every check, and `--rescore` recomputes stored records offline. HyperRoute currently has no gate proving that its connectivity scorer discriminates cleanly on every corpus board.
+
+**Do.**
+- Add `--mode noop`, `--mode gold`, and `--rescore` self-test modes to `tools/connectivity_score.py` and `tools/paired_bench.py`, and cover them in `tests/python/`.
+
+**Tests.** Python tests verifying that every stripped corpus board scores `0` new connections in `noop` mode, every complete designer board scores complete in `gold` mode, and `--rescore` reproduces stored verdicts bit-identically.
+
+**Done when.** All three self-test modes pass across the corpus and `--rescore` reproduces identical verdicts from stored records.
+
+### 114. Input-order DSN permutation variance test
+
+**Status:** open
+
+**Why.** Copperhead (`pcb-placement` `313cc2a6`: `docs/src/content/docs/concepts/routing.md`) permutes input DSNs to measure order sensitivity and variance. HyperRoute is strictly deterministic for one input file, but no tool currently measures how routed count, vias, and wire length vary when net or component declaration order in the DSN is permuted.
+
+**Do.**
+- Add a seeded DSN permutation generator and variance sweep driver in `tools/determinism.py` (recording results under `bench/sweeps/`).
+
+**Tests.** Unit tests for deterministic seeded DSN permutation (preserving exact net/component/pad semantics) and an 8-demo PC sweep reporting routed count, vias and length ranges per board.
+
+**Done when.** The tool emits `N` seeded permuted DSNs and the 8-demo sweep records per-board routed count, via count and wire-length ranges.
+
+### 115. Copperhead parity gaps on existing placement, plane, audit, plan and corpus modules
+
+**Status:** open
+
+**Why.** The 2026-12-16 Copperhead trawl identified 13 concrete sub-capabilities missing from existing HyperRoute items (`43, 46, 47, 54, 61, 67, 68, 71, 72, 93`). Capturing them in one open follow-up item ensures none is lost when items `43`–`72` close:
+1. **Item 43 (`pcb-layout-intent/spec.md`):** turn datasheet layout rules with page citations into structured placement constraints.
+2. **Item 46 (`preflight.ts`, `intent/language.ts`, `concepts/placement.md`):** per-side board utilization gate (`62%` warn, `95%` refuse); per-part floorplan keys (fixed point, board edge, attachment to a named pin with maximum distance); tiered candidate ranking with tolerance bands (`10%` loop area, `5%` length) and per-candidate reasons.
+3. **Item 47 (`intent/subsystems.ts`):** compete each partition source (intent, sheet, nearest anchor, Louvain) as variants scored by a purity metric instead of taking the first source that applies.
+4. **Item 54 (`adr/0001-pcbworld.md`):** PCBWorld routability formula, two DRC count modes, and four provenance labels on every report (benchmark version, fab profile, checker versions, budget).
+5. **Item 61 (`reuse/critical-route.ts`, `copperheadhq/PCBGolf`):** fast `6–20 s` critical-nets-only routing probe to screen many placement candidates, plus optional compactness score (`bounding volume + 50 * vias + 5000 * copper_layers`).
+6. **Items 67 & 71 (`adr/0006-critical-drc-and-profile.md`):** explicit critical vs advisory DRC type lists per fab profile, selecting profile from copper layer count and refusing mismatched profiles.
+7. **Item 68 (`specctra-helper.py` `ground_vias`):** automatic stitching pitch from board size (`2–5 mm`) while guaranteeing grid vias never land inside another net's pour.
+8. **Item 71 (`checkers/returnpath.ts`):** two-layer return-path metrics (bottom-layer signal length and stitching vias within `5 mm` of each connector).
+9. **Item 72 (`src/pcb/evidence.ts`):** include input-board SHA-256 and output-board SHA-256 inside verdict reports (`audit_report` / `routing_plan`) so later checks detect modified boards.
+10. **Item 93 (`src/routing-engine/route.ts`):** when wide power-net width loses connections, retry at netclass width, keep the better result, and report nets left narrow.
+
+**Do.**
+- Implement each of the 10 grouped sub-capabilities cleanly in its corresponding module (`part_data`, `placer`, `region_infer`, `placement_eval`, `dru_rules`, `power_planes`, `board_audit`, `audit_report`, `routing_plan`, `cli` and benchmark tools) as opt-in extensions or additive report fields so default routing remains `0` new DRC and `1t == Nt` deterministic.
+
+**Tests.** Targeted unit and regression tests for each sub-capability (utilization gate warn/refuse, per-part floorplan keys, partition purity ranking, critical-net probe, fab-profile DRC split/refusal, auto-stitch pitch foreign-pour guard, 2-layer return-path metrics, input/output hashes in verdict JSON, and power-width fallback reporting).
+
+**Done when.** All 13 Copperhead parity sub-capabilities are merged with unit tests, `>= 90%` C++ / `>= 80%` Python changed-line coverage, `0` new KiCad DRC violations on all 29 boards, and `1t == Nt` determinism.
+
 ## 5. Findings for later stages, and left out on purpose
 
 - **Curved, any-angle and arc traces.** Left out on purpose (also TopoR gap 1, decision 41;
@@ -7664,6 +8002,18 @@ KiCad DRC.
   bring it forward: a real board with a far-off item, or item 5's corpus.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Written on 2026-12-16 (Phase S, items 98 to 115 — Copperhead feature-parity trawl; `main` =
+`e11bff3e`):** by trawling `https://github.com/copperheadhq/copperhead` (`main` `f6a29b36` /
+`v0.15.1`, unmerged `pcb-placement` `313cc2a6`, unmerged `issue-141-layout-quality`),
+`copperheadhq/copperbench`, `copperheadhq/PCBGolf`, `https://copperhead.sh/`, and
+`https://docs.copperhead.sh/` via Parallel CLI (`parallel-cli extract` / `parallel-cli search`) and
+read-only GitHub API inspection, cross-checking every candidate against `main` (`e11bff3e`) and
+items `1`–`97`, adding Phase S (`items 98–115`) to `docs/PLAN.md` and `STATUS.md`, and running
+`tests/python/test_briefs.py`, `tests/python/test_dev_dashboard.py`, `tools/check_options.py`, and
+`tools/check_version.py --sources`. **No C++ code was compiled or changed, no board was routed or
+timed, and existing items `1`–`97` were left untouched for the consolidated post-benchmark
+reconciliation PR.**
 
 **Written on 2026-12-16 (Phase R, items 88 to 97 — PR `#1`–`#252` shipping-fix audit; `main` =
 `8d88aa04`):** by fetching all 251 pull requests (`#1`–`#252`, open and closed) via the GitHub API,

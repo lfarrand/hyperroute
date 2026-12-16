@@ -1,5 +1,17 @@
 # HyperRoute: status
 
+**Plan update on 2026-12-16 (against `main` at `e11bff3e`, Copperhead feature-parity trawl).**
+Copperhead (`main` `f6a29b36` / `v0.15.1`, unmerged branch `pcb-placement` `313cc2a6`, unmerged
+branch `issue-141-layout-quality`, `copperbench`, `PCBGolf`, `copperhead.sh`, and
+`docs.copperhead.sh`) was trawled via Parallel CLI and cross-checked against live `main`
+(`e11bff3e`) and items `1`–`97`. Eighteen new items (**98 to 115**,
+[Phase S](docs/PLAN.md#phase-s-added-on-2026-12-16-copperhead-feature-parity-candidates-items-98-to-115):
+17 new Copperhead candidates `N1`–`N17` plus 13 grouped parity gaps on existing items) were added
+to [docs/PLAN.md](docs/PLAN.md) in step 10 under a new `Copperhead parity` lane, bringing the
+numbered plan to **115 items — 50 done, 3 in progress, 61 open, and 1 blocked**. Status closeouts
+for items 1–87 merged since `c76daf1b` stay deferred to the consolidated post-benchmark
+reconciliation pass.
+
 **Plan update on 2026-12-16 (against `main` at `8d88aa04`, PR #1–#252 shipping-fix audit).** All
 251 open and closed pull requests (`#1`–`#252`) were audited for remaining undone "What I would fix
 before shipping" items and verified against live `main` (`8d88aa04`). Ten grouped pre-ship
@@ -221,6 +233,7 @@ compute. In short:
 8. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
 9. Pre-ship hardening, harness, CLI/plugin and scaling follow-ups (Phase R, audited from PRs #1–#252): **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96** and **97** (items 90 and 97 have no open dependencies; item 88 sits in step 5 ahead of item 20).
+10. Copperhead feature-parity additions and existing-item follow-ups (Phase S, audited 2026-12-16): **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114** and **115** (items 105, 108, 110, 111, 112, 113 and 114 have no open dependencies).
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
 flight have their pull requests raised: 36, 37, 38, 39 and 40 are done. Next are 14, 15 and 41.
