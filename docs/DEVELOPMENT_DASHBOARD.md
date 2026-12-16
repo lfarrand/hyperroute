@@ -1,6 +1,6 @@
 # Development dashboard
 
-The dashboard shows live project metrics, both dependency graphs, main CI jobs and recent activity. The numbered plan comes from `docs/PLAN.md`. The 50-step roadmap comes from the reviewed data in `docs/NEXT_50.html`. Select a node to see its prerequisites and successors, or choose **Show full graph**. Dashed edges show scheduling order. A plan status changes when the underlying plan changes.
+The dashboard shows live project metrics, both dependency graphs, main CI jobs and recent activity. The numbered plan comes from `docs/PLAN.md`. The roadmap steps come from the reviewed data in `docs/NEXT_STEPS.html`, the queue of work that [the next steps](NEXT_STEPS.md) lists. Select a node to see its prerequisites and successors, or choose **Show full graph**. Dashed edges show scheduling order. A plan status changes when the underlying plan changes.
 
 ## On the PC
 
@@ -10,7 +10,7 @@ From the repository, run the publisher with Python 3.10 or later, Git, and GitHu
 python tools/dev_dashboard.py --output D:/hr-analysis/hyperroute-dashboard --interval 120
 ```
 
-Open `index.html` from that output directory. The publisher checks GitHub every two minutes and the page reads the local snapshot every 30 seconds. It shows the open roadmap branch while that branch exists, the local committed source change and the latest main CI result with its revision. On a failed poll it retains the last successful observation and identifies the stale source. To stop a background publisher, create an empty `STOP` file in the output directory. Remove that file before restarting.
+Open `index.html` from that output directory. The publisher checks GitHub every two minutes and the page reads the local snapshot every 30 seconds. It shows the plan and the roadmap steps as they are at the newest commit of `main`, the local checkout's branch and committed source, and the latest main CI result with its revision. On a failed poll it retains the last successful observation and identifies the stale source. To stop a background publisher, create an empty `STOP` file in the output directory. Remove that file before restarting.
 
 ## On Cloudflare
 
