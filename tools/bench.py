@@ -409,6 +409,8 @@ def main():
                     help="cap for the whole prepare/route/DRC step per board (default: route timeout + 900 s, or 1800 s)")
     ap.add_argument("--keep-pours", action="store_true",
                     help="keep copper pours and leave their nets to them (zones refilled before DRC)")
+    ap.add_argument("--no-swig", action="store_true",
+                    help="run kicad_roundtrip.py with --no-swig (pure-Python + kicad-cli, no import pcbnew)")
     ap.add_argument("--explain-unrouted", action="store_true",
                     help="ask hyperroute why each pad it left unrouted was left (its --explain-unrouted) and "
                          "add a table of the answers; other routers are run as they are")
@@ -482,7 +484,10 @@ def main():
                 extra = ["--keep-pours"] + extra
             if args.route_timeout:
                 extra = ["--route-timeout", str(args.route_timeout)] + extra
-            cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", board, outdir, router] + extra
+            cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", board, outdir, router]
+            if args.no_swig:
+                cmd.insert(2, "--no-swig")
+            cmd += extra
             code, out, err = run_tree(cmd, outer)
             name = os.path.splitext(os.path.basename(board))[0]
             if code is None:  # the whole-board cap: still recorded, with its version, like any row

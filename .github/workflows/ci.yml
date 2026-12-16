@@ -134,7 +134,7 @@ jobs:
             tests: ""
           - name: tsan
             flags: -fsanitize=thread
-            tests: -R "router|speculation"
+            tests: -R "router|speculation|live_view"
     name: sanitizers (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v5
@@ -221,7 +221,7 @@ jobs:
         # here and in planner-gate.yml, together with the baselines.
         uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
-          version: "10.0.8"
+          version: "10.0.9"
           packages: kicad kicad-demos
       - name: KiCad's Python module
         run: python3 -c "import pcbnew; print(pcbnew.Version())"
@@ -238,9 +238,13 @@ jobs:
           max-size: 500M
       - name: Build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build build --parallel 4
+          cmake --build build --target hyperroute kr_tests --parallel 4
+      - name: Verify live KiCad via-span write-back DRC
+        env:
+          KR_REQUIRE_LIVE: "1"
+        run: ./build/tests/kr_tests "[via_spans][kicad_pcb]"
       - name: Route the demos and the rule-fidelity corpus
         # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
         # The corpus boards carry a POWER width and an HV clearance as KiCad custom rules, which
@@ -290,6 +294,7 @@ jobs:
         # API cannot be reached fails the step (exit 3); it does not skip.
         env:
           KR_ROUTER: ${{ github.workspace }}/build/hyperroute
+          KR_TESTS: ${{ github.workspace }}/build/tests/kr_tests
           KR_REQUIRE_LIVE: "1"
         # Every command runs even after one fails, so the coverage figure is always reported.
         run: |
@@ -317,6 +322,7 @@ jobs:
             active=$((active + 1))
           }
           run_bg test_tools 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tools.py || rc=1'
+          run_bg test_native_roundtrip 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_native_roundtrip.py || rc=1'
           run_bg test_route_preview 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_preview.py || rc=1'
           run_bg test_pad_explain 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pad_explain.py || rc=1'
           run_bg test_graphic_keepouts 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_graphic_keepouts.py || rc=1'
@@ -342,6 +348,11 @@ jobs:
           run_bg test_conflict_graph_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_conflict_graph_replay.py || rc=1'
           run_bg test_cheap_screens 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cheap_screens.py || rc=1'
           run_bg test_tls_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tls_replay.py || rc=1'
+          run_bg test_current_sizing 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_current_sizing.py || rc=1'
+          run_bg test_power_planes 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_power_planes.py || rc=1'
+          run_bg test_visual_report 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_visual_report.py || rc=1'
+          run_bg test_plugin_tabs 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plugin_tabs.py || rc=1'
+          run_bg test_part_data_fetch 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_part_data_fetch.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

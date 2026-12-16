@@ -31,6 +31,8 @@ const auto never = [] { return false; };
 RouterOptions opts() {
     RouterOptions o;
     o.edge_clearance_um = 300;
+    o.wide_batch = false;
+    o.max_iterations = 40;
     return o;
 }
 
@@ -1006,10 +1008,13 @@ TEST_CASE("router: the first pass at once without the per-net profile, and with 
         check_same_work(plain, r);
         CHECK(at_once_nets(r) == r.nets_to_route);
     }
-    // Connection-level negotiation and the escape planner do not touch the first pass's rule.
+    // Connection-level negotiation and disabling the escape planner do not touch the first pass's rule.
     for (int which = 0; which < 2; ++which) {
         RouterOptions v = base;
-        (which == 0 ? v.partial_negotiation : v.escape_planner) = true;
+        if (which == 0)
+            v.partial_negotiation = true;
+        else
+            v.escape_planner = false;
         const RouteResult plain = route_board(b, v);
         v.first_pass_at_once = true;
         const RouteResult r = route_board(b, v);

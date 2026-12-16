@@ -119,21 +119,20 @@ TEST_CASE("profile: phases run in order and add up to the totals", "[profile]") 
     RouteResult r = route_board(b, opts());
     check_sums(r);
     const auto v = names(r);
-    REQUIRE(v.size() >= 8);
+    REQUIRE(v.size() >= 10);
     CHECK(v.front() == "setup");
-    CHECK(v[1] == "static build");  // no escape planning unless asked for
-    CHECK(v[2] == "negotiate 1");
+    CHECK(v[1] == "escape planning");  // Step C9: escape planner is on by default
+    CHECK(v[2] == "static build");
+    CHECK(v[3] == "negotiate 1");
     CHECK(v.back() == "verify");
     // One phase per negotiation pass, numbered from 1.
     int passes = 0;
     for (const auto& n : v)
         if (n.rfind("negotiate ", 0) == 0) CHECK(n == "negotiate " + std::to_string(++passes));
     CHECK(passes == r.iterations);
-    for (const char* n : {"endgame", "second chance", "repair", "cleanup", "cleanup second chance", "via pair removal",
-                          "layer-change reroute", "export", "smoothing"})
+    for (const char* n : {"escape planning", "endgame", "second chance", "repair", "cleanup", "cleanup second chance",
+                          "via pair removal", "layer-change reroute", "finish escapes", "export", "smoothing"})
         CHECK(has_phase(r, n));
-    CHECK_FALSE(has_phase(r, "escape planning"));
-    CHECK_FALSE(has_phase(r, "finish escapes"));
     // Routing work happens in negotiation; setup does none.
     CHECK(find_phase(r, "setup")->expansions == 0);
     CHECK(find_phase(r, "negotiate 1")->expansions > 0);
@@ -155,12 +154,13 @@ TEST_CASE("profile: phases run in order and add up to the totals", "[profile]") 
 TEST_CASE("profile: phases that don't run are left out", "[profile]") {
     Board b = grid_board();
     RouterOptions o = opts();
+    o.escape_planner = false;
     o.cleanup = false;
     o.repair_rounds = 0;
     RouteResult r = route_board(b, o);
     check_sums(r);
-    for (const char* n :
-         {"repair", "cleanup", "cleanup second chance", "via pair removal", "layer-change reroute", "smoothing"})
+    for (const char* n : {"escape planning", "repair", "cleanup", "cleanup second chance", "via pair removal",
+                          "layer-change reroute", "finish escapes", "smoothing"})
         CHECK_FALSE(has_phase(r, n));
     CHECK(has_phase(r, "endgame"));
     CHECK(has_phase(r, "second chance"));
@@ -191,6 +191,8 @@ TEST_CASE("profile: counts are the same for 1 and N threads", "[profile]") {
 TEST_CASE("profile: negotiation passes account for their batches", "[profile]") {
     Board b = grid_board();
     RouterOptions o = opts();
+    o.wide_batch = false;
+    o.max_iterations = 40;
     RouteResult r = route_board(b, o);
     const PhaseProfile* p1 = find_phase(r, "negotiate 1");
     REQUIRE(p1);
@@ -229,6 +231,8 @@ TEST_CASE("profile: a net deferred from its batch is counted as rerouted alone",
     s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 16000 9500 16000))\n";
     Board b = read_dsn(make_dsn(s));
     RouterOptions o = opts();
+    o.wide_batch = false;
+    o.max_iterations = 40;
     o.threads = 2;
     RouteResult r = route_board(b, o);
     check_sums(r);
@@ -758,6 +762,8 @@ TEST_CASE("profile: --profile-corridors leaves routes identical, partitions nego
     Board b = read_dsn(make_dsn(s));
 
     RouterOptions base = opts();
+    base.wide_batch = false;
+    base.max_iterations = 40;
     base.grid_um = 40;  // ~1000 x 500 = 500k cells/layer -> coarse corridors active
     base.threads = 1;
     RouteResult r_off = route_board(b, base);
@@ -838,6 +844,8 @@ TEST_CASE("profile: --profile-corridors leaves routes identical, partitions nego
     Board b2 = read_dsn(make_dsn(s2));
 
     RouterOptions so_off = opts();
+    so_off.wide_batch = false;
+    so_off.max_iterations = 40;
     so_off.grid_um = 40;
     so_off.threads = 2;
     RouteResult rs_off = route_board(b2, so_off);

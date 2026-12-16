@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace kr::detail {
 
@@ -49,6 +50,21 @@ int disk_max_count(const uint16_t* count, const uint16_t* site_nz, const Span* s
         }
     }
     return best;
+}
+
+// Exact overflow-safe integer predicate for the sequential negotiation marginal-yield stop rule
+// (Step S12, plan item 40, decision 32): returns true iff
+//   window_exp > max_exp_per_cleared * max(1, window_cleared),
+// where window_cleared = prev_best > cur_best ? (prev_best - cur_best) : 0.
+inline bool marginal_yield_exceeded(long long window_exp, std::size_t prev_best, std::size_t cur_best,
+                                    long long max_exp_per_cleared) {
+    if (max_exp_per_cleared <= 0 || window_exp < max_exp_per_cleared) return false;
+    const std::size_t window_cleared = prev_best > cur_best ? (prev_best - cur_best) : 0;
+    const std::size_t denom_u = std::max<std::size_t>(1, window_cleared);
+    if (denom_u > static_cast<std::size_t>(std::numeric_limits<long long>::max())) return false;
+    const long long denom = static_cast<long long>(denom_u);
+    if (max_exp_per_cleared > std::numeric_limits<long long>::max() / denom) return false;
+    return window_exp > max_exp_per_cleared * denom;
 }
 
 }  // namespace kr::detail

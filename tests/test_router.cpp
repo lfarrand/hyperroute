@@ -926,6 +926,7 @@ TEST_CASE("router: clean-up never makes the routing worse", "[router]") {
     };
     for (int iters : {1, 40}) {
         RouterOptions o = opts();
+        o.wide_batch = false;
         o.max_iterations = iters;
         o.cleanup = false;
         RouteResult off = route_board(b, o);
@@ -1870,11 +1871,13 @@ TEST_CASE("router: no escape is kept for pins existing copper already connects (
 
 TEST_CASE("router: the escape planner gives fine-pitch pins a stub and via, kept where used", "[router][escape]") {
     Board b = read_dsn(make_dsn(quad_part(15000, 15000, 6000, /*bottom_targets=*/true)));
+    CHECK(RouterOptions{}.escape_planner);
     RouterOptions off = opts();
+    off.escape_planner = false;
     RouteResult r0 = route_board(b, off);
     CHECK_FALSE(has_note(r0, "escape planner"));
     RouterOptions on = opts();
-    on.escape_planner = true;
+    CHECK(on.escape_planner);
     on.threads = 1;
     RouteResult r1 = route_board(b, on);
     for (const auto& n : r1.notes) UNSCOPED_INFO(n);
@@ -2406,6 +2409,84 @@ TEST_CASE("router: escape planner skips 0.65 mm QFP whose pad gap exceeds defaul
         CHECK(verify_routes(bt, r, on).empty());
         for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
             if (r.nets[ni].complete()) CHECK(copper_connected(bt, r, static_cast<int>(ni)));
+    }
+}
+
+TEST_CASE("router: escape planner handles KiCad 10.0.9 1nm RoundRect quantization on 0.50 mm QFP while skipping 0.65 mm PQFP",
+          "[router][escape]") {
+    // KiCad 10.0.9 exports 300 um RoundRect pads on 0.50 mm pitch QFPs with 0.001 um quantization
+    // (-149.999..+150.000 -> 200.001 um pad-to-pad gap vs 200 um w_def_). The 1.0 um tolerance
+    // plans escapes on those 0.50 mm QFPs while still excluding 0.65 mm PQFPs (250.001 um gap).
+    auto make_qfp_board = [](double pitch, double half_w, double half_l) {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 30000;
+        s.width = 200;
+        s.clearance = 200;
+        std::ostringstream lib;
+        lib << std::fixed;
+        lib.precision(3);
+        // Mirror KiCad 10.0.9's 0.001 um asymmetric polygon quantization (-half_w + 0.001 .. +half_w),
+        // yielding facing pad edges separated by pitch - (2*half_w - 0.001) = (pitch - 2*half_w) + 0.001 um.
+        const double neg_w = -half_w + 0.001;
+        lib << "    (padstack QfpVert (shape (polygon F.Cu 0 " << neg_w << " " << -half_l << " " << half_w << " "
+            << -half_l << " " << half_w << " " << half_l << " " << neg_w << " " << half_l << ")) (attach off))\n"
+            << "    (padstack QfpHoriz (shape (polygon F.Cu 0 " << -half_l << " " << neg_w << " " << half_l << " "
+            << neg_w << " " << half_l << " " << half_w << " " << -half_l << " " << half_w << ")) (attach off))\n"
+            << "    (image BOT1 (pin Rect[B]Pad_400_um 1 0 0))\n"
+            << "    (padstack Rect[B]Pad_400_um (shape (rect B.Cu -200 -200 200 200)) (attach off))\n"
+            << "    (image QFP16";
+        const double off[4] = {-1.5 * pitch, -0.5 * pitch, 0.5 * pitch, 1.5 * pitch};
+        int pin = 1;
+        for (int side = 0; side < 4; ++side)
+            for (double o : off) {
+                const bool vert = side < 2;
+                const double x = vert ? o : (side == 2 ? -3500 : 3500);
+                const double y = vert ? (side == 0 ? 3500 : -3500) : o;
+                lib << " (pin " << (vert ? "QfpVert " : "QfpHoriz ") << pin++ << " " << x << " " << y << ")";
+            }
+        lib << ")\n";
+        s.extra_library = lib.str();
+        s.comps.push_back({"QFP16", "U1", 15000, 15000});
+        pin = 1;
+        for (int side = 0; side < 4; ++side)
+            for (double o : off) {
+                const bool vert = side < 2;
+                const double x = 15000 + (vert ? o * 2 : (side == 2 ? -9000 : 9000));
+                const double y = 15000 + (vert ? (side == 0 ? 9000 : -9000) : o * 2);
+                const std::string tp = "T" + std::to_string(pin);
+                s.comps.push_back({"BOT1", tp, x, y});
+                s.nets.push_back({"N" + std::to_string(pin), {"U1-" + std::to_string(pin), tp + "-1"}});
+                ++pin;
+            }
+        return read_dsn(make_dsn(s));
+    };
+
+    RouterOptions on = opts();
+    REQUIRE(on.escape_planner);
+
+    SECTION("0.50 mm QFP (300 um pads, 200.001 um quantized gap vs 200 um w_def_): escape planner activates") {
+        const Board b = make_qfp_board(500.0, 150.0, 737.5);
+        on.grid_um = 100;
+        const RouteResult r = route_board(b, on);
+        for (const auto& n : r.notes) UNSCOPED_INFO(n);
+        CHECK(has_note(r, "fine-pitch pins given an escape via"));
+        CHECK_FALSE(has_note(r, "escape planner: 0 of"));
+        CHECK(verify_routes(b, r, on).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+            if (r.nets[ni].complete()) CHECK(copper_connected(b, r, static_cast<int>(ni)));
+    }
+
+    SECTION("0.65 mm PQFP (400 um pads, 250.001 um quantized gap vs 200 um w_def_): escape planner skips") {
+        const Board b = make_qfp_board(650.0, 200.0, 800.0);
+        on.grid_um = 90;
+        const RouteResult r = route_board(b, on);
+        CHECK_FALSE(has_note(r, "fine-pitch pins given an escape via"));
+        CHECK(verify_routes(b, r, on).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni) {
+            REQUIRE(r.nets[ni].complete());
+            CHECK(copper_connected(b, r, static_cast<int>(ni)));
+        }
     }
 }
 
@@ -4350,5 +4431,128 @@ TEST_CASE("exact copper index boundary band and hole clearance fallback stay exa
         CHECK(r.work.self_check.failures() == 0);
         CHECK(verify_routes(b, r, o).empty());
         for (std::size_t i = 0; i < b.nets.size(); ++i) CHECK(copper_connected(b, r, static_cast<int>(i)));
+    }
+}
+
+TEST_CASE("router: sequential negotiation marginal-yield stop rule (Step S12)", "[router][yield_stop]") {
+    SECTION("exact integer predicate boundary and overflow safety") {
+        // Disabled / below threshold.
+        CHECK_FALSE(detail::marginal_yield_exceeded(1000, 10, 10, 0));
+        CHECK_FALSE(detail::marginal_yield_exceeded(1000, 10, 10, -5));
+        CHECK_FALSE(detail::marginal_yield_exceeded(99, 10, 10, 100));
+
+        // Zero cleared (denom = 1): exact boundary window_exp == M vs M + 1.
+        CHECK_FALSE(detail::marginal_yield_exceeded(100, 10, 10, 100));
+        CHECK(detail::marginal_yield_exceeded(101, 10, 10, 100));
+        // Non-decreasing best (prev_best < cur_best) clamps cleared to 0 (denom = 1).
+        CHECK_FALSE(detail::marginal_yield_exceeded(100, 5, 8, 100));
+        CHECK(detail::marginal_yield_exceeded(101, 5, 8, 100));
+
+        // Positive cleared (denom = 3): exact boundary window_exp == 3 * M vs 3 * M + 1.
+        CHECK_FALSE(detail::marginal_yield_exceeded(300, 10, 7, 100));
+        CHECK(detail::marginal_yield_exceeded(301, 10, 7, 100));
+
+        // Overflow safety: M * denom exceeds LLONG_MAX and denom_u exceeds LLONG_MAX.
+        constexpr long long kMaxLL = std::numeric_limits<long long>::max();
+        CHECK_FALSE(detail::marginal_yield_exceeded(kMaxLL, 10, 8, (kMaxLL / 2) + 1));
+        CHECK_FALSE(detail::marginal_yield_exceeded(kMaxLL, std::numeric_limits<std::size_t>::max(), 0, 10));
+    }
+
+    // Congested 1-layer board with an impossible crossing (A vs B) plus independent nets so
+    // negotiation remains in conflict every pass and multi-thread batches exercise parallel workers.
+    BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"TP1", "A1", 3000, 3000}, {"TP1", "A2", 17000, 7000}, {"TP1", "B1", 3000, 7000},
+               {"TP1", "B2", 17000, 3000}, {"TP1", "C1", 2500, 1200}, {"TP1", "C2", 7500, 1200},
+               {"TP1", "D1", 12500, 1200}, {"TP1", "D2", 17500, 1200}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}, {"C", {"C1-1", "C2-1"}}, {"D", {"D1-1", "D2-1"}}};
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 2000 20010 2000 20010 2300 -10 2300))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 8000 20010 8000 20010 10010 -10 10010))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    auto make_opt = []() {
+        RouterOptions o = opts();
+        o.wide_batch = false;
+        o.stall_iterations = 0;  // isolate the marginal-yield rule from stall_iterations
+        o.max_iterations = 8;
+        o.yield_stop_window = 2;
+        o.yield_stop_min_pass = 4;
+        return o;
+    };
+
+    SECTION("disabled when yield_stop_exp_per_cleared == 0 and triggers at P_min when exceeded") {
+        RouterOptions off = make_opt();
+        off.yield_stop_exp_per_cleared = 0;
+        const RouteResult r_off = route_board(b, off);
+        CHECK(r_off.iterations == 8);
+        CHECK_FALSE(has_note(r_off, "on marginal yield"));
+        CHECK(verify_routes(b, r_off, off).empty());
+        for (std::size_t i = 0; i < b.nets.size(); ++i)
+            if (r_off.nets[i].complete()) CHECK(copper_connected(b, r_off, static_cast<int>(i)));
+
+        // Sum passes 3 and 4 (W = 2 window ending at pass P_min = 4).
+        long long w_exp_p4 = 0;
+        for (const auto& p : r_off.phases)
+            if (p.name == "negotiate 3" || p.name == "negotiate 4") w_exp_p4 += p.expansions;
+        REQUIRE(w_exp_p4 > 1);
+
+        // Exact boundary inside GridRouter::negotiate: M == window_exp does NOT fire at pass 4,
+        // while M == window_exp - 1 DOES fire at pass 4.
+        RouterOptions eq_opt = make_opt();
+        eq_opt.max_iterations = 4;
+        eq_opt.yield_stop_exp_per_cleared = w_exp_p4;
+        const RouteResult r_eq = route_board(b, eq_opt);
+        CHECK(r_eq.iterations == 4);
+        CHECK_FALSE(has_note(r_eq, "on marginal yield"));
+        CHECK(verify_routes(b, r_eq, eq_opt).empty());
+
+        RouterOptions trig_opt = make_opt();
+        trig_opt.yield_stop_exp_per_cleared = w_exp_p4 - 1;
+        const RouteResult r_trig = route_board(b, trig_opt);
+        CHECK(r_trig.iterations == 4);
+        CHECK_FALSE(r_trig.stopped_early);
+        CHECK(has_note(r_trig, "negotiation stopped after 4 passes on marginal yield"));
+        CHECK(verify_routes(b, r_trig, trig_opt).empty());
+        for (std::size_t i = 0; i < b.nets.size(); ++i)
+            if (r_trig.nets[i].complete()) CHECK(copper_connected(b, r_trig, static_cast<int>(i)));
+    }
+
+    SECTION("wide_batch never triggers the sequential marginal-yield stop rule") {
+        RouterOptions wb = make_opt();
+        wb.wide_batch = true;
+        wb.max_iterations = 6;
+        wb.yield_stop_exp_per_cleared = 1;
+        const RouteResult r_wb = route_board(b, wb);
+        CHECK(r_wb.iterations == 6);
+        CHECK_FALSE(has_note(r_wb, "on marginal yield"));
+        CHECK(verify_routes(b, r_wb, wb).empty());
+        for (std::size_t i = 0; i < b.nets.size(); ++i)
+            if (r_wb.nets[i].complete()) CHECK(copper_connected(b, r_wb, static_cast<int>(i)));
+    }
+
+    SECTION("deterministic 1t == 4t output when marginal-yield stop triggers") {
+        RouterOptions o1 = make_opt();
+        o1.yield_stop_exp_per_cleared = 1;
+        o1.threads = 1;
+        RouterOptions o4 = o1;
+        o4.threads = 4;
+        const RouteResult r1 = route_board(b, o1);
+        const RouteResult r4 = route_board(b, o4);
+        CHECK(r1.iterations == 4);
+        CHECK(r4.iterations == 4);
+        CHECK(has_note(r1, "negotiation stopped after 4 passes on marginal yield"));
+        CHECK(r1.notes == r4.notes);
+        CHECK(r1.expansions == r4.expansions);
+        CHECK(r1.searches == r4.searches);
+        CHECK(r1.connections_routed == r4.connections_routed);
+        std::ostringstream ses1, ses4;
+        write_ses(ses1, b, r1, "yield.ses", "yield.dsn");
+        write_ses(ses4, b, r4, "yield.ses", "yield.dsn");
+        CHECK(ses1.str() == ses4.str());
+        CHECK(verify_routes(b, r4, o4).empty());
+        for (std::size_t i = 0; i < b.nets.size(); ++i)
+            if (r4.nets[i].complete()) CHECK(copper_connected(b, r4, static_cast<int>(i)));
     }
 }

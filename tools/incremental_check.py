@@ -39,6 +39,8 @@ import kicad_roundtrip as kr  # noqa: E402
 def move_part(src, dst, ref, dx_mm, dy_mm):
     """Save src as dst with part `ref` moved by (dx, dy) mm (KiCad's y points down). Returns
     the part's nets."""
+    if kr.use_no_swig():
+        return kr._noswig().move_part(src, dst, ref, dx_mm, dy_mm, copy_rules_fn=kr.copy_project_rules)
     pcbnew = kr._pcbnew()
     board = pcbnew.LoadBoard(src)
     fp = board.FindFootprintByReference(ref)
@@ -88,6 +90,8 @@ def new_violations_by_place(report, baseline_report, tol_mm=0.002):
 
 def board_copper(path):
     """Tracks and vias of a board by net: {net: sorted [(kind, layer, x0, y0, x1, y1, width)]}."""
+    if kr.use_no_swig():
+        return kr._noswig().board_copper(path)
     pcbnew = kr._pcbnew()
     board = pcbnew.LoadBoard(path)
     out = {}
@@ -225,8 +229,8 @@ def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, rout
     # Retained pours must be refilled around the moved part and the new copper before they can be
     # judged: stale fills would report clearance errors, or hide missing connections, that the
     # filled board does not have. Every board is refilled alike (a no-op without zones).
-    baseline = kr.drc(moved, os.path.join(outdir, name + ".moved.drc.json"), refill=True)
-    after = kr.drc(rerouted, refill=True)
+    baseline = kr.drc(moved, os.path.join(outdir, name + ".moved.drc.json"), refill=True, all_track_errors=True)
+    after = kr.drc(rerouted, refill=True, all_track_errors=True)
     new = new_violations_by_place(after["report"], baseline["report"])
     result["new_violations"] = new
     if new:
@@ -275,8 +279,12 @@ def main(argv):
     ap.add_argument("--out", default="incremental-out")
     ap.add_argument("--json")
     ap.add_argument("--max-seconds", type=float)
+    ap.add_argument("--no-swig", action="store_true",
+                    help="use the SWIG-free pure-Python + kicad-cli backend (no import pcbnew)")
     ap.add_argument("board")
     args = ap.parse_args(argv[:cut])
+    if args.no_swig:
+        kr.set_no_swig(True)
     r = run(args.board, args.router, args.part, args.dx, args.dy, args.out, args.routed, args.max_seconds,
             argv[cut + 1:])
     if args.json:
