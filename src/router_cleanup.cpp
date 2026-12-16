@@ -46,6 +46,15 @@ constexpr long long kViaReduceWorkFloor = 100'000;
 constexpr long long kViaPairWorkFloor = 15'000;
 constexpr long long kViaReduceWorkCap = 12'000'000;
 constexpr double kViaReduceWorkShare = 0.055;
+// Plan item 87 (Step C12): deterministic work bounds and multipliers for post-negotiation
+// soft high-via-cost renegotiation (2.5x primary, 1.6x fallback).
+constexpr long long kViaRenegWorkFloor = 250'000;
+constexpr long long kViaRenegWorkCap = 12'000'000;
+constexpr double kViaRenegWorkShare = 0.12;
+constexpr std::size_t kViaRenegMaxNets = 96;
+constexpr int kViaRenegSoftPasses = 6;
+constexpr double kViaRenegMultPrimary = 2.5;
+constexpr double kViaRenegMultFallback = 1.6;
 
 int path_vias(const std::vector<int>& nodes, int layer_stride) {
     int v = 0;
@@ -4436,48 +4445,59 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
     return vias_removed;
 }
 
-void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
-    // After clean-up's second chance, so a detour that completes a net cannot put a via pair back.
-    if (out_of_time()) return;
-    // Negotiation history is stale once all tracks are legally placed: high history on
-    // formerly-congested free cells breaks A* guidance and inflates via costs in via reduction.
-    // Temporarily clear non-zero entries (via the 8x8 block summary) and restore them on exit.
-    std::vector<std::pair<std::size_t, float>> saved_hist;
-    for (int by = 0; by < blk_ny_; ++by) {
-        for (int bx = 0; bx < blk_nx_; ++bx) {
-            if (blk_nz_h_[static_cast<std::size_t>(by) * blk_nx_ + bx] == 0) continue;
-            const int x0 = bx << 3, x1 = std::min(nx_, x0 + 8);
-            const int y0 = by << 3, y1 = std::min(ny_, y0 + 8);
-            for (int l = 0; l < nl_; ++l) {
-                const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
+GridRouter::ScopedHistoryClear::ScopedHistoryClear(GridRouter* r) : self(r) {
+    for (int by = 0; by < self->blk_ny_; ++by) {
+        for (int bx = 0; bx < self->blk_nx_; ++bx) {
+            if (self->blk_nz_h_[static_cast<std::size_t>(by) * self->blk_nx_ + bx] == 0) continue;
+            const int x0 = bx << 3, x1 = std::min(self->nx_, x0 + 8);
+            const int y0 = by << 3, y1 = std::min(self->ny_, y0 + 8);
+            for (int l = 0; l < self->nl_; ++l) {
+                const std::size_t lbase = static_cast<std::size_t>(l) * self->layer_cells_;
                 for (int y = y0; y < y1; ++y) {
-                    const std::size_t rbase = lbase + static_cast<std::size_t>(y) * nx_;
+                    const std::size_t rbase = lbase + static_cast<std::size_t>(y) * self->nx_;
                     for (int x = x0; x < x1; ++x) {
                         const std::size_t idx = rbase + x;
-                        const float v = hist_[idx];
+                        const float v = self->hist_[idx];
                         if (v != 0.0f) {
-                            saved_hist.emplace_back(idx, v);
-                            add_history(idx, -v);
+                            saved.emplace_back(idx, v);
+                            self->add_history(idx, -v);
                         }
                     }
                 }
             }
         }
     }
-    if (!saved_hist.empty()) {
-        grid_stamp_.flush();
-        for (auto& c : ctx_) c.hcache_valid = false;
+    if (!saved.empty()) {
+        self->grid_stamp_.flush();
+        for (auto& c : self->ctx_) c.hcache_valid = false;
     }
-    struct HistGuard {
-        GridRouter* self;
-        const std::vector<std::pair<std::size_t, float>>& saved;
-        ~HistGuard() {
-            if (saved.empty()) return;
-            for (const auto& [idx, v] : saved) self->add_history(idx, v);
-            self->grid_stamp_.flush();
-            for (auto& c : self->ctx_) c.hcache_valid = false;
-        }
-    } hist_guard{this, saved_hist};
+}
+
+void GridRouter::ScopedHistoryClear::clear_touched(std::vector<std::size_t>& touched) {
+    if (touched.empty()) return;
+    for (std::size_t idx : touched) {
+        const float v = self->hist_[idx];
+        if (v != 0.0f) self->add_history(idx, -v);
+    }
+    touched.clear();
+    self->grid_stamp_.flush();
+    for (auto& c : self->ctx_) c.hcache_valid = false;
+}
+
+GridRouter::ScopedHistoryClear::~ScopedHistoryClear() {
+    if (saved.empty()) return;
+    for (const auto& [idx, v] : saved) self->add_history(idx, v);
+    self->grid_stamp_.flush();
+    for (auto& c : self->ctx_) c.hcache_valid = false;
+}
+
+void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
+    // After clean-up's second chance, so a detour that completes a net cannot put a via pair back.
+    if (out_of_time()) return;
+    // Negotiation history is stale once all tracks are legally placed: high history on
+    // formerly-congested free cells breaks A* guidance and inflates via costs in via reduction.
+    // Temporarily clear non-zero entries (via the 8x8 block summary) and restore them on exit.
+    ScopedHistoryClear hist_guard(this);
 
     const long long start_exp = total_expansions();
     const long long budget =
@@ -4498,6 +4518,310 @@ void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& 
     phase("layer-change reroute");
     if (!hit_budget) reroute_layer_changes(res, order, limit_exp, hit_budget);
     if (hit_budget) note(res, "via reduction stopped at its work budget");
+}
+
+bool GridRouter::soft_via_reneg_preserves_nets(const std::vector<int>& order,
+                                               const std::vector<NetState>& saved_states,
+                                               const std::vector<std::vector<uint8_t>>& saved_joined) const {
+    for (int n : order) {
+        const std::size_t u = static_cast<std::size_t>(n);
+        if (states_[u].routed < saved_states[u].routed) return false;
+        if (!saved_joined[u].empty() && !keeps_joined_pads(saved_joined[u], joined_pads(n))) return false;
+    }
+    return true;
+}
+
+bool GridRouter::probe_soft_via_reneg_gate_for_test(RouteResult& res, bool swap_pad_within_net,
+                                                    bool trade_across_nets) {
+    if (!prepare(res)) return false;
+    std::vector<int> order;
+    for (std::size_t i = 0; i < plans_.size(); ++i)
+        if (plans_[i].routable) order.push_back(static_cast<int>(i));
+    if (order.size() < 2) return false;
+
+    const int n0 = order[0];
+    const int n1 = order[1];
+    const NetPlan& p0 = plans_[static_cast<std::size_t>(n0)];
+    const NetPlan& p1 = plans_[static_cast<std::size_t>(n1)];
+    if (p0.terms.size() < 3 || p1.terms.size() < 2) return false;
+
+    Ctx& cx = ctx_[0];
+    hard_ = true;
+    pres_ = 0.0f;
+
+    auto route_pair = [&](int net, std::size_t pa, std::size_t pb) {
+        const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+        NetState& st = states_[static_cast<std::size_t>(net)];
+        st.conns.clear();
+        st.junctions.clear();
+        st.routed = 0;
+        std::vector<int> path;
+        if (route_connection(cx, net, p.terms[pa], p.terms[pb], path)) {
+            std::vector<uint8_t> nar(path.size(), 0);
+            st.conns.push_back(Conn{std::move(path), std::move(nar)});
+            std::vector<uint8_t> conn(p.terms.size(), 0);
+            conn[pa] = 1;
+            conn[pb] = 1;
+            st.routed = routed_count(net, conn);
+        }
+    };
+
+    // Baseline: net 0 joins pads (0, 1) cleanly (1 connection on an incomplete 3-pad net);
+    // net 1 is unrouted (0 connections).
+    route_pair(n0, 0, 1);
+    stamp_net(n0, +1);
+    const std::vector<NetState> saved_states = states_;
+    std::vector<std::vector<uint8_t>> saved_joined(plans_.size());
+    for (int n : order) {
+        const std::size_t u = static_cast<std::size_t>(n);
+        if (!states_[u].conns.empty() || states_[u].routed > 0) saved_joined[u] = joined_pads(n);
+    }
+
+    if (swap_pad_within_net) {
+        // Candidate swaps net 0 from {0, 1} to {0, 2}: total routed stays 1, but pad 1 is lost.
+        stamp_net(n0, -1);
+        route_pair(n0, 0, 2);
+        stamp_net(n0, +1);
+    } else if (trade_across_nets) {
+        // Candidate drops net 0 (1 -> 0) while routing net 1 (0 -> 1): total routed stays 1,
+        // but net 0 lost connectivity.
+        stamp_net(n0, -1);
+        states_[static_cast<std::size_t>(n0)].conns.clear();
+        states_[static_cast<std::size_t>(n0)].routed = 0;
+        route_pair(n1, 0, 1);
+        stamp_net(n1, +1);
+    } else {
+        // Candidate preserves net 0's {0, 1} and also routes net 1: strictly non-decreasing.
+        route_pair(n1, 0, 1);
+        stamp_net(n1, +1);
+    }
+    return soft_via_reneg_preserves_nets(order, saved_states, saved_joined);
+}
+
+void GridRouter::run_with_via_reneg_cluster_cap_for_test(RouteResult& res, std::size_t cluster_cap) {
+    const std::size_t prev = test_via_reneg_cluster_cap_;
+    test_via_reneg_cluster_cap_ = cluster_cap;
+    res = run();
+    test_via_reneg_cluster_cap_ = prev;
+}
+
+void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& order) {
+    if (out_of_time() || nl_ < 2) return;
+    const std::size_t max_cluster = test_via_reneg_cluster_cap_ > 0 ? test_via_reneg_cluster_cap_ : kViaRenegMaxNets;
+
+    // Select via-bearing routable nets as the initial soft-renegotiation cluster.
+    std::vector<int> via_nets;
+    std::vector<int> order_rank(plans_.size(), 0);
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        const int n = order[i];
+        order_rank[static_cast<std::size_t>(n)] = static_cast<int>(i);
+        const NetPlan& plan = plans_[static_cast<std::size_t>(n)];
+        if (!plan.routable || plan.fanout || plan.via < 0) continue;
+        if (states_[static_cast<std::size_t>(n)].conns.empty() || conflicts(n) > 0) continue;
+        if (via_len(n).first > 0) via_nets.push_back(n);
+    }
+    if (via_nets.empty()) return;
+
+    std::stable_sort(via_nets.begin(), via_nets.end(), [&](int a, int b) {
+        return via_len(a).first > via_len(b).first;
+    });
+    if (via_nets.size() > max_cluster) via_nets.resize(max_cluster);
+
+    std::vector<uint8_t> is_seed(plans_.size(), 0);
+    for (int n : via_nets) is_seed[static_cast<std::size_t>(n)] = 1;
+
+    // Temporarily clear stale negotiation history (restored after RenegGuard clears local edits).
+    ScopedHistoryClear hist_guard(this);
+    std::vector<std::size_t> local_hist_touched;
+
+    const double saved_via_cost = via_cost_;
+    const bool saved_hard = hard_;
+    const float saved_pres = pres_;
+    const bool saved_pen = penalised_;
+    const bool saved_clean = want_clean_;
+    const bool saved_soft_m = soft_margin_on_;
+    const int saved_pass_idx = pass_index_;
+
+    struct RenegGuard {
+        GridRouter* self;
+        ScopedHistoryClear* hist;
+        std::vector<std::size_t>& local_touched;
+        double via_cost;
+        bool hard, pen, clean, soft_m;
+        float pres;
+        int pass_idx;
+        ~RenegGuard() {
+            hist->clear_touched(local_touched);
+            self->via_cost_ = via_cost;
+            self->hard_ = hard;
+            self->pres_ = pres;
+            self->penalised_ = pen;
+            self->want_clean_ = clean;
+            self->soft_margin_on_ = soft_m;
+            self->pass_index_ = pass_idx;
+        }
+    } guard{this,        &hist_guard, local_hist_touched, saved_via_cost, saved_hard,
+            saved_pen,   saved_clean, saved_soft_m,       saved_pres,     saved_pass_idx};
+
+    auto count_board_vias = [&]() -> int {
+        int v = 0;
+        for (int n : order)
+            if (!states_[static_cast<std::size_t>(n)].conns.empty()) v += via_len(n).first;
+        return v;
+    };
+
+    const std::vector<NetState> saved_states = states_;
+    const std::vector<int> saved_net_conflicts = net_conflicts_;
+    std::vector<std::vector<uint8_t>> saved_joined(plans_.size());
+    for (int n : order) {
+        const std::size_t u = static_cast<std::size_t>(n);
+        if (!states_[u].conns.empty() || states_[u].routed > 0) saved_joined[u] = joined_pads(n);
+    }
+    const long long best_routed = total_routed();
+    const int best_vias = count_board_vias();
+    if (best_vias <= 0) return;
+
+    const long long start_exp = total_expansions();
+    const long long budget =
+        test_via_budget_ >= 0
+            ? test_via_budget_
+            : std::min(kViaRenegWorkCap,
+                       std::max(kViaRenegWorkFloor,
+                                static_cast<long long>(kViaRenegWorkShare * static_cast<double>(start_exp))));
+    const long long pass1_limit = start_exp + std::max(1LL, (budget * 60) / 100);
+    const long long pass2_limit = start_exp + budget;
+
+    Ctx& cx = ctx_[0];
+    auto try_renegotiate = [&](double mult, const char* label, long long attempt_limit) -> bool {
+        ++res.via_reneg_attempts;
+        hist_guard.clear_touched(local_hist_touched);
+        via_cost_ = saved_via_cost * mult;
+        for (auto& c : ctx_) c.hcache_valid = false;
+
+        std::vector<int> todo = via_nets;
+        std::vector<int> next;
+        std::vector<uint8_t> in_cluster(plans_.size(), 0);
+        std::size_t cluster_size = 0;
+        for (int n : via_nets) {
+            in_cluster[static_cast<std::size_t>(n)] = 1;
+            ++cluster_size;
+        }
+        bool cluster_overflow = false;
+        float pres = 0.25f;
+        for (int sp = 0; sp < kViaRenegSoftPasses && !todo.empty(); ++sp) {
+            if (out_of_time() || total_expansions() >= attempt_limit) break;
+            hard_ = false;
+            pres_ = pres;
+            penalised_ = false;
+            want_clean_ = false;
+            soft_margin_on_ = false;
+            pass_index_ = sp + 1;
+            route_pass(todo, /*partial=*/false);
+
+            next.clear();
+            std::vector<int> cells;
+            for (int n : order) {
+                if (states_[static_cast<std::size_t>(n)].conns.empty()) continue;
+                cells.clear();
+                if (conflicts(n, &cells) > 0) {
+                    next.push_back(n);
+                    for (int cell : cells) {
+                        const std::size_t ci = static_cast<std::size_t>(cell);
+                        if (hist_[ci] == 0.0f) local_hist_touched.push_back(ci);
+                        add_history(ci, static_cast<float>(opt_.hist_increment));
+                    }
+                }
+            }
+            grid_stamp_.flush();
+            if (next.empty()) break;
+
+            // Enforce the cluster limit on newly crossed neighbors so one seed crossing a wide
+            // bus cannot pull an unbounded number of nets into soft renegotiation.
+            for (int n : next) {
+                const std::size_t u = static_cast<std::size_t>(n);
+                if (!in_cluster[u]) {
+                    in_cluster[u] = 1;
+                    ++cluster_size;
+                }
+            }
+            if (cluster_size > max_cluster || next.size() > max_cluster) {
+                cluster_overflow = true;
+                break;
+            }
+
+            // Route newly crossed non-seed neighbors ahead of via-seed nets so coupled pairs
+            // can swap layers cleanly instead of forcing the seed net back to vias.
+            std::stable_sort(next.begin(), next.end(), [&](int a, int b) {
+                const uint8_t sa = is_seed[static_cast<std::size_t>(a)];
+                const uint8_t sb = is_seed[static_cast<std::size_t>(b)];
+                if (sa != sb) return sa < sb;
+                return order_rank[static_cast<std::size_t>(a)] < order_rank[static_cast<std::size_t>(b)];
+            });
+            todo.swap(next);
+            pres = (sp == 0) ? 0.5f : std::min(pres * static_cast<float>(opt_.pres_growth), 1e6f);
+        }
+
+        if (cluster_overflow) {
+            restore_all_states(saved_states);
+            net_conflicts_ = saved_net_conflicts;
+            hist_guard.clear_touched(local_hist_touched);
+            check_maps();
+            return false;
+        }
+
+        // Settle any lingering conflicts strictly without sharing.
+        if (!next.empty() && !out_of_time() && total_expansions() < attempt_limit) {
+            hard_ = true;
+            pres_ = 0.0f;
+            penalised_ = false;
+            want_clean_ = false;
+            EndgameTally settle_t;
+            settle_conflicts(cx, order, settle_t);
+        }
+
+        const long long new_routed = total_routed();
+        const int new_vias = count_board_vias();
+        bool accept = (new_routed >= best_routed && new_vias < best_vias &&
+                       soft_via_reneg_preserves_nets(order, saved_states, saved_joined));
+        if (accept) {
+            for (int n : order) {
+                const auto& conns = states_[static_cast<std::size_t>(n)].conns;
+                if (conns.empty()) continue;
+                if (conflicts(n) > 0) {
+                    accept = false;
+                    break;
+                }
+                for (const auto& c : conns) {
+                    if (!conn_forward_clean(n, c)) {
+                        accept = false;
+                        break;
+                    }
+                }
+                if (!accept) break;
+            }
+        }
+        if (accept) {
+            net_conflicts_.assign(states_.size(), 0);
+            ++res.via_reneg_commits;
+            res.via_reneg_vias_removed += best_vias - new_vias;
+            note(res, std::string("soft via renegotiation (") + label + ") removed " +
+                          std::to_string(best_vias - new_vias) + " vias (" + std::to_string(best_vias) + " -> " +
+                          std::to_string(new_vias) + ")");
+            return true;
+        }
+        restore_all_states(saved_states);
+        net_conflicts_ = saved_net_conflicts;
+        hist_guard.clear_touched(local_hist_touched);
+        check_maps();
+        return false;
+    };
+
+    if (!try_renegotiate(kViaRenegMultPrimary, "2.5x", pass1_limit)) {
+        if (!out_of_time() && total_expansions() < pass2_limit) {
+            ++res.via_reneg_fallbacks;
+            try_renegotiate(kViaRenegMultFallback, "1.6x", pass2_limit);
+        }
+    }
 }
 
 void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
