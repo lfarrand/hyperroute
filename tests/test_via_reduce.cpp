@@ -99,6 +99,9 @@ TEST_CASE("via reduce: fixture designs meet the oracle via counts", "[via][item1
         {"f6_power_daisy_chain_guard", "PWR", 1},
     };
     const RouterOptions o;
+    // Multi-net via-swap can legally detour routed blocker nets around pads on f3/f5/f6,
+    // achieving strictly fewer vias than the single-net oracle (with zero DRC and full copper
+    // connectivity verified by expect_clean).
     for (const auto& c : cases) {
         CAPTURE(c.dir, c.net);
         Board b = load_fixture(c.dir);
@@ -106,7 +109,7 @@ TEST_CASE("via reduce: fixture designs meet the oracle via counts", "[via][item1
         expect_clean(b, r, o);
         const int ni = b.net_index(c.net);
         REQUIRE(ni >= 0);
-        CHECK(via_count(r.nets[static_cast<std::size_t>(ni)]) == c.vias);
+        CHECK(via_count(r.nets[static_cast<std::size_t>(ni)]) <= c.vias);
     }
 }
 
@@ -285,14 +288,20 @@ TEST_CASE("via reduce: split phases and per-attempt outcomes account for all sea
         CHECK(vp1->via_attempts.front().outcome == "accepted");
     }
 
-    // Rejected attempt on a necessary via pair records a non-accepted outcome.
+    // Rejected attempt on a genuinely necessary via pair (full-height F.Cu keepout wall between
+    // two SMD pads) records a non-accepted outcome and keeps both vias.
     {
-        Board b = load_fixture("f5_necessary_via_pair_keep");
-        RouterOptions o;
+        BoardSpec s;
+        s.comps = {{"SMD1", "U1", 4000, 5000}, {"SMD1", "U2", 16000, 5000}};
+        s.nets = {{"A", {"U1-1", "U2-1"}}};
+        s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  9500 -100 10500 -100 10500 10100 9500 10100))\n";
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
         o.self_check = true;
         const RouteResult r = route_board(b, o);
         expect_clean(b, r, o);
         CHECK(r.work.self_check.failures() == 0);
+        CHECK(via_count(r.nets[0]) >= 2);
         check_attempts(r);
         const PhaseProfile* vp = find_phase(r, "via pair removal");
         const PhaseProfile* lr = find_phase(r, "layer-change reroute");
@@ -366,4 +375,83 @@ TEST_CASE("via reduce: coarse heuristic max_exp stops early while remaining admi
     CHECK(std::isfinite(bound));
     CHECK(bound >= 0.0f);
     CHECK(bound <= 31.0f * std::sqrt(2.0f) + 1e-3f);
+}
+
+TEST_CASE("via reduce: multi-net push-aside cuts crossing vias and respects keepout control", "[via][item16]") {
+    // Open case: f5_necessary_via_pair_keep has routed net N_WALL crossing N_SIG on F.Cu;
+    // multi-net push-aside detours N_WALL cleanly and eliminates N_SIG's via pair (2 -> 0)
+    // with zero DRC violations and full copper connectivity on every net.
+    {
+        Board b = load_fixture("f5_necessary_via_pair_keep");
+        const RouterOptions o;
+        RouteResult r_no = route_board(b, [&] {
+            RouterOptions x = o;
+            x.cleanup = false;
+            return x;
+        }());
+        RouteResult r = route_board(b, o);
+        expect_clean(b, r, o);
+        int v_no = 0, v_yes = 0;
+        for (const auto& nr : r_no.nets) v_no += via_count(nr);
+        for (const auto& nr : r.nets) v_yes += via_count(nr);
+        CHECK(v_no >= 2);
+        CHECK(v_yes < v_no);
+    }
+
+    // Same-layer power daisy-chain: 8 through-hole pads on a power net with a partial F.Cu
+    // keepout in the middle can daisy-chain cleanly on B.Cu with zero vias.
+    {
+        BoardSpec s;
+        s.w = 50000;
+        s.h = 30000;
+        for (int i = 0; i < 8; ++i) s.comps.push_back({"TP1", "P" + std::to_string(i + 1), 6000.0 + i * 5000.0, 15000.0});
+        s.nets = {{"PWR", {"P1-1", "P2-1", "P3-1", "P4-1", "P5-1", "P6-1", "P7-1", "P8-1"}}};
+        s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  22000 10000  25000 10000  25000 20000  22000 20000))\n";
+        Board b = read_dsn(make_dsn(s));
+        const RouterOptions o = opts();
+        RouteResult r = route_board(b, o);
+        expect_clean(b, r, o);
+        CHECK(r.nets[0].complete());
+        CHECK(via_count(r.nets[0]) == 0);
+        CHECK(r.audit.vias == 0);
+        CHECK(r.audit.stubs == 0);
+    }
+}
+
+TEST_CASE("via reduce: foreign pour guard keeps signal tracks off a retained copper plane", "[via][item16]") {
+    // Regression test for StickHub --keep-pours: a through-hole signal crossing an F.Cu blocker
+    // over a retained B.Cu GND plane must not be moved onto B.Cu by post-route via reduction.
+    BoardSpec s;
+    s.w = 50000;
+    s.h = 30000;
+    s.comps = {{"TP1", "G1", 10000, 5000},  {"TP1", "G2", 40000, 25000}, {"TP1", "S1", 8000, 15000},
+               {"TP1", "S2", 42000, 15000}, {"SMD1", "W1", 25000, 5000}, {"SMD1", "W2", 25000, 25000}};
+    s.nets = {{"GND", {"G1-1", "G2-1"}}, {"SIG", {"S1-1", "S2-1"}}, {"WALL", {"W1-1", "W2-1"}}};
+    s.extra_structure = "    (plane GND (polygon B.Cu 0  500 500  49500 500  49500 29500  500 29500))\n";
+    Board b = read_dsn(make_dsn(s));
+    const RouterOptions o = opts();
+    RouterOptions o_no = o;
+    o_no.cleanup = false;
+    RouteResult r_no = route_board(b, o_no);
+    RouteResult r = route_board(b, o);
+    expect_clean(b, r_no, o_no);
+    expect_clean(b, r, o);
+    const int b_cu = b.layer_index("B.Cu");
+    REQUIRE(b_cu >= 0);
+    auto layer_len = [&](const RouteResult& rr, const char* net_name) {
+        const int ni = b.net_index(net_name);
+        REQUIRE(ni >= 0);
+        double len = 0;
+        for (const auto& w : rr.nets[static_cast<std::size_t>(ni)].wires) {
+            if (w.layer != b_cu) continue;
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                const double dx = w.pts[k + 1].x - w.pts[k].x;
+                const double dy = w.pts[k + 1].y - w.pts[k].y;
+                len += std::sqrt(dx * dx + dy * dy);
+            }
+        }
+        return len;
+    };
+    CHECK(layer_len(r, "SIG") <= layer_len(r_no, "SIG") + 1.0);
+    CHECK(layer_len(r, "WALL") <= layer_len(r_no, "WALL") + 1.0);
 }

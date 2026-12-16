@@ -91,7 +91,8 @@ double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
 
 static int orient(Vec2 a, Vec2 b, Vec2 c) {
     double v = cross(b - a, c - a);
-    double scale = std::max({std::fabs(b.x - a.x), std::fabs(b.y - a.y), std::fabs(c.x - a.x), std::fabs(c.y - a.y), 1.0});
+    double scale = std::max(std::max(std::fabs(b.x - a.x), std::fabs(b.y - a.y)),
+                            std::max(std::max(std::fabs(c.x - a.x), std::fabs(c.y - a.y)), 1.0));
     if (std::fabs(v) <= 1e-12 * scale * scale) return 0;
     return v > 0 ? 1 : -1;
 }
@@ -117,8 +118,8 @@ bool segments_intersect(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
 
 double dist_segment_segment(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
     if (segments_intersect(a, b, c, d)) return 0.0;
-    return std::min({dist_point_segment(a, c, d), dist_point_segment(b, c, d), dist_point_segment(c, a, b),
-                     dist_point_segment(d, a, b)});
+    return std::min(std::min(dist_point_segment(a, c, d), dist_point_segment(b, c, d)),
+                    std::min(dist_point_segment(c, a, b), dist_point_segment(d, a, b)));
 }
 
 bool point_in_polygon(Vec2 p, const std::vector<Vec2>& poly) {
@@ -303,7 +304,8 @@ void seg_splits_against_solid(Vec2 u, Vec2 v, const Shape& h, std::vector<double
     for (const auto& e : hsegs) {
         const Vec2 ev = e.b - e.a;
         const double denom = cross(d, ev);
-        const double scale = std::max({std::fabs(d.x), std::fabs(d.y), std::fabs(ev.x), std::fabs(ev.y), 1.0});
+        const double scale = std::max(std::max(std::fabs(d.x), std::fabs(d.y)),
+                                      std::max(std::max(std::fabs(ev.x), std::fabs(ev.y)), 1.0));
         if (std::fabs(denom) > 1e-12 * scale * scale) {
             const double t = cross(e.a - u, ev) / denom;
             const double s = cross(e.a - u, d) / denom;
@@ -631,8 +633,8 @@ bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit) {
             return sq_closer_than(dist_point_segment_sq(s.a, a, b), s.r, limit, a, b, s);
         case Shape::Kind::Capsule: {
             if (segments_intersect(a, b, s.a, s.b)) return true;
-            const double d2 = std::min({dist_point_segment_sq(a, s.a, s.b), dist_point_segment_sq(b, s.a, s.b),
-                                        dist_point_segment_sq(s.a, a, b), dist_point_segment_sq(s.b, a, b)});
+            const double d2 = std::min(std::min(dist_point_segment_sq(a, s.a, s.b), dist_point_segment_sq(b, s.a, s.b)),
+                                       std::min(dist_point_segment_sq(s.a, a, b), dist_point_segment_sq(s.b, a, b)));
             return sq_closer_than(d2, s.r, limit, a, b, s);
         }
         case Shape::Kind::Polygon: {
@@ -642,8 +644,8 @@ bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit) {
             for (std::size_t i = 0; i < n; ++i) {
                 const Vec2 p0 = s.pts[i], p1 = s.pts[(i + 1) % n];
                 if (segments_intersect(a, b, p0, p1)) return true;
-                const double d2 = std::min({dist_point_segment_sq(a, p0, p1), dist_point_segment_sq(b, p0, p1),
-                                            dist_point_segment_sq(p0, a, b), dist_point_segment_sq(p1, a, b)});
+                const double d2 = std::min(std::min(dist_point_segment_sq(a, p0, p1), dist_point_segment_sq(b, p0, p1)),
+                                           std::min(dist_point_segment_sq(p0, a, b), dist_point_segment_sq(p1, a, b)));
                 if (sq_closer_than(d2, 0.0, limit, a, b, s)) return true;
             }
             return false;

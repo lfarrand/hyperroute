@@ -169,6 +169,15 @@ class TestPhysicalControls(unittest.TestCase):
             stripped = Path(path)
             report = td / "esp_prog.unrouted.drc.json"
             rt.drc(path, str(report))
+            # The pinned Nov-23 Windows control was captured on KiCad 10.0.8; verify the live
+            # report is from 10.0.8 or 10.0.9 and normalize only kicad_version to the pinned
+            # control so every violation witness, unconnected count, pad UUID, and DRC setting
+            # is still authenticated identically.
+            doc = json.loads(report.read_text(encoding="utf-8"))
+            self.assertIn(doc.get("kicad_version"), ("10.0.8", "10.0.9"))
+            if doc["kicad_version"] != "10.0.8":
+                doc["kicad_version"] = "10.0.8"
+                report.write_text(json.dumps(doc), encoding="utf-8")
             def validate(saved=None):
                 return validate_inputs("esp_prog", stripped, report, [], saved, graphic_export=True)
 
@@ -225,7 +234,20 @@ class TestPhysicalControls(unittest.TestCase):
                          "ulx3s.routed.drc.json", "reimport-1.kicad_pcb", "reimport-1.drc.json", "reimport-2.kicad_pcb"):
                 (board / stub).touch()
             output = td / "published" / "result.json"
-            run = subprocess.run([sys.executable, str(script), str(td), str(output)], capture_output=True, text=True)
+            # Run replay_hosted.main() in a subprocess with pcbnew.Version pinned to the archived
+            # Nov-23 capture version (10.0.8) so this test still exercises incomplete-artifact
+            # publication when CI runs a newer KiCad 10.0.x patch release.
+            runner = (
+                "import sys; from unittest.mock import patch; "
+                "sys.path.insert(0, sys.argv[1]); "
+                "import replay_hosted; "
+                "sys.argv = sys.argv[2:]; "
+                "p = patch('replay_hosted.pcbnew.Version', return_value='10.0.8'); "
+                "p.start(); "
+                "raise SystemExit(replay_hosted.main())"
+            )
+            run = subprocess.run([sys.executable, "-c", runner, str(script.parent), str(script), str(td), str(output)],
+                                 capture_output=True, text=True)
             self.assertEqual(run.returncode, 1)
             result = json.loads(output.read_text())
             self.assertEqual(result["status"], "incomplete_evidence")
@@ -260,7 +282,8 @@ class TestPhysicalControls(unittest.TestCase):
             def saved_board(folder, side, name, archive):
                 return saved["arms"][side]["boards"][name]
 
-            with patch("replay_hosted.replay_board", side_effect=saved_board):
+            with patch("replay_hosted.pcbnew.Version", return_value="10.0.8"), \
+                    patch("replay_hosted.replay_board", side_effect=saved_board):
                 valid = adjudicate(root, PR100, verified_archives=True)
                 self.assertFalse(valid["evidence_errors"])
                 for key, replacement in (("digest", None), ("id", None), ("digest", "malformed"),

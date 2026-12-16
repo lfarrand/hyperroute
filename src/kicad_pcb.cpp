@@ -19,6 +19,7 @@
 #include <tuple>
 
 #include "kr/dsn_reader.hpp"
+#include "kr/via_spans.hpp"
 
 namespace kr {
 
@@ -91,6 +92,92 @@ std::string deterministic_uuid(std::string_view seed) {
                   static_cast<unsigned>((h2 >> 48) & 0xffffU),
                   static_cast<unsigned long long>(h2 & 0xffffffffffffULL));
     return std::string(buf);
+}
+
+// Compact portable SHA-1 for RFC-4122 UUIDv5 (deterministic across all platforms).
+std::array<std::uint8_t, 20> sha1_digest(const std::uint8_t* data, std::size_t len) {
+    auto rotl32 = [](std::uint32_t v, unsigned s) -> std::uint32_t { return (v << s) | (v >> (32u - s)); };
+    std::uint32_t h0 = 0x67452301U;
+    std::uint32_t h1 = 0xEFCDAB89U;
+    std::uint32_t h2 = 0x98BADCFEU;
+    std::uint32_t h3 = 0x10325476U;
+    std::uint32_t h4 = 0xC3D2E1F0U;
+
+    const std::uint64_t bit_len = static_cast<std::uint64_t>(len) * 8ULL;
+    std::vector<std::uint8_t> msg(data, data + len);
+    msg.push_back(0x80);
+    while ((msg.size() % 64u) != 56u) msg.push_back(0x00);
+    for (int i = 7; i >= 0; --i) msg.push_back(static_cast<std::uint8_t>((bit_len >> (i * 8)) & 0xFFu));
+
+    std::uint32_t w[80];
+    for (std::size_t off = 0; off < msg.size(); off += 64u) {
+        for (int i = 0; i < 16; ++i) {
+            const std::size_t b = off + static_cast<std::size_t>(i) * 4u;
+            w[i] = (static_cast<std::uint32_t>(msg[b]) << 24) |
+                   (static_cast<std::uint32_t>(msg[b + 1]) << 16) |
+                   (static_cast<std::uint32_t>(msg[b + 2]) << 8) |
+                   static_cast<std::uint32_t>(msg[b + 3]);
+        }
+        for (int i = 16; i < 80; ++i) w[i] = rotl32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+        std::uint32_t a = h0, b = h1, c = h2, d = h3, e = h4;
+        for (int i = 0; i < 80; ++i) {
+            std::uint32_t f = 0, k = 0;
+            if (i < 20) {
+                f = (b & c) | ((~b) & d);
+                k = 0x5A827999U;
+            } else if (i < 40) {
+                f = b ^ c ^ d;
+                k = 0x6ED9EBA1U;
+            } else if (i < 60) {
+                f = (b & c) | (b & d) | (c & d);
+                k = 0x8F1BBCDCU;
+            } else {
+                f = b ^ c ^ d;
+                k = 0xCA62C1D6U;
+            }
+            const std::uint32_t tmp = rotl32(a, 5) + f + e + k + w[i];
+            e = d;
+            d = c;
+            c = rotl32(b, 30);
+            b = a;
+            a = tmp;
+        }
+        h0 += a;
+        h1 += b;
+        h2 += c;
+        h3 += d;
+        h4 += e;
+    }
+    std::array<std::uint8_t, 20> digest{};
+    const std::uint32_t hs[5] = {h0, h1, h2, h3, h4};
+    for (int i = 0; i < 5; ++i) {
+        digest[static_cast<std::size_t>(i) * 4u + 0u] = static_cast<std::uint8_t>((hs[i] >> 24) & 0xFFu);
+        digest[static_cast<std::size_t>(i) * 4u + 1u] = static_cast<std::uint8_t>((hs[i] >> 16) & 0xFFu);
+        digest[static_cast<std::size_t>(i) * 4u + 2u] = static_cast<std::uint8_t>((hs[i] >> 8) & 0xFFu);
+        digest[static_cast<std::size_t>(i) * 4u + 3u] = static_cast<std::uint8_t>(hs[i] & 0xFFu);
+    }
+    return digest;
+}
+
+std::string uuid_v5_from_name(std::string_view name) {
+    // Fixed HyperRoute zone namespace UUID: 6ba7b810-9dad-11d1-80b4-00c04fd430c8 (DNS namespace)
+    static constexpr std::uint8_t kNs[16] = {
+        0x6b, 0xa7, 0xb8, 0x10, 0x9d, 0xad, 0x11, 0xd1,
+        0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8,
+    };
+    std::vector<std::uint8_t> buf;
+    buf.reserve(16 + name.size());
+    buf.insert(buf.end(), std::begin(kNs), std::end(kNs));
+    for (char c : name) buf.push_back(static_cast<std::uint8_t>(static_cast<unsigned char>(c)));
+    auto d = sha1_digest(buf.data(), buf.size());
+    d[6] = static_cast<std::uint8_t>((d[6] & 0x0Fu) | 0x50u);  // version 5
+    d[8] = static_cast<std::uint8_t>((d[8] & 0x3Fu) | 0x80u);  // RFC-4122 variant 1
+    char out[40];
+    std::snprintf(out, sizeof(out),
+                  "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+                  d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7],
+                  d[8], d[9], d[10], d[11], d[12], d[13], d[14], d[15]);
+    return std::string(out);
 }
 
 // KiCad board-frame rotation (+X right, +Y down, positive angle is CCW on screen: +X -> -Y).
@@ -593,10 +680,10 @@ std::string read_uuid_from_node(const KiCadSExpr& node) {
     return {};
 }
 
-bool node_is_locked(const KiCadSExpr& node) {
+bool node_has_flag(const KiCadSExpr& node, std::string_view key) {
     for (std::size_t i = 1; i < node.size(); ++i) {
-        if (!node.items[i].is_list && node.items[i].atom == "locked") return true;
-        if (node.items[i].is_list && node.items[i].head() == "locked") {
+        if (!node.items[i].is_list && !node.items[i].quoted && node.items[i].atom == key) return true;
+        if (node.items[i].is_list && node.items[i].head() == key) {
             if (node.items[i].size() == 1) return true;
             if (node.items[i].size() >= 2 && !node.items[i].items[1].is_list) {
                 bool b = false;
@@ -605,6 +692,10 @@ bool node_is_locked(const KiCadSExpr& node) {
         }
     }
     return false;
+}
+
+bool node_is_locked(const KiCadSExpr& node) {
+    return node_has_flag(node, "locked");
 }
 
 void resolve_net_ref(const KiCadSExpr* net_node, const KiCadSExpr* net_name_node,
@@ -705,14 +796,27 @@ std::string format_via_sexpr(const KiCadVia& via, std::size_t emit_index, const 
     std::string ind2 = ind + ind;
     std::ostringstream os;
     os << ind << "(via";
-    if (via.via_type == "blind" || via.via_type == "micro") os << " " << via.via_type;
+    if (via.via_type == "blind" || via.via_type == "buried") os << " blind";
+    else if (via.via_type == "micro") os << " micro";
     os << nl;
     os << ind2 << "(at " << format_mm(via.position_um.x) << " " << format_mm(via.position_um.y) << ")" << nl;
     os << ind2 << "(size " << format_mm(via.size_um) << ")" << nl;
     os << ind2 << "(drill " << format_mm(via.drill_um) << ")" << nl;
     os << ind2 << "(layers " << quote_kicad_string(via.start_layer) << " "
        << quote_kicad_string(via.end_layer) << ")" << nl;
+    if (via.remove_unused_layers) os << ind2 << "(remove_unused_layers yes)" << nl;
+    if (via.keep_end_layers) os << ind2 << "(keep_end_layers yes)" << nl;
+    if (via.filled) os << ind2 << "(filling yes)" << nl;
+    if (via.capped) os << ind2 << "(capping yes)" << nl;
+    if (!via.backdrill_start_layer.empty() && !via.backdrill_end_layer.empty()) {
+        os << ind2 << "(backdrill";
+        if (via.backdrill_size_um > 0.0) os << " (size " << format_mm(via.backdrill_size_um) << ")";
+        os << " (layers " << quote_kicad_string(via.backdrill_start_layer) << " "
+           << quote_kicad_string(via.backdrill_end_layer) << "))" << nl;
+    }
+    if (via.free) os << ind2 << "(free yes)" << nl;
     if (via.locked) os << ind2 << "(locked yes)" << nl;
+    if (!via.padstack_raw.empty()) os << ind2 << via.padstack_raw << nl;
     if (uses_named_nets) {
         os << ind2 << "(net " << quote_kicad_string(via.net_name) << ")" << nl;
     } else {
@@ -1239,25 +1343,26 @@ bool KiCadPad::on_layer(std::string_view layer) const {
 }
 
 Shape KiCadPad::copper_shape_world() const {
+    const Vec2 center = position_um + kicad_rotate_point(drill_offset_um, rotation_deg);
     const double hx = std::max(0.0, size_um.x * 0.5);
     const double hy = std::max(0.0, size_um.y * 0.5);
     if (pad_shape == "circle") {
-        return Shape::circle(position_um, std::max(hx, hy));
+        return Shape::circle(center, std::max(hx, hy));
     }
     if (pad_shape == "oval") {
         const double r = std::min(hx, hy);
         const double half_span = std::max(hx, hy) - r;
-        if (half_span <= 1e-6) return Shape::circle(position_um, r);
+        if (half_span <= 1e-6) return Shape::circle(center, r);
         Vec2 axis = (hx >= hy) ? Vec2{half_span, 0.0} : Vec2{0.0, half_span};
         Vec2 d = kicad_rotate_point(axis, rotation_deg);
-        return Shape::capsule(position_um - d, position_um + d, r);
+        return Shape::capsule(center - d, center + d, r);
     }
     // rect, roundrect, trapezoid, custom: bounding rectangle rotated in KiCad board frame.
     std::vector<Vec2> corners = {
-        position_um + kicad_rotate_point({-hx, -hy}, rotation_deg),
-        position_um + kicad_rotate_point({hx, -hy}, rotation_deg),
-        position_um + kicad_rotate_point({hx, hy}, rotation_deg),
-        position_um + kicad_rotate_point({-hx, hy}, rotation_deg),
+        center + kicad_rotate_point({-hx, -hy}, rotation_deg),
+        center + kicad_rotate_point({hx, -hy}, rotation_deg),
+        center + kicad_rotate_point({hx, hy}, rotation_deg),
+        center + kicad_rotate_point({-hx, hy}, rotation_deg),
     };
     return Shape::polygon(std::move(corners));
 }
@@ -1422,8 +1527,8 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             l.canonical_name = ln.atom_at(1);
             l.raw_type = ln.atom_at(2);
             if (ln.size() >= 4 && !ln.items[3].is_list) l.user_name = ln.items[3].atom;
-            l.kind = layer_kind_from_raw(l.raw_type);
-            l.is_copper = (l.kind != KiCadLayerKind::User) || ends_with(l.canonical_name, ".Cu");
+            l.is_copper = ends_with(l.canonical_name, ".Cu");
+            l.kind = l.is_copper ? layer_kind_from_raw(l.raw_type) : KiCadLayerKind::User;
             if (l.is_copper) l.copper_order = copper_order++;
             pcb.layers.push_back(std::move(l));
         }
@@ -1669,6 +1774,17 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                 pad.pad_type = padn->atom_at(2);
                 pad.pad_shape = padn->atom_at(3);
                 pad.uuid = read_uuid_from_node(*padn);
+                pad.locked = node_is_locked(*padn);
+                pad.byte_start = padn->byte_start;
+                pad.byte_end = padn->byte_end;
+                if (const auto* zc = padn->find("zone_connect"); zc && zc->size() >= 2 && !zc->items[1].is_list) {
+                    double zv = 0.0;
+                    if (parse_number(zc->items[1].atom, zv)) {
+                        pad.zone_connect = static_cast<int>(std::llround(zv));
+                        pad.zone_connect_start = zc->byte_start;
+                        pad.zone_connect_end = zc->byte_end;
+                    }
+                }
                 if (const auto* at = padn->find("at"); at && at->size() >= 3) {
                     pad.local_position_um = {at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
                     if (at->size() >= 4 && !at->items[3].is_list) {
@@ -1689,6 +1805,9 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                                 break;
                             }
                         }
+                    }
+                    if (const auto* off = dr->find("offset"); off && off->size() >= 3) {
+                        pad.drill_offset_um = {off->number_at(1) * 1000.0, off->number_at(2) * 1000.0};
                     }
                 }
                 pad.copper_layers = expand_pad_copper_layers(padn->find("layers"), board_copper);
@@ -1762,6 +1881,35 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             }
             via.uuid = read_uuid_from_node(item);
             via.locked = node_is_locked(item);
+            via.free = node_has_flag(item, "free");
+            via.remove_unused_layers = node_has_flag(item, "remove_unused_layers");
+            via.keep_end_layers = node_has_flag(item, "keep_end_layers");
+            via.filled = node_has_flag(item, "filling");
+            via.capped = node_has_flag(item, "capping");
+            if (const auto* bd = item.find("backdrill")) {
+                if (const auto* bsz = bd->find("size"); bsz && bsz->size() >= 2) {
+                    via.backdrill_size_um = bsz->number_at(1) * 1000.0;
+                }
+                if (const auto* bls = bd->find("layers"); bls && bls->size() >= 3) {
+                    via.backdrill_start_layer = bls->atom_at(1);
+                    via.backdrill_end_layer = bls->atom_at(2);
+                    // Shorten electrical span_layers by removing backdrilled layers while retaining
+                    // raw start_layer/end_layer endpoints for lossless serialization.
+                    const auto bd_layers = expand_via_span(via.backdrill_start_layer, via.backdrill_end_layer, board_copper);
+                    if (!bd_layers.empty()) {
+                        via.span_layers.erase(
+                            std::remove_if(via.span_layers.begin(), via.span_layers.end(),
+                                           [&](const std::string& ln) {
+                                               return std::find(bd_layers.begin(), bd_layers.end(), ln) != bd_layers.end();
+                                           }),
+                            via.span_layers.end());
+                    }
+                }
+            }
+            if (const auto* ps = item.find("padstack");
+                ps && ps->byte_end > ps->byte_start && ps->byte_end <= pcb.raw_text.size()) {
+                via.padstack_raw = pcb.raw_text.substr(ps->byte_start, ps->byte_end - ps->byte_start);
+            }
             resolve_net_ref(item.find("net"), nullptr, id_to_name, name_to_id,
                             via.net_id, via.net_name, saw_named_only);
             ensure_net(via.net_id, via.net_name);
@@ -1787,6 +1935,45 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                     if (std::find(z.layers.begin(), z.layers.end(), c) == z.layers.end()) {
                         z.layers.push_back(c);
                     }
+                }
+            }
+            if (const auto* pr = item.find("priority"); pr && pr->size() >= 2 && !pr->items[1].is_list) {
+                double pv = 0.0;
+                if (parse_number(pr->items[1].atom, pv)) z.priority = static_cast<int>(std::llround(pv));
+            }
+            if (const auto* ha = item.find("hatch"); ha && ha->size() >= 3 && !ha->items[2].is_list) {
+                double hv = 0.0;
+                if (parse_number(ha->items[2].atom, hv) && hv > 0.0) z.hatch_pitch_um = hv * 1000.0;
+            }
+            if (const auto* cp = item.find("connect_pads")) {
+                z.connect_pads_mode = "thermal";
+                if (cp->size() >= 2 && !cp->items[1].is_list) {
+                    const std::string& mode = cp->items[1].atom;
+                    if (mode == "yes" || mode == "no" || mode == "thru_hole_only") {
+                        z.connect_pads_mode = mode;
+                    }
+                }
+                if (const auto* cl = cp->find("clearance"); cl && cl->size() >= 2 && !cl->items[1].is_list) {
+                    double cv = 0.0;
+                    if (parse_number(cl->items[1].atom, cv)) z.clearance_um = cv * 1000.0;
+                }
+            }
+            if (const auto* mt = item.find("min_thickness"); mt && mt->size() >= 2 && !mt->items[1].is_list) {
+                double mv = 0.0;
+                if (parse_number(mt->items[1].atom, mv)) z.min_thickness_um = mv * 1000.0;
+            }
+            if (const auto* fl = item.find("fill")) {
+                if (const auto* tg = fl->find("thermal_gap"); tg && tg->size() >= 2 && !tg->items[1].is_list) {
+                    double gv = 0.0;
+                    if (parse_number(tg->items[1].atom, gv)) z.thermal_gap_um = gv * 1000.0;
+                }
+                if (const auto* tb = fl->find("thermal_bridge_width"); tb && tb->size() >= 2 && !tb->items[1].is_list) {
+                    double wv = 0.0;
+                    if (parse_number(tb->items[1].atom, wv)) z.thermal_bridge_width_um = wv * 1000.0;
+                }
+                if (const auto* irm = fl->find("island_removal_mode"); irm && irm->size() >= 2 && !irm->items[1].is_list) {
+                    double iv = 0.0;
+                    if (parse_number(irm->items[1].atom, iv)) z.island_removal_mode = static_cast<int>(std::llround(iv));
                 }
             }
             if (const auto* poly = item.find("polygon")) {
@@ -1883,6 +2070,62 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
         patches.push_back({root.items[idx].byte_start, root.items[idx].byte_end, rep});
     }
 
+    // 2b. Per-pad lossless (zone_connect <mode>) overrides (e.g. starved-thermal solid upgrade).
+    if (!edits.set_pad_zone_connect.empty()) {
+        auto strip_dsn_alias = [](std::string_view s) -> std::string_view {
+            const std::size_t at = s.rfind('@');
+            if (at == std::string_view::npos || at == 0 || at + 1 >= s.size()) return s;
+            for (std::size_t i = at + 1; i < s.size(); ++i) {
+                if (s[i] < '0' || s[i] > '9') return s;
+            }
+            return s.substr(0, at);
+        };
+        std::set<std::size_t> patched_pad_starts;
+        for (const auto& pe : edits.set_pad_zone_connect) {
+            const std::string zc_expr = "(zone_connect " + std::to_string(pe.zone_connect) + ")";
+            const std::string_view base_num = strip_dsn_alias(pe.pad_number);
+            std::vector<const KiCadPad*> cands;
+            for (const auto& fp : footprints) {
+                if (fp.reference != pe.footprint_ref) continue;
+                if (touched_indices.count(fp.top_level_index)) continue;
+                for (const auto& pad : fp.pads) {
+                    if (pad.pad_number != pe.pad_number && pad.pad_number != base_num) continue;
+                    if (pad.byte_end <= pad.byte_start || pad.byte_end > raw_text.size()) continue;
+                    cands.push_back(&pad);
+                }
+            }
+            const KiCadPad* target = nullptr;
+            if (pe.position_um.has_value()) {
+                double best_d = 150.0;  // 150 um tolerance between DSN & native world pad coords
+                for (const KiCadPad* pad : cands) {
+                    const double d = norm(pad->position_um - *pe.position_um);
+                    if (d <= best_d) {
+                        best_d = d;
+                        target = pad;
+                    }
+                }
+            } else if (cands.size() == 1) {
+                target = cands.front();
+            } else if (cands.size() > 1) {
+                throw std::invalid_argument("ambiguous pad zone_connect override for " + pe.footprint_ref + "-" +
+                                            pe.pad_number + " (" + std::to_string(cands.size()) +
+                                            " matching physical pads; supply position_um to disambiguate)");
+            }
+            if (!target) {
+                throw std::invalid_argument("unmatched pad zone_connect override for " + pe.footprint_ref + "-" +
+                                            pe.pad_number);
+            }
+            if (!patched_pad_starts.insert(target->byte_start).second) continue;
+            if (target->zone_connect && target->zone_connect_end > target->zone_connect_start &&
+                target->zone_connect_end <= target->byte_end) {
+                patches.push_back({target->zone_connect_start, target->zone_connect_end, zc_expr});
+            } else {
+                const std::size_t ins = target->byte_end - 1;  // right before closing ')'
+                patches.push_back({ins, ins, " " + zc_expr});
+            }
+        }
+    }
+
     // 3. Upsert properties (deduplicated by key, last wins; in-place when key exists, append when new)
     std::vector<KiCadBoardProperty> dedup_props;
     for (const auto& prop : edits.upsert_properties) {
@@ -1938,6 +2181,11 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
         const auto& via = edits.add_vias[i];
         int nid = resolve_write_net(via.net_name, via.net_id);
         append_blocks.push_back(format_via_sexpr(via, i, indent, newline, uses_named_nets, nid));
+    }
+    for (std::size_t i = 0; i < edits.add_zones.size(); ++i) {
+        const auto& zone = edits.add_zones[i];
+        int nid = resolve_write_net(zone.net_name, zone.net_id);
+        append_blocks.push_back(format_kicad_zone(zone, i, uses_named_nets, nid, indent, newline));
     }
     for (const auto& raw_elem : edits.append_raw_elements) {
         append_blocks.push_back(raw_elem);
@@ -2018,6 +2266,86 @@ void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb, const Ki
     if (!os) throw std::runtime_error("cannot open file for writing: " + path);
     os.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     if (!os) throw std::runtime_error("failed writing file: " + path);
+}
+
+std::string deterministic_zone_uuid(std::string_view net_name, std::string_view layer_spec, std::size_t index) {
+    std::ostringstream seed;
+    seed << "hyperroute:zone|" << net_name << "|" << layer_spec << "|" << index;
+    return uuid_v5_from_name(seed.str());
+}
+
+std::string format_kicad_zone(const KiCadZone& zone, std::size_t emit_index,
+                              bool uses_named_nets, int net_id,
+                              std::string_view indent, std::string_view newline) {
+    std::string layer_spec;
+    for (std::size_t i = 0; i < zone.layers.size(); ++i) {
+        if (i > 0) layer_spec.push_back(',');
+        layer_spec += zone.layers[i];
+    }
+    const std::string uuid = zone.uuid.empty()
+                                 ? deterministic_zone_uuid(zone.net_name, layer_spec, emit_index)
+                                 : zone.uuid;
+    const std::string ind(indent);
+    const std::string ind2 = ind + ind;
+    const std::string ind3 = ind2 + ind;
+    const std::string ind4 = ind3 + ind;
+    const std::string nl(newline);
+    const int emit_net_id = (net_id >= 0) ? net_id : std::max(0, zone.net_id);
+
+    std::ostringstream os;
+    os << ind << "(zone" << nl;
+    if (uses_named_nets) {
+        os << ind2 << "(net " << quote_kicad_string(zone.net_name) << ")" << nl;
+    } else {
+        os << ind2 << "(net " << emit_net_id << ")" << nl;
+        os << ind2 << "(net_name " << quote_kicad_string(zone.net_name) << ")" << nl;
+    }
+    if (zone.layers.size() == 1) {
+        os << ind2 << "(layer " << quote_kicad_string(zone.layers[0]) << ")" << nl;
+    } else if (zone.layers.size() > 1) {
+        os << ind2 << "(layers";
+        for (const auto& l : zone.layers) os << " " << quote_kicad_string(l);
+        os << ")" << nl;
+    }
+    os << ind2 << "(uuid " << quote_kicad_string(uuid) << ")" << nl;
+    if (!zone.name.empty()) {
+        os << ind2 << "(name " << quote_kicad_string(zone.name) << ")" << nl;
+    }
+    const double hatch_um = zone.hatch_pitch_um > 0.0 ? zone.hatch_pitch_um : 500.0;
+    os << ind2 << "(hatch edge " << format_mm(hatch_um) << ")" << nl;
+    os << ind2 << "(priority " << zone.priority << ")" << nl;
+    os << ind2 << "(connect_pads";
+    if (zone.connect_pads_mode == "yes" || zone.connect_pads_mode == "no" ||
+        zone.connect_pads_mode == "thru_hole_only") {
+        os << " " << zone.connect_pads_mode;
+    }
+    os << nl;
+    os << ind3 << "(clearance " << format_mm(std::max(0.0, zone.clearance_um)) << ")" << nl;
+    os << ind2 << ")" << nl;
+    os << ind2 << "(min_thickness " << format_mm(std::max(10.0, zone.min_thickness_um)) << ")" << nl;
+    os << ind2 << "(filled_areas_thickness no)" << nl;
+    os << ind2 << "(fill" << nl;
+    os << ind3 << "(thermal_gap " << format_mm(std::max(0.0, zone.thermal_gap_um)) << ")" << nl;
+    os << ind3 << "(thermal_bridge_width " << format_mm(std::max(10.0, zone.thermal_bridge_width_um)) << ")" << nl;
+    os << ind3 << "(island_removal_mode " << std::clamp(zone.island_removal_mode, 0, 2) << ")" << nl;
+    os << ind2 << ")" << nl;
+    os << ind2 << "(polygon" << nl;
+    os << ind3 << "(pts";
+    if (!zone.outline_um.empty()) {
+        os << nl << ind4;
+        for (std::size_t i = 0; i < zone.outline_um.size(); ++i) {
+            if (i > 0) {
+                if ((i % 4u) == 0u) os << nl << ind4;
+                else os << " ";
+            }
+            os << "(xy " << format_mm(zone.outline_um[i].x) << " " << format_mm(zone.outline_um[i].y) << ")";
+        }
+        os << nl << ind3;
+    }
+    os << ")" << nl;
+    os << ind2 << ")" << nl;
+    os << ind << ")";
+    return os.str();
 }
 
 // ---------------------------------------------------------------------------
@@ -3585,6 +3913,92 @@ RoutedPairView inspect_routed_diff_pair_file(const std::string& pcb_path,
         return inspect_routed_diff_pair(pcb, intent, &rules);
     }
     return inspect_routed_diff_pair(pcb, intent, nullptr);
+}
+
+KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 pos_um, bool flip_y,
+                        const KiCadPcb* target_pcb) {
+    KiCadVia v;
+    v.position_um = {pos_um.x, flip_y ? -pos_um.y : pos_um.y};
+    if (net >= 0 && static_cast<std::size_t>(net) < board.nets.size()) {
+        v.net_name = board.nets[static_cast<std::size_t>(net)].name;
+    }
+    const int nl = static_cast<int>(board.layers.size());
+    const std::vector<std::string> pcb_copper = target_pcb ? target_pcb->copper_layer_names() : std::vector<std::string>{};
+    auto canonical_layer = [&](int board_layer_idx) -> std::string {
+        const std::string dsn_name =
+            (board_layer_idx >= 0 && board_layer_idx < nl)
+                ? board.layers[static_cast<std::size_t>(board_layer_idx)].name
+                : std::string{};
+        if (target_pcb) {
+            if (!dsn_name.empty()) {
+                if (const auto* l = target_pcb->find_layer(dsn_name); l && l->is_copper) return l->canonical_name;
+                for (const auto& l : target_pcb->layers) {
+                    if (l.is_copper && !l.user_name.empty() && l.user_name == dsn_name) return l.canonical_name;
+                }
+            }
+            if (board_layer_idx >= 0 && static_cast<std::size_t>(board_layer_idx) < pcb_copper.size()) {
+                return pcb_copper[static_cast<std::size_t>(board_layer_idx)];
+            }
+        }
+        return dsn_name;
+    };
+
+    if (padstack_index < 0 || static_cast<std::size_t>(padstack_index) >= board.vias.size()) {
+        throw std::invalid_argument("make_kicad_via: invalid padstack index " + std::to_string(padstack_index));
+    }
+    const ViaPadstack& vp = board.vias[static_cast<std::size_t>(padstack_index)];
+    if (vp.diameter <= 0.0 || !std::isfinite(vp.diameter)) {
+        throw std::invalid_argument("make_kicad_via: padstack '" + vp.name + "' has non-positive diameter");
+    }
+    v.size_um = vp.diameter;
+    // Resolve unknown drill (drill == 0 from DSN without encoded drill) using the CLI fallback
+    // while keeping drill strictly below copper diameter for fine micro-vias.
+    v.drill_um = vp.drill > 0.0 ? vp.drill : std::min(vp.diameter * 0.75, std::max(150.0, vp.diameter * 0.5));
+    if (vp.plugged_or_capped) {
+        v.filled = true;
+        v.capped = true;
+    }
+    // Match write_ses(): when a padstack has no explicit span, kind or backdrill, take legacy
+    // DSN top..bot bounds when top < bot (leaving 0/0 defaults as full-stack through copper).
+    const bool has_explicit = vp.layer_from >= 0 || vp.layer_to >= 0 || vp.kind != ViaKind::Through ||
+                              vp.backdrill_from >= 0 || vp.backdrill_to >= 0;
+    const LayerSpan sp =
+        (!has_explicit && vp.top >= 0 && vp.bot > vp.top && vp.bot < nl) ? LayerSpan{vp.top, vp.bot}
+                                                                         : resolve_via_span(vp, nl);
+    if (vp.kind == ViaKind::Micro) {
+        v.via_type = "micro";
+    } else if (vp.kind == ViaKind::Blind || vp.kind == ViaKind::Buried ||
+               (sp.valid(nl) && !sp.is_full_through(nl))) {
+        v.via_type = "blind";
+    } else {
+        v.via_type = "through";
+    }
+    LayerSpan eff = sp;
+    if (vp.backdrill_from >= 0 || vp.backdrill_to >= 0) {
+        const LayerSpan bd = normalize_span(vp.backdrill_from, vp.backdrill_to);
+        const bool valid_bd = sp.valid(nl) && bd.valid(nl) && bd.from >= sp.from && bd.to <= sp.to &&
+                              (bd.from == sp.from || bd.to == sp.to) && !(bd.from == sp.from && bd.to == sp.to);
+        if (!valid_bd) {
+            throw std::invalid_argument("make_kicad_via: padstack '" + vp.name + "' has invalid backdrill span");
+        }
+        v.backdrill_start_layer = canonical_layer(bd.from);
+        v.backdrill_end_layer = canonical_layer(bd.to);
+        eff = (bd.from == sp.from) ? LayerSpan{bd.to + 1, sp.to} : LayerSpan{sp.from, bd.from - 1};
+    }
+    if (sp.valid(nl)) {
+        v.start_layer = canonical_layer(sp.from);
+        v.end_layer = canonical_layer(sp.to);
+        const LayerSpan cu = eff.valid(nl) ? eff : sp;
+        for (int l = cu.from; l <= cu.to; ++l) {
+            v.span_layers.push_back(canonical_layer(l));
+        }
+    }
+    if (v.start_layer.empty() && nl > 0) {
+        v.start_layer = canonical_layer(0);
+        v.end_layer = canonical_layer(nl - 1);
+        for (int l = 0; l < nl; ++l) v.span_layers.push_back(canonical_layer(l));
+    }
+    return v;
 }
 
 }  // namespace kr

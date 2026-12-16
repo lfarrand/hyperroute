@@ -491,3 +491,186 @@ TEST_CASE("pull-tight: respects concave notch of a keepout (window ...) while st
     CHECK(verify_routes(f.b, f.r, opts()).empty());
     CHECK(krtest::copper_connected(f.b, f.r, f.n));
 }
+
+TEST_CASE("pull-tight: merges degree-2 wire splice and straightens across it", "[smooth][item16]") {
+    Fixture f(spec());
+    // Two separate same-layer same-width wires joined at a degree-2 midpoint with a detour jog.
+    f.r.nets[f.n].wires.push_back(wire({{2000, 5000}, {4000, 5000}, {5000, 6000}, {7000, 6000}}));
+    f.r.nets[f.n].wires.push_back(wire({{7000, 6000}, {8000, 5000}, {12000, 5000}}));
+    const double before = length(f.r.nets[f.n].wires[0]) + length(f.r.nets[f.n].wires[1]);
+    CHECK(detail::pull_tight(f.b, f.r, detail::with_margin(opts())) >= 1);
+    double after = 0.0;
+    for (const auto& w : f.r.nets[f.n].wires) after += length(w);
+    CHECK(f.r.nets[f.n].wires.size() == 1);
+    CHECK(f.r.nets[f.n].wires[0].pts.size() == 2);
+    CHECK(after < before - 100.0);
+    CHECK(verify_routes(f.b, f.r, opts()).empty());
+    CHECK(krtest::copper_connected(f.b, f.r, f.n));
+}
+
+TEST_CASE("pull-tight: pulls tight across a degree-3 T-junction and respects blocked control", "[smooth][item16]") {
+    // Open case: trunk bows up to y=7500 with a branch going up to pad C at (7000, 9000);
+    // straightening the trunk horizontally at y=5000 and extending the branch down saves wire length
+    // because the trunk detour saved > extra branch stem.
+    BoardSpec s = spec({"C-1"});
+    s.w = 16000;
+    s.h = 12000;
+    s.comps.push_back({"TP1", "C", 7000, 10000});
+    Fixture open(s);
+    open.r.nets[open.n].wires.push_back(
+        wire({{2000, 5000}, {3000, 5000}, {3000, 7500}, {7000, 7500}, {11000, 7500}, {11000, 5000}, {12000, 5000}}));
+    open.r.nets[open.n].wires.push_back(wire({{7000, 7500}, {7000, 10000}}));
+    double before = 0.0;
+    for (const auto& w : open.r.nets[open.n].wires) before += length(w);
+    REQUIRE(verify_routes(open.b, open.r, opts()).empty());
+    REQUIRE(krtest::copper_connected(open.b, open.r, open.n));
+    CHECK(detail::pull_tight(open.b, open.r, detail::with_margin(opts())) >= 1);
+    double after = 0.0;
+    for (const auto& w : open.r.nets[open.n].wires) after += length(w);
+    CHECK(after < before - 500.0);
+    CHECK(verify_routes(open.b, open.r, opts()).empty());
+    CHECK(krtest::copper_connected(open.b, open.r, open.n));
+
+    // Blocked control: a keepout directly across y=[4500, 6800] prevents flattening the trunk.
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  4000 4000  10000 4000  10000 6800  4000 6800))\n";
+    Fixture blocked(s);
+    blocked.r.nets[blocked.n].wires.push_back(
+        wire({{2000, 5000}, {3000, 5000}, {3000, 7500}, {7000, 7500}, {11000, 7500}, {11000, 5000}, {12000, 5000}}));
+    blocked.r.nets[blocked.n].wires.push_back(wire({{7000, 7500}, {7000, 10000}}));
+    REQUIRE(verify_routes(blocked.b, blocked.r, opts()).empty());
+    detail::pull_tight(blocked.b, blocked.r, detail::with_margin(opts()));
+    CHECK(verify_routes(blocked.b, blocked.r, opts()).empty());
+    CHECK(krtest::copper_connected(blocked.b, blocked.r, blocked.n));
+    double blocked_after = 0.0;
+    for (const auto& w : blocked.r.nets[blocked.n].wires) blocked_after += length(w);
+    CHECK(blocked_after > after + 500.0);
+}
+
+TEST_CASE("pull-tight: slides close-running parallel segments apart when room exists", "[smooth][item16]") {
+    BoardSpec s;
+    s.w = 20000;
+    s.h = 12000;
+    s.comps = {{"TP1", "A1", 2000, 5000}, {"TP1", "A2", 18000, 5000},
+               {"TP1", "B1", 2000, 9000}, {"TP1", "B2", 18000, 9000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}};
+    // Keepout above y=6200 prevents Stage 2 from pulling B straight to y=9000, while leaving
+    // open room between y=5500 and y=6200 so Stage 4 slides B's parallel run away from A at y=5000.
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  5500 6200  14500 6200  14500 11500  5500 11500))\n";
+    Board b_open = read_dsn(make_dsn(s));
+    const int na = net_index(b_open, "A"), nb = net_index(b_open, "B");
+    REQUIRE(na >= 0);
+    REQUIRE(nb >= 0);
+    RouteResult r_open;
+    r_open.nets.resize(b_open.nets.size());
+    r_open.nets[static_cast<std::size_t>(na)].wires.push_back(wire({{2000, 5000}, {18000, 5000}}));
+    r_open.nets[static_cast<std::size_t>(nb)].wires.push_back(
+        wire({{2000, 9000}, {5000, 9000}, {5000, 5500}, {15000, 5500}, {15000, 9000}, {18000, 9000}}));
+    const RouterOptions o = opts();
+    REQUIRE(verify_routes(b_open, r_open, o).empty());
+    const CopperAudit aud_before = detail::audit_copper(b_open, r_open, o);
+    CHECK(aud_before.close_run_mm > 5.0);
+    detail::pull_tight(b_open, r_open, detail::with_margin(o));
+    const CopperAudit aud_after = detail::audit_copper(b_open, r_open, o);
+    CHECK(aud_after.close_run_mm < aud_before.close_run_mm);
+    CHECK(verify_routes(b_open, r_open, o).empty());
+    CHECK(krtest::copper_connected(b_open, r_open, na));
+    CHECK(krtest::copper_connected(b_open, r_open, nb));
+
+    // Blocked control: keepout spans x=[5000,15000], y=[5835,8500] so B's parallel run at y=5500
+    // has zero legal room to slide upward away from A (5500 + hw 125 + clr 200 + margin 10 = 5835).
+    BoardSpec sb = s;
+    sb.extra_structure = "    (keepout \"\" (polygon F.Cu 0  5000 5835  15000 5835  15000 11500  5000 11500))\n";
+    Board b_blk = read_dsn(make_dsn(sb));
+    RouteResult r_blk;
+    r_blk.nets.resize(b_blk.nets.size());
+    r_blk.nets[static_cast<std::size_t>(na)].wires.push_back(wire({{2000, 5000}, {18000, 5000}}));
+    r_blk.nets[static_cast<std::size_t>(nb)].wires.push_back(
+        wire({{2000, 9000}, {4000, 9000}, {4000, 5500}, {16000, 5500}, {16000, 9000}, {18000, 9000}}));
+    REQUIRE(verify_routes(b_blk, r_blk, o).empty());
+    detail::pull_tight(b_blk, r_blk, detail::with_margin(o));
+    // Middle segment cannot move above y=5500 (keepout blocks upward shift, A blocks downward shift).
+    double min_y_mid = 1e9;
+    for (const auto& pt : r_blk.nets[static_cast<std::size_t>(nb)].wires[0].pts)
+        if (pt.x >= 4000.0 && pt.x <= 16000.0) min_y_mid = std::min(min_y_mid, pt.y);
+    CHECK(std::abs(min_y_mid - 5500.0) < 1e-6);
+    CHECK(verify_routes(b_blk, r_blk, o).empty());
+    CHECK(krtest::copper_connected(b_blk, r_blk, nb));
+}
+
+TEST_CASE("copper audit: counts every column accurately on synthetic boards", "[smooth][audit][item16]") {
+    // 1. Corners, stubs, vias-in-SMD-pad, and width changes (neck-down vs other).
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 16000;
+    s.comps = {{"SMD1", "S1", 3000, 5000}, {"SMD1", "S2", 18000, 5000}, {"TP1", "T1", 10000, 12000}};
+    s.nets = {{"N", {"S1-1", "S2-1", "T1-1"}}};
+    Board b = read_dsn(make_dsn(s));
+    const int ni = net_index(b, "N");
+    REQUIRE(ni >= 0);
+
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    auto& nr = r.nets[static_cast<std::size_t>(ni)];
+    // Wire 1 (narrow 250 um, neck-down out of S1): right-angle corner at (3000, 5500) -> NO, put 90 deg at (3500, 5000):
+    // S1(3000,5000) -> (3500,5000) [neckdown width change at (3500,5000), 500 um from S1 <= 1000 um neckdown]
+    nr.wires.push_back(wire({{3000, 5000}, {3500, 5000}}, 250, 0));
+    // Wide 400 um run: (3500,5000) -> (6000,5000) -> (6000,8000) [90 deg corner #1]
+    // -> (8000,6000) [135 deg turn / 45 deg acute corner #1] -> (10000,6000) [45 deg turn, not acute/90]
+    // -> (12000,6000) [collinear width change OTHER, far from pads]
+    nr.wires.push_back(wire({{3500, 5000}, {6000, 5000}, {6000, 8000}, {8000, 6000}, {12000, 6000}}, 400, 0));
+    // Narrow 250 um run from (12000,6000) -> (18000,6000) -> (18000,5000) [90 deg corner #2] to S2
+    nr.wires.push_back(wire({{12000, 6000}, {18000, 6000}, {18000, 5000}}, 250, 0));
+    // One loose stub hanging off (10000, 6000) up to (10000, 9000) (does not reach T1 at 10000, 12000):
+    // T-junction at (10000, 6000) is 90 deg (0 right-angle, 0 acute, same 400 um width), open end at (10000, 9000) is 1 stub!
+    nr.wires.push_back(wire({{10000, 6000}, {10000, 9000}}, 400, 0));
+    // Two vias: one inside SMD pad S1 (counts as 1 via-in-SMD), one inside TH pad T1 (not SMD -> 0).
+    nr.vias.push_back({0, {3000, 5000}});
+    nr.vias.push_back({0, {10000, 12000}});
+
+    RouterOptions o = opts();
+    o.neckdown_um = 1000.0;
+    const CopperAudit a = detail::audit_copper(b, r, o);
+    CHECK(a.vias == 2);
+    CHECK(a.segments == 8);
+    CHECK(a.track_mm > 20.0);
+    CHECK(a.right_angle_corners == 2);
+    CHECK(a.acute_corners == 1);
+    CHECK(a.stubs == 1);
+    CHECK(a.vias_in_smd_pads == 1);
+    CHECK(a.width_changes_neckdown == 1);
+    CHECK(a.width_changes_other == 1);
+    CHECK(a.close_run_mm == 0.0);
+
+    // 2. Close-run length: parallel tracks with room vs sandwiched with no room.
+    // Keep pads well clear of the 8 mm parallel middle channel (x in [5000, 13000]).
+    BoardSpec cs;
+    cs.w = 20000;
+    cs.h = 14000;
+    cs.comps = {{"TP1", "A1", 2000, 2000}, {"TP1", "A2", 16000, 2000},
+                {"TP1", "B1", 2000, 6000}, {"TP1", "B2", 16000, 6000},
+                {"TP1", "C1", 2000, 10000}, {"TP1", "C2", 16000, 10000}};
+    cs.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}, {"C", {"C1-1", "C2-1"}}};
+    Board cb = read_dsn(make_dsn(cs));
+    RouteResult cr;
+    cr.nets.resize(cb.nets.size());
+    const int ca = net_index(cb, "A"), cb_n = net_index(cb, "B"), cc = net_index(cb, "C");
+    // Only A (y=5000) and B (y=5500) routed: both run 8 mm parallel (x=5000..13000) with 50 um slack
+    // and wide open room on their opposite sides (~16 mm total).
+    cr.nets[static_cast<std::size_t>(ca)].wires.push_back(
+        wire({{2000, 2000}, {5000, 5000}, {13000, 5000}, {16000, 2000}}));
+    cr.nets[static_cast<std::size_t>(cb_n)].wires.push_back(
+        wire({{2000, 6000}, {4500, 6000}, {5000, 5500}, {13000, 5500}, {13500, 6000}, {16000, 6000}}));
+    REQUIRE(verify_routes(cb, cr, o).empty());
+    const CopperAudit a_pair = detail::audit_copper(cb, cr, o);
+    CHECK(a_pair.close_run_mm > 15.5);
+    CHECK(a_pair.close_run_mm < 16.5);
+
+    // Add C (y=6000, x=6000..12000) directly above B: B is sandwiched on that 6 mm span (0 mm room),
+    // while A (8 mm, room below) and C (6 mm, room above) still have room -> ~14 mm total (not 28 mm!).
+    cr.nets[static_cast<std::size_t>(cc)].wires.push_back(
+        wire({{2000, 10000}, {6000, 6000}, {12000, 6000}, {16000, 10000}}));
+    REQUIRE(verify_routes(cb, cr, o).empty());
+    const CopperAudit a_triple = detail::audit_copper(cb, cr, o);
+    CHECK(a_triple.close_run_mm > 13.5);
+    CHECK(a_triple.close_run_mm < 14.5);
+}

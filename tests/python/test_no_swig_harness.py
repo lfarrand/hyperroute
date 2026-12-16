@@ -1,0 +1,563 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""Unit and live KiCad 10 integration tests for the SWIG-free harness (Plan item 18 / Step P4).
+
+Exercises `tools/kicad_noswig.py` and the `--no-swig` / `KR_NO_SWIG=1` / auto-fallback paths
+in `tools/kicad_roundtrip.py`, `tools/incremental_check.py`, `tools/bench.py`, and
+`tools/rule_corpus.py`, verifying zero `import pcbnew` usage.
+"""
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import bench  # noqa: E402
+import incremental_check as ic  # noqa: E402
+import kicad_noswig as ns  # noqa: E402
+import kicad_roundtrip as kr  # noqa: E402
+import rule_corpus as rc  # noqa: E402
+
+
+KICAD9_BOARD = """(kicad_pcb (version 20241229) (generator "pcbnew")
+\t# Sample KiCad 9 board with aliases, shapes, graphics, zones, tracks, vias
+\t(layers
+\t\t(0 "F.Cu" signal "top_cu")
+\t\t(1 "In1.Cu" power "gnd_plane")
+\t\t(31 "B.Cu" signal "bot_cu")
+\t\t(38 "F.Mask" user)
+\t\t(39 "B.Mask" user)
+\t\t(44 "Edge.Cuts" user)
+\t)
+\t(setup
+\t\t(pad_to_mask_clearance 0.05)
+\t\t(solder_mask_min_width 0.1)
+\t\t(solder_mask_to_copper_clearance 0.15)
+\t\t(tent_vias_front no)
+\t\t(tent_vias_back yes)
+\t)
+\t(net 0 "")
+\t(net 1 "GND")
+\t(net 2 "SIG_A")
+\t(net 3 "SIG_B")
+\t(net 4 "OFF_NET")
+\t(gr_line (start 0 0) (end 40 0) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+\t(gr_line (start 40 0) (end 40 20) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+\t(gr_arc (start 40 20) (mid 20 22) (end 0 20) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+\t(gr_line (start 0 20) (end 0 0) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+\t(gr_rect (start 18 8) (end 22 12) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))
+\t(gr_text "HELLO\\nWORLD" (at 10 15 0) (layer "F.Cu") (effects (font (size 1 1) (thickness 0.15)) (justify left top)))
+\t(gr_text "REV" (at 12 16 90) (layer "B.Cu") (effects (font (size 1 1) (thickness 0.15)) (justify right bottom mirror)))
+\t(gr_text_box "BOX" (start 2 15) (end 5 18) (layer "F.Cu"))
+\t(gr_line (start 2 2) (end 4 2) (stroke (width 0.2) (type solid)) (layer "F.Cu"))
+\t(gr_arc (start 5 2) (mid 6 3) (end 7 2) (stroke (width 0.2) (type solid)) (layer "F.Cu"))
+\t(gr_circle (center 8 3) (end 8.5 3) (stroke (width 0.2) (type solid)) (fill no) (layer "F.Cu"))
+\t(gr_circle (center 10 3) (end 10.5 3) (stroke (width 0.1) (type solid)) (fill solid) (layer "F.Cu"))
+\t(gr_rect (start 12 2) (end 13 3) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Cu"))
+\t(gr_rect (start 14 2) (end 15 3) (stroke (width 0.1) (type solid)) (fill yes) (layer "F.Cu"))
+\t(gr_poly (pts (xy 26 2) (xy 28 2) (xy 27 4)) (stroke (width 0.1) (type solid)) (fill yes) (layer "F.Mask"))
+\t(gr_poly (pts (xy 4.5 9.5) (xy 5.5 9.5) (xy 5.5 10.5) (xy 4.5 10.5)) (stroke (width 0) (type solid)) (fill yes) (layer "F.Mask"))
+\t(gr_text "HIDDEN" (at 10 10 0) (layer "F.Cu") (hide yes) (effects (font (size 1 1) (thickness 0.15))))
+\t(footprint "Lib:R_Test" (layer "F.Cu") (at 5 10 0)
+\t\t(property "Reference" "R1" (at 0 -2 0) (layer "F.SilkS"))
+\t\t(property "Value" "10k" (at 0 2 0) (layer "F.Fab"))
+\t\t(fp_line (start -1 -1) (end 1 -1) (stroke (width 0.15) (type solid)) (layer "F.Cu"))
+\t\t(pad "1" thru_hole circle (at 0 0 0) (size 1.6 1.6) (drill 0.8 (offset 0.1 0)) (layers "*.Cu" "*.Mask") (net 1 "GND") (clearance 0.45) (uuid "11111111-1111-4111-8111-111111111111"))
+\t\t(pad "1" thru_hole oval (at 2 0 90) (size 2.0 1.2) (drill oval 1.0 0.6) (layers "*.Cu" "*.Mask") (net 2 "SIG_A") (clearance 0.4) (uuid "11111111-1111-4111-8111-111111111112"))
+\t\t(pad "2" smd roundrect (at 4 0 45) (size 1.2 0.8) (layers "F.Cu" "F.Mask") (roundrect_rratio 0.25) (chamfer_ratio 0.2) (chamfer top_left bottom_right) (net 3 "SIG_B") (uuid "11111111-1111-4111-8111-111111111113"))
+\t\t(pad "3" smd trapezoid (at 6 0 0) (size 1.0 0.8) (rect_delta 0.1 0.0) (layers "F.Cu" "F.Mask") (net 2 "SIG_A") (uuid "11111111-1111-4111-8111-111111111114"))
+\t\t(pad "4" smd custom (at 8 0 0) (size 0.5 0.5) (layers "F.Cu" "F.Mask") (net 3 "SIG_B")
+\t\t\t(options (clearance outline) (anchor rect))
+\t\t\t(primitives
+\t\t\t\t(gr_poly (pts (xy -0.4 -0.4) (xy 0.4 -0.4) (xy 0.4 0.4) (xy -0.4 0.4)))
+\t\t\t\t(gr_line (start -0.5 0) (end 0.5 0) (width 0.2))
+\t\t\t\t(gr_circle (center 0 0.3) (end 0.2 0.3) (width 0.1))
+\t\t\t\t(gr_rect (start -0.2 -0.2) (end 0.2 0.2) (width 0.1))
+\t\t\t)
+\t\t\t(uuid "11111111-1111-4111-8111-111111111115"))
+\t\t(pad "" np_thru_hole circle (at 0 3) (size 1.0 1.0) (drill 1.0) (layers "*.Mask"))
+\t)
+\t(footprint "Lib:U_Back" (layer "B.Cu") (at 30 10 90)
+\t\t(attr smd allow_soldermask_bridges)
+\t\t(fp_text reference "U-1" (at 0 0 0) (layer "B.SilkS"))
+\t\t(fp_text value "IC" (at 0 1 0) (layer "B.Fab"))
+\t\t(fp_poly (pts (xy -1 -1) (xy 1 -1) (xy 1 1) (xy -1 1)) (stroke (width 0) (type solid)) (fill yes) (layer "B.Mask"))
+\t\t(pad "1" smd rect (at 0 0 90) (size 1.0 0.6) (layers "B.Cu" "B.Mask") (net 1 "GND") (uuid "22222222-2222-4222-8222-222222222221"))
+\t\t(pad "2" thru_hole rect (at 0 2 0) (size 1.2 1.2) (drill 0.6) (layers "F&B.Cu" "*.Mask") (net 2 "SIG_A") (uuid "22222222-2222-4222-8222-222222222222"))
+\t\t(pad "3" smd rect (at 0 4 45) (size 1.0 0.6) (layers "B.Cu" "B.Mask") (net 3 "SIG_B") (uuid "22222222-2222-4222-8222-222222222223"))
+\t)
+\t(footprint "Lib:Off" (layer "F.Cu") (at 50 10)
+\t\t(property "Reference" "J_OFF" (at 0 0 0) (layer "F.SilkS"))
+\t\t(pad "1" smd rect (at 0 0 0) (size 1.0 1.0) (layers "F.Cu") (net 4 "OFF_NET") (uuid "33333333-3333-4333-8333-333333333331"))
+\t\t(pad "2" smd rect (at -30 0 0) (size 1.0 1.0) (layers "F.Cu") (net 4 "OFF_NET") (uuid "33333333-3333-4333-8333-333333333332"))
+\t)
+\t(segment (start 5 10) (end 11 10) (width 0.3) (layer "F.Cu") (net 2) (uuid "44444444-4444-4444-8444-444444444441"))
+\t(arc (start 11 10) (mid 15 11) (end 19 10) (width 0.3) (layer "F.Cu") (net 2) (uuid "44444444-4444-4444-8444-444444444442"))
+\t(segment (start 1 1) (end 2 1) (width 0.25) (layer "F.Cu") (net 2) (locked yes) (uuid "44444444-4444-4444-8444-444444444443"))
+\t(via (at 19 10) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 2) (uuid "55555555-5555-4555-8555-555555555551"))
+\t(zone (net 1) (net_name "GND") (layer "B.Cu") (uuid "66666666-6666-4666-8666-666666666661")
+\t\t(polygon (pts (xy 1 1) (xy 39 1) (xy 39 19) (xy 1 19)))
+\t\t(filled_polygon (layer "B.Cu") (pts (xy 1 1) (xy 39 1) (xy 39 19) (xy 1 19)))
+\t)
+\t(zone (net 0) (net_name "") (layers "F.Cu") (uuid "66666666-6666-4666-8666-666666666662")
+\t\t(keepout (tracks not_allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+\t\t(polygon (pts (xy 32 2) (xy 35 2) (xy 35 5) (xy 32 5)))
+\t)
+\t(zone (net 0) (net_name "") (layers "F.Cu") (uuid "66666666-6666-4666-8666-666666666663")
+\t\t(keepout (tracks allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+\t\t(polygon (pts (xy 32 14) (xy 35 14) (xy 35 17) (xy 32 17)))
+\t)
+\t(zone (net 0) (net_name "") (layers "F.Cu") (uuid "66666666-6666-4666-8666-666666666664")
+\t\t(keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints not_allowed))
+\t\t(polygon (pts (xy 36 14) (xy 38 14) (xy 38 17) (xy 36 17)))
+\t)
+\t(zone (net 0) (net_name "") (layers "F.Cu") (name "kr_tmp_keepout:66666666-6666-4666-8666-666666666665") (uuid "66666666-6666-4666-8666-666666666665")
+\t\t(keepout (tracks not_allowed) (vias not_allowed))
+\t\t(polygon (pts (xy 2 2) (xy 3 2) (xy 3 3) (xy 2 3)))
+\t)
+)
+"""
+
+KICAD10_BOARD = """(kicad_pcb (version 20260206) (generator "pcbnew")
+\t(layers
+\t\t(0 "F.Cu" signal)
+\t\t(2 "B.Cu" signal)
+\t\t(44 "Edge.Cuts" user)
+\t)
+\t(gr_rect (start 0 0) (end 20 10) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))
+\t(footprint "Lib:R" (layer "F.Cu") (at 5 5)
+\t\t(property "Reference" "R1" (at 0 0 0) (layer "F.SilkS"))
+\t\t(pad "1" thru_hole circle (at 0 0) (size 1.2 1.2) (drill 0.6) (layers "*.Cu") (net "VCC") (uuid "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"))
+\t\t(pad "2" thru_hole circle (at 5 0) (size 1.2 1.2) (drill 0.6) (layers "*.Cu") (net "NET_1") (uuid "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"))
+\t)
+\t(footprint "Lib:R" (layer "F.Cu") (at 15 5 0)
+\t\t(property "Reference" "R2" (at 0 0 0) (layer "F.SilkS"))
+\t\t(pad "1" thru_hole circle (at 0 0) (size 1.2 1.2) (drill 0.6) (layers "*.Cu") (net "VCC") (uuid "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3"))
+\t\t(pad "2" thru_hole circle (at 0 2) (size 1.2 1.2) (drill 0.6) (layers "*.Cu") (net "NET_1") (uuid "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4"))
+\t)
+)
+"""
+
+PROJECT_JSON = {
+    "board": {
+        "design_settings": {
+            "rules": {
+                "min_clearance": 0.2,
+                "min_copper_edge_clearance": 0.3,
+                "solder_mask_to_copper_clearance": 0.15,
+                "solder_mask_min_width": 0.1,
+                "solder_mask_clearance": 0.05,
+            },
+            "defaults": {
+                "tent_vias_front": False,
+                "tent_vias_back": True,
+            },
+        }
+    },
+    "net_settings": {
+        "classes": [
+            {"name": "Default", "track_width": 0.25, "clearance": 0.2, "via_diameter": 0.8, "via_drill": 0.4},
+            {"name": "POWER", "track_width": 0.8, "clearance": 0.25, "via_diameter": 1.0, "via_drill": 0.5, "priority": 1},
+            {"name": "HV", "track_width": 0.3, "clearance": 1.5, "via_diameter": 0.9, "via_drill": 0.4, "priority": 0},
+        ],
+        "netclass_assignments": {
+            "GND": ["POWER"],
+            "SIG_A": "HV",
+        },
+        "netclass_patterns": [
+            {"netclass": "POWER", "pattern": "SIG_A"},
+            {"netclass": "POWER", "pattern": "VCC"},
+        ],
+    },
+}
+
+
+class NoSwigParserAndGeometry(unittest.TestCase):
+    def test_sexpr_parser_and_errors(self):
+        roots = ns.parse_sexpr('# header comment\n(a "hello \\"world\\"\\n\\r\\t\\\\" (b 1 2) # inline\n)')
+        self.assertEqual(len(roots), 1)
+        r = roots[0]
+        self.assertEqual(r.head, "a")
+        self.assertEqual(r.atom(1), 'hello "world"\n\r\t\\')
+        self.assertEqual(r.find("b").num(1), 1.0)
+        self.assertEqual(r.find("b").num(99, 7.5), 7.5)
+        self.assertEqual(r.find("missing"), None)
+        self.assertEqual(ns.parse_sexpr("(x nonnum)")[0].num(1, 3.0), 3.0)
+        for bad in ("(a b", "a)", '(a "unterm', '(a "bad\\'):
+            with self.assertRaises(ValueError):
+                ns.parse_sexpr(bad)
+
+    def test_rotate_and_shapes(self):
+        self.assertEqual(ns.kicad_rotate(3.0, 4.0, 0.0), (3.0, 4.0))
+        self.assertEqual(ns.kicad_rotate(3.0, 4.0, 90.0), (4.0, -3.0))
+        self.assertEqual(ns.kicad_rotate(3.0, 4.0, 180.0), (-3.0, -4.0))
+        self.assertEqual(ns.kicad_rotate(3.0, 4.0, 270.0), (-4.0, 3.0))
+        rx, ry = ns.kicad_rotate(1.0, 0.0, 45.0)
+        self.assertAlmostEqual(rx, 0.70710678, places=6)
+        self.assertAlmostEqual(ry, -0.70710678, places=6)
+        self.assertEqual(ns._circle_polygon_nm(0, 0, 0), [])
+        self.assertEqual(ns._capsule_polygon_nm((0, 0), (10, 0), 0), [])
+        self.assertGreaterEqual(len(ns._capsule_polygon_nm((0, 0), (0, 0), 5000)), 12)
+        # Collinear arc falls back to straight segment
+        self.assertEqual(ns._arc_points_nm((0, 0), (5, 0), (10, 0)), [(0, 0), (10, 0)])
+        # Both CW and CCW arcs
+        self.assertGreater(len(ns._arc_points_nm((0, 0), (50000, -50000), (100000, 0))), 2)
+        self.assertGreater(len(ns._arc_points_nm((0, 0), (50000, 50000), (100000, 0))), 2)
+        # Oval vertical, horizontal, square
+        self.assertGreater(len(ns._oval_local_nm(2000, 1000)), 8)
+        self.assertGreater(len(ns._oval_local_nm(1000, 2000)), 8)
+        self.assertGreater(len(ns._oval_local_nm(1000, 1000)), 8)
+        # Roundrect plain & chamfered
+        self.assertEqual(len(ns._roundrect_local_nm(1000, 1000, 0.0)), 4)
+        self.assertGreater(len(ns._roundrect_local_nm(1000, 1000, 0.25, 0.2, ("top_left", "top_right", "bottom_right", "bottom_left"))), 4)
+
+    def test_expand_layers_and_poly_distance(self):
+        cu = ["F.Cu", "In1.Cu", "B.Cu"]
+        self.assertEqual(ns._expand_layers(["*.Cu", "F&B.Cu", "*.Mask", "In*.Cu", "Edge.Cuts"], cu),
+                         ["F.Cu", "In1.Cu", "B.Cu", "F.Mask", "B.Mask", "Edge.Cuts"])
+        a = [(0, 0), (100, 0), (100, 100), (0, 100)]
+        b = [(200, 0), (300, 0), (300, 100), (200, 100)]
+        c = [(50, 50), (150, 50), (150, 150), (50, 150)]
+        self.assertAlmostEqual(ns._poly_poly_dist_nm(a, b), 100.0)
+        self.assertEqual(ns._poly_poly_dist_nm(a, c), 0.0)
+        self.assertEqual(ns._poly_poly_dist_nm([], a), float("inf"))
+
+
+class NoSwigBoardPipeline(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.pcb9 = os.path.join(self.tmp.name, "sample9.kicad_pcb")
+        self.pro9 = os.path.join(self.tmp.name, "sample9.kicad_pro")
+        with open(self.pcb9, "w", encoding="utf-8") as f:
+            f.write(KICAD9_BOARD)
+        with open(self.pro9, "w", encoding="utf-8") as f:
+            json.dump(PROJECT_JSON, f)
+        self.pcb10 = os.path.join(self.tmp.name, "sample10.kicad_pcb")
+        with open(self.pcb10, "w", encoding="utf-8") as f:
+            f.write(KICAD10_BOARD)
+        with open(os.path.join(self.tmp.name, "sample10.kicad_pro"), "w", encoding="utf-8") as f:
+            json.dump(PROJECT_JSON, f)
+
+    def tearDown(self):
+        kr.set_no_swig(None)
+        self.tmp.cleanup()
+
+    def test_strip_prepare_and_export_dsn_kicad9(self):
+        kr.set_no_swig(True)
+        out = os.path.join(self.tmp.name, "prep")
+        stripped, dsn, pours = kr.prepare(self.pcb9, out, keep_pours=True)
+        self.assertEqual(pours, ["GND"])
+        with open(stripped, encoding="utf-8") as f:
+            st_text = f.read()
+        self.assertNotIn("(segment ", st_text)
+        self.assertNotIn("(arc ", st_text)
+        self.assertNotIn("(via ", st_text)
+        self.assertNotIn("kr_tmp_keepout:", st_text)
+        self.assertIn("66666666-6666-4666-8666-666666666661", st_text)  # kept GND pour
+        self.assertNotIn("66666666-6666-4666-8666-666666666664", st_text)  # placement-only rule area dropped
+
+        with open(dsn, encoding="utf-8") as f:
+            dsn_text = f.read()
+        self.assertIn("HR_PAD_V1_11111111-1111-4111-8111-111111111111", dsn_text)
+        self.assertIn("(layer top_cu", dsn_text)
+        self.assertIn("(layer gnd_plane", dsn_text)
+        self.assertIn("(layer bot_cu", dsn_text)
+        self.assertIn("(wire_keepout ", dsn_text)
+        self.assertIn("(via_keepout ", dsn_text)
+        self.assertIn("(plane GND ", dsn_text)
+        self.assertIn("kr_graphic|copper|board|top_cu", dsn_text)
+        self.assertIn("kr_graphic|mask|board|F.Mask", dsn_text)
+        self.assertNotIn("kr_graphic|mask|U-1|", dsn_text)  # allow_soldermask_bridges skipped
+        # Composite netclass preserved for SIG_A (matched both HV and POWER)
+        self.assertIn('(class "HV,POWER" SIG_A', dsn_text)
+        # Cut-out hole in Edge.Cuts exported on layer "signal"
+        self.assertIn('(keepout "" (polygon signal 0', dsn_text)
+        # Refuses to overwrite input board
+        with self.assertRaises(SystemExit):
+            kr.prepare(self.pcb9, self.tmp.name)
+
+    def test_export_for_routing_keeps_wiring_and_import_ses_roundtrip(self):
+        kr.set_no_swig(True)
+        dsn = os.path.join(self.tmp.name, "live.dsn")
+        pours = kr.export_for_routing(self.pcb9, dsn, keep_pours=True)
+        self.assertEqual(pours, ["GND"])
+        with open(dsn, encoding="utf-8") as f:
+            dsn_text = f.read()
+        self.assertIn("(wire (path top_cu 300", dsn_text)
+        self.assertIn("(via Via[0-2]_800:400_um  19000 -10000 (net SIG_A)(type route))", dsn_text)
+
+        ses = os.path.join(self.tmp.name, "live.ses")
+        with open(ses, "w", encoding="utf-8") as f:
+            f.write("""(session live.ses
+  (base_design live.dsn)
+  (routes
+    (resolution um 10)
+    (library_out
+      (padstack "Via[0-2]_800:400_um"
+        (shape (circle top_cu 8000 0 0))
+        (shape (circle bot_cu 8000 0 0))
+        (attach off)
+      )
+    )
+    (network_out
+      (net SIG_A
+        (wire (path top_cu 8000  70000 -100000  300000 -100000))
+        (via "Via[0-2]_800:400_um" 300000 -100000)
+      )
+      (net SIG_B
+        (wire (path bot_cu 3000  90000 -100000  90000 -120000  300000 -120000))
+      )
+    )
+  )
+)
+""")
+        routed = os.path.join(self.tmp.name, "routed9.kicad_pcb")
+        kr.import_ses(self.pcb9, ses, routed)
+        with open(routed, encoding="utf-8") as f:
+            rtext = f.read()
+        # Locked segment kept, unlocked replaced, temp keepout removed
+        self.assertIn("44444444-4444-4444-8444-444444444443", rtext)
+        self.assertNotIn("44444444-4444-4444-8444-444444444441", rtext)
+        self.assertNotIn("kr_tmp_keepout:", rtext)
+        self.assertIn('(layer "F.Cu") (net 2)', rtext)
+        self.assertIn('(layer "B.Cu") (net 3)', rtext)
+        # Deterministic: re-importing produces byte-identical output
+        routed2 = os.path.join(self.tmp.name, "routed9_b.kicad_pcb")
+        kr.import_ses(self.pcb9, ses, routed2)
+        with open(routed2, encoding="utf-8") as f:
+            self.assertEqual(rtext, f.read())
+
+        # Copper stats and class width check without pcbnew
+        stats = kr.copper_stats(routed)
+        self.assertEqual(stats["tracks"], 4)  # 1 locked + 1 SIG_A + 2 SIG_B segments
+        self.assertEqual(stats["vias"], 1)
+        self.assertEqual(kr.class_width_issues(routed), [])
+
+        # Finish routed board strips temp keepouts and copies rules
+        fin = os.path.join(self.tmp.name, "fin.kicad_pcb")
+        shutil.copyfile(self.pcb9, fin)
+        kr.finish_routed_board(self.pcb9, fin)
+        with open(fin, encoding="utf-8") as f:
+            self.assertNotIn("kr_tmp_keepout:", f.read())
+        self.assertTrue(os.path.exists(os.path.join(self.tmp.name, "fin.kicad_pro")))
+
+    def test_kicad10_inline_nets_import_and_pads(self):
+        kr.set_no_swig(True)
+        p = kr.pads(self.pcb10)
+        self.assertEqual(p["R1-1"], [[5000.0, -5000.0]])
+        self.assertEqual(p["R1-2"], [[10000.0, -5000.0]])
+        ses = os.path.join(self.tmp.name, "k10.ses")
+        with open(ses, "w", encoding="utf-8") as f:
+            f.write("""(session k10.ses
+  (base_design k10.dsn)
+  (routes
+    (resolution um 10)
+    (library_out)
+    (network_out
+      (net VCC
+        (wire (path F.Cu 8000  50000 -50000  150000 -50000))
+      )
+    )
+  )
+)
+""")
+        out10 = os.path.join(self.tmp.name, "routed10.kicad_pcb")
+        kr.import_ses(self.pcb10, ses, out10)
+        with open(out10, encoding="utf-8") as f:
+            rtext = f.read()
+        self.assertIn('(net "VCC")', rtext)
+        # Geometric connectivity verifies VCC is connected (0 open) and NET_1 has 1 open
+        board = ns.parse_board(rtext, board_path=out10)
+        self.assertEqual(ns._geometric_unconnected_count(board), 1)
+
+    def test_off_board_and_connection_counts_with_mock_cli(self):
+        kr.set_no_swig(True)
+        # 1. Below 499 cap: CLI counts used for both all and off-board-excluded copy
+        calls = []
+
+        def fake_cli(cmd, check=False, capture_output=True, text=True):
+            calls.append(cmd)
+            out_idx = cmd.index("--output") + 1
+            board_arg = cmd[-1]
+            is_onboard = os.path.basename(board_arg).startswith("onboard_")
+            items = [{"items": []}] * (2 if is_onboard else 3)
+            with open(cmd[out_idx], "w", encoding="utf-8") as f:
+                json.dump({"violations": [], "unconnected_items": items}, f)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        with mock.patch.object(kr, "run_hidden", side_effect=fake_cli):
+            cc = kr.connection_counts(self.pcb9, refill=True)
+        self.assertEqual(cc["unconnected_all"], 3)
+        self.assertEqual(cc["unconnected"], 2)
+        self.assertEqual([p["pad"] for p in cc["off_board_pads"]], ["J_OFF-1", "J_OFF-2"])
+        self.assertTrue(any("--refill-zones" in c and "--save-board" in c for c in calls))
+
+        # 2. At 499 truncation cap: falls back cleanly to pure-Python geometric connectivity
+        def fake_cli_capped(cmd, check=False, capture_output=True, text=True):
+            out_idx = cmd.index("--output") + 1
+            with open(cmd[out_idx], "w", encoding="utf-8") as f:
+                json.dump({"violations": [], "unconnected_items": [{}] * ns.DRC_UNCONNECTED_CAP}, f)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        with mock.patch.object(kr, "run_hidden", side_effect=fake_cli_capped):
+            cc_cap = kr.connection_counts(self.pcb9, refill=False)
+        # OFF_NET has 2 off-board pads -> 1 connection excluded; GND pour connects R1-1 & U-1-1;
+        # SIG_A has 3 pads with segment+arc+via; SIG_B has 3 unconnected pads (2 open)
+        self.assertEqual(cc_cap["unconnected_all"] - cc_cap["unconnected"], 1)
+        self.assertGreaterEqual(cc_cap["unconnected"], 2)
+
+        # 3. Non-zero kicad-cli return raises SystemExit
+        with mock.patch.object(kr, "run_hidden", return_value=subprocess.CompletedProcess([], 1, "", "boom")):
+            with self.assertRaises(SystemExit):
+                kr.connection_counts(self.pcb9)
+
+    def test_move_part_board_copper_and_rule_corpus_noswig(self):
+        kr.set_no_swig(True)
+        moved = os.path.join(self.tmp.name, "moved9.kicad_pcb")
+        nets = ic.move_part(self.pcb9, moved, "R1", 1.5, -2.0)
+        self.assertEqual(nets, ["GND", "SIG_A", "SIG_B"])
+        p_before = kr.pads(self.pcb9)["R1-1"][0]
+        p_after = kr.pads(moved)["R1-1"][0]
+        self.assertAlmostEqual(p_after[0] - p_before[0], 1500.0, places=3)
+        self.assertAlmostEqual(p_after[1] - p_before[1], 2000.0, places=3)  # Y negated in DSN coords
+        with self.assertRaises(SystemExit):
+            ic.move_part(self.pcb9, moved, "NO_SUCH_PART", 1.0, 0.0)
+
+        cu = ic.board_copper(self.pcb9)
+        self.assertIn("SIG_A", cu)
+        self.assertEqual(len(cu["SIG_A"]), 4)  # 2 segments + 1 arc + 1 via
+
+        # Rule corpus make_variant & stand_in without pcbnew
+        rc_dir = os.path.join(self.tmp.name, "rc")
+        dst, chosen = rc.make_variant(self.pcb10, rc_dir)
+        self.assertTrue(os.path.exists(dst))
+        self.assertEqual(chosen["hv"], ["NET_1"])
+        self.assertEqual(len(chosen["hv_gap_mm"]), 1)
+
+        si_dir = os.path.join(self.tmp.name, "si")
+        made = rc.stand_in(si_dir, [(self.pcb10, False)], widths=(0.8,), clearances=(1.0,))
+        self.assertGreaterEqual(len(made), 2)
+
+    def test_use_no_swig_switch_and_auto_fallback(self):
+        kr.set_no_swig(None)
+        with mock.patch.dict(os.environ, {"KR_NO_SWIG": "1"}):
+            self.assertTrue(kr.use_no_swig())
+        with mock.patch.dict(os.environ, {"KR_NO_SWIG": "0"}):
+            self.assertFalse(kr.use_no_swig())
+        # Auto fallback when pcbnew cannot be imported
+        env = {k: v for k, v in os.environ.items() if k != "KR_NO_SWIG"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            with mock.patch.object(kr, "_pcbnew", side_effect=ImportError("no pcbnew")):
+                self.assertTrue(kr.use_no_swig())
+            with mock.patch.object(kr, "_pcbnew", return_value=object()):
+                self.assertFalse(kr.use_no_swig())
+
+        # CLI --no-swig flag works on kicad_roundtrip.main and rule_corpus.main without touching pcbnew
+        kr.set_no_swig(None)
+        buf = io.StringIO()
+        with mock.patch.object(kr, "_pcbnew", side_effect=AssertionError("pcbnew must not be called")):
+            with contextlib.redirect_stdout(buf):
+                code = kr.main(["kicad_roundtrip.py", "--no-swig", "pads", self.pcb10])
+        self.assertEqual(code, 0)
+        self.assertIn("R1-1", json.loads(buf.getvalue()))
+        kr.set_no_swig(None)
+        rc_cli_dir = os.path.join(self.tmp.name, "rc_cli")
+        buf2 = io.StringIO()
+        with mock.patch.object(kr, "_pcbnew", side_effect=AssertionError("pcbnew must not be called")):
+            with contextlib.redirect_stdout(buf2), contextlib.redirect_stderr(io.StringIO()):
+                code2 = rc.main(["rule_corpus.py", "--no-swig", rc_cli_dir, self.pcb10])
+        self.assertEqual(code2, 0)
+        self.assertIn("sample10-rules.kicad_pcb", buf2.getvalue())
+
+    def test_import_ses_preserves_wire_endpoint_orientation(self):
+        # Regression: sc.session_items(canonicalize=True) reversed segments with end < start in
+        # DSN coords, moving KiCad DRC item positions on unchanged existing tracks.
+        with open(self.pcb10, encoding="utf-8") as f:
+            board_text = f.read()
+        ses = (
+            "(session test.ses\n"
+            "  (base_design test.dsn)\n"
+            "  (routes\n"
+            "    (resolution um 10)\n"
+            "    (parser (host_cad \"hyperroute\"))\n"
+            "    (library_out)\n"
+            "    (network_out\n"
+            "      (net SIG_A\n"
+            "        (wire (path F.Cu 2500 1473200 -704850 1452880 -725170))\n"
+            "        (wire (path F.Cu 2500 1452880 -725170 1452880 -864870))\n"
+            "      )\n"
+            "    )\n"
+            "  )\n"
+            ")\n"
+        )
+        out = ns.import_ses_text(board_text, ses, board_path=self.pcb10)
+        self.assertIn("(segment (start 147.32 70.485) (end 145.288 72.517)", out)
+        self.assertIn("(segment (start 145.288 72.517) (end 145.288 86.487)", out)
+
+
+class LiveNoSwigIntegration(unittest.TestCase):
+    """Live KiCad 10.0.8 integration tests running in a fresh subprocess with pcbnew blocked."""
+
+    @staticmethod
+    def _live_prereqs():
+        cli = shutil.which("kicad-cli")
+        router = os.environ.get("KR_ROUTER", "")
+        demos = {os.path.splitext(os.path.basename(p))[0]: p for p in bench.demo_boards()}
+        if not cli:
+            return None, "kicad-cli not found"
+        if not router or not os.path.isfile(router):
+            return None, "KR_ROUTER not set"
+        if "ecc83-pp" not in demos or "pic_programmer" not in demos:
+            return None, "KiCad demo boards not found"
+        return (router, demos), None
+
+    def test_live_ecc83_and_incremental_pic_programmer_zero_pcbnew(self):
+        prereqs, reason = self._live_prereqs()
+        if reason:
+            self.skipTest(reason)
+        router, demos = prereqs
+        with tempfile.TemporaryDirectory(prefix="hr-noswig-live-") as tmp:
+            # Run ecc83-pp round trip and incremental_check on pic_programmer in a subprocess
+            # that explicitly forbids importing pcbnew via sys.meta_path AND KR_NO_SWIG=1.
+            script = (
+                "import importlib.abc, json, os, sys\n"
+                "class BlockPcbnew(importlib.abc.MetaPathFinder):\n"
+                "    def find_spec(self, name, path, target=None):\n"
+                "        if name == 'pcbnew' or name.startswith('pcbnew.'):\n"
+                "            raise AssertionError('pcbnew import forbidden in no-swig test')\n"
+                "sys.meta_path.insert(0, BlockPcbnew())\n"
+                "sys.path.insert(0, sys.argv[1])\n"
+                "import kicad_roundtrip as kr, incremental_check as ic\n"
+                "r = kr.run(sys.argv[2], os.path.join(sys.argv[4], 'ecc'), sys.argv[3], [])\n"
+                "assert r['score']['routed'] == 20 and r['score']['unconnected'] == 0, r['score']\n"
+                "assert not r['new_violations'], r['new_violations']\n"
+                "inc = ic.run(sys.argv[5], sys.argv[3], 'Q1', 0.0, 3.0, os.path.join(sys.argv[4], 'inc'), max_seconds=10.0)\n"
+                "assert not inc['failures'], inc['failures']\n"
+                "assert 'pcbnew' not in sys.modules\n"
+                "print(json.dumps({'ecc': r['score'], 'inc_unconn': inc['unconnected_rerouted']}))\n"
+            )
+            env = dict(os.environ, KR_NO_SWIG="1")
+            proc = kr.run_hidden(
+                [sys.executable, "-c", script, TOOLS, demos["ecc83-pp"], router, tmp, demos["pic_programmer"]],
+                env=env, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=f"stdout={proc.stdout}\nstderr={proc.stderr}")
+            data = json.loads(proc.stdout.strip().splitlines()[-1])
+            self.assertEqual(data["ecc"]["routed"], 20)
+            self.assertEqual(data["inc_unconn"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

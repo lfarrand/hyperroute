@@ -2,49 +2,229 @@
 // Copyright (C) 2026 Lee Farrand
 // The escape planner (--escape-planner).
 // Part of GridRouter: see router_internal.hpp.
+#include <unordered_set>
+
+#include "kr/via_spans.hpp"
 #include "router_internal.hpp"
 
 namespace kr::grid_router {
 
+namespace {
+
+// Check whether connecting layers [conn_min, conn_max] on via padstack `ps` satisfies
+// Board::via_span_rules max_stub_layers / max_stub_um limits.
+bool via_stub_limits_ok(const Board& b, int net, int ps, int conn_min, int conn_max) {
+    const int nl = static_cast<int>(b.layers.size());
+    if (ps < 0 || static_cast<std::size_t>(ps) >= b.vias.size() || conn_min > conn_max) return false;
+    const ViaSpanRules& rules = b.via_span_rules;
+    if (!rules.enabled()) return true;
+    const ViaPadstack& vp = b.vias[static_cast<std::size_t>(ps)];
+    const LayerSpan raw = resolve_via_span(b, vp);
+    const LayerSpan eff = effective_via_span(b, vp);
+    if (!raw.valid(nl) || !eff.valid(nl)) return false;
+    if (conn_min < eff.from || conn_max > eff.to) return false;
+    const std::string nc =
+        (net >= 0 && static_cast<std::size_t>(net) < b.nets.size()) ? b.nets[static_cast<std::size_t>(net)].class_name
+                                                                    : std::string{};
+    const DrillPairRule* matched = match_drill_pair(rules, vp.kind, raw, nc, nl);
+    const int max_stub_layers =
+        (matched && matched->max_stub_layers >= 0) ? matched->max_stub_layers : rules.max_stub_layers;
+    const double max_stub_um =
+        (matched && matched->max_stub_um >= 0.0) ? matched->max_stub_um : rules.max_stub_um;
+    if (max_stub_layers < 0 && max_stub_um < 0.0) return true;
+    const int stub_layers = std::max(std::max(0, conn_min - eff.from), std::max(0, eff.to - conn_max));
+    if (max_stub_layers >= 0 && stub_layers > max_stub_layers) return false;
+    if (max_stub_um >= 0.0 && rules.dielectric_thickness_um > 0.0 &&
+        stub_layers * rules.dielectric_thickness_um > max_stub_um + 1e-3)
+        return false;
+    return true;
+}
+
+}  // namespace
+
 bool GridRouter::escape_clear(const Escape& c) const {
-    auto segs = [](const Escape& e) {
+    auto segs_of = [](const std::vector<Vec2>& pts, double w) {
         std::vector<Shape> out;
-        for (std::size_t i = 0; i + 1 < e.pts.size(); ++i) out.push_back(Shape::capsule(e.pts[i], e.pts[i + 1], e.width / 2));
+        for (std::size_t i = 0; i + 1 < pts.size(); ++i) out.push_back(Shape::capsule(pts[i], pts[i + 1], w / 2));
         return out;
     };
-    const std::vector<Shape> stub = segs(c);
-    const Shape via = Shape::circle(c.to, c.dia / 2);
+    const std::vector<Shape> stub = segs_of(c.pts, c.width);
+    const std::vector<Shape> clane = c.lane_layer >= 0 ? segs_of(c.lane_pts, c.width) : std::vector<Shape>{};
+    const Shape via = c.dia > 0 ? Shape::circle(c.to, c.dia / 2) : Shape{};
+    auto esc_via_spans = [&](const Escape& x) -> std::pair<LayerSpan, LayerSpan> {
+        const int ps = (x.net >= 0 && static_cast<std::size_t>(x.net) < plans_.size())
+                           ? plans_[static_cast<std::size_t>(x.net)].via
+                           : -1;
+        if (ps >= 0 && static_cast<std::size_t>(ps) < b_.vias.size()) {
+            const ViaPadstack& vp = b_.vias[static_cast<std::size_t>(ps)];
+            const LayerSpan raw = resolve_via_span(b_, vp);
+            const LayerSpan eff = effective_via_span(b_, vp);
+            const LayerSpan full{0, std::max(0, nl_ - 1)};
+            return {raw.valid(nl_) ? raw : full, eff.valid(nl_) ? eff : full};
+        }
+        const LayerSpan full{0, std::max(0, nl_ - 1)};
+        return {full, full};
+    };
+    const auto [c_raw, c_eff] = c.dia > 0 ? esc_via_spans(c) : std::pair<LayerSpan, LayerSpan>{{-1, -1}, {-1, -1}};
     for (const auto& e : escapes_) {
-        if (norm(c.to - e.to) < (c.drill + e.drill) / 2 + opt_.hole_to_hole_um) return false;
-        // Same net: copper may touch, but two vias may not overlap (the verifier drops a net
-        // with overlapping vias, and with it every connection the net had).
+        const auto [e_raw, e_eff] = e.dia > 0 ? esc_via_spans(e) : std::pair<LayerSpan, LayerSpan>{{-1, -1}, {-1, -1}};
+        // Unified copper (`eff_span`) and physical drill (`raw_span`) span model matching
+        // `verify.cpp` and `LaneLedger::check_candidate()`.
+        const bool via_drill_overlap = c.dia > 0 && e.dia > 0 && spans_overlap(c_raw, e_raw);
+        const bool via_copper_overlap = c.dia > 0 && e.dia > 0 && spans_overlap(c_eff, e_eff);
+        if (via_drill_overlap && norm(c.to - e.to) < (c.drill + e.drill) / 2 + opt_.hole_to_hole_um) return false;
+        // Same net: copper may touch, but two vias with overlapping spans may not overlap (the
+        // verifier drops a net with overlapping vias, and with it every connection the net had).
         if (e.net == c.net) {
-            if (norm(c.to - e.to) < (c.dia + e.dia) / 2) return false;
+            if ((via_drill_overlap || via_copper_overlap) && norm(c.to - e.to) < (c.dia + e.dia) / 2) return false;
             continue;
         }
-        if (norm(c.to - e.to) > 10 * (c.dia + e.dia) + norm(c.from - c.to) + norm(e.from - e.to)) continue;  // far apart
-        const std::vector<Shape> es = segs(e);
-        const Shape ev = Shape::circle(e.to, e.dia / 2);
+        if (c.lane_layer < 0 && e.lane_layer < 0 && c.dia > 0 && e.dia > 0 &&
+            norm(c.to - e.to) > 10 * (c.dia + e.dia) + norm(c.from - c.to) + norm(e.from - e.to))
+            continue;  // far apart
+        const std::vector<Shape> es = segs_of(e.pts, e.width);
+        const std::vector<Shape> elane = e.lane_layer >= 0 ? segs_of(e.lane_pts, e.width) : std::vector<Shape>{};
+        const Shape ev = e.dia > 0 ? Shape::circle(e.to, e.dia / 2) : Shape{};
         const double need = std::max(detail::net_clearance(b_, c.net, opt_), detail::net_clearance(b_, e.net, opt_));
         const double hc = opt_.hole_clearance_um;
-        if (dist_shape_shape(via, ev) < need || dist_point_shape(c.to, ev) < c.drill / 2 + hc ||
-            dist_point_shape(e.to, via) < e.drill / 2 + hc)
-            return false;
-        for (const auto& a : stub) {
-            if (dist_shape_shape(a, ev) < need || dist_point_shape(e.to, a) < e.drill / 2 + hc) return false;
-            if (e.layer == c.layer)
-                for (const auto& b : es)
-                    if (dist_shape_shape(a, b) < need) return false;
+        auto too_close = [](double d, double req) { return d < req || d <= kZeroGap; };
+        if (c.dia > 0 && e.dia > 0) {
+            if (via_copper_overlap && too_close(dist_shape_shape(via, ev), need)) return false;
+            if (c.drill > 0 && spans_overlap(c_raw, e_eff) && too_close(dist_point_shape(c.to, ev), c.drill / 2 + hc))
+                return false;
+            if (e.drill > 0 && spans_overlap(e_raw, c_eff) && too_close(dist_point_shape(e.to, via), e.drill / 2 + hc))
+                return false;
         }
-        for (const auto& b : es)
-            if (dist_shape_shape(via, b) < need || dist_point_shape(c.to, b) < c.drill / 2 + hc) return false;
+        auto segs_vs_via = [&](const std::vector<Shape>& ss, int seg_layer, const Shape& vs, Vec2 vp, double vd,
+                               LayerSpan vraw, LayerSpan veff) {
+            const bool hit_copper = via_touches_layer(veff, seg_layer);
+            const bool hit_drill = via_touches_layer(vraw, seg_layer);
+            if (!hit_copper && !hit_drill) return true;
+            for (const auto& a : ss) {
+                if (hit_copper && too_close(dist_shape_shape(a, vs), need)) return false;
+                if (hit_drill && vd > 0 && too_close(dist_point_shape(vp, a), vd / 2 + hc)) return false;
+            }
+            return true;
+        };
+        auto segs_vs_segs = [&](const std::vector<Shape>& sa, const std::vector<Shape>& sb) {
+            for (const auto& a : sa)
+                for (const auto& b : sb)
+                    if (too_close(dist_shape_shape(a, b), need)) return false;
+            return true;
+        };
+        if (e.dia > 0) {
+            if (!segs_vs_via(stub, c.layer, ev, e.to, e.drill, e_raw, e_eff)) return false;
+            if (!clane.empty() && !segs_vs_via(clane, c.lane_layer, ev, e.to, e.drill, e_raw, e_eff)) return false;
+        }
+        if (c.dia > 0) {
+            if (!segs_vs_via(es, e.layer, via, c.to, c.drill, c_raw, c_eff)) return false;
+            if (!elane.empty() && !segs_vs_via(elane, e.lane_layer, via, c.to, c.drill, c_raw, c_eff)) return false;
+        }
+        if (e.layer == c.layer && !segs_vs_segs(stub, es)) return false;
+        if (!elane.empty() && e.lane_layer == c.layer && !segs_vs_segs(stub, elane)) return false;
+        if (!clane.empty() && e.layer == c.lane_layer && !segs_vs_segs(clane, es)) return false;
+        if (!clane.empty() && !elane.empty() && e.lane_layer == c.lane_layer && !segs_vs_segs(clane, elane)) return false;
     }
     return true;
+}
+
+void GridRouter::plan_directional_escapes(RouteResult& res) {
+    std::vector<uint8_t> routable_nets(b_.nets.size(), 0);
+    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        const NetPlan& np = plans_[ni];
+        if (!np.routable || np.fanout) continue;
+        // In incremental mode, skip nets whose on-board pads already share a single kept
+        // existing-copper group: no new connection is needed and pre-frozen lanes would
+        // only become unnecessary fixed obstacles for incomplete nets.
+        if (inc_ && existing_.pad_group.size() == b_.pads.size()) {
+            const Net& bn = b_.nets[ni];
+            int shared_group = -2;
+            bool already_joined = true;
+            for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+                if (np.off(k)) continue;
+                const int g = existing_.pad_group[static_cast<std::size_t>(bn.pads[k])];
+                if (g < 0) {
+                    already_joined = false;
+                    break;
+                }
+                if (shared_group == -2) shared_group = g;
+                else if (shared_group != g) {
+                    already_joined = false;
+                    break;
+                }
+            }
+            if (already_joined && shared_group >= 0) continue;
+        }
+        routable_nets[ni] = 1;
+    }
+
+    EscapeGridSpec grid_spec;
+    grid_spec.g = g_;
+    grid_spec.origin = origin_;
+    grid_spec.nx = nx_;
+    grid_spec.ny = ny_;
+
+    EscapeLaneConfig cfg;
+    cfg.topology_first = opt_.escape_lanes_topology_first;
+
+    EscapeLanePlan plan = detail::plan_directional_escape_lanes_raw(
+        b_, opt_, grid_spec, cfg, &routable_nets, [this]() { return out_of_time(); });
+    res.escape_lanes = std::move(plan.report);
+
+    for (auto& pl : plan.lanes) {
+        Escape e;
+        e.net = pl.net;
+        e.k = pl.net_pad_k;
+        e.layer = pl.pad_layer;
+        e.from = pl.pad_anchor;
+        e.to = pl.has_via ? pl.via_pos : pl.exit_pos;
+        e.pts = std::move(pl.pad_stub);
+        e.cells = std::move(pl.stub_cells);
+        e.width = pl.width;
+        e.dia = pl.has_via ? pl.via_dia : 0.0;
+        e.drill = pl.has_via ? pl.via_drill : 0.0;
+        e.px = to_cx(e.from.x);
+        e.py = to_cy(e.from.y);
+        e.is_lane = true;
+        e.lane_part = std::move(pl.part_ref);
+        if (pl.has_via && !pl.lane_pts.empty()) {
+            e.lane_layer = pl.escape_layer;
+            e.lane_pts = std::move(pl.lane_pts);
+            e.lane_cells = std::move(pl.lane_cells);
+        }
+
+        work_.fixed_wires.push_back({e.net, e.layer, e.width, e.pts});
+        if (e.dia > 0 && plans_[static_cast<std::size_t>(e.net)].via >= 0)
+            work_.fixed_vias.push_back({e.net, plans_[static_cast<std::size_t>(e.net)].via, e.to});
+        if (e.lane_layer >= 0 && e.lane_pts.size() >= 2)
+            work_.fixed_wires.push_back({e.net, e.lane_layer, e.width, e.lane_pts});
+        escapes_.push_back(std::move(e));
+    }
+
+    const EscapeLaneReport& rep = res.escape_lanes;
+    if (rep.regions_bga + rep.regions_connector + rep.regions_irregular_skipped > 0) {
+        note(res, "escape lanes: " + std::to_string(rep.pads_escaped) + " pads escaped (" +
+                      std::to_string(rep.escape_vias) + " vias) across " + std::to_string(rep.regions_bga) +
+                      " BGA, " + std::to_string(rep.regions_connector) + " connector, " +
+                      std::to_string(rep.regions_irregular_skipped) + " irregular skipped; bus inversions " +
+                      std::to_string(rep.bus_inversions_before) + " -> " + std::to_string(rep.bus_inversions_after));
+    }
 }
 
 void GridRouter::plan_escapes(RouteResult& res) {
     base_wires_ = work_.fixed_wires.size();
     base_vias_ = work_.fixed_vias.size();
+    if (out_of_time()) return;
+    if (opt_.escape_lanes && nl_ >= 1) {
+        if (!opt_.escape_planner) phase("escape lanes");
+        plan_directional_escapes(res);
+    }
+    if (out_of_time()) return;
+    if (opt_.qfn_underpad_escape && nl_ >= 2) {
+        if (!opt_.escape_planner && !opt_.escape_lanes) phase("qfn underpad escape");
+        plan_qfn_underpad_escapes(res);
+    }
+    if (out_of_time()) return;
     if (!opt_.escape_planner || nl_ < 2) return;
     const detail::StaticChecker checker(b_, opt_);
     std::map<std::string, std::vector<int>> parts;
@@ -60,8 +240,37 @@ void GridRouter::plan_escapes(RouteResult& res) {
     for (const auto& [ref, pads] : parts) {
         if (pads.size() < kEscapeMinPads) continue;
         Vec2 mid{0, 0};
-        for (int pi : pads) mid = mid + b_.pads[pi].pos;
+        Box part_bb;
+        for (int pi : pads) {
+            mid = mid + b_.pads[pi].pos;
+            part_bb.add(b_.pads[pi].pos);
+        }
         mid = mid * (1.0 / static_cast<double>(pads.size()));
+        // Only plan perimeter escapes on 4-sided hollow packages (e.g. QFPs): BGAs and
+        // QFNs with a central thermal pad have interior copper blocking inward fan-out,
+        // and 1- or 2-row strips already have open faces without pre-frozen vias.
+        const double pw = part_bb.x1 - part_bb.x0, ph = part_bb.y1 - part_bb.y0;
+        if (pw <= 1e-6 || ph <= 1e-6) continue;
+        const Box core{mid.x - 0.25 * pw, mid.y - 0.25 * ph, mid.x + 0.25 * pw, mid.y + 0.25 * ph};
+        bool hollow = true;
+        int side_mid[4] = {0, 0, 0, 0};  // +x, -x, +y, -y pads in the middle 70% of each edge
+        for (int pi : pads) {
+            const Pad& pad = b_.pads[pi];
+            for (const auto& c : pad.copper) {
+                const Box cb = c.shape.bbox();
+                if (cb.x1 >= core.x0 && cb.x0 <= core.x1 && cb.y1 >= core.y0 && cb.y0 <= core.y1) {
+                    hollow = false;
+                    break;
+                }
+            }
+            if (!hollow) break;
+            const Vec2 v = pad.pos - mid;
+            if (v.x > 0.25 * pw && std::abs(v.y) <= 0.35 * ph) ++side_mid[0];
+            else if (v.x < -0.25 * pw && std::abs(v.y) <= 0.35 * ph) ++side_mid[1];
+            else if (v.y > 0.25 * ph && std::abs(v.x) <= 0.35 * pw) ++side_mid[2];
+            else if (v.y < -0.25 * ph && std::abs(v.x) <= 0.35 * pw) ++side_mid[3];
+        }
+        if (!hollow || side_mid[0] < 3 || side_mid[1] < 3 || side_mid[2] < 3 || side_mid[3] < 3) continue;
         struct Pin { int pi, layer, ux, uy; double key; };
         std::vector<Pin> pins;
         for (int pi : pads) {
@@ -72,13 +281,29 @@ void GridRouter::plan_escapes(RouteResult& res) {
             if (pad_place_[static_cast<std::size_t>(pi)] != PadPlace::OnBoard) continue;  // plan item 36
             const NetPlan& np = plans_[pad.net];
             if (!np.routable || np.fanout || np.via < 0) continue;
+            if (opt_.escape_lanes) {
+                bool already_laned = false;
+                const Net& bn_chk = b_.nets[pad.net];
+                for (const auto& ex : escapes_)
+                    if (ex.net == pad.net && ex.k >= 0 && static_cast<std::size_t>(ex.k) < bn_chk.pads.size() &&
+                        bn_chk.pads[static_cast<std::size_t>(ex.k)] == pi) {
+                        already_laned = true;
+                        break;
+                    }
+                if (already_laned) continue;
+            }
             double gap = 1e300;
             for (int qi : pads)
                 if (qi != pi)
                     for (const auto& a : pad.copper)
                         for (const auto& c : b_.pads[qi].copper)
                             if (c.layer == -1 || c.layer == a.layer) gap = std::min(gap, dist_shape_shape(a.shape, c.shape));
-            if (gap >= pass) continue;
+            // Escape only when a track cannot pass between adjacent pads (gap < pass) and even
+            // a bare default track width does not fit in the pad-to-pad gap (gap <= w_def_).
+            // Allow 1.0 um tolerance for KiCad 10.0.9 DSN 0.001 um RoundRect polygon quantization
+            // (200.001 um gap on 0.50 mm pitch / 300 um pad QFPs vs 200 um w_def_, while 0.65 mm
+            // PQFPs remain excluded at 250 um).
+            if (gap >= pass || gap > w_def_ + 1.0) continue;
             const Vec2 v = pad.pos - mid;
             Pin pin{pi, layer, 0, 0, 0};
             if (std::abs(v.x) >= std::abs(v.y)) {
@@ -90,7 +315,7 @@ void GridRouter::plan_escapes(RouteResult& res) {
             }
             pins.push_back(pin);
         }
-        // Along each row, alternate the first choice between outward and inward.
+        // Order along each row so alternating inward/outward stagger stays regular.
         std::stable_sort(pins.begin(), pins.end(), [](const Pin& a, const Pin& b) {
             if (a.ux != b.ux) return a.ux < b.ux;
             if (a.uy != b.uy) return a.uy < b.uy;
@@ -162,16 +387,16 @@ void GridRouter::plan_escapes(RouteResult& res) {
                     if (!checker.clear(net, c.layer, false, Shape::capsule(c.pts[j], c.pts[j + 1], c.width / 2), 0)) return false;
                 return true;
             };
-            // Every site clear of the board, in order of preference: straight out first, then
-            // dog-legs (a 45-degree jog of j cells before the via), the preferred side before
-            // the other, nearer before further. Escapes conflict with each other only later.
+            // Alternating inward/outward escapes on dense 4-sided hollow QFP sides:
+            // odd pins prefer inward (under body), even pins prefer outward, nearest first.
             Pending pend;
             pend.order = pending.size();
+            const double clr = detail::net_clearance(b_, net, opt_);
             for (int jog = 0; jog <= kEscapeJog; ++jog)
                 for (int side : {odd ? -1 : 1, odd ? 1 : -1}) {
                     const int dx = pin.ux * side, dy = pin.uy * side;
                     const double reach = dx > 0 ? bb.x1 - e.from.x : dx < 0 ? e.from.x - bb.x0 : dy > 0 ? bb.y1 - e.from.y : e.from.y - bb.y0;
-                    const int steps0 = detail::ceil_to_cell((reach + vp.diameter / 2 + detail::net_clearance(b_, net, opt_)) / g_);
+                    const int steps0 = detail::ceil_to_cell((reach + vp.diameter / 2 + clr) / g_);
                     for (int extra = 0; extra <= kEscapeTries; ++extra)
                         for (int turn : {1, -1}) {
                             if (jog == 0 && turn == -1) break;
@@ -202,12 +427,13 @@ void GridRouter::plan_escapes(RouteResult& res) {
             pending.push_back(std::move(pend));
         }
     }
-    // Most constrained pins choose first: a pin with few sites left takes one before its
-    // neighbours, who could also have gone the other way, fill them.
-    std::stable_sort(pending.begin(), pending.end(),
-                     [](const Pending& a, const Pending& b) { return a.options.size() < b.options.size(); });
+    const std::size_t lane_count = escapes_.size();
+    // Most constrained pins choose first (deterministic tie-break via stable_sort).
+    std::stable_sort(pending.begin(), pending.end(), [](const Pending& a, const Pending& b) {
+        return a.options.size() < b.options.size();
+    });
     std::map<std::string, std::pair<int, int>> per_part;  // part -> (placed, fine pins)
-    std::vector<std::string> part_of;                     // per escape
+    std::vector<std::string> part_of(lane_count);          // per escape (empty for pre-committed lanes)
     for (auto& pd : pending) {
         bool placed = false;
         ++per_part[pd.part].second;
@@ -222,9 +448,13 @@ void GridRouter::plan_escapes(RouteResult& res) {
         if (!placed && opt_.verbose && opt_.log) opt_.log("escape planner: no escape for " + pd.name);
     }
     // A part where most pins found no escape is better left to the router: the few
-    // escapes only fence its other pins in (StickHub's QFN: 4 of 46, and 4 fewer routed).
+    // escapes only fence its other pins in.
     std::vector<Escape> kept;
     for (std::size_t i = 0; i < escapes_.size(); ++i) {
+        if (i < lane_count) {
+            kept.push_back(std::move(escapes_[i]));
+            continue;
+        }
         const auto [placed_n, fine_n] = per_part[part_of[i]];
         if (2 * placed_n < fine_n) continue;
         const Escape& c = escapes_[i];
@@ -233,24 +463,44 @@ void GridRouter::plan_escapes(RouteResult& res) {
         kept.push_back(std::move(escapes_[i]));
     }
     escapes_ = std::move(kept);
+    const std::size_t planner_placed = escapes_.size() - lane_count;
     if (fine > 0)
-        note(res, "escape planner: " + std::to_string(escapes_.size()) + " of " + std::to_string(fine) +
+        note(res, "escape planner: " + std::to_string(planner_placed) + " of " + std::to_string(fine) +
                       " fine-pitch pins given an escape via");
 }
 
 void GridRouter::add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<int>& out) {
+    if (e.layer < 0 || e.layer >= nl_) return;
     const double w = p.neck_pad[static_cast<std::size_t>(e.k)] ? w_def_ : p.w;
     std::vector<int> add;
-    const auto [vx, vy] = e.cells.back();
-    for (int l = 0; l < nl_; ++l)
-        if ((e.dia > 0 || l == e.layer) && exact_ok(cx, e.net, l, e.to, e.to, w))
-            add.push_back(static_cast<int>(idx(l, vx, vy)));
+    if (!e.cells.empty()) {
+        const auto [vx, vy] = e.cells.back();
+        LayerSpan via_span{0, nl_ - 1};
+        bool via_span_valid = true;
+        if (e.dia > 0) {
+            if (p.via >= 0 && static_cast<std::size_t>(p.via) < b_.vias.size()) {
+                via_span = effective_via_span(b_, b_.vias[static_cast<std::size_t>(p.via)]);
+                via_span_valid = via_span.valid(nl_);
+            } else if (e.is_lane) {
+                via_span_valid = false;
+            }
+        }
+        for (int l = 0; l < nl_; ++l) {
+            bool layer_ok = (e.dia > 0) ? (via_span_valid && via_touches_layer(via_span, l)) : (l == e.layer);
+            // Filter non-pad-layer terminals by the transition's stub limits so routing cannot
+            // tap an intermediate barrel layer that would violate max_stub_layers / max_stub_um.
+            if (layer_ok && e.is_lane && e.dia > 0 && l != e.layer &&
+                !via_stub_limits_ok(b_, e.net, p.via, std::min(e.layer, l), std::max(e.layer, l)))
+                layer_ok = false;
+            if (layer_ok && exact_ok(cx, e.net, l, e.to, e.to, w)) add.push_back(static_cast<int>(idx(l, vx, vy)));
+        }
+    }
     const Pad& pad = b_.pads[b_.nets[e.net].pads[static_cast<std::size_t>(e.k)]];
     // The cells follow the grid, the stub runs from the pad's (maybe off-grid) copper: a cell
     // is a terminal only if its centre is on the stub's copper, so a path ending there joins it.
-    auto on_stub = [&](Vec2 c) {
-        for (std::size_t j = 0; j + 1 < e.pts.size(); ++j)
-            if (dist_point_shape(c, Shape::capsule(e.pts[j], e.pts[j + 1], e.width / 2)) <= 1e-6) return true;
+    auto on_poly = [](Vec2 c, const std::vector<Vec2>& pts, double pw) {
+        for (std::size_t j = 0; j + 1 < pts.size(); ++j)
+            if (dist_point_shape(c, Shape::capsule(pts[j], pts[j + 1], pw / 2)) <= 1e-6) return true;
         return false;
     };
     for (std::size_t t = 0; t + 1 < e.cells.size(); ++t) {
@@ -258,60 +508,774 @@ void GridRouter::add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<in
         const Vec2 c = center(x, y);
         bool inside = false;
         for (const auto& cs : pad.copper)
-            if (point_in_shape(c, cs.shape)) inside = true;
-        if (!inside && on_stub(c) && exact_ok(cx, e.net, e.layer, c, c, w)) add.push_back(static_cast<int>(idx(e.layer, x, y)));
+            if ((cs.layer < 0 || cs.layer == e.layer) && point_in_shape(c, cs.shape)) inside = true;
+        if (!inside && on_poly(c, e.pts, e.width) && exact_ok(cx, e.net, e.layer, c, c, w))
+            add.push_back(static_cast<int>(idx(e.layer, x, y)));
     }
-    for (int n : add)
-        if (std::find(out.begin(), out.end(), n) == out.end()) {
-            out.push_back(n);
-            e.nodes.push_back(n);
+    std::vector<int> lane_add;
+    if (e.is_lane && e.lane_layer >= 0 && e.lane_layer < nl_ && e.lane_pts.size() >= 2 && e.lane_cells.size() >= 2) {
+        // Expose cells strictly past the via (index 1..end, ending at the ordered exit) on lane_layer.
+        for (std::size_t t = 1; t < e.lane_cells.size(); ++t) {
+            const auto [x, y] = e.lane_cells[t];
+            const Vec2 c = center(x, y);
+            if (on_poly(c, e.lane_pts, e.width) && exact_ok(cx, e.net, e.lane_layer, c, c, w)) {
+                const int node = static_cast<int>(idx(e.lane_layer, x, y));
+                add.push_back(node);
+                lane_add.push_back(node);
+            }
         }
+    }
+    if (e.is_lane || add.size() + out.size() > 32) {
+        std::unordered_set<int> out_seen;
+        out_seen.reserve(out.size() + add.size());
+        out_seen.insert(out.begin(), out.end());
+        for (int n : add)
+            if (out_seen.insert(n).second) {
+                out.push_back(n);
+                e.nodes.push_back(n);
+            }
+        if (!lane_add.empty()) {
+            std::unordered_set<int> lane_seen;
+            lane_seen.reserve(e.lane_nodes.size() + lane_add.size());
+            lane_seen.insert(e.lane_nodes.begin(), e.lane_nodes.end());
+            for (int n : lane_add)
+                if (lane_seen.insert(n).second) e.lane_nodes.push_back(n);
+        }
+    } else {
+        for (int n : add)
+            if (std::find(out.begin(), out.end(), n) == out.end()) {
+                out.push_back(n);
+                e.nodes.push_back(n);
+            }
+        for (int n : lane_add)
+            if (std::find(e.lane_nodes.begin(), e.lane_nodes.end(), n) == e.lane_nodes.end()) e.lane_nodes.push_back(n);
+    }
 }
 
-void GridRouter::finish_escapes(RouteResult& res) {
-    int used = 0, via_escapes = 0, pad_stubs = 0;
-    for (auto& e : escapes_) {
-        if (e.dia > 0) ++via_escapes;
+void GridRouter::collect_used_escapes(RouteResult& res, int* via_escapes_out, int* used_vias_out, int* used_stubs_out,
+                                      int* pad_stubs_out, std::vector<uint8_t>* used_flags,
+                                      std::vector<uint8_t>* lane_via_flags) const {
+    int used_vias = 0, used_stubs = 0, via_escapes = 0, pad_stubs = 0;
+    if (used_flags) used_flags->assign(escapes_.size(), 0);
+    if (lane_via_flags) lane_via_flags->assign(escapes_.size(), 0);
+    auto trim_polyline = [&](const std::vector<Vec2>& pts, double width,
+                             const std::vector<Vec2>& hits) -> std::vector<Vec2> {
+        if (pts.size() < 2 || hits.empty()) return pts;
+        std::size_t max_seg = 0;
+        double max_t = -1.0;
+        Vec2 q_max = pts.back();
+        for (const Vec2& hp : hits) {
+            bool matched = false;
+            for (std::size_t s = 0; s + 1 < pts.size(); ++s) {
+                const Vec2 a = pts[s], b = pts[s + 1];
+                if (dist_point_shape(hp, Shape::capsule(a, b, width / 2)) > 1e-6) continue;
+                const Vec2 ab = b - a;
+                const double len2 = ab.x * ab.x + ab.y * ab.y;
+                const double t = len2 > 1e-12 ? std::clamp(((hp.x - a.x) * ab.x + (hp.y - a.y) * ab.y) / len2, 0.0, 1.0) : 1.0;
+                if (s > max_seg || (s == max_seg && t > max_t)) {
+                    max_seg = s;
+                    max_t = t;
+                    q_max = {a.x + ab.x * t, a.y + ab.y * t};
+                }
+                matched = true;
+                break;
+            }
+            if (!matched) return pts;
+        }
+        std::vector<Vec2> trimmed;
+        trimmed.reserve(max_seg + 2);
+        for (std::size_t s = 0; s <= max_seg; ++s) trimmed.push_back(pts[s]);
+        if (norm(q_max - trimmed.back()) > 1e-6) trimmed.push_back(q_max);
+        if (trimmed.size() < 2) return pts;
+        for (const Vec2& hp : hits) {
+            bool covered = false;
+            for (std::size_t s = 0; s + 1 < trimmed.size(); ++s)
+                if (dist_point_shape(hp, Shape::capsule(trimmed[s], trimmed[s + 1], width / 2)) <= 1e-6) {
+                    covered = true;
+                    break;
+                }
+            if (!covered) return pts;
+        }
+        return trimmed;
+    };
+    // Snapshot exported (post-smoothing) wire/via counts per net so each escape inspects only
+    // the smoothed routed copper, independent of earlier escapes appended to the same net.
+    std::vector<std::size_t> exp_wires(res.nets.size(), 0), exp_vias(res.nets.size(), 0);
+    for (std::size_t ni = 0; ni < res.nets.size(); ++ni) {
+        exp_wires[ni] = res.nets[ni].wires.size();
+        exp_vias[ni] = res.nets[ni].vias.size();
+    }
+    auto via_spans_layer = [&](int ps, int layer) -> bool {
+        if (layer < 0 || layer >= nl_) return false;
+        if (ps < 0 || static_cast<std::size_t>(ps) >= b_.vias.size()) return false;
+        const LayerSpan span = effective_via_span(b_, b_.vias[static_cast<std::size_t>(ps)]);
+        return span.valid(nl_) && via_touches_layer(span, layer);
+    };
+    // Collect contact points between final post-smoothing copper in `nr` (prior to emitting
+    // escapes) and `poly` on `layer`, so trimming never cuts away a contact that pull-tight
+    // moved farther along the reserved lane.
+    auto collect_post_smooth_hits = [&](const NetRoute& nr, std::size_t nw, std::size_t nv, int layer,
+                                        const std::vector<Vec2>& poly, double poly_w, std::vector<Vec2>& hits) -> bool {
+        if (poly.size() < 2) return false;
+        bool touched = false;
+        const double hr = poly_w * 0.5;
+        auto project_point = [](Vec2 p, Vec2 a, Vec2 b) -> Vec2 {
+            const Vec2 ab = b - a;
+            const double l2 = ab.x * ab.x + ab.y * ab.y;
+            if (l2 <= 1e-12) return a;
+            const double t = std::clamp(((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2, 0.0, 1.0);
+            return {a.x + ab.x * t, a.y + ab.y * t};
+        };
+        for (std::size_t wi = 0; wi < nw; ++wi) {
+            const auto& w = nr.wires[wi];
+            if (w.layer != layer) continue;
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                const Vec2 wa = w.pts[k], wb = w.pts[k + 1];
+                const Shape ws = Shape::capsule(wa, wb, w.width * 0.5);
+                const double r_sum = hr + w.width * 0.5 + 1e-6;
+                for (std::size_t s = 0; s + 1 < poly.size(); ++s) {
+                    const Vec2 pa = poly[s], pb = poly[s + 1];
+                    const Shape ps = Shape::capsule(pa, pb, hr);
+                    if (dist_shape_shape(ws, ps) > 1e-6) continue;
+                    touched = true;
+                    // Find a guaranteed contact point along (pa, pb) that touches (wa, wb):
+                    // check pb, pa, projections of wa/wb, and binary search from closest point toward pb.
+                    const Vec2 cand_pts[4] = {pb, pa, project_point(wa, pa, pb), project_point(wb, pa, pb)};
+                    double best_t = -1.0;
+                    const Vec2 ab = pb - pa;
+                    const double l2 = ab.x * ab.x + ab.y * ab.y;
+                    for (const Vec2& q : cand_pts) {
+                        if (dist_point_segment(q, wa, wb) <= r_sum) {
+                            const double t = l2 > 1e-12 ? std::clamp(((q.x - pa.x) * ab.x + (q.y - pa.y) * ab.y) / l2, 0.0, 1.0) : 1.0;
+                            if (t > best_t) best_t = t;
+                        }
+                    }
+                    if (best_t < 0.0) {
+                        // Segments cross in the interior: locate the closest parameter on (pa, pb) via golden-section / sample.
+                        double best_d = 1e300;
+                        for (int step = 0; step <= 32; ++step) {
+                            const double t = static_cast<double>(step) / 32.0;
+                            const Vec2 q{pa.x + ab.x * t, pa.y + ab.y * t};
+                            const double d = dist_point_segment(q, wa, wb);
+                            if (d < best_d) {
+                                best_d = d;
+                                best_t = t;
+                            }
+                        }
+                    }
+                    // Advance best_t toward 1.0 while staying in contact so trimming covers the full contact zone.
+                    double lo = std::clamp(best_t, 0.0, 1.0), hi = 1.0;
+                    if (dist_point_segment(pb, wa, wb) <= r_sum) {
+                        lo = 1.0;
+                    } else {
+                        for (int it = 0; it < 20; ++it) {
+                            const double mid = 0.5 * (lo + hi);
+                            const Vec2 q{pa.x + ab.x * mid, pa.y + ab.y * mid};
+                            if (dist_point_segment(q, wa, wb) <= r_sum) lo = mid;
+                            else hi = mid;
+                        }
+                    }
+                    hits.push_back({pa.x + ab.x * lo, pa.y + ab.y * lo});
+                }
+            }
+        }
+        for (std::size_t vi = 0; vi < nv; ++vi) {
+            const auto& v = nr.vias[vi];
+            if (!via_spans_layer(v.padstack, layer)) continue;
+            const double vr = b_.vias[static_cast<std::size_t>(v.padstack)].diameter * 0.5;
+            const Shape vs = Shape::circle(v.pos, vr);
+            for (std::size_t s = 0; s + 1 < poly.size(); ++s) {
+                const Shape ps = Shape::capsule(poly[s], poly[s + 1], hr);
+                if (dist_shape_shape(vs, ps) <= 1e-6) {
+                    touched = true;
+                    hits.push_back(project_point(v.pos, poly[s], poly[s + 1]));
+                }
+            }
+        }
+        return touched;
+    };
+    // Verify a trimmed polyline preserves every post-smoothing copper contact that the full
+    // polyline had; fall back to the full polyline if any contact would be lost.
+    auto safe_trim_for_copper = [&](const NetRoute& nr, std::size_t nw, std::size_t nv, int layer,
+                                    const std::vector<Vec2>& poly, double poly_w,
+                                    const std::vector<Vec2>& hits) -> std::vector<Vec2> {
+        std::vector<Vec2> trimmed = trim_polyline(poly, poly_w, hits);
+        if (trimmed.size() == poly.size()) {
+            bool same = true;
+            for (std::size_t i = 0; i < poly.size(); ++i)
+                if (norm(trimmed[i] - poly[i]) > 1e-6) {
+                    same = false;
+                    break;
+                }
+            if (same) return trimmed;
+        }
+        auto touches_poly = [&](const Shape& s, const std::vector<Vec2>& pl) {
+            for (std::size_t i = 0; i + 1 < pl.size(); ++i)
+                if (dist_shape_shape(s, Shape::capsule(pl[i], pl[i + 1], poly_w * 0.5)) <= 1e-6) return true;
+            return false;
+        };
+        for (std::size_t wi = 0; wi < nw; ++wi) {
+            const auto& w = nr.wires[wi];
+            if (w.layer != layer) continue;
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                const Shape ws = Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5);
+                if (touches_poly(ws, poly) && !touches_poly(ws, trimmed)) return poly;
+            }
+        }
+        for (std::size_t vi = 0; vi < nv; ++vi) {
+            const auto& v = nr.vias[vi];
+            if (!via_spans_layer(v.padstack, layer)) continue;
+            const double vr = b_.vias[static_cast<std::size_t>(v.padstack)].diameter * 0.5;
+            const Shape vs = Shape::circle(v.pos, vr);
+            if (touches_poly(vs, poly) && !touches_poly(vs, trimmed)) return poly;
+        }
+        return trimmed;
+    };
+    for (std::size_t ei = 0; ei < escapes_.size(); ++ei) {
+        const auto& e = escapes_[ei];
+        if (!e.is_lane && e.dia > 0) ++via_escapes;
         if (e.nodes.empty() || states_[e.net].routed == 0) continue;
+        bool used_same = false, used_other = false, used_lane = false;
+        int other_min = nl_, other_max = -1;
+        std::vector<Vec2> same_hits, lane_hits;
+        std::unordered_set<int> node_set, lane_node_set;
+        if (e.is_lane) {
+            node_set.insert(e.nodes.begin(), e.nodes.end());
+            lane_node_set.insert(e.lane_nodes.begin(), e.lane_nodes.end());
+        }
+        auto in_nodes = [&](int n) {
+            return e.is_lane ? (node_set.find(n) != node_set.end())
+                             : (std::find(e.nodes.begin(), e.nodes.end(), n) != e.nodes.end());
+        };
+        auto in_lane_nodes = [&](int n) {
+            return e.is_lane && !lane_node_set.empty() && (lane_node_set.find(n) != lane_node_set.end());
+        };
+        auto mark_hit = [&](int n) {
+            if (in_lane_nodes(n)) {
+                used_lane = true;
+                lane_hits.push_back(center(node_x(n), node_y(n)));
+            } else if (node_l(n) != e.layer) {
+                used_other = true;
+                other_min = std::min(other_min, node_l(n));
+                other_max = std::max(other_max, node_l(n));
+            } else {
+                used_same = true;
+                same_hits.push_back(center(node_x(n), node_y(n)));
+            }
+        };
         // Any node of a path, not only its ends: a path between two other pads that runs
         // through the escape's terminals is how the tree reached this pad.
         for (const auto& c : states_[e.net].conns) {
             for (int n : c.nodes)
-                if (std::find(e.nodes.begin(), e.nodes.end(), n) != e.nodes.end()) {
-                    e.used = true;
-                    break;
-                }
-            if (e.used) break;
+                if (in_nodes(n)) mark_hit(n);
+            if (!e.is_lane && used_other) break;
         }
         // A pad of the net whose terminals overlap the escape (say a bottom-layer pad
         // under its via) was joined to it without a path: the escape is that connection.
         const NetPlan& p = plans_[e.net];
         const auto& terms = p.terms;
-        for (std::size_t j = 0; j < terms.size() && !e.used; ++j) {
+        for (std::size_t j = 0; j < terms.size() && (e.is_lane || !used_other); ++j) {
             if (static_cast<int>(j) == e.k) continue;
             // A pad joined to this one by existing copper needs no escape between them, and a
             // group's first pad holds its mates' terminals, this pad's escape included.
             if (p.group.size() == terms.size() && p.group[j] >= 0 && p.rep[j] == p.rep[static_cast<std::size_t>(e.k)])
                 continue;
             for (int n : terms[j])
-                if (std::find(e.nodes.begin(), e.nodes.end(), n) != e.nodes.end()) {
-                    e.used = true;
-                    break;
+                if (in_nodes(n)) mark_hit(n);
+        }
+        // For directional escape lanes that were actually used by the routed net, also incorporate
+        // contacts on final post-smoothing copper in `res.nets[e.net]` so pull-tight shifting a
+        // contact along a lane never disconnects it (without spuriously marking unused escapes).
+        const NetRoute& nr_now = res.nets[e.net];
+        const std::size_t nw = exp_wires[static_cast<std::size_t>(e.net)];
+        const std::size_t nv = exp_vias[static_cast<std::size_t>(e.net)];
+        if (e.is_lane && (used_same || used_other || used_lane)) {
+            if (e.lane_layer >= 0 && e.lane_pts.size() >= 2 &&
+                collect_post_smooth_hits(nr_now, nw, nv, e.lane_layer, e.lane_pts, e.width, lane_hits))
+                used_lane = true;
+            if (e.pts.size() >= 2 && collect_post_smooth_hits(nr_now, nw, nv, e.layer, e.pts, e.width, same_hits))
+                used_same = true;
+            if (e.dia > 0) {
+                const Shape vs = Shape::circle(e.to, e.dia * 0.5);
+                for (std::size_t wi = 0; wi < nw; ++wi) {
+                    const auto& w = nr_now.wires[wi];
+                    if (w.layer == e.layer || !via_spans_layer(plans_[e.net].via, w.layer)) continue;
+                    for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
+                        if (dist_shape_shape(vs, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5)) <= 1e-6) {
+                            used_other = true;
+                            other_min = std::min(other_min, w.layer);
+                            other_max = std::max(other_max, w.layer);
+                        }
                 }
+            }
         }
-        if (!e.used) continue;
-        res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
-        if (e.dia > 0) {
-            ++used;
-            res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
+        bool used = used_same || used_other || used_lane;
+        bool lane_used_via = false;
+        if (!used) continue;
+        if (e.is_lane) {
+            if (used_lane && e.lane_layer >= 0 && e.lane_pts.size() >= 2) {
+                if (e.dia > 0) {
+                    const int cmin = std::min({e.layer, e.lane_layer, other_min});
+                    const int cmax = std::max({e.layer, e.lane_layer, other_max});
+                    if (!via_stub_limits_ok(b_, e.net, plans_[e.net].via, cmin, cmax)) {
+                        if (used_same) {
+                            const std::vector<Vec2> trimmed =
+                                safe_trim_for_copper(nr_now, nw, nv, e.layer, e.pts, e.width, same_hits);
+                            res.nets[e.net].wires.push_back({e.layer, e.width, trimmed});
+                        } else {
+                            used = false;
+                        }
+                    } else {
+                        const std::vector<Vec2> trimmed =
+                            safe_trim_for_copper(nr_now, nw, nv, e.lane_layer, e.lane_pts, e.width, lane_hits);
+                        res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
+                        res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
+                        res.nets[e.net].wires.push_back({e.lane_layer, e.width, trimmed});
+                        lane_used_via = true;
+                    }
+                } else {
+                    const std::vector<Vec2> trimmed =
+                        safe_trim_for_copper(nr_now, nw, nv, e.lane_layer, e.lane_pts, e.width, lane_hits);
+                    res.nets[e.net].wires.push_back({e.lane_layer, e.width, trimmed});
+                }
+            } else if (e.dia > 0 && used_other) {
+                const int cmin = std::min(e.layer, other_min);
+                const int cmax = std::max(e.layer, other_max);
+                // Revalidate retained via against stub limits after trimming (e.g. if smoothing
+                // touched an intermediate layer, never emit a stub-violating via).
+                if (via_stub_limits_ok(b_, e.net, plans_[e.net].via, cmin, cmax)) {
+                    res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
+                    res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
+                    lane_used_via = true;
+                } else if (used_same) {
+                    const std::vector<Vec2> trimmed =
+                        safe_trim_for_copper(nr_now, nw, nv, e.layer, e.pts, e.width, same_hits);
+                    res.nets[e.net].wires.push_back({e.layer, e.width, trimmed});
+                } else {
+                    used = false;
+                }
+            } else {
+                const std::vector<Vec2> trimmed =
+                    safe_trim_for_copper(nr_now, nw, nv, e.layer, e.pts, e.width, same_hits);
+                res.nets[e.net].wires.push_back({e.layer, e.width, trimmed});
+            }
+            if (used_flags) (*used_flags)[ei] = used ? 1 : 0;
+            if (lane_via_flags) (*lane_via_flags)[ei] = lane_used_via ? 1 : 0;
         } else {
-            ++pad_stubs;
+            if (used_flags) (*used_flags)[ei] = 1;
+            if (e.dia > 0 && used_other) {
+                ++used_vias;
+                res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
+                res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
+            } else if (e.dia > 0) {
+                // Only the pad's own layer touched this escape: emit the (trimmed) copper stub
+                // without a dead-end via.
+                ++used_stubs;
+                res.nets[e.net].wires.push_back({e.layer, e.width, trim_polyline(e.pts, e.width, same_hits)});
+            } else {
+                ++pad_stubs;
+                res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
+            }
         }
+    }
+    if (via_escapes_out) *via_escapes_out = via_escapes;
+    if (used_vias_out) *used_vias_out = used_vias;
+    if (used_stubs_out) *used_stubs_out = used_stubs;
+    if (pad_stubs_out) *pad_stubs_out = pad_stubs;
+}
+
+void GridRouter::finish_escapes(RouteResult& res) {
+    if (opt_.escape_lanes && !opt_.escape_planner) phase("finish escapes");
+    int via_escapes = 0, used_vias = 0, used_stubs = 0, pad_stubs = 0;
+    std::vector<uint8_t> used_flags, lane_via_flags;
+    collect_used_escapes(res, &via_escapes, &used_vias, &used_stubs, &pad_stubs, &used_flags, &lane_via_flags);
+    for (std::size_t i = 0; i < escapes_.size(); ++i) {
+        escapes_[i].used = used_flags[i] != 0;
+        escapes_[i].lane_used_via = lane_via_flags[i] != 0;
     }
     work_.fixed_wires.resize(base_wires_);
     work_.fixed_vias.resize(base_vias_);
-    if (via_escapes) note(res, "escape planner: " + std::to_string(used) + " escapes used");
+    if (via_escapes) {
+        std::string msg = "escape planner: " + std::to_string(used_vias + used_stubs) + " escapes used";
+        if (used_stubs > 0)
+            msg += " (" + std::to_string(used_vias) + " vias, " + std::to_string(used_stubs) + " same-layer stubs)";
+        note(res, msg);
+    }
     if (pad_stubs) note(res, "off-grid pad access stubs used: " + std::to_string(pad_stubs));
+}
+
+void GridRouter::finalize_escape_lanes_report(RouteResult& res) {
+    if (!res.escape_lanes.enabled) return;
+    res.escape_lanes.pads_used = 0;
+    res.escape_lanes.escape_vias_used = 0;
+    for (auto& r : res.escape_lanes.regions) {
+        r.pads_used = 0;
+        r.escape_vias_used = 0;
+    }
+    for (const auto& e : escapes_) {
+        if (!e.is_lane || !e.used) continue;
+        // Verifier rollback clears all newly routed wires and vias for dropped nets; only count
+        // lanes whose net still carries surviving routed copper.
+        const NetRoute& nr = res.nets[static_cast<std::size_t>(e.net)];
+        if (nr.wires.empty() && nr.vias.empty()) continue;
+        ++res.escape_lanes.pads_used;
+        if (e.lane_used_via) ++res.escape_lanes.escape_vias_used;
+        for (auto& r : res.escape_lanes.regions) {
+            if (r.ref == e.lane_part) {
+                ++r.pads_used;
+                if (e.lane_used_via) ++r.escape_vias_used;
+                break;
+            }
+        }
+    }
+    if (res.escape_lanes.pads_escaped > 0) {
+        note(res, "escape lanes: " + std::to_string(res.escape_lanes.pads_used) + " of " +
+                      std::to_string(res.escape_lanes.pads_escaped) + " lanes used (" +
+                      std::to_string(res.escape_lanes.escape_vias_used) + " vias)");
+    }
+}
+
+void GridRouter::plan_qfn_underpad_escapes(RouteResult& res) {
+    if (nl_ < 2 || out_of_time()) return;
+    const detail::StaticChecker checker(b_, opt_);
+    std::map<std::string, std::vector<int>> parts;
+    for (std::size_t i = 0; i < b_.pads.size(); ++i) parts[b_.pads[i].ref].push_back(static_cast<int>(i));
+
+    const double pass = w_def_ + 2.0 * (c_def_ + sx_);
+    struct QfnPending {
+        std::size_t order = 0;
+        std::string part;
+        std::string name;
+        bool interior = false;
+        std::vector<Escape> options;
+    };
+    std::vector<QfnPending> pending;
+    int candidates_checked = 0;
+
+    for (const auto& [ref, pads] : parts) {
+        if (pads.size() < 6) continue;
+        Box part_bb;
+        Vec2 mid{0.0, 0.0};
+        int smd_count = 0;
+        for (int pi : pads) {
+            const Pad& pad = b_.pads[static_cast<std::size_t>(pi)];
+            part_bb.add(pad.pos);
+            mid = mid + pad.pos;
+            int layer = -2;
+            for (const auto& c : pad.copper) layer = (layer == -2 || layer == c.layer) ? c.layer : -3;
+            if (layer >= 0) ++smd_count;
+        }
+        if (smd_count < 6) continue;
+        mid = mid * (1.0 / static_cast<double>(pads.size()));
+        const double pw = part_bb.x1 - part_bb.x0;
+        const double ph = part_bb.y1 - part_bb.y0;
+        if (pw <= 1e-6 || ph <= 1e-6) continue;
+
+        // Classify perimeter vs interior SMD pins on this package.
+        struct QfnPin {
+            int pi = -1;
+            int layer = 0;
+            int ux = 0, uy = 0;
+            bool interior = false;
+            double key = 0.0;
+        };
+        std::vector<QfnPin> pins;
+        int side_counts[4] = {0, 0, 0, 0};
+        int interior_routable = 0;
+        for (int pi : pads) {
+            const Pad& pad = b_.pads[static_cast<std::size_t>(pi)];
+            int layer = -2;
+            for (const auto& c : pad.copper) layer = (layer == -2 || layer == c.layer) ? c.layer : -3;
+            if (layer < 0 || pad.net < 0) continue;
+            if (pad_place_[static_cast<std::size_t>(pi)] != PadPlace::OnBoard) continue;
+            const NetPlan& np = plans_[static_cast<std::size_t>(pad.net)];
+            if (!np.routable || np.fanout || np.via < 0) continue;
+
+            // Skip if already given an escape lane.
+            bool already_escaped = false;
+            const Net& bn_chk = b_.nets[static_cast<std::size_t>(pad.net)];
+            for (const auto& ex : escapes_) {
+                if (ex.net == pad.net && ex.k >= 0 && static_cast<std::size_t>(ex.k) < bn_chk.pads.size() &&
+                    bn_chk.pads[static_cast<std::size_t>(ex.k)] == pi) {
+                    already_escaped = true;
+                    break;
+                }
+            }
+            if (already_escaped) continue;
+
+            // Distance from outer perimeter of package pad centers.
+            const double dx_edge = std::min(pad.pos.x - part_bb.x0, part_bb.x1 - pad.pos.x);
+            const double dy_edge = std::min(pad.pos.y - part_bb.y0, part_bb.y1 - pad.pos.y);
+            const bool is_interior = (dx_edge > 0.15 * pw && dy_edge > 0.15 * ph);
+
+            // Check nearest same-layer neighbor gap on this package.
+            double gap = 1e300;
+            for (int qi : pads) {
+                if (qi == pi) continue;
+                for (const auto& a : pad.copper) {
+                    for (const auto& c : b_.pads[static_cast<std::size_t>(qi)].copper) {
+                        if (c.layer == -1 || c.layer == a.layer) {
+                            gap = std::min(gap, dist_shape_shape(a.shape, c.shape));
+                        }
+                    }
+                }
+            }
+            // Escape interior pads unconditionally and perimeter pads when tight/paired.
+            if (!is_interior && gap >= 1.5 * pass) continue;
+
+            QfnPin qp;
+            qp.pi = pi;
+            qp.layer = layer;
+            qp.interior = is_interior;
+            const Vec2 v = pad.pos - mid;
+            if (std::abs(v.x) >= std::abs(v.y)) {
+                qp.ux = v.x >= 0.0 ? 1 : -1;
+                qp.key = pad.pos.y;
+                if (!is_interior) ++side_counts[qp.ux > 0 ? 0 : 1];
+            } else {
+                qp.uy = v.y >= 0.0 ? 1 : -1;
+                qp.key = pad.pos.x;
+                if (!is_interior) ++side_counts[qp.uy > 0 ? 2 : 3];
+            }
+            if (is_interior) ++interior_routable;
+            pins.push_back(qp);
+        }
+        const int active_sides = (side_counts[0] >= 2) + (side_counts[1] >= 2) + (side_counts[2] >= 2) + (side_counts[3] >= 2);
+        if (pins.empty() || (active_sides < 2 && interior_routable == 0)) continue;
+
+        std::stable_sort(pins.begin(), pins.end(), [](const QfnPin& a, const QfnPin& b) {
+            if (a.interior != b.interior) return a.interior > b.interior;  // interior pins first
+            if (a.ux != b.ux) return a.ux < b.ux;
+            if (a.uy != b.uy) return a.uy < b.uy;
+            return a.key < b.key;
+        });
+
+        int rank = 0;
+        for (std::size_t i = 0; i < pins.size(); ++i) {
+            if (out_of_time()) break;
+            const QfnPin& pin = pins[i];
+            rank = (i > 0 && pins[i - 1].interior == pin.interior && pins[i - 1].ux == pin.ux &&
+                    pins[i - 1].uy == pin.uy)
+                       ? (rank + 1)
+                       : 0;
+            const bool odd = (rank % 2 == 1);
+            ++candidates_checked;
+
+            const Pad& pad = b_.pads[static_cast<std::size_t>(pin.pi)];
+            const int net = pad.net;
+            const NetPlan& np = plans_[static_cast<std::size_t>(net)];
+            const Net& bn = b_.nets[static_cast<std::size_t>(net)];
+            const ViaPadstack& vp = b_.vias[static_cast<std::size_t>(np.via)];
+            // Respect ViaSpanRules drill-pair, span, and stub-span legality before planning an escape via.
+            const LayerSpan raw_span = resolve_via_span(b_, vp);
+            const LayerSpan eff_span = effective_via_span(b_, vp);
+            if (!raw_span.valid(nl_) || raw_span.from == raw_span.to || !eff_span.valid(nl_) ||
+                !via_touches_layer(eff_span, pin.layer))
+                continue;
+            if (b_.via_span_rules.enabled()) {
+                const DrillPairRule* matched = match_drill_pair(b_.via_span_rules, vp.kind, raw_span, bn.class_name, nl_);
+                if (b_.via_span_rules.enforce_drill_pairs && !matched) continue;
+                bool any_other_layer_ok = false;
+                for (int l = 0; l < nl_; ++l) {
+                    if (l == pin.layer || !via_touches_layer(eff_span, l)) continue;
+                    if (via_stub_limits_ok(b_, net, np.via, std::min(pin.layer, l), std::max(pin.layer, l))) {
+                        any_other_layer_ok = true;
+                        break;
+                    }
+                }
+                if (!any_other_layer_ok) continue;
+            }
+            auto via_in_pad_ok = [&](Vec2 via_pos) -> bool {
+                if (!b_.via_span_rules.via_in_pad.active()) return true;
+                const double drill_r = vp.drill > 0.0 ? vp.drill * 0.5 : 0.0;
+                const double via_r = vp.diameter * 0.5;
+                constexpr double kTol = 1e-3;
+                for (int spi : bn.pads) {
+                    const Pad& sp = b_.pads[static_cast<std::size_t>(spi)];
+                    int first_l = -2;
+                    bool multi = false;
+                    for (const auto& cs : sp.copper) {
+                        if (cs.layer < 0 || (first_l != -2 && first_l != cs.layer)) {
+                            multi = true;
+                            break;
+                        }
+                        first_l = cs.layer;
+                    }
+                    bool hits = false;
+                    for (const auto& cs : sp.copper) {
+                        const LayerSpan pspan =
+                            cs.layer < 0 ? LayerSpan{0, std::max(0, nl_ - 1)} : LayerSpan{cs.layer, cs.layer};
+                        if (!spans_overlap(eff_span, pspan)) continue;
+                        if (dist_point_shape(via_pos, cs.shape) < drill_r + kTol ||
+                            (multi && dist_point_shape(via_pos, cs.shape) < via_r + kTol)) {
+                            hits = true;
+                            break;
+                        }
+                    }
+                    if (!hits) continue;
+                    const ViaInPadDecision dec =
+                        evaluate_via_in_pad(b_, sp, net, multi, vp.plugged_or_capped, b_.via_span_rules.via_in_pad);
+                    if (!dec.allowed) return false;
+                }
+                return true;
+            };
+
+            Box bb;
+            for (const auto& c : pad.copper) bb.add(c.shape.bbox());
+            auto on_copper = [&](Vec2 q) {
+                for (const auto& c : pad.copper)
+                    if (point_in_shape(q, c.shape)) return true;
+                return false;
+            };
+            Escape base_e;
+            base_e.net = net;
+            base_e.layer = pin.layer;
+            base_e.from = pad.pos;
+            if (!on_copper(base_e.from)) base_e.from = {(bb.x0 + bb.x1) * 0.5, (bb.y0 + bb.y1) * 0.5};
+            if (!on_copper(base_e.from)) continue;
+            base_e.dia = vp.diameter;
+            base_e.drill = vp.drill;
+            base_e.px = to_cx(base_e.from.x);
+            base_e.py = to_cy(base_e.from.y);
+            for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+                if (bn.pads[k] == pin.pi) {
+                    base_e.k = static_cast<int>(k);
+                    break;
+                }
+            }
+            if (base_e.k < 0) continue;
+
+            std::vector<double> widths{np.w};
+            if (opt_.neckdown_um > 0.0 && np.w > w_def_ + 1e-9 && bn.min_width <= w_def_ + 1e-9) {
+                widths.push_back(w_def_);
+            }
+            Box neck_box;
+            for (const auto& c : pad.copper) {
+                if (c.layer == -1 || c.layer == pin.layer) neck_box.add(c.shape.bbox());
+            }
+            if (!neck_box.empty()) neck_box = neck_box.inflated(opt_.neckdown_um);
+            auto in_neck_zone = [&](const Escape& c) {
+                if (neck_box.empty()) return false;
+                for (const auto& q : c.pts) {
+                    if (q.x < neck_box.x0 || q.x > neck_box.x1 || q.y < neck_box.y0 || q.y > neck_box.y1) return false;
+                }
+                return true;
+            };
+            auto stub_clear = [&](const Escape& c) {
+                for (std::size_t j = 0; j + 1 < c.pts.size(); ++j) {
+                    if (!checker.clear(net, c.layer, false, Shape::capsule(c.pts[j], c.pts[j + 1], c.width * 0.5), 0))
+                        return false;
+                }
+                return true;
+            };
+
+            QfnPending pend;
+            pend.order = pending.size();
+            pend.part = pad.ref;
+            pend.name = pad.ref + "-" + pad.pin + " (" + bn.name + ")";
+            pend.interior = pin.interior;
+            const double clr = detail::net_clearance(b_, net, opt_);
+
+            // Candidate escape directions:
+            // - Perimeter pins: odd pins try inward (under-pad channel) first then outward;
+            //   even pins try outward first then inward (paired-channel alternating fanout).
+            // - Interior pins: try all 4 cardinal + 4 diagonal directions ordered toward nearest edge first.
+            std::vector<std::pair<int, int>> dirs;
+            if (pin.interior) {
+                const int d0x = pin.ux != 0 ? pin.ux : (pad.pos.x >= mid.x ? 1 : -1);
+                const int d0y = pin.uy != 0 ? pin.uy : (pad.pos.y >= mid.y ? 1 : -1);
+                dirs = {{d0x, d0y}, {d0x, 0}, {0, d0y}, {-d0x, d0y}, {d0x, -d0y}, {-d0x, 0}, {0, -d0y}, {-d0x, -d0y}};
+            } else {
+                const int first_side = odd ? -1 : 1;
+                const int second_side = -first_side;
+                dirs = {{pin.ux * first_side, pin.uy * first_side}, {pin.ux * second_side, pin.uy * second_side}};
+            }
+
+            for (const auto& [dx, dy] : dirs) {
+                if (dx == 0 && dy == 0) continue;
+                const bool diag = (dx != 0 && dy != 0);
+                const double step_um = diag ? (g_ * kSqrt2) : g_;
+                const double reach = std::max(
+                    (dx > 0 ? bb.x1 - base_e.from.x : (dx < 0 ? base_e.from.x - bb.x0 : 0.0)),
+                    (dy > 0 ? bb.y1 - base_e.from.y : (dy < 0 ? base_e.from.y - bb.y0 : 0.0)));
+                const int steps0 = std::max(1, detail::ceil_to_cell((reach + vp.diameter * 0.5 + clr) / step_um));
+                const int max_jog = diag ? 0 : kEscapeJog;
+                for (int jog = 0; jog <= max_jog; ++jog) {
+                    for (int extra = 0; extra <= kEscapeTries + 4; ++extra) {
+                        for (int turn : {1, -1}) {
+                            if (jog == 0 && turn == -1) break;
+                            const int straight = steps0 + extra - jog;
+                            if (straight < 1) continue;
+                            const int sx = -dy * turn;
+                            const int sy = dx * turn;
+                            Escape e = base_e;
+                            e.cells.clear();
+                            bool in_bounds = true;
+                            for (int t = 1; t <= straight; ++t) {
+                                const int cx = e.px + dx * t;
+                                const int cy = e.py + dy * t;
+                                if (cx < 0 || cy < 0 || cx >= nx_ || cy >= ny_) {
+                                    in_bounds = false;
+                                    break;
+                                }
+                                e.cells.push_back({cx, cy});
+                            }
+                            if (!in_bounds) continue;
+                            for (int t = 1; t <= jog; ++t) {
+                                const int cx = e.px + dx * (straight + t) + sx * t;
+                                const int cy = e.py + dy * (straight + t) + sy * t;
+                                if (cx < 0 || cy < 0 || cx >= nx_ || cy >= ny_) {
+                                    in_bounds = false;
+                                    break;
+                                }
+                                e.cells.push_back({cx, cy});
+                            }
+                            if (!in_bounds || e.cells.empty()) continue;
+                            const auto [vx, vy] = e.cells.back();
+                            e.to = center(vx, vy);
+                            e.pts = {e.from};
+                            if (jog > 0) e.pts.push_back(center(e.px + dx * straight, e.py + dy * straight));
+                            e.pts.push_back(e.to);
+                            for (double w : widths) {
+                                e.width = w;
+                                if (w < np.w - 1e-9 && !in_neck_zone(e)) continue;
+                                if (stub_clear(e) && via_in_pad_ok(e.to) &&
+                                    checker.clear(net, -1, true, Shape::circle(e.to, e.dia * 0.5), e.drill)) {
+                                    pend.options.push_back(std::move(e));
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (!pend.options.empty()) pending.push_back(std::move(pend));
+        }
+    }
+
+    // Most constrained pins choose first (interior pins prioritized on ties).
+    std::stable_sort(pending.begin(), pending.end(), [](const QfnPending& a, const QfnPending& b) {
+        if (a.interior != b.interior) return a.interior > b.interior;
+        if (a.options.size() != b.options.size()) return a.options.size() < b.options.size();
+        return a.order < b.order;
+    });
+
+    int placed = 0;
+    for (auto& pd : pending) {
+        if (out_of_time()) break;
+        for (auto& c : pd.options) {
+            if (!escape_clear(c)) continue;
+            work_.fixed_wires.push_back({c.net, c.layer, c.width, c.pts});
+            work_.fixed_vias.push_back({c.net, plans_[static_cast<std::size_t>(c.net)].via, c.to});
+            escapes_.push_back(std::move(c));
+            ++placed;
+            break;
+        }
+    }
+    if (candidates_checked > 0) {
+        note(res, "qfn underpad escape: " + std::to_string(placed) + " of " + std::to_string(candidates_checked) +
+                      " pin(s) given an under-pad/paired escape via");
+    }
 }
 
 }  // namespace kr::grid_router

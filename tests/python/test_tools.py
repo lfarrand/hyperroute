@@ -2582,14 +2582,16 @@ class Regression(unittest.TestCase):
     def test_coldfire_planner_floors_after_pad_deduplication(self):
         board = "kit-dev-coldfire-xilinx_5213"
         baseline = ci_regression.PLANNER_BASELINES[board]
+        floor = baseline["routed"]
+        self.assertEqual(baseline["kicad"], floor)
 
         def check(router, kicad):
             row = self.ok(board, router, expansions=baseline["expansions"], kicad=kicad)
             return ci_regression.check([row], {board: baseline})
 
-        self.assertEqual(check(534, 534), [])
-        self.assertEqual(check(533, 534), [f"{board}: routed 533, floor is 534"])
-        self.assertEqual(check(534, 533), [f"{board}: KiCad counts 533 routed, floor is 534"])
+        self.assertEqual(check(floor, floor), [])
+        self.assertEqual(check(floor - 1, floor), [f"{board}: routed {floor - 1}, floor is {floor}"])
+        self.assertEqual(check(floor, floor - 1), [f"{board}: KiCad counts {floor - 1} routed, floor is {floor}"])
 
     def test_main_with_the_planner_baselines(self):
         with tempfile.TemporaryDirectory() as d:
@@ -2663,6 +2665,8 @@ class Regression(unittest.TestCase):
         self.assertTrue(ci_regression.default_settings(self.RECORD))
         self.assertFalse(ci_regression.default_settings(self.RECORD, column="other"))  # no expansions
         self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --escape-planner")))
+        self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --no-escape-planner")))
+        self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --no-wide-batch")))
         # --large-pages changes no route and is how the PC's records are taken: such a record
         # is still the default routing, alone or beside the words a record usually carries; any
         # other option beside it still disqualifies the record.
@@ -3174,6 +3178,7 @@ class History(unittest.TestCase):
     def test_phase_groups(self):
         g = bh.phase_groups([{"phase": "setup", "seconds": 1.0}, {"phase": "static build", "seconds": 2.0},
                              {"phase": "escape planning", "seconds": 0.5},
+                             {"phase": "escape lanes", "seconds": 0.25},
                              {"phase": "negotiate 1", "seconds": 3.0, "expansions": 100, "parallel_expansions": 40},
                              {"phase": "negotiate 2", "seconds": 1.0, "expansions": 100, "parallel_expansions": 10},
                              {"phase": "endgame", "seconds": 1.0, "expansions": 50},
@@ -3186,7 +3191,7 @@ class History(unittest.TestCase):
                              {"phase": "smoothing", "seconds": 1.0},
                              {"phase": "export", "seconds": 0.25}, {"phase": "verify", "seconds": 0.25},
                              {"phase": "finish escapes", "seconds": 0.5}])
-        self.assertEqual(g["setup"], {"seconds": 3.5, "expansions": 0})
+        self.assertEqual(g["setup"], {"seconds": 3.75, "expansions": 0})
         self.assertEqual(g["negotiation"], {"seconds": 4.0, "expansions": 200})
         self.assertEqual(g["second chance"], {"seconds": 2.0, "expansions": 10})
         self.assertEqual(g["cleanup"], {"seconds": 3.0, "expansions": 14})
@@ -4267,6 +4272,333 @@ class TestABBench(unittest.TestCase):
             self.assertEqual(rec["variants"]["t1"]["expansions"], ci_regression.FULL_BASELINES["ecc83-pp"]["expansions"])
             self.assertEqual(len(data["runs"]), 6)
 
+    def test_pin_main_cpu_topology_and_validation(self):
+        """Step M3: Windows topology parsing and opt-in --pin-main-cpu validation."""
+        import ctypes
+        import struct
+
+        def make_core(flags, mask, grp=0):
+            # SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX: rel(4), sz(4), flags(1), eff(1), res(20), gcnt(2), mask(8), grp(2), res(6) = 48B
+            return struct.pack("<IIBB20sHQH6s", 0, 48, flags, 0, b"\x00" * 20, 1, mask, grp, b"\x00" * 6)
+
+        def make_cache(level, size_bytes, mask, grp=0):
+            # rel(4), sz(4), level(1), assoc(1), line(2), size(4), type(4), res(18), gcnt(2), mask(8), grp(2), res(6) = 56B
+            return struct.pack("<IIBBHII18sHQH6s", 2, 56, level, 16, 64, size_bytes, 0, b"\x00" * 18, 1, mask, grp, b"\x00" * 6)
+
+        core_buf = make_core(1, 0x3) + make_core(1, 0x30) + make_core(1, 0x300000) + make_core(1, 0x3, grp=1)
+        cache_buf = (
+            make_cache(1, 32768, 0x3)
+            + make_cache(3, 100663296, 0xFFFF)
+            + make_cache(3, 100663296, 0xFFFF0000)
+            + make_cache(3, 100663296, 0xFFFF, grp=1)
+        )
+        topo = ab_bench._parse_win_topology_buffers(core_buf, cache_buf)
+        self.assertEqual(len(topo["cores"]), 3)
+        self.assertEqual(topo["cores"][2]["cpus"], [20, 21])
+        self.assertEqual(len(topo["l3_caches"]), 2)
+        self.assertEqual(topo["l3_caches"][1]["ccd"], 1)
+        self.assertEqual(topo["l3_caches"][1]["size_bytes"], 100663296)
+
+        # Truncated trailing records stop cleanly without raising
+        short_topo = ab_bench._parse_win_topology_buffers(core_buf + struct.pack("<II", 0, 10) + b"\x00" * 40,
+                                                          cache_buf + struct.pack("<II", 2, 10) + b"\x00" * 50)
+        self.assertEqual(len(short_topo["cores"]), 3)
+        self.assertEqual(len(short_topo["l3_caches"]), 2)
+
+        topo["process_mask"] = 0xFFFFFFFF
+        info = ab_bench.validate_pin_main_cpu(20, topology=topo)
+        self.assertEqual(info, {
+            "cpu": 20, "mask": "0x100000", "core": 2, "smt_siblings": [20, 21],
+            "ccd": 1, "l3_size_bytes": 100663296, "process_mask": "0xffffffff",
+        })
+        for bad in (-1, 64, True, "20"):
+            with self.assertRaises(ValueError):
+                ab_bench.validate_pin_main_cpu(bad, topology=topo)
+        with self.assertRaises(ValueError):
+            ab_bench.validate_pin_main_cpu(20, topology={**topo, "process_mask": 0xFFFF})
+        with self.assertRaises(ValueError):
+            ab_bench.validate_pin_main_cpu(2, topology=topo)
+        with mock.patch.object(ab_bench.os, "name", "posix"):
+            with self.assertRaises(ValueError):
+                ab_bench.validate_pin_main_cpu(20)
+            with self.assertRaises(RuntimeError):
+                ab_bench.query_windows_cpu_topology()
+            with self.assertRaises(ValueError):
+                ab_bench.run_process(["router"], pin_main_cpu=20)
+
+        # Mocked query_windows_cpu_topology runs on any OS
+        class FakeKernel:
+            def __init__(self, fail_ex=False, fail_aff=False):
+                self.fail_ex = fail_ex
+                self.fail_aff = fail_aff
+                self.GetLogicalProcessorInformationEx = mock.MagicMock(side_effect=self._get_ex)
+                self.GetCurrentProcess = mock.MagicMock(return_value=1234)
+                self.GetProcessAffinityMask = mock.MagicMock(side_effect=self._get_aff)
+
+            def _get_ex(self, rel, buf, sz_ptr):
+                data = core_buf if rel == 0 else cache_buf
+                if buf is None:
+                    sz_ptr._obj.value = len(data)
+                    return 0
+                if self.fail_ex:
+                    return 0
+                ctypes.memmove(buf, data, len(data))
+                sz_ptr._obj.value = len(data)
+                return 1
+
+            def _get_aff(self, proc, pm, sm):
+                if self.fail_aff:
+                    return 0
+                pm._obj.value = 0xFFFFFFFF
+                sm._obj.value = 0xFFFFFFFF
+                return 1
+
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench, "_win_kernel32", return_value=FakeKernel()):
+            queried = ab_bench.query_windows_cpu_topology()
+            self.assertEqual(queried["process_mask"], 0xFFFFFFFF)
+            self.assertEqual(ab_bench.validate_pin_main_cpu(20)["ccd"], 1)
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench, "_win_kernel32", return_value=FakeKernel(fail_ex=True)):
+            with self.assertRaises(OSError):
+                ab_bench.query_windows_cpu_topology()
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench, "_win_kernel32", return_value=FakeKernel(fail_aff=True)):
+            with self.assertRaises(OSError):
+                ab_bench.query_windows_cpu_topology()
+
+    def test_win_pinned_runner_mocked(self):
+        """Step M3: mocked Windows main-thread pinning, worker-mask audit, errors and timeout."""
+        import ctypes
+
+        class FakeKernel:
+            def __init__(self, thread_masks, thread_lists, owner_map=None, cpu_ok=True,
+                         set_mask_ok=True, snap_ok=True, open_ok=True, group=0):
+                self.thread_masks = dict(thread_masks)
+                self.thread_lists = list(thread_lists)
+                self.owner_map = dict(owner_map or {})
+                self.cpu_ok = cpu_ok
+                self.set_mask_ok = set_mask_ok
+                self.snap_ok = snap_ok
+                self.open_ok = open_ok
+                self.group = group
+                self._snap_cursor = {}
+                self.OpenThread = mock.MagicMock(side_effect=self._open_thread)
+                self.CloseHandle = mock.MagicMock(return_value=1)
+                self.GetProcessIdOfThread = mock.MagicMock(side_effect=self._owner)
+                self.SetThreadAffinityMask = mock.MagicMock(side_effect=self._set_mask)
+                self.GetThreadGroupAffinity = mock.MagicMock(side_effect=self._get_mask)
+                self.GetThreadTimes = mock.MagicMock(side_effect=self._get_times)
+                self.CreateToolhelp32Snapshot = mock.MagicMock(side_effect=self._snap)
+                self.Thread32First = mock.MagicMock(side_effect=self._tfirst)
+                self.Thread32Next = mock.MagicMock(side_effect=self._tnext)
+
+            def _snap(self, flags, pid):
+                if not self.snap_ok:
+                    return ctypes.c_void_p(-1).value
+                sid = len(self._snap_cursor) + 100
+                cur = self.thread_lists.pop(0) if len(self.thread_lists) > 1 else self.thread_lists[0]
+                self._snap_cursor[sid] = [list(cur), 0]
+                return sid
+
+            def _tfirst(self, snap, entry_ptr):
+                items, _ = self._snap_cursor[snap.value]
+                if not items:
+                    return 0
+                pid, tid = items[0]
+                entry_ptr._obj.th32OwnerProcessID = pid
+                entry_ptr._obj.th32ThreadID = tid
+                self._snap_cursor[snap.value][1] = 1
+                return 1
+
+            def _tnext(self, snap, entry_ptr):
+                items, idx = self._snap_cursor[snap.value]
+                if idx >= len(items):
+                    return 0
+                pid, tid = items[idx]
+                entry_ptr._obj.th32OwnerProcessID = pid
+                entry_ptr._obj.th32ThreadID = tid
+                self._snap_cursor[snap.value][1] = idx + 1
+                return 1
+
+            def _open_thread(self, access, inherit, tid):
+                return tid if self.open_ok else 0
+
+            def _owner(self, h):
+                return self.owner_map.get(h.value, 555)
+
+            def _set_mask(self, h, mask):
+                if not self.set_mask_ok:
+                    return 0
+                prev = self.thread_masks[h.value]
+                self.thread_masks[h.value] = mask.value
+                return prev
+
+            def _get_mask(self, h, ga_ptr):
+                if h.value not in self.thread_masks:
+                    return 0
+                ga_ptr._obj.Mask = self.thread_masks[h.value]
+                ga_ptr._obj.Group = self.group
+                return 1
+
+            def _get_times(self, h, ct, et, kt, ut):
+                if not self.cpu_ok:
+                    return 0
+                kt._obj.value = 10_000_000
+                ut._obj.value = 25_000_000
+                return 1
+
+        def make_job(polls, rc=0, err_bytes=b"ok-stderr", raise_start=False):
+            @contextlib.contextmanager
+            def job_ctx(cmd, **kwargs):
+                if raise_start:
+                    raise OSError("missing binary")
+                terminated = []
+
+                class FakeProc:
+                    pid = 555
+                    _handle = 999
+                    returncode = rc
+
+                    def __init__(self):
+                        self._polls = list(polls)
+
+                    def poll(self):
+                        return self._polls.pop(0) if self._polls else rc
+
+                    def wait(self, timeout=None):
+                        if timeout is not None and self._polls and self._polls[0] is None:
+                            raise subprocess.TimeoutExpired(cmd, timeout)
+                        return rc
+
+                proc = FakeProc()
+                ab_bench.kicad_roundtrip._resume_windows_child(None, proc.pid)
+                if kwargs.get("stderr") is not None:
+                    kwargs["stderr"].write(err_bytes)
+                yield proc, lambda: terminated.append(True)
+            return job_ctx
+
+        # 1. Clean pinned run with worker audit passing
+        fk = FakeKernel(
+            thread_masks={10: 0xFFFFFFFF, 11: 0xFFFFFFFF},
+            thread_lists=[[(555, 10)], [(555, 10), (555, 11), (999, 99)]],
+        )
+        audit = {}
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench, "_win_kernel32", return_value=fk), \
+                mock.patch.object(ab_bench, "windows_job_process", make_job([None, 0])), \
+                mock.patch.object(ab_bench.kicad_roundtrip, "_resume_windows_child", lambda k, p: None), \
+                mock.patch.object(ab_bench, "_win_process_cpu_seconds", return_value=4.0):
+            rc, wall, cpu, err = ab_bench.run_process(["hr"], timeout=10, pin_main_cpu=20, audit_out=audit)
+        self.assertEqual((rc, cpu, err), (0, 4.0, "ok-stderr"))
+        self.assertTrue(audit["main_mask_ok"] and audit["worker_all_full"])
+        self.assertEqual(audit["main_mask"], "0x100000")
+        self.assertEqual(audit["worker_masks"], ["0xffffffff"])
+        self.assertEqual(audit["worker_checks"], 1)
+        self.assertAlmostEqual(audit["main_cpu_s"], 3.5)
+
+        # 2. Worker affinity audit failure (worker restricted to non-full mask)
+        fk_bad_w = FakeKernel(
+            thread_masks={10: 0xFFFFFFFF, 11: 0x100000},
+            thread_lists=[[(555, 10)], [(555, 10), (555, 11)]],
+        )
+        audit2 = {}
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench, "_win_kernel32", return_value=fk_bad_w), \
+                mock.patch.object(ab_bench, "windows_job_process", make_job([None, 0])), \
+                mock.patch.object(ab_bench.kicad_roundtrip, "_resume_windows_child", lambda k, p: None), \
+                mock.patch.object(ab_bench, "_win_process_cpu_seconds", return_value=2.0):
+            rc, _, _, err = ab_bench.run_process(["hr"], timeout=10, pin_main_cpu=20, audit_out=audit2)
+        self.assertEqual(rc, 1)
+        self.assertFalse(audit2["worker_all_full"])
+        self.assertIn("affinity audit failed", err)
+
+        # 3. Timeout
+        fk_to = FakeKernel(thread_masks={10: 0xFFFFFFFF}, thread_lists=[[(555, 10)]])
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench, "_win_kernel32", return_value=fk_to), \
+                mock.patch.object(ab_bench, "windows_job_process", make_job([None, None])), \
+                mock.patch.object(ab_bench.kicad_roundtrip, "_resume_windows_child", lambda k, p: None):
+            rc, _, cpu, err = ab_bench.run_process(["hr"], timeout=0.0, pin_main_cpu=20)
+        self.assertEqual((rc, cpu, err), (None, None, "timeout"))
+
+        # 4. OSError on start -> NOT_STARTED
+        fk_err = FakeKernel(thread_masks={10: 0xFFFFFFFF}, thread_lists=[[(555, 10)]])
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench, "_win_kernel32", return_value=fk_err), \
+                mock.patch.object(ab_bench, "windows_job_process", make_job([], raise_start=True)):
+            rc, _, cpu, err = ab_bench.run_process(["hr"], timeout=5, pin_main_cpu=20)
+        self.assertEqual((rc, cpu), (ab_bench.NOT_STARTED, None))
+        self.assertIn("could not start", err)
+
+        # 5. Low-level helper error branches (group != 0, snapshot fail, GetThreadTimes fail, bad pin setup)
+        fk_g1 = FakeKernel(thread_masks={10: 0x1}, thread_lists=[[(555, 10)]], group=1, cpu_ok=False, snap_ok=False)
+        with self.assertRaises(OSError):
+            ab_bench._win_thread_mask(fk_g1, 10)
+        with self.assertRaises(OSError):
+            ab_bench._win_list_thread_ids(fk_g1, 555)
+        self.assertIsNone(ab_bench._win_thread_cpu_seconds(fk_g1, 10))
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench, "_win_kernel32", return_value=FakeKernel(
+                    thread_masks={10: 0xFFFF}, thread_lists=[[(555, 10)]])), \
+                mock.patch.object(ab_bench, "windows_job_process", make_job([0])), \
+                mock.patch.object(ab_bench.kicad_roundtrip, "_resume_windows_child", lambda k, p: None):
+            rc, _, _, err = ab_bench.run_process(["hr"], timeout=5, pin_main_cpu=20)
+            self.assertEqual(rc, ab_bench.NOT_STARTED)
+            self.assertIn("not in child affinity mask", err)
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench, "_win_kernel32", return_value=FakeKernel(
+                    thread_masks={10: 0xFFFFFFFF}, thread_lists=[[(555, 10), (555, 11)]])), \
+                mock.patch.object(ab_bench, "windows_job_process", make_job([0])), \
+                mock.patch.object(ab_bench.kicad_roundtrip, "_resume_windows_child", lambda k, p: None):
+            rc, _, _, err = ab_bench.run_process(["hr"], timeout=5, pin_main_cpu=20)
+            self.assertEqual(rc, ab_bench.NOT_STARTED)
+            self.assertIn("expected 1 thread", err)
+
+        # 6. run_once forwards pin_main_cpu and attaches affinity_audit; main() records summary["pin_main_cpu"]
+        with tempfile.TemporaryDirectory() as d:
+            dsn = os.path.join(d, "b.dsn")
+            with open(dsn, "w", encoding="utf-8") as f:
+                f.write("(pcb b)\n")
+            js = os.path.join(d, "s.json")
+
+            def fake_pinned_run(cmd, timeout, pin_main_cpu=None, audit_out=None):
+                out_ses = cmd[cmd.index("--output") + 1]
+                out_rep = cmd[cmd.index("--report") + 1]
+                with open(out_ses, "w", encoding="utf-8") as f:
+                    f.write("(session b)\n(routes)\n")
+                with open(out_rep, "w", encoding="utf-8") as f:
+                    json.dump({"seconds": 1.0, "expansions": 100, "searches": 5,
+                               "connections_routed": 2, "connections": 2}, f)
+                if audit_out is not None:
+                    audit_out.update({"pinned_cpu": pin_main_cpu, "main_mask_ok": True, "worker_all_full": True})
+                return 0, 1.0, 1.0, ""
+
+            with mock.patch.object(ab_bench, "run_process", side_effect=fake_pinned_run):
+                row = ab_bench.run_once("a", "hr1", [], "b", dsn, [], d, 0,
+                                        runner=ab_bench.run_process, pin_main_cpu=20)
+            self.assertEqual(row["affinity_audit"]["pinned_cpu"], 20)
+
+            def ok_runner(cmd, timeout):
+                return fake_pinned_run(cmd, timeout)
+
+            fake_pin = {"cpu": 20, "mask": "0x100000", "core": 10, "smt_siblings": [20, 21],
+                        "ccd": 1, "l3_size_bytes": 100663296, "process_mask": "0xffffffff"}
+            with mock.patch.object(ab_bench, "validate_pin_main_cpu", return_value=fake_pin), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = ab_bench.main(["--variant", "a=hr1", "--variant", "b=hr2", "--rounds", "1",
+                                    "--pin-main-cpu", "20", "--json", js, dsn], runner=ok_runner)
+            self.assertEqual(rc, 0)
+            with open(js, encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertEqual(data["pin_main_cpu"], fake_pin)
+
+            with mock.patch.object(ab_bench, "validate_pin_main_cpu", side_effect=ValueError("bad cpu")), \
+                    self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                ab_bench.main(["--variant", "a=hr1", "--variant", "b=hr2", "--pin-main-cpu", "99", dsn],
+                              runner=ok_runner)
+
+
 
 class ReadySet(unittest.TestCase):
     """Plan item 27, step 2: tools/ready_set.py replays a pass's nets under each rule."""
@@ -5254,6 +5586,54 @@ class HiddenRunner(unittest.TestCase):
         broken.buffer.write.side_effect = BrokenPipeError()
         kr._forward_stream(io.BytesIO(b"abc"), broken, "utf-8", "replace")
         kr._forward_stream(io.BytesIO(b"abc"), None, "utf-8", "replace")
+
+
+class CopperAuditHistory(unittest.TestCase):
+    def test_condense_and_quality_table(self):
+        row = {
+            "board": "interf_u",
+            "score": {"routed": 197, "connections": 200, "off_board": 0},
+            "route_seconds": 1.25,
+            "new_violations": [],
+            "copper": {"vias": 67, "tracks": 420, "track_mm": 1234.5},
+            "router": {
+                "expansions": 28000000,
+                "seconds": 1.2,
+                "copper_audit": {
+                    "vias": 67,
+                    "segments": 420,
+                    "track_mm": 1234.5678,
+                    "right_angle_corners": 3,
+                    "acute_corners": 1,
+                    "stubs": 0,
+                    "vias_in_smd_pads": 2,
+                    "width_changes_neckdown": 4,
+                    "width_changes_other": 0,
+                    "close_run_mm": 12.3456,
+                },
+            },
+        }
+        c = bh.condense(row)
+        self.assertIn("audit", c)
+        self.assertEqual(c["audit"]["vias"], 67)
+        self.assertEqual(c["audit"]["segments"], 420)
+        self.assertEqual(c["audit"]["track_mm"], 1234.568)
+        self.assertEqual(c["audit"]["right_angle_corners"], 3)
+        self.assertEqual(c["audit"]["acute_corners"], 1)
+        self.assertEqual(c["audit"]["stubs"], 0)
+        self.assertEqual(c["audit"]["vias_in_smd_pads"], 2)
+        self.assertEqual(c["audit"]["width_changes_neckdown"], 4)
+        self.assertEqual(c["audit"]["width_changes_other"], 0)
+        self.assertEqual(c["audit"]["close_run_mm"], 12.346)
+        self.assertEqual(bh.quality_table([{"board": "interf_u"}], ["interf_u"]), [])
+        tbl = bh.quality_table([c], ["interf_u"])
+        self.assertTrue(any("| board | vias | segments |" in line for line in tbl))
+        self.assertTrue(any("| interf_u | 67 | 420 | 1234.6 | 3 | 1 | 0 | 2 | 4/0 | 12.35 |" in line for line in tbl))
+
+
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from test_no_swig_harness import NoSwigBoardPipeline, NoSwigParserAndGeometry  # noqa: E402,F401
 
 
 if __name__ == "__main__":

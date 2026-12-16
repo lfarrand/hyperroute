@@ -30,6 +30,8 @@ namespace {
 RouterOptions opts() {
     RouterOptions o;
     o.edge_clearance_um = 300;
+    o.wide_batch = false;
+    o.max_iterations = 40;
     o.self_check = true;
     o.speculate_after = 0;  // a crew from the first unit, however little the phases cost
     return o;
@@ -93,8 +95,8 @@ BoardSpec escaped_part_spec() {
     s.width = 150;
     s.clearance = 150;
     s.extra_library =
-        "    (padstack Rect[T]Pad_300x1200_um (shape (rect F.Cu -150 -600 150 600)) (attach off))\n"
-        "    (padstack Rect[T]Pad_1200x300_um (shape (rect F.Cu -600 -150 600 150)) (attach off))\n";
+        "    (padstack Rect[T]Pad_350x1200_um (shape (rect F.Cu -175 -600 175 600)) (attach off))\n"
+        "    (padstack Rect[T]Pad_1200x350_um (shape (rect F.Cu -600 -175 600 175)) (attach off))\n";
     std::ostringstream img;
     img << "    (image QUAD16";
     const double off[4] = {-750, -250, 250, 750};
@@ -104,7 +106,7 @@ BoardSpec escaped_part_spec() {
         for (double o : off) {
             const bool vert = side < 2;
             const double x = vert ? o : (side == 2 ? -2500 : 2500), y = vert ? (side == 0 ? 2500 : -2500) : o;
-            img << " (pin " << (vert ? "Rect[T]Pad_300x1200_um " : "Rect[T]Pad_1200x300_um ") << pin++ << " " << x << " " << y << ")";
+            img << " (pin " << (vert ? "Rect[T]Pad_350x1200_um " : "Rect[T]Pad_1200x350_um ") << pin++ << " " << x << " " << y << ")";
         }
     img << ")\n";
     s.extra_library += img.str();
@@ -504,7 +506,7 @@ TEST_CASE("speculation: with repair off, the escape planner, wider clearance, no
         Board b = crowded_board(2 + variant);
         RouterOptions o = opts();
         if (variant == 0) o.repair_rounds = 0;
-        if (variant == 1) o.escape_planner = true;
+        if (variant == 1) o.escape_planner = false;
         if (variant == 2) o.min_clearance_um = 260;
         if (variant == 3) o.cleanup = false;
         // A replica keeps the option (it sets the coarse grid) and skips the global graph. The

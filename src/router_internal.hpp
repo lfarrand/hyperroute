@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <memory>
 #include <thread>
@@ -70,6 +71,7 @@
 #include <unordered_map>
 
 #include "kr/router.hpp"
+#include "kr/rnd_tree.hpp"
 #include "obstacles.hpp"
 #include "existing.hpp"
 #include "astar_heap.hpp"
@@ -79,8 +81,11 @@
 #include "reverse_bar.hpp"
 #include "search_memo.hpp"
 #include "page_alloc.hpp"
+#include "paged_grid.hpp"
+#include "exact_copper_simd.hpp"
 #include "scheduler.hpp"
 #include "corridor_profile.hpp"
+#include "parallel_astar.hpp"
 
 namespace kr::grid_router {
 #ifdef KR_PERSISTENT_RT
@@ -128,16 +133,26 @@ struct DiskSpans {
 struct ViaClass {
     int disk_id = -1;              // index into GridRouter::clearance_disks_
     int r = 0;                     // max |dx|, |dy|
-    enum class Site : uint8_t { CheckStatic, Free, MaskBlocked };
+    enum class Site : uint8_t { CheckStatic, Free, MaskBlocked, ExactStatic };
     std::vector<Site> sites;       // per (x,y), shared by nets with the same via class
     double diameter = 0;
+    double drill = 0;
+    double clearance = 0;          // net routed clearance p.c (static clearance is clearance + sx_)
+    double exact_reach = 0;        // spatial query radius for exact static via check
     // Only sites with a single possible owner need a net number.
     std::unordered_map<std::size_t, int> mask_owners;
+    // Exact static via blocker (kFree, owning net, or kBlocked) precomputed for ExactStatic sites
+    // (cells inside pockets of statically boxed-in SMD pads).
+    std::unordered_map<std::size_t, int32_t> exact_owners;
     bool mask_permits(std::size_t cell, int net) const {
         if (sites[cell] == Site::MaskBlocked) return false;
         if (mask_owners.empty()) return true;
         auto it = mask_owners.find(cell);
         return it == mask_owners.end() || it->second == net;
+    }
+    bool exact_permits(std::size_t cell, int net) const {
+        auto it = exact_owners.find(cell);
+        return it != exact_owners.end() && (it->second == kFree || it->second == net);
     }
 };
 
@@ -194,6 +209,36 @@ ViaStampClass make_via_stamp_class(double vr, double mc, double vx, int nx, int 
 // Grid cells whose centres lie within `r` (um) of the origin cell centre.
 std::vector<Offset> disk_offsets(double r, double g, int nx, int ny);
 
+// Plan item 66 (PR 2): precomputed per-net legal partial/full via padstack descriptor.
+struct PartialViaInfo {
+    int padstack = -1;
+    ViaKind kind = ViaKind::Through;
+    LayerSpan raw_span;
+    LayerSpan eff_span;
+    LayerSpan backdrill_span;  // removed layers when backdrilled ({-1, -1} if none)
+    double diameter = 0.0;
+    double drill = 0.0;
+    bool plugged_or_capped = false;
+    double stamp_r = 0.0;
+    double via_spacing = 0.0;
+    double exact_reach = 0.0;
+    int via_disk = 0;         // index into GridRouter::clearance_disks_
+    int stamp_class = -1;     // index into GridRouter::via_stamp_classes_
+    bool padded = false;
+    float cost_mult = 1.0f;
+};
+
+// Plan item 66 (PR 2): atomic via transition for a layer pair (either a single via padstack
+// or a complete legal concentric micro-via stack ordered monotonically from lower to higher layer).
+struct PartialTransition {
+    std::vector<int> hops;     // indices into NetPlan::partial_vias (1 = single via, >= 2 = micro-via stack)
+    LayerSpan union_raw_span;
+    LayerSpan union_eff_span;
+    float cost_mult = 1.0f;    // sum of hop cost_mults
+    double max_diameter = 0.0;
+    double max_drill = 0.0;
+};
+
 struct NetPlan {
     bool routable = false;
     double w = 0, c = 0;
@@ -235,7 +280,9 @@ struct NetPlan {
     // Plane fan-out: a skipped net with a copper pour only gets a short stub and a via into
     // the pour from each pad that isn't on a pour layer (fanout_pad), not a routed tree.
     bool fanout = false;
+    bool planned_plane = false;       // served by a planned power plane (--auto-planes / --plane)
     std::vector<uint8_t> fanout_pad;  // per net pad
+    std::vector<uint8_t> fanout_outside;  // per net pad: 1 = pad sits outside its net's planned zone(s)
     int fanout_count = 0;
     // Incremental: per net pad, existing copper already joins it to the pour (no new fan-out).
     std::vector<uint8_t> fanout_existing;
@@ -253,6 +300,18 @@ struct NetPlan {
     int on_board = 0;          // pads on the board
     int off_board_conns = 0;   // connections left out of the count because of off-board pads
     bool off(std::size_t k) const { return k < off_board.size() && off_board[k] != 0; }
+    // Plan item 66 (PR 2): legal via padstacks and atomic transitions (single vias + legal
+    // stacked micro-via chains) for this net when RouterOptions::allow_partial_vias is on.
+    // `partial_pair_cands[l0 * nl + l1]` (with l0 < l1) lists indices into `partial_transitions`
+    // in deterministic preference order.
+    std::vector<PartialViaInfo> partial_vias;
+    std::vector<PartialTransition> partial_transitions;
+    std::vector<std::vector<int>> partial_pair_cands;
+    int partial_via_idx(int padstack) const {
+        for (std::size_t i = 0; i < partial_vias.size(); ++i)
+            if (partial_vias[i].padstack == padstack) return static_cast<int>(i);
+        return -1;
+    }
 };
 
 // Result of scanning a connection's tree against its pad terminal box (step S2).
@@ -342,6 +401,10 @@ inline TreePlan plan_connection_tree(const Box& pbox, const std::vector<int>& tr
 struct Conn {
     std::vector<int> nodes;
     std::vector<uint8_t> narrow;  // per node: inside a neck-down zone (routed at the narrow width)
+    // Plan item 66 (PR 2): parallel to `nodes` when allow_partial_vias is active (empty otherwise).
+    // Entry k holds the chosen ViaPadstack index for the transition nodes[k] -> nodes[k+1] when
+    // node_l(nodes[k]) != node_l(nodes[k+1]), else -1.
+    std::vector<int> via_padstacks{};
     bool operator==(const Conn&) const = default;
 };
 
@@ -374,15 +437,43 @@ inline bool keeps_joined_pads(const std::vector<uint8_t>& before, const std::vec
     return true;
 }
 
+// Steps C4 & C5 (plan items 14 & 53): deterministic counters for witnessed-neighbourhood
+// legal-approach repair and bounded multi-tree regional repair.
+struct WitnessedRepairStats {
+    long long targets_considered = 0;
+    long long structural_skips = 0;
+    long long approaches_generated = 0;
+    long long candidates_tried = 0;
+    long long width_floor_rejects = 0;
+    long long locked_or_static_rejects = 0;
+    long long reconnect_failures = 0;
+    long long conflict_rejects = 0;
+    long long no_gain_rejects = 0;
+    long long recoveries = 0;
+    long long rollbacks = 0;
+    long long multi_tree_reconnections = 0;
+    long long connections_gained = 0;
+    long long expansions_spent = 0;
+    long long walled_in_pins = 0;
+    bool operator==(const WitnessedRepairStats&) const = default;
+};
+
 class GridRouter {
 public:
     // The router works on its own copy of the board, so that planned escapes can sit in it as
     // existing copper of their nets while routing (see plan_escapes).
     // o: the options with the safety margin folded in (detail::with_margin); raw: as given,
     // for judging existing copper by the board's own rules.
-    GridRouter(const Board& b, const RouterOptions& o, const RouterOptions& raw)
+    GridRouter(const Board& b, const RouterOptions& o, const RouterOptions& raw,
+               const detail::EscalatedNetFloorMap* escalated_floors = nullptr)
         : input_(&b), work_(b), b_(work_), opt_(o), raw_opt_(raw) {
+        if (escalated_floors) escalated_floors_ = *escalated_floors;
+        if (opt_.bus_corridors || !opt_.guide_polylines.empty()) {
+            opt_.global_route = true;
+            if (opt_.global_min_cells == 0) opt_.global_min_cells = 1;
+        }
         pages_.configure(opt_.large_pages);
+        global_router_.owner = this;
     }
     GridRouter(const GridRouter&) = delete;
     GridRouter& operator=(const GridRouter&) = delete;
@@ -390,6 +481,37 @@ public:
 
     // The internal override exercises real admission boundaries on small test boards.
     RouteResult run(long long test_budget = -1);
+    // Tests only: override the bounded starved-cleanup clear-path reserve (-1 = default).
+    void set_test_starved_reserve(long long limit) { test_starved_reserve_ = limit; }
+    // Tests only: override the post-route via-reduction expansion budget (-1 = default).
+    void set_test_via_budget(long long limit) { test_via_budget_ = limit; }
+    // Tests only: override the single-CCD parallel A* handoff threshold (-1 = default).
+    void set_test_parallel_threshold(long long limit) { test_parallel_threshold_ = limit; }
+    // Tests only: callback invoked inside parallel endgame workers when a net evaluation begins.
+    void set_test_endgame_worker_hook(std::function<void(int)> hook) { test_endgame_worker_hook_ = std::move(hook); }
+    // Tests only: inspect the computed global route for `net` and the RND decomposition.
+    const detail::GlobalNetRoute* test_global_route_of(int net) const {
+        if (net < 0 || static_cast<std::size_t>(net) >= net_to_global_.size()) return nullptr;
+        const int gi = net_to_global_[static_cast<std::size_t>(net)];
+        return gi >= 0 ? global_router_.route_of(static_cast<std::size_t>(gi)) : nullptr;
+    }
+    const RndDecomposition& test_rnd_decomp() const { return rnd_decomp_; }
+    const detail::GlobalGraph& test_global_graph() const { return global_graph_; }
+    int test_coarse_factor() const { return cf_; }
+    int test_to_cx(double x) const { return to_cx(x); }
+    int test_to_cy(double y) const { return to_cy(y); }
+    // Tests only: total monotonic-tightening heuristic cache hits recorded during run().
+    long long monotonic_heur_hits() const {
+        long long total = 0;
+        for (const auto& c : ctx_) total += c.heur_mono_hits + c.fheur_mono_hits;
+        return total;
+    }
+    // Steps C4 & C5 (plan items 14 & 53): witnessed-neighbourhood legal-approach repair and
+    // bounded multi-tree regional repair guard (-1 = default on, 0 = off, 1 = on).
+    void set_witnessed_repair(int mode) { witnessed_repair_mode_ = mode; }
+    // Tests only: override the witnessed-neighbourhood repair expansion budget (-1 = default).
+    void set_test_witnessed_budget(long long limit) { test_witnessed_budget_ = limit; }
+    const WitnessedRepairStats& witnessed_repair_stats() const { return witnessed_stats_; }
 
 private:
     const Board* input_;  // the board as given: a replica is built from it (plan item 13)
@@ -407,6 +529,23 @@ private:
     double w_def_ = 0, c_def_ = 0;
     // Extra margin static obstacles get over routed copper (detail::static_extra_margin).
     const double sx_ = detail::static_extra_margin(b_, opt_);
+    const double rm_ = detail::routed_margin(b_, opt_);
+    // Plan item 67: pre-compiled .kicad_dru & routing policy tables (zero-overhead when !policy_.active).
+    detail::PolicyContext policy_;
+    detail::EscalatedNetFloorMap escalated_floors_;
+
+    inline double net_layer_width(int net, int layer, bool narrow) const {
+        const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+        if (narrow && !policy_.is_neckdown_forbidden(net)) return w_def_;
+        if (policy_.dru_active) return policy_.layer_width(net, layer, p.w);
+        return p.w;
+    }
+    double pair_routed_clearance(int net_a, int net_b, int layer, Vec2 a, Vec2 b, double base_need) const {
+        if (!policy_.keep_away_hard_active && !policy_.dru_active) return base_need;
+        return policy_.effective_pair_clearance(net_a, net_b, layer, a, b, base_need, rm_);
+    }
+    bool via_policy_static_ok(detail::QueryScratch& qs, int net, Vec2 pos, double diameter, double drill,
+                              int l_from, int l_to, ViaKind kind) const;
 
     // The allocator of the grid's large arrays (plan item 34, RouterOptions::large_pages).
     // Declared before every array over it, so that it outlives them. Mutable because worker
@@ -417,9 +556,19 @@ private:
 
     std::vector<StaticItem> items_;
     double max_item_clearance_ = 0;
+    double max_pad_floor_ = 0;
+    double max_fixed_drill_ = 0;
+    double max_mask_via_clearance_ = 0;
     SpatialIndex index_;
     std::vector<NetPlan> plans_;
     std::vector<NetState> states_;
+    PowerPlanePlanReport plane_plan_;
+    bool planes_requested_ = false;
+    std::vector<uint8_t> soft_plane_layer_;
+    std::size_t preexisting_plane_count_ = 0;
+    std::vector<NetCurrentSizingEntry> current_sizing_plan_;
+    std::vector<std::string> current_sizing_notes_;
+    std::vector<std::string> obstacle_zone_notes_;
 
     // Packed per-node static flags and owner (one 4-byte word instead of four separate maps):
     // bits 0..27: owning net index, kCellFree (0x0FFFFFFF) or kCellBlocked (0x0FFFFFFE), so a
@@ -499,6 +648,8 @@ private:
     mutable std::vector<ExactClass> exact_classes_;
     mutable std::vector<DiskClass> disk_classes_;
     detail::PageVec<uint8_t> no_via_{paged<uint8_t>("no_via")};    // per (x,y)
+    std::vector<std::size_t> boxed_via_cells_;                     // 2D cells unlocked for exact via-in-pad
+    std::vector<std::size_t> fine_pitch_via_cells_;                // 2D cells unlocked for exact fine-pitch breakout vias
     detail::PageVec<uint16_t> count_{paged<uint16_t>("count")};    // per node: number of nets whose stamp covers it (exact radius)
     detail::PageVec<uint16_t> count_m_{paged<uint16_t>("count_m")};  // same with a grid margin: safe one-sided test for hard mode
     // 2D collapsed occupancy maps for via_check(): per (x,y), max_l count_ and number of layers
@@ -542,36 +693,157 @@ private:
     // conflict counts used in the endgame, second chance and clean-up.
     std::vector<std::array<int, 4>> net_box_;
     std::vector<uint8_t> net_stamped_;  // 1 while net's copper is stamped into count_/count_m_
-    // Plan item 40: each stamped net's vertices as the exact checks read them, sorted by a
-    // block of kExactBlock x kExactBlock cells, so an exact check visits only the vertices
-    // near it instead of the whole net. Built by stamp_net(+1), emptied by stamp_net(-1).
+    // Plan item 40 (Step S1) + plan item 78 (Step MC6(a)): board-wide spatial index of stamped
+    // exact copper items stored in 64-byte-aligned single-slab SoA buckets (exact_copper_simd.hpp)
+    // and scanned through runtime-dispatched Scalar / AVX2 / AVX-512 pure-integer kernels:
+    // default-class tracks (ExactDefBucket), non-default wide/high-clearance tracks
+    // (ExactWideBucket, allocated only on multi-class boards), through vias (ExactViaBucket), and
+    // rare long steps (>1 cell, ExactLongTrack). Updated single-threaded in stamp_net();
+    // read-only during parallel batches.
+    struct ExactLongTrack {
+        int32_t net;
+        int32_t x, y, x2, y2;
+        uint8_t flags;
+        double qhw;
+        double qc;
+    };
+    // Per-net exact copper record used only inside RepairOverlay::OvNet for the handful of nets
+    // modified by a parallel repair worker under --wide-batch.
     struct ExactItem {
-        int key;          // block row * exact_bx_ + block column of (x, y), or -1 for a long step
+        int key;          // (y >> exact_shift_) * exact_bx_ + (x >> exact_shift_), or -1 for a long step
         int x, y;         // the vertex
         int x2, y2;       // the next vertex, when kExactSeg
         uint8_t l;        // its layer
         uint8_t flags;    // kExactVia, kExactSeg, kExactNarrow
     };
-    static constexpr int kExactBlock = 16;
     static constexpr uint8_t kExactVia = 1, kExactSeg = 2, kExactNarrow = 4;
-    std::vector<std::vector<ExactItem>> exact_items_;
-    int exact_bx_ = 0;  // blocks per row
-    void build_exact_items(int net, std::vector<ExactItem>& out) const;
+    int exact_shift_ = 3;  // 8x8 cells per bucket by default (doubled if grid is huge)
+    int exact_bx_ = 0, exact_by_ = 0, exact_bw_ = 0;
+    std::size_t exact_layer_buckets_ = 0, exact_layer_words_ = 0;
+    std::vector<exact_simd::ExactDefBucket> exact_def_buckets_;
+    std::vector<uint64_t> exact_def_bits_;
+    std::vector<exact_simd::ExactWideBucket> exact_wide_buckets_;
+    std::vector<uint64_t> exact_wide_bits_;
+    std::size_t exact_wide_count_ = 0;
+    std::vector<std::vector<ExactLongTrack>> exact_long_tracks_;
+    std::vector<exact_simd::ExactViaBucket> exact_via_buckets_;
+    std::vector<uint64_t> exact_via_bits_;
+    // Per-net lists of touched bucket indices for O(touched) removal in stamp_net(-1).
+    std::vector<std::vector<uint32_t>> net_def_buckets_;
+    std::vector<std::vector<uint32_t>> net_wide_buckets_;
+    std::vector<std::vector<uint32_t>> net_via_buckets_;
+    std::vector<std::vector<int>> net_long_layers_;
+    // Board-wide maxima over routable nets for tight per-query spatial reach.
+    bool exact_has_wide_class_ = false;
+    double exact_max_qhw_ = 0, exact_max_qhw_c_ = 0;
+    double exact_max_qvd_ = 0, exact_max_qvd_c_ = 0;
+    double exact_max_qdr_ = 0;
+    bool exact_has_qdr_ = false;
+    void allocate_exact_index();
+    void exact_index_add(int net);
+    void exact_index_remove(int net);
     void build_exact_items_state(int net, const NetState& st, std::vector<ExactItem>& out) const;
+    bool net_has_exact_items(std::size_t net) const {
+        return !net_def_buckets_[net].empty() || !net_wide_buckets_[net].empty() ||
+               !net_via_buckets_[net].empty() || !net_long_layers_[net].empty() ||
+               (net < partial_exact_vias_by_net_.size() && !partial_exact_vias_by_net_[net].empty());
+    }
+    // Plan item 66 (PR 2): span-aware static items, exact routed partial vias, and helpers
+    // (populated and used ONLY when RouterOptions::allow_partial_vias is enabled).
+    bool partial_vias_active_ = false;
+    struct SpanStaticItem {
+        StaticItem::Kind kind = StaticItem::Kind::Pad;
+        LayerSpan span;
+        int net = -1;
+        double clearance = 0.0;
+        bool multilayer = false;
+        double drill = 0.0;
+        Shape shape;
+        double mask_via_clearance = 0.0;
+        double pad_floor = 0.0;
+        bool pad_hole = false;
+        int pad_index = -1;
+        bool is_fixed_via = false;
+        ViaKind via_kind = ViaKind::Through;
+        double fixed_via_drill = 0.0;
+    };
+    std::vector<SpanStaticItem> partial_statics_;
+    SpatialIndex partial_sidx_;
+    struct PartialExactVia {
+        int32_t net = -1;
+        int32_t x = 0, y = 0;
+        int8_t l_from = 0;
+        int8_t span_lo = 0, span_hi = 0;
+        int padstack = -1;
+        double vd_half = 0.0;
+        double drill = 0.0;
+        double qc = 0.0;
+        double qhw = 0.0;
+    };
+    std::vector<std::vector<PartialExactVia>> partial_exact_vias_by_net_;
+    std::vector<std::vector<PartialExactVia>> partial_exact_via_buckets_;
+    std::vector<uint64_t> partial_exact_via_bits_;
+    std::vector<std::vector<uint32_t>> partial_exact_via_net_buckets_;
+    bool net_can_via(int net) const {
+        const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+        return partial_vias_active_ ? !p.partial_vias.empty() : (p.via >= 0);
+    }
+    bool net_has_partial_via_candidate(int net) const;
+    bool is_stack_mid(const Conn& c, std::size_t k) const {
+        if (!partial_vias_active_ || k == 0 || k + 1 >= c.nodes.size()) return false;
+        const int l = node_l(c.nodes[k]);
+        return node_l(c.nodes[k - 1]) != l && node_l(c.nodes[k + 1]) != l;
+    }
+    std::size_t partial_pair_index(int l0, int l1) const {
+        const int a = std::min(l0, l1), b = std::max(l0, l1);
+        return static_cast<std::size_t>(a) * static_cast<std::size_t>(nl_) + static_cast<std::size_t>(b);
+    }
+    void build_partial_via_tables();
+    void build_partial_via_stamps();
+    bool partial_via_static_ok(detail::QueryScratch& qs, int net, const PartialViaInfo& pv, Vec2 pos) const;
+    int resolve_conn_via_padstack(int net, const Conn& c, std::size_t k, int l0, int l1) const;
+    const ViaStampClass* partial_via_stamp_for_conn(int net, const Conn& c, std::size_t k, int l0, int l1, int& lo,
+                                                    int& hi) const;
+    PartialExactVia make_partial_exact_via(int net, const Conn& c, std::size_t j, int ux, int uy, int ul,
+                                           double qhw) const;
+    static bool partial_item_hits_vertex(const PartialExactVia& it, int l, int x, int y, double g, double pc,
+                                         double hw, double vd_half, double vdrill, bool is_via, bool check_track,
+                                         double extra_margin, double hole_c, double hole2_c);
+    static bool partial_item_hits_seg(const PartialExactVia& it, int l, int x0, int y0, const Vec2& seg_b, double g,
+                                      double pc, double hw, double hole_c);
+    void partial_exact_via_reset();
+    void partial_exact_via_add(int net, const Conn& c, std::size_t j, int ux, int uy, int ul, double qhw);
+    void partial_exact_via_remove(int net);
+    struct RepairOverlay;
     struct Ctx;
-    // Calls f on every item of `other` whose vertex lies in the cell box [x0, x1] x [y0, y1]
-    // (and on some just outside it); stops and returns true at the first f that does.
+    float soft_keep_away_penalty(int net, int layer, int x, int y, Ctx& cx) const;
+    void route_kelvin_net_work(Ctx& cx, int net);
+    bool partial_via_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
+                                    const Ctx* cx = nullptr) const;
+    bool partial_via_only_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
+                                         const Ctx* cx = nullptr) const;
+    bool partial_exact_vias_vertex_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                            double extra_margin, int only_other, const RepairOverlay* ov) const;
+    bool partial_exact_vias_seg_conflict(int net, int l, int x0, int y0, int x1, int y1, double width, int only_other,
+                                         const RepairOverlay* ov) const;
+    bool partial_ov_vias_vertex_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                         double extra_margin, int other, const NetState& st, const int box[4]) const;
+    bool partial_ov_vias_seg_conflict(int net, int l, int x0, int y0, int x1, int y1, double width, int other,
+                                      const NetState& st, const int box[4]) const;
+    bool partial_vertex_conflict(int net, const Conn& c, std::size_t k, const Ctx* cx = nullptr) const;
+    int partial_via_exact_occ(int net, int padstack, int x, int y, const Ctx* cx = nullptr) const;
+    void tally_partial_vias(RouteResult& res) const;
     template <class F>
-    bool any_exact_item(int other, int x0, int y0, int x1, int y1, F&& f, const Ctx* cx = nullptr) const {
-        const std::vector<ExactItem>& v = exact_items_of(cx, other);
+    bool any_ov_exact_item(const std::vector<ExactItem>& v, int x0, int y0, int x1, int y1, F&& f) const {
         if (v.empty()) return false;
         // Long steps can cross the query box with both ends outside. Their key sorts first.
         for (const auto& item : v) {
             if (item.key >= 0) break;
             if (f(item)) return true;
         }
-        const int bx0 = std::max(0, x0) / kExactBlock, bx1 = std::min(nx_ - 1, x1) / kExactBlock;
-        const int by0 = std::max(0, y0) / kExactBlock, by1 = std::min(ny_ - 1, y1) / kExactBlock;
+        if (x1 < 0 || x0 >= nx_ || y1 < 0 || y0 >= ny_) return false;
+        const int bx0 = std::max(0, x0) >> exact_shift_, bx1 = std::min(nx_ - 1, x1) >> exact_shift_;
+        const int by0 = std::max(0, y0) >> exact_shift_, by1 = std::min(ny_ - 1, y1) >> exact_shift_;
         if (bx0 > bx1 || by0 > by1) return false;
         for (int by = by0; by <= by1; ++by) {
             const int lo = by * exact_bx_ + bx0, hi = by * exact_bx_ + bx1;
@@ -581,6 +853,15 @@ private:
         }
         return false;
     }
+    double exact_def_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
+    double exact_wide_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
+    double exact_via_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
+    template <bool SingleOther, bool IsVia, bool CheckTrack, bool HasOv>
+    bool vertex_exact_conflict_core(int net, int l, int x, int y, double width, double extra_margin, int only_other,
+                                    const RepairOverlay* ov) const;
+    template <bool SingleOther, bool HasOv>
+    bool segment_exact_conflict_core(int net, int l, int x0, int y0, int x1, int y1, double width, int only_other,
+                                     const RepairOverlay* ov) const;
     std::vector<int> net_conflicts_;
     double via_cost_ = 10;
     float pres_ = 0;
@@ -663,7 +944,9 @@ private:
         bool hard = true;
         float pres = 0.0f;
         bool penalised = false;
+        double via_cost = -1.0;
         long long epoch = 0;
+        uint64_t monotonic_reset_gen = 0;
         long long base_total_routed = 0;
         long long budget_rem = 0;
         bool starved = false;
@@ -738,11 +1021,13 @@ private:
                 if (s.key == node) return s.mk;
             }
         }
+        bool has_net(int net) const {
+            return slot[static_cast<std::size_t>(net)] >= 0;
+        }
         OvNet& ensure(int net, const std::vector<NetState>& base_states,
                       const std::vector<std::array<int, 4>>& base_box,
                       const std::vector<uint8_t>& base_stamped,
-                      const std::vector<std::vector<ExactItem>>& base_exact,
-                      bool copy_exact) {
+                      bool* created = nullptr) {
             const std::size_t u = static_cast<std::size_t>(net);
             int32_t& s = slot[u];
             if (s < 0) {
@@ -752,8 +1037,10 @@ private:
                 entry.st = base_states[u];
                 entry.box = base_box[u];
                 entry.stamped = base_stamped[u];
-                if (copy_exact) entry.exact_items = base_exact[u];
                 nets.push_back(std::move(entry));
+                if (created) *created = true;
+            } else if (created) {
+                *created = false;
             }
             return nets[static_cast<std::size_t>(s)];
         }
@@ -761,23 +1048,43 @@ private:
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
     struct Ctx {
-        // nodes, sites and forbid are over the router's page pool: init_ctx and begin_forbid
-        // give them its allocator.
-        detail::PageVec<NodeRec> nodes;
+        // Two-level 32x32 tile-paged per-worker search scratch (plan item 75, Step MC3).
+        // nodes, sites, occ_memo, and forbid allocate slabs lazily through the router's page pool
+        // when --large-pages is active; fheur is likewise tile-paged on first Stage-2 escalation.
+        detail::PagedGrid3D<NodeRec> nodes;
         uint32_t search_gen = 0;
         std::vector<int> marked_terms;
         std::vector<int> marked_goals;
         std::vector<int> marked_necks;
         std::vector<int> marked_targets;
-        detail::PageVec<SiteRec> sites;     // per (x,y)
+        detail::PagedGrid2D<SiteRec> sites;     // per (x,y)
         std::vector<std::size_t> marked_own_sites;
+        // Plan item 66 (PR 2): per-worker partial-via search state (empty/unused when allow_partial_vias is off).
+        struct OwnPartialVia {
+            int x = 0, y = 0;
+            int padstack = -1;
+        };
+        struct OwnBackdrill {
+            int x = 0, y = 0;
+            int8_t lo = -1, hi = -1;
+            double r = 0.0;
+        };
+        struct PartialViaMeta {
+            int32_t prev_via_p1 = 0;  // (previous via node index + 1) along A* path; 0 = none
+            int32_t trans_p1 = 0;     // (chosen PartialTransition index + 1) when reached via kDirVia; 0 = unset
+        };
+        std::vector<OwnPartialVia> own_partial_vias;
+        std::vector<OwnBackdrill> own_backdrills;
+        std::vector<std::pair<std::size_t, int>> bad_partial_sites;  // (2D cell, padstack) blocked in retry loop
+        detail::PagedGrid3D<PartialViaMeta> via_meta;                // per 3D node partial-via transition & prev-via chain
+        std::vector<int> last_path_vias;                             // parallel to last reconstructed `path`
         std::vector<std::size_t> marked_own_nodes;
         std::vector<std::size_t> marked_own_stamp_sites;
         bool own_stamp_on = false;
-        // Cells the current search may not enter (sized on first use): a clean-wanted search
+        // Cells the current search may not enter (tile-paged on first use): a clean-wanted search
         // that ran too close to a wider net bars the cells that net's clearance needs, and
         // searches again (see bar_reverse_conflicts).
-        detail::PageVec<uint32_t> forbid;
+        detail::PagedGrid3D<uint32_t> forbid;
         uint32_t forbid_gen = 0;
         bool forbid_on = false;
         bool forbid_any = false;  // something is barred in this series (see may_mark_unreachable)
@@ -813,6 +1120,11 @@ private:
         // current corridor, and grow the search window so a same-layer detour is visible.
         // The search keys include this mode, the via cost, the weight override and the cap.
         bool wide_route = false;
+        // Skip B=4 / fine backward heuristic activation on bounded local searches (item 16),
+        // where a coarse flood over the whole window costs several times the fine expansion cap.
+        bool no_heur = false;
+        // Optional per-search cap on B=4 coarse heuristic expansions (>0 overrides default 16000).
+        long long heur_cap = 0;
         // Per-search override of RouterOptions::astar_weight (>0 uses this weight instead).
         double search_weight = 0.0;
         // Deterministic per-search A* expansion cap (>0 stops search_window and sets limit_hit).
@@ -824,8 +1136,9 @@ private:
         detail::RadixHeap cheap;
         long long corridor_searches = 0, corridor_hits = 0;
         long long global_corridor_searches = 0, global_corridor_hits = 0;
-        long long coarse_expansions = 0;  // coarse-grid A* (corridors + heuristic passes)
-        long long heur_expansions = 0;    // heuristic backward pass expansions (counted in extra_budget_)
+        long long coarse_expansions = 0;      // coarse-grid A* (corridors + heuristic passes)
+        long long heur_expansions = 0;        // heuristic backward pass expansions (counted in extra_budget_)
+        long long known_fail_expansions = 0;  // expansions of fallbacks known to fail (run only when !skip_known_failures; excluded from work budgets)
         // Work outside the A* loop proper (RouteResult::work).
         long long exact_checks = 0, edge_lookups = 0, edge_misses = 0, via_checks = 0;
         long long class_edge_misses = 0, disk_lookups = 0, disk_misses = 0;
@@ -838,7 +1151,7 @@ private:
             uint32_t gen = 0;
             uint16_t val = 0;
         };
-        detail::PageVec<OccMemo> occ_memo[2];
+        detail::PagedGrid3D<OccMemo> occ_memo[2];
         uint32_t occ_gen = 0;
         long long occ_epoch = -1;
         bool occ_hard = false;
@@ -924,12 +1237,41 @@ private:
         struct HCacheKey {
             int net = -1, rx0 = 0, ry0 = 0, rx1 = 0, ry1 = 0;
             uint64_t goal_hash = 0, own_hash = 0, corr_hash = 0, forbid_key = 0, stamp_events = 0, via_cost_bits = 0;
+            long long heur_cap = 0;
             uint32_t no_track_layers = 0, mode_flags = 0, pres_bits = 0;
             bool operator==(const HCacheKey& o) const = default;
         };
         HCacheKey hcache_key;
         uint64_t hcache_source_hash = 0;
         bool hcache_valid = false;
+        // Plan item 79 (Step MC7): independent monotonic-tightening admissible field cache slots.
+        detail::MonotonicHeurKey heur_mono_key;
+        uint64_t heur_mono_src_hash = 0;
+        bool heur_mono_valid = false;
+        detail::MonotonicHeurKey fheur_mono_key;
+        uint64_t fheur_mono_src_hash = 0;
+        bool fheur_mono_valid = false;
+        long long heur_mono_hits = 0;
+        long long fheur_mono_hits = 0;
+        // Per-worker tile-recycling thresholds (populated by allocate() / init_ctx()
+        // from the router's fair-share budget; unused in flat mode).
+        struct ScratchLimits {
+            std::size_t node_recycle_tiles = 0;
+            std::size_t node_retain_bytes = 0;
+            std::size_t node_high_water_bytes = 0;
+            std::size_t site_recycle_tiles = 0;
+            std::size_t site_retain_bytes = 0;
+            std::size_t site_high_water_bytes = 0;
+            std::size_t occ_recycle_tiles = 0;
+            std::size_t occ_retain_bytes = 0;
+            std::size_t occ_high_water_bytes = 0;
+            std::size_t forbid_recycle_tiles = 0;
+            std::size_t forbid_retain_bytes = 0;
+            std::size_t forbid_high_water_bytes = 0;
+            std::size_t fheur_recycle_tiles = 0;
+            std::size_t fheur_retain_bytes = 0;
+            std::size_t fheur_high_water_bytes = 0;
+        } limits;
         // Plan item 12 (RouterOptions::profile_corridors): worker-local search corridor footprints.
         int corr_pass_order = -1;
         int corr_attempt_phase = 0;
@@ -941,6 +1283,8 @@ private:
         // allocations and caches pad distances from the minimum-distance scan for selection.
         std::vector<double> rc_dist;
         std::vector<int> rc_near;
+        // Plan item 77 (Step MC5): reusable Q=8 sharded-ownership Epoch-KBFS scratch (allocated lazily).
+        std::unique_ptr<detail::ShardedSearchState> par_state;
     };
     static constexpr int kRoleOther = 0, kRoleCorridor = 1, kRoleWindow = 2, kRoleFallback = 3, kRoleDetour = 4;
     std::vector<Ctx> ctx_;
@@ -956,10 +1300,13 @@ private:
     static constexpr int kSearchTableBits = 16;
     detail::SearchTable seen_exact_, seen_content_;
     bool hard_ = false;
+    // Plan item 39: strict 0-conflict search on the exact occupancy map over the full board,
+    // used for bounded clear-path recovery when cleanup's second chance is starved of shared budget.
+    bool exact_hard_ = false;
     // Plan item 28 (ConvergenceOptions::soft_margin): true during negotiation's passes when the
     // option is on. Sharing is then priced on the margin map, as the no-sharing phases read it.
     bool soft_margin_on_ = false;
-    bool margin_map() const { return hard_ || soft_margin_on_; }
+    bool margin_map() const { return (hard_ && !exact_hard_) || soft_margin_on_; }
     // A penalised search is running (sharing allowed, priced above any detour). Set
     // explicitly: negotiation's own present-congestion factor can grow past kPenalisedPres.
     bool penalised_ = false;
@@ -969,11 +1316,57 @@ private:
     int exact_reach_cells_ = 0;  // max cell reach for exact routed-vs-routed clearance queries
     int threads_ = 1;
     std::unique_ptr<WorkerPool> pool_;  // threads_ workers; made with the contexts
-    // Worker t's context, its arrays sized on first use. Called by worker t only, so the
-    // first use and every later one are on one thread.
+    std::unique_ptr<detail::SingleCcdPool> par_pool_;  // single-CCD intra-search pool (plan item 77)
+    // Hybrid flat / 32x32 tile-paged per-worker A* scratch (plan item 75, Step MC3 / MC3b).
+    // Flat whole-board scratch is used whenever flat_fit >= want (zero indirection overhead);
+    // tile-paged scratch activates only when flat scratch would clamp worker concurrency below
+    // want (or under RouterOptions::force_paged_scratch in unit tests). Between independent nets,
+    // recycle_warm() clears active directory pointers without zero-filling previously initialized
+    // tiles and retains warm slabs up to the worker's fair-share cap to eliminate OS page faults.
+    bool use_paged_scratch_ = false;
+    Ctx::ScratchLimits scratch_limits_;
+
+    static void maybe_recycle_scratch(Ctx& cx) {
+        if (cx.nodes.is_flat() || cx.ov || cx.own_stamp_on) return;
+        const auto& lim = cx.limits;
+        if (cx.nodes.allocated_tiles() >= lim.node_recycle_tiles || cx.nodes.slab_bytes() > lim.node_high_water_bytes) {
+            clear_flag(cx, cx.marked_terms, kFlagTerm);
+            clear_flag(cx, cx.marked_goals, kFlagGoal);
+            clear_flag(cx, cx.marked_necks, kFlagNeck);
+            clear_flag(cx, cx.marked_targets, kFlagTarget);
+            cx.marks_net = -1;
+            cx.goal_hash = 0;
+            cx.hcache_valid = false;
+            cx.nodes.recycle_warm(lim.node_retain_bytes, lim.node_high_water_bytes);
+            if (!cx.via_meta.empty())
+                cx.via_meta.recycle_warm(lim.node_retain_bytes / 2, lim.node_high_water_bytes / 2);
+        }
+        if (cx.sites.allocated_tiles() >= lim.site_recycle_tiles || cx.sites.slab_bytes() > lim.site_high_water_bytes) {
+            clear_own_sites(cx);
+            cx.hcache_valid = false;
+            cx.sites.recycle_warm(lim.site_retain_bytes, lim.site_high_water_bytes);
+        }
+        for (auto& memo : cx.occ_memo) {
+            if (memo.allocated_tiles() >= lim.occ_recycle_tiles || memo.slab_bytes() > lim.occ_high_water_bytes) {
+                memo.recycle_warm(lim.occ_retain_bytes, lim.occ_high_water_bytes);
+                cx.occ_epoch = -1;
+            }
+        }
+        if (!cx.forbid_on && (cx.forbid.allocated_tiles() >= lim.forbid_recycle_tiles ||
+                              cx.forbid.slab_bytes() > lim.forbid_high_water_bytes))
+            cx.forbid.recycle_warm(lim.forbid_retain_bytes, lim.forbid_high_water_bytes);
+        if (cx.fheur.recycle()) {
+            cx.hcache_valid = false;
+            cx.fheur_mono_valid = false;
+        }
+    }
+
+    // Worker t's context, its tile directories sized on first use. Called by worker t only, so
+    // the first use and every later one are on one thread.
     Ctx& worker_ctx(std::size_t t) {
         Ctx& cx = ctx_[t];
         if (!cx.ready) init_ctx(cx);
+        else maybe_recycle_scratch(cx);
         return cx;
     }
     // What the pool had done when the open phase began (worker_busy by worker).
@@ -1013,6 +1406,9 @@ private:
     // Counts every change to the occupancy maps (stamp_net). What a context remembers of them
     // (Ctx::occ_memo) holds while this stands still. Routing thread only, as the maps are.
     long long map_epoch_ = 0;
+    // Plan item 79 (Step MC7): increments whenever any occupancy or history cell decreases
+    // (any net rip-up or history reduction). Unchanged while copper/costs only tighten.
+    uint64_t monotonic_reset_gen_ = 0;
     double stamp_seconds_ = 0;
     int stamp_depth_ = 0;
     mutable long long conflict_calls_ = 0;
@@ -1045,6 +1441,11 @@ private:
     int phase_index_ = 0;  // index phases_ will give the open phase (SearchRec::phase)
 
     void phase(const std::string& next);
+    std::chrono::steady_clock::time_point profile_now() const {
+        return opt_.profile_clock ? opt_.profile_clock() : std::chrono::steady_clock::now();
+    }
+    void notify_watchdog_commit(int net) const;
+    void maybe_checkpoint(const std::string& stage, int pass);
 
     // Close the last phase and copy the profile into the result.
     void finish_profile(RouteResult& res);
@@ -1074,12 +1475,18 @@ private:
     void note(RouteResult& r, const std::string& s) {
         r.notes.push_back(s);
         if (opt_.verbose && opt_.log) opt_.log(s);
+        if (opt_.live_view && !spec_master_) live_log(s);
     }
     void log(const std::string& s) {
         if (opt_.verbose && opt_.log) opt_.log(s);
+        if (opt_.live_view && !spec_master_) live_log(s);
     }
 
     // ---------------------------------------------------------------- planning
+    void apply_power_planes(RouteResult& res);
+    void apply_obstacle_zones();
+    void apply_current_sizing();
+    void finalize_power_plane_report(RouteResult& res);
     void plan_nets();
 
     // A skipped net with planes: pads with no copper on a plane layer of the net need a via
@@ -1114,6 +1521,8 @@ private:
     // Exact static clearance of the grid edge n -> n+dir for default-class nets:
     // kFree, the single net whose copper it may touch, or kBlocked.
     int32_t edge_blocker(Ctx& cx, int n, int d);
+    // Thread-safe variant for parallel A* workers using worker-local QueryScratch & counters.
+    int32_t edge_blocker_ro(detail::QueryScratch& qs, int n, int d, long long& lookups, long long& misses);
 
     // Plan item 10. class_edge_ok is exact_ok for the grid edge n -> n+dir of a net outside the
     // default class (narrow: at its neck-down width), remembered per exact class.
@@ -1157,6 +1566,23 @@ private:
 
     void stamp_no_via(const Shape& s, double r, ViaClass* mask_class = nullptr, int owner = -1);
 
+    // Exact static clearance of a via centred at `pos` (kFree, owning net, or kBlocked).
+    double via_exact_reach(double diameter, double drill, double clearance) const;
+    int32_t exact_via_blocker_at(detail::QueryScratch& qs, Vec2 pos, double diameter, double drill, double clearance,
+                                 double exact_reach) const;
+    bool via_static_ok(int net, int x, int y) const;
+    bool local_layer_escapes(detail::QueryScratch& qs, int net, int layer, double w, bool allow_exact_via,
+                             int main_via_limit, double vreach, double margin_um,
+                             const std::vector<std::pair<int, int>>& seeds, int tx0, int ty0, int tx1, int ty1,
+                             std::size_t cap, std::vector<uint32_t>& seen, uint32_t& gen,
+                             std::vector<std::pair<int, int>>* pocket_out) const;
+    bool find_boxed_pad_pocket(detail::QueryScratch& qs, int net, std::size_t k, bool allow_exact_via,
+                               int main_via_limit, double vreach, double margin_um, double area_um2,
+                               std::vector<uint32_t>& seen, uint32_t& gen, std::vector<std::pair<int, int>>& pocket,
+                               double& width) const;
+    void mark_boxed_via_sites();
+    void mark_fine_pitch_via_sites();
+
     void build_via_classes();
     void build_stamp_tables();
 
@@ -1195,6 +1621,15 @@ private:
         int px = 0, py = 0;          // the pad's grid cell
         std::vector<int> nodes;      // terminal nodes added for it (not the pad's own)
         bool used = false;
+        // Step R6 (plan item 55, --escape-lanes): optional directional escape lane segment on
+        // a target signal layer beyond the dogbone via, plus region attribution.
+        int lane_layer = -1;
+        std::vector<Vec2> lane_pts;
+        std::vector<std::pair<int, int>> lane_cells;
+        std::vector<int> lane_nodes;
+        bool is_lane = false;
+        bool lane_used_via = false;
+        std::string lane_part;
     };
     std::vector<Escape> escapes_;
     std::size_t base_wires_ = 0, base_vias_ = 0;
@@ -1205,14 +1640,23 @@ private:
     bool escape_clear(const Escape& c) const;
 
     void plan_escapes(RouteResult& res);
+    void plan_directional_escapes(RouteResult& res);
+    void plan_qfn_underpad_escapes(RouteResult& res);
     bool plan_graphic_access();
+    bool plan_boxed_pad_access();
+    bool plan_no_terminal_pad_access();
 
     // The escape's via (every layer) and stub (its pad's layer) as extra terminals of its pad.
     void add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<int>& out);
 
     // Keep the escapes a connection ended on, as routed copper of their nets; drop the rest
     // (they only ever kept other nets clear) and give the board back its own copper.
+    void collect_used_escapes(RouteResult& res, int* via_escapes_out = nullptr, int* used_vias_out = nullptr,
+                              int* used_stubs_out = nullptr, int* pad_stubs_out = nullptr,
+                              std::vector<uint8_t>* used_flags = nullptr,
+                              std::vector<uint8_t>* lane_via_flags = nullptr) const;
     void finish_escapes(RouteResult& res);
+    void finalize_escape_lanes_report(RouteResult& res);
 
     void build_terminals(RouteResult& res);
     std::string terminal_blocker(Ctx& cx, int net, const Pad& pad, double width) const;
@@ -1276,7 +1720,7 @@ private:
                 }
             }
         };
-        auto apply_via = [&](const std::vector<StampRow>& rows, int x, int y, bool interior) {
+        auto apply_via_span = [&](const std::vector<StampRow>& rows, int x, int y, int lo, int hi, bool interior) {
             for (const auto& r : rows) {
                 const int yy = y + r.dy;
                 if (!interior && (yy < 0 || yy >= ny_)) continue;
@@ -1285,7 +1729,7 @@ private:
                     const int x0 = interior ? (x + dx_lo) : std::max(0, x + dx_lo);
                     const int x1 = interior ? (x + dx_hi) : std::min(nx_ - 1, x + dx_hi);
                     if (x0 > x1) return;
-                    for (int ll = 0; ll < nl_; ++ll) {
+                    for (int ll = lo; ll <= hi; ++ll) {
                         const std::size_t row_i = static_cast<std::size_t>(ll) * layer_cells_ + row_c;
                         for (int xx = x0; xx <= x1; ++xx) {
                             const std::size_t cc = row_c + static_cast<std::size_t>(xx);
@@ -1323,8 +1767,18 @@ private:
                 int l2 = l, x2 = x, y2 = y;
                 if (nn != n) decode(nn, l2, x2, y2);
                 if (l2 != l) {
-                    const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
-                    apply_via(vc->rows, x, y, interior);
+                    if (partial_vias_active_) {
+                        int lo = 0, hi = nl_ - 1;
+                        const ViaStampClass* pvc = partial_via_stamp_for_conn(net, c, k, l, l2, lo, hi);
+                        if (pvc) {
+                            const bool interior = x >= pvc->reach && x < nx_ - pvc->reach && y >= pvc->reach && y < ny_ - pvc->reach;
+                            apply_via_span(pvc->rows, x, y, lo, hi, interior);
+                        }
+                        if (is_stack_mid(c, k)) continue;  // intermediate micro-via stack landing has no planar track
+                    } else if (vc) {
+                        const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
+                        apply_via_span(vc->rows, x, y, 0, nl_ - 1, interior);
+                    }
                     nn = n;
                     x2 = x;
                     y2 = y;
@@ -1354,50 +1808,84 @@ private:
             cx.own_stamp_on = false;
             return;
         }
-        auto mark_exact = [&](std::size_t i, std::size_t c, int, int) {
-            uint8_t& fl = cx.nodes[i].flags;
-            if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
-            fl |= static_cast<uint8_t>(kFlagOwnExact | kFlagOwnMargin);
-            uint8_t& os = cx.sites[c].own_stamp;
-            if (!os) cx.marked_own_stamp_sites.push_back(c);
-            os |= 3u;
-        };
-        auto mark_margin = [&](std::size_t i, std::size_t c, int, int) {
-            uint8_t& fl = cx.nodes[i].flags;
-            if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
-            fl |= kFlagOwnMargin;
-            uint8_t& os = cx.sites[c].own_stamp;
-            if (!os) cx.marked_own_stamp_sites.push_back(c);
-            os |= 2u;
-        };
-        visit_stamp_state(net, st, mark_exact, mark_margin);
+        if (cx.nodes.is_flat()) {
+            NodeRec* const nflat = cx.nodes.flat_data();
+            SiteRec* const sflat = cx.sites.flat_data();
+            auto mark_exact = [&](std::size_t i, std::size_t c, int, int) {
+                uint8_t& fl = nflat[i].flags;
+                if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
+                fl |= static_cast<uint8_t>(kFlagOwnExact | kFlagOwnMargin);
+                uint8_t& os = sflat[c].own_stamp;
+                if (!(os & 3u)) cx.marked_own_stamp_sites.push_back(c);
+                os |= 3u;
+            };
+            auto mark_margin = [&](std::size_t i, std::size_t c, int, int) {
+                uint8_t& fl = nflat[i].flags;
+                if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
+                fl |= kFlagOwnMargin;
+                uint8_t& os = sflat[c].own_stamp;
+                if (!(os & 3u)) cx.marked_own_stamp_sites.push_back(c);
+                os |= 2u;
+            };
+            visit_stamp_state(net, st, mark_exact, mark_margin);
+        } else {
+            auto mark_exact = [&](std::size_t i, std::size_t c, int xx, int yy) {
+                uint8_t& fl = cx.nodes.mut_idx(i).flags;
+                if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
+                fl |= static_cast<uint8_t>(kFlagOwnExact | kFlagOwnMargin);
+                uint8_t& os = cx.sites.mut(xx, yy).own_stamp;
+                if (!(os & 3u)) cx.marked_own_stamp_sites.push_back(c);
+                os |= 3u;
+            };
+            auto mark_margin = [&](std::size_t i, std::size_t c, int xx, int yy) {
+                uint8_t& fl = cx.nodes.mut_idx(i).flags;
+                if (!(fl & (kFlagOwnExact | kFlagOwnMargin))) cx.marked_own_nodes.push_back(i);
+                fl |= kFlagOwnMargin;
+                uint8_t& os = cx.sites.mut(xx, yy).own_stamp;
+                if (!(os & 3u)) cx.marked_own_stamp_sites.push_back(c);
+                os |= 2u;
+            };
+            visit_stamp_state(net, st, mark_exact, mark_margin);
+        }
         cx.own_stamp_on = true;
     }
     static void clear_own_stamp(Ctx& cx) {
         if (!cx.own_stamp_on) return;
         const uint8_t clr = static_cast<uint8_t>(~(kFlagOwnExact | kFlagOwnMargin));
-        for (std::size_t i : cx.marked_own_nodes) cx.nodes[i].flags &= clr;
+        const uint8_t clr_s = static_cast<uint8_t>(~3u);
+        if (cx.nodes.is_flat()) {
+            NodeRec* const nflat = cx.nodes.flat_data();
+            for (std::size_t i : cx.marked_own_nodes) nflat[i].flags &= clr;
+            SiteRec* const sflat = cx.sites.flat_data();
+            for (std::size_t c : cx.marked_own_stamp_sites) sflat[c].own_stamp &= clr_s;
+        } else {
+            for (std::size_t i : cx.marked_own_nodes)
+                if (NodeRec* nr = cx.nodes.try_get_mut_idx(i)) nr->flags &= clr;
+            for (std::size_t c : cx.marked_own_stamp_sites)
+                if (SiteRec* sr = cx.sites.try_get_mut_idx(c)) sr->own_stamp &= clr_s;
+        }
         cx.marked_own_nodes.clear();
-        for (std::size_t c : cx.marked_own_stamp_sites) cx.sites[c].own_stamp = 0;
         cx.marked_own_stamp_sites.clear();
         cx.own_stamp_on = false;
     }
     bool is_hard(const Ctx& cx) const { return cx.ov ? cx.ov->hard : hard_; }
+    bool is_exact_hard(const Ctx& cx) const { return !cx.ov && exact_hard_; }
     float cur_pres(const Ctx& cx) const { return cx.ov ? cx.ov->pres : pres_; }
     bool is_penalised(const Ctx& cx) const { return cx.ov ? cx.ov->penalised : penalised_; }
-    bool use_margin(const Ctx& cx) const { return is_hard(cx) || soft_margin_on_; }
-    int ov_delta_exact(const Ctx& cx, std::size_t i) const {
-        const NodeRec& nr = cx.nodes[i];
+    double cur_via_cost(const Ctx& cx) const { return (cx.ov && cx.ov->via_cost >= 0.0) ? cx.ov->via_cost : via_cost_; }
+    bool use_margin(const Ctx& cx) const { return (is_hard(cx) && !is_exact_hard(cx)) || soft_margin_on_; }
+    int ov_delta_exact(const Ctx& cx, std::size_t i, const NodeRec& nr) const {
         if (!(nr.flags & kFlagOvDirty)) return 0;
         if (nr.pad_ != 0xFF) return static_cast<int>(nr.pad_ & 0x0Fu) - 7;
         return cx.ov->spill.at(i).first;
     }
-    int ov_delta_margin(const Ctx& cx, std::size_t i) const {
-        const NodeRec& nr = cx.nodes[i];
+    int ov_delta_margin(const Ctx& cx, std::size_t i, const NodeRec& nr) const {
         if (!(nr.flags & kFlagOvDirty)) return 0;
         if (nr.pad_ != 0xFF) return static_cast<int>(nr.pad_ >> 4) - 7;
         return cx.ov->spill.at(i).second;
     }
+    int ov_delta_exact(const Ctx& cx, std::size_t i) const { return ov_delta_exact(cx, i, cx.nodes.get_idx(i)); }
+    int ov_delta_margin(const Ctx& cx, std::size_t i) const { return ov_delta_margin(cx, i, cx.nodes.get_idx(i)); }
     const NetState& state_of(const Ctx* cx, int net) const {
         const std::size_t u = static_cast<std::size_t>(net);
         if (cx && cx->ov) {
@@ -1408,7 +1896,12 @@ private:
     }
     const NetState& state_of(const Ctx& cx, int net) const { return state_of(&cx, net); }
     NetState& state_mut(Ctx& cx, int net) {
-        if (cx.ov) return cx.ov->ensure(net, states_, net_box_, net_stamped_, exact_items_, true).st;
+        if (cx.ov) {
+            bool created = false;
+            RepairOverlay::OvNet& entry = cx.ov->ensure(net, states_, net_box_, net_stamped_, &created);
+            if (created && entry.stamped != 0) build_exact_items_state(net, entry.st, entry.exact_items);
+            return entry.st;
+        }
         return states_[static_cast<std::size_t>(net)];
     }
     uint8_t stamped_of(const Ctx* cx, int net) const {
@@ -1427,16 +1920,9 @@ private:
         }
         return net_box_[u];
     }
-    const std::vector<ExactItem>& exact_items_of(const Ctx* cx, int net) const {
-        const std::size_t u = static_cast<std::size_t>(net);
-        if (cx && cx->ov) {
-            const int32_t s = cx->ov->slot[u];
-            if (s >= 0) return cx->ov->nets[static_cast<std::size_t>(s)].exact_items;
-        }
-        return exact_items_[u];
-    }
     static void ov_add_node_delta(Ctx& cx, RepairOverlay& ov, std::size_t i, int de, int dm) {
-        NodeRec& nr = cx.nodes[i];
+        if (de < 0 || dm < 0) ++ov.monotonic_reset_gen;
+        NodeRec& nr = cx.nodes.mut_idx(i);
         if (!(nr.flags & kFlagOvDirty)) {
             nr.flags |= kFlagOvDirty;
             ov.touched_nodes.push_back(i);
@@ -1457,8 +1943,9 @@ private:
         }
     }
     static void ov_touch_site_blk(Ctx& cx, RepairOverlay& ov, std::size_t c, std::size_t b) {
-        if (!(cx.sites[c].own_stamp & kSiteOvDirty)) {
-            cx.sites[c].own_stamp |= kSiteOvDirty;
+        SiteRec& sr = cx.sites.mut_idx(c);
+        if (!(sr.own_stamp & kSiteOvDirty)) {
+            sr.own_stamp |= kSiteOvDirty;
             ov.touched_sites.push_back(c);
         }
         if (!ov.blk_dirty[b]) {
@@ -1468,67 +1955,130 @@ private:
     }
     static void ov_clear(Ctx& cx, RepairOverlay& ov) {
         const uint8_t clr_n = static_cast<uint8_t>(~kFlagOvDirty);
-        for (std::size_t i : ov.touched_nodes) {
-            cx.nodes[i].flags &= clr_n;
-            cx.nodes[i].pad_ = 0;
+        const uint8_t clr_s = static_cast<uint8_t>(~kSiteOvDirty);
+        if (cx.nodes.is_flat()) {
+            NodeRec* const nflat = cx.nodes.flat_data();
+            for (std::size_t i : ov.touched_nodes) {
+                nflat[i].flags &= clr_n;
+                nflat[i].pad_ = 0;
+            }
+            SiteRec* const sflat = cx.sites.flat_data();
+            for (std::size_t c : ov.touched_sites) sflat[c].own_stamp &= clr_s;
+        } else {
+            for (std::size_t i : ov.touched_nodes) {
+                if (NodeRec* nr = cx.nodes.try_get_mut_idx(i)) {
+                    nr->flags &= clr_n;
+                    nr->pad_ = 0;
+                }
+            }
+            for (std::size_t c : ov.touched_sites)
+                if (SiteRec* sr = cx.sites.try_get_mut_idx(c)) sr->own_stamp &= clr_s;
         }
         ov.touched_nodes.clear();
         ov.spill.clear();
-        const uint8_t clr_s = static_cast<uint8_t>(~kSiteOvDirty);
-        for (std::size_t c : ov.touched_sites) cx.sites[c].own_stamp &= clr_s;
         ov.touched_sites.clear();
         for (std::size_t b : ov.touched_blks) ov.blk_dirty[b] = 0;
         ov.touched_blks.clear();
         for (const auto& e : ov.nets) ov.slot[static_cast<std::size_t>(e.net)] = -1;
         ov.nets.clear();
         ov.undo.clear();
+        ++ov.monotonic_reset_gen;
         cx.forbid_on = false;
         cx.hcache_valid = false;
+        cx.heur_mono_valid = false;
+        cx.fheur_mono_valid = false;
         cx.occ_epoch = -1;
     }
-    int cell_occ_ctx(const Ctx& cx, std::size_t i) const {
-        return use_margin(cx) ? cell_occ_margin_ctx(cx, i) : cell_occ_exact_ctx(cx, i);
-    }
-    int cell_occ_exact_ctx(const Ctx& cx, std::size_t i) const {
+    template <bool Paged>
+    int cell_occ_exact_ctx_t(const Ctx& cx, std::size_t i, [[maybe_unused]] int l, [[maybe_unused]] int x,
+                             [[maybe_unused]] int y) const {
         int v = static_cast<int>(count_[i]);
-        if (cx.own_stamp_on) v -= (cx.nodes[i].flags & kFlagOwnExact) ? 1 : 0;
-        if (cx.ov && (cx.nodes[i].flags & kFlagOvDirty)) v += ov_delta_exact(cx, i);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const NodeRec& nr = [&]() -> const NodeRec& {
+            if constexpr (Paged) return cx.nodes.get(l, x, y);
+            else return cx.nodes.flat_data()[i];
+        }();
+        if (cx.own_stamp_on) v -= (nr.flags & kFlagOwnExact) ? 1 : 0;
+        if (cx.ov && (nr.flags & kFlagOvDirty)) v += ov_delta_exact(cx, i, nr);
         return v;
     }
-    int cell_occ_margin_ctx(const Ctx& cx, std::size_t i) const {
+    template <bool Paged>
+    int cell_occ_margin_ctx_t(const Ctx& cx, std::size_t i, [[maybe_unused]] int l, [[maybe_unused]] int x,
+                              [[maybe_unused]] int y) const {
         int v = static_cast<int>(count_m_[i]);
-        if (cx.own_stamp_on) v -= (cx.nodes[i].flags & kFlagOwnMargin) ? 1 : 0;
-        if (cx.ov && (cx.nodes[i].flags & kFlagOvDirty)) v += ov_delta_margin(cx, i);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const NodeRec& nr = [&]() -> const NodeRec& {
+            if constexpr (Paged) return cx.nodes.get(l, x, y);
+            else return cx.nodes.flat_data()[i];
+        }();
+        if (cx.own_stamp_on) v -= (nr.flags & kFlagOwnMargin) ? 1 : 0;
+        if (cx.ov && (nr.flags & kFlagOvDirty)) v += ov_delta_margin(cx, i, nr);
         return v;
     }
-    int site_occ_exact_ctx(const Ctx& cx, std::size_t c) const {
-        const uint8_t os = cx.sites[c].own_stamp;
+    template <bool Paged>
+    int cell_occ_ctx_t(const Ctx& cx, std::size_t i, int l, int x, int y) const {
+        return use_margin(cx) ? cell_occ_margin_ctx_t<Paged>(cx, i, l, x, y)
+                              : cell_occ_exact_ctx_t<Paged>(cx, i, l, x, y);
+    }
+    template <bool Paged>
+    int site_occ_exact_ctx_t(const Ctx& cx, std::size_t c, int x, int y) const {
+        int v = static_cast<int>(site_occ_[c]);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const uint8_t os = [&]() {
+            if constexpr (Paged) return cx.sites.get(x, y).own_stamp;
+            else return cx.sites.flat_data()[c].own_stamp;
+        }();
         if (cx.ov && (os & kSiteOvDirty)) {
-            int v = 0;
+            v = 0;
             for (int ll = 0; ll < nl_; ++ll) {
                 const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
-                const int lv = cell_occ_exact_ctx(cx, ii);
+                const int lv = cell_occ_exact_ctx_t<Paged>(cx, ii, ll, x, y);
                 if (lv > v) v = lv;
             }
             return v;
         }
-        int v = static_cast<int>(site_occ_[c]);
         if (v > 0 && cx.own_stamp_on && (os & 1u)) {
             v = 0;
             for (int ll = 0; ll < nl_; ++ll) {
                 const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
-                const int lv = static_cast<int>(count_[ii]) - ((cx.nodes[ii].flags & kFlagOwnExact) ? 1 : 0);
+                const uint8_t fl = [&]() {
+                    if constexpr (Paged) return cx.nodes.get(ll, x, y).flags;
+                    else return cx.nodes.flat_data()[ii].flags;
+                }();
+                const int lv = static_cast<int>(count_[ii]) - ((fl & kFlagOwnExact) ? 1 : 0);
                 if (lv > v) v = lv;
             }
         }
         return v;
     }
-    bool site_occ_margin_ctx(const Ctx& cx, std::size_t c) const {
-        const uint8_t os = cx.sites[c].own_stamp;
-        if (cx.ov && (os & kSiteOvDirty)) {
+    template <bool Paged>
+    bool site_occ_margin_ctx_t(const Ctx& cx, std::size_t c, int x, int y) const {
+        if (!cx.ov) {
+            if (site_m_nz_[c] == 0) return false;
+            if (!cx.own_stamp_on) return true;
+            const uint8_t os = [&]() {
+                if constexpr (Paged) return cx.sites.get(x, y).own_stamp;
+                else return cx.sites.flat_data()[c].own_stamp;
+            }();
+            if (!(os & 2u)) return true;
             for (int ll = 0; ll < nl_; ++ll) {
                 const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
-                if (cell_occ_margin_ctx(cx, ii) > 0) return true;
+                const uint8_t fl = [&]() {
+                    if constexpr (Paged) return cx.nodes.get(ll, x, y).flags;
+                    else return cx.nodes.flat_data()[ii].flags;
+                }();
+                if (static_cast<int>(count_m_[ii]) - ((fl & kFlagOwnMargin) ? 1 : 0) > 0) return true;
+            }
+            return false;
+        }
+        const uint8_t os = [&]() {
+            if constexpr (Paged) return cx.sites.get(x, y).own_stamp;
+            else return cx.sites.flat_data()[c].own_stamp;
+        }();
+        if (os & kSiteOvDirty) {
+            for (int ll = 0; ll < nl_; ++ll) {
+                const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
+                if (cell_occ_margin_ctx_t<Paged>(cx, ii, ll, x, y) > 0) return true;
             }
             return false;
         }
@@ -1536,9 +2086,114 @@ private:
         if (!cx.own_stamp_on || !(os & 2u)) return true;
         for (int ll = 0; ll < nl_; ++ll) {
             const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
-            if (static_cast<int>(count_m_[ii]) - ((cx.nodes[ii].flags & kFlagOwnMargin) ? 1 : 0) > 0) return true;
+            const uint8_t fl = [&]() {
+                if constexpr (Paged) return cx.nodes.get(ll, x, y).flags;
+                else return cx.nodes.flat_data()[ii].flags;
+            }();
+            if (static_cast<int>(count_m_[ii]) - ((fl & kFlagOwnMargin) ? 1 : 0) > 0) return true;
         }
         return false;
+    }
+    int cell_occ_ctx(const Ctx& cx, std::size_t i) const {
+        return use_margin(cx) ? cell_occ_margin_ctx(cx, i) : cell_occ_exact_ctx(cx, i);
+    }
+    int cell_occ_ctx(const Ctx& cx, std::size_t i, int l, int x, int y) const {
+        return use_margin(cx) ? cell_occ_margin_ctx(cx, i, l, x, y) : cell_occ_exact_ctx(cx, i, l, x, y);
+    }
+    int cell_occ_exact_ctx(const Ctx& cx, std::size_t i) const {
+        int v = static_cast<int>(count_[i]);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const NodeRec& nr = cx.nodes.get_idx(i);
+        if (cx.own_stamp_on) v -= (nr.flags & kFlagOwnExact) ? 1 : 0;
+        if (cx.ov && (nr.flags & kFlagOvDirty)) v += ov_delta_exact(cx, i, nr);
+        return v;
+    }
+    int cell_occ_exact_ctx(const Ctx& cx, std::size_t i, int l, int x, int y) const {
+        int v = static_cast<int>(count_[i]);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const NodeRec& nr = cx.nodes.get(l, x, y);
+        if (cx.own_stamp_on) v -= (nr.flags & kFlagOwnExact) ? 1 : 0;
+        if (cx.ov && (nr.flags & kFlagOvDirty)) v += ov_delta_exact(cx, i, nr);
+        return v;
+    }
+    int cell_occ_margin_ctx(const Ctx& cx, std::size_t i) const {
+        int v = static_cast<int>(count_m_[i]);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const NodeRec& nr = cx.nodes.get_idx(i);
+        if (cx.own_stamp_on) v -= (nr.flags & kFlagOwnMargin) ? 1 : 0;
+        if (cx.ov && (nr.flags & kFlagOvDirty)) v += ov_delta_margin(cx, i, nr);
+        return v;
+    }
+    int cell_occ_margin_ctx(const Ctx& cx, std::size_t i, int l, int x, int y) const {
+        int v = static_cast<int>(count_m_[i]);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const NodeRec& nr = cx.nodes.get(l, x, y);
+        if (cx.own_stamp_on) v -= (nr.flags & kFlagOwnMargin) ? 1 : 0;
+        if (cx.ov && (nr.flags & kFlagOvDirty)) v += ov_delta_margin(cx, i, nr);
+        return v;
+    }
+    int site_occ_exact_ctx(const Ctx& cx, std::size_t c, int x, int y) const {
+        int v = static_cast<int>(site_occ_[c]);
+        if ((!cx.own_stamp_on || v == 0) && !cx.ov) return v;
+        const uint8_t os = cx.sites.get(x, y).own_stamp;
+        if (cx.ov && (os & kSiteOvDirty)) {
+            v = 0;
+            for (int ll = 0; ll < nl_; ++ll) {
+                const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
+                const int lv = cell_occ_exact_ctx(cx, ii, ll, x, y);
+                if (lv > v) v = lv;
+            }
+            return v;
+        }
+        if (v > 0 && cx.own_stamp_on && (os & 1u)) {
+            v = 0;
+            for (int ll = 0; ll < nl_; ++ll) {
+                const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
+                const int lv = static_cast<int>(count_[ii]) - ((cx.nodes.get(ll, x, y).flags & kFlagOwnExact) ? 1 : 0);
+                if (lv > v) v = lv;
+            }
+        }
+        return v;
+    }
+    int site_occ_exact_ctx(const Ctx& cx, std::size_t c) const {
+        if (!cx.own_stamp_on && !cx.ov) return static_cast<int>(site_occ_[c]);
+        int x, y;
+        cx.sites.decode_2d(c, x, y);
+        return site_occ_exact_ctx(cx, c, x, y);
+    }
+    bool site_occ_margin_ctx(const Ctx& cx, std::size_t c, int x, int y) const {
+        if (!cx.ov) {
+            if (site_m_nz_[c] == 0) return false;
+            if (!cx.own_stamp_on) return true;
+            if (!(cx.sites.get(x, y).own_stamp & 2u)) return true;
+            for (int ll = 0; ll < nl_; ++ll) {
+                const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
+                if (static_cast<int>(count_m_[ii]) - ((cx.nodes.get(ll, x, y).flags & kFlagOwnMargin) ? 1 : 0) > 0)
+                    return true;
+            }
+            return false;
+        }
+        const uint8_t os = cx.sites.get(x, y).own_stamp;
+        if (os & kSiteOvDirty) {
+            for (int ll = 0; ll < nl_; ++ll) {
+                const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
+                if (cell_occ_margin_ctx(cx, ii, ll, x, y) > 0) return true;
+            }
+            return false;
+        }
+        if (site_m_nz_[c] == 0) return false;
+        if (!cx.own_stamp_on || !(os & 2u)) return true;
+        for (int ll = 0; ll < nl_; ++ll) {
+            const std::size_t ii = static_cast<std::size_t>(ll) * layer_cells_ + c;
+            if (static_cast<int>(count_m_[ii]) - ((cx.nodes.get(ll, x, y).flags & kFlagOwnMargin) ? 1 : 0) > 0) return true;
+        }
+        return false;
+    }
+    bool site_occ_margin_ctx(const Ctx& cx, std::size_t c) const {
+        if (!cx.own_stamp_on && !cx.ov) return site_m_nz_[c] != 0;
+        int x, y;
+        cx.sites.decode_2d(c, x, y);
+        return site_occ_margin_ctx(cx, c, x, y);
     }
     int occupancy_ctx(const Ctx& cx, int l, int x, int y, const DiskSpans& disk) const {
         if (!cx.own_stamp_on && !cx.ov) return occupancy(l, x, y, disk);
@@ -1546,6 +2201,48 @@ private:
         const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
         const bool interior = x >= disk.reach && y >= disk.reach && x < nx_ - disk.reach && y < ny_ - disk.reach;
         int best = 0;
+        if (!cx.ov) {
+            const uint16_t* const arr = m ? count_m_.data() : count_.data();
+            const uint8_t own_bit = m ? kFlagOwnMargin : kFlagOwnExact;
+            if (cx.nodes.is_flat()) {
+                const NodeRec* const nflat = cx.nodes.flat_data();
+                for (const auto& sp : disk.spans) {
+                    const int yy = y + sp.dy;
+                    if (!interior && (yy < 0 || yy >= ny_)) continue;
+                    const int x0 = interior ? (x + sp.dx0) : std::max(0, x + sp.dx0);
+                    const int x1 = interior ? (x + sp.dx1) : std::min(nx_ - 1, x + sp.dx1);
+                    const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
+                    for (int xx = x0; xx <= x1; ++xx) {
+                        const std::size_t ii = row + static_cast<std::size_t>(xx);
+                        int v = static_cast<int>(arr[ii]);
+                        if (v <= best) continue;
+                        if (nflat[ii].flags & own_bit) --v;
+                        if (v > best) best = v;
+                    }
+                }
+                return best;
+            }
+            const NodeRec* const* const ndir = cx.nodes.dir_data();
+            const std::size_t ntx = static_cast<std::size_t>(cx.nodes.tx());
+            const std::size_t ltile = static_cast<std::size_t>(l) * cx.nodes.tiles_per_layer();
+            for (const auto& sp : disk.spans) {
+                const int yy = y + sp.dy;
+                if (!interior && (yy < 0 || yy >= ny_)) continue;
+                const int x0 = interior ? (x + sp.dx0) : std::max(0, x + sp.dx0);
+                const int x1 = interior ? (x + sp.dx1) : std::min(nx_ - 1, x + sp.dx1);
+                const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
+                const std::size_t rtile = ltile + static_cast<std::size_t>(yy >> detail::kTileShift) * ntx;
+                const std::size_t yoff = static_cast<std::size_t>(yy & detail::kTileMask) << detail::kTileShift;
+                for (int xx = x0; xx <= x1; ++xx) {
+                    int v = static_cast<int>(arr[row + static_cast<std::size_t>(xx)]);
+                    if (v <= best) continue;
+                    const NodeRec* t = ndir[rtile + static_cast<std::size_t>(xx >> detail::kTileShift)];
+                    if (t && (t[yoff | static_cast<std::size_t>(xx & detail::kTileMask)].flags & own_bit)) --v;
+                    if (v > best) best = v;
+                }
+            }
+            return best;
+        }
         for (const auto& sp : disk.spans) {
             const int yy = y + sp.dy;
             if (!interior && (yy < 0 || yy >= ny_)) continue;
@@ -1554,7 +2251,7 @@ private:
             const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
             for (int xx = x0; xx <= x1; ++xx) {
                 const std::size_t ii = row + static_cast<std::size_t>(xx);
-                const int v = m ? cell_occ_margin_ctx(cx, ii) : cell_occ_exact_ctx(cx, ii);
+                const int v = m ? cell_occ_margin_ctx(cx, ii, l, xx, yy) : cell_occ_exact_ctx(cx, ii, l, xx, yy);
                 if (v > best) best = v;
             }
         }
@@ -1565,6 +2262,47 @@ private:
         const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
         const bool interior = x >= disk.reach && y >= disk.reach && x < nx_ - disk.reach && y < ny_ - disk.reach;
         int best = 0;
+        if (!cx.ov) {
+            const uint16_t* const arr = count_.data();
+            if (cx.nodes.is_flat()) {
+                const NodeRec* const nflat = cx.nodes.flat_data();
+                for (const auto& sp : disk.spans) {
+                    const int yy = y + sp.dy;
+                    if (!interior && (yy < 0 || yy >= ny_)) continue;
+                    const int x0 = interior ? (x + sp.dx0) : std::max(0, x + sp.dx0);
+                    const int x1 = interior ? (x + sp.dx1) : std::min(nx_ - 1, x + sp.dx1);
+                    const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
+                    for (int xx = x0; xx <= x1; ++xx) {
+                        const std::size_t ii = row + static_cast<std::size_t>(xx);
+                        int v = static_cast<int>(arr[ii]);
+                        if (v <= best) continue;
+                        if (nflat[ii].flags & kFlagOwnExact) --v;
+                        if (v > best) best = v;
+                    }
+                }
+                return best;
+            }
+            const NodeRec* const* const ndir = cx.nodes.dir_data();
+            const std::size_t ntx = static_cast<std::size_t>(cx.nodes.tx());
+            const std::size_t ltile = static_cast<std::size_t>(l) * cx.nodes.tiles_per_layer();
+            for (const auto& sp : disk.spans) {
+                const int yy = y + sp.dy;
+                if (!interior && (yy < 0 || yy >= ny_)) continue;
+                const int x0 = interior ? (x + sp.dx0) : std::max(0, x + sp.dx0);
+                const int x1 = interior ? (x + sp.dx1) : std::min(nx_ - 1, x + sp.dx1);
+                const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
+                const std::size_t rtile = ltile + static_cast<std::size_t>(yy >> detail::kTileShift) * ntx;
+                const std::size_t yoff = static_cast<std::size_t>(yy & detail::kTileMask) << detail::kTileShift;
+                for (int xx = x0; xx <= x1; ++xx) {
+                    int v = static_cast<int>(arr[row + static_cast<std::size_t>(xx)]);
+                    if (v <= best) continue;
+                    const NodeRec* t = ndir[rtile + static_cast<std::size_t>(xx >> detail::kTileShift)];
+                    if (t && (t[yoff | static_cast<std::size_t>(xx & detail::kTileMask)].flags & kFlagOwnExact)) --v;
+                    if (v > best) best = v;
+                }
+            }
+            return best;
+        }
         for (const auto& sp : disk.spans) {
             const int yy = y + sp.dy;
             if (!interior && (yy < 0 || yy >= ny_)) continue;
@@ -1573,7 +2311,7 @@ private:
             const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
             for (int xx = x0; xx <= x1; ++xx) {
                 const std::size_t ii = row + static_cast<std::size_t>(xx);
-                const int v = cell_occ_exact_ctx(cx, ii);
+                const int v = cell_occ_exact_ctx(cx, ii, l, xx, yy);
                 if (v > best) best = v;
             }
         }
@@ -1587,6 +2325,10 @@ private:
     // Occupancy of a net's track vertex (exact on padded-disk rim hits).
     int track_occupancy(int net, int l, int x, int y, bool narrow, bool exact_only = false, const Ctx* cx = nullptr) const;
     // Exact routed-vs-routed clearance check of one vertex (track and/or via) against one stamped net or all stamped nets.
+    bool ov_net_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                               double extra_margin, const RepairOverlay::OvNet& entry) const;
+    bool ov_segment_exact_conflict_with(int net, int l, int x0, int y0, int x1, int y1, double width,
+                                        const RepairOverlay::OvNet& entry) const;
     bool net_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track, double extra_margin,
                             int other, const Ctx* cx = nullptr) const;
     bool vertex_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track = true,
@@ -1602,31 +2344,78 @@ private:
     // against all other stamped nets (used by RouterOptions::self_check).
     bool conn_forward_clean(int net, const Conn& c) const;
 
-    bool is_term(const Ctx& cx, int n) const { return (cx.nodes[n].flags & kFlagTerm) != 0; }
-    // Empty one generation mark of every node (when search_gen wraps to 0).
+    bool is_term(const Ctx& cx, int n) const { return (cx.nodes.get_idx(static_cast<std::size_t>(n)).flags & kFlagTerm) != 0; }
+    // Empty one generation mark of every initialized cell (when search_gen wraps to 0).
     static void clear_marks(Ctx& cx, uint32_t NodeRec::*mark) {
-        for (auto& r : cx.nodes) r.*mark = 0;
+        cx.nodes.for_each_initialized_tile([mark](NodeRec* tile, std::size_t count) {
+            for (std::size_t i = 0; i < count; ++i) tile[i].*mark = 0;
+        });
     }
     static void clear_sites(Ctx& cx, uint32_t SiteRec::*mark) {
-        for (auto& r : cx.sites) r.*mark = 0;
+        cx.sites.for_each_initialized_tile([mark](SiteRec* tile, std::size_t count) {
+            for (std::size_t i = 0; i < count; ++i) tile[i].*mark = 0;
+        });
     }
     static void clear_flag(Ctx& cx, std::vector<int>& marked, uint8_t bit) {
+        if (marked.empty()) return;
         const uint8_t keep = static_cast<uint8_t>(~bit);
-        for (int n : marked) cx.nodes[n].flags &= keep;
+        if (cx.nodes.is_flat()) {
+            NodeRec* const nflat = cx.nodes.flat_data();
+            for (int n : marked) nflat[static_cast<std::size_t>(n)].flags &= keep;
+        } else {
+            for (int n : marked)
+                if (NodeRec* nr = cx.nodes.try_get_mut_idx(static_cast<std::size_t>(n))) nr->flags &= keep;
+        }
         marked.clear();
     }
     static void set_flag(Ctx& cx, std::vector<int>& marked, int n, uint8_t bit) {
-        if (cx.nodes[n].flags & bit) return;
-        cx.nodes[n].flags |= bit;
+        NodeRec& nr = cx.nodes.mut_idx(static_cast<std::size_t>(n));
+        if (nr.flags & bit) return;
+        nr.flags |= bit;
+        marked.push_back(n);
+    }
+    static void set_flag(Ctx& cx, std::vector<int>& marked, int l, int x, int y, int n, uint8_t bit) {
+        NodeRec& nr = cx.nodes.mut(l, x, y);
+        if (nr.flags & bit) return;
+        nr.flags |= bit;
         marked.push_back(n);
     }
     static void clear_own_sites(Ctx& cx) {
-        for (std::size_t s : cx.marked_own_sites) cx.sites[s].own = 0;
-        cx.marked_own_sites.clear();
+        if (!cx.marked_own_sites.empty()) {
+            if (cx.sites.is_flat()) {
+                SiteRec* const sflat = cx.sites.flat_data();
+                for (std::size_t s : cx.marked_own_sites) sflat[s].own = 0;
+            } else {
+                for (std::size_t s : cx.marked_own_sites)
+                    if (SiteRec* sr = cx.sites.try_get_mut_idx(s)) sr->own = 0;
+            }
+            cx.marked_own_sites.clear();
+        }
+        cx.own_partial_vias.clear();
+        cx.own_backdrills.clear();
+        cx.bad_partial_sites.clear();
         cx.own_hash = 0;
     }
 
+    // Plan item 66 (PR 2): span-aware via occupancy and own-via conflict helpers (router_search.cpp).
+    template <bool Paged>
+    int partial_via_occ_impl(const Ctx& cx, int net, const PartialViaInfo& pv, int x, int y) const;
+    bool partial_via_pair_conflicts(int net, int x1, int y1, const PartialViaInfo& a, int x2, int y2,
+                                    const PartialViaInfo& b) const;
+    bool partial_transition_own_conflict(const Ctx& cx, int net, int cur_node, int x, int y,
+                                         const PartialTransition& tr) const;
+    void mark_own_partial_vias(Ctx& cx, int net, const std::vector<int>& path, const std::vector<int>& path_vias) const;
+    int bad_via_in_path_partial(int net, const std::vector<int>& path, const std::vector<int>& path_vias,
+                                const Ctx* cx = nullptr) const;
+    int resolve_path_via_padstack(const NetPlan& p, const std::vector<int>& path, const std::vector<int>& path_vias,
+                                  std::size_t k) const;
+    bool reject_bad_partial_via(Ctx& cx, int net, const std::vector<int>& path) const;
+
     // Returns occupancy (>=0) if a via of `net` may be placed at (x,y), else -1.
+    template <bool Paged>
+    int via_check_impl(Ctx& cx, int net, int x, int y);
+    template <bool Paged>
+    int via_check_ro(const Ctx& cx, int net, int x, int y, uint32_t sgen, bool& missed) const;
     int via_check(Ctx& cx, int net, int x, int y);
 
     float node_cost(int n, int occ) const;
@@ -1643,13 +2432,23 @@ private:
     static void keep_top(std::vector<SearchRec>& top, const SearchRec& r, std::size_t n);
 
     // A* inside the (already clipped) window rx0..rx1, ry0..ry1.
+    template <bool Paged>
+    bool search_window_impl(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
+                            int rx1, int ry1, std::vector<int>& path);
+    // Plan item 77 (Step MC5): single-CCD Q=8 sharded-ownership deterministic Epoch-KBFS handoff.
+    template <bool Paged>
+    bool search_window_parallel_impl(Ctx& cx, int net, const std::vector<int>& valid_sources, int rx0, int ry0,
+                                     int rx1, int ry1, int tx0, int ty0, int tx1, int ty1, double hw,
+                                     bool heur_b4_active, bool heur_fine_active, bool lazy_trigger,
+                                     long long active_trigger, bool stage2_pending, long long s2_trig,
+                                     long long e_start, bool via_cache_valid, std::vector<int>& path);
     bool search_window(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1,
                        int ry1, std::vector<int>& path);
 
     // Cells within opt_.neckdown_um of a neck-down pad, on that pad's layers.
     void mark_neck_zone(Ctx& cx, int net);
 
-    bool in_neck(const Ctx& cx, int n) const { return (cx.nodes[n].flags & kFlagNeck) != 0; }
+    bool in_neck(const Ctx& cx, int n) const { return (cx.nodes.get_idx(static_cast<std::size_t>(n)).flags & kFlagNeck) != 0; }
 
     // True if the partial path ending at `n` already has a via closer than `spacing` to (x,y).
     bool recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const;
@@ -1657,7 +2456,14 @@ private:
     void mark_own_vias(Ctx& cx, int net, const std::vector<int>& path);
     // Mark site (x, y) too close to one of the current net's vias, keeping cx.own_hash.
     void mark_own_site(Ctx& cx, std::size_t site) const {
-        SiteRec& r = cx.sites[site];
+        SiteRec& r = cx.sites.mut_idx(site);
+        if (r.own) return;
+        r.own = 1;
+        cx.marked_own_sites.push_back(site);
+        cx.own_hash += detail::set_term(0x6f776e, site);
+    }
+    void mark_own_site(Ctx& cx, int x, int y, std::size_t site) const {
+        SiteRec& r = cx.sites.mut(x, y);
         if (r.own) return;
         r.own = 1;
         cx.marked_own_sites.push_back(site);
@@ -1683,6 +2489,7 @@ private:
     // it has finished a run of them, before any search.
     std::size_t blk_idx(int x, int y) const { return static_cast<std::size_t>(y >> 3) * blk_nx_ + static_cast<std::size_t>(x >> 3); }
     void add_count(std::size_t i, std::size_t c, int x, int y, int delta) {
+        if (delta < 0) ++monotonic_reset_gen_;
         const uint16_t was = count_[i];
         const uint16_t now = static_cast<uint16_t>(was + delta);
         count_[i] = now;
@@ -1699,6 +2506,7 @@ private:
         }
     }
     void add_count_m(std::size_t i, std::size_t c, int x, int y, int delta) {
+        if (delta < 0) ++monotonic_reset_gen_;
         const uint16_t was = count_m_[i];
         const uint16_t now = static_cast<uint16_t>(was + delta);
         count_m_[i] = now;
@@ -1710,9 +2518,11 @@ private:
         }
     }
     void add_history(std::size_t i) { add_history(i, static_cast<float>(opt_.hist_increment)); }
-    void add_history(std::size_t i, float step) {
+    void add_history(std::size_t i, float step) { set_history(i, hist_[i] + step); }
+    void set_history(std::size_t i, float now) {
         const float was = hist_[i];
-        const float now = was + step;
+        if (detail::float_bits(was) == detail::float_bits(now)) return;
+        if (now < was) ++monotonic_reset_gen_;
         hist_[i] = now;
         const std::size_t c = i % layer_cells_;
         const int x = static_cast<int>(c % nx_), y = static_cast<int>(c / nx_);
@@ -1726,11 +2536,8 @@ private:
     // a search reads has changed since: the corridor search in between writes only its own
     // marks, which a fallback does not read; the clip of a batch narrows both windows alike).
     // Counted when skipped, with the direction of the search (`backward`: tree to pad).
-    bool fallback_known_to_fail(Ctx& cx, bool same_sources, bool interior, const int a[4], const int w[4],
-                                bool backward) const {
-        if (!opt_.skip_known_failures) return false;
-        const detail::KnownFailure k = detail::known_failure(same_sources, interior, a, w);
-        if (k == detail::KnownFailure::None) return false;
+    bool fallback_known_to_fail(Ctx& cx, detail::KnownFailure k, bool backward) const {
+        if (!opt_.skip_known_failures || k == detail::KnownFailure::None) return false;
         ++(k == detail::KnownFailure::Same ? cx.rep.skipped_same : cx.rep.skipped_interior);
         if (backward) ++cx.rep.skipped_backward;
         return true;
@@ -1790,6 +2597,18 @@ private:
     // 18-30% on coldfire and video, while keeping kExtraWorkShare for larger future boards).
     static constexpr double kExtraWorkShare = 0.1;
     static constexpr long long kExtraWorkFloor = 65'000'000;
+    // Plan item 39: bounded expansion reserve for strict 0-conflict clear-path recovery when
+    // cleanup's second chance enters with the shared pool exhausted (25% of extra_budget_,
+    // i.e. 16.25M at the 65M floor and at most 2.5% of negotiation on larger boards).
+    static constexpr double kStarvedCleanupShare = 0.25;
+    long long test_starved_reserve_ = -1;
+    long long test_via_budget_ = -1;
+    long long test_parallel_threshold_ = -1;
+    long long starved_cleanup_reserve() const {
+        if (test_starved_reserve_ >= 0) return test_starved_reserve_;
+        if (extra_budget_ < kExtraWorkFloor) return 0;
+        return static_cast<long long>(kStarvedCleanupShare * static_cast<double>(extra_budget_));
+    }
     long long extra_budget_ = 0, extra_used_ = 0;
     long long extra_open_ = -1;  // expansion count when the current budgeted step began, -1 = none
     long long extra_spent() const { return extra_used_ + (extra_open_ >= 0 ? total_expansions() - extra_open_ : 0); }
@@ -1816,7 +2635,7 @@ private:
     }
     long long total_expansions() const {
         long long t = 0;
-        for (const auto& w : ctx_) t += w.expansions + w.heur_expansions;
+        for (const auto& w : ctx_) t += w.expansions + w.heur_expansions - w.known_fail_expansions;
         return t;
     }
 
@@ -1824,17 +2643,57 @@ private:
 
     void build_coarse();
     void build_global_graph();
+    void plan_bus_and_guides(RouteResult& res, std::vector<int>& order);
     void run_global_route(const std::vector<int>& order);
     void replan_global(const std::vector<int>& order, const std::vector<int>& conflicting);
     void build_heuristic();
     Ctx::HCacheKey make_hcache_key(const Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1, bool fine_stage) const;
+    detail::MonotonicHeurKey make_monotonic_heur_key(const Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1) const;
+    template <bool Paged>
+    bool activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1,
+                                        int ry1, bool fine_stage = false, detail::SingleCcdPool* par_pool = nullptr);
     bool activate_coarse_heuristic(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1,
                                    bool fine_stage = false);
 
-    // Plan item 11: congestion-aware coarse global router state (read-only during parallel batches).
+    // Plan item 11 + plan item 81 (Step MC9): congestion-aware coarse global router state
+    // (read-only during parallel batches), with opt-in fixed-tree RND portal decomposition.
     static constexpr int kGlobalCorridorR = 1;
+    struct RndGlobalRouter {
+        detail::GlobalRouter base;
+        GridRouter* owner = nullptr;
+        std::vector<detail::GlobalNetInput> rnd_inputs;
+        bool use_rnd_inputs = false;
+
+        RndGlobalRouter() = default;
+        RndGlobalRouter(RndGlobalRouter&&) = default;
+        RndGlobalRouter& operator=(RndGlobalRouter&& rhs) noexcept {
+            base = std::move(rhs.base);
+            rnd_inputs = std::move(rhs.rnd_inputs);
+            use_rnd_inputs = rhs.use_rnd_inputs;
+            if (rhs.owner) owner = rhs.owner;
+            return *this;
+        }
+        void init(detail::GlobalGraph g) {
+            base.init(std::move(g));
+            rnd_inputs.clear();
+            use_rnd_inputs = false;
+        }
+        const detail::GlobalGraph& graph() const { return base.graph(); }
+        bool ready() const { return base.ready(); }
+        long long route_all(const std::vector<detail::GlobalNetInput>& nets, const std::vector<int>& order,
+                            int max_passes = 10, const std::function<bool()>& stop = {});
+        long long replan(const std::vector<detail::GlobalNetInput>& nets, const std::vector<int>& replan_indices,
+                         const std::vector<float>& base_x, const std::vector<float>& base_y,
+                         const std::vector<float>& base_v, int max_passes = 4, const std::function<bool()>& stop = {});
+        const detail::GlobalNetRoute* route_of(std::size_t idx) const { return base.route_of(idx); }
+        double total_overflow() const { return base.total_overflow(); }
+        std::vector<uint8_t> congested_cells() const { return base.congested_cells(); }
+    };
+    void ensure_rnd_decomp();
+    RndDecomposition rnd_decomp_;
+    bool rnd_decomp_ready_ = false;
     detail::GlobalGraph global_graph_;
-    detail::GlobalRouter global_router_;
+    RndGlobalRouter global_router_;
     std::vector<detail::GlobalNetInput> global_inputs_;
     std::vector<int> net_to_global_;
     std::vector<uint8_t> global_congested_;
@@ -1842,6 +2701,10 @@ private:
     long long global_nodes_ = 0;
     long long global_expansions_ = 0;
     double global_seconds_ = 0.0;
+    // Plan item 70 (PR 2): deterministic bus corridor and User.* guide polyline state (empty when off).
+    BusPlan bus_plan_;
+    std::vector<std::pair<int, int>> net_bus_ref_;  // per net: {cluster_idx, member_idx}, or {-1, -1}
+    std::vector<const GuidePolyline*> net_guide_;   // per net: matched User.* guide polyline, or nullptr
 
     // Fine search confined to the congestion-aware global route's widened corridor. Skipped when
     // `max_win_cells > 0` and the expanded corridor covers at least as many cells as the local window.
@@ -1934,8 +2797,8 @@ private:
 
     // Polls opt_.cancel at most every opt_.cancel_poll_ms; once it says stop, stays stopped.
     bool cancelled() const {
-        if (!opt_.cancel) return false;
         if (cancelled_.load(std::memory_order_relaxed)) return true;
+        if (!opt_.cancel) return false;
         const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(
                                   std::chrono::steady_clock::now().time_since_epoch())
                                   .count();
@@ -1947,6 +2810,11 @@ private:
     }
     mutable std::atomic<bool> cancelled_{false};
     mutable std::atomic<long long> last_cancel_poll_{0};
+
+    void live_publish(const std::string& phase, int pass = 0, int conflicts = 0, const RouteResult* exported = nullptr,
+                      bool done = false) const;
+    void live_log(const std::string& s) const;
+    bool live_stop_requested() const;
 
     void progress(const std::string& phase, int pass = 0, int conflicts = 0) const {
         if (!opt_.progress) return;
@@ -2031,6 +2899,48 @@ private:
     // the footprint a track of each net claims round its conflicting vertices, the vertices
     // themselves left out, each cell once.
     void spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step);
+    // Plan item 87 (Step C12): cleanly restore states_ and all occupancy maps / exact copper
+    // index to target_states (unstamping and re-stamping only nets whose copper changed).
+    void restore_all_states(const std::vector<NetState>& target_states);
+    // Plan item 87 (Step C12): bounded static-only multi-component BFS (ignoring dynamic nets
+    // and path-dependent via spacing) checking whether any unrouted pad component of `net` can
+    // still connect to the current tree or to another unrouted component. Clears stale
+    // unreachable flags for reachable/inconclusive components and marks confirmed isolated
+    // unrouted pads in states_[net].unreachable only when all unrouted components are proven
+    // statically disconnected within budget.
+    bool probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, long long exp_budget = kSoloProbePerNetBudget,
+                               long long* exp_used = nullptr, long long* comp_visits = nullptr);
+    // Per-net flag set during negotiation when --prune-unroutable caps whole-net rip-up cascades
+    // on a failing/stubborn net so route_pass seeds its clean connections instead of full rip-up.
+    std::vector<uint8_t> cap_whole_ripup_;
+    // 1-based negotiation pass index when cap_whole_ripup_[u] first triggered (0 if never).
+    std::vector<int> cap_whole_ripup_iter_;
+    // Plan item 87 (Step C12): per-net solo-probe cache validated against routed count, tree
+    // geometry hash, and unreachable flags (invalidated whenever pass rollback restores states).
+    struct SoloProbeCache {
+        bool valid = false;
+        int routed = -1;
+        uint64_t tree_hash = 0;
+        std::vector<uint8_t> unreachable;
+    };
+    static uint64_t hash_net_tree(const NetState& st);
+    static bool solo_probe_cache_matches(const SoloProbeCache& cache, const NetState& st);
+    static void solo_probe_cache_record(SoloProbeCache& cache, const NetState& st);
+    // Plan item 87 (Step C12): pass-rollback evaluation state machine shared by negotiate() and tests.
+    struct PassRollbackState {
+        long long rb_routed = -1;
+        std::size_t rb_conflicts = std::numeric_limits<std::size_t>::max();
+        long long rb_vertices = std::numeric_limits<long long>::max();
+        bool has_snapshot = false;
+        std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
+        long long best_vertices = std::numeric_limits<long long>::max();
+        int since_best = 0;
+        int consecutive_rollbacks = 0;
+        int no_progress_streak = 0;
+    };
+    enum class PassRollbackAction { Keep, SaveSnapshot, Rollback };
+    static PassRollbackAction eval_pass_rollback(PassRollbackState& s, int iter, long long cur_routed,
+                                                 std::size_t cur_conflicts, long long cur_vertices);
     void negotiate(RouteResult& res, long long test_budget);
 
     // ------------------------------------------------------------- endgame
@@ -2044,6 +2954,20 @@ private:
     // connections, then most conflicts) is ripped up and rerouted without sharing, keeping
     // whatever part of it still fits. Conflicts only ever decrease, so this terminates.
     void settle_conflicts(Ctx& cx, const std::vector<int>& order, EndgameTally& t);
+    // Plan item 81 (Step MC9): deterministic spatial/RND-wave parallel endgame and second chance
+    // using sparse per-worker RepairOverlay and canonical net-order conflict-free commit.
+    void settle_conflicts_parallel(Ctx& cx, const std::vector<int>& order, EndgameTally& t);
+    void second_chance_parallel(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t);
+    bool ov_introduced_conflicts(const Ctx& cx, int net, const std::vector<int>& base_conflicts,
+                                 const std::vector<std::pair<int, int>>& refreshed) const;
+    int ov_bar_reverse_conflicts(Ctx& cx, int net, const std::vector<int>& before) const;
+    std::function<void(int)> test_endgame_worker_hook_;
+    // Plan item 87 (Step C12): post-negotiation rollback + settle_conflicts preserving a
+    // conflict-free final pass whenever settling a higher-routed conflicted snapshot loses
+    // connections. Returns true iff the clean fallback was restored.
+    bool settle_with_rollback_fallback(Ctx& cx, const std::vector<int>& order, const std::vector<NetState>& rb_states,
+                                       long long rb_routed, std::size_t rb_conflicts, std::size_t last_conflicts,
+                                       EndgameTally& t);
 
     // Second chance for incomplete nets now that the board has settled: first extend the
     // net's existing tree, then try routing it afresh.
@@ -2051,7 +2975,13 @@ private:
     // The second chance of order[at]. only_pass >= 0 (a replica): that pass alone, as the loop
     // runs it when no earlier pass of the net kept anything.
     void second_chance_net(Ctx& cx, const std::vector<int>& order, std::size_t at, int first_pass, EndgameTally& t,
-                           int only_pass);
+                           int only_pass, std::vector<int>* denied = nullptr);
+    // Plan item 39: if a penalised second-chance search routed both clean and conflicting pads,
+    // keep its clean component when it still adds connections without introducing conflicts.
+    bool keep_clean_part(int net, const NetState& saved);
+    // Plan item 39: bounded strict 0-conflict clear-path recovery on the exact occupancy map
+    // for nets denied cleanup's second chance when the shared post-negotiation budget ran out.
+    void starved_clear_pass(Ctx& cx, const std::vector<int>& nets, EndgameTally& t, long long reserve);
 
     // ------------------------------------------------------------- rip-up repair
     // Undo log: every state change made by a repair is recorded so that a failed attempt,
@@ -2109,6 +3039,43 @@ private:
     // board conflict-free: either with n improved, or exactly as it was (returns false).
     bool repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked);
 
+    // Steps C4 & C5 (plan items 14 & 53): witnessed-neighbourhood legal-approach repair and
+    // bounded multi-tree regional repair (implemented in router_repair.cpp).
+    int witnessed_repair_mode_ = -1;       // -1 = default on, 0 = off, 1 = on
+    long long test_witnessed_budget_ = -1; // -1 = default bounded share
+    int witnessed_repair_passes_ = 0;
+    WitnessedRepairStats witnessed_stats_;
+    struct WitnessApproach {
+        int pad = -1;
+        std::vector<int> nodes;
+        std::vector<uint8_t> narrow;
+        std::vector<int> blockers;
+        int vias = 0;
+    };
+    double effective_min_width(int net) const;
+    bool conn_width_floor_ok(int net, const Conn& c) const;
+    bool state_width_floor_ok(int net, const NetState& st) const;
+    std::vector<int> pad_components(int net, const NetState& st) const;
+    int routed_count_from_state(int net, const NetState& st) const;
+    bool preserves_joined_components(int net, const std::vector<int>& before_comp,
+                                     const std::vector<int>& after_comp) const;
+    void local_rip_conns(int net, const NetState& st, const int rbox[4], std::vector<Conn>& kept_conns) const;
+    bool reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>& kept_conns, const std::vector<int>& before_comp,
+                              int before_routed, bool connect_open, long long search_cap, bool allow_sharing,
+                              bool exact_hard_mode, const int* focus_box, int& merges_done);
+    void collect_path_blockers(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
+                               std::vector<int>& blockers_out, int cbox[4]) const;
+    void enumerate_legal_approaches(Ctx& cx, int net, std::size_t pad_k, std::vector<WitnessApproach>& out);
+    bool try_witnessed_approach_repair(Ctx& cx, int target, const std::vector<int>& target_before_comp,
+                                       int target_before_routed, const std::vector<std::size_t>& open_pads,
+                                       const std::vector<int>& witness_blockers, const int wbox[4],
+                                       long long budget_end);
+    bool try_regional_multitree_repair(Ctx& cx, int target, const std::vector<int>& witness_blockers,
+                                       const int conflict_box[4], const int path_box[4], long long budget_end);
+    bool try_witnessed_net(Ctx& cx, int net, long long budget_end);
+    long long count_walled_in_pins(Ctx& cx, const int bx[4], int skip_net);
+    int witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round);
+
     // ------------------------------------------------ plan item 13 (router_speculate.cpp)
     // The second chance and repair take the incomplete nets one at a time, and most attempts
     // leave the board as it was. A *unit* is one such attempt: a pass of one net's second
@@ -2148,7 +3115,7 @@ private:
         &Ctx::expansions,   &Ctx::searches,          &Ctx::corridor_searches,  &Ctx::corridor_hits, &Ctx::coarse_expansions,
         &Ctx::heur_expansions, &Ctx::exact_checks,   &Ctx::edge_lookups,       &Ctx::edge_misses,   &Ctx::via_checks,
         &Ctx::class_edge_misses, &Ctx::disk_lookups, &Ctx::disk_misses,        &Ctx::occ_lookups,   &Ctx::occ_misses,
-        &Ctx::self_class_compared, &Ctx::self_class_bad, &Ctx::zone_skips,     &Ctx::free_skips};
+        &Ctx::self_class_compared, &Ctx::self_class_bad, &Ctx::zone_skips,     &Ctx::free_skips,    &Ctx::known_fail_expansions};
     static constexpr std::size_t kSpecCountN = sizeof(kSpecCounts) / sizeof(kSpecCounts[0]);
     static constexpr std::size_t kSpecSelfCompared = 15, kSpecSelfBad = 16;  // their places in kSpecCounts
     struct SpecCall {
@@ -2260,7 +3227,7 @@ private:
                     bool need_conflict = true, const Ctx* cx = nullptr) const;
 
     // Vias and track length of a net's current routing (length in cells).
-    std::pair<int, double> via_len(int net) const;
+    std::pair<int, double> via_len(int net, const Ctx* cx = nullptr) const;
 
     // Clean-up pass: each net with vias is rerouted on the settled board, without sharing and
     // with vias priced higher. The new routing is kept only if it routes as much, introduces
@@ -2270,18 +3237,42 @@ private:
     void cleanup(RouteResult& res, const std::vector<int>& order);
     // After clean-up's second chance: via-pair removal and the elevated via-cost reroute.
     void reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
+    // RAII guard that temporarily saves and clears all non-zero negotiation history entries
+    // via blk_nz_h_ and restores them on exit (shared by reduce_layer_changes and soft_via_renegotiate).
+    struct ScopedHistoryClear {
+        GridRouter* self = nullptr;
+        std::vector<std::pair<std::size_t, float>> saved;
+        explicit ScopedHistoryClear(GridRouter* r);
+        ~ScopedHistoryClear();
+        ScopedHistoryClear(const ScopedHistoryClear&) = delete;
+        ScopedHistoryClear& operator=(const ScopedHistoryClear&) = delete;
+        void clear_touched(std::vector<std::size_t>& touched);
+    };
+    // Plan item 87 (Step C12): opt-in bounded post-negotiation soft high-via-cost renegotiation
+    // (2.5x via cost, falling back to 1.6x under strict routed/via/conflict acceptance).
+    std::size_t test_via_reneg_cluster_cap_ = 0;
+    void soft_via_renegotiate(RouteResult& res, const std::vector<int>& order);
+    // Verify every net preserved its pre-pass routed count and joined pads (no pad swaps or
+    // cross-net losses offsetting another net's gain).
+    bool soft_via_reneg_preserves_nets(const std::vector<int>& order, const std::vector<NetState>& saved_states,
+                                       const std::vector<std::vector<uint8_t>>& saved_joined) const;
     // Every on-board pad has copper on every signal layer (a through-hole-only net).
     bool through_hole_only(int net) const;
     // The next A-B-A via pair on `net` whose B-run is not shared with another connection.
     // `skip` holds (connection, entry node, exit node) pairs already rejected.
-    bool next_return_pair(int net, const std::vector<std::array<int, 3>>& skip, int& ci, std::size_t& i, std::size_t& j) const;
+    bool next_return_pair(int net, const std::vector<std::array<int, 3>>& skip, int& ci, std::size_t& i, std::size_t& j,
+                          const Ctx* cx = nullptr) const;
     bool has_return_pair(int net) const;
     void restore_stamped(int net, NetState saved, const std::vector<std::pair<int, int>>& saved_c);
     bool remove_return_pairs(RouteResult& res, const std::vector<int>& order, long long limit_exp);
     // Partition net's pads and connections (excluding skip_ci) into the two components joined by skip_ci.
-    bool split_without_conn(int net, int skip_ci, std::vector<int>& comp_a, std::vector<int>& comp_b) const;
+    bool split_without_conn(int net, int skip_ci, std::vector<int>& comp_a, std::vector<int>& comp_b,
+                            const Ctx* cx = nullptr) const;
+    // Overlay-aware helper for parallel layer-change reroute (router_cleanup.cpp).
+    int conflicts_of(const Ctx& cx, int net) const;
     // Returns how many vias the elevated reroute removed; sets hit_budget when limit_exp stops it.
     int reroute_layer_changes(RouteResult& res, const std::vector<int>& order, long long limit_exp, bool& hit_budget);
+    int reroute_layer_changes_parallel(RouteResult& res, const std::vector<int>& order, long long limit_exp, bool& hit_budget);
 
     // Set a net's state to just the given clean connections (from clean_seed): the pads they
     // join count as routed, the rest are left unrouted.
@@ -2312,6 +3303,43 @@ public:
     // Tests only: run spread_history on a prepared router and copy out hist_.
     bool probe_spread_history(RouteResult& res, const std::vector<std::pair<int, std::vector<int>>>& found, float step,
                               std::vector<float>& hist_out);
+    static constexpr long long kSoloProbePerNetBudget = 200000;
+    static constexpr long long kSoloProbeTotalBudget = 2000000;
+    // Tests only: run probe_solo_unroutable on a prepared router (optionally routing `net`
+    // solo first and/or seeding initial unreachable flags) and return the probe outcome,
+    // reachable_conns, resulting flags, and probe expansions used.
+    bool probe_solo_unroutable_for_test(RouteResult& res, int net, const std::vector<uint8_t>& init_unreach,
+                                        int& reachable_out, std::vector<uint8_t>& unreach_out,
+                                        bool route_first = false, long long exp_budget = kSoloProbePerNetBudget,
+                                        long long* exp_used_out = nullptr, long long* comp_visits_out = nullptr);
+    // Tests only: verify soft_via_reneg_preserves_nets rejects within-net pad swaps and
+    // cross-net routed-count trades while accepting connectivity-preserving improvements.
+    bool probe_soft_via_reneg_gate_for_test(RouteResult& res, bool swap_pad_within_net, bool trade_across_nets);
+    // Tests only: run full route with a custom soft_via_renegotiate cluster cap.
+    void run_with_via_reneg_cluster_cap_for_test(RouteResult& res, std::size_t cluster_cap);
+    // Tests only: run negotiation and copy out cap_whole_ripup_iter_ (1-based pass per net).
+    bool probe_prune_ripup_cap_for_test(RouteResult& res, std::vector<int>& cap_pass_out);
+    // Tests only: exercise settle_with_rollback_fallback on a prepared router with a clean or
+    // low-conflict final state (clean_nets routed) vs a higher-routed conflicted snapshot.
+    bool probe_clean_fallback_for_test(RouteResult& res, const std::vector<int>& clean_nets,
+                                       const std::vector<int>& conflicted_nets, long long& settled_routed_out,
+                                       bool& fallback_restored_out, bool allow_conflicted_final = false,
+                                       std::size_t* last_conflicts_out = nullptr);
+    // Tests only: expose SoloProbeCache helpers for cache-validation / rollback-invalidation tests.
+    using TestSoloProbeCache = SoloProbeCache;
+    static bool solo_probe_cache_matches_for_test(const SoloProbeCache& cache, const NetState& st) {
+        return solo_probe_cache_matches(cache, st);
+    }
+    static void solo_probe_cache_record_for_test(SoloProbeCache& cache, const NetState& st) {
+        solo_probe_cache_record(cache, st);
+    }
+    // Tests only: expose PassRollbackState / PassRollbackAction evaluation for unit testing.
+    using TestPassRollbackState = PassRollbackState;
+    using TestPassRollbackAction = PassRollbackAction;
+    static PassRollbackAction eval_pass_rollback_for_test(PassRollbackState& s, int iter, long long cur_routed,
+                                                          std::size_t cur_conflicts, long long cur_vertices) {
+        return eval_pass_rollback(s, iter, cur_routed, cur_conflicts, cur_vertices);
+    }
 private:
     // run()'s setup, up to the point where routing starts. False when there is no grid.
     bool prepare(RouteResult& res);
@@ -2351,8 +3379,10 @@ private:
 
     // Failure diagnostics for incomplete nets (RouterOptions::explain_unrouted), run after
     // pull-tight so every path is searched and checked against the copper the board ends with.
-    void explain_unrouted_nets(RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>* pre_smooth);
-    void sync_smoothed_copper(const RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth);
+    void explain_unrouted_nets(RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>* pre_smooth,
+                               const std::vector<std::size_t>* smoothed_wire_counts = nullptr);
+    void sync_smoothed_copper(const RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth,
+                              const std::vector<std::size_t>* smoothed_wire_counts = nullptr);
 
     // Failure diagnostics for one incomplete net (RouterOptions::explain_unrouted). Each
     // unjoined pad's connection is searched again with sharing allowed but heavily

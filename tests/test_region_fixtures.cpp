@@ -744,3 +744,34 @@ TEST_CASE("item 14 fixtures: deterministic across thread counts and self_check",
         CHECK(session_text(b, r1) == session_text(b, r4));
     }
 }
+
+TEST_CASE("item 14 fixture: impossible region stays byte-identical through witnessed-neighbourhood repair across 1t/4t/8t",
+          "[item14][fixture][oracle][determinism]") {
+    const Board b = read_dsn(make_dsn(rollback_impossible_spec()));
+    RouterOptions off = interf_u_opts();
+    off.grid_um = 100;
+    off.max_iterations = 2;
+    off.repair_rounds = 0;
+    const RouteResult before = route_board(b, off);
+    CHECK(check_result_sound(b, off, before).empty());
+
+    RouterOptions on = off;
+    on.repair_rounds = 2;
+    on.threads = 1;
+    const RouteResult r1 = route_board(b, on);
+    const RegionOracleReport rb =
+        evaluate_region_oracle(b, on, before, r1, net_set(b, {"BLOCKER", "BLOCKED"}), RegionExpectation::RollbackUnchanged);
+    for (const auto& f : rb.failures) UNSCOPED_INFO(f);
+    CHECK(rb.ok());
+    CHECK(rb.session_byte_identical);
+
+    for (int threads : {4, 8}) {
+        RouterOptions ot = on;
+        ot.threads = threads;
+        ot.self_check = false;
+        const RouteResult rt = route_board(b, ot);
+        CHECK(rt.connections_routed == r1.connections_routed);
+        CHECK(rt.expansions == r1.expansions);
+        CHECK(session_text(b, rt) == session_text(b, r1));
+    }
+}

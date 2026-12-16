@@ -10,6 +10,7 @@
 // reported as unrouted rather than emitted.
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -18,8 +19,16 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/bus_guidance.hpp"
+#include "kr/current_sizing.hpp"
+#include "kr/dru_rules.hpp"
+#include "kr/power_planes.hpp"
+#include "kr/escape_lanes.hpp"
 
 namespace kr {
+
+struct InitialSessionStats;
+class LiveViewServer;
 
 // Progress report, delivered through RouterOptions::progress.
 struct Progress {
@@ -93,11 +102,32 @@ struct RouterOptions {
     // at that width within this distance of the pad (0 = disabled).
     double neckdown_um = 1000;
     double plane_fanout_um = 3000;    // skipped nets with a pour: max reach of a pad's stub to a via into the pour (0 = off)
+    // Automatic and explicit power-plane planning (plan items 17, 65, 68). Off by default so
+    // default routing stays 100% byte-identical.
+    bool auto_planes = false;
+    std::vector<std::string> plane_specs;        // explicit NET:LAYER assignments
+    double plane_share_um = 0.0;                 // hierarchical leader/follower plane-via sharing radius in um (0 = off)
+    std::vector<std::string> plane_solid_nets;   // nets using solid pad connections (connect_pads yes) instead of thermals
+    std::vector<std::pair<std::string, double>> layer_copper_thickness_um;  // optional per-layer copper thickness from KiCadStackup
+    // IPC-2152 copper-weight current sizing, plane stitching/return vias, and foreign obstacle zones (Step W3).
+    // All off / empty by default so default routing stays 100% byte-identical.
+    std::vector<NetCurrentSpec> net_currents;    // declared net/connection currents (--net-current / --currents-file)
+    double temp_rise_c = kDefaultDeltaTC;        // default IPC-2152 temperature rise in C (--temp-rise-c, default 10 C)
+    double stitch_spacing_mm = 0.0;              // deterministic stitching via grid spacing in mm (0 = off)
+    bool obstacle_zones = false;                 // treat pre-existing foreign copper pour zones as hard copper obstacles
+    std::optional<KiCadStackup> stackup;         // optional native KiCadStackup for copper thickness & via barrel span
     // Nets not to route at all (e.g. ones a copper pour will connect). Their pads still
     // block other nets.
     std::vector<std::string> skip_nets;
-    int max_iterations = 40;          // negotiation passes
+    int max_iterations = 20;          // negotiation passes (20 for wide-batch default; sequential defaults to 40)
     int stall_iterations = 6;         // stop negotiating after this many passes without fewer conflicts (0 = never)
+    // Step S12 (plan item 40, decision 32): sequential negotiation marginal-yield stop rule
+    // (yield_w4_m40M_p10). Stops sequential negotiation (not wide_batch) at the end of pass
+    // iter + 1 >= yield_stop_min_pass when the last yield_stop_window passes spent strictly more
+    // than yield_stop_exp_per_cleared * max(1, best_conflicts_cleared) expansions. 0 disables.
+    int yield_stop_window = 4;
+    int yield_stop_min_pass = 10;
+    long long yield_stop_exp_per_cleared = 40'000'000LL;
     double via_cost = 0;              // 0 = automatic (in grid steps)
     double bend_cost = 0.25;
     double layer_direction_cost = 0;  // extra cost (x step) against a layer's preferred direction: even layers horizontal, odd vertical          // extra cost per direction change (grid steps)
@@ -138,8 +168,16 @@ struct RouterOptions {
     bool repair_bar_locked = false;
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
-    // inward; kept only where a connection uses it.
-    bool escape_planner = false;
+    // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
+    // --no-escape-planner turns it off.
+    bool escape_planner = true;
+    // Step R6 (plan item 55, opt-in): directional escape lanes and ordered bus fan-outs for
+    // regular 2D BGA pin arrays and multi-row connector/bus headers. Default OFF so default
+    // routing and --escape-planner stay 100% bit-identical.
+    bool escape_lanes = false;
+    // Internal/test knob (no CLI option): enable topology-first monotonic channel ordering
+    // before grid embedding when escape_lanes is active (default true).
+    bool escape_lanes_topology_first = true;
     // Congestion-aware global routing (plan item 11, opt-in): before detailed negotiation, run a
     // capacity-constrained coarse global router, guide detailed searches along adaptively widened
     // corridors, and re-plan conflicting nets on real occupancy once after pass 3.
@@ -149,6 +187,13 @@ struct RouterOptions {
     // on small grids without slowing down coverage builds.
     std::size_t global_min_cells = 0;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
+    // Plan item 87 (Step C12): opt-in post-negotiation soft high-via-cost renegotiation
+    // (2.5x via cost, falling back to 1.6x on non-improvement), mid-negotiation solo-unroutable
+    // pruning with rip-up cascade capping, and mid-negotiation bad-pass explosion rollback.
+    // All off by default so default routing stays 100% byte-identical.
+    bool via_renegotiate = false;
+    bool prune_unroutable = false;
+    bool pass_rollback = false;
     // Incremental routing. Existing copper (the DSN's wiring) joins the pads it touches: those
     // connections count as routed (NetRoute::connections_existing), and a new connection may
     // end anywhere on that copper. -1 = on when the DSN has wiring, 0 = off (existing copper is
@@ -210,9 +255,15 @@ struct RouterOptions {
     // Plan item 64: true Jacobi wide-batch CPU routing (per-context own-stamp subtraction, K=4
     // hash-partitioned negotiation waves with wave-0 power-net co-scheduling and small-tail
     // fallback, batched second_chance with parallel reverse-clearance retries, and batched
-    // cleanup). Opt-in; changes routes relative to sequential negotiation and stays deterministic
-    // independent of thread count.
-    bool wide_batch = false;
+    // cleanup). Default on (Step S8); stays deterministic independent of thread count. Set
+    // false (--no-wide-batch) for sequential negotiation.
+    bool wide_batch = true;
+    // Plan item 77 (Step MC5): opt-in single-CCD deterministic sharded-ownership parallel A*
+    // inside slow solo default-class searches (> 100,000 expansions). Partitions the open list
+    // and node ownership across Q = 8 fixed 2D shards on up to 8 physical cores sharing one L3
+    // cache; off by default, changes routes relative to serial A* when triggered, and stays
+    // byte-identical across any thread count (1t == 4t == 8t == 16t == 32t).
+    bool parallel_astar = false;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
@@ -255,10 +306,24 @@ struct RouterOptions {
     // No replica is made until the units of these phases have cost this many expansions: a
     // board whose later phases are short never pays for one.
     long long speculate_after = 2'000'000;
+    // Tests only (no command-line option): force 32x32 tile-paged per-worker A* scratch even when
+    // flat whole-board scratch fits inside max_scratch_mb, so unit tests can verify flat == paged
+    // bit-identity and paged PagePool / recycling invariants on small synthetic boards.
+    bool force_paged_scratch = false;
     // Tests only (no command-line option): 1 = no replica can be built, 2 = none can be brought
     // to the router's state, 3 = only the first crew thread can be started, 4 = a unit fails as
     // it runs on a replica. Either way the routing thread runs the units itself.
     int speculate_break = 0;
+    // Plan item 78 (Step MC6b): opt-in deterministic multi-strategy parallel portfolio.
+    // 1 = off (default, byte-identical to single-run routing); 2..16 = run N independent
+    // deterministic routing configurations concurrently and pick the single best legal solution
+    // by portfolio_better() (0 verifier violations, most routed, fewest vias, shortest track,
+    // lowest attempt index). Attempt 0 is always the unmodified baseline configuration.
+    int portfolio = 1;
+    // Plan item 86 (Step P6): best-so-far atomic checkpoints, initial .ses resume, and watchdog.
+    bool checkpoint = false;          // atomically write best-so-far .ses on stage improvements
+    std::string initial_session;      // existing Specctra .ses loaded as initial wiring
+    double watchdog_s = 30.0;         // emit watchdog progress when a stage exceeds N s (0 = off)
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -267,11 +332,65 @@ struct RouterOptions {
     // time limit were reached, keeping the best routing found so far.
     std::function<void(const Progress&)> progress;
     std::function<bool()> cancel;
+    // Optional checkpoint snapshot sink invoked on the routing thread (or serialized by the
+    // portfolio orchestrator) when on_checkpoint is set. When checkpoint == true, fires after
+    // escape/prepare, every negotiation pass, endgame, repair/cleanup passes, and verify; when
+    // checkpoint == false, fires only at settled conflict-free boundaries for in-memory retention.
+    std::function<void(const struct RouteResult&, const std::string&, int)> on_checkpoint;
+    // Optional sink for watchdog progress lines (must be thread-safe; required for watchdog
+    // output so the background timer thread never invokes a non-thread-safe `log` sink).
+    std::function<void(const std::string&)> watchdog_log;
+    // Optional monotonic clock for phase timing profiling (default: std::chrono::steady_clock::now).
+    // Primarily for deterministic unit tests verifying phase-timing isolation around checkpoints.
+    std::function<std::chrono::steady_clock::time_point()> profile_clock;
     // The least time between two calls of cancel, in milliseconds. 0 or less asks it at every
     // check, which is what a test that must not depend on the clock sets.
     int cancel_poll_ms = 100;
     bool profile_endgame = false;  // time the serial route calls for each selected conflicting net
     bool profile_residual = false;  // endgame, clean-up and the existing speculation crew
+    // Plan item 85 (Step P5): optional local browser live viewer (--live, --live-port).
+    // Binds strictly to 127.0.0.1 (port 0 = OS-assigned ephemeral port). Changes no route unless Stop is triggered.
+    bool live = false;
+    int live_port = 0;
+    LiveViewServer* live_view = nullptr;             // optional externally-owned live viewer bridge
+    const LiveViewServer* live_stop_source = nullptr;  // internal: shared pass-boundary stop signal (portfolio)
+    // Plan item 81 (Step MC9): opt-in fixed-tree Region-Based Net Decomposition (RND) with
+    // exact-clearance portals guiding coarse global corridors and disjoint regional endgame waves.
+    // Off by default so default routing stays 100% byte-identical.
+    bool rnd_decompose = false;
+    // Plan item 81 (Step MC9): opt-in deterministic parallel wave execution for endgame
+    // (settle_conflicts) and second_chance using sparse per-worker RepairOverlay with canonical
+    // net-order conflict-free commit. Off by default so default routing stays 100% byte-identical.
+    bool parallel_endgame = false;
+    // Tests only (no command-line option): bypass calibrated RND size gates (`min_nets_for_rnd`,
+    // `min_spanning_conns`) so small synthetic unit tests exercise RND portal decomposition.
+    bool rnd_force_enable = false;
+    // Plan item 66 (PR 2): opt-in span-aware blind, buried, micro-via and via-in-pad routing.
+    // Off by default so default through-via routing stays 100% bit-identical ([golden]).
+    bool allow_partial_vias = false;
+    double blind_via_cost_mult = 1.0;     // cost multiplier relative to via_cost for blind vias
+    double buried_via_cost_mult = 1.15;   // cost multiplier relative to via_cost for buried vias
+    double microvia_cost_mult = 0.85;     // cost multiplier relative to via_cost for micro-vias
+    // Plan item 70 (PR 2): opt-in endpoint-clustered bus corridors, middle-out ordering,
+    // neighbour attraction, User.* guide polylines, and QFN under-pad/paired escape parity.
+    // All off/empty by default so default routing stays 100% bit-identical ([golden]).
+    bool bus_corridors = false;
+    bool bus_optimize_stub_layers = true;
+    BusClusterOptions bus_options;
+    BusAttractionParams bus_attraction;
+    std::vector<GuidePolyline> guide_polylines;  // in Board Y-up frame (um)
+    GuideCorridorOptions guide_options;
+    std::vector<int> bus_net_order_override;     // optional deterministic priority order for pass 1
+    bool qfn_underpad_escape = false;
+    // Plan item 67 (PR 2): opt-in .kicad_dru custom rules, rule areas, keepouts, routing
+    // policies, Kelvin star-point routing, and disclosed fab-tier recovery ladder.
+    // All off/empty by default so default routing stays 100% bit-identical ([golden]).
+    const DruRuleEngine* dru_engine = nullptr;               // non-owning compiled DRU engine
+    std::vector<LayerCostOverride> layer_cost_multipliers;   // per-layer routing cost multipliers (finite > 0)
+    std::vector<NetLayerRestriction> net_layer_restrictions; // per-net/class allowed copper layer restrictions
+    std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
+    std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing
+    EscalationPolicy escalation;                             // StrictSizes (default) vs Disclosed fab-tier ladder
 };
 
 struct RoutedWire {
@@ -318,6 +437,8 @@ struct NetRoute {
     int connections_off_board = 0;  // left out of `connections`: they end on a pad off the board
     // Of connections_routed, those existing copper already made (incremental routing).
     int connections_existing = 0;
+    bool fanout = false;
+    std::vector<uint8_t> fanout_pads;  // per Board::nets[ni].pads: 1 iff plan_fanout() marked this pad for a fanout tap          // skipped net routed as pad-to-plane fanout stubs
     std::vector<std::string> issues;  // why the net is incomplete, one line per reason (pads listed)
     std::vector<UnroutedExplain> explain;  // per unrouted pad, with RouterOptions::explain_unrouted
     bool complete() const { return connections_routed == connections; }
@@ -555,6 +676,12 @@ struct PhaseProfile {
     std::optional<std::vector<EndgameChoice>> endgame_attempts;
     std::optional<std::vector<CleanupChoice>> cleanup_choices;
     std::vector<ViaReduceAttempt> via_attempts;
+    // Plan item 81 (Step MC9): deterministic RND portal and parallel endgame/second_chance telemetry.
+    int rnd_regions = 0;
+    int rnd_portals_placed = 0;
+    int parallel_endgame_waves = 0;
+    int parallel_endgame_nets = 0;
+    int parallel_endgame_conflicts_deferred = 0;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
@@ -755,6 +882,65 @@ struct OffBoardPad {
     PadPlace place = PadPlace::Outside;
 };
 
+// Final-copper clean-up audit metrics (plan item 16 / #144): counted on the surviving
+// routed copper after smoothing and verification. Report-only; gates nothing.
+struct CopperAudit {
+    int vias = 0;
+    int segments = 0;
+    double track_mm = 0.0;
+    int right_angle_corners = 0;      // degree-2 same-net same-layer joints with a 90 deg turn
+    int acute_corners = 0;            // same-net same-layer joints leaving an acute (<85 deg) angle (e.g. 135 deg turn)
+    int stubs = 0;                    // degree-1 track ends touching no pad, via or other copper of their net
+    int vias_in_smd_pads = 0;         // routed vias whose hole centre lies inside a single-layer pad of their net
+    int width_changes_neckdown = 0;   // same-net width-change joints within neckdown_um of a same-net pad
+    int width_changes_other = 0;      // same-net width-change joints outside any pad's neck-down zone
+    double close_run_mm = 0.0;        // mm of parallel track hugging another net's track while room exists opposite
+};
+
+// Per-worker A* scratch summary (plan item 75, Step MC3 / MC3b). Report-only.
+struct ScratchTilesReport {
+    std::string scratch_mode = "flat";   // "flat" when flat scratch fits all workers, else "paged"
+    int contexts_ready = 0;              // worker contexts initialized during the run
+    long long tiles_3d_total = 0;        // total 32x32 tiles across all layers (per worker)
+    long long tiles_2d_total = 0;        // total 32x32 tiles on one layer (per worker)
+    long long node_tiles_peak_sum = 0;   // sum of per-worker peak active NodeRec tiles
+    long long node_tiles_peak_max = 0;   // max single-worker peak active NodeRec tiles
+    long long site_tiles_peak_sum = 0;   // sum of per-worker peak active SiteRec tiles
+    long long occ_tiles_peak_sum = 0;    // sum of per-worker peak active OccMemo tiles
+    long long slab_bytes_total = 0;      // retained slab bytes across all contexts at end of run
+    long long dir_bytes_total = 0;       // pointer directory bytes across all contexts
+    long long recycles = 0;              // total between-net tile directory recycles
+    long long slab_frees = 0;            // overflow slabs returned to the OS during recycles
+    long long warm_reuses = 0;           // warm tiles reused without zero-fill after recycle
+};
+
+// One attempt of a deterministic parallel portfolio run (RouterOptions::portfolio > 1; plan item 78).
+struct PortfolioAttemptReport {
+    int index = 0;
+    std::string label;
+    int routed = 0;
+    int connections = 0;
+    int violations = 0;
+    int vias = 0;
+    double track_mm = 0.0;
+    long long expansions = 0;
+    double seconds = 0.0;
+    bool stopped_early = false;
+};
+
+// Summary of a deterministic parallel portfolio run (plan item 78). size == 0 when portfolio <= 1.
+struct PortfolioReport {
+    int size = 0;
+    int winner_index = 0;
+    std::string winner_label;
+    std::vector<PortfolioAttemptReport> attempts;
+};
+
+// Strict deterministic total order for portfolio attempts: returns true iff `a` strictly beats `b`.
+// Ranking: fewer verifier violations (0 beats >0) -> more connections routed -> fewer vias ->
+// shorter total track length (quantized to 1 um / 1e-3 mm) -> lower attempt index.
+bool portfolio_better(const PortfolioAttemptReport& a, const PortfolioAttemptReport& b);
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -807,10 +993,47 @@ struct RouteResult {
     std::vector<SearchProfile> top_searches; // most expansions first (RouterOptions::profile_searches)
     WorkProfile work;
     LargePagesReport large_pages;
+    ScratchTilesReport scratch_tiles;
+    CopperAudit audit;
+    PortfolioReport portfolio;
+    PowerPlanePlanReport power_planes;
+    CurrentSizingReport current_sizing;
+    // Plan item 87 (Step C12): opt-in telemetry counters (all 0 when flags are off).
+    int via_reneg_attempts = 0;
+    int via_reneg_commits = 0;
+    int via_reneg_fallbacks = 0;
+    int via_reneg_vias_removed = 0;
+    int pruned_unroutable_nets = 0;
+    int pass_rollbacks = 0;
+    EscapeLaneReport escape_lanes;
     std::vector<std::string> notes;
+    // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.
+    int partial_vias_placed = 0;
+    int microvias_placed = 0;
+    int via_in_pad_placed = 0;
+    // Plan item 70 (PR 2): deterministic telemetry for bus corridors and User.* guide polylines.
+    int bus_clusters_planned = 0;
+    int bus_nets_guided = 0;
+    int guide_polylines_applied = 0;
+    int bus_stub_layer_swaps = 0;
+    // Plan item 67 (PR 2): disclosed fab-tier recovery ladder and Kelvin star-point audit telemetry.
+    bool used_fab_floor_escalation = false;
+    std::vector<std::string> escalated_nets;
+    std::string escalation_report_json;
+    int kelvin_violations = 0;
 };
 
+// Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`
+// via apply_initial_session() or use route_board_with_session() so the augmented Board is
+// preserved for write_ses() and verify_routes()); throws std::invalid_argument otherwise.
 RouteResult route_board(const Board& board, const RouterOptions& opt);
+
+// Load `opt.initial_session` (when non-empty) into `board` via apply_initial_session(),
+// mutating `board` in place so callers retain all resumed copper and padstacks for write_ses()
+// and verify_routes(), then route `board`. Any import warnings are appended to `board.warnings`
+// and `RouteResult::notes`, forwarded to `opt.log` when set, and optionally returned via `stats_out`.
+RouteResult route_board_with_session(Board& board, const RouterOptions& opt,
+                                     InitialSessionStats* stats_out = nullptr);
 
 // Exact clearance check of routed copper against pads, keepouts, the board edge
 // and other nets' routed copper. Pre-existing pad-to-pad issues are not reported.

@@ -145,11 +145,18 @@ struct KiCadPad {
     double rotation_deg = 0.0;            // board-frame pad rotation in degrees
     Vec2 size_um;
     double drill_um = 0.0;
+    Vec2 drill_offset_um;                 // pad-local copper offset from (drill ... (offset ox oy))
     std::vector<std::string> copper_layers;
     std::optional<double> package_length_um;  // from (die_length <mm>)
     std::optional<double> package_delay_ps;   // from (die_delay <ps>)
     std::string pin_function;
     std::string pin_type;
+    bool locked = false;
+    std::optional<int> zone_connect;
+    std::size_t byte_start = 0;
+    std::size_t byte_end = 0;
+    std::size_t zone_connect_start = 0;
+    std::size_t zone_connect_end = 0;
 
     bool on_layer(std::string_view layer) const;
     Shape copper_shape_world() const;
@@ -190,7 +197,7 @@ struct KiCadVia {
     Vec2 position_um;
     double size_um = 0.0;
     double drill_um = 0.0;
-    std::string via_type = "through";     // "through", "blind", "micro"
+    std::string via_type = "through";     // "through", "blind", "buried" (emitted as blind), "micro"
     std::string start_layer;
     std::string end_layer;
     std::vector<std::string> span_layers; // inclusive copper layers in board order
@@ -198,6 +205,15 @@ struct KiCadVia {
     int net_id = -1;
     std::string uuid;
     bool locked = false;
+    bool free = false;                    // KiCad (free yes) — via not bound to a net
+    bool remove_unused_layers = false;    // KiCad (remove_unused_layers yes)
+    bool keep_end_layers = false;         // KiCad (keep_end_layers yes)
+    bool filled = false;                  // KiCad 10 (filling yes) — filled via-in-pad (IPC-4761)
+    bool capped = false;                  // KiCad 10 (capping yes) — capped via-in-pad (IPC-4761 Type VII)
+    std::string backdrill_start_layer;    // KiCad 10 (backdrill (layers "<start>" "<end>"))
+    std::string backdrill_end_layer;
+    double backdrill_size_um = 0.0;       // optional KiCad 10 (backdrill (size <mm>)) in um (0 = omitted)
+    std::string padstack_raw;             // optional verbatim KiCad (padstack ...) S-expression
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
@@ -221,12 +237,42 @@ struct KiCadZone {
     std::string uuid;
     std::vector<std::string> layers;
     bool is_keepout = false;
+    int priority = 0;
+    double clearance_um = 200.0;
+    double min_thickness_um = 200.0;
+    double thermal_gap_um = 250.0;
+    double thermal_bridge_width_um = 300.0;
+    std::string connect_pads_mode = "thermal";  // "thermal", "yes", "no", "thru_hole_only"
+    double hatch_pitch_um = 500.0;
+    int island_removal_mode = 0;                // 0 = always remove, 1 = never, 2 = below min area
     std::vector<Vec2> outline_um;
     std::vector<KiCadFilledPolygon> filled_polygons;
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
 };
+
+// Deterministic RFC-4122 UUIDv5 derived from (net_name, layer_spec, index).
+std::string deterministic_zone_uuid(std::string_view net_name, std::string_view layer_spec,
+                                    std::size_t index = 0);
+
+// Format a KiCadZone as a valid KiCad 10 S-expression `(zone ...)` block.
+std::string format_kicad_zone(const KiCadZone& zone, std::size_t emit_index = 0,
+                              bool uses_named_nets = false, int net_id = -1,
+                              std::string_view indent = "\t", std::string_view newline = "\n");
+
+struct KiCadPcb;
+
+// Build a native KiCadVia record from a Board's ViaPadstack and position (converting DSN Y-up to
+// KiCad Y-down when `flip_y` is true). Maps Blind/Buried -> via_type="blind", Micro -> "micro",
+// Through -> "through" with exact inclusive copper layer endpoints. When `target_pcb` is provided,
+// DSN layer aliases (e.g. "Top_layer") are mapped to canonical KiCad layer names ("F.Cu", etc.).
+// Preserves plugged/capped via-in-pad treatment (`filled`/`capped`), backdrill layer spans, and
+// resolves unknown (`drill == 0`) drills using the CLI fallback (`std::min(0.75*d, max(150, 0.5*d))`).
+// Throws std::invalid_argument if `padstack_index` is out of range, or the padstack has
+// non-positive diameter or an invalid backdrill span.
+KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 pos_um,
+                        bool flip_y = true, const KiCadPcb* target_pcb = nullptr);
 
 struct KiCadBoardProperty {
     std::string key;
@@ -236,18 +282,31 @@ struct KiCadBoardProperty {
     std::size_t byte_end = 0;
 };
 
+// Per-pad lossless `(zone_connect <mode>)` override (0=none / disconnected from zones,
+// 1=thermal relief, 2=solid connect). When `position_um` (KiCad world coords, Y down) is
+// provided, disambiguates duplicate same-numbered pads on the footprint (e.g. `MP`, `MP@1`).
+struct KiCadPadZoneConnectEdit {
+    std::string footprint_ref;
+    std::string pad_number;
+    int zone_connect = 2;
+    std::optional<Vec2> position_um;
+};
+
 // Lossless edit specification applied onto an existing KiCadPcb's raw_text.
 struct KiCadEditSet {
     std::vector<std::size_t> remove_top_level_indices;
     std::vector<std::pair<std::size_t, std::string>> replace_top_level_raw;
     std::vector<KiCadSegment> add_segments;
     std::vector<KiCadVia> add_vias;
+    std::vector<KiCadZone> add_zones;
     std::vector<KiCadBoardProperty> upsert_properties;
+    std::vector<KiCadPadZoneConnectEdit> set_pad_zone_connect;
     std::vector<std::string> append_raw_elements;
 
     bool empty() const {
         return remove_top_level_indices.empty() && replace_top_level_raw.empty() &&
-               add_segments.empty() && add_vias.empty() && upsert_properties.empty() &&
+               add_segments.empty() && add_vias.empty() && add_zones.empty() &&
+               upsert_properties.empty() && set_pad_zone_connect.empty() &&
                append_raw_elements.empty();
     }
 };

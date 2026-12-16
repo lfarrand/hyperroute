@@ -94,6 +94,124 @@ runs including a full `--large-pages` diagnostic check (`first_refusal == null`,
 backing). Full data:
 [bench/sweeps/2026-12-14_m2-pc-timing-protocol](../bench/sweeps/2026-12-14_m2-pc-timing-protocol/README.md).
 
+**Main-thread CCD pinning (2026-12-14 to 2026-12-15, Step M3 — closed in `#196`):** on `origin/main` (`73110c89`, 78
+exclusive-slot ordinary-page runs across `interf_u`, `kit-dev-coldfire-xilinx_5213`, and `video`,
+100% `.ses` SHA-256 and `pc/0018` expansion match), pinning only the main thread to either physical
+core on **CCD1** (`CPU 20` or `CPU 26`, workers unrestricted on all 32 logical CPUs) beat Windows
+normal scheduling in **14 of 15** balanced rounds per core (`+5.26%` to `+15.32%` median paired
+saving) and cut `coldfire` spread from **`17.99%`** (`free`) / **`24.44%`** (CCD0 `CPU 4`) to
+**`3.32%–4.66%`**, directly explaining the `~1.3×` CCD0 bimodal shifts seen in Steps S4/S5. Normal
+scheduling remains the default; `tools/ab_bench.py --pin-main-cpu <N>` exposes opt-in main-thread
+pinning on Windows with topology validation and live worker-mask auditing. Separate-day `2026-12-15`
+Ticket Step 10 verification (`#196`, [qualification evidence](../bench/sweeps/2026-12-15_mc3b-m3step10-c8c9-qualification/README.md))
+passed on `interf_u` (`+16.82%`, `3/3` wins) and `coldfire` (`+16.05%`, `3/3` wins, **`0.87%`** spread)
+with `ci_regression.py` and `determinism.py` `8/8` PASS, closing Step M3. Step 7–9 data:
+[bench/sweeps/2026-12-14_m3-main-thread-pinning](../bench/sweeps/2026-12-14_m3-main-thread-pinning/README.md).
+
+**Step S5 `--wide-batch` 29-board record (2026-12-14, Plan item 64):** on `origin/main`
+(`73110c89`, AMD clang 24.0.0git Release `-O3 -ffp-contract=off`, ordinary pages, exclusive slot),
+opt-in `--wide-batch` (32 threads requested; default `--max-scratch-mb 2048` caps `video` to 4
+workers and `coldfire` to 9) was recorded in
+[pc/0019](../bench/history/pc/0019_2026-12-14_step-s5-item-64-wide-batch-on-windows_73110c8.json)
+(`2,780/2,835` demos, `-18` vs `pc/0018`, `1,285` vias, `0` new DRC) and
+[krt-boards/0012](../bench/history/krt-boards/0012_2026-12-14_step-s5-item-64-wide-batch-on-krt-boards_73110c8.json)
+(`3,786/4,688` KRT, `-63` vs `krt-boards/0011`, `1,525` vias, `6` new `copper_edge_clearance` DRC
+violations on `watchy`, `0` on the other 20 KRT boards), with `29/29` exact `1t == 8t == 32t`
+`.ses` SHA-256 and expansion determinism and interleaved A/B speed verification (`video`
+`379.85 s -> 139.05 s`, `2.73×`, `coldfire` `1.31×`, `interf_u` `1.19×`; short of Step S8's
+`>= 3.00×` bar on `video` due to the 4-worker scratch cap and Step C6's serial
+`layer-change reroute`). `FULL_BASELINES` stays on default-settings `pc/0018`. Full evidence:
+[bench/sweeps/2026-12-14_s5-wide-batch-29boards](../bench/sweeps/2026-12-14_s5-wide-batch-29boards/README.md).
+
+**Step C7 `--escape-planner` 29-board record (2026-12-14, Plan items 15 and 29):** on `origin/main`
+(`3ee6f87c`, AMD clang 24.0.0git Release `-O3 -ffp-contract=off`, ordinary pages, 32 threads),
+opt-in `--escape-planner` was recorded in
+[pc/0020](../bench/history/pc/0020_2026-12-14_step-c7-items-15-and-29-escape-planner-on-windows_3ee6f87.json)
+(`2,799/2,835` demos, `+1` vs `pc/0018`: `coldfire` `531 -> 534` `+3` passing `PLANNER_BASELINES`,
+`video` `1,429 -> 1,427` `-2`; `1,791` vias, **`+482` / `+36.82%`** vs `1,309`; `0` new DRC) and
+[krt-boards/0013](../bench/history/krt-boards/0013_2026-12-14_step-c7-items-15-and-29-escape-planner-on-krt-boards_3ee6f87.json)
+(`3,492/4,144` across 20 completed KRT boards, `-39` vs default on those 20 boards; `haasoscope_pro_max_test`
+timed out at the `1,200 s` harness cap; `orangecrab_ext_pll` and `ulx3s` are now `0` new DRC, but
+`watchy` added `7` new `copper_edge_clearance` DRC violations on `Track [GND] on F.Cu`). Interleaved
+Step M2 A/B verification (3 alternating rounds, ordinary pages, disjoint ranges) measured **`video`
+`2.60×` slower** (`245.51 s` -> `638.20 s`, `3,307.0M` vs `1,170.2M` expansions = `2.83×`) and
+`coldfire` `1.48×` slower (`32.02 s` -> `47.29 s`). `--escape-planner` passes 1 of 4 Step C9
+promotion bars (`coldfire` `534/534`) and fails 3 (`video` time, demo vias `<= +15%`, and 29-board
+clean DRC/completion). `FULL_BASELINES` stays on default-settings `pc/0018`. Full evidence and Step C8
+per-pad maps:
+[bench/sweeps/2026-12-14_c7-escape-planner-29boards](../bench/sweeps/2026-12-14_c7-escape-planner-29boards/README.md).
+
+**Steps MC2, S7, hybrid MC3, and Step C8/C9 exclusive M2 qualifications (2026-12-14 to 2026-12-15, PRs `#190`–`#194`, `#196`):**
+following Step S5 and Step C7, two exclusive-slot ordinary-page `--pin-main-cpu 20` qualification blocks
+([#194](../bench/sweeps/2026-12-14_mc2-s7-mc3-m2-qualification/README.md), 97 runs;
+[#196](../bench/sweeps/2026-12-15_mc3b-m3step10-c8c9-qualification/README.md), 84 runs) settled the
+follow-up gates on Lee's PC:
+- **Step MC2 (`#190`) + Step S7 (`#191`) + Hybrid Step MC3 (`#193`):** parallel `layer-change reroute`
+  passed `>= 2.5×` at `8t` vs `1t` on both `video` (`2.56×`, `26.90 -> 10.53 s`) and `coldfire`
+  (`2.56×`, `7.71 -> 3.01 s`, re-scoring Step S10 full late to `2.11×` / `2.54×`, closed short of `3.0×`);
+  Step S7 eliminated `watchy`'s cutout DRC (`0/29` new DRC) and recovered `+33` `--wide-batch`
+  connections (`7/8` demos at/above default, signed 9-board remaining trade list); and Hybrid MC3b
+  (zero-overhead flat dispatch + `32×32` tile-paged scratch with `recycle_warm()`) earned **KEEP**
+  (`<= 3%` `1t` overhead PASS on all 4 boards, `video` default `2 GiB` `4w -> 16w` **`1.41×` / `-29.01%`**
+  `93.01 -> 66.03 s` at **`2.62×` less RAM**, whole-board `video` **`4.40×` / `64.43 s`** vs `283.39 s`
+  default, `100%` bit-identical) — leaving **Step S8** (`--wide-batch` default) ready for Lee.
+- **Step C8 (`#192`) + Step C9 `video` A/B (`#196`):** selective 4-sided hollow QFP planning (`gap <= w_def_`,
+  dead-end 1-layer via omission) brought `--escape-planner` to `coldfire 534/534`, `video 1,435/1,458`
+  (`+6`, `-320` vias / `-57.41%` exp vs C7), 8-demo vias `+10.92% <= +15%`, `haasoscope` clean completion,
+  and `0` new DRC, with exclusive `video` M2 A/B **`1.189×`** (`283.70 -> 337.26 s`) — 3/4 Step C9
+  scorecard ready for Lee.
+- **Step MC6(b) deterministic `--portfolio N` (2026-12-14, PR `#195`):** opt-in `--portfolio 8`
+  ([evidence](../bench/sweeps/2026-12-14_mc6b-deterministic-portfolio/README.md), `in use` slot
+  functional/DRC check — no exclusive wall-time claim) closed **`+40` additional KiCad 10.0.8-verified
+  clean connections** across 11 incomplete boards (`StickHub 226/226`, `coldfire 534/534`,
+  `interf_u 199/200`, `video 1,439/1,458` `-37` vias, `+23` KRT, `0` new DRC, `1t == 8t == 16t`
+  identical, `4.0×` over `>= +10` kill bar); default `--portfolio 1` stays bit-identical.
+- **Latest default-settings PC records `pc/0021` and `krt-boards/0014` (2026-12-15, PR `#198` Step K2 Cause #2):**
+  exclusive-slot ordinary-page records under Step M2 for `plan_no_terminal_pad_access()` + wide-class
+  neck-down propagation ([pc/0021](../bench/history/pc/0021_2026-12-15_pr-198-step-k2-cause-2-no-terminal-pad-access-on-windows_0cb3814.json),
+  [krt-boards/0014](../bench/history/krt-boards/0014_2026-12-15_pr-198-step-k2-cause-2-no-terminal-pad-access-on-krt-boards_0cb3814.json),
+  [Step K2 Cause #2 evidence](../bench/sweeps/2026-12-15_k2-cause2-no-terminal/README.md)): 8 demos
+  **`2,798 / 2,835`** (`1,309` vias, `1,332.9M` exp, `388.73 s`, exact match to `pc/0018` and
+  `FULL_BASELINES` on all 8 demos), 21 KRT **`3,951 / 4,688`** (**`+102`** vs `krt-boards/0011`,
+  `10/21` complete including `tigard 290/290`, `haasoscope +28`, `rp2350 +25`, `watchy +19`,
+  `orangecrab +7`, `no-terminal` opens cut `202 -> 41` [`-79.7%`], `1,691` vias, `918.65 s`), and
+  **`0` new KiCad 10.0.8 DRC** across all 29/29 boards. `FULL_BASELINES` is now tied to
+  default-settings `pc/0021`.
+- **Steps MC6(a) (`#199`) and MC5 (`#200`) exclusive M2 qualification (2026-12-15, PR `#201`):**
+  210-run exclusive-slot ordinary-page `--pin-main-cpu 20` qualification
+  ([evidence](../bench/sweeps/2026-12-15_mc6a-mc5-m2-qualification/README.md)): PR `#199` (Zen 5
+  AVX-512 / AVX2 SoA exact-copper clearance) passed `29/29` default + `2/2` `--wide-batch` exact
+  `.ses` SHA-256 bit-identity with `0` resolved slowdowns (`2.75×–6.35×` kernel micro-screen;
+  `-1.56%` on 8 demos, `-3.44%` resolved on `coldfire --wide-batch`), merged under Lee's relaxed
+  memory/architecture keep criterion; PR `#200` (single-CCD `Q=8` sharded-ownership deterministic
+  parallel A*, [design evidence](../bench/sweeps/2026-12-15_mc5-single-ccd-parallel-astar/README.md))
+  measured `2.57×–3.23×` pure A* on solo `>= 100K` searches and `1.26×–1.46×` faster `endgame` on
+  heavy `--wide-batch` boards with `1t == 4t == 8t == 32t` determinism and `0` new DRC, and merged
+  gated behind opt-in `--parallel-astar` (default OFF, preserving `100%` SHA-256 bit-identity on
+  default and plain `--wide-batch` `video 1,420/1,458`).
+- **Step S13 (`#204`, Plan item 11, 2026-12-15):** 48-run exclusive-slot interleaved M2/M3 A/B
+  (`--pin-main-cpu 20`, ordinary pages) of opt-in `--global-route` vs default on all 8 KiCad demos
+  at `main` `76149457` ([evidence](../bench/sweeps/2026-12-15_s13-global-route-8demos/README.md)):
+  `video` resolved **`1.621×` faster** (`305.61 -> 188.49 s`, `-45.62%` exp) at `-6` routed
+  (`1,423/1,458`) and `pic_programmer` resolved `1.190×` faster (`125/125`), while `coldfire`
+  resolved **`0.505×` slower** (`34.06 -> 67.43 s`, `-7` routed) and `interf_u` resolved
+  **`0.439×` slower** (`4.62 -> 10.53 s`, `+1` routed) due to post-negotiation `repair` blow-up;
+  `0` new KiCad 10.0.8 DRC on all 8 demos and `1t == 32t` deterministic. Default promotion closed
+  **NO-GO**; `--global-route` stays opt-in as-is (item 11 closed `done 2026-12-15`).
+- **Step S14 / S15 (PR #205, Plan item 31, 2026-12-15):** 21 timed runs on `1×–16×` synthetic
+  tiled `video` (`1,458–23,328` connections) on Lee's PC (`--pin-main-cpu 20`, ordinary pages)
+  with **`0` new KiCad 10.0.8 DRC across `17/17` checked boards**: coarse global routing stays
+  **`<= 1.371%`** of router time (`9.40 s / 685.48 s`, `2,361,248` coarse nodes, `99.64%` hit rate
+  at `video-16x`) and peak memory stays **`<= 11.21 GiB`** (`8.9%` of `126 GiB`), while
+  `max_cells` (`60M`) coarsens the fine grid at `4×`/`8×`/`16×` (a fine-grid representation cap,
+  not a coarse-graph scaling limit). 3-round M2 interleaved A/B on `video-2x` (`--wide-batch
+  --global-route` vs `--wide-batch`) resolved **`1.492×` faster** (`249.85 -> 167.45 s`, `-45.66%`
+  exp, `3/3` wins) at `-45` routed (`2,745` vs `2,790/2,916`). Third coarse level closed **NO-GO**
+  (`N` left unset; item 31 closed `done 2026-12-15`). Phase P census at `16×` showed `60.8%–70.6%`
+  serial `endgame + second_chance`, `2 GiB` scratch capping `16 -> 7` workers despite `701 MiB`
+  paged slabs (`53K–81K` `slab_frees`), and pass-1 concurrency reaching `2,968` (`8×`) and `5,936`
+  (`16×`).
+
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test
 fails if the page and the records disagree. Nothing pins the other routers: `update`
@@ -230,8 +348,10 @@ twice, compares the files and all pads' positions, nets and classes, checks for 
 pads and prepares a DSN for each size. It compares every exported net's pin multiset with
 the source-derived tile mapping, including KiCad's aliases for duplicate pad numbers.
 It checks the matching project against the pinned project and verifies the DSN class
-memberships, widths, clearances and via padstacks. Routing and the crossover measurements
-remain open.
+memberships, widths, clearances and via padstacks. Step S14 (PR #205, 2026-12-15) measured `1×–16×`
+on Lee's PC with `0` new KiCad 10.0.8 DRC across `17/17` boards and closed item 31 / Step S15
+**NO-GO** on a third coarse level (`N` left unset: coarse stage stays `<= 1.371%` of router time
+and peak RAM stays `<= 11.21 GiB`, while `max_cells = 60M` coarsens the fine grid at `4×–16×`).
 
 ### The KiCad Routing Tools boards
 

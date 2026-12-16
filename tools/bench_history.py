@@ -53,7 +53,7 @@ PC_SERIES = "pc"
 SCHEMA = 2
 # Phase groups of the profile table: (column, phase name test).
 PHASE_GROUPS = [
-    ("setup", lambda n: n in ("setup", "static build", "escape planning")),
+    ("setup", lambda n: n in ("setup", "static build", "escape planning", "escape lanes")),
     ("negotiation", lambda n: n.startswith("negotiate ") or n in ("global route", "global replan")),
     ("endgame", lambda n: n == "endgame"),
     ("second chance", lambda n: n in ("second chance", "cleanup second chance")),
@@ -137,6 +137,18 @@ def condense(row):
     if rep.get("phases"):
         # Zero counts are left out: most phases run no batches.
         out["phases"] = [condense_phase(p) for p in rep["phases"]]
+    aud = rep.get("copper_audit")
+    if isinstance(aud, dict):
+        keep = {}
+        for k in ("vias", "segments", "right_angle_corners", "acute_corners", "stubs",
+                  "vias_in_smd_pads", "width_changes_neckdown", "width_changes_other"):
+            if k in aud:
+                keep[k] = int(aud[k])
+        for k in ("track_mm", "close_run_mm"):
+            if k in aud:
+                keep[k] = round(float(aud[k]), 3)
+        if keep:
+            out["audit"] = keep
     st = row.get("stages")
     if st:
         out["stages"] = {k: round(st[k], 2) for k in STAGE_KEYS if k in st}
@@ -208,6 +220,34 @@ def stage_table(rows, boards, synthetic=False):
         share = f"{100.0 * (total - st.get('route', 0.0)) / total:.0f}%" if total and all(k in st for k in keys) else "–"
         out.append(f"| {corpus.board_label(SHORT.get(r['board'], r['board']), synthetic)} | " + " | ".join(cells) +
                    f" | {share} |")
+    return out
+
+
+def quality_table(rows, boards, synthetic=False):
+    """Markdown table of final-copper audit counts per board (plan item 16 / #144). Report-only;
+    rendered only for records whose rows carry `audit`."""
+    rows = [r for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards))
+            if r.get("audit")]
+    if not rows:
+        return []
+    out = ["Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and "
+           "acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose "
+           "hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other "
+           "width-change joints, and *close-run* is millimetres of track hugging a parallel foreign "
+           "track while shifting opposite by min(w/4, clearance/2) stays clear.", "",
+           "| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |",
+           "|---|---|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        a = r["audit"]
+        w_neck = a.get("width_changes_neckdown", 0)
+        w_other = a.get("width_changes_other", 0)
+        tr = a.get("track_mm", r.get("track_mm", 0.0))
+        cr = a.get("close_run_mm", 0.0)
+        out.append(f"| {corpus.board_label(SHORT.get(r['board'], r['board']), synthetic)} | "
+                   f"{a.get('vias', r.get('vias', ''))} | {a.get('segments', '')} | {tr:.1f} | "
+                   f"{a.get('right_angle_corners', 0)} | {a.get('acute_corners', 0)} | "
+                   f"{a.get('stubs', 0)} | {a.get('vias_in_smd_pads', 0)} | "
+                   f"{w_neck}/{w_other} | {cr:.2f} |")
     return out
 
 
@@ -504,7 +544,8 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
         off = sum(entry_board_off(e).get(r["board"], 0) for r in rows)
         block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} |{' | |' if gaps else ''} {pct} | | {secs:.1f} | | | | "
                      f"{violations_text(viol, any(capped(r) for r in rows))} |")
-        for extra in (phase_table(rows, boards, synthetic), stage_table(rows, boards, synthetic)):
+        for extra in (quality_table(rows, boards, synthetic), phase_table(rows, boards, synthetic),
+                      stage_table(rows, boards, synthetic)):
             if extra:
                 block += [""] + extra
         previous[label] = (e["label"], rows)

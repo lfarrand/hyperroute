@@ -537,7 +537,7 @@ def next_step_rows(text):
     for line in text.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split(" | ")]
         title = len(cells) == 6 and re.match(r"\*\*(.+?)\*\*<br>", cells[1])
-        if title and re.match(r"[A-Z]\d+$", cells[0]):
+        if title and re.match(r"[A-Z]+\d+$", cells[0]):
             rows.append((cells[0], title.group(1), step_cell(cells[3]), step_cell(cells[4]), cells[5]))
     return rows
 
@@ -973,6 +973,16 @@ class Parsers(unittest.TestCase):
         lost = rows[:2] + [("S3", "Third", ["H9"], ["S3"], "finished")]
         self.assertEqual(next_step_problems(lost, lost),
                          ["step S3 has the status 'finished'", "step S3 depends on ['H9', 'S3'], which is not another step"])
+        # Multi-letter lane codes (such as MC1) parse identically from the tables and the graph page.
+        mc_steps = self.STEPS + "| MC1 | **Multi**<br>Scale workers. | 73 | S2 | — | in progress |\n"
+        mc_page = self.PAGE.replace(
+            "]}</script>",
+            ', {"id": "MC1", "title": "Multi", "needs": ["S2"], "after": [], "status": "in progress"}]}</script>',
+        )
+        mc_rows = next_step_rows(mc_steps)
+        self.assertEqual(mc_rows[-1], ("MC1", "Multi", ["S2"], [], "in progress"))
+        self.assertEqual(next_step_page(mc_page), mc_rows)
+        self.assertEqual(next_step_problems(mc_rows, mc_rows), [])
 
 
 if __name__ == "__main__":

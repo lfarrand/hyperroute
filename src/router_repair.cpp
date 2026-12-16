@@ -4,13 +4,16 @@
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
 
+#include <cstring>
+#include <unordered_set>
+
 namespace kr::grid_router {
 
 void GridRouter::ov_stamp_net(Ctx& cx, int net, int delta) const {
     RepairOverlay& ov = *cx.ov;
     const NetState& st_ref = state_of(cx, net);
     if (st_ref.conns.empty()) return;
-    RepairOverlay::OvNet& entry = ov.ensure(net, states_, net_box_, net_stamped_, exact_items_, /*copy_exact=*/false);
+    RepairOverlay::OvNet& entry = ov.ensure(net, states_, net_box_, net_stamped_);
     entry.stamped = delta > 0 ? 1 : 0;
     if (delta > 0) build_exact_items_state(net, entry.st, entry.exact_items);
     else entry.exact_items.clear();
@@ -50,7 +53,7 @@ void GridRouter::ov_stamp_net(Ctx& cx, int net, int delta) const {
 
 bool GridRouter::repair_extra_left(Ctx& cx) {
     if (!cx.ov) return extra_left();
-    const long long spent = cx.expansions + cx.heur_expansions;
+    const long long spent = cx.expansions + cx.heur_expansions - cx.known_fail_expansions;
     const bool left = spent < cx.ov->budget_rem;
     if (!left) {
         cx.ov->starved = true;
@@ -322,6 +325,7 @@ GridRouter::RepairAttemptResult GridRouter::run_repair_attempt(Ctx& cx, int net,
             cx.clip_failed = prev_clip_failed;
             ov_clear(cx, ov);
             cx.ov = nullptr;
+            maybe_recycle_scratch(cx);
         }
     } guard{cx, ov, before, rep0, leg0, tf0, prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed};
 
@@ -330,7 +334,7 @@ GridRouter::RepairAttemptResult GridRouter::run_repair_attempt(Ctx& cx, int net,
     res.stopped = stopped_early_.load(std::memory_order_relaxed);
     res.starved = ov.starved;
     res.won = won && !ov.aborted;
-    res.used = cx.expansions + cx.heur_expansions;
+    res.used = cx.expansions + cx.heur_expansions - cx.known_fail_expansions;
     res.inner_denials = ov.inner_denials;
     res.attempts = ov.attempts;
     res.reroutes = ov.reroutes;
@@ -524,6 +528,10 @@ int GridRouter::repair_round_parallel(Ctx& cx, const std::vector<int>& order, in
             phase_open_.parallel_expansions += wave_committed_exp;
         }
     }
+    if (gained == 0 && !spec_master_ && witnessed_repair_mode_ != 0 && witnessed_repair_passes_ < 2 &&
+        extra_left() && !out_of_time()) {
+        gained += witnessed_repair_pass(cx, order, round);
+    }
     return gained;
 }
 
@@ -565,6 +573,10 @@ int GridRouter::repair_round(Ctx& cx, const std::vector<int>& order, int round) 
         }
     }
     spec_finish();  // nothing started ahead outlives the round
+    if (gained == 0 && !spec_master_ && witnessed_repair_mode_ != 0 && witnessed_repair_passes_ < 2 &&
+        extra_left() && !out_of_time()) {
+        gained += witnessed_repair_pass(cx, order, round);
+    }
     return gained;
 }
 
@@ -746,6 +758,1736 @@ bool GridRouter::repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked)
         return false;
     }
     return true;
+}
+
+// =============================================================================
+// Steps C4 & C5 (Plan items 14 & 53):
+//   - Witnessed-neighbourhood legal-approach repair with strict width-floor
+//     enforcement and atomic rollback.
+//   - Bounded multi-tree local rip and outside-tree reconnection / regional
+//     re-negotiation for open connections remaining after ordinary rip-up repair.
+// =============================================================================
+
+namespace {
+
+constexpr int kWitnessMaxTargets = 8;
+constexpr int kWitnessMaxBlockers = 6;
+constexpr int kWitnessMaxApproaches = 4;
+constexpr int kWitnessMaxSeedTerms = 4;
+constexpr int kWitnessMaxStubSteps = 4;
+constexpr int kRegionNegPasses = 10;
+constexpr long long kRegionMaxLayerCells = 1'500'000;
+constexpr long long kWitnessBudgetFloor = 35'000;
+constexpr double kWitnessBudgetShare = 0.02;
+
+inline bool node_in_box(int x, int y, const int bx[4]) {
+    return x >= bx[0] && x <= bx[2] && y >= bx[1] && y <= bx[3];
+}
+
+inline double box_dist(const int a[4], const int b[4]) {
+    const double dx = static_cast<double>(std::max({0, a[0] - b[2], b[0] - a[2]}));
+    const double dy = static_cast<double>(std::max({0, a[1] - b[3], b[1] - a[3]}));
+    return std::sqrt(dx * dx + dy * dy);
+}
+
+struct SearchModeGuard {
+    bool& hard;
+    bool& exact_hard;
+    float& pres;
+    bool& penalised;
+    bool& want_clean;
+    bool& forbid_on;
+    long long& exp_limit;
+    bool& no_heur;
+    double& search_weight;
+    double& via_cost;
+    bool& clipped;
+    bool& clip_failed;
+    bool s_hard, s_exact_hard, s_penalised, s_want_clean, s_forbid_on, s_no_heur, s_clipped, s_clip_failed;
+    float s_pres;
+    long long s_exp_limit;
+    double s_search_weight, s_via_cost;
+    SearchModeGuard(bool& h, bool& eh, float& pr, bool& pen, bool& wc, bool& fo, long long& el, bool& nh, double& sw,
+                    double& vc, bool& cl, bool& cf)
+        : hard(h), exact_hard(eh), pres(pr), penalised(pen), want_clean(wc), forbid_on(fo), exp_limit(el),
+          no_heur(nh), search_weight(sw), via_cost(vc), clipped(cl), clip_failed(cf), s_hard(h), s_exact_hard(eh),
+          s_penalised(pen), s_want_clean(wc), s_forbid_on(fo), s_no_heur(nh), s_clipped(cl), s_clip_failed(cf),
+          s_pres(pr), s_exp_limit(el), s_search_weight(sw), s_via_cost(vc) {}
+    ~SearchModeGuard() {
+        hard = s_hard;
+        exact_hard = s_exact_hard;
+        pres = s_pres;
+        penalised = s_penalised;
+        want_clean = s_want_clean;
+        forbid_on = s_forbid_on;
+        exp_limit = s_exp_limit;
+        no_heur = s_no_heur;
+        search_weight = s_search_weight;
+        via_cost = s_via_cost;
+        clipped = s_clipped;
+        clip_failed = s_clip_failed;
+    }
+};
+
+}  // namespace
+
+double GridRouter::effective_min_width(int net) const {
+    const Net& bn = b_.nets[static_cast<std::size_t>(net)];
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const double base_min = p.has_neck ? w_def_ : p.w;
+    return std::max({bn.min_width, base_min, w_def_});
+}
+
+bool GridRouter::conn_width_floor_ok(int net, const Conn& c) const {
+    if (c.nodes.size() != c.narrow.size()) return false;
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const double min_w = effective_min_width(net);
+    const double neck_w = w_def_;
+    for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+        if (c.narrow[k] && (!p.has_neck || policy_.is_neckdown_forbidden(net))) return false;
+        const bool is_via_step = (k + 1 < c.nodes.size() && node_l(c.nodes[k]) != node_l(c.nodes[k + 1]));
+        const bool seg_narrow =
+            c.narrow[k] != 0 || (!is_via_step && k + 1 < c.nodes.size() && c.narrow[k + 1] != 0);
+        const double seg_w = (p.has_neck && seg_narrow) ? neck_w : p.w;
+        if (!(seg_w > 0.0) || seg_w + 1e-6 < min_w) return false;
+    }
+    return true;
+}
+
+bool GridRouter::state_width_floor_ok(int net, const NetState& st) const {
+    for (const auto& c : st.conns)
+        if (!conn_width_floor_ok(net, c)) return false;
+    return true;
+}
+
+std::vector<int> GridRouter::pad_components(int net, const NetState& st) const {
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const std::size_t np = p.terms.size();
+    const std::size_t nc = st.conns.size();
+    std::vector<int> parent(np + nc);
+    for (std::size_t i = 0; i < parent.size(); ++i) parent[i] = static_cast<int>(i);
+    auto find = [&](int a) {
+        while (parent[static_cast<std::size_t>(a)] != a)
+            a = parent[static_cast<std::size_t>(a)] = parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(a)])];
+        return a;
+    };
+    auto unite = [&](int a, int b) {
+        a = find(a);
+        b = find(b);
+        if (a != b) parent[static_cast<std::size_t>(std::max(a, b))] = std::min(a, b);
+    };
+    const bool groups = p.group.size() == np;
+    if (groups) {
+        for (std::size_t k = 0; k < np; ++k)
+            if (!p.off(k) && p.group[k] >= 0 && !p.off(static_cast<std::size_t>(p.rep[k])))
+                unite(static_cast<int>(k), p.rep[k]);
+    }
+    std::unordered_map<int, int> owner;
+    auto touch = [&](int node, int elem) {
+        auto [it, fresh] = owner.emplace(node, elem);
+        if (!fresh) unite(it->second, elem);
+    };
+    for (std::size_t k = 0; k < np; ++k) {
+        if (p.off(k)) continue;
+        for (int n : p.terms[k]) touch(n, static_cast<int>(k));
+    }
+    for (std::size_t i = 0; i < nc; ++i)
+        for (int n : st.conns[i].nodes) touch(n, static_cast<int>(np + i));
+
+    std::vector<int> comp(np, -1);
+    for (std::size_t k = 0; k < np; ++k)
+        if (!p.off(k)) comp[k] = find(static_cast<int>(k));
+    return comp;
+}
+
+int GridRouter::routed_count_from_state(int net, const NetState& st) const {
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    if (p.fanout) return p.existing;
+    const std::vector<int> comp = pad_components(net, st);
+    std::vector<int> roots;
+    int on = 0;
+    for (std::size_t k = 0; k < comp.size(); ++k) {
+        if (comp[k] < 0) continue;
+        ++on;
+        roots.push_back(comp[k]);
+    }
+    std::sort(roots.begin(), roots.end());
+    roots.erase(std::unique(roots.begin(), roots.end()), roots.end());
+    return std::max(0, on - static_cast<int>(roots.size()));
+}
+
+bool GridRouter::preserves_joined_components(int net, const std::vector<int>& before_comp,
+                                             const std::vector<int>& after_comp) const {
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    if (before_comp.size() != after_comp.size()) return false;
+    std::unordered_map<int, int> mapped;
+    for (std::size_t k = 0; k < before_comp.size(); ++k) {
+        if (p.off(k) || before_comp[k] < 0) continue;
+        auto [it, fresh] = mapped.emplace(before_comp[k], after_comp[k]);
+        if (!fresh && it->second != after_comp[k]) return false;
+    }
+    return true;
+}
+
+void GridRouter::local_rip_conns(int net, const NetState& st, const int rbox[4], std::vector<Conn>& kept_conns) const {
+    kept_conns.clear();
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const std::size_t np = p.terms.size();
+    const std::size_t nc = st.conns.size();
+    if (nc == 0) return;
+
+    std::vector<uint8_t> ripped(nc, 0);
+    for (std::size_t i = 0; i < nc; ++i) {
+        for (int n : st.conns[i].nodes) {
+            if (node_in_box(node_x(n), node_y(n), rbox)) {
+                ripped[i] = 1;
+                break;
+            }
+        }
+    }
+
+    // Iteratively drop any remaining Conn whose surviving connected component holds fewer than
+    // 2 on-board pads, so local ripping never leaves dangling antenna stubs.
+    const bool groups = p.group.size() == np;
+    bool pruned = true;
+    while (pruned) {
+        pruned = false;
+        std::vector<int> parent(np + nc);
+        for (std::size_t i = 0; i < parent.size(); ++i) parent[i] = static_cast<int>(i);
+        auto find = [&](int a) {
+            while (parent[static_cast<std::size_t>(a)] != a)
+                a = parent[static_cast<std::size_t>(a)] =
+                    parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(a)])];
+            return a;
+        };
+        auto unite = [&](int a, int b) {
+            a = find(a);
+            b = find(b);
+            if (a != b) parent[static_cast<std::size_t>(std::max(a, b))] = std::min(a, b);
+        };
+        if (groups) {
+            for (std::size_t k = 0; k < np; ++k)
+                if (!p.off(k) && p.group[k] >= 0 && !p.off(static_cast<std::size_t>(p.rep[k])))
+                    unite(static_cast<int>(k), p.rep[k]);
+        }
+        std::unordered_map<int, int> owner;
+        auto touch = [&](int node, int elem) {
+            auto [it, fresh] = owner.emplace(node, elem);
+            if (!fresh) unite(it->second, elem);
+        };
+        for (std::size_t k = 0; k < np; ++k) {
+            if (p.off(k)) continue;
+            for (int n : p.terms[k]) touch(n, static_cast<int>(k));
+        }
+        for (std::size_t i = 0; i < nc; ++i)
+            if (!ripped[i])
+                for (int n : st.conns[i].nodes) touch(n, static_cast<int>(np + i));
+        std::vector<int> pad_cnt(np + nc, 0);
+        for (std::size_t k = 0; k < np; ++k)
+            if (!p.off(k)) ++pad_cnt[static_cast<std::size_t>(find(static_cast<int>(k)))];
+        for (std::size_t i = 0; i < nc; ++i) {
+            if (ripped[i]) continue;
+            if (pad_cnt[static_cast<std::size_t>(find(static_cast<int>(np + i)))] < 2) {
+                ripped[i] = 1;
+                pruned = true;
+            }
+        }
+    }
+
+    for (std::size_t i = 0; i < nc; ++i)
+        if (!ripped[i]) kept_conns.push_back(st.conns[i]);
+}
+
+bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>& kept_conns,
+                                      const std::vector<int>& before_comp, int before_routed, bool connect_open,
+                                      long long search_cap, bool allow_sharing, bool exact_hard_mode,
+                                      const int* focus_box, int& merges_done) {
+    merges_done = 0;
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    if (p.fanout || !p.routable) return false;
+    NetState& st = states_[static_cast<std::size_t>(net)];
+    const std::size_t np = p.terms.size();
+    const bool groups = p.group.size() == np;
+    auto group_terms = [&](std::size_t k) -> const std::vector<int>& {
+        return groups ? p.terms[static_cast<std::size_t>(p.rep[k])] : p.terms[k];
+    };
+
+    // Start from the kept outside connections (all non-dangling outside trees).
+    st.conns = kept_conns;
+    st.junctions.clear();
+    for (const auto& c : st.conns) {
+        if (!c.nodes.empty()) {
+            st.junctions.push_back(c.nodes.front());
+            st.junctions.push_back(c.nodes.back());
+        }
+    }
+
+    clear_flag(cx, cx.marked_targets, kFlagTarget);
+    mark_net_terms(cx, net);
+    for (const auto& c : st.conns) {
+        if (partial_vias_active_) mark_own_partial_vias(cx, net, c.nodes, c.via_padstacks);
+        else mark_own_vias(cx, net, c.nodes);
+    }
+
+    // Compute current components over pads + kept_conns.
+    const std::size_t nc = st.conns.size();
+    std::vector<int> parent(np + nc);
+    for (std::size_t i = 0; i < parent.size(); ++i) parent[i] = static_cast<int>(i);
+    auto find = [&](int a) {
+        while (parent[static_cast<std::size_t>(a)] != a)
+            a = parent[static_cast<std::size_t>(a)] =
+                parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(a)])];
+        return a;
+    };
+    auto unite = [&](int a, int b) {
+        a = find(a);
+        b = find(b);
+        if (a != b) parent[static_cast<std::size_t>(std::max(a, b))] = std::min(a, b);
+    };
+    if (groups) {
+        for (std::size_t k = 0; k < np; ++k)
+            if (!p.off(k) && p.group[k] >= 0 && !p.off(static_cast<std::size_t>(p.rep[k])))
+                unite(static_cast<int>(k), p.rep[k]);
+    }
+    std::unordered_map<int, int> owner;
+    auto touch = [&](int node, int elem) {
+        auto [it, fresh] = owner.emplace(node, elem);
+        if (!fresh) unite(it->second, elem);
+    };
+    for (std::size_t k = 0; k < np; ++k) {
+        if (p.off(k)) continue;
+        for (int n : p.terms[k]) touch(n, static_cast<int>(k));
+    }
+    for (std::size_t i = 0; i < nc; ++i)
+        for (int n : st.conns[i].nodes) touch(n, static_cast<int>(np + i));
+
+    struct Comp {
+        int root = -1;
+        int orig_comp = -1;
+        int first_pad = -1;
+        int pad_count = 0;
+        bool has_reachable_pad = false;
+        std::vector<int> nodes;
+        int box[4] = {0, 0, -1, -1};
+    };
+    std::unordered_map<int, std::size_t> comp_idx;
+    std::vector<Comp> comps;
+    for (std::size_t k = 0; k < np; ++k) {
+        if (p.off(k)) continue;
+        const int r = find(static_cast<int>(k));
+        auto [it, fresh] = comp_idx.emplace(r, comps.size());
+        if (fresh) {
+            Comp cp;
+            cp.root = r;
+            cp.orig_comp = (k < before_comp.size()) ? before_comp[k] : static_cast<int>(k);
+            cp.first_pad = static_cast<int>(k);
+            empty_box(cp.box);
+            comps.push_back(std::move(cp));
+        }
+        Comp& cp = comps[it->second];
+        ++cp.pad_count;
+        const auto& gt = group_terms(k);
+        if (!gt.empty() && !(k < st.unreachable.size() && st.unreachable[k])) cp.has_reachable_pad = true;
+        for (int n : p.terms[k]) cp.nodes.push_back(n);
+    }
+    for (std::size_t i = 0; i < nc; ++i) {
+        const int r = find(static_cast<int>(np + i));
+        auto it = comp_idx.find(r);
+        if (it == comp_idx.end()) continue;
+        Comp& cp = comps[it->second];
+        for (int n : st.conns[i].nodes) cp.nodes.push_back(n);
+    }
+    for (auto& cp : comps) {
+        std::sort(cp.nodes.begin(), cp.nodes.end());
+        cp.nodes.erase(std::unique(cp.nodes.begin(), cp.nodes.end()), cp.nodes.end());
+        for (int n : cp.nodes) {
+            const int x = node_x(n), y = node_y(n);
+            cp.box[0] = std::min(cp.box[0], x);
+            cp.box[1] = std::min(cp.box[1], y);
+            cp.box[2] = std::max(cp.box[2], x);
+            cp.box[3] = std::max(cp.box[3], y);
+        }
+    }
+
+    // Group components into merge buckets:
+    //   - connect_open == true (target net): merge all reachable components into one tree.
+    //   - connect_open == false (blocker net): merge components sharing the same pre-rip orig_comp.
+    std::map<int, std::vector<std::size_t>> buckets;
+    for (std::size_t ci = 0; ci < comps.size(); ++ci) {
+        if (comps[ci].nodes.empty()) continue;
+        if (connect_open && !comps[ci].has_reachable_pad && comps[ci].pad_count == 1) continue;
+        const int key = connect_open ? 0 : comps[ci].orig_comp;
+        buckets[key].push_back(ci);
+    }
+
+    const double min_w = effective_min_width(net);
+    const bool neck_allowed = p.has_neck && !policy_.is_neckdown_forbidden(net) && (w_def_ + 1e-6 >= min_w);
+    const long long exp0 = total_expansions();
+
+    // Always keep st.routed synchronized with st.conns on every return path.
+    struct RoutedSync {
+        const GridRouter* self;
+        int net;
+        NetState& st;
+        ~RoutedSync() { st.routed = self->routed_count_from_state(net, st); }
+    } sync_routed{this, net, st};
+
+    SearchModeGuard guard(hard_, exact_hard_, pres_, penalised_, want_clean_, cx.forbid_on, cx.exp_limit, cx.no_heur,
+                          cx.search_weight, via_cost_, cx.clipped, cx.clip_failed);
+    if (allow_sharing) {
+        hard_ = false;
+        exact_hard_ = false;
+        penalised_ = false;
+        want_clean_ = false;
+        cx.search_weight = 1.35;
+    } else {
+        hard_ = true;
+        exact_hard_ = exact_hard_mode;
+        pres_ = 0.0f;
+        penalised_ = false;
+        want_clean_ = false;
+        cx.search_weight = 1.25;
+    }
+    cx.no_heur = true;
+    cx.clipped = false;
+    cx.clip_failed = false;
+
+    for (auto& [bkey, indices] : buckets) {
+        (void)bkey;
+        if (indices.size() < 2) continue;
+        // Pick the largest component (tie-break lowest first_pad) as the base tree.
+        std::size_t base_pos = 0;
+        for (std::size_t i = 1; i < indices.size(); ++i) {
+            const Comp& a = comps[indices[i]];
+            const Comp& b = comps[indices[base_pos]];
+            if (a.pad_count > b.pad_count || (a.pad_count == b.pad_count && a.first_pad < b.first_pad)) base_pos = i;
+        }
+        std::vector<uint8_t> merged(indices.size(), 0);
+        merged[base_pos] = 1;
+        int mbox[4];
+        std::copy_n(comps[indices[base_pos]].box, 4, mbox);
+
+        clear_flag(cx, cx.marked_targets, kFlagTarget);
+        std::vector<int> tree_nodes;
+        auto add_target = [&](int n) {
+            NodeRec& nr = cx.nodes.mut_idx(static_cast<std::size_t>(n));
+            if (nr.flags & kFlagTarget) return;
+            nr.flags |= kFlagTarget;
+            cx.marked_targets.push_back(n);
+            tree_nodes.push_back(n);
+            cx.hcache_valid = false;
+        };
+        for (int n : comps[indices[base_pos]].nodes) add_target(n);
+
+        std::size_t left = indices.size() - 1;
+        while (left > 0) {
+            std::size_t best_pos = indices.size();
+            double best_d = 1e300;
+            for (std::size_t i = 0; i < indices.size(); ++i) {
+                if (merged[i]) continue;
+                const Comp& cp = comps[indices[i]];
+                const double d = box_dist(cp.box, mbox);
+                if (best_pos == indices.size() || d < best_d - 1e-9 ||
+                    (std::abs(d - best_d) <= 1e-9 && cp.first_pad < comps[indices[best_pos]].first_pad)) {
+                    best_d = d;
+                    best_pos = i;
+                }
+            }
+            if (best_pos == indices.size()) break;
+            merged[best_pos] = 1;
+            --left;
+
+            const Comp& cp = comps[indices[best_pos]];
+            // Already touching the growing tree on a shared node?
+            bool touching = false;
+            for (int n : cp.nodes) {
+                if (cx.nodes.get_idx(static_cast<std::size_t>(n)).flags & kFlagTarget) {
+                    touching = true;
+                    break;
+                }
+            }
+            if (touching) {
+                for (int n : cp.nodes) add_target(n);
+                mbox[0] = std::min(mbox[0], cp.box[0]);
+                mbox[1] = std::min(mbox[1], cp.box[1]);
+                mbox[2] = std::max(mbox[2], cp.box[2]);
+                mbox[3] = std::max(mbox[3], cp.box[3]);
+                continue;
+            }
+
+            if (out_of_time()) return false;
+            const long long spent = total_expansions() - exp0;
+            if (search_cap > 0 && spent >= search_cap) {
+                if (!connect_open) return false;
+                continue;
+            }
+            const long long rem = search_cap > 0 ? std::max(1LL, search_cap - spent) : 0LL;
+
+            std::vector<int> path;
+            bool ok = false;
+            // For large outside trees, try anchoring near the local rip box first to keep the
+            // A* window compact before falling back to the full component node set.
+            if (focus_box && cp.nodes.size() > 16) {
+                const int fb[4] = {std::max(0, focus_box[0] - 24), std::max(0, focus_box[1] - 24),
+                                   std::min(nx_ - 1, focus_box[2] + 24), std::min(ny_ - 1, focus_box[3] + 24)};
+                std::vector<int> local_src;
+                for (int n : cp.nodes)
+                    if (node_in_box(node_x(n), node_y(n), fb)) local_src.push_back(n);
+                if (!local_src.empty() && local_src.size() < cp.nodes.size()) {
+                    cx.exp_limit = rem > 0 ? std::max(1LL, rem / 5) : 0LL;
+                    ok = route_connection(cx, net, local_src, tree_nodes, path);
+                }
+            }
+            if (!ok) {
+                const long long spent2 = total_expansions() - exp0;
+                if (search_cap > 0 && spent2 >= search_cap) {
+                    if (!connect_open) return false;
+                    continue;
+                }
+                cx.exp_limit = search_cap > 0 ? std::max(1LL, (search_cap - spent2) / 3) : 0LL;
+                ok = route_connection(cx, net, cp.nodes, tree_nodes, path);
+            }
+            if (!ok) {
+                if (!connect_open && !allow_sharing) return false;
+                continue;
+            }
+            if (!path.empty()) {
+                std::vector<uint8_t> narrow(path.size(), 0);
+                if (neck_allowed)
+                    for (std::size_t k = 0; k < path.size(); ++k) narrow[k] = in_neck(cx, path[k]) ? 1 : 0;
+                Conn nc_item{std::move(path), std::move(narrow), {}};
+                if (partial_vias_active_ && cx.last_path_vias.size() == nc_item.nodes.size())
+                    nc_item.via_padstacks = cx.last_path_vias;
+                if (!conn_width_floor_ok(net, nc_item)) {
+                    ++witnessed_stats_.width_floor_rejects;
+                    return false;
+                }
+                if (partial_vias_active_) mark_own_partial_vias(cx, net, nc_item.nodes, nc_item.via_padstacks);
+                else mark_own_vias(cx, net, nc_item.nodes);
+                st.junctions.push_back(nc_item.nodes.front());
+                st.junctions.push_back(nc_item.nodes.back());
+                for (int n : nc_item.nodes) {
+                    add_target(n);
+                    const int x = node_x(n), y = node_y(n);
+                    mbox[0] = std::min(mbox[0], x);
+                    mbox[1] = std::min(mbox[1], y);
+                    mbox[2] = std::max(mbox[2], x);
+                    mbox[3] = std::max(mbox[3], y);
+                }
+                st.conns.push_back(std::move(nc_item));
+                ++merges_done;
+            }
+            for (int n : cp.nodes) add_target(n);
+            mbox[0] = std::min(mbox[0], cp.box[0]);
+            mbox[1] = std::min(mbox[1], cp.box[1]);
+            mbox[2] = std::max(mbox[2], cp.box[2]);
+            mbox[3] = std::max(mbox[3], cp.box[3]);
+        }
+    }
+
+    st.routed = routed_count_from_state(net, st);
+    if (!state_width_floor_ok(net, st)) {
+        ++witnessed_stats_.width_floor_rejects;
+        return false;
+    }
+    if (st.routed < before_routed) return false;
+    if (!preserves_joined_components(net, before_comp, pad_components(net, st))) return false;
+    return true;
+}
+
+void GridRouter::collect_path_blockers(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
+                                       std::vector<int>& blockers_out, int cbox[4]) const {
+    blockers_out.clear();
+    empty_box(cbox);
+    if (path.empty()) return;
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    std::vector<std::size_t> bad;
+    for (std::size_t k = 0; k < path.size(); ++k) {
+        const int n = path[k];
+        int l, x, y;
+        decode(n, l, x, y);
+        const bool is_via = (k + 1 < path.size() && node_l(path[k + 1]) != l);
+        const bool nar = (k < narrow.size() && narrow[k] != 0);
+        bool hit = track_occupancy(net, l, x, y, nar, /*exact_only=*/true) > 0;
+        if (!hit && is_via) hit = via_exact_occ(net, x, y) > 0;
+        if (!hit && k > 0) {
+            const int a = path[k - 1];
+            int al, ax, ay;
+            decode(a, al, ax, ay);
+            const bool seg_nar = nar || (k - 1 < narrow.size() && narrow[k - 1] != 0);
+            if (al == l && ax != x && ay != y &&
+                segment_exact_conflict(net, l, ax, ay, x, y, (p.has_neck && seg_nar) ? w_def_ : p.w))
+                hit = true;
+        }
+        if (hit) {
+            bad.push_back(k);
+            cbox[0] = std::min(cbox[0], x);
+            cbox[1] = std::min(cbox[1], y);
+            cbox[2] = std::max(cbox[2], x);
+            cbox[3] = std::max(cbox[3], y);
+        }
+    }
+    if (bad.empty()) return;
+    const int qbx[4] = {std::max(0, cbox[0] - exact_reach_cells_ - kExplainReach),
+                        std::max(0, cbox[1] - exact_reach_cells_ - kExplainReach),
+                        std::min(nx_ - 1, cbox[2] + exact_reach_cells_ + kExplainReach),
+                        std::min(ny_ - 1, cbox[3] + exact_reach_cells_ + kExplainReach)};
+    std::vector<std::pair<int, int>> hits;  // (count, net)
+    for (std::size_t other = 0; other < plans_.size(); ++other) {
+        if (static_cast<int>(other) == net || !net_stamped_[other] || !net_has_exact_items(other)) continue;
+        if (!boxes_overlap(net_box_[other].data(), qbx)) continue;
+        int covered = 0;
+        for (std::size_t ks : bad) {
+            const int n = path[ks];
+            int l, x, y;
+            decode(n, l, x, y);
+            const bool is_via = (ks + 1 < path.size() && node_l(path[ks + 1]) != l);
+            const bool nar = (ks < narrow.size() && narrow[ks] != 0);
+            const double w = (p.has_neck && nar) ? w_def_ : p.w;
+            bool hit = net_exact_conflict(net, l, x, y, w, is_via, /*check_track=*/true, 0.0, static_cast<int>(other));
+            if (!hit && ks > 0) {
+                const int a = path[ks - 1];
+                int al, ax, ay;
+                decode(a, al, ax, ay);
+                const bool seg_nar = nar || (ks - 1 < narrow.size() && narrow[ks - 1] != 0);
+                if (al == l && ax != x && ay != y)
+                    hit = segment_exact_conflict_with(net, l, ax, ay, x, y, (p.has_neck && seg_nar) ? w_def_ : p.w,
+                                                      static_cast<int>(other));
+            }
+            if (hit) ++covered;
+        }
+        if (covered > 0) hits.emplace_back(covered, static_cast<int>(other));
+    }
+    std::stable_sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) {
+        if (a.first != b.first) return a.first > b.first;
+        return a.second < b.second;
+    });
+    for (const auto& [cnt, o] : hits) {
+        (void)cnt;
+        blockers_out.push_back(o);
+    }
+}
+
+void GridRouter::enumerate_legal_approaches(Ctx& cx, int net, std::size_t pad_k, std::vector<WitnessApproach>& out) {
+    out.clear();
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const bool groups = p.group.size() == p.terms.size();
+    const std::vector<int>& raw_terms = groups ? p.terms[static_cast<std::size_t>(p.rep[pad_k])] : p.terms[pad_k];
+    if (raw_terms.empty()) return;
+
+    const double min_w = effective_min_width(net);
+    const bool neck_allowed = p.has_neck && !policy_.is_neckdown_forbidden(net) && (w_def_ + 1e-6 >= min_w);
+    if (p.w + 1e-6 < min_w) {
+        ++witnessed_stats_.width_floor_rejects;
+        return;
+    }
+
+    // Canonical deterministic ordering of pad terminals: (layer, y, x).
+    std::vector<int> terms = raw_terms;
+    std::sort(terms.begin(), terms.end(), [&](int a, int b) {
+        int la, xa, ya, lb, xb, yb;
+        decode(a, la, xa, ya);
+        decode(b, lb, xb, yb);
+        return std::tie(la, ya, xa) < std::tie(lb, yb, xb);
+    });
+    terms.erase(std::unique(terms.begin(), terms.end()), terms.end());
+
+    std::vector<int> seeds;
+    if (static_cast<int>(terms.size()) <= kWitnessMaxSeedTerms) {
+        seeds = terms;
+    } else {
+        for (int i = 0; i < kWitnessMaxSeedTerms; ++i) {
+            const std::size_t pos = static_cast<std::size_t>(i) * (terms.size() - 1) / (kWitnessMaxSeedTerms - 1);
+            seeds.push_back(terms[pos]);
+        }
+    }
+
+    // Orthogonal directions first, then 45-degree diagonals.
+    static constexpr int kDirOrder[8] = {0, 2, 4, 6, 1, 3, 5, 7};
+    static constexpr int kOrthoDirs[4] = {0, 2, 4, 6};
+
+    std::vector<WitnessApproach> raw;
+    auto push_candidate = [&](std::vector<int> nodes, std::vector<uint8_t> narrow, int vias) {
+        if (nodes.size() < 2) return;
+        Conn chk{nodes, narrow};
+        if (!conn_width_floor_ok(net, chk)) {
+            ++witnessed_stats_.width_floor_rejects;
+            return;
+        }
+        std::vector<int> blks;
+        int cbox[4];
+        collect_path_blockers(net, nodes, narrow, blks, cbox);
+        for (int b : blks) {
+            if (!plans_[static_cast<std::size_t>(b)].routable || plans_[static_cast<std::size_t>(b)].fanout ||
+                plans_[static_cast<std::size_t>(b)].not_selected) {
+                ++witnessed_stats_.locked_or_static_rejects;
+                return;
+            }
+        }
+        if (static_cast<int>(blks.size()) > kWitnessMaxBlockers) return;
+        WitnessApproach wa;
+        wa.pad = static_cast<int>(pad_k);
+        wa.nodes = std::move(nodes);
+        wa.narrow = std::move(narrow);
+        wa.blockers = std::move(blks);
+        wa.vias = vias;
+        raw.push_back(std::move(wa));
+    };
+
+    auto step_static_ok = [&](int l, int x0, int y0, int x1, int y1, uint8_t n0, uint8_t n1) -> bool {
+        if (x1 < 0 || x1 >= nx_ || y1 < 0 || y1 >= ny_) return false;
+        const double w = (neck_allowed && (n0 || n1)) ? w_def_ : p.w;
+        if (w + 1e-6 < min_w) {
+            ++witnessed_stats_.width_floor_rejects;
+            return false;
+        }
+        const std::size_t ni = idx(l, x1, y1);
+        const bool dst_term = is_term(cx, static_cast<int>(ni));
+        if (!dst_term && !cell_track_ok(static_cell_[ni], static_cast<uint32_t>(net))) return false;
+        return exact_ok(cx, net, l, center(x0, y0), center(x1, y1), w);
+    };
+
+    for (int seed : seeds) {
+        int sl, sx, sy;
+        decode(seed, sl, sx, sy);
+        const uint8_t sn = (neck_allowed && in_neck(cx, seed)) ? 1 : 0;
+
+        // 1. Same-layer orthogonal & 45-degree escape stubs.
+        for (int d : kDirOrder) {
+            std::vector<int> path{seed};
+            std::vector<uint8_t> nar{sn};
+            int cx_i = sx, cy_i = sy;
+            for (int step = 1; step <= kWitnessMaxStubSteps; ++step) {
+                const int nx_i = cx_i + kDx[d], ny_i = cy_i + kDy[d];
+                if (nx_i < 0 || nx_i >= nx_ || ny_i < 0 || ny_i >= ny_) {
+                    if (step == 1) ++witnessed_stats_.locked_or_static_rejects;
+                    break;
+                }
+                const int nxt = static_cast<int>(idx(sl, nx_i, ny_i));
+                const uint8_t nn = (neck_allowed && in_neck(cx, nxt)) ? 1 : 0;
+                if (!step_static_ok(sl, cx_i, cy_i, nx_i, ny_i, nar.back(), nn)) {
+                    if (step == 1) ++witnessed_stats_.locked_or_static_rejects;
+                    break;
+                }
+                path.push_back(nxt);
+                nar.push_back(nn);
+                cx_i = nx_i;
+                cy_i = ny_i;
+                // Record step 2 and max step (or step 1 if blocked on next) to keep set compact.
+                if (step == 2 || step == kWitnessMaxStubSteps) push_candidate(path, nar, 0);
+            }
+            if (path.size() == 2) push_candidate(path, nar, 0);
+        }
+
+        // 2. Via-adjacent escape stubs (0..3 orthogonal steps -> legal via -> 1..2 step exit).
+        if (!partial_vias_active_ && p.via >= 0 && nl_ >= 2) {
+            auto try_via_at = [&](const std::vector<int>& prefix, const std::vector<uint8_t>& pnar, int vx, int vy) {
+                if (!via_static_ok(net, vx, vy)) return;
+                if (cx.sites.get(vx, vy).own) return;
+                for (int l2 = 0; l2 < nl_; ++l2) {
+                    if (l2 == sl) continue;
+                    if (policy_.net_layers_active && !policy_.is_layer_allowed(net, l2)) continue;
+                    if ((policy_.dru_active || policy_.keep_away_hard_active) &&
+                        !via_policy_static_ok(cx.qs, net, center(vx, vy), b_.vias[static_cast<std::size_t>(p.via)].diameter,
+                                              b_.vias[static_cast<std::size_t>(p.via)].drill, sl, l2, ViaKind::Through))
+                        continue;
+                    const int vdst = static_cast<int>(idx(l2, vx, vy));
+                    const uint8_t vn2 = (neck_allowed && in_neck(cx, vdst)) ? 1 : 0;
+                    if (!is_term(cx, vdst) && !cell_track_ok(static_cell_[static_cast<std::size_t>(vdst)],
+                                                             static_cast<uint32_t>(net)))
+                        continue;
+                    std::vector<int> vpath = prefix;
+                    std::vector<uint8_t> vnar = pnar;
+                    vpath.push_back(vdst);
+                    vnar.push_back(vn2);
+                    push_candidate(vpath, vnar, 1);
+                    for (int d2 : kOrthoDirs) {
+                        const int ex = vx + kDx[d2], ey = vy + kDy[d2];
+                        if (ex < 0 || ex >= nx_ || ey < 0 || ey >= ny_) continue;
+                        const int enode = static_cast<int>(idx(l2, ex, ey));
+                        const uint8_t en = (neck_allowed && in_neck(cx, enode)) ? 1 : 0;
+                        if (!step_static_ok(l2, vx, vy, ex, ey, vn2, en)) continue;
+                        std::vector<int> epath = vpath;
+                        std::vector<uint8_t> enar = vnar;
+                        epath.push_back(enode);
+                        enar.push_back(en);
+                        push_candidate(std::move(epath), std::move(enar), 1);
+                    }
+                }
+            };
+            try_via_at({seed}, {sn}, sx, sy);
+            for (int d : kOrthoDirs) {
+                std::vector<int> pref{seed};
+                std::vector<uint8_t> pnar{sn};
+                int cx_i = sx, cy_i = sy;
+                for (int step = 1; step <= 3; ++step) {
+                    const int nx_i = cx_i + kDx[d], ny_i = cy_i + kDy[d];
+                    if (nx_i < 0 || nx_i >= nx_ || ny_i < 0 || ny_i >= ny_) break;
+                    const int nxt = static_cast<int>(idx(sl, nx_i, ny_i));
+                    const uint8_t nn = (neck_allowed && in_neck(cx, nxt)) ? 1 : 0;
+                    if (!step_static_ok(sl, cx_i, cy_i, nx_i, ny_i, pnar.back(), nn)) break;
+                    pref.push_back(nxt);
+                    pnar.push_back(nn);
+                    cx_i = nx_i;
+                    cy_i = ny_i;
+                    try_via_at(pref, pnar, cx_i, cy_i);
+                }
+            }
+        }
+    }
+
+    // Canonical deterministic ranking: fewest blockers, fewest vias, shortest stub, canonical nodes.
+    std::stable_sort(raw.begin(), raw.end(), [](const WitnessApproach& a, const WitnessApproach& b) {
+        if (a.blockers.size() != b.blockers.size()) return a.blockers.size() < b.blockers.size();
+        if (a.vias != b.vias) return a.vias < b.vias;
+        if (a.nodes.size() != b.nodes.size()) return a.nodes.size() < b.nodes.size();
+        return a.nodes < b.nodes;
+    });
+
+    for (auto& cand : raw) {
+        bool dup = false;
+        const int dx = node_x(cand.nodes.back()) - node_x(cand.nodes.front());
+        const int dy = node_y(cand.nodes.back()) - node_y(cand.nodes.front());
+        const int qx = (dx > 0) - (dx < 0), qy = (dy > 0) - (dy < 0);
+        for (const auto& kept : out) {
+            const int kdx = node_x(kept.nodes.back()) - node_x(kept.nodes.front());
+            const int kdy = node_y(kept.nodes.back()) - node_y(kept.nodes.front());
+            const int kqx = (kdx > 0) - (kdx < 0), kqy = (kdy > 0) - (kdy < 0);
+            if (kept.vias == cand.vias && kqx == qx && kqy == qy && kept.blockers == cand.blockers) {
+                dup = true;
+                break;
+            }
+        }
+        if (dup) continue;
+        out.push_back(std::move(cand));
+        if (static_cast<int>(out.size()) >= kWitnessMaxApproaches) break;
+    }
+    witnessed_stats_.approaches_generated += static_cast<long long>(out.size());
+}
+
+bool GridRouter::try_witnessed_approach_repair(Ctx& cx, int target, const std::vector<int>& target_before_comp,
+                                               int target_before_routed, const std::vector<std::size_t>& open_pads,
+                                               const std::vector<int>& witness_blockers, const int wbox[4],
+                                               long long budget_end) {
+    const NetPlan& tp = plans_[static_cast<std::size_t>(target)];
+    const double min_w = effective_min_width(target);
+    const bool neck_allowed = tp.has_neck && !policy_.is_neckdown_forbidden(target) && (w_def_ + 1e-6 >= min_w);
+
+    // Collect target's current main tree nodes (largest component).
+    std::unordered_map<int, int> comp_sz;
+    int main_root = -1;
+    for (std::size_t k = 0; k < target_before_comp.size(); ++k) {
+        if (target_before_comp[k] < 0) continue;
+        const int sz = ++comp_sz[target_before_comp[k]];
+        if (main_root < 0 || sz > comp_sz[main_root] ||
+            (sz == comp_sz[main_root] && target_before_comp[k] < main_root))
+            main_root = target_before_comp[k];
+    }
+    if (main_root < 0) return false;
+
+    std::vector<int> main_tree_nodes;
+    for (std::size_t k = 0; k < tp.terms.size(); ++k)
+        if (target_before_comp[k] == main_root)
+            for (int n : tp.terms[k]) main_tree_nodes.push_back(n);
+    for (const auto& c : states_[static_cast<std::size_t>(target)].conns)
+        for (int n : c.nodes) main_tree_nodes.push_back(n);
+    std::sort(main_tree_nodes.begin(), main_tree_nodes.end());
+    main_tree_nodes.erase(std::unique(main_tree_nodes.begin(), main_tree_nodes.end()), main_tree_nodes.end());
+    if (main_tree_nodes.empty()) return false;
+
+    // Mark target terms & own vias once for approach enumeration.
+    clear_flag(cx, cx.marked_targets, kFlagTarget);
+    mark_net_terms(cx, target);
+    for (const auto& c : states_[static_cast<std::size_t>(target)].conns) {
+        if (partial_vias_active_) mark_own_partial_vias(cx, target, c.nodes, c.via_padstacks);
+        else mark_own_vias(cx, target, c.nodes);
+    }
+
+    std::vector<WitnessApproach> approaches;
+    for (std::size_t pk : open_pads) {
+        std::vector<WitnessApproach> pad_apps;
+        enumerate_legal_approaches(cx, target, pk, pad_apps);
+        for (auto& a : pad_apps) approaches.push_back(std::move(a));
+        if (static_cast<int>(approaches.size()) >= kWitnessMaxApproaches) break;
+    }
+    if (approaches.empty()) return false;
+
+    for (const WitnessApproach& app : approaches) {
+        if (out_of_time() || !extra_left() || total_expansions() >= budget_end) break;
+        ++witnessed_stats_.candidates_tried;
+
+        // Combine approach blockers with witness blockers (capped at kWitnessMaxBlockers).
+        std::vector<int> blockers = app.blockers;
+        for (int wb : witness_blockers) {
+            if (wb == target || std::find(blockers.begin(), blockers.end(), wb) != blockers.end()) continue;
+            if (!plans_[static_cast<std::size_t>(wb)].routable || plans_[static_cast<std::size_t>(wb)].fanout ||
+                plans_[static_cast<std::size_t>(wb)].not_selected)
+                continue;
+            blockers.push_back(wb);
+            if (static_cast<int>(blockers.size()) >= kWitnessMaxBlockers) break;
+        }
+        if (blockers.empty()) continue;
+
+        int lbox[4] = {wbox[0], wbox[1], wbox[2], wbox[3]};
+        for (int n : app.nodes) {
+            const int x = node_x(n), y = node_y(n);
+            lbox[0] = std::min(lbox[0], x);
+            lbox[1] = std::min(lbox[1], y);
+            lbox[2] = std::max(lbox[2], x);
+            lbox[3] = std::max(lbox[3], y);
+        }
+        widen_box(lbox);
+        lbox[0] = std::max(0, lbox[0] - 4);
+        lbox[1] = std::max(0, lbox[1] - 4);
+        lbox[2] = std::min(nx_ - 1, lbox[2] + 4);
+        lbox[3] = std::min(ny_ - 1, lbox[3] + 4);
+
+        const std::size_t mark = undo_.size();
+        const long long base = total_routed();
+
+        struct RipInfo {
+            int net = -1;
+            int before_routed = 0;
+            std::vector<int> before_comp;
+            std::vector<Conn> kept_conns;
+        };
+        std::vector<RipInfo> ripped;
+        ripped.reserve(blockers.size());
+        for (int b : blockers) {
+            RipInfo ri;
+            ri.net = b;
+            ri.before_routed = states_[static_cast<std::size_t>(b)].routed;
+            ri.before_comp = pad_components(b, states_[static_cast<std::size_t>(b)]);
+            local_rip_conns(b, states_[static_cast<std::size_t>(b)], lbox, ri.kept_conns);
+            change_begin(cx, b);
+            NetState& bst = states_[static_cast<std::size_t>(b)];
+            bst.conns = ri.kept_conns;
+            bst.junctions.clear();
+            for (const auto& c : bst.conns)
+                if (!c.nodes.empty()) {
+                    bst.junctions.push_back(c.nodes.front());
+                    bst.junctions.push_back(c.nodes.back());
+                }
+            bst.routed = routed_count_from_state(b, bst);
+            stamp_net(b, +1);
+            ripped.push_back(std::move(ri));
+        }
+
+        // Route target's open pad through the candidate approach stub into target's main tree.
+        change_begin(cx, target);
+        bool target_ok = false;
+        {
+            SearchModeGuard guard(hard_, exact_hard_, pres_, penalised_, want_clean_, cx.forbid_on, cx.exp_limit,
+                                  cx.no_heur, cx.search_weight, via_cost_, cx.clipped, cx.clip_failed);
+            cx.no_heur = true;
+            cx.search_weight = 1.25;
+            cx.clipped = false;
+            cx.clip_failed = false;
+            clear_flag(cx, cx.marked_targets, kFlagTarget);
+            mark_net_terms(cx, target);
+            for (const auto& c : states_[static_cast<std::size_t>(target)].conns) {
+                if (partial_vias_active_) mark_own_partial_vias(cx, target, c.nodes, c.via_padstacks);
+                else mark_own_vias(cx, target, c.nodes);
+            }
+            if (!partial_vias_active_) mark_own_vias(cx, target, app.nodes);
+
+            for (int n : main_tree_nodes) set_flag(cx, cx.marked_targets, n, kFlagTarget);
+            const std::vector<int> tip_src{app.nodes.back()};
+            for (int pass = 0; pass < 2 && !target_ok; ++pass) {
+                if (out_of_time() || total_expansions() >= budget_end) break;
+                hard_ = true;
+                exact_hard_ = (pass == 1);
+                pres_ = 0.0f;
+                penalised_ = false;
+                want_clean_ = false;
+                cx.exp_limit = std::max(1LL, (budget_end - total_expansions()) / 6);
+                std::vector<int> tail;
+                if (!route_connection(cx, target, tip_src, main_tree_nodes, tail)) continue;
+                // Assemble full connection: app.nodes + tail (deduplicating the shared tip node).
+                Conn full;
+                full.nodes = app.nodes;
+                full.narrow = app.narrow;
+                const bool keep_pv = partial_vias_active_ && cx.last_path_vias.size() == tail.size();
+                if (keep_pv) full.via_padstacks.assign(app.nodes.size(), -1);
+                if (!tail.empty()) {
+                    bool reversed = false;
+                    if (tail.front() != app.nodes.back() && tail.back() == app.nodes.back()) {
+                        std::reverse(tail.begin(), tail.end());
+                        reversed = true;
+                    }
+                    const std::size_t start_k = (!tail.empty() && tail.front() == full.nodes.back()) ? 1 : 0;
+                    if (keep_pv && start_k == 1 && !full.via_padstacks.empty()) {
+                        full.via_padstacks.back() =
+                            reversed ? (tail.size() >= 2 ? cx.last_path_vias[tail.size() - 2] : -1)
+                                     : cx.last_path_vias[0];
+                    }
+                    for (std::size_t k = start_k; k < tail.size(); ++k) {
+                        full.nodes.push_back(tail[k]);
+                        full.narrow.push_back((neck_allowed && in_neck(cx, tail[k])) ? 1 : 0);
+                        if (keep_pv) {
+                            const int pv = reversed
+                                               ? (k + 1 < tail.size() ? cx.last_path_vias[tail.size() - 2 - k] : -1)
+                                               : cx.last_path_vias[k];
+                            full.via_padstacks.push_back(pv);
+                        }
+                    }
+                }
+                if (!partial_vias_active_ && bad_via_in_path(target, full.nodes) >= 0) continue;
+                if (!conn_width_floor_ok(target, full)) {
+                    ++witnessed_stats_.width_floor_rejects;
+                    continue;
+                }
+                NetState& tst = states_[static_cast<std::size_t>(target)];
+                tst.conns.push_back(std::move(full));
+                tst.junctions.push_back(tst.conns.back().nodes.front());
+                tst.junctions.push_back(tst.conns.back().nodes.back());
+                tst.routed = routed_count_from_state(target, tst);
+                if (tst.routed > target_before_routed &&
+                    preserves_joined_components(target, target_before_comp, pad_components(target, tst))) {
+                    target_ok = true;
+                } else {
+                    tst.conns.pop_back();
+                    tst.junctions.resize(tst.junctions.size() >= 2 ? tst.junctions.size() - 2 : 0);
+                    tst.routed = target_before_routed;
+                }
+            }
+        }
+        stamp_net(target, +1);
+
+        if (!target_ok || !clean_since(cx, mark)) {
+            if (!target_ok) ++witnessed_stats_.no_gain_rejects;
+            else ++witnessed_stats_.conflict_rejects;
+            undo_to(cx, mark);
+            ++witnessed_stats_.rollbacks;
+            continue;
+        }
+
+        // Try connecting any additional open pads of target while blockers are locally open.
+        if (states_[static_cast<std::size_t>(target)].routed < states_[static_cast<std::size_t>(target)].connections &&
+            !out_of_time() && total_expansions() < budget_end) {
+            const std::size_t mk_extra = undo_.size();
+            const NetState cur_t = states_[static_cast<std::size_t>(target)];
+            const std::vector<int> cur_comp = pad_components(target, cur_t);
+            change_begin(cx, target);
+            int extra_merges = 0;
+            const long long cap = std::max(1LL, (budget_end - total_expansions()) / 4);
+            const bool more_ok = reconnect_multi_tree(cx, target, cur_t.conns, cur_comp, cur_t.routed,
+                                                      /*connect_open=*/true, cap, /*allow_sharing=*/false,
+                                                      /*exact_hard_mode=*/true, lbox, extra_merges);
+            stamp_net(target, +1);
+            if (!more_ok || states_[static_cast<std::size_t>(target)].routed <= cur_t.routed ||
+                !clean_since(cx, mk_extra)) {
+                undo_to(cx, mk_extra);
+            }
+        }
+
+        // Reconnect every locally ripped blocking net back to its outside trees (try forward
+        // order, and reversed order if >= 2 blockers failed in forward order).
+        bool reconnected_all = false;
+        int total_mt_merges = 0;
+        const int order_tries = ripped.size() >= 2 ? 2 : 1;
+        for (int ord = 0; ord < order_tries && !reconnected_all; ++ord) {
+            if (out_of_time() || total_expansions() >= budget_end) break;
+            const std::size_t mk_rec = undo_.size();
+            bool ok_ord = true;
+            int merges_ord = 0;
+            for (std::size_t idx_r = 0; idx_r < ripped.size() && ok_ord; ++idx_r) {
+                const RipInfo& ri = ripped[ord == 0 ? idx_r : (ripped.size() - 1 - idx_r)];
+                const long long rem = budget_end - total_expansions();
+                if (rem <= 0 || out_of_time()) {
+                    ok_ord = false;
+                    break;
+                }
+                const long long per_cap = std::max(1LL, rem / static_cast<long long>(ripped.size() - idx_r));
+                bool b_ok = false;
+                for (int exact_mode = 0; exact_mode < 2 && !b_ok; ++exact_mode) {
+                    const std::size_t mk_b = undo_.size();
+                    change_begin(cx, ri.net);
+                    int m_done = 0;
+                    const bool rec = reconnect_multi_tree(cx, ri.net, ri.kept_conns, ri.before_comp, ri.before_routed,
+                                                          /*connect_open=*/false, per_cap, /*allow_sharing=*/false,
+                                                          /*exact_hard_mode=*/exact_mode == 1, lbox, m_done);
+                    stamp_net(ri.net, +1);
+                    if (rec && clean_since(cx, mark)) {
+                        b_ok = true;
+                        merges_ord += m_done;
+                    } else {
+                        undo_to(cx, mk_b);
+                    }
+                }
+                if (!b_ok) ok_ord = false;
+            }
+            if (ok_ord && total_routed() > base && clean_since(cx, mark)) {
+                reconnected_all = true;
+                total_mt_merges = merges_ord;
+            } else {
+                undo_to(cx, mk_rec);
+            }
+        }
+
+        if (reconnected_all) {
+            RepairBox rb;
+            change_box(cx, mark, rb.box);
+            undo_.resize(mark);
+            repair_wins_.push_back(rb);
+            ++witnessed_stats_.recoveries;
+            witnessed_stats_.connections_gained += total_routed() - base;
+            if (total_mt_merges > 0) witnessed_stats_.multi_tree_reconnections += total_mt_merges;
+            witnessed_stats_.walled_in_pins += count_walled_in_pins(cx, rb.box, target);
+            return true;
+        }
+        ++witnessed_stats_.reconnect_failures;
+        undo_to(cx, mark);
+        ++witnessed_stats_.rollbacks;
+    }
+    return false;
+}
+
+bool GridRouter::try_regional_multitree_repair(Ctx& cx, int target, const std::vector<int>& witness_blockers,
+                                               const int conflict_box[4], const int path_box[4], long long budget_end) {
+    if (witness_blockers.empty() || conflict_box[2] < 0) return false;
+
+    std::vector<int> base_blockers;
+    for (int b : witness_blockers) {
+        if (b == target) continue;
+        if (!plans_[static_cast<std::size_t>(b)].routable || plans_[static_cast<std::size_t>(b)].fanout ||
+            plans_[static_cast<std::size_t>(b)].not_selected)
+            continue;
+        base_blockers.push_back(b);
+        if (static_cast<int>(base_blockers.size()) >= kWitnessMaxBlockers) break;
+    }
+    if (base_blockers.empty()) return false;
+
+    // Build two deterministic region boxes: compact witness box and widened witness box.
+    auto make_rbox = [&](const int src[4], int pad, int out[4]) -> bool {
+        if (src[2] < 0) return false;
+        out[0] = std::max(0, src[0] - reach_cells_ - pad);
+        out[1] = std::max(0, src[1] - reach_cells_ - pad);
+        out[2] = std::min(nx_ - 1, src[2] + reach_cells_ + pad);
+        out[3] = std::min(ny_ - 1, src[3] + reach_cells_ + pad);
+        const long long lcells =
+            static_cast<long long>(out[2] - out[0] + 1) * static_cast<long long>(out[3] - out[1] + 1) * nl_;
+        return lcells > 0 && lcells <= kRegionMaxLayerCells;
+    };
+
+    struct TrialCfg {
+        int rbox[4];
+        std::vector<int> members;
+    };
+    std::vector<TrialCfg> trials;
+    int small_box[4], wide_box[4];
+    const bool has_small = make_rbox(conflict_box, 14, small_box);
+    const bool has_wide = make_rbox(path_box[2] >= 0 ? path_box : conflict_box, 24, wide_box);
+
+    // Keep the trial schedule compact (2-3 high-value trials) so each trial gets enough
+    // expansion budget for multi-pass negotiation and clean multi-tree reconnection.
+    if (has_small) {
+        // Trial 0: blockers first, then target (lets a blocker claim a via/escape while target wraps).
+        TrialCfg t0;
+        std::copy_n(small_box, 4, t0.rbox);
+        t0.members = base_blockers;
+        t0.members.push_back(target);
+        trials.push_back(std::move(t0));
+
+        // Trial 1: target first, then blockers (lets target claim its lane while blockers detour/flip).
+        TrialCfg t1;
+        std::copy_n(small_box, 4, t1.rbox);
+        t1.members.push_back(target);
+        t1.members.insert(t1.members.end(), base_blockers.begin(), base_blockers.end());
+        trials.push_back(std::move(t1));
+    }
+    if (has_wide && (!has_small || std::memcmp(small_box, wide_box, sizeof(small_box)) != 0)) {
+        // Trial 2: widened region box with reversed blocker order for multi-blocker symmetry breaking.
+        TrialCfg t2;
+        std::copy_n(wide_box, 4, t2.rbox);
+        if (base_blockers.size() >= 2)
+            t2.members.assign(base_blockers.rbegin(), base_blockers.rend());
+        else
+            t2.members = base_blockers;
+        t2.members.push_back(target);
+        trials.push_back(std::move(t2));
+    }
+    if (trials.empty()) return false;
+
+    for (std::size_t ti = 0; ti < trials.size(); ++ti) {
+        if (out_of_time() || !extra_left() || total_expansions() >= budget_end) break;
+        const long long rem_total = budget_end - total_expansions();
+        const long long trial_budget = std::max(1LL, rem_total / static_cast<long long>(trials.size() - ti));
+        const long long trial_end = total_expansions() + trial_budget;
+        const TrialCfg& tc = trials[ti];
+        ++witnessed_stats_.candidates_tried;
+
+        const std::size_t mark = undo_.size();
+        const long long base = total_routed();
+
+        struct MemberSeed {
+            int net = -1;
+            int before_routed = 0;
+            std::vector<int> before_comp;
+            std::vector<Conn> kept_conns;
+        };
+        std::vector<MemberSeed> seeds;
+        seeds.reserve(tc.members.size());
+        for (int m : tc.members) {
+            MemberSeed ms;
+            ms.net = m;
+            ms.before_routed = states_[static_cast<std::size_t>(m)].routed;
+            ms.before_comp = pad_components(m, states_[static_cast<std::size_t>(m)]);
+            local_rip_conns(m, states_[static_cast<std::size_t>(m)], tc.rbox, ms.kept_conns);
+            change_begin(cx, m);
+            NetState& mst = states_[static_cast<std::size_t>(m)];
+            mst.conns = ms.kept_conns;
+            mst.junctions.clear();
+            for (const auto& c : mst.conns)
+                if (!c.nodes.empty()) {
+                    mst.junctions.push_back(c.nodes.front());
+                    mst.junctions.push_back(c.nodes.back());
+                }
+            mst.routed = routed_count_from_state(m, mst);
+            stamp_net(m, +1);
+            seeds.push_back(std::move(ms));
+        }
+
+        // Save and zero existing negotiation history inside tc.rbox so local negotiation starts
+        // fresh; restore every touched history entry atomically on exit (accept or rollback).
+        std::unordered_map<std::size_t, float> saved_hist;
+        auto touch_hist = [&](std::size_t ni, float val) {
+            saved_hist.emplace(ni, hist_[ni]);
+            set_history(ni, val);
+        };
+        const int bx0 = tc.rbox[0] >> 3, bx1 = tc.rbox[2] >> 3;
+        const int by0 = tc.rbox[1] >> 3, by1 = tc.rbox[3] >> 3;
+        for (int by = by0; by <= by1; ++by) {
+            for (int bx = bx0; bx <= bx1; ++bx) {
+                if (blk_nz_h_[static_cast<std::size_t>(by) * blk_nx_ + static_cast<std::size_t>(bx)] == 0) continue;
+                const int x0 = std::max(tc.rbox[0], bx << 3);
+                const int x1 = std::min(tc.rbox[2], (bx << 3) + 7);
+                const int y0 = std::max(tc.rbox[1], by << 3);
+                const int y1 = std::min(tc.rbox[3], (by << 3) + 7);
+                for (int l = 0; l < nl_; ++l) {
+                    const std::size_t loff = static_cast<std::size_t>(l) * layer_cells_;
+                    for (int y = y0; y <= y1; ++y) {
+                        const std::size_t row = loff + static_cast<std::size_t>(y) * nx_;
+                        for (int x = x0; x <= x1; ++x)
+                            if (hist_[row + static_cast<std::size_t>(x)] != 0.0f)
+                                touch_hist(row + static_cast<std::size_t>(x), 0.0f);
+                    }
+                }
+            }
+        }
+        if (!saved_hist.empty()) {
+            grid_stamp_.flush();
+            cx.hcache_valid = false;
+        }
+
+        auto restore_history = [&]() {
+            if (saved_hist.empty()) return;
+            for (const auto& [ni, orig] : saved_hist) set_history(ni, orig);
+            grid_stamp_.flush();
+            cx.hcache_valid = false;
+            saved_hist.clear();
+        };
+
+        int merges_this_trial = 0;
+        {
+            SearchModeGuard guard(hard_, exact_hard_, pres_, penalised_, want_clean_, cx.forbid_on, cx.exp_limit,
+                                  cx.no_heur, cx.search_weight, via_cost_, cx.clipped, cx.clip_failed);
+            via_cost_ = std::min(via_cost_, 1.5);
+            // Bar every fixed outside (non-member) net's copper around tc.rbox inside cx.forbid so
+            // local sharing negotiation only shares cells among region members and never wastes
+            // expansions crossing fixed outside nets (plan items 14 & 53).
+            std::vector<uint8_t> is_member(states_.size(), 0);
+            std::unordered_set<int> member_keep;
+            for (const MemberSeed& ms : seeds) {
+                is_member[static_cast<std::size_t>(ms.net)] = 1;
+                for (const auto& tvec : plans_[static_cast<std::size_t>(ms.net)].terms)
+                    for (int tn : tvec) member_keep.insert(tn);
+                for (const auto& c : ms.kept_conns)
+                    for (int kn : c.nodes) member_keep.insert(kn);
+            }
+            const int bar_box[4] = {std::max(0, tc.rbox[0] - reach_cells_ - 16),
+                                    std::max(0, tc.rbox[1] - reach_cells_ - 16),
+                                    std::min(nx_ - 1, tc.rbox[2] + reach_cells_ + 16),
+                                    std::min(ny_ - 1, tc.rbox[3] + reach_cells_ + 16)};
+            begin_forbid(cx);
+            int barred_outside = 0;
+            auto bar_exact = [&](std::size_t i, std::size_t, int x, int y) {
+                if (!node_in_box(x, y, bar_box)) return;
+                const int ni = static_cast<int>(i);
+                if (cx.forbid.get_idx(i) == cx.forbid_gen || member_keep.count(ni) > 0) return;
+                cx.forbid.mut_idx(i) = cx.forbid_gen;
+                ++barred_outside;
+            };
+            auto skip_margin = [](std::size_t, std::size_t, int, int) {};
+            for (std::size_t o = 0; o < states_.size(); ++o) {
+                if (is_member[o] || states_[o].conns.empty()) continue;
+                if (!boxes_overlap(net_box_[o].data(), bar_box)) continue;
+                visit_stamp_state(static_cast<int>(o), states_[o], bar_exact, skip_margin);
+            }
+            if (barred_outside > 0) {
+                cx.forbid_any = true;
+                ++cx.forbid_bars;
+            } else {
+                cx.forbid_on = false;
+            }
+
+            // Local multi-tree PathFinder negotiation passes inside the bounded witness region.
+            // Escalate local congestion & history rapidly so competing members quickly pivot
+            // to via escapes or alternate lanes within the tight local expansion budget.
+            float local_pres = 4.0f;
+            const float local_hist_step = std::max(3.0f, static_cast<float>(opt_.hist_increment) * 6.0f);
+            for (int pass = 0; pass < kRegionNegPasses && !out_of_time() && total_expansions() < trial_end; ++pass) {
+                const bool first_pass = (pass == 0);
+                std::vector<std::size_t> active;
+                if (first_pass) {
+                    active.resize(seeds.size());
+                    std::iota(active.begin(), active.end(), std::size_t{0});
+                } else {
+                    for (std::size_t si = 0; si < seeds.size(); ++si) {
+                        const int m = seeds[si].net;
+                        std::vector<int> ccells;
+                        const int nc_m = conflicts(m, &ccells);
+                        const bool incomplete_target = (m == target && states_[static_cast<std::size_t>(m)].routed <
+                                                                           states_[static_cast<std::size_t>(m)].connections);
+                        const bool lost_blocker =
+                            (m != target && states_[static_cast<std::size_t>(m)].routed < seeds[si].before_routed);
+                        if (nc_m > 0 || incomplete_target || lost_blocker) {
+                            active.push_back(si);
+                            for (int cell : ccells) {
+                                int cl, cx_c, cy_c;
+                                decode(cell, cl, cx_c, cy_c);
+                                if (!node_in_box(cx_c, cy_c, tc.rbox)) continue;
+                                touch_hist(static_cast<std::size_t>(cell),
+                                           hist_[static_cast<std::size_t>(cell)] + local_hist_step);
+                                for (int d = 0; d < 8; d += 2) {
+                                    const int nx_c = cx_c + kDx[d], ny_c = cy_c + kDy[d];
+                                    if (!node_in_box(nx_c, ny_c, tc.rbox)) continue;
+                                    const std::size_t nni = idx(cl, nx_c, ny_c);
+                                    touch_hist(nni, hist_[nni] + local_hist_step * 0.5f);
+                                }
+                            }
+                        }
+                    }
+                    if (!active.empty()) {
+                        grid_stamp_.flush();
+                        cx.hcache_valid = false;
+                    }
+                }
+                if (active.empty()) break;
+
+                pres_ = first_pass ? 0.5f : local_pres;
+                for (std::size_t si : active) {
+                    if (out_of_time() || total_expansions() >= trial_end) break;
+                    const MemberSeed& ms = seeds[si];
+                    const long long rem_t = trial_end - total_expansions();
+                    const long long per_cap =
+                        std::max(1LL, rem_t / std::max<long long>(1, static_cast<long long>(active.size())));
+                    const NetState prev_m = states_[static_cast<std::size_t>(ms.net)];
+                    stamp_net(ms.net, -1);
+                    int md = 0;
+                    const bool rec_ok = reconnect_multi_tree(cx, ms.net, ms.kept_conns, ms.before_comp, ms.before_routed,
+                                                             /*connect_open=*/ms.net == target, per_cap,
+                                                             /*allow_sharing=*/true, /*exact_hard_mode=*/false, tc.rbox,
+                                                             md);
+                    if (!first_pass && !rec_ok &&
+                        states_[static_cast<std::size_t>(ms.net)].routed < prev_m.routed) {
+                        states_[static_cast<std::size_t>(ms.net)] = prev_m;
+                    } else {
+                        merges_this_trial += md;
+                    }
+                    stamp_net(ms.net, +1);
+                }
+                if (!first_pass) local_pres = std::min(local_pres * 2.0f, 1e6f);
+
+                // Early exit if already completely clean and improved!
+                if (total_routed() > base && clean_since(cx, mark)) {
+                    bool intact = true;
+                    for (const MemberSeed& ms : seeds) {
+                        const NetState& mst = states_[static_cast<std::size_t>(ms.net)];
+                        if (mst.routed < ms.before_routed ||
+                            !preserves_joined_components(ms.net, ms.before_comp, pad_components(ms.net, mst))) {
+                            intact = false;
+                            break;
+                        }
+                    }
+                    if (intact) break;
+                }
+            }
+            cx.forbid_on = false;
+
+            // Hard / exact-hard clean settlement for any member still in conflict or incomplete.
+            for (int settle_exact = 0; settle_exact < 2 && !out_of_time() && total_expansions() < trial_end;
+                 ++settle_exact) {
+                if (total_routed() > base && clean_since(cx, mark)) break;
+                for (const MemberSeed& ms : seeds) {
+                    if (out_of_time() || total_expansions() >= trial_end) break;
+                    const int m = ms.net;
+                    const bool need = conflicts(m) > 0 ||
+                                      (m != target && states_[static_cast<std::size_t>(m)].routed < ms.before_routed) ||
+                                      (m == target && states_[static_cast<std::size_t>(m)].routed <= ms.before_routed);
+                    if (!need) continue;
+                    const long long per_cap = std::max(1LL, (trial_end - total_expansions()) / 2);
+                    const NetState snap = states_[static_cast<std::size_t>(m)];
+                    stamp_net(m, -1);
+                    int md = 0;
+                    const bool ok = reconnect_multi_tree(cx, m, ms.kept_conns, ms.before_comp, ms.before_routed,
+                                                         /*connect_open=*/m == target, per_cap, /*allow_sharing=*/false,
+                                                         /*exact_hard_mode=*/settle_exact == 1, tc.rbox, md);
+                    stamp_net(m, +1);
+                    if (!ok || conflicts(m) > 0) {
+                        stamp_net(m, -1);
+                        states_[static_cast<std::size_t>(m)] = snap;
+                        stamp_net(m, +1);
+                    } else {
+                        merges_this_trial += md;
+                    }
+                }
+            }
+        }
+
+        restore_history();
+
+        // Strict atomic acceptance check: strictly more routed, exact zero conflicts, every
+        // member keeps all previously joined pad groups and strict width floor.
+        bool all_ok = (total_routed() > base) && clean_since(cx, mark);
+        if (all_ok) {
+            for (const MemberSeed& ms : seeds) {
+                const NetState& mst = states_[static_cast<std::size_t>(ms.net)];
+                if (mst.routed < ms.before_routed || !state_width_floor_ok(ms.net, mst) ||
+                    !preserves_joined_components(ms.net, ms.before_comp, pad_components(ms.net, mst))) {
+                    all_ok = false;
+                    break;
+                }
+            }
+        }
+
+        if (all_ok) {
+            RepairBox rb;
+            change_box(cx, mark, rb.box);
+            undo_.resize(mark);
+            repair_wins_.push_back(rb);
+            ++witnessed_stats_.recoveries;
+            witnessed_stats_.connections_gained += total_routed() - base;
+            if (merges_this_trial > 0) witnessed_stats_.multi_tree_reconnections += merges_this_trial;
+            witnessed_stats_.walled_in_pins += count_walled_in_pins(cx, rb.box, target);
+            return true;
+        }
+
+        if (total_routed() <= base) ++witnessed_stats_.no_gain_rejects;
+        else ++witnessed_stats_.conflict_rejects;
+        undo_to(cx, mark);
+        ++witnessed_stats_.rollbacks;
+    }
+    return false;
+}
+
+bool GridRouter::try_witnessed_net(Ctx& cx, int net, long long budget_end) {
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const NetState& st = states_[static_cast<std::size_t>(net)];
+    if (!p.routable || p.fanout || st.routed >= st.connections) return false;
+    ++witnessed_stats_.targets_considered;
+    if (p.w + 1e-6 < effective_min_width(net)) {
+        ++witnessed_stats_.width_floor_rejects;
+        return false;
+    }
+
+    // Identify open pads (not in the largest connected component, on-board, with terminals,
+    // and not already marked statically unreachable).
+    const std::vector<int> comp = pad_components(net, st);
+    std::unordered_map<int, int> comp_sz;
+    int main_root = -1;
+    for (std::size_t k = 0; k < comp.size(); ++k) {
+        if (comp[k] < 0) continue;
+        const int sz = ++comp_sz[comp[k]];
+        if (main_root < 0 || sz > comp_sz[main_root] || (sz == comp_sz[main_root] && comp[k] < main_root))
+            main_root = comp[k];
+    }
+    const bool groups = p.group.size() == p.terms.size();
+    auto group_terms = [&](std::size_t k) -> const std::vector<int>& {
+        return groups ? p.terms[static_cast<std::size_t>(p.rep[k])] : p.terms[k];
+    };
+    std::vector<std::size_t> open_pads;
+    for (std::size_t k = 0; k < p.terms.size(); ++k) {
+        if (p.off(k) || comp[k] == main_root) continue;
+        if (group_terms(k).empty()) continue;
+        if (k < st.unreachable.size() && st.unreachable[k]) continue;
+        open_pads.push_back(k);
+    }
+    if (open_pads.empty()) {
+        ++witnessed_stats_.structural_skips;
+        return false;
+    }
+
+    // Main tree nodes for the bounded witness probe.
+    std::vector<int> main_nodes;
+    for (std::size_t k = 0; k < p.terms.size(); ++k)
+        if (comp[k] == main_root)
+            for (int n : p.terms[k]) main_nodes.push_back(n);
+    for (const auto& c : st.conns)
+        for (int n : c.nodes) main_nodes.push_back(n);
+    std::sort(main_nodes.begin(), main_nodes.end());
+    main_nodes.erase(std::unique(main_nodes.begin(), main_nodes.end()), main_nodes.end());
+    if (main_nodes.empty()) {
+        ++witnessed_stats_.structural_skips;
+        return false;
+    }
+
+    // Bounded witness probe: skip structurally impossible (static / fixed-copper walled-in)
+    // connections before generating candidates.
+    std::vector<std::size_t> routable_open;
+    std::vector<Conn> zero_blocker_paths;
+    std::map<int, int> blocker_scores;
+    int conflict_box[4], path_box[4];
+    empty_box(conflict_box);
+    empty_box(path_box);
+    {
+        SearchModeGuard guard(hard_, exact_hard_, pres_, penalised_, want_clean_, cx.forbid_on, cx.exp_limit,
+                              cx.no_heur, cx.search_weight, via_cost_, cx.clipped, cx.clip_failed);
+        stamp_net(net, -1);
+        hard_ = false;
+        exact_hard_ = false;
+        pres_ = kPenalisedPres;
+        penalised_ = true;
+        want_clean_ = true;
+        cx.no_heur = true;
+        cx.search_weight = 1.25;
+        cx.clipped = false;
+        cx.clip_failed = false;
+
+        clear_flag(cx, cx.marked_targets, kFlagTarget);
+        mark_net_terms(cx, net);
+        for (const auto& c : st.conns) {
+            if (partial_vias_active_) mark_own_partial_vias(cx, net, c.nodes, c.via_padstacks);
+            else mark_own_vias(cx, net, c.nodes);
+        }
+        for (int n : main_nodes) set_flag(cx, cx.marked_targets, n, kFlagTarget);
+
+        const long long probe_budget = std::max(1LL, (budget_end - total_expansions()) / 4);
+        const long long probe_end = total_expansions() + probe_budget;
+        const double min_w = effective_min_width(net);
+        const bool neck_allowed = p.has_neck && !policy_.is_neckdown_forbidden(net) && (w_def_ + 1e-6 >= min_w);
+
+        for (std::size_t pk : open_pads) {
+            if (out_of_time() || total_expansions() >= probe_end) break;
+            cx.exp_limit = std::max(1LL, (probe_end - total_expansions()) / 2);
+            std::vector<int> wpath;
+            if (!route_connection(cx, net, group_terms(pk), main_nodes, wpath)) continue;
+            routable_open.push_back(pk);
+            for (int n : wpath) {
+                const int x = node_x(n), y = node_y(n);
+                path_box[0] = std::min(path_box[0], x);
+                path_box[1] = std::min(path_box[1], y);
+                path_box[2] = std::max(path_box[2], x);
+                path_box[3] = std::max(path_box[3], y);
+            }
+            std::vector<uint8_t> wnar(wpath.size(), 0);
+            if (neck_allowed)
+                for (std::size_t i = 0; i < wpath.size(); ++i) wnar[i] = in_neck(cx, wpath[i]) ? 1 : 0;
+            std::vector<int> pblks;
+            int cb[4];
+            collect_path_blockers(net, wpath, wnar, pblks, cb);
+            if (pblks.empty() && !wpath.empty()) {
+                Conn zc{std::move(wpath), std::move(wnar), {}};
+                if (partial_vias_active_ && cx.last_path_vias.size() == zc.nodes.size())
+                    zc.via_padstacks = cx.last_path_vias;
+                if ((partial_vias_active_ || bad_via_in_path(net, zc.nodes) < 0) && conn_width_floor_ok(net, zc))
+                    zero_blocker_paths.push_back(std::move(zc));
+            }
+            if (cb[2] >= 0) {
+                conflict_box[0] = std::min(conflict_box[0], cb[0]);
+                conflict_box[1] = std::min(conflict_box[1], cb[1]);
+                conflict_box[2] = std::max(conflict_box[2], cb[2]);
+                conflict_box[3] = std::max(conflict_box[3], cb[3]);
+            }
+            for (std::size_t bi = 0; bi < pblks.size(); ++bi)
+                blocker_scores[pblks[bi]] += static_cast<int>(pblks.size() - bi);
+        }
+        stamp_net(net, +1);
+    }
+
+    // If a witness probe already found a zero-blocker legal path, verify and commit it directly.
+    if (!zero_blocker_paths.empty()) {
+        for (const Conn& zc : zero_blocker_paths) {
+            const std::size_t mark = undo_.size();
+            const long long base = total_routed();
+            change_begin(cx, net);
+            NetState& tst = states_[static_cast<std::size_t>(net)];
+            tst.conns.push_back(zc);
+            tst.junctions.push_back(zc.nodes.front());
+            tst.junctions.push_back(zc.nodes.back());
+            tst.routed = routed_count_from_state(net, tst);
+            stamp_net(net, +1);
+            if (total_routed() > base && clean_since(cx, mark) && state_width_floor_ok(net, tst) &&
+                preserves_joined_components(net, comp, pad_components(net, tst))) {
+                RepairBox rb;
+                change_box(cx, mark, rb.box);
+                undo_.resize(mark);
+                repair_wins_.push_back(rb);
+                ++witnessed_stats_.recoveries;
+                witnessed_stats_.connections_gained += total_routed() - base;
+                witnessed_stats_.walled_in_pins += count_walled_in_pins(cx, rb.box, net);
+                return true;
+            }
+            undo_to(cx, mark);
+        }
+    }
+
+    if (routable_open.empty()) {
+        ++witnessed_stats_.structural_skips;
+        return false;
+    }
+
+    // Order witness blockers deterministically by score descending, then net index ascending.
+    std::vector<std::pair<int, int>> ranked_blks;
+    for (const auto& [b, sc] : blocker_scores) ranked_blks.emplace_back(sc, b);
+    std::stable_sort(ranked_blks.begin(), ranked_blks.end(), [](const auto& a, const auto& b) {
+        if (a.first != b.first) return a.first > b.first;
+        return a.second < b.second;
+    });
+    std::vector<int> witness_blockers;
+    for (const auto& [sc, b] : ranked_blks) {
+        (void)sc;
+        witness_blockers.push_back(b);
+    }
+
+    // Ensure witness box covers open pad terminals even when witness path was near-clean.
+    if (conflict_box[2] < 0) {
+        for (std::size_t pk : routable_open)
+            for (int n : group_terms(pk)) {
+                const int x = node_x(n), y = node_y(n);
+                conflict_box[0] = std::min(conflict_box[0], x);
+                conflict_box[1] = std::min(conflict_box[1], y);
+                conflict_box[2] = std::max(conflict_box[2], x);
+                conflict_box[3] = std::max(conflict_box[3], y);
+            }
+    }
+
+    const int before_routed = st.routed;
+
+    // Tier 1 (Step C5, Item 53): Witnessed-neighbourhood legal-approach repair (up to 25% of target budget).
+    const long long tier1_end = total_expansions() + std::max(1LL, (budget_end - total_expansions()) / 4);
+    if (try_witnessed_approach_repair(cx, net, comp, before_routed, routable_open, witness_blockers, conflict_box,
+                                      tier1_end)) {
+        return true;
+    }
+
+    // Tier 2 (Step C4, Item 14): Bounded multi-tree regional re-negotiation.
+    if (!out_of_time() && extra_left() && total_expansions() < budget_end) {
+        if (try_regional_multitree_repair(cx, net, witness_blockers, conflict_box, path_box, budget_end)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+long long GridRouter::count_walled_in_pins(Ctx& cx, const int bx[4], int skip_net) {
+    if (bx[2] < 0) return 0;
+    long long walled = 0;
+    for (std::size_t o = 0; o < states_.size(); ++o) {
+        const int oi = static_cast<int>(o);
+        if (oi == skip_net || !plans_[o].routable || plans_[o].fanout) continue;
+        const NetState& ost = states_[o];
+        if (ost.routed >= ost.connections) continue;
+        const NetPlan& op = plans_[o];
+        const std::vector<int> comp = pad_components(oi, ost);
+        std::unordered_map<int, int> csz;
+        int mroot = -1;
+        for (int c : comp) {
+            if (c < 0) continue;
+            const int s = ++csz[c];
+            if (mroot < 0 || s > csz[mroot] || (s == csz[mroot] && c < mroot)) mroot = c;
+        }
+        for (std::size_t k = 0; k < op.terms.size(); ++k) {
+            if (op.off(k) || comp[k] == mroot || op.terms[k].empty()) continue;
+            bool in_bx = false;
+            for (int n : op.terms[k])
+                if (node_in_box(node_x(n), node_y(n), bx)) {
+                    in_bx = true;
+                    break;
+                }
+            if (!in_bx) continue;
+            // Count an open pad as walled-in if every immediate 8-neighbour of every terminal is
+            // blocked by static obstacles or hard occupancy.
+            bool any_exit = false;
+            for (int n : op.terms[k]) {
+                int l, x, y;
+                decode(n, l, x, y);
+                for (int d = 0; d < 8 && !any_exit; ++d) {
+                    const int nx_i = x + kDx[d], ny_i = y + kDy[d];
+                    if (nx_i < 0 || nx_i >= nx_ || ny_i < 0 || ny_i >= ny_) continue;
+                    const std::size_t ni = idx(l, nx_i, ny_i);
+                    if (cell_track_ok(static_cell_[ni], static_cast<uint32_t>(oi)) && count_m_[ni] == 0)
+                        any_exit = true;
+                }
+                if (!any_exit && op.via >= 0 && via_static_ok(oi, x, y) &&
+                    site_m_nz_[static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x)] == 0)
+                    any_exit = true;
+                if (any_exit) break;
+            }
+            if (!any_exit) ++walled;
+        }
+    }
+    (void)cx;
+    return walled;
+}
+
+int GridRouter::witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round) {
+    ++witnessed_repair_passes_;
+    std::vector<int> targets;
+    for (int n : order) {
+        if (states_[static_cast<std::size_t>(n)].routed < states_[static_cast<std::size_t>(n)].connections &&
+            !plans_[static_cast<std::size_t>(n)].fanout) {
+            targets.push_back(n);
+            if (static_cast<int>(targets.size()) >= kWitnessMaxTargets) break;
+        }
+    }
+    if (targets.empty()) return 0;
+
+    const long long rem_extra = extra_budget_ - extra_spent();
+    if (rem_extra <= 0) return 0;
+    const long long neg_est = std::max(1LL, total_expansions() - extra_spent());
+    const long long default_total = std::max(
+        kWitnessBudgetFloor, static_cast<long long>(kWitnessBudgetShare * static_cast<double>(neg_est)));
+    const long long default_cap = std::min(rem_extra, std::max(0LL, default_total - witnessed_stats_.expansions_spent));
+    const long long pass_budget =
+        test_witnessed_budget_ >= 0 ? std::min(rem_extra, test_witnessed_budget_) : default_cap;
+    if (pass_budget <= 0) return 0;
+
+    // Start and leave class-occupancy memo clean so speculative / parallel repair rounds and
+    // subsequent speculative cleanup replicas observe identical class_occupancy_misses.
+    cx.occ_epoch = -1;
+    cx.occ_net = -1;
+    const long long pass_start = total_expansions();
+    const long long pass_end = pass_start + pass_budget;
+    int gained = 0;
+
+    for (std::size_t ti = 0; ti < targets.size(); ++ti) {
+        if (out_of_time() || !extra_left() || total_expansions() >= pass_end) break;
+        const int n = targets[ti];
+        if (states_[static_cast<std::size_t>(n)].routed >= states_[static_cast<std::size_t>(n)].connections) continue;
+        const long long target_budget =
+            std::max(1LL, (pass_end - total_expansions()) / static_cast<long long>(targets.size() - ti));
+        const long long target_end = total_expansions() + target_budget;
+        budget_unit(n, round, PhaseProfile::BudgetUnit::admitted);
+        extra_begin();
+        const bool won = try_witnessed_net(cx, n, target_end);
+        extra_end();
+        if (won) {
+            ++gained;
+            // Clear stale repair failure boxes that overlap the new win so subsequent repair can
+            // pick up newly freed neighbours.
+            if (!repair_wins_.empty() && repair_fail_.size() == states_.size()) {
+                const RepairBox& win = repair_wins_.back();
+                for (auto& rf : repair_fail_)
+                    if (rf.seq >= 0 && boxes_overlap(rf.box, win.box)) rf.seq = -1;
+            }
+        }
+    }
+    cx.occ_epoch = -1;
+    cx.occ_net = -1;
+    witnessed_stats_.expansions_spent += total_expansions() - pass_start;
+    return gained;
 }
 
 }  // namespace kr::grid_router
