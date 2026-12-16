@@ -370,6 +370,7 @@ private:
     std::vector<NetState> states_;
     PowerPlanePlanReport plane_plan_;
     bool planes_requested_ = false;
+    std::vector<uint8_t> soft_plane_layer_;
     std::size_t preexisting_plane_count_ = 0;
     std::vector<NetCurrentSizingEntry> current_sizing_plan_;
     std::vector<std::string> current_sizing_notes_;
@@ -954,19 +955,24 @@ private:
         bool fheur_mono_valid = false;
         long long heur_mono_hits = 0;
         long long fheur_mono_hits = 0;
-        // Per-worker tile-recycling thresholds (populated by init_ctx from the router's
-        // fair-share budget; unused in flat mode).
+        // Per-worker tile-recycling thresholds (populated by allocate() / init_ctx()
+        // from the router's fair-share budget; unused in flat mode).
         struct ScratchLimits {
             std::size_t node_recycle_tiles = 0;
             std::size_t node_retain_bytes = 0;
+            std::size_t node_high_water_bytes = 0;
             std::size_t site_recycle_tiles = 0;
             std::size_t site_retain_bytes = 0;
+            std::size_t site_high_water_bytes = 0;
             std::size_t occ_recycle_tiles = 0;
             std::size_t occ_retain_bytes = 0;
+            std::size_t occ_high_water_bytes = 0;
             std::size_t forbid_recycle_tiles = 0;
             std::size_t forbid_retain_bytes = 0;
+            std::size_t forbid_high_water_bytes = 0;
             std::size_t fheur_recycle_tiles = 0;
             std::size_t fheur_retain_bytes = 0;
+            std::size_t fheur_high_water_bytes = 0;
         } limits;
         // Plan item 12 (RouterOptions::profile_corridors): worker-local search corridor footprints.
         int corr_pass_order = -1;
@@ -1017,27 +1023,11 @@ private:
     // tiles and retains warm slabs up to the worker's fair-share cap to eliminate OS page faults.
     bool use_paged_scratch_ = false;
     Ctx::ScratchLimits scratch_limits_;
-    static constexpr std::size_t kMinWorkerSlabShareBytes = 64u * 1024u * 1024u;
-    static constexpr std::size_t kNodeMinRetainBytes = 40u * 1024u * 1024u;
-    static constexpr std::size_t kNodeMaxRetainBytes = 96u * 1024u * 1024u;
-    static constexpr std::size_t kSiteMinRetainBytes = 10u * 1024u * 1024u;
-    static constexpr std::size_t kSiteMaxRetainBytes = 16u * 1024u * 1024u;
-    static constexpr std::size_t kOccMinRetainBytes = 10u * 1024u * 1024u;
-    static constexpr std::size_t kOccMaxRetainBytes = 16u * 1024u * 1024u;
-    static constexpr std::size_t kForbidMinRetainBytes = 4u * 1024u * 1024u;
-    static constexpr std::size_t kForbidMaxRetainBytes = 8u * 1024u * 1024u;
-    static constexpr std::size_t kFheurMinRetainBytes = 8u * 1024u * 1024u;
-    static constexpr std::size_t kFheurMaxRetainBytes = 16u * 1024u * 1024u;
-    static constexpr std::size_t kNodeBudgetBytes = 48u * 1024u * 1024u;
-    static constexpr std::size_t kSiteBudgetBytes = 8u * 1024u * 1024u;
-    static constexpr std::size_t kOccBudgetBytes = 12u * 1024u * 1024u;
-    static constexpr std::size_t kForbidBudgetBytes = 4u * 1024u * 1024u;
-    static constexpr std::size_t kFheurBudgetBytes = 8u * 1024u * 1024u;
 
     static void maybe_recycle_scratch(Ctx& cx) {
         if (cx.nodes.is_flat() || cx.ov || cx.own_stamp_on) return;
         const auto& lim = cx.limits;
-        if (cx.nodes.allocated_tiles() >= lim.node_recycle_tiles) {
+        if (cx.nodes.allocated_tiles() >= lim.node_recycle_tiles || cx.nodes.slab_bytes() > lim.node_high_water_bytes) {
             clear_flag(cx, cx.marked_terms, kFlagTerm);
             clear_flag(cx, cx.marked_goals, kFlagGoal);
             clear_flag(cx, cx.marked_necks, kFlagNeck);
@@ -1045,21 +1035,22 @@ private:
             cx.marks_net = -1;
             cx.goal_hash = 0;
             cx.hcache_valid = false;
-            cx.nodes.recycle_warm(lim.node_retain_bytes);
+            cx.nodes.recycle_warm(lim.node_retain_bytes, lim.node_high_water_bytes);
         }
-        if (cx.sites.allocated_tiles() >= lim.site_recycle_tiles) {
+        if (cx.sites.allocated_tiles() >= lim.site_recycle_tiles || cx.sites.slab_bytes() > lim.site_high_water_bytes) {
             clear_own_sites(cx);
             cx.hcache_valid = false;
-            cx.sites.recycle_warm(lim.site_retain_bytes);
+            cx.sites.recycle_warm(lim.site_retain_bytes, lim.site_high_water_bytes);
         }
         for (auto& memo : cx.occ_memo) {
-            if (memo.allocated_tiles() >= lim.occ_recycle_tiles) {
-                memo.recycle_warm(lim.occ_retain_bytes);
+            if (memo.allocated_tiles() >= lim.occ_recycle_tiles || memo.slab_bytes() > lim.occ_high_water_bytes) {
+                memo.recycle_warm(lim.occ_retain_bytes, lim.occ_high_water_bytes);
                 cx.occ_epoch = -1;
             }
         }
-        if (!cx.forbid_on && cx.forbid.allocated_tiles() >= lim.forbid_recycle_tiles)
-            cx.forbid.recycle_warm(lim.forbid_retain_bytes);
+        if (!cx.forbid_on && (cx.forbid.allocated_tiles() >= lim.forbid_recycle_tiles ||
+                              cx.forbid.slab_bytes() > lim.forbid_high_water_bytes))
+            cx.forbid.recycle_warm(lim.forbid_retain_bytes, lim.forbid_high_water_bytes);
         if (cx.fheur.recycle()) {
             cx.hcache_valid = false;
             cx.fheur_mono_valid = false;
@@ -1175,16 +1166,18 @@ private:
     void note(RouteResult& r, const std::string& s) {
         r.notes.push_back(s);
         if (opt_.verbose && opt_.log) opt_.log(s);
+        if (opt_.live_view && !spec_master_) live_log(s);
     }
     void log(const std::string& s) {
         if (opt_.verbose && opt_.log) opt_.log(s);
+        if (opt_.live_view && !spec_master_) live_log(s);
     }
 
     // ---------------------------------------------------------------- planning
     void apply_power_planes(RouteResult& res);
     void apply_obstacle_zones();
     void apply_current_sizing();
-    void finalize_power_plane_report(RouteResult& res) const;
+    void finalize_power_plane_report(RouteResult& res);
     void plan_nets();
 
     // A skipped net with planes: pads with no copper on a plane layer of the net need a via
@@ -2402,8 +2395,8 @@ private:
 
     // Polls opt_.cancel at most every opt_.cancel_poll_ms; once it says stop, stays stopped.
     bool cancelled() const {
-        if (!opt_.cancel) return false;
         if (cancelled_.load(std::memory_order_relaxed)) return true;
+        if (!opt_.cancel) return false;
         const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(
                                   std::chrono::steady_clock::now().time_since_epoch())
                                   .count();
@@ -2415,6 +2408,11 @@ private:
     }
     mutable std::atomic<bool> cancelled_{false};
     mutable std::atomic<long long> last_cancel_poll_{0};
+
+    void live_publish(const std::string& phase, int pass = 0, int conflicts = 0, const RouteResult* exported = nullptr,
+                      bool done = false) const;
+    void live_log(const std::string& s) const;
+    bool live_stop_requested() const;
 
     void progress(const std::string& phase, int pass = 0, int conflicts = 0) const {
         if (!opt_.progress) return;

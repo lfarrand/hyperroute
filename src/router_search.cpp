@@ -652,7 +652,8 @@ void GridRouter::begin_class_memo(Ctx& cx, int net) const {
     cx.occ_net = net;
     if (use_paged_scratch_) {
         for (auto& memo : cx.occ_memo)
-            if (memo.allocated_tiles() >= cx.limits.occ_recycle_tiles) memo.recycle_warm(cx.limits.occ_retain_bytes);
+            if (memo.allocated_tiles() >= cx.limits.occ_recycle_tiles)
+                memo.recycle_warm(cx.limits.occ_retain_bytes, cx.limits.occ_high_water_bytes);
     }
     if (++cx.occ_gen == 0) {
         for (auto& memo : cx.occ_memo) memo.clear_values();
@@ -730,97 +731,59 @@ void GridRouter::allocate() {
     want = std::min(want, std::max(1, routable));
     if (!opt_.first_pass_at_once && !opt_.wide_batch) want = std::min(want, std::max(1, opt_.batch_size));
 
-    const double flat_per_ctx = static_cast<double>(n) * sizeof(NodeRec) +
-                                static_cast<double>(layer_cells) * sizeof(SiteRec) +
-                                static_cast<double>(n) * sizeof(Ctx::OccMemo) * occ_tables;
-    const double flat_budget = opt_.max_scratch_mb * 1048576.0 - static_cast<double>(n) * 14.0;
-    const int flat_fit = flat_per_ctx > 0.0 ? static_cast<int>(std::max(1.0, flat_budget / flat_per_ctx)) : want;
+    detail::PagedScratchInput ps_in;
+    ps_in.nl = nl_;
+    ps_in.nx = nx_;
+    ps_in.ny = ny_;
+    ps_in.cf = cf_;
+    ps_in.cnx = cnx_;
+    ps_in.cny = cny_;
+    ps_in.hsx = hsx_;
+    ps_in.hsy = hsy_;
+    ps_in.occ_tables = occ_tables;
+    ps_in.want = want;
+    ps_in.max_scratch_mb = opt_.max_scratch_mb;
+    ps_in.force_paged = opt_.force_paged_scratch;
+    ps_in.global_route = opt_.global_route;
+    ps_in.worker_heur = opt_.wide_batch || !boxed_via_cells_.empty();
+    ps_in.node_sizeof = sizeof(NodeRec);
+    ps_in.site_sizeof = sizeof(SiteRec);
+    ps_in.occ_sizeof = sizeof(Ctx::OccMemo);
+    ps_in.forbid_sizeof = sizeof(uint32_t);
+    ps_in.fheur_sizeof = 8u;
 
-    use_paged_scratch_ = opt_.force_paged_scratch || (flat_fit < want);
-    int fit = flat_fit;
-    const double paged_budget = opt_.max_scratch_mb * 1048576.0;
-    double non_paged_per_ctx = 0.0;
-    if (cf_ > 0) {
-        const double cn = static_cast<double>(nl_) * cnx_ * cny_;
-        non_paged_per_ctx += cn * (sizeof(float) + sizeof(int) + 2 * sizeof(uint32_t)) +
-                             static_cast<double>(cnx_) * cny_ * sizeof(uint32_t);
-    }
-    if (nx_ > 0 && ny_ > 0 && nl_ > 0) {
-        const double hsq = static_cast<double>(nl_) * hsx_ * hsy_;
-        non_paged_per_ctx += hsq * 40.0;
-    }
-    if (use_paged_scratch_) {
-        const std::size_t tx = nx_ > 0 ? static_cast<std::size_t>((nx_ + detail::kTileMask) >> detail::kTileShift) : 0;
-        const std::size_t ty = ny_ > 0 ? static_cast<std::size_t>((ny_ + detail::kTileMask) >> detail::kTileShift) : 0;
-        const std::size_t tiles_2d = tx * ty;
-        const std::size_t tiles_3d = static_cast<std::size_t>(std::max(0, nl_)) * tiles_2d;
-        const double nodes_est =
-            std::min(static_cast<double>(n) * sizeof(NodeRec), static_cast<double>(kNodeBudgetBytes)) +
-            static_cast<double>(tiles_3d) * sizeof(void*);
-        const double sites_est =
-            std::min(static_cast<double>(layer_cells) * sizeof(SiteRec), static_cast<double>(kSiteBudgetBytes)) +
-            static_cast<double>(tiles_2d) * sizeof(void*);
-        double per_ctx = nodes_est + sites_est + non_paged_per_ctx;
-        if (occ_tables > 0) {
-            const double occ_one =
-                std::min(static_cast<double>(n) * sizeof(Ctx::OccMemo), static_cast<double>(kOccBudgetBytes)) +
-                static_cast<double>(tiles_3d) * sizeof(void*);
-            per_ctx += occ_one * occ_tables;
-        }
-        per_ctx += std::min(static_cast<double>(n) * sizeof(uint32_t), static_cast<double>(kForbidBudgetBytes)) +
-                   static_cast<double>(tiles_3d) * sizeof(void*);
-        per_ctx += std::min(static_cast<double>(n) * 8.0, static_cast<double>(kFheurBudgetBytes)) +
-                   static_cast<double>(tiles_3d) * sizeof(void*);
-        const int paged_fit = per_ctx > 0.0 ? static_cast<int>(std::max(1.0, paged_budget / per_ctx)) : want;
-        if (!opt_.force_paged_scratch && paged_fit <= flat_fit) {
-            use_paged_scratch_ = false;
-            fit = flat_fit;
-        } else {
-            fit = paged_fit;
-        }
-    }
-    threads_ = std::max(1, std::min({want, fit, 256}));
-    // Size each paged worker's warm-slab retain cap to its fair share of max_scratch_mb minus
-    // fixed non-paged per-worker tables (coarse grid + B=4 heuristic), with a 3/4 directory-rewind
-    // hysteresis watermark so multi-net accumulation rewinds cleanly before exceeding the retain cap.
-    {
-        const std::size_t slab_share = static_cast<std::size_t>(
-            std::max(static_cast<double>(kMinWorkerSlabShareBytes),
-                     paged_budget / static_cast<double>(std::max(1, threads_)) - non_paged_per_ctx));
-        const std::size_t node_ret = std::clamp<std::size_t>((slab_share * 5) / 8, kNodeMinRetainBytes, kNodeMaxRetainBytes);
-        const std::size_t node_rec = (node_ret * 3) / 4;
-        scratch_limits_.node_recycle_tiles = std::max<std::size_t>(1, node_rec / (detail::kTileCells * sizeof(NodeRec)));
-        scratch_limits_.node_retain_bytes = node_ret;
-        const std::size_t site_ret = std::clamp<std::size_t>(slab_share / 6, kSiteMinRetainBytes, kSiteMaxRetainBytes);
-        const std::size_t site_rec = (site_ret * 3) / 4;
-        scratch_limits_.site_recycle_tiles = std::max<std::size_t>(1, site_rec / (detail::kTileCells * sizeof(SiteRec)));
-        scratch_limits_.site_retain_bytes = site_ret;
-        const std::size_t occ_ret = std::clamp<std::size_t>(slab_share / 6, kOccMinRetainBytes, kOccMaxRetainBytes);
-        const std::size_t occ_rec = (occ_ret * 3) / 4;
-        scratch_limits_.occ_recycle_tiles =
-            std::max<std::size_t>(1, occ_rec / (detail::kTileCells * sizeof(Ctx::OccMemo)));
-        scratch_limits_.occ_retain_bytes = occ_ret;
-        const std::size_t forbid_ret = std::clamp<std::size_t>(slab_share / 12, kForbidMinRetainBytes, kForbidMaxRetainBytes);
-        const std::size_t forbid_rec = (forbid_ret * 3) / 4;
-        scratch_limits_.forbid_recycle_tiles =
-            std::max<std::size_t>(1, forbid_rec / (detail::kTileCells * sizeof(uint32_t)));
-        scratch_limits_.forbid_retain_bytes = forbid_ret;
-        const std::size_t fheur_ret = std::clamp<std::size_t>(slab_share / 8, kFheurMinRetainBytes, kFheurMaxRetainBytes);
-        const std::size_t fheur_rec = (fheur_ret * 3) / 4;
-        scratch_limits_.fheur_recycle_tiles = std::max<std::size_t>(1, fheur_rec / (detail::kTileCells * 8u));
-        scratch_limits_.fheur_retain_bytes = fheur_ret;
-    }
+    const detail::PagedScratchPlan plan = detail::plan_paged_scratch(ps_in);
+    use_paged_scratch_ = plan.use_paged;
+    threads_ = plan.workers;
+
+    auto copy_limits = [](const detail::PagedScratchLimits& src) -> Ctx::ScratchLimits {
+        Ctx::ScratchLimits dst;
+        dst.node_recycle_tiles = src.node_recycle_tiles;
+        dst.node_retain_bytes = src.node_retain_bytes;
+        dst.node_high_water_bytes = src.node_high_water_bytes;
+        dst.site_recycle_tiles = src.site_recycle_tiles;
+        dst.site_retain_bytes = src.site_retain_bytes;
+        dst.site_high_water_bytes = src.site_high_water_bytes;
+        dst.occ_recycle_tiles = src.occ_recycle_tiles;
+        dst.occ_retain_bytes = src.occ_retain_bytes;
+        dst.occ_high_water_bytes = src.occ_high_water_bytes;
+        dst.forbid_recycle_tiles = src.forbid_recycle_tiles;
+        dst.forbid_retain_bytes = src.forbid_retain_bytes;
+        dst.forbid_high_water_bytes = src.forbid_high_water_bytes;
+        dst.fheur_recycle_tiles = src.fheur_recycle_tiles;
+        dst.fheur_retain_bytes = src.fheur_retain_bytes;
+        dst.fheur_high_water_bytes = src.fheur_high_water_bytes;
+        return dst;
+    };
+    scratch_limits_ = copy_limits(plan.worker_limits);
     ctx_.clear();
     ctx_.resize(static_cast<std::size_t>(threads_));
     // Only the routing thread's context is filled here. Each other one is 20 bytes or more a
     // node, and a worker that never routes a net (a board whose batches are small) never pays
-    // for it: worker_ctx fills it on first use.
+    // for it: worker_ctx fills it on first use. Backward heuristic tables (`heur`, `hterm_sq`,
+    // `fheur`) initialize lazily on first activation inside activate_coarse_heuristic_impl().
     init_ctx(ctx_[0]);
-    if (nx_ > 0 && ny_ > 0 && nl_ > 0) {
-        ctx_[0].heur.init(nl_, nx_, ny_, kHeurShift);
-        ctx_[0].hterm_sq.assign(static_cast<std::size_t>(nl_) * hsx_ * hsy_, 0);
-        ctx_[0].hterm_gen = 0;
-    }
+    ctx_[0].limits = copy_limits(plan.ctx0_limits);
     pool_ = std::make_unique<WorkerPool>(static_cast<std::size_t>(threads_));
     phase_pool_tasks0_ = phase_pool_stolen0_ = 0;
     phase_pool_busy0_.assign(static_cast<std::size_t>(threads_), 0.0);
@@ -1537,7 +1500,8 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
 
     if (fine_stage) {
         if (!cx.fheur.initialized())
-            cx.fheur.init(nl_, nx_, ny_, !Paged, cx.limits.fheur_recycle_tiles, cx.limits.fheur_retain_bytes);
+            cx.fheur.init(nl_, nx_, ny_, !Paged, cx.limits.fheur_recycle_tiles, cx.limits.fheur_retain_bytes,
+                          cx.limits.fheur_high_water_bytes);
         const uint32_t* const sc_arr = static_cell_.data();
         const float* const hist_arr = hist_.data();
         const uint8_t* const no_via_arr = no_via_.data();
@@ -3940,8 +3904,6 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     };
     std::vector<TapSite> shared_taps;
     const double share_r = std::max(0.0, opt_.plane_share_um);
-    const bool is_solid_net = std::find(opt_.plane_solid_nets.begin(), opt_.plane_solid_nets.end(), bn.name) !=
-                              opt_.plane_solid_nets.end();
 
     // Seed existing fixed/locked stitching vias of this net inside any of its planned zones as
     // valid shared plane taps (Level-2 anchors when --plane-share R > 0).
@@ -4035,7 +3997,10 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         const double area_um2 = cbb.empty() ? 0.0 : (cbb.x1 - cbb.x0) * (cbb.y1 - cbb.y0);
         const bool outside = (k < p.fanout_outside.size() && p.fanout_outside[k] != 0);
         const bool high_cur = pad_needs_dedicated_via(pad_idx, pl);
-        const bool mandatory = is_solid_net || (area_um2 >= 2.0e6) || outside || high_cur;
+        // P1-6: --plane-solid-nets controls KiCad zone pad-connection style ONLY; small non-high-current
+        // pads still share plane vias under --plane-share while high-current / thermal / outside pads
+        // remain Level-1 mandatory leaders.
+        const bool mandatory = (area_um2 >= 2.0e6) || outside || high_cur;
         items.push_back({k, pl, pad.pos, mandatory, high_cur, true});
     }
 
@@ -4901,7 +4866,7 @@ void GridRouter::begin_forbid(Ctx& cx) const {
         if (use_paged_scratch_) cx.forbid.init(nl_, nx_, ny_, &pages_, "forbid");
         else cx.forbid.init_flat(nl_, nx_, ny_, &pages_, "forbid");
     } else if (use_paged_scratch_ && cx.forbid.allocated_tiles() >= cx.limits.forbid_recycle_tiles) {
-        cx.forbid.recycle_warm(cx.limits.forbid_retain_bytes);
+        cx.forbid.recycle_warm(cx.limits.forbid_retain_bytes, cx.limits.forbid_high_water_bytes);
     }
     if (++cx.forbid_gen == 0) {
         cx.forbid.clear_values();

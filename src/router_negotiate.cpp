@@ -2463,10 +2463,23 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     res.nets_to_route = static_cast<int>(order.size());
 
     std::vector<int> todo = order;
-    if (opt_.global_route && global_router_.ready() && !out_of_time()) {
+    bool live_stopped = false;
+    auto check_live_stop = [&]() -> bool {
+        if (!live_stop_requested()) return false;
+        cancelled_.store(true, std::memory_order_relaxed);
+        stopped_early_.store(true, std::memory_order_relaxed);
+        if (!live_stopped) {
+            live_stopped = true;
+            note(res, "live viewer: stop requested; keeping best routing so far");
+        }
+        return true;
+    };
+    (void)check_live_stop();
+    if (!live_stopped && opt_.global_route && global_router_.ready() && !out_of_time()) {
         phase("global route");
         run_global_route(order);
         global_on_ = !out_of_time();
+        (void)check_live_stop();
     }
     float pres = 0.5f;
     int iter = 0;
@@ -2497,7 +2510,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     PassRollbackState rb_state;
     std::vector<NetState> rb_states;
     std::vector<int> rb_next;
-    for (; iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
+    for (; !live_stopped && iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
         pres_ = iter == 0 ? 0.0f : pres;
         hard_ = false;
         soft_margin_on_ = cv.soft_margin;
@@ -2603,6 +2616,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
            << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count() << " s)";
         log(ss.str());
         progress("negotiate", iter + 1, static_cast<int>(next.size()));
+        live_publish("negotiate", iter + 1, static_cast<int>(next.size()));
         last_conflicts = next.size();
         bool rolled_back_this_pass = false;
         if (opt_.pass_rollback) {
@@ -2639,7 +2653,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 best_conflicts = next.size();
                 best_vertices = conflict_vertices;
                 since_best = 0;
-                if (opt_.wide_batch) best_states = states_;
+                if (opt_.wide_batch || ((opt_.live_view || opt_.live_stop_source) && !spec_master_)) best_states = states_;
             } else if (opt_.wide_batch && next.size() == best_conflicts && conflict_vertices < best_vertices) {
                 best_vertices = conflict_vertices;
                 best_states = states_;
@@ -2702,6 +2716,10 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         const double growth =
             (cv.two_phase && slow_phase) || rolled_back_this_pass ? std::sqrt(opt_.pres_growth) : opt_.pres_growth;
         pres = std::min(pres * static_cast<float>(growth), 1e9f);
+        if (check_live_stop()) {
+            ++iter;
+            break;
+        }
         if (out_of_time()) {
             if (!cancelled()) note(res, "time limit reached during negotiation");
             ++iter;
@@ -2715,10 +2733,13 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     if (res.pass_rollbacks > 0)
         note(res, "rolled back " + std::to_string(res.pass_rollbacks) +
                       " exploding negotiation passes to best prior snapshot");
-    // Under --wide-batch (without --pass-rollback), restore the best prior pass before
-    // settle_conflicts; when --pass-rollback is active, settle_with_rollback_fallback owns
-    // snapshot selection and preserves a conflict-free final pass if settlement loses connections.
-    if (!opt_.pass_rollback && opt_.wide_batch && !best_states.empty() && last_conflicts > best_conflicts) {
+    // Latch any Stop that arrived on a stall or endgame-handoff exit pass before restoring best_states.
+    (void)check_live_stop();
+    // Under --wide-batch (or live Stop, without --pass-rollback), restore the lowest-conflict pass
+    // before settle_conflicts; when --pass-rollback is active, settle_with_rollback_fallback owns
+    // snapshot selection and preserves a better legal result if settling rb_states loses connections.
+    if (!opt_.pass_rollback && (opt_.wide_batch || live_stopped) && !best_states.empty() &&
+        last_conflicts > best_conflicts) {
         restore_all_states(best_states);
     }
     soft_margin_on_ = false;
@@ -2728,6 +2749,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     if (has_deadline_) deadline_ = final_deadline;
     phase("endgame");
     progress("endgame");
+    (void)check_live_stop();
     check_maps();
     // The penalised second chance and rip-up repair may spend at most this much search
     // work (A* expansions, a deterministic measure) in total, relative to negotiation.
@@ -2754,9 +2776,13 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         }
         return filtered;
     };
-    phase("second chance");
-    second_chance(cx, active_recovery_order(), 0, t);
+    if (!check_live_stop()) {
+        phase("second chance");
+        second_chance(cx, active_recovery_order(), 0, t);
+        (void)check_live_stop();
+    }
     check_maps();
+    live_publish("endgame");
 
     // Rip-up repair: an incomplete net takes its least-conflicting path through the nets in
     // its way, which are then rerouted around it. Kept only if the board routes more
@@ -2767,13 +2793,15 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         progress("repair");
     }
     for (int round = 0; round < opt_.repair_rounds; ++round) {
+        if (check_live_stop()) break;
         const int gained = repair_round(cx, active_recovery_order(), round);
         repairs += gained;
         log("repair round " + std::to_string(round + 1) + ": " + std::to_string(gained) + " nets improved, " +
             std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +
             std::to_string(repair_locked_rejects_) + " crossed a locked net, " + std::to_string(repair_many_rejects_) +
             " too many blockers, " + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count()) + " s");
-        if (gained == 0) break;
+        live_publish("repair", round + 1);
+        if (check_live_stop() || gained == 0) break;
     }
     if (!extra_left() && opt_.repair_rounds > 0) note(res, "rip-up repair stopped at its work budget");
     if (repair_locked_rejects_ > 0 || repair_many_rejects_ > 0)
@@ -2792,21 +2820,31 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     }
     check_maps();
     if (opt_.cleanup) {
-        phase("cleanup");
-        progress("cleanup");
-        cleanup(res, order);
-        check_maps();
-        // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
-        // free, so incomplete nets get the whole-board detour once more.
-        phase("cleanup second chance");
-        second_chance(cx, active_recovery_order(), 2, t);
-        check_maps();
-        // Item 16. After the second chance, so a detour cannot put a removed via pair back.
-        // router_negotiate.cpp is the negotiation lane; this is the call site only.
-        reduce_layer_changes(res, order);
-        check_maps();
+        if (!check_live_stop()) {
+            phase("cleanup");
+            progress("cleanup");
+            if (!check_live_stop()) {
+                cleanup(res, order);
+                check_maps();
+            }
+            // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
+            // free, so incomplete nets get the whole-board detour once more.
+            if (!check_live_stop()) {
+                phase("cleanup second chance");
+                second_chance(cx, active_recovery_order(), 2, t);
+                check_maps();
+            }
+            // Item 16. After the second chance, so a detour cannot put a removed via pair back.
+            // router_negotiate.cpp is the negotiation lane; this is the call site only.
+            if (!check_live_stop()) {
+                reduce_layer_changes(res, order);
+                check_maps();
+            }
+            (void)check_live_stop();
+            live_publish("cleanup");
+        }
     }
-    if (opt_.via_renegotiate) {
+    if (opt_.via_renegotiate && !check_live_stop()) {
         phase("via renegotiate");
         soft_via_renegotiate(res, order);
         check_maps();

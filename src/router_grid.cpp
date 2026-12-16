@@ -217,6 +217,7 @@ void GridRouter::apply_power_planes(RouteResult& res) {
     if (plane_plan_.zones.empty()) return;
 
     const int nl = static_cast<int>(work_.layers.size());
+    soft_plane_layer_.assign(static_cast<std::size_t>(std::max(0, nl)), 0);
     double max_via_dia = 600.0;
     for (const auto& v : work_.vias) max_via_dia = std::max(max_via_dia, v.diameter);
 
@@ -250,10 +251,14 @@ void GridRouter::apply_power_planes(RouteResult& res) {
         pl.outline = pz.outline_dsn;
         work_.planes.push_back(std::move(pl));
 
-        // 2. Plane-layer discipline: on inner copper layers (where no foreign single-layer pad
-        //    is stranded), bar tracks across the zone polygon using a WireKeepout while still
-        //    allowing through-vias to pass through cleanly with KiCad antipads.
+        // 2. Plane-layer discipline:
+        //    - Dedicated solid whole-board inner reference planes (e.g. GND on In1.Cu) get a hard
+        //      WireKeepout so they remain unbroken by signal traces (through-vias still pass with antipads).
+        //    - Inner split-plane / local-pour layers (e.g. In2.Cu multi-rail split) use a soft layer
+        //      step penalty (P0-3) instead of a rigid WireKeepout so congested QFN escapes can transit
+        //      briefly while KiCad automatically clears antipads and P0-1 verifies pour continuity.
         const bool is_inner = (pz.layer > 0 && pz.layer < nl - 1);
+        const bool is_soft_inner_split = is_inner && (pz.topology != PlaneTopology::Whole);
         bool has_foreign_sole_pad = false;
         if (is_inner) {
             for (int fnet : exclusive_pad_nets[static_cast<std::size_t>(pz.layer)]) {
@@ -263,7 +268,9 @@ void GridRouter::apply_power_planes(RouteResult& res) {
                 }
             }
         }
-        if (is_inner && !has_foreign_sole_pad && pz.outline_dsn.size() >= 3) {
+        if (is_soft_inner_split) {
+            soft_plane_layer_[static_cast<std::size_t>(pz.layer)] = 1;
+        } else if (is_inner && !has_foreign_sole_pad && pz.outline_dsn.size() >= 3) {
             Keepout ko;
             ko.kind = Keepout::Kind::Wire;
             ko.layer = pz.layer;
@@ -324,6 +331,14 @@ void GridRouter::apply_power_planes(RouteResult& res) {
                     sk.shape = is_inner ? Shape::circle(p0, 0.35 * spoke_w) : probe;
                     sk.name = "thermal_spoke_" + pz.net_name;
                     work_.keepouts.push_back(std::move(sk));
+                    if (is_soft_inner_split) {
+                        Keepout skw;
+                        skw.kind = Keepout::Kind::Wire;
+                        skw.layer = pz.layer;
+                        skw.shape = probe;
+                        skw.name = "thermal_spoke_wire_" + pz.net_name;
+                        work_.keepouts.push_back(std::move(skw));
+                    }
                     ++reserved;
                 }
             }
@@ -653,7 +668,7 @@ void GridRouter::apply_current_sizing() {
     }
 }
 
-void GridRouter::finalize_power_plane_report(RouteResult& res) const {
+void GridRouter::finalize_power_plane_report(RouteResult& res) {
     const KiCadStackup stackup = build_effective_stackup(work_, raw_opt_);
     PowerPlanePlanReport out = plane_plan_;
     out.enabled = planes_requested_;
@@ -1150,7 +1165,27 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) const {
         }
     }
 
-    res.audit.vias += total_vias_added;
+    // 2c. Post-route pour-island flood-fill verification, starved-thermal detection/upgrade (P1-4),
+    //     automatic clearance-verified bridge stitching (P0-1), and 2-layer auto outer-pour check (P2-7).
+    if (!out.zones.empty()) {
+        PowerPlaneVerifyContext vctx;
+        vctx.net_selected.resize(plans_.size(), 1);
+        for (std::size_t i = 0; i < plans_.size(); ++i) {
+            if (plans_[i].not_selected) vctx.net_selected[i] = 0;
+        }
+        vctx.should_stop = [this]() { return out_of_time(); };
+        const PowerPlaneVerifyStats vstats =
+            verify_and_stitch_power_planes(work_, opt_, raw_opt_, res, out, vctx);
+        if (!ctx_.empty()) {
+            ctx_[0].expansions += vstats.expansions;
+            ctx_[0].searches += vstats.searches;
+        }
+        if (vstats.stopped_early) stopped_early_.store(true);
+    }
+
+    if (total_vias_added > 0 || out.bridge_vias_placed > 0 || out.bridge_wires_placed > 0) {
+        res.audit = detail::audit_copper(work_, res, raw_opt_);
+    }
     out.stitching_vias_placed = stitching_placed;
     out.return_vias_placed = return_placed;
 
@@ -3377,15 +3412,23 @@ std::string GridRouter::terminal_blocker(Ctx& cx, int net, const Pad& pad, doubl
 
 void GridRouter::build_dir_steps() {
     const float k = static_cast<float>(nl_ > 1 ? opt_.layer_direction_cost : 0.0);
+    // Soft penalty for signal routing across inner split-plane layers (P0-3): signals strongly
+    // prefer outer routing layers, using split-plane layers only for short congested escapes.
+    constexpr float kSoftSplitPlanePenalty = 2.0f;
     dir_step_.assign(static_cast<std::size_t>(nl_), {});
-    for (int l = 0; l < nl_; ++l)
+    for (int l = 0; l < nl_; ++l) {
+        const float split_pen =
+            (static_cast<std::size_t>(l) < soft_plane_layer_.size() && soft_plane_layer_[static_cast<std::size_t>(l)])
+                ? kSoftSplitPlanePenalty
+                : 0.0f;
         for (int d = 0; d < 8; ++d) {
             float len = (d & 1) ? static_cast<float>(kSqrt2) : 1.0f;
             bool horizontal = kDy[d] == 0, vertical = kDx[d] == 0;
             bool against = (l % 2 == 0) ? vertical : horizontal;
             float pen = (d & 1) ? k / 2 : (against ? k : 0.0f);
-            dir_step_[static_cast<std::size_t>(l)][static_cast<std::size_t>(d)] = len * (1.0f + pen);
+            dir_step_[static_cast<std::size_t>(l)][static_cast<std::size_t>(d)] = len * (1.0f + pen + split_pen);
         }
+    }
 }
 
 void GridRouter::build_coarse() {
@@ -3447,8 +3490,17 @@ void GridRouter::build_global_graph() {
     if (nl_ > 1) {
         const float dir_pen = opt_.layer_direction_cost > 0.0 ? static_cast<float>(opt_.layer_direction_cost) : 0.05f;
         for (int l = 0; l < nl_; ++l) {
-            if ((l & 1) == 0) gg.layer_v_cost[static_cast<std::size_t>(l)] = 1.0f + dir_pen;
-            else gg.layer_h_cost[static_cast<std::size_t>(l)] = 1.0f + dir_pen;
+            const float split_pen =
+                (static_cast<std::size_t>(l) < soft_plane_layer_.size() && soft_plane_layer_[static_cast<std::size_t>(l)])
+                    ? 2.0f
+                    : 0.0f;
+            if ((l & 1) == 0) {
+                gg.layer_h_cost[static_cast<std::size_t>(l)] = 1.0f + split_pen;
+                gg.layer_v_cost[static_cast<std::size_t>(l)] = 1.0f + dir_pen + split_pen;
+            } else {
+                gg.layer_h_cost[static_cast<std::size_t>(l)] = 1.0f + dir_pen + split_pen;
+                gg.layer_v_cost[static_cast<std::size_t>(l)] = 1.0f + split_pen;
+            }
         }
     }
 
