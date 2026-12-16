@@ -5627,5 +5627,10 @@ class CopperAuditHistory(unittest.TestCase):
         self.assertTrue(any("| interf_u | 67 | 420 | 1234.6 | 3 | 1 | 0 | 2 | 4/0 | 12.35 |" in line for line in tbl))
 
 
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from test_no_swig_harness import NoSwigBoardPipeline, NoSwigParserAndGeometry  # noqa: E402,F401
+
+
 if __name__ == "__main__":
     unittest.main()
