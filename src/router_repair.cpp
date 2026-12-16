@@ -844,7 +844,7 @@ bool GridRouter::conn_width_floor_ok(int net, const Conn& c) const {
     const double min_w = effective_min_width(net);
     const double neck_w = w_def_;
     for (std::size_t k = 0; k < c.nodes.size(); ++k) {
-        if (c.narrow[k] && !p.has_neck) return false;
+        if (c.narrow[k] && (!p.has_neck || policy_.is_neckdown_forbidden(net))) return false;
         const bool is_via_step = (k + 1 < c.nodes.size() && node_l(c.nodes[k]) != node_l(c.nodes[k + 1]));
         const bool seg_narrow =
             c.narrow[k] != 0 || (!is_via_step && k + 1 < c.nodes.size() && c.narrow[k + 1] != 0);
@@ -1024,7 +1024,10 @@ bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>&
 
     clear_flag(cx, cx.marked_targets, kFlagTarget);
     mark_net_terms(cx, net);
-    for (const auto& c : st.conns) mark_own_vias(cx, net, c.nodes);
+    for (const auto& c : st.conns) {
+        if (partial_vias_active_) mark_own_partial_vias(cx, net, c.nodes, c.via_padstacks);
+        else mark_own_vias(cx, net, c.nodes);
+    }
 
     // Compute current components over pads + kept_conns.
     const std::size_t nc = st.conns.size();
@@ -1118,7 +1121,7 @@ bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>&
     }
 
     const double min_w = effective_min_width(net);
-    const bool neck_allowed = p.has_neck && (w_def_ + 1e-6 >= min_w);
+    const bool neck_allowed = p.has_neck && !policy_.is_neckdown_forbidden(net) && (w_def_ + 1e-6 >= min_w);
     const long long exp0 = total_expansions();
 
     // Always keep st.routed synchronized with st.conns on every return path.
@@ -1252,12 +1255,15 @@ bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>&
                 std::vector<uint8_t> narrow(path.size(), 0);
                 if (neck_allowed)
                     for (std::size_t k = 0; k < path.size(); ++k) narrow[k] = in_neck(cx, path[k]) ? 1 : 0;
-                Conn nc_item{std::move(path), std::move(narrow)};
+                Conn nc_item{std::move(path), std::move(narrow), {}};
+                if (partial_vias_active_ && cx.last_path_vias.size() == nc_item.nodes.size())
+                    nc_item.via_padstacks = cx.last_path_vias;
                 if (!conn_width_floor_ok(net, nc_item)) {
                     ++witnessed_stats_.width_floor_rejects;
                     return false;
                 }
-                mark_own_vias(cx, net, nc_item.nodes);
+                if (partial_vias_active_) mark_own_partial_vias(cx, net, nc_item.nodes, nc_item.via_padstacks);
+                else mark_own_vias(cx, net, nc_item.nodes);
                 st.junctions.push_back(nc_item.nodes.front());
                 st.junctions.push_back(nc_item.nodes.back());
                 for (int n : nc_item.nodes) {
@@ -1370,7 +1376,7 @@ void GridRouter::enumerate_legal_approaches(Ctx& cx, int net, std::size_t pad_k,
     if (raw_terms.empty()) return;
 
     const double min_w = effective_min_width(net);
-    const bool neck_allowed = p.has_neck && (w_def_ + 1e-6 >= min_w);
+    const bool neck_allowed = p.has_neck && !policy_.is_neckdown_forbidden(net) && (w_def_ + 1e-6 >= min_w);
     if (p.w + 1e-6 < min_w) {
         ++witnessed_stats_.width_floor_rejects;
         return;
@@ -1474,12 +1480,17 @@ void GridRouter::enumerate_legal_approaches(Ctx& cx, int net, std::size_t pad_k,
         }
 
         // 2. Via-adjacent escape stubs (0..3 orthogonal steps -> legal via -> 1..2 step exit).
-        if (p.via >= 0 && nl_ >= 2) {
+        if (!partial_vias_active_ && p.via >= 0 && nl_ >= 2) {
             auto try_via_at = [&](const std::vector<int>& prefix, const std::vector<uint8_t>& pnar, int vx, int vy) {
                 if (!via_static_ok(net, vx, vy)) return;
                 if (cx.sites.get(vx, vy).own) return;
                 for (int l2 = 0; l2 < nl_; ++l2) {
                     if (l2 == sl) continue;
+                    if (policy_.net_layers_active && !policy_.is_layer_allowed(net, l2)) continue;
+                    if ((policy_.dru_active || policy_.keep_away_hard_active) &&
+                        !via_policy_static_ok(cx.qs, net, center(vx, vy), b_.vias[static_cast<std::size_t>(p.via)].diameter,
+                                              b_.vias[static_cast<std::size_t>(p.via)].drill, sl, l2, ViaKind::Through))
+                        continue;
                     const int vdst = static_cast<int>(idx(l2, vx, vy));
                     const uint8_t vn2 = (neck_allowed && in_neck(cx, vdst)) ? 1 : 0;
                     if (!is_term(cx, vdst) && !cell_track_ok(static_cell_[static_cast<std::size_t>(vdst)],
@@ -1560,7 +1571,7 @@ bool GridRouter::try_witnessed_approach_repair(Ctx& cx, int target, const std::v
                                                long long budget_end) {
     const NetPlan& tp = plans_[static_cast<std::size_t>(target)];
     const double min_w = effective_min_width(target);
-    const bool neck_allowed = tp.has_neck && (w_def_ + 1e-6 >= min_w);
+    const bool neck_allowed = tp.has_neck && !policy_.is_neckdown_forbidden(target) && (w_def_ + 1e-6 >= min_w);
 
     // Collect target's current main tree nodes (largest component).
     std::unordered_map<int, int> comp_sz;
@@ -1587,7 +1598,10 @@ bool GridRouter::try_witnessed_approach_repair(Ctx& cx, int target, const std::v
     // Mark target terms & own vias once for approach enumeration.
     clear_flag(cx, cx.marked_targets, kFlagTarget);
     mark_net_terms(cx, target);
-    for (const auto& c : states_[static_cast<std::size_t>(target)].conns) mark_own_vias(cx, target, c.nodes);
+    for (const auto& c : states_[static_cast<std::size_t>(target)].conns) {
+        if (partial_vias_active_) mark_own_partial_vias(cx, target, c.nodes, c.via_padstacks);
+        else mark_own_vias(cx, target, c.nodes);
+    }
 
     std::vector<WitnessApproach> approaches;
     for (std::size_t pk : open_pads) {
@@ -1671,8 +1685,11 @@ bool GridRouter::try_witnessed_approach_repair(Ctx& cx, int target, const std::v
             cx.clip_failed = false;
             clear_flag(cx, cx.marked_targets, kFlagTarget);
             mark_net_terms(cx, target);
-            for (const auto& c : states_[static_cast<std::size_t>(target)].conns) mark_own_vias(cx, target, c.nodes);
-            mark_own_vias(cx, target, app.nodes);
+            for (const auto& c : states_[static_cast<std::size_t>(target)].conns) {
+                if (partial_vias_active_) mark_own_partial_vias(cx, target, c.nodes, c.via_padstacks);
+                else mark_own_vias(cx, target, c.nodes);
+            }
+            if (!partial_vias_active_) mark_own_vias(cx, target, app.nodes);
 
             for (int n : main_tree_nodes) set_flag(cx, cx.marked_targets, n, kFlagTarget);
             const std::vector<int> tip_src{app.nodes.back()};
@@ -1690,16 +1707,32 @@ bool GridRouter::try_witnessed_approach_repair(Ctx& cx, int target, const std::v
                 Conn full;
                 full.nodes = app.nodes;
                 full.narrow = app.narrow;
+                const bool keep_pv = partial_vias_active_ && cx.last_path_vias.size() == tail.size();
+                if (keep_pv) full.via_padstacks.assign(app.nodes.size(), -1);
                 if (!tail.empty()) {
-                    if (tail.front() != app.nodes.back() && tail.back() == app.nodes.back())
+                    bool reversed = false;
+                    if (tail.front() != app.nodes.back() && tail.back() == app.nodes.back()) {
                         std::reverse(tail.begin(), tail.end());
+                        reversed = true;
+                    }
                     const std::size_t start_k = (!tail.empty() && tail.front() == full.nodes.back()) ? 1 : 0;
+                    if (keep_pv && start_k == 1 && !full.via_padstacks.empty()) {
+                        full.via_padstacks.back() =
+                            reversed ? (tail.size() >= 2 ? cx.last_path_vias[tail.size() - 2] : -1)
+                                     : cx.last_path_vias[0];
+                    }
                     for (std::size_t k = start_k; k < tail.size(); ++k) {
                         full.nodes.push_back(tail[k]);
                         full.narrow.push_back((neck_allowed && in_neck(cx, tail[k])) ? 1 : 0);
+                        if (keep_pv) {
+                            const int pv = reversed
+                                               ? (k + 1 < tail.size() ? cx.last_path_vias[tail.size() - 2 - k] : -1)
+                                               : cx.last_path_vias[k];
+                            full.via_padstacks.push_back(pv);
+                        }
                     }
                 }
-                if (bad_via_in_path(target, full.nodes) >= 0) continue;
+                if (!partial_vias_active_ && bad_via_in_path(target, full.nodes) >= 0) continue;
                 if (!conn_width_floor_ok(target, full)) {
                     ++witnessed_stats_.width_floor_rejects;
                     continue;
@@ -2223,13 +2256,16 @@ bool GridRouter::try_witnessed_net(Ctx& cx, int net, long long budget_end) {
 
         clear_flag(cx, cx.marked_targets, kFlagTarget);
         mark_net_terms(cx, net);
-        for (const auto& c : st.conns) mark_own_vias(cx, net, c.nodes);
+        for (const auto& c : st.conns) {
+            if (partial_vias_active_) mark_own_partial_vias(cx, net, c.nodes, c.via_padstacks);
+            else mark_own_vias(cx, net, c.nodes);
+        }
         for (int n : main_nodes) set_flag(cx, cx.marked_targets, n, kFlagTarget);
 
         const long long probe_budget = std::max(1LL, (budget_end - total_expansions()) / 4);
         const long long probe_end = total_expansions() + probe_budget;
         const double min_w = effective_min_width(net);
-        const bool neck_allowed = p.has_neck && (w_def_ + 1e-6 >= min_w);
+        const bool neck_allowed = p.has_neck && !policy_.is_neckdown_forbidden(net) && (w_def_ + 1e-6 >= min_w);
 
         for (std::size_t pk : open_pads) {
             if (out_of_time() || total_expansions() >= probe_end) break;
@@ -2251,8 +2287,10 @@ bool GridRouter::try_witnessed_net(Ctx& cx, int net, long long budget_end) {
             int cb[4];
             collect_path_blockers(net, wpath, wnar, pblks, cb);
             if (pblks.empty() && !wpath.empty()) {
-                Conn zc{std::move(wpath), std::move(wnar)};
-                if (bad_via_in_path(net, zc.nodes) < 0 && conn_width_floor_ok(net, zc))
+                Conn zc{std::move(wpath), std::move(wnar), {}};
+                if (partial_vias_active_ && cx.last_path_vias.size() == zc.nodes.size())
+                    zc.via_padstacks = cx.last_path_vias;
+                if ((partial_vias_active_ || bad_via_in_path(net, zc.nodes) < 0) && conn_width_floor_ok(net, zc))
                     zero_blocker_paths.push_back(std::move(zc));
             }
             if (cb[2] >= 0) {
