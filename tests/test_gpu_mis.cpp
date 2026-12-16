@@ -1745,6 +1745,7 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-4 review findings", "[gpu
         vp_unrounded.diameter = 600.04;
         const int v_unrounded_idx = static_cast<int>(board.vias.size());
         board.vias.push_back(vp_unrounded);
+        board.nets[0].via = v_unrounded_idx;
 
         RouteResult base;
         base.nets.resize(board.nets.size());
@@ -2214,5 +2215,224 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-4 review findings", "[gpu
         CHECK(cr_shift_bad.report.final_violations == 0);
         CHECK(copper_connected(board, cr_shift_bad.committed, 0));
         CHECK(copper_connected(board, cr_shift_bad.committed, 1));
+    }
+}
+
+TEST_CASE("gpu_mis: regression tests for PR #230 Round-5 review findings", "[gpu_mis][review5]") {
+    SECTION("Round-5 #3: rejects wires with no non-zero-length segment after SES quantization") {
+        BoardSpec s;
+        s.w = 12000;
+        s.h = 8000;
+        s.layers = 2;
+        s.comps = {{"SMD1", "U1", 5000, 4000}, {"SMD1", "U2", 6000, 4000}};
+        s.nets = {{"N0", {"U1-1", "U2-1"}}};
+        Board board = read_dsn(make_dsn(s));
+        REQUIRE(board.units_per_um() == 10.0);
+        // Two 400 um-radius pads 1,000 um apart (200 um gap centered at x=5500):
+        // a 250 um-wide point capsule at (5500, 4000) would geometrically touch both pads!
+        board.pads[0].copper = {{0, Shape::circle({5000.0, 4000.0}, 400.0)}};
+        board.pads[1].copper = {{0, Shape::circle({6000.0, 4000.0}, 400.0)}};
+
+        RouteResult base;
+        base.nets.resize(1);
+        MisResult m0;
+        m0.selected_indices = {0};
+
+        // 3a: Identical duplicate endpoints -> REJECTED!
+        MisCandidateRoute dup_pts;
+        dup_pts.key = {0, 0};
+        dup_pts.route.connections = 1;
+        dup_pts.route.connections_routed = 1;
+        dup_pts.route.wires.push_back({0, 250.0, {{5500.0, 4000.0}, {5500.0, 4000.0}}});
+        const CommitResult cr_dup = commit_advisory_mis(board, test_opts(), base, {dup_pts}, m0);
+        CHECK(cr_dup.report.committed_count == 0);
+        CHECK(cr_dup.report.clearance_rejected_count == 1);
+        REQUIRE(cr_dup.rejected_candidates.size() == 1);
+        CHECK(cr_dup.rejected_candidates[0].reason.find("non-zero-length") != std::string::npos);
+
+        // 3b: Distinct raw points collapsing to the same SES tick under 10 ticks/um -> REJECTED!
+        MisCandidateRoute collapsed;
+        collapsed.key = {0, 1};
+        collapsed.route.connections = 1;
+        collapsed.route.connections_routed = 1;
+        collapsed.route.wires.push_back({0, 250.0, {{5500.01, 4000.0}, {5500.04, 4000.0}}});
+        const CommitResult cr_col = commit_advisory_mis(board, test_opts(), base, {collapsed}, m0);
+        CHECK(cr_col.report.committed_count == 0);
+        CHECK(cr_col.report.clearance_rejected_count == 1);
+        REQUIRE(cr_col.rejected_candidates.size() == 1);
+        CHECK(cr_col.rejected_candidates[0].reason.find("non-zero-length") != std::string::npos);
+    }
+
+    SECTION("Round-5 #4: validates class-specific through-via selection without blocking micro/blind vias") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.with_via = true;
+        s.comps = {{"SMD1", "U1", 3000, 4000}, {"SMD1", "U2", 21000, 4000}};
+        s.nets = {{"PWR", {"U1-1", "U2-1"}}};
+        Board board = read_dsn(make_dsn(s));
+        board.pads[1].copper.push_back({1, Shape::circle({21000.0, 4000.0}, 400.0)});
+        board.pads[1].copper.push_back({3, Shape::circle({21000.0, 4000.0}, 400.0)});
+
+        // Padstack 0 is small signal through via; padstack 1 is PWR class's larger through via;
+        // padstack 2 is a supported L0-L1 microvia.
+        ViaPadstack pwr_via = board.vias[0];
+        pwr_via.name = "ViaPower";
+        pwr_via.diameter = 800.0;
+        pwr_via.drill = 400.0;
+        pwr_via.top = 0;
+        pwr_via.bot = 3;
+        pwr_via.kind = ViaKind::Through;
+        const int pwr_ps = static_cast<int>(board.vias.size());
+        board.vias.push_back(pwr_via);
+
+        ViaPadstack micro_01;
+        micro_01.name = "Micro01";
+        micro_01.diameter = 300.0;
+        micro_01.drill = 120.0;
+        micro_01.top = 0;
+        micro_01.bot = 1;
+        micro_01.kind = ViaKind::Micro;
+        const int micro_ps = static_cast<int>(board.vias.size());
+        board.vias.push_back(micro_01);
+
+        board.nets[0].via = pwr_ps;
+
+        RouteResult base;
+        base.nets.resize(1);
+        MisResult m0;
+        m0.selected_indices = {0};
+
+        // Wrong through-via class (stealing padstack 0 instead of assigned pwr_ps) -> REJECTED!
+        MisCandidateRoute wrong_class;
+        wrong_class.key = {0, 0};
+        wrong_class.route.connections = 1;
+        wrong_class.route.connections_routed = 1;
+        wrong_class.route.wires.push_back({0, 250.0, {{3000, 4000}, {12000, 4000}}});
+        wrong_class.route.vias.push_back({0, {12000, 4000}});
+        wrong_class.route.wires.push_back({3, 250.0, {{12000, 4000}, {21000, 4000}}});
+        const CommitResult cr_wrong =
+            commit_advisory_mis(board, test_opts(), base, {wrong_class}, m0);
+        CHECK(cr_wrong.report.committed_count == 0);
+        CHECK(cr_wrong.report.clearance_rejected_count == 1);
+        REQUIRE(cr_wrong.rejected_candidates.size() == 1);
+        CHECK(cr_wrong.rejected_candidates[0].reason.find("assigned via class") != std::string::npos);
+
+        // Assigned through-via class (pwr_ps) -> ACCEPTED!
+        MisCandidateRoute right_class = wrong_class;
+        right_class.key = {0, 1};
+        right_class.route.vias[0].padstack = pwr_ps;
+        const CommitResult cr_right =
+            commit_advisory_mis(board, test_opts(), base, {right_class}, m0);
+        CHECK(cr_right.report.committed_count == 1);
+        CHECK(cr_right.report.final_violations == 0);
+
+        // Supported L0-L1 microvia alternative -> NOT blocked by through-via class check!
+        MisCandidateRoute micro_alt;
+        micro_alt.key = {0, 2};
+        micro_alt.route.connections = 1;
+        micro_alt.route.connections_routed = 1;
+        micro_alt.route.wires.push_back({0, 250.0, {{3000, 4000}, {12000, 4000}}});
+        micro_alt.route.vias.push_back({micro_ps, {12000, 4000}});
+        micro_alt.route.wires.push_back({1, 250.0, {{12000, 4000}, {21000, 4000}}});
+        const CommitResult cr_micro =
+            commit_advisory_mis(board, test_opts(), base, {micro_alt}, m0);
+        CHECK(cr_micro.report.committed_count == 1);
+        CHECK(cr_micro.report.final_violations == 0);
+    }
+
+    SECTION("Round-5 #5: rejects replacement reducing physical routed connectivity below base route") {
+        const Board board = make_three_net_board();
+        const RouterOptions opt = test_opts();
+
+        RouteResult base;
+        base.nets.resize(board.nets.size());
+        base.nets[0] = make_straight_route(0, 250.0, {3000, 4000}, {21000, 4000});
+        REQUIRE(copper_connected(board, base, 0));
+
+        // Truthful empty candidate (connections=1, connections_routed=0) must NOT erase Net 0!
+        MisCandidateRoute erase_net0;
+        erase_net0.key = {0, 0};
+        erase_net0.route.connections = 1;
+        erase_net0.route.connections_routed = 0;
+
+        MisResult m0;
+        m0.selected_indices = {0};
+        const CommitResult cr = commit_advisory_mis(board, opt, base, {erase_net0}, m0);
+        CHECK(cr.report.committed_count == 0);
+        CHECK(cr.report.clearance_rejected_count == 1);
+        REQUIRE(cr.rejected_candidates.size() == 1);
+        CHECK(cr.rejected_candidates[0].reason.find("reduces physical routed connectivity") !=
+              std::string::npos);
+        CHECK(copper_connected(board, cr.committed, 0));
+        CHECK(cr.committed.nets[0].wires.size() == 1);
+        CHECK(cr.committed.connections_routed == 1);
+    }
+
+    SECTION("Round-5 #6: allows bounded CPU-router neckdown boundary exit while rejecting long trunks") {
+        Board board = make_three_net_board();
+        board.nets[0].width = 500.0;
+        board.nets[0].min_width = 250.0;
+        RouterOptions opt = test_opts();
+        opt.neckdown_um = 800.0;
+        opt.grid_um = 150.0;  // diagonal exit step ~= 212 um
+
+        RouteResult base;
+        base.nets.resize(board.nets.size());
+        MisResult m0;
+        m0.selected_indices = {0};
+
+        // Pad A1 at (3000,4000), r=400 -> neck zone reaches x=4200.
+        // Boundary exit segment from (3000,4000) to (4320,4000) ends 120 um outside zone (< 212 um exit step),
+        // then transitions to nominal 500 um trunk up to pad A2's neck zone -> ACCEPTED!
+        MisCandidateRoute boundary_exit;
+        boundary_exit.key = {0, 0};
+        boundary_exit.route.connections = 1;
+        boundary_exit.route.connections_routed = 1;
+        boundary_exit.route.wires.push_back({0, 250.0, {{3000, 4000}, {4320, 4000}}});
+        boundary_exit.route.wires.push_back({0, 500.0, {{4320, 4000}, {19680, 4000}}});
+        boundary_exit.route.wires.push_back({0, 250.0, {{19680, 4000}, {21000, 4000}}});
+
+        const CommitResult cr_ok = commit_advisory_mis(board, opt, base, {boundary_exit}, m0);
+        CHECK(cr_ok.report.committed_count == 1);
+        CHECK(cr_ok.report.final_violations == 0);
+
+        // Long narrow trunk extending 1,000 um past the neck zone boundary (to x=5200) -> STILL REJECTED!
+        MisCandidateRoute long_exit = boundary_exit;
+        long_exit.key = {0, 1};
+        long_exit.route.wires[0].pts[1].x = 5200.0;
+        long_exit.route.wires[1].pts[0].x = 5200.0;
+        const CommitResult cr_bad = commit_advisory_mis(board, opt, base, {long_exit}, m0);
+        CHECK(cr_bad.report.committed_count == 0);
+        CHECK(cr_bad.report.clearance_rejected_count == 1);
+    }
+
+    SECTION("Round-5 #7: bend_count counts direction changes only, invariant to collinear subdivision") {
+        NetRoute straight_2pt;
+        straight_2pt.wires.push_back({0, 250.0, {{0, 0}, {10000, 0}}});
+
+        NetRoute straight_subdiv;
+        straight_subdiv.wires.push_back(
+            {0, 250.0, {{0, 0}, {3000, 0}, {3000, 0}, {7000, 0}, {10000, 0}}});
+
+        const auto m_2pt = candidate_metrics_from_route(0, 0, straight_2pt);
+        const auto m_sub = candidate_metrics_from_route(0, 1, straight_subdiv);
+        CHECK(m_2pt.bend_count == 0);
+        CHECK(m_sub.bend_count == 0);
+        CHECK(m_2pt.wire_length_nm == m_sub.wire_length_nm);
+        CHECK(score_candidate_fixed_point(m_2pt) == score_candidate_fixed_point(m_sub));
+
+        NetRoute l_simple;
+        l_simple.wires.push_back({0, 250.0, {{0, 0}, {5000, 0}, {5000, 5000}}});
+        NetRoute l_subdiv;
+        l_subdiv.wires.push_back(
+            {0, 250.0, {{0, 0}, {2500, 0}, {5000, 0}, {5000, 0}, {5000, 2500}, {5000, 5000}}});
+
+        const auto m_l1 = candidate_metrics_from_route(0, 2, l_simple);
+        const auto m_l2 = candidate_metrics_from_route(0, 3, l_subdiv);
+        CHECK(m_l1.bend_count == 1);
+        CHECK(m_l2.bend_count == 1);
+        CHECK(score_candidate_fixed_point(m_l1) == score_candidate_fixed_point(m_l2));
     }
 }

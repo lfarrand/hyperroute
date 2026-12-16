@@ -463,14 +463,35 @@ NetWidthLimits compute_net_width_limits(const Board& board, int net_id, const Ro
     return lim;
 }
 
-// Match GridRouter::mark_neck_zone (src/router_search.cpp:3585-3601): a sub-nominal
-// segment is legal only when both endpoints lie inside the same pad's neckdown zone
-// (pad copper bbox on `layer` inflated by `opt.neckdown_um`).
+// Estimate the router's octilinear grid exit step matching GridRouter::choose_grid()
+// (src/router_grid.cpp:1649-1665) so bounded CPU-router neckdown boundary segments
+// (src/router.cpp:606-607: narrow when either endpoint is in a pad neck zone) are accepted
+// without permitting long sub-nominal trunks.
+double neckdown_boundary_exit_um(const Board& board, const RouterOptions& opt) {
+    double g = opt.grid_um;
+    if (g <= 0.0) {
+        double w_def = board.default_width;
+        double c_def = std::max(board.default_clearance, opt.min_clearance_um);
+        for (const auto& bn : board.nets) {
+            if (bn.width > 0.0 && bn.width < w_def) w_def = bn.width;
+            if (bn.clearance > 0.0 && bn.clearance < c_def) c_def = bn.clearance;
+        }
+        const double sx = detail::static_extra_margin(board, opt);
+        g = std::max(10.0, (w_def + c_def + sx) * 0.25);
+    }
+    return g * 1.4142135623730951 + 1e-3;
+}
+
+// Match GridRouter::mark_neck_zone (src/router_search.cpp:3585-3601) and emit_wires()
+// (src/router.cpp:606-607): a sub-nominal segment is legal when both endpoints lie inside
+// the same pad's neckdown zone, OR when one endpoint lies inside the pad's neckdown zone
+// and the other exits by at most one diagonal grid step (bounded boundary transition).
 bool segment_in_pad_neck_zone(const Board& board, int net_id, int layer, Vec2 p0, Vec2 p1,
                               const RouterOptions& opt) {
     if (opt.neckdown_um <= 0.0) return false;
     const Net& net = board.nets[static_cast<std::size_t>(net_id)];
     const double pad_inflate = opt.neckdown_um + 1e-6;
+    const double exit_step = neckdown_boundary_exit_um(board, opt);
     for (int pad_idx : net.pads) {
         if (pad_idx < 0 || pad_idx >= static_cast<int>(board.pads.size())) continue;
         const Pad& pad = board.pads[static_cast<std::size_t>(pad_idx)];
@@ -480,7 +501,13 @@ bool segment_in_pad_neck_zone(const Board& board, int net_id, int layer, Vec2 p0
         }
         if (bb.empty()) continue;
         const Box zone = bb.inflated(pad_inflate);
-        if (zone.contains(p0) && zone.contains(p1)) return true;
+        const bool in0 = zone.contains(p0);
+        const bool in1 = zone.contains(p1);
+        if (in0 && in1) return true;
+        if (in0 || in1) {
+            const Box exit_zone = zone.inflated(exit_step);
+            if (exit_zone.contains(in0 ? p1 : p0)) return true;
+        }
     }
     return false;
 }
@@ -573,12 +600,16 @@ int compute_realized_connections(const Board& board, const RouteResult& state, i
     }
 
     // Use SES-serialized geometry for ALL routed and retained copper (wire widths/points,
-    // via positions, and via padstack diameters), matching write_ses().
+    // via positions, and via padstack diameters), matching write_ses() and skipping
+    // zero-length segments dropped by session importers (tools/session_copper.py:265-267).
     for (const auto& w : cand_route.wires) {
         const LayerSpan sp = layer_span(w.layer);
         const double qw = quantize_ses_um(w.width, upu);
         for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
-            Shape cap = Shape::capsule(qpt(w.pts[k]), qpt(w.pts[k + 1]), qw * 0.5);
+            const Vec2 a = qpt(w.pts[k]);
+            const Vec2 b = qpt(w.pts[k + 1]);
+            if (norm(b - a) == 0.0) continue;
+            Shape cap = Shape::capsule(a, b, qw * 0.5);
             const bool hits = copper_hits_plane(cap, sp);
             items.push_back({sp, std::move(cap), -1, hits});
         }
@@ -600,7 +631,10 @@ int compute_realized_connections(const Board& board, const RouteResult& state, i
         const LayerSpan sp = layer_span(fw.layer);
         const double qw = quantize_ses_um(fw.width, upu);
         for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
-            Shape cap = Shape::capsule(qpt(fw.pts[k]), qpt(fw.pts[k + 1]), qw * 0.5);
+            const Vec2 a = qpt(fw.pts[k]);
+            const Vec2 b = qpt(fw.pts[k + 1]);
+            if (norm(b - a) == 0.0) continue;
+            Shape cap = Shape::capsule(a, b, qw * 0.5);
             const bool hits = copper_hits_plane(cap, sp);
             items.push_back({sp, std::move(cap), -1, hits});
         }
@@ -871,6 +905,17 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
                 return false;
             }
         }
+        bool has_nonzero_seg = false;
+        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+            if (norm(w.pts[k + 1] - w.pts[k]) > 0.0) {
+                has_nonzero_seg = true;
+                break;
+            }
+        }
+        if (!has_nonzero_seg) {
+            reason = "wire has no non-zero-length segment after SES quantization";
+            return false;
+        }
         if (wlim.nominal > 0.0 && w.width + 1e-6 < wlim.nominal) {
             for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
                 if (!segment_in_pad_neck_zone(board, net_id, w.layer, w.pts[k], w.pts[k + 1],
@@ -895,6 +940,15 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
             reason = "non-finite via coordinate";
             return false;
         }
+        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(v.padstack)];
+        const LayerSpan raw_sp = resolve_via_span(vp, nl);
+        const bool is_plain_through =
+            vp.kind == ViaKind::Through && vp.backdrill_from < 0 && vp.backdrill_to < 0 &&
+            (nl <= 1 || (raw_sp.from == 0 && raw_sp.to == nl - 1));
+        if (is_plain_through && net.via >= 0 && v.padstack != net.via) {
+            reason = "through via padstack does not match net's assigned via class";
+            return false;
+        }
     }
     if (route.connections < 0 || route.connections_routed < 0 ||
         route.connections_routed > route.connections) {
@@ -917,6 +971,14 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
     if (route.connections_routed != out_conn.actual_routed) {
         reason = "claimed connections_routed under-reports physical copper connectivity";
         return false;
+    }
+    if (static_cast<std::size_t>(net_id) < state.nets.size()) {
+        const NetConnectivitySummary base_conn = analyze_net_connectivity(
+            board, opt, state, net_id, state.nets[static_cast<std::size_t>(net_id)]);
+        if (out_conn.actual_routed < base_conn.actual_routed) {
+            reason = "candidate reduces physical routed connectivity below base route";
+            return false;
+        }
     }
     return true;
 }
@@ -965,11 +1027,24 @@ CandidateMetrics candidate_metrics_from_route(int net_id, int cand_id, const Net
     double total_um = 0.0;
     std::int32_t bends = 0;
     for (const auto& w : route.wires) {
+        bool has_prev_dir = false;
+        Vec2 prev_dir{0.0, 0.0};
         for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
-            total_um += norm(w.pts[k + 1] - w.pts[k]);
-        }
-        if (w.pts.size() > 2) {
-            bends += static_cast<std::int32_t>(w.pts.size() - 2);
+            const Vec2 delta = w.pts[k + 1] - w.pts[k];
+            const double len = norm(delta);
+            total_um += len;
+            // Count actual direction changes only; ignore duplicate/zero-length points
+            // and forward-collinear subdivisions so identical geometry gets identical scores.
+            if (!std::isfinite(len) || len <= 1e-9) continue;
+            const Vec2 dir{delta.x / len, delta.y / len};
+            if (has_prev_dir) {
+                const double dot = prev_dir.x * dir.x + prev_dir.y * dir.y;
+                if (dot < 1.0 - 1e-9) {
+                    ++bends;
+                }
+            }
+            prev_dir = dir;
+            has_prev_dir = true;
         }
     }
     if (!std::isfinite(total_um)) {
