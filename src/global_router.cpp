@@ -519,17 +519,21 @@ bool GlobalRouter::search_coarse(const std::vector<int>& sources, const std::vec
     by0 = std::min(by0, near_gy);
     by1 = std::max(by1, near_gy);
     if (guidance != nullptr && guidance->guide != nullptr && g_.cell_um > 1e-6) {
+        const double max_x = static_cast<double>(nx - 1);
+        const double max_y = static_cast<double>(ny - 1);
+        const double step_x = static_cast<double>(std::max(1, g_.cell_step_x));
+        const double step_y = static_cast<double>(std::max(1, g_.cell_step_y));
         for (const Vec2& pt : guidance->guide->pts_um) {
-            const int gx = (g_.fine_g > 0.0)
-                               ? std::clamp(static_cast<int>(std::floor((pt.x - g_.origin_x) / g_.fine_g + 0.5)) /
-                                                std::max(1, g_.cell_step_x),
-                                            0, nx - 1)
-                               : std::clamp(static_cast<int>(std::floor(pt.x / g_.cell_um)), 0, nx - 1);
-            const int gy = (g_.fine_g > 0.0)
-                               ? std::clamp(static_cast<int>(std::floor((pt.y - g_.origin_y) / g_.fine_g + 0.5)) /
-                                                std::max(1, g_.cell_step_y),
-                                            0, ny - 1)
-                               : std::clamp(static_cast<int>(std::floor(pt.y / g_.cell_um)), 0, ny - 1);
+            if (!std::isfinite(pt.x) || !std::isfinite(pt.y)) continue;
+            const double raw_x = (g_.fine_g > 0.0)
+                                     ? std::floor((pt.x - g_.origin_x) / g_.fine_g + 0.5) / step_x
+                                     : std::floor(pt.x / g_.cell_um);
+            const double raw_y = (g_.fine_g > 0.0)
+                                     ? std::floor((pt.y - g_.origin_y) / g_.fine_g + 0.5) / step_y
+                                     : std::floor(pt.y / g_.cell_um);
+            if (!std::isfinite(raw_x) || !std::isfinite(raw_y)) continue;
+            const int gx = static_cast<int>(std::clamp(std::floor(raw_x), 0.0, max_x));
+            const int gy = static_cast<int>(std::clamp(std::floor(raw_y), 0.0, max_y));
             bx0 = std::min(bx0, gx);
             bx1 = std::max(bx1, gx);
             by0 = std::min(by0, gy);
@@ -880,7 +884,7 @@ long long GlobalRouter::replan(const std::vector<GlobalNetInput>& nets, const st
 int GlobalRouter::expand_corridor(const GlobalGraph& g, const std::vector<int>& coarse_path, int widen_r,
                                   std::vector<uint32_t>& mark, uint32_t gen, uint64_t& corr_hash,
                                   std::vector<uint64_t>& layer_pref, uint64_t& layer_hash, int out_child_win[4],
-                                  const std::vector<uint8_t>* congested) {
+                                  const std::vector<uint8_t>* congested, bool force_guided, bool tight_corridor) {
     corr_hash = 0;
     layer_hash = 0;
     out_child_win[0] = out_child_win[1] = 0;
@@ -922,7 +926,7 @@ int GlobalRouter::expand_corridor(const GlobalGraph& g, const std::vector<int>& 
         const bool is_via = (pi > 0 && (coarse_path[pi - 1] / cl) != l) ||
                             (pi + 1 < coarse_path.size() && (coarse_path[pi + 1] / cl) != l);
         const bool is_hot = adaptive && (*congested)[g.cidx(X, Y)] != 0;
-        const int rad = g.tight_guide_corridor
+        const int rad = tight_corridor
                             ? (is_end ? std::min(widen_r, 1) : 0)
                             : ((!adaptive || is_end || is_via || is_hot) ? widen_r : 0);
         const uint64_t lbit = (is_end || is_via || l >= 64) ? all_layers : (uint64_t{1} << l);
@@ -954,7 +958,7 @@ int GlobalRouter::expand_corridor(const GlobalGraph& g, const std::vector<int>& 
     out_child_win[1] = by0 * g.cell_step_y;
     out_child_win[2] = std::min(g.child_nx - 1, (bx1 + 1) * g.cell_step_x - 1);
     out_child_win[3] = std::min(g.child_ny - 1, (by1 + 1) * g.cell_step_y - 1);
-    return (marked > 0 && g.force_guided_corridor) ? 1 : marked;
+    return (marked > 0 && force_guided) ? 1 : marked;
 }
 
 std::vector<int> GlobalRouter::lower_cells(const GlobalGraph& g, const std::vector<int>& coarse_path, int widen_r) {

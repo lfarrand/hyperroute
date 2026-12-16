@@ -455,11 +455,12 @@ int count_routed_bus_same_layer_crossings(const Board& board, const RouteResult&
 
 std::vector<GuideAdherenceMetric> measure_guide_adherence(const Board& board, const RouteResult& result,
                                                           const std::vector<GuidePolyline>& guides,
-                                                          const GuideCorridorOptions& opt) {
+                                                          const GuideCorridorOptions& opt,
+                                                          double match_tol_um) {
     std::vector<GuideAdherenceMetric> out;
     for (const auto& gp : guides) {
         if (gp.pts_um.size() < 2) continue;
-        const std::vector<int> nets = match_guide_to_board_nets(board, gp, 3500.0);
+        const std::vector<int> nets = match_guide_to_board_nets(board, gp, match_tol_um);
         for (int nid : nets) {
             if (nid < 0 || static_cast<std::size_t>(nid) >= result.nets.size()) continue;
             GuideAdherenceMetric m;
@@ -584,6 +585,7 @@ BusRouteResult route_with_bus_and_guides(const Board& board, const KiCadPcb* pcb
     // 4. Configure RouterOptions and route.
     RouterOptions ro = opt.router_options;
     ro.bus_corridors = opt.enable_bus_corridors;
+    ro.bus_optimize_stub_layers = opt.optimize_stub_layers;
     ro.bus_options = opt.bus_options;
     ro.bus_attraction = opt.bus_attraction;
     ro.guide_polylines = out.applied_guides;
@@ -608,8 +610,8 @@ BusRouteResult route_with_bus_and_guides(const Board& board, const KiCadPcb* pcb
         out.bus_crossings_after = count_routed_bus_same_layer_crossings(out.routed_board, out.route, out.bus_plan);
     }
     if (!out.applied_guides.empty()) {
-        out.guide_metrics =
-            measure_guide_adherence(out.routed_board, out.route, out.applied_guides, opt.guide_corridor_options);
+        out.guide_metrics = measure_guide_adherence(out.routed_board, out.route, out.applied_guides,
+                                                    opt.guide_corridor_options, opt.guide_endpoint_match_tol_um);
         double weighted_sum = 0.0;
         int total_verts = 0;
         for (const auto& gm : out.guide_metrics) {

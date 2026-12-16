@@ -955,3 +955,294 @@ TEST_CASE("bus_router: untagged/glob Board-frame guides, crossing counter, via w
     }
 }
 
+// ===========================================================================
+// 5. Code-review regression tests (per-net smoothing, per-net corridor flags,
+//    ViaSpanRules in QFN escape, UBSan guide clamping, BusRouteOptions wiring)
+// ===========================================================================
+
+TEST_CASE("bus_router: per-net guide smoothing protects guided net while still smoothing unguided nets",
+          "[bus_router][router]") {
+    // Board with 1 guided net (SIG_DETOUR) + 1 unguided net (SIG_PLAIN) forced to jog around a
+    // keepout corner so pull-tight produces measurable straightening on SIG_PLAIN.
+    GuideFixture fx = make_user_guide_detour_fixture(/*tagged_with_label=*/true);
+    // Add an F.Cu keepout obstacle squarely across SIG_PLAIN's straight line at y = -17000 so
+    // SIG_PLAIN routes around it with grid staircases that pull-tight straightens.
+    Keepout ko;
+    ko.layer = 0;
+    ko.kind = Keepout::Kind::All;
+    ko.shape = Shape::polygon({{11000.0, -18200.0}, {15000.0, -18200.0}, {15000.0, -15800.0}, {11000.0, -15800.0}});
+    fx.board.keepouts.push_back(ko);
+
+    BusRouteOptions opt;
+    opt.router_options.edge_clearance_um = 300.0;
+    opt.router_options.grid_um = 200.0;
+    opt.router_options.threads = 1;
+    opt.router_options.cleanup = true;
+    opt.enable_bus_corridors = false;
+    opt.parse_pcb_guides = true;
+    opt.flip_pcb_guides_y = true;
+    opt.guide_corridor_options.mode = GuideCorridorMode::Hard;
+    opt.guide_corridor_options.half_width_um = 800.0;
+    opt.guide_corridor_options.hard_limit_um = 1500.0;
+
+    const BusRouteResult res_clean = route_with_bus_and_guides(fx.board, &fx.pcb, opt);
+    check_clean_and_connected(res_clean.routed_board, res_clean.route);
+    CHECK(res_clean.route.connections_routed == res_clean.route.connections);
+    CHECK(res_clean.route.guide_polylines_applied == 1);
+
+    // Guided net SIG_DETOUR still preserves its U-detour down to y ~ -14000 um!
+    double guided_min_y = 0.0;
+    for (const auto& w : res_clean.route.nets[0].wires)
+        for (const auto& pt : w.pts) guided_min_y = std::min(guided_min_y, pt.y);
+    CHECK(guided_min_y <= -12500.0);
+    CHECK(res_clean.guide_metrics.size() == 1);
+    CHECK(res_clean.guide_metrics[0].within_hard_limit);
+
+    // Unguided net SIG_PLAIN WAS smoothed by pull-tight (fewer segments or shorter length than cleanup=false,
+    // and smoothing phase ran rather than being disabled board-wide!).
+    bool saw_smoothing_phase = false;
+    for (const auto& ph : res_clean.route.phases) {
+        if (ph.name == "smoothing") saw_smoothing_phase = true;
+    }
+    CHECK(saw_smoothing_phase);
+
+    BusRouteOptions opt_no_clean = opt;
+    opt_no_clean.router_options.cleanup = false;
+    const BusRouteResult res_raw = route_with_bus_and_guides(fx.board, &fx.pcb, opt_no_clean);
+    check_clean_and_connected(res_raw.routed_board, res_raw.route);
+
+    auto wire_len = [](const NetRoute& nr) {
+        double len = 0.0;
+        for (const auto& w : nr.wires)
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) len += norm(w.pts[k + 1] - w.pts[k]);
+        return len;
+    };
+    auto seg_count = [](const NetRoute& nr) {
+        std::size_t n = 0;
+        for (const auto& w : nr.wires)
+            if (w.pts.size() >= 2) n += w.pts.size() - 1;
+        return n;
+    };
+    // Unguided net SIG_PLAIN (index 1) must have strictly shorter length or fewer segments with smoothing on.
+    const bool unguided_smoothed =
+        (wire_len(res_clean.route.nets[1]) < wire_len(res_raw.route.nets[1]) - 1e-3) ||
+        (seg_count(res_clean.route.nets[1]) < seg_count(res_raw.route.nets[1]));
+    CHECK(unguided_smoothed);
+    // Guided net SIG_DETOUR (index 0) was untouched by pull-tight!
+    CHECK(res_clean.route.nets[0].wires.size() == res_raw.route.nets[0].wires.size());
+    CHECK(std::abs(wire_len(res_clean.route.nets[0]) - wire_len(res_raw.route.nets[0])) < 1e-3);
+}
+
+TEST_CASE("bus_router: Hard guide does not starve unguided net + expand_corridor per-net flags",
+          "[bus_router][global]") {
+    using kr::detail::GlobalGraph;
+    using kr::detail::GlobalRouter;
+
+    // 1. Direct GlobalRouter::expand_corridor check for per-net force_guided and tight_corridor flags.
+    GlobalGraph g;
+    g.nl = 1;
+    g.nx = 8;
+    g.ny = 8;
+    g.cell_step_x = 4;
+    g.cell_step_y = 4;
+    g.child_nx = 32;
+    g.child_ny = 32;
+    g.cell_um = 1000.0;
+    const std::vector<int> cpath = {
+        static_cast<int>(g.nidx(0, 1, 3)), static_cast<int>(g.nidx(0, 2, 3)),
+        static_cast<int>(g.nidx(0, 3, 3)), static_cast<int>(g.nidx(0, 4, 3)),
+        static_cast<int>(g.nidx(0, 5, 3)),
+    };
+    const std::vector<uint8_t> hot(g.plane_cells(), 1);  // every cell congested
+    std::vector<uint32_t> mark(g.plane_cells(), 0);
+    std::vector<uint64_t> lpref(g.plane_cells(), 0);
+    uint64_t ch = 0, lh = 0;
+    int win_norm[4]{}, win_tight[4]{};
+    const int marked_norm = GlobalRouter::expand_corridor(g, cpath, 1, mark, 1, ch, lpref, lh, win_norm, &hot, false, false);
+    const int marked_tight_forced = GlobalRouter::expand_corridor(g, cpath, 1, mark, 2, ch, lpref, lh, win_tight, &hot, true, true);
+    CHECK(marked_norm > 5);           // widened around congested trunk cells
+    CHECK(marked_tight_forced == 1);  // force_guided returns 1 so guided detours are never skipped
+    // Verify interior trunk cell (3, 4) was NOT marked in tight_corridor mode (rad=0 on interior!).
+    CHECK(mark[g.cidx(3, 4)] != 2);
+    CHECK(mark[g.cidx(3, 3)] == 2);
+
+    // 2. Full routing check: unguided net routes freely around an all-layer obstacle even while
+    //    another net has an active GuideCorridorMode::Hard guide.
+    GuideFixture fx = make_user_guide_detour_fixture(/*tagged_with_label=*/true);
+    Keepout wall;
+    wall.layer = -1;  // all layers
+    wall.kind = Keepout::Kind::All;
+    wall.shape = Shape::polygon({{12000.0, -19500.0}, {14000.0, -19500.0}, {14000.0, -15500.0}, {12000.0, -15500.0}});
+    fx.board.keepouts.push_back(wall);
+
+    BusRouteOptions opt;
+    opt.router_options.edge_clearance_um = 300.0;
+    opt.router_options.grid_um = 200.0;
+    opt.router_options.threads = 1;
+    opt.enable_bus_corridors = false;
+    opt.parse_pcb_guides = true;
+    opt.flip_pcb_guides_y = true;
+    opt.guide_corridor_options.mode = GuideCorridorMode::Hard;
+    opt.guide_corridor_options.half_width_um = 800.0;
+    opt.guide_corridor_options.hard_limit_um = 1500.0;
+
+    const BusRouteResult res = route_with_bus_and_guides(fx.board, &fx.pcb, opt);
+    check_clean_and_connected(res.routed_board, res.route);
+    CHECK(res.route.connections_routed == res.route.connections);
+    CHECK(res.route.nets[0].complete());
+    CHECK(res.route.nets[1].complete());
+    CHECK(res.guide_metrics.size() == 1);
+    CHECK(res.guide_metrics[0].within_hard_limit);
+}
+
+TEST_CASE("bus_router: plan_qfn_underpad_escapes respects ViaSpanRules via_in_pad and stub limits",
+          "[bus_router][router]") {
+    Board b = make_dense_qfn_underpad_board();
+    // Enforce ViaInPadPolicy forbidding via-in-pad on every pad + max_stub_layers = 0.
+    // Place an extra same-net SMD pad right at the first escape site of QINT0 (net 16) so
+    // via_in_pad_ok() actively hits and rejects that candidate via position.
+    b.via_span_rules.via_in_pad.enforce = true;
+    b.via_span_rules.via_in_pad.allow_global = false;
+    b.via_span_rules.max_stub_layers = 0;
+    {
+        int qint0 = -1;
+        for (std::size_t ni = 0; ni < b.nets.size(); ++ni)
+            if (b.nets[ni].name == "QINT0") qint0 = static_cast<int>(ni);
+        REQUIRE(qint0 >= 0);
+        Pad blocker_pad;
+        blocker_pad.ref = "TP_VIP";
+        blocker_pad.pin = "1";
+        blocker_pad.net = qint0;
+        blocker_pad.pos = {11550.0, 11550.0};
+        blocker_pad.copper.push_back({0, Shape::circle(blocker_pad.pos, 450.0)});
+        const int new_pi = static_cast<int>(b.pads.size());
+        b.pads.push_back(std::move(blocker_pad));
+        b.nets[static_cast<std::size_t>(qint0)].pads.push_back(new_pi);
+    }
+
+    BusRouteOptions opt;
+    opt.router_options.edge_clearance_um = 300.0;
+    opt.router_options.grid_um = 150.0;
+    opt.router_options.threads = 1;
+    opt.enable_bus_corridors = false;
+    opt.enable_qfn_underpad_escape = true;
+
+    const BusRouteResult res = route_with_bus_and_guides(b, nullptr, opt);
+    check_clean_and_connected(res.routed_board, res.route);
+    CHECK(res.route.connections_routed == res.route.connections);
+    // Validate zero ViaSpanRules / via-in-pad / stub-span violations!
+    const auto span_issues = validate_via_span_rules(res.routed_board, res.route);
+    INFO("span_issues=" << span_issues.size() << (span_issues.empty() ? "" : (" first: " + span_issues.front().message)));
+    CHECK(span_issues.empty());
+
+    // When enforce_drill_pairs is active with no matching rule, QFN escape safely emits 0 illegal vias.
+    Board b_strict = make_dense_qfn_underpad_board();
+    b_strict.via_span_rules.enforce_drill_pairs = true;
+    b_strict.via_span_rules.drill_pairs.clear();
+    const BusRouteResult res_strict = route_with_bus_and_guides(b_strict, nullptr, opt);
+    check_clean_and_connected(res_strict.routed_board, res_strict.route);
+}
+
+TEST_CASE("bus_router: GlobalRouter::search_coarse safely handles NaN, Inf, and extreme guide coordinates",
+          "[bus_router][global]") {
+    using kr::detail::GlobalGraph;
+    using kr::detail::GlobalNetInput;
+    using kr::detail::GlobalRouter;
+
+    GlobalGraph g;
+    g.nl = 1;
+    g.nx = 8;
+    g.ny = 6;
+    g.cell_step_x = 4;
+    g.cell_step_y = 4;
+    g.child_nx = 32;
+    g.child_ny = 24;
+    g.cell_um = 1000.0;
+    g.fine_g = 250.0;
+    g.origin_x = 0.0;
+    g.origin_y = 0.0;
+    g.via_cost = 4.0f;
+    g.layer_h_cost = {1.0f};
+    g.layer_v_cost = {1.0f};
+    g.cap_x.assign(g.node_count(), 2.0f);
+    g.cap_y.assign(g.node_count(), 2.0f);
+    g.cap_v.assign(g.plane_cells(), 0.0f);
+
+    GuidePolyline extreme;
+    extreme.guide_id = 99;
+    extreme.layer = "User.Drawings";
+    extreme.pts_um = {
+        {std::numeric_limits<double>::quiet_NaN(), 2500.0},
+        {std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()},
+        {-1e30, 1e30},
+        {500.0, 2500.0},
+        {7500.0, 2500.0},
+    };
+    extreme.total_length_um = 7000.0;
+
+    GlobalNetInput in;
+    in.net_id = 0;
+    in.track_demand = 1.0f;
+    in.allow_via = false;
+    in.pad_cells = {{static_cast<int>(g.nidx(0, 0, 2))}, {static_cast<int>(g.nidx(0, 7, 2))}};
+    in.pad_pos = {{500.0, 2500.0}, {7500.0, 2500.0}};
+    in.guide = &extreme;
+    in.guide_opt.mode = GuideCorridorMode::Soft;
+
+    GlobalRouter gr;
+    gr.init(g);
+    gr.route_all({in}, {0}, 4);
+    REQUIRE(gr.route_of(0) != nullptr);
+    CHECK_FALSE(gr.route_of(0)->pad_paths[1].empty());
+}
+
+TEST_CASE("bus_router: BusRouteOptions::optimize_stub_layers=false and guide_endpoint_match_tol_um are honored",
+          "[bus_router][router]") {
+    // 1. optimize_stub_layers = false prevents GridRouter from performing stub layer swaps.
+    {
+        const Board b = make_ddr_bus_congestion_board(/*invert_pair=*/true);
+        BusRouteOptions opt;
+        opt.router_options.edge_clearance_um = 300.0;
+        opt.router_options.grid_um = 200.0;
+        opt.router_options.threads = 1;
+        opt.enable_bus_corridors = true;
+        opt.bus_options.endpoint_radius_um = 3500.0;
+        opt.bus_options.min_cluster_size = 3;
+        opt.optimize_stub_layers = false;
+
+        const BusRouteResult res = route_with_bus_and_guides(b, nullptr, opt);
+        check_clean_and_connected(res.routed_board, res.route);
+        CHECK(res.route.bus_clusters_planned >= 1);
+        CHECK(res.route.bus_stub_layer_swaps == 0);
+    }
+
+    // 2. guide_endpoint_match_tol_um is forwarded into measure_guide_adherence().
+    {
+        const GuideFixture fx = make_user_guide_detour_fixture(/*tagged_with_label=*/false);
+        GuidePolyline offset_guide;
+        offset_guide.guide_id = 42;
+        offset_guide.layer = "User.Drawings";
+        // Endpoints sit 1200 um away from P1 (4000, -5000) and P2 (22000, -5000).
+        offset_guide.pts_um = {{4000.0, -6200.0}, {4000.0, -14000.0}, {22000.0, -14000.0}, {22000.0, -6200.0}};
+        offset_guide.total_length_um = 33600.0;
+
+        BusRouteOptions tight_tol;
+        tight_tol.router_options.edge_clearance_um = 300.0;
+        tight_tol.router_options.grid_um = 200.0;
+        tight_tol.router_options.threads = 1;
+        tight_tol.enable_bus_corridors = false;
+        tight_tol.parse_pcb_guides = false;
+        tight_tol.extra_guides_board = {offset_guide};
+        tight_tol.guide_endpoint_match_tol_um = 500.0;  // < 1200 um -> no match in measure_guide_adherence
+        const BusRouteResult res_tight = route_with_bus_and_guides(fx.board, nullptr, tight_tol);
+        CHECK(res_tight.guide_metrics.empty());
+
+        BusRouteOptions wide_tol = tight_tol;
+        wide_tol.guide_endpoint_match_tol_um = 2000.0;  // > 1200 um -> matches SIG_DETOUR!
+        const BusRouteResult res_wide = route_with_bus_and_guides(fx.board, nullptr, wide_tol);
+        REQUIRE(res_wide.guide_metrics.size() == 1);
+        CHECK(res_wide.guide_metrics[0].net_name == "SIG_DETOUR");
+    }
+}
+
+

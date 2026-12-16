@@ -39,12 +39,10 @@ struct GlobalGraph {
     int child_ny = 0;
     double cell_um = 0.0;
     float via_cost = 4.0f;
-    // Plan item 70 (PR 2): physical coordinate mapping & corridor flags (defaults keep existing behavior identical).
+    // Plan item 70 (PR 2): physical coordinate mapping (defaults keep existing behavior identical).
     double origin_x = 0.0;
     double origin_y = 0.0;
     double fine_g = 0.0;
-    bool force_guided_corridor = false;  // when true, expand_corridor returns 1 if >0 so guided detours are honored
-    bool tight_guide_corridor = false;   // when true, keep trunk cells tightly within the coarse path (Hard guide mode)
 
     std::vector<float> cap_x;
     std::vector<float> cap_y;
@@ -162,7 +160,8 @@ public:
     static int expand_corridor(const GlobalGraph& g, const std::vector<int>& coarse_path, int widen_r,
                                std::vector<uint32_t>& mark, uint32_t gen, uint64_t& corr_hash,
                                std::vector<uint64_t>& layer_pref, uint64_t& layer_hash, int out_child_win[4],
-                               const std::vector<uint8_t>* congested = nullptr);
+                               const std::vector<uint8_t>* congested = nullptr,
+                               bool force_guided = false, bool tight_corridor = false);
 
     // Return the explicit sorted list of lower-level 2D cells (y * child_nx + x) covered by
     // widening `coarse_path` by `widen_r` coarse cells (plan item 31 multi-level handoff helper).

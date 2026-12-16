@@ -1063,6 +1063,59 @@ void GridRouter::plan_qfn_underpad_escapes(RouteResult& res) {
             const NetPlan& np = plans_[static_cast<std::size_t>(net)];
             const Net& bn = b_.nets[static_cast<std::size_t>(net)];
             const ViaPadstack& vp = b_.vias[static_cast<std::size_t>(np.via)];
+            // Respect ViaSpanRules drill-pair, span, and stub-span legality before planning an escape via.
+            const LayerSpan raw_span = resolve_via_span(b_, vp);
+            const LayerSpan eff_span = effective_via_span(b_, vp);
+            if (!raw_span.valid(nl_) || raw_span.from == raw_span.to || !eff_span.valid(nl_) ||
+                !via_touches_layer(eff_span, pin.layer))
+                continue;
+            if (b_.via_span_rules.enabled()) {
+                const DrillPairRule* matched = match_drill_pair(b_.via_span_rules, vp.kind, raw_span, bn.class_name, nl_);
+                if (b_.via_span_rules.enforce_drill_pairs && !matched) continue;
+                bool any_other_layer_ok = false;
+                for (int l = 0; l < nl_; ++l) {
+                    if (l == pin.layer || !via_touches_layer(eff_span, l)) continue;
+                    if (via_stub_limits_ok(b_, net, np.via, std::min(pin.layer, l), std::max(pin.layer, l))) {
+                        any_other_layer_ok = true;
+                        break;
+                    }
+                }
+                if (!any_other_layer_ok) continue;
+            }
+            auto via_in_pad_ok = [&](Vec2 via_pos) -> bool {
+                if (!b_.via_span_rules.via_in_pad.active()) return true;
+                const double drill_r = vp.drill > 0.0 ? vp.drill * 0.5 : 0.0;
+                const double via_r = vp.diameter * 0.5;
+                constexpr double kTol = 1e-3;
+                for (int spi : bn.pads) {
+                    const Pad& sp = b_.pads[static_cast<std::size_t>(spi)];
+                    int first_l = -2;
+                    bool multi = false;
+                    for (const auto& cs : sp.copper) {
+                        if (cs.layer < 0 || (first_l != -2 && first_l != cs.layer)) {
+                            multi = true;
+                            break;
+                        }
+                        first_l = cs.layer;
+                    }
+                    bool hits = false;
+                    for (const auto& cs : sp.copper) {
+                        const LayerSpan pspan =
+                            cs.layer < 0 ? LayerSpan{0, std::max(0, nl_ - 1)} : LayerSpan{cs.layer, cs.layer};
+                        if (!spans_overlap(eff_span, pspan)) continue;
+                        if (dist_point_shape(via_pos, cs.shape) < drill_r + kTol ||
+                            (multi && dist_point_shape(via_pos, cs.shape) < via_r + kTol)) {
+                            hits = true;
+                            break;
+                        }
+                    }
+                    if (!hits) continue;
+                    const ViaInPadDecision dec =
+                        evaluate_via_in_pad(b_, sp, net, multi, vp.plugged_or_capped, b_.via_span_rules.via_in_pad);
+                    if (!dec.allowed) return false;
+                }
+                return true;
+            };
 
             Box bb;
             for (const auto& c : pad.copper) bb.add(c.shape.bbox());
@@ -1183,7 +1236,7 @@ void GridRouter::plan_qfn_underpad_escapes(RouteResult& res) {
                             for (double w : widths) {
                                 e.width = w;
                                 if (w < np.w - 1e-9 && !in_neck_zone(e)) continue;
-                                if (stub_clear(e) &&
+                                if (stub_clear(e) && via_in_pad_ok(e.to) &&
                                     checker.clear(net, -1, true, Shape::circle(e.to, e.dia * 0.5), e.drill)) {
                                     pend.options.push_back(std::move(e));
                                     break;

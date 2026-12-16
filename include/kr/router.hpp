@@ -366,6 +366,7 @@ struct RouterOptions {
     // neighbour attraction, User.* guide polylines, and QFN under-pad/paired escape parity.
     // All off/empty by default so default routing stays 100% bit-identical ([golden]).
     bool bus_corridors = false;
+    bool bus_optimize_stub_layers = true;
     BusClusterOptions bus_options;
     BusAttractionParams bus_attraction;
     std::vector<GuidePolyline> guide_polylines;  // in Board Y-up frame (um)

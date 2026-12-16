@@ -136,7 +136,8 @@ int count_routed_bus_same_layer_crossings(const Board& board, const RouteResult&
 std::vector<GuideAdherenceMetric> measure_guide_adherence(const Board& board,
                                                           const RouteResult& result,
                                                           const std::vector<GuidePolyline>& guides,
-                                                          const GuideCorridorOptions& opt = {});
+                                                          const GuideCorridorOptions& opt = {},
+                                                          double match_tol_um = 3500.0);
 
 // Losslessly emit routed wires and vias from `result` into a `.kicad_pcb` document via
 // `KiCadPcb::write_with_edits()` (converting Board Y-up -> KiCad Y-down when `flip_y == true`).

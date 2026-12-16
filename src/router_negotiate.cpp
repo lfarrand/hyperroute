@@ -1213,7 +1213,7 @@ void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) 
         }
         for (std::size_t ci = 0; ci < bus_plan_.clusters.size(); ++ci) {
             BusCluster& cl = bus_plan_.clusters[ci];
-            if (sig_layers.size() >= 2) {
+            if (opt_.bus_optimize_stub_layers && sig_layers.size() >= 2) {
                 optimize_bus_stub_layers(cl, sig_layers);
                 res.bus_stub_layer_swaps += static_cast<int>(cl.stub_layer_swaps.size());
             }
@@ -1372,9 +1372,6 @@ void GridRouter::run_global_route(const std::vector<int>& order) {
         global_graph_.origin_x = origin_.x;
         global_graph_.origin_y = origin_.y;
         global_graph_.fine_g = g_;
-        global_graph_.force_guided_corridor = true;
-        global_graph_.tight_guide_corridor =
-            (!opt_.guide_polylines.empty() && opt_.guide_options.mode == GuideCorridorMode::Hard);
         global_router_.init(global_graph_);
     }
     auto pick_open_layer = [&](int cx, int cy, int pref) -> int {
@@ -3240,8 +3237,6 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             (void)check_live_stop();
             live_publish("cleanup");
         }
-        // Preserve designer-drawn User.* guide detours from pull-tight straightening in GridRouter::run().
-        if (res.guide_polylines_applied > 0) opt_.cleanup = false;
     }
     if (opt_.via_renegotiate && !check_live_stop()) {
         phase("via renegotiate");
