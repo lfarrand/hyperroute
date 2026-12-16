@@ -204,13 +204,62 @@ std::uint64_t hash_selection(const std::vector<CandidateKey>& keys) {
     return h;
 }
 
+double quantize_ses_um(double um, double upu) {
+    if (!std::isfinite(um) || !std::isfinite(upu) || upu <= 0.0) return um;
+    constexpr double kMaxSafe = 4.0e15;
+    if (std::abs(um * upu) >= kMaxSafe) return um;
+    return static_cast<double>(std::llround(um * upu)) / upu;
+}
+
+// Quantize wire widths, wire points, and via positions to exact SES resolution ticks
+// (matching src/ses_writer.cpp) while preserving non-finite values so validation rejects them.
+NetRoute quantize_route_to_ses(const Board& board, const NetRoute& route) {
+    const double upu = board.units_per_um();
+    if (!std::isfinite(upu) || upu <= 0.0) return route;
+    NetRoute q = route;
+    for (auto& w : q.wires) {
+        w.width = quantize_ses_um(w.width, upu);
+        for (auto& p : w.pts) {
+            p.x = quantize_ses_um(p.x, upu);
+            p.y = quantize_ses_um(p.y, upu);
+        }
+    }
+    for (auto& v : q.vias) {
+        v.pos.x = quantize_ses_um(v.pos.x, upu);
+        v.pos.y = quantize_ses_um(v.pos.y, upu);
+    }
+    return q;
+}
+
+void effective_micro_limits(const Board& b, int net, LayerSpan sa, LayerSpan sb,
+                            bool& allow_stack, int& max_stack, double& min_stagger) {
+    const int nl = static_cast<int>(b.layers.size());
+    const std::string nc =
+        (net >= 0 && static_cast<std::size_t>(net) < b.nets.size())
+            ? b.nets[static_cast<std::size_t>(net)].class_name
+            : std::string{};
+    const DrillPairRule* ra = match_drill_pair(b.via_span_rules, ViaKind::Micro, sa, nc, nl);
+    const DrillPairRule* rb = match_drill_pair(b.via_span_rules, ViaKind::Micro, sb, nc, nl);
+    allow_stack = b.via_span_rules.allow_stacked_microvias;
+    max_stack = b.via_span_rules.max_stacked_microvias;
+    min_stagger = b.via_span_rules.min_stagger_um;
+    for (const DrillPairRule* r : {ra, rb}) {
+        if (!r) continue;
+        allow_stack = allow_stack && r->allow_stacked;
+        max_stack = std::min(max_stack, r->max_stacked_microvias);
+        min_stagger = std::max(min_stagger, r->min_stagger_um);
+    }
+}
+
 struct CandidateGeometry {
     struct Item {
         LayerSpan span{-1, -1};
         bool via = false;
+        ViaKind kind = ViaKind::Through;
         Shape shape;
         double drill = 0.0;
     };
+    int net_id = -1;
     std::vector<Item> items;
     Box bbox;
     double routed_clearance = 0.0;
@@ -221,38 +270,106 @@ struct CandidateGeometry {
 CandidateGeometry extract_candidate_geometry(const Board& board, const MisCandidateRoute& cand,
                                              const RouterOptions& opt) {
     CandidateGeometry geom;
+    geom.net_id = cand.key.net_id;
     geom.routed_clearance = detail::routed_clearance(board, cand.key.net_id, opt);
     const int nl = static_cast<int>(board.layers.size());
     const LayerSpan all_layers{0, std::max(0, nl - 1)};
-    for (const auto& w : cand.route.wires) {
+    const double upu = board.units_per_um();
+    // Build conflict geometry from the same SES-quantized routes and via diameters used by
+    // commit_advisory_mis() and write_ses(), so rounding never introduces post-MIS conflicts.
+    const NetRoute qroute = quantize_route_to_ses(board, cand.route);
+    for (const auto& w : qroute.wires) {
         const double radius = std::max(0.0, w.width * 0.5);
         const LayerSpan wsp{w.layer, w.layer};
         for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
             Shape s = Shape::capsule(w.pts[k], w.pts[k + 1], radius);
             geom.bbox.add(s.bbox());
-            geom.items.push_back({wsp, false, std::move(s), 0.0});
+            geom.items.push_back({wsp, false, ViaKind::Through, std::move(s), 0.0});
         }
     }
-    for (const auto& v : cand.route.vias) {
+    for (const auto& v : qroute.vias) {
         if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) continue;
         const auto& vp = board.vias[static_cast<std::size_t>(v.padstack)];
         // Use verifier's raw via span (before backdrill subtraction) for clearance conflict
         // geometry, matching src/verify.cpp:241-242.
         const LayerSpan raw_sp = resolve_via_span(vp, nl);
         const LayerSpan vsp = raw_sp.valid(nl) ? raw_sp : all_layers;
-        const double vr = vp.diameter * 0.5;
+        const double qdia = quantize_ses_um(vp.diameter, upu);
+        const double vr = std::max(0.0, qdia * 0.5);
         Shape s = Shape::circle(v.pos, vr);
         geom.bbox.add(s.bbox());
         geom.max_drill = std::max(geom.max_drill, vp.drill);
         geom.max_via_radius = std::max(geom.max_via_radius, vr);
-        geom.items.push_back({vsp, true, std::move(s), vp.drill});
+        geom.items.push_back({vsp, true, vp.kind, std::move(s), vp.drill});
     }
     return geom;
 }
 
-bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
-                         const RouterOptions& opt, bool same_net) {
+bool boxes_overlap_within(const Box& a, const Box& b, double pad) {
+    return a.x0 - pad <= b.x1 && b.x0 - pad <= a.x1 && a.y0 - pad <= b.y1 && b.y0 - pad <= a.y1;
+}
+
+struct ClaimableMaskInfo {
+    std::size_t keepout_index = 0;
+    int layer = -1;
+    double reach = 0.0;
+    double via_reach = 0.0;
+    Box inflated_bbox;
+};
+
+std::vector<ClaimableMaskInfo> collect_claimable_masks(const Board& board,
+                                                       const RouterOptions& opt) {
+    std::vector<ClaimableMaskInfo> masks;
+    for (std::size_t ki = 0; ki < board.keepouts.size(); ++ki) {
+        const Keepout& ko = board.keepouts[ki];
+        if (ko.kind != Keepout::Kind::Mask || !ko.claimable) continue;
+        ClaimableMaskInfo info;
+        info.keepout_index = ki;
+        info.layer = ko.layer;
+        info.reach = std::max(0.0, ko.clearance) + opt.clearance_margin_um;
+        info.via_reach = std::max(info.reach, ko.via_clearance + opt.clearance_margin_um);
+        info.inflated_bbox = ko.shape.bbox().inflated(info.via_reach + 1.0);
+        masks.push_back(info);
+    }
+    return masks;
+}
+
+bool geom_touches_claimable_mask(const Board& board, const CandidateGeometry& g,
+                                 const ClaimableMaskInfo& m) {
+    if (g.items.empty() || !boxes_overlap_within(g.bbox, m.inflated_bbox, 0.0)) return false;
+    const Keepout& ko = board.keepouts[m.keepout_index];
+    for (const auto& it : g.items) {
+        if (m.layer >= 0 && !via_touches_layer(it.span, m.layer)) continue;
+        if (!boxes_overlap_within(it.shape.bbox(), m.inflated_bbox, 0.0)) continue;
+        const double need = it.via ? m.via_reach : m.reach;
+        const double d = dist_shape_shape(it.shape, ko.shape);
+        if (d < need - 1e-3 || d <= kZeroGap) return true;
+    }
+    return false;
+}
+
+bool shares_sorted_mask(const std::vector<std::size_t>& a, const std::vector<std::size_t>& b) {
+    std::size_t ia = 0;
+    std::size_t ib = 0;
+    while (ia < a.size() && ib < b.size()) {
+        if (a[ia] == b[ib]) return true;
+        if (a[ia] < b[ib]) {
+            ++ia;
+        } else {
+            ++ib;
+        }
+    }
+    return false;
+}
+
+bool geometries_conflict(const Board& board, const CandidateGeometry& a,
+                         const CandidateGeometry& b, const RouterOptions& opt, bool same_net) {
     if (a.items.empty() || b.items.empty()) return false;
+    const double align_tol = std::max(1e-3, board.via_span_rules.stack_alignment_tol_um);
+    double max_stagger = board.via_span_rules.min_stagger_um;
+    for (const auto& dp : board.via_span_rules.drill_pairs) {
+        max_stagger = std::max(max_stagger, dp.min_stagger_um);
+    }
     const double copper_need = std::max(a.routed_clearance, b.routed_clearance);
     const double hole_need =
         std::max({copper_need,
@@ -260,7 +377,8 @@ bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
                       opt.clearance_margin_um,
                   opt.hole_to_hole_um + (a.max_drill + b.max_drill) * 0.5 +
                       opt.clearance_margin_um,
-                  a.max_via_radius + b.max_via_radius});
+                  a.max_via_radius + b.max_via_radius,
+                  max_stagger});
 
     const Box qa = a.bbox.inflated(hole_need + 1.0);
     if (qa.x1 < b.bbox.x0 || b.bbox.x1 < qa.x0 || qa.y1 < b.bbox.y0 || b.bbox.y1 < qa.y0) {
@@ -270,6 +388,28 @@ bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
     for (const auto& ia : a.items) {
         for (const auto& ib : b.items) {
             if (!spans_overlap(ia.span, ib.span)) continue;
+            // Match src/verify.cpp:398-418: same-net adjacent micro-vias follow stack/stagger
+            // rules before ordinary hole-to-hole / overlapping-via checks.
+            if (same_net && ia.via && ib.via && ia.kind == ViaKind::Micro &&
+                ib.kind == ViaKind::Micro && spans_adjacent(ia.span, ib.span)) {
+                bool allow_stack = true;
+                int max_stack = 2;
+                double min_stagger = 0.0;
+                effective_micro_limits(board, a.net_id, ia.span, ib.span, allow_stack, max_stack,
+                                       min_stagger);
+                const double dist = norm(ia.shape.a - ib.shape.a);
+                if (dist <= align_tol) {
+                    if (!allow_stack || max_stack < 2) return true;
+                } else {
+                    const double req =
+                        min_stagger > 0.0
+                            ? min_stagger
+                            : std::max(ia.shape.r + ib.shape.r,
+                                       (ia.drill + ib.drill) * 0.5 + opt.hole_to_hole_um);
+                    if (dist < req - 1e-3) return true;
+                }
+                continue;
+            }
             if (ia.via && ib.via && ia.drill > 0.0 && ib.drill > 0.0) {
                 const double need_hh =
                     (ia.drill + ib.drill) * 0.5 + opt.hole_to_hole_um + opt.clearance_margin_um;
@@ -296,33 +436,6 @@ bool geometries_conflict(const CandidateGeometry& a, const CandidateGeometry& b,
         }
     }
     return false;
-}
-
-double quantize_ses_um(double um, double upu) {
-    if (!std::isfinite(um) || !std::isfinite(upu) || upu <= 0.0) return um;
-    constexpr double kMaxSafe = 4.0e15;
-    if (std::abs(um * upu) >= kMaxSafe) return um;
-    return static_cast<double>(std::llround(um * upu)) / upu;
-}
-
-// Quantize wire widths, wire points, and via positions to exact SES resolution ticks
-// (matching src/ses_writer.cpp) while preserving non-finite values so validation rejects them.
-NetRoute quantize_route_to_ses(const Board& board, const NetRoute& route) {
-    const double upu = board.units_per_um();
-    if (!std::isfinite(upu) || upu <= 0.0) return route;
-    NetRoute q = route;
-    for (auto& w : q.wires) {
-        w.width = quantize_ses_um(w.width, upu);
-        for (auto& p : w.pts) {
-            p.x = quantize_ses_um(p.x, upu);
-            p.y = quantize_ses_um(p.y, upu);
-        }
-    }
-    for (auto& v : q.vias) {
-        v.pos.x = quantize_ses_um(v.pos.x, upu);
-        v.pos.y = quantize_ses_um(v.pos.y, upu);
-    }
-    return q;
 }
 
 struct NetWidthLimits {
@@ -387,18 +500,33 @@ Shape make_plane_shape(const std::vector<Vec2>& outline,
     return s;
 }
 
-bool point_in_plane_region(Vec2 p, const PlaneRegion& pl) {
-    if (pl.shape.pts.size() < 3) return false;
-    return dist_point_shape(p, pl.shape) <= kZeroGap;
-}
-
 struct NetConnectivitySummary {
     int required_connections = 0;
     int actual_routed = 0;
     int existing_connections = 0;
     int off_board_connections = 0;
     bool is_plane_fanout = false;
+    bool fanout = false;
+    std::vector<std::uint8_t> fanout_pads;
+    bool not_selected = false;
+    bool skipped_routable = false;
 };
+
+// Match GridRouter::plan_nets() selection predicate (src/router_grid.cpp:1518-1546).
+bool net_is_selected(const Board& board, const RouterOptions& opt, int net_id) {
+    const bool select = !opt.only_nets.empty() || !opt.only_parts.empty();
+    if (!select) return true;
+    const Net& n = board.nets[static_cast<std::size_t>(net_id)];
+    auto named = [](const std::vector<std::string>& v, const std::string& s) {
+        return std::find(v.begin(), v.end(), s) != v.end();
+    };
+    if (named(opt.only_nets, n.name) || named(opt.reroute_nets, n.name)) return true;
+    for (int pi : n.pads) {
+        if (pi < 0 || pi >= static_cast<int>(board.pads.size())) continue;
+        if (named(opt.only_parts, board.pads[static_cast<std::size_t>(pi)].ref)) return true;
+    }
+    return false;
+}
 
 int compute_realized_connections(const Board& board, const RouteResult& state, int net_id,
                                  const NetRoute& cand_route,
@@ -410,6 +538,9 @@ int compute_realized_connections(const Board& board, const RouteResult& state, i
     } else {
         if (on_board_pads.size() < 2) return 0;
     }
+
+    const double upu = board.units_per_um();
+    auto qpt = [upu](Vec2 p) -> Vec2 { return {quantize_ses_um(p.x, upu), quantize_ses_um(p.y, upu)}; };
 
     struct ConnItem {
         LayerSpan span{-1, -1};
@@ -441,29 +572,35 @@ int compute_realized_connections(const Board& board, const RouteResult& state, i
         }
     }
 
+    // Use SES-serialized geometry for ALL routed and retained copper (wire widths/points,
+    // via positions, and via padstack diameters), matching write_ses().
     for (const auto& w : cand_route.wires) {
         const LayerSpan sp = layer_span(w.layer);
+        const double qw = quantize_ses_um(w.width, upu);
         for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
-            Shape cap = Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5);
+            Shape cap = Shape::capsule(qpt(w.pts[k]), qpt(w.pts[k + 1]), qw * 0.5);
             const bool hits = copper_hits_plane(cap, sp);
             items.push_back({sp, std::move(cap), -1, hits});
         }
     }
     for (const auto& v : cand_route.vias) {
+        if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) continue;
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(v.padstack)];
         const LayerSpan vspan = effective_via_span(board, vp);
-        Shape vc = Shape::circle(v.pos, vp.diameter * 0.5);
+        const double qdia = quantize_ses_um(vp.diameter, upu);
+        Shape vc = Shape::circle(qpt(v.pos), qdia * 0.5);
         const bool hits = copper_hits_plane(vc, vspan);
         items.push_back({vspan, std::move(vc), -1, hits});
     }
 
     // Ignore unwritable 1-point fixed wires, matching src/ses_writer.cpp:70 and
-    // tests/test_incremental.cpp:291-305.
+    // tests/test_incremental.cpp:291-305, and quantize retained copper to SES ticks.
     auto add_fixed_wire = [&](const FixedWire& fw) {
         if (fw.net != net_id || fw.pts.size() < 2) return;
         const LayerSpan sp = layer_span(fw.layer);
+        const double qw = quantize_ses_um(fw.width, upu);
         for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
-            Shape cap = Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width * 0.5);
+            Shape cap = Shape::capsule(qpt(fw.pts[k]), qpt(fw.pts[k + 1]), qw * 0.5);
             const bool hits = copper_hits_plane(cap, sp);
             items.push_back({sp, std::move(cap), -1, hits});
         }
@@ -486,7 +623,8 @@ int compute_realized_connections(const Board& board, const RouteResult& state, i
             fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
         const LayerSpan vspan =
             has_override ? resolve_via_span(board, fv) : effective_via_span(board, vp);
-        Shape vc = Shape::circle(fv.pos, vp.diameter * 0.5);
+        const double qdia = quantize_ses_um(vp.diameter, upu);
+        Shape vc = Shape::circle(qpt(fv.pos), qdia * 0.5);
         const bool hits = copper_hits_plane(vc, vspan);
         items.push_back({vspan, std::move(vc), -1, hits});
     }
@@ -563,6 +701,11 @@ NetConnectivitySummary analyze_net_connectivity(const Board& board, const Router
     NetConnectivitySummary summary;
     const Net& net = board.nets[static_cast<std::size_t>(net_id)];
 
+    if (!net_is_selected(board, opt, net_id)) {
+        summary.not_selected = true;
+        return summary;
+    }
+
     std::vector<PlaneRegion> net_planes;
     bool has_planned_plane = false;
     for (const auto& pl : board.planes) {
@@ -588,22 +731,31 @@ NetConnectivitySummary analyze_net_connectivity(const Board& board, const Router
     std::vector<int> on_board_pads;
     on_board_pads.reserve(net.pads.size());
     std::vector<int> fanout_pad_slots;
+    std::vector<std::uint8_t> fanout_mask(net.pads.size(), 0);
     int valid_pad_count = 0;
     int off_board_fanout = 0;
 
-    for (int pad_idx : net.pads) {
+    for (std::size_t k = 0; k < net.pads.size(); ++k) {
+        const int pad_idx = net.pads[k];
         if (pad_idx < 0 || pad_idx >= static_cast<int>(board.pads.size())) continue;
         ++valid_pad_count;
         const Pad& pad = board.pads[static_cast<std::size_t>(pad_idx)];
         const bool on_board = (board.pad_place(pad) == PadPlace::OnBoard);
 
         if (is_plane_net) {
+            // Derive on-plane status from physical pad-copper overlap with the plane
+            // polygon (including subtracted window cutouts) for both DSN and planned planes.
             bool on_plane = false;
             for (const auto& pl : net_planes) {
-                if (pl.planned && !point_in_plane_region(pad.pos, pl)) continue;
+                if (pl.shape.pts.size() < 3) continue;
                 for (const auto& cs : pad.copper) {
-                    if (cs.layer == -1 || cs.layer == pl.layer) on_plane = true;
+                    if (cs.layer != -1 && cs.layer != pl.layer) continue;
+                    if (dist_shape_shape(cs.shape, pl.shape) <= kZeroGap) {
+                        on_plane = true;
+                        break;
+                    }
                 }
+                if (on_plane) break;
             }
             if (!on_board) {
                 if (fanout_active && !on_plane && !pad.copper.empty()) ++off_board_fanout;
@@ -613,11 +765,16 @@ NetConnectivitySummary analyze_net_connectivity(const Board& board, const Router
             on_board_pads.push_back(pad_idx);
             if (fanout_active && !on_plane && !pad.copper.empty()) {
                 fanout_pad_slots.push_back(slot);
+                fanout_mask[k] = 1;
             }
         } else {
             if (!on_board) continue;
             on_board_pads.push_back(pad_idx);
         }
+    }
+
+    if (net_skipped && on_board_pads.size() >= 2) {
+        summary.skipped_routable = true;
     }
 
     if (is_plane_net) {
@@ -626,6 +783,10 @@ NetConnectivitySummary analyze_net_connectivity(const Board& board, const Router
         summary.is_plane_fanout = true;
         summary.required_connections = fanout_active ? static_cast<int>(fanout_pad_slots.size()) : 0;
         summary.off_board_connections = off_board_fanout;
+        if (summary.required_connections > 0) {
+            summary.fanout = true;
+            summary.fanout_pads = std::move(fanout_mask);
+        }
     } else if (net_skipped) {
         summary.required_connections = 0;
         summary.off_board_connections = 0;
@@ -741,6 +902,10 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
         return false;
     }
     out_conn = analyze_net_connectivity(board, opt, state, net_id, route);
+    if (out_conn.not_selected) {
+        reason = "net excluded by only_nets/only_parts selection";
+        return false;
+    }
     if (route.connections != out_conn.required_connections) {
         reason = "candidate connections does not match required net connection count";
         return false;
@@ -749,8 +914,22 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
         reason = "claimed connections_routed exceeds physical copper connectivity";
         return false;
     }
+    if (route.connections_routed != out_conn.actual_routed) {
+        reason = "claimed connections_routed under-reports physical copper connectivity";
+        return false;
+    }
     return true;
 }
+
+struct ScopedThreadPool {
+    std::vector<std::thread> threads;
+    ~ScopedThreadPool() { join_all(); }
+    void join_all() {
+        for (auto& t : threads) {
+            if (t.joinable()) t.join();
+        }
+    }
+};
 
 }  // namespace
 
@@ -1144,18 +1323,18 @@ MisResult select_conflict_mis(const MisConflictGraph& graph,
             if (requested_threads > 1 && m >= 64) {
                 const std::size_t workers = std::min<std::size_t>(
                     static_cast<std::size_t>(requested_threads), std::max<std::size_t>(1, m / 32));
-                std::vector<std::thread> pool;
-                pool.reserve(workers - 1);
+                ScopedThreadPool pool;
+                pool.threads.reserve(workers - 1);
                 for (std::size_t w = 0; w < workers; ++w) {
                     const std::size_t lo = (m * w) / workers;
                     const std::size_t hi = (m * (w + 1)) / workers;
                     if (w + 1 == workers) {
                         eval_range(lo, hi);
                     } else {
-                        pool.emplace_back(eval_range, lo, hi);
+                        pool.threads.emplace_back(eval_range, lo, hi);
                     }
                 }
-                for (auto& t : pool) t.join();
+                pool.join_all();
             } else {
                 eval_range(0, m);
             }
@@ -1193,11 +1372,19 @@ MisConflictGraph build_conflict_graph_from_candidates(const Board& board,
     MisConflictGraph g;
     g.enforce_one_per_net = enforce_one_per_net;
     g.keys.reserve(candidates.size());
+    const auto claimable_masks = collect_claimable_masks(board, opt);
     std::vector<CandidateGeometry> geoms;
     geoms.reserve(candidates.size());
-    for (const auto& c : candidates) {
+    std::vector<std::vector<std::size_t>> mask_claims(candidates.size());
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const auto& c = candidates[i];
         g.keys.push_back(c.key);
         geoms.push_back(extract_candidate_geometry(board, c, opt));
+        for (std::size_t mi = 0; mi < claimable_masks.size(); ++mi) {
+            if (geom_touches_claimable_mask(board, geoms.back(), claimable_masks[mi])) {
+                mask_claims[i].push_back(mi);
+            }
+        }
     }
 
     const int n = static_cast<int>(candidates.size());
@@ -1207,8 +1394,13 @@ MisConflictGraph build_conflict_graph_from_candidates(const Board& board,
             const int nj = candidates[static_cast<std::size_t>(j)].key.net_id;
             const bool same_net = (ni >= 0 && ni == nj);
             if (same_net && enforce_one_per_net) continue;
-            if (geometries_conflict(geoms[static_cast<std::size_t>(i)],
-                                    geoms[static_cast<std::size_t>(j)], opt, same_net)) {
+            const bool mask_clash =
+                !same_net && !claimable_masks.empty() &&
+                shares_sorted_mask(mask_claims[static_cast<std::size_t>(i)],
+                                   mask_claims[static_cast<std::size_t>(j)]);
+            if (mask_clash || geometries_conflict(board, geoms[static_cast<std::size_t>(i)],
+                                                  geoms[static_cast<std::size_t>(j)], opt,
+                                                  same_net)) {
                 g.edges.emplace_back(i, j);
             }
         }
@@ -1251,26 +1443,92 @@ CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
         return a < b;
     });
 
-    auto try_commit = [&](int idx) -> bool {
+    struct StagedCandidate {
+        int idx = -1;
+        CandidateKey key;
+        NetRoute normalized;
+        std::string last_reason;
+        int last_viols = 0;
+    };
+
+    auto prepare_candidate = [&](int idx, StagedCandidate& staged, std::string& invalid_reason) -> bool {
         const auto& cand = candidates[static_cast<std::size_t>(idx)];
         NetRoute quantized = quantize_route_to_ses(board, cand.route);
         NetConnectivitySummary conn;
-        std::string invalid_reason;
         if (!validate_candidate_route(board, opt, out.committed, cand.key.net_id, quantized, conn,
                                       invalid_reason)) {
-            out.rejected_candidates.push_back({idx, cand.key, invalid_reason, 0});
-            ++out.report.clearance_rejected_count;
             return false;
         }
-        // Normalize CPU-owned per-net counters on the committed route.
+        // Normalize all CPU-owned per-net metadata on the committed route.
         quantized.connections = conn.required_connections;
+        quantized.connections_routed = std::min(conn.actual_routed, conn.required_connections);
         quantized.connections_off_board = conn.off_board_connections;
         quantized.connections_existing =
             std::min(quantized.connections_routed, conn.existing_connections);
+        quantized.fanout = conn.fanout;
+        quantized.fanout_pads = std::move(conn.fanout_pads);
 
-        const int net_id = cand.key.net_id;
+        staged.idx = idx;
+        staged.key = cand.key;
+        staged.normalized = std::move(quantized);
+        return true;
+    };
+
+    auto verify_batch_replacement = [&](const std::vector<StagedCandidate>& batch,
+                                        RouteResult& next_state,
+                                        std::map<ViolationKey, int>& next_viols,
+                                        std::vector<std::uint8_t>& blamed_nets,
+                                        std::string& fail_reason, int& fail_viols) -> bool {
+        next_state = out.committed;
+        std::vector<std::uint8_t> touched(board.nets.size(), 0);
+        blamed_nets.assign(board.nets.size(), 0);
+        for (const auto& sc : batch) {
+            const int nid = sc.key.net_id;
+            next_state.nets[static_cast<std::size_t>(nid)] = sc.normalized;
+            touched[static_cast<std::size_t>(nid)] = 1;
+        }
+        const auto raw_viols = verify_routes(board, next_state, opt);
+        int touched_net_viols = 0;
+        std::string first_new_what;
+        for (const auto& v : raw_viols) {
+            const bool hits_a = v.net_a >= 0 && static_cast<std::size_t>(v.net_a) < touched.size() &&
+                                touched[static_cast<std::size_t>(v.net_a)] != 0;
+            const bool hits_b = v.net_b >= 0 && static_cast<std::size_t>(v.net_b) < touched.size() &&
+                                touched[static_cast<std::size_t>(v.net_b)] != 0;
+            if (hits_a || hits_b) {
+                ++touched_net_viols;
+                if (hits_a) blamed_nets[static_cast<std::size_t>(v.net_a)] = 1;
+                if (hits_b) blamed_nets[static_cast<std::size_t>(v.net_b)] = 1;
+                if (first_new_what.empty()) first_new_what = v.what;
+            }
+        }
+        next_viols = count_violations(raw_viols);
+        int new_other_viols = 0;
+        for (const auto& [vk, cnt] : next_viols) {
+            const bool hits_a = vk.net_a >= 0 && static_cast<std::size_t>(vk.net_a) < touched.size() &&
+                                touched[static_cast<std::size_t>(vk.net_a)] != 0;
+            const bool hits_b = vk.net_b >= 0 && static_cast<std::size_t>(vk.net_b) < touched.size() &&
+                                touched[static_cast<std::size_t>(vk.net_b)] != 0;
+            if (hits_a || hits_b) continue;
+            const auto it = current_viols.find(vk);
+            const int prev_cnt = (it != current_viols.end()) ? it->second : 0;
+            if (cnt > prev_cnt) {
+                new_other_viols += (cnt - prev_cnt);
+                if (first_new_what.empty()) first_new_what = vk.what;
+            }
+        }
+        fail_viols = touched_net_viols + new_other_viols;
+        if (fail_viols > 0) {
+            fail_reason = first_new_what.empty() ? "exact clearance violation" : first_new_what;
+            return false;
+        }
+        return true;
+    };
+
+    auto try_commit_single_staged = [&](StagedCandidate& sc) -> bool {
+        const int net_id = sc.key.net_id;
         NetRoute prev = out.committed.nets[static_cast<std::size_t>(net_id)];
-        out.committed.nets[static_cast<std::size_t>(net_id)] = std::move(quantized);
+        out.committed.nets[static_cast<std::size_t>(net_id)] = sc.normalized;
 
         const auto raw_viols = verify_routes(board, out.committed, opt);
         int touched_net_viols = 0;
@@ -1295,35 +1553,134 @@ CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
         const int reject_viols = touched_net_viols + new_other_viols;
         if (reject_viols > 0) {
             out.committed.nets[static_cast<std::size_t>(net_id)] = std::move(prev);
-            out.rejected_candidates.push_back(
-                {idx, cand.key,
-                 first_new_what.empty() ? "exact clearance violation" : first_new_what,
-                 reject_viols});
-            ++out.report.clearance_rejected_count;
+            sc.last_reason = first_new_what.empty() ? "exact clearance violation" : first_new_what;
+            sc.last_viols = reject_viols;
             return false;
         }
 
         current_viols = std::move(cand_viols);
-        out.accepted_candidates.push_back(idx);
+        out.accepted_candidates.push_back(sc.idx);
         ++out.report.committed_count;
         return true;
     };
 
+    std::unordered_map<int, bool> net_seen_in_mis;
     std::unordered_map<int, bool> net_settled;
     std::vector<int> rejected_nets;
+    std::vector<StagedCandidate> staged;
+    staged.reserve(ordered_selected.size());
 
     for (int idx : ordered_selected) {
         const auto& cand = candidates[static_cast<std::size_t>(idx)];
         const int net_id = cand.key.net_id;
-        if (net_id >= 0 && net_settled[net_id]) {
+        if (net_id >= 0 && net_seen_in_mis[net_id]) {
             out.rejected_candidates.push_back({idx, cand.key, "duplicate net in MIS payload", 0});
             ++out.report.clearance_rejected_count;
             continue;
         }
-        if (try_commit(idx)) {
-            net_settled[net_id] = true;
-        } else if (net_id >= 0 && net_id < static_cast<int>(board.nets.size())) {
-            rejected_nets.push_back(net_id);
+        StagedCandidate sc;
+        std::string invalid_reason;
+        if (!prepare_candidate(idx, sc, invalid_reason)) {
+            out.rejected_candidates.push_back({idx, cand.key, invalid_reason, 0});
+            ++out.report.clearance_rejected_count;
+            if (net_id >= 0 && net_id < static_cast<int>(board.nets.size())) {
+                rejected_nets.push_back(net_id);
+            }
+            continue;
+        }
+        net_seen_in_mis[net_id] = true;
+        staged.push_back(std::move(sc));
+    }
+
+    // Transactional batch staging: apply the entire validated MIS batch onto a copy and
+    // verify once so nets shifting or swapping into space freed by sibling replacements commit
+    // atomically without colliding against obsolete routes.
+    std::vector<StagedCandidate> pending = std::move(staged);
+    if (pending.size() >= 2) {
+        RouteResult batch_state;
+        std::map<ViolationKey, int> batch_viols;
+        std::vector<std::uint8_t> blamed_nets;
+        std::string batch_reason;
+        int batch_fail_viols = 0;
+        if (verify_batch_replacement(pending, batch_state, batch_viols, blamed_nets, batch_reason,
+                                     batch_fail_viols)) {
+            out.committed = std::move(batch_state);
+            current_viols = std::move(batch_viols);
+            for (const auto& sc : pending) {
+                net_settled[sc.key.net_id] = true;
+                out.accepted_candidates.push_back(sc.idx);
+                ++out.report.committed_count;
+            }
+            pending.clear();
+        } else {
+            // Peel unblamed subset and try committing it atomically (preserves legal swaps/shifts
+            // even when an unrelated sibling candidate had a violation).
+            std::vector<StagedCandidate> clean_sub;
+            std::vector<StagedCandidate> blamed_sub;
+            for (auto& sc : pending) {
+                const bool blamed =
+                    static_cast<std::size_t>(sc.key.net_id) < blamed_nets.size() &&
+                    blamed_nets[static_cast<std::size_t>(sc.key.net_id)] != 0;
+                if (blamed) {
+                    blamed_sub.push_back(std::move(sc));
+                } else {
+                    clean_sub.push_back(std::move(sc));
+                }
+            }
+            if (!clean_sub.empty() && !blamed_sub.empty()) {
+                std::vector<std::uint8_t> sub_blamed;
+                if (verify_batch_replacement(clean_sub, batch_state, batch_viols, sub_blamed,
+                                             batch_reason, batch_fail_viols)) {
+                    out.committed = std::move(batch_state);
+                    current_viols = std::move(batch_viols);
+                    for (const auto& sc : clean_sub) {
+                        net_settled[sc.key.net_id] = true;
+                        out.accepted_candidates.push_back(sc.idx);
+                        ++out.report.committed_count;
+                    }
+                    pending = std::move(blamed_sub);
+                } else {
+                    pending.clear();
+                    for (auto& sc : clean_sub) pending.push_back(std::move(sc));
+                    for (auto& sc : blamed_sub) pending.push_back(std::move(sc));
+                    std::sort(pending.begin(), pending.end(),
+                              [](const StagedCandidate& a, const StagedCandidate& b) {
+                                  if (a.key != b.key) return a.key < b.key;
+                                  return a.idx < b.idx;
+                              });
+                }
+            } else {
+                pending = clean_sub.empty() ? std::move(blamed_sub) : std::move(clean_sub);
+            }
+        }
+    }
+
+    if (!pending.empty()) {
+        // Partial-failure fallback: commit individually in canonical order with fixed-point
+        // retries so candidates initially blocked by another selected net's obsolete route
+        // succeed once that sibling commits.
+        while (!pending.empty()) {
+            bool progressed = false;
+            std::vector<StagedCandidate> next_pending;
+            next_pending.reserve(pending.size());
+            for (auto& sc : pending) {
+                if (try_commit_single_staged(sc)) {
+                    net_settled[sc.key.net_id] = true;
+                    progressed = true;
+                } else {
+                    next_pending.push_back(std::move(sc));
+                }
+            }
+            pending = std::move(next_pending);
+            if (!progressed) break;
+        }
+        for (const auto& sc : pending) {
+            out.rejected_candidates.push_back(
+                {sc.idx, sc.key,
+                 sc.last_reason.empty() ? "exact clearance violation" : sc.last_reason,
+                 sc.last_viols});
+            ++out.report.clearance_rejected_count;
+            rejected_nets.push_back(sc.key.net_id);
         }
     }
 
@@ -1360,29 +1717,68 @@ CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
                 return a < b;
             });
             for (int alt_idx : alts) {
-                if (try_commit(alt_idx)) {
+                StagedCandidate sc;
+                std::string invalid_reason;
+                if (!prepare_candidate(alt_idx, sc, invalid_reason)) {
+                    out.rejected_candidates.push_back(
+                        {alt_idx, candidates[static_cast<std::size_t>(alt_idx)].key, invalid_reason,
+                         0});
+                    ++out.report.clearance_rejected_count;
+                    continue;
+                }
+                if (try_commit_single_staged(sc)) {
                     net_settled[net_id] = true;
                     break;
                 }
+                out.rejected_candidates.push_back(
+                    {sc.idx, sc.key,
+                     sc.last_reason.empty() ? "exact clearance violation" : sc.last_reason,
+                     sc.last_viols});
+                ++out.report.clearance_rejected_count;
             }
         }
     }
 
-    // Rebuild all aggregate RouteResult summary totals from CPU-owned per-net counters.
+    // Keep accepted_candidates in strict canonical (net_id, cand_id, index) order regardless of
+    // retry pass order.
+    std::sort(out.accepted_candidates.begin(), out.accepted_candidates.end(), [&](int a, int b) {
+        const auto& ka = candidates[static_cast<std::size_t>(a)].key;
+        const auto& kb = candidates[static_cast<std::size_t>(b)].key;
+        if (ka != kb) return ka < kb;
+        return a < b;
+    });
+
+    // Rebuild all aggregate RouteResult summary totals from CPU-owned per-net counters
+    // (respecting only_nets/only_parts/reroute_nets selection and fanout metadata).
     int total_connections = 0;
     int total_routed = 0;
     int total_existing = 0;
     int total_off_board = 0;
     int nets_to_route = 0;
     int complete_nets = 0;
+    int nets_not_selected = 0;
+    int nets_skipped = 0;
     for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
         NetRoute& nr = out.committed.nets[ni];
         const NetConnectivitySummary conn =
             analyze_net_connectivity(board, opt, out.committed, static_cast<int>(ni), nr);
+        if (conn.not_selected) {
+            nr.connections = 0;
+            nr.connections_routed = 0;
+            nr.connections_existing = 0;
+            nr.connections_off_board = 0;
+            nr.fanout = false;
+            nr.fanout_pads.clear();
+            if (board.nets[ni].pads.size() >= 2) ++nets_not_selected;
+            continue;
+        }
+        if (conn.skipped_routable) ++nets_skipped;
         nr.connections = conn.required_connections;
         nr.connections_off_board = conn.off_board_connections;
-        nr.connections_routed = std::clamp(nr.connections_routed, 0, nr.connections);
+        nr.connections_routed = std::clamp(conn.actual_routed, 0, nr.connections);
         nr.connections_existing = std::min(nr.connections_routed, conn.existing_connections);
+        nr.fanout = conn.fanout;
+        nr.fanout_pads = conn.fanout_pads;
 
         total_connections += nr.connections;
         total_routed += nr.connections_routed;
@@ -1399,6 +1795,8 @@ CommitResult commit_advisory_mis(const Board& board, const RouterOptions& opt,
     out.committed.connections_off_board = total_off_board;
     out.committed.nets_to_route = nets_to_route;
     out.committed.nets_complete = complete_nets;
+    out.committed.nets_not_selected = nets_not_selected;
+    out.committed.nets_skipped = nets_skipped;
     out.report.final_violations = static_cast<int>(verify_routes(board, out.committed, opt).size());
     return out;
 }

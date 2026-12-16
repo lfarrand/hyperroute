@@ -18,7 +18,8 @@
       "video-16x (5,936 nets in 1 wave)"
     ],
     "p2_to_p20_individual_wave_gate_counts": "unavailable_in_s14_per_pass_telemetry (route_pass hashes nets into unequal K=4 buckets with up to 4 power nets pinned to wave 0; per-pass means stay below 2,048 at C=1: max pass mean 695.5 on 8x and 1,394.8 on 16x)",
-    "p2_to_p20_pass_mean_estimates_at_k1_or_multi_candidate": {
+    "all_passes_1_to_20_pass_mean_estimates_at_k1_or_multi_candidate": {
+      "scope": "All 20 passes (Passes 1-20, 77 waves total = 1 Pass-1 wave + 76 Passes 2-20 waves)",
       "k1_full_pass_exact_pass_totals": [
         "video-8x wb_base (6/20 passes)",
         "video-8x wb_global (20/20 passes)",
@@ -43,6 +44,46 @@
         "video-16x wb_base (77/77 waves in passes with mean >= 2,048)",
         "video-16x wb_global (77/77 waves in passes with mean >= 2,048)"
       ]
+    },
+    "passes_2_to_20_only_pass_mean_estimates_excluding_pass1": {
+      "scope": "Passes 2-20 only (19 passes, 76 waves total, strictly excluding Pass 1)",
+      "k1_full_pass_exact_pass_totals": [
+        "video-8x wb_base (5/19 passes)",
+        "video-8x wb_global (19/19 passes)",
+        "video-16x wb_base (19/19 passes)",
+        "video-16x wb_global (19/19 passes)"
+      ],
+      "c2_candidates_per_net_k4_pass_mean_est": [
+        "video-16x wb_base (20/76 waves in Passes 2-20 with pass mean >= 2,048)",
+        "video-16x wb_global (76/76 waves in Passes 2-20 with pass mean >= 2,048)"
+      ],
+      "c4_candidates_per_net_k4_pass_mean_est": [
+        "video-8x wb_base (20/76 waves in Passes 2-20 with pass mean >= 2,048)",
+        "video-8x wb_global (76/76 waves in Passes 2-20 with pass mean >= 2,048)",
+        "video-16x wb_base (76/76 waves in Passes 2-20 with pass mean >= 2,048)",
+        "video-16x wb_global (76/76 waves in Passes 2-20 with pass mean >= 2,048)"
+      ]
+    },
+    "worker_uncap_16w_scaling_model": {
+      "source": "Analytical sensitivity assumption (not a measured 16-worker S14 run)",
+      "conservative_sublinear_factor": 1.8,
+      "conservative_neg_fraction_of_7w": 0.5556,
+      "conservative_efficiency_vs_linear_16_over_7": 0.7875,
+      "formula_used_for_plus_16w_fields": "neg_16w = neg_7w / 1.8 (applied when baseline workers < 16 on video-16x; holds downstream endgame/second_chance/cleanup fixed)",
+      "video_16x_conservative_1_8x_post_mc9_ceilings": {
+        "wb_base_neg_share_pct": 27.56,
+        "wb_base_amdahl_neg_zero_x": 1.3804,
+        "wb_global_neg_share_pct": 19.98,
+        "wb_global_amdahl_neg_zero_x": 1.2497,
+        "wb_global_meets_1_25x_bar": false
+      },
+      "video_16x_ideal_linear_7_over_16_post_mc9_ceilings": {
+        "wb_base_neg_share_pct": 23.05,
+        "wb_base_amdahl_neg_zero_x": 1.2995,
+        "wb_global_neg_share_pct": 16.43,
+        "wb_global_amdahl_neg_zero_x": 1.1967,
+        "wb_global_meets_1_25x_bar": false
+      }
     },
     "amdahl_ceiling_summary_wb": {
       "video_1x_wb_base": {
