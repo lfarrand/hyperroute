@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/bus_guidance.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
@@ -361,6 +362,16 @@ struct RouterOptions {
     double blind_via_cost_mult = 1.0;     // cost multiplier relative to via_cost for blind vias
     double buried_via_cost_mult = 1.15;   // cost multiplier relative to via_cost for buried vias
     double microvia_cost_mult = 0.85;     // cost multiplier relative to via_cost for micro-vias
+    // Plan item 70 (PR 2): opt-in endpoint-clustered bus corridors, middle-out ordering,
+    // neighbour attraction, User.* guide polylines, and QFN under-pad/paired escape parity.
+    // All off/empty by default so default routing stays 100% bit-identical ([golden]).
+    bool bus_corridors = false;
+    BusClusterOptions bus_options;
+    BusAttractionParams bus_attraction;
+    std::vector<GuidePolyline> guide_polylines;  // in Board Y-up frame (um)
+    GuideCorridorOptions guide_options;
+    std::vector<int> bus_net_order_override;     // optional deterministic priority order for pass 1
+    bool qfn_underpad_escape = false;
 };
 
 struct RoutedWire {
@@ -981,6 +992,11 @@ struct RouteResult {
     int partial_vias_placed = 0;
     int microvias_placed = 0;
     int via_in_pad_placed = 0;
+    // Plan item 70 (PR 2): deterministic telemetry for bus corridors and User.* guide polylines.
+    int bus_clusters_planned = 0;
+    int bus_nets_guided = 0;
+    int guide_polylines_applied = 0;
+    int bus_stub_layer_swaps = 0;
 };
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`

@@ -57,6 +57,7 @@ add_executable(kr_tests
   test_teardrops.cpp
   test_live_view.cpp
   test_bus_guidance.cpp
+  test_bus_router.cpp
   test_conflict_sat.cpp
   test_rnd_endgame.cpp
   test_via_renegotiate.cpp

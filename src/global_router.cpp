@@ -268,11 +268,60 @@ void GlobalRouter::update_history(float hist_inc) {
 
 bool GlobalRouter::search_coarse_win(const std::vector<int>& sources, const std::vector<int>& goals, float track_demand,
                                      float via_demand, bool allow_via, float pres, int wx0, int wy0, int wx1, int wy1,
-                                     std::vector<int>& path, long long& expansions, const std::function<bool()>& stop) {
+                                     std::vector<int>& path, long long& expansions, const std::function<bool()>& stop,
+                                     const GlobalNetInput* guidance,
+                                     const std::vector<std::vector<Vec2>>* bus_neighbors, bool guide_reverse) {
     path.clear();
     if (sources.empty() || goals.empty() || (stop && stop())) return false;
     const int nx = g_.nx, ny = g_.ny, nl = g_.nl;
     const int cl = nx * ny;
+    const bool has_guidance = guidance != nullptr &&
+                              (guidance->preferred_layer >= 0 ||
+                               (guidance->guide != nullptr && !guidance->guide->pts_um.empty()) ||
+                               (guidance->bus_cluster != nullptr && guidance->bus_member_index >= 0 &&
+                                static_cast<std::size_t>(guidance->bus_member_index) <
+                                    guidance->bus_cluster->members.size()));
+    GuideCorridorOptions eff_guide_opt;
+    if (has_guidance && guidance->guide != nullptr) {
+        eff_guide_opt = guidance->guide_opt;
+        if (eff_guide_opt.mode == GuideCorridorMode::Hard) {
+            eff_guide_opt.hard_limit_um = std::max(eff_guide_opt.hard_limit_um, 0.75 * std::max(1.0, g_.cell_um));
+        }
+    }
+    const std::vector<std::vector<Vec2>> empty_neighbors;
+    auto guidance_extra = [&](int l, int ux, int uy, int vx, int vy, bool term) -> float {
+        if (!has_guidance) return 0.0f;
+        float extra = 0.0f;
+        if (guidance->preferred_layer >= 0 && l != guidance->preferred_layer) {
+            extra += 0.35f;
+        }
+        if (guidance->guide != nullptr && !guidance->guide->pts_um.empty()) {
+            const Vec2 prev_pos = g_.cell_center_um(ux, uy);
+            const Vec2 next_pos = g_.cell_center_um(vx, vy);
+            GuideCorridorScore gs;
+            if (!guide_reverse) {
+                gs = evaluate_guide_step_cost(prev_pos, next_pos, *guidance->guide, eff_guide_opt);
+            } else {
+                const GuideCorridorScore prev_s = evaluate_guide_corridor_cost(prev_pos, *guidance->guide, eff_guide_opt);
+                gs = evaluate_guide_corridor_cost(next_pos, *guidance->guide, eff_guide_opt);
+                if (gs.allowed && !guidance->guide->closed && gs.along_um > prev_s.along_um + 1e-4) {
+                    gs.penalty += (gs.along_um - prev_s.along_um) * eff_guide_opt.backtrack_weight_per_um;
+                }
+            }
+            if (!gs.allowed && !term) return -1.0f;
+            if (gs.allowed && gs.penalty > 0.0) extra += static_cast<float>(std::min(gs.penalty, 1e6));
+        }
+        if (guidance->bus_cluster != nullptr && guidance->bus_member_index >= 0 &&
+            static_cast<std::size_t>(guidance->bus_member_index) < guidance->bus_cluster->members.size()) {
+            const Vec2 next_pos = g_.cell_center_um(vx, vy);
+            const BusMember& mem = guidance->bus_cluster->members[static_cast<std::size_t>(guidance->bus_member_index)];
+            const double attr = bus_neighbour_attraction_cost(
+                next_pos, mem, *guidance->bus_cluster, bus_neighbors ? *bus_neighbors : empty_neighbors,
+                guidance->bus_attraction);
+            if (attr > 0.0) extra += static_cast<float>(std::min(attr, 1e5));
+        }
+        return extra;
+    };
     if (++goal_gen_ == 0) {
         std::fill(goal_.begin(), goal_.end(), 0);
         goal_gen_ = 1;
@@ -364,28 +413,40 @@ bool GlobalRouter::search_coarse_win(const std::vector<int>& sources, const std:
             const std::size_t ei = static_cast<std::size_t>(u);
             const bool term = from_src || goal_[static_cast<std::size_t>(nb)] == goal_gen_;
             const float sc = edge_step_cost(hstep, g_.cap_x[ei], usage_x_[ei] + base_x_[ei], track_demand, hist_x_[ei], pres, term);
-            if (sc >= 0.0f) relax(nb, gu + sc, x + 1, y);
+            if (sc >= 0.0f) {
+                const float gex = guidance_extra(l, x, y, x + 1, y, term);
+                if (gex >= 0.0f) relax(nb, gu + sc + gex, x + 1, y);
+            }
         }
         if (x - 1 >= wx0) {
             const int nb = u - 1;
             const std::size_t ei = static_cast<std::size_t>(nb);
             const bool term = from_src || goal_[static_cast<std::size_t>(nb)] == goal_gen_;
             const float sc = edge_step_cost(hstep, g_.cap_x[ei], usage_x_[ei] + base_x_[ei], track_demand, hist_x_[ei], pres, term);
-            if (sc >= 0.0f) relax(nb, gu + sc, x - 1, y);
+            if (sc >= 0.0f) {
+                const float gex = guidance_extra(l, x, y, x - 1, y, term);
+                if (gex >= 0.0f) relax(nb, gu + sc + gex, x - 1, y);
+            }
         }
         if (y + 1 <= wy1) {
             const int nb = u + nx;
             const std::size_t ei = static_cast<std::size_t>(u);
             const bool term = from_src || goal_[static_cast<std::size_t>(nb)] == goal_gen_;
             const float sc = edge_step_cost(vstep, g_.cap_y[ei], usage_y_[ei] + base_y_[ei], track_demand, hist_y_[ei], pres, term);
-            if (sc >= 0.0f) relax(nb, gu + sc, x, y + 1);
+            if (sc >= 0.0f) {
+                const float gex = guidance_extra(l, x, y, x, y + 1, term);
+                if (gex >= 0.0f) relax(nb, gu + sc + gex, x, y + 1);
+            }
         }
         if (y - 1 >= wy0) {
             const int nb = u - nx;
             const std::size_t ei = static_cast<std::size_t>(nb);
             const bool term = from_src || goal_[static_cast<std::size_t>(nb)] == goal_gen_;
             const float sc = edge_step_cost(vstep, g_.cap_y[ei], usage_y_[ei] + base_y_[ei], track_demand, hist_y_[ei], pres, term);
-            if (sc >= 0.0f) relax(nb, gu + sc, x, y - 1);
+            if (sc >= 0.0f) {
+                const float gex = guidance_extra(l, x, y, x, y - 1, term);
+                if (gex >= 0.0f) relax(nb, gu + sc + gex, x, y - 1);
+            }
         }
 
         // Via moves to other layers at (x, y).
@@ -416,7 +477,9 @@ bool GlobalRouter::search_coarse_win(const std::vector<int>& sources, const std:
 
 bool GlobalRouter::search_coarse(const std::vector<int>& sources, const std::vector<int>& goals, float track_demand,
                                  float via_demand, bool allow_via, float pres, std::vector<int>& path,
-                                 long long& expansions, const std::function<bool()>& stop) {
+                                 long long& expansions, const std::function<bool()>& stop,
+                                 const GlobalNetInput* guidance,
+                                 const std::vector<std::vector<Vec2>>* bus_neighbors, bool guide_reverse) {
     if (stop && stop()) return false;
     const int nx = g_.nx, ny = g_.ny, cl = nx * ny;
     int bx0 = nx, by0 = ny, bx1 = -1, by1 = -1;
@@ -455,18 +518,55 @@ bool GlobalRouter::search_coarse(const std::vector<int>& sources, const std::vec
     bx1 = std::max(bx1, near_gx);
     by0 = std::min(by0, near_gy);
     by1 = std::max(by1, near_gy);
+    if (guidance != nullptr && guidance->guide != nullptr && g_.cell_um > 1e-6) {
+        for (const Vec2& pt : guidance->guide->pts_um) {
+            const int gx = (g_.fine_g > 0.0)
+                               ? std::clamp(static_cast<int>(std::floor((pt.x - g_.origin_x) / g_.fine_g + 0.5)) /
+                                                std::max(1, g_.cell_step_x),
+                                            0, nx - 1)
+                               : std::clamp(static_cast<int>(std::floor(pt.x / g_.cell_um)), 0, nx - 1);
+            const int gy = (g_.fine_g > 0.0)
+                               ? std::clamp(static_cast<int>(std::floor((pt.y - g_.origin_y) / g_.fine_g + 0.5)) /
+                                                std::max(1, g_.cell_step_y),
+                                            0, ny - 1)
+                               : std::clamp(static_cast<int>(std::floor(pt.y / g_.cell_um)), 0, ny - 1);
+            bx0 = std::min(bx0, gx);
+            bx1 = std::max(bx1, gx);
+            by0 = std::min(by0, gy);
+            by1 = std::max(by1, gy);
+        }
+    }
     const int span = std::max(bx1 - bx0, by1 - by0);
     const int margin = std::max(8, span / 2);
     const int wx0 = std::max(0, bx0 - margin), wy0 = std::max(0, by0 - margin);
     const int wx1 = std::min(nx - 1, bx1 + margin), wy1 = std::min(ny - 1, by1 + margin);
-    if (search_coarse_win(sources, goals, track_demand, via_demand, allow_via, pres, wx0, wy0, wx1, wy1, path, expansions, stop))
+    if (search_coarse_win(sources, goals, track_demand, via_demand, allow_via, pres, wx0, wy0, wx1, wy1, path, expansions,
+                          stop, guidance, bus_neighbors, guide_reverse))
         return true;
     if ((stop && stop()) || (wx0 == 0 && wy0 == 0 && wx1 == nx - 1 && wy1 == ny - 1)) return false;
-    return search_coarse_win(sources, goals, track_demand, via_demand, allow_via, pres, 0, 0, nx - 1, ny - 1, path, expansions, stop);
+    return search_coarse_win(sources, goals, track_demand, via_demand, allow_via, pres, 0, 0, nx - 1, ny - 1, path,
+                             expansions, stop, guidance, bus_neighbors, guide_reverse);
+}
+
+std::vector<Vec2> GlobalRouter::route_to_polyline_um(const GlobalNetRoute& r) const {
+    std::vector<Vec2> pts;
+    const int cl = g_.nx * g_.ny;
+    if (cl <= 0) return pts;
+    for (const auto& p : r.pad_paths) {
+        if (p.size() < 2) continue;
+        for (int nd : p) {
+            if (nd < 0 || static_cast<std::size_t>(nd) >= g_.node_count()) continue;
+            const int rem = nd % cl;
+            const Vec2 pos = g_.cell_center_um(rem % g_.nx, rem / g_.nx);
+            if (pts.empty() || norm(pos - pts.back()) > 1e-3) pts.push_back(pos);
+        }
+    }
+    return pts;
 }
 
 long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& out, float pres,
-                                      const std::function<bool()>& stop) {
+                                      const std::function<bool()>& stop,
+                                      const std::vector<std::vector<Vec2>>* bus_neighbors) {
     const std::size_t np = in.pad_cells.size();
     out.pad_paths.assign(np, {});
     out.all_cells.clear();
@@ -582,7 +682,7 @@ long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& 
                 std::vector<int> leg;
                 const std::vector<int> wp_goal{wp};
                 if (!search_coarse(cur_src, wp_goal, in.track_demand, in.via_demand, in.allow_via, pres, leg,
-                                   expansions, stop) ||
+                                   expansions, stop, &in, bus_neighbors, !orient_forward) ||
                     leg.empty()) {
                     chain_ok = false;
                     break;
@@ -593,7 +693,7 @@ long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& 
             if (chain_ok) {
                 std::vector<int> leg;
                 if (!search_coarse(cur_src, tree_cells, in.track_demand, in.via_demand, in.allow_via, pres, leg,
-                                   expansions, stop) ||
+                                   expansions, stop, &in, bus_neighbors, !orient_forward) ||
                     leg.empty()) {
                     chain_ok = false;
                 } else {
@@ -607,7 +707,7 @@ long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& 
         }
         if (!ok && (!stop || !stop())) {
             ok = search_coarse(src, tree_cells, in.track_demand, in.via_demand, in.allow_via, pres, path, expansions,
-                               stop);
+                               stop, &in, bus_neighbors, false);
         }
         if (ok && !path.empty()) {
             for (int c : path) tree_cells.push_back(c);
@@ -653,13 +753,47 @@ long long GlobalRouter::route_all(const std::vector<GlobalNetInput>& nets, const
 
     for (int pass = 0; pass < std::max(1, max_passes) && !todo.empty(); ++pass) {
         if (stop && stop()) break;
+        std::unordered_map<int, std::vector<std::pair<int, std::vector<Vec2>>>> cluster_paths;
+        if (pass > 0) {
+            for (int idx : order) {
+                const std::size_t ui = static_cast<std::size_t>(idx);
+                if (ui < nets.size() && nets[ui].bus_cluster != nullptr) {
+                    auto poly = route_to_polyline_um(routes_[ui]);
+                    if (!poly.empty()) {
+                        cluster_paths[nets[ui].bus_cluster->cluster_id].push_back({nets[ui].net_id, std::move(poly)});
+                    }
+                }
+            }
+        }
         for (int idx : todo) {
             if (stop && stop()) break;
             const std::size_t ui = static_cast<std::size_t>(idx);
             if (ui >= nets.size()) continue;
             if (pass > 0) add_route_usage(routes_[ui], nets[ui].track_demand, nets[ui].via_demand, -1.0f);
-            total_exp += route_one_net(nets[ui], routes_[ui], pres, stop);
+            std::vector<std::vector<Vec2>> siblings;
+            if (nets[ui].bus_cluster != nullptr) {
+                const auto it = cluster_paths.find(nets[ui].bus_cluster->cluster_id);
+                if (it != cluster_paths.end()) {
+                    for (const auto& [nid, poly] : it->second) {
+                        if (nid != nets[ui].net_id && !poly.empty()) siblings.push_back(poly);
+                    }
+                }
+            }
+            total_exp += route_one_net(nets[ui], routes_[ui], pres, stop, siblings.empty() ? nullptr : &siblings);
             add_route_usage(routes_[ui], nets[ui].track_demand, nets[ui].via_demand, +1.0f);
+            if (nets[ui].bus_cluster != nullptr) {
+                auto poly = route_to_polyline_um(routes_[ui]);
+                auto& vec = cluster_paths[nets[ui].bus_cluster->cluster_id];
+                bool updated = false;
+                for (auto& [nid, existing] : vec) {
+                    if (nid == nets[ui].net_id) {
+                        existing = std::move(poly);
+                        updated = true;
+                        break;
+                    }
+                }
+                if (!updated && !poly.empty()) vec.push_back({nets[ui].net_id, std::move(poly)});
+            }
         }
         rebuild_usage(nets, order);
         if (stop && stop()) break;
@@ -788,7 +922,9 @@ int GlobalRouter::expand_corridor(const GlobalGraph& g, const std::vector<int>& 
         const bool is_via = (pi > 0 && (coarse_path[pi - 1] / cl) != l) ||
                             (pi + 1 < coarse_path.size() && (coarse_path[pi + 1] / cl) != l);
         const bool is_hot = adaptive && (*congested)[g.cidx(X, Y)] != 0;
-        const int rad = (!adaptive || is_end || is_via || is_hot) ? widen_r : 0;
+        const int rad = g.tight_guide_corridor
+                            ? (is_end ? std::min(widen_r, 1) : 0)
+                            : ((!adaptive || is_end || is_via || is_hot) ? widen_r : 0);
         const uint64_t lbit = (is_end || is_via || l >= 64) ? all_layers : (uint64_t{1} << l);
         for (int dy = -rad; dy <= rad; ++dy) {
             const int YY = Y + dy;
@@ -818,7 +954,7 @@ int GlobalRouter::expand_corridor(const GlobalGraph& g, const std::vector<int>& 
     out_child_win[1] = by0 * g.cell_step_y;
     out_child_win[2] = std::min(g.child_nx - 1, (bx1 + 1) * g.cell_step_x - 1);
     out_child_win[3] = std::min(g.child_ny - 1, (by1 + 1) * g.cell_step_y - 1);
-    return marked;
+    return (marked > 0 && g.force_guided_corridor) ? 1 : marked;
 }
 
 std::vector<int> GlobalRouter::lower_cells(const GlobalGraph& g, const std::vector<int>& coarse_path, int widen_r) {

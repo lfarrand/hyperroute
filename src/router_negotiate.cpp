@@ -1193,9 +1193,206 @@ Box GridRouter::net_window(int net) const {
     return w;
 }
 
+void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) {
+    bus_plan_ = {};
+    net_bus_ref_.assign(plans_.size(), {-1, -1});
+    net_guide_.assign(plans_.size(), nullptr);
+    res.bus_clusters_planned = 0;
+    res.bus_nets_guided = 0;
+    res.guide_polylines_applied = 0;
+    res.bus_stub_layer_swaps = 0;
+
+    if (opt_.bus_corridors) {
+        bus_plan_ = cluster_buses(b_, opt_.bus_options);
+        std::vector<int> sig_layers;
+        for (int l = 0; l < nl_; ++l) {
+            if (!b_.layers[static_cast<std::size_t>(l)].power) sig_layers.push_back(l);
+        }
+        if (sig_layers.empty()) {
+            for (int l = 0; l < nl_; ++l) sig_layers.push_back(l);
+        }
+        for (std::size_t ci = 0; ci < bus_plan_.clusters.size(); ++ci) {
+            BusCluster& cl = bus_plan_.clusters[ci];
+            if (sig_layers.size() >= 2) {
+                optimize_bus_stub_layers(cl, sig_layers);
+                res.bus_stub_layer_swaps += static_cast<int>(cl.stub_layer_swaps.size());
+            }
+            int routable_in_cluster = 0;
+            for (std::size_t mi = 0; mi < cl.members.size(); ++mi) {
+                const int nid = cl.members[mi].net_id;
+                if (nid >= 0 && static_cast<std::size_t>(nid) < plans_.size() &&
+                    plans_[static_cast<std::size_t>(nid)].routable &&
+                    !plans_[static_cast<std::size_t>(nid)].fanout) {
+                    net_bus_ref_[static_cast<std::size_t>(nid)] = {static_cast<int>(ci), static_cast<int>(mi)};
+                    ++routable_in_cluster;
+                }
+            }
+            if (routable_in_cluster > 0) {
+                ++res.bus_clusters_planned;
+                res.bus_nets_guided += routable_in_cluster;
+            }
+        }
+        if (res.bus_clusters_planned > 0) {
+            note(res, "bus corridors: planned " + std::to_string(res.bus_clusters_planned) + " cluster(s), " +
+                          std::to_string(res.bus_nets_guided) + " guided net(s), " +
+                          std::to_string(res.bus_stub_layer_swaps) + " stub layer swap(s)");
+        }
+    }
+
+    if (!opt_.guide_polylines.empty()) {
+        auto is_bus_tag = [](const std::string& tag) {
+            if (tag.size() < 4) return false;
+            return (tag[0] == 'b' || tag[0] == 'B') && (tag[1] == 'u' || tag[1] == 'U') &&
+                   (tag[2] == 's' || tag[2] == 'S') && tag[3] == ':';
+        };
+        const double match_tol = std::max(3000.0, opt_.bus_options.endpoint_radius_um);
+        for (const auto& gp : opt_.guide_polylines) {
+            if (gp.pts_um.size() < 2) continue;
+            bool matched_any = false;
+            if (!gp.matched_net.empty()) {
+                if (is_bus_tag(gp.tag)) {
+                    for (int n : order) {
+                        const std::size_t un = static_cast<std::size_t>(n);
+                        if (plans_[un].fanout || net_guide_[un] != nullptr) continue;
+                        if (glob_match(gp.matched_net, b_.nets[un].name, false)) {
+                            net_guide_[un] = &gp;
+                            matched_any = true;
+                        }
+                    }
+                } else {
+                    for (int n : order) {
+                        const std::size_t un = static_cast<std::size_t>(n);
+                        if (plans_[un].fanout || net_guide_[un] != nullptr) continue;
+                        if (b_.nets[un].name == gp.matched_net) {
+                            net_guide_[un] = &gp;
+                            matched_any = true;
+                            break;
+                        }
+                    }
+                    if (!matched_any) {
+                        for (int n : order) {
+                            const std::size_t un = static_cast<std::size_t>(n);
+                            if (plans_[un].fanout || net_guide_[un] != nullptr) continue;
+                            if (glob_match(gp.matched_net, b_.nets[un].name, false)) {
+                                net_guide_[un] = &gp;
+                                matched_any = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            } else if (!gp.closed) {
+                int best_net = -1;
+                double best_score = std::numeric_limits<double>::infinity();
+                for (int n : order) {
+                    const std::size_t un = static_cast<std::size_t>(n);
+                    if (plans_[un].fanout || net_guide_[un] != nullptr) continue;
+                    const auto& npads = b_.nets[un].pads;
+                    if (npads.size() < 2) continue;
+                    for (std::size_t i = 0; i < npads.size(); ++i) {
+                        if (plans_[un].off(i)) continue;
+                        const Vec2 pi = b_.pads[static_cast<std::size_t>(npads[i])].pos;
+                        for (std::size_t j = i + 1; j < npads.size(); ++j) {
+                            if (plans_[un].off(j)) continue;
+                            const Vec2 pj = b_.pads[static_cast<std::size_t>(npads[j])].pos;
+                            const double df = norm(gp.pts_um.front() - pi) + norm(gp.pts_um.back() - pj);
+                            if (norm(gp.pts_um.front() - pi) <= match_tol && norm(gp.pts_um.back() - pj) <= match_tol &&
+                                df < best_score) {
+                                best_score = df;
+                                best_net = n;
+                            }
+                            const double dr = norm(gp.pts_um.front() - pj) + norm(gp.pts_um.back() - pi);
+                            if (norm(gp.pts_um.front() - pj) <= match_tol && norm(gp.pts_um.back() - pi) <= match_tol &&
+                                dr < best_score) {
+                                best_score = dr;
+                                best_net = n;
+                            }
+                        }
+                    }
+                }
+                if (best_net >= 0) {
+                    net_guide_[static_cast<std::size_t>(best_net)] = &gp;
+                    matched_any = true;
+                }
+            }
+            if (matched_any) ++res.guide_polylines_applied;
+        }
+        if (res.guide_polylines_applied > 0) {
+            note(res, "guide polylines: applied " + std::to_string(res.guide_polylines_applied) + " guide(s)");
+        }
+    }
+
+    // Apply deterministic pass-1 priority ordering: explicit override first, else middle-out bus order.
+    if (!opt_.bus_net_order_override.empty()) {
+        std::vector<uint8_t> in_order(plans_.size(), 0);
+        for (int n : order) in_order[static_cast<std::size_t>(n)] = 1;
+        std::vector<uint8_t> placed(plans_.size(), 0);
+        std::vector<int> reordered;
+        reordered.reserve(order.size());
+        for (int n : opt_.bus_net_order_override) {
+            if (n >= 0 && static_cast<std::size_t>(n) < plans_.size() && in_order[static_cast<std::size_t>(n)] &&
+                !placed[static_cast<std::size_t>(n)]) {
+                placed[static_cast<std::size_t>(n)] = 1;
+                reordered.push_back(n);
+            }
+        }
+        for (int n : order) {
+            if (!placed[static_cast<std::size_t>(n)]) reordered.push_back(n);
+        }
+        order.swap(reordered);
+    } else if (opt_.bus_corridors && !bus_plan_.clusters.empty()) {
+        std::vector<uint8_t> in_order(plans_.size(), 0);
+        for (int n : order) in_order[static_cast<std::size_t>(n)] = 1;
+        std::vector<uint8_t> placed(plans_.size(), 0);
+        std::vector<int> reordered;
+        reordered.reserve(order.size());
+        for (const auto& cl : bus_plan_.clusters) {
+            for (std::size_t mi : cl.middle_out_order) {
+                if (mi >= cl.members.size()) continue;
+                const int nid = cl.members[mi].net_id;
+                if (nid >= 0 && static_cast<std::size_t>(nid) < plans_.size() &&
+                    in_order[static_cast<std::size_t>(nid)] && !placed[static_cast<std::size_t>(nid)]) {
+                    placed[static_cast<std::size_t>(nid)] = 1;
+                    reordered.push_back(nid);
+                }
+            }
+        }
+        for (int n : order) {
+            if (!placed[static_cast<std::size_t>(n)]) reordered.push_back(n);
+        }
+        order.swap(reordered);
+    }
+}
+
 void GridRouter::run_global_route(const std::vector<int>& order) {
     if (!global_router_.ready() || cf_ <= 0 || out_of_time()) return;
     const auto t0 = std::chrono::steady_clock::now();
+    const bool any_guidance = opt_.bus_corridors || !opt_.guide_polylines.empty();
+    if (any_guidance) {
+        global_graph_.origin_x = origin_.x;
+        global_graph_.origin_y = origin_.y;
+        global_graph_.fine_g = g_;
+        global_graph_.force_guided_corridor = true;
+        global_graph_.tight_guide_corridor =
+            (!opt_.guide_polylines.empty() && opt_.guide_options.mode == GuideCorridorMode::Hard);
+        global_router_.init(global_graph_);
+    }
+    auto pick_open_layer = [&](int cx, int cy, int pref) -> int {
+        const int pl = std::clamp(pref, 0, nl_ - 1);
+        auto layer_open = [&](int l) {
+            const std::size_t ni = global_graph_.nidx(l, cx, cy);
+            if (cx + 1 < cnx_ && global_graph_.cap_x[ni] >= 0.0f) return true;
+            if (cx > 0 && global_graph_.cap_x[global_graph_.nidx(l, cx - 1, cy)] >= 0.0f) return true;
+            if (cy + 1 < cny_ && global_graph_.cap_y[ni] >= 0.0f) return true;
+            if (cy > 0 && global_graph_.cap_y[global_graph_.nidx(l, cx, cy - 1)] >= 0.0f) return true;
+            return false;
+        };
+        if (layer_open(pl)) return pl;
+        for (int l = 0; l < nl_; ++l) {
+            if (layer_open(l)) return l;
+        }
+        return pl;
+    };
     global_inputs_.clear();
     net_to_global_.assign(plans_.size(), -1);
     const double track_pitch = std::max(1.0, w_def_ + c_def_);
@@ -1247,6 +1444,105 @@ void GridRouter::run_global_route(const std::vector<int>& order) {
             in.pad_rep.resize(np, -1);
             for (std::size_t k = 0; k < np; ++k)
                 if (p.group[k] >= 0) in.pad_rep[k] = p.rep[k];
+        }
+        if (any_guidance) {
+            const std::size_t un = static_cast<std::size_t>(net);
+            const GuidePolyline* gp = (un < net_guide_.size()) ? net_guide_[un] : nullptr;
+            const auto bus_ref = (un < net_bus_ref_.size()) ? net_bus_ref_[un] : std::pair<int, int>{-1, -1};
+            if (bus_ref.first >= 0 && static_cast<std::size_t>(bus_ref.first) < bus_plan_.clusters.size()) {
+                const BusCluster& cl = bus_plan_.clusters[static_cast<std::size_t>(bus_ref.first)];
+                if (bus_ref.second >= 0 && static_cast<std::size_t>(bus_ref.second) < cl.members.size()) {
+                    const BusMember& mem = cl.members[static_cast<std::size_t>(bus_ref.second)];
+                    in.bus_cluster = &cl;
+                    in.bus_member_index = bus_ref.second;
+                    in.bus_attraction = opt_.bus_attraction;
+                    in.preferred_layer = std::clamp(mem.assigned_layer, 0, nl_ - 1);
+                }
+            }
+            if (gp != nullptr && gp->pts_um.size() >= 2) {
+                in.guide = gp;
+                in.guide_opt = opt_.guide_options;
+                // Identify the pad pair closest to the guide's start and end points.
+                int pad_a = -1, pad_b = -1;
+                double best_pair = std::numeric_limits<double>::infinity();
+                for (std::size_t ka = 0; ka < np; ++ka) {
+                    if (in.pad_cells[ka].empty()) continue;
+                    const Vec2 pa{in.pad_pos[ka].first, in.pad_pos[ka].second};
+                    for (std::size_t kb = 0; kb < np; ++kb) {
+                        if (kb == ka || in.pad_cells[kb].empty()) continue;
+                        const Vec2 pb{in.pad_pos[kb].first, in.pad_pos[kb].second};
+                        const double d = norm(pa - gp->pts_um.front()) + norm(pb - gp->pts_um.back());
+                        if (d < best_pair) {
+                            best_pair = d;
+                            pad_a = static_cast<int>(ka);
+                            pad_b = static_cast<int>(kb);
+                        }
+                    }
+                }
+                if (pad_a >= 0 && pad_b >= 0) {
+                    const int cl_cells = cnx_ * cny_;
+                    const int pref_l =
+                        (in.preferred_layer >= 0)
+                            ? in.preferred_layer
+                            : (!in.pad_cells[static_cast<std::size_t>(pad_a)].empty()
+                                   ? std::clamp(in.pad_cells[static_cast<std::size_t>(pad_a)][0] / std::max(1, cl_cells),
+                                                0, nl_ - 1)
+                                   : 0);
+                    const double step_um = std::max(global_graph_.cell_um, 500.0);
+                    const std::vector<Vec2> sampled = sample_guide_waypoints(*gp, step_um);
+                    detail::GlobalWaypointConn wc;
+                    wc.pad_a = pad_a;
+                    wc.pad_b = pad_b;
+                    for (const Vec2& pt : sampled) {
+                        const int px = std::clamp(to_cx(pt.x) / cf_, 0, cnx_ - 1);
+                        const int py = std::clamp(to_cy(pt.y) / cf_, 0, cny_ - 1);
+                        const int pl = pick_open_layer(px, py, pref_l);
+                        const int node = static_cast<int>(global_graph_.nidx(pl, px, py));
+                        if (wc.portal_cells.empty() || wc.portal_cells.back() != node) wc.portal_cells.push_back(node);
+                    }
+                    if (!wc.portal_cells.empty()) in.waypoint_conns.push_back(std::move(wc));
+                }
+            } else if (in.bus_cluster != nullptr && in.bus_member_index >= 0) {
+                const BusMember& mem = in.bus_cluster->members[static_cast<std::size_t>(in.bus_member_index)];
+                if (mem.lane_waypoints_um.size() >= 2) {
+                    int pad_a = -1, pad_b = -1;
+                    double best_a = std::numeric_limits<double>::infinity();
+                    double best_b = std::numeric_limits<double>::infinity();
+                    for (std::size_t k = 0; k < np; ++k) {
+                        if (in.pad_cells[k].empty()) continue;
+                        const Vec2 pk{in.pad_pos[k].first, in.pad_pos[k].second};
+                        const double da = norm(pk - mem.start_pad.pos_um);
+                        if (da < best_a) {
+                            best_a = da;
+                            pad_a = static_cast<int>(k);
+                        }
+                        const double db = norm(pk - mem.end_pad.pos_um);
+                        if (db < best_b) {
+                            best_b = db;
+                            pad_b = static_cast<int>(k);
+                        }
+                    }
+                    if (pad_a >= 0 && pad_b >= 0 && pad_a != pad_b) {
+                        const int pref_l = std::clamp(mem.assigned_layer, 0, nl_ - 1);
+                        detail::GlobalWaypointConn wc;
+                        wc.pad_a = pad_a;
+                        wc.pad_b = pad_b;
+                        // Emit interior lane waypoints (skipping exact pad endpoints so pad cells join cleanly).
+                        const std::size_t begin_k = mem.lane_waypoints_um.size() > 2 ? 1 : 0;
+                        const std::size_t end_k =
+                            mem.lane_waypoints_um.size() > 2 ? (mem.lane_waypoints_um.size() - 1) : mem.lane_waypoints_um.size();
+                        for (std::size_t k = begin_k; k < end_k; ++k) {
+                            const Vec2& pt = mem.lane_waypoints_um[k];
+                            const int px = std::clamp(to_cx(pt.x) / cf_, 0, cnx_ - 1);
+                            const int py = std::clamp(to_cy(pt.y) / cf_, 0, cny_ - 1);
+                            const int pl = pick_open_layer(px, py, pref_l);
+                            const int node = static_cast<int>(global_graph_.nidx(pl, px, py));
+                            if (wc.portal_cells.empty() || wc.portal_cells.back() != node) wc.portal_cells.push_back(node);
+                        }
+                        if (!wc.portal_cells.empty()) in.waypoint_conns.push_back(std::move(wc));
+                    }
+                }
+            }
         }
         const int gi = static_cast<int>(global_inputs_.size());
         global_inputs_.push_back(std::move(in));
@@ -1387,6 +1683,17 @@ bool GridRouter::form_batch(const std::vector<int>& todo, std::vector<char>& tak
                     clear = false;
                     break;
                 }
+        }
+        if (clear && opt_.bus_corridors && pass_index_ == 0 && !net_bus_ref_.empty()) {
+            const int cid = net_bus_ref_[static_cast<std::size_t>(todo[k])].first;
+            if (cid >= 0) {
+                for (int existing : b.nets) {
+                    if (net_bus_ref_[static_cast<std::size_t>(existing)].first == cid) {
+                        clear = false;
+                        break;
+                    }
+                }
+            }
         }
         if (!clear) continue;
         taken[k] = 1;
@@ -2487,6 +2794,9 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     for (std::size_t i = 0; i < plans_.size(); ++i)
         if (plans_[i].routable) order.push_back(static_cast<int>(i));
     std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return plans_[a].hpwl < plans_[b].hpwl; });
+    if (opt_.bus_corridors || !opt_.guide_polylines.empty() || !opt_.bus_net_order_override.empty()) {
+        plan_bus_and_guides(res, order);
+    }
     res.nets_to_route = static_cast<int>(order.size());
 
     std::vector<int> todo = order;
@@ -2542,7 +2852,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     std::vector<NetState> rb_states;
     std::vector<int> rb_next;
     for (; !live_stopped && iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
-        pres_ = iter == 0 ? 0.0f : pres;
+        pres_ = (iter == 0) ? ((opt_.bus_corridors && res.bus_clusters_planned > 0) ? 0.5f : 0.0f) : pres;
         hard_ = false;
         soft_margin_on_ = cv.soft_margin;
         phase("negotiate " + std::to_string(iter + 1));
@@ -2899,10 +3209,19 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     check_maps();
     if (opt_.cleanup) {
         if (!check_live_stop()) {
+            std::vector<int> cleanup_order = order;
+            if (res.guide_polylines_applied > 0 && !net_guide_.empty()) {
+                cleanup_order.erase(std::remove_if(cleanup_order.begin(), cleanup_order.end(),
+                                                   [&](int n) {
+                                                       return static_cast<std::size_t>(n) < net_guide_.size() &&
+                                                              net_guide_[static_cast<std::size_t>(n)] != nullptr;
+                                                   }),
+                                    cleanup_order.end());
+            }
             phase("cleanup");
             progress("cleanup");
             if (!check_live_stop()) {
-                cleanup(res, order);
+                cleanup(res, cleanup_order);
                 check_maps();
             }
             // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
@@ -2915,12 +3234,14 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             // Item 16. After the second chance, so a detour cannot put a removed via pair back.
             // router_negotiate.cpp is the negotiation lane; this is the call site only.
             if (!check_live_stop()) {
-                reduce_layer_changes(res, order);
+                reduce_layer_changes(res, cleanup_order);
                 check_maps();
             }
             (void)check_live_stop();
             live_publish("cleanup");
         }
+        // Preserve designer-drawn User.* guide detours from pull-tight straightening in GridRouter::run().
+        if (res.guide_polylines_applied > 0) opt_.cleanup = false;
     }
     if (opt_.via_renegotiate && !check_live_stop()) {
         phase("via renegotiate");

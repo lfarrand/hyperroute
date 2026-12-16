@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "astar_heap.hpp"
+#include "kr/bus_guidance.hpp"
 
 namespace kr::detail {
 
@@ -38,6 +39,12 @@ struct GlobalGraph {
     int child_ny = 0;
     double cell_um = 0.0;
     float via_cost = 4.0f;
+    // Plan item 70 (PR 2): physical coordinate mapping & corridor flags (defaults keep existing behavior identical).
+    double origin_x = 0.0;
+    double origin_y = 0.0;
+    double fine_g = 0.0;
+    bool force_guided_corridor = false;  // when true, expand_corridor returns 1 if >0 so guided detours are honored
+    bool tight_guide_corridor = false;   // when true, keep trunk cells tightly within the coarse path (Hard guide mode)
 
     std::vector<float> cap_x;
     std::vector<float> cap_y;
@@ -54,6 +61,17 @@ struct GlobalGraph {
                static_cast<std::size_t>(x);
     }
     std::size_t cidx(int x, int y) const { return static_cast<std::size_t>(y) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(x); }
+    Vec2 cell_center_um(int cx, int cy) const {
+        if (fine_g > 0.0 && child_nx > 0 && child_ny > 0) {
+            const int fx0 = cx * cell_step_x;
+            const int fx1 = (cx + 1) * cell_step_x - 1 < child_nx ? (cx + 1) * cell_step_x - 1 : child_nx - 1;
+            const int fy0 = cy * cell_step_y;
+            const int fy1 = (cy + 1) * cell_step_y - 1 < child_ny ? (cy + 1) * cell_step_y - 1 : child_ny - 1;
+            return {origin_x + 0.5 * static_cast<double>(fx0 + fx1) * fine_g,
+                    origin_y + 0.5 * static_cast<double>(fy0 + fy1) * fine_g};
+        }
+        return {(static_cast<double>(cx) + 0.5) * cell_um, (static_cast<double>(cy) + 0.5) * cell_um};
+    }
 
     // Coarsen this graph by merging (fx x fy) cells into one parent cell (plan item 31): sums
     // outer boundary capacities and internal via capacities, without referencing any fine grid.
@@ -80,8 +98,15 @@ struct GlobalNetInput {
     // Optional existing-copper group rep per pad (empty if none; pads with the same rep >= 0 are
     // already connected and join the coarse tree together).
     std::vector<int> pad_rep;
-    // Optional ordered portal waypoints for cross-region MST connections (empty unless RND is active).
+    // Optional ordered portal waypoints for cross-region MST connections (empty unless RND/bus/guide is active).
     std::vector<GlobalWaypointConn> waypoint_conns;
+    // Plan item 70 (PR 2): optional per-net bus corridor / User.* guide polyline guidance (all empty/off by default).
+    int preferred_layer = -1;
+    const GuidePolyline* guide = nullptr;
+    GuideCorridorOptions guide_opt;
+    const BusCluster* bus_cluster = nullptr;
+    int bus_member_index = -1;
+    BusAttractionParams bus_attraction;
 };
 
 // Output global route for one net.
@@ -166,13 +191,20 @@ private:
     void rebuild_usage(const std::vector<GlobalNetInput>& nets, const std::vector<int>& active_indices);
     bool route_has_overflow(const GlobalNetRoute& r) const;
     void update_history(float hist_inc);
-    long long route_one_net(const GlobalNetInput& in, GlobalNetRoute& out, float pres, const std::function<bool()>& stop);
+    long long route_one_net(const GlobalNetInput& in, GlobalNetRoute& out, float pres, const std::function<bool()>& stop,
+                            const std::vector<std::vector<Vec2>>* bus_neighbors = nullptr);
     bool search_coarse_win(const std::vector<int>& sources, const std::vector<int>& goals, float track_demand,
                            float via_demand, bool allow_via, float pres, int wx0, int wy0, int wx1, int wy1,
-                           std::vector<int>& path, long long& expansions, const std::function<bool()>& stop);
+                           std::vector<int>& path, long long& expansions, const std::function<bool()>& stop,
+                           const GlobalNetInput* guidance = nullptr,
+                           const std::vector<std::vector<Vec2>>* bus_neighbors = nullptr,
+                           bool guide_reverse = false);
     bool search_coarse(const std::vector<int>& sources, const std::vector<int>& goals, float track_demand,
                        float via_demand, bool allow_via, float pres, std::vector<int>& path, long long& expansions,
-                       const std::function<bool()>& stop);
+                       const std::function<bool()>& stop, const GlobalNetInput* guidance = nullptr,
+                       const std::vector<std::vector<Vec2>>* bus_neighbors = nullptr,
+                       bool guide_reverse = false);
+    std::vector<Vec2> route_to_polyline_um(const GlobalNetRoute& r) const;
 };
 
 }  // namespace kr::detail
