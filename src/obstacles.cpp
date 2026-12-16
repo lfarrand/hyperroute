@@ -1069,10 +1069,11 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
                 }
                 need = std::max(c, s.clearance);
                 if (pol && pol->active) {
-                    const Vec2 sa = shape.kind == Shape::Kind::Capsule ? shape.a : shape.a;
-                    const Vec2 sb = shape.kind == Shape::Kind::Capsule ? shape.b : shape.a;
-                    const int eff_l = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
-                    need = pol->effective_pair_clearance(net, s.net, eff_l, sa, sb, need, opt.clearance_margin_um);
+                    const int nl = static_cast<int>(b.layers.size());
+                    const int l_lo = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
+                    const int l_hi = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : std::max(0, nl - 1));
+                    need = pol->effective_pair_clearance_span(net, s.net, l_lo, l_hi, shape, s.shape, need,
+                                                              opt.clearance_margin_um);
                 }
                 break;
         }
@@ -1752,6 +1753,34 @@ double PolicyContext::effective_pair_clearance(int net_a, int net_b, int layer, 
         need = std::max(dru_eff + margin_um, ka > 0.0 ? ka + margin_um : 0.0);
     } else {
         need = std::max(need, dru_eff + margin_um);
+    }
+    return need;
+}
+
+double PolicyContext::effective_pair_clearance_span(int net_a, int net_b, int l_lo, int l_hi, const Shape& shape_a,
+                                                    const Shape& shape_b, double base_need_um, double margin_um) const {
+    if (!keep_away_hard_active && !dru_active) return base_need_um;
+    const double ka = pair_hard_clearance(net_a, net_b);
+    const double ka_floor = ka > 0.0 ? (ka + margin_um) : 0.0;
+    if (!dru_active || !dru) return std::max(base_need_um, ka_floor);
+
+    auto shape_pts = [](const Shape& sh) -> std::pair<Vec2, Vec2> {
+        if (sh.kind == Shape::Kind::Capsule) return {sh.a, sh.b};
+        if (sh.kind == Shape::Kind::Polygon && !sh.pts.empty()) {
+            const Box bb = sh.bbox();
+            const Vec2 mid{0.5 * (bb.x0 + bb.x1), 0.5 * (bb.y0 + bb.y1)};
+            return {mid, mid};
+        }
+        return {sh.a, sh.a};
+    };
+    const auto [aa, ab] = shape_pts(shape_a);
+    const auto [ba, bb] = shape_pts(shape_b);
+    const int lo = std::clamp(l_lo < 0 ? 0 : l_lo, 0, std::max(0, nl - 1));
+    const int hi = std::clamp(l_hi < 0 ? std::max(0, nl - 1) : l_hi, lo, std::max(0, nl - 1));
+    double need = ka_floor;
+    for (int l = lo; l <= hi; ++l) {
+        need = std::max(need, effective_pair_clearance(net_a, net_b, l, aa, ab, base_need_um, margin_um));
+        need = std::max(need, effective_pair_clearance(net_b, net_a, l, ba, bb, base_need_um, margin_um));
     }
     return need;
 }

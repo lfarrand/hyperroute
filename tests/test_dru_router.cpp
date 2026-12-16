@@ -1274,3 +1274,298 @@ TEST_CASE("DRU router: CLI policy flags end-to-end, Kelvin auto-load, and invali
         CHECK_THAT(stderr_s, ContainsSubstring("error: dru:"));
     }
 }
+
+TEST_CASE("DRU router review regression #1: escalated vias never emit out-of-bounds padstack indices", "[dru_router]") {
+    auto make_via_esc_board = [](bool add_smaller_padstack) {
+        // 2-layer board: U1-1 on F.Cu at (6, 10) mm, U2-1 on B.Cu at (18, 10) mm.
+        // A full wall on BOTH F.Cu and B.Cu at x=12mm leaves only a 600 um channel on F.Cu
+        // between pads B1 (12, 10.48) and B2 (12, 9.52). Strict 250 um width + 2*200 um
+        // clearance (650 um) cannot pass; HDI width 75 um passes on F.Cu and drops a via to B.Cu!
+        kr::Board b = make_rect_board(2, 24.0, 20.0, 250.0, 200.0);
+        if (add_smaller_padstack) {
+            kr::ViaPadstack small_vp;
+            small_vp.name = "ViaSmall_350_150";
+            small_vp.diameter = 350.0;
+            small_vp.drill = 150.0;
+            small_vp.top = 0;
+            small_vp.bot = 1;
+            b.vias.push_back(small_vp);
+        }
+        const int n_esc = add_net(b, "N_VIA_ESC", "SIG", 250.0, 200.0);
+        add_pad(b, n_esc, "U1", "1", {6000.0, 10000.0}, 0, 300.0);
+        add_pad(b, n_esc, "U2", "1", {18000.0, 10000.0}, 1, 300.0);  // B.Cu -> forces a via!
+
+        const int n_b1 = add_net(b, "BLK1", "Default", 250.0, 200.0);
+        const int n_b2 = add_net(b, "BLK2", "Default", 250.0, 200.0);
+        add_pad(b, n_b1, "B1", "1", {12000.0, 10480.0}, 0, 180.0);
+        add_pad(b, n_b2, "B2", "1", {12000.0, 9520.0}, 0, 180.0);
+
+        // Full barrier on B.Cu so N_VIA_ESC must cross x=12mm on F.Cu through the 600 um gap.
+        kr::Keepout bcu_wall;
+        bcu_wall.kind = kr::Keepout::Kind::Wire;
+        bcu_wall.layer = 1;
+        bcu_wall.shape = kr::Shape::polygon({{11000.0, 500.0}, {13000.0, 500.0}, {13000.0, 19500.0}, {11000.0, 19500.0}});
+        b.keepouts.push_back(bcu_wall);
+        // F.Cu walls above/below the 600 um channel.
+        kr::Keepout fcu_top;
+        fcu_top.kind = kr::Keepout::Kind::Wire;
+        fcu_top.layer = 0;
+        fcu_top.shape = kr::Shape::polygon({{11000.0, 10600.0}, {13000.0, 10600.0}, {13000.0, 19500.0}, {11000.0, 19500.0}});
+        b.keepouts.push_back(fcu_top);
+        kr::Keepout fcu_bot;
+        fcu_bot.kind = kr::Keepout::Kind::Wire;
+        fcu_bot.layer = 0;
+        fcu_bot.shape = kr::Shape::polygon({{11000.0, 500.0}, {13000.0, 500.0}, {13000.0, 9400.0}, {11000.0, 9400.0}});
+        b.keepouts.push_back(fcu_bot);
+        return b;
+    };
+
+    kr::RouterOptions opt;
+    opt.threads = 1;
+    opt.escalation.mode = kr::EscalationMode::Disclosed;
+    opt.escalation.fab_tier = kr::FabTier::Hdi;
+    opt.escalation.max_step = kr::EscalationStep::FabFloorStepDown;
+
+    // Case A: no alternate smaller padstack in board.vias -> keeps valid padstack index 0!
+    {
+        kr::Board b = make_via_esc_board(false);
+        const kr::RouteResult res = kr::route_board(b, opt);
+        REQUIRE(res.connections_routed == 1);
+        REQUIRE(res.used_fab_floor_escalation);
+        REQUIRE_FALSE(res.nets[0].vias.empty());
+        for (const auto& v : res.nets[0].vias) {
+            REQUIRE(v.padstack >= 0);
+            REQUIRE(static_cast<std::size_t>(v.padstack) < b.vias.size());
+            CHECK(v.padstack == 0);
+            CHECK_NOTHROW(kr::make_kicad_via(b, 0, v.padstack, v.pos));
+        }
+        CHECK(kr::verify_routes(b, res, opt).empty());
+        CHECK(krtest::copper_connected(b, res, 0));
+        CHECK_NOTHROW(render_ses(b, res));
+    }
+
+    // Case B: board.vias contains a smaller compatible padstack (index 1, 350/150) -> selects index 1!
+    {
+        kr::Board b = make_via_esc_board(true);
+        const kr::RouteResult res = kr::route_board(b, opt);
+        REQUIRE(res.connections_routed == 1);
+        REQUIRE(res.used_fab_floor_escalation);
+        REQUIRE_FALSE(res.nets[0].vias.empty());
+        for (const auto& v : res.nets[0].vias) {
+            REQUIRE(v.padstack >= 0);
+            REQUIRE(static_cast<std::size_t>(v.padstack) < b.vias.size());
+            CHECK(v.padstack == 1);
+            CHECK_NOTHROW(kr::make_kicad_via(b, 0, v.padstack, v.pos));
+        }
+        CHECK_THAT(res.escalation_report_json, ContainsSubstring("350"));
+        CHECK(kr::verify_routes(b, res, opt).empty());
+        CHECK(krtest::copper_connected(b, res, 0));
+        CHECK_NOTHROW(render_ses(b, res));
+    }
+}
+
+TEST_CASE("DRU router review regression #2: verify_routes preserves default_clearance on non-escalated nets",
+          "[dru_router]") {
+    kr::Board b = make_rect_board(2, 30.0, 20.0, 200.0, 250.0);
+    const int n_esc = add_net(b, "N_ESC", "Default", 250.0, 250.0);
+    const int n_a = add_net(b, "N_A", "Default", 200.0, 0.0);  // inherits b.default_clearance (250 um)
+    const int n_b = add_net(b, "N_B", "Default", 200.0, 0.0);  // inherits b.default_clearance (250 um)
+    add_pad(b, n_esc, "U1", "1", {3000.0, 4000.0}, 0);
+    add_pad(b, n_esc, "U2", "1", {8000.0, 4000.0}, 0);
+    add_pad(b, n_a, "U3", "1", {3000.0, 12000.0}, 0);
+    add_pad(b, n_a, "U4", "1", {20000.0, 12000.0}, 0);
+    add_pad(b, n_b, "U5", "1", {3000.0, 12380.0}, 0);
+    add_pad(b, n_b, "U6", "1", {20000.0, 12380.0}, 0);
+
+    // Two 200 um wires on non-escalated nets N_A and N_B with center spacing 380 um ->
+    // edge-to-edge gap = 180 um (< default_clearance 250 um, > opt.min_clearance_um 100 um).
+    kr::RouteResult r;
+    r.used_fab_floor_escalation = true;
+    r.escalated_nets = {"N_ESC"};
+    r.nets.resize(3);
+    r.nets[n_esc].wires.push_back({0, 100.0, {{3000.0, 4000.0}, {8000.0, 4000.0}}});
+    r.nets[n_a].wires.push_back({0, 200.0, {{3000.0, 12000.0}, {20000.0, 12000.0}}});
+    r.nets[n_b].wires.push_back({0, 200.0, {{3000.0, 12380.0}, {20000.0, 12380.0}}});
+
+    kr::RouterOptions opt;
+    opt.min_clearance_um = 100.0;
+    opt.escalation.mode = kr::EscalationMode::Disclosed;
+    opt.escalation.fab_tier = kr::FabTier::Hdi;
+    opt.escalation.max_step = kr::EscalationStep::FabFloorStepDown;
+
+    const auto viols = kr::verify_routes(b, r, opt);
+    REQUIRE_FALSE(viols.empty());
+    bool caught_ab = false;
+    for (const auto& v : viols) {
+        if ((v.net_a == n_a && v.net_b == n_b) || (v.net_a == n_b && v.net_b == n_a)) caught_ab = true;
+    }
+    CHECK(caught_ab);
+}
+
+TEST_CASE("DRU router review regression #3: verify_routes checks multi-layer spans & both endpoints symmetrically",
+          "[dru_router]") {
+    const std::string pcb_text = R"PCB(
+(kicad_pcb (version 20241229) (generator "pcbnew")
+  (general (thickness 1.6))
+  (layers
+    (0 "F.Cu" signal)
+    (4 "In1.Cu" signal)
+    (6 "In2.Cu" signal)
+    (31 "B.Cu" signal)
+    (44 "Edge.Cuts" user)
+  )
+  (net 0 "")
+  (net 1 "N0")
+  (net 2 "N1")
+  (gr_rect (start 0 0) (end 40 30) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts"))
+  (zone (net 0) (net_name "") (layers "F.Cu" "B.Cu") (name "HV_AREA")
+    (polygon (pts (xy 20 5) (xy 30 5) (xy 30 15) (xy 20 15)))
+  )
+)
+)PCB";
+    kr::KiCadPcb pcb = kr::read_kicad_pcb(pcb_text);
+    kr::KiCadDesignRules rules;
+    rules.board_rules.min_track_width_um = 150.0;
+    rules.board_rules.min_clearance_um = 150.0;
+    kr::KiCadNetClass nc;
+    nc.name = "Default";
+    nc.track_width_um = 200.0;
+    nc.clearance_um = 200.0;
+    nc.via_diameter_um = 600.0;
+    nc.via_drill_um = 300.0;
+    rules.net_classes.push_back(nc);
+
+    kr::DruEngineConfig dcfg;
+    dcfg.raw_dru_text = R"DRU(
+        (version 1)
+        (rule "bcu_wide_clr"
+            (layer "B.Cu")
+            (constraint clearance (min 1.2mm))
+        )
+        (rule "hv_area_clr"
+            (condition "A.insideArea('HV_AREA')")
+            (constraint clearance (min 1.5mm))
+        )
+    )DRU";
+    kr::DruRuleEngine eng = kr::DruRuleEngine::compile(pcb, rules, dcfg);
+    REQUIRE(eng.ok());
+
+    kr::Board b = make_rect_board(4, 40.0, 30.0, 200.0, 200.0, -30.0);
+    const int n0 = add_net(b, "N0", "Default", 200.0, 200.0);
+    const int n1 = add_net(b, "N1", "Default", 200.0, 200.0);
+    kr::RouterOptions opt;
+    opt.dru_engine = &eng;
+
+    // 1. Two through-vias (dia 600 um) spaced 1300 um center-to-center (edge gap = 700 um):
+    //    legal on F.Cu (200 um), VIOLATES B.Cu custom rule (1200 um)!
+    kr::RouteResult r_vias;
+    r_vias.nets.resize(2);
+    r_vias.nets[n0].vias.push_back({0, {8000.0, -20000.0}});
+    r_vias.nets[n1].vias.push_back({0, {9300.0, -20000.0}});
+    CHECK_FALSE(kr::verify_routes(b, r_vias, opt).empty());
+
+    // Same check through span-aware verifier (with a blind via padstack registered on the board):
+    kr::Board b_span = b;
+    kr::ViaPadstack blind;
+    blind.name = "Blind_0_1";
+    blind.diameter = 400.0;
+    blind.drill = 200.0;
+    blind.kind = kr::ViaKind::Blind;
+    blind.layer_from = 0;
+    blind.layer_to = 1;
+    b_span.vias.push_back(blind);
+    CHECK_FALSE(kr::verify_routes(b_span, r_vias, opt).empty());
+
+    // 2. Asymmetric area boundary: N0 wire OUTSIDE HV_AREA (x=19.4 mm), N1 wire INSIDE HV_AREA (x=20.2 mm).
+    //    Edge gap = 800 - 200 = 600 um < 1500 um (must be caught even though item A is outside the area!).
+    kr::RouteResult r_asym;
+    r_asym.nets.resize(2);
+    r_asym.nets[n0].wires.push_back({0, 200.0, {{19400.0, -8000.0}, {19400.0, -12000.0}}});
+    r_asym.nets[n1].wires.push_back({0, 200.0, {{20200.0, -8000.0}, {20200.0, -12000.0}}});
+    CHECK_FALSE(kr::verify_routes(b, r_asym, opt).empty());
+    CHECK_FALSE(kr::verify_routes(b_span, r_asym, opt).empty());
+}
+
+TEST_CASE("DRU router review regression #4: CLI auto-compiles DruRuleEngine for native KiCad keepout zones",
+          "[dru_router]") {
+    TempDir d("kr_dru_cli_ko_auto");
+    const std::string dsn = R"DSN(
+(pcb "ko_auto.dsn"
+  (parser (string_quote ") (space_in_quoted_tokens on) (host_cad "KiCad") (host_version "10.0"))
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu (type signal))
+    (layer B.Cu (type signal))
+    (boundary (path pcb 0 0 0 30000 0 30000 -20000 0 -20000 0 0))
+    (via "Via[0-1]_600:300_um")
+    (rule (width 200) (clearance 200))
+  )
+  (placement
+    (component "P_SMD" (place U1 5000 -10000 front 0))
+    (component "P_SMD" (place U2 25000 -10000 front 0))
+  )
+  (library
+    (image "P_SMD" (pin "Pad800" 1 0 0))
+    (padstack "Pad800" (shape (circle F.Cu 800)))
+    (padstack "Via[0-1]_600:300_um" (shape (circle F.Cu 600)) (shape (circle B.Cu 600)))
+  )
+  (network
+    (net "SIG" (pins U1-1 U2-1))
+    (class kicad_default "SIG" (circuit (use_via "Via[0-1]_600:300_um")) (rule (width 200) (clearance 200)))
+  )
+  (wiring)
+)
+)DSN";
+
+    // Native KiCad keepout zone blocking BOTH F.Cu and B.Cu tracks directly across the center (x=12..18, y=7..13),
+    // with NO companion .kicad_dru file and NO policy CLI flags!
+    const std::string pcb = R"PCB(
+(kicad_pcb (version 20241229) (generator "pcbnew")
+  (general (thickness 1.6))
+  (layers
+    (0 "F.Cu" signal)
+    (31 "B.Cu" signal)
+    (44 "Edge.Cuts" user)
+  )
+  (net 0 "")
+  (net 1 "SIG")
+  (gr_rect (start 0 0) (end 30 20) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts"))
+  (footprint "Test:P_SMD" (layer "F.Cu") (at 5 10)
+    (property "Reference" "U1")
+    (pad "1" smd circle (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG"))
+  )
+  (footprint "Test:P_SMD" (layer "F.Cu") (at 25 10)
+    (property "Reference" "U2")
+    (pad "1" smd circle (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG"))
+  )
+  (zone (net 0) (net_name "") (layers "F.Cu" "B.Cu") (name "PCB_ONLY_KO")
+    (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour not_allowed) (footprints allowed))
+    (polygon (pts (xy 12 7) (xy 18 7) (xy 18 13) (xy 12 13)))
+  )
+)
+)PCB";
+
+    d.write("ko_auto.dsn", dsn);
+    d.write("ko_auto.kicad_pcb", pcb);
+    std::ostringstream out, err;
+    const int code = kr::run_cli({
+        "--input", d.at("ko_auto.dsn"),
+        "--output", d.at("out.ses"),
+        "--pcb-in", d.at("ko_auto.kicad_pcb"),
+        "--pcb-out", d.at("routed.kicad_pcb"),
+        "--threads", "1",
+    }, out, err);
+    INFO("stdout: " << out.str());
+    INFO("stderr: " << err.str());
+    REQUIRE(code == kr::kExitOk);
+
+    // Verify routed PCB segments NEVER enter PCB_ONLY_KO (x in [12, 18], y in [7, 13]).
+    const kr::KiCadPcb routed = kr::read_kicad_pcb(d.read("routed.kicad_pcb"));
+    const kr::Shape ko = kr::Shape::polygon({{12000.0, 7000.0}, {18000.0, 7000.0}, {18000.0, 13000.0}, {12000.0, 13000.0}});
+    REQUIRE_FALSE(routed.segments.empty());
+    for (const auto& seg : routed.segments) {
+        const kr::Shape cap = kr::Shape::capsule(seg.start_um, seg.end_um, seg.width_um * 0.5);
+        CHECK(kr::dist_shape_shape(cap, ko) > 1e-3);
+    }
+}

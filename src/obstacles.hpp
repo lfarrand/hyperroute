@@ -445,6 +445,8 @@ struct PolicyContext {
 
     double effective_pair_clearance(int net_a, int net_b, int layer, Vec2 a, Vec2 b, double base_need_um,
                                     double margin_um) const;
+    double effective_pair_clearance_span(int net_a, int net_b, int l_lo, int l_hi, const Shape& shape_a,
+                                         const Shape& shape_b, double base_need_um, double margin_um) const;
     bool check_dru_segment(int net, int layer, Vec2 a, Vec2 b, double width_um, double margin_um,
                            std::string* reason = nullptr) const;
     bool check_dru_via(int net, Vec2 pos, double diameter_um, double drill_um, int l_from, int l_to, ViaKind kind,

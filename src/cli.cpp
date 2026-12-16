@@ -2390,16 +2390,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (pcb_in_doc) {
         const std::string raw_dru = load_companion_dru_text(pcb_in);
         bool has_kelvin_group = false;
+        bool has_keepout_zone = false;
         for (const auto& ch : pcb_in_doc->root.items) {
-            if (ch.is_list && ch.head() == "group" && ch.items.size() >= 2 && !ch.items[1].is_list) {
+            if (!ch.is_list) continue;
+            if (ch.head() == "group" && ch.items.size() >= 2 && !ch.items[1].is_list) {
                 std::string kref, kpad;
                 if (parse_kelvin_group_name(ch.items[1].atom, kref, kpad)) {
                     has_kelvin_group = true;
-                    break;
                 }
+            } else if (ch.head() == "zone" && ch.find("keepout") != nullptr) {
+                has_keepout_zone = true;
             }
         }
-        if (!raw_dru.empty() || has_kelvin_group || policy_flag_set) {
+        if (!raw_dru.empty() || has_kelvin_group || has_keepout_zone || policy_flag_set) {
             DruEngineConfig dcfg;
             dcfg.raw_dru_text = raw_dru;
             dcfg.layer_cost_multipliers = opt.layer_cost_multipliers;

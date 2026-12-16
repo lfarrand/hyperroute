@@ -432,11 +432,10 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                         }
                         need = std::max(c, s.clearance);
                         if (pol_on) {
-                            const Vec2 sa = it.shape.a;
-                            const Vec2 sb = it.shape.kind == Shape::Kind::Capsule ? it.shape.b : it.shape.a;
-                            const int eff_l = std::max(it.span.from, s.span.from);
-                            need = pol->effective_pair_clearance(it.net, s.net, eff_l, sa, sb, need,
-                                                                 opt.clearance_margin_um);
+                            const int l_lo = std::max(it.span.from, s.span.from);
+                            const int l_hi = std::min(it.span.to, s.span.to);
+                            need = pol->effective_pair_clearance_span(it.net, s.net, l_lo, l_hi, it.shape, s.shape,
+                                                                      need, opt.clearance_margin_um);
                         }
                         break;
                 }
@@ -521,10 +520,9 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 if (!copper_hit) return;
                 double need = std::max(ca, detail::routed_clearance(b, o.net, opt));
                 if (pol_on) {
-                    const Vec2 sa = a.shape.a;
-                    const Vec2 sb = a.shape.kind == Shape::Kind::Capsule ? a.shape.b : a.shape.a;
-                    const int eff_l = std::max(a.span.from, o.span.from);
-                    need = pol->effective_pair_clearance(a.net, o.net, eff_l, sa, sb, need, rm);
+                    const int l_lo = std::max(a.span.from, o.span.from);
+                    const int l_hi = std::min(a.span.to, o.span.to);
+                    need = pol->effective_pair_clearance_span(a.net, o.net, l_lo, l_hi, a.shape, o.shape, need, rm);
                 }
                 const double d = dist_shape_shape(a.shape, o.shape);
                 if (too_close(d, need, kTol)) {
@@ -678,9 +676,11 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                 }
                 need = std::max(c, s.clearance);
                 if (pol_on) {
-                    const Vec2 sa = shape.a;
-                    const Vec2 sb = shape.kind == Shape::Kind::Capsule ? shape.b : shape.a;
-                    need = pol->effective_pair_clearance(net, s.net, eff_l, sa, sb, need, opt.clearance_margin_um);
+                    const int nl = static_cast<int>(b.layers.size());
+                    const int l_lo = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
+                    const int l_hi = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : std::max(0, nl - 1));
+                    need = pol->effective_pair_clearance_span(net, s.net, l_lo, l_hi, shape, s.shape, need,
+                                                              opt.clearance_margin_um);
                 }
                 break;
             }
@@ -804,10 +804,10 @@ std::vector<Violation> verify_routes_through_impl(const Board& b, const RouteRes
             }
             double need = std::max(ca, detail::routed_clearance(b, o.net, opt));
             if (pol_on) {
-                const Vec2 sa = a.shape.a;
-                const Vec2 sb = a.shape.kind == Shape::Kind::Capsule ? a.shape.b : a.shape.a;
-                const int eff_l = a.layer >= 0 ? a.layer : (o.layer >= 0 ? o.layer : 0);
-                need = pol.effective_pair_clearance(a.net, o.net, eff_l, sa, sb, need, rm);
+                const int nl = static_cast<int>(b.layers.size());
+                const int l_lo = a.layer >= 0 ? a.layer : (o.layer >= 0 ? o.layer : 0);
+                const int l_hi = a.layer >= 0 ? a.layer : (o.layer >= 0 ? o.layer : std::max(0, nl - 1));
+                need = pol.effective_pair_clearance_span(a.net, o.net, l_lo, l_hi, a.shape, o.shape, need, rm);
             }
             double d = dist_shape_shape(a.shape, o.shape);
             if (too_close(d, need, kTol)) {
@@ -836,7 +836,7 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
         for (auto& bn : eb.nets) {
             auto it = esc_floors.find(bn.name);
             if (it == esc_floors.end()) {
-                bn.clearance = std::max(bn.clearance, opt.min_clearance_um);
+                bn.clearance = std::max(bn.clearance > 0.0 ? bn.clearance : eb.default_clearance, opt.min_clearance_um);
             } else {
                 if (it->second.width_um > 0.0) {
                     bn.width = std::min(bn.width > 0.0 ? bn.width : eb.default_width, it->second.width_um);

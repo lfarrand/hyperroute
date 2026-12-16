@@ -1580,23 +1580,56 @@ void maybe_apply_disclosed_escalation(const Board& board, const RouterOptions& o
             }
         }
 
-        const bool any_change =
-            (entry.effective_width_um < orig_w - 1e-6) || (entry.effective_clearance_um < orig_c - 1e-6) ||
-            (has_via && entry.effective_via_diameter_um > 0.0 && entry.effective_via_diameter_um < orig_vd - 1e-6);
+        const bool planar_change =
+            (entry.effective_width_um < orig_w - 1e-6) || (entry.effective_clearance_um < orig_c - 1e-6);
+        int chosen_via = -1;
+        if (entry.accepted && has_via && entry.effective_via_diameter_um > 0.0 &&
+            entry.effective_via_diameter_um < orig_vd - 1e-6) {
+            // Never invent a padstack index >= board.vias.size(): select an existing compatible
+            // smaller padstack from board.vias (same kind & effective span, deterministic tie-break).
+            const ViaPadstack& orig_vp = board.vias[static_cast<std::size_t>(bn.via)];
+            const LayerSpan orig_sp = effective_via_span(board, orig_vp);
+            const double min_dia = entry.effective_via_diameter_um - 1e-6;
+            const double min_drill = entry.effective_via_drill_um > 0.0 ? entry.effective_via_drill_um - 1e-6 : 0.0;
+            for (std::size_t vi = 0; vi < board.vias.size(); ++vi) {
+                const ViaPadstack& cand = board.vias[vi];
+                if (cand.kind != orig_vp.kind) continue;
+                if (effective_via_span(board, cand) != orig_sp) continue;
+                if (!(cand.diameter > 0.0) || !(cand.diameter < orig_vd - 1e-6)) continue;
+                if (cand.diameter < min_dia) continue;
+                if (min_drill > 0.0 && cand.drill > 0.0 && cand.drill < min_drill) continue;
+                if (chosen_via < 0) {
+                    chosen_via = static_cast<int>(vi);
+                } else {
+                    const ViaPadstack& prev = board.vias[static_cast<std::size_t>(chosen_via)];
+                    if (cand.diameter < prev.diameter - 1e-6 ||
+                        (std::fabs(cand.diameter - prev.diameter) <= 1e-6 && cand.drill < prev.drill - 1e-6)) {
+                        chosen_via = static_cast<int>(vi);
+                    }
+                }
+            }
+            if (chosen_via >= 0) {
+                entry.effective_via_diameter_um = board.vias[static_cast<std::size_t>(chosen_via)].diameter;
+                entry.effective_via_drill_um = board.vias[static_cast<std::size_t>(chosen_via)].drill;
+            } else {
+                entry.effective_via_diameter_um = orig_vd;
+                entry.effective_via_drill_um = orig_vdr;
+                if (!planar_change) {
+                    entry.accepted = false;
+                    entry.reason =
+                        "refused: no compatible smaller via padstack in board.vias and no planar width/clearance step-down";
+                }
+            }
+        }
+
+        const bool any_change = planar_change || (chosen_via >= 0);
         if (entry.accepted && any_change) {
             Net& en = esc_board.nets[static_cast<std::size_t>(ni)];
             en.width = entry.effective_width_um > 0.0 ? entry.effective_width_um : orig_w;
             en.min_width = std::min(en.min_width > 0.0 ? en.min_width : en.width, en.width);
             en.clearance = entry.effective_clearance_um > 0.0 ? entry.effective_clearance_um : orig_c;
             min_esc_clr = std::min(min_esc_clr, en.clearance);
-            if (has_via && entry.effective_via_diameter_um > 0.0 && entry.effective_via_diameter_um < orig_vd - 1e-6) {
-                ViaPadstack vp = esc_board.vias[static_cast<std::size_t>(bn.via)];
-                vp.name += "_esc_" + bn.name;
-                vp.diameter = entry.effective_via_diameter_um;
-                if (entry.effective_via_drill_um > 0.0) vp.drill = entry.effective_via_drill_um;
-                en.via = static_cast<int>(esc_board.vias.size());
-                esc_board.vias.push_back(std::move(vp));
-            }
+            if (chosen_via >= 0) en.via = chosen_via;
             accepted_floors[bn.name] = detail::EscalatedNetFloor{en.width, en.clearance};
         } else {
             entry.accepted = false;
@@ -1622,7 +1655,8 @@ void maybe_apply_disclosed_escalation(const Board& board, const RouterOptions& o
     esc_opt.min_clearance_um = min_esc_clr;
     esc_opt.escalation.mode = EscalationMode::StrictSizes;  // prevent recursion
     RouteResult esc = route_once(esc_board, esc_opt, &accepted_floors);
-    const bool take_esc = esc.connections_routed > best.connections_routed;
+    const bool take_esc =
+        esc.connections_routed > best.connections_routed && esc.kelvin_violations <= best.kelvin_violations;
 
     std::vector<PhaseProfile> phases;
     phases.reserve(best.phases.size() + esc.phases.size());
