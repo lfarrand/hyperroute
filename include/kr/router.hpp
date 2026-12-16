@@ -121,6 +121,13 @@ struct RouterOptions {
     std::vector<std::string> skip_nets;
     int max_iterations = 40;          // negotiation passes
     int stall_iterations = 6;         // stop negotiating after this many passes without fewer conflicts (0 = never)
+    // Step S12 (plan item 40, decision 32): sequential negotiation marginal-yield stop rule
+    // (yield_w4_m40M_p10). Stops sequential negotiation (not wide_batch) at the end of pass
+    // iter + 1 >= yield_stop_min_pass when the last yield_stop_window passes spent strictly more
+    // than yield_stop_exp_per_cleared * max(1, best_conflicts_cleared) expansions. 0 disables.
+    int yield_stop_window = 4;
+    int yield_stop_min_pass = 10;
+    long long yield_stop_exp_per_cleared = 40'000'000LL;
     double via_cost = 0;              // 0 = automatic (in grid steps)
     double bend_cost = 0.25;
     double layer_direction_cost = 0;  // extra cost (x step) against a layer's preferred direction: even layers horizontal, odd vertical          // extra cost per direction change (grid steps)
