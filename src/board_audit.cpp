@@ -1222,7 +1222,7 @@ std::vector<Vec2> sample_arc_points(Vec2 p0, Vec2 pm, Vec2 p1, double max_sagitt
 }
 
 // Parse top-level routed copper `(arc ...)` tracks from `pcb.root` into chord segments for read-only audits.
-std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb) {
+std::vector<KiCadSegment> extract_routed_copper_arc_segments_impl(const KiCadPcb& pcb) {
     std::vector<KiCadSegment> out;
     if (!pcb.root.is_list) return out;
 
@@ -1266,6 +1266,12 @@ std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb
 
         const Vec2 p0 = parse_xy_mm(st);
         const Vec2 p1 = parse_xy_mm(en);
+        std::string uuid;
+        if (const auto* unode = item.find("uuid"); unode && unode->size() >= 2) {
+            uuid = unode->atom_at(1);
+        } else if (const auto* tnode = item.find("tstamp"); tnode && tnode->size() >= 2) {
+            uuid = tnode->atom_at(1);
+        }
         double sag = 0.0;
         const std::vector<Vec2> pts = md ? sample_arc_points(p0, parse_xy_mm(md), p1, 2.0, sag)
                                          : std::vector<Vec2>{p0, p1};
@@ -1278,12 +1284,21 @@ std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb
             seg.layer = layer;
             seg.net_id = net_id;
             seg.net_name = net_name;
+            seg.uuid = uuid;
             seg.top_level_index = i;
             out.push_back(std::move(seg));
         }
     }
     return out;
 }
+
+}  // namespace
+
+std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb) {
+    return extract_routed_copper_arc_segments_impl(pcb);
+}
+
+namespace {
 
 struct AuditedNetSpec {
     std::string net_name;
