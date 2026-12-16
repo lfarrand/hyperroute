@@ -61,6 +61,7 @@ add_library(kr_core STATIC
   src/router_speculate.cpp
   src/router_escape.cpp
   src/escape_lanes.cpp
+  src/gpu_bga_escape.cpp
   src/router_cleanup.cpp
   src/router_incremental.cpp
   src/router_portfolio.cpp
