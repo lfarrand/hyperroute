@@ -61,6 +61,7 @@ add_library(kr_core STATIC
   src/router_cleanup.cpp
   src/router_incremental.cpp
   src/router_portfolio.cpp
+  src/gpu_mis.cpp
   src/power_planes.cpp
   src/routing_plan.cpp
   src/teardrops.cpp
