@@ -4,7 +4,7 @@
 """Screen: can an open connection be made by rerouting it together with the nets in its way?
 
 Run with KiCad's Python, after `tools/bench.py --explain-unrouted --out BENCH_OUT_DIR`:
-  probe_reroute.py BENCH_OUT_DIR PROBE_DIR ROUTER OUT.json BOARD.kicad_pcb [BOARD.kicad_pcb ...]
+  probe_reroute.py [--resume-only] BENCH_OUT_DIR PROBE_DIR ROUTER OUT.json BOARD.kicad_pcb [BOARD.kicad_pcb ...]
 
 No router source is changed. Each probe is one more run of the same router through the same
 round trip the benchmark uses (`kicad_roundtrip.run`: strip, export, route, import, KiCad DRC),
@@ -15,6 +15,8 @@ it does not name keeps its copper exactly:
   pad NET PAD  `--only-nets NET --reroute-nets NET,<the nets --explain-unrouted named as in the
                way of PAD>`: those nets are removed and routed again together; nothing else moves.
   all          `--reroute-nets` with every incomplete net and every net named as in a way.
+
+`--resume-only` runs the first probe alone.
 
 A probe counts for the connection only by KiCad's count and KiCad's DRC, which this script
 records as it finds them. It is a screen of whether a local reroute exists, not a fix.
@@ -75,10 +77,14 @@ def write_list(path, nets):
     return str(path)
 
 
-def board_probes(board_path, base_dir, probe_dir, router):
+def board_probes(board_path, base_dir, probe_dir, router, resume_only):
     name = os.path.splitext(os.path.basename(board_path))[0]
     report = json.loads((Path(base_dir) / (name + ".route.json")).read_text(encoding="utf-8"))
     rows = [probe(board_path, name, base_dir, probe_dir, router, "resume")]
+    if resume_only:
+        print(json.dumps({k: rows[0].get(k) for k in ("board", "probe", "score", "new_violations", "error")}),
+              flush=True)
+        return rows
     everything = []
     for index, detail in enumerate(report.get("unrouted_details") or [], 1):
         for e in detail.get("explain") or []:
@@ -96,13 +102,16 @@ def board_probes(board_path, base_dir, probe_dir, router):
 
 
 def main(argv):
+    resume_only = len(argv) > 1 and argv[1] == "--resume-only"
+    if resume_only:
+        del argv[1]
     if len(argv) < 6:
         print(__doc__, file=sys.stderr)
         return 64
     base_dir, probe_dir, router, out = argv[1:5]
     rows = []
     for board_path in argv[5:]:
-        rows += board_probes(board_path, base_dir, probe_dir, router)
+        rows += board_probes(board_path, base_dir, probe_dir, router, resume_only)
         Path(out).write_text(json.dumps(rows, indent=1) + "\n", encoding="utf-8")
     return 0
 
