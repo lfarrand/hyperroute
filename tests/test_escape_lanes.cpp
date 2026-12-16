@@ -1724,53 +1724,106 @@ TEST_CASE("escape lanes: PR #223 9-thread review regressions", "[escape_lanes]")
     }
 
     SECTION("thread #2: active via-in-pad policy rejects illegal dogbones and falls back cleanly") {
-        // Large 800 um SMD pads at 1200 um pitch: close snap sites hit the same-net SMD pad.
+        // 4x4 BGA at 1200 um pitch with 1000 um SMD pads (radius 500 um), 400 um / 180 um drill
+        // vias, 150 um clearance (+10 um margin), and 200 um grid:
+        // - The midpoint dogbone (+-600, +-600) is 848.5 um from adjacent pads (gap 348.5 < 360 um)
+        //   and every outward/axis snap is closer still -> statically blocked by neighbor pads.
+        // - Only the inward snap (+-400, +-400) clears neighbor pads (dist 894.4 um, gap 394.4 >= 360 um),
+        //   and sits 565.7 um from its own pad center (edge distance 65.7 um < 90 um drill radius),
+        //   putting the via drill directly inside its own SMD pad so the planner's via-in-pad
+        //   policy is exercised without relying on verifier rollback.
         BgaFixtureSpec spec;
         spec.n = 4;
         spec.layers = 4;
         spec.pitch_um = 1200.0;
-        spec.pad_dia_um = 800.0;
-        spec.width_um = 120.0;
-        spec.clearance_um = 100.0;
-        spec.via_dia_um = 350.0;
+        spec.pad_dia_um = 1000.0;
+        spec.width_um = 100.0;
+        spec.clearance_um = 150.0;
+        spec.via_dia_um = 400.0;
         spec.via_drill_um = 180.0;
-        Board b = read_dsn(make_bga_dsn(spec));
-        b.via_span_rules.via_in_pad.enforce = true;
-        b.via_span_rules.via_in_pad.allow_global = false;
+        spec.swap_bus_pairs = false;  // keep outer-ring pads on 0-via straight F.Cu escapes
+
+        auto count_via_lanes = [](const Board& board, const EscapeLanePlan& plan, int& in_pad_hits) {
+            int n_via = 0;
+            in_pad_hits = 0;
+            for (const auto& lane : plan.lanes) {
+                if (!lane.has_via) continue;
+                ++n_via;
+                const ViaPadstack& vp = board.vias[static_cast<std::size_t>(lane.via_padstack)];
+                bool hits = false;
+                for (int pi : board.nets[static_cast<std::size_t>(lane.net)].pads) {
+                    const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
+                    for (const auto& cs : pad.copper) {
+                        if (dist_point_shape(lane.via_pos, cs.shape) < vp.drill * 0.5 + 1e-3) {
+                            hits = true;
+                            break;
+                        }
+                    }
+                    if (hits) break;
+                }
+                if (hits) ++in_pad_hits;
+            }
+            return n_via;
+        };
 
         RouterOptions opt;
         opt.edge_clearance_um = 300.0;
-        opt.grid_um = 100.0;
+        opt.grid_um = 200.0;
         opt.escape_lanes = true;
 
-        const EscapeLanePlan plan = plan_directional_escape_lanes(b, opt);
-        for (const auto& lane : plan.lanes) {
-            if (!lane.has_via) continue;
-            const ViaPadstack& vp = b.vias[static_cast<std::size_t>(lane.via_padstack)];
-            for (int pi : b.nets[static_cast<std::size_t>(lane.net)].pads) {
-                const Pad& pad = b.pads[static_cast<std::size_t>(pi)];
-                for (const auto& cs : pad.copper) {
-                    CHECK(dist_point_shape(lane.via_pos, cs.shape) >= vp.drill * 0.5 - 1e-3);
-                }
-            }
-        }
-        const RouteResult r = route_board(b, opt);
-        CHECK(verify_routes(b, r, opt).empty());
-        check_all_routed_connected(b, r);
+        RouterOptions opt_noverify = opt;
+        opt_noverify.verify = false;
 
-        // RequirePluggedOrCapped: bare via forbidden inside pad; plugged_or_capped via allowed.
-        Board b_cap = b;
-        b_cap.via_span_rules.via_in_pad.allow_global = true;
-        b_cap.via_span_rules.via_in_pad.cap_mode = ViaInPadCapMode::RequirePluggedOrCapped;
-        b_cap.vias[0].plugged_or_capped = false;
-        const RouteResult r_bare = route_board(b_cap, opt);
-        CHECK(verify_routes(b_cap, r_bare, opt).empty());
-        check_all_routed_connected(b_cap, r_bare);
+        // 1. Global via-in-pad disabled: planner refuses all in-pad dogbone candidates directly.
+        Board b_forbid = read_dsn(make_bga_dsn(spec));
+        b_forbid.via_span_rules.via_in_pad.enforce = true;
+        b_forbid.via_span_rules.via_in_pad.allow_global = false;
+        int forbid_in_pad = 0;
+        const EscapeLanePlan plan_forbid = plan_directional_escape_lanes(b_forbid, opt_noverify);
+        CHECK(count_via_lanes(b_forbid, plan_forbid, forbid_in_pad) == 0);
+        CHECK(forbid_in_pad == 0);
+        const RouteResult r_forbid_nv = route_board(b_forbid, opt_noverify);
+        CHECK(r_forbid_nv.escape_lanes.escape_vias_used == 0);
+        const RouteResult r_forbid = route_board(b_forbid, opt);
+        CHECK(r_forbid.escape_lanes.escape_vias_used == 0);
+        CHECK(verify_routes(b_forbid, r_forbid, opt).empty());
+        check_all_routed_connected(b_forbid, r_forbid);
 
+        // 2. RequirePluggedOrCapped with uncapped via (plugged_or_capped == false):
+        //    refused directly by the planner even when verification is disabled.
+        Board b_bare = read_dsn(make_bga_dsn(spec));
+        b_bare.via_span_rules.via_in_pad.enforce = true;
+        b_bare.via_span_rules.via_in_pad.allow_global = true;
+        b_bare.via_span_rules.via_in_pad.cap_mode = ViaInPadCapMode::RequirePluggedOrCapped;
+        b_bare.vias[0].plugged_or_capped = false;
+        int bare_in_pad = 0;
+        const EscapeLanePlan plan_bare = plan_directional_escape_lanes(b_bare, opt_noverify);
+        CHECK(count_via_lanes(b_bare, plan_bare, bare_in_pad) == 0);
+        CHECK(bare_in_pad == 0);
+        const RouteResult r_bare_nv = route_board(b_bare, opt_noverify);
+        CHECK(r_bare_nv.escape_lanes.escape_vias_used == 0);
+        const RouteResult r_bare = route_board(b_bare, opt);
+        CHECK(r_bare.escape_lanes.escape_vias_used == 0);
+        CHECK(verify_routes(b_bare, r_bare, opt).empty());
+        check_all_routed_connected(b_bare, r_bare);
+
+        // 3. RequirePluggedOrCapped with capped via (plugged_or_capped == true):
+        //    all 4 interior in-pad dogbone lanes are retained (with and without verify=true).
+        Board b_cap = b_bare;
         b_cap.vias[0].plugged_or_capped = true;
-        const RouteResult r_plugged = route_board(b_cap, opt);
-        CHECK(verify_routes(b_cap, r_plugged, opt).empty());
-        check_all_routed_connected(b_cap, r_plugged);
+        int cap_in_pad = 0;
+        const EscapeLanePlan plan_cap = plan_directional_escape_lanes(b_cap, opt_noverify);
+        const int cap_vias = count_via_lanes(b_cap, plan_cap, cap_in_pad);
+        CHECK(cap_vias == 4);
+        CHECK(cap_in_pad == cap_vias);
+        const RouteResult r_cap_nv = route_board(b_cap, opt_noverify);
+        CHECK(r_cap_nv.escape_lanes.escape_vias_used == 4);
+        CHECK(verify_routes(b_cap, r_cap_nv, opt).empty());
+        check_all_routed_connected(b_cap, r_cap_nv);
+        const RouteResult r_cap = route_board(b_cap, opt);
+        CHECK(r_cap.escape_lanes.escape_vias_used == 4);
+        CHECK(verify_routes(b_cap, r_cap, opt).empty());
+        check_all_routed_connected(b_cap, r_cap);
     }
 
     SECTION("thread #3: blind 0..1 SES padstack emits strictly F.Cu and In1.Cu shapes") {
